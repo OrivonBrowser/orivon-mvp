@@ -1,7 +1,7 @@
 // The facilitators a payment is planned over: the rows of the registry's payment type that are on, in the person's order, each made for the
-// paying site so that whatever it reads is read on that site's behalf. A row with no facilitator behind it (an installed one, until the
-// channel that carries it exists) is skipped, and a private session has none at all: the built-in wallet is not there, and a payment in
-// progress must survive a restart, which a private session never does.
+// paying site so that whatever it reads is read on that site's behalf. A row is a facilitator this build ships (a source) or one the person
+// installed (reached over the integration channel); a row with neither behind it is skipped, and a private session has none at all: the
+// built-in wallet is not there, and a payment in progress must survive a restart, which a private session never does.
 
 import { entriesOf } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
@@ -21,6 +21,14 @@ export interface FacilitatorSource {
   readonly assets: () => readonly SupportedAsset[]
 }
 
+/** The facilitators of the payment rows the person installed, which are reached over the integration channel. */
+export interface InstalledFacilitators {
+  /** The facilitator of an installed row for the site at `origin`, or undefined when the row cannot be one. */
+  readonly create: (entry: IntegrationEntry, origin: string) => Facilitator | undefined
+  /** The assets the row can start a route from, as its manifest declared them. */
+  readonly assets: (entry: IntegrationEntry) => readonly SupportedAsset[]
+}
+
 export interface FacilitatorRegistry {
   /** The facilitators of the rows that are on, in the person's order, for the site at `origin`. */
   active: (origin: string) => readonly Facilitator[]
@@ -31,25 +39,35 @@ export interface FacilitatorRegistry {
 export interface FacilitatorRegistryOptions {
   readonly entries: () => readonly IntegrationEntry[]
   readonly sources: readonly FacilitatorSource[]
+  readonly installed?: InstalledFacilitators
   readonly privateSession: boolean
 }
 
+interface Row {
+  readonly entry: IntegrationEntry
+  readonly create: (origin: string) => Facilitator | undefined
+  readonly assets: () => readonly SupportedAsset[]
+}
+
 export function createFacilitatorRegistry (options: FacilitatorRegistryOptions): FacilitatorRegistry {
-  const rows = (): readonly { readonly entry: IntegrationEntry, readonly source: FacilitatorSource }[] => {
+  const rows = (): readonly Row[] => {
     if (options.privateSession) return []
-    return entriesOf(options.entries(), 'payment', PAYMENT_KEY).flatMap((entry) => {
-      const source = entry.state === 'on' ? options.sources.find((candidate) => candidate.rowId === entry.id) : undefined
-      return source === undefined ? [] : [{ entry, source }]
+    return entriesOf(options.entries(), 'payment', PAYMENT_KEY).flatMap((entry): Row[] => {
+      if (entry.state !== 'on') return []
+      const source = options.sources.find((candidate) => candidate.rowId === entry.id)
+      if (source !== undefined) return [{ entry, create: source.create, assets: source.assets }]
+      const { installed } = options
+      return entry.builtIn || installed === undefined ? [] : [{ entry, create: (origin) => installed.create(entry, origin), assets: () => installed.assets(entry) }]
     })
   }
   return {
-    active: (origin) => rows().flatMap(({ entry, source }) => {
-      const facilitator = source.create(origin)
-      return facilitator.id === entry.id ? [facilitator] : []
+    active: (origin) => rows().flatMap(({ entry, create }) => {
+      const facilitator = create(origin)
+      return facilitator?.id === entry.id ? [facilitator] : []
     }),
     supportedAssets () {
       const seen = new Set<string>()
-      return rows().flatMap(({ source }) => source.assets()).filter((asset) => {
+      return rows().flatMap(({ assets }) => assets()).filter((asset) => {
         const key = `${asset.asset.code}\n${asset.asset.asset}`
         if (seen.has(key)) return false
         seen.add(key)

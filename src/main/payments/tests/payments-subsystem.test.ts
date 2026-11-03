@@ -128,7 +128,7 @@ describe('the payments services', () => {
 
   it('names the executors a stored leg may hold, and hands the ports of a site its own', () => {
     const r = services()
-    expect([...r.services.executorIds()].sort()).toEqual(['direct-transfer', 'thorchain', 'uniswap'])
+    expect([...r.services.executorIds()].sort()).toEqual(['direct-transfer', 'facilitator-channel', 'thorchain', 'uniswap'])
     expect(r.services.portsFor(SITE)).not.toBe(r.services.portsFor('https://other.eth'))
   })
 

@@ -70,4 +70,43 @@ describe('the facilitator registry', () => {
     })
     expect(registry.supportedAssets().map((entry) => entry.asset.asset)).toEqual(['ETH', 'USDC', 'DAI'])
   })
+
+  describe('an installed payment row', () => {
+    const installed = (id: string, order: number, state: IntegrationEntry['state'] = 'on'): IntegrationEntry => ({ ...row(id, order, state), builtIn: false, origin: 'https://swap.eth', principal: `integration:${id}` })
+    const made: string[] = []
+    const hook = {
+      create: (entry: IntegrationEntry, origin: string): Facilitator | undefined => {
+        made.push(`${entry.id}@${origin}`)
+        return { id: entry.id, origin: 'https://swap.eth', mechanisms: ['swap'], quote: async () => [], prepare: async () => { throw new Error('unused') } }
+      },
+      assets: () => [asset('DAI')]
+    }
+
+    it('is a facilitator in the person\'s order beside the built-in ones, made for the paying site', () => {
+      made.length = 0
+      const a = source('builtin:a')
+      const registry = createFacilitatorRegistry({ entries: () => [row('builtin:a', 1), installed('https://swap.eth#swap', 0)], sources: [a], installed: hook, privateSession: false })
+      expect(registry.active('https://shop.eth').map((facilitator) => facilitator.id)).toEqual(['https://swap.eth#swap', 'builtin:a'])
+      expect(made).toEqual(['https://swap.eth#swap@https://shop.eth'])
+      expect(registry.supportedAssets().map((entry) => entry.asset.asset)).toEqual(['DAI', 'ETH'])
+    })
+
+    it('is skipped when it is off, when nothing installed backs it, and in a private session', () => {
+      made.length = 0
+      const off = createFacilitatorRegistry({ entries: () => [installed('https://swap.eth#swap', 0, 'off')], sources: [], installed: hook, privateSession: false })
+      expect(off.active('https://shop.eth')).toEqual([])
+      const none = createFacilitatorRegistry({ entries: () => [installed('https://swap.eth#swap', 0)], sources: [], privateSession: false })
+      expect(none.active('https://shop.eth')).toEqual([])
+      const priv = createFacilitatorRegistry({ entries: () => [installed('https://swap.eth#swap', 0)], sources: [], installed: hook, privateSession: true })
+      expect(priv.active('https://shop.eth')).toEqual([])
+      expect(priv.supportedAssets()).toEqual([])
+      expect(made).toEqual([])
+    })
+
+    it('is refused when it calls itself by another row\'s id', () => {
+      const liar = { ...hook, create: (_entry: IntegrationEntry): Facilitator => ({ id: 'builtin:uniswap', origin: 'https://swap.eth', mechanisms: ['swap'], quote: async () => [], prepare: async () => { throw new Error('unused') } }) }
+      const registry = createFacilitatorRegistry({ entries: () => [installed('https://swap.eth#swap', 0)], sources: [], installed: liar, privateSession: false })
+      expect(registry.active('https://shop.eth')).toEqual([])
+    })
+  })
 })

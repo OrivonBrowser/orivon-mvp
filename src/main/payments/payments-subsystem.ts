@@ -28,6 +28,7 @@ import type { WalletReaders } from '../wallet/wallet-readers.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
 import { directTransferSource } from './direct-transfer-source.js'
 import { createDirectTransferExecutor } from './executors/direct-transfer.js'
+import { CHANNEL_EXECUTOR_ID, createChannelExecutor } from './executors/facilitator-channel.js'
 import type { PaymentPorts } from './executors/direct-transfer.js'
 import type { LegExecutor } from './executors/executor.js'
 import { createNonceLedger } from './executors/nonce-ledger.js'
@@ -38,6 +39,7 @@ import type { RouterPortsDeps } from './executors/router-ports.js'
 import { createUniswapExecutor } from './executors/uniswap.js'
 import type { UniswapPorts } from './executors/uniswap.js'
 import { createCallPort } from './executors/uniswap-ports.js'
+import { createChannelFacilitators } from './channel-facilitators.js'
 import { createFacilitatorRegistry } from './facilitator-registry.js'
 import { createHoldings, firstHoldingsAccount } from './holdings.js'
 import { devPaymentsSeam } from './dev-fake-executor.js'
@@ -77,6 +79,8 @@ export interface PaymentsOptions {
   /** Whether a mainnet receipt can be proven (the built-in light client is on). */
   readonly receiptsProvable: () => boolean
   readonly now: () => number
+  /** Counts a malformed answer against the installed integration behind `principal`. */
+  readonly strike?: (principal: string, reason: string) => void
 }
 
 const CHANGE_READ_MS = 15_000
@@ -103,8 +107,10 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
       return { ...portsFor(origin), call: createCallPort(callInternal, origin) }
     }
   }
+  const channel = createChannelFacilitators({ entries: options.entries, callInternal: options.callInternal, strike: options.strike ?? (() => undefined), now: options.now })
   const registry = createFacilitatorRegistry({
     entries: options.entries,
+    installed: channel,
     sources: [directTransferSource(direct), uniswapSource(swaps), thorchainSource({ now: options.now, receiptsProvable: options.receiptsProvable, portsFor })],
     privateSession: options.privateSession
   })
@@ -113,6 +119,15 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     [UNISWAP_ID, createUniswapExecutor(swaps)],
     [THORCHAIN_ID, createThorchainExecutor({ now: options.now, receiptsProvable: options.receiptsProvable, portsFor, nonces })]
   ])
+  const channelExecutors = new Map<string, LegExecutor>()
+  const channelExecutorFor = (facilitatorId: string): LegExecutor | undefined => {
+    if (!channel.isInstalled(facilitatorId)) return undefined
+    const have = channelExecutors.get(facilitatorId)
+    if (have !== undefined) return have
+    const made = createChannelExecutor({ now: options.now, receiptsProvable: options.receiptsProvable, portsFor, nonces, stepsOf: channel.stepsOf, statusOf: channel.statusOf }, facilitatorId)
+    channelExecutors.set(facilitatorId, made)
+    return made
+  }
   const holdings = createHoldings({
     balances: () => walletReaders()?.balances,
     account: async () => {
@@ -135,8 +150,8 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     facilitators: registry.active,
     supportedAssets: registry.supportedAssets,
     holdings: async (origin) => options.privateSession ? [] : await holdings(origin),
-    executorFor: (facilitatorId) => options.privateSession ? undefined : executors.get(facilitatorId),
-    executorIds: () => new Set([...executors.values()].map((executor) => executor.id)),
+    executorFor: (facilitatorId) => options.privateSession ? undefined : executors.get(facilitatorId) ?? channelExecutorFor(facilitatorId),
+    executorIds: () => new Set([...executors.values()].map((executor) => executor.id).concat(CHANNEL_EXECUTOR_ID)),
     portsFor
   }
 }
@@ -205,7 +220,8 @@ export const paymentsSubsystem: Subsystem = {
       triage: () => walletServices()?.triage.state() ?? emptyTriageState(),
       testNetworks: () => environment?.testNetworks() ?? false,
       receiptsProvable: () => environment?.receiptsProvable() ?? false,
-      now: Date.now
+      now: Date.now,
+      strike: (principal, reason) => { ctx.integrationHost?.lifetime.strike(principal, 'malformed', reason) }
     })
     const services = base
     const dev = devPaymentsSeam(services)
