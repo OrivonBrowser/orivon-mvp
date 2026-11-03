@@ -70,7 +70,7 @@ describe('the end of a Crypto row', () => {
 describe('the three types in the page', () => {
   it('lists each in the sidebar, answers its address, and draws it with a view of its own', () => {
     const labels = SIDEBAR.flatMap((item) => item === 'separator' ? [] : [item.label])
-    expect(labels).toEqual(['Network nodes', 'Name resolution', 'Loading', 'Scores', 'Tunnel', 'Catalogue', 'Search', 'Dashboard', 'Link schemes', 'Standards', 'Accounts', 'Crypto', 'Address lists', 'Extensions', 'Libraries', 'Health'])
+    expect(labels).toEqual(['Network nodes', 'Name resolution', 'Loading', 'Scores', 'Tunnel', 'Catalogue', 'Search', 'Dashboard', 'Link schemes', 'Payments', 'Standards', 'Accounts', 'Crypto', 'Address lists', 'Extensions', 'Libraries', 'Health'])
     for (const type of ['account', 'crypto', 'address-list'] as const) {
       expect(infoFor(type)?.type).toBe(type)
       expect(TYPE_VIEWS[type]).toBeDefined()

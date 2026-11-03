@@ -1190,6 +1190,7 @@ PT-S1-19-1  NAMES_0_1.resolve('vitalik.eth') through the real light client is pr
 none: it fixes no behaviour of a real network or device; Clear browsing data forgetting code grants is proved by test/integrations/e2e-use-clear-data.test.ts.
 
 ### S2-01 Contracts: integrations declaration, pre-declared standards
+none: it adds types and no behaviour; the loader that reads them (S2-02) and every package after it have their own entries.
 
 ### S2-02 Loader: validate integrations, standards and widgets; declaration hashes; update facts
 
@@ -1227,8 +1228,8 @@ PT-S2-03a-1  Each integration type's row in the install prompt reads in its word
 PT-S2-03b-1  A private window runs the integrations the person allowed, with their grants, and leaves the profile's files as they were
   Added:     2026-10-27, S2-03b, branch wip/int-S2-03b
   Check:     A private window opened from a profile with two installed integrations, one with 'Allow in private windows' on and one off, runs the first with its accepted record and code grants and has no trace of the second, and nothing done in the window changes a file of the profile.
-  Why here:  The unit tests cover the copier, the stores and the private storage one at a time over temporary folders; only a real private process, started by the real opener, shows that the folder it was given is the one the registry reads and that nothing it does reaches the profile. The install flow and the integrations page that set the switch are built later, so until they land the profile's files are written by hand.
-  Setup:     The e2e build; a profile folder whose integrations/installed.json, grants.json and grants/<principal hash>/codes.json hold two integrations offered from https fixture origins (the files S2-05b writes, or ones written with the service), only the first with "privateWindows": true; a copy of the profile folder kept to compare with afterwards.
+  Why here:  The unit tests cover the copier, the stores and the private storage one at a time over temporary folders; only a real private process, started by the real opener, shows that the folder it was given is the one the registry reads and that nothing it does reaches the profile. The profile's files can be written by an install from a fixture site or by hand, and the switch is set on the integration's detail page.
+  Setup:     The e2e build; a profile folder whose integrations/installed.json, grants.json and grants/<principal hash>/codes.json hold two integrations offered from https fixture origins (the files an install writes, or ones written with the service), only the first with "privateWindows": true; a copy of the profile folder kept to compare with afterwards.
   Steps:     1. Launch the profile through node scripts/run-headless.mjs and open a private window. 2. In the private session's folder, read integrations/installed.json, grants.json and the grants folder. 3. In the private window use the Integrations page (S2-06) to reorder a built-in and to try to turn the first integration off, and open a fixture site that asks for a code, answering Always. 4. Close the private window, and compare the profile folder with the copy.
   Expected:  Step 2: only the first integration's rows, its record and its principal's codes.json are in the private folder, and no code grants file of any site. In step 3 the reorder holds in the window, turning the integration off is refused with the private-window words, and no file in the private folder is written. Step 4: the profile folder is byte-identical, and the private folder is gone after the process ends.
   Failure:   The second integration or a site's code grants are in the private folder (the copier ignored the switch or the principal kind), a file in the private folder changes after step 2 (a store wrote in a private session), or the profile folder differs (the private session wrote to the profile).
@@ -1305,6 +1306,7 @@ PT-S2-04-3  The tunnel, the load order and uBlock Origin chosen elsewhere show i
 ```
 
 ### S2-05a Install plan and its checks: reach class, governance, runnable gate, cycles, private
+none: the plan and its checks are pure functions with no screen or device of their own; the install prompt and runner that use them (S2-05b) and the entry points (S2-05c) have the entries.
 
 ### S2-05b Install prompt and runner: grant record, integration-principal code grants, conformance
 
@@ -1683,18 +1685,21 @@ PT-S2-15b-2  A provider's largest list costs a page load nothing a person notice
 
 ### S2-16 Third-party WASM decoders run in a utility process, never in main
 
+```
 PT-S2-16-1  A confirmation shows a third party's plain facts, and a looping decoder shows none
   Added:     2026-10-26, S2-16, branch wip/int-S2-16
   Check:     a decoder in an installed integration's bundle produces the facts on the confirmation, and a decoder that never returns costs the page only the missing facts.
-  Why here:  the unit and e2e tests drive the decoder host over its message port with fixture decoders; the confirmation that reads them is wired by a later package.
+  Why here:  the unit and e2e tests drive the decoder host over its message port with fixture decoders; only the wallet's confirmation, reading the decoder of a real installed integration, shows that the facts reach the person and that a decoder that never returns costs the page nothing but the facts line.
   Setup:     a build of the branch; two test integrations whose modules carry a wasm decoder, one that returns "Keep 1.2 kB" and one that loops forever.
   Steps:     1. Install both integrations. 2. From a page, ask for a code of each that needs a confirmation. 3. Read the confirmation of each. 4. Ask the first again right after the second.
   Expected:  the first shows "Keep 1.2 kB"; the second appears within half a second with no facts line; the repeat of the first shows its facts again at once.
   Failure:   the browser freezes during the second (a decoder ran in the main process), or the repeat shows no facts (the host did not recover).
   Evidence:  a screenshot of each confirmation.
   Status:    open
+```
 
 ### S2-17 Step 2 close-out: gate, adversarial review of the loader, broker and install diff
+none: its one change a person sees, the key popup of a refused or dismissed site listing the codes it declares, is driven from a real refused first visit by test/qa/e2e-qa-visual-integrations-review-card.test.ts and its screenshot is read against its Expected line; nothing else it changes needs a real network or device.
 
 ### S3-01a The registry owns the load order: migrate P2's strict row model and every other writer
 
@@ -2890,6 +2895,19 @@ PT-S6-03-1  A real Nano X signs a mainnet personal_sign through this integration
 
 ### S6-04 Speculos + virtual-HID harness and Ledger Account e2e
 
+````
+PT-S6-04-1  Speculos flow re-run after an image update
+  Added:     2026-11-03, S6-04, branch wip/int-S6-04
+  Check:     After the Speculos image or the pinned Ethereum app changes, the opt-in Ledger Account spec still installs the Account, adds the account at the seed's first address, signs a personal message and an EIP-1559 transaction with the buttons pressed on the emulated screen, and reports a rejection on the device as a rejection; and the screens the spec walks are the ones the app's own documentation and a real Nano X show for those requests
+  Why here:  The spec pins the app (Ethereum 1.22.5, built from Ledger's source) but pulls the emulator's image as published, and it finds the buttons to press by the words on the screen (`Review ...`, `Sign ...`, `Reject ...`); a newer image or app can reword a screen or add one, and only a person looking at the emulated screen next to a real device can say whether the spec still walks the same review
+  Setup:     A Linux machine with Docker and /dev/uhid. `docker pull ghcr.io/ledgerhq/speculos`, or a newer Ethereum tag in test/support/speculos/build-app.ts with the cache folder emptied. The branch's e2e build. Optionally a real Nano X on the same Ethereum app version to compare screens with
+  Steps:     1. Run `node test/support/speculos/build-app.ts` and the specs of test/support/speculos and test/integrations/e2e-ledger-account.test.ts with ORIVON_REQUIRE_SPECULOS=1. 2. Read the screens each signature drew (the spec's failure output prints them) and open the emulator's web page (the container's address on Docker's bridge, port 5000) during a signature. 3. Compare the order and wording of the review screens with a real Nano X signing the same personal message and transaction
+  Expected:  Every spec passes. The emulated screens read `Review message`, `Message`, the text, `Sign message`, `Reject message` and, for a transaction, `Review transaction`, `From`, `Amount`, `To`, `Max fees`, `Sign transaction`, `Reject transaction`, as the real device does, and the signatures recover to 0xDad77910DbDFdE764fC21FCD4E74D71bBACA6D8D
+  Failure:   A spec that stops with "no screen to approve within 40 presses" or "showed nothing to answer": the app reworded or added a screen, and the review helper in test/support/speculos/speculos.ts needs the new word. A signature that recovers to another address: the seed Speculos starts with changed, and SEED_ADDRESS needs the new one. A build that fails: the builder image or the pinned tag moved
+  Evidence:  The pinned tag and the image digest (`docker image inspect ghcr.io/ledgerhq/speculos --format '{{.Id}}'`), the spec output, and the screens the failure message lists
+  Status:    open
+````
+
 ### S6-05 Third-party Crypto and Address-list integrations: channel proxies, conformance at
 
 ### S6-06 On-the-fly integrations using the person's Account: 'Account', risk 8, 'can derive
@@ -3205,6 +3223,30 @@ PT-S8-09b-1  A ported app calling orivon.pay from its Worker shows the sheet aft
 ### S8-11 Payments in progress: background task store, leg state machine, anchored signing when
 
 ### S8-12 Payments view in orivon://integrations: facilitator order and rules per payment type
+
+````
+PT-S8-12-1  The Payments list reads clearly and a typed fee limit is not lost
+  Added:     2026-10-31, S8-12, branch wip/int-S8-12
+  Check:     The Payments list of orivon://integrations is legible in both themes at the narrowest window width, the grip and Alt+Up / Alt+Down move a facilitator without surprises, and a fee limit typed in a rule survives the page drawing again
+  Why here:  The end-to-end spec proves each control works and the visual state proves the layout once; only a person sees whether three cards of five rules each read as a short list or as a wall, whether the chips are clearly pressed or not, and whether typing stays calm while the page draws again
+  Setup:     A normal window on a profile with the direct transfer on and no rule set. Once with the light theme and once with the dark, then the window narrowed until the sidebar stacks above the list
+  Steps:     1. Open orivon://integrations/type/payment. 2. Read the list and the three cards without scrolling sideways. 3. Drag the grip of the direct transfer below the Uniswap row, or press Alt+Down on its grip, and press Alt+Up to bring it back. 4. In the Ethereum card turn on Never use custodial routes and Only these facilitators and press a chip off and on. 5. In the Bitcoin card type 12.5 in the fee field, then press Tab and turn Never use custodial routes on in the same card (the list draws again). 6. Turn the fee rule on, edit the amount and press Enter. 7. Open the page in a private window
+  Expected:  The three cards read as lists of switches with the same alignment as the rows above; a pressed chip is plainly different from an unpressed one in both themes; no control is cut off at the narrow width. The order shown after step 3 is the order after reopening the page. The amount typed in step 5 is still in the field when you come back, and the rule of step 6 shows the new amount. In a private window there is no facilitator and no rule, and the words say payments are not available
+  Failure:   A switch that looks on while the rule is off, or the reverse: the page drew before main answered. A field that loses what was typed: the draft is not kept across a draw. A card that overflows at the narrow width
+  Evidence:  Screenshots of the list in both themes at both widths, and of the private window
+  Status:    open
+
+PT-S8-12-2  A rule changes the routes the payment sheet lists
+  Added:     2026-10-31, S8-12, branch wip/int-S8-12
+  Check:     With a rule set in the Payments list, the payment sheet lists the route that keeps the rule first and a route that breaks it last, and the facilitator order set there is the order of preference between routes
+  Why here:  The unit tests rank routes with the rules and the order the Payments list keeps, and the page tests set them; only a real payment sheet over real quotes shows that the two meet. It can be run once the payment sheet is in the build
+  Setup:     A build that has the payment sheet, a site that asks for a payment that the direct transfer and one other facilitator can both carry (the fixture site of the payment end-to-end spec), and the Payments list open in another tab
+  Steps:     1. Ask for the payment with no rule set and note the order of the routes. 2. Turn on Never use custodial routes for the funds the payment leaves from, and ask again. 3. Drag the other facilitator above the direct transfer and ask again. 4. Turn the rule off and ask again
+  Expected:  Step 2 lists any custodial route last with the line that says which rule it breaks, and offers paying without the rule once. Step 3 lists the other facilitator's route before the direct transfer's when neither breaks a rule. Step 4 returns to the order of step 1
+  Failure:   A rule that changes nothing: the sheet reads the rules of another payment type or none. An order that does not follow the drag: the sheet reads a stale list of facilitators
+  Evidence:  Screenshots of the sheet at steps 1 to 4
+  Status:    open
+````
 
 ### S8-13 Devnet end-to-end routes and step 8 close-out: gate, docs, ledger, merge to main
 
@@ -4301,5 +4343,28 @@ PT-FX-60-1  The setup sheet cannot be taken for a signature, and a person finds 
   Expected:  Step 1: the person reaches Set up on the Ledger row, or on its own page, within a minute. Step 2: the title reads `Ledger setup`, there is no asker line, risk, facts or Reject, the line over the panel reads `Shown by Ledger (the site's name)`, the foot reads `Nothing is signed here.` with one Close. Step 3: the green button does nothing to the sheet, and Tab never moves to Close from inside the panel. Step 4: the sheet and the dimmed page are gone and the tab is as it was. Step 5: the same button, reading Set up or Open as the Account lists none or some. Step 6: the Ledger row has no Set up or Open, because the Account is not allowed in private windows
   Failure:   A person who calls the sheet a payment or a signature: the title or the foot needs other words. A person who does not see Set up: it needs another place or words. A sheet that stays after Close or after a tab switch, or a Close that needs two presses: the sheet outlives its owner. A button in the Account's own page that closes the sheet or answers for the person
   Evidence:  A screenshot of the sheet, the person's own words for what it is, and the Accounts list in the normal and the private window
+### FX-63 An update of a site's integrations waits for a proven read of who publishes the name, and Delete and Clear data forget the version turned down
+
+````
+PT-FX-63-1  A widened version of an integration offered by a `.eth` name is not offered while the light client cannot prove who owns the name, and is when it can, on Windows and macOS
+  Added:     2026-11-03, FX-63, branch wip/int-FX-63
+  Check:     With the light client off, or still syncing, the standing look at a site that added an integration offers no new version of it and moves nothing, and once the light client has synced and proves the owner the same look asks the ordinary question
+  Why here:  The unit tests answer the publisher read from a stub that fails when told to; whether a real light client that is off or not yet synced gives a read the build treats as unproven, and whether the pause ends when it syncs, is only seen on a real run of each system
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and `ORIVON_TEST_UPDATE_WATCH_MS=5000`, run through the headless launcher. A fixture `.eth` name serving a site that offers a search integration, added with the light client on; a second version of the site, at the same name, that declares the integration with Background execution
+  Steps:     1. Add the integration from the site and note its row in orivon://integrations. 2. Quit, start the build again with the light client off in Settings, Web3, and let the fixture name serve the second version. 3. Wait 20 seconds with no tab of the site open. 4. Read the row and the build's log. 5. Switch the light client on, wait until Settings, Web3 reads it as synced, and wait another 20 seconds
+  Expected:  Steps 3 and 4: no question about the site appears, the row still reads as before with no Background run, and the log names no update of it. Step 5: the question "Update <name>?" appears once, listing Background execution as the new thing
+  Failure:   A question in step 3: an unproven read of the owner let the update go on. A row that reads as stopped for a new publisher in step 4: an unproven read was taken for a change. No question after step 5: the pause did not end with the proven read
+  Evidence:  A screenshot of orivon://integrations after step 4 and of the question after step 5, and the log lines of the run
+  Status:    open
+
+PT-FX-63-2  The version of an integration's site the person turned down is gone from the profile after Delete and after Clear data, on Windows and macOS
+  Added:     2026-11-03, FX-63, branch wip/int-FX-63
+  Check:     After "Keep the old version" is pressed for a site, `integrations/update-kept.json` in the profile names that site, and after the site's last integration is removed, after Delete of the site, and after Clear data of site settings it no longer does
+  Why here:  The unit tests read an in-memory record and a file in a temporary folder; the profile's real file on each system, written atomically beside the registry's other files, is only seen on a real run
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. A site that adds one integration, then a second version that widens it, served so that the build's update look finds it; the second site of the same shape
+  Steps:     1. Add the integration of the first site, let the look find the second version and press Keep the old version; open update-kept.json in the profile's integrations folder. 2. Remove the integration in orivon://integrations and open the file again. 3. Repeat step 1 on the second site, then use Delete for it in Settings, Web3sites, and open the file. 4. Repeat step 1 on the first site and run Clear browsing data with site settings chosen; open the file
+  Expected:  Step 1 lists the site's address with a version key. Steps 2, 3 and 4 show the file with no entry for the site (`"kept": {}`)
+  Failure:   The site's address still listed after step 2: a removal does not forget it. After step 3: Delete does not. After step 4: Clear data does not
+  Evidence:  The file's text after each step
   Status:    open
 ````

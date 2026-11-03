@@ -1,6 +1,6 @@
 // What the Integrations page may ask of the registry: the rows with their groups, and the changes a person makes to
 // them (move, switch, make default, go back to the built-in, remove, add from a site), whether the Web3 Score providers
-// are mixed and whether each one's block list is used. Every request is data from a
+// are mixed and whether each one's block list is used, and the rules a person sets for each payment type. Every request is data from a
 // document, so each field is checked here; the registry's own refusals come back as a reason the page puts in words.
 // A private window changes order and state for itself only, and adds or removes nothing.
 import { INTEGRATION_TYPES } from '../../contracts/index.js'
@@ -11,6 +11,7 @@ import { backToBuiltIn, makeDefault, move, moveInList, replaceActive, setState }
 import type { RegistryEdit, RegistryReplacement } from '../../integrations/registry-edit.js'
 import { DEFAULTED_TYPES, ENTRY_STATES, findEntry, groupOf, isWidgetKey } from '../../integrations/registry-model.js'
 import { loadTableOf } from '../../protocols/resolution/load-order.js'
+import type { PaymentRulesSettings } from '../payments/payment-rules-settings.js'
 import { recordTypeDefinition } from '../../standards/record-types/index.js'
 import type { LoadMode, LoadRow } from '../../protocols/resolution/load-order.js'
 import type { EntryRef, EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
@@ -86,6 +87,8 @@ export interface IntegrationsDomainDeps {
   readonly scoreMix?: { readonly get: () => boolean, readonly set: (on: boolean) => boolean }
   /** The shared copies of libraries, for the Libraries list. Without it the list is empty and nothing is removed. */
   readonly libraries?: LibrariesFacts
+  /** The rules a person sets for each payment type. Without it the Payments list has none. */
+  readonly paymentRules?: PaymentRulesSettings
   /** The per-provider switch "Use its block list". `set` answers whether the setting took it. Without it the rows have no switch. */
   readonly scoreFilters?: BlockListFacts & { readonly set: (id: string, on: boolean) => boolean }
 }
@@ -187,6 +190,17 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           // Only a Web3 Score provider's row has a block list.
           if (!service.entries().some((row) => row.id === id && row.type === 'web3-score')) return reply('unknown-entry')
           return deps.scoreFilters.set(id, on) ? { ok: true } : { ok: false, reason: 'failed' }
+        }
+        case 'paymentRules':
+          return deps.paymentRules === undefined ? { ok: false, reason: 'unavailable' } : { ok: true, rules: deps.paymentRules.rules(), shielding: deps.paymentRules.shielding() }
+        case 'setPaymentRule': {
+          // Payments are not available in a private window, so a rule set there would be for nothing.
+          if (service.privateSession) return reply('private-session')
+          if (deps.paymentRules === undefined) return { ok: false, reason: 'unavailable' }
+          // Clearing a rule is said as `rule: null`; a request with no `rule` at all is a malformed one, not a clearing.
+          if (request.rule === undefined) return INVALID
+          const changed = deps.paymentRules.set(request.paymentType, request.kind, request.rule === null ? undefined : request.rule)
+          return changed === 'saved' ? { ok: true } : changed === 'invalid' ? INVALID : reply('not-saved')
         }
         case 'move': {
           const ref = refOf(request)
