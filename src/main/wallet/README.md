@@ -136,18 +136,6 @@ other Account answers the code before) lose their grant of the wallet code and t
 asks an Account that is gone. The groups and the counters stay, so importing the same phrase again does not hand an
 address out twice. The last Account removed leaves a keystore with no accounts, which is not a first start.
 
-**A phrase reaches a page only after the person pressed twice, from main, and never comes back from it.** The page asks to
-show an account's phrase; `wallet-domain.ts` asks the question itself, on the tab the page is in, with a double-press
-button, and answers the words only after the press. A page cannot say that the person agreed, and a copy takes the account
-alone: main re-reads the words and puts them on the clipboard, cleared after thirty seconds. A new account's words are made
-in main and held under an id until the person says they wrote them down; only then are they saved, as backed up. An import
-takes the words once, and the account is marked backed up because the person holds them.
-
-**Removing an Account ends what it served, and keeps what was handed out.** The sites that chose the Account (or that no
-other Account answers the code before) lose their grant of the wallet code and their per-site choice, so a site never
-asks an Account that is gone. The groups and the counters stay, so importing the same phrase again does not hand an
-address out twice. The last Account removed leaves a keystore with no accounts, which is not a first start.
-
 **A switch-off ends the grant and leaves the mark; only Delete and Clear data forget.** The Connections view's switch ends the site's
 grant of each wallet code it holds (an open handle then fails its next check) and marks every group of every wallet code, held or not,
 in `connections.ts`: Connected is a switch for the whole site, so a site the person's Web3 Score rates Level 4 is asked at its next
@@ -204,13 +192,6 @@ answer with the node that gave it. 'verified' comes only from the built-in light
 (`createEthProvenRead` in `../standards/builtin-providers/eth-net.ts`); every other node shows its name and level. Reads start
 when the popover asks for its view, are held to one flight per account and network, and are remembered for 30 seconds, which
 nothing the popover sends resets. A balance on a test network is never priced.
-
-**A `bitcoin:` link is paid from the same sheet a page's call asks on.** `bitcoin-link.ts` calls the Bitcoin Crypto's own build,
-prepare and finish, so the facts, the screening and the check after Confirm are the ones a page's `signTransaction` gets. The
-asker is the page that holds the link. The link's label and message reach the sheet only as a row of the request's own box,
-`The link says`; the address and the amount are read from the link and shown as facts of the bytes. Only confirmed coins of the
-receive and change address of the site's index are spent. The transaction is sent after Confirm and not before, through
-`NetReads.broadcast`, and a private window reads nothing and says payments are not available there.
 
 **A `bitcoin:` link is paid from the same sheet a page's call asks on.** `bitcoin-link.ts` calls the Bitcoin Crypto's own build,
 prepare and finish, so the facts, the screening and the check after Confirm are the ones a page's `signTransaction` gets. The
