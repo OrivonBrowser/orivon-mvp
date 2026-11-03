@@ -43,6 +43,24 @@
       "deadlineMs": 50000,
       "effect": "none"
     },
+    "schnorrKeyAt": {
+      "group": "keys",
+      "args": [
+        {
+          "name": "path",
+          "type": {
+            "kind": "string",
+            "maxLength": 80
+          }
+        }
+      ],
+      "result": {
+        "kind": "string",
+        "maxLength": 600
+      },
+      "deadlineMs": 50000,
+      "effect": "none"
+    },
     "sign": {
       "group": "keys",
       "args": [],
@@ -80,7 +98,7 @@
     }
   },
   "behaviour": {
-    "text": "ownKey answers the hex public key of the coin's own path; keyAt answers the hex public key at any path; sign asks the person's account to sign a digest at the coin's own path and answers the hex signature; signAs asks for a signature of a payload type at a path and answers the hex signature. Each answers error: and the code when the account refuses.",
+    "text": "ownKey answers the hex public key of the coin's own path; keyAt answers the hex public key at any path; schnorrKeyAt answers the hex x-only public key at a path, for an account that serves the Schnorr scheme; sign asks the person's account to sign a digest at the coin's own path and answers the hex signature; signAs asks for a signature of a payload type at a path and answers the hex signature. Each answers error: and the code when the account refuses.",
     "vectors": []
   }
 }

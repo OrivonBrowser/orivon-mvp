@@ -36,8 +36,7 @@ const PRINCIPAL = integrationPrincipal(ORIGIN, 'support') ?? ''
 const CODE = ONTHEFLY_CRYPTO_CODE
 const OWN_ENTRY = 'Use the site\'s own TOKEN support'
 const ETH_PATH = "m/44'/60'/0'/0/0"
-/** The scheme and the path the fixture Account serves, which a site's own coin may still ask a public key at. */
-const SCHNORR = 'secp256k1-schnorr'
+/** A path the fixture Account serves, where a site's own coin may still ask for a public key. */
 const NOSTR_PATH = "m/44'/1237'/0'/0/0"
 /** How the site is named where the shell shows it: a name served from files shows as an ipfs address. */
 const SHOWN = `ipfs://${SITE}`
@@ -411,7 +410,7 @@ it('[app:integration-on-the-fly-account-private-allowed] asks in a private windo
           held = await useCode(running, URL_OF_SITE, false)
         }
         check(`private session ${String(session)}: the site is given the handle of the coin (${JSON.stringify(held?.handles)})`, held?.handles?.[0]?.code === CODE)
-        await callCode(running, URL_OF_SITE, 'keyAt', [NOSTR_PATH, SCHNORR])
+        await callCode(running, URL_OF_SITE, 'schnorrKeyAt', [NOSTR_PATH])
         if (!(await waitFor(async () => !(await questionGone(running)), 60_000))) {
           console.log(`[on-the-fly-account-private-allowed] no question: page ${JSON.stringify(await stateAt(running, URL_OF_SITE))}, hosts ${JSON.stringify(await liveOf(running))}`)
         }
@@ -420,7 +419,7 @@ it('[app:integration-on-the-fly-account-private-allowed] asks in a private windo
         await answerQuestion(running, 'Allow on this site')
         const answered = await settled(running, URL_OF_SITE, 'result')
         check(`private session ${String(session)}: the grant answers the call (${JSON.stringify(answered?.result)})`, X_ONLY_KEY.test(answered?.result?.value ?? ''))
-        await callCode(running, URL_OF_SITE, 'keyAt', ["m/44'/1237'/1'/0/0", SCHNORR])
+        await callCode(running, URL_OF_SITE, 'schnorrKeyAt', ["m/44'/1237'/1'/0/0"])
         const again = await settled(running, URL_OF_SITE, 'result')
         check(`private session ${String(session)}: and the next call asks nothing`, X_ONLY_KEY.test(again?.result?.value ?? '') && await questionGone(running))
         check(`private session ${String(session)}: nothing is written of the grant`, grantsOf(privateData).length === 0 && grantsOf(kept).length === 0)
