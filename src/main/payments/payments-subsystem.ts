@@ -8,6 +8,7 @@ import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { Facilitator } from '../../payments/facilitator.js'
 import { DIRECT_TRANSFER_ID } from '../../payments/facilitators/direct-transfer.js'
+import { THORCHAIN_ID } from '../../payments/facilitators/thorchain.js'
 import type { PaymentRules } from '../../payments/rules.js'
 import { NO_RULES } from '../../payments/rules.js'
 import { UNISWAP_ID } from '../../payments/facilitators/uniswap.js'
@@ -24,11 +25,12 @@ import type { WalletReaders } from '../wallet/wallet-readers.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
 import { directTransferSource } from './direct-transfer-source.js'
 import { createDirectTransferExecutor } from './executors/direct-transfer.js'
-import type { PaymentPorts } from './executors/direct-transfer.js'
 import type { LegExecutor } from './executors/executor.js'
-import { createRouterPorts } from './executors/router-ports.js'
-import type { RouterPortsDeps } from './executors/router-ports.js'
 import { createNonceLedger } from './executors/nonce-ledger.js'
+import { createThorchainExecutor } from './executors/thorchain.js'
+import type { ThorchainPorts } from './executors/thorchain-ports.js'
+import { createThorchainPorts } from './executors/thorchain-router-ports.js'
+import type { RouterPortsDeps } from './executors/router-ports.js'
 import { createUniswapExecutor } from './executors/uniswap.js'
 import type { UniswapPorts } from './executors/uniswap.js'
 import { createCallPort } from './executors/uniswap-ports.js'
@@ -38,6 +40,7 @@ import { createPaymentRulesSettings } from './payment-rules-settings.js'
 import type { PaymentRulesSettings } from './payment-rules-settings.js'
 import { createPaymentRulesStore, paymentRulesPath } from './payment-rules-store.js'
 import type { PaymentRulesStore } from './payment-rules-store.js'
+import { thorchainSource } from './thorchain-source.js'
 import { uniswapSource } from './uniswap-source.js'
 
 export interface PaymentsServices {
@@ -80,12 +83,12 @@ const CHANGE_READ_MS = 15_000
 const noProvenRead: RouterPortsDeps['provenRead'] = async () => { throw fail('unavailable', 'no provider can answer this call now') }
 
 export function createPaymentsServices (options: PaymentsOptions): PaymentsServices {
-  const portsFor = (origin: string): PaymentPorts => {
+  const portsFor = (origin: string): ThorchainPorts => {
     const callInternal = options.callInternal()
     if (callInternal === undefined) throw fail('unavailable', 'the standards have not started')
     const readers = options.readers()
     const ownBitcoinAddresses = async (receive: string): Promise<readonly string[]> => readers === undefined ? [receive] : await paymentsBitcoinAddresses(readers.service)(receive)
-    return createRouterPorts({ callInternal, provenRead: options.provenRead() ?? noProvenRead, ownBitcoinAddresses })(origin)
+    return createThorchainPorts({ callInternal, provenRead: options.provenRead() ?? noProvenRead, ownBitcoinAddresses })(origin)
   }
   const nonces = createNonceLedger()
   const direct = { now: options.now, testNetworks: options.testNetworks, receiptsProvable: options.receiptsProvable, portsFor, nonces }
@@ -99,8 +102,16 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
       return { ...portsFor(origin), call: createCallPort(callInternal, origin) }
     }
   }
-  const registry = createFacilitatorRegistry({ entries: options.entries, sources: [directTransferSource(direct), uniswapSource(swaps)], privateSession: options.privateSession })
-  const executors = new Map<string, LegExecutor>([[DIRECT_TRANSFER_ID, createDirectTransferExecutor(direct)], [UNISWAP_ID, createUniswapExecutor(swaps)]])
+  const registry = createFacilitatorRegistry({
+    entries: options.entries,
+    sources: [directTransferSource(direct), uniswapSource(swaps), thorchainSource({ now: options.now, receiptsProvable: options.receiptsProvable, portsFor })],
+    privateSession: options.privateSession
+  })
+  const executors = new Map<string, LegExecutor>([
+    [DIRECT_TRANSFER_ID, createDirectTransferExecutor(direct)],
+    [UNISWAP_ID, createUniswapExecutor(swaps)],
+    [THORCHAIN_ID, createThorchainExecutor({ now: options.now, receiptsProvable: options.receiptsProvable, portsFor, nonces })]
+  ])
   const rules = options.rules ?? createPaymentRulesStore({ path: null })
   const ruleSettings = createPaymentRulesSettings({ store: rules, facilitatorIds: registry.rowIds, shielding: registry.shielding })
   const holdings = createHoldings({
