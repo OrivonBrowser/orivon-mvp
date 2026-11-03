@@ -60,6 +60,11 @@ describe('an Ethereum transaction', () => {
     expect(eth(call(USDC, '095ea7b3', addressWord(SPENDER), word(0n)), 'eth-transaction').risk).toBe('medium')
   })
 
+  it('rates a transferFrom at a contract it does not know severe, since it may move an NFT, and one at a known token high', () => {
+    expect(eth(call('0x4444444444444444444444444444444444444444', '23b872dd', addressWord(OWNER), addressWord(SPENDER), word(1234n)), 'eth-transaction').risk).toBe('severe')
+    expect(eth(call(USDC, '23b872dd', addressWord(OWNER), addressWord(SPENDER), word(5n)), 'eth-transaction').risk).toBe('high')
+  })
+
   it('rates a call it cannot name and the creation of a contract high, with the contract called as the subject', () => {
     const unknown = eth(call('0x7777777777777777777777777777777777777777', '12345678', word(1n)), 'eth-transaction')
     expect(unknown).toMatchObject({ risk: 'high', contract: { chainId: 1, address: '0x7777777777777777777777777777777777777777' } })

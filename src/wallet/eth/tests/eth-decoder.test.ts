@@ -103,6 +103,28 @@ describe('the facts of a transaction', () => {
     expect(facts).toContain('not one the browser knows')
   })
 
+  it('warns that a transferFrom at a contract it does not know may move an NFT, and rates it severe', () => {
+    const unknown = '0x4444444444444444444444444444444444444444'
+    const drain = call(unknown, '23b872dd', addressWord(OWNER), addressWord(SPENDER), word(1234n))
+    expect(readEthPayload(drain)).toMatchObject({ kind: 'token-transfer', severe: true })
+    const facts = line(drain)
+    expect(facts).toContain('Warning: If this contract is an NFT collection, this sends token number 1234')
+    expect(facts).toContain('not one the browser knows')
+    const known = readEthPayload(call(USDC, '23b872dd', addressWord(OWNER), addressWord(SPENDER), word(5_000_000n)))
+    expect(known).not.toHaveProperty('severe')
+    expect(known?.warnings).toEqual([])
+    expect(readEthPayload(call(unknown, 'a9059cbb', addressWord(SPENDER), word(1234n)))).not.toHaveProperty('severe')
+    expect(line(call(unknown, 'a9059cbb', addressWord(SPENDER), word(1234n)))).not.toContain('NFT')
+  })
+
+  it('warns that an approve of an amount at a contract it does not know may hand over an NFT', () => {
+    const unknown = '0x4444444444444444444444444444444444444444'
+    const facts = line(call(unknown, '095ea7b3', addressWord(SPENDER), word(1234n)))
+    expect(facts).toContain('Warning: If this contract is an NFT collection, this hands 0x1111...1111 token number 1234')
+    expect(line(call(USDC, '095ea7b3', addressWord(SPENDER), word(1234n)))).not.toContain('NFT')
+    expect(line(call(unknown, '39509351', addressWord(SPENDER), word(1234n)))).not.toContain('NFT')
+  })
+
   it('treats an approval with no practical limit as the severe case', () => {
     for (const amount of [UINT256_MAX, 1n << 255n, (1n << 255n) - 1n, 1n << 200n, 1n << 128n]) {
       const facts = line(call(USDC, '095ea7b3', addressWord(SPENDER), word(amount)))

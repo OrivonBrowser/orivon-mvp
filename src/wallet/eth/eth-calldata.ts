@@ -38,14 +38,20 @@ function tokenRows (context: CallContext): FactRow[] {
 }
 
 const tokenName = (context: CallContext): string => knownToken(context.chainId, context.contract)?.symbol ?? `the token at ${shortAddress(context.contract)}`
-const unknownTokenWarning = (context: CallContext): string[] => knownToken(context.chainId, context.contract) === undefined ? ['This token is not one the browser knows, so the amount is in its smallest unit'] : []
+const isUnknownToken = (context: CallContext): boolean => knownToken(context.chainId, context.contract) === undefined
+const unknownTokenWarning = (context: CallContext): string[] => isUnknownToken(context) ? ['This token is not one the browser knows, so the amount is in its smallest unit'] : []
+
+/** ERC-20 and ERC-721 share the selectors of `transferFrom` and `approve`, so a contract the browser does not know may be an NFT collection whose "amount" is a token number. */
+const nftWarning = (verb: string, tokenNumber: bigint): string => `If this contract is an NFT collection, this ${verb} token number ${tokenNumber.toString()}`
 
 function sendReading (context: CallContext, to: Word, amount: Word, from?: Word): EthReading | null {
   if (!isAddress(to) || (from !== undefined && !isAddress(from))) return null
   const { text } = amountText(context, amount)
   const rows: FactRow[] = [{ label: 'Network', value: chainName(context.chainId) }, ...tokenRows(context), { label: 'To', value: address(to) }, { label: 'Amount', value: text }]
   if (from !== undefined) rows.push({ label: 'Taken from', value: address(from) })
-  return { kind: 'token-transfer', headline: `Send ${text} to ${shortAddress(address(to))}`, rows, warnings: unknownTokenWarning(context), contract: context.contract }
+  const mayBeNft = from !== undefined && isUnknownToken(context)
+  const warnings = mayBeNft ? [...unknownTokenWarning(context), nftWarning('sends', amount)] : unknownTokenWarning(context)
+  return { kind: 'token-transfer', headline: `Send ${text} to ${shortAddress(address(to))}`, rows, warnings, contract: context.contract, ...(mayBeNft ? { severe: true as const } : {}) }
 }
 
 /** `set` replaces the allowance of a contract that may be an NFT collection (approve); `permit` is ERC-20 only; `add` adds to the allowance (increaseAllowance), so zero changes nothing. */
@@ -69,7 +75,7 @@ function approvalReading (context: CallContext, mode: ApprovalMode, spender: Wor
     if (knownToken(context.chainId, context.contract) !== undefined || mode === 'permit') return { kind: 'revoke', headline: `Stop ${shortAddress(who)} from spending ${tokenName(context)}`, rows, warnings: [], spender: who, contract: context.contract }
     return {
       kind: 'approval', headline: `Set what ${shortAddress(who)} may spend of ${tokenName(context)} to 0`, rows, spender: who, contract: context.contract,
-      warnings: [`If this contract is an NFT collection, this hands ${shortAddress(who)} token number 0`]
+      warnings: [nftWarning(`hands ${shortAddress(who)}`, 0n)]
     }
   }
   const further = mode === 'add' ? 'a further ' : 'up to '
@@ -81,7 +87,8 @@ function approvalReading (context: CallContext, mode: ApprovalMode, spender: Wor
     }
   }
   const { text } = amountText(context, amount)
-  return { kind: 'approval', spender: who, contract: context.contract, headline: `Let ${shortAddress(who)} spend ${further}${text}`, rows: [...rows, { label: 'Limit', value: mode === 'add' ? `${text} more` : text }], warnings: unknownTokenWarning(context) }
+  const warnings = mode === 'set' && isUnknownToken(context) ? [...unknownTokenWarning(context), nftWarning(`hands ${shortAddress(who)}`, amount)] : unknownTokenWarning(context)
+  return { kind: 'approval', spender: who, contract: context.contract, headline: `Let ${shortAddress(who)} spend ${further}${text}`, rows: [...rows, { label: 'Limit', value: mode === 'add' ? `${text} more` : text }], warnings }
 }
 
 function operatorReading (context: CallContext, operator: Word, approved: Word): EthReading | null {

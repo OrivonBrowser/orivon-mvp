@@ -64,7 +64,9 @@ A Permit2 allowance also has its own end date (`expiration`), shown apart from t
 
 **Unknown is said, not guessed.** A call is named only when its data is exactly the selector and one 32-byte word per
 argument of a function in the table, and an address word has no bits above 160. Any other data reads as "Contract call
-(unknown function 0x...)". A token the table does not know shows its amount in the smallest unit, with a warning.
+(unknown function 0x...)". A token the table does not know shows its amount in the smallest unit, with a warning. ERC-20 and
+ERC-721 share the selectors of `transferFrom` and `approve`, so at a contract the table does not know the warning also says
+that, if it is an NFT collection, the call moves or hands over token number N; a `transferFrom` there is rated severe.
 
 **Text from a request is never shown raw.** A control or format character, a line or paragraph separator, a quote and a bar are
 spelled out or escaped (`\u{a}`, `\u{202e}`, `\"`, `\|`), and every value is cut to a length, so a message cannot fake a row, a
