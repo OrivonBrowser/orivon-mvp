@@ -18,7 +18,7 @@ travels through them, and which are tied to Electron: [`ARCHITECTURE.md`](../ARC
 | [`protocols/`](protocols/) | Finding and loading a site besides DNS and HTTP: ENS, IPFS, and the verifier host that serves them | 6 |
 | [`payments/`](payments/) | The route planner for a payment: legs, routes, weakest-leg score, rules and ranking. Pure | 8 |
 | [`trust/`](trust/) | The trust indicator, from observed behaviour | 7 |
-| [`nostr/`](nostr/) | `window.nostr` (NIP-07) backed by `orivon.id` | none: parked |
+| [`nostr/`](nostr/) | `window.nostr` (NIP-07) as plans over the wallet's `NOSTR_0_1` | none |
 | [`wallet/`](wallet/) | The three wallet layers over the integration registry (Account, Crypto, Address list) and the triage that picks an address for each site | none |
 | [`telemetry/`](telemetry/) | Collection, first-run disclosure, "what has been sent" | 8 |
 | [`libraries/`](libraries/) | What names a shared library: its id grammar and the reference that identifies one copy by hash | none |

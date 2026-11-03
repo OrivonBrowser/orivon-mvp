@@ -18,7 +18,7 @@ In progress: links from other programs that open in Orivon. An `orivon:open?u=..
 
 ## Expected next
 
-- Integrations. Sites use IPFS, Swarm, Ethereum, names and Web3 Score by standard code (`orivon.use`), the person chooses the providers in `orivon://integrations`, and a site can offer providers of its own, among them network nodes, name resolvers, tunnels and sources that load content Orivon has no code for, that the person adds with one question. Next are wallets and payments built on the same codes. A native wallet is on the way.
+- Integrations. Sites use IPFS, Swarm, Ethereum, names and Web3 Score by standard code (`orivon.use`), the person chooses the providers in `orivon://integrations`, and a site can offer providers of its own, among them network nodes, name resolvers, tunnels and sources that load content Orivon has no code for, that the person adds with one question. The built-in wallet is built on these codes; next are payments.
 - Signed self-update: the check runs by default, installing always waits for the person's
   "Yes, install", and a manual download path is always offered.
 - Orivon Explore as a directory of apps.

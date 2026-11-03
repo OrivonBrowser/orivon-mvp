@@ -295,9 +295,10 @@ has the details.
 **Now:** a full browser shell with profiles, private windows and Chrome extensions · the capability
 broker and a Node.js layer · the app loader with hash-pinned apps · `.eth` names and
 `ipfs://` / `ipns://` content verified on your machine · the Web3 Score with providers you choose ·
+a built-in wallet for Ethereum, Bitcoin and Nostr that confirms every signature on its own sheet ·
 packages for Linux, Windows and macOS.
 
-**Expected next, with no promise and no date:** a native wallet is on the way · signed self-update ·
+**Expected next, with no promise and no date:** payments from the built-in wallet · signed self-update ·
 Orivon Explore as a directory of apps · more ported apps.
 
 **Later:** mobile · cross-device sync · stronger sandboxing of untrusted apps · native desktop apps
