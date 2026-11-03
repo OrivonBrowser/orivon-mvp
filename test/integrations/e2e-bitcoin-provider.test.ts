@@ -278,6 +278,7 @@ it('[app:bitcoin-provider-sign-psbt-confirms] reads the previous transactions of
 it('[app:bitcoin-provider-sign-psbt-confirms] shows a severe sheet and signs nothing when the node cannot serve the previous transaction of the foreign P2TR input', async () => {
   const where = await dapp()
   await connect(where)
+  const sent = broadcasts().length
 
   const signing = request(where, 'signPsbt', { psbt: mixedPsbt({ ...foreign, txid: 'ee'.repeat(32) }), signInputs: { [PAYMENT]: [0] } })
   await allowOnThisSite(app)
@@ -288,7 +289,7 @@ it('[app:bitcoin-provider-sign-psbt-confirms] shows a severe sheet and signs not
   await pressReject(sheet).catch(() => {})
   const answer = await signing
   expect(answer.ok).toBe(false)
-  expect(broadcasts()).toEqual([])
+  expect(broadcasts()).toHaveLength(sent)
 }, QA_TEST_TIMEOUT_MS * 2)
 
 it('[app:bitcoin-provider-sign-psbt-confirms] signs a message with the payment address after a Confirm and refuses an address the page was not given', async () => {
