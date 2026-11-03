@@ -358,7 +358,9 @@ orivon.id.publicKey({ curve })       // => Promise<Uint8Array>   derived per ori
 orivon.id.sign({ curve, payload })   // => Promise<Uint8Array>
 
 // --- identity: named identities (cross-origin BY CONSENT) ---
-orivon.id.requestIdentity({ kind })  // => Promise<IdentityHandle | null> — connect prompt
+orivon.id.requestIdentity({ kind })  // => Promise<IdentityHandle | null>; the only kind is 'nostr', an alias of the wallet code
+//   NOSTR_0_1 under this origin: one ordinary question for its public-key and sign rows, the rows window.nostr
+//   and orivon.use('NOSTR_0_1') read; null for another kind or when no Account answers; a decline is 'denied'
 // IdentityHandle.publicKey() : the SAME identity on every site the user connects it to
 // IdentityHandle.signEvent(obj): STRUCTURED, never raw bytes — the Account serialises it, computes
 //   the id and signs. EVERY signature asks the person, kinds 1/6/7 included; the kind only sets
@@ -670,6 +672,19 @@ key, grant or chain of its own, and gives a page nothing `orivon.use` would not.
 - **Another wallet global** is a handler behind another `compat.*` control method, published in the same slot, and is mapped onto
   the codes of its own wallet the same way.
 
+`window.nostr` (NIP-07) is the second such handler, behind `compat.nostr`, mapped onto `NOSTR_0_1` under the same rules as above:
+
+| Request | Answer |
+|---|---|
+| `getRelays` | An empty map, with no question |
+| `getPublicKey` | The ordinary code question for `NOSTR_0_1` `public-key`; the origin's Nostr key in hexadecimal; a decline is `denied` |
+| `signEvent` | One question for `public-key` and `sign` at the first call; an event with a field NIP-01 does not know, or a `pubkey` other than the key the origin was given, is `invalid` before anything is shown; the confirmation sheet draws on every call; the event comes back with `id`, `pubkey` and `sig`, held against the event asked about and its NIP-01 hash |
+| `nip44.encrypt`, `nip44.decrypt` | A question for `encrypt` apart from signing; a confirmation on every call |
+| `nip04.encrypt`, `nip04.decrypt` | `unavailable`, with words that name NIP-44: NIP-04 messages are not authenticated |
+
+A Reject, a decline, a closed question and a withdrawn grant are all `denied` ("User rejected the request."). Asks are serialised
+per tab and site, so a client that fires several requests at login is answered as one that waited.
+
 ### `window.orivonIntegration`: the other side of `orivon.use`
 
 A page-hosted integration is the one that answers a code. It runs in a hidden page at its own origin,
@@ -785,8 +800,8 @@ different Nostr identity to snort.social and noStrudel. So `id` yields two disti
 |---|---|---|
 | Scope | one origin, silent | cross-origin **by design** |
 | Consent | none needed, since it cannot link users across apps | connects automatically on a Web3 Score Level 4 site; elsewhere a one-click or broker grant per site, revocable. A value-bearing action always prompts |
-| Backing | `derive(seed, "app", origin)` | `derive(seed, "identity", identityId)` |
-| Consumer | app-internal crypto | `window.nostr` (NIP-07), future wallet connect |
+| Backing | `derive(seed, "app", origin)` | the Account's NIP-06 Nostr key (`NOSTR_0_1`), never a key derived from the app keys' seed |
+| Consumer | app-internal crypto | `window.nostr` (NIP-07) and `orivon.id.requestIdentity`, which share one grant |
 
 **What `origin` and `identityId` are, precisely** (`ADR-0010`). Both
 are frozen into a key that Orivon cannot yet export, back up or migrate (`ADR-0003`), so two
@@ -799,7 +814,8 @@ spellings of one of them are two different identities, permanently.
   disagree, and skipping that gives a sandboxed opaque-origin document the embedder's grants and
   identity key (T3, T13b). For a document opened from this computer the key is its `file:` URL,
   so a moved or renamed file has other keys.
-- **`identityId`** is **opaque and broker-generated, never a user-typed name and never derived
+- **`identityId`**, wherever Orivon itself derives the key of a named identity (`requestIdentity`'s only kind is an Account
+  key, so none does today), is **opaque and broker-generated, never a user-typed name and never derived
   from one.** The user-visible label is stored beside the identity, not used to derive it.
   Otherwise renaming an identity, or merely changing its case, destroys the npub with nothing to
   restore from.
@@ -808,8 +824,11 @@ The connect rule for named identities, wallet accounts included: they connect au
 Score Level 4 (trustless); on any other site a one-click or broker grant is asked first; a value-bearing action (a
 signature that moves money, a send) always prompts, on every site.
 
-`window.nostr` semantics: injected in ordinary tabs; first `getPublicKey()` per site connects under the rule above and
-answers the site's own Nostr key (`NOSTR_0_1`, the NIP-06 list of the Account). After connecting, every `signEvent` and
+`window.nostr` semantics: injected in an ordinary tab's top frame; first `getPublicKey()` per site connects under the rule above and
+answers the site's own Nostr key (`NOSTR_0_1`, the NIP-06 list of the Account); the first `signEvent` asks for that key and the right
+to sign in one question, and `nip44` needs the right to encrypt apart from signing. `getRelays` answers an empty map, and `nip04`
+answers `unavailable` because its messages are not authenticated. `orivon.id.requestIdentity({ kind: 'nostr' })` asks for the same
+rows, so a site connected through one is connected through the other and one switch on its Uses page ends both. After connecting, every `signEvent` and
 every NIP-44 encryption or decryption still asks the person, kinds 1, 6 and 7 included, because the `account` section
 confirms each call whatever the module says; the kind sets only the tone of the question. A client that signs many
 events therefore shows many questions. Presence of `window.nostr` is fingerprintable, as it is of every NIP-07

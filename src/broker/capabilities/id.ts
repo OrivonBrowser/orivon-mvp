@@ -6,12 +6,10 @@
 // SCOPE: publicKey and sign only. Both are the APP KEYS half of
 // capability-api.ts's "Two kinds of identity" (per-origin, silent, no
 // consent needed because they cannot link a user across apps) -- NOT
-// requestIdentity, the NAMED IDENTITIES half, which is cross-origin by
-// design and needs the connect-prompt UI. That UI does not exist yet, and
-// this file does not attempt to stand in for it: preload/README.md's own
-// rule is that a method which can only ever fail is worse than a method
-// that is not there at all, and requestIdentity has no honest answer to
-// give until the prompt exists.
+// requestIdentity, the NAMED IDENTITIES half. That one is an alias of the
+// wallet code NOSTR_0_1, asked under the calling origin through
+// `orivon.use`, so it has no entry point here and no key of its own: the
+// page-side handle is built in preload/surface/main-world-socket.ts.
 
 import { derivePublicKey, signWithP256 } from '../policy/derive-p256.js'
 import { fail } from '../errors.js'
