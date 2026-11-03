@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ANCHOR_URL, askConfirmationAnchored, bindAskAnchored, createAskAnchored, type AnchorDeps } from '../confirm-anchor.js'
+import { EventEmitter } from 'node:events'
+import { ANCHOR_URL, askConfirmationAnchored, bindAskAnchored, createAskAnchored, openAnchorTab, type AnchorDeps } from '../confirm-anchor.js'
 import type { Confirmation } from '../ask-confirmation.js'
 import type { ConfirmAnswer } from '../confirm-spec.js'
 import { SPEC } from './confirm-support.js'
@@ -161,5 +162,57 @@ describe('the bound ask', () => {
 
   it('names the wallet\'s activity page as the anchor', () => {
     expect(ANCHOR_URL).toBe('orivon://wallet/activity')
+  })
+})
+
+/** A window whose tabs act as the manager's do: the shell's own page is opened by `openInternal`, and `createTab` refuses an `orivon:` address by leaving the tab on about:blank. */
+function tabsRig (tabs: Array<{ id: string, url: string }>, opens = true) {
+  const contents = new Map<string, EventEmitter & { isLoading: () => boolean, getURL: () => string, loading: boolean, url: string }>()
+  const calls: string[] = []
+  let active = tabs[0]?.id ?? null
+  const track = (id: string, url: string, loading: boolean): void => {
+    const emitter = Object.assign(new EventEmitter(), { loading, url, isLoading () { return this.loading }, getURL () { return this.url } })
+    contents.set(id, emitter)
+  }
+  for (const tab of tabs) track(tab.id, tab.url, false)
+  const manager = {
+    getState: () => ({ tabs: [...contents.entries()].map(([id, wc]) => ({ id, url: wc.url, displayUrl: wc.url })), activeTabId: active }),
+    activateTab: (id: string) => { calls.push(`activate ${id}`); active = id },
+    createTab: (url: string) => { calls.push(`createTab ${url}`); track('blank', 'about:blank', false); active = 'blank'; return 'blank' },
+    openInternal: (page: string, path: string) => {
+      calls.push(`openInternal ${page} ${path}`)
+      if (!opens) return
+      track('wallet-tab', 'about:blank', true)
+      active = 'wallet-tab'
+    },
+    liveWebContents: (id: string) => contents.get(id)
+  }
+  const arrive = (id: string): void => { const wc = contents.get(id); if (wc === undefined) return; wc.url = ANCHOR_URL; wc.loading = false; wc.emit('did-stop-loading') }
+  return { window: { tabs: manager } as never, calls, arrive }
+}
+
+describe('the tab the anchor is asked on', () => {
+  it('is the wallet\'s activity tab that is open already, brought to the front', async () => {
+    const rig = tabsRig([{ id: 'other', url: 'https://a.example/' }, { id: 'activity', url: ANCHOR_URL }])
+    await expect(openAnchorTab(rig.window)).resolves.toBe('activity')
+    expect(rig.calls).toEqual(['activate activity'])
+  })
+
+  it('is the shell\'s own page opened for the purpose, never an orivon address given to createTab, and is waited for until it has loaded', async () => {
+    const rig = tabsRig([{ id: 'other', url: 'https://a.example/' }])
+    let tab: string | undefined
+    const opened = openAnchorTab(rig.window).then((id) => { tab = id })
+    await flush()
+    expect(rig.calls).toEqual(['openInternal wallet /activity'])
+    expect(tab).toBeUndefined()
+    rig.arrive('wallet-tab')
+    await opened
+    expect(tab).toBe('wallet-tab')
+    expect(rig.calls.some((call) => call.startsWith('createTab'))).toBe(false)
+  })
+
+  it('is no tab when a window too full to open the page leaves another page in front', async () => {
+    const rig = tabsRig([{ id: 'other', url: 'https://a.example/' }], false)
+    await expect(openAnchorTab(rig.window)).resolves.toBeUndefined()
   })
 })
