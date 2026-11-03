@@ -11,7 +11,7 @@ const signal = new AbortController().signal
 const ADDRESS = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
 const TXID = `0x${'ab'.repeat(32)}`
 
-interface Seen { principal: string, code: string, fn: string, args: readonly unknown[], options: { onBehalfOf?: string, sender?: number } }
+interface Seen { principal: string, code: string, fn: string, args: readonly unknown[], options: { onBehalfOf?: string, sender?: number, background?: true } }
 
 function rig (answer: (seen: Seen) => unknown, proven: RouterPortsDeps['provenRead'] = async () => ({ value: null, proven: true }), own: RouterPortsDeps['ownBitcoinAddresses'] = async (receive) => [receive]) {
   const seen: Seen[] = []
@@ -152,8 +152,12 @@ describe('the ports over the standards', () => {
     expect(ok.seen[0]).toMatchObject({ principal: PAYMENTS_PRINCIPAL, code: 'ETH_0_1', fn: 'signTransaction', options: { onBehalfOf: SITE, sender: 7 } })
     const code = async (answer: string): Promise<unknown> => (await rig(() => failing(answer)).ports.sign.ethereum({ from: ADDRESS, to: ADDRESS, nonce: 1, gas: 21_000, maxFeePerGas: '0x1', maxPriorityFeePerGas: '0x1', chainId: 1 }, PAYER, signal).catch((error: LegError) => error.kind))
     expect(await code('denied')).toBe('declined')
-    expect(await code('closed')).toBe('unavailable')
+    expect(await code('closed')).toBe('cancelled')
     expect(await code('invalid')).toBe('refused')
+    const background = rig(({ fn }) => fn === 'signTransaction' ? signed : null)
+    await background.ports.sign.ethereum({ from: ADDRESS, to: ADDRESS, nonce: 1, gas: 21_000, maxFeePerGas: '0x1', maxPriorityFeePerGas: '0x1', chainId: 1 }, { origin: SITE, background: true }, signal)
+    expect(background.seen[0]?.options).toMatchObject({ onBehalfOf: SITE, background: true })
+    expect(background.seen[0]?.options.sender).toBeUndefined()
     const btc = rig(({ fn }) => fn === 'signTransaction' ? { psbt: Uint8Array.of(1), txHex: '0a0b' } : null)
     expect(await btc.ports.sign.bitcoin(Uint8Array.of(1), PAYER, signal)).toEqual(Uint8Array.of(10, 11))
     expect(btc.seen[0]).toMatchObject({ code: 'BTC_0_1', options: { sender: 7 } })
