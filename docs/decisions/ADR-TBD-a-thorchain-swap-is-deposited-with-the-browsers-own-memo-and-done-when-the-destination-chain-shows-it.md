@@ -22,14 +22,15 @@ THORNode is a public server whose answers nothing proves (Connection L1). A host
 
 ## Alternatives considered
 
-- **Use the memo, vault and router the quote returns.** Rejected: each is a field a hostile node can set to pay itself.
+- **Use the memo and router the quote returns.** Rejected: each is a field a hostile node can set to pay itself.
+- **Refuse the vault the quote returns and use the one `inbound_addresses` lists.** Rejected as a remedy: both answers come from the same single, unproven server, so the trust moves and does not go away.
 - **Take the swap as done when THORNode says its outbound is signed.** Rejected: see Context; the runner would start the next leg on a claim.
 - **Approve the router for an unlimited amount, once.** Rejected: the router is then trusted with every later balance of the token, for a saving of one signature.
 - **Cache the inbound addresses.** Rejected: THORChain retires vaults and tells integrators never to cache them; funds sent to a retired vault are lost.
 
 ## Reasoning
 
-Every field that decides where the funds go is written by the browser or checked against a table it holds, so a node that lies makes a leg unavailable and cannot move the funds elsewhere. Tying done to the destination chain keeps a route's later legs from spending on a claim.
+The memo, the asset, the destination, the limit and the router are written by the browser or checked against a table it holds, so a node that lies about them makes a leg unavailable and cannot send the funds elsewhere. The vault is the one field that decides where funds go and is taken on the node's word: it is checked for its shape (a well-formed address of the chain) and read again after Pay, but a well-formed address of an attacker's passes. A Bitcoin deposit then pays that address directly, an Ether deposit is forwarded to it by the pinned router, and a USDC deposit is credited to it. This build accepts that exposure, *provisionally*; the mitigation is to require the same inbound addresses from at least two independent THORNode operators before the signature, and it is an open question for the owner. Tying done to the destination chain keeps a route's later legs from spending on a claim.
 
 ## Consequences
 

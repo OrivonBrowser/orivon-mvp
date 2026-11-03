@@ -67,7 +67,9 @@ describe('a Bitcoin deposit to THORChain', () => {
     await r.executor().start(leg, r.signal)
     expect(r.node.quotes.slice(0, before).every((asked) => asked.destination === undefined || asked === r.node.quotes[before - 1])).toBe(true)
     const final = r.node.quotes[r.node.quotes.length - 1]
-    expect(final).toMatchObject({ destination: ETH_DESTINATION, refundAddress: BTC_ADDRESS, toleranceBps: 100 })
+    expect(final).toMatchObject({ destination: ETH_DESTINATION })
+    expect(final?.refundAddress).toBeUndefined()
+    expect(final?.toleranceBps).toBeUndefined()
   })
 
   it('reads the vault again and deposits to the one listed now, not the one the quote named', async () => {
@@ -173,5 +175,37 @@ describe('a Bitcoin deposit to THORChain', () => {
     const next = await r.executor().advance(state, r.signal) as ThorchainState
     expect(next).toMatchObject({ phase: 'confirming', swap: { stage: 'swapping' } })
     expect(r.chain.statusFor).toEqual([])
+  })
+})
+
+describe('a Bitcoin deposit held before it is sent', () => {
+  async function held () {
+    const r = thorRig()
+    const executor = r.executor()
+    const state = await executor.start(await r.confirm({ from: BITCOIN_ASSET, to: ETH, amount: WEI }, ETH_DESTINATION), r.signal) as ThorchainState
+    return { r, executor, state }
+  }
+
+  it.each([
+    ['the vault was retired', (r: Awaited<ReturnType<typeof held>>['r']) => { r.node.vaults = [vault('BTC', { address: 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq' }), vault('ETH')] }],
+    ['trading was paused', (r: Awaited<ReturnType<typeof held>>['r']) => { r.node.vaults = [vault('BTC', { chainTradingPaused: true }), vault('ETH')] }],
+    ['the chain was halted', (r: Awaited<ReturnType<typeof held>>['r']) => { r.node.vaults = [vault('BTC', { halted: true }), vault('ETH')] }],
+    ['it was signed long ago', (r: Awaited<ReturnType<typeof held>>['r']) => { r.clock.now += 11 * 60_000 }]
+  ])('is not sent when %s', async (_name, change) => {
+    const { r, executor, state } = await held()
+    change(r)
+    const next = await executor.advance(state, r.signal)
+    expect(next.phase).toBe('failed')
+    expect(r.btc.world.sent).toHaveLength(0)
+  })
+
+  it('waits when the vaults cannot be read, and sends a transaction the network already knows', async () => {
+    const { r, executor, state } = await held()
+    r.ports.thornode.inboundAddresses = async () => { throw new Error('down') }
+    expect(await executor.advance(state, r.signal)).toEqual(state)
+    expect(r.btc.world.sent).toHaveLength(0)
+    r.node.vaults = [vault('BTC', { address: 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq' }), vault('ETH')]
+    r.btc.world.confirmations.set(state.txid, 1)
+    expect((await executor.advance(state, r.signal)).phase).not.toBe('failed')
   })
 })

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { fail } from '../../../broker/errors.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
+import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
 import { emptyTriageState } from '../../../wallet/address-groups.js'
 import { describeBuiltins } from '../../integrations/builtins/index.js'
 import { PAYMENT_KEY } from '../facilitator-registry.js'
@@ -53,6 +54,7 @@ describe('the payments services', () => {
     for (const call of r.asked) expect(call).toMatchObject({ principal: 'internal:payments', onBehalfOf: SITE })
     expect(r.services.supportedAssets().map((entry) => entry.asset.asset)).toEqual(['ETH', 'USDC', 'USDT', 'DAI', 'WETH', 'BTC'])
     expect(r.services.executorFor(DIRECT_TRANSFER_ID)?.id).toBe('direct-transfer')
+    expect(r.services.executorFor(THORCHAIN_ID)?.id).toBe('thorchain')
     expect(r.services.executorFor('builtin:other')).toBeUndefined()
   })
 
@@ -76,6 +78,7 @@ describe('the payments services', () => {
     expect(r.services.supportedAssets()).toEqual([])
     expect(await r.services.holdings(SITE)).toEqual([])
     expect(r.services.executorFor(DIRECT_TRANSFER_ID)).toBeUndefined()
+    expect(r.services.executorFor(THORCHAIN_ID)).toBeUndefined()
     expect(r.asked).toEqual([])
   })
 

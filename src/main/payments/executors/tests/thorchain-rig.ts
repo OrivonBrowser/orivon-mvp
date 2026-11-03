@@ -17,6 +17,7 @@ import { depositLog, transferOutLog } from '../../../../wallet/eth/thorchain-cal
 import type { ConfirmedLeg, Payer } from '../executor.js'
 import { confirmedLeg, LegError } from '../executor.js'
 import type { EthReceipt } from '../ports.js'
+import type { NonceLedger } from '../nonce-ledger.js'
 import { createThorchainExecutor } from '../thorchain.js'
 import type { BitcoinTransaction, DepositOutput, ThorchainPorts } from '../thorchain-ports.js'
 import type { ThorchainState } from '../thorchain-state.js'
@@ -52,6 +53,8 @@ export function thorRig () {
   btc.world.coins = [{ txid: COIN_TXID, index: 0, sats: Number(BTC_FUNDS), address: BTC_ADDRESS }]
   const chain: Chain = { status: null, bitcoin: new Map(), asked: [], tamper: (outputs) => outputs, statusFor: [] }
   const settings = { receiptsProvable: true }
+  /** The time the executors read; a test moves it to let a quote or a deposit lapse. */
+  const clock = { now: NOW }
   const ports: ThorchainPorts = {
     eth: eth.port,
     btc: btc.port,
@@ -87,9 +90,9 @@ export function thorRig () {
     bitcoinTransaction: async (txid) => chain.bitcoin.get(txid) ?? null
   }
   const facilitator = createThorchainFacilitator(deps(node, { thornode: node.reads }))
-  const executor = (): ReturnType<typeof createThorchainExecutor> => createThorchainExecutor({ now: () => NOW, receiptsProvable: () => settings.receiptsProvable, portsFor: () => ports })
+  const executor = (nonces?: NonceLedger): ReturnType<typeof createThorchainExecutor> => createThorchainExecutor({ now: () => clock.now, receiptsProvable: () => settings.receiptsProvable, portsFor: () => ports, ...(nonces === undefined ? {} : { nonces }) })
   return {
-    node, eth, btc, chain, settings, ports, facilitator, executor, signal: new AbortController().signal,
+    node, eth, btc, chain, settings, clock, ports, facilitator, executor, signal: new AbortController().signal,
     async confirm (request: LegRequest, destination: string, payer: Payer = PAYER): Promise<ConfirmedLeg> {
       const [quoted] = await facilitator.quote(request)
       const checked = checkQuotedLeg(quoted, request, facilitator, NOW, LIMITS)

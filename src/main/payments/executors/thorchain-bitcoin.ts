@@ -14,7 +14,7 @@ import type { ConfirmedLeg } from './executor.js'
 import { LegError, refuse } from './executor.js'
 import type { Coin } from './ports.js'
 import type { ThorchainPorts } from './thorchain-ports.js'
-import { THORCHAIN_EXECUTOR_ID } from './thorchain-state.js'
+import { DEPOSIT_VALID_MS, THORCHAIN_EXECUTOR_ID } from './thorchain-state.js'
 import type { SwapPayout, ThorchainState } from './thorchain-state.js'
 
 /** The share of THORChain's fee rate a deposit must pay, in percent: the size of a transaction is estimated before it is signed, so a hair under the rate is not a refusal. */
@@ -81,6 +81,25 @@ export function checkDeposit (built: { readonly psbt: Uint8Array, readonly chang
   if (fee < 0n || fee > BigInt(MAX_BTC_FEE_RATE) * size) return 'the fee of the payment is above what Orivon pays'
   if (fee * 100n < BigInt(Math.ceil(plan.gasRate)) * size * RATE_FLOOR_PERCENT) return 'the fee of the payment is below the rate THORChain asks'
   return { outputs, spentFrom: [...spentFrom] }
+}
+
+/**
+ * Whether a deposit still held, not yet known to the network, may be sent: the vault is read again, because one named long ago may be retired
+ * since and funds sent to a retired vault are lost. `stop` says why not; `wait` is a read that failed, so nothing is decided now. A
+ * transaction the network already knows is let through, which covers a crash between the send and the save.
+ */
+export async function bitcoinDepositRefusal (deps: BitcoinDepositDeps, state: ThorchainState, signal: AbortSignal): Promise<{ readonly stop: string } | { readonly wait: true } | undefined> {
+  if (state.phase !== 'signed') return undefined
+  const seen = await deps.ports.btc.confirmations(state.txid, signal).catch(() => undefined)
+  if (seen === undefined) return { wait: true }
+  if (seen !== null) return undefined
+  const listed = await deps.ports.thornode.inboundAddresses(signal).catch(() => undefined)
+  if (listed === undefined) return { wait: true }
+  const vault = listed.find((entry) => entry.chain === 'BTC')
+  if (vault === undefined || vault.address !== state.expected.to) return { stop: 'THORChain no longer lists the vault the deposit pays' }
+  if (vault.halted || vault.globalTradingPaused || vault.chainTradingPaused) return { stop: 'THORChain has paused trading on this chain' }
+  if (deps.now() - state.signedAt > DEPOSIT_VALID_MS) return { stop: 'the deposit was signed too long ago to be sent' }
+  return undefined
 }
 
 export async function startBitcoinDeposit (deps: BitcoinDepositDeps, input: ConfirmedLeg, plan: BitcoinDepositPlan, payout: SwapPayout, signal: AbortSignal): Promise<ThorchainState> {

@@ -1,5 +1,5 @@
 // The memo of a swap, built by the browser and never taken from the node that quoted it. The node's own memo is only read back and compared:
-// a node that names another destination, an affiliate or another asset is a node the swap is not made through.
+// a node that names another destination, a refund address, an affiliate or another asset is a node the swap is not made through.
 
 import { parseMemo } from '../../wallet/eth/decoders/thorchain-router.js'
 import { toChecksumAddress, parseAddress } from '../../wallet/sign-payloads/eth-address.js'
@@ -48,6 +48,6 @@ export function memoMismatch (nodeMemo: string, to: ThorAsset, destination: stri
   if (!sameAsset(to, read.asset)) return 'the node wrote a memo for another asset'
   if (!sameDestination(to, read.destination, memoDestination(to, destination))) return 'the node wrote a memo for another destination'
   if (read.affiliate !== '' || (read.affiliateBps !== null && read.affiliateBps > 0n)) return 'the node wrote a memo with an affiliate'
-  if (read.streaming) return 'the node wrote a memo for a streaming swap'
+  if (read.refund !== '') return 'the node wrote a memo with a refund address that was not asked for'
   return undefined
 }

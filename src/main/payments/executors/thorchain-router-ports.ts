@@ -5,7 +5,7 @@
 import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import type { DepositStatus, InboundAddress, OutTx, PlannedOutTx, SwapQuote } from '../../../payments/clients/thornode.js'
 import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
-import { createRouterPorts } from './router-ports.js'
+import { createRouterPorts, signFailed } from './router-ports.js'
 import type { RouterPortsDeps } from './router-ports.js'
 import { PortError } from './ports.js'
 import type { ThorchainPorts, ThornodePort } from './thorchain-ports.js'
@@ -136,7 +136,7 @@ export function createThorchainPorts (deps: RouterPortsDeps): (origin: string) =
       thornode,
       async buildDeposit (outputs, feeRate, coins, payer, signal) {
         const asked = outputs.map((output) => 'data' in output ? { data: output.data } : { address: output.address, amountSats: output.amountSats })
-        const built = await ask(BTC, 'buildTransaction', [asked, feeRate, coins], signal, payer.sender).catch(() => { throw unavailable() }) as { psbt?: unknown, changeAddress?: unknown } | null
+        const built = await ask(BTC, 'buildTransaction', [asked, feeRate, coins], signal, payer.sender).catch((error: unknown) => { throw signFailed(error) }) as { psbt?: unknown, changeAddress?: unknown } | null
         const changeAddress = built?.changeAddress
         if (!(built?.psbt instanceof Uint8Array) || (changeAddress !== null && typeof changeAddress !== 'string')) throw unavailable()
         return { psbt: built.psbt, changeAddress }

@@ -156,10 +156,12 @@ describe('prepare', () => {
     return { node, facilitator, leg, done: await facilitator.prepare(leg, { destination, refund: { kind: 'address', address: OWN_BTC } }) }
   }
 
-  it('sends the destination, the refund address and a tolerance in one quote and returns the vault for Bitcoin', async () => {
+  it('sends the destination alone in one quote and returns the vault for Bitcoin', async () => {
     const { node, leg, done } = await prepared([BITCOIN_ASSET, ETH, 10n ** 16n], ETH_DESTINATION)
     expect(node.quotes).toHaveLength(1)
-    expect(node.quotes[0]).toMatchObject({ from: 'BTC.BTC', to: 'ETH.ETH', destination: ETH_DESTINATION, refundAddress: OWN_BTC, toleranceBps: 100 })
+    expect(node.quotes[0]).toMatchObject({ from: 'BTC.BTC', to: 'ETH.ETH', destination: ETH_DESTINATION })
+    expect(node.quotes[0]?.refundAddress).toBeUndefined()
+    expect(node.quotes[0]?.toleranceBps).toBeUndefined()
     expect(done).toEqual({ input: leg.input, output: leg.output, fee: leg.fee, target: BTC_VAULT })
     expect(changesOnPrepare(leg, done)).toEqual([])
   })
@@ -195,7 +197,7 @@ describe('prepare', () => {
     ['another destination', (memo: string) => memo.replace(ETH_DESTINATION, '0x7777777777777777777777777777777777777777')],
     ['an affiliate', (memo: string) => `${memo}:thor1attacker:900`],
     ['another asset', (memo: string) => memo.replace('ETH.ETH', 'ETH.USDC-EB48')],
-    ['a streaming limit', (memo: string) => memo.replace(/:(\d+)$/, ':$1/10/0')],
+    ['a refund address', (memo: string) => memo.replace(ETH_DESTINATION, `${ETH_DESTINATION}/bc1qrefund`)],
     ['a payout handed to a contract', (memo: string) => `${memo}::0:agg:0xabc:1`],
     ['a synth', (memo: string) => memo.replace('ETH.ETH', 'ETH/ETH')],
     ['no swap at all', () => 'OUT:ABCDEF']

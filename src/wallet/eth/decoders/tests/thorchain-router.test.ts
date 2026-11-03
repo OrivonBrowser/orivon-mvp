@@ -38,6 +38,18 @@ function facts (data: `0x${string}`, value = 0n, to = ROUTER, chainId = 1): stri
   return line as string
 }
 
+describe('a memo with a refund address', () => {
+  it('shows the destination alone in the headline, and the refund address in a row of its own', () => {
+    const honest = facts(depositCall(ZERO, 10n ** 18n, `=:ETH.USDC-EB48:${ETH_DESTINATION}/${BTC_DESTINATION}:100000000`), 10n ** 18n)
+    const hostile = facts(depositCall(ZERO, 10n ** 18n, `=:ETH.USDC-EB48:${ETH_DESTINATION}/0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef:100000000`), 10n ** 18n)
+    expect(honest).toContain('for USDC to 0x2222...2222')
+    expect(hostile).toContain('for USDC to 0x2222...2222')
+    expect(hostile).not.toContain('to 0x2222...beef')
+    expect(honest).toContain(`Refund to: ${BTC_DESTINATION}`)
+    expect(honest).toContain(`To: ${ETH_DESTINATION}`)
+  })
+})
+
 describe('the pinned router', () => {
   it('is the one router of Ethereum, found by its chain and compared without case', () => {
     expect(THORCHAIN_ROUTERS.map((router) => router.chainId)).toEqual([1])
@@ -52,9 +64,11 @@ describe('the pinned router', () => {
 
 describe('a memo', () => {
   it('reads a swap of each written form and spells a nickname out', () => {
-    expect(parseMemo(`=:BTC.BTC:${BTC_DESTINATION}:123456`)).toEqual({ kind: 'swap', asset: 'BTC.BTC', destination: BTC_DESTINATION, limit: 123456n, streaming: false, affiliate: '', affiliateBps: null })
+    expect(parseMemo(`=:BTC.BTC:${BTC_DESTINATION}:123456`)).toEqual({ kind: 'swap', asset: 'BTC.BTC', destination: BTC_DESTINATION, refund: '', limit: 123456n, streaming: false, affiliate: '', affiliateBps: null })
     expect(parseMemo(`s:b:${BTC_DESTINATION}`)).toMatchObject({ kind: 'swap', asset: 'BTC.BTC', limit: null })
-    expect(parseMemo(`SWAP:eth.usdc-eb48:${ETH_DESTINATION}:5/10/0:me:30`)).toEqual({ kind: 'swap', asset: 'ETH.USDC-EB48', destination: ETH_DESTINATION, limit: 5n, streaming: true, affiliate: 'me', affiliateBps: 30n })
+    expect(parseMemo(`SWAP:eth.usdc-eb48:${ETH_DESTINATION}:5/10/0:me:30`)).toEqual({ kind: 'swap', asset: 'ETH.USDC-EB48', destination: ETH_DESTINATION, refund: '', limit: 5n, streaming: true, affiliate: 'me', affiliateBps: 30n })
+    expect(parseMemo(`=:e:${ETH_DESTINATION}/${BTC_DESTINATION}:7`)).toMatchObject({ kind: 'swap', destination: ETH_DESTINATION, refund: BTC_DESTINATION })
+    expect(parseMemo(`=:e:${ETH_DESTINATION}/a/b:7`)).toMatchObject({ kind: 'other' })
     expect(parseMemo(`=:e::0`)).toMatchObject({ kind: 'swap', asset: 'ETH.ETH', destination: '', limit: 0n })
   })
 

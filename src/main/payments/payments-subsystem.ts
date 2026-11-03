@@ -23,6 +23,7 @@ import { walletServices } from '../wallet/wallet-subsystem.js'
 import { directTransferSource } from './direct-transfer-source.js'
 import { createDirectTransferExecutor } from './executors/direct-transfer.js'
 import type { LegExecutor } from './executors/executor.js'
+import { createNonceLedger } from './executors/nonce-ledger.js'
 import { createThorchainExecutor } from './executors/thorchain.js'
 import type { ThorchainPorts } from './executors/thorchain-ports.js'
 import { createThorchainPorts } from './executors/thorchain-router-ports.js'
@@ -70,10 +71,11 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     const ownBitcoinAddresses = async (receive: string): Promise<readonly string[]> => readers === undefined ? [receive] : await paymentsBitcoinAddresses(readers.service)(receive)
     return createThorchainPorts({ callInternal, provenRead: options.provenRead() ?? noProvenRead, ownBitcoinAddresses })(origin)
   }
-  const direct = { now: options.now, testNetworks: options.testNetworks, receiptsProvable: options.receiptsProvable, portsFor }
+  const nonces = createNonceLedger()
+  const direct = { now: options.now, testNetworks: options.testNetworks, receiptsProvable: options.receiptsProvable, portsFor, nonces }
   const registry = createFacilitatorRegistry({ entries: options.entries, sources: [directTransferSource(direct), thorchainSource({ now: options.now, receiptsProvable: options.receiptsProvable, portsFor })], privateSession: options.privateSession })
   const executor = createDirectTransferExecutor(direct)
-  const thorchain = createThorchainExecutor({ now: options.now, receiptsProvable: options.receiptsProvable, portsFor })
+  const thorchain = createThorchainExecutor({ now: options.now, receiptsProvable: options.receiptsProvable, portsFor, nonces })
   const holdings = createHoldings({
     balances: () => walletReaders()?.balances,
     account: async () => {

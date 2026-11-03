@@ -97,7 +97,7 @@ pinned router logs its `Deposit` for this vault, this asset and this amount. A l
 failed, because the funds may still be in flight; what to tell the page is the runner's. The payout threshold is the memo's limit, so a swap that pays out less is refunded
 rather than completed (*provisional*, until a real swap shows how the outbound fee counts against the limit).
 
-**The vaults and the price are read again after Pay.** Vaults churn, so the executor lists the inbound addresses again, asks the final quote with the destination and a refund address, and builds the
+**The vaults and the price are read again after Pay.** Vaults churn, so the executor lists the inbound addresses again, asks the final quote with the destination alone (no refund address, which would only bend the node's memo, and no tolerance), and builds the
 deposit to the vault listed now; it refuses on a pause, a vault or router it cannot use, a memo of the node's that differs from its own, an amount under the node's minimums, and a price that
 now pays less than the person confirmed. A router deposit is valid for ten minutes at most, or until the quote's expiry. A Bitcoin deposit pays the larger of the wallet's rate and THORChain's, and is
 refused when the wallet builds anything but the vault first, the one data output and the person's own change, when an input is not the person's own coin (THORChain refunds to the

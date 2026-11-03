@@ -6,6 +6,9 @@ import type { LegState } from './executor.js'
 
 export const THORCHAIN_EXECUTOR_ID = 'thorchain'
 
+/** How far ahead of now a deposit may stay valid at most: a router refuses it afterwards, and a vault named long ago may be retired. */
+export const DEPOSIT_VALID_MS = 10 * 60_000
+
 export type SwapChain = 'BTC' | 'ETH'
 
 /** What the destination chain must show for the leg to be done. */
@@ -29,6 +32,8 @@ export interface SwapDeposit {
   readonly asset: string | null
   readonly amount: string
   readonly router: string
+  /** Seconds since 1970 after which the router refuses the deposit, as decimal text. */
+  readonly expiration: string
 }
 
 /** The exact-amount allowance a token deposit needs, signed with the deposit and sent before it. */

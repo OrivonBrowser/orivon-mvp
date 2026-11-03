@@ -3,7 +3,8 @@
 // Bitcoin deposit and a Bitcoin payout, and anvil for the Ether and USDC deposits and the router's payout.
 // The mock's two addresses are not ones the browser can use (a vault that is no Bitcoin address, a router that is not the pinned one):
 // the unskipped spec first shows that both are refused, then answers the same requests with a real vault and the pinned router, as a
-// node that is behaving would.
+// node that is behaving would. A vault that is well formed is taken on the node's word, and the spec does not claim otherwise: it shows
+// the refusal of a malformed vault and of a router that is not pinned.
 // The devnet parts are opt-in and skipped, with the reason printed, unless ORIVON_DEVNETS=1 is set and Docker answers
 // (test/support/devnets/README.md).
 //
@@ -172,7 +173,7 @@ it('[app:pay-thorchain-leg-shows-network-custody] a THORChain leg is shown as a 
   expect(quotes.length).toBeGreaterThan(1)
   for (const url of quotes) expect([...url.searchParams.keys()].sort()).toEqual(['amount', 'from_asset', 'to_asset'])
 
-  // The person pays: only now does THORNode learn the destination and the refund address.
+  // The person pays: only now does THORNode learn the destination, and never a refund address: THORChain refunds to the sender.
   const eth = memoryEth()
   const signs = { count: 0 }
   const ports: ThorchainPorts = {
@@ -188,7 +189,7 @@ it('[app:pay-thorchain-leg-shows-network-custody] a THORChain leg is shown as a 
   const leg = await confirm(facilitator, { from: ETH, to: BITCOIN_ASSET, amount: 2_000_000n }, MAINNET_PAYEE, account.address)
   const finals = mock.requests.slice(paid).map((request) => new URL(request.url, 'http://mock.test').searchParams).filter((params) => params.has('destination'))
   expect(finals.length).toBeGreaterThan(0)
-  expect(finals.every((params) => params.get('destination') === MAINNET_PAYEE && params.get('refund_address') === account.address)).toBe(true)
+  expect(finals.every((params) => params.get('destination') === MAINNET_PAYEE && !params.has('refund_address') && !params.has('tolerance_bps'))).toBe(true)
   const held = await run.start(leg, signal) as ThorchainState
   expect(held).toMatchObject({ phase: 'signed', swap: { stage: 'deposit', source: 'ETH', payout: { chain: 'BTC', destination: MAINNET_PAYEE } } })
   expect(signs.count).toBe(1)

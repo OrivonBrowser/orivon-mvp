@@ -4,24 +4,24 @@
 
 import { thorPairOf, toThorUnits, fromThorUnits } from '../../../payments/facilitators/thorchain-assets.js'
 import { destinationRefusal, ethereumRouter, quoteRefusal, vaultsFor } from '../../../payments/facilitators/thorchain-checks.js'
-import { limitOf, SLIPPAGE_BPS, swapMemo } from '../../../payments/facilitators/thorchain-memo.js'
+import { limitOf, swapMemo } from '../../../payments/facilitators/thorchain-memo.js'
 import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
 import type { SwapQuoteRequest } from '../../../payments/clients/thornode.js'
 import type { BtcNetwork } from '../../../wallet/btc/btc-address.js'
 import { advanceBitcoin } from './bitcoin-transfer.js'
 import { adoptEthereum } from './ethereum-transfer.js'
 import type { ConfirmedLeg, LegExecutor, LegState } from './executor.js'
-import { isAbsorbing, isConfirmedLeg, LegError, refuse } from './executor.js'
+import { failed, isAbsorbing, isConfirmedLeg, LegError, refuse } from './executor.js'
 import { createNonceLedger } from './nonce-ledger.js'
+import type { NonceLedger } from './nonce-ledger.js'
 import { advanceSwap } from './thorchain-outbound.js'
-import { startBitcoinDeposit } from './thorchain-bitcoin.js'
+import { bitcoinDepositRefusal, startBitcoinDeposit } from './thorchain-bitcoin.js'
 import { advanceEthereumDeposit, startEthereumDeposit } from './thorchain-ethereum.js'
 import type { ThorchainPorts } from './thorchain-ports.js'
-import { isThorchainState, THORCHAIN_EXECUTOR_ID } from './thorchain-state.js'
+import { DEPOSIT_VALID_MS, isThorchainState, THORCHAIN_EXECUTOR_ID } from './thorchain-state.js'
 import type { SwapPayout, ThorchainState } from './thorchain-state.js'
 
-/** How far ahead of now a router deposit may stay valid at most: the router refuses it afterwards, and the funds stay with the person. */
-export const DEPOSIT_VALID_MS = 10 * 60_000
+export { DEPOSIT_VALID_MS }
 
 export interface ThorchainExecutorDeps {
   readonly now: () => number
@@ -31,13 +31,15 @@ export interface ThorchainExecutorDeps {
   readonly portsFor: (origin: string) => ThorchainPorts
   /** The network Bitcoin addresses are for: `mainnet` as shipped, and a devnet's in a test. */
   readonly bitcoinNetwork?: BtcNetwork
+  /** The ledger of nonces shared with the direct transfer, so a payment of either takes the next free nonce of an address and not one the other holds. */
+  readonly nonces?: NonceLedger
 }
 
 /** A service that did not answer is a leg that did not start, whatever the service said. */
 const asLegError = (error: unknown): LegError => error instanceof LegError ? error : new LegError('unavailable', 'a service the payment needs did not answer')
 
 export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecutor {
-  const nonces = createNonceLedger()
+  const nonces = deps.nonces ?? createNonceLedger()
   const network = deps.bitcoinNetwork ?? 'mainnet'
   const ethereumFor = (ports: ThorchainPorts): Parameters<typeof startEthereumDeposit>[0] => ({ now: deps.now, receiptsProvable: deps.receiptsProvable, ports, nonces })
 
@@ -56,12 +58,11 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
     if (limit <= 0n) return refuse('the least the swap pays out cannot be told')
 
     const ports = deps.portsFor(payer.origin)
-    const source = from.chain === 'BTC' ? await ports.btc.address(payer, signal) : await ports.eth.address(payer, signal)
     // The vaults are read again and never kept: the one the quote named may have been retired since.
     const vaults = vaultsFor(await ports.thornode.inboundAddresses(signal), pair, network)
     if ('refusal' in vaults) return refuse(vaults.refusal)
     const { vault } = vaults
-    const request: SwapQuoteRequest = { from: from.notation, to: to.notation, amount, destination, refundAddress: source, toleranceBps: Number(SLIPPAGE_BPS) }
+    const request: SwapQuoteRequest = { from: from.notation, to: to.notation, amount, destination }
     const quote = await ports.thornode.quote(request, signal)
     const refused = quoteRefusal(quote, { from, to, amount, destination, now: deps.now() }, vault)
     if (refused !== undefined) return refuse(refused)
@@ -85,6 +86,8 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
     const ports = deps.portsFor(state.payer)
     if (state.swap.stage === 'swapping') return await advanceSwap({ ports }, state, signal)
     if (state.network === 'ethereum') return await advanceEthereumDeposit(ethereumFor(ports), state, signal)
+    const doubt = await bitcoinDepositRefusal({ now: deps.now, ports }, state, signal)
+    if (doubt !== undefined) return 'stop' in doubt ? { ...failed(state, doubt.stop), swap: state.swap } : state
     const stepped = await advanceBitcoin({ now: deps.now, btc: ports.btc, sign: ports.sign }, state, signal)
     const held: ThorchainState = { ...stepped, swap: state.swap }
     if (held.phase !== 'done') return held

@@ -44,8 +44,10 @@ export interface SwapMemo {
   readonly kind: 'swap'
   /** THORChain's asset notation in capitals (`BTC.BTC`, `ETH.USDC-EB48`), a nickname already spelled out. */
   readonly asset: string
-  /** As written; empty when the funds go back to the address that deposited. */
+  /** The part before any slash, as written; empty when the funds go back to the address that deposited. */
   readonly destination: string
+  /** The part after the slash of `DESTINATION/REFUND`, where a refund goes instead of back to the sender; empty when none is written. */
+  readonly refund: string
   /** Units of the asset in THORChain's eight decimals; null when no limit is written, 0n when it is written as 0. */
   readonly limit: bigint | null
   /** The limit is the first part of a `limit/interval/quantity` streaming form. */
@@ -79,7 +81,7 @@ export function normalAsset (text: string): string | undefined {
 }
 
 /**
- * The memo as a swap, when it is exactly one: the action `=`, `s` or `swap`, a layer-one asset, a destination, and at most a limit, an
+ * The memo as a swap, when it is exactly one: the action `=`, `s` or `swap`, a layer-one asset, a destination (with a refund address after a slash), and at most a limit, an
  * affiliate and its fee in basis points. A memo with more fields (they hand the payout to a contract), a synth or trade asset, or a limit
  * that is not digits is `other`, shown by its action and its text and never as a swap.
  */
@@ -94,7 +96,9 @@ export function parseMemo (text: string): MemoReading {
   if (asset === undefined || limit === undefined || (bps !== undefined && bps !== '' && !DIGITS.test(bps))) return other
   const affiliateBps = bps === undefined || bps === '' ? null : BigInt(bps)
   if (affiliateBps !== null && affiliateBps > MAX_BPS) return other
-  return { kind: 'swap', asset, destination: fields[2] ?? '', limit: limit.limit, streaming: limit.streaming, affiliate: fields[4] ?? '', affiliateBps }
+  const [destination = '', refund = '', ...extra] = (fields[2] ?? '').split('/')
+  if (extra.length > 0) return other
+  return { kind: 'swap', asset, destination, refund, limit: limit.limit, streaming: limit.streaming, affiliate: fields[4] ?? '', affiliateBps }
 }
 
 const selectorOf = (signature: string): string => bytesToHex(keccak_256(new TextEncoder().encode(signature)).subarray(0, 4))
@@ -162,6 +166,7 @@ function swapRows (memo: SwapMemo, chainId: number, name: { symbol: string, deci
   const rows: FactRow[] = [{ label: 'Pays out', value: name === null ? visible(memo.asset) : name.symbol }]
   const warnings: string[] = []
   rows.push({ label: 'To', value: memo.destination === '' ? 'the address that deposits' : clip(memo.destination, MAX_SHOWN).text })
+  if (memo.refund !== '') rows.push({ label: 'Refund to', value: clip(memo.refund, MAX_SHOWN).text })
   if (memo.limit === null || memo.limit === 0n) {
     rows.push({ label: 'Price limit', value: 'none' })
     warnings.push(NO_PROTECTION)

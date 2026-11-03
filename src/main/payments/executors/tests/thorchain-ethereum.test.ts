@@ -5,10 +5,13 @@ import { BTC_DESTINATION, ETH_VAULT, ROUTER, USDC as USDC_CONTRACT, vault } from
 import { readRouterDeposit } from '../../../../wallet/eth/decoders/thorchain-router.js'
 import { readSignedTransaction } from '../../../../wallet/eth/eth-signed.js'
 import { decodeApprove } from '../../../../wallet/eth/thorchain-calls.js'
+import { createDirectTransferExecutor } from '../direct-transfer.js'
 import { confirmedLeg, LegError, REFUSAL_GRACE_MS } from '../executor.js'
+import { createNonceLedger } from '../nonce-ledger.js'
 import { PortError } from '../ports.js'
 import type { ThorchainState } from '../thorchain-state.js'
-import { ETH_ADDRESS } from './rig.js'
+import { ask, ETH_ADDRESS, PAYEE, rig } from './rig.js'
+import { SHEET_DEADLINE_MS } from '../thorchain-ethereum.js'
 import { NOW, routerReceipt, takenLog, thorRig } from './thorchain-rig.js'
 
 const ETH = ethereumAsset('mainnet', 'ETH')
@@ -180,3 +183,77 @@ describe('a USDC deposit to THORChain', () => {
     expect(await r.executor().advance(late, r.signal)).toMatchObject({ phase: 'failed', failure: expect.stringMatching(/allowance/) })
   })
 })
+
+describe('a deposit and the time it is valid', () => {
+  const request = { from: ETH, to: BITCOIN_ASSET, amount: SATS }
+
+  it('is refused at the start when the quote leaves less than two sheets of time', async () => {
+    const r = thorRig()
+    const leg = await r.confirm(request, BTC_DESTINATION)
+    r.node.shape = (quote) => ({ ...quote, expiresAt: NOW + 2 * SHEET_DEADLINE_MS - 1 })
+    expect((await refusal(r.executor().start(leg, r.signal))).reason).toMatch(/lapses before the signatures/)
+    expect(r.eth.world.signs).toBe(0)
+  })
+
+  it('is not kept when the quote lapsed while the person signed', async () => {
+    const r = thorRig()
+    const leg = await r.confirm(request, BTC_DESTINATION)
+    r.node.shape = (quote) => ({ ...quote, expiresAt: NOW + 2 * SHEET_DEADLINE_MS + 1_000 })
+    const sign = r.ports.sign.ethereum
+    r.ports.sign.ethereum = async (...call) => { r.clock.now = NOW + 3 * SHEET_DEADLINE_MS; return await sign(...call) }
+    expect((await refusal(r.executor().start(leg, r.signal))).reason).toMatch(/lapsed while/)
+  })
+
+  it('is never sent after its expiry unless the network already knows it', async () => {
+    const r = thorRig()
+    const executor = r.executor()
+    const state = await executor.start(await r.confirm({ from: USDC, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION), r.signal) as ThorchainState
+    expect(state.swap.deposit?.expiration).toBeDefined()
+    r.clock.now = NOW + 11 * 60_000
+    r.eth.world.known.clear()
+    const failed = await executor.advance(state, r.signal)
+    expect(failed).toMatchObject({ phase: 'failed', failure: expect.stringMatching(/expired/) })
+    expect(r.eth.world.sent).toHaveLength(0)
+    r.eth.world.known.add(state.txid)
+    expect((await executor.advance(state, r.signal)).phase).toBe('broadcast')
+  })
+
+  it('waits when the network cannot be asked whether it knows a late deposit', async () => {
+    const r = thorRig()
+    const executor = r.executor()
+    const state = await executor.start(await r.confirm(request, BTC_DESTINATION), r.signal) as ThorchainState
+    r.clock.now = NOW + 11 * 60_000
+    r.eth.port.isKnown = async () => { throw new PortError('unavailable') }
+    expect(await executor.advance(state, r.signal)).toEqual(state)
+    expect(r.eth.world.sent).toHaveLength(0)
+  })
+})
+
+describe('the nonces of an address', () => {
+  it('are shared with a direct transfer held unmined: the deposit takes the next one', async () => {
+    const r = thorRig()
+    const nonces = createNonceLedger()
+    const plain = rig()
+    const direct = createDirectTransferExecutor({ now: () => NOW, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => r.ports, nonces })
+    const held = await direct.start(await plain.confirm(ask(ETH, 10n ** 17n), PAYEE), r.signal)
+    expect(held.nonce).toBe(5)
+    const state = await r.executor(nonces).start(await r.confirm(request(), BTC_DESTINATION), r.signal)
+    expect(state.nonce).toBe(6)
+  })
+
+  it('go back to the ledger when the allowance is dropped, so the next leg reuses the first', async () => {
+    const r = thorRig()
+    const executor = r.executor()
+    const state = await executor.start(await r.confirm({ from: USDC, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION), r.signal) as ThorchainState
+    r.eth.world.sendError = new PortError('rejected')
+    const gone = await executor.advance({ ...state, signedAt: NOW - REFUSAL_GRACE_MS - 1 }, r.signal)
+    expect(gone.phase).toBe('failed')
+    r.eth.world.sendError = null
+    const next = await executor.start(await r.confirm({ from: USDC, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION), r.signal) as ThorchainState
+    expect(next.swap.approval?.nonce).toBe(state.swap.approval?.nonce)
+  })
+})
+
+function request () {
+  return { from: ETH, to: BITCOIN_ASSET, amount: SATS }
+}

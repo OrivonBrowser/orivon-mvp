@@ -12,7 +12,7 @@ import { isUnits } from '../units.js'
 import { fromThorUnits, quantized, thorPairOf, toThorUnits, toThorUnitsCeil } from './thorchain-assets.js'
 import type { ThorAsset } from './thorchain-assets.js'
 import { destinationRefusal, ethereumRouter, quoteRefusal, vaultsFor } from './thorchain-checks.js'
-import { expectedFor, limitOf, SLIPPAGE_BPS } from './thorchain-memo.js'
+import { expectedFor, limitOf } from './thorchain-memo.js'
 
 export const THORCHAIN_ID = 'builtin:thorchain'
 export const THORCHAIN_ORIGIN = 'orivon://thorchain'
@@ -134,10 +134,9 @@ export function createThorchainFacilitator (deps: ThorchainDeps): Facilitator {
       if (unusable !== undefined) throw new ThorchainRefusal('destination', unusable)
       const amount = toThorUnits(from, leg.input)
       if (amount <= 0n || fromThorUnits(from, amount) !== leg.input) throw new ThorchainRefusal('amount', 'THORChain counts eight decimals and this amount has more')
-      const refund = details.refund?.kind === 'address' ? details.refund.address : undefined
       const read = vaultsFor(await deps.thornode.inboundAddresses(signal).catch(() => []), pair, deps.bitcoinNetwork)
       if ('refusal' in read) throw new ThorchainRefusal('halted', read.refusal)
-      const request: SwapQuoteRequest = { from: from.notation, to: to.notation, amount, destination: details.destination, ...(refund === undefined ? {} : { refundAddress: refund }), toleranceBps: Number(SLIPPAGE_BPS) }
+      const request: SwapQuoteRequest = { from: from.notation, to: to.notation, amount, destination: details.destination }
       const quote = await deps.thornode.quote(request, signal).catch(() => { throw new ThorchainRefusal('quote', 'THORChain could not quote this swap') })
       const refused = quoteRefusal(quote, { from, to, amount, destination: details.destination, now: deps.now() }, read.vault)
       if (refused !== undefined) throw new ThorchainRefusal(refused.startsWith('the node wrote') ? 'memo' : 'quote', refused)

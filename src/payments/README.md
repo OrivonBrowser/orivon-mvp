@@ -69,7 +69,7 @@ no `symbol()` or `decimals()` is ever read from a chain. `fees.ts` holds the bou
 for an input that pays an output, so `quote` probes with a fixed amount to learn the rate, then asks twice more at most (`MAX_QUOTE_CALLS`) for an input
 with a margin on top. The leg's output is the least the swap is protected to pay (`limitOf`: the node's expected amount less `SLIPPAGE_BPS`, *provisional*),
 which is what the memo's price limit will say, so a swap that pays less than the sheet showed is refunded and never completed. A request names the pair and the
-amount alone; `prepare` is the only place that sends a destination and a refund address.
+amount alone; `prepare` is the only place that sends a destination, and never a refund address: without one in the memo THORChain refunds to the sender.
 
 **The memo is the browser's own and the node's answers are claims.** `thorchain-memo.ts` writes `=:ASSET:DESTINATION:LIMIT` from the pinned asset table, the destination the
 person gave and the limit above, with no affiliate; the memo the node returns with the final quote is compared with it (`memoMismatch`) and never used. `thorchain-checks.ts` refuses a

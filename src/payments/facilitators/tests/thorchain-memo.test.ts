@@ -115,8 +115,13 @@ describe('the comparison with the node memo', () => {
     expect(memoMismatch(`=:ETH.ETH:0x7777777777777777777777777777777777777777:9`, ETH, ETH_DESTINATION)).toMatch(/another destination/)
     expect(memoMismatch(`=:ETH.ETH::9`, ETH, ETH_DESTINATION)).toMatch(/another destination/)
     expect(memoMismatch(`=:ETH.ETH:${ETH_DESTINATION}:9:thor1x:1`, ETH, ETH_DESTINATION)).toMatch(/affiliate/)
-    expect(memoMismatch(`=:ETH.ETH:${ETH_DESTINATION}:9/1/0`, ETH, ETH_DESTINATION)).toMatch(/streaming/)
+    expect(memoMismatch(`=:ETH.ETH:${ETH_DESTINATION}/${BTC_DESTINATION}:9`, ETH, ETH_DESTINATION)).toMatch(/refund/)
+    expect(memoMismatch(`=:ETH.ETH:${ETH_DESTINATION}/a/b:9`, ETH, ETH_DESTINATION)).toMatch(/not a plain swap/)
     expect(memoMismatch('+:ETH.ETH', ETH, ETH_DESTINATION)).toMatch(/not a plain swap/)
+  })
+
+  it('accepts the streaming form the node writes, since its limit is only compared with nothing the browser sent', () => {
+    expect(memoMismatch(`=:ETH.ETH:${ETH_DESTINATION}:123/1/0`, ETH, ETH_DESTINATION)).toBeUndefined()
   })
 
   it('compares a Bitcoin destination exactly', () => {
