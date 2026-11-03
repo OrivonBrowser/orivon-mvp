@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { childProcessName, isOrdinaryEnd, processName, rendererLine, shellPageName } from '../shell-console.js'
+import { childGoneLine, childProcessName, isOrdinaryEnd, preloadLine, processName, rendererGoneLine, rendererLine, shellPageName } from '../shell-console.js'
 
 describe('shellPageName', () => {
   it('names an orivon:// page, an entry of the built shell and the dev server\'s entries', () => {
@@ -74,5 +74,41 @@ describe('isOrdinaryEnd', () => {
       expect(isOrdinaryEnd('renderer', reason, true)).toBe(false)
       expect(isOrdinaryEnd('child', reason, true)).toBe(false)
     }
+  })
+})
+
+describe('rendererGoneLine', () => {
+  it('names a website\'s or an extension\'s page by its origin only', () => {
+    expect(rendererGoneLine('tab', 'crashed', 11, 'https://example.org/inbox?token=s3cret#f')).toBe('[orivon][renderer] the tab process ended: crashed (exit code 11) on https://example.org')
+    expect(rendererGoneLine('extension', 'oom', -2, 'chrome-extension://abc/background.html')).toBe('[orivon][renderer] the extension process ended: oom (exit code -2) on chrome-extension://abc')
+  })
+
+  it('names no address for the shell\'s own pages, which the name already says', () => {
+    expect(rendererGoneLine('page:settings', 'crashed', 5, 'orivon://settings/privacy')).toBe('[orivon][renderer] the page:settings process ended: crashed (exit code 5)')
+    expect(rendererGoneLine('shell', 'killed', 9, 'orivon-shell://renderer/index.html')).not.toContain('orivon-shell')
+  })
+
+  it('leaves the address out when the page had none', () => {
+    expect(rendererGoneLine('tab', 'launch-failed', 1, '')).toBe('[orivon][renderer] the tab process ended: launch-failed (exit code 1)')
+  })
+})
+
+describe('childGoneLine', () => {
+  it('gives the type, the reason and the exit code, and the service and name when there are any', () => {
+    expect(childGoneLine({ type: 'GPU', serviceName: undefined, name: undefined, reason: 'crashed', exitCode: 139 })).toBe('[orivon][child] a process ended: type GPU, reason crashed, exit code 139')
+    expect(childGoneLine({ type: 'Utility', serviceName: 'network.mojom.NetworkService', name: 'Network Service', reason: 'oom', exitCode: -1 })).toBe('[orivon][child] a process ended: type Utility, service network.mojom.NetworkService, name Network Service, reason oom, exit code -1')
+  })
+})
+
+describe('preloadLine', () => {
+  it('names the page and the preload by its folder and file, and cuts the stack to its top', () => {
+    const error = new Error('boom')
+    error.stack = ['Error: boom', '    at a', '    at b', '    at c', '    at d', '    at e', '    at f'].join('\n')
+    const line = preloadLine('overlay', 'C:\\Program Files\\Orivon\\out\\preload\\overlay.js', error)
+    expect(line.split('\n')).toEqual(['[renderer:overlay] its preload threw (preload/overlay.js): Error: boom', '    at a', '    at b', '    at c', '    at d'])
+  })
+
+  it('takes the message of a thrown value that is not an error', () => {
+    expect(preloadLine('x', '/p/q.js', 'plain text')).toBe('[renderer:x] its preload threw (p/q.js): plain text')
   })
 })

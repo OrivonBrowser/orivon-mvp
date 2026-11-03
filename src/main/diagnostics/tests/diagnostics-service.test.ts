@@ -230,6 +230,21 @@ describe('the log of an older crash', () => {
 })
 
 describe('the log', () => {
+  it('opens the file with the run\'s facts when it has them, and the previous log is still found by its run', () => {
+    const run = { version: '0.4.2', commit: 'abc', channel: 'source', platform: 'linux', arch: 'x64', osRelease: '6.8.0', electron: '44.7.0', chromium: '142', packaged: false, isPrivate: false, switches: ['ORIVON_PROFILE'] }
+    const first = new DiagnosticsService(env({ run }))
+    first.log('log', 'one')
+    first.end()
+    const header = readFileSync(join(root, 'diagnostics', 'logs', 'current.log'), 'utf8').split('\n')[0]
+    expect(header).toContain(`run ${first.sessionId} ---`)
+    expect(header).toContain('orivon 0.4.2 (build abc)')
+    expect(header).toContain('ORIVON_ switches ORIVON_PROFILE')
+
+    const second = new DiagnosticsService(env({ run }))
+    second.begin()
+    expect(second.logSourceOf({ sessionId: first.sessionId } as never)).toBe('previous')
+  })
+
   it('keeps lines in the ring and writes them to current.log on a flush', () => {
     const service = new DiagnosticsService(env())
     service.log('error', 'something broke')
