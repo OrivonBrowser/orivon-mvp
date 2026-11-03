@@ -72,7 +72,11 @@ export function createBoltzPorts (deps: RouterPortsDeps): (origin: string) => Bo
         async history (address, signal) {
           const listed = await read(BTC_READ, 'getAddressHistory', [address], signal)
           if (!Array.isArray(listed)) throw unavailable()
-          return listed.map((entry) => text(record(entry)['txid']))
+          return listed.map((entry) => {
+            const sats = record(entry)['sats']
+            if (typeof sats !== 'number' || !Number.isSafeInteger(sats)) throw unavailable()
+            return { txid: text(record(entry)['txid']), sats }
+          })
         },
         async raw (txid, signal) {
           const found = await read(BTC_READ, 'getTransaction', [txid], signal)

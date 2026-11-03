@@ -114,6 +114,38 @@ describe('a Lightning payment through Boltz, carried by the runner', () => {
     expect(runner.problems()).toEqual([])
   })
 
+  it('keeps a refund that no block has yet, asks nothing more of the person, and ends it when a block has it', async () => {
+    const r = rig()
+    const dir = dirOf()
+    r.w.refundConfirmations = 0
+    let refundId = ''
+    const runner = runnerOver(r, dir, {
+      live: true,
+      tick (n) {
+        if (n === 1) mine(r)
+        if (n === 2) r.w.tip = TIMEOUT
+        if (n === 5) { refundId = readSpendingTransaction(r.w.signedRefund ?? new Uint8Array())?.txid ?? ''; r.w.confirmations.set(refundId, 1) }
+      }
+    })
+    runner.begin(await planOf(r))
+    await runner.settled()
+    expect(refundId).not.toBe('')
+    expect(stored(dir).legs[0]?.state).toBe('refunded')
+    expect(r.w.refundSigns).toBe(1)
+    expect(r.w.sent.length).toBeGreaterThan(2)
+  })
+
+  it('carries a payment whose invoice was given in capitals, which the file reads back', async () => {
+    const r = rig()
+    const dir = dirOf()
+    const runner = runnerOver(r, dir, { live: true, tick () {} })
+    const plan = await planOf(r)
+    const begun = runner.begin(confirmedPayment({ ...plan, details: [{ destination: INVOICE.toUpperCase() }] }))
+    expect(begun.ok).toBe(true)
+    expect(JSON.parse(readFileSync(join(dir, IN_PROGRESS_FILE), 'utf8')).payments[0].legs[0].destination).toBe(INVOICE)
+    runner.stop()
+  })
+
   it('asks a refund that is due at the next launch over the wallet\'s page, and stays refund-pending when that is declined', async () => {
     const r = rig()
     const dir = dirOf()
@@ -131,12 +163,20 @@ describe('a Lightning payment through Boltz, carried by the runner', () => {
     expect(r.w.lockupSigns).toBe(1)
     expect(second.problems()).toMatchObject([{ reason: 'waiting-refund' }])
 
+    const closed = runnerOver(r, dir, { live: false, tick () {} })
+    r.w.refundAnswer = 'cancel'
+    closed.resume()
+    await closed.settled()
+    expect(stored(dir).legs[0]?.state).toBe('refund-pending')
+    expect(closed.problems()).toMatchObject([{ reason: 'waiting-refund' }])
+    expect(r.w.refundPayers).toEqual([BACKGROUND, BACKGROUND])
+
     const third = runnerOver(r, dir, { live: false, tick () {} })
     r.w.refundAnswer = 'sign'
     third.resume()
     await third.settled()
     expect(stored(dir).legs[0]?.state).toBe('refunded')
-    expect(r.w.refundPayers).toEqual([BACKGROUND, BACKGROUND])
+    expect(r.w.refundPayers).toEqual([BACKGROUND, BACKGROUND, BACKGROUND])
     expect(hexToBytes(stored(dir).legs[0]?.held?.signedHex ?? '').length).toBeGreaterThan(0)
   })
 })

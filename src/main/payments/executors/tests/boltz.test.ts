@@ -111,6 +111,31 @@ describe('the lockup of a swap', () => {
   })
 })
 
+describe('a lockup held until it is sent', () => {
+  it.each<[string, (r: Rig) => (() => number) | undefined]>([
+    ['the invoice has lapsed', () => () => NOW + 86_400_000],
+    ['too few blocks remain before the refund height', (r) => { r.w.tip = TIMEOUT - 10; return undefined }]
+  ])('is not sent once %s, and fails the leg', async (_name, change) => {
+    const r = rig()
+    const started = await r.executor().start(await r.confirm(), r.signal)
+    const later = change(r)
+    const executor = later === undefined ? r.executor() : createBoltzExecutor({ ...r.deps, now: later })
+    expect((await executor.advance(started, r.signal)).phase).toBe('failed')
+    expect(r.w.sent).toHaveLength(0)
+  })
+
+  it('is not sent when the tip cannot be read, and is sent when the node already holds it', async () => {
+    const r = rig()
+    const started = await r.executor().start(await r.confirm(), r.signal)
+    r.w.tip = undefined
+    expect((await r.executor().advance(started, r.signal)).phase).toBe('signed')
+    expect(r.w.sent).toHaveLength(0)
+    r.w.confirmations.set(started.txid, 0)
+    r.w.tip = TIMEOUT - 10
+    expect((await createBoltzExecutor({ ...r.deps, now: () => NOW + 86_400_000 }).advance(started, r.signal)).phase).not.toBe('failed')
+  })
+})
+
 describe('watching the swap', () => {
   it('waits while the lockup is unmined and while Boltz has not paid, reading the chain for no claim', async () => {
     const r = rig()
@@ -206,6 +231,35 @@ describe('the refund height', () => {
     mine(r, state)
     claim(r, state)
     r.w.tip = TIMEOUT + 5
+    expect((await executor.advance(state, r.signal)).phase).toBe('done')
+  })
+
+  it('stays on a chain read that failed at the height, and ends paid on the next one when Boltz had claimed', async () => {
+    const r = rig()
+    const { state, executor } = await sent(r)
+    mine(r, state)
+    claim(r, state)
+    const listed = r.w.history
+    r.w.history = []
+    r.w.tip = TIMEOUT
+    const failing = r.executor()
+    const ports = r.deps.portsFor('https://shop.eth')
+    const broken = createBoltzExecutor({ ...r.deps, portsFor: () => ({ ...ports, chain: { ...ports.chain, history: async () => { throw new PortError('unavailable') } } }) })
+    expect((await broken.advance(state, r.signal)).phase).toBe('confirming')
+    r.w.history = listed
+    expect((await failing.advance(state, r.signal)).phase).toBe('done')
+    expect(executor.id).toBe('boltz-swap')
+  })
+
+  it('finds the claim among payments to the public swap address', async () => {
+    const r = rig()
+    const { state, executor } = await sent(r)
+    mine(r, state)
+    const dust = Array.from({ length: 12 }, (_, at) => at.toString(16).padStart(64, 'd'))
+    const id = claim(r, state)
+    r.w.history = [state.txid, ...dust, id]
+    r.w.deposits = dust
+    r.w.word = 'invoice.paid'
     expect((await executor.advance(state, r.signal)).phase).toBe('done')
   })
 
@@ -325,10 +379,11 @@ describe('the refund', () => {
     const r = rig()
     const { state, executor } = await due(r)
     r.w.sendError = new PortError('unavailable')
-    expect((await refusal(executor.refund?.(state, PAYER, r.signal) ?? Promise.resolve())).kind).toBe('unavailable')
+    const held = await executor.refund?.(state, PAYER, r.signal)
+    expect(held).toMatchObject({ phase: 'refund-pending', refundHex: bytesToHex(r.w.signedRefund ?? new Uint8Array()) })
     expect(r.w.refundSigns).toBe(1)
     r.w.sendError = null
-    expect((await executor.refund?.(state, PAYER, r.signal))?.phase).toBe('refunded')
+    expect((await executor.refund?.(held as LegState, PAYER, r.signal))?.phase).toBe('refunded')
     expect(r.w.refundSigns).toBe(1)
   })
 
@@ -352,7 +407,58 @@ describe('the refund', () => {
     expect((await refusal(executor.refund?.(state, PAYER, r.signal) ?? Promise.resolve())).kind).toBe('refused')
   })
 
-  it.each([['no estimate', null], ['an estimate above the bound', 100_000]])('pays a refund at the fallback rate for %s', async (_name, rate) => {
+  it('stays due, holding the signed bytes, until a block has the refund, and signs only once', async () => {
+    const r = rig()
+    const { state, executor } = await due(r)
+    r.w.refundConfirmations = 0
+    const pending = await executor.refund?.(state, PAYER, r.signal)
+    expect(pending?.phase).toBe('refund-pending')
+    expect(pending?.refundHex).toBe(bytesToHex(r.w.signedRefund ?? new Uint8Array()))
+    expect(r.w.settled).toEqual([])
+    const stored = JSON.parse(JSON.stringify(pending)) as LegState
+    r.w.sent.length = 0
+    const restarted = r.executor()
+    expect((await restarted.refund?.(stored, BACKGROUND, r.signal))?.phase).toBe('refund-pending')
+    expect(r.w.sent.map((raw) => bytesToHex(raw))).toEqual([stored.refundHex])
+    expect(r.w.refundSigns).toBe(1)
+    r.w.confirmations.set(readSpendingTransaction(r.w.signedRefund ?? new Uint8Array())?.txid ?? '', 1)
+    const done = await restarted.refund?.(stored, BACKGROUND, r.signal)
+    expect(done?.phase).toBe('refunded')
+    expect(done?.refundHex).toBeUndefined()
+    expect(r.w.settled).toEqual([r.w.record.id])
+    expect(r.w.refundSigns).toBe(1)
+  })
+
+  it('does not send held bytes that are not its refund and signs a new one, and ends when a claim won the lockup', async () => {
+    const r = rig()
+    const { state, executor } = await due(r)
+    r.w.refundConfirmations = 0
+    const pending = await executor.refund?.(state, PAYER, r.signal)
+    const held = { ...(pending as LegState), refundHex: bytesToHex(claimOf(r.w, state.txid, lockupVout(r, state))) }
+    const resigned = await r.executor().refund?.(held, PAYER, r.signal)
+    expect(resigned?.refundHex).toBe(bytesToHex(r.w.signedRefund ?? new Uint8Array()))
+    expect(r.w.refundSigns).toBe(2)
+    expect(r.w.sent.map((raw) => bytesToHex(raw))).not.toContain(held.refundHex)
+    const sentBefore = r.w.sent.length
+    r.w.confirmations.delete(readSpendingTransaction(r.w.signedRefund ?? new Uint8Array())?.txid ?? '')
+    r.w.sendError = new PortError('unavailable')
+    claim(r, state)
+    expect((await refusal(r.executor().refund?.(pending as LegState, PAYER, r.signal) ?? Promise.resolve())).kind).toBe('refused')
+    expect(r.w.sent).toHaveLength(sentBefore)
+  })
+
+  it('pays a refund at the highest rate it accepts for an estimate above the bound', async () => {
+    const r = rig()
+    const { state, executor } = await due(r)
+    r.w.rate = 100_000
+    expect((await executor.refund?.(state, PAYER, r.signal))?.phase).toBe('refunded')
+    const made = readSpendingTransaction(r.w.signedRefund ?? new Uint8Array())
+    const fee = BigInt(r.w.record.expectedAmount) - (made?.outputs[0]?.amount ?? 0n)
+    expect(fee).toBeGreaterThan(5_000n)
+    expect(fee).toBeLessThanOrEqual(500n * 200n)
+  })
+
+  it.each([['no estimate', null]])('pays a refund at the fallback rate for %s', async (_name, rate) => {
     const r = rig()
     const { state, executor } = await due(r)
     r.w.rate = rate

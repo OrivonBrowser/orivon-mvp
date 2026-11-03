@@ -10,6 +10,7 @@ import { validInvoice } from '../../../../payments/lightning/tests/invoice-build
 import { decodeAddress, encodeAddress } from '../../../../wallet/btc/btc-address.js'
 import { readSignedBitcoinTransaction } from '../../../../wallet/btc/btc-signed.js'
 import { readPsbt, viewOutputs } from '../../../../wallet/btc/psbt-inspect.js'
+import { readSpendingTransaction } from '../../../../wallet/btc/swap-spend.js'
 import { finishRefund, inspectSwapRefund, refundDigest } from '../../../../wallet/btc/swap-refund.js'
 import { buildPsbt } from '../../../../wallet/btc/tests/psbt-fixtures.js'
 import { confirmedLeg, LegError } from '../executor.js'
@@ -54,10 +55,14 @@ export interface World {
   coins: Coin[]
   utxos: ChainCoin[]
   history: string[]
+  /** The transactions of `history` that paid the swap address instead of spending from it. */
+  deposits: string[]
   raws: Map<string, Uint8Array>
   confirmations: Map<string, number>
   sent: Uint8Array[]
   sendError: PortError | null
+  /** The confirmations a refund has once it is sent; 0 leaves it in the mempool. */
+  refundConfirmations: number
   lockupSigns: number
   refundSigns: number
   /** The payers the refund was asked of. */
@@ -74,8 +79,8 @@ export function world (over: { network?: 'mainnet' | 'regtest', timeout?: number
   const record = recordOf({ invoice: INVOICE, network: over.network ?? 'mainnet' }, over.network ?? 'mainnet', timeout)
   return {
     record, settled: [], kept: record, tip: TIP, rate: 12, word: 'transaction.confirmed', down: false, statusCalls: 0, historyCalls: 0,
-    coins: [{ txid: '11'.repeat(32), index: 0, sats: Number(FUNDS), address: OWN_ADDRESS }], utxos: [], history: [], raws: new Map(), confirmations: new Map(),
-    sent: [], sendError: null, lockupSigns: 0, refundSigns: 0, refundPayers: [], refundPsbts: [], refundAnswer: 'sign', walletKeyAt: () => secp256k1.getPublicKey(REFUND_PRIVATE, true), signedRefund: undefined
+    coins: [{ txid: '11'.repeat(32), index: 0, sats: Number(FUNDS), address: OWN_ADDRESS }], utxos: [], history: [], deposits: [], raws: new Map(), confirmations: new Map(),
+    sent: [], sendError: null, refundConfirmations: 1, lockupSigns: 0, refundSigns: 0, refundPayers: [], refundPsbts: [], refundAnswer: 'sign', walletKeyAt: () => secp256k1.getPublicKey(REFUND_PRIVATE, true), signedRefund: undefined
   }
 }
 
@@ -106,7 +111,7 @@ export function ports (w: World): BoltzPorts {
         if (w.sendError !== null) throw w.sendError
         w.sent.push(raw)
         const id = idOf(raw)
-        if (!w.confirmations.has(id)) w.confirmations.set(id, 0)
+        if (!w.confirmations.has(id)) w.confirmations.set(id, (readSpendingTransaction(raw)?.lockTime ?? 0) > 0 ? w.refundConfirmations : 0)
         return id
       },
       confirmations: async (txid) => w.confirmations.get(txid) ?? null
@@ -138,7 +143,7 @@ export function ports (w: World): BoltzPorts {
     chain: {
       tip: async () => { if (w.tip === undefined) throw new PortError('unavailable'); return w.tip },
       unspent: async () => w.utxos,
-      history: async () => { w.historyCalls += 1; return w.history },
+      history: async () => { w.historyCalls += 1; return w.history.map((txid) => ({ txid, sats: w.deposits.includes(txid) ? 1_000 : -1_000 })) },
       raw: async (txid) => w.raws.get(txid) ?? null
     },
     service: {

@@ -40,7 +40,10 @@ export interface PaymentPlan {
 export interface ConfirmedPayment extends PaymentPlan { readonly [CONFIRMED]: true }
 
 /** Called by the code that holds the person's confirmation of a route, and by nothing that reads a message or a file. */
-export const confirmedPayment = (plan: PaymentPlan): ConfirmedPayment => ({ ...plan, [CONFIRMED]: true })
+export const confirmedPayment = (plan: PaymentPlan): ConfirmedPayment => ({ ...plan, details: plan.details.map((detail) => ({ ...detail, destination: UPPER_INVOICE.test(detail.destination) ? detail.destination.toLowerCase() : detail.destination })), [CONFIRMED]: true })
+
+/** A BOLT 11 invoice in the all-capitals form a QR code carries; it is kept in the lower case the stored file reads. */
+const UPPER_INVOICE = /^LN[A-Z0-9]{1,4090}$/
 
 export const isConfirmedPayment = (value: unknown): value is ConfirmedPayment => typeof value === 'object' && value !== null && (value as Record<symbol, unknown>)[CONFIRMED] === true
 
@@ -257,10 +260,17 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       next = await executor.refund(stored.held as LegState, payerOf(payment).payer, signal)
     } catch (error) {
       if (signal.aborted) return 'parked'
+      // Signed bytes are held: what is left is sending them again, which is no question to the person and goes on being tried.
+      if ((stored.held as LegState).refundHex !== undefined && error instanceof LegError && error.kind === 'unavailable') return 'poll'
       // A refund the person answered no, or closed, stays due: it is asked again at the next launch or from the panel, never in a loop here.
       return park(payment.id, error instanceof LegError && error.kind === 'refused' ? 'check-failed' : 'waiting-refund')
     }
     const event = eventForPhase(stored.state, next.phase)
+    if (event === undefined && next.phase === 'refund-pending' && next.refundHex !== undefined) {
+      // Signed and sent, not yet in a block: kept as it is, so that a restart sends the same bytes and asks nothing.
+      if (JSON.stringify(next) !== JSON.stringify(stored.held)) commit(withLeg(payment, at, { held: next }))
+      return 'poll'
+    }
     if (event === undefined) return park(payment.id, 'waiting-refund')
     commit(move(payment, at, event, { held: next }))
     return 'next'

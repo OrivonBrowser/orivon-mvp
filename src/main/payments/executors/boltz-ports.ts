@@ -5,6 +5,12 @@
 import type { BtcPort, SignPort } from './ports.js'
 import type { Payer } from './executor.js'
 
+/** A transaction that touched an address, and what it changed there in satoshis. */
+export interface AddressTouch {
+  readonly txid: string
+  readonly sats: number
+}
+
 /** An output of an address the node lists as unspent. */
 export interface ChainCoin {
   readonly txid: string
@@ -17,8 +23,8 @@ export interface SwapChainPort {
   tip: (signal: AbortSignal) => Promise<number>
   /** The unspent outputs of `address`, confirmed or in the mempool. */
   unspent: (address: string, signal: AbortSignal) => Promise<readonly ChainCoin[]>
-  /** The ids of the transactions that touched `address`. */
-  history: (address: string, signal: AbortSignal) => Promise<readonly string[]>
+  /** The transactions that touched `address`, each with its net change to the address: negative for one that spent from it. */
+  history: (address: string, signal: AbortSignal) => Promise<readonly AddressTouch[]>
   /** The bytes of a transaction, or null while the node does not know it. */
   raw: (txid: string, signal: AbortSignal) => Promise<Uint8Array | null>
 }

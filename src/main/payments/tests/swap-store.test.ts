@@ -112,6 +112,15 @@ describe('a file that cannot be read', () => {
     expect(readdirSync(dir).filter((name) => name.startsWith(SWAP_ASIDE_PREFIX))).toHaveLength(1)
   })
 
+  it('does not give out a refund key a set-aside file had used', () => {
+    const dir = dirOf()
+    writeFileSync(join(dir, SWAP_FILE), JSON.stringify({ version: 2, nextIndex: 7, swaps: [{ refundIndex: 11 }] }))
+    expect(open(dir).takeIndex()).toBeGreaterThanOrEqual(12)
+    const broken = dirOf()
+    writeFileSync(join(broken, SWAP_FILE), JSON.stringify({ version: 2, nextIndex: 7, swaps: [] }))
+    expect(open(broken).takeIndex()).toBe(7)
+  })
+
   it('keeps the readable swaps, and the record it cannot read as text, when one record has a field of the wrong shape', async () => {
     const dir = dirOf()
     const first = open(dir)

@@ -13,6 +13,8 @@ export const SWAP_ASIDE_PREFIX = `${SWAP_FILE}.unreadable-`
 /** Records the file holds. A refundable swap is never dropped to make room: only a settled one, oldest first. */
 export const MAX_SWAPS = 256
 export const MAX_FILE_BYTES = 2_097_152
+/** The largest file set aside that is still read for the keys it used. */
+const MAX_SALVAGE_BYTES = 33_554_432
 const MAX_UNREADABLE = 8
 const MAX_RAW_ENTRY = 16_384
 /** The highest index a hardened-free child key takes. */
@@ -69,8 +71,20 @@ interface Loaded {
   readonly whole: boolean
 }
 
+/** The refund keys a file set aside has used: the counter and every index a record names, so the store that starts again never hands one out twice. */
+function usedIndexes (text: string): number {
+  if (text.length > MAX_SALVAGE_BYTES) return 0
+  let parsed: unknown
+  try { parsed = JSON.parse(text) } catch { return 0 }
+  if (!isObject(parsed)) return 0
+  let high = natural(parsed['nextIndex'], MAX_INDEX + 1) ? parsed['nextIndex'] as number : 0
+  const swaps = parsed['swaps']
+  if (Array.isArray(swaps)) for (const entry of swaps) if (isObject(entry) && natural(entry['refundIndex'], MAX_INDEX)) high = Math.max(high, (entry['refundIndex'] as number) + 1)
+  return high
+}
+
 function readFile (text: string): Loaded {
-  const bad: Loaded = { swaps: [], nextIndex: 0, unreadable: [], whole: true }
+  const bad: Loaded = { swaps: [], nextIndex: usedIndexes(text), unreadable: [], whole: true }
   if (text.length > MAX_FILE_BYTES) return bad
   let parsed: unknown
   try { parsed = JSON.parse(text) } catch { return bad }
@@ -106,6 +120,7 @@ export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
     if (text !== undefined) {
       const loaded = readFile(text)
       if (loaded.whole) {
+        nextIndex = loaded.nextIndex
         const aside = `${SWAP_ASIDE_PREFIX}${String(options.now())}`
         try {
           renameSync(path, join(dir, aside))

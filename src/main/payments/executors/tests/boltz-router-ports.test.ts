@@ -55,7 +55,7 @@ describe('the refund key and the refund signature', () => {
     ['denied', 'declined'],
     ['closed', 'cancelled'],
     ['invalid', 'refused'],
-    ['timeout', 'unavailable']
+    ['timeout', 'cancelled']
   ])('tells a signature answered %s as %s', async (code, kind) => {
     const r = rig(() => failing(code))
     await expect(r.ports.sign.refund(Uint8Array.of(1), 0, { origin: SITE, background: true }, signal)).rejects.toMatchObject({ kind })
@@ -80,7 +80,7 @@ describe('the chain a swap is read from', () => {
     })
     expect(await r.ports.chain.tip(signal)).toBe(900_000)
     expect(await r.ports.chain.unspent('bc1pswap', signal)).toEqual([{ txid: TXID, index: 1, sats: 50_000 }])
-    expect(await r.ports.chain.history('bc1pswap', signal)).toEqual([TXID])
+    expect(await r.ports.chain.history('bc1pswap', signal)).toEqual([{ txid: TXID, sats: 50_000 }])
     expect(await r.ports.chain.raw(TXID, signal)).toEqual(Uint8Array.of(1, 2))
     expect(r.seen.every((call) => call.code === 'BTC_NET_0_1_READONLY' && call.principal === 'internal:payments' && call.options.onBehalfOf === SITE)).toBe(true)
   })
@@ -90,6 +90,7 @@ describe('the chain a swap is read from', () => {
     await expect(rig(() => failing('timeout')).ports.chain.tip(signal)).rejects.toBeInstanceOf(PortError)
     await expect(rig(() => 'high').ports.chain.tip(signal)).rejects.toBeInstanceOf(PortError)
     await expect(rig(() => [{ txid: 5 }]).ports.chain.history('bc1pswap', signal)).rejects.toBeInstanceOf(PortError)
+    await expect(rig(() => [{ txid: TXID }]).ports.chain.history('bc1pswap', signal)).rejects.toBeInstanceOf(PortError)
     await expect(rig(() => [{ txid: TXID, index: -1, sats: 1 }]).ports.chain.unspent('bc1pswap', signal)).rejects.toBeInstanceOf(PortError)
   })
 })

@@ -154,13 +154,14 @@ export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): 
   if (typeof txid !== 'string' || !TXID.test(txid) || !natural(signedAt)) return undefined
   const expected = readExpected(value['expected'])
   if (expected === undefined) return undefined
-  const { chainId, nonce, broadcastAt, failure, delivered, confirmations, refundAfterBlock, preimage } = value
+  const { chainId, nonce, broadcastAt, failure, delivered, confirmations, refundAfterBlock, preimage, refundHex } = value
   if (chainId !== undefined && !natural(chainId)) return undefined
   if (nonce !== undefined && !natural(nonce)) return undefined
   if (broadcastAt !== undefined && !natural(broadcastAt)) return undefined
   if (failure !== undefined && readText(failure, 300) === undefined) return undefined
   if (delivered !== undefined && (typeof delivered !== 'string' || !DECIMAL.test(delivered))) return undefined
   if (refundAfterBlock !== undefined && !natural(refundAfterBlock)) return undefined
+  if (refundHex !== undefined && (typeof refundHex !== 'string' || refundHex.length > MAX_SIGNED_HEX || !HEX.test(refundHex))) return undefined
   if (preimage !== undefined && (typeof preimage !== 'string' || !PREIMAGE.test(preimage))) return undefined
   const progress = isObject(confirmations) && natural(confirmations['have'], 1_000_000) && natural(confirmations['need'], 1_000_000) ? { have: confirmations['have'], need: confirmations['need'] } : undefined
   if (confirmations !== undefined && progress === undefined) return undefined
@@ -181,6 +182,7 @@ export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): 
     ...(delivered === undefined ? {} : { delivered: delivered as string }),
     ...(progress === undefined ? {} : { confirmations: progress }),
     ...(refundAfterBlock === undefined ? {} : { refundAfterBlock: refundAfterBlock as number }),
+    ...(refundHex === undefined ? {} : { refundHex: refundHex as string }),
     ...(preimage === undefined ? {} : { preimage: preimage as string })
   }
 }
