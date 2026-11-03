@@ -3224,6 +3224,30 @@ PT-S8-09b-1  A ported app calling orivon.pay from its Worker shows the sheet aft
 
 ### S8-12 Payments view in orivon://integrations: facilitator order and rules per payment type
 
+````
+PT-S8-12-1  The Payments list reads clearly and a typed fee limit is not lost
+  Added:     2026-10-31, S8-12, branch wip/int-S8-12
+  Check:     The Payments list of orivon://integrations is legible in both themes at the narrowest window width, the grip and Alt+Up / Alt+Down move a facilitator without surprises, and a fee limit typed in a rule survives the page drawing again
+  Why here:  The end-to-end spec proves each control works and the visual state proves the layout once; only a person sees whether three cards of five rules each read as a short list or as a wall, whether the chips are clearly pressed or not, and whether typing stays calm while the page draws again
+  Setup:     A normal window on a profile with the direct transfer on and no rule set. Once with the light theme and once with the dark, then the window narrowed until the sidebar stacks above the list
+  Steps:     1. Open orivon://integrations/type/payment. 2. Read the list and the three cards without scrolling sideways. 3. Drag the grip of the direct transfer below the Uniswap row, or press Alt+Down on its grip, and press Alt+Up to bring it back. 4. In the Ethereum card turn on Never use custodial routes and Only these facilitators and press a chip off and on. 5. In the Bitcoin card type 12.5 in the fee field, then press Tab and turn Never use custodial routes on in the same card (the list draws again). 6. Turn the fee rule on, edit the amount and press Enter. 7. Open the page in a private window
+  Expected:  The three cards read as lists of switches with the same alignment as the rows above; a pressed chip is plainly different from an unpressed one in both themes; no control is cut off at the narrow width. The order shown after step 3 is the order after reopening the page. The amount typed in step 5 is still in the field when you come back, and the rule of step 6 shows the new amount. In a private window there is no facilitator and no rule, and the words say payments are not available
+  Failure:   A switch that looks on while the rule is off, or the reverse: the page drew before main answered. A field that loses what was typed: the draft is not kept across a draw. A card that overflows at the narrow width
+  Evidence:  Screenshots of the list in both themes at both widths, and of the private window
+  Status:    open
+
+PT-S8-12-2  A rule changes the routes the payment sheet lists
+  Added:     2026-10-31, S8-12, branch wip/int-S8-12
+  Check:     With a rule set in the Payments list, the payment sheet lists the route that keeps the rule first and a route that breaks it last, and the facilitator order set there is the order of preference between routes
+  Why here:  The unit tests rank routes with the rules and the order the Payments list keeps, and the page tests set them; only a real payment sheet over real quotes shows that the two meet. It can be run once the payment sheet is in the build
+  Setup:     A build that has the payment sheet, a site that asks for a payment that the direct transfer and one other facilitator can both carry (the fixture site of the payment end-to-end spec), and the Payments list open in another tab
+  Steps:     1. Ask for the payment with no rule set and note the order of the routes. 2. Turn on Never use custodial routes for the funds the payment leaves from, and ask again. 3. Drag the other facilitator above the direct transfer and ask again. 4. Turn the rule off and ask again
+  Expected:  Step 2 lists any custodial route last with the line that says which rule it breaks, and offers paying without the rule once. Step 3 lists the other facilitator's route before the direct transfer's when neither breaks a rule. Step 4 returns to the order of step 1
+  Failure:   A rule that changes nothing: the sheet reads the rules of another payment type or none. An order that does not follow the drag: the sheet reads a stale list of facilitators
+  Evidence:  Screenshots of the sheet at steps 1 to 4
+  Status:    open
+````
+
 ### S8-13 Devnet end-to-end routes and step 8 close-out: gate, docs, ledger, merge to main
 
 ### S8-14 Third-party payment facilitators over the integration channel, with a fixture
