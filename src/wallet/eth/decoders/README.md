@@ -2,7 +2,8 @@
 
 **What lives here.** One reader for each contract whose calls the browser names beyond the token functions of `../eth-calldata.ts`. `universal-router.ts`
 (`readUniversalRouterCall`) reads a call to Uniswap's Universal Router: every command of the call, its recipients and its limits, written as the plain
-facts of an `EthReading`. `universal-router-parse.ts` parses the call's bytes (canonical encodings only) into commands. A reader returns null for a call it
+facts of an `EthReading`. `universal-router-parse.ts` parses the call's bytes (canonical encodings only) into commands. `thorchain-router.ts`
+(`readThorchainRouterCall`) reads a call to THORChain's router, the one pinned for the chain, and its memo, as a deposit to THORChain. A reader returns null for a call it
 does not own, so `../eth-decoder.ts` goes on to the next reader and then to the known token functions.
 
 **What it depends on.** `../eth-calldata.ts`, `../eth-facts.ts`, `../eth-known.ts`, `../tokens.ts`, `../uniswap-contracts.ts` and `../../sign-payloads/eth-address.ts`, and the noble packages. Nothing else.
