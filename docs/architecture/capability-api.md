@@ -660,9 +660,17 @@ key, grant or chain of its own, and gives a page nothing `orivon.use` would not.
 | `personal_sign`, `eth_signTypedData_v4` | Error 4100 unless the address is the one the origin was given; asks once for `ETH_0_1` `sign`; the confirmation sheet draws on every call |
 | `eth_sendTransaction` | As a signature, and asks for `ETH_NET_0_1` `broadcast` in the same question; the signed bytes are sent once, and only if the page still waits |
 | `wallet_switchEthereumChain` | `null` for mainnet, error 4902 for any other chain: the codes name no other network |
+| `eth_blockNumber`, `eth_getBalance`, `eth_call`, `eth_estimateGas`, `eth_getTransactionCount`, `eth_getCode`, `eth_getTransactionReceipt`, `eth_getTransactionByHash`, `eth_getLogs`, `eth_gasPrice`, `eth_maxPriorityFeePerGas`, `eth_feeHistory`, `eth_getBlockByNumber` | Error 4100 until the origin is connected; then a read under `ETH_NET_0_1_READONLY`, answered as a node answers (a revert is error 3 with its data; a log range past the module's limit is -32005; `pending` reads as `latest`; transactions of a block are hashes) |
 | `eth_sign`, `eth_signTransaction`, `wallet_addEthereumChain`, `wallet_watchAsset`, `eth_subscribe` | Error 4200 |
 | any other method | Error -32601 |
 
+- **Events.** A listener for `accountsChanged`, `chainChanged`, `connect` or `disconnect` starts a wait of at most 25 s in main
+  (`compat.awaitEvent`), asked again while a listener is left; main answers it when something changed. The page is told only about
+  its own origin: `accountsChanged` follows the origin's accounts read at that moment as its own call (a connection turned off in
+  site info or on the wallet page, a new address, the same addresses in another order), `connect` the first account, and
+  `disconnect` (4900) the loss of the Account that answered. `wallet_revokePermissions` ends the connection and the reads with it.
+  What a page is owed is kept per tab, at most one event of each name, and dropped when the tab goes to another document.
+  `chainChanged` has no source while the provider serves mainnet alone.
 - **Errors.** A call that fails for the browser's own reason maps to the nearest EIP-1193 error: a Reject, a decline or a closed
   question is 4001, too many calls in flight is -32005, a provider that has gone is 4900, and anything else is -32603 with no detail.
 - **No Account.** When no Account answers in the window, `eth_requestAccounts` shows a notice that says why (a private window, no

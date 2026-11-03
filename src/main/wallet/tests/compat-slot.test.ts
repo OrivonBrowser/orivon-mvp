@@ -1,13 +1,15 @@
 import type { App } from 'electron'
 import { describe, expect, it } from 'vitest'
-import { createSubsystemContext, publishStandards } from '../../registry.js'
+import type { Broker } from '../../../broker/broker-contracts.js'
+import { createSubsystemContext, publishBroker, publishStandards } from '../../registry.js'
 import { createStandardsService } from '../../standards/standards-service.js'
 import { createCompatHost, installCompat, whyUnavailable } from '../compat-slot.js'
+import { createCompatEvents } from '../compat-events.js'
 import { NO_KEYRING_WORDS } from '../wallet-health.js'
 import type { AccountHealth } from '../wallet-health.js'
 
 const health = (account: AccountHealth) => ({ account: () => account })
-const connections = { switchOff: () => {} }
+const connections = { switchOff: () => {}, onChange: () => () => {} }
 
 describe('why a window has no Account', () => {
   it('is the window itself in a private session, whatever the wallet says', () => {
@@ -30,6 +32,8 @@ describe('the shims main serves', () => {
   it('has the Ethereum one', () => {
     const host = createCompatHost({ ethereum: { provided: () => true, whyUnavailable: () => 'no-account', notice: async () => {} } })
     expect(typeof host.ethereum).toBe('function')
+    expect(host.ethereumEvents, 'no events without a place to keep them').toBeUndefined()
+    expect(typeof createCompatHost({ ethereum: { provided: () => true, whyUnavailable: () => 'no-account', notice: async () => {} }, events: createCompatEvents() }).ethereumEvents).toBe('function')
   })
 
   it('are published on the context once, and refused before the standards have started', () => {
@@ -49,7 +53,7 @@ describe('taking a connection back', () => {
     const marked: Array<[string, string, string]> = []
     const ctx = createSubsystemContext({} as unknown as App)
     publishStandards(ctx, createStandardsService())
-    installCompat(ctx, { connections: { switchOff: (principal, code, group) => { marked.push([principal, code, group]) } } })
+    installCompat(ctx, { connections: { switchOff: (principal, code, group) => { marked.push([principal, code, group]) }, onChange: () => () => {} } })
     const revoked: string[] = []
     const tools = {
       abandoned: new AbortController().signal,
@@ -63,5 +67,67 @@ describe('taking a connection back', () => {
     expect(reply).toEqual({ ok: true, result: null })
     expect(revoked).toHaveLength(4)
     expect(marked).toEqual([['https://dapp.example', 'ETH_0_1', 'addresses'], ['https://dapp.example', 'ETH_0_1', 'sign']])
+  })
+})
+
+describe('what feeds a page\'s events', () => {
+  const ORIGIN = 'https://dapp.example'
+  const MINE = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
+
+  function installed () {
+    const ctx = createSubsystemContext({} as unknown as App)
+    publishStandards(ctx, createStandardsService())
+    const grantListeners: Array<(origin: string, scope?: 'capability' | 'code') => void> = []
+    publishBroker(ctx, { onGrantsChanged: (listener: (origin: string, scope?: 'capability' | 'code') => void) => { grantListeners.push(listener); return () => {} } } as unknown as Broker)
+    const connectionListeners: Array<() => void> = []
+    installCompat(ctx, { connections: { switchOff: () => {}, onChange: (listener) => { connectionListeners.push(listener); return () => {} } } })
+    // The origin holds a connection until the test says otherwise; the Account answers MINE.
+    const state = { connected: true }
+    const tools = {
+      abandoned: new AbortController().signal,
+      caller: { window: () => undefined, stillOn: () => true, id: {} },
+      holds: () => state.connected,
+      ask: async () => {},
+      call: async () => [MINE],
+      revoke: () => true
+    }
+    return { ctx, grantListeners, connectionListeners, state, tools }
+  }
+
+  const wait = async (ctx: ReturnType<typeof installed>['ctx'], tools: ReturnType<typeof installed>['tools']) => await ctx.compat?.ethereumEvents?.(ORIGIN, { frame: null }, tools)
+  const shortly = async (): Promise<void> => { await new Promise((resolve) => setTimeout(resolve, 5)) }
+
+  it('wakes a waiting page when the wallet\'s own connections change', async () => {
+    const { ctx, connectionListeners, state, tools } = installed()
+    expect(connectionListeners).toHaveLength(1)
+    const waiting = wait(ctx, tools)
+    await shortly()
+    state.connected = false
+    connectionListeners[0]?.()
+    // The bare standards of this test have no provider for the code, so the loss is a disconnect as well.
+    expect((await waiting)?.map((event) => event.name)).toEqual(['accountsChanged', 'disconnect'])
+  })
+
+  it('wakes a waiting page when the broker\'s code grants of its origin change, as the site-info switch does, and not for a capability grant or another origin', async () => {
+    const { ctx, grantListeners, state, tools } = installed()
+    expect(grantListeners).toHaveLength(1)
+    const waiting = wait(ctx, tools)
+    await shortly()
+    state.connected = false
+    grantListeners[0]?.(ORIGIN, 'capability')
+    grantListeners[0]?.('https://other.example', 'code')
+    let settled = false
+    void waiting.then(() => { settled = true })
+    await shortly()
+    expect(settled).toBe(false)
+    grantListeners[0]?.(ORIGIN, 'code')
+    expect((await waiting)?.[0]).toEqual({ name: 'accountsChanged', value: [] })
+  })
+
+  it('feeds nothing twice when the shims are refused a second time', () => {
+    const { ctx, grantListeners, connectionListeners } = installed()
+    expect(() => { installCompat(ctx, { connections: { switchOff: () => {}, onChange: () => () => {} } }) }).toThrow()
+    expect(grantListeners).toHaveLength(1)
+    expect(connectionListeners).toHaveLength(1)
   })
 })
