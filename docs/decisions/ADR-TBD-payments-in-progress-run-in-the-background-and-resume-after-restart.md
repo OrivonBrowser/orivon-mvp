@@ -88,7 +88,7 @@ being able to sign anything.
 ## Consequences
 
 - The file holds signed transaction bytes until the payment is paid or dismissed: it is the person's own data in the
-  user data folder (mode 0600) and is listed with the other files the browser keeps.
+  user data folder (mode 0600), and nothing else reads it.
 - A payment that moved funds and then stopped stays on the panel until the person dismisses it; one that moved
   nothing leaves no record.
 - The router's internal door gains the `background` option. Providers that ask the person read it to choose the
