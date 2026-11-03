@@ -33,6 +33,8 @@ import type { ProviderVerdict } from '../trust/score-provider.js'
 import type { PrivateTunnel } from './launch/launch-context.js'
 import type { RouteService } from './route/route-service.js'
 import { createPublishedSlot } from './published-slot.js'
+import { startTiming } from './subsystem-timing.js'
+import type { SubsystemTiming } from './subsystem-timing.js'
 
 export interface SubsystemContext {
   readonly app: App
@@ -420,15 +422,17 @@ export interface SubsystemFailure {
  * enforcing nothing, which is the one class of failure that must never be
  * quiet (handle-contracts.md's "What the shim must do" section, rule 2).
  */
-export function runBeforeReady (list: Subsystem[]): SubsystemFailure[] {
+export function runBeforeReady (list: Subsystem[], timings?: SubsystemTiming[]): SubsystemFailure[] {
   const failures: SubsystemFailure[] = []
   for (const subsystem of list) {
     if (subsystem.beforeReady === undefined) continue
+    const done = startTiming(timings, subsystem.name, 'beforeReady')
     try {
       subsystem.beforeReady()
     } catch (error) {
       failures.push({ name: subsystem.name, phase: 'beforeReady', error, critical: subsystem.critical === true })
     }
+    done()
   }
   return failures
 }
@@ -442,16 +446,19 @@ export function runBeforeReady (list: Subsystem[]): SubsystemFailure[] {
  */
 export async function runAfterReady (
   list: Subsystem[],
-  ctx: SubsystemContext
+  ctx: SubsystemContext,
+  timings?: SubsystemTiming[]
 ): Promise<SubsystemFailure[]> {
   const failures: SubsystemFailure[] = []
   for (const subsystem of list) {
     if (subsystem.afterReady === undefined) continue
+    const done = startTiming(timings, subsystem.name, 'afterReady')
     try {
       await subsystem.afterReady(ctx)
     } catch (error) {
       failures.push({ name: subsystem.name, phase: 'afterReady', error, critical: subsystem.critical === true })
     }
+    done()
   }
   return failures
 }

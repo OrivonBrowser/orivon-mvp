@@ -22,6 +22,8 @@ import { installDownloads } from './downloads/install-downloads.js'
 import { installDownloadsPeek } from './downloads/auto-open.js'
 import { createSubsystemContext, criticalFailureMessage, publishOpenTabs, publishScoreVerdictFor, publishShowNotice, publishWebsiteScore, publishWindowForSender, runAfterReady, runBeforeQuit, runBeforeReady, type SubsystemFailure } from './registry.js'
 import { subsystems } from './subsystems.js'
+import { startupSummary } from './subsystem-timing.js'
+import type { SubsystemTiming } from './subsystem-timing.js'
 import { DebouncedWriter } from './storage/debounced-writer.js'
 import { devOnlySwitches } from './shell/dev-switches.js'
 import { applyGlobalPrivacyControl } from './privacy/gpc-switch.js'
@@ -144,7 +146,8 @@ export function boot (runtime: Runtime): void {
   app.setMaxListeners(Math.max(app.getMaxListeners(), APP_LISTENER_ROOM))
   // Chromium reads the feature at start, so the saved choice is read here, before the settings store exists.
   applyGlobalPrivacyControl(app.commandLine, readSettingBeforeReady(join(runtime.dir, 'settings.json'), 'privacy.globalPrivacyControl'))
-  const beforeReadyFailures = runBeforeReady(subsystems)
+  const startTimings: SubsystemTiming[] = []
+  const beforeReadyFailures = runBeforeReady(subsystems, startTimings)
   report(beforeReadyFailures)
 
   // A second start of this profile asks it to show itself, to open a window or a private session, and to open what it was given.
@@ -181,8 +184,9 @@ export function boot (runtime: Runtime): void {
     // A private session this process made for itself gets its extensions now, before any subsystem reads its folder; no window exists to hold up.
     if (runtime.extensionsFrom !== undefined) await Promise.all([copyPrivateExtensions(runtime.extensionsFrom, runtime.dir), copyPrivatePicture(runtime.extensionsFrom, runtime.dir)])
     const ctx = createSubsystemContext(app, runtime.isPrivate, runtime.launch.kind === 'private' ? runtime.launch.tunnel ?? null : null)
-    const afterReadyFailures = await runAfterReady(subsystems, ctx)
+    const afterReadyFailures = await runAfterReady(subsystems, ctx, startTimings)
     report(afterReadyFailures)
+    console.log(startupSummary(startTimings))
 
     // A CRITICAL subsystem failing (today: only the broker) means the
     // capability layer is dark -- opening a normal-looking shell window in
