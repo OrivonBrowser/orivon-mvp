@@ -2,8 +2,10 @@ import { connect as netConnect } from 'node:net'
 import type { Socket } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import { SocksClient } from 'socks'
+import { ownLoopbackPortCheck } from '../../../broker/transport/own-loopback-ports.js'
 import { createSocks5Provider } from '../../../broker/route/socks5.js'
 import type { TcpStream } from '../../../protocols/nym-tunnel/instances.js'
+import { heldNodePorts, loopbackPort } from '../../verifier/loopback-port.js'
 import { INTEGRATION_DIAL_BUDGET_MS, INTEGRATION_TUNNEL_TARGET, createIntegrationTunnelProvider, createIntegrationTunnels, isIntegrationTunnelTarget, isolationToken, startIntegrationTunnelServer } from '../integration-tunnel-server.js'
 import type { IntegrationTunnelServer, OpenThrough } from '../integration-tunnel-server.js'
 
@@ -277,5 +279,42 @@ describe('the servers of the tunnel integrations that carry something', () => {
     expect(tunnels.running()).toEqual([TUNNEL])
     await tunnels.stopAll()
     expect(tunnels.running()).toEqual([])
+  })
+})
+
+describe('the port a tunnel integration\'s server listens on', () => {
+  const ownPort = ownLoopbackPortCheck({ verifier: loopbackPort, nodes: heldNodePorts, routeFront: () => false })
+
+  it('is one the browser holds as its own, so no app\'s loopback grant and no page is let near it', async () => {
+    const tunnels = createIntegrationTunnels({
+      profileSecret: PROFILE,
+      canRun: () => true,
+      openThrough: async (_principal, host, port, isolation, signal) => await echoTunnel([])(host, port, isolation, signal)
+    })
+    const one = await tunnels.endpoint(TUNNEL)
+    const two = await tunnels.endpoint(OTHER_TUNNEL)
+
+    expect(ownPort(one.port)).toBe(true)
+    expect(ownPort(two.port)).toBe(true)
+    expect(heldNodePorts().has(one.port)).toBe(true)
+    expect(one.port).not.toBe(two.port)
+    expect(ownPort(80)).toBe(false)
+    await tunnels.stopAll()
+  })
+
+  it('is another held port when the server starts again, and the old one is no longer held', async () => {
+    const tunnels = createIntegrationTunnels({
+      profileSecret: PROFILE,
+      canRun: () => true,
+      openThrough: async (_principal, host, port, isolation, signal) => await echoTunnel([])(host, port, isolation, signal)
+    })
+    const before = await tunnels.endpoint(TUNNEL)
+    await tunnels.stop(TUNNEL)
+    const after = await tunnels.endpoint(TUNNEL)
+
+    expect(after.port).not.toBe(before.port)
+    expect(ownPort(after.port)).toBe(true)
+    expect(ownPort(before.port)).toBe(false)
+    await tunnels.stopAll()
   })
 })
