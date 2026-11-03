@@ -17,14 +17,10 @@ import { createIntegrationAddressList, ADDRESS_LIST_CODE } from '../wallet/integ
 import { createIntegrationCrypto, CRYPTO_RULES_CODE } from '../wallet/integration-crypto.js'
 import { conformanceFailed, listUnusable, nodeNotStarted, nodeNotStopped, nodeUnchecked } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
+import { INSTALLABLE_CRYPTO_CODES, LISTABLE_CODES } from '../../integrations/dependency-graph.js'
 import { walletCoin } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { ConformanceDeps } from './conformance-at-install.js'
-
-/** The coins an installed Crypto may answer: those whose requests the build can decode for the person and whose vectors it can run through a proxy. */
-export const INSTALLABLE_CRYPTO_CODES: readonly StandardCode[] = ['ETH_0_1', 'NOSTR_0_1']
-/** The coins an installed Address list may list. */
-export const LISTABLE_CODES: readonly StandardCode[] = ['ETH_0_1', 'BTC_0_1', 'NOSTR_0_1']
 
 /** The refusal of a declaration that lists a coin the build cannot hold an installed Crypto or Address list to. */
 export function walletCodeRefusals (declaration: { readonly type: string, readonly codes?: readonly StandardCode[] }): readonly Refusal[] {

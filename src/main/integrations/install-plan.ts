@@ -11,6 +11,7 @@ import { subjectOfDeclaration } from '../../integrations/revocations.js'
 import type { RevocationSubject } from '../../integrations/revocations.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { NewInstalled } from '../../integrations/registry-edit.js'
+import { isWalletDeclaration } from '../../integrations/dependency-graph.js'
 import type { FirstManifestApp, Loader } from '../../loader/index.js'
 import { declarationHashOf, effectiveHosting } from '../../loader/manifest/integrations.js'
 import { installedNamesDescriptor } from '../../protocols/installed-names.js'
@@ -61,7 +62,7 @@ export interface DeclarationContext {
   readonly standards: StandardsRead
   /** The other declarations installed in the same step, which count beside the registry's rows. */
   readonly alongside?: readonly Integration[]
-  /** Leaves out the check that this build can run the declaration's hosting. Only a test build's install seam sets it. */
+  /** Leaves out the checks that this build can run the declaration's hosting, and a Crypto's or an Address list's coins. Only a test build's install seam sets it. */
   readonly skipRunnableGate?: boolean
   /** Why Orivon has turned off what the subject names, if it has (`IntegrationsService.revocationFor`). */
   readonly revocationFor: (subject: RevocationSubject) => string | undefined
@@ -109,7 +110,7 @@ function checksOf (declaration: Integration, context: DeclarationContext, uses: 
     ...redefinitionRefusals(declaration, origin, entries, standards.view),
     ...namespaceRefusals(declaration),
     ...accountRefusals(declaration, standards.view, alongside),
-    ...walletCodeRefusals(declaration),
+    ...(context.skipRunnableGate === true ? [] : walletCodeRefusals(declaration)),
     ...reachRefusals(declaration, declaration.type === 'account' ? uses.filter((use) => use.code !== transportOf(declaration)) : uses),
     ...(cycle === null ? [] : [cycle])
   ]
@@ -233,7 +234,7 @@ function grantsOf (declaration: Integration, standards: StandardsRead): readonly
   if (declaration.type === 'library') return []
   const own = integrationGrantRow(declaration.type)
   // A Crypto answers its coins for every site, so its row names them: that is what the person decides on.
-  const coins = declaration.type === 'crypto' ? declaration.codes.join(' and ') : undefined
+  const coins = declaration.type === 'crypto' && isWalletDeclaration(declaration) ? declaration.codes.join(' and ') : undefined
   const sharing = sharingRisk(declaration, standards)
   // An Account that lists device filters is offered them as a grant of their own, which the person can switch off and keep the Account.
   const devices = declaration.type === 'account' && declaration.hid !== undefined && declaration.hid.length > 0 ? hidAccessRow(declaration.hid) : undefined

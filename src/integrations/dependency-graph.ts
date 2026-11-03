@@ -43,17 +43,30 @@ export function providesOf (declaration: Integration): readonly StandardCode[] {
   }
 }
 
+/** The coins an installed Crypto may answer: those whose requests the build can decode for the person and whose vectors it can run through the wallet's proxy. */
+export const INSTALLABLE_CRYPTO_CODES: readonly StandardCode[] = ['ETH_0_1', 'NOSTR_0_1']
+/** The coins an installed Address list may list. */
+export const LISTABLE_CODES: readonly StandardCode[] = ['ETH_0_1', 'BTC_0_1', 'NOSTR_0_1']
+
+/**
+ * Whether the wallet asks this declaration, through `CRYPTO_RULES_0_1` or `ADDRESS_LIST_0_1`: a Crypto or an Address list that lists coins
+ * the build runs and nothing else. An install refuses any other of the two types; only a test build's install seam lets one in, and it
+ * then runs as a module that answers the codes it lists.
+ */
+export function isWalletDeclaration (declaration: Integration): boolean {
+  if (declaration.type !== 'crypto' && declaration.type !== 'address-list') return false
+  const shipped = declaration.type === 'crypto' ? INSTALLABLE_CRYPTO_CODES : LISTABLE_CODES
+  return declaration.codes.length > 0 && declaration.codes.every((code) => shipped.includes(code))
+}
+
 /**
  * The codes the host of a declaration provides, which the wallet calls it through. For most types these are the codes it answers
  * (`providesOf`). A Crypto answers the coin codes it lists to the sites that ask, through the wallet, and the wallet asks it through
  * `CRYPTO_RULES_0_1`; an Address list is asked through `ADDRESS_LIST_0_1`. Neither site nor integration can call those two codes.
  */
 export function hostCodesOf (declaration: Integration): readonly StandardCode[] {
-  switch (declaration.type) {
-    case 'crypto': return [CRYPTO_RULES_CODE]
-    case 'address-list': return [ADDRESS_LIST_CODE]
-    default: return providesOf(declaration)
-  }
+  if (!isWalletDeclaration(declaration)) return providesOf(declaration)
+  return declaration.type === 'crypto' ? [CRYPTO_RULES_CODE] : [ADDRESS_LIST_CODE]
 }
 
 export function usesOf (declaration: Integration): readonly EntryUse[] {
