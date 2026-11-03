@@ -165,8 +165,9 @@ const NO_PROTECTION = 'No price protection: the swap pays out whatever the pool 
 function swapRows (memo: SwapMemo, chainId: number, name: { symbol: string, decimals: number } | null): { rows: FactRow[], warnings: string[] } {
   const rows: FactRow[] = [{ label: 'Pays out', value: name === null ? visible(memo.asset) : name.symbol }]
   const warnings: string[] = []
-  rows.push({ label: 'To', value: memo.destination === '' ? 'the address that deposits' : clip(memo.destination, MAX_SHOWN).text })
-  if (memo.refund !== '') rows.push({ label: 'Refund to', value: clip(memo.refund, MAX_SHOWN).text })
+  // The memo is the page's text: its rows wear labels outside the shell's own, and the text is quoted so it cannot pass for a fact.
+  rows.push({ label: 'Memo destination', value: memo.destination === '' ? 'the address that deposits' : quoted(memo.destination, MAX_SHOWN) })
+  if (memo.refund !== '') rows.push({ label: 'Refund to', value: quoted(memo.refund, MAX_SHOWN) })
   if (memo.limit === null || memo.limit === 0n) {
     rows.push({ label: 'Price limit', value: 'none' })
     warnings.push(NO_PROTECTION)
@@ -188,7 +189,7 @@ function headlineOf (amount: string, memo: SwapMemo, name: { symbol: string } | 
   const asset = name === null ? 'an asset the browser does not know' : name.symbol
   return memo.destination === ''
     ? `Deposit ${amount} to THORChain for ${asset} back to the address that deposits`
-    : `Deposit ${amount} to THORChain for ${asset} to ${clip(memo.destination.length > 12 ? shortAddress(memo.destination) : memo.destination, MAX_SHOWN).text}`
+    : `Deposit ${amount} to THORChain for ${asset} to the destination in the memo`
 }
 
 /**
@@ -201,7 +202,8 @@ export function readThorchainRouterCall (contract: string, chainId: bigint, data
   if (deposit === null) return null
   const id = Number(chainId)
   const token = deposit.asset === null ? undefined : knownToken(chainId, deposit.asset)
-  const warnings: string[] = []
+  // The router hands the deposit to the vault the call names, and nothing here can tell a THORChain vault from an address the page chose.
+  const warnings: string[] = [`The coins go to ${shortAddress(deposit.vault)}; the browser cannot check this is a THORChain vault`]
   const deposited = deposit.asset === null ? value : deposit.amount
   if (deposit.asset === null && value !== deposit.amount) warnings.push(`The call writes ${deposit.amount.toString()} wei but sends ${value.toString()}: the router deposits what is sent`)
   if (deposit.asset !== null && value > 0n) warnings.push('The call also sends Ether, which the router refuses')
@@ -210,7 +212,6 @@ export function readThorchainRouterCall (contract: string, chainId: bigint, data
   const memo = parseMemo(deposit.memo)
   const rows: FactRow[] = [
     { label: 'Network', value: chainName(chainId) },
-    { label: 'Router', value: contract },
     { label: 'Vault', value: deposit.vault },
     ...(deposit.asset === null ? [] : [{ label: 'Token', value: token === undefined ? deposit.asset : `${token.symbol} (${deposit.asset})` }]),
     { label: 'Amount', value: amount }
@@ -219,10 +220,10 @@ export function readThorchainRouterCall (contract: string, chainId: bigint, data
   if (memo.kind === 'swap') {
     const name = assetName(id, memo.asset)
     const swap = swapRows(memo, id, name)
-    return { kind: 'contract-call', contract, chainId: id, headline: headlineOf(amount, memo, name), rows: [...rows, ...swap.rows, ...expiry], warnings: [...warnings, ...swap.warnings] }
+    return { kind: 'contract-call', contract, chainId: id, spender: deposit.vault, headline: headlineOf(amount, memo, name), rows: [...rows, ...swap.rows, ...expiry], warnings: [...warnings, ...swap.warnings] }
   }
   return {
-    kind: 'contract-call', contract, chainId: id,
+    kind: 'contract-call', contract, chainId: id, spender: deposit.vault,
     headline: `Deposit ${amount} to THORChain with a ${clip(memo.action, 16).text} memo`,
     rows: [...rows, { label: 'Memo', value: quoted(memo.text, MAX_SHOWN) }, ...expiry],
     warnings: [...warnings, 'The browser cannot say what this memo does with the deposit']

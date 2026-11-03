@@ -4550,4 +4550,15 @@ PT-FX-65-3  A transferFrom or an approve at an NFT collection the browser does n
   Failure:   A sheet that reads the token number as an amount only
   Evidence:  A screenshot of each sheet
   Status:    open
+
+PT-FX-65-4  A deposit to THORChain's router whose vault and memo a page chose shows the vault with a warning and the memo's destination as the page's text, on the real router
+  Added:     2026-11-03, FX-65, branch wip/int-FX-65
+  Check:     That the sheet for a depositWithExpiry call to the router pinned for Ethereum names the vault with a warning, shows the memo's destination quoted under a label that is not To, does not repeat it in the headline, and reads "not rated" for the operation when the vault is one nobody judged
+  Why here:  The unit specs use a made-up vault; only the real router address and the real score provider show that the sheet reads as intended and that a vault the provider has no score for leaves the operation unrated
+  Setup:     A test build of this branch on Windows and macOS with a throwaway Ethereum account; a test page that calls ETH_0_1.signTransaction with calldata the tester gives it; the mainnet router address as the call's target (the sheet is rejected, nothing is sent)
+  Steps:     1. Send depositWithExpiry to the router with the tester's own address as the vault and the memo "=:BTC.BTC:your wallet:0" and read the sheet. 2. Reject it
+  Expected:  Step 1: the headline does not repeat "your wallet", the memo destination is a quoted row, the vault has a warning, and the operation score reads not rated
+  Failure:   A row labelled To that holds the memo's text, or a level on the operation for a vault nobody judged
+  Evidence:  A screenshot of the sheet
+  Status:    open
 ````

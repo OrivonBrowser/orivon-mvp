@@ -100,7 +100,8 @@ function screenEth (input: ScreeningInput): Screening {
   // of the Permit2 contract or of a well-known token must not stand for a spender nobody judged.
   const lends = reading.kind === 'typed-data' && reading.contract !== undefined && (reading.contract.toLowerCase() === PERMIT2.toLowerCase() || (reading.chainId !== undefined && knownToken(reading.chainId, reading.contract) !== undefined))
   const contract = lends ? undefined : subjectOf(reading, reading.contract)
-  const power = POWER_KINDS.has(reading.kind) ? subjectOf(reading, reading.spender) : undefined
+  // A contract call that names an address (the vault of a THORChain deposit) gives that address the deposit, so it is rated as a spender is.
+  const power = POWER_KINDS.has(reading.kind) || reading.kind === 'contract-call' ? subjectOf(reading, reading.spender) : undefined
   const named = { ...(contract === undefined ? {} : { contract }), ...(power === undefined ? {} : { power }) }
   if (reading.kind === 'sign-in') {
     return signInIsForOrigin(body ?? new Uint8Array(), input.origin)
