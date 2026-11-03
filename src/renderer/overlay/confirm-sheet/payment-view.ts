@@ -81,7 +81,7 @@ export function paymentBody (view: ConfirmView, body: PaymentBody, state: Paymen
 }
 
 /** Details on the left; Cancel and the accepting button on the right. The accepting button names the row it pays, and is not offered when none can be. */
-export function paymentFoot (view: ConfirmView, body: PaymentBody, state: PaymentPageState, actions: PaymentActions): HTMLElement {
+export function paymentFoot (view: ConfirmView, body: PaymentBody, state: PaymentPageState, actions: PaymentActions, note: string): HTMLElement {
   const details = h('button', { type: 'button', className: 'btn cs-details-toggle', ariaExpanded: String(state.detailsOpen), onclick: () => { state.detailsOpen = !state.detailsOpen; actions.redraw() } }, 'Details')
   details.dataset['key'] = 'details'
   const cancel = h('button', { type: 'button', className: 'btn cs-reject', onclick: () => { actions.reject() } }, 'Cancel')
@@ -92,5 +92,5 @@ export function paymentFoot (view: ConfirmView, body: PaymentBody, state: Paymen
     disabled: selected === undefined,
     onclick: () => { if (selected !== undefined) actions.pay(selected) }
   }, selected === undefined ? view.confirmLabel : confirmButtonText(view))
-  return h('div', { className: 'cs-foot cs-pay-foot' }, details, h('div', { className: 'btn-row' }, cancel, pay))
+  return h('div', { className: 'cs-foot cs-pay-foot' }, details, h('p', { className: 'cs-note' }, note), h('div', { className: 'btn-row' }, cancel, pay))
 }

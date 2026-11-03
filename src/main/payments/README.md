@@ -35,7 +35,7 @@ executors of the direct transfer, of THORChain and of Uniswap and the ports they
 | `payment-plan.ts` | `planRoutes`, `rankPlanned` and `sameSheet`: the routes of an ask over the services, the rules applied or set aside once, and whether a new quote still shows what the person saw |
 | `payment-routes.ts` | the words of a row: the path of the coins, fee, time, grade, the rule line, what a rule a route breaks says, and each leg's custody and "if it stops" lines |
 | `install-payment-sheet.ts` | `createShellPaymentSheet`: the shell's window, the tab's slot and the confirmation sheet behind `PaymentSheet` |
-| `pay-link.ts` | `createPayLink`: a payment that main builds for a `bitcoin:` link, shown in the same sheet as a page's `orivon.pay`, with no page waiting on the answer |
+| `pay-link.ts` | `createLinkPayer`: a payment that main builds for a `bitcoin:` link, shown in the same sheet as a page's `orivon.pay`, with no page waiting on the answer |
 | `install-pay.ts` | `installPay`: wires the gate to the shell's tabs, the pop-up blocker's record of the person's input and the question panel, and publishes `ctx.payHost` |
 | `leg-scores.ts` | `createLegScores`: each leg's Web3 Score from the contract its signature is for, and the route's weakest-leg score; `legSubject` |
 | `executors/executor.ts` | `LegExecutor` (`start`, `advance`, `adopt`, `refund`), `LegState`, `ConfirmedLeg`, `LegError` |

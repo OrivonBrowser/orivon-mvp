@@ -6,7 +6,7 @@ import type { Leg, QuotedLeg } from '../../../payments/types.js'
 import type { Confirmation, PaymentHold } from '../../shell/confirm-sheet/ask-confirmation.js'
 import type { ConfirmAnswer, ConfirmSpec } from '../../shell/confirm-sheet/confirm-spec.js'
 import type { PaymentBody, PaymentControl } from '../../shell/confirm-sheet/payment-body.js'
-import { AMOUNTS_CHANGED_WORDS, NO_ROUTE_WORDS, NOT_READY_WORDS, NOT_STARTED_WORDS, PRICE_CHANGED_WORDS, REFRESH_MARGIN_MS, createPaymentSheet } from '../ask-payment.js'
+import { AMOUNTS_CHANGED_WORDS, NO_ROUTE_WORDS, NOT_PREPARED_WORDS, NOT_READY_WORDS, NOT_STARTED_WORDS, PRICE_CHANGED_WORDS, REFRESH_MARGIN_MS, createPaymentSheet } from '../ask-payment.js'
 import type { AskPaymentDeps } from '../ask-payment.js'
 import { readOffer } from '../pay-offer.js'
 import type { PaymentSheetInput, PaymentSheetResult } from '../pay-sheet.js'
@@ -316,6 +316,20 @@ describe('Pay', () => {
     await result
   })
 
+  it('draws the sheet again with a notice, and starts nothing, when reading the quote again fails', async () => {
+    const made = setup()
+    const { result, pay } = await asked(made)
+    made.clock.at = NOW + 3_600_000 - REFRESH_MARGIN_MS + 1
+    made.plan.facilitators = () => { throw new Error('facilitator down') }
+    ;(made.opens[0] as Opened).payment.pay(pay)
+    made.opens[0]?.answer('confirm')
+    await made.until(() => made.opens.length > 1)
+    expect(made.begun).toEqual([])
+    expect(made.opens[1]?.payment.frame().body.notice).toBe(NOT_PREPARED_WORDS)
+    made.opens[1]?.answer('reject')
+    await result
+  })
+
   it('goes on with a quote read again that is the same sheet', async () => {
     const made = setup()
     const { result, pay } = await asked(made)
@@ -375,6 +389,18 @@ describe('the tab\'s hold', () => {
     made.opens[0]?.answer('confirm')
     await result
     made.state.status = 'stopped'
+    made.changes.forEach((listener) => { listener() })
+    expect(made.holds[0]?.released).toBe(1)
+  })
+
+  it('ends when the runner parks a leg, which is asked again only from the person\'s own Ask again', async () => {
+    const made = setup()
+    made.state.ends = true
+    const { result, pay } = await asked(made)
+    ;(made.opens[0] as Opened).payment.pay(pay)
+    made.opens[0]?.answer('confirm')
+    await result
+    made.state.status = 'waiting'
     made.changes.forEach((listener) => { listener() })
     expect(made.holds[0]?.released).toBe(1)
   })
