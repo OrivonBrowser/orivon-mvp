@@ -35,6 +35,7 @@ describe('the Bitcoin provider main serves', () => {
       holds: () => true,
       ask: async () => {},
       call: async () => null,
+      holdQuestion: () => () => {},
       revoke: (code: string, group: string) => { revoked.push(`${code}/${group}`); return true }
     }
     const reply = await ctx.compat?.bitcoin?.('https://dapp.example', { method: 'wallet_disconnect' }, tools)

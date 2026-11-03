@@ -39,12 +39,16 @@ interface World {
   readonly asks: Array<{ codes: readonly string[], groups: readonly string[], noted: readonly string[] }>
   readonly calls: Array<{ code: string, fn: string, args: readonly unknown[] }>
   readonly revoked: string[]
+  /** The question places held now (a notice open). */
+  readonly holds: number
   readonly abandon: AbortController
   readonly tools: CompatTools
 }
 
 interface WorldOptions {
   readonly tab?: unknown
+  /** Another question of the frame is open, so it has no place to give. */
+  readonly questionOpen?: boolean
   readonly ask?: (codes: readonly string[], groups: readonly string[], world: World) => Promise<void> | void
   /** Answers a call it names, throws to refuse one, and returns undefined to leave the rest to the fake wallet. */
   readonly call?: (code: string, fn: string, args: readonly unknown[], world: World) => Promise<unknown> | unknown
@@ -78,7 +82,7 @@ function signed (psbt: Uint8Array): { psbt: Uint8Array, txHex: string | null } {
 function worldOf (options: WorldOptions = {}, noteOf: ReturnType<typeof createConnectNotes> = createConnectNotes()): World {
   const held = new Set<string>(options.held ?? [])
   const abandon = new AbortController()
-  const world: { -readonly [K in keyof World]: World[K] } = { held, asks: [], calls: [], revoked: [], abandon, tools: undefined as unknown as CompatTools }
+  const world: { -readonly [K in keyof World]: World[K] } = { held, asks: [], calls: [], revoked: [], holds: 0, abandon, tools: undefined as unknown as CompatTools }
   world.tools = {
     abandoned: abandon.signal,
     caller: { window: () => undefined, stillOn: options.stillOn ?? (() => true), id: options.tab ?? 'tab' },
@@ -101,6 +105,7 @@ function worldOf (options: WorldOptions = {}, noteOf: ReturnType<typeof createCo
       if (fn === 'broadcastTransaction') return TXID
       return null
     },
+    holdQuestion: () => { if (options.questionOpen === true) throw fail('limit', 'a question is already open for this page'); world.holds += 1; return () => { world.holds -= 1 } },
     revoke: (code, group) => { world.revoked.push(row(code, group)); return held.delete(row(code, group)) }
   }
   return world
@@ -237,6 +242,25 @@ describe('connecting', () => {
     expect(world.calls).toEqual([])
   })
 
+  it('holds the frame\'s question place while the notice is open, and gives it back when it closes', async () => {
+    let close: () => void = () => {}
+    const { handle } = handlerOf({ provided: () => false, notice: async () => { await new Promise<void>((resolve) => { close = resolve }) } })
+    const world = worldOf()
+    const pending = handle(ORIGIN, { method: 'getAddresses', params: { purposes: ['payment'] } }, world.tools)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(world.holds).toBe(1)
+    close()
+    await pending
+    expect(world.holds).toBe(0)
+  })
+
+  it('answers -32603 with no notice while another question of the frame is open, as a window with an Account does', async () => {
+    const { handle, noticed } = handlerOf({ provided: () => false })
+    const world = worldOf({ questionOpen: true })
+    expect(await handle(ORIGIN, { method: 'getAddresses', params: { purposes: ['payment'] } }, world.tools)).toEqual(refused(-32603))
+    expect(noticed).toEqual([])
+  })
+
   it('answers the rejection and gives nothing when the page stopped waiting during the question', async () => {
     const { handle } = handlerOf()
     const world = worldOf({ ask: (codes, groups, w) => { allowAll(codes, groups, w); w.abandon.abort() } })
@@ -276,6 +300,13 @@ describe('the balance', () => {
     const { handle } = handlerOf()
     const world = worldOf({ held: [row('BTC_0_1', 'addresses')] })
     expect(await handle(ORIGIN, { method: 'getBalance' }, world.tools)).toEqual(refused(-32002))
+  })
+
+  it('leaves no mark for an origin that held nothing, so a page with no grant cannot make the wallet write state', async () => {
+    const { handle, gone } = handlerOf()
+    const world = worldOf()
+    expect(await handle(ORIGIN, { method: 'wallet_disconnect' }, world.tools)).toEqual(ok(null))
+    expect(gone).toEqual([])
   })
 })
 

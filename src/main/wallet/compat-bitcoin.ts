@@ -102,7 +102,13 @@ export function createBitcoinCompat (deps: BitcoinCompatDeps): CompatHandler {
 
   async function connect (origin: string, tools: CompatTools, purposes: readonly Purpose[]): Promise<GivenBitcoin> {
     if (!deps.provided(origin)) {
-      await deps.notice(deps.whyUnavailable(), origin, tools.caller, tools.abandoned)
+      // The notice takes the place a question would, so a page cannot tell this window from one with a wallet by what happens beside it.
+      const release = tools.holdQuestion()
+      try {
+        await deps.notice(deps.whyUnavailable(), origin, tools.caller, tools.abandoned)
+      } finally {
+        release()
+      }
       throw userRejected()
     }
     const ended = deps.notes.note(origin, ACCOUNTS, purposes)
@@ -241,8 +247,9 @@ export function createBitcoinCompat (deps: BitcoinCompatDeps): CompatHandler {
       case 'info': return infoResult()
       case 'connect': return await connectAnswer(plan, origin, tools)
       case 'disconnect': {
-        for (const [code, group] of ALL) tools.revoke(code, group)
-        deps.disconnected?.(origin)
+        const took = ALL.map(([code, group]) => tools.revoke(code, group)).some(Boolean)
+        // An origin that held nothing leaves no mark: a page with no grant cannot make the wallet write state.
+        if (took) deps.disconnected?.(origin)
         return null
       }
       case 'balance': return await balanceAnswer(origin, tools)
