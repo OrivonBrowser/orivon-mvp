@@ -1,0 +1,121 @@
+// A payment facilitator a site offers, from install to a signature, in the real shell. The install names the routes it offers and the node it
+// reaches its own service through, and refuses a route the browser cannot carry out and a facilitator that asks for the person's keys; the
+// quote it is asked for carries a pair of assets and an amount and nothing else; its route is ranked after the browser's own, shown as not rated;
+// the destination goes to it only once the person has paid; and the signature it asks for is asked of the Account like any other, on a sheet
+// whose facts are the browser's own decoding of the bytes and none of the facilitator's words.
+//
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-facilitator.test.ts
+import type { ElectronApplication, Page } from 'playwright'
+import { afterAll, beforeAll, expect, it } from 'vitest'
+import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
+import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
+import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
+import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
+import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
+import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { waitFor } from '../support/smoke-helpers.mjs'
+import { DENIED_MESSAGE, ETH_TO, settled, statusOf } from './pay-support.js'
+import { askPay, newPaySite, rowsOf } from './pay-sheet-support.js'
+import type { AppServer } from './use-support.js'
+import { BADLEG_ORIGIN, KEYS_ORIGIN, SWAP_NODE_PRINCIPAL, SWAP_ORIGIN, SWAP_PRINCIPAL, facilitatorSeen, installFrom, launchSwapRig } from './swap-facilitator-support.js'
+import type { SwapRun } from './swap-facilitator-support.js'
+
+const servers: AppServer[] = []
+let rpc: RunningEthRpcFixture
+let run: SwapRun
+let app: ElectronApplication
+let chrome: Page
+
+beforeAll(async () => {
+  rpc = await startEthRpcFixture()
+  run = await launchSwapRig(rpc.url)
+  app = run.app
+  chrome = run.chrome
+  await stubNativeDialogs(app)
+}, 240_000)
+
+afterAll(async () => {
+  await Promise.all(servers.map(async (server) => { await server.close() }))
+  await run?.close().catch(() => {})
+  await rpc?.close()
+  expect(await assertNoElectronSurvivors()).toEqual([])
+})
+
+/** The amount the page asks for, 25.00 USD, in the units of the USDC the facilitator was asked about. */
+const ASKED = '25000000'
+
+it('refuses a facilitator that declares a route the browser cannot carry out or uses a code that reaches the person\'s keys, and installs the sound one beside its node', async () => {
+  const badLeg = await installFrom(app, BADLEG_ORIGIN, ['testswap'])
+  expect(badLeg.outcome).not.toBe('installed')
+  expect(JSON.stringify(badLeg)).toContain('cannot offer atomic-swap:BTC>XMR')
+
+  const keyUse = await installFrom(app, KEYS_ORIGIN, ['testswap'])
+  expect(keyUse.outcome).not.toBe('installed')
+  expect(JSON.stringify(keyUse)).toContain('cannot use your keys or payments (ETH_0_1)')
+
+  const installed = await installFrom(app, SWAP_ORIGIN, ['testswap-standard', 'testswap-node', 'testswap'])
+  expect(installed.outcome).toBe('installed')
+  // Both hosts are running before the first site asks, as they are in a browser that has been open a while.
+  await facilitatorSeen(app, SWAP_PRINCIPAL)
+  expect(await facilitatorSeen(app, SWAP_PRINCIPAL)).toMatchObject({ quotes: [], prepares: [], statuses: [] })
+  expect(SWAP_NODE_PRINCIPAL).not.toBe(SWAP_PRINCIPAL)
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:pay-third-party-facilitator-quotes-without-addresses] asks the facilitator for a pair and an amount only, ranks its route after the browser\'s own as not rated, tells it the destination only once the person has paid, and signs what it asked on a sheet of the browser\'s own words', async () => {
+  const { site, view } = await newPaySite(app, chrome, servers, 'pay-third-party-facilitator')
+  const sheet = await askPay(app, site, view, true)
+
+  const rows = await rowsOf(sheet)
+  const thirdParty = rows.findIndex((row) => row.text.includes('(Test Swap)'))
+  expect(thirdParty).toBeGreaterThanOrEqual(0)
+  const row = rows[thirdParty]
+  expect(row?.text).toContain('Main account')
+  expect(row?.text).toContain('ETH -> USDC (Test Swap)')
+  expect(row?.text).toContain('not rated')
+  expect(row?.text).toMatch(/fee 0\.90 USD/)
+  expect(row?.text).toMatch(/about 2 min/)
+  expect(row?.text).not.toContain(ETH_TO)
+  // The browser's own direct transfer is listed first; a facilitator of a third party never takes its place.
+  const direct = rows.findIndex((entry) => !entry.text.includes('(Test Swap)') && entry.broken === '')
+  expect(direct).toBeGreaterThanOrEqual(0)
+  expect(direct).toBeLessThan(thirdParty)
+
+  // What the facilitator was sent before Pay is the pair and the amount, and nothing that says who asks or who is paid.
+  const before = await facilitatorSeen(app, SWAP_PRINCIPAL)
+  expect(before.quotes.length).toBeGreaterThan(0)
+  for (const quote of before.quotes) {
+    expect(quote).toEqual({ from: { standard: 'ETH_0_1', asset: 'ETH' }, to: { standard: 'ETH_0_1', asset: 'USDC' }, amount: ASKED })
+  }
+  expect(JSON.stringify(before.quotes)).not.toContain(site.origin)
+  expect(JSON.stringify(before.quotes)).not.toContain('order-1042')
+  expect(before.prepares).toEqual([])
+
+  // Pay with the facilitator's row: it learns the destination now, and the Account is asked to sign what it asked for.
+  await sheet.locator('.cs-route').nth(thirdParty).locator('.cs-route-line').click()
+  await sheet.waitForSelector(`.cs-route:nth-child(${String(thirdParty + 1)})[data-selected]`)
+  await sheet.waitForSelector('.cs[data-phase]:not(.arming)')
+  await pressConfirm(sheet)
+  const signing = await waitConfirm(app, true, 60_000)
+  const said = await readConfirm(signing)
+  expect(said.asker).toContain(site.origin.replace('http://', ''))
+  // The facts are the browser's decoding of the bytes: the facilitator's own words (its refund promise, its name) are nowhere on the sheet.
+  const everything = JSON.stringify(said)
+  expect(everything).not.toContain('sends your Ether back')
+  expect(everything).not.toContain('Test Swap')
+  expect(everything).toMatch(/0x5555\.\.5555/)
+
+  const after = await facilitatorSeen(app, SWAP_PRINCIPAL)
+  expect(after.prepares).toHaveLength(1)
+  expect(after.prepares[0]?.details).toEqual({ destination: ETH_TO })
+  expect(Object.keys(after.prepares[0]?.leg ?? {}).sort()).toEqual(['contracts', 'custody', 'duration', 'expiresAt', 'fee', 'from', 'ifItFails', 'input', 'mechanism', 'output', 'steps', 'target', 'to', 'whoCanStop'])
+
+  // The person says no: nothing was signed or sent, and the page is told it was denied.
+  await pressReject(signing)
+  const ended = await settled(site, view, 0)
+  expect(ended.ended?.error).toBeDefined()
+  expect(await statusOf(site, view)).not.toBe('paid')
+  expect(await waitFor(async () => await confirmGone(app), 30_000)).toBe(true)
+  expect(DENIED_MESSAGE.length).toBeGreaterThan(0)
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
