@@ -436,21 +436,29 @@ export interface DirectoryHandle extends Handle {
  * relays (NIP-42, kind 22242) -- and ADR-0003 excludes export, so the user
  * could not rotate away from it.
  *
- * Event-kind screening: kinds 1/6/7 sign silently after the initial connect;
- * kinds 0, 3, 5, 22242 and any delegation event prompt every time.
+ * EVERY signEvent SHOWS THE CONFIRMATION, kinds 1, 6 and 7 included: the
+ * Account confirms each call that reaches it, whatever the module says, and
+ * the kind sets only the tone of the question (0, 3, 5, 10002, 22242 and any
+ * delegation event loudest). The question that opened the handle covers the
+ * key and the right to ask for signatures ('public-key' and 'sign'); a handle
+ * given only the key rejects signEvent 'denied'. NIP-44 encryption is a grant
+ * of its own and is not a member of this handle.
  *
  * close() releases THIS APP'S reference. It does NOT disconnect the named
  * identity from the origin -- disconnecting is a user action in browser
  * chrome. Without this rule an app could force a fresh connect prompt on
  * demand by closing and immediately re-requesting, which is exactly the
- * prompt-fatigue outcome named identities exist to avoid.
+ * prompt-fatigue outcome named identities exist to avoid. `closed` resolves
+ * when close() is called. A grant withdrawn later is not pushed to the page:
+ * the handle's next call rejects 'revoked' and `closed` rejects 'revoked'
+ * with it; a function the handle was never given stays 'denied'.
  */
 export interface IdentityHandle extends Handle {
   /** e.g. 'nostr'. */
   readonly kind: string
-  /** The SAME key on every origin the user has connected this identity to. */
+  /** The Account's Nostr key for this origin, the one `window.nostr.getPublicKey()` answers: the same key on every site given the shared one, and another on a site the person gave a key of its own. */
   publicKey(): Promise<Uint8Array>
-  /** Structured; the broker serialises and screens `kind`. */
+  /** Structured, with NIP-01's `created_at`, `kind`, `tags` and `content` and no other field; the Account serialises it, computes the id and signs, and the person confirms. Answers the event with `id`, `pubkey` and `sig`. */
   signEvent(event: object): Promise<object>
 }
 
