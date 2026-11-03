@@ -31,6 +31,7 @@ In progress: links from other programs that open in Orivon. An `orivon:open?u=..
 - Stronger sandboxing of untrusted apps. Today's model is authorisation, not containment.
 - Native desktop apps rendered in a tab, such as Bisq (compatibility tier 3).
 - Deeper WASI and WebAssembly support inside the layer that runs apps today.
+- A library a component links, shared between sites. A library a page loads is kept once on this computer; the one a component links runs from the files of its own site, because the module's hash does not cover the glue that links it.
 - Spell-check dictionaries served from `.eth` names.
 - Orivon as the system's handler for a file type, so a `.torrent` file opens in an app.
 - Windows and macOS code signing with bought certificates.
