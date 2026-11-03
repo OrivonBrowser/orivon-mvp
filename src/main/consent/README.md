@@ -46,7 +46,7 @@ an update offer names its record by), [`../dev/score-levels.ts`](../dev/score-le
 [`../extensions/site-reach-runner.ts`](../extensions/site-reach-runner.ts)'s
 `extensionNamesForOrigin` (the extensions disclosure, wired in at the same two places),
 [`../shell/question/`](../shell/question/)'s `askQuestion` and [`../shell/navigation-hold.ts`](../shell/navigation-hold.ts)'s
-`holdNavigation` (`./ask-caller.ts` only), [`../standards/`](../standards/)'s `StandardsService` and `ConnectionRating` (`./code-grant-facts.ts` and `./code-grant-words.ts`, types only), [`../../broker/use-contracts.ts`](../../broker/use-contracts.ts) (the plan, the answer and the caller of a code grant), [`../browsing/search-engines.ts`](../browsing/search-engines.ts) (the Explore engine's template, `./missing-provider-sheet.ts` only), [`../children/child-host.ts`](../children/child-host.ts)'s `isChildHostFor` and [`../install/dialog-caller.ts`](../install/dialog-caller.ts)'s `dialogCallerFor` (`./hidden-page-wiring.ts` only) and the top-level `registry.ts`.
+`holdNavigation` (`./ask-caller.ts` only), [`../standards/`](../standards/)'s `StandardsService` and `ConnectionRating` (`./code-grant-facts.ts` and `./code-grant-words.ts`, types only), [`../../broker/use-contracts.ts`](../../broker/use-contracts.ts) (the plan, the answer and the caller of a code grant), [`../browsing/search-engines.ts`](../browsing/search-engines.ts) (the Explore engine's template, `./missing-provider-sheet.ts` only), [`../children/child-host.ts`](../children/child-host.ts)'s `isChildHostFor`, [`../dashboard/widget-pages.ts`](../dashboard/widget-pages.ts)'s `isWidgetPage` (`./hidden-page-wiring.ts` only) and [`../install/dialog-caller.ts`](../install/dialog-caller.ts)'s `dialogCallerFor` (`./hidden-page-wiring.ts` only) and the top-level `registry.ts`.
 
 **What it must never import.** `electron`, in any file. The three `*-prompt.ts` files reach the
 panel only through `./ask-caller.ts`, so every file here is unit-tested with `askQuestion`
@@ -116,7 +116,9 @@ keyboard taken. `hidden-page-caller.ts`'s `inSiteTab` replaces such a caller wit
 `ctx.openTabs`), built by `hidden-page-wiring.ts`, before the question is watched: `code-grant-request.ts` does it for `orivon.use` and
 `request-grant-subsystem.ts` for `app.requestGrant`. The question is then drawn in that tab, waits for it when another tab is in front, and ends with that
 tab's page, as a page's own question does. With no tab of the site open nothing is drawn: `orivon.use` rejects `closed` and `app.requestGrant` resolves false. Only a child host is
-replaced: another page that is not a tab keeps asking in the tab in front, as a caller that names none does.
+replaced: another page that is not a tab keeps asking in the tab in front, as a caller that names none does. A widget's page
+(`../dashboard/widget-pages.ts`) is the exception: it is no tab and has none to ask in, so `inSiteTab` refuses it (`orivon.use` rejects `closed`, `app.requestGrant`
+resolves false) whatever tabs its site has open, and `askQuestion` answers a question for it as a cancel.
 
 **The tab's page is held while its question is open, and the question can be withdrawn.** A page
 that navigated away, redirected itself or opened a window while the question about it was up would
