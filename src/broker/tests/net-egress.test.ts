@@ -92,16 +92,35 @@ describe('connect: public unicast on any port, nothing else', () => {
     const dial = vi.fn(async () => okSocket())
     const broker = brokerFor({ dial, resolve: async () => ['192.168.1.1'] })
     const error = await rejection(broker.net.connect(PRINCIPAL, { host: 'router.example', port: 80 }))
-    expect(error.code).toBe('denied')
-    expect(error.platformCode).toBeUndefined()
+    expect(error.code).toBe('unreachable')
     expect(dial).not.toHaveBeenCalled()
+  })
+
+  it('tells a name on the local network from a name that does not exist by nothing the integration can read', async () => {
+    const gone = Object.assign(new Error('getaddrinfo ENOTFOUND nas.lan'), { code: 'ENOTFOUND' })
+    const missing = (): Promise<never> => Promise.reject(gone)
+    const dial = vi.fn(async () => okSocket())
+    const dialSecure = vi.fn(async () => okSecureSocket())
+    const attempts = {
+      connect: async (broker: Broker) => await rejection(broker.net.connect(PRINCIPAL, { host: 'nas.lan', port: 80 })),
+      connectSecure: async (broker: Broker) => await rejection(broker.net.connectSecure(PRINCIPAL, { host: 'nas.lan', port: 443 })),
+      lookup: async (broker: Broker) => await rejection(broker.net.lookup(PRINCIPAL, { hostname: 'nas.lan' }))
+    }
+    const seen = (error: { code: string, message: string, platformCode?: string | undefined }) => ({ code: error.code, message: error.message, platformCode: error.platformCode })
+    for (const [name, attempt] of Object.entries(attempts)) {
+      const local = brokerFor({ dial, dialSecure, resolve: async () => ['192.168.1.10'], resolveLookup: async () => [{ address: '192.168.1.10', family: 'IPv4' }] })
+      const absent = brokerFor({ dial, dialSecure, resolve: missing, resolveLookup: missing })
+      expect(seen(await attempt(local)), name).toEqual(seen(await attempt(absent)))
+    }
+    expect(dial).not.toHaveBeenCalled()
+    expect(dialSecure).not.toHaveBeenCalled()
   })
 
   it('refuses a name whose answers mix public and private addresses, as a whole', async () => {
     const dial = vi.fn(async () => okSocket())
     for (const answers of [[PUBLIC, '10.0.0.5'], ['10.0.0.5', PUBLIC]]) {
       const broker = brokerFor({ dial, resolve: async () => answers })
-      expect((await rejection(broker.net.connect(PRINCIPAL, { host: 'mixed.example', port: 80 }))).code).toBe('denied')
+      expect((await rejection(broker.net.connect(PRINCIPAL, { host: 'mixed.example', port: 80 }))).code).toBe('unreachable')
     }
     expect(dial).not.toHaveBeenCalled()
   })
@@ -191,7 +210,7 @@ describe('connectSecure: the same rule, whatever the handshake binds', () => {
   it('refuses a name that a stub resolver points at the local network, before any dial', async () => {
     const dialSecure = vi.fn(async () => okSecureSocket())
     const broker = brokerFor({ dialSecure, resolve: async () => ['192.168.1.1'] })
-    expect((await rejection(broker.net.connectSecure(PRINCIPAL, { host: 'router.example', port: 443 }))).code).toBe('denied')
+    expect((await rejection(broker.net.connectSecure(PRINCIPAL, { host: 'router.example', port: 443 }))).code).toBe('unreachable')
     expect(dialSecure).not.toHaveBeenCalled()
   })
 
@@ -199,7 +218,7 @@ describe('connectSecure: the same rule, whatever the handshake binds', () => {
     const dialSecure = vi.fn(async () => okSecureSocket())
     const broker = brokerFor({ dialSecure, resolve: async () => [PUBLIC, '10.0.0.5'] })
     for (const options of [{}, { servername: 'node.example' }, { servername: 'other.example' }, { rejectUnauthorized: false }]) {
-      expect((await rejection(broker.net.connectSecure(PRINCIPAL, { host: 'node.example', port: 443, ...options }))).code).toBe('denied')
+      expect((await rejection(broker.net.connectSecure(PRINCIPAL, { host: 'node.example', port: 443, ...options }))).code).toBe('unreachable')
     }
     expect(dialSecure).not.toHaveBeenCalled()
   })

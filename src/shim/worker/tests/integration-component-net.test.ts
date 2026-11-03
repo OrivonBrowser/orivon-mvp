@@ -56,11 +56,9 @@ describe('the sockets a Worker is answered with', () => {
 describe('a Worker that connects without waiting', () => {
   it('holds at most MAX_SOCKETS sockets, counting the connections still opening, and answers the rest limit', async () => {
     const bridge = fakeBridge()
-    const open = bridge.netConnect
     let release: () => void = () => undefined
     const gate = new Promise<void>((resolve) => { release = resolve })
-    bridge.netConnect = async (opts) => { await gate; return await open(opts) }
-    const session = createNetSession(bridge)
+    const session = createNetSession({ ...bridge, netConnect: async (opts) => { await gate; return await bridge.netConnect(opts) } })
     const pending = Array.from({ length: MAX_IN_FLIGHT }, async () => await session.handle({ op: 'connect', host: 'a.example', port: 1 }))
     release()
     const outcomes = await Promise.all(pending)

@@ -27,7 +27,7 @@ import { dialSecureThroughRoute } from '../route/routed-secure.js'
 import { directEgress } from '../policy/egress-reach.js'
 import type { EgressReachOptions } from '../policy/egress-reach.js'
 import type { EgressCaller, EgressCallers } from './egress-callers.js'
-import { planEgress, stillReaches } from './net-egress.js'
+import { egressRefusal, planEgress, stillReaches } from './net-egress.js'
 
 export interface ConnectSecureOptions {
   readonly deps: CreateBrokerOptions
@@ -106,7 +106,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
           dialed = await dialSecureThroughRoute(route, { host: target.host, port }, options, signal)
         } else {
           const reached = await directEgress(target, port, { resolve: deps.resolve, proxyConfigured: plan.routed ? null : deps.proxyConfigured }, reach)
-          if (!reached.allowed) throw fail(reached.code, 'the secure connection was not authorised')
+          if (!reached.allowed) throw egressRefusal(reached, 'the secure connection was not authorised')
           if (reachesOwnLoopbackPort(reached.addresses, port, deps.ownLoopbackPort)) throw fail('denied', 'the secure connection was not authorised')
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
           assertSocketRoom(handleTable, key, socketAllowance(key))

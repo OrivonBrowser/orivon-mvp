@@ -10,7 +10,7 @@ import { fail } from '../errors.js'
 import { mapIoError } from '../io-errors.js'
 import { isLoopbackTarget } from '../policy/connect-routed.js'
 import { directEgress, egressReaches, egressTarget } from '../policy/egress-reach.js'
-import type { EgressReachOptions, EgressTarget } from '../policy/egress-reach.js'
+import type { EgressNotReached, EgressReachOptions, EgressTarget } from '../policy/egress-reach.js'
 import { reachesOwnLoopbackPort } from '../policy/own-loopback.js'
 import { proxyProbeUrl } from '../policy/proxy-guard.js'
 import { dialThroughRoute } from '../route/routed-socket.js'
@@ -26,6 +26,17 @@ export interface EgressPlan {
   readonly route: Route | undefined
   /** The route in force at all, which is why a loopback target skips the system-proxy probe. */
   readonly routed: boolean
+}
+
+/**
+ * The error a name that does not exist raises. A name whose answers cannot be used is refused with it (the caller maps it, so the code, the words
+ * and the platform code are those of an unresolved name), so an integration is told nothing of which names the person's own network answers.
+ */
+const unresolvedName = (): Error => Object.assign(new Error('the name did not resolve'), { code: 'ENOTFOUND' })
+
+/** What a connect throws when a direct dial's name was refused: the unresolved name's error for a refusal that came of the name's answers, `denied` for any other. */
+export function egressRefusal (refused: EgressNotReached, words: string): Error {
+  return refused.code === 'unreachable' ? unresolvedName() : fail(refused.code, words)
 }
 
 /** Checks the request and reads the route. Throws `denied` for a request no integration may make. */
@@ -71,7 +82,7 @@ export function createEgressNet ({ deps, handleTable, reach, socketAllowance, to
           dialed = await dialThroughRoute(route, target.host, opts.port, signal)
         } else {
           const reached = await directEgress(target, opts.port, { resolve: deps.resolve, proxyConfigured: plan.routed ? null : deps.proxyConfigured }, reach)
-          if (!reached.allowed) throw fail(reached.code, 'the connection was not authorised')
+          if (!reached.allowed) throw egressRefusal(reached, 'the connection was not authorised')
           if (reachesOwnLoopbackPort(reached.addresses, opts.port, deps.ownLoopbackPort)) throw fail('denied', 'the connection was not authorised')
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
           assertSocketRoom(handleTable, key, socketAllowance(key))
@@ -133,7 +144,7 @@ export function createEgressNet ({ deps, handleTable, reach, socketAllowance, to
       }
       // A resolver is a network scanner if its answers are not filtered: the same class rule that decides a connect.
       const reachable = resolved.filter((entry) => egressReaches(entry.address, reach))
-      if (reachable.length === 0) throw fail('unreachable', 'the hostname resolved to no address this integration can reach')
+      if (reachable.length === 0) throw mapIoError(unresolvedName(), 'net')
       return reachable
     })
   }
