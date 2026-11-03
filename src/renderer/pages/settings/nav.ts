@@ -2,7 +2,7 @@
 // muted groups it falls under. Kept here, apart from main.ts's rendering and
 // sections/index.ts's ordering, so a new section only has to be added to one
 // list of icons and one map of groups, not worked into the drawing code.
-import { accessibilityIcon, appearanceIcon, appsIcon, compassIcon, developerIcon, downloadIcon, fileIcon, gaugeIcon, homeIcon, infoIcon, keyboardIcon, keyIcon, mapPinIcon, privacyIcon, profilesIcon, searchGlassIcon, slidersIcon, tabsIcon, tunnelIcon, webIcon } from '../shared/icons.js'
+import { accessibilityIcon, appearanceIcon, appsIcon, bugIcon, compassIcon, developerIcon, downloadIcon, fileIcon, gaugeIcon, homeIcon, infoIcon, keyboardIcon, keyIcon, mapPinIcon, privacyIcon, profilesIcon, searchGlassIcon, slidersIcon, tabsIcon, tunnelIcon, webIcon } from '../shared/icons.js'
 import type { Section } from './model.js'
 
 export const NAV_ICON: Readonly<Record<string, () => SVGSVGElement>> = {
@@ -25,7 +25,8 @@ export const NAV_ICON: Readonly<Record<string, () => SVGSVGElement>> = {
   performance: gaugeIcon,
   shortcuts: keyboardIcon,
   developer: developerIcon,
-  about: infoIcon
+  about: infoIcon,
+  report: bugIcon
 }
 
 /** Three groups over the sections: what you are browsing with, who and what
@@ -52,7 +53,8 @@ const NAV_GROUP: Readonly<Record<string, string>> = {
   performance: 'Advanced',
   shortcuts: 'Advanced',
   developer: 'Advanced',
-  about: 'Advanced'
+  about: 'Advanced',
+  report: 'Advanced'
 }
 
 /** The group heading to draw above `section`, or null when it shares its group with the one before it. */
