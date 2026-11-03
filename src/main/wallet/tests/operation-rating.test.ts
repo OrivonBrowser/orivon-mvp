@@ -33,6 +33,11 @@ describe('the operation score of a request', () => {
     await expect(rateOperation({ contract: TOKEN, power: SPENDER }, scoring({ [TOKEN.address]: rated(5) }))).resolves.toBe('not rated')
   })
 
+  it('is not rated when the token has none, whatever the spender earned: an unrated contract lends nothing of the spender\'s level', async () => {
+    await expect(rateOperation({ contract: TOKEN, power: SPENDER }, scoring({ [SPENDER.address]: rated(4) }))).resolves.toBe('not rated')
+    await expect(rateOperation({ contract: TOKEN, power: SPENDER }, scoring({ [TOKEN.address]: rated(4), [SPENDER.address]: rated(4) }))).resolves.toEqual({ level: 4, provider: 'Attila' })
+  })
+
   it('rates a spender alone when the request names no token contract', async () => {
     await expect(rateOperation({ power: SPENDER }, scoring({ [SPENDER.address]: rated(3) }))).resolves.toEqual({ level: 3, provider: 'Attila' })
   })
