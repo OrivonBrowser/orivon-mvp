@@ -19,8 +19,8 @@ const outcome = async (work) => {
   }
 }
 
-async function keyAt (context, path) {
-  const answer = await (await account(context)).accountGetKey('', { scheme: 'secp256k1-ecdsa', path })
+async function keyAt (context, path, scheme = 'secp256k1-ecdsa') {
+  const answer = await (await account(context)).accountGetKey('', { scheme, path })
   return answer.ok ? hex(answer.publicKey) : `error:${answer.reason}`
 }
 
@@ -31,7 +31,7 @@ async function signAs (context, payloadType, path) {
 
 window.orivonIntegration.provide('TOKEN_0_1@tokensite.eth', {
   ownKey: (context) => outcome(() => keyAt(context, OWN_PATH)),
-  keyAt: (context, path) => outcome(() => keyAt(context, path)),
+  keyAt: (context, path, scheme) => outcome(() => keyAt(context, path, scheme)),
   sign: (context) => outcome(() => signAs(context, 'digest-ecdsa', OWN_PATH)),
   signAs: (context, payloadType, path) => outcome(() => signAs(context, payloadType, path))
 })

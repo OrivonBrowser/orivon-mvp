@@ -13,18 +13,19 @@ import { afterAll, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { onTheFlyCryptoSiteFiles, ONTHEFLY_CRYPTO_CODE, ONTHEFLY_CRYPTO_PATH } from '../apps/integrations/onthefly-crypto/site.mjs'
 import { onTheFlySiteFiles } from '../apps/integrations/onthefly-site/site.mjs'
+import { testAccountSiteFiles } from '../apps/integrations/test-account/site.mjs'
 import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { activeTabId, userDataOf } from '../support/web3site-data-support.js'
-import { openSettings } from '../support/web3sites-kept-support.js'
-import { seedAccountRow } from '../support/wallet-types-support.js'
+import { devGrant, grantRequest, manifestOf, openSettings } from '../support/web3sites-kept-support.js'
 import { launchPhase, profileOf, runsAsApp, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { pageValue, withDeclaredTree } from '../web3/first-visit-support.js'
 import { seam } from './channel-support.js'
+import { KEYS_ORIGIN, KEYS_SITE } from './third-party-account-support.js'
 import { closeSiteInfo, openSiteInfo, waitMissingProviderSheet } from './use-support.js'
 
 const SITE = 'tokensite.eth'
@@ -35,10 +36,17 @@ const PRINCIPAL = integrationPrincipal(ORIGIN, 'support') ?? ''
 const CODE = ONTHEFLY_CRYPTO_CODE
 const OWN_ENTRY = 'Use the site\'s own TOKEN support'
 const ETH_PATH = "m/44'/60'/0'/0/0"
+/** The scheme and the path the fixture Account serves, which a site's own coin may still ask a public key at. */
+const SCHNORR = 'secp256k1-schnorr'
+const NOSTR_PATH = "m/44'/1237'/0'/0/0"
+/** How the site is named where the shell shows it: a name served from files shows as an ipfs address. */
+const SHOWN = `ipfs://${SITE}`
+const ASKED_TITLE = `${SHOWN} wants to use your account for its own coin`
 /** The host of a site's own integration exits within this of the site's last page going away. */
 const HOST_ENDS_MS = 8_000
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + APP_CLOSE_RACE_MS * 3 + 900_000
 const HEX_KEY = /^0[23][0-9a-f]{64}$/
+const X_ONLY_KEY = /^[0-9a-f]{64}$/
 const HEX_SIGNATURE = /^[0-9a-f]{128,144}$/
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
@@ -115,15 +123,20 @@ async function clearPanels (app: ElectronApplication): Promise<void> {
   }
 }
 
-/** The standard that defines the coin is a row of the registry, which a private window runs only when the person allowed it there. */
-function allowStandardInPrivate (profile: string): void {
+/** The rows of the registry a private window runs only when the person allowed them there: the standard that defines the coin, and an Account when one is installed. */
+function allowInPrivate (profile: string, ...rows: readonly string[]): void {
   const file = join(profile, 'integrations', 'installed.json')
   const record = JSON.parse(readFileSync(file, 'utf8')) as { entries: Array<{ id: string, privateWindows?: boolean }> }
-  const row = record.entries.find((entry) => entry.id.endsWith('#token-standard'))
-  expect(row, 'the standard is installed in the profile').toBeDefined()
-  if (row !== undefined) row.privateWindows = true
+  for (const wanted of rows) {
+    const row = record.entries.find((entry) => entry.id === wanted)
+    expect(row, `${wanted} is installed in the profile`).toBeDefined()
+    if (row !== undefined) row.privateWindows = true
+  }
   writeFileSync(file, JSON.stringify(record))
 }
+
+const STANDARD_ROW = `${ORIGIN}#token-standard`
+const KEYS_ROW = `${KEYS_ORIGIN}#keys`
 
 const callCode = async (app: ElectronApplication, url: string, fn: string, args: readonly unknown[] = []): Promise<void> => { await post(app, url, { op: 'call', code: CODE, fn, args }) }
 
@@ -192,7 +205,7 @@ it('[app:integration-on-the-fly-account] asks "Account (specific)" the first tim
         // 3. The first use of the account asks, in red, what it learns, with the accounts to pick from. Not now fails the call and the next ones of the visit.
         await callCode(running, URL_OF_SITE, 'ownKey')
         const ask = await readAsk(running)
-        check(`the question names the site and what it wants (${ask.said.title})`, ask.said.title === `${SITE} wants to use your account for its own coin`)
+        check(`the question names the site and what it wants (${ask.said.title})`, ask.said.title === ASKED_TITLE)
         check(`its one row is "Account (specific)" at a high risk (${ask.row} / ${JSON.stringify(ask.said.risks)})`, ask.row.includes(`Use your account to sign for ${CODE}`) && ask.row.includes('Account (specific)') && /high/i.test(ask.said.risks[0] ?? ''))
         check('and says what it learns', ask.row.includes('What it learns: it can derive every address of the account you pick, so it can see all your balances and activity.'))
         check(`the granting buttons take two presses (${ask.said.doubleNote})`, ask.said.doubleNote.length > 0 && ask.said.buttons.join('|') === 'Not now|Only this time|Allow on this site')
@@ -315,7 +328,7 @@ it('[app:integration-on-the-fly-account-private] shows the notice in place of th
       if (installed.outcome !== 'installed') throw new Error(`the standard was not installed: ${JSON.stringify(installed)}`)
       const kept = profileOf(app)
       await closeElectron(app, { keepProfile: true })
-      allowStandardInPrivate(kept)
+      allowInPrivate(kept, STANDARD_ROW)
 
       app = await launchPhase(rig, { names: { [SITE]: 'site' }, reuse: kept, args: ['--orivon-private'] })
       const running = app
@@ -335,7 +348,7 @@ it('[app:integration-on-the-fly-account-private] shows the notice in place of th
       const panel = await waitQuestion(running, 60_000)
       const notice = await readQuestion(panel)
       check(`the notice is shown where the question would be, and says no account is allowed here (${notice.title} / ${notice.message})`,
-        notice.title === `${SITE} wants to use your account for its own coin` && notice.message.startsWith('No account is allowed in a private window.') && notice.buttons.join() === 'OK')
+        notice.title === ASKED_TITLE && notice.message.startsWith('No account is allowed in a private window.') && notice.buttons.join() === 'OK')
       const early = await stateAt(running, URL_OF_SITE)
       check('the call waits for the person to close it', early?.result === null)
       await answerQuestion(running, 'OK')
@@ -353,7 +366,7 @@ it('[app:integration-on-the-fly-account-private] shows the notice in place of th
   })
 }, TEST_TIMEOUT_MS)
 
-it('[app:integration-on-the-fly-account-private-allowed] asks in a private window where the account is allowed, keeps the grant in memory, and asks again in the next private session', async () => {
+it('[app:integration-on-the-fly-account-private-allowed] asks in a private window where an account is allowed, keeps the grant in memory, and asks again in the next private session', async () => {
   await runPhase('on-the-fly-account-private-allowed', async (record) => {
     const check = (name: string, pass: boolean, detail?: string): void => {
       console.log(`[on-the-fly-account-private-allowed] ${pass ? 'ok' : 'FAILED'}: ${name}${detail === undefined ? '' : ` -- ${detail}`}`)
@@ -362,19 +375,32 @@ it('[app:integration-on-the-fly-account-private-allowed] asks in a private windo
     let rig: Rig | undefined
     let app: ElectronApplication | undefined
     try {
-      rig = await startRig({ site: await withDeclaredTree(onTheFlyCryptoSiteFiles({ net: true })) }, {})
-      app = await launchPhase(rig, { names: { [SITE]: 'site' }, seed: seedAccountRow(true) })
-      await stubNativeDialogs(app)
-      const installed = await seam<{ outcome: string }>(app, 'install', URL_OF_SITE, ['token-standard'])
-      if (installed.outcome !== 'installed') throw new Error(`the standard was not installed: ${JSON.stringify(installed)}`)
-      let kept = profileOf(app)
+      const started = await startRig({ site: await withDeclaredTree(onTheFlyCryptoSiteFiles({ net: true })), keys: await withDeclaredTree(testAccountSiteFiles()) }, {})
+      rig = started
+      // The built-in Account makes nothing in a private window, so the account that answers there is an installed one, allowed there.
+      const launch = async (options: { reuse?: string, args?: string[] }): Promise<ElectronApplication> => {
+        const launched = await launchPhase(started, { names: { [SITE]: 'site', [KEYS_SITE]: 'keys' }, env: { ORIVON_DEV_ORIGINS: '1' }, ...options })
+        try {
+          await devGrant(launched, grantRequest(KEYS_ORIGIN, manifestOf('app.orivon.integrations.accounts.keys', 'Accounts keys')))
+        } catch (error) {
+          await closeElectron(launched)
+          throw error
+        }
+        await stubNativeDialogs(launched)
+        return launched
+      }
+      app = await launch({})
+      for (const [origin, ids] of [[KEYS_ORIGIN, ['keys']], [ORIGIN, ['token-standard']]] as const) {
+        const installed = await seam<{ outcome: string }>(app, 'install', `${origin}/`, [...ids])
+        if (installed.outcome !== 'installed') throw new Error(`${origin} was not installed: ${JSON.stringify(installed)}`)
+      }
+      const kept = profileOf(app)
       await closeElectron(app, { keepProfile: true })
-      allowStandardInPrivate(kept)
+      allowInPrivate(kept, STANDARD_ROW, KEYS_ROW)
 
       for (const session of [1, 2]) {
-        app = await launchPhase(rig, { names: { [SITE]: 'site' }, reuse: kept, args: ['--orivon-private'] })
+        app = await launch({ reuse: kept, args: ['--orivon-private'] })
         const running = app
-        await stubNativeDialogs(app)
         const chrome = findChrome(app)
         const privateData = await userDataOf(app)
         await openSite(running, chrome, URL_OF_SITE, { firstVisit: true })
@@ -384,18 +410,17 @@ it('[app:integration-on-the-fly-account-private-allowed] asks in a private windo
           await answerQuestion(running, 'Continue')
           await useCode(running, URL_OF_SITE, false)
         }
-        await callCode(running, URL_OF_SITE, 'ownKey')
+        await callCode(running, URL_OF_SITE, 'keyAt', [NOSTR_PATH, SCHNORR])
         const ask = await readAsk(running)
-        check(`private session ${String(session)}: the account is allowed here, so the question is asked (${ask.said.title})`, ask.said.title === `${SITE} wants to use your account for its own coin` && ask.said.options.length >= 1)
+        check(`private session ${String(session)}: an account is allowed here, so the question is asked (${ask.said.title})`, ask.said.title === ASKED_TITLE && ask.said.options.length >= 1)
         await answerQuestion(running, 'Allow on this site')
         const answered = await settled(running, URL_OF_SITE, 'result')
-        check(`private session ${String(session)}: the grant answers the call (${JSON.stringify(answered?.result)})`, HEX_KEY.test(answered?.result?.value ?? ''))
-        await callCode(running, URL_OF_SITE, 'keyAt', [ETH_PATH])
+        check(`private session ${String(session)}: the grant answers the call (${JSON.stringify(answered?.result)})`, X_ONLY_KEY.test(answered?.result?.value ?? ''))
+        await callCode(running, URL_OF_SITE, 'keyAt', ["m/44'/1237'/1'/0/0", SCHNORR])
         const again = await settled(running, URL_OF_SITE, 'result')
-        check(`private session ${String(session)}: and the next call asks nothing`, HEX_KEY.test(again?.result?.value ?? '') && await questionGone(running))
+        check(`private session ${String(session)}: and the next call asks nothing`, X_ONLY_KEY.test(again?.result?.value ?? '') && await questionGone(running))
         check(`private session ${String(session)}: nothing is written of the grant`, grantsOf(privateData).length === 0 && grantsOf(kept).length === 0)
         check(`private session ${String(session)}: the shell opened no native message box`, (await noNativeDialogs(running)).length === 0)
-        kept = profileOf(running)
         if (session === 1) await closeElectron(running, { keepProfile: true })
         else await closeElectron(running)
         app = undefined
