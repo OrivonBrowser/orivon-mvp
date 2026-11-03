@@ -12,7 +12,7 @@ export interface Dapp {
 }
 
 /** What a request came to: the result, or the code and words of the error it was thrown. */
-export type Reply = { readonly ok: true, readonly result: unknown } | { readonly ok: false, readonly code: number | undefined, readonly message: string | undefined }
+export type Reply = { readonly ok: true, readonly result: unknown } | { readonly ok: false, readonly code: number | undefined, readonly message: string | undefined, readonly data?: unknown }
 
 /** The page's own `window.ethereum.request`, run as a script the page loaded itself. */
 export async function request (where: Dapp, method: string, params?: unknown): Promise<Reply> {
@@ -21,8 +21,8 @@ export async function request (where: Dapp, method: string, params?: unknown): P
     try {
       return { ok: true, result: await ethereum.request(call) }
     } catch (error) {
-      const thrown = error as { code?: number, message?: string }
-      return { ok: false, code: thrown.code, message: thrown.message }
+      const thrown = error as { code?: number, message?: string, data?: unknown }
+      return { ok: false, code: thrown.code, message: thrown.message, data: thrown.data }
     }
   }, params === undefined ? { method } : { method, params })
 }

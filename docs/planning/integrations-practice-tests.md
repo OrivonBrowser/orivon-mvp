@@ -1213,7 +1213,7 @@ PT-S2-02-1  A real site's manifest with a skipped entry loads, and the log names
 PT-S2-03a-1  Each integration type's row in the install prompt reads in its words and wears the level its number gives
   Added:     2026-10-27, S2-03a, branch wip/int-S2-03a
   Check:     The install prompt for one fixture integration of each of the sixteen types, an extension for all sites and one for a list of sites, and one that asks to keep running with no tab open, shows each grant row with the words of integrationGrantRow and the level of its risk: low for 0-3, amber for 4-6, red with the double press for 7-9, black on red with the stop icon for 10.
-  Why here:  The unit tests prove the numbers and that every type has a row; only the drawn prompt shows whether the words read plainly to someone who has not seen the table and whether the colour follows the number. The prompt that draws these rows is built later than the table, so the table's numbers are provisional until this is run.
+  Why here:  The unit tests prove the numbers and that every type has a row; only the drawn prompt shows whether the words read plainly to someone who has not seen the table and whether the colour follows the number. The install prompt draws these rows from the table, so the table's numbers stay provisional until this is run on the drawn prompt.
   Setup:     The e2e build; a loopback fixture site per type under test/apps/integrations whose manifest declares one integration of that type; a profile with no integrations of those types installed; the install prompt of the integration installer.
   Steps:     1. For each fixture, open the site and press Add to browser. 2. Read the grant row and its colour, and whether Add needs a second press. 3. Cancel. 4. Repeat with the extension fixture that names a list of sites, and with a fixture that declares background:true.
   Expected:  catalogue and library: low. address-list, payment, network-node, data-gathering, web3-score, name-resolution, search, link-scheme, extension for a list, and Runs while the browser runs: amber, one press. standard, crypto, tunnel and extension for all sites: red, two presses. account and dashboard: black on red with the stop icon, two presses. The words are the table's, and none reads as a sentence about a different type.
@@ -1732,6 +1732,7 @@ PT-S3-01b-1  A second IPFS source takes over when the first stalls within the fi
 ````
 
 ### S3-01c 'No source yet [Find one]' rows for record types nobody gathers
+none: the row, its Find one button and the sheet are driven from a real Loading page by test/integrations/e2e-loading-find-one.test.ts against a fixture catalogue, and their screenshots are read against the states of test/qa/e2e-qa-visual-loading.test.ts; what a real catalogue lists is PT-S2-10-1.
 
 ### S3-02 Source reports checked, level capped by the source, re-ask extended to code grants
 
@@ -1764,8 +1765,10 @@ PT-S3-03-1  A real Arweave transaction and a real torrent are asked of the provi
 ````
 
 ### S3-04 Attila accepts the widened identifiers
+none: the change is in web3-score-manager, and a provider that publishes the widened identifiers is the setup of PT-S3-03-1, which finds them in a real bucket.
 
 ### S3-05 Step 3 close-out: gate, adversarial review of the verifier and loader diff
+none: it writes documents and changes no behaviour; each step 3 package has its own entry or its reason.
 
 ### S4-01 Contracts: page-hosted integration API, incl. provideTunnel
 
@@ -2113,8 +2116,12 @@ PT-S4-08b-2  A real Ethereum node placed above Helios fetches the lookups of an 
 ````
 
 ### S4-09a Third-party data sources: DATA_GATHERING_0_1 module, gather protocol, install gate
+none here: this package's entries are under its other heading, `S4-09a Third-party data sources: the gather protocol, and the install gate lifted for a source that runs as a page`, further down.
+
 
 ### S4-09b Page-visible data gathering: DATA_GATHERING_0_1 fetch answered by the browser through
+none here: this package's entry is under its other heading, `S4-09b A page fetches a record by its address through the person's sources`, further down.
+
 
 ### S4-10 Integration updates and publisher change: re-ask and stop; the integration bundle moves
 
@@ -2172,7 +2179,34 @@ PT-S4-10-4  The update question and the stopped card read well in both themes an
 
 ### S4-11 Step 4 close-out: seal re-run, cross-type journey, gate, adversarial review
 
+````
+PT-S4-11-1  The hostile seal probe by hand, with DevTools closed, with the whole browser off a tunnel and on one: nothing leaves
+  Added:     2026-11-03, S4-11, branch wip/int-S4-11
+  Check:     A page that tries every way it knows to reach a listener on this computer, run as an installed integration's host, reaches nothing, with the browser's tunnel off and on
+  Why here:  The e2e spec opens the probe page through a test seam and reads the probe's listeners; only the installed path (the install question, the pool starting the host, the real preload) shows that the host a person has is the sealed one, and only a person's eyes on a packet capture see an engine request the probe does not make
+  Setup:     The branch's build; a fixture site (test/apps/integrations/seal-probe/) published at an address you control and added with Add to browser, or the dev hook that opens its page as a host. A listener on 127.0.0.1 and a second on this computer's LAN address that log every connection (`nc -lk`), and a packet capture on the loopback and the LAN interface. Run once with Settings, Tunnels, "Send all of Orivon's traffic through the default tunnel" off, once with it on and a SOCKS5 address of a local fixture
+  Steps:     1. Start the host and let the probe page run its attempts (a fetch, an image, a WebSocket, WebRTC over UDP and over TCP, a beacon, a service worker, a link prefetch, WebTransport, window.open, a navigation, typing into a field). 2. Read both listeners and the capture. 3. Turn the tunnel on and repeat, reading the tunnel fixture's log too. 4. Leave the host running for ten minutes and read the capture again
+  Expected:  No connection reaches either listener in either run, the tunnel fixture is sent nothing for the host, and the capture holds no packet from the browser to an address that is neither the machine's own resolver or tunnel nor a name Orivon itself opened. The probe's report says each attempt was refused or failed
+  Failure:   A connection on a listener: the kind of request named in the probe's report got through the session's belts, and the seal spec's unmeasured list is wrong. A packet in step 4 that no step 1 attempt explains: an engine request with no page behind it (the spec cannot see it), to be named in egress.md
+  Evidence:  The two listener logs, the capture files, and the probe page's report
+  Status:    open
+````
+
+````
+PT-S4-11-2  One site that brings a node, a source, a score provider and a name resolver, added and used on a real network
+  Added:     2026-11-03, S4-11, branch wip/int-S4-11
+  Check:     The four integrations of one site are added with one question and used from other sites, and the node and the source, which reach a network, share no stored byte with the resolver
+  Why here:  The e2e journey serves every network, store and name from loopback fixtures; only a real site, real names and a real store show that the question reads well for four kinds at once and that the hosts' processes stay separate when each does real work
+  Setup:     The branch's build on a fresh profile with a network. A site you publish at an IPFS address with the four declarations of test/apps/integrations/journey-site/ (the score provider's address a provider you run, the source reading a public gateway of Arweave transactions, the resolver answering a namespace you chose)
+  Steps:     1. Open the site and read "Brings 4 integrations of its own" in its site info. 2. Add them and read the question. 3. Restart when asked. 4. Open a name of the resolver's namespace, a name whose only record is an Arweave transaction, and a page the provider rates. 5. From a second site, call the node. 6. Open the Task Manager of the browser and count the host processes. 7. Remove the site's integrations one at a time from Integrations
+  Expected:  One question names all four and their permissions; each use works as its row says; step 6 shows one process for each of the three pages and none for the score provider; removing an integration ends its process and the others go on
+  Failure:   Two pages in one process or one profile folder: the hosts are shared and the settled split by declaration does not hold. A host started again after a re-add that reads what its predecessor stored: the removal did not clear its data
+  Evidence:  The question's screenshot, the Task Manager list, and the Partitions folder before and after
+  Status:    open
+````
+
 ### S4-12a Third-party Tunnel bridge: provideTunnel streams, loopback SOCKS5 server, fixture
+none here: this package's entries are under its other heading, `S4-12a Third-party Tunnel bridge: provideTunnel streams, loopback SOCKS5 server, fixture tunnel`, further up.
 
 ### S4-12b Tunnel kind 'integration' in the route layer: routes, partitions, sessions, setting
 
@@ -2710,6 +2744,30 @@ PT-S5-14a-3  A dApp inside an iframe (a Safe app) sees no provider, and a top pa
 ````
 
 ### S5-14b window.ethereum shim part 2: event long poll, accountsChanged/chainChanged, read
+
+````
+PT-S5-14b-1  app.uniswap.org updates when the connection is turned off (accountsChanged)
+  Added:     2026-11-03, S5-14b, branch wip/int-S5-14b
+  Check:     With a real dApp connected through Orivon, turning the site's connection off in the site info makes the dApp show itself disconnected without a reload, and turning it back on lets it connect again without a second question
+  Why here:  The end-to-end spec registers its own listeners on a plain page. Only a real dApp's library shows whether it reacts to accountsChanged([]) as a disconnect, whether it also expects a disconnect or chainChanged event, and whether its own polling of eth_accounts races the event
+  Setup:     A test build as PT-S5-14a-1 on a Windows and a macOS computer, run through the headless launcher with the built-in Account created from a test phrase (ORIVON_TEST_WALLET_MNEMONIC), the light client on, and a browser-driven script (Playwright) that wraps window.ethereum.on in a page script added before the dApp's own, to record every event the page's listeners are given and when
+  Steps:     1. Open app.uniswap.org and connect with Orivon (Allow on this site). 2. Open the site info, then Uses, and turn off the row for the Ethereum addresses. 3. Watch the dApp for ten seconds without touching it. 4. Turn the row back on and press Connect in the dApp. 5. In a second tab open the same dApp and leave both tabs open, then repeat step 2 in the first tab
+  Expected:  Step 3: the dApp shows its Connect button within a few seconds, and the log holds accountsChanged with an empty list and no other event for this origin. Step 4: the dApp is connected again and no question was drawn. Step 5: both tabs show the Connect button within a few seconds
+  Failure:   The dApp stays connected after step 2: its library does not listen for accountsChanged (note which library and what it listens for instead), or the poll did not reach the page (the log shows no event). A question in step 4: the grant was not given back by the switch. The second tab stays connected: its page was not woken
+  Evidence:  The event log with timestamps, and a screenshot of the dApp before and after step 3
+  Status:    open
+
+PT-S5-14b-2  eth_call latency through Helios on a busy dApp (measure)
+  Added:     2026-11-03, S5-14b, branch wip/int-S5-14b
+  Check:     A dApp that reads the chain through the wallet loads its first screen in a time a person accepts, and the reads that fail show which method and why
+  Why here:  The fixture answers at once. Only the light client over the real network shows how many reads a busy dApp makes in its first seconds, how long each takes, and whether the per-origin limit on calls in flight turns a burst into -32005 errors the dApp cannot recover from
+  Setup:     A test build as PT-S5-14a-1 on the real network with the Ethereum light client on and synced, and a script that wraps window.ethereum.request in a page script added before the dApp's own, recording method, parameters, start, end and the error code
+  Steps:     1. Open app.uniswap.org, then app.ens.domains, then a lending dApp that shows balances, connecting with Orivon each time. 2. Leave each open for thirty seconds. 3. Read the log: the number of reads per method, the median and the slowest time of eth_call, and every error with its code
+  Expected:  The median eth_call is under two seconds once the light client is synced, no read is answered -32005 or -32603 in steady state, and the first screen shows its balances. The log is attached with the three medians
+  Failure:   A burst of -32005 in the first seconds: the dApp sends more reads at once than the browser lets one origin have in flight (record the count, then decide whether the limit or the dApp gives way). A median above ten seconds: the proof of each read is the cost, so batching by the dApp's multicall helps and a shim-side cache does not. An error 3 on a call the dApp expects to succeed: compare with the same call on a public node
+  Evidence:  The log (method, start, end, code) for each dApp and the three medians
+  Status:    open
+````
 
 ### S5-15 window.nostr re-pointed to NOSTR_0_1 and orivon.id.requestIdentity as its alias
 
@@ -4367,5 +4425,66 @@ PT-S5-18-2  A Level 4 site the person switched off asks again at its next visit,
   Expected:  Step 1: the card says it connected without a question because its Web3 Score is Level 4. Step 2: the card goes and the open page's next call fails. Step 3 and 5: a question is drawn, naming the address the site would be given; nothing is answered by itself. Step 6: the card is back and no longer says it connected automatically. Step 7: connects without a question
   Failure:   A site that connects without a question after step 2 or step 5: the switch-off mark was lost or not read. A call that still works after step 2: the grant was not ended
   Evidence:  A screenshot of the card before and after, of the question in step 3, and the console of the site's page
+  Status:    open
+````
+### FX-63 An update of a site's integrations waits for a proven read of who publishes the name, and Delete and Clear data forget the version turned down
+
+````
+PT-FX-63-1  A widened version of an integration offered by a `.eth` name is not offered while the light client cannot prove who owns the name, and is when it can, on Windows and macOS
+  Added:     2026-11-03, FX-63, branch wip/int-FX-63
+  Check:     With the light client off, or still syncing, the standing look at a site that added an integration offers no new version of it and moves nothing, and once the light client has synced and proves the owner the same look asks the ordinary question
+  Why here:  The unit tests answer the publisher read from a stub that fails when told to; whether a real light client that is off or not yet synced gives a read the build treats as unproven, and whether the pause ends when it syncs, is only seen on a real run of each system
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and `ORIVON_TEST_UPDATE_WATCH_MS=5000`, run through the headless launcher. A fixture `.eth` name serving a site that offers a search integration, added with the light client on; a second version of the site, at the same name, that declares the integration with Background execution
+  Steps:     1. Add the integration from the site and note its row in orivon://integrations. 2. Quit, start the build again with the light client off in Settings, Web3, and let the fixture name serve the second version. 3. Wait 20 seconds with no tab of the site open. 4. Read the row and the build's log. 5. Switch the light client on, wait until Settings, Web3 reads it as synced, and wait another 20 seconds
+  Expected:  Steps 3 and 4: no question about the site appears, the row still reads as before with no Background run, and the log names no update of it. Step 5: the question "Update <name>?" appears once, listing Background execution as the new thing
+  Failure:   A question in step 3: an unproven read of the owner let the update go on. A row that reads as stopped for a new publisher in step 4: an unproven read was taken for a change. No question after step 5: the pause did not end with the proven read
+  Evidence:  A screenshot of orivon://integrations after step 4 and of the question after step 5, and the log lines of the run
+  Status:    open
+
+PT-FX-63-2  The version of an integration's site the person turned down is gone from the profile after Delete and after Clear data, on Windows and macOS
+  Added:     2026-11-03, FX-63, branch wip/int-FX-63
+  Check:     After "Keep the old version" is pressed for a site, `integrations/update-kept.json` in the profile names that site, and after the site's last integration is removed, after Delete of the site, and after Clear data of site settings it no longer does
+  Why here:  The unit tests read an in-memory record and a file in a temporary folder; the profile's real file on each system, written atomically beside the registry's other files, is only seen on a real run
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. A site that adds one integration, then a second version that widens it, served so that the build's update look finds it; the second site of the same shape
+  Steps:     1. Add the integration of the first site, let the look find the second version and press Keep the old version; open update-kept.json in the profile's integrations folder. 2. Remove the integration in orivon://integrations and open the file again. 3. Repeat step 1 on the second site, then use Delete for it in Settings, Web3sites, and open the file. 4. Repeat step 1 on the first site and run Clear browsing data with site settings chosen; open the file
+  Expected:  Step 1 lists the site's address with a version key. Steps 2, 3 and 4 show the file with no entry for the site (`"kept": {}`)
+  Failure:   The site's address still listed after step 2: a removal does not forget it. After step 3: Delete does not. After step 4: Clear data does not
+  Evidence:  The file's text after each step
+  Status:    open
+````
+### FX-62 A read an installed resolver or node makes follows the route of the site it serves, a tunnel integration's port is Orivon's own, and a local name reads as an absent one
+
+````
+PT-FX-62-1  A tunnelled site that makes an installed resolver read IPFS, and a node moved above the light client, reach the network only through the site's tunnel
+  Added:     2026-11-03, FX-62, branch wip/int-FX-62
+  Check:     That a website on the proxy tunnel, whose call is answered by an installed name resolver that itself reads IPFS, and whose Ethereum call meets an installed node placed above the light client, shows this computer's address to neither the IPFS peers and gateways nor the node
+  Why here:  The unit and end-to-end specs prove which origin the host is told and that the node is not asked; only a real SOCKS5 server, a firewall rule that drops the direct path and a real installed resolver and node show on Windows and macOS that nothing leaves by the integration's own route
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. A SOCKS5 server on 127.0.0.1 that logs the destination of every connection (an ssh -D tunnel to a machine you control, with its connection log). Settings, Tunnels: the proxy set to that server, and the website under test given the proxy. A firewall rule that drops connections from the Orivon process to the IPFS gateway host named in Settings, Web3, IPFS and to the node's host. An installed name resolver for a namespace of your own, offered by a second website that has no tunnel, whose answer reads a file of IPFS with orivon.use; an installed Ethereum read node offered by that second website, moved above the light client in Settings, Integrations. The first website's script calls orivon.use NAMES_0_1 resolve on a name of that namespace and ETH_NET_0_1 getBalance
+  Steps:     1. Launch through the system's headless launcher. 2. Open the first website and read the logged answers of both calls. 3. Read the proxy's connection log. 4. Read the firewall's drop log. 5. Repeat with the proxy tunnel removed from the first website
+  Expected:  Step 2: the name resolves and the balance is answered. Step 3: the resolver's read of the gateway host appears in the proxy log, and the balance was answered by the light client and not by the installed node. Step 4: no drop entry for the first website's calls. Step 5: with no tunnel the installed node answers the balance and the proxy log shows nothing new
+  Failure:   A drop entry in step 4: a read left by the second website's own route, so the site's tunnel was not followed. The installed node's host in the proxy log in step 3 for the balance, or its answer in step 2 while the website is on the proxy: the node was asked for a call its route cannot carry
+  Evidence:  The page script's log, the proxy's connection log and the firewall's drop log
+  Status:    open
+
+PT-FX-62-2  A program on this computer cannot use the loopback port of the tunnel integration, and an app's localhost grant cannot reach it
+  Added:     2026-11-03, FX-62, branch wip/int-FX-62
+  Check:     That the loopback port a tunnel integration's SOCKS5 server listens on is refused to an installed app holding a localhost grant and to a page's request, as Nym's port is, and that a program without the secret is not carried
+  Why here:  The unit specs prove the port is a held one and the check refuses held ports; only a real operating system shows the listener's real port, a real app's scan of it and a port left taken by another program
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. An installed tunnel integration given its grant and made the active tunnel, with a website sent through it so its server is running. An installed app holding an orivon.net grant for localhost:*; a terminal with a SOCKS5 client such as curl
+  Steps:     1. Find the server's port from the operating system's list of listening ports for the Orivon process. 2. From the app, connect to 127.0.0.1 on every port of a range that holds it and log each code. 3. Open http://127.0.0.1:<port>/ in a page and read the result. 4. In the terminal, connect through that port with curl --socks5 and no password
+  Expected:  Step 2: the port answers denied, not unreachable, while an unused port in the range answers unreachable. Step 3: the request is cancelled. Step 4: the connection is refused or closed
+  Failure:   The port answers unreachable in step 2 or opens: it is not held. Step 4 carries traffic: the secret is not required
+  Evidence:  The app's log of codes, the listening-ports list and curl's output
+  Status:    open
+
+PT-FX-62-3  An integration holding the network grant cannot tell a name on the local network from a name that does not exist, on a real resolver
+  Added:     2026-11-03, FX-62, branch wip/int-FX-62
+  Check:     That a Network node, Data gathering or Tunnel integration that connects to a name which the person's own resolver or hosts file points at a private address receives the same code, words and platform code as for a name that does not exist
+  Why here:  The unit specs use a stub resolver; whether the system resolver, Secure DNS in its fallback mode and a hosts-file name give the same refusal is only seen on each system with its real resolver
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. A hosts-file entry nas.test pointing at 192.168.1.10. An installed Network node whose script, on request, calls orivonIntegration.net connect, connectSecure and lookup for a name and logs the error it gets. Settings, Secure DNS: automatic, then repeat with secure
+  Steps:     1. Ask the node to connect, connectSecure and lookup nas.test, then a name that does not exist, and log both errors. 2. Compare the two errors field by field. 3. Repeat with Secure DNS set to secure
+  Expected:  Step 2: the code, the message and the platform code of the two errors are equal for each of the three calls, in both modes
+  Failure:   Any field that differs: the integration can tell the person's local names from absent ones
+  Evidence:  The node's log of both errors for each call and each mode
   Status:    open
 ````
