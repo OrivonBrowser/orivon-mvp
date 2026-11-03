@@ -356,7 +356,7 @@ describe('noting what failed', () => {
     const source = createNetworksSource(r.env)
     expect(source.view().cards[1]).toMatchObject({ id: 'ipfs', tone: 'bad' })
     expect(asked).toHaveLength(1)
-    expect(asked[0]).toMatchObject({ area: 'ipfs-node', summary: 'IPFS node: Not running. the IPFS node exited with code 1.', code: 'exit-1' })
+    expect(asked[0]).toMatchObject({ area: 'ipfs-node', summary: 'IPFS node: Not running.', code: 'exit-1' })
   })
 
   it('notes nothing while no card failed, and nothing for the toolbar dot', () => {
@@ -388,7 +388,7 @@ describe('noting what failed', () => {
     expect(asked).toHaveLength(2)
   })
 
-  it('notes again at once when the words of the failure change', () => {
+  it('keeps one note while the reason of a failure changes, so its retries cannot push the other notes out', () => {
     const asked = noter()
     const r = rig()
     r.ipfsState = { state: 'failed', reason: 'it stopped' }
@@ -396,7 +396,7 @@ describe('noting what failed', () => {
     source.view()
     r.ipfsState = { state: 'failed', reason: 'it stopped again, differently' }
     source.view()
-    expect(asked.map((problem) => problem.summary)).toEqual(['IPFS node: Not running. it stopped.', 'IPFS node: Not running. it stopped again, differently.'])
+    expect(asked.map((problem) => problem.summary)).toEqual(['IPFS node: Not running.'])
   })
 
   it('opens the report at the note it made for the card, and at the plain form for a card with no note', () => {

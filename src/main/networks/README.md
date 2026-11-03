@@ -49,10 +49,11 @@ push never measures a process.
 
 **A card that failed is noted when the popup shows it, and a press names only the card.** `networks-source.ts` notes a card with tone
 `bad` when it builds the popup's view, never for the toolbar dot: the person is then looking at the failure, the moment
-`diagnostics/problem-hook.ts` is for. The words are the card's own (`IPFS node: Not running. <its note>`), the code is the exit code
-(`exit-1`), the stage a node says it stopped at, or else its state, and what the card does not say goes in the detail, which reaches only
-the log. The light client's failure ends with a countdown to its next try; it is left out of the words, or each draw would be a new
-note. A failure that goes on is noted again once a minute, which keeps its line in the log and makes the note's count a length of time,
+`diagnostics/problem-hook.ts` is for. The words are the card's name and status only (`IPFS node: Not running.`), the code is the exit code
+(`exit-1`), the stage a node says it stopped at, or else its state, and the note under the status goes in the detail, which reaches only
+the log, with what the card does not say. The note is the node's own reason: it can name a server the person typed in Settings, and the
+light client's counts down to its next try, so in the words it would put an address in the report's `diagnostics` block and make each
+draw a new note. A failure that goes on is noted again once a minute, which keeps its line in the log and makes the note's count a length of time,
 not the number of redraws. The source keeps the id of each card's note, and the popup's "Report this problem" sends the card's name:
 `networks-ipc.ts` asks the source for the path, so a page cannot name a note, and the report page opens with that problem chosen. The
 Nym card is noted here too, from the state `../route/` publishes, and `../route/` notes nothing itself, so one failure is one note.

@@ -7,9 +7,6 @@ import type { NetworkCard, NetworkFacts, NetworkId, ProcessFacts } from './netwo
 
 const AREAS: Readonly<Record<NetworkId, string>> = { 'light-client': 'light-client', ipfs: 'ipfs-node', swarm: 'swarm-node', nym: 'nym-tunnel' }
 
-/** The light client's failure ends with the seconds until its next try, which change on every draw: left in the words, each draw would be a new note. */
-const RETRY_COUNTDOWN = / Trying again (?:now|in \d+ s)\./
-
 /** A node's state as the source holds it: the state word, and the sentence that says why when it failed. */
 interface Stated {
   readonly state: string
@@ -36,13 +33,12 @@ export function reasonCode (words: string, state: string): string {
 const stateLine = ({ state, reason }: Stated): string => `state ${state}${reason === undefined ? '' : `: ${reason}`}`
 const startedLine = (process: ProcessFacts | undefined): string[] => process?.startedAt === undefined ? [] : [`process started ${new Date(process.startedAt).toISOString()}`]
 
-/** What the source knows of the failure that the card does not say: the whole reason, and what the node had done. */
+/** What the source knows of the failure: the whole reason, which can name a server the person typed and so reaches only the log, and what the node had done. */
 function detailOf (card: NetworkCard, facts: NetworkFacts, stated: Stated): string {
   switch (card.id) {
     case 'light-client': {
-      // Its sentence is the card's own, so only the state word is repeated.
       const { view, process } = facts.lightClient
-      return [stateLine({ state: stated.state }), view.checkpoint, ...(view.block === undefined ? [] : [`last verified block ${String(view.block)}`]), ...startedLine(process)].join('\n')
+      return [stateLine(stated), view.checkpoint, ...(view.block === undefined ? [] : [`last verified block ${String(view.block)}`]), ...startedLine(process)].join('\n')
     }
     case 'ipfs':
     case 'swarm': {
@@ -56,14 +52,17 @@ function detailOf (card: NetworkCard, facts: NetworkFacts, stated: Stated): stri
   }
 }
 
-/** The problem to note for a card that failed while switched on, or undefined for any other card. */
+/**
+ * The problem to note for a card that failed while switched on, or undefined for any other card. The summary is the card's name
+ * and status only: the note under them is the node's own reason, which can name a server the person typed or change with every
+ * retry, so it goes into the detail, which reaches the log and not the report's `diagnostics` block.
+ */
 export function problemOf (card: NetworkCard, facts: NetworkFacts): NewProblem | undefined {
   if (card.tone !== 'bad') return undefined
   const stated = statedOf(card, facts)
-  const note = (card.note ?? '').replace(RETRY_COUNTDOWN, '')
   return {
     area: AREAS[card.id],
-    summary: `${card.name}: ${card.status}.${note === '' ? '' : ` ${note}`}`,
+    summary: `${card.name}: ${card.status}.`,
     code: reasonCode(stated.reason ?? '', stated.state),
     detail: detailOf(card, facts, stated)
   }
