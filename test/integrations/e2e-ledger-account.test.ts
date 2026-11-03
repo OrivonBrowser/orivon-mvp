@@ -1,6 +1,6 @@
 // The Ledger Account fixture against a Nano X in software: Speculos running Ledger's Ethereum app 1.22.5 behind a virtual USB device with
 // Ledger's ids (test/support/speculos/). The Account is installed from a site, the device is connected to it in its panel (the strip in the
-// sheet is the approval), an account is added with the site's add page, and the wallet's own requests are answered by the real app: a personal
+// sheet is the approval), the site's add page is run in the panel, which shares the host's session, to add an account, and the wallet's own requests are answered by the real app: a personal
 // message and an EIP-1559 transaction are signed with the buttons pressed on the emulated screen, the signatures recover to the address the
 // seed gives, and a rejection on the device reaches the wallet as a refusal. The Ethereum app is built the first time (a few minutes).
 // Opt-in: the spec skips, with the reason on the console, where Docker or /dev/uhid is missing; ORIVON_REQUIRE_SPECULOS=1 turns that into a failure.
@@ -48,21 +48,6 @@ const hostCall = async <T>(name: string): Promise<T> => await seam<T>(app, 'call
 async function asked (fn: string, ...args: unknown[]): Promise<{ readonly ok: boolean, readonly value?: unknown, readonly code?: string }> {
   return await seam(app, 'routed', { code: 'ACCOUNT_0_1', fn, args, provider: LEDGER_PRINCIPAL, timeoutMs: 120_000 })
 }
-/** Runs `code` in the Account's hidden host page, where its own storage and `navigator.hid` are. */
-async function inHost (code: string): Promise<unknown> {
-  return await app.evaluate(async ({ webContents }, arg) => {
-    const host = webContents.getAllWebContents().find((contents) => contents.getURL().startsWith(arg.origin) && contents.getURL().endsWith('/host.html'))
-    if (host === undefined) throw new Error('the Account\'s host page is not running')
-    return await host.executeJavaScript(arg.code)
-  }, { origin: LEDGER_ORIGIN, code })
-}
-/** What the add page does, in the host's own session: reads the key and address of the first path off the device and keeps the account. */
-const SEED_HOST = `(async () => {
-  const { accountStore, ledgerOpener } = await import('/host.js')
-  const path = "m/44'/60'/0'/0/0"
-  const { publicKey, address } = await (await ledgerOpener(navigator.hid)()).getAddress(path)
-  return accountStore(localStorage).add({ path, address, publicKey })
-})()`
 const accounts = async (): Promise<Listed[]> => (await asked('accountList')).value as Listed[]
 
 /** Asks the Account to sign `body` as the wallet does, answers the review on the emulated screen, and returns what the Account said. */
@@ -122,33 +107,24 @@ suite(availability === true ? 'a Ledger Account over an emulated Nano X' : `skip
   }, QA_TEST_TIMEOUT_MS)
 
   it('adds the account at the first address with the add page\'s own code, run in the panel where the host\'s session and the USB grant are', async () => {
-    const issues: string[] = []
     const { sheet, panel, n } = await openLedgerSheet(app)
-    try {
-      await panel.goto(ADD_PAGE)
-      await panel.waitForLoadState('load')
-      await panel.click('#connect', { noWaitAfter: true })
-      if (await waitFor(async () => (await sheet.locator('.cs-strip').count()) > 0, 10_000)) {
-        await sheet.waitForSelector('.cs-strip:not(.arming)', { timeout: 30_000 })
-        await sheet.locator('.cs-strip-connect').click({ timeout: 10_000 })
-      }
-      await panel.waitForSelector('#addresses:not([hidden])', { timeout: 60_000 })
-      const addresses = await panel.locator('#addresses .address').allTextContents()
-      expect(addresses).toHaveLength(5)
-      expect(addresses[0]).toBe(SEED_ADDRESS)
-      await panel.locator('#addresses input[type=radio]').first().check()
-      await panel.click('#add')
-      expect(await panel.locator('#status').textContent()).toMatch(/^Added Ledger 0xDad7\.\.\.6D8D\.$/)
-    } catch (error) {
-      issues.push(`the add page in the panel: ${error instanceof Error ? error.message : String(error)}`)
+    await panel.goto(ADD_PAGE)
+    await panel.waitForLoadState('load')
+    await panel.click('#connect', { noWaitAfter: true })
+    // The device was approved for the Account already; asking for one again is the strip once more.
+    if (await waitFor(async () => (await sheet.locator('.cs-strip').count()) > 0, 10_000)) {
+      await sheet.waitForSelector('.cs-strip:not(.arming)', { timeout: 30_000 })
+      await sheet.locator('.cs-strip-connect').click({ timeout: 10_000 })
     }
-    if (!(await waitFor(async () => (await accounts()).length === 1, 8_000))) {
-      issues.push('the host lists no account after the page added one')
-      console.warn(`[e2e-ledger-account] ${issues.join('; ')}`)
-      await inHost(SEED_HOST)
-    }
-    await finishConfirm(app, n).catch(() => {})
-    expect(issues).toEqual([])
+    await panel.waitForSelector('#addresses:not([hidden])', { timeout: 60_000 })
+    const addresses = await panel.locator('#addresses .address').allTextContents()
+    expect(addresses).toHaveLength(5)
+    expect(addresses[0]).toBe(SEED_ADDRESS)
+    await panel.locator('#addresses input[type=radio]').first().check()
+    await panel.click('#add')
+    expect(await panel.locator('#status').textContent()).toBe('Added Ledger 0xDad7...6D8D.')
+    await finishConfirm(app, n)
+    expect(await waitFor(async () => (await accounts()).length === 1, 30_000)).toBe(true)
     expect(await accounts()).toEqual([expect.objectContaining({ label: 'Ledger 0xDad7...6D8D', state: 'ready' })])
     expect(await noNativeDialogs(app)).toEqual([])
   }, QA_TEST_TIMEOUT_MS)
