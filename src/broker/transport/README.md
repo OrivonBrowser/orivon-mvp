@@ -63,12 +63,12 @@ broker, which answers the request `'closed'`. A `signal` in the payload of eithe
 
 ### `compat.*` ([`dispatch/compat.ts`](dispatch/compat.ts), [`compat-validation.ts`](compat-validation.ts))
 
-**A shim has no authority of its own.** `compat.ethereum` carries `{ method, params? }` (the method at most 64 characters, the
+**A shim has no authority of its own.** `compat.ethereum` and `compat.nostr` carry `{ method, params? }` (the method at most 64 characters, the
 params an object or array of at most 256 KiB) and nothing else: an origin, a caller or a deadline in the payload makes it
-`invalid`. The handler is main's (`ctx.compat.ethereum`, read live like the rest of `ControlCtx`), and it is handed tools that act
+`invalid`. The handler is main's (`ctx.compat.ethereum`, `ctx.compat.nostr`, read live like the rest of `ControlCtx`), and it is handed tools that act
 only as the origin of the sending frame: the ordinary code question (`use.request`), one call of a granted code (`use.call`), and a
 revoke. A grant, a decline, a per-frame question lock and a deadline therefore mean what they mean for `orivon.use`. The reply
-carries the shim's own error code inside a successful control result, because the control error codes are a closed set. The budget
+carries the shim's own error code inside a successful control result, because the control error codes are a closed set (a number for `window.ethereum`, one of the browser's code words for `window.nostr`). The budget
 the page's side gives the call exceeds the question, the sign deadline and the broadcast together, and `abandoned` is checked by the
 handler before it sends.
 

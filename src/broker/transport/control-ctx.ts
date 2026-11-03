@@ -92,9 +92,10 @@ export interface CompatTools {
 /** Answers one request of a shim. It throws nothing the page should read: an error of the shim is a reply with `ok: false`. */
 export type CompatHandler = (origin: string, request: CompatRequest, tools: CompatTools) => Promise<CompatReply>
 
-/** The shims main has installed, by the control method that reaches them (`compat.ethereum` is `ethereum`). Read live, like the rest of the context. */
+/** The shims main has installed, by the control method that reaches them (`compat.ethereum` is `ethereum`, `compat.nostr` is `nostr`). Read live, like the rest of the context. */
 export interface CompatHost {
   readonly ethereum?: CompatHandler | undefined
+  readonly nostr?: CompatHandler | undefined
 }
 
 export interface CompatCtx {

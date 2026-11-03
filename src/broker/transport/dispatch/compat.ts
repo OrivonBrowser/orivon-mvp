@@ -1,4 +1,4 @@
-// compat.* -- the requests of a wallet compatibility shim (`window.ethereum`), split out of ../ipc.ts's dispatch() switch like ./use.ts.
+// compat.* -- the requests of a wallet compatibility shim (`window.ethereum`, `window.nostr`), split out of ../ipc.ts's dispatch() switch like ./use.ts.
 // A shim has no authority of its own: its handler (main's, `ctx.compat`) acts as the page's origin through the same questions and
 // calls `orivon.use` makes, so a grant, a decline and a deadline mean here what they mean there. The rules are in ../README.md section Design notes.
 
@@ -30,6 +30,12 @@ export async function dispatchCompat (
       if (!isCompatRequest(payload)) throw fail('invalid', 'compat.ethereum requires { method: string, params?: object | array }')
       const handler = ctx?.compat?.ethereum
       if (handler === undefined) throw fail('unavailable', 'this browser has no Ethereum provider to offer')
+      return await handler(origin, payload, toolsFor(broker, origin, ctx, event, abandoned, windowForSender))
+    }
+    case 'compat.nostr': {
+      if (!isCompatRequest(payload)) throw fail('invalid', 'compat.nostr requires { method: string, params?: object | array }')
+      const handler = ctx?.compat?.nostr
+      if (handler === undefined) throw fail('unavailable', 'this browser has no Nostr provider to offer')
       return await handler(origin, payload, toolsFor(broker, origin, ctx, event, abandoned, windowForSender))
     }
     default: {
