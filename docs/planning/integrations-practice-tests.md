@@ -3187,6 +3187,19 @@ PT-S8-09a-2  The first question and the notice read well to a person on a real s
 
 ### S8-09b orivon.pay from Workers: top-level callable path and awaited handle properties in the
 
+````
+PT-S8-09b-1  A ported app calling orivon.pay from its Worker shows the sheet after a click
+  Added:     2026-11-03, S8-09b, branch wip/int-S8-09b
+  Check:     On Windows and on macOS, a page's Pay button that sends its own dedicated Worker a message, whose handler calls orivon.pay, starts a payment as the page's own button does when the person presses it: the question for the right to ask (the first time), then the notice where the sheet will be, and the Worker is told that the payment was not made once the notice is closed. The same call from a child process the app forks is answered at once, without drawing anything
+  Why here:  The end-to-end specs press with Playwright's mouse and hand the Worker its order in the same task. Only a real press, on each operating system's own input and with a Worker that does real work first (decoding, hashing, a slow start), shows whether the click is still recent when the Worker's call has crossed its message hops to the page, and whether a person who presses once is ever asked twice
+  Setup:     A Windows computer and a Mac, each running Orivon from source or a package of the branch. A page of any origin the tester controls over https, open in a tab, that is a Web3site or an app (so that it has window.orivon), with a button whose handler posts a message to a dedicated Worker the page started and serves orivon to (src/shim/worker/orivon-server.ts), and a Worker that calls orivon.pay with the request in docs/architecture/capability-api.md and shows what it came to in the page. A second button that makes the Worker wait 8 seconds before it asks. For the app's child, an app that forks a module which calls orivon.pay
+  Steps:     1. Press the button. Allow the question. Read the notice, then close it. 2. Press the button again. 3. Press the second button and wait. 4. Press the button once and look at the tab for a second notice. 5. Have the app's forked module ask, with the person having pressed a button in the app's tab a moment before
+  Expected:  Step 1: the question names the site, after Allow the notice reads 'This version of Orivon cannot show a payment sheet yet, so nothing was sent.', and the page shows that the Worker's payment ended denied once the notice is closed. Step 2: the notice at once, with no question. Step 3: the page shows denied after the wait and nothing is drawn. Step 4: one notice only. Step 5: the module's call fails with unavailable and nothing is drawn
+  Failure:   A press that drew nothing although the Worker asked at once: the click did not reach the page's check, and a person using a ported app with its payment code in a Worker cannot pay. A notice or a question at step 3 or 5: a payment started without the person's own recent press. Two notices at step 4: one press paid twice
+  Evidence:  For each step, a screenshot of the tab or the page's text, and on each system how long a Worker's start-up work could take before the press stopped counting
+  Status:    open
+````
+
 ### S8-10 Payment sheet: routes ranked, legs expandable, rule line, pay without the rule this
 
 ### S8-11 Payments in progress: background task store, leg state machine, anchored signing when

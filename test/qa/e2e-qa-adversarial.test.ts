@@ -7,8 +7,8 @@
 //
 // Not covered here: malformed calls to `window.orivon.*` (needs the page-script
 // and dev-grant machinery of e2e-capability-boundary.test.ts, which already
-// holds the permission-boundary assertions) except `orivon.pay`, whose two
-// page-side attacks are below, and an uncaught exception in the main process
+// holds the permission-boundary assertions) except `orivon.pay`, whose
+// attacks on the browser's side are below, and an uncaught exception in the main process
 // (Electron answers it with a blocking error dialog).
 
 import { writeFile } from 'node:fs/promises'
@@ -24,10 +24,14 @@ import { allowOnThisSite, request, refused } from '../integrations/ethereum-supp
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
 import { collected, windowGeometry } from '../support/qa-evidence.mjs'
 import { armButton, click, forgeUserActivation, NO_SHEET_WORDS, payOutcome, settled, waitNotice } from '../integrations/pay-support.js'
+import { armWorker, waitWorkerReply, workerPayScripts } from '../integrations/pay-worker-support.js'
 import { registerBareSite, startAppServer } from '../integrations/use-support.js'
 import { answerQuestion, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit, visitWithoutPage, type FixtureServer } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, activeTabInfo, delay, tabIds, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+
+/** Past the five seconds a click stays the person's to spend. */
+const LATE_PAY_MS = 6_500
 
 /** Thirty tabs opened or closed in a burst: generous, because a shared CI runner is slower than a desk. */
 const SLOW_RUNNER_MS = 30_000
@@ -253,6 +257,28 @@ describe('orivon.pay is started by the person and bound to the site the browser 
       await closeElectron(app)
       await first.close()
       await second.close()
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it('[app:pay-from-a-worker] refuses a Worker\'s payment that comes long after the click, and draws nothing', async () => {
+    const { app, chrome } = await launchShell()
+    const site = await startAppServer(await workerPayScripts())
+    try {
+      await runPhase('Worker pay after the click', async (check) => {
+        await stubNativeDialogs(app)
+        await registerBareSite(app, site.origin, 'qa-pay-worker-late')
+        const view = await visit(app, chrome, `${site.origin}/`)
+        // The Worker waits out the seconds a click stays the person's, then asks: the page's own activation has lapsed and so has the browser's record of the input.
+        await armWorker(site, view, { delayMs: LATE_PAY_MS })
+        await click(view)
+        const refused = await waitWorkerReply(site, view, 'refused', 0, LATE_PAY_MS + 8_000)
+        check('a payment the Worker starts after the click is denied', refused.code === 'denied', refused.code)
+        await delay(ABSENCE_SETTLE_MS)
+        check('no question and no notice was drawn for it', await questionGone(app))
+      })
+    } finally {
+      await closeElectron(app)
+      await site.close()
     }
   }, QA_TEST_TIMEOUT_MS)
 })
