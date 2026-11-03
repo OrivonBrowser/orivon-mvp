@@ -49,6 +49,7 @@ function context (): PageContext {
     canFindSource: state.canFindSource,
     request: async <T>(type: string, body?: object) => await state.request<T>(type, body),
     navigate,
+    openPage: (page, path) => { void state.openPage(page, path) },
     refresh: () => { void reload() },
     repaint: () => { gate.request(() => { redrawKeepingFocus(app, draw) }) },
     holdRedraws: () => gate.hold(),

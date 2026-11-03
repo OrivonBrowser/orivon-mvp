@@ -115,7 +115,7 @@ for (const scheme of SCHEMES) {
             ]
           }
         }
-        await askDevQuestion(app, walletQuestion('ETH_0_1', 'Ethereum account', 'Ethereum', wallet))
+        await askDevQuestion(app, walletQuestion('ETH_0_1', 'Ethereum', 'Ethereum', wallet))
         const panel = await waitQuestion(app)
         await panel.waitForSelector('.q:not(.arming)')
         const said = await readQuestion(panel)
@@ -125,7 +125,7 @@ for (const scheme of SCHEMES) {
         const fit = await panelFits(panel)
         check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
         await state(check, app, `wallet-grant-prompt-lists-${scheme}`, {
-          expected: 'A question panel floats under the address pill. Its heading reads "shop.example wants to use your Ethereum account". Under the sentence, one grey line "Address: 0x9858Ef…aEda94 (Main account)". The two switch rows ("See your Ethereum address", "Ask you to sign Ethereum messages and transactions") are on. Below them the small grey heading "Addresses from" and three radio rows: "Ethereum (MetaMask path) (default)" first, filled and outlined with the faint accent wash and the dim line "0x9858Ef…aEda94" under it, then "Ledger Live path" with the same dim address and "Legacy path" with "0xB8Fd42…45FD6A". A dim note under the list reads "The address comes from the list picked above. It can be changed later in the site info." The unticked checkbox "Use a separate address for this site" and the three buttons are at the bottom. Nothing is cut or scrolled.',
+          expected: 'A question panel floats under the address pill. Its heading reads "shop.example wants to use your Ethereum". Under the sentence, one grey line "Address: 0x9858Ef…aEda94 (Main account)". The two switch rows ("See your Ethereum address", "Ask you to sign Ethereum messages and transactions") are on. Below them the small grey heading "Addresses from" and three radio rows: "Ethereum (MetaMask path) (default)" first, filled and outlined with the faint accent wash and the dim line "0x9858Ef…aEda94" under it, then "Ledger Live path" with the same dim address and "Legacy path" with "0xB8Fd42…45FD6A". A dim note under the list reads "The address comes from the list picked above. It can be changed later in the site info." The unticked checkbox "Use a separate address for this site" and the three buttons are at the bottom. Nothing is cut or scrolled.',
           action: 'Asked the panel the question the wallet code prompt draws for one Ethereum code with three lists of addresses on, through the test hook.',
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]
@@ -199,7 +199,7 @@ for (const scheme of SCHEMES) {
         const row = await popup.locator('#wallet-list .wallet-row').evaluate((el) => ({ title: el.querySelector('.wallet-title')?.textContent ?? '', address: el.querySelector('.wallet-address')?.textContent ?? '', meta: el.querySelector('.wallet-meta')?.textContent ?? '', change: el.querySelector('.link-button')?.textContent ?? '' }))
         check(`the row names the code, the address cut to fit, whose Account holds it and the link (${JSON.stringify(row)})`, row.title === 'Ethereum address: ' && row.address === ETH_ADDRESS_0 && row.meta.startsWith('Main account · Main address') && row.change === 'Change')
         await state(check, app, `site-info-wallet-row-${scheme}`, {
-          expected: 'The site info popup under the key button is open on its Uses page: the back arrow and the bold title "Uses from your browser", the grey sentence, two rounded rows with a switch each, both on ("Ethereum account (addresses)" and "Ethereum account (sign)", each over the grey line "ETH_0_1 · Orivon Ethereum (this computer)"), then a rule and the small grey capitals "ADDRESS FOR THIS SITE" over one row: "Ethereum address: " in grey followed by "0x9858Ef…aEda94" in medium weight, a grey line under it "Main account · Main address · Connected when you allowed it", and the link "Change" at the right end. The row is whole, wraps nothing out of the popup and nothing scrolls sideways.',
+          expected: 'The site info popup under the key button is open on its Uses page: the back arrow and the bold title "Uses from your browser", the grey sentence, two rounded rows with a switch each, both on ("Ethereum (addresses)" and "Ethereum (sign)", each over the grey line "ETH_0_1 · Orivon Ethereum (this computer)"), then a rule and the small grey capitals "ADDRESS FOR THIS SITE" over one row: "Ethereum address: " in grey followed by "0x9858Ef…aEda94" in medium weight, a grey line under it "Main account · Main address · Connected when you allowed it", and the link "Change" at the right end. The row is whole, wraps nothing out of the popup and nothing scrolls sideways.',
           action: 'Visited a registered site, allowed Ethereum addresses on it, opened the key and pressed the Uses row.',
           ignore: [FIXTURE_ADDRESS]
         })
