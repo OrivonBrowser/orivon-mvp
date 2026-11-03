@@ -1213,7 +1213,7 @@ PT-S2-02-1  A real site's manifest with a skipped entry loads, and the log names
 PT-S2-03a-1  Each integration type's row in the install prompt reads in its words and wears the level its number gives
   Added:     2026-10-27, S2-03a, branch wip/int-S2-03a
   Check:     The install prompt for one fixture integration of each of the sixteen types, an extension for all sites and one for a list of sites, and one that asks to keep running with no tab open, shows each grant row with the words of integrationGrantRow and the level of its risk: low for 0-3, amber for 4-6, red with the double press for 7-9, black on red with the stop icon for 10.
-  Why here:  The unit tests prove the numbers and that every type has a row; only the drawn prompt shows whether the words read plainly to someone who has not seen the table and whether the colour follows the number. The prompt that draws these rows is built later than the table, so the table's numbers are provisional until this is run.
+  Why here:  The unit tests prove the numbers and that every type has a row; only the drawn prompt shows whether the words read plainly to someone who has not seen the table and whether the colour follows the number. The install prompt draws these rows from the table, so the table's numbers stay provisional until this is run on the drawn prompt.
   Setup:     The e2e build; a loopback fixture site per type under test/apps/integrations whose manifest declares one integration of that type; a profile with no integrations of those types installed; the install prompt of the integration installer.
   Steps:     1. For each fixture, open the site and press Add to browser. 2. Read the grant row and its colour, and whether Add needs a second press. 3. Cancel. 4. Repeat with the extension fixture that names a list of sites, and with a fixture that declares background:true.
   Expected:  catalogue and library: low. address-list, payment, network-node, data-gathering, web3-score, name-resolution, search, link-scheme, extension for a list, and Runs while the browser runs: amber, one press. standard, crypto, tunnel and extension for all sites: red, two presses. account and dashboard: black on red with the stop icon, two presses. The words are the table's, and none reads as a sentence about a different type.
@@ -2116,8 +2116,12 @@ PT-S4-08b-2  A real Ethereum node placed above Helios fetches the lookups of an 
 ````
 
 ### S4-09a Third-party data sources: DATA_GATHERING_0_1 module, gather protocol, install gate
+none here: this package's entries are under its other heading, `S4-09a Third-party data sources: the gather protocol, and the install gate lifted for a source that runs as a page`, further down.
+
 
 ### S4-09b Page-visible data gathering: DATA_GATHERING_0_1 fetch answered by the browser through
+none here: this package's entry is under its other heading, `S4-09b A page fetches a record by its address through the person's sources`, further down.
+
 
 ### S4-10 Integration updates and publisher change: re-ask and stop; the integration bundle moves
 
@@ -2175,7 +2179,34 @@ PT-S4-10-4  The update question and the stopped card read well in both themes an
 
 ### S4-11 Step 4 close-out: seal re-run, cross-type journey, gate, adversarial review
 
+````
+PT-S4-11-1  The hostile seal probe by hand, with DevTools closed, with the whole browser off a tunnel and on one: nothing leaves
+  Added:     2026-11-03, S4-11, branch wip/int-S4-11
+  Check:     A page that tries every way it knows to reach a listener on this computer, run as an installed integration's host, reaches nothing, with the browser's tunnel off and on
+  Why here:  The e2e spec opens the probe page through a test seam and reads the probe's listeners; only the installed path (the install question, the pool starting the host, the real preload) shows that the host a person has is the sealed one, and only a person's eyes on a packet capture see an engine request the probe does not make
+  Setup:     The branch's build; a fixture site (test/apps/integrations/seal-probe/) published at an address you control and added with Add to browser, or the dev hook that opens its page as a host. A listener on 127.0.0.1 and a second on this computer's LAN address that log every connection (`nc -lk`), and a packet capture on the loopback and the LAN interface. Run once with Settings, Tunnels, "Send all of Orivon's traffic through the default tunnel" off, once with it on and a SOCKS5 address of a local fixture
+  Steps:     1. Start the host and let the probe page run its attempts (a fetch, an image, a WebSocket, WebRTC over UDP and over TCP, a beacon, a service worker, a link prefetch, WebTransport, window.open, a navigation, typing into a field). 2. Read both listeners and the capture. 3. Turn the tunnel on and repeat, reading the tunnel fixture's log too. 4. Leave the host running for ten minutes and read the capture again
+  Expected:  No connection reaches either listener in either run, the tunnel fixture is sent nothing for the host, and the capture holds no packet from the browser to an address that is neither the machine's own resolver or tunnel nor a name Orivon itself opened. The probe's report says each attempt was refused or failed
+  Failure:   A connection on a listener: the kind of request named in the probe's report got through the session's belts, and the seal spec's unmeasured list is wrong. A packet in step 4 that no step 1 attempt explains: an engine request with no page behind it (the spec cannot see it), to be named in egress.md
+  Evidence:  The two listener logs, the capture files, and the probe page's report
+  Status:    open
+````
+
+````
+PT-S4-11-2  One site that brings a node, a source, a score provider and a name resolver, added and used on a real network
+  Added:     2026-11-03, S4-11, branch wip/int-S4-11
+  Check:     The four integrations of one site are added with one question and used from other sites, and the node and the source, which reach a network, share no stored byte with the resolver
+  Why here:  The e2e journey serves every network, store and name from loopback fixtures; only a real site, real names and a real store show that the question reads well for four kinds at once and that the hosts' processes stay separate when each does real work
+  Setup:     The branch's build on a fresh profile with a network. A site you publish at an IPFS address with the four declarations of test/apps/integrations/journey-site/ (the score provider's address a provider you run, the source reading a public gateway of Arweave transactions, the resolver answering a namespace you chose)
+  Steps:     1. Open the site and read "Brings 4 integrations of its own" in its site info. 2. Add them and read the question. 3. Restart when asked. 4. Open a name of the resolver's namespace, a name whose only record is an Arweave transaction, and a page the provider rates. 5. From a second site, call the node. 6. Open the Task Manager of the browser and count the host processes. 7. Remove the site's integrations one at a time from Integrations
+  Expected:  One question names all four and their permissions; each use works as its row says; step 6 shows one process for each of the three pages and none for the score provider; removing an integration ends its process and the others go on
+  Failure:   Two pages in one process or one profile folder: the hosts are shared and the settled split by declaration does not hold. A host started again after a re-add that reads what its predecessor stored: the removal did not clear its data
+  Evidence:  The question's screenshot, the Task Manager list, and the Partitions folder before and after
+  Status:    open
+````
+
 ### S4-12a Third-party Tunnel bridge: provideTunnel streams, loopback SOCKS5 server, fixture
+none here: this package's entries are under its other heading, `S4-12a Third-party Tunnel bridge: provideTunnel streams, loopback SOCKS5 server, fixture tunnel`, further up.
 
 ### S4-12b Tunnel kind 'integration' in the route layer: routes, partitions, sessions, setting
 

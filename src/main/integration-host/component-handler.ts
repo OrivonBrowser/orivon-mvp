@@ -98,7 +98,7 @@ async function holdComponent (source: HostSource, origin: string, pin: PinRecord
  * The handler of one component host start. It serves the host's document and the files of the output folder, and of each library the
  * glue links, from the bytes read and checked here, never a second read; the modules themselves are checked and not served (a browser
  * cannot instantiate a component). Every other request, the rest of the bundle included, is refused, so what the Worker can load is
- * the checked folders.
+ * the checked folders; a service worker's script is refused too, as a page host refuses it, since the glue the folder holds is the publisher's code.
  */
 export async function createComponentHandler (source: HostSource, origin: string, component: ComponentSource): Promise<AppRequestHandler> {
   const resolved = await resolveVerifiedBundle(source.storage, origin)
@@ -113,6 +113,7 @@ export async function createComponentHandler (source: HostSource, origin: string
   })
   return async (request) => {
     if (request.method !== 'GET' || originFromUrl(request.url) !== origin) return refusal('this host serves only its own files')
+    if (request.headers.get('service-worker') === 'script') return refusal('an integration page runs no service worker')
     const { pathname } = new URL(request.url)
     if (pathname === COMPONENT_DOCUMENT_PATH) return answer(DOCUMENT, 'text/html; charset=utf-8')
     const bytes = held.modules.has(pathname) ? undefined : held.files.get(pathname)
