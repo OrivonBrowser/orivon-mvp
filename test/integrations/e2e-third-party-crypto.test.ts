@@ -22,7 +22,7 @@ import { activeTabId, closeSiteTab } from '../support/web3site-data-support.js'
 import { runCode } from './code-support.js'
 import type { AppServer, CodeRun } from './code-support.js'
 import { closeSiteInfo, openSiteInfo, registerBareSite, startAppServer } from './use-support.js'
-import { BAD_ORIGIN, LISTS_ORIGIN, LIST_PRINCIPAL, LIST_ROW, NOSTR_ORIGIN, NOSTR_PRINCIPAL, NOSTR_ROW, cryptoState, installFrom, launchCryptoRig, listState, misbehave, verifies } from './third-party-crypto-support.js'
+import { BAD_ORIGIN, LISTS_ORIGIN, LISTS_SITE, LIST_PRINCIPAL, LIST_ROW, NOSTR_ORIGIN, NOSTR_PRINCIPAL, NOSTR_ROW, cryptoState, installFrom, launchCryptoRig, listState, misbehave, verifies } from './third-party-crypto-support.js'
 import type { CryptoRun } from './third-party-crypto-support.js'
 
 const NOSTR = 'NOSTR_0_1'
@@ -287,7 +287,7 @@ it('adds an Address list as a path template and offers it among the lists of an 
   expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
   await onIntegrations('/type/address-list', LISTS_PAGE, async (page) => {
     expect(await group(page, ETH).locator('.irow .row-name').allTextContents()).toEqual(expect.arrayContaining(['Ethereum (MetaMask path)', 'Test addresses']))
-    expect(await row(page, 'Test addresses').locator('.row-origin').textContent()).toContain("m/44'/60'/0'/1/i")
+    expect(await row(page, 'Test addresses').locator('.row-origin').textContent()).toBe(LISTS_SITE)
     expect(await row(page, 'Test addresses').locator('.row-verified').textContent()).toBe('Verified implementation')
   })
   expect((await listState(app, LIST_PRINCIPAL)).calls.describe, 'the browser asked the list what it derives').toBeGreaterThan(0)
