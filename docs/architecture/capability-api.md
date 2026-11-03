@@ -677,6 +677,37 @@ key, grant or chain of its own, and gives a page nothing `orivon.use` would not.
 - **Another wallet global** is a handler behind another `compat.*` control method, published in the same slot, and is mapped onto
   the codes of its own wallet the same way.
 
+### Compatibility shims: `window.webln` over the payment sheet
+
+A site that offers Lightning finds a wallet through `window.webln`. Orivon offers the one method a payment needs, `sendPayment`, as a
+**shim over `orivon.pay`**: the invoice becomes a payment the person confirms on the payment sheet, through the same gate, and
+the shim gives a page nothing `orivon.pay` would not.
+
+- **Where it exists.** In the main world of an ordinary tab's top frame, installed before the page's first script runs, writable and
+  configurable; a frame below the top frame and an extension's own page get none.
+- **What a call means.**
+
+| Call | Answer |
+|---|---|
+| `enable()` | Resolves with nothing and asks nothing; the site's right to ask for payments is asked at its first `sendPayment` |
+| `sendPayment(paymentRequest)` | A payment, below; resolves `{ preimage }` |
+| `getInfo`, `keysend`, `makeInvoice`, `signMessage`, `verifyMessage`, `lnurl` | Rejects `not supported`, asking and drawing nothing |
+
+- **A payment.** The call needs the person's own click or key press in the tab, spent as `orivon.pay`'s is, and the site's
+  `PAY_0_1` right to ask, asked once per site and taken back with the same switch. Main decodes the invoice: it must be a main-network
+  BOLT 11 invoice with a signature that verifies, a payment hash, an amount in whole satoshis, and time left to cover the lockup of a
+  Boltz swap to confirm; otherwise the call is rejected, before any question or sheet, with words that say which. The ask is built in
+  main from the invoice's own amount, written in Bitcoin to eight places, with one way to be paid: the invoice. The sheet shows that
+  amount and the ways to pay it; what the invoice's description says is the page's word and is not shown.
+- **The answer.** The preimage the payment ended with is returned only if its SHA-256 is the invoice's payment hash. A payment the
+  person did not confirm (Cancel, Escape, no route, a site turned away, a private window, whose person is also told on the sheet or
+  the notice) rejects with `The payment was not made.`, and one the person confirmed that did not complete with `The payment did not
+  complete.`; neither says which route, leg or asset it was, and so neither tells a page what the person holds.
+- **Long payments.** A swap can wait for a block, so the page's call starts the payment and then follows it with long polls, as
+  `orivon.pay`'s handle does; the call settles when the payment does.
+- **Lightning has no code of its own in this build.** The payment is asked under `PAY_0_1`, and the other methods of the standard are
+  not supported because no Lightning node of the person's answers behind this browser.
+
 ### `window.orivonIntegration`: the other side of `orivon.use`
 
 A page-hosted integration is the one that answers a code. It runs in a hidden page at its own origin,
