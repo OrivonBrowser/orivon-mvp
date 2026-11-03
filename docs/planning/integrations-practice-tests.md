@@ -3062,6 +3062,19 @@ PT-S8-06-2  Invoices from real wallets are read as the wallets show them
 
 ### S8-08 Operation scores per payment leg
 
+````
+PT-S8-08-1  While Attila publishes no operation buckets, every leg of every route reads "not rated"
+  Added:     2026-10-31, S8-08, branch wip/int-S8-08
+  Check:     With the Orivon-chosen provider (Attila) the only provider on and no `operation/` subject published, `createLegScores().rate` leaves every leg and every route "not rated", is not held up past the lookup's 1.5 seconds by it, and asks for the contract of a leg that names one; once Attila publishes a bucket for that contract the same call sets the leg's score to the level it gives
+  Why here:  The unit tests serve the buckets from a fake fetch and a fake clock; whether the real provider's IPFS path answers 404 for a bucket it has not published, and whether a cold first lookup of several contracts finishes inside the wait, is only seen against the real provider
+  Setup:     A test build (scripts/build-e2e.mjs) on a computer with a network, Attila the only provider on in Integrations, under Scores, and a scratch spec that is not committed, building the score client the way src/main/wallet/install-wallet-codes.ts does and passing its operation lookup to createLegScores from src/main/payments/leg-scores.ts. Two routes made by hand: a swap leg from ETH whose target is the mainnet Universal Router address that Uniswap's documentation lists, and a direct transfer of USDC whose target is the pinned USDC contract
+  Steps:     1. Call rate with the two routes and note the scores and the time the call took. 2. Call it again at once and note the time. 3. Install a second provider that publishes an operation bucket rating the USDC contract Level 4, below Attila in the order, and call rate a third time. 4. Move it above Attila and call a fourth time. 5. Move Attila back to the top, turn Mix several providers off at the top of Scores, and call a fifth time
+  Expected:  Step 1: every leg and both routes read "not rated" and the call returns within about two seconds. Step 2: the same and no slower. Step 3: the USDC leg and its route read 4 and the swap leg and its route read "not rated". Step 4: the same. Step 5: every leg reads "not rated" again, since only Attila is asked
+  Failure:   A call that waits more than about two seconds on a provider that has not answered, a provider that did not answer read as a level, a level of the second provider shown with mixing off, or a route that reads a level while one of its legs is "not rated"
+  Evidence:  The scores and the time of each call, and the requests the scratch spec logged
+  Status:    open
+````
+
 ### S8-09a orivon.pay request path for pages: broker, preload, main validation, PAY_0_1 JSON
 
 ### S8-09b orivon.pay from Workers: top-level callable path and awaited handle properties in the
