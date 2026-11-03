@@ -3,8 +3,8 @@
 
 import type { CapabilityRequest, WebsiteScore } from '../../contracts/index.js'
 import type { CodeGrantCaller, UseCtx } from '../use-contracts.js'
-import type { CompatReply, CompatRequest } from './compat-validation.js'
-import type { PayCtx } from './pay-host.js'
+import type { CompatReply, CompatRequest, WeblnRequest } from './compat-validation.js'
+import type { PayCtx, PayGrant } from './pay-host.js'
 
 /**
  * What `app.requestGrant`'s own dialog needs to know about the calling tab
@@ -90,14 +90,20 @@ export interface CompatTools {
   readonly call: (code: string, fn: string, args: readonly unknown[]) => Promise<unknown>
   /** Takes one group of a code back from the origin. */
   readonly revoke: (code: string, group: string) => boolean
+  /** The site's right to ask for payments (`PAY_0_1`'s `request` group), asked of the person once per site and held, as `pay.request` takes it; rejects `denied` when the person declined or declined earlier. */
+  readonly payGrant: () => Promise<PayGrant>
 }
 
 /** Answers one request of a shim. It throws nothing the page should read: an error of the shim is a reply with `ok: false`. */
 export type CompatHandler = (origin: string, request: CompatRequest, tools: CompatTools) => Promise<CompatReply>
 
+/** Answers one request of `window.webln`, as a handler does: a failure is a reply with `ok: false`. */
+export type WeblnHandler = (origin: string, request: WeblnRequest, tools: CompatTools) => Promise<CompatReply>
+
 /** The shims main has installed, by the control method that reaches them (`compat.ethereum` is `ethereum`). Read live, like the rest of the context. */
 export interface CompatHost {
   readonly ethereum?: CompatHandler | undefined
+  readonly webln?: WeblnHandler | undefined
 }
 
 export interface CompatCtx {

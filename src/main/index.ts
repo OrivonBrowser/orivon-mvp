@@ -63,8 +63,11 @@ import { providePaymentsEnvironment, resumePayments } from './payments/payments-
 import { shellPlaces } from './wallet/shell-places.js'
 import { installPay } from './payments/install-pay.js'
 import { createShellPaymentSheet } from './payments/install-payment-sheet.js'
+import { createWeblnCompat } from './payments/compat-webln.js'
 import { createLinkPayer } from './payments/pay-link.js'
 import type { LinkPayer } from './wallet/bitcoin-link-plan.js'
+import type { WeblnHandler } from '../broker/transport/control-ctx.js'
+import { boltzTestUrl } from './verifier/test-seam.js'
 import { createOperationScore } from './browsing/operation-score.js'
 import { walletServices } from './wallet/wallet-subsystem.js'
 import { startBuiltins } from './networks/builtins-runner.js'
@@ -264,7 +267,9 @@ export function boot (runtime: Runtime): void {
     const wallet = walletServices()
     // A bitcoin: link opens the payment sheet, which is made below with the payments gate it needs.
     let payLink: LinkPayer | undefined
-    const walletInstall = wallet === undefined ? undefined : installWalletCodes(ctx, { wallet, scores: shell.scoreProvider, verifier: { verifierEthRpc }, payLink: async (from, request) => payLink === undefined ? { kind: 'refused', why: 'failed' } : await payLink(from, request), ...shellPlaces(shell.windows) })
+    // `window.webln.sendPayment` pays through the same gate and sheet, which are made below.
+    let weblnPayments: WeblnHandler | undefined
+    const walletInstall = wallet === undefined ? undefined : installWalletCodes(ctx, { wallet, scores: shell.scoreProvider, verifier: { verifierEthRpc }, payLink: async (from, request) => payLink === undefined ? { kind: 'refused', why: 'failed' } : await payLink(from, request), webln: async (origin, request, tools) => weblnPayments === undefined ? { ok: false, code: -32000, message: 'not supported' } : await weblnPayments(origin, request, tools), ...shellPlaces(shell.windows) })
     // A payment reads the receipt of its transaction through the built-in light client and offers test networks only while the person has them on.
     const paying = shellPlaces(shell.windows).places
     providePaymentsEnvironment({
@@ -283,6 +288,7 @@ export function boot (runtime: Runtime): void {
     const places = shellPlaces(shell.windows)
     const payRequests = installPay(ctx, shell, places.tell, createShellPaymentSheet({ ctx, shell, places, operationScore: createOperationScore({ scores: shell.scoreProvider }) }))
     payLink = createLinkPayer({ requests: payRequests, now: Date.now, stillOn: places.places.stillOnContents })
+    weblnPayments = createWeblnCompat({ requests: payRequests, now: Date.now, network: boltzTestUrl() === undefined ? 'mainnet' : 'regtest' })
     // A refusal the person should read, drawn in the window they are using.
     publishShowNotice(ctx, ({ title, message }) => { void askQuestion({}, { kind: 'notice', title, message, buttons: ['OK'], cancelId: 0 }).catch((error: unknown) => { console.error('[main] showing a notice failed:', error) }) })
     // Before the first window, so it opens in the chosen theme with the chosen
