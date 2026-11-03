@@ -77,6 +77,11 @@ export interface IntegrationsDomainDeps {
     readonly has: (id: string) => boolean
     readonly open: (id: string, caller: InternalCaller) => Promise<DomainReply>
   }
+  /** The setup of an installed Account that declares a panel: how many accounts it lists now (null when this window offers no setup), and opening its panel in a sheet over the page that asked. Without it the page offers none. */
+  readonly accountSetup?: {
+    readonly accounts: (id: string) => Promise<number | null>
+    readonly open: (id: string, caller: InternalCaller) => DomainReply
+  }
   /** The switch of `web3.scoreMix`, which makes every Web3 Score provider that is on be asked. `set` answers whether the setting took it. Without it the page has no switch. */
   readonly scoreMix?: { readonly get: () => boolean, readonly set: (on: boolean) => boolean }
   /** The shared copies of libraries, for the Libraries list. Without it the list is empty and nothing is removed. */
@@ -326,6 +331,13 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (!isText(request.id, MAX_ID_LENGTH)) return INVALID
           if (deps.runner === undefined) return { ok: false, reason: 'unavailable' }
           return await deps.runner.open(request.id, caller)
+        }
+        case 'setup':
+          return isText(request.id, MAX_ID_LENGTH) ? { ok: true, accounts: await deps.accountSetup?.accounts(request.id) ?? null } : INVALID
+        case 'openSetup': {
+          if (!isText(request.id, MAX_ID_LENGTH)) return INVALID
+          if (deps.accountSetup === undefined) return { ok: false, reason: 'unavailable' }
+          return deps.accountSetup.open(request.id, caller)
         }
         case 'findSource': {
           // The type must be one a site can be loaded from, since the page's word is all main has for it.

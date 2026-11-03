@@ -53,6 +53,11 @@ export interface ConfirmSpec {
   readonly confirmLabel?: string
   /** The id the Account knows this operation by, which an Account's panel is told; the sheet's own id when left out. */
   readonly operationId?: string
+  /**
+   * The person opened the Account's panel to set it up: there is no request, so the sheet draws a title, the panel and one Close, the
+   * panel is told it has no operation, and nothing answers but Close. The other fields name the Account and are drawn nowhere else.
+   */
+  readonly setup?: true
 }
 
 /** Where the sheet is in its life: asking, or after Confirm waiting for the Account, or told the Account could not sign. */
@@ -85,6 +90,8 @@ export interface ConfirmView {
   readonly failure: string | undefined
   /** Set only when `body` is an integration's and its panel will be placed over the body. */
   readonly panel?: PanelFrame
+  /** The sheet is an Account's setup: no facts strip, no Reject or Confirm, one Close. */
+  readonly setup?: true
 }
 
 export const MAX_ROWS = 12
@@ -207,7 +214,8 @@ function cleanFields (spec: ConfirmSpec): ConfirmSpec {
     risk: cleanRisk(spec.risk),
     body: cleanBody(spec.body),
     ...(confirmLabel === '' ? {} : { confirmLabel }),
-    ...(operationId === '' ? {} : { operationId })
+    ...(operationId === '' ? {} : { operationId }),
+    ...(spec.setup === true ? { setup: true as const } : {})
   }
 }
 
@@ -242,6 +250,7 @@ export function viewOf (id: string, spec: ConfirmSpec, phase: ConfirmPhase, fail
     minSecondPressMs: MIN_SECOND_PRESS_MS,
     phase,
     failure,
-    ...(panel === undefined ? {} : { panel })
+    ...(panel === undefined ? {} : { panel }),
+    ...(spec.setup === true ? { setup: true as const } : {})
   }
 }

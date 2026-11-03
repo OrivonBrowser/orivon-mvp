@@ -105,7 +105,7 @@ export function createPanelPlacement (deps: PanelPlacementDeps): PanelPlacement 
       const opened = await target.resolved.open({
         parent: deps.parent,
         placement: () => place(target),
-        context: { code: target.spec.code, facts: target.spec.facts, operationId: target.spec.operationId ?? target.id },
+        context: target.spec.setup === true ? null : { code: target.spec.code, facts: target.spec.facts, operationId: target.spec.operationId ?? target.id },
         hooks: {
           chooseDevice: async (spec) => current === target ? await deps.chooseDevice(target.id, spec) : null,
           key: () => { if (current === target) deps.rearm() },

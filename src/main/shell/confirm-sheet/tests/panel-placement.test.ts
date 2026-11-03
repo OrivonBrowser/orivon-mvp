@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { FOOT_PX, LABEL_PX, PANEL_SHEET_HEIGHT, PANEL_SHEET_WIDTH, SIDE_PX, bandsOf } from '../panel-layout.js'
+import { FOOT_PX, LABEL_PX, PANEL_SHEET_HEIGHT, PANEL_SHEET_WIDTH, SETUP_TOP_PX, SIDE_PX, bandsOf } from '../panel-layout.js'
 import { createPanelPlacement } from '../panel-placement.js'
 import type { ConfirmPanelSource, OpenedPanel, PanelBox, PanelOpening } from '../panel-seam.js'
 import { SPEC } from './confirm-support.js'
@@ -91,7 +91,17 @@ describe('the panel in the sheet', () => {
     placement.begin('abc', unnamed)
     placement.frame({ type: 'frame', id: 'abc', rect: SLOT(bandsOf(SPEC_WITH_PANEL).top) }, 'abc')
     await settle()
-    expect(opened[0]?.opening.context.operationId).toBe('abc')
+    expect(opened[0]?.opening.context?.operationId).toBe('abc')
+  })
+
+  it('tells a setup\'s panel it has no operation, and gives it the one-line band of a title', async () => {
+    const { placement, opened } = setup()
+    const spec = { ...SPEC_WITH_PANEL, setup: true as const }
+    expect(placement.begin('s', spec).panel?.top).toBe(SETUP_TOP_PX)
+    placement.frame({ type: 'frame', id: 's', rect: SLOT(SETUP_TOP_PX) }, 's')
+    await settle()
+    expect(opened).toHaveLength(1)
+    expect(opened[0]?.opening.context).toBeNull()
   })
 
   it('opens once, then follows the box as it is reported again and as the sheet moves', async () => {

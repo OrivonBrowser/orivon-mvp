@@ -136,7 +136,8 @@ export function createConfirmSheet (now: () => number = Date.now): (win: Overlay
       },
       reject: (id) => {
         const entry = held.get(id)
-        if (entry === undefined || id !== shownId || entry.phase !== 'ask') return
+        // A setup has no request to reject: only its Close ends it.
+        if (entry === undefined || id !== shownId || entry.phase !== 'ask' || entry.spec.setup === true) return
         entry.settle('reject')
         close()
       }
@@ -180,12 +181,14 @@ export function createConfirmSheet (now: () => number = Date.now): (win: Overlay
         }
         const closing = closeId(command)
         if (closing !== undefined) {
-          if (closing === shownId && held.get(closing)?.phase === 'failed') close()
+          const closed = closing === shownId ? held.get(closing) : undefined
+          if (closed !== undefined && (closed.phase === 'failed' || closed.spec.setup === true)) close()
           return undefined
         }
         const press = asPress(command)
         const entry = press === undefined || press.id !== shownId ? undefined : held.get(press.id)
-        if (press === undefined || entry === undefined || gate === null || entry.phase !== 'ask') return undefined
+        // A setup is answered by Close alone: Reject and Confirm are not buttons of it, whatever the page names.
+        if (press === undefined || entry === undefined || gate === null || entry.phase !== 'ask' || entry.spec.setup === true) return undefined
         // Nothing answers before the wash behind the sheet has drawn: the page under it must be dimmed and inert first.
         if (!coverIsUp(window)) return undefined
         if (press.button === 'reject') {

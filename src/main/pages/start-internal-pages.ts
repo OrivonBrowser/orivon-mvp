@@ -98,6 +98,10 @@ import { createPermissionsController, displayableName } from '../permissions/per
 import type { SubsystemContext } from '../registry.js'
 import { hasRunner, openRunnerSheet } from '../integration-host/runner-sheet.js'
 import { createConfirmPanelSource } from '../integration-host/confirm-panel.js'
+import { openAccountSetup, setupAccounts } from '../integration-host/account-setup.js'
+import type { AccountSetupDeps } from '../integration-host/account-setup.js'
+import { openConfirmationForContents } from '../shell/confirm-sheet/confirm-for-contents.js'
+import { installedAccountsOf } from '../wallet/installed-accounts.js'
 import { setConfirmPanelSource } from '../shell/confirm-sheet/panel-seam.js'
 import type { RunnerSheetDeps } from '../integration-host/runner-sheet.js'
 import type { InternalDomain } from './internal-ipc.js'
@@ -154,6 +158,24 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     const host = ctx.integrationHost
     return host === undefined ? undefined : { integrations, start: host.start, tunnelOf: (target) => routes.controller.tunnelOf(target) }
   }))
+  // The setup of an installed Account is its panel in the confirmation sheet. The count of accounts is the one the wallet lists, read when
+  // asked; the page is told when the wallet's list changes, and when a setup sheet ends, so its button's words follow.
+  const accountsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['integrations']) }
+  let watchingAccounts = false
+  const accountSetup: AccountSetupDeps = {
+    integrations,
+    ask: (contents, spec) => openConfirmationForContents(contents, spec),
+    accountsOf: async (id) => {
+      const installed = installedAccountsOf(ctx)
+      if (!watchingAccounts) {
+        watchingAccounts = true
+        installed.onChange(accountsChanged)
+      }
+      const source = installed.sources().find((each) => each.entryId === id)
+      return source === undefined ? 0 : (await source.provider.accountList()).length
+    },
+    ended: accountsChanged
+  }
   // An app can be routed once there is a proxy and its files are held here: its updates are not checked while routed, which a first visit has no pin to skip.
   const routeSwitch = routes.routeSwitch
   const appRoutes: AppRoutes = {
@@ -229,6 +251,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
           return opened.ok ? { ok: true } : { ok: false, reason: opened.reason, ...(opened.detail === undefined ? {} : { detail: opened.detail }) }
         }
       },
+      accountSetup: { accounts: async (id) => await setupAccounts(accountSetup, id), open: (id, caller) => openAccountSetup(accountSetup, caller.contents, id) },
       revocationOf: (entry) => integrations.revocationOf(entry) ?? devTurnedOffOf(entry),
       scoreMix: { get: () => services.settings.get('web3.scoreMix'), set: (on) => services.settings.set('web3.scoreMix', on).ok },
       scoreFilters: {
