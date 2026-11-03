@@ -4389,6 +4389,8 @@ PT-FX-62-3  An integration holding the network grant cannot tell a name on the l
   Expected:  Step 2: the code, the message and the platform code of the two errors are equal for each of the three calls, in both modes
   Failure:   Any field that differs: the integration can tell the person's local names from absent ones
   Evidence:  The node's log of both errors for each call and each mode
+  Status:    open
+````
 ### FX-63 An update of a site's integrations waits for a proven read of who publishes the name, and Delete and Clear data forget the version turned down
 
 ````
