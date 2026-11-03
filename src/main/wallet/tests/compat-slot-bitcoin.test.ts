@@ -5,7 +5,7 @@ import { createStandardsService } from '../../standards/standards-service.js'
 import { createCompatHost, installCompat } from '../compat-slot.js'
 import { createConnectNotes } from '../connect-notes.js'
 
-const connections = { switchOff: () => {} }
+const connections = { switchOff: () => {}, onChange: () => () => {} }
 const bitcoin = { site: { service: {} as never, triage: {} as never }, notes: createConnectNotes() }
 
 describe('the Bitcoin provider main serves', () => {
@@ -27,7 +27,7 @@ describe('the Bitcoin provider main serves', () => {
     const marked: Array<[string, string, string]> = []
     const ctx = createSubsystemContext({} as unknown as App)
     publishStandards(ctx, createStandardsService())
-    installCompat(ctx, { connections: { switchOff: (principal, code, group) => { marked.push([principal, code, group]) } } }, bitcoin)
+    installCompat(ctx, { connections: { switchOff: (principal, code, group) => { marked.push([principal, code, group]) }, onChange: () => () => {} } }, bitcoin)
     const revoked: string[] = []
     const tools = {
       abandoned: new AbortController().signal,
