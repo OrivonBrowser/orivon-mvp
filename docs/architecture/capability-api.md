@@ -633,7 +633,12 @@ process settles it). `orivon.pay` works from a page and from a Worker the page i
 fork, spawn, exec) or from a thread such a child started rejects `'unavailable'` at once, with no sheet, and borrows
 no page's click. Widening this is additive.
 
-In this build the contract is declared and a page has no `orivon.pay` yet.
+**In this build** a page in a tab has `orivon.pay`, and the browser checks the request, the click, the site's permission and the
+one-sheet-per-tab rule before anything is shown. The sheet that lists the routes is not built: where it will be, the
+person reads a notice that says nothing was sent, and the payment ends `'denied'` like any other unpaid close. A Worker's
+call and a child process's call are not passed through yet (*provisional*: the work that settles where each may call
+from is the one that adds them). A payment asked for from an app's hidden child host is answered `'unavailable'` by the
+browser, with no sheet and no tab's click, for the host is no tab.
 
 ### Compatibility shims: `window.ethereum` over the wallet codes
 
