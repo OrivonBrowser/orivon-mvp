@@ -3030,7 +3030,7 @@ PT-S7-01-1  A real MV3 extension's popup calls ETH_NET_0_1_READONLY and a web pa
   Check:     An MV3 extension whose manifest lists `"orivon": { "codes": ["ETH_NET_0_1_READONLY"] }` is told at install what it will use, reads the chain from its own popup with no question on the popup, and has no way to use that code from a content script on a website
   Why here:  The e2e spec answers from a fixture chain behind a fixture endpoint with a fixture extension; whether an extension built outside this repository reads the person's real light client from its toolbar popup, and what the install question reads like to a person, needs a real extension and the real network
   Setup:     A build on each system with the Ethereum light client running; a small MV3 extension (or a real wallet-style extension) with the manifest key above, its popup calling `await orivon.use('ETH_NET_0_1_READONLY')` and then `chainId()` and `getBalance` of a known address, and a content script that runs on every page; a Web3site that holds the same code
-  Steps:     1. Add the extension from a folder and read the question before pressing Add extension. 2. Press the extension's toolbar button and read what the popup shows. 3. Open the Web3site and read what the extension's content script reports for `window.orivon`. 4. Remove the extension on the extensions page and add it again
+  Steps:     1. In the Extensions view of Integrations turn Developer mode on, press Load unpacked, pick the extension's folder, and read the question before pressing Add extension. 2. Press the extension's toolbar button and read what the popup shows. 3. Open the Web3site and read what the extension's content script reports for `window.orivon`. 4. Remove the extension in the Extensions view and add it again
   Expected:  Step 1 lists a row "Uses from your browser" for the Ethereum network (read), with the code and who answers it under its words and a risk chip beside them, in words a person understands. Step 2 shows the chain id and the balance, and no question opens at any point. Step 3 reports no `window.orivon` for the isolated content script and a refusal for a script in the main world, while the Web3site's own page reads the chain. Step 4 asks the same question again, because removing the extension removed what it held
   Failure:   A question on the popup in step 2: the extension was not granted at install. A balance in step 3 from a content script: it borrowed the extension's grant. No question in step 4: the removal left the grant behind
   Evidence:  The text of the install question, the popup's text, the content script's report on the Web3site, and the question of the second install
@@ -3044,15 +3044,15 @@ PT-S7-02-1  Web Store install of uBO Lite shows the red row and double press
   Added:     2026-10-30, S7-02, branch wip/int-S7-02
   Check:     Installing uBO Lite from the Chrome Web Store asks one question whose first row reads "Read and change all your data on all websites" in a red "High" chip, whose Web3 Score line reads "Web3 Score: not judged", and whose "Add extension" button needs two presses; the extension then has a row among the integrations.
   Why here:  The e2e specs install fixture extensions through the store test hook and the vendored store page's install call; whether the real Web Store listing of a real extension reaches the same question, with a title that names the extension as the store does and a manifest read from the real download, needs the real store and the network.
-  Setup:     A fresh profile with a working network, `node scripts/run-headless.mjs` only, and uBlock Origin switched off or removed first so its built-in row does not stand in for the new one.
+  Setup:     A fresh profile with a working network, `node scripts/run-headless.mjs` only. If the listing of uBO Lite asks for less than every website, use any Web Store extension whose manifest declares access to every website: the checks are the same.
   Steps:     1. Open the Chrome Web Store listing of uBO Lite and press the store's own add button.
              2. Read the question that opens in the tab: its title, its first row and the chip beside it, the Web3 Score line under the message, and the line above the buttons.
              3. Press Add extension once and read the button.
-             4. Press Cancel and look for the extension on the extensions page.
-             5. Press the store's add button again, press Add extension twice, and open the integrations page.
-  Expected:  Step 2: the title reads Add "uBO Lite" to Orivon? (the name the store lists, in typographic quotes); the first row reads "Read and change all your data on all websites" with a red "High" chip; the next rows name any other permission it holds, and a "Uses from your browser" row appears only if the extension asks for a standard code; the line under the message, above the rows, reads "Web3 Score: not judged"; a bold line above the buttons says Add extension needs two presses. Step 3: the button reads "Press again" and nothing is installed. Step 4: the extension is not listed. Step 5: the extension installs on the second press and has a row among the integrations, switched on, that follows its switch on the extensions page.
+             4. Press Cancel and look for the extension in the Extensions view of Integrations.
+             5. Press the store's add button again, press Add extension twice, open the Extensions view, and open the extension's details and then its Integrations page.
+  Expected:  Step 2: the title reads Add "uBO Lite" to Orivon? (the name the store lists, in typographic quotes); the first row reads "Read and change all your data on all websites" with a red "High" chip; the next rows name any other permission it holds, and a "Uses from your browser" row appears only if the extension asks for a standard code; the line under the message, above the rows, reads "Web3 Score: not judged"; a bold line above the buttons says Add extension needs two presses. Step 3: the button reads "Press again" and nothing is installed. Step 4: the extension is not listed. Step 5: the extension installs on the second press and is listed in the Extensions view, switched on, with the chips Chrome Web Store, All sites in red and Not judged; its Integrations page has a switch for the same state, and turning one turns the other.
   Failure:   A title that shows a "__MSG_" reference means the store's localized name was not used. An amber chip, or an Add extension that installs on the first press, means the row did not take its risk from the one table. A different question from the one a local file or folder asks means the store path builds its own words.
-  Evidence:  A screenshot of the question before the first press and one after it, the extensions page after step 4, and the integrations page after step 5.
+  Evidence:  A screenshot of the question before the first press and one after it, the Extensions view after step 4, and the extension's Integrations page after step 5.
   Status:    open
 ````
 
@@ -3061,36 +3061,36 @@ PT-S7-02-1  Web Store install of uBO Lite shows the red row and double press
 ````
 PT-S7-03-1  A real extension carried by a real Web3site is added from the site's popover and keeps up with the site
   Added:     2026-10-31, S7-03, branch wip/int-S7-03
-  Check:     A site that declares an extension of its own shows it under "Brings its own" in the site info, adds it with the extension's own install question, is not offered again once added, and is installed and updated from the file the site pins with the hash it declares.
+  Check:     A site that declares an extension of its own shows it under "Brings its own" in the key popup, adds it with an install question that names the site as the one that carries it, is not offered again once added, and is installed and updated from the file the site pins with the hash it declares.
   Why here:  The e2e spec builds a package that holds only a manifest and serves it from a fixture gateway at a fixture name; whether a package a real project builds (background worker, content scripts, rules) installs from a site's files and runs, and whether a real name that moves to a new file reaches the standing look on a real network, needs a real extension and a real name.
   Setup:     A build with a working network and a profile with the Ethereum light client. A Web3site on IPFS with a `.eth` name whose manifest declares `{ "type": "extension", "id": "blocker", "name": "...", "crx": "blocker.crx", "hash": "<sha256 of the file>" }`, the `.crx` listed among its assets, and a real content blocker packed as a CRX3 (signed with its developer key) in it. `node scripts/run-headless.mjs` only.
-  Steps:     1. Open the site and open its site info (the lock or the pill). Read the "Brings its own" rows.
+  Steps:     1. Open the site, press the key in the address bar, open Uses and read the "Brings its own" rows.
              2. Press Add to browser on the extension's row and read the question before pressing anything.
-             3. Press Add extension (twice if the row is red) and open the extensions page.
-             4. Open the site info again, then open a page the blocker acts on.
+             3. Press Add extension (twice if the row is red) and open the Extensions view of Integrations.
+             4. Open the key popup's Uses page again, then open a page the blocker acts on.
              5. Publish a second file for the same extension at the same reach, with a higher version, and move the name to it. Wait for the next look (or restart the browser).
              6. Publish a third file that asks for all sites, move the name to it, and wait for the next look.
              7. Press Cancel in the question, wait for another look, then publish a fourth file and wait again.
-  Expected:  Step 1: the extension is listed by name with its type in words. Step 2: the title reads Add "<name>" to Orivon?, the rows say how far it reaches in their colour, and the Web3 Score line reads "not judged" unless a rater has judged the file. Step 3: the extension is listed on the extensions page with the site named as where it came from, and it runs. Step 4: the extension is no longer under "Brings its own", and the page is blocked as it should be. Step 5: a notice says the extension was updated and asks for no more; the extensions page shows the new version. Step 6: the install question appears again with a red row and a double press; Cancel keeps the version from step 5. Step 7: no new question for the third file, a question for the fourth, and the extension's line on the extensions page says a version is waiting for approval and why after step 6.
-  Failure:   An extension still offered after step 3 means the declaration is not told from the extension registry. A question for the third file again means the declined file is not remembered. A notice for step 6 instead of the question, or an update to the third file with no question, means the comparison missed what the file asked for.
-  Evidence:  The site info before and after, the text of each question and notice, the extensions page after steps 3, 5 and 6, and the registry's entry for the extension after step 7.
+  Expected:  Step 1: the extension is listed by name with its type in words. Step 2: the title reads Add "<name>" from <site>?, the first line under the message reads "Carried by: <site>, not from the Chrome Web Store", the rows say how far it reaches in their colour, and the Web3 Score line reads "Web3 Score: not judged, for the copy <site> carries" unless a rater has judged the file. Step 3: the extension is listed in the Extensions view with the chip From a site, its details page names the site on the Updates line, and it runs. Step 4: the extension is no longer under "Brings its own", and the page is blocked as it should be. Step 5: a notice titled "<name> was updated" says the site carries the new version, which asks for no more than the old one, and asks for nothing; the Extensions view shows the new version. Step 6: the install question appears again with a red row and a double press; Cancel keeps the version from step 5. Step 7: after Cancel the Updates line of the extension's details page reads "version <n> needs your approval" and what the file adds; the next look draws no new question for the third file, and the fourth file draws one.
+  Failure:   An extension still offered after step 3 means the declaration is not told from the extension registry. A title that reads Add "<name>" to Orivon? or a first line that does not name the site means the question is built as the Web Store's. A question for the third file again means the declined file is not remembered. A notice for step 6 instead of the question, or an update to the third file with no question, means the comparison missed what the file asked for.
+  Evidence:  The key popup before and after, the text of each question and notice, the Extensions view after steps 3, 5 and 6 with the Updates line of the details page after step 7, and the registry's entry for the extension after step 7.
   Status:    open
 ````
 
 ````
 PT-S7-03-2  A name that changes hands stops the extension following it, and the old version keeps running
   Added:     2026-10-31, S7-03, branch wip/int-S7-03
-  Check:     When the account that controls the site's name is another one, the extension the site carried is not moved to what the new owner serves, nothing is asked, and the page of the extension says why.
-  Why here:  The e2e spec changes the owner a fixture verifier reports; whether a real name transferred on the real chain is seen by the standing look the same way, and whether the sentence on the extensions page reads clearly to a person, needs a real name and a real read.
+  Check:     When the account that controls the site's name is another one, the extension the site carried is not moved to what the new owner serves, nothing is asked, and the details page of the extension says why.
+  Why here:  The e2e spec changes the owner a fixture verifier reports; whether a real name transferred on the real chain is seen by the standing look the same way, and whether the Updates line of the details page reads clearly to a person, needs a real name and a real read.
   Setup:     A `.eth` name you control on a test network the build can read, serving a site that carries an extension (see PT-S7-03-1) and added from it; a second account to move the name to. `node scripts/run-headless.mjs` only.
-  Steps:     1. Add the extension from the site. Note the version on the extensions page.
+  Steps:     1. Add the extension from the site. Note the version in the Extensions view.
              2. Transfer the name to the second account and make the new owner publish a newer file for the extension (the same developer key).
              3. Restart the browser and wait for the next look.
-             4. Open the extensions page and read the extension's card.
+             4. Open the extension's details page from the Extensions view and read its Updates line.
              5. Remove the extension and add it again from the site.
-  Expected:  Step 3: no question and no notice appear. Step 4: the version is the one from step 1, the extension still runs, and the card says that the site has a new publisher and that new versions of it are not taken, and what to do about it. Step 5: the install question appears for the newer file with its own rows, and the extension is installed at that version.
-  Failure:   A question or an update at step 3 means the publisher check is not run before the extension's turn. A card that says nothing at step 4 means the reason is not written where the page reads it.
-  Evidence:  The extensions page before step 2 and after step 4, and the registry's entry for the extension after step 3.
+  Expected:  Step 3: no question and no notice appear. Step 4: the version is the one from step 1, the extension still runs, and the Updates line says that <site> has a new publisher, that new versions of it are not taken, and to remove it and add it again to follow the new publisher. Step 5: the install question appears for the newer file with its own rows, and the extension is installed at that version.
+  Failure:   A question or an update at step 3 means the publisher check is not run before the extension's turn. An Updates line that says nothing at step 4 means the reason is not written where the page reads it.
+  Evidence:  The Extensions view before step 2 and the details page after step 4, and the registry's entry for the extension after step 3.
   Status:    open
 ````
 
@@ -3103,12 +3103,13 @@ PT-S7-04-1  uBlock Origin limited to two sites blocks only there
   Why here:  The fixture extension proves a content script stops running off the list; whether a real filter engine (request blocking and cosmetic filters, both read from the loaded manifest's host access) stays quiet elsewhere needs the real extension and pages with real ads.
   Setup:     A fresh profile with the bundled uBlock Origin on. Two fixture pages on two names, each loading a script and an image from a third name the default filter lists block (the profile-run specs under test/extensions show the names). `node scripts/run-headless.mjs` only.
   Steps:     1. Open both pages; note that the blocked requests are blocked on both (the extension's badge counts them).
-             2. Open orivon://extensions, the details of uBlock Origin; under "Site access" choose "Only these sites" and add the first page's name and the second page's name. Wait for the reload.
+             2. Open the Extensions view of Integrations (orivon://integrations/type/extension) and the details of uBlock Origin; under "Site access" choose "Only these sites" and add the first page's name and the second page's name. Wait for the reload.
              3. Open both pages again; read the badge and the page's own count of loaded resources.
              4. Add a third page on another name that loads the same resources; open it.
              5. Remove the second page's name from the list; open the second page again.
              6. Choose "All sites"; open the third page.
-  Expected:  Step 3: blocking works on both listed pages, as in step 1. Step 4: nothing is blocked on the third page and the badge is empty. Step 5: nothing is blocked on the second page. Step 6: blocking is back on the third page. The card reads "Changing this reloads the extension." and the list keeps its entries when "All sites" is chosen.
+             7. Choose "Only these sites" again.
+  Expected:  Step 3: blocking works on both listed pages, as in step 1. Step 4: nothing is blocked on the third page and the badge is empty. Step 5: nothing is blocked on the second page. Step 6: blocking is back on the third page. Step 7: the list shows the first page's name again. The card reads "Changing this reloads the extension." and "When you click" is not among the choices.
   Failure:   Blocking on an unlisted page means a consumer of the extension's access still reads the wider manifest (check the loaded manifest's host_permissions and whether a rule answers for the request); nothing blocked on a listed page means the cut-down patterns do not match what the engine asks for (MV2 and MV3 builds spell their host access differently).
   Evidence:  A screenshot of the details card with two sites, the badge on a listed and an unlisted page, and the loaded manifest's host_permissions read through the main process.
   Status:    open
@@ -3117,21 +3118,21 @@ PT-S7-04-1  uBlock Origin limited to two sites blocks only there
 ### S7-05a uBlock Origin: S2-04's built-in entry converted in place; extension summary data
 
 ````
-PT-S7-05a-1  Remove uBlock Origin, restart twice: it never comes back; its row turned on adds it back
+PT-S7-05a-1  uBlock Origin has a switch and no Remove; a profile that lacks it lists it off for good, and Turn on adds it back
   Added:     2026-10-31, S7-05a, branch wip/int-S7-05a
-  Check:     After uBlock Origin is removed, two starts leave it removed and its row in Integrations stays listed and off; turning that row on installs the extension again, working, and the extensions page lists it.
-  Why here:  The end-to-end spec proves the registry, the install and the switch with the real package; whether the extension blocks again once it is added back, and whether the row and the extensions page read the same to a person, needs the real filter lists and a real page with ads.
-  Setup:     A fresh profile (`ORIVON_DEFAULT_PROFILE` unset) with the bundled uBlock Origin installed (`node scripts/fetch-bundled-extensions.mjs` ran). `node scripts/run-headless.mjs` only; read the rows from the Integrations page's Extensions list.
-  Steps:     1. Open orivon://integrations and find uBlock Origin in the Extensions list; note it is on and marked Built in.
-             2. Open orivon://extensions and remove uBlock Origin (press Remove twice).
-             3. Return to the Integrations list; read the uBlock Origin row.
-             4. Quit and start the browser, then quit and start it again; after each start read the extensions page and the Integrations row.
-             5. Turn the uBlock Origin row on in the Integrations list.
+  Check:     uBlock Origin's card in the Extensions view has a switch and no Remove, nothing in the browser removes the extension, a profile that lacks it lists it off after any number of starts, and Turn on installs it again, working, with no question.
+  Why here:  The end-to-end spec proves the registry, the install and the switch with the real package; whether the extension blocks again once it is added back, and whether the card and the toolbar read the same to a person, needs the real filter lists and a real page with ads.
+  Setup:     A fresh profile (`ORIVON_DEFAULT_PROFILE` unset) with the bundled uBlock Origin installed (`node scripts/fetch-bundled-extensions.mjs` ran). `node scripts/run-headless.mjs` only. To make a profile that lacks the extension, quit the browser and delete the entry whose id is `fkgkibajhfbepljeaefdnfnegdcjomkh` from `extensions/registry.json` in the profile folder.
+  Steps:     1. Open the Extensions view of Integrations and find uBlock Origin; note it is on and marked Built in. Open its details.
+             2. Open the toolbar's Extensions menu, open the more menu of uBlock Origin and, if it offers Remove from Orivon, press it twice.
+             3. Quit the browser, delete the entry as above, and start it. Read uBlock Origin's card in the Extensions view and the toolbar.
+             4. Quit and start the browser, then quit and start it again; after each start read the card.
+             5. Press Turn on on the card.
              6. Open a page that loads an ad script from a host the default lists block; read the badge of the toolbar icon.
-             7. Turn the row off, then on.
-  Expected:  Step 3: the row is still listed, off, and cannot be removed (no Remove button). Step 4: the extensions page lists no uBlock Origin after either start, and the row is off both times. Step 5: no question is asked; the row turns on and uBlock Origin is listed on the extensions page and in the toolbar. Step 6: the ad script is blocked and the badge counts it. Step 7: off unloads the extension and takes its icon from the toolbar; on loads it again, with no second copy installed.
-  Failure:   A uBlock Origin that is back after step 4 means the profile was read as new (check history.db, bookmarks.json and extensions/registry.json in the profile folder); a row that snaps back to off after step 5 means the switch reached the registry and not the extension (check what the domain's setState did for the built-in row); a question in step 5 means the add-back went through the store or file path instead of the bundled copy.
-  Evidence:  Screenshots of the Integrations row in steps 3 and 5, the extensions page in step 4, and the badge in step 6.
+             7. Turn the card's switch off, then on.
+  Expected:  Step 1: the card shows a switch and no Remove button, and neither does the details page. Step 2: uBlock Origin stays installed and on. Step 3: the card is still listed, off, marked Built in, with the text Off. and a Turn on button, and the toolbar has no uBlock Origin icon. Step 4: the card is the same after both starts and no extension is installed behind it. Step 5: no question is asked; the card turns on, uBlock Origin is in the toolbar, and the registry holds it once. Step 6: the ad script is blocked and the badge counts it. Step 7: off unloads the extension and takes its icon from the toolbar; on loads it again, with no second copy installed.
+  Failure:   A uBlock Origin that is back after step 4 means the profile was read as new (check history.db, bookmarks.json and extensions/registry.json in the profile folder); a Remove button in step 1, or a uBlock Origin gone after step 2, means a view or the menu does not know the extension is built in; a question in step 5 means the add-back went through the store or file path instead of the bundled copy; a card that snaps back to off after step 7 means the switch reached the registry and not the extension (check what the domain's setState did for the built-in row).
+  Evidence:  Screenshots of the card in steps 1, 3 and 5, the toolbar menu and the extension list after step 2, and the badge in step 6.
   Status:    open
 ````
 
@@ -3160,7 +3161,7 @@ PT-S7-05b-2  chrome://extensions lands on Integrations, Extensions
              2. Type chrome://extensions/shortcuts and press Enter.
              3. Type CHROME://Extensions and press Enter.
              4. Press Back three times.
-  Expected:  Step 1: the Extensions list inside Integrations, Extensions selected in the sidebar, the My extensions tab selected, and each card showing where the extension came from, how many sites it reaches and its Web3 Score. Step 2: the Keyboard shortcuts tab selected. Step 3: the same as step 1. Step 4: each Back returns to the place the Integrations tab showed before, and the address bar never reads chrome:// or orivon://extensions; the new-tab page is still open in its own tab.
+  Expected:  Step 1: the Extensions list inside Integrations, Extensions selected in the sidebar, the My extensions tab selected, and each card showing where the extension came from, how many sites it reaches and a Web3 Score chip that reads Not judged. Step 2: the Keyboard shortcuts tab selected. Step 3: the same as step 1. Step 4: each Back returns to the place the Integrations tab showed before, and the address bar never reads chrome:// or orivon://extensions; the new-tab page is still open in its own tab.
   Failure:   A web search for "chrome://extensions" means the alias table does not know the spelling (check the alias function and the omnibox classifier); the list instead of the shortcuts tab means the part of the address below the name was dropped (check the moved-pages table); a blank page means the redirect answered a page id that has no view.
   Evidence:  Screenshots of steps 1 to 3 with the address bar in view.
   Status:    open
