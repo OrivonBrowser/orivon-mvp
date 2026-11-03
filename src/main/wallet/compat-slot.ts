@@ -41,7 +41,7 @@ export function whyUnavailable (ctx: Pick<SubsystemContext, 'privateSession'>, h
  * A page's events are fed by the two places a connection changes: the wallet's own record of connections, and the broker's code
  * grants (a site-info switch revokes through the broker, not through the wallet).
  */
-export function installCompat (ctx: SubsystemContext, wallet: { readonly connections: Pick<Connections, 'switchOff' | 'onChange'> }): void {
+export function installCompat (ctx: SubsystemContext, wallet: { readonly connections: Pick<Connections, 'switchOff' | 'onChange'> }): Pick<CompatEvents, 'touched'> {
   const { standards } = ctx
   if (standards === undefined) throw new Error('the standards have not started')
   const events = createCompatEvents()
@@ -60,4 +60,5 @@ export function installCompat (ctx: SubsystemContext, wallet: { readonly connect
   }))
   wallet.connections.onChange(() => { events.touched() })
   ctx.broker?.onGrantsChanged((origin, scope) => { if (scope === 'code') events.touched(origin) })
+  return { touched: events.touched }
 }

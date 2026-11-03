@@ -74,11 +74,25 @@ async function given (tools: CompatTools): Promise<readonly string[]> {
   }
 }
 
+const MAX_LOG_SPAN = 1024
+
+/** Whether the numeric `fromBlock` and `toBlock` of a log filter span more blocks than the module allows; a tag or a missing bound is not counted. */
+function spansTooMany (args: readonly unknown[]): boolean {
+  const filter = args[0]
+  if (typeof filter !== 'object' || filter === null) return false
+  const { fromBlock, toBlock } = filter as { fromBlock?: unknown, toBlock?: unknown }
+  const number = (value: unknown): number | undefined => typeof value === 'number' ? value : typeof value === 'bigint' ? Number(value) : typeof value === 'string' && /^0x[0-9a-f]+$/i.test(value) ? Number.parseInt(value, 16) : undefined
+  const from = number(fromBlock)
+  const to = number(toBlock)
+  return from !== undefined && to !== undefined && to - from + 1 > MAX_LOG_SPAN
+}
+
 /** A refusal of a read: the connection was taken back under it (4100), or the log range is over the module's limit. */
 function readFailure (error: unknown, plan: Extract<EthereumPlan, { kind: 'read' }>): unknown {
   if (!isOrivonErrorLike(error)) return error
   if (error.code === 'denied' || error.code === 'revoked') return unauthorized()
-  if (error.code === 'limit' && plan.fn === 'getLogs') return new ProviderRpcError(-32005, 'Limit exceeded: a log query may span at most 1024 blocks.')
+  if (error.code === 'limit' && plan.fn === 'getLogs' && spansTooMany(plan.args)) return new ProviderRpcError(-32005, 'Limit exceeded: a log query may span at most 1024 blocks.')
+  if (error.code === 'limit') return errorOfOrivon('limit')
   return error
 }
 
@@ -98,7 +112,7 @@ export function createEthereumCompat (deps: EthereumCompatDeps): CompatHandler {
   /** Answers a page with the accounts it was given, and records that they are what it was last told. */
   async function accountsTold (origin: string, tools: CompatTools): Promise<readonly string[]> {
     const accounts = await given(tools)
-    if (tools.caller.id !== undefined) deps.events?.told(tools.caller.id, origin, accounts)
+    if (tools.caller.id !== undefined && tools.caller.stillOn(origin)) deps.events?.told(tools.caller.id, origin, accounts)
     return accounts
   }
 
@@ -157,7 +171,7 @@ export function createEthereumCompat (deps: EthereumCompatDeps): CompatHandler {
       case 'permissions': return permissionsOf(origin, await accountsTold(origin, tools))
       case 'connect': {
         const addresses = await joinedConnect(origin, tools)
-        if (tools.caller.id !== undefined) deps.events?.told(tools.caller.id, origin, addresses)
+        if (tools.caller.id !== undefined && tools.caller.stillOn(origin)) deps.events?.told(tools.caller.id, origin, addresses)
         return plan.answer === 'accounts' ? [...addresses] : permissionsOf(origin, addresses)
       }
       case 'read': {
@@ -220,7 +234,11 @@ export function createEthereumEvents (deps: EthereumEventsDeps): CompatWaiter {
       frame: wait.frame,
       origin,
       abandoned: tools.abandoned,
-      seen: async () => ({ accounts: await given(tools), provided: deps.provided(origin) })
+      // Without an Account the rows may still be held and a read of the addresses would only fail: the origin then has none to show.
+      seen: async () => {
+        const provided = deps.provided(origin)
+        return { accounts: provided ? await given(tools) : [], provided }
+      }
     })
     return owed === null ? null : owed.map((event) => ({ name: event.name, value: event.value }))
   }

@@ -155,6 +155,7 @@ export function createCompatEvents (options: CompatEventsOptions = {}): CompatEv
     const stop = (): void => { ended.abort() }
     abandoned.addEventListener('abort', stop)
     if (abandoned.aborted) stop()
+    const deadline = Date.now() + waitMs
     try {
       for (;;) {
         if (ended.signal.aborted || page.released) return null
@@ -174,8 +175,10 @@ export function createCompatEvents (options: CompatEventsOptions = {}): CompatEv
         const owed = take(page)
         if (owed.length > 0) return owed
         if (page.dirty) continue
+        const left = deadline - Date.now()
+        if (left <= 0) return null
         const woken = await new Promise<boolean>((resolve) => {
-          const timer = setTimeout(() => { resolve(false) }, waitMs)
+          const timer = setTimeout(() => { resolve(false) }, left)
           const done = (value: boolean): void => { clearTimeout(timer); ended.signal.removeEventListener('abort', over); page.wake = undefined; resolve(value) }
           const over = (): void => { done(false) }
           ended.signal.addEventListener('abort', over, { once: true })
@@ -191,6 +194,8 @@ export function createCompatEvents (options: CompatEventsOptions = {}): CompatEv
 
   return {
     told (tab, origin, accounts) {
+      const held = pages.get(tab)
+      if (held !== undefined && !held.released && held.origin !== origin) return
       const page = pageOf(tab, origin)
       page.told = [...accounts]
       for (const name of ['accountsChanged', 'connect', 'disconnect'] as const) page.owed.delete(name)

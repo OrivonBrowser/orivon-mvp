@@ -186,6 +186,19 @@ describe('whose events a poll can drain', () => {
     expect((await first)?.[0]).toEqual({ name: 'accountsChanged', value: [MINE] })
   })
 
+  it('does not let a reply for another origin on the tab drop the live page: its owed event survives', async () => {
+    const events = createCompatEvents({ waitMs: 2_000 })
+    const tab = new FakeTab()
+    const w = world([MINE])
+    events.told(tab, A, [MINE])
+    const waiting = pollOf(events, tab, A, w.seen)
+    await shortly()
+    w.state.current = { accounts: [], provided: true }
+    events.touched(A)
+    events.told(tab, EVIL, [])
+    expect(await waiting).toEqual([{ name: 'accountsChanged', value: [] }])
+  })
+
   it('does not wake, and owes nothing to, a page of another origin', async () => {
     const events = createCompatEvents({ waitMs: 60 })
     const tab = new FakeTab()
@@ -258,6 +271,19 @@ describe('whose events a poll can drain', () => {
 })
 
 describe('how long a wait lasts', () => {
+  it('keeps one deadline across wakes that find no change', async () => {
+    const events = createCompatEvents({ waitMs: 80 })
+    const tab = new FakeTab()
+    const { seen } = world([MINE])
+    const started = Date.now()
+    const waiting = pollOf(events, tab, A, seen)
+    const ticker = setInterval(() => { events.touched(A) }, 20)
+    const result = await waiting
+    clearInterval(ticker)
+    expect(result).toBeNull()
+    expect(Date.now() - started).toBeLessThan(400)
+  })
+
   it('ends at its own clock, whatever the page asked for', async () => {
     const events = createCompatEvents({ waitMs: 25 })
     const tab = new FakeTab()

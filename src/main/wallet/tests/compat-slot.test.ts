@@ -77,11 +77,14 @@ describe('what feeds a page\'s events', () => {
 
   function installed () {
     const ctx = createSubsystemContext({} as unknown as App)
-    publishStandards(ctx, createStandardsService())
+    const standards = createStandardsService()
+    // An Account answers for the wallet code until a test removes it.
+    standards.providers.add({ id: 'account', name: 'Account', where: 'this computer', codes: ['ETH_0_1'], call: async () => null })
+    publishStandards(ctx, standards)
     const grantListeners: Array<(origin: string, scope?: 'capability' | 'code') => void> = []
     publishBroker(ctx, { onGrantsChanged: (listener: (origin: string, scope?: 'capability' | 'code') => void) => { grantListeners.push(listener); return () => {} } } as unknown as Broker)
     const connectionListeners: Array<() => void> = []
-    installCompat(ctx, { connections: { switchOff: () => {}, onChange: (listener) => { connectionListeners.push(listener); return () => {} } } })
+    const compat = installCompat(ctx, { connections: { switchOff: () => {}, onChange: (listener) => { connectionListeners.push(listener); return () => {} } } })
     // The origin holds a connection until the test says otherwise; the Account answers MINE.
     const state = { connected: true }
     const tools = {
@@ -93,21 +96,35 @@ describe('what feeds a page\'s events', () => {
       holdQuestion: () => () => {},
       revoke: () => true
     }
-    return { ctx, grantListeners, connectionListeners, state, tools }
+    return { ctx, compat, standards, grantListeners, connectionListeners, state, tools }
   }
 
   const wait = async (ctx: ReturnType<typeof installed>['ctx'], tools: ReturnType<typeof installed>['tools']) => await ctx.compat?.ethereumEvents?.(ORIGIN, { frame: null }, tools)
   const shortly = async (): Promise<void> => { await new Promise((resolve) => setTimeout(resolve, 5)) }
 
   it('wakes a waiting page when the wallet\'s own connections change', async () => {
-    const { ctx, connectionListeners, state, tools } = installed()
+    const { ctx, standards, connectionListeners, state, tools } = installed()
     expect(connectionListeners).toHaveLength(1)
     const waiting = wait(ctx, tools)
     await shortly()
     state.connected = false
+    standards.providers.remove('account')
     connectionListeners[0]?.()
-    // The bare standards of this test have no provider for the code, so the loss is a disconnect as well.
+    // No Account answers any more, so the loss is a disconnect as well.
     expect((await waiting)?.map((event) => event.name)).toEqual(['accountsChanged', 'disconnect'])
+  })
+
+  it('wakes a waiting page when an Account is removed while its rows stay, and does not read addresses from the gone Account', async () => {
+    const { ctx, compat, standards, tools } = installed()
+    let reads = 0
+    const counted = { ...tools, call: async () => { reads += 1; return [MINE] } }
+    const waiting = wait(ctx, counted)
+    await shortly()
+    const before = reads
+    standards.providers.remove('account')
+    compat.touched()
+    expect((await waiting)?.map((event) => event.name)).toEqual(['accountsChanged', 'disconnect'])
+    expect(reads).toBe(before)
   })
 
   it('wakes a waiting page when the broker\'s code grants of its origin change, as the site-info switch does, and not for a capability grant or another origin', async () => {

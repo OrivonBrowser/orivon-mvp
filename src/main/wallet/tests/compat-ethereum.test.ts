@@ -526,6 +526,14 @@ describe('reading the chain', () => {
     expect(await handle(ORIGIN, { method: 'eth_blockNumber' }, limited.tools)).toEqual(refused(-32005))
   })
 
+  it('tells a log query that is only rate-limited the limit, not a range', async () => {
+    const { handle } = handlerOf()
+    const limited = worldOf({ held: CONNECTED, call: () => { throw fail('limit', 'busy') } })
+    const answer = await handle(ORIGIN, { method: 'eth_getLogs', params: [{ fromBlock: '0x10', toBlock: '0x20' }] }, limited.tools)
+    expect(answer).toMatchObject({ ok: false, code: -32005 })
+    expect((answer as { message: string }).message).not.toContain('1024')
+  })
+
   it('answers a revert as the error a node gives, with the return data', async () => {
     const { handle } = handlerOf()
     const world = worldOf({ held: CONNECTED, call: () => ({ data: null, revert: new Uint8Array([0x08, 0xc3, 0x79, 0xa0]), offchainLookup: null }) })
@@ -597,6 +605,20 @@ describe('waiting for events', () => {
     provided = false
     events.touched(ORIGIN)
     expect((await waiting)?.map((event) => event.name)).toEqual(['accountsChanged', 'disconnect'])
+  })
+
+  it('owes accountsChanged([]) and disconnect when the Account goes while the rows stay, without asking the gone Account for addresses', async () => {
+    const events = createCompatEvents({ waitMs: 2_000 })
+    let provided = true
+    const waiter = createEthereumEvents({ events, provided: () => provided })
+    const world = worldOf({ held: CONNECTED, tab: 'tab-1' })
+    const waiting = waiter(ORIGIN, wait, world.tools)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    const reads = world.calls.filter((call) => call.fn === 'getAddresses').length
+    provided = false
+    events.touched(ORIGIN)
+    expect((await waiting)?.map((event) => event.name)).toEqual(['accountsChanged', 'disconnect'])
+    expect(world.calls.filter((call) => call.fn === 'getAddresses')).toHaveLength(reads)
   })
 
   it('answers none for a call that cannot name its tab', async () => {
