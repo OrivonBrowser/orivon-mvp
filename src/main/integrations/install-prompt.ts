@@ -119,7 +119,7 @@ function grantRow (item: PromptItem, index: number, grant: PlannedGrant, softeni
     choice: {
       icon: grant.id === HID_GRANT_ID ? 'devices.hid' : 'code-network',
       message,
-      ...(grant.id === HID_GRANT_ID ? { detail: HID_DETAIL } : {}),
+      ...(grant.id === HID_GRANT_ID ? { detail: HID_DETAIL } : grant.detail === undefined ? {} : { detail: grant.detail }),
       risk: shown,
       ...(grant.optional ? { on: true } : { fixed: true, tag: REQUIRED })
     }
@@ -147,12 +147,14 @@ function useRows (item: PromptItem, index: number, use: PlannedUse, softening: S
     }]
   }
   const title = item.titles[use.code] ?? use.code
-  return use.groups.map((group): Built => {
+  return use.groups.map((group, at): Built => {
     const base = riskLevelOf(group.risk)
     const shown = shownRisk(base, softening)
     // A group that can carry data out is named for what it can do; one that cannot is named for what it reads.
     const channel = use.flags.length === 0 || group.reach === 'free' ? undefined : CHANNEL_WORDS[`${moduleCodeOf(use.code)}.${group.id}`] ?? `Can send data out through ${use.code}`
-    const message = channel ?? `${title} (${group.id}) · answered by ${use.answeredBy[0]?.name ?? 'nothing yet'}`
+    // An Account has one use, the transport its keys are reached through, and the first row of it says so.
+    const transport = item.type === 'account' && at === 0 ? `Reaches its keys through ${use.code} (${title})` : undefined
+    const message = transport ?? channel ?? `${title} (${group.id}) · answered by ${use.answeredBy[0]?.name ?? 'nothing yet'}`
     return {
       row: { kind: 'use', item: index, use, group },
       base,

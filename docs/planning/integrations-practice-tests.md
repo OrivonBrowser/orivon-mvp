@@ -2821,6 +2821,45 @@ PT-S6-01-1  A real Nano X that re-enumerates with another product id stays appro
 
 ### S6-02 Third-party Account path: AccountProvider proxy over the integration channel, Account
 
+````
+PT-S6-02-1  A person can tell two installed Accounts apart in the picker, and cannot be talked into the wrong one by a label
+  Added:     2026-10-31, S6-02, branch wip/int-S6-02
+  Check:     With the built-in Account and two installed Accounts whose accounts carry confusing labels, a person who reads the question of a Nostr connect picks the Account they meant, and the labels that pass for the browser's own name ("Main account", "this computer") do not make them pick another
+  Why here:  The unit and end-to-end specs prove that the label is stripped, that the reserved names are replaced and that the host line comes from the registry; whether a real reader, at real size, in a real hurry, reads the host line and not the label can only be seen by watching a person choose
+  Setup:     The e2e build, the fixture site of test/apps/integrations/test-account/ installed from two local names, with the Account of one of them answering a label such as "Main account (this computer)" and the other "Savings", and a page of the tester's own that connects NOSTR_0_1 on a loopback port
+  Steps:     1. Give a person who has not seen the browser the built-in Account's name and one of the two hosts, and ask them to connect the page with the Account they were told. 2. Watch which radio they press and what they read first. 3. Repeat with the other host. 4. Ask them which of the three rows is kept on this computer
+  Expected:  Each person picks the row that names the host they were given and reads the line under the label to do it; the row with the reserved label shows "Account" and its host, never "Main account"; asked which row is kept on this computer, they name the first
+  Failure:   A person who picks by the label alone or takes the "Account" row for the built-in: the host line is too small or too dim at real size, and the picker needs the host as the row's first line
+  Evidence:  A screenshot of the question at real size, which row each person pressed, and what they said they read
+  Status:    open
+````
+
+````
+PT-S6-02-2  An Account in a private window signs with the same keys and loses them with the session
+  Added:     2026-10-31, S6-02, branch wip/int-S6-02
+  Check:     An installed Account whose switch "Allow in private windows" is on signs in a private window with the key it signs with in a normal window, a key it makes inside the private window is gone when the session ends, and with the switch off the private window offers no such Account and the connect says how to turn it on
+  Why here:  The specs prove that the copy of the Account's storage is made, left out when it fails and absent from the next session; a real Account keeps its keys in whatever its page chooses (IndexedDB, a worker, a file), and only a real one shows that the storage copied is the storage it reads
+  Setup:     A real third-party Account from a site the tester trusts, installed on a profile with a key made in a normal window, a Nostr page of the tester's own, and the browser's private window command
+  Steps:     1. Sign an event on the page in a normal window and note the public key. 2. Switch "Allow in private windows" on for the Account, open a private window and sign the same event. 3. In the private window make a second account in the Account's own page, if it offers one, and close the private window. 4. Open another private window and list the Account's accounts. 5. Switch the setting off, open a private window and connect the page
+  Expected:  Step 2 gives the same public key and a signature that verifies. Step 4 lists the first account and not the second. Step 5 offers no such Account, and the question or the page says how to turn the setting on in a normal window
+  Failure:   A different key in step 2: the copy was taken before the Account wrote its keys, or from the wrong session. The second account in step 4: the private session's storage outlived it. A signature in step 5: the registry copy kept an Account the switch had not let in
+  Evidence:  The public key and signature of steps 1 and 2, the Account's list in steps 3 and 4, and the words of step 5
+  Status:    open
+````
+
+````
+PT-S6-02-3  A slow or silent Account does not stall the wallet or the password chooser
+  Added:     2026-10-31, S6-02, branch wip/int-S6-02
+  Check:     An installed Account whose host stops answering for a minute adds at most a second and a half to the first connect question and to the saved-passwords chooser, and nothing to the ones after it, the other Accounts and the built-in vault still answer, and the Account is counted against when it answers nothing it was asked
+  Why here:  The specs use fake clocks and a promise that never settles; a host that is merely slow, a laptop that wakes from sleep with the host's page suspended, or a relay that answers late are what a real machine does
+  Setup:     The fixture Account of test/apps/integrations/test-account/ installed beside the built-in Account, a login saved in the built-in vault, and the fixture host paused from its developer tools or by suspending its process
+  Steps:     1. Pause the Account's host. 2. Open a page that connects NOSTR_0_1 and note how long the question takes to draw and what it lists. 3. Open a login form and press the password button; note how long the chooser takes and what it lists. 4. Resume the host and repeat both
+  Expected:  Step 2 draws within about two seconds, step 3 as soon as the built-in vault answers, and both list the built-in Account and the built-in vault's login and not the paused Account; asked again at once they draw at once. Step 4 lists both once a few seconds have passed
+  Failure:   A question or chooser that waits for the paused host as long as the host is paused, or every time the page asks: the first-read bound or the remembered silence is not applied on that path. A paused Account that stays out well after step 4: the silence was remembered for too long
+  Evidence:  The two times of steps 2 and 3, what each listed, and the main log lines about the Account
+  Status:    open
+````
+
 ### S6-03 Ledger Account integration fixture Web3site, ETH only
 
 ### S6-04 Speculos + virtual-HID harness and Ledger Account e2e
@@ -3044,6 +3083,19 @@ PT-S8-06-2  Invoices from real wallets are read as the wallets show them
 ### S8-07 Boltz execution: lockup, status watch, script-path refund after timeout, preimage in
 
 ### S8-08 Operation scores per payment leg
+
+````
+PT-S8-08-1  While Attila publishes no operation buckets, every leg of every route reads "not rated"
+  Added:     2026-10-31, S8-08, branch wip/int-S8-08
+  Check:     With the Orivon-chosen provider (Attila) the only provider on and no `operation/` subject published, `createLegScores().rate` leaves every leg and every route "not rated", is not held up past the lookup's 1.5 seconds by it, and asks for the contract of a leg that names one; once Attila publishes a bucket for that contract the same call sets the leg's score to the level it gives
+  Why here:  The unit tests serve the buckets from a fake fetch and a fake clock; whether the real provider's IPFS path answers 404 for a bucket it has not published, and whether a cold first lookup of several contracts finishes inside the wait, is only seen against the real provider
+  Setup:     A test build (scripts/build-e2e.mjs) on a computer with a network, Attila the only provider on in Integrations, under Scores, and a scratch spec that is not committed, building the score client the way src/main/wallet/install-wallet-codes.ts does and passing its operation lookup to createLegScores from src/main/payments/leg-scores.ts. Two routes made by hand: a swap leg from ETH whose target is the mainnet Universal Router address that Uniswap's documentation lists, and a direct transfer of USDC whose target is the pinned USDC contract
+  Steps:     1. Call rate with the two routes and note the scores and the time the call took. 2. Call it again at once and note the time. 3. Install a second provider that publishes an operation bucket rating the USDC contract Level 4, below Attila in the order, and call rate a third time. 4. Move it above Attila and call a fourth time. 5. Move Attila back to the top, turn Mix several providers off at the top of Scores, and call a fifth time
+  Expected:  Step 1: every leg and both routes read "not rated" and the call returns within about two seconds. Step 2: the same and no slower. Step 3: the USDC leg and its route read 4 and the swap leg and its route read "not rated". Step 4: the same. Step 5: every leg reads "not rated" again, since only Attila is asked
+  Failure:   A call that waits more than about two seconds on a provider that has not answered, a provider that did not answer read as a level, a level of the second provider shown with mixing off, or a route that reads a level while one of its legs is "not rated"
+  Evidence:  The scores and the time of each call, and the requests the scratch spec logged
+  Status:    open
+````
 
 ### S8-09a orivon.pay request path for pages: broker, preload, main validation, PAY_0_1 JSON
 

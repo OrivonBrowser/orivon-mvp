@@ -414,6 +414,7 @@ and the spec replaces the line.
 
 | Code | Proven by rows |
 |---|---|
+| `ACCOUNT_0_1` | not covered: browser-only, no page reaches it |
 | `BOLTZ_NET_0_1` | `boltz-net-0-1-answers-pairs-swaps-and-status` |
 | `BTC_0_1` | `btc-0-1-builds-and-signs-a-psbt`, `wallet-code-null-without-an-account` |
 | `BTC_NET_0_1` | `btc-net-0-1-reads-utxos-after-the-grant`, `btc-net-0-1-broadcast-sends-once`, `use-null-without-provider` |

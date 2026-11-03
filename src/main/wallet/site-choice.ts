@@ -14,6 +14,10 @@ import type { TriageStore } from './triage-store.js'
 export interface AddressPick {
   readonly mode?: 'main' | 'separate'
   readonly listId?: string
+  /** The account that answers, named by its registry row and its own id. Only an account that can serve the code is taken. */
+  readonly account?: { readonly entryId: string, readonly accountId: string }
+  /** Set by `applyChoices` when the list the caller holds is not one the picked account derives, so the account's own default list is used. */
+  readonly dropList?: true
 }
 
 export interface ChoiceDeps extends AddressDeps {
@@ -36,11 +40,12 @@ function freshGroupId (state: TriageState): string {
 }
 
 /** The lists of `code` the caller may be given, as the account that would answer can derive them. */
-async function allowedLists (deps: ChoiceDeps, principal: string, code: string): Promise<ReadonlySet<string>> {
+async function allowedLists (deps: ChoiceDeps, principal: string, code: string, picked?: AddressPick['account']): Promise<ReadonlySet<string>> {
   const read = await deps.service.sources()
   const held = choiceFor(deps.triage.state(), principal, code)
   const accounts = compatibleAccounts(read, code)
-  const account = held?.accountId === undefined ? accounts[0] : accounts.find((candidate) => candidate.offer.entryId === held.accountEntryId && candidate.offer.summary.id === held.accountId)
+  const named = picked ?? (held?.accountId === undefined || held.accountEntryId === undefined ? undefined : { entryId: held.accountEntryId, accountId: held.accountId })
+  const account = named === undefined ? accounts[0] : accounts.find((candidate) => candidate.offer.entryId === named.entryId && candidate.offer.summary.id === named.accountId)
   return new Set(listsFor(read, code, account).map((list) => list.id))
 }
 
@@ -64,14 +69,15 @@ function chosen (state: TriageState, principal: string, picks: ReadonlyMap<strin
       }
       groupId = own
     }
-    const listId = pick.listId ?? held?.listId
+    const listId = pick.listId ?? (pick.dropList === true ? undefined : held?.listId)
+    const account = pick.account ?? (held?.accountId === undefined || held.accountEntryId === undefined ? undefined : { entryId: held.accountEntryId, accountId: held.accountId })
     const next: SiteChoice = {
       principal,
       code,
       groupId,
       ...(listId === undefined ? {} : { listId }),
       ...(groupId === MAIN_GROUP_ID && own !== undefined ? { ownGroupId: own } : {}),
-      ...(held?.accountId === undefined || held.accountEntryId === undefined ? {} : { accountEntryId: held.accountEntryId, accountId: held.accountId })
+      ...(account === undefined ? {} : { accountEntryId: account.entryId, accountId: account.accountId })
     }
     const edit = setSiteChoice(current, next)
     if (!edit.ok) return edit
@@ -80,11 +86,21 @@ function chosen (state: TriageState, principal: string, picks: ReadonlyMap<strin
   return { ok: true, state: current }
 }
 
-/** Applies what the person chose for `principal` to each code, in one kept edit. A list that is not one the caller may be given is refused, and nothing changes. */
+/** Applies what the person chose for `principal` to each code, in one kept edit. A list that is not one the caller may be given, or an account that cannot serve the code, is refused, and nothing changes. */
 export async function applyChoices (deps: ChoiceDeps, principal: string, picks: ReadonlyMap<string, AddressPick>, label: string): Promise<'ok' | 'refused'> {
+  const resolved = new Map<string, AddressPick>()
   for (const [code, pick] of picks) {
     if (!isWalletConnectCode(code)) return 'refused'
-    if (pick.listId !== undefined && !(await allowedLists(deps, principal, code)).has(pick.listId)) return 'refused'
+    if (pick.dropList !== undefined) return 'refused'
+    if (pick.account !== undefined) {
+      const { entryId, accountId } = pick.account
+      const read = await deps.service.sources()
+      if (!compatibleAccounts(read, code).some((candidate) => candidate.offer.entryId === entryId && candidate.offer.summary.id === accountId)) return 'refused'
+    }
+    const lists = await allowedLists(deps, principal, code, pick.account)
+    if (pick.listId !== undefined && !lists.has(pick.listId)) return 'refused'
+    const held = choiceFor(deps.triage.state(), principal, code)?.listId
+    resolved.set(code, pick.account !== undefined && pick.listId === undefined && held !== undefined && !lists.has(held) ? { ...pick, dropList: true } : pick)
   }
-  return deps.triage.edit((state) => chosen(state, principal, picks, label)).ok ? 'ok' : 'refused'
+  return deps.triage.edit((state) => chosen(state, principal, resolved, label)).ok ? 'ok' : 'refused'
 }
