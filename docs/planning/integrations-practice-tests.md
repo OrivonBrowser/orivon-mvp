@@ -1699,7 +1699,7 @@ PT-S2-16-1  A confirmation shows a third party's plain facts, and a looping deco
 ```
 
 ### S2-17 Step 2 close-out: gate, adversarial review of the loader, broker and install diff
-none: its one change a person sees, the key popup of a refused or dismissed site listing the codes it declares, is driven from a real refused first visit by test/qa/e2e-qa-visual-integrations.test.ts and its screenshot is read against its Expected line; nothing else it changes needs a real network or device.
+none: its one change a person sees, the key popup of a refused or dismissed site listing the codes it declares, is driven from a real refused first visit by test/qa/e2e-qa-visual-integrations-review-card.test.ts and its screenshot is read against its Expected line; nothing else it changes needs a real network or device.
 
 ### S3-01a The registry owns the load order: migrate P2's strict row model and every other writer
 
