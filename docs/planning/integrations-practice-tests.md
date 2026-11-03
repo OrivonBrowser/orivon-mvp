@@ -4383,3 +4383,39 @@ PT-FX-63-2  The version of an integration's site the person turned down is gone 
   Evidence:  The file's text after each step
   Status:    open
 ````
+### FX-62 A read an installed resolver or node makes follows the route of the site it serves, a tunnel integration's port is Orivon's own, and a local name reads as an absent one
+
+````
+PT-FX-62-1  A tunnelled site that makes an installed resolver read IPFS, and a node moved above the light client, reach the network only through the site's tunnel
+  Added:     2026-11-03, FX-62, branch wip/int-FX-62
+  Check:     That a website on the proxy tunnel, whose call is answered by an installed name resolver that itself reads IPFS, and whose Ethereum call meets an installed node placed above the light client, shows this computer's address to neither the IPFS peers and gateways nor the node
+  Why here:  The unit and end-to-end specs prove which origin the host is told and that the node is not asked; only a real SOCKS5 server, a firewall rule that drops the direct path and a real installed resolver and node show on Windows and macOS that nothing leaves by the integration's own route
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. A SOCKS5 server on 127.0.0.1 that logs the destination of every connection (an ssh -D tunnel to a machine you control, with its connection log). Settings, Tunnels: the proxy set to that server, and the website under test given the proxy. A firewall rule that drops connections from the Orivon process to the IPFS gateway host named in Settings, Web3, IPFS and to the node's host. An installed name resolver for a namespace of your own, offered by a second website that has no tunnel, whose answer reads a file of IPFS with orivon.use; an installed Ethereum read node offered by that second website, moved above the light client in Settings, Integrations. The first website's script calls orivon.use NAMES_0_1 resolve on a name of that namespace and ETH_NET_0_1 getBalance
+  Steps:     1. Launch through the system's headless launcher. 2. Open the first website and read the logged answers of both calls. 3. Read the proxy's connection log. 4. Read the firewall's drop log. 5. Repeat with the proxy tunnel removed from the first website
+  Expected:  Step 2: the name resolves and the balance is answered. Step 3: the resolver's read of the gateway host appears in the proxy log, and the balance was answered by the light client and not by the installed node. Step 4: no drop entry for the first website's calls. Step 5: with no tunnel the installed node answers the balance and the proxy log shows nothing new
+  Failure:   A drop entry in step 4: a read left by the second website's own route, so the site's tunnel was not followed. The installed node's host in the proxy log in step 3 for the balance, or its answer in step 2 while the website is on the proxy: the node was asked for a call its route cannot carry
+  Evidence:  The page script's log, the proxy's connection log and the firewall's drop log
+  Status:    open
+
+PT-FX-62-2  A program on this computer cannot use the loopback port of the tunnel integration, and an app's localhost grant cannot reach it
+  Added:     2026-11-03, FX-62, branch wip/int-FX-62
+  Check:     That the loopback port a tunnel integration's SOCKS5 server listens on is refused to an installed app holding a localhost grant and to a page's request, as Nym's port is, and that a program without the secret is not carried
+  Why here:  The unit specs prove the port is a held one and the check refuses held ports; only a real operating system shows the listener's real port, a real app's scan of it and a port left taken by another program
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. An installed tunnel integration given its grant and made the active tunnel, with a website sent through it so its server is running. An installed app holding an orivon.net grant for localhost:*; a terminal with a SOCKS5 client such as curl
+  Steps:     1. Find the server's port from the operating system's list of listening ports for the Orivon process. 2. From the app, connect to 127.0.0.1 on every port of a range that holds it and log each code. 3. Open http://127.0.0.1:<port>/ in a page and read the result. 4. In the terminal, connect through that port with curl --socks5 and no password
+  Expected:  Step 2: the port answers denied, not unreachable, while an unused port in the range answers unreachable. Step 3: the request is cancelled. Step 4: the connection is refused or closed
+  Failure:   The port answers unreachable in step 2 or opens: it is not held. Step 4 carries traffic: the secret is not required
+  Evidence:  The app's log of codes, the listening-ports list and curl's output
+  Status:    open
+
+PT-FX-62-3  An integration holding the network grant cannot tell a name on the local network from a name that does not exist, on a real resolver
+  Added:     2026-11-03, FX-62, branch wip/int-FX-62
+  Check:     That a Network node, Data gathering or Tunnel integration that connects to a name which the person's own resolver or hosts file points at a private address receives the same code, words and platform code as for a name that does not exist
+  Why here:  The unit specs use a stub resolver; whether the system resolver, Secure DNS in its fallback mode and a hosts-file name give the same refusal is only seen on each system with its real resolver
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. A hosts-file entry nas.test pointing at 192.168.1.10. An installed Network node whose script, on request, calls orivonIntegration.net connect, connectSecure and lookup for a name and logs the error it gets. Settings, Secure DNS: automatic, then repeat with secure
+  Steps:     1. Ask the node to connect, connectSecure and lookup nas.test, then a name that does not exist, and log both errors. 2. Compare the two errors field by field. 3. Repeat with Secure DNS set to secure
+  Expected:  Step 2: the code, the message and the platform code of the two errors are equal for each of the three calls, in both modes
+  Failure:   Any field that differs: the integration can tell the person's local names from absent ones
+  Evidence:  The node's log of both errors for each call and each mode
+  Status:    open
+````

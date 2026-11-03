@@ -36,7 +36,7 @@ export interface NetSession {
   readonly close: () => void
 }
 
-/** Sockets one Worker may hold at once; the browser's own allowance for the integration is the limit that matters. */
+/** Sockets one Worker may hold at once, those still connecting included; the browser's own allowance for the integration is the limit that matters. */
 export const MAX_SOCKETS = 64
 
 /** Requests of one Worker being answered at once. A Worker that never waits for an answer is refused `limit` rather than buffered. */
@@ -94,6 +94,7 @@ export function createNetSession (bridge: ComponentNetBridge | undefined): NetSe
   let next = 0
   let closed = false
   let inFlight = 0
+  let opening = 0
 
   /** Hands a waiting read what has arrived, or how the connection ended. */
   function flush (held: Held): void {
@@ -124,8 +125,15 @@ export function createNetSession (bridge: ComponentNetBridge | undefined): NetSe
 
   async function connect (host: string, port: number): Promise<NetOutcome> {
     if (bridge === undefined) return refused('denied')
-    if (sockets.size >= MAX_SOCKETS) return refused('limit')
-    const socket = await bridge.netConnect({ host, port })
+    // A connection still opening holds its place: a Worker that sends its connects without waiting is counted as it would be if it waited.
+    if (sockets.size + opening >= MAX_SOCKETS) return refused('limit')
+    opening += 1
+    let socket: BridgeSocket
+    try {
+      socket = await bridge.netConnect({ host, port })
+    } finally {
+      opening -= 1
+    }
     next += 1
     const id = next
     const held: Held = { socket, chunks: [], ended: undefined, reader: undefined }

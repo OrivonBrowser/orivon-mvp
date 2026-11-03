@@ -180,7 +180,8 @@ input to the broker's own process: a clean `'invalid'`, never a stack overflow.
 **[`egress-reach.ts`](egress-reach.ts) is a class rule, not a pattern list.** An integration holds a grant for its
 type and names no host, so what it may connect to is decided by the address alone: any public unicast address on any
 port, and never this machine, the local network, a link-local address (the cloud metadata endpoint included), a
-multicast group or a reserved one. A name is refused whole when any one of its answers is not public, and only the
+multicast group or a reserved one. A name is refused whole when any one of its answers is not public, as `unreachable` (the
+code a name that does not exist gets, so an integration cannot list the names of the person's own network), and only the
 checked list is dialled: the name is resolved once, so a second answer cannot differ from the one that was checked
 (DNS rebinding). The numeric spellings a resolver may still take for an address (`2130706433`, `0x7f.1`) are refused as
 names, and the `.localhost` namespace with them. The host lists of `connect.ts` are not reused: a site's connect grant
