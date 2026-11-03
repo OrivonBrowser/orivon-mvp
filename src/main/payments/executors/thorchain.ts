@@ -87,7 +87,10 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
     if (state.swap.stage === 'swapping') return await advanceSwap({ ports }, state, signal)
     if (state.network === 'ethereum') return await advanceEthereumDeposit(ethereumFor(ports), state, signal)
     const doubt = await bitcoinDepositRefusal({ now: deps.now, ports }, state, signal)
-    if (doubt !== undefined) return 'stop' in doubt ? { ...failed(state, doubt.stop), swap: state.swap } : state
+    if (doubt !== undefined) {
+      const ended: ThorchainState = 'stop' in doubt ? { ...failed(state, doubt.stop), swap: state.swap } : state
+      return ended
+    }
     const stepped = await advanceBitcoin({ now: deps.now, btc: ports.btc, sign: ports.sign }, state, signal)
     const held: ThorchainState = { ...stepped, swap: state.swap }
     if (held.phase !== 'done') return held
