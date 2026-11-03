@@ -43,6 +43,15 @@ export class PageState {
     return await this.bridge.request('integrations', { ...body, type }) as T
   }
 
+  /** Takes the person to another of the browser's pages. A call that fails leaves the page where it is. */
+  async openPage (page: string, path: string): Promise<void> {
+    try {
+      await this.bridge.request('pages', { type: 'open', page, path })
+    } catch {
+      // The page stays where it is.
+    }
+  }
+
   /** Called when main says the registry changed. Returns the removal. */
   onChange (listener: () => void): () => void {
     this.listeners.add(listener)

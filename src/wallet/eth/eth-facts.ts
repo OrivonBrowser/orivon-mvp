@@ -17,7 +17,7 @@ export interface Facts {
 
 export type EthKind =
   | 'transfer' | 'token-transfer' | 'approval' | 'approval-for-all' | 'revoke' | 'permit'
-  | 'contract-call' | 'contract-creation' | 'message' | 'message-bytes' | 'sign-in' | 'typed-data'
+  | 'swap' | 'contract-call' | 'contract-creation' | 'message' | 'message-bytes' | 'sign-in' | 'typed-data'
 
 /** The facts and what a screening step needs to rate them, read from the payload and from nothing else. */
 export interface EthReading extends Facts {
@@ -28,6 +28,8 @@ export interface EthReading extends Facts {
   readonly contract?: string
   /** True when an approval has no practical limit. */
   readonly unlimited?: true
+  /** True when the request does something the browser cannot name in full or hands out power it did not mean to: rated at the top whatever its kind. */
+  readonly severe?: true
   /** The domain a sign-in message names, as the message writes it. */
   readonly signInDomain?: string
   readonly chainId?: number

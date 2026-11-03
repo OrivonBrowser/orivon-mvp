@@ -11,6 +11,8 @@ import type { DerivationListInfo } from '../../wallet/address-list.js'
 export const MNEMONIC_ACCOUNT_ID = 'builtin:orivon-mnemonic'
 /** What the person reads on its card and in its page. */
 export const MNEMONIC_ACCOUNT_NAME = 'Main account (this computer)'
+/** What the Account keeps, in the words of its card and of its row in the Integrations page. */
+export const MNEMONIC_ACCOUNT_WORDS = 'Recovery phrase on this computer'
 
 export const ETH_CRYPTO_ID = 'builtin:orivon-ethereum'
 export const BTC_CRYPTO_ID = 'builtin:orivon-bitcoin'
@@ -29,7 +31,7 @@ export const WALLET_LISTS: readonly DerivationListInfo[] = [...ETH_ADDRESS_LISTS
 const startsOff = (list: DerivationListInfo): boolean => list.format?.endsWith('-testnet') === true || list.format?.endsWith('-regtest') === true
 
 export const accountSource = (): readonly NewBuiltIn[] => [
-  { builtIn: true, id: MNEMONIC_ACCOUNT_ID, type: 'account', key: 'account', name: MNEMONIC_ACCOUNT_NAME, installedAt: 0 }
+  { builtIn: true, id: MNEMONIC_ACCOUNT_ID, type: 'account', key: 'account', name: MNEMONIC_ACCOUNT_NAME, note: MNEMONIC_ACCOUNT_WORDS, installedAt: 0 }
 ]
 
 export const cryptoSource = (): readonly NewBuiltIn[] => [
@@ -38,5 +40,8 @@ export const cryptoSource = (): readonly NewBuiltIn[] => [
   { builtIn: true, id: NOSTR_CRYPTO_ID, type: 'crypto', key: 'NOSTR_0_1', name: 'Orivon Nostr', provides: ['NOSTR_0_1'], installedAt: 0 }
 ]
 
+/** A list's path as its row reads it: `m/44'/60'/0'/0/{i}` is `m/44'/60'/0'/0/i`. */
+export const pathWords = (list: DerivationListInfo): string => list.pathTemplate.replaceAll('{i}', 'i')
+
 export const addressListSource = (): readonly NewBuiltIn[] =>
-  WALLET_LISTS.map((list): NewBuiltIn => ({ builtIn: true, id: list.id, type: 'address-list', key: list.code, name: list.label, state: startsOff(list) ? 'off' : 'on', installedAt: 0 }))
+  WALLET_LISTS.map((list): NewBuiltIn => ({ builtIn: true, id: list.id, type: 'address-list', key: list.code, name: list.label, note: pathWords(list), state: startsOff(list) ? 'off' : 'on', installedAt: 0 }))

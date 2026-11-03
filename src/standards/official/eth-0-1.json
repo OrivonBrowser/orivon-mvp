@@ -2,7 +2,7 @@
   "format": "orivon-standard/1",
   "code": "ETH_0_1",
   "kind": "crypto",
-  "title": "Ethereum account",
+  "title": "Ethereum",
   "waitWords": "your Ethereum wallet",
   "description": "Ethereum addresses, and signatures of messages, typed data and transactions made with the key of the address a site was given.",
   "groups": {
