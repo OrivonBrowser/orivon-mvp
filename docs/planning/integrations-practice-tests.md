@@ -2711,6 +2711,19 @@ PT-S5-16-2  Light and dark themes: the wallet popover reads well in every state
 
 ### S5-17b Accounts, Crypto and Address-list views in orivon://integrations; the three types
 
+````
+PT-S5-17b-1  A third-party Crypto installed beside the built-in reads Idle, and Make default swaps them
+  Added:     2026-10-31, S5-17b, branch wip/int-S5-17b
+  Check:     That after a third-party Crypto for Bitcoin is installed from a real site (S6-05), orivon://integrations lists it under Crypto as Idle beside the built-in one, which reads Default, that Make default asks the replace question before it swaps them, that Back to built-in returns the built-in one to Default, and that the Accounts and Address lists views read right in the same profile in a normal window and in a private one
+  Why here:  The end-to-end specs seed the third-party Crypto into the registry and press the buttons; only a real site's Crypto, installed through the real install sheet, shows that the row's words, the question and the order of the rows read right to a person who did not write them, and only a person reading the page in a private window judges that the missing built-in Account is explained
+  Setup:     The branch's build on a fresh profile with a working system keyring; a Web3site of the tester's own that offers a Crypto for BTC_0_1 and an Account, served from a loopback port and installed through Add from a site; a private window on the same profile
+  Steps:     1. Open orivon://integrations, then Crypto, and read the Bitcoin group. 2. Press Make default on the installed Crypto and read the question; answer it, then read the group again. 3. Press Back to built-in twice. 4. Open Accounts and read each row, then press Manage in Wallet on Main account. 5. Open Address lists and press Make default on the second Ethereum list. 6. Open a private window, then orivon://integrations and Accounts, and read the page; turn Allow in private windows on for the Main account in a normal window, open a new private window and read it again
+  Expected:  Step 1: Orivon Bitcoin reads Built in and Default; the installed one names its site and reads Idle beside Make default; there is no Back to built-in. Step 2: the question names what changes before anything does; after the answer the installed one reads Default and the built-in one Idle, with Back to built-in under the group. Step 3: the built-in one reads Default again. Step 4: Main account reads Recovery phrase on this computer and Built in with a health dot, the installed Account reads where its keys live and its site and has no Manage in Wallet, and the button opens orivon://wallet at the accounts. Step 5: that list reads Default and the first one offers Make default. Step 6: the first private window shows the Main account row reading Not available in a private window with the line that says where to turn it on; the second shows the row with Manage in Wallet
+  Failure:   A swap with no question; two rows reading Default in one group; a Main account row that is missing in a private window without a word; Manage in Wallet on an Account the wallet does not hold; a row whose words overlap or are cut
+  Evidence:  A screenshot of the Bitcoin group before and after the swap, of the Accounts list in each window, and of the question
+  Status:    open
+````
+
 ### S5-18 orivon://wallet page part 2: address lists, address groups, connections, signing log
 
 ### S5-19 PASSWORD_0_1 over a built-in vault Account wrapping PasswordVault
@@ -2834,6 +2847,19 @@ PT-S6-02-3  A slow or silent Account does not stall the wallet or the password c
 ````
 
 ### S6-03 Ledger Account integration fixture Web3site, ETH only
+
+````
+PT-S6-03-1  A real Nano X signs a mainnet personal_sign through this integration
+  Added:     2026-10-31, S6-03, branch wip/int-S6-03
+  Check:     With a real Ledger Nano X, the Ledger Account fixture installed and an account added from the device, a page that asks `personal_sign` gets a signature the page can recover to the account's address; the panel in the sheet follows the device (locked, Ethereum app closed, ready, waiting for the person), says the three fixed sentences for a rejection, blind signing off and a closed app, and a rejection on the device reaches the page as a rejection
+  Why here:  The specs answer the status words and the `v` byte as the Ethereum app's documentation gives them, from a device in software; only a real Nano X shows the words it really answers when locked and when the dashboard is in place of the app, the `v` byte of each kind of signature, how WebHID lists the Nano X's interfaces and keeps the approval through the device changing between the dashboard and the app, and that the device's screen shows the message the page sent. It also shows where the add page can ask for a device, which no spec of the browser decides
+  Setup:     Needs the owner's hands: a Nano X on firmware the Ethereum app supports, the Ethereum app installed, Blind signing off to begin with. The branch's e2e build on a fresh profile; the site of test/apps/integrations/ledger-account/ served at a local name with its manifest at /.well-known/orivon.json and the files of site/ at the root (`ledgerSiteFiles()` in test/integrations/ledger-account-support.ts), installed with the USB row on; a page of the tester's own that calls `window.ethereum.request({ method: 'personal_sign', params: [message, address] })` and `eth_signTypedData_v4`, and recovers the signer with viem's `recoverMessageAddress`. Windows and macOS through `node scripts/ci/cross-os.mjs` cannot reach a USB device; run them by hand
+  Steps:     1. Plug in the Nano X, unlock it, open the Ethereum app. 2. Open the site's own page (add-account.html), press Connect Ledger, pick the first address, press Add account; note the address. 3. Open the test page, connect it to that account and ask `personal_sign` for "hello". 4. While the sheet is open, lock the device and wait; unlock it, quit the Ethereum app to the dashboard and wait; open the app again. 5. Press Confirm in the sheet, read the message on the device and approve it. 6. Ask again and press Reject on the device. 7. Ask `eth_signTypedData_v4` with Blind signing off, then turn it on in the app's settings and ask again
+  Expected:  Step 2: the page reads five addresses, the first is the one the device shows for m/44'/60'/0'/0/0, and the account is listed in the wallet afterwards. Step 4: the panel's steps follow the device within a few seconds, with `Unlock your Ledger, then try again.` while locked and `Open the Ethereum app on your Ledger.` on the dashboard. Step 5: the device shows the message "hello" and the page receives a signature that recovers to the account's address. Step 6: the page's call is rejected and the panel says `You rejected this on your Ledger.`. Step 7: the first ask fails with `Turn on Blind signing in the Ethereum app settings, then try again.`, the second signs and recovers to the address
+  Failure:   A signature that does not recover to the address, or the wallet counting it against the Account (the Integrations page shows a strike): the `v` byte is read wrongly for that kind of payload. A panel stuck on a step the device has left, or a status word that reads as "device": the fixture's table of status words is missing one the real app answers (add it, with a line in ledger-eth.js). `Connect Ledger` in the add page answering that no device can be asked for: where the add page is shown cannot be given a device in this build, and the add step needs another place. Step 2 adding no account to the wallet's list although the page says Added: the page's storage is the tab's, not the host's session. An approval asked again after step 4: the device key of the USB grant does not survive the dashboard and app interfaces
+  Evidence:  The address of step 2 and the signature of step 5 with the signer recovered from it, a photo or screenshot of the device at step 5, the panel's text at each part of step 4, the page's rejection of step 6 and the main log between steps 3 and 7
+  Status:    open
+````
 
 ### S6-04 Speculos + virtual-HID harness and Ledger Account e2e
 
@@ -3009,6 +3035,18 @@ PT-S8-03-1  A Sepolia USDC transfer with test funds is signed once, mined, and f
 ````
 
 ### S8-04 Uniswap on-chain facilitator: QuoterV2 via Helios, Universal Router, facts decoder
+
+````
+PT-S8-04-1  A mainnet Uniswap quote read through the synced light client returns before the payment sheet gives up waiting
+  Added:     2026-10-31, S8-04, branch wip/int-S8-04
+  Check:     With the built-in Ethereum light client synced to mainnet, the Uniswap facilitator's one batched eth_call (every candidate route of ETH to USDC, priced by the pinned QuoterV2 behind Multicall3) answers with a quote inside the time the payment sheet waits for quotes, and measures how long it takes
+  Why here:  Every unit test answers the quote from a fake node in no time, and the fork spec reads a node that holds the state locally; only a light client that proves each storage slot it reads shows how long a quote that touches many pools really takes, which is the part of this facilitator that decides whether the sheet shows a Uniswap route or drops it
+  Setup:     The e2e build (node scripts/build-e2e.mjs) launched with ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on, on a network that reaches Ethereum mainnet beacon and execution servers, and the light client left to sync until Settings shows it synced. A page of a site the tester controls open in a tab. The seam that calls the facilitator from the main process (a throwaway patch that calls paymentsServices().facilitatorFor('builtin:uniswap', origin).quote(...) as src/main/payments/tests/payments-subsystem.test.ts does) with the clock printed before and after each call
+  Steps:     1. Ask for a quote of ETH to USDC for 1,500 USDC and write down the milliseconds the call took. 2. Ask again at once and write down the milliseconds. 3. Ask for a quote of DAI to USDC for 1,500 USDC and write down the milliseconds. 4. Ask for a quote of USDC to ETH and read the answer. 5. Turn the light client off and ask the first question again. 6. Read how long the payment sheet waits for quotes (the planner's budget) and compare it with the figures of steps 1 to 3. 7. Pay 1,500 USDC with DAI for the first time from an address that has never approved Permit2, confirming each of the three sheets as a person would, and write down the seconds from Pay to the signed router call  Expected:  Step 1: one quote whose input is within a few percent of 1,500 divided by the day's ETH price, whose target is the router 0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af, and which took less than the sheet's wait. Step 2: the same or faster. Step 3: one quote of about 1,500 DAI. Step 4: no quote and no error, since this facilitator buys tokens and never Ether. Step 5: no quote and no hang. Step 6: every figure is under the wait with room to spare. Step 7: the router call is signed before the token quote's four minutes end, with time to spare
+  Failure:   A figure above the sheet's wait: the batch has to be smaller (fewer routes asked at once) or the wait longer, and this entry becomes a bug with the figures written in. A quote whose input is far from the market price: a route was priced through a pool that holds almost nothing. A hang at step 5: a port waits on a light client that is off
+  Evidence:  The four milliseconds figures, the quote objects of steps 1 and 3 as JSON, and the planner's wait that step 6 read
+  Status:    open
+````
 
 ### S8-05a THORNode client, THORNODE_NET_0_1 JSON module and the built-in THORNode node beside the
 

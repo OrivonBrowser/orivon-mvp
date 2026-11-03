@@ -3,6 +3,7 @@ import { defaultHealth, expectedKeys, headingFor, pageList } from '../page-rows.
 import type { ModuleFacts } from '../page-rows.js'
 import type { IntegrationHealth } from '../../../integrations/health.js'
 import { askEachTimeRow } from '../builtins/link-schemes.js'
+import type { Integration } from '../../../contracts/index.js'
 import { addWidget } from '../../../integrations/registry-edit.js'
 import { OTHER_ORIGIN, builtIn, cryptoDeclaration, installed, nodeDeclaration, seeded } from './support.js'
 
@@ -113,6 +114,16 @@ describe('pageList', () => {
     expect(pageList(prices, modules).rows[0]).toMatchObject({ note: 'through your Ethereum node' })
     const off = prices.map((entry) => ({ ...entry, state: 'off' as const }))
     expect(pageList(off, modules).groups.find((group) => group.key === 'BTC_PRICE_0_1')).toMatchObject({ empty: true })
+  })
+
+  it('words the keys of an installed Account from its descriptors, and leaves a built-in its own words', () => {
+    const ledger: Integration = {
+      type: 'account', id: 'ledger', name: 'Ledger',
+      descriptors: [{ algorithm: { mode: 'asymmetric', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ["m/44'/60'/0'/0/{0-*}"], held: 'device' }, context: { maxPayloadSize: 1024 } }]
+    }
+    const rows = pageList(seeded(builtIn('mine', 'account', 'account', { note: 'Recovery phrase on this computer' }), installed(ledger, 'account')), MODULES).rows
+    expect(rows.map((row) => row.note)).toEqual(['Recovery phrase on this computer', 'Hardware device'])
+    expect(pageList(seeded(installed(cryptoDeclaration('coin'), 'XMR_0_1')), MODULES).rows[0]).not.toHaveProperty('note')
   })
 
   it('offers the way back only when the group is not at the built-in already', () => {
