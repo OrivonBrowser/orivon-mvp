@@ -95,6 +95,7 @@ describe('what feeds a page\'s events', () => {
       ask: async () => {},
       call: async () => [MINE],
       holdQuestion: () => () => {},
+      payGrant: async () => await Promise.reject(new Error('window.ethereum asks for no payment')),
       revoke: () => true
     }
     return { ctx, compat, standards, grantListeners, connectionListeners, state, tools }

@@ -49,7 +49,7 @@ function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, 
   const clock = options.now ?? { at: NOW }
   const rules: PaymentRules = { ...NO_RULES, ...options.rules }
   const logs: string[] = []
-  const plan: PlanServices = {
+  const plan: { -readonly [K in keyof PlanServices]: PlanServices[K] } = {
     facilitators: () => pairs.map((pair) => swapper(pair, prepared)),
     supportedAssets: () => [{ asset: ETH, decimals: 18 }, { asset: USDC, decimals: 6 }],
     holdings: async () => [{ asset: ETH, balance: options.holdings ?? 10n ** 18n }],

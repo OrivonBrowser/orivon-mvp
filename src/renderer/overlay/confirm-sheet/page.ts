@@ -253,7 +253,7 @@ export const confirmSheetPage: OverlayPage = {
         // The panel has no room or went away: the title and Close stay, and the words say so.
         replaceChildren(root, ...top(), h('section', { className: 'cs-body', ariaLabel: 'Setup' }, h('p', { className: 'cs-setup-gone' }, view.noRoom === true ? SETUP_NO_ROOM : SETUP_GONE)), footer(view, view.phase, view.failure))
       } else if (view.body.kind === 'payment') {
-        replaceChildren(root, ...top(), paymentBody(view, view.body, payState, paymentActions, PAYMENT_NOTE), footer(view, view.phase, view.failure))
+        replaceChildren(root, ...top(), paymentBody(view, view.body, payState, paymentActions), footer(view, view.phase, view.failure))
       } else if (panel === undefined || view.body.kind !== 'integration') {
         replaceChildren(root, ...top(), body(view), footer(view, view.phase, view.failure))
       } else {
