@@ -683,7 +683,35 @@ key, grant or chain of its own, and gives a page nothing `orivon.use` would not.
 - **No Account.** When no Account answers in the window, `eth_requestAccounts` shows a notice that says why (a private window, no
   OS keyring, no account) and answers 4001 only when the person closes it. A repeated request joins the open notice or question.
 - **Another wallet global** is a handler behind another `compat.*` control method, published in the same slot, and is mapped onto
-  the codes of its own wallet the same way.
+  the codes of its own wallet the same way. The Bitcoin one is below.
+
+#### `window.OrivonProviders.BitcoinProvider` over `BTC_0_1` and `BTC_NET_0_1`
+
+A sats-connect dApp (WBIP-004) finds a Bitcoin wallet through `window.btc_providers`, a list of `{ id, name, icon }`, and resolves the
+chosen `id` as a path under `window`. Orivon lists `Orivon` with the id `OrivonProviders.BitcoinProvider` in an ordinary tab's top
+frame, appending to a list another script made and making it when none did. Like the Ethereum shim it exists before the page's first
+script, in no frame below the top frame and in no extension page, has no authority of its own, and acts only as the origin the
+browser read from the sending frame. It speaks JSON-RPC as the library reads it: `request(method, params)` settles `{ jsonrpc, id,
+result }` or `{ jsonrpc, id, error: { code, message } }` and never rejects.
+
+| Request | Answer |
+|---|---|
+| `getInfo` | The protocol version, `platform: 'web'`, the methods served; with no connection |
+| `getAddresses`, `getAccounts`, `wallet_connect` | The ordinary code question for `BTC_0_1` `addresses` and `BTC_NET_0_1_READONLY`, naming both addresses; the `payment` address (the site's index on the list it chose, native SegWit by default) and the `ordinals` address (the same index on the Taproot list beside it); a purpose for another chain is left out, and a request naming nothing else is -32602 |
+| `wallet_disconnect` | `null`; takes back every row the shim asked for |
+| `getBalance` | The confirmed and unconfirmed sats of the payment address, read through the network reads the origin was given; -32002 with no connection |
+| `signMessage` | A BIP-322 signature with the payment address after the sign question and a confirmation on every call; -32002 for an address the origin was not given |
+| `signPsbt` | The PSBT back with the inputs signed that the page named in `signInputs` (each an address the origin was given, spent by that input) or, when it named none, those that pay to the address the site can sign for; the other inputs lose their key origins before the signer sees them and get them back in the answer. With `broadcast: true` it also asks for `BTC_NET_0_1` `broadcast`, sends the signed transaction once, and answers its id |
+| `sendTransfer` | Builds the payment from the confirmed coins of the payment address at the node's normal fee, asks for the sign and broadcast rows in one question, and answers the transaction id after a Confirm |
+| any other method | Error -32601 |
+
+- **Errors.** A Reject, a decline or a closed question is -32000, an origin with no connection is -32002, a served method asked
+  for something the wallet does not do is -32001, bad parameters are -32602 and anything else is -32603 with no detail.
+- **The security of a PSBT.** The signer signs every input that lists one of the person's keys, and a page writes the PSBT, so the
+  shim signs exactly the inputs the page named and the origin was given the address of, writes the wallet's own key origin on them,
+  and strips the origins of every other input. An input whose amount cannot be proven (a native SegWit input with no previous
+  transaction) is refused, with the previous transaction read from the Bitcoin node when the page left it out.
+- **No Account.** As the Ethereum shim: a notice that says why, answered -32000 only when the person closes it.
 
 ### `window.orivonIntegration`: the other side of `orivon.use`
 

@@ -106,9 +106,10 @@ export interface CompatWait {
  */
 export type CompatWaiter = (origin: string, wait: CompatWait, tools: CompatTools) => Promise<readonly CompatEvent[] | null>
 
-/** The shims main has installed, by the control method that reaches them (`compat.ethereum` is `ethereum`, `compat.awaitEvent` is `ethereumEvents`). Read live, like the rest of the context. */
+/** The shims main has installed, by the control method that reaches them (`compat.ethereum` is `ethereum`, `compat.bitcoin` is `bitcoin`, `compat.awaitEvent` is `ethereumEvents`). Read live, like the rest of the context. */
 export interface CompatHost {
   readonly ethereum?: CompatHandler | undefined
+  readonly bitcoin?: CompatHandler | undefined
   readonly ethereumEvents?: CompatWaiter | undefined
 }
 

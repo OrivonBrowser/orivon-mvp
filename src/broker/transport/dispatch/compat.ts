@@ -1,4 +1,4 @@
-// compat.* -- the requests of a wallet compatibility shim (`window.ethereum`), split out of ../ipc.ts's dispatch() switch like ./use.ts.
+// compat.* -- the requests of a wallet compatibility shim (`window.ethereum`, the Bitcoin provider of sats-connect), split out of ../ipc.ts's dispatch() switch like ./use.ts.
 // A shim has no authority of its own: its handler (main's, `ctx.compat`) acts as the page's origin through the same questions and
 // calls `orivon.use` makes, so a grant, a decline and a deadline mean here what they mean there. The rules are in ../README.md section Design notes.
 
@@ -6,7 +6,7 @@ import { fail } from '../../errors.js'
 import type { Broker } from '../../broker-contracts.js'
 import type { ControlCtx, CompatTools } from '../control-ctx.js'
 import type { CompatEvent, CompatReply } from '../compat-validation.js'
-import { isCompatRequest } from '../compat-validation.js'
+import { isCompatRequest, MAX_BITCOIN_PARAMS_BYTES } from '../compat-validation.js'
 import type { ControlMethod } from '../ipc-validation.js'
 import type { ControlEvent } from '../relay/port-transport.js'
 import { senderCaller } from '../sender-caller.js'
@@ -36,6 +36,12 @@ export async function dispatchCompat (
       if (!isCompatRequest(payload)) throw fail('invalid', 'compat.ethereum requires { method: string, params?: object | array }')
       const handler = ctx?.compat?.ethereum
       if (handler === undefined) throw fail('unavailable', 'this browser has no Ethereum provider to offer')
+      return await handler(origin, payload, toolsFor(broker, origin, ctx, event, abandoned, windowForSender))
+    }
+    case 'compat.bitcoin': {
+      if (!isCompatRequest(payload, MAX_BITCOIN_PARAMS_BYTES)) throw fail('invalid', 'compat.bitcoin requires { method: string, params?: object | array }')
+      const handler = ctx?.compat?.bitcoin
+      if (handler === undefined) throw fail('unavailable', 'this browser has no Bitcoin provider to offer')
       return await handler(origin, payload, toolsFor(broker, origin, ctx, event, abandoned, windowForSender))
     }
     // Main ends the wait by its own clock, never by `timeoutMs`; the shim answers null for "none yet", as `app.nextOpenUrl` does.

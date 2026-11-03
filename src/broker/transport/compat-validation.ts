@@ -3,7 +3,7 @@
 
 import { measureClonedBytes } from './use-validation.js'
 
-/** One request of a shim (`compat.ethereum`): the method the dApp called, and its parameters when it gave any. */
+/** One request of a shim (`compat.ethereum`, `compat.bitcoin`): the method the dApp called, and its parameters when it gave any. */
 export interface CompatRequest {
   readonly method: string
   readonly params?: unknown
@@ -24,12 +24,14 @@ export interface CompatEvent {
 const MAX_METHOD = 64
 /** More than the largest honest request: 64 KiB of calldata is 128 Ki hexadecimal characters, and typed data is capped at 64 Ki. */
 const MAX_PARAMS_BYTES = 262_144
+/** A sats-connect request carries a PSBT of at most 256 KiB as base64, a third more than its bytes. */
+export const MAX_BITCOIN_PARAMS_BYTES = 360_000
 
-export function isCompatRequest (payload: unknown): payload is CompatRequest {
+export function isCompatRequest (payload: unknown, maxParamsBytes = MAX_PARAMS_BYTES): payload is CompatRequest {
   if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return false
   if (!Reflect.ownKeys(payload).every((key) => key === 'method' || key === 'params')) return false
   const { method, params } = payload as { method?: unknown, params?: unknown }
   if (typeof method !== 'string' || method.length === 0 || method.length > MAX_METHOD) return false
   if (params === undefined) return true
-  return typeof params === 'object' && params !== null && measureClonedBytes(params, MAX_PARAMS_BYTES) !== null
+  return typeof params === 'object' && params !== null && measureClonedBytes(params, maxParamsBytes) !== null
 }

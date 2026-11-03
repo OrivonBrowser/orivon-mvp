@@ -21,6 +21,8 @@ import { confirmGone } from '../support/confirm-support.js'
 import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { allowOnThisSite, request, refused } from '../integrations/ethereum-support.js'
+import { allowOnThisSite as allowBitcoin, request as bitcoinRequest, refused as bitcoinRefused } from '../integrations/bitcoin-support.js'
+import { startEsploraFixture } from '../support/esplora-fixture.js'
 import { connectDapp, heard, heardAccounts, listen } from '../integrations/ethereum-events-support.js'
 import type { AppServer } from '../integrations/use-support.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
@@ -371,4 +373,48 @@ describe('window.ethereum events: a page hears only what is owed to it', () => {
       await rpc.close()
     }
   }, QA_TEST_TIMEOUT_MS * 3)
+})
+
+describe('OrivonProviders.BitcoinProvider: a page speaks for its own origin and a frame has nothing of its parent', () => {
+  const PAYMENT = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu'
+
+  it('answers a second origin as itself when another is connected, and a cross-origin frame cannot reach its parent\'s provider', async () => {
+    const esplora = await startEsploraFixture()
+    const { app, chrome } = await launchShell({ env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ESPLORA_URL: `http://127.0.0.1:${String(esplora.port)}` } })
+    const framed = await startAppServer({ '/': { type: 'text/html; charset=utf-8', body: '<!doctype html><title>other</title><body>other</body>' }, '/frame.html': { type: 'text/html; charset=utf-8', body: '<!doctype html><title>frame</title><body>frame</body>' } })
+    const connected = await startAppServer({ '/': { type: 'text/html; charset=utf-8', body: `<!doctype html><title>connected</title><body><iframe id="child" src="${framed.origin}/frame.html"></iframe></body>` } })
+    try {
+      await stubNativeDialogs(app)
+      const first = { server: connected, view: await visit(app, chrome, `${connected.origin}/`) }
+      const pending = bitcoinRequest(first, 'getAddresses', { purposes: ['payment'] })
+      await allowBitcoin(app)
+      expect(await pending).toMatchObject({ ok: true, result: { addresses: [{ address: PAYMENT }] } })
+
+      // The frame in the connected page has no provider of its own, and the page that embeds it cannot be reached from it.
+      const frame = first.view.frames().find((candidate) => candidate.url().startsWith(framed.origin))
+      expect(frame, 'the frame loaded').toBeDefined()
+      const seen = await frame?.evaluate(() => {
+        let parentRead: string
+        try { parentRead = typeof (window.parent as unknown as { OrivonProviders?: unknown }).OrivonProviders } catch (error) { parentRead = (error as Error).name }
+        return { own: typeof (window as unknown as { OrivonProviders?: unknown }).OrivonProviders, list: typeof (window as unknown as { btc_providers?: unknown }).btc_providers, parentRead }
+      })
+      expect(seen).toEqual({ own: 'undefined', list: 'undefined', parentRead: 'SecurityError' })
+
+      // Another origin is not connected by the first one's grant: it is told nothing, may not read, sign or send, and draws no question.
+      const second = { server: framed, view: await visit(app, chrome, `${framed.origin}/`) }
+      const psbt = 'cHNidP8BAAoCAAAAAAAAAAAAAAAA'
+      expect(await bitcoinRequest(second, 'getBalance')).toEqual(bitcoinRefused(-32002))
+      expect(await bitcoinRequest(second, 'signMessage', { address: PAYMENT, message: 'hi' })).toEqual(bitcoinRefused(-32002))
+      expect(await bitcoinRequest(second, 'signPsbt', { psbt, signInputs: { [PAYMENT]: [0] }, broadcast: true })).toEqual(bitcoinRefused(-32002))
+      expect(await bitcoinRequest(second, 'sendTransfer', { recipients: [{ address: PAYMENT, amount: 1000 }] })).toEqual(bitcoinRefused(-32002))
+      expect(await questionGone(app)).toBe(true)
+      expect(await confirmGone(app)).toBe(true)
+      expect(esplora.requests.filter((item) => item.method === 'POST')).toEqual([])
+    } finally {
+      await closeElectron(app).catch(() => {})
+      await connected.close()
+      await framed.close()
+      await esplora.close()
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
 })
