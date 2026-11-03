@@ -197,8 +197,14 @@ cartella; per ciascuno dei quattro nodi che Orivon esegue sul tuo computer (il l
 tunnel Nym), la parola che la sua scheda mostra nell'elenco delle reti disponibili (`Running`, `Starting`, `Syncing`, `Asleep`, `Off` o
 `Not running`), se conta come funzionante, ancora in avvio, in errore o nessuno di questi, e se hai attivato il nodo, mai un indirizzo o un
 messaggio; e gli ultimi dieci problemi registrati da
-Orivon (tipo, ora, processo, motivo, codice di uscita), senza i loro messaggi o indirizzi. In ogni
-parte di una segnalazione, il percorso della tua cartella home è sostituito da `~`.
+Orivon (tipo, ora, processo, motivo, codice di uscita), senza i loro messaggi o indirizzi; e i problemi
+che Orivon ha notato da quando si è avviato e che non sono arresti anomali, fino a 30 (un nodo che non si
+è avviato, i file di un sito che non è stato possibile verificare): per ciascuno, la parte di Orivon che
+riguarda, le parole che Orivon ti ha mostrato, un breve codice del motivo come `exit-1` o
+`ERR_NAME_NOT_RESOLVED`, quando è accaduto la prima e l'ultima volta e quante volte, e, se ne hai
+scelto uno nel modulo, quale di essi è l'oggetto della segnalazione. Il resto di ciò che un problema ha
+detto, come il testo di un errore, non è in questa parte: è una riga del registro, che ha la sua
+casella. In ogni parte di una segnalazione, il percorso della tua cartella home è sostituito da `~`.
 
 **Perché, e con quale base giuridica.** Per trovare e correggere il problema che segnali. Il tuo
 consenso, articolo 6(1)(a) del GDPR: scrivi la segnalazione, vedi che cosa contiene, e premi Invia;
@@ -225,7 +231,8 @@ reclamo in [I tuoi diritti](#i-tuoi-diritti) valgono anche per le segnalazioni.
 **Che cosa resta sul tuo computer.** Perché una segnalazione possa dire che cosa è andato storto,
 Orivon conserva, nella cartella del proprio profilo: il suo registro di questa esecuzione e della
 precedente, una traccia degli ultimi 30 problemi (degli ultimi 30 giorni), e fino a 10 dump degli
-ultimi 30 giorni. Nulla di questo esce se non invii una segnalazione che lo include. Le tracce di
+ultimi 30 giorni. Gli altri problemi notati da quando si è avviato, che non sono arresti anomali, sono
+tenuti in memoria e spariscono quando Orivon si chiude. Nulla di questo esce se non invii una segnalazione che lo include. Le tracce di
 una finestra privata se ne vanno quando si chiude.
 
 ## Tutto il resto che il browser invia da solo
