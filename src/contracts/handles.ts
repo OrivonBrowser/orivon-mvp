@@ -449,9 +449,12 @@ export interface DirectoryHandle extends Handle {
  * chrome. Without this rule an app could force a fresh connect prompt on
  * demand by closing and immediately re-requesting, which is exactly the
  * prompt-fatigue outcome named identities exist to avoid. `closed` resolves
- * when close() is called. A grant withdrawn later is not pushed to the page:
- * the handle's next call rejects 'revoked' and `closed` rejects 'revoked'
- * with it; a function the handle was never given stays 'denied'.
+ * when close() is called. A site switched off is not pushed to the page: the
+ * handle's next call rejects 'revoked', `closed` rejects 'revoked' with it, and
+ * so does every call after. One call refused -- the person's Reject of a
+ * signature, or the right to sign taken back alone -- rejects 'denied' and
+ * leaves the handle open, as does a function the handle was never given:
+ * 'denied' is uniform, so the page cannot tell which of these it was.
  */
 export interface IdentityHandle extends Handle {
   /** e.g. 'nostr'. */
