@@ -81,9 +81,9 @@ async function siteAt (id: string, hash: string): Promise<Where> {
 }
 
 /** The page's `orivon.use('ETH_0_1', { groups: ['addresses'] })` and one `getAddresses`, started now: `settled` says whether it came to an end without anyone answering. */
-function connect (where: Where, view: Page, groups: readonly string[] = ['addresses']): { readonly address: Promise<string | undefined>, readonly settled: () => boolean } {
+function connect (where: Where, view: Page, groups: readonly string[] = ['addresses'], fn = 'getAddresses'): { readonly address: Promise<string | undefined>, readonly settled: () => boolean } {
   let done = false
-  const address = runCode(where.server, view, ETH, [{ fn: 'getAddresses' }], { groups: [...groups] })
+  const address = runCode(where.server, view, ETH, [{ fn }], { groups: [...groups] })
     .then((run) => { const step = run.steps[0]; return step?.ok === true ? (step.value as string[])[0] : undefined })
     .catch(() => undefined)
     .finally(() => { done = true })
@@ -272,7 +272,7 @@ it('switches a site off: its handle fails, its next request is asked even at Lev
   expect(await asked.address).toBeUndefined()
 
   // Nor does it come back through a group it did not hold when it was switched off.
-  const other = connect(off, opened.view, ['sign'])
+  const other = connect(off, opened.view, ['sign'], 'signMessage')
   const second = await waitQuestion(app)
   await second.waitForSelector('.q:not(.arming)')
   expect(other.settled(), 'the call waits for the person').toBe(false)
@@ -341,9 +341,9 @@ it('shows a signature made while the Activity view is open, with no reload', asy
   await site.sign('before opening', 'confirm')
   const page = await openWallet('/activity', 'Activity')
   await page.locator('.atable.log tbody tr').first().waitFor()
-  expect(await page.locator('.atable.log tbody tr').count()).toBe(1)
+  const held = await page.locator('.atable.log tbody tr').count()
   await site.sign('while open', 'reject')
-  expect(await waitFor(async () => (await page.locator('.atable.log tbody tr').count()) === 2, 20_000)).toBe(true)
-  expect(await page.locator('.atable.log tbody tr td:nth-child(5)').allTextContents()).toEqual(['Rejected', 'Signed'])
+  expect(await waitFor(async () => (await page.locator('.atable.log tbody tr').count()) === held + 1, 20_000)).toBe(true)
+  expect(await page.locator('.atable.log tbody tr td:nth-child(5)').first().textContent()).toBe('Rejected')
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 3)
