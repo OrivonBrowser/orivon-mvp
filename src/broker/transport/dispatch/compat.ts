@@ -13,8 +13,9 @@ import { senderCaller } from '../sender-caller.js'
 import { call, openQuestion, request } from './use.js'
 
 /**
- * How long a shim's question may stay open. `TIMEOUT_MS.compat` (the page's budget, in the preload) is this plus a signature and a
- * broadcast, so a slow answer cannot eat into the time those two need: the question is cut here, and nothing is signed after it.
+ * How long a shim's question may stay open. `TIMEOUT_MS.compat` (the page's budget, in the preload) covers this plus a signature and a
+ * broadcast, and for `window.nostr` twice this plus a signature (a request that joined an open question asks its own after it), so a
+ * slow answer cannot eat into the time those need: the question is cut here, and nothing is signed after it.
  */
 export const COMPAT_ASK_MS = 130_000
 

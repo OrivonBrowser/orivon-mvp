@@ -61,8 +61,8 @@ instead, frees about 65 lines; it is the plan only if that spec ever finds the s
 `../../broker/transport/ipc.ts`'s `handleControlRequest`; `fs.readFileSync`, and the page's synchronous
 path-based `fs` twin (`Symbol.for('orivon.synchronous')`, no `open`), go over
 `SYNC_CONTROL_CHANNEL`
-([ADR-0016](../../../docs/decisions/ADR-0016-synchronous-file-reads-are-permitted.md)). Left
-off under the parent README's rule, because the broker does not implement it: nothing. `id.requestIdentity` is built in the
+([ADR-0016](../../../docs/decisions/ADR-0016-synchronous-file-reads-are-permitted.md)). Nothing
+is left off. `id.requestIdentity` is built in the
 main world over `use.request` and `use.call`, below.
 
 **`orivon.use` builds its handles in the main world, from an answer it does not trust.** `use.ts` carries two round

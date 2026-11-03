@@ -302,6 +302,8 @@ it('[app:id-request-identity-returns-the-nostr-key] asks the key and the right t
   expect(await identity(where, 'close')).toEqual({ ok: true, value: null })
   expect(await identity(where, 'closed')).toEqual({ ok: true, value: 'resolved' })
   expect(await identity(where, 'publicKey')).toEqual({ ok: false, code: 'closed' })
+  // Asking again after a close draws no question: the grant outlives the handle. A question would leave this call waiting.
+  expect(await identity(where, 'open')).toMatchObject({ ok: true })
   expect(await questionGone(app)).toBe(true)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 3)

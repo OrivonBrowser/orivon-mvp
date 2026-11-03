@@ -70,7 +70,7 @@ only as the origin of the sending frame: the ordinary code question (`use.reques
 revoke, plus a hold on the frame's question place for a notice the shim shows instead of a question. A grant, a decline, a per-frame
 question lock and a deadline therefore mean what they mean for `orivon.use`, and the question is cut at `COMPAT_ASK_MS` on its own clock. The reply
 carries the shim's own error code inside a successful control result, because the control error codes are a closed set (a number for `window.ethereum`, one of the browser's code words for `window.nostr`). The budget
-the page's side gives the call exceeds `COMPAT_ASK_MS`, the sign deadline and the broadcast together, and `abandoned` is checked by the
+the page's side gives the call exceeds `COMPAT_ASK_MS`, the sign deadline and the broadcast together, and twice `COMPAT_ASK_MS` and the sign deadline for a `window.nostr` request that joined an open question, and `abandoned` is checked by the
 handler before it sends.
 
 ### `use.request`, `use.call` and `use.cancel` ([`dispatch/use.ts`](dispatch/use.ts), [`use-validation.ts`](use-validation.ts))

@@ -361,7 +361,7 @@ orivon.id.sign({ curve, payload })   // => Promise<Uint8Array>
 orivon.id.requestIdentity({ kind })  // => Promise<IdentityHandle | null>; the only kind is 'nostr', an alias of the wallet code
 //   NOSTR_0_1 under this origin: one ordinary question for its public-key and sign rows, the rows window.nostr
 //   and orivon.use('NOSTR_0_1') read; null for another kind or when no Account answers; a decline is 'denied'
-// IdentityHandle.publicKey() : the SAME identity on every site the user connects it to
+// IdentityHandle.publicKey() : the Account's Nostr key for this origin, the one window.nostr answers: shared across sites given the shared key, another on a site given its own
 // IdentityHandle.signEvent(obj): STRUCTURED, never raw bytes — the Account serialises it, computes
 //   the id and signs. EVERY signature asks the person, kinds 1/6/7 included; the kind only sets
 //   how loud the question is (0, 3, 5, 10002, 22242 and any delegation are the loudest).

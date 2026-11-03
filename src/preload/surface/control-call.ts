@@ -98,11 +98,12 @@ export const TIMEOUT_MS = {
   payStatus: 30_000,
   /**
    * compat.*: one request of a wallet shim (`window.ethereum`, `window.nostr`), which can ask the person a question (`useAsk`),
-   * then a signature (`useCall`'s 60 s) and, for Ethereum, the broadcast (30 s). Must exceed all three, so the main process's
-   * own answer reaches the page and a slow confirmation is never reported as a timeout that a client then retries into a
-   * second sheet.
+   * then a signature (`useCall`'s 60 s) and, for Ethereum, the broadcast (30 s). A `window.nostr` request that joins an open
+   * question can need two questions (the one it waited for, then its own) and a signature. Must exceed the larger sum, so the
+   * main process's own answer reaches the page and a slow confirmation is never reported as a timeout that a client then
+   * retries into a second sheet.
    */
-  compat: 240_000
+  compat: 340_000
 } as const
 
 /** Electron's structured-clone refusal: the ARGUMENT was bad, which is the app's to fix, not a broker fault. */
