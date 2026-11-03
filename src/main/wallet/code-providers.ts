@@ -5,6 +5,8 @@ import { fail } from '../../broker/errors.js'
 import type { StandardCode } from '../../contracts/index.js'
 import type { PlainValue, CryptoProvider, CryptoRefusal, PreparedOperation } from '../../wallet/crypto.js'
 import { createBtcCrypto } from '../../wallet/btc/btc-crypto.js'
+import { parseFormat, swapRefundPath } from '../../wallet/btc/btc-address-lists.js'
+import { ECDSA_SCHEME } from '../../wallet/btc/btc-paths.js'
 import { createEthCrypto } from '../../wallet/eth/eth-crypto.js'
 import { createNostrCrypto, finishNostrCipher, nostrKeyAnswer, prepareNostrCipher } from '../../wallet/nostr/nostr-crypto.js'
 import { nostrCipherFactsPayload } from '../../wallet/nostr/nostr-decoder.js'
@@ -70,7 +72,7 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
   }
 }
 
-const BTC_VERBS: Readonly<Record<string, string>> = { signTransaction: 'sign a Bitcoin payment', signMessage: 'sign a message' }
+const BTC_VERBS: Readonly<Record<string, string>> = { signTransaction: 'sign a Bitcoin payment', signMessage: 'sign a message', signSwapRefund: 'take back the coins of a Lightning payment that did not complete' }
 
 /** The public keys of the Account the caller was given, for the Crypto that builds a payment from them. */
 const keysOf = (session: Session) => async (scheme: string, path: string): Promise<Uint8Array | null> => {
@@ -89,6 +91,13 @@ function btcProvider (deps: WalletProvidersDeps): CodeProvider {
       const session = await openSession(deps, createBtcCrypto({ publicKey: async () => null, getTransaction }), code, context)
       if (fn === 'getAddresses') return [session.text]
       if (fn === 'getAddressLists') return [...await deps.service.usableLists(code)]
+      if (fn === 'swapRefundKey') {
+        // The key of the next swap refund, from a chain no address list reaches. Only the browser's own payments ask (the group is browser-only).
+        const index = args[0]
+        const network = parseFormat(session.address.format)?.network ?? 'mainnet'
+        const key = typeof index === 'number' && Number.isSafeInteger(index) && index >= 0 && index <= 0x7fffffff ? await keysOf(session)(ECDSA_SCHEME, swapRefundPath(network, index)) : null
+        return key ?? refused('failed')
+      }
       const crypto = createBtcCrypto({ publicKey: keysOf(session), getTransaction })
       if (fn === 'buildTransaction') {
         const built = await crypto.build(args as readonly PlainValue[], session.source)
