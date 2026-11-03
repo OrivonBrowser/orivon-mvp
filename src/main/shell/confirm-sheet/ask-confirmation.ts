@@ -9,10 +9,31 @@ import type { ShellWindow } from '../window-registry.js'
 import { CONFIRM_COVER_OVERLAY } from './confirm-cover-overlay.js'
 import { CONFIRM_SHEET_OVERLAY, holdConfirmation, releaseConfirmation, setConfirmationPhase } from './confirm-sheet-overlay.js'
 import { cleanConfirmSpec, cleanFailure, type ConfirmAnswer, type ConfirmSpec } from './confirm-spec.js'
+import type { PaymentControl } from './payment-body.js'
 
 export interface ConfirmOptions {
   /** Aborting ends the confirmation as `cancelled`, shown or not: a deadline, a caller that gave up. */
   readonly signal?: AbortSignal | undefined
+  /** Set by main's payments only, on a signature the payment itself asks for: a tab held for a payment lets it through, and it carries the step it is. */
+  readonly ofPayment?: true | undefined
+  /** The routes of a payment sheet, which are main's: the sheet draws them and a press names a row of them. */
+  readonly payment?: PaymentControl | undefined
+}
+
+/** A tab kept for one payment, from the moment its sheet is planned until its last signature is asked. */
+export interface PaymentHold {
+  readonly release: () => void
+}
+
+export interface PaymentHoldOptions {
+  /** The words over the next signature of the payment (`Step 1 of 2: sign the swap`), or none for a payment with one signature. Read each time a signature's sheet opens. */
+  readonly stepWords: () => string | undefined
+}
+
+interface HeldTab extends PaymentHoldOptions {
+  /** The sheets that were asked while the tab was held, in the order they were asked: each starts when the hold ends. */
+  readonly waiting: Array<() => void>
+  released: boolean
 }
 
 /** What a caller holds while a confirmation lives. */
@@ -43,7 +64,11 @@ interface TabHold {
   stopWatching: () => void
 }
 
+/** As many sheets as a tab's slot queue holds: more asked during a payment are cancelled, as they would be in the queue. */
+const MAX_HELD_BACK = 3
+
 const holds = new WeakMap<ShellWindow, Map<string, TabHold>>()
+const heldTabs = new WeakMap<ShellWindow, Map<string, HeldTab>>()
 
 const tabIsGone = (window: ShellWindow, tabId: string): boolean =>
   window.window.isDestroyed() || !window.tabs.getState().tabs.some((tab) => tab.id === tabId)
@@ -108,6 +133,33 @@ function leave (window: ShellWindow, tabId: string, hold: TabHold, sheet: Sheet)
   hold.cover?.cancel()
 }
 
+/**
+ * Keeps the tab for a payment: from now until `release`, a sheet that is not the payment's own (its routes, or a signature it asks for) is not
+ * queued but held back, and is asked when the hold ends. Without it the person who pressed Pay could be shown the page's own request next, and
+ * confirm it as the next step of the route. A hold ends by itself when the tab navigates to another document or goes. Undefined when the
+ * tab is gone or already held.
+ */
+export function holdTabForPayment (window: ShellWindow, tabId: string, options: PaymentHoldOptions): PaymentHold | undefined {
+  if (tabIsGone(window, tabId)) return undefined
+  const byTab = heldTabs.get(window) ?? new Map<string, HeldTab>()
+  heldTabs.set(window, byTab)
+  if (byTab.has(tabId)) return undefined
+  const entry: HeldTab = { ...options, waiting: [], released: false }
+  let stopWatching: () => void = () => {}
+  const release = (): void => {
+    if (entry.released) return
+    entry.released = true
+    stopWatching()
+    if (byTab.get(tabId) === entry) byTab.delete(tabId)
+    for (const begin of entry.waiting.splice(0)) {
+      try { begin() } catch (error) { console.error('[confirm-sheet] asking a sheet that waited for a payment failed:', error) }
+    }
+  }
+  byTab.set(tabId, entry)
+  stopWatching = watchNavigation(window, tabId, release)
+  return { release }
+}
+
 const refused = (): Confirmation => ({ answer: Promise.resolve('cancelled'), failed: async () => {}, finish: () => {} })
 
 /**
@@ -115,9 +167,12 @@ const refused = (): Confirmation => ({ answer: Promise.resolve('cancelled'), fai
  * fired and a page that will not leave fullscreen all answer `cancelled`: nothing is signed without an answered sheet.
  */
 export function openConfirmation (window: ShellWindow, tabId: string, rawSpec: ConfirmSpec, options: ConfirmOptions = {}): Confirmation {
+  const heldTab = heldTabs.get(window)?.get(tabId)
+  const ofPayment = options.ofPayment === true || options.payment !== undefined
   let spec: ConfirmSpec
   try {
-    spec = cleanConfirmSpec(rawSpec)
+    const words = options.ofPayment === true ? heldTab?.stepWords() : undefined
+    spec = cleanConfirmSpec(words === undefined ? rawSpec : { ...rawSpec, step: words })
   } catch (error) {
     console.error('[confirm-sheet] a confirmation spec could not be read:', error)
     return refused()
@@ -168,7 +223,7 @@ export function openConfirmation (window: ShellWindow, tabId: string, rawSpec: C
     stopWaitWatch()
     hold = holdFor(window, tabId)
     hold.sheets.add(sheet)
-    id = holdConfirmation(window, spec, settle)
+    id = holdConfirmation(window, spec, settle, options.payment)
     handle = requestSlot({
       window,
       tabId,
@@ -185,20 +240,28 @@ export function openConfirmation (window: ShellWindow, tabId: string, rawSpec: C
 
   // A page that holds the whole screen is asked to let go first, so the sheet is never drawn over a window about to
   // be laid out again under the person's pointer. A tab behind waits in its slot and is looked at when it comes front.
-  const inFront = window.tabs.getState().activeTabId === tabId
-  if (!inFront || window.chrome.getVisible()) {
-    start()
-  } else {
-    stopWaitWatch = watchNavigation(window, tabId, () => { sheet.cancel() })
-    window.tabs.exitHtmlFullscreen(tabId)
-    const poll = (waited: number): void => {
-      if (ended) return
-      if (window.chrome.getVisible()) { start(); return }
-      if (waited >= TOOLBAR_WAIT_MS) { sheet.cancel(); return }
-      setTimeout(() => { poll(waited + TOOLBAR_POLL_MS) }, TOOLBAR_POLL_MS)
+  function begin (): void {
+    if (ended) return
+    const inFront = window.tabs.getState().activeTabId === tabId
+    if (!inFront || window.chrome.getVisible()) {
+      start()
+    } else {
+      stopWaitWatch = watchNavigation(window, tabId, () => { sheet.cancel() })
+      window.tabs.exitHtmlFullscreen(tabId)
+      const poll = (waited: number): void => {
+        if (ended) return
+        if (window.chrome.getVisible()) { start(); return }
+        if (waited >= TOOLBAR_WAIT_MS) { sheet.cancel(); return }
+        setTimeout(() => { poll(waited + TOOLBAR_POLL_MS) }, TOOLBAR_POLL_MS)
+      }
+      poll(0)
     }
-    poll(0)
   }
+
+  // A tab held for a payment shows nothing that is not the payment's: another sheet of the tab waits, out of the slots' queue, until the hold ends.
+  if (heldTab === undefined || ofPayment) begin()
+  else if (heldTab.waiting.length >= MAX_HELD_BACK) sheet.cancel()
+  else heldTab.waiting.push(begin)
 
   return {
     answer,
