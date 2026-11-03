@@ -137,7 +137,7 @@ it('[app:pay-resolves-with-a-receipt] pays the row the person picked in two sign
 
     const second = await waitConfirm(app, true, 60_000)
     expect((await readConfirm(second)).asker).toContain(hostOf(site.origin))
-    expect(await textOf(second, '.cs-step')).toBe('Step 2 of 2: sign the swap')
+    expect(await textOf(second, '.cs-step')).toBe('Step 2 of 2: sign the payment')
     expect(await confirmResults(app)).toEqual([])
     await pressConfirm(second)
 
@@ -190,7 +190,7 @@ it('[app:pay-shows-ranked-routes] says no route meets the rules when every row b
     const steps = after[0]?.steps ?? 1
     for (let step = 1; step <= steps; step += 1) {
       const leg = await waitConfirm(app, true, 60_000)
-      if (steps > 1) expect(await textOf(leg, '.cs-step')).toBe(`Step ${String(step)} of ${String(steps)}: sign the swap`)
+      if (steps > 1) expect(await textOf(leg, '.cs-step')).toBe(`Step ${String(step)} of ${String(steps)}: sign the ${step === steps ? 'payment' : 'swap'}`)
       else expect(await leg.locator('.cs-step').count()).toBe(0)
       await (step === steps ? pressConfirm(leg) : answer(app, leg, 'confirm'))
     }
