@@ -213,7 +213,7 @@ describe('the uses a declaration lists', () => {
   })
 
   it('names what a logic integration can send out, and nothing for a read that stays with its provider', async () => {
-    const payment: Integration = withUses({ type: 'payment', id: 'p', name: 'P', legs: ['atomic-swap:BTC>XMR'] }, 'ETH_NET_0_1_READONLY', 'IPFS_0_1', 'NAMES_0_1', 'BTC_NET_0_1')
+    const payment: Integration = withUses({ type: 'payment', id: 'p', name: 'P', legs: ['swap:ETH>USDC'] }, 'ETH_NET_0_1_READONLY', 'IPFS_0_1', 'NAMES_0_1', 'BTC_NET_0_1')
     const plan = await planOf([payment])
     expect(plan.items[0]?.uses.map((use) => use.flags)).toEqual([
       [],
@@ -439,5 +439,43 @@ describe('an Account', () => {
     const item = (await planOf([account([keys('here')])])).items[0]
     expect(item?.grants).toEqual([{ id: 'account', ...integrationGrantRow('account'), optional: false, detail: 'Orivon cannot stop an Account from signing without asking.' }])
     expect(item?.grants[0]?.risk).toBe(10)
+  })
+})
+
+describe('a payment facilitator', () => {
+  const payment = (legs: readonly string[], uses: readonly string[] = [], extra: Record<string, unknown> = {}): Integration =>
+    withUses({ type: 'payment', id: 'pay', name: 'Test Swap', legs, ...extra } as Integration, ...uses)
+  const refusalsOf = async (declaration: Integration, others: readonly Integration[] = []): Promise<string[]> =>
+    (await planOf([declaration, ...others], ['pay', ...others.map((other) => other.id)])).items.find((item) => item.declaration.id === 'pay')?.refusals.map((refusal) => refusal.code) ?? []
+  const wordsOf = async (declaration: Integration): Promise<string[]> => (await planOf([declaration])).items[0]?.refusals.map((refusal) => refusal.words) ?? []
+
+  it('is runnable as a page that declares routes this build can carry out, and uses only codes that read', async () => {
+    expect(await refusalsOf(payment(['swap:ETH>USDC', 'bridge:DAI>USDC'], ['ETH_NET_0_1_READONLY']))).toEqual([])
+  })
+
+  it('is refused a route it cannot say in the words the sheet shows, a mechanism the browser does not carry out and an asset it does not know', async () => {
+    expect(await wordsOf(payment(['ETH>USDC']))).toEqual(['The route ETH>USDC is not written as mechanism:FROM>TO, for example swap:ETH>USDC.'])
+    expect(await wordsOf(payment(['transfer:ETH>USDC']))).toEqual(['This version of Orivon can carry out swaps, atomic swaps and bridges for a third party, so it cannot offer transfer:ETH>USDC.'])
+    expect(await wordsOf(payment(['atomic-swap:BTC>XMR']))).toEqual(['This version of Orivon can pay from Ether or a token it knows, into a token it knows, so it cannot offer atomic-swap:BTC>XMR.'])
+    expect(await wordsOf(payment(['swap:ETH>ETH']))).toEqual(['This version of Orivon can pay from Ether or a token it knows, into a token it knows, so it cannot offer swap:ETH>ETH.'])
+    expect(await wordsOf(payment(['swap:USDC>USDC']))).toEqual(['The route swap:USDC>USDC starts and ends in the same asset.'])
+    expect(await wordsOf(payment([]))).toEqual(['A payment integration names no route, so it has nothing to offer.'])
+    expect(await refusalsOf(payment(['swap:ETH>USDC', 'swap:BTC>ETH']))).toEqual(['payment-route'])
+  })
+
+  it('is refused every code that reaches the person\'s keys or payments', async () => {
+    expect(await refusalsOf(payment(['swap:ETH>USDC'], ['ETH_0_1']))).toContain('egress-keys')
+    expect(await wordsOf(payment(['swap:ETH>USDC'], ['BTC_0_1']))).toContain('A payment cannot use your keys or payments (BTC_0_1).')
+  })
+
+  it('may use the node its own site defines beside it, and no other code the browser has no definition of', async () => {
+    const standardOf: Integration = { type: 'standard', id: 'std', name: 'Std', code: 'TESTSWAP_NET_0_1@site.example', module: 'std.json', hash: SHA }
+    expect(await refusalsOf(payment(['swap:ETH>USDC'], ['TESTSWAP_NET_0_1@site.example']), [standardOf])).toEqual([])
+    expect(await refusalsOf(payment(['swap:ETH>USDC'], ['TESTSWAP_NET_0_1@site.example']))).toContain('unknown-reach')
+  })
+
+  it('asks for one grant that names the routes and carries the payment type\'s risk', async () => {
+    const item = (await planOf([payment(['swap:ETH>USDC', 'swap:DAI>USDC'])])).items[0]
+    expect(item?.grants).toEqual([{ id: 'payment', risk: 6, words: 'Offers payment routes: swap ETH to USDC, swap DAI to USDC', optional: false }])
   })
 })

@@ -1,5 +1,6 @@
 // The words of every refusal an install makes, and a stable code for each so a page and a test can tell them apart.
 import type { IntegrationType, StandardCode } from '../../contracts/index.js'
+import type { LegRefusal } from '../../payments/declared-legs.js'
 import type { ModuleKind } from '../../standards/module-format.js'
 
 export type RefusalCode =
@@ -26,6 +27,7 @@ export type RefusalCode =
   | 'reserved-namespace'
   | 'unroutable-namespace'
   | 'account-reach'
+  | 'payment-route'
 
 export interface Refusal {
   readonly code: RefusalCode
@@ -153,3 +155,16 @@ export const accountReach = (codes: readonly StandardCode[]): Refusal =>
 
 export const accountTransportUnknown = (code: StandardCode): Refusal =>
   refusal('account-reach', `${code}, the transport this Account reaches its keys through, is not a network code this browser knows.`)
+
+export const paymentNoLegs = (): Refusal =>
+  refusal('payment-route', 'A payment integration names no route, so it has nothing to offer.')
+
+const LEG_WORDS: Readonly<Record<LegRefusal, (text: string) => string>> = {
+  form: (text) => `The route ${text} is not written as mechanism:FROM>TO, for example swap:ETH>USDC.`,
+  mechanism: (text) => `This version of Orivon can carry out swaps, atomic swaps and bridges for a third party, so it cannot offer ${text}.`,
+  asset: (text) => `This version of Orivon can pay from Ether or a token it knows, into a token it knows, so it cannot offer ${text}.`,
+  same: (text) => `The route ${text} starts and ends in the same asset.`
+}
+
+export const paymentLeg = (text: string, reason: LegRefusal): Refusal =>
+  refusal('payment-route', LEG_WORDS[reason](text))

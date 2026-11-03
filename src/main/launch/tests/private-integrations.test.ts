@@ -172,6 +172,20 @@ describe('the integrations a private session starts with', () => {
     expect(messages).toEqual([])
   })
 
+  it('never carry a payment integration, whatever its record says, nor its code grants', () => {
+    const swap: Integration = { type: 'payment', id: 'swap', name: 'Swap', legs: ['swap:ETH>USDC'] }
+    install(swap, 'payment')
+    install(node, 'IPFS_0_1', { allow: true })
+    open(from).change((entries) => ({ ok: true, entries: entries.map((entry) => entry.id === 'https://site.example#swap' ? { ...entry, privateWindows: true } : entry) }))
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual(['https://site.example#node'])
+    const session = open(into, true)
+    expect(session.entries().map((entry) => entry.id)).toEqual(['https://site.example#node'])
+    expect(session.entries().some((entry) => entry.type === 'payment')).toBe(false)
+    expect(session.grants.get(principalOf(swap))).toBeUndefined()
+    expect(existsSync(codesFile(into, principalOf(swap)))).toBe(false)
+    expect(messages).toEqual([])
+  })
+
   it('leave out a row that is off and keep the integration\'s others', () => {
     install(node, 'IPFS_0_1', { allow: true, state: 'off' })
     expect(copyPrivateIntegrations(from, into, { log })).toEqual([])

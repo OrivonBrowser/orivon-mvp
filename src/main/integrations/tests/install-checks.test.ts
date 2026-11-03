@@ -31,7 +31,8 @@ describe('the runnable gate', () => {
       standard('TRADE_0_1@site.example'),
       { ...nodeDeclaration('n', ['BTC_NET_0_1']), entry: 'node.html' },
       { ...nodeDeclaration('n', ['BTC_NET_0_1']), hosting: 'component', module: 'n.wasm', hash: SHA },
-      { type: 'account', id: 'a', name: 'A', descriptors: [] }
+      { type: 'account', id: 'a', name: 'A', descriptors: [] },
+      { type: 'payment', id: 'p', name: 'P', legs: ['swap:ETH>USDC'] }
     ]
     for (const declaration of runnable) expect(checkDeclaration(declaration, CTX), declaration.type).toEqual([])
   })
@@ -41,7 +42,6 @@ describe('the runnable gate', () => {
       { type: 'data-gathering', id: 'd', name: 'D', records: ['arw'] },
       { type: 'crypto', id: 'c', name: 'C', codes: ['XMR_0_1'] },
       { type: 'address-list', id: 'l', name: 'L', codes: ['XMR_0_1'] },
-      { type: 'payment', id: 'p', name: 'P', legs: ['atomic-swap:BTC>XMR'] },
       { type: 'link-scheme', id: 'm', name: 'M', schemes: ['magnet'] }
     ]
     for (const declaration of others) {
@@ -326,8 +326,8 @@ describe('a logic integration that holds keys or addresses', () => {
 
 describe('a logic integration that holds neither', () => {
   it('may use a code that writes, and the prompt names it', () => {
-    const payment = withUses({ type: 'payment', id: 'p', name: 'P', legs: ['atomic-swap:BTC>XMR'] }, 'BTC_NET_0_1', 'IPFS_0_1')
-    expect(codesOf(payment)).toEqual(['not-runnable'])
+    const payment = withUses({ type: 'payment', id: 'p', name: 'P', legs: ['swap:ETH>USDC'] }, 'BTC_NET_0_1', 'IPFS_0_1')
+    expect(codesOf(payment)).toEqual([])
   })
 })
 
