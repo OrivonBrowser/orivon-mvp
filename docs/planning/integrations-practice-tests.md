@@ -4515,3 +4515,28 @@ PT-S5-18-2  A Level 4 site the person switched off asks again at its next visit,
   Evidence:  A screenshot of the card before and after, of the question in step 3, and the console of the site's page
   Status:    open
 ````
+### FX-67 A copy a Web3site carries is asked about as that site's, a wildcard over a top-level name reads as every site, and an extension the revocation list names stops running
+
+````
+PT-FX-67-1  A person adding an extension a Web3site carries can tell the question from a Chrome Web Store add, judged or not
+  Added:     2026-11-03, FX-67, branch wip/int-FX-67
+  Check:     That a person who reads the question for an extension a Web3site carries, with no Web3 Score for the site, says whose copy it is and that the Chrome Web Store did not publish it, before they press Add extension
+  Why here:  The specs read the title and the facts as text; only a person says whether 'Add "X" from <site>?' and the first line 'Carried by: <site>, not from the Chrome Web Store' are noticed, and whether a long site name or a long extension name pushes the site out of sight on each system's font
+  Setup:     A normal window on a fresh profile on Windows and on macOS; a fixture Web3site at a local name that declares a packed extension and is judged by no Web3 Score provider; a second run with a provider that judges it Level 3; the Chrome Web Store page of any extension open in another tab to compare
+  Steps:     1. Open the fixture site, open its site info and press Add to browser on the extension. 2. Without pressing anything, ask the person where the extension comes from. 3. Repeat on the second run. 4. Add an extension from the Chrome Web Store and compare the two questions. 5. Repeat step 1 with an extension whose name is 60 letters long
+  Expected:  Steps 1 to 3: the person names the site, and says it is not the store's. The title names the site, the first line under the message reads 'Carried by', and the score line reads 'not judged, for the copy <site> carries' or the level. Step 4: the two questions differ in the title and the first line. Step 5: the title may cut the site off, and the first line still names it
+  Failure:   A person who takes the extension for one of the store's, or who does not see the first line, or a first line that is cut so that the site is not named
+  Evidence:  A screenshot of each question on each system, and the person's own words for where the extension comes from
+  Status:    open
+
+PT-FX-67-2  An extension a Web3site carries that the revocation list names is not running after a restart, and cannot be switched back on, on Windows and macOS
+  Added:     2026-11-03, FX-67, branch wip/int-FX-67
+  Check:     After the revocation list names the file or the site of an extension a Web3site carries, the extension does nothing on any page, in a normal and a private window, after a restart of the browser, its row reads 'Turned off by Orivon', and its switch in Extensions and in the integrations list will not turn it on
+  Why here:  The specs swap the list between two fetches of a fixture and read the registry; only a real extension on a real page, on each system, shows that nothing of it still runs before the pass that switches it off, and that the private window starts without it
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the revocation list served from this computer (`ORIVON_TEST_REVOCATIONS_URL`); a fixture Web3site that carries an extension which writes its name on every page it runs on, added from the site; a page at another address, open in a tab
+  Steps:     1. With an empty list, open the other page and read the name the extension writes. 2. Serve a list that names the hash of the carried file, wait for the next fetch, and reload the page. 3. Open Extensions and orivon://integrations and try to switch the extension on. 4. Quit and start the browser, open the page and a private window on the page. 5. Serve a list that no longer names it, restart, switch the extension on, and reload the page. 6. Remove the extension
+  Expected:  Step 1: the name is on the page. Step 2: it is gone after the reload, and the row reads 'Turned off by Orivon: <reason>'. Step 3: the switch does not turn it on, in either place. Step 4: nothing is written, in the normal and in the private window. Step 5: switching it on works and the name is back. Step 6: removing it works at every point
+  Failure:   The name on the page after step 2 or 4: the extension still runs. A switch that turns it on while the list names it. An extension that is still off in step 5 with no way to turn it on
+  Evidence:  A screenshot of the page and of the row after steps 1, 2 and 4, and the log lines of the run
+  Status:    open
+````
