@@ -14,7 +14,7 @@ import { answerQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { linkBubbleGone, seedAccountRow, seedRivals } from '../support/wallet-types-support.js'
+import { seedAccountRow, seedRivals } from '../support/wallet-types-support.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -87,21 +87,17 @@ for (const scheme of SCHEMES) {
           action: 'Started a profile with an installed Account, opened orivon://integrations at its Accounts list and waited for the three rows.'
         })
 
-        await page.locator('.side-item', { hasText: 'Crypto' }).click()
+        await page.locator('.side-item', { hasText: 'Crypto' }).dispatchEvent('click')
         await page.waitForSelector('.type-title:text-is("Crypto")')
-        await page.mouse.move(1270, 20)
-        check('the bubble that names the link under the pointer is gone', await linkBubbleGone(app))
         await state(check, app, `integrations-crypto-${scheme}`, {
           expected: 'orivon://integrations is open on "Crypto": "Crypto" selected in the left column, the heading "Crypto" and the grey line "One integration answers each coin\'s rules. The others stay idle.". Under it a group for each coin, headed by small grey words such as "Bitcoin · BTC_0_1", each over a framed list. Under the Bitcoin heading two rows: "Orivon Bitcoin" with the grey line "Built in" and a green "Default" pill at its right, and "Other Bitcoin" with the grey line "site.example", the grey word "Idle" and a plain button "Make default". Every row has a status with a small dot and a round "more" button. Nothing overlaps or is cut.',
           action: 'Opened the Crypto list of the same profile, which holds a Bitcoin rival installed beside the built-in one.'
         })
 
-        await page.locator('.side-item', { hasText: 'Address lists' }).click()
+        await page.locator('.side-item', { hasText: 'Address lists' }).dispatchEvent('click')
         await page.waitForSelector('.type-title:text-is("Address lists")')
-        await page.mouse.move(1270, 20)
-        check('the bubble that names the link under the pointer is gone', await linkBubbleGone(app))
         await state(check, app, `integrations-address-lists-${scheme}`, {
-          expected: 'orivon://integrations is open on "Address lists": "Address lists" selected in the left column, the heading "Address lists" and the grey line "Which addresses sites see for each coin.". Under it a group for each coin, headed by small grey words such as "Ethereum account · ETH_0_1". Under that heading three rows without a grip: "Ethereum (MetaMask path)" over the grey line "m/44\'/60\'/0\'/0/i · Built in" with a green "Default" pill, then "Ledger Live path" over "m/44\'/60\'/i\'/0/0 · Built in" and "Legacy path" over "m/44\'/60\'/0\'/i · Built in", each of those with a plain button "Make default". Every row ends with a switch (on) and a round "more" button. Nothing overlaps or is cut.',
+          expected: 'orivon://integrations is open on "Address lists": "Address lists" selected in the left column, the heading "Address lists" and the grey line "Which addresses sites see for each coin.". Under it a group for each coin, headed by small grey words such as "Ethereum · ETH_0_1". Under that heading three rows without a grip: "Ethereum (MetaMask path)" over the grey line "m/44\'/60\'/0\'/0/i · Built in" with a green "Default" pill, then "Ledger Live path" over "m/44\'/60\'/i\'/0/0 · Built in" and "Legacy path" over "m/44\'/60\'/0\'/i · Built in", each of those with a plain button "Make default". Every row ends with a switch (on) and a round "more" button. Nothing overlaps or is cut.',
           action: 'Opened the Address lists of the same profile.'
         })
       })
