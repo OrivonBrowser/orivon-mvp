@@ -404,13 +404,17 @@ it('[app:integration-on-the-fly-account-private-allowed] asks in a private windo
         const chrome = findChrome(app)
         const privateData = await userDataOf(app)
         await openSite(running, chrome, URL_OF_SITE, { firstVisit: true })
-        const first = await useCode(running, URL_OF_SITE, true)
-        if (first?.handles?.[0] === null) {
+        let held = await useCode(running, URL_OF_SITE, true)
+        if (held?.handles?.[0] === null) {
           await readQuestion(await waitMissingProviderSheet(running))
           await answerQuestion(running, 'Continue')
-          await useCode(running, URL_OF_SITE, false)
+          held = await useCode(running, URL_OF_SITE, false)
         }
+        check(`private session ${String(session)}: the site is given the handle of the coin (${JSON.stringify(held?.handles)})`, held?.handles?.[0]?.code === CODE)
         await callCode(running, URL_OF_SITE, 'keyAt', [NOSTR_PATH, SCHNORR])
+        if (!(await waitFor(async () => !(await questionGone(running)), 60_000))) {
+          console.log(`[on-the-fly-account-private-allowed] no question: page ${JSON.stringify(await stateAt(running, URL_OF_SITE))}, hosts ${JSON.stringify(await liveOf(running))}`)
+        }
         const ask = await readAsk(running)
         check(`private session ${String(session)}: an account is allowed here, so the question is asked (${ask.said.title})`, ask.said.title === ASKED_TITLE && ask.said.options.length >= 1)
         await answerQuestion(running, 'Allow on this site')
