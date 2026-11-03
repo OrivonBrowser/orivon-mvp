@@ -53,6 +53,34 @@ describe('the sockets a Worker is answered with', () => {
   })
 })
 
+describe('a Worker that connects without waiting', () => {
+  it('holds at most MAX_SOCKETS sockets, counting the connections still opening, and answers the rest limit', async () => {
+    const bridge = fakeBridge()
+    const open = bridge.netConnect
+    let release: () => void = () => undefined
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    bridge.netConnect = async (opts) => { await gate; return await open(opts) }
+    const session = createNetSession(bridge)
+    const pending = Array.from({ length: MAX_IN_FLIGHT }, async () => await session.handle({ op: 'connect', host: 'a.example', port: 1 }))
+    release()
+    const outcomes = await Promise.all(pending)
+
+    expect(outcomes.filter((outcome) => outcome.ok)).toHaveLength(MAX_SOCKETS)
+    expect(outcomes.filter((outcome) => !outcome.ok)).toEqual(Array.from({ length: MAX_IN_FLIGHT - MAX_SOCKETS }, () => ({ ok: false, code: 'limit' })))
+    expect(bridge.connects).toHaveLength(MAX_SOCKETS)
+    session.close()
+  })
+
+  it('frees the place of a connection that fails to open', async () => {
+    const bridge = fakeBridge()
+    const session = createNetSession(bridge)
+    bridge.refuse = Object.assign(new Error('x'), { code: 'unreachable' })
+    for (let index = 0; index < MAX_SOCKETS + 1; index += 1) expect(await session.handle({ op: 'connect', host: 'a.example', port: 1 })).toEqual({ ok: false, code: 'unreachable' })
+    bridge.refuse = undefined
+    expect((await connected(session)).socket).toBe(1)
+  })
+})
+
 describe('a Worker that does not wait for answers', () => {
   it('is refused limit past MAX_IN_FLIGHT requests at once, and served again when they are answered', async () => {
     const bridge = fakeBridge()
