@@ -9,6 +9,7 @@ import type { SafeStorageLike } from '../keyring/seed-store.js'
 import type { Subsystem, SubsystemContext } from '../registry.js'
 import { createFirstLaunch } from './first-launch-account.js'
 import { createAccountSpecificGrants } from './account-specific-grant.js'
+import { publishAccountSpecific } from './account-specific-hook.js'
 import type { AccountSpecificGrants } from './account-specific-grant.js'
 import { createConnections } from './connections.js'
 import type { Connections } from './connections.js'
@@ -72,6 +73,7 @@ export function createWalletSubsystem (options: WalletSubsystemOptions = {}): Su
       })
       const triage = createTriageStore(ctx.privateSession ? {} : { dir })
       started = { keystore, account, signer, signingLog: new SigningLog(ctx.privateSession ? {} : { dir }), triage, connections: createConnections({ ...(ctx.privateSession ? {} : { dir }), triage }), accountSpecific: createAccountSpecificGrants(ctx.privateSession ? null : join(ctx.app.getPath('userData'), 'integrations', 'account-specific.json')) }
+      publishAccountSpecific(started.accountSpecific)
       const first = createFirstLaunch({ keystore, privateSession: ctx.privateSession, testPhrase: options.testPhrase ?? testWalletPhrase })
       walletHealth.publish(() => ({ outcome: first.outcome(), accounts: keystore.list() }))
       keystore.onChange(walletHealth.changed)

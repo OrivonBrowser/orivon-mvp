@@ -50,6 +50,8 @@ export interface OnTheFlyDeps {
   readonly endVisit: (principal: Principal) => void
   /** Takes back everything the broker holds for the principal, the grants it was given to keep included. */
   readonly forgetGrants: (principal: Principal) => void
+  /** What the site let this integration use of an Account ends when the person installs it: the installed one answers every site, and the answer was given for this one. */
+  readonly dropAccountUse?: (principal: Principal) => void
   /** The provider that answers for a choice, over the channel of its host. */
   readonly providerFor: (choice: OnTheFlyChoice) => CodeProvider
   /** What the page of a declaration may provide: each code it declares with the functions the browser lets a page answer. The host fails closed without it. */
@@ -75,6 +77,8 @@ export interface OnTheFly {
   hostSpecOf: (principal: Principal) => HostSpec | null
   /** What the pinned declaration of a running on-the-fly integration provides and uses. */
   declaredOf: (principal: Principal) => { readonly provides: readonly string[], readonly uses: readonly string[] } | undefined
+  /** What the site runs for itself under `principal` now, or undefined when none runs (or the person installed it, which answers for the whole browser instead). */
+  runningOf: (principal: Principal) => RunningOnTheFly | undefined
   /** Ends what an installed integration now answers for: its on-the-fly choice and host. */
   reconcile: () => Promise<void>
   /** Forgets the site's choices and ends its hosts. */
@@ -83,6 +87,14 @@ export interface OnTheFly {
   forgetAll: () => Promise<void>
   /** Ends every host and keeps the choices. */
   endAll: () => Promise<void>
+}
+
+/** The facts of a running integration the browser reads to decide what it may use: the site it runs for, the declaration it runs, its name and its first code. */
+export interface RunningOnTheFly {
+  readonly origin: string
+  readonly declarationHash: string
+  readonly name: string
+  readonly code: string
 }
 
 interface Running {
@@ -97,7 +109,7 @@ interface Running {
 
 /** The `check` of a site's declaration: `checkDeclaration` for the site's canonical origin, over the registry and standards as they are when it is asked. */
 export function declarationCheck (context: () => Omit<DeclarationContext, 'origin'>): OnTheFlyDeps['check'] {
-  return (declaration, origin) => checkDeclaration(declaration, { ...context(), origin })
+  return (declaration, origin) => checkDeclaration(declaration, { ...context(), origin, onTheFly: true })
 }
 
 const unavailable = (why: string): Error => new Error(`the integration cannot run now: ${why}`)
@@ -334,11 +346,18 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
       return held === undefined ? undefined : { provides: providesOf(held.declaration), uses: usesOf(held.declaration).map((use) => use.code) }
     },
 
+    runningOf: (principal) => {
+      const held = running.get(principal)
+      if (held === undefined || deps.isInstalled(principal)) return undefined
+      return { origin: held.origin, declarationHash: held.declarationHash, name: held.declaration.name, code: providesOf(held.declaration)[0] ?? '' }
+    },
+
     async reconcile () {
       for (const principal of [...running.keys()]) {
         if (!deps.isInstalled(principal)) continue
         const parsed = parsePrincipal(principal)
         if (parsed?.kind !== 'integration') continue
+        deps.dropAccountUse?.(principal)
         deps.choices.forget(parsed.origin, parsed.declarationId)
         await inTurn(parsed.origin, async () => { await endPrincipal(principal) })
       }

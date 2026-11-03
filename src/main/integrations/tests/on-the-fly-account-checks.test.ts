@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest'
+import type { Integration } from '../../../contracts/index.js'
+import { checkDeclaration } from '../install-plan.js'
+import type { DeclarationContext } from '../install-plan.js'
+import type { RefusalCode } from '../install-refusals.js'
+import { standardsWith, withUses } from './plan-support.js'
+import { ORIGIN } from './support.js'
+
+const RUNNING: DeclarationContext = { origin: ORIGIN, entries: [], standards: standardsWith(), revocationFor: () => undefined, skipRunnableGate: true, onTheFly: true }
+const { onTheFly: _running, ...INSTALLING } = RUNNING
+const codesOf = (declaration: Integration, context: DeclarationContext): RefusalCode[] => checkDeclaration(declaration, context).map((refusal) => refusal.code)
+const token = (...uses: string[]): Integration => withUses({ type: 'crypto', id: 'token', name: 'Token', codes: ['XMR_0_1@bisq.eth'], entry: 'token.html', onTheFly: true }, ...uses)
+
+describe('a Crypto a site runs for itself', () => {
+  it('may answer a coin the site defines and use the person\'s Account', () => {
+    expect(codesOf(token('ACCOUNT_0_1'), RUNNING)).toEqual([])
+  })
+
+  it('is held, when installed, to the coins Orivon runs an installed Crypto for', () => {
+    expect(codesOf(token(), INSTALLING)).toEqual(['wallet-coin'])
+  })
+
+  it('may not answer a coin of Orivon\'s own, which only an installed Crypto answers', () => {
+    const own: Integration = { type: 'crypto', id: 'eth', name: 'Eth', codes: ['ETH_0_1'], entry: 'eth.html', onTheFly: true }
+    expect(codesOf(own, RUNNING)).toEqual(['on-the-fly-coin'])
+  })
+})
+
+describe('the Account among the codes a site\'s own integration uses', () => {
+  it('is refused to every type that can reach a network, which would carry what the Account derives out', () => {
+    const node: Integration = withUses({ type: 'network-node', id: 'n', name: 'N', codes: ['BTC_NET_0_1'], entry: 'n.html', onTheFly: true }, 'ACCOUNT_0_1')
+    const resolver: Integration = withUses({ type: 'name-resolution', id: 'r', name: 'R', namespaces: ['eth'], entry: 'r.html', onTheFly: true }, 'ACCOUNT_0_1')
+    expect(codesOf(node, RUNNING)).toContain('account-reach')
+    expect(codesOf(resolver, RUNNING)).toContain('account-reach')
+  })
+
+  it('is left to the checks that were there for a site\'s integration that does not ask for it', () => {
+    const node: Integration = withUses({ type: 'network-node', id: 'n', name: 'N', codes: ['BTC_NET_0_1'], entry: 'n.html', onTheFly: true }, 'BTC_NET_0_1')
+    expect(codesOf(node, RUNNING)).not.toContain('account-reach')
+  })
+
+  it('is refused to a Crypto that also asks for a code that carries data out', () => {
+    expect(codesOf(token('ACCOUNT_0_1', 'IPFS_0_1'), RUNNING)).toContain('sends-out')
+  })
+})

@@ -20,7 +20,7 @@ export interface HeldGrantSource {
 const keyOf = (code: string, group: string): string => `use:${code}:${group}`
 
 /** The person saw a page that was already unchecked over this transport or a weaker one, so a load over `transport` has nothing new to say. No grant records a node's choice, so none has seen `node`. */
-const seenUnchecked = (given: GivenUnder | undefined, transport: HeldTransport): boolean =>
+export const seenUnchecked = (given: GivenUnder | undefined, transport: HeldTransport): boolean =>
   transport !== 'node' && (given === 'unchecked-http' || (given === 'unchecked-https' && transport === 'https'))
 
 export interface HeldCodeGrantDeps {

@@ -22,6 +22,13 @@ import { createCryptoReplace } from './crypto-replace.js'
 import { seatCryptoReplace } from './crypto-replace-seat.js'
 import { installedCryptosOf } from './installed-cryptos.js'
 import { createWalletDecoder } from './wallet-decode.js'
+import { seatAccountDoor } from './account-door-seat.js'
+import { createAccountSpecificSeat } from './account-specific-wiring.js'
+import { createAccountSpecificPrompt } from '../consent/account-specific-prompt.js'
+import { showAccountSpecificNotice } from '../consent/account-specific-notice.js'
+import { softeningLookupFromContext } from '../consent/score-softening.js'
+import { scoreLevelOverrideFor } from '../dev/score-levels.js'
+import { loadedUnderOrigin } from '../verifier/loaded-under-origin.js'
 import { publishWallet } from './connect-hook.js'
 import { createWalletSite } from './site-wallet.js'
 import { createWalletConnect } from './wallet-connect.js'
@@ -106,6 +113,21 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   events.onChange(refresh)
   refresh()
   seatWalletService(service)
+  seatAccountDoor(createAccountSpecificSeat({
+    grants: wallet.accountSpecific,
+    running: (principal) => ctx.onTheFly?.runningOf(principal as never),
+    service,
+    flow,
+    prompt: createAccountSpecificPrompt({ softeningFor: softeningLookupFromContext(ctx, scoreLevelOverrideFor) }),
+    notice: showAccountSpecificNotice,
+    privateSession: ctx.privateSession,
+    loadedUnder: loadedUnderOrigin,
+    strike: (principal, reason) => {
+      const lifetime = ctx.integrationHost?.lifetime
+      if (lifetime === undefined) console.warn(`[integration-host] ${principal}: ${reason}`)
+      else lifetime.strike(principal as never, 'malformed', reason)
+    }
+  }))
   seatCryptoReplace(createCryptoReplace({
     service: integrations,
     turnedOff: (entry) => integrations.revocationOf(entry) !== undefined,

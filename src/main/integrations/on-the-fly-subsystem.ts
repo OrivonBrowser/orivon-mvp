@@ -11,7 +11,9 @@ import type { Principal } from '../../broker/policy/principal.js'
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import { electronFetch } from '../../loader/electron/fetch.js'
 import { electronResolveHost } from '../../loader/electron/resolve.js'
+import { hostCodesOf, providesOf } from '../../integrations/dependency-graph.js'
 import { pageTracker } from '../children/children-subsystem.js'
+import { walletServices } from '../wallet/wallet-subsystem.js'
 import { functionsAnsweredBy, hostProvides } from '../integration-host/installed-host-spec.js'
 import { onTheFlySkipsHostingCheck } from '../dev/dev-on-the-fly.js'
 import { publishOnTheFly } from '../registry.js'
@@ -68,9 +70,13 @@ export const onTheFlySubsystem: Subsystem = {
       pages: pageTracker,
       bundles,
       endHost: async (principal) => { await ctx.integrationHost?.end(principal, 'on-the-fly') },
-      endVisit: (principal) => { broker.use.endIntegrationVisit(principal) },
+      endVisit: (principal) => {
+        broker.use.endIntegrationVisit(principal)
+        walletServices()?.accountSpecific.endVisit(principal)
+      },
       forgetGrants: (principal) => { broker.use.forgetPrincipal(principal) },
-      provides: (declaration) => hostProvides(declaration, functionsAnsweredBy(standards.view)),
+      dropAccountUse: (principal) => { walletServices()?.accountSpecific.dropPrincipal(principal) },
+      provides: (declaration) => hostProvides(declaration, functionsAnsweredBy(standards.view), declaration.type === 'crypto' ? providesOf(declaration) : hostCodesOf(declaration)),
       providerFor: (choice) => createIntegrationProvider({
         principal: integrationPrincipal(choice.origin, choice.declarationId) ?? '',
         name: choice.name,

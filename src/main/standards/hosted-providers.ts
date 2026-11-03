@@ -10,6 +10,7 @@ import type { ChannelHub } from '../integration-host/channel-hub.js'
 import { integrationNotOff } from '../integration-host/integration-off.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import type { SubsystemContext } from '../registry.js'
+import { accountDoor } from '../wallet/account-door-seat.js'
 import { createIntegrationProvider } from './integration-provider.js'
 import type { CodeProvider } from './standard-router.js'
 import type { StandardsService } from './standards-service.js'
@@ -61,6 +62,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
     mayRun: (principal) => integrationNotOff(ctx.integrations?.entries() ?? [], principal),
     strike: (principal, reason) => { strike(principal, reason) },
     backgroundEnded: (principal, failure) => { ctx.integrationHost?.lifetime.backgroundEnded(principal, failure) },
+    accountDoor,
     log
   })
   hubs.set(standards, hub)
