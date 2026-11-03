@@ -37,6 +37,11 @@ const PRIVATE_WORDS = 'The Orivon wallet is not available in a private window.'
 const COIN = funding([{ script: ownScript(BIP84(0), 'p2wpkh'), amount: 100_000n }], 1)
 const spend = { script: ownScript(BIP84(0), 'p2wpkh'), amount: 100_000n, path: BIP84(0), fingerprint: MASTER_FINGERPRINT }
 const change = { script: ownScript(BIP84(0, 1), 'p2wpkh'), amount: 9_000n, path: BIP84(0, 1) }
+/** A Taproot coin that is not the person's: no key of the wallet is listed for it, and the page left its previous transaction out. */
+const FOREIGN_SCRIPT = ownScript(BIP86(40), 'p2tr')
+const FOREIGN_FUNDING = funding([{ script: FOREIGN_SCRIPT, amount: 50_000n }], 2)
+const foreign = { script: FOREIGN_SCRIPT, amount: 50_000n, kind: 'p2tr' as const }
+const mixedPsbt = (second: Parameters<typeof buildPsbt>[0][number]): string => base64.encode(buildPsbt([spend, second], [{ script: OUTSIDE, amount: 140_000n }, change]).bytes)
 const psbtOf = (inputs: Parameters<typeof buildPsbt>[0]): string => base64.encode(buildPsbt(inputs, [{ script: OUTSIDE, amount: 90_000n }, change]).bytes)
 
 let app: ElectronApplication
@@ -45,7 +50,10 @@ let esplora: EsploraFixture
 const servers: AppServer[] = []
 
 beforeAll(async () => {
-  esplora = await startEsploraFixture({ coins: [{ address: PAYMENT, txid: COIN.txid, hex: hex.encode(COIN.raw), sats: 100_000 }] })
+  esplora = await startEsploraFixture({ coins: [
+    { address: PAYMENT, txid: COIN.txid, hex: hex.encode(COIN.raw), sats: 100_000 },
+    { address: ownAddress(BIP86(40), 'p2tr'), txid: FOREIGN_FUNDING.txid, hex: hex.encode(FOREIGN_FUNDING.raw), sats: 50_000 }
+  ] })
   const launched = await launchShell({ env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ESPLORA_URL: `http://127.0.0.1:${String(esplora.port)}` } })
   app = launched.app
   chrome = launched.chrome
@@ -244,6 +252,43 @@ it('[app:bitcoin-provider-sign-psbt-confirms] reads the transaction that proves 
   expect(await refusedSend).toEqual(refused(-32000))
   expect(broadcasts()).toHaveLength(before + 1)
   expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('[app:bitcoin-provider-sign-psbt-confirms] reads the previous transactions of a P2WPKH input and a foreign P2TR input beside it, shows a checked fee and signs the named input only', async () => {
+  const where = await dapp()
+  await connect(where)
+
+  const signing = request(where, 'signPsbt', { psbt: mixedPsbt(foreign), signInputs: { [PAYMENT]: [0] } })
+  await allowOnThisSite(app)
+  const sheet = await waitConfirm(app)
+  const read = await readConfirm(sheet)
+  const words = `${read.headline} ${read.payloadRows.join(' ')} ${read.note}`
+  expect(words).not.toMatch(/cannot be checked/)
+  expect(words).toMatch(/Fee 1,?000 sats/)
+  expect(read.risk).not.toMatch(/severe/i)
+  await pressConfirm(sheet)
+  const answer = await signing
+  expect(answer.ok).toBe(true)
+  expect(signedInputs(answer as { result: unknown })).toEqual([true, false])
+  const asked = esplora.requests.map((item) => item.url)
+  expect(asked).toContain(`/tx/${COIN.txid}/hex`)
+  expect(asked).toContain(`/tx/${FOREIGN_FUNDING.txid}/hex`)
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('[app:bitcoin-provider-sign-psbt-confirms] shows a severe sheet and signs nothing when the node cannot serve the previous transaction of the foreign P2TR input', async () => {
+  const where = await dapp()
+  await connect(where)
+
+  const signing = request(where, 'signPsbt', { psbt: mixedPsbt({ ...foreign, txid: 'ee'.repeat(32) }), signInputs: { [PAYMENT]: [0] } })
+  await allowOnThisSite(app)
+  const sheet = await waitConfirm(app)
+  const read = await readConfirm(sheet)
+  expect(`${read.headline} ${read.payloadRows.join(' ')} ${read.note}`).toMatch(/cannot be checked/)
+  expect(read.risk).toMatch(/severe/i)
+  await pressReject(sheet).catch(() => {})
+  const answer = await signing
+  expect(answer.ok).toBe(false)
+  expect(broadcasts()).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)
 
 it('[app:bitcoin-provider-sign-psbt-confirms] signs a message with the payment address after a Confirm and refuses an address the page was not given', async () => {

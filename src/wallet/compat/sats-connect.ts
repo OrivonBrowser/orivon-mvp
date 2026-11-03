@@ -35,7 +35,7 @@ export function errorOfOrivon (code: string): SatsRpcError {
 
 /** The reasons the wallet gives a site an address: the one it pays from, and the one a collectible is kept at. */
 export type Purpose = 'payment' | 'ordinals'
-const SERVED: readonly Purpose[] = ['payment', 'ordinals']
+export const SERVED: readonly Purpose[] = ['payment', 'ordinals']
 const KNOWN_PURPOSES: ReadonlySet<string> = new Set(['payment', 'ordinals', 'stacks', 'starknet', 'spark'])
 
 /** The protocol level the answer to `getInfo` states (the library reads it to adapt its requests to older wallets). */

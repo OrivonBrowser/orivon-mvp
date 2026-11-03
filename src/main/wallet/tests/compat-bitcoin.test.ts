@@ -119,7 +119,7 @@ function handlerOf (overrides: Partial<BitcoinCompatDeps> = {}) {
     provided: () => true,
     whyUnavailable: () => 'no-account',
     notice: async (reason, origin) => { noticed.push({ reason, origin }) },
-    site: { given: async () => GIVEN },
+    site: { given: async () => GIVEN, network: async () => 'mainnet' },
     notes,
     disconnected: (origin) => { gone.push(origin) },
     ...overrides
@@ -189,12 +189,15 @@ describe('connecting', () => {
     expect(notes.purposes(ORIGIN, 'BTC_0_1')).toEqual([])
   })
 
-  it('answers only the purposes asked for, and names ordinals in the question only when they were asked', async () => {
+  it('answers only the purposes asked for, yet names both addresses in the question whatever the first request asked for', async () => {
     const { handle, notes } = handlerOf()
     const world = worldOf({}, notes)
     const reply = await handle(ORIGIN, { method: 'getAccounts', params: { purposes: ['payment'] } }, world.tools)
-    expect(world.asks[0]?.noted).toEqual(['payment'])
+    expect(world.asks).toHaveLength(1)
+    expect(world.asks[0]?.noted).toEqual(['payment', 'ordinals'])
     expect(reply).toMatchObject({ ok: true, result: [{ address: PAYMENT, purpose: 'payment' }] })
+    expect(await handle(ORIGIN, { method: 'getAddresses', params: { purposes: ['ordinals'] } }, world.tools)).toMatchObject({ ok: true, result: { addresses: [{ address: ORDINALS, purpose: 'ordinals' }] } })
+    expect(world.asks).toHaveLength(1)
   })
 
   it('answers wallet_connect with an id, the addresses and the network, and refuses the network of another chain', async () => {
@@ -203,6 +206,15 @@ describe('connecting', () => {
     expect(await handle(ORIGIN, { method: 'wallet_connect' }, world.tools)).toMatchObject({ ok: true, result: { id: PAYMENT, walletType: 'software', network: { bitcoin: { name: 'Mainnet' } }, addresses: [{ purpose: 'payment' }, { purpose: 'ordinals' }] } })
     expect(await handle(ORIGIN, { method: 'wallet_connect', params: { network: 'Testnet' } }, world.tools)).toEqual(refused(-32602))
     expect(world.asks).toHaveLength(1)
+  })
+
+  it('refuses a network other than the wallet\'s before it asks, and records no grant', async () => {
+    const { handle } = handlerOf()
+    const world = worldOf()
+    expect(await handle(ORIGIN, { method: 'wallet_connect', params: { network: 'Testnet' } }, world.tools)).toEqual(refused(-32602))
+    expect(world.asks).toEqual([])
+    expect(world.held.size).toBe(0)
+    expect(world.calls).toEqual([])
   })
 
   it('does not ask again once connected', async () => {
@@ -269,7 +281,7 @@ describe('connecting', () => {
   })
 
   it('refuses to answer addresses the wallet\'s own getAddresses did not give, so a stale or aliased principal answers nothing', async () => {
-    const { handle } = handlerOf({ site: { given: async () => ({ ...GIVEN, addresses: [{ ...(GIVEN.addresses[0] as GivenBitcoin['addresses'][number]), address: STRANGER }] }) } })
+    const { handle } = handlerOf({ site: { given: async () => ({ ...GIVEN, addresses: [{ ...(GIVEN.addresses[0] as GivenBitcoin['addresses'][number]), address: STRANGER }] }), network: async () => 'mainnet' } })
     const world = worldOf()
     expect(await handle(ORIGIN, { method: 'getAddresses', params: { purposes: ['payment'] } }, world.tools)).toEqual(refused(-32000))
   })

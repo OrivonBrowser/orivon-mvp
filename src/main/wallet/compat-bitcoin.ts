@@ -12,9 +12,9 @@ import { screenPsbt } from '../../wallet/btc/psbt-screen.js'
 import type { ScreenRefusal } from '../../wallet/btc/psbt-screen.js'
 import {
   accessDenied, addressObjects, balanceResult, connectionResult, errorOfOrivon, infoResult, internalError, invalidParams, networkName, networkResult, notSupported,
-  planRequest, sameNetwork, SatsRpcError, userRejected
+  planRequest, sameNetwork, SatsRpcError, SERVED, userRejected
 } from '../../wallet/compat/sats-connect.js'
-import type { BitcoinPlan, GivenAddress, Purpose } from '../../wallet/compat/sats-connect.js'
+import type { BitcoinPlan, GivenAddress } from '../../wallet/compat/sats-connect.js'
 import type { ConnectNotes } from './connect-notes.js'
 import type { GivenBitcoin, SiteBitcoin } from './bitcoin-site-addresses.js'
 import type { WalletNotice, WalletUnavailable } from './wallet-notice.js'
@@ -100,7 +100,7 @@ export function createBitcoinCompat (deps: BitcoinCompatDeps): CompatHandler {
     }
   }
 
-  async function connect (origin: string, tools: CompatTools, purposes: readonly Purpose[]): Promise<GivenBitcoin> {
+  async function connect (origin: string, tools: CompatTools): Promise<GivenBitcoin> {
     if (!deps.provided(origin)) {
       // The notice takes the place a question would, so a page cannot tell this window from one with a wallet by what happens beside it.
       const release = tools.holdQuestion()
@@ -111,7 +111,8 @@ export function createBitcoinCompat (deps: BitcoinCompatDeps): CompatHandler {
       }
       throw userRejected()
     }
-    const ended = deps.notes.note(origin, ACCOUNTS, purposes)
+    // Whatever the request asked for, every later request can read both addresses, so the question names both.
+    const ended = deps.notes.note(origin, ACCOUNTS, SERVED)
     try {
       await needs(tools, CONNECT)
     } finally {
@@ -120,14 +121,14 @@ export function createBitcoinCompat (deps: BitcoinCompatDeps): CompatHandler {
     return await givenTo(origin, tools)
   }
 
-  function joinedConnect (origin: string, tools: CompatTools, purposes: readonly Purpose[]): Promise<GivenBitcoin> {
+  function joinedConnect (origin: string, tools: CompatTools): Promise<GivenBitcoin> {
     const tab = tools.caller.id
-    if (tab === undefined) return connect(origin, tools, purposes)
+    if (tab === undefined) return connect(origin, tools)
     const byOrigin = connecting.get(tab) ?? new Map<string, Promise<GivenBitcoin>>()
     connecting.set(tab, byOrigin)
     const open = byOrigin.get(origin)
     if (open !== undefined) return open
-    const started = connect(origin, tools, purposes)
+    const started = connect(origin, tools)
     byOrigin.set(origin, started)
     const done = (): void => {
       byOrigin.delete(origin)
@@ -140,7 +141,10 @@ export function createBitcoinCompat (deps: BitcoinCompatDeps): CompatHandler {
   const paymentOf = (given: GivenBitcoin): GivenAddress => given.addresses[0] as GivenAddress
 
   async function connectAnswer (plan: Extract<BitcoinPlan, { kind: 'connect' }>, origin: string, tools: CompatTools): Promise<unknown> {
-    const given = await joinedConnect(origin, tools, plan.purposes)
+    // Before the question: a page on the wrong network is refused without the person being asked to connect it.
+    const network = await deps.site.network(origin)
+    if (network !== null && !sameNetwork(plan.network, network)) throw invalidParams(`This wallet is on ${networkName(network)}.`)
+    const given = await joinedConnect(origin, tools)
     if (!sameNetwork(plan.network, given.network)) throw invalidParams(`This wallet is on ${networkName(given.network)}.`)
     switch (plan.answer) {
       case 'addresses': return { addresses: addressObjects(given.addresses, plan.purposes), network: networkResult(given.network) }

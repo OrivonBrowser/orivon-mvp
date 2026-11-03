@@ -4,6 +4,7 @@ import { createConnectNotes } from '../connect-notes.js'
 import { createConnections } from '../connections.js'
 import { shortAddress } from '../address-views.js'
 import { createWalletConnect } from '../wallet-connect.js'
+import { setState } from '../../../integrations/registry-edit.js'
 import { applyChoices } from '../site-choice.js'
 import { BTC_ADDRESS_0, ETH_ADDRESS_0, SITE, walletFixture } from './wallet-fixture.js'
 
@@ -69,5 +70,13 @@ describe('what the Bitcoin question says when the page also gets an ordinals add
     notes.note(SITE, 'BTC_0_1', ['ordinals'])
     const offer = await connect.offer(SITE, 'shop.example', BTC_ROWS, ASKED)
     expect(offer?.lines).toHaveLength(1)
+  })
+
+  it('draws the single address line when the Taproot list is switched off, even with an ordinals note', async () => {
+    const { connect, notes, integrations } = await connected()
+    expect(integrations.change((entries) => setState(entries, { id: 'builtin:btc-bip86', key: 'BTC_0_1' }, 'off')).ok).toBe(true)
+    notes.note(SITE, 'BTC_0_1', ['ordinals'])
+    const offer = await connect.offer(SITE, 'shop.example', BTC_ROWS, ASKED)
+    expect(offer?.lines).toEqual([`Address: ${shortAddress(BTC_ADDRESS_0)} (Main account)`])
   })
 })

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createSiteBitcoin } from '../bitcoin-site-addresses.js'
+import { setState } from '../../../integrations/registry-edit.js'
 import { applyChoices } from '../site-choice.js'
 import { BTC_ADDRESS_0, OTHER_SITE, SITE, walletFixture } from './wallet-fixture.js'
 
@@ -70,6 +71,24 @@ describe('what a site was given', () => {
     expect(given?.addresses[0]?.address).toBe(given?.addresses[1]?.address)
     expect(given?.addresses[0]).toMatchObject({ addressType: 'p2tr' })
     expect(given?.scripts.map((script) => script.signs)).toEqual([true, true])
+  })
+
+  it('is the payment address alone when the Taproot list is switched off', async () => {
+    const { site, integrations } = await siteOf()
+    expect(integrations.change((entries) => setState(entries, { id: 'builtin:btc-bip86', key: CODE }, 'off')).ok).toBe(true)
+    const given = await site.given(SITE)
+
+    expect(given?.addresses.map((entry) => entry.purpose)).toEqual(['payment'])
+    expect(given?.scripts).toHaveLength(1)
+  })
+
+  it('reads the network of the list without giving the site an index, and is null when no list answers', async () => {
+    const { site, service, triage } = await siteOf()
+    const before = JSON.stringify(triage.state())
+    expect(await site.network(SITE)).toBe('mainnet')
+    expect(JSON.stringify(triage.state())).toBe(before)
+    const none = createSiteBitcoin({ service: { ...service, usableLists: async () => [] }, triage })
+    expect(await none.network(SITE)).toBeNull()
   })
 
   it('is null when no Account can answer for the site', async () => {
