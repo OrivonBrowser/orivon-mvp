@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { memoryStorage, utf8 } from '../../../loader/tests/test-helpers.js'
-import { createHostHandler, sealVerdict } from '../host-handler.js'
+import { createHostHandler, HOST_SANDBOX, sealVerdict } from '../host-handler.js'
 import { INDEX, pinInto, pinned, SCRIPT } from './pinned-bundle.js'
 
 const ORIGIN = 'https://offer.example'
@@ -65,6 +65,46 @@ describe('createHostHandler', () => {
     expect(await (await handler(new Request(`${HTTP_ORIGIN}/`))).text()).toBe(INDEX)
     expect((await handler(new Request('http://127.0.0.1:41235/'))).status).toBe(404)
     expect((await handler(new Request('https://granted.example/'))).status).toBe(404)
+  })
+})
+
+describe('the sandbox of a host document', () => {
+  const allows = (policy: string): string[] => (/(?:^|;\s*)sandbox\s+([^;]*)/.exec(policy)?.[1] ?? '').split(/\s+/).filter((token) => token !== '')
+
+  it('lets a page run its scripts and keep its storage, and gives it no modal: window.print() is ignored, as alert() is', async () => {
+    const { storage, bundleHash } = await pinned(ORIGIN)
+    const handler = await createHostHandler({ storage, bundleHash }, ORIGIN)
+    const policy = (await handler(new Request(`${ORIGIN}/`))).headers.get('content-security-policy') ?? ''
+    expect(allows(policy)).toEqual(['allow-scripts', 'allow-same-origin', 'allow-forms'])
+    expect(policy).toContain("connect-src 'self' data: blob:")
+    expect(HOST_SANDBOX).toBe('sandbox allow-scripts allow-same-origin allow-forms')
+    expect(allows(policy)).not.toContain('allow-modals')
+  })
+
+  it('is on every answer of the handler, a script, a refusal and a document of another kind included', async () => {
+    const { storage, bundleHash } = await pinned(ORIGIN, { '/page.svg': '<svg xmlns="http://www.w3.org/2000/svg"><script>print()</script></svg>' })
+    const handler = await createHostHandler({ storage, bundleHash }, ORIGIN)
+    for (const path of ['/', '/page.js', '/page.svg', '/missing', '/sw.js']) {
+      const policy = (await handler(new Request(`${ORIGIN}${path}`))).headers.get('content-security-policy') ?? ''
+      expect(allows(policy), path).toEqual(['allow-scripts', 'allow-same-origin', 'allow-forms'])
+    }
+    const refused = await handler(new Request('https://granted.example/'))
+    expect(refused.status).toBe(404)
+    expect(allows(refused.headers.get('content-security-policy') ?? '')).toEqual(['allow-scripts', 'allow-same-origin', 'allow-forms'])
+    const denied = await createHostHandler({ storage, bundleHash: `sha256:${'0'.repeat(64)}` }, ORIGIN)
+    expect(allows((await denied(new Request(`${ORIGIN}/`))).headers.get('content-security-policy') ?? '')).toEqual(['allow-scripts', 'allow-same-origin', 'allow-forms'])
+  })
+
+  it('is on the answers of a component host too, and the answer is otherwise unchanged', async () => {
+    const wasm = 'the component'
+    const { storage, bundleHash } = await pinned(ORIGIN, { '/c/c.wasm': wasm, '/c/c.p2/c.js': 'export async function instantiate () {}' })
+    const hash = (await import('node:crypto')).createHash('sha256').update(wasm).digest('hex')
+    const handler = await createHostHandler({ storage, bundleHash, component: { module: 'c/c.wasm', hash } }, ORIGIN)
+    const document = await handler(new Request(`${ORIGIN}/.orivon-integration/component.html`))
+    expect(document.status).toBe(200)
+    expect(document.headers.get('content-type')).toBe('text/html; charset=utf-8')
+    expect(allows(document.headers.get('content-security-policy') ?? '')).toEqual(['allow-scripts', 'allow-same-origin', 'allow-forms'])
+    expect(await document.text()).toContain('<title>integration</title>')
   })
 })
 

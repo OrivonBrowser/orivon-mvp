@@ -20,14 +20,35 @@ const refusal = (reason: string): Response =>
   new Response(`Orivon: ${reason}`, { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } })
 
 /**
+ * The sandbox every answer of a host carries. The page keeps its scripts, its own origin and so its storage; without `allow-modals`
+ * the engine ignores window.print(), which `disableDialogs` does not cover, so a page nobody sees cannot raise the system's print dialog.
+ */
+export const HOST_SANDBOX = 'sandbox allow-scripts allow-same-origin allow-forms'
+
+/** The answer with the sandbox added to the page's policy, whatever it is: a document of any kind may be the entry. */
+function sandboxed (response: Response): Response {
+  // A network error carries no headers, and these statuses carry no body.
+  if (response.type === 'error') return response
+  const headers = new Headers(response.headers)
+  const policy = headers.get('content-security-policy')
+  headers.set('content-security-policy', policy === null || policy === '' ? HOST_SANDBOX : `${policy}; ${HOST_SANDBOX}`)
+  return new Response([204, 205, 304].includes(response.status) ? null : response.body, { status: response.status, statusText: response.statusText, headers })
+}
+
+/**
  * The handler of one host start. The pin is resolved and verified once, here, and handed to the loader's own handler, so the
  * tree that was hashed is the tree that is served; a session outlives an uninstall, a reinstall and an update, so a host
  * builds a fresh handler every time it starts and never reuses one. The handler is given no reach, no grant and no header of
  * its own: a request for any other origin is refused, and the page's policy is the loader's baseline for a bundle that holds
- * nothing. A service worker's script is refused, because a worker can answer the entry from its cache, and the document a
- * worker serves never reaches this handler.
+ * nothing, and every answer is sandboxed (`HOST_SANDBOX`). A service worker's script is refused, because a worker can answer the
+ * entry from its cache, and the document a worker serves never reaches this handler.
  */
 export async function createHostHandler (source: HostSource, origin: string): Promise<AppRequestHandler> {
+  const handler = await handlerOf(source, origin)
+  return async (request) => sandboxed(await handler(request))
+}
+
+async function handlerOf (source: HostSource, origin: string): Promise<AppRequestHandler> {
   if (source.component !== undefined) return await createComponentHandler(source, origin, source.component)
   const resolved = await resolveVerifiedBundle(source.storage, origin)
   if (!resolved.ok) return async () => refusal(resolved.reason)
