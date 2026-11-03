@@ -11,6 +11,8 @@ export const NAMES_CODE = 'NAMES_0_1'
 export const WEB3_SCORE_CODE = 'WEB3_SCORE_0_1'
 /** The code a data-gathering integration that runs as a page answers: the gather group of it. */
 export const DATA_GATHERING_CODE = 'DATA_GATHERING_0_1'
+/** The code an Account answers, for the wallet alone: the browser calls it, no site and no integration can. */
+export const ACCOUNT_CODE = 'ACCOUNT_0_1'
 
 export interface GraphNode {
   readonly id: string
@@ -22,13 +24,15 @@ export interface GraphNode {
  * The codes a declaration answers, by the type that implements a code. A node and a crypto integration answer the
  * codes they list; a resolver and a score provider answer the one code of their kind, and a data gatherer that runs
  * code answers the gather group of its code. An address list is not called under its crypto code and a standard defines
- * a code without answering it, so neither provides one, and a data gatherer that asks a server provides none.
+ * a code without answering it, so neither provides one, and a data gatherer that asks a server provides none. An Account
+ * answers the one code the wallet asks it through.
  */
 export function providesOf (declaration: Integration): readonly StandardCode[] {
   switch (declaration.type) {
     case 'network-node': case 'crypto': return declaration.codes
     case 'name-resolution': return [NAMES_CODE]
     case 'web3-score': return [WEB3_SCORE_CODE]
+    case 'account': return [ACCOUNT_CODE]
     // One that asks a server (`endpoint`) or that gives nothing to run is answered by the browser's own gatherer, not by code.
     case 'data-gathering': return declaration.endpoint === undefined && (declaration.entry !== undefined || declaration.module !== undefined) && declaration.hosting !== 'data' ? [DATA_GATHERING_CODE] : []
     default: return []
