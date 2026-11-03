@@ -1,10 +1,12 @@
 // The `diagnostics` block of a report: what this computer and this build are, shaped from facts main has already
-// read. Every field is a plain number, a flag, or a short name; there is no address, path or free text in it, and
-// the notice lists the groups (docs/privacy/notice.md, "Bug reports you send"). Pure, so the shape is tested.
+// read. Every field is a plain number, a flag, or a short name; there is no address, path or free text in it, except the
+// words Orivon itself showed for a failure it noted (problem-notes.ts), and the notice lists the groups
+// (docs/privacy/notice.md, "Bug reports you send"). Pure, so the shape is tested.
 import { SETTINGS } from '../settings/schema.js'
 import type { SettingKey } from '../settings/schema.js'
 import { newest } from './crash-records.js'
 import type { CrashKind, CrashRecord } from './crash-records.js'
+import type { ProblemNote } from './problem-notes.js'
 
 export type Channel = 'development' | 'source' | 'appimage' | 'linux-package' | 'windows' | 'macos'
 
@@ -100,6 +102,8 @@ export interface DiagnosticsFacts {
     readonly settings: Readonly<Record<string, string | boolean>>
   }
   readonly crashes: readonly CrashRecord[]
+  /** The failures noted in this run, newest first. */
+  readonly problems: readonly ProblemNote[]
 }
 
 export interface Diagnostics {
@@ -110,6 +114,10 @@ export interface Diagnostics {
   readonly processes: ReadonlyArray<{ readonly type: string, readonly count: number, readonly memoryMb: number }>
   readonly browser: DiagnosticsFacts['browser']
   readonly recentCrashes: ReadonlyArray<{ readonly kind: CrashKind, readonly at: string, readonly process: string, readonly reason: string, readonly exitCode: number | null }>
+  /** What Orivon noticed go wrong in this run and showed the person, in the words it showed, with a short reason code. */
+  readonly problems: readonly ProblemNote[]
+  /** The problem the report is about, when the person chose one: also in `problems`. A report never drops it to fit. */
+  readonly problem?: ProblemNote
 }
 
 /** How many local crash records a report lists. */
@@ -168,6 +176,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts): Diagnostics {
     displays: facts.displays.map((display) => ({ width: display.width, height: display.height, scale: display.scaleFactor })),
     processes: groupProcesses(facts.processes),
     browser: facts.browser,
-    recentCrashes: newest(facts.crashes, RECENT_CRASHES).map(({ kind, at, process, reason, exitCode }) => ({ kind, at, process, reason, exitCode }))
+    recentCrashes: newest(facts.crashes, RECENT_CRASHES).map(({ kind, at, process, reason, exitCode }) => ({ kind, at, process, reason, exitCode })),
+    problems: facts.problems
   }
 }

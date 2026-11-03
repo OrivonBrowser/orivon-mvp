@@ -7,10 +7,15 @@ describe('buildDiagnostics', () => {
   const diagnostics = buildDiagnostics(FACTS)
 
   it('has the groups the notice describes, in order, and nothing else', () => {
-    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'recentCrashes'])
+    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
     expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'settings'])
+  })
+
+  it('lists the problems noted in the run as they were noted: the words shown, the code, the times and the count, and nothing else', () => {
+    expect(diagnostics.problems).toEqual(FACTS.problems)
+    expect(Object.keys(diagnostics.problems[0] ?? {})).toEqual(['id', 'area', 'summary', 'code', 'at', 'lastAt', 'count'])
   })
 
   it('states how many tabs carry each tunnel choice, as counts and nothing else', () => {
