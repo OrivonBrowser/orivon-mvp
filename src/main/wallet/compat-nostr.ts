@@ -89,14 +89,39 @@ export function createNostrCompat (deps: NostrCompatDeps): CompatHandler {
     if (tools.abandoned.aborted || missing().length > 0) throw declined()
   }
 
-  /** The notice a window with no Account shows, closed by the person; then the decline a page reads from a person who said no. It takes the place a question would, so a page cannot tell this window from one with a wallet by what happens beside it. */
-  async function available (origin: string, tools: CompatTools): Promise<void> {
-    if (deps.provided(origin)) return
+  // A notice is shown once per tab and site: requests that arrive while it is open join it and are answered when the person closes it.
+  const noticing = new Map<unknown, Map<string, Promise<void>>>()
+
+  /** The notice, holding the place a question would take, so a page cannot tell this window from one with a wallet by what happens beside it. */
+  async function showNotice (origin: string, tools: CompatTools): Promise<void> {
     const release = tools.holdQuestion()
     try {
       await deps.notice(deps.whyUnavailable(), origin, tools.caller, tools.abandoned)
     } finally {
       release()
+    }
+  }
+
+  /** The notice a window with no Account shows, closed by the person; then the decline a page reads from a person who said no. */
+  async function available (origin: string, tools: CompatTools): Promise<void> {
+    if (deps.provided(origin)) return
+    const tab = tools.caller.id
+    if (tab === undefined) {
+      await showNotice(origin, tools)
+    } else {
+      const byOrigin = noticing.get(tab) ?? new Map<string, Promise<void>>()
+      noticing.set(tab, byOrigin)
+      let open = byOrigin.get(origin)
+      if (open === undefined) {
+        open = showNotice(origin, tools)
+        byOrigin.set(origin, open)
+        const done = (): void => {
+          byOrigin.delete(origin)
+          if (byOrigin.size === 0 && noticing.get(tab) === byOrigin) noticing.delete(tab)
+        }
+        open.then(done, done)
+      }
+      await open
     }
     throw declined()
   }

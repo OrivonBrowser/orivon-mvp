@@ -339,6 +339,24 @@ describe('a window with no Account', () => {
     expect(world.holds).toBe(0)
   })
 
+  it('shows one notice to requests of the same tab and site that arrive while it is open, and answers each when it closes', async () => {
+    let close: () => void = () => {}
+    const { handle, noticed } = handlerOf({
+      provided: () => false,
+      notice: async (why, origin) => { noticed.push({ reason: why, origin }); await new Promise<void>((resolve) => { close = resolve }) }
+    })
+    const world = worldOf()
+    const first = handle(ORIGIN, { method: 'getPublicKey' }, world.tools)
+    const second = handle(ORIGIN, { method: 'signEvent', params: [EVENT] }, world.tools)
+    await settle()
+    expect(noticed).toHaveLength(1)
+    expect(world.holds).toBe(1)
+    close()
+    expect(await Promise.all([first, second])).toEqual([refused('denied'), refused('denied')])
+    expect(world.holds).toBe(0)
+    expect(world.asks).toEqual([])
+  })
+
   it('shows no notice while another question of the frame is open, as a window with an Account would not', async () => {
     const { handle, noticed } = handlerOf({ provided: () => false })
     const world = worldOf({ questionOpen: true })
