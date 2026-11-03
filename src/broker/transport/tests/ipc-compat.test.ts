@@ -224,6 +224,75 @@ describe('the handler\'s reach', () => {
     }
   })
 
+  it('gives a notice the question\'s clock and the page\'s own end: its signal aborts at COMPAT_ASK_MS, and when the page stops waiting', async () => {
+    const w = world()
+    const clocks: number[] = []
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms: number) => { clocks.push(ms); return AbortSignal.abort() })
+    try {
+      const ctx = ctxWith({ handler: async (_origin, _request, tools) => ({ ok: true, result: tools.noticeSignal().aborted }) })
+      const response = await handleControlRequest(w.broker, frameFor(APP), envelope('compat.ethereum', { method: 'x' }, 240_000), w.transport, undefined, ctx)
+      expect(clocks).toContain(COMPAT_ASK_MS)
+      expect(response).toMatchObject({ ok: true, result: { result: true } })
+    } finally {
+      timeout.mockRestore()
+    }
+    let signal: AbortSignal | undefined
+    const waiting = ctxWith({ handler: async (_origin, _request, tools) => { signal = tools.noticeSignal(); return await new Promise<never>(() => {}) } })
+    await handleControlRequest(w.broker, frameFor(APP), envelope('compat.ethereum', { method: 'x' }, 30), w.transport, undefined, waiting)
+    expect(signal?.aborted).toBe(true)
+  })
+
+  const CONNECT_CODES = ['ETH_0_1', 'ETH_NET_0_1_READONLY']
+  const CONNECT_GROUPS = ['addresses', 'read']
+
+  it('remembers a notice as a Not now: the same marks, so the next ask of the visit draws nothing, for these codes and for others', async () => {
+    const w = world()
+    const asked: string[] = []
+    const marks: boolean[] = []
+    const ctx = (decline: boolean) => ctxWith({
+      askCodeGrant: async (origin) => { asked.push(origin); return { decision: 'not-now', groups: [] } },
+      handler: async (_origin, _request, tools) => {
+        marks.push(tools.declined(CONNECT_CODES, CONNECT_GROUPS))
+        if (decline) tools.decline(CONNECT_CODES, CONNECT_GROUPS)
+        else await tools.ask(CONNECT_CODES, CONNECT_GROUPS).catch(() => {})
+        marks.push(tools.declined(CONNECT_CODES, CONNECT_GROUPS), tools.declined(['ETH_0_1'], ['addresses']))
+        return { ok: true, result: null }
+      }
+    })
+    await handleControlRequest(w.broker, frameFor(APP), ethereum({ method: 'x' }), w.transport, undefined, ctx(true))
+    await handleControlRequest(w.broker, frameFor(OTHER), ethereum({ method: 'x' }), w.transport, undefined, ctx(false))
+    expect(marks).toEqual([false, true, true, false, true, true])
+    expect(asked).toEqual([OTHER])
+    const afterNotice = w.real.plan(APP, ['ETH_0_1', 'IPFS_0_1'])
+    const afterAnswer = w.real.plan(OTHER, ['ETH_0_1', 'IPFS_0_1'])
+    expect(afterNotice).toEqual({ ...afterAnswer, origin: APP })
+    expect(afterNotice.unasked).toBe(false)
+  })
+
+  it('records a notice\'s Not now only while the page is still on the origin, as an answer is', async () => {
+    const w = world()
+    const frame = frameFor(APP)
+    const ctx = ctxWith({
+      handler: async (_origin, _request, tools) => {
+        ;(frame.sender as { isDestroyed: () => boolean }).isDestroyed = () => true
+        tools.decline(CONNECT_CODES, CONNECT_GROUPS)
+        return { ok: true, result: null }
+      }
+    })
+    await handleControlRequest(w.broker, frame, ethereum({ method: 'x' }), w.transport, undefined, ctx)
+    expect(w.real.plan(APP, CONNECT_CODES, CONNECT_GROUPS).unasked).toBe(true)
+  })
+
+  it('does not call a request declined when what it asks is granted in full, or was never asked', async () => {
+    const w = world()
+    w.real.grant(APP, w.real.plan(APP, CONNECT_CODES, CONNECT_GROUPS), { decision: 'remembered', groups: [{ code: 'ETH_0_1', groups: ['addresses'] }, { code: 'ETH_NET_0_1_READONLY', groups: ['read'] }] })
+    const seen: boolean[] = []
+    const ctx = ctxWith({ handler: async (_origin, _request, tools) => { seen.push(tools.declined(CONNECT_CODES, CONNECT_GROUPS)); return { ok: true, result: null } } })
+    await handleControlRequest(w.broker, frameFor(APP), ethereum({ method: 'x' }), w.transport, undefined, ctx)
+    await handleControlRequest(w.broker, frameFor(OTHER), ethereum({ method: 'x' }), w.transport, undefined, ctx)
+    expect(seen).toEqual([false, false])
+  })
+
   it('calls a function of a granted code as the origin and refuses one it was not granted, without reaching the router', async () => {
     const w = world()
     w.real.grant(APP, w.real.plan(APP, ['ETH_0_1']), allow('ETH_0_1', ['addresses']))

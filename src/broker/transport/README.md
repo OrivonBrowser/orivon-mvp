@@ -68,7 +68,11 @@ params an object or array of at most 256 KiB) and nothing else: an origin, a cal
 `invalid`. The handler is main's (`ctx.compat.ethereum`, read live like the rest of `ControlCtx`), and it is handed tools that act
 only as the origin of the sending frame: the ordinary code question (`use.request`), one call of a granted code (`use.call`), and a
 revoke, plus a hold on the frame's question place for a notice the shim shows instead of a question. A grant, a decline, a per-frame
-question lock and a deadline therefore mean what they mean for `orivon.use`, and the question is cut at `COMPAT_ASK_MS` on its own clock. The reply
+question lock and a deadline therefore mean what they mean for `orivon.use`, and the question is cut at `COMPAT_ASK_MS` on its own clock.
+A notice is a question that was never put, so it has the question's end and the question's marks: `noticeSignal` ends it at `COMPAT_ASK_MS`
+or when the page stops waiting, `decline` records the Not now the person's own would have (for the rest of the visit, while the page is
+still on the origin), and `declined` says that a repeat would draw nothing, so a page cannot tell a window with no Account by how a repeat
+or a long wait ends. The reply
 carries the shim's own error code inside a successful control result, because the control error codes are a closed set. The budget
 the page's side gives the call exceeds `COMPAT_ASK_MS`, the sign deadline and the broadcast together, and `abandoned` is checked by the
 handler before it sends.

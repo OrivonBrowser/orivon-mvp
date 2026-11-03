@@ -681,7 +681,9 @@ key, grant or chain of its own, and gives a page nothing `orivon.use` would not.
 - **Errors.** A call that fails for the browser's own reason maps to the nearest EIP-1193 error: a Reject, a decline or a closed
   question is 4001, too many calls in flight is -32005, a provider that has gone is 4900, and anything else is -32603 with no detail.
 - **No Account.** When no Account answers in the window, `eth_requestAccounts` shows a notice that says why (a private window, no
-  OS keyring, no account) and answers 4001 only when the person closes it. A repeated request joins the open notice or question.
+  OS keyring, no account) and answers 4001 when the person closes it, or when the time a question is given runs out. It is then
+  remembered as a Not now would be: a repeated request, and any other ask of the visit, is answered at once with no notice, as in a
+  window with an Account. A repeated request while the notice is open joins it.
 - **Another wallet global** is a handler behind another `compat.*` control method, published in the same slot, and is mapped onto
   the codes of its own wallet the same way.
 

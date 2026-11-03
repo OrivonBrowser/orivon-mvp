@@ -71,6 +71,16 @@ function toolsFor (broker: Broker, origin: string, ctx: ControlCtx | undefined, 
       }
     },
     holdQuestion: () => openQuestion(event.senderFrame, broker.use.plan(origin, [], undefined).origin),
+    // A notice is a question that was never put: it ends when a question would (the clock or the page), and the person's closing it is a Not now.
+    noticeSignal: () => AbortSignal.any([abandoned, AbortSignal.timeout(COMPAT_ASK_MS)]),
+    declined: (codes, groups) => {
+      const plan = broker.use.plan(origin, codes, groups)
+      return !plan.unasked && plan.codes.some((row) => row.declined)
+    },
+    decline: (codes, groups) => {
+      if (!caller.stillOn(origin)) return
+      broker.use.grant(origin, broker.use.plan(origin, codes, groups), { decision: 'not-now', groups: [] })
+    },
     call: async (code, fn, args) => await call(broker, origin, { code, fn, args }, ctx, abandoned, undefined, caller, event.sender.id),
     revoke: (code, group) => broker.use.revoke(origin, code, group)
   }
