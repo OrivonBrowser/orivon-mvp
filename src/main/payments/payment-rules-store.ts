@@ -20,7 +20,8 @@ export const RULE_KINDS: readonly RuleKind[] = ['never-custodial', 'max-fee', 'p
 
 /** An amount in whole units with up to two decimals, the most a person can mean by a fee in a currency; `parseRule` also requires it above zero. */
 const FEE_LIMIT = /^(?:0|[1-9]\d{0,8})(?:\.\d{1,2})?$/
-const UNIT = /^[A-Z]{3,5}$/
+/** The one currency a fee limit is kept in. */
+export const FEE_LIMIT_UNIT = 'USD'
 const PROTOCOL = /^[a-z][a-z0-9-]{0,31}$/
 
 export type RuleChange = 'saved' | 'invalid' | 'not-saved'
@@ -46,7 +47,7 @@ export function parseRule (value: unknown): Rule | undefined {
     case 'max-fee': {
       const { limit, unit } = value
       // A limit of zero would break every route, because a transfer always costs something.
-      return typeof limit === 'string' && FEE_LIMIT.test(limit) && /[1-9]/.test(limit) && typeof unit === 'string' && UNIT.test(unit) ? { kind: 'max-fee', limit, unit } : undefined
+      return typeof limit === 'string' && FEE_LIMIT.test(limit) && /[1-9]/.test(limit) && unit === FEE_LIMIT_UNIT ? { kind: 'max-fee', limit, unit } : undefined
     }
     case 'only-facilitators': {
       const { ids } = value
@@ -105,15 +106,18 @@ export function createPaymentRulesStore (options: PaymentRulesStoreOptions): Pay
   const { path } = options
   const log = options.log ?? ((message: string) => { console.warn(message) })
   let lists = emptyLists()
+  let blocked = false
   if (path !== null) {
     const read = readStoredFile(path, FILE_VERSION, log)
     if (read.kind === 'read') lists = listsOf(read.file, log)
+    blocked = read.kind === 'unreadable' && !read.kept
   }
 
   const write = (next: Lists): boolean => {
     if (path === null) return true
+    if (blocked) { log('[payments] the payment rules file could not be read and is not written over'); return false }
     try {
-      mkdirSync(dirname(path), { recursive: true })
+      mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
       writeFileAtomic(path, JSON.stringify({ version: FILE_VERSION, rules: next }))
       return true
     } catch (error) {

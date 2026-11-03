@@ -71,7 +71,7 @@ The rest is plain TypeScript over `node:fs` and runs under plain vitest; `integr
 
 **What it depends on.** [`src/integrations/`](../../integrations/) (the model, the changes, the record),
 [`src/contracts/`](../../contracts/), [`src/broker/policy/`](../../broker/policy/) (principals, origins, the standard-code rules),
-[`src/broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts), and
+[`src/broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts), the type of the payment rules settings in [`../payments/payment-rules-settings.ts`](../payments/payment-rules-settings.ts), and
 [`src/loader/manifest/integrations.ts`](../../loader/manifest/integrations.ts) (the reader of a pinned declaration and its hash),
 [`src/standards/official/`](../../standards/official/) (the modules a row is registered for), [`src/standards/record-types/`](../../standards/record-types/) (the record types Loading lists even when no source gathers one) and
 [`src/protocols/resolution/load-order.ts`](../../protocols/resolution/load-order.ts) (the sources of the load order, under Loading in Integrations) with [`record-type-words.ts`](../../protocols/resolution/record-type-words.ts) beside it (the name of a record type), and [`src/protocols/builtin.ts`](../../protocols/builtin.ts) (the address a content identifier is served at), and [`src/protocols/ipfs/names.ts`](../../protocols/ipfs/names.ts) (`publisher-reader.ts` reads an `ipns://` host as a key or a DNS name, and a DNSLink value as the key it names). It reads the

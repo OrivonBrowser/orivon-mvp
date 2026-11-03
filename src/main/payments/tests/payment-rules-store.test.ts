@@ -72,6 +72,19 @@ describe('the rules a person sets for each payment type', () => {
   })
 })
 
+describe('a rules file that cannot be read and was not copied aside', () => {
+  it('is not written over: a change answers not-saved and the file is unchanged', () => {
+    const userData = profile()
+    const path = paymentRulesPath(userData)
+    mkdirSync(join(userData, 'payments'), { recursive: true })
+    writeFileSync(path, 'x'.repeat(5 * 1024 * 1024))
+    const store = createPaymentRulesStore({ path, log: quiet })
+    expect(store.set('ethereum', 'never-custodial', never)).toBe('not-saved')
+    expect(readFileSync(path, 'utf8')).toBe('x'.repeat(5 * 1024 * 1024))
+    expect(store.rules()).toEqual(NO_RULES)
+  })
+})
+
 describe('a rule the store accepts', () => {
   it.each([
     ['a kind that is not one', { kind: 'always-cheap' }],
@@ -81,6 +94,7 @@ describe('a rule the store accepts', () => {
     ['a fee limit in exponent form', { kind: 'max-fee', limit: '1e3', unit: 'USD' }],
     ['a fee limit that is a number', { kind: 'max-fee', limit: 4, unit: 'USD' }],
     ['a fee limit with no unit', { kind: 'max-fee', limit: '4' }],
+    ['a fee limit in another currency', { kind: 'max-fee', limit: '4', unit: 'EUR' }],
     ['a fee limit in a unit that is not a symbol', { kind: 'max-fee', limit: '4', unit: 'us dollars' }],
     ['no facilitator at all', { kind: 'only-facilitators', ids: [] }],
     ['a facilitator listed twice', { kind: 'only-facilitators', ids: ['a', 'a'] }],

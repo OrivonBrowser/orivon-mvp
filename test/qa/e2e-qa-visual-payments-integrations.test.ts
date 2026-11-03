@@ -33,7 +33,7 @@ async function state (check: Check, app: ElectronApplication, name: string, spec
   checkState(check, await captureState(app, name, spec))
 }
 
-/** The rules the page leaves in the profile folder: Ethereum never custodial, at most 5 dollars in fees, and only the direct transfer; Lightning only the other facilitator. */
+/** The rules the page leaves in the profile folder: Ethereum never custodial, at most 5 dollars in fees and only the direct transfer; Bitcoin on-chain prefers Lightning; Lightning never custodial. */
 function seedRules (dir: string): void {
   mkdirSync(join(dir, 'payments'), { recursive: true })
   writeFileSync(join(dir, 'payments', 'rules.json'), JSON.stringify({

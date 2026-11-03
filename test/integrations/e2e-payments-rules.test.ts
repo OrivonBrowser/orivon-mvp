@@ -5,8 +5,8 @@
 // routes by these rules and this order is covered below the page, in src/main/payments/tests/payment-rules-services.test.ts.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-payments-rules.test.ts
-import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
@@ -193,6 +193,25 @@ it('refuses a rule a page forges, and keeps none of it', async () => {
     expect(existsSync(rulesFile(profile))).toBe(false)
     expect(await set({ paymentType: 'ethereum', kind: 'never-custodial', rule: { kind: 'never-custodial', extra: 'ignored' } })).toEqual({ ok: true })
     expect(rulesOnDisk(profile)['ethereum']).toEqual([{ kind: 'never-custodial' }])
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('draws a stored shield rule as on and lets it be cleared, and presses a chip when a named facilitator is gone', async () => {
+  const stored = { version: 1, rules: { ethereum: [{ kind: 'only-facilitators', ids: [DIRECT_ID, 'builtin:gone'] }, { kind: 'always-shield-through', protocol: 'railgun' }], 'bitcoin-onchain': [], lightning: [] } }
+  const { app, chrome } = await launch({ seedProfile: (dir: string) => { mkdirSync(dirname(rulesFile(dir)), { recursive: true }); writeFileSync(rulesFile(dir), JSON.stringify(stored)) } })
+  try {
+    const page = await openPayments(app, chrome)
+    const profile = profileDirOf(app) ?? ''
+    const shield = line(page, 'Ethereum payments', 'Always shield through').locator('input[type="checkbox"]')
+    expect(await shield.isChecked()).toBe(true)
+    expect(await shield.isDisabled()).toBe(false)
+    await drawn(page, async () => { await line(page, 'Ethereum payments', 'Only these facilitators').locator('.chip', { hasText: SECOND }).click() })
+    expect(await waitFor(() => JSON.stringify(rulesOnDisk(profile)['ethereum']).includes(SECOND_ID))).toBe(true)
+    expect(JSON.stringify(rulesOnDisk(profile)['ethereum'])).not.toContain('builtin:gone')
+    await drawn(page, async () => { await switchOf(page, 'Ethereum payments', 'Always shield through').click() })
+    expect(await waitFor(() => !JSON.stringify(rulesOnDisk(profile)['ethereum']).includes('always-shield-through'))).toBe(true)
   } finally {
     await closeElectron(app)
   }

@@ -98,7 +98,8 @@ function feeLine (lines: Lines, type: PaymentType): HTMLElement {
 
 function facilitatorsLine (lines: Lines, type: PaymentType): HTMLElement {
   const rule = ruleOf(lines.answer.rules, type, 'only-facilitators')
-  const named = rule?.ids ?? []
+  const present = new Set(lines.facilitators.map((row) => row.id))
+  const named = (rule?.ids ?? []).filter((id) => present.has(id))
   const chips = lines.facilitators.map((row) => {
     const chip = h('button', {
       className: 'chip',
@@ -126,7 +127,7 @@ function shieldLine (lines: Lines, type: PaymentType): HTMLElement {
   const { shielding } = lines.answer
   if (shielding.length === 0) {
     const note = h('span', { className: 'rule-note muted', id: `shield-none-${type}`, textContent: NO_SHIELDING })
-    const control = ruleSwitch(type, 'always-shield-through', SHIELD_THROUGH, false, () => {}, true)
+    const control = ruleSwitch(type, 'always-shield-through', SHIELD_THROUGH, rule !== undefined, (on) => { if (!on) send(lines, type, 'always-shield-through', null) }, rule === undefined)
     control.querySelector('input')?.setAttribute('aria-describedby', note.id)
     return lineOf(h('span', { className: 'rule-text' }, h('span', { textContent: SHIELD_THROUGH }), note), control)
   }
