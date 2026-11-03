@@ -4515,3 +4515,29 @@ PT-S5-18-2  A Level 4 site the person switched off asks again at its next visit,
   Evidence:  A screenshot of the card before and after, of the question in step 3, and the console of the site's page
   Status:    open
 ````
+
+### FX-68 A private window gives back no list grant the person took away, and a widget follows the tunnel of the tab it is in
+
+````
+PT-FX-68-1  A dashboard whose list grant the person took back opens Orivon's new tab in a private window, on Windows and macOS
+  Added:     2026-11-03, FX-68, branch wip/int-FX-68
+  Check:     That a dashboard chosen with its list grant, allowed in private windows, and then stripped of that grant in its site's info, is not the page a private window opens, and that the same dashboard with the grant is
+  Why here:  The unit specs read the grant from a profile folder made in a test; only a real profile on each system shows that the site-info switch takes the stored grant away, that a private window copies what the profile holds when it opens, and that the new tab the person sees is Orivon's
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. A site at a local name that offers a dashboard (test/apps/integrations/dashboard-fixture/), added and chosen in orivon://integrations with both presses, then allowed in private windows from its row
+  Steps:     1. Open a private window and a new tab in it. 2. Close it. 3. In a normal window open the dashboard site, then its site info, Uses, and switch 'See every integration you installed' off. 4. Open a private window and a new tab in it. 5. In the normal window open a new tab. 6. Switch the grant on again from the same place and open a private window and a new tab
+  Expected:  Step 1: the dashboard's page, listing the integrations with no question. Step 4: Orivon's own new tab, with no page of the site. Step 5: the dashboard's page, which cannot draw its list and says so. Step 6: the dashboard's page lists the integrations again
+  Failure:   The dashboard's page listing the integrations in step 4: the private window gave the grant back. Orivon's own new tab in step 6: the grant was read from the wrong place
+  Evidence:  A screenshot of the new tab in steps 1, 4 and 6
+  Status:    open
+
+PT-FX-68-2  A widget on a new tab that is sent through a tunnel reaches its site only through that tunnel, on Windows and macOS
+  Added:     2026-11-03, FX-68, branch wip/int-FX-68
+  Check:     That a widget Orivon's new tab shows, in a tab whose tunnel button is set to a tunnel, makes its requests through that tunnel and not from this computer's address, and goes back to the ordinary route when the tab's choice is taken away
+  Why here:  The end-to-end spec reads which session the widget runs in; only a SOCKS5 server that logs destinations, or a Nym client, shows on each system that the widget's own requests left by the tunnel
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and Settings, Tunnels set to a SOCKS5 server on 127.0.0.1 that logs every destination. A site offering a widget (test/apps/integrations/widget-fixture/) served at a name that is only reachable through that server; the widget added from the site's info
+  Steps:     1. Open a new tab and read the proxy's log. 2. Set the tab's tunnel button to the proxy and read the log. 3. Take the choice away and read the log. 4. Open a new tab, set its button to the proxy before the page settles, and read the log
+  Expected:  Step 1: the widget's site is requested directly, outside the proxy. Step 2: the widget is drawn again and the log shows the widget's site and its files requested through the proxy. Step 3: the widget is drawn again and the log shows no new request through the proxy. Step 4: the widget's site appears in the proxy's log
+  Failure:   A request for the widget's site in the proxy's log missing in step 2 or 4: the widget did not follow its tab's tunnel. A request through the proxy in step 3: the choice was kept
+  Evidence:  The proxy's destination log after each step, and a screenshot of the new tab with the widget
+  Status:    open
+````
