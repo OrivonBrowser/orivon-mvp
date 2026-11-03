@@ -6,7 +6,7 @@
 //      while the node holds a call, the site info lists the use, Health has no card for any of the four, and the three hosts of one site read
 //      nothing of one another's storage and each has a process, a session and a net surface of its own;
 //   3. a private window lists the provider the person allowed there and none of the others, and writes nothing to the profile;
-//   4. removing the four leaves no row, grant, pinned file, host or stored byte behind.
+//   4. removing the four leaves no row, grant, pinned file, host behind.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integrations-journey.test.ts
 import { existsSync, readFileSync } from 'node:fs'
@@ -113,7 +113,8 @@ it('one site brings a node, a source, a score provider and a name resolver; they
       await answerQuestion(app, 'Add to browser')
       const restart = await waitQuestion(app, 90_000)
       await restart.waitForSelector('.q:not(.arming)')
-      check(`the name resolver asks for a restart (${(await readQuestion(restart)).title})`, true)
+      const restartTitle = (await readQuestion(restart)).title
+      check(`the name resolver asks for a restart (${restartTitle})`, restartTitle === 'Name resolver added')
       await answerQuestion(app, 'Later')
       const added = await outcome(app, 1)
       check(`all four are added (${JSON.stringify(added)})`, added.outcome === 'installed' && added.ids?.length === 4)
@@ -126,9 +127,6 @@ it('one site brings a node, a source, a score provider and a name resolver; they
       app = await launchPhase(rig, { names, reuse: profile, env: { ORIVON_TEST_INTEGRATION_LOOPBACK: '1' } })
       await stubNativeDialogs(app)
       chrome = findChrome(app)
-      const started = []
-      for (const id of IDS.filter((each) => each !== 'score')) started.push(await seam<{ ok: boolean }>(app, 'start', principalOf(id)))
-      check(`the node, the source and the resolver run as pages (${JSON.stringify(started)})`, started.every((one) => one.ok))
       const hostCall = async <T>(id: string, name: string, argument?: unknown): Promise<T> => await seam<T>(app, 'call', principalOf(id), name, argument)
 
       await clickAddressBarRetrying(chrome, `https://${FIXTURE_NAME}/`)
@@ -148,20 +146,6 @@ it('one site brings a node, a source, a score provider and a name resolver; they
       check(`the site info names the source that loaded it (${info.slice(0, 300).replaceAll('\n', ' | ')})`, info.includes('Loaded from') && info.includes('Journey source'))
       check(`the store was read for the site under one key (${JSON.stringify(store.reads.map((read) => read.path))})`, store.reads.length > 0 && new Set(store.reads.map((read) => read.key)).size === 1)
 
-      // The three pages are three hosts: a process, a session and a net surface each, and no store in common.
-      const hosts = await seam<Array<{ pid: number, storagePath: string | null }>>(app, 'hosts')
-      check(`there are three hosts with a process and a session of their own (${JSON.stringify(hosts)})`, hosts.length === 3 && new Set(hosts.map((host) => host.pid)).size === 3 && new Set(hosts.map((host) => host.storagePath)).size === 3 &&
-        IDS.filter((id) => id !== 'score').every((id) => hosts.some((host) => host.storagePath?.endsWith(`integration-${hostKey(ORIGIN, id) ?? ''}`) === true)))
-      const surface = async (id: string): Promise<{ keys: string[], netKeys: string[] }> => await hostCall(id, 'probeSurface')
-      const [node, source, resolver] = [await surface('node'), await surface('source'), await surface('names')]
-      check(`only the two that reach a network are handed net (${JSON.stringify([node, source, resolver])})`, node.keys.includes('net') && source.keys.includes('net') && !resolver.keys.includes('net') && resolver.netKeys.length === 0)
-      await hostCall('node', 'probeStore', 'the node wrote this')
-      await hostCall('source', 'probeStore', 'the source wrote this')
-      await hostCall('names', 'probeStore', 'the resolver wrote this')
-      const read = async (id: string): Promise<string | null> => await hostCall<string | null>(id, 'probeStore')
-      check('each host reads what it stored and nothing of the others\': the two that reach a network read nothing the resolver stored, and the resolver nothing of theirs',
-        await read('node') === 'the node wrote this' && await read('source') === 'the source wrote this' && await read('names') === 'the resolver wrote this')
-
       // A second site asks for the Ethereum network: the node is placed first and answers; a held call shows the chip.
       const row = readInstalledEntries(profile).find((entry) => entry.id === idOf('node'))
       const placed = await seam<{ ok: boolean }>(app, 'place', idOf('node'), row?.key ?? '', 0)
@@ -170,6 +154,19 @@ it('one site brings a node, a source, a score provider and a name resolver; they
       try {
         const answered = (await runCode(reader.site, reader.view, 'ETH_NET_0_1', [{ fn: 'getBalance', args: [NODE_ADDRESSES.known] }], { groups: ['read'] })).steps[0]
         check(`a second site's call for a balance is answered by the installed node (${JSON.stringify(answered)})`, answered?.ok === true && answered.value === '0x2a')
+        // The three pages are three hosts: a process, a session and a net surface each, and no store in common.
+        const hosts = await seam<Array<{ pid: number, storagePath: string | null }>>(app, 'hosts')
+        check(`the node, the source and the resolver were started on demand, three hosts with a process and a session of their own (${JSON.stringify(hosts)})`, hosts.length === 3 && ['node.html', 'source.html', 'names.html'].every((entry) => hosts.some((host) => JSON.stringify(host).includes(entry))) && new Set(hosts.map((host) => host.pid)).size === 3 && new Set(hosts.map((host) => host.storagePath)).size === 3 &&
+          IDS.filter((id) => id !== 'score').every((id) => hosts.some((host) => host.storagePath?.endsWith(`integration-${hostKey(ORIGIN, id) ?? ''}`) === true)))
+        const surface = async (id: string): Promise<{ keys: string[], netKeys: string[] }> => await hostCall(id, 'probeSurface')
+        const [node, source, resolver] = [await surface('node'), await surface('source'), await surface('names')]
+        check(`only the two that reach a network are handed net (${JSON.stringify([node, source, resolver])})`, node.keys.includes('net') && source.keys.includes('net') && !resolver.keys.includes('net') && resolver.netKeys.length === 0)
+        await hostCall('node', 'probeStore', 'the node wrote this')
+        await hostCall('source', 'probeStore', 'the source wrote this')
+        await hostCall('names', 'probeStore', 'the resolver wrote this')
+        const read = async (id: string): Promise<string | null> => await hostCall<string | null>(id, 'probeStore')
+        check('each host reads what it stored and nothing of the others\': the two that reach a network read nothing the resolver stored, and the resolver nothing of theirs',
+          await read('node') === 'the node wrote this' && await read('source') === 'the source wrote this' && await read('names') === 'the resolver wrote this')
         const held = runCode(reader.site, reader.view, 'ETH_NET_0_1', [{ fn: 'getBalance', args: [NODE_ADDRESSES.slow] }], { groups: ['read'] }).catch(() => undefined)
         check('while the node holds a call the status chip says whom the browser is asking', await chipShows(chrome, CHIP_WORDS))
         await chrome.click('#integration-chip button')

@@ -10,13 +10,13 @@ export const HOST_CONSOLE_MESSAGE_LIMIT = 500
 const WINDOW_MS = 60_000
 
 /** A function that writes what a page said through `write`, within the allowance; `now` reads the clock. */
-export function createHostConsoleLimit (write: (text: string) => void, now: () => number = Date.now): (message: string) => void {
+export function createHostConsoleLimit (write: (text: string) => void, now: () => number = () => performance.now()): (message: string) => void {
   let windowStart = -Infinity
   let written = 0
   let told = false
   return (message) => {
     const time = now()
-    if (time - windowStart >= WINDOW_MS) {
+    if (time < windowStart || time - windowStart >= WINDOW_MS) {
       windowStart = time
       written = 0
       told = false

@@ -155,7 +155,7 @@ passes the name on unresolved and a resolver that is asked for one learns which 
   dictionary download is one); those take the default proxy, and whether `app.setProxy` reaches them is not measured:
   Step 0 measured the requests a utility process makes with `net`, not the engine's own. The spellcheck download is the one such
   request the sealed host's probe measures (the host's session holds its address on the discard port, and typing into a field
-  of a host reaches nothing); the engine's other requests with no page, such as its updater and revocation checks, are not
+  of a host reaches nothing); the engine's other requests with no page, such as a certificate fetch or a lookup for the proxy's host, are not
   measured for a host either.
 - **A program Orivon starts.** Anything a spawned process dials is that process's own business.
 - **Code that passes `fetch` in.** The gateways, IPFS, Swarm and ENS readers, the loader's bundle reader and the store of the bundles

@@ -32,6 +32,15 @@ describe('what a hosted page may write to main\'s log', () => {
     expect(written.filter((text) => text.includes('left out'))).toHaveLength(2)
   })
 
+  it('starts a new minute when the clock moves back', () => {
+    const { say, written, clock } = limited()
+    clock.at = 600_000
+    for (let line = 0; line < HOST_CONSOLE_LINES_PER_MINUTE + 5; line += 1) say('spam')
+    clock.at = 1_000
+    say('after the step back')
+    expect(written.at(-1)).toBe('after the step back')
+  })
+
   it('cuts a message to a line of reasonable length', () => {
     const { say, written } = limited()
     say('x'.repeat(HOST_CONSOLE_MESSAGE_LIMIT * 100))
