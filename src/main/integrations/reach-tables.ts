@@ -43,6 +43,9 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'ACCOUNT_0_1.accountGetKey': 'free',
   'ACCOUNT_0_1.accountOperate': 'free',
   'ACCOUNT_0_1.accountCipher': 'free',
+  // Browser-only, like the Account's: the wallet calls an installed Crypto and an installed Address list, and no integration can use either.
+  'ADDRESS_LIST_0_1.describe': 'free',
+  'ADDRESS_LIST_0_1.addresses': 'free',
   'BOLTZ_NET_0_1.pairs': 'free',
   'BOLTZ_NET_0_1.createSubmarine': 'writes',
   'BOLTZ_NET_0_1.swapStatus': 'free',
@@ -63,6 +66,9 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'BTC_NET_0_1.broadcastTransaction': 'writes',
   'BTC_PRICE_0_1.price': 'free',
   'CRYPTO_ACCESS_0_1.supported': 'free',
+  'CRYPTO_RULES_0_1.addressFromKey': 'free',
+  'CRYPTO_RULES_0_1.prepare': 'free',
+  'CRYPTO_RULES_0_1.finish': 'free',
   // The gather group is the browser's alone, and the other group hands its arguments to the source the person ordered for the record type, never to a party they pick.
   ...Object.fromEntries(['mount', 'read', 'report', 'fetch'].map((fn) => [`DATA_GATHERING_0_1.${fn}`, 'free' as const])),
   'ETH_0_1.getAddresses': 'free',

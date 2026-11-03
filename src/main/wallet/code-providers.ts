@@ -18,12 +18,15 @@ import { confirmAndCipher, confirmAndSign } from './sign-flow.js'
 import type { SignFlowDeps } from './sign-flow.js'
 import { mustBeWanted, openSession, partiesOfCall } from './wallet-session.js'
 import type { Session, SessionDeps } from './wallet-session.js'
+import type { InstalledCryptos } from './installed-cryptos.js'
 import type { WalletService } from './wallet-service.js'
 
 export interface WalletProvidersDeps extends SessionDeps {
   readonly service: Pick<WalletService, 'siteAddress' | 'accountOf' | 'usableLists'>
   readonly reads: Pick<NetReads, 'eth' | 'transaction'>
   readonly flow: SignFlowDeps
+  /** The Crypto the person installed in place of the build's (Ethereum and Nostr), when the registry's active Crypto of the code is one. Left out, the build's answers. */
+  readonly cryptos?: Pick<InstalledCryptos, 'cryptoFor'>
 }
 
 const WHERE = 'this computer'
@@ -60,7 +63,8 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
       mustBeWanted(context)
       const net = deps.reads.eth(context, partiesOfCall(deps, context))
       if (fn === 'chainId') return await net('chainId', [])
-      const crypto = createEthCrypto({ net })
+      const built = createEthCrypto({ net })
+      const crypto = deps.cryptos?.cryptoFor(code, built, context) ?? built
       const session = await openSession(deps, crypto, code, context)
       if (fn === 'getAddresses') return [session.text]
       const verb = Object.hasOwn(ETH_VERBS, fn) ? ETH_VERBS[fn] : undefined
@@ -116,11 +120,12 @@ function btcProvider (deps: WalletProvidersDeps): CodeProvider {
 
 function nostrProvider (deps: WalletProvidersDeps): CodeProvider {
   const code = 'NOSTR_0_1'
-  const crypto = createNostrCrypto()
+  const builtin = createNostrCrypto()
   return {
     ...PROVIDER_FIELDS(NOSTR_WALLET_PROVIDER_ID, 'Orivon Nostr', code),
     async call (_code, fn, args, context) {
       mustBeWanted(context)
+      const crypto = deps.cryptos?.cryptoFor(code, builtin, context) ?? builtin
       const session = await openSession(deps, crypto, code, context)
       if (fn === 'getPublicKey') return nostrKeyAnswer(session.publicKey) ?? refused('failed')
       if (fn === 'signEvent') {

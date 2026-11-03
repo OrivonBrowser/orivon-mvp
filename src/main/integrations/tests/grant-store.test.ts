@@ -22,6 +22,15 @@ describe('the record of what a person accepted', () => {
     expect(again.list()).toEqual([grant])
   })
 
+  it('keeps how an Address list described itself, and drops a record whose pins are not text', () => {
+    const userData = profile()
+    const store = new GrantStore(userData, { writable: true, log: quiet })
+    const grant = grantFor(monero, undefined, { listPins: { ETH_0_1: '["derivation","m/44\'/60\'/0\'/1/{i}",null]' } })
+    store.put(grant)
+    expect(new GrantStore(userData, { writable: true, log: quiet }).get(grant.principal)?.listPins).toEqual(grant.listPins)
+    expect(grantOf({ ...JSON.parse(JSON.stringify(grant)), listPins: { ETH_0_1: 3 } })).toBeNull()
+  })
+
   it('is replaced by a later record of the same principal and forgotten by delete, which says whether it forgot anything', () => {
     const userData = profile()
     const store = new GrantStore(userData, { writable: true, log: quiet })

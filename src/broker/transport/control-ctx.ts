@@ -3,7 +3,7 @@
 
 import type { CapabilityRequest, WebsiteScore } from '../../contracts/index.js'
 import type { CodeGrantCaller, UseCtx } from '../use-contracts.js'
-import type { CompatReply, CompatRequest, WeblnRequest } from './compat-validation.js'
+import type { CompatEvent, CompatReply, CompatRequest, WeblnRequest } from './compat-validation.js'
 import type { PayCtx, PayGrant } from './pay-host.js'
 
 /**
@@ -100,10 +100,23 @@ export type CompatHandler = (origin: string, request: CompatRequest, tools: Comp
 /** Answers one request of `window.webln`, as a handler does: a failure is a reply with `ok: false`. */
 export type WeblnHandler = (origin: string, request: WeblnRequest, tools: CompatTools) => Promise<CompatReply>
 
-/** The shims main has installed, by the control method that reaches them (`compat.ethereum` is `ethereum`). Read live, like the rest of the context. */
+/** Who is waiting for an event: the frame the wait came from, which the shim keeps at most one wait for. */
+export interface CompatWait {
+  readonly frame: object | null
+}
+
+/**
+ * Waits for the next events of a shim for one page (`compat.awaitEvent`) and answers them, or null when the wait ended with none: main
+ * ends each wait at its own deadline, when the page navigates or goes, or when the same frame starts another wait.
+ */
+export type CompatWaiter = (origin: string, wait: CompatWait, tools: CompatTools) => Promise<readonly CompatEvent[] | null>
+
+/** The shims main has installed, by the control method that reaches them (`compat.ethereum` is `ethereum`, `compat.webln` is `webln`, `compat.bitcoin` is `bitcoin`, `compat.awaitEvent` is `ethereumEvents`). Read live, like the rest of the context. */
 export interface CompatHost {
   readonly ethereum?: CompatHandler | undefined
   readonly webln?: WeblnHandler | undefined
+  readonly bitcoin?: CompatHandler | undefined
+  readonly ethereumEvents?: CompatWaiter | undefined
 }
 
 export interface CompatCtx {

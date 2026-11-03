@@ -3,7 +3,8 @@
 **What lives here.** The sheet a signature is confirmed in, and the wash that dims and silences the page while it is
 up. A confirmation has three parts: the shell draws the frame (who asks, the asker's Web3 Score, the operation's
 score, the risk) and the facts strip (what a code's decoder read from the payload itself), and an integration may
-draw the body between them. Nothing here is signed; the caller asks and acts on the answer.
+draw the body between them. Nothing here is signed; the caller asks and acts on the answer. The same sheet carries an Account's panel opened to set the
+Account up (`setup` on the spec): a title, the panel and one Close, with no facts and no Reject or Confirm.
 
 | File | Job |
 |---|---|

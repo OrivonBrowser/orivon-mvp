@@ -4,6 +4,7 @@ import type { StandardCode } from '../../contracts/index.js'
 
 export type RunRefusalCode =
   | 'not-runnable'
+  | 'list-unusable'
   | 'provider-silent'
   | 'provider-malformed'
   | 'feed-unreadable'
@@ -82,6 +83,10 @@ export const conformanceFailed = (name: string, code: string, failed: number, ra
 /** The code an Account's keys are reached through is a module of this site that is not a network node. */
 export const accountTransportKind = (code: string): RunRefusal =>
   refusal('account-transport', `${code}, the transport this Account reaches its keys through, is not a network code.`)
+
+/** `why` finishes the sentence "gave a path for CODE that ...": the list is held to the coin's keys and to the lists already offered before the question. */
+export const listUnusable = (name: string, code: string, why: string): RunRefusal =>
+  refusal('list-unusable', `${name} gave a path for ${code} that ${why}, so it is not added.`)
 
 export const nodeUnchecked = (name: string): RunRefusal =>
   refusal('node-unchecked', `This version of Orivon cannot test ${name} yet, so it does not add it.`)

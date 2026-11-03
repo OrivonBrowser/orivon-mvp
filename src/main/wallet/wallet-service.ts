@@ -9,6 +9,7 @@ import { choiceFor, ensureIndex, MAIN_GROUP_ID } from '../../wallet/address-grou
 import { BTC_REQUIRES } from '../../wallet/btc/btc-crypto.js'
 import { ETH_REQUIRES } from '../../wallet/eth/eth-crypto.js'
 import { NOSTR_REQUIRES } from '../../wallet/nostr/nostr-crypto.js'
+import type { AddressListInfo } from '../../wallet/address-list.js'
 import { compatibleAccounts, listsFor, siteAddressFor, type AccountOffer, type CryptoOffer, type SiteAddressResult, type TriageSources } from '../../wallet/triage.js'
 import type { ModuleKind } from '../../standards/module-format.js'
 import { BTC_CRYPTO_ID, ETH_CRYPTO_ID, NOSTR_CRYPTO_ID, WALLET_LISTS } from './builtins.js'
@@ -28,6 +29,8 @@ export interface WalletServiceDeps {
   /** The kind of a standard module, for an Account that reaches its key through a network code. */
   readonly kindOf: (code: string) => ModuleKind | undefined
   readonly events: WalletEvents
+  /** The Cryptos and Address lists the person installed, beside those the build ships. Left out, only the build's are offered. */
+  readonly installed?: () => Promise<{ readonly cryptos: readonly CryptoOffer[], readonly lists: readonly AddressListInfo[] }>
   readonly log?: (message: string) => void
 }
 
@@ -78,7 +81,8 @@ export function createWalletService (deps: WalletServiceDeps): WalletService {
         if (code !== undefined && kind !== undefined) kinds[code] = kind
       }
     }
-    return { entries: deps.entries(), cryptos: CRYPTOS, lists: WALLET_LISTS, accounts, kinds }
+    const installed = await deps.installed?.() ?? { cryptos: [], lists: [] }
+    return { entries: deps.entries(), cryptos: [...CRYPTOS, ...installed.cryptos], lists: [...WALLET_LISTS, ...installed.lists], accounts, kinds }
   }
 
   return {

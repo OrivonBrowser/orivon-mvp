@@ -43,7 +43,8 @@ async function setup (options: { privateSession?: boolean, phrase?: boolean } = 
     account: createMnemonicAccount({ keystore: made.keystore, signer: supervisor, privateSession: options.privateSession ?? false, allowedInPrivate: () => integrations.entries().some((entry) => entry.id === MNEMONIC_ACCOUNT_ID), log: () => {} }),
     signer: supervisor,
     signingLog: new SigningLog({}),
-    triage: createTriageStore({ log: () => {} })
+    triage: createTriageStore({ log: () => {} }),
+    connections: { switchOff: () => {}, onChange: () => () => {} }
   } as unknown as WalletServices
   installWalletCodes(ctx, { wallet, scores: { operationFor: async () => NOT_RATED }, places: { contentsById: () => undefined, stillOnContents: () => false }, siteScore: async () => ({ level: null }), tell: async () => {}, payLink: async () => ({ kind: 'begun' }) })
   await settled()

@@ -20,6 +20,8 @@ export interface UpdateKept {
   keep: (origin: string, offeredKey: string) => void
   /** Forgets the site: its integrations are gone, or the person asked again by hand. */
   forget: (origin: string) => void
+  /** Forgets every site, so every version is asked about again. */
+  forgetAll: () => void
 }
 
 export interface UpdateKeptOptions {
@@ -42,13 +44,15 @@ export function createUpdateKept (options: UpdateKeptOptions): UpdateKept {
   const log = options.log ?? ((message: string) => { console.warn(message) })
   const path = options.userData === undefined ? undefined : join(options.userData, INTEGRATIONS_DIR, UPDATE_KEPT_FILE)
   const kept = path === undefined ? new Map<string, string>() : readKept(path, log)
-  const save = (): void => {
-    if (path === undefined) return
+  const save = (): boolean => {
+    if (path === undefined) return true
     try {
       mkdirSync(join(options.userData ?? '', INTEGRATIONS_DIR), { recursive: true, mode: 0o700 })
       writeFileAtomic(path, JSON.stringify({ version: VERSION, kept: Object.fromEntries(kept) }))
+      return true
     } catch (error) {
       log(`[integrations] the versions kept could not be saved: ${String(error)}`)
+      return false
     }
   }
   return {
@@ -62,6 +66,10 @@ export function createUpdateKept (options: UpdateKeptOptions): UpdateKept {
     },
     forget: (origin) => {
       if (kept.delete(origin)) save()
+    },
+    forgetAll: () => {
+      kept.clear()
+      if (!save()) throw new Error('the versions kept could not be saved')
     }
   }
 }

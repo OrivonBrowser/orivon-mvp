@@ -2,15 +2,15 @@
 // component, an Account, or a data source that runs as a page): a way to start the host over the pinned bundle and reach the integration's
 // functions through its channel, and a way to end it that clears everything it kept.
 // Plain types: the pool of hosts and the channel behind them are wired where the install is (`../install/`).
-import type { AccountIntegration, DataGatheringIntegration, Integration, NetworkNodeIntegration } from '../../contracts/index.js'
+import type { AccountIntegration, AddressListIntegration, CryptoIntegration, DataGatheringIntegration, Integration, NetworkNodeIntegration } from '../../contracts/index.js'
 import type { ConformanceInvoke } from '../../standards/conformance.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 
 /** What a node's host reads of its codes: which functions it provides and how long each may take. */
 export type NodeRegistry = Pick<StandardRegistryView, 'lookup' | 'groupsFor' | 'functionsFor' | 'isCoreAnswered'>
 
-/** An integration that an install tests through a host of its own: a network node (a page or a component), an Account, or a data source that runs as a page. */
-export type PageIntegration = NetworkNodeIntegration | DataGatheringIntegration | AccountIntegration
+/** An integration that an install tests through a host of its own: a network node (a page or a component), an Account, a Crypto, an Address list, or a data source that runs as a page. */
+export type PageIntegration = NetworkNodeIntegration | DataGatheringIntegration | AccountIntegration | CryptoIntegration | AddressListIntegration
 
 /** One integration to start for its tests. */
 export interface NodeStart {

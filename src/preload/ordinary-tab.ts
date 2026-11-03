@@ -5,6 +5,7 @@ import { installHidAnnounce } from './hid-announce.js'
 import { exposeShimGlobals } from './expose-shim-globals.js'
 import { exposeChildHostConnect } from './expose-child-host-connect.js'
 import { exposeEthereum } from './expose-ethereum.js'
+import { exposeBitcoinProvider } from './expose-bitcoin.js'
 import { exposeWebln } from './expose-webln.js'
 import { installEmbedEventRelay } from './embed-event-relay.js'
 import { installFormWatch } from './form-watch.js'
@@ -56,6 +57,8 @@ export function exposeOrdinaryTabSurface (): void {
   // the page-caller check from the internal-net slot once, here, before exposeFetchRoute() releases it. This function runs in a tab's
   // top frame only, and returns above for an extension's own page, so a frame or such a page never has a provider.
   exposeEthereum()
+  // The Bitcoin provider a sats-connect dApp discovers (surface/bitcoin-provider.ts): same order rule, same top frames, same pages left out.
+  exposeBitcoinProvider()
   // `window.webln`, whose one working method pays an invoice through the payment sheet (surface/webln.ts). Same order rule as the provider above.
   exposeWebln()
   // ADR-0017: routes this tab's own fetch(), XMLHttpRequest and

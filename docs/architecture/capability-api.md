@@ -667,15 +667,51 @@ key, grant or chain of its own, and gives a page nothing `orivon.use` would not.
 | `personal_sign`, `eth_signTypedData_v4` | Error 4100 unless the address is the one the origin was given; asks once for `ETH_0_1` `sign`; the confirmation sheet draws on every call |
 | `eth_sendTransaction` | As a signature, and asks for `ETH_NET_0_1` `broadcast` in the same question; the signed bytes are sent once, and only if the page still waits |
 | `wallet_switchEthereumChain` | `null` for mainnet, error 4902 for any other chain: the codes name no other network |
+| `eth_blockNumber`, `eth_getBalance`, `eth_call`, `eth_estimateGas`, `eth_getTransactionCount`, `eth_getCode`, `eth_getTransactionReceipt`, `eth_getTransactionByHash`, `eth_getLogs`, `eth_gasPrice`, `eth_maxPriorityFeePerGas`, `eth_feeHistory`, `eth_getBlockByNumber` | Error 4100 until the origin is connected; then a read under `ETH_NET_0_1_READONLY`, answered as a node answers (a revert is error 3 with its data; a log range past the module's limit is -32005; `pending` reads as `latest`; transactions of a block are hashes) |
 | `eth_sign`, `eth_signTransaction`, `wallet_addEthereumChain`, `wallet_watchAsset`, `eth_subscribe` | Error 4200 |
 | any other method | Error -32601 |
 
+- **Events.** A listener for `accountsChanged`, `chainChanged`, `connect` or `disconnect` starts a wait of at most 25 s in main
+  (`compat.awaitEvent`), asked again while a listener is left; main answers it when something changed. The page is told only about
+  its own origin: `accountsChanged` follows the origin's accounts read at that moment as its own call (a connection turned off in
+  site info or on the wallet page, a new address, the same addresses in another order), `connect` the first account, and
+  `disconnect` (4900) the loss of the Account that answered. `wallet_revokePermissions` ends the connection and the reads with it.
+  What a page is owed is kept per tab, at most one event of each name, and dropped when the tab goes to another document.
+  `chainChanged` has no source while the provider serves mainnet alone.
 - **Errors.** A call that fails for the browser's own reason maps to the nearest EIP-1193 error: a Reject, a decline or a closed
   question is 4001, too many calls in flight is -32005, a provider that has gone is 4900, and anything else is -32603 with no detail.
 - **No Account.** When no Account answers in the window, `eth_requestAccounts` shows a notice that says why (a private window, no
   OS keyring, no account) and answers 4001 only when the person closes it. A repeated request joins the open notice or question.
 - **Another wallet global** is a handler behind another `compat.*` control method, published in the same slot, and is mapped onto
-  the codes of its own wallet the same way.
+  the codes of its own wallet the same way. The Bitcoin one is below.
+
+#### `window.OrivonProviders.BitcoinProvider` over `BTC_0_1` and `BTC_NET_0_1`
+
+A sats-connect dApp (WBIP-004) finds a Bitcoin wallet through `window.btc_providers`, a list of `{ id, name, icon }`, and resolves the
+chosen `id` as a path under `window`. Orivon lists `Orivon` with the id `OrivonProviders.BitcoinProvider` in an ordinary tab's top
+frame, appending to a list another script made and making it when none did. Like the Ethereum shim it exists before the page's first
+script, in no frame below the top frame and in no extension page, has no authority of its own, and acts only as the origin the
+browser read from the sending frame. It speaks JSON-RPC as the library reads it: `request(method, params)` settles `{ jsonrpc, id,
+result }` or `{ jsonrpc, id, error: { code, message } }` and never rejects.
+
+| Request | Answer |
+|---|---|
+| `getInfo` | The protocol version, `platform: 'web'`, the methods served; with no connection |
+| `getAddresses`, `getAccounts`, `wallet_connect` | The ordinary code question for `BTC_0_1` `addresses` and `BTC_NET_0_1_READONLY`, naming both addresses; the `payment` address (the site's index on the list it chose, native SegWit by default) and the `ordinals` address (the same index on the Taproot list beside it); a purpose for another chain is left out, and a request naming nothing else is -32602 |
+| `wallet_disconnect` | `null`; takes back every row the shim asked for |
+| `getBalance` | The confirmed and unconfirmed sats of the payment address, read through the network reads the origin was given; -32002 with no connection |
+| `signMessage` | A BIP-322 signature with the payment address after the sign question and a confirmation on every call; -32002 for an address the origin was not given |
+| `signPsbt` | The PSBT back with the inputs signed that the page named in `signInputs` (each an address the origin was given, spent by that input) or, when it named none, those that pay to the address the site can sign for; the other inputs lose their key origins before the signer sees them and get them back in the answer. With `broadcast: true` it also asks for `BTC_NET_0_1` `broadcast`, sends the signed transaction once, and answers its id |
+| `sendTransfer` | Builds the payment from the confirmed coins of the payment address at the node's normal fee, asks for the sign and broadcast rows in one question, and answers the transaction id after a Confirm |
+| any other method | Error -32601 |
+
+- **Errors.** A Reject, a decline or a closed question is -32000, an origin with no connection is -32002, a served method asked
+  for something the wallet does not do is -32001, bad parameters are -32602 and anything else is -32603 with no detail.
+- **The security of a PSBT.** The signer signs every input that lists one of the person's keys, and a page writes the PSBT, so the
+  shim signs exactly the inputs the page named and the origin was given the address of, writes the wallet's own key origin on them,
+  and strips the origins of every other input. An input whose amount cannot be proven (a native SegWit input with no previous
+  transaction) is refused, with the previous transaction read from the Bitcoin node when the page left it out.
+- **No Account.** As the Ethereum shim: a notice that says why, answered -32000 only when the person closes it.
 
 ### Compatibility shims: `window.webln` over the payment sheet
 
