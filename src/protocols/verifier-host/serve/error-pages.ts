@@ -56,7 +56,7 @@ const PAGES: Readonly<Record<ErrorPage, { status: number, title: string, lead: s
   'held-resolver': {
     status: 503,
     title: 'Orivon is asking before this site loads',
-    lead: "A name resolver you installed said where this name points, and it does not prove its answers, so Orivon cannot tell that the content is the one the name's owner chose. The site holds permissions it was given while its files were checked, so Orivon asks first. Answer the question above, or Try again to be asked again; you can also put Orivon's own light client, Helios, first in Integrations."
+    lead: "A name resolver you installed said where this name points, and it does not prove its answers, so Orivon cannot tell that the content is the one the name's owner chose. The site holds permissions it was given while its files were checked, so Orivon asks first. Answer the question above, or Try again to be asked again; you can also turn the name resolver off in Integrations."
   },
   unsupported: {
     status: 501,

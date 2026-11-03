@@ -13,6 +13,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { NewInstalled } from '../../integrations/registry-edit.js'
 import type { FirstManifestApp, Loader } from '../../loader/index.js'
 import { declarationHashOf, effectiveHosting } from '../../loader/manifest/integrations.js'
+import { PAGE_SOURCE_RECORD_TYPES } from '../../protocols/verifier-host/protocol.js'
 import { installedNamesDescriptor } from '../../protocols/installed-names.js'
 import { SHARE_GROUP } from '../../standards/floors.js'
 import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, codeGroupRisk, hidAccessRow, integrationGrantRow } from '../../standards/risk-table.js'
@@ -20,7 +21,7 @@ import type { SofteningAnswer, SofteningLookup } from '../consent/score-softenin
 import { accountRefusals, transportOf } from './account-checks.js'
 import { governanceRefusals, redefinitionRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
-import { libraryNeedsKeptSite, noDashboardPage, noIntegrations, noPage, notRunnable, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin } from './install-refusals.js'
+import { libraryNeedsKeptSite, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { plannedUses } from './planned-uses.js'
@@ -91,6 +92,12 @@ function pageRefusal (declaration: Integration): Refusal | null {
   return runs ? noPage(declaration.name) : null
 }
 
+/** A page cannot gather IPFS or Swarm content: its bytes would reach the site unchecked, so only a source that asks a server (whose blocks the host checks) may. */
+function pageContentRefusal (declaration: Integration): Refusal | null {
+  if (declaration.type !== 'data-gathering' || declaration.endpoint !== undefined || effectiveHosting(declaration) !== 'page') return null
+  return declaration.records.some((record) => !(PAGE_SOURCE_RECORD_TYPES as readonly string[]).includes(record) && (record === 'ipfs' || record === 'bzz')) ? pageHostedContentRecords(declaration.name) : null
+}
+
 function checksOf (declaration: Integration, context: DeclarationContext, uses: readonly PlannedUse[]): readonly Refusal[] {
   const { origin, entries, standards, alongside = [] } = context
   if (integrationPrincipal(origin, declaration.id) === null) return [unsafeOrigin(origin)]
@@ -98,7 +105,7 @@ function checksOf (declaration: Integration, context: DeclarationContext, uses: 
   if (turnedOff !== undefined) return [revoked(turnedOff)]
   const gate = context.skipRunnableGate === true ? null : runnableRefusal(declaration)
   const cycle = cycleRefusal(declaration, origin, entries, alongside)
-  const page = pageRefusal(declaration)
+  const page = pageRefusal(declaration) ?? pageContentRefusal(declaration)
   return [
     ...(gate === null ? [] : [gate]),
     ...(page === null ? [] : [page]),

@@ -284,6 +284,13 @@ describe('the refusals on an item', () => {
       expect(await codes(gatherer({ hosting: 'page', endpoint: 'https://store.example' }))).toEqual([])
     })
 
+    it('refuses a page that gathers IPFS or Swarm content, which the host could not check, and lets a server or an arw page through', async () => {
+      expect(await codes(gatherer({ id: 'ipfs', records: ['ipfs'], entry: 'source.html' }))).toEqual(['not-runnable'])
+      expect(await codes(gatherer({ id: 'both', records: ['arw', 'bzz'], entry: 'source.html' }))).toEqual(['not-runnable'])
+      expect(await codes(gatherer({ id: 'ipfs', records: ['ipfs'], endpoint: 'https://store.example' }))).toEqual([])
+      expect(await codes(gatherer({ entry: 'source.html' }))).toEqual([])
+    })
+
     it('still refuses one that runs as a component, with the words every unrunnable hosting has', async () => {
       const plan = await planOf([gatherer({ hosting: 'component', module: 'source.wasm', hash: SHA })])
       expect(plan.items[0]?.refusals.map((refusal) => refusal.code)).toEqual(['not-runnable'])

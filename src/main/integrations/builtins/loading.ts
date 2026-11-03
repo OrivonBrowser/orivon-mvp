@@ -74,6 +74,9 @@ export const loadOrderFacts = (entries: readonly IntegrationEntry[]): Array<Load
 export function installedRowsOf (entries: readonly IntegrationEntry[]): InstalledRows {
   const rows: Record<string, InstalledRow> = {}
   for (const { row, source } of loadTableOf(entries)) {
+    const declaration = source.declaration
+    const pageOnly = declaration?.type === 'data-gathering' && declaration.endpoint === undefined && effectiveHosting(declaration) === 'page'
+    if (pageOnly && gatherRecordOf(source.key) === undefined) continue
     if (!source.builtIn && (RECORD_TYPES as readonly string[]).includes(source.key)) rows[row.id] = { type: source.key as RecordType, name: source.name }
   }
   return rows

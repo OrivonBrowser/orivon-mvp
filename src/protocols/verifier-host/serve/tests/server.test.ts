@@ -734,6 +734,7 @@ describe('the loopback server, for a site held back from a source nothing can ch
     expect(reply.headers['x-orivon-failure']).toBe('held')
     expect(reply.text).toContain('A name resolver you installed said where this name points')
     expect(reply.text).not.toContain('Ethereum node')
+    expect(reply.text).not.toContain('Helios')
     expect(notices).toEqual([{ host: 'resolved.eth', row: 'ipfs-node', node: 'Fixture names', resolver: true, navigation: true }])
   })
 

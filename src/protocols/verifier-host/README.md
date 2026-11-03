@@ -220,7 +220,7 @@ The totals go to main as `node-traffic` at most once a second, with a last repor
 costs nothing while nobody looks. Nothing here decides anything: the figures are only what the Available networks popup says.
 
 **A server an installed integration names is asked for blocks, and nothing it says is believed** ([`endpoint-sources.ts`](endpoint-sources.ts), [`endpoint-fence.ts`](endpoint-fence.ts)).
-A data-gathering declaration for IPFS or Swarm that names an `https:` endpoint brings one row of the load order. Main lists each as an `EndpointSource` in
+A data-gathering declaration that runs as a page gathers `arw` and `magnet` only: install refuses a page for `ipfs` or `bzz`, whose bytes the host could not check, and `installedRowsOf` lists no row for one already installed. A data-gathering declaration for IPFS or Swarm that names an `https:` endpoint brings one row of the load order. Main lists each as an `EndpointSource` in
 `HostConfig.endpointSources` (the row's registry id, its record type, the endpoint, the name the declaration gave it), and `startIpfs` and `startSwarm`, on the
 direct route and in a tunnel's set alike, add one source for each beside the built-in rows: the same `createIpfsGatherer` or `createSwarmGatherer`, with the
 endpoint as its only gateway or Bee API and no IPNS name service. Every block is checked against its CID and every chunk against its address by the gatherer, as
