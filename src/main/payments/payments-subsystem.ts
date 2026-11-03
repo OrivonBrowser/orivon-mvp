@@ -135,7 +135,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     supportedAssets: registry.supportedAssets,
     holdings: async (origin) => options.privateSession ? [] : await holdings(origin),
     executorFor: (facilitatorId) => options.privateSession ? undefined : executors.get(facilitatorId),
-    executorIds: () => new Set(executors.keys()),
+    executorIds: () => new Set([...executors.values()].map((executor) => executor.id)),
     portsFor
   }
 }

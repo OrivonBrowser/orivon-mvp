@@ -2,10 +2,10 @@
 // folder, synced, then renamed) before the runner goes on, so the signed bytes of a leg are on disk before anything is sent. A private
 // session gives no folder: it keeps nothing in memory either that a restart could resume. A file this version cannot read is set aside
 // whole and a record it cannot read stays in the file as text, so nothing the person might still owe is thrown away unseen.
-import { mkdirSync, readFileSync, renameSync } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
-import { EMPTY_FILE, fileText, readFile } from './in-progress-model.js'
+import { EMPTY_FILE, MAX_FILE_BYTES, fileText, readFile } from './in-progress-model.js'
 import type { ReadFile, StoredPayment } from './in-progress-model.js'
 
 export const IN_PROGRESS_FILE = 'in-progress.json'
@@ -35,13 +35,16 @@ export function openInProgressStore (options: InProgressStoreOptions): InProgres
   if (dir !== undefined) {
     const path = join(dir, IN_PROGRESS_FILE)
     let text: string | undefined
+    let oversized = false
     try {
-      text = readFileSync(path, 'utf8')
+      // A file past the cap is never read into memory: it is set aside whole, as an unreadable one is.
+      oversized = statSync(path).size > MAX_FILE_BYTES
+      if (!oversized) text = readFileSync(path, 'utf8')
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') log(`[payments] the payments in progress could not be read: ${(error as Error).message}`)
     }
-    if (text !== undefined) {
-      loaded = readFile(text, options.knownExecutors)
+    if (oversized || text !== undefined) {
+      loaded = text === undefined ? { ...EMPTY_FILE, whole: true } : readFile(text, options.knownExecutors)
       if (loaded.whole) {
         const aside = `${IN_PROGRESS_ASIDE_PREFIX}${String(now())}`
         try {

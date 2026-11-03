@@ -101,8 +101,8 @@ function fundsWords (payment: StoredPayment): string {
 }
 
 export interface ViewContext {
-  /** Payment ids whose leg waits for the person: asked once this launch and answered with no decision. */
-  readonly parked: ReadonlySet<string>
+  /** Payments whose leg waits for the person, by the reason it was parked: asked once this launch and answered with no decision. */
+  readonly parked: ReadonlyMap<string, StopReason>
   /** Records that could not be read, by the id the panel names them with. */
   readonly unreadable: readonly string[]
 }
@@ -110,7 +110,8 @@ export interface ViewContext {
 const isActive = (payment: StoredPayment): boolean => payment.legs.some((stored) => !isFinishedState(stored.state)) && !payment.legs.some((stored) => stored.state === 'failed')
 
 function itemOf (payment: StoredPayment, context: ViewContext): PaymentItemView {
-  const parked = context.parked.has(payment.id)
+  const reason = context.parked.get(payment.id)
+  const parked = reason !== undefined
   const legs = payment.legs.map((stored) => ({ icon: icon(stored, parked), text: legText(stored.leg) }))
   const title = `${payment.amount} ${payment.unit.symbol} to ${siteWords(payment.payer)}`
   const failedAt = payment.legs.findIndex((stored) => stored.state === 'failed')
@@ -119,8 +120,7 @@ function itemOf (payment: StoredPayment, context: ViewContext): PaymentItemView 
   const at = currentAt === -1 ? payment.legs.length - 1 : currentAt
   const current = payment.legs[at] as StoredLeg
   if (failedAt !== -1) {
-    const reason = current.stop ?? 'check-failed'
-    return { id: payment.id, title, status: 'stopped', legs, now: `It stopped: ${reasonWords(reason)}.`, ifItStops: fundsWords(payment), actions: ['dismiss'] }
+    return { id: payment.id, title, status: 'stopped', legs, now: `It stopped: ${reasonWords(current.stop ?? 'check-failed')}.`, ifItStops: fundsWords(payment), actions: ['dismiss'] }
   }
   const finished = currentAt === -1
   const refunded = payment.legs.some((stored) => stored.state === 'refunded')
@@ -129,7 +129,7 @@ function itemOf (payment: StoredPayment, context: ViewContext): PaymentItemView 
     title,
     status: finished ? (refunded ? 'stopped' : 'done') : parked ? 'waiting' : 'active',
     legs,
-    now: finished ? nowWords(current, at) : parked && refundAt === -1 ? 'Now: waiting for your signature' : nowWords(current, at),
+    now: finished ? nowWords(current, at) : reason === 'waiting-signature' && refundAt === -1 ? 'Now: waiting for your signature' : parked && refundAt === -1 ? `It is waiting: ${reasonWords(reason)}.` : nowWords(current, at),
     ifItStops: ifItStopsWords(current),
     actions: parked ? ['ask-again'] : finished && refunded ? ['dismiss'] : []
   }
