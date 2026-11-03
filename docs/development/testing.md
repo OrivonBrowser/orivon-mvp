@@ -250,6 +250,12 @@ A spec that needs a USB HID device makes one with
 and opens its hidraw node to the user. Where Docker or `/dev/uhid` is missing the spec skips with the reason in
 its name, and `ORIVON_REQUIRE_VIRTUAL_HID=1` makes the skip a failure.
 
+A spec that needs a Ledger Nano X plugs the emulated one from
+[`speculos`](../../test/support/speculos/README.md): Ledger's Ethereum app in Speculos behind a virtual device with Ledger's ids,
+its screen and buttons driven by the spec. The app is built from Ledger's source the first time (a few minutes) and kept in the
+cache. Where Docker or `/dev/uhid` is missing the spec skips with the reason in its name, and `ORIVON_REQUIRE_SPECULOS=1`
+makes the skip a failure.
+
 A spec that needs a real chain uses a devnet from [`test/support/devnets/`](../../test/support/devnets/README.md): a
 short-lived Docker container, opt-in with `ORIVON_DEVNETS=1`, skipped with the reason in its name otherwise.
 
