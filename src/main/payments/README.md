@@ -40,7 +40,7 @@ executors of the direct transfer, of the Boltz swap, of THORChain and of Uniswap
 | `payment-routes.ts` | the words of a row: the path of the coins, fee, time, grade, the rule line, what a rule a route breaks says, and each leg's custody and "if it stops" lines |
 | `install-payment-sheet.ts` | `createShellPaymentSheet`: the shell's window, the tab's slot and the confirmation sheet behind `PaymentSheet` |
 | `compat-webln.ts` | `createWeblnCompat`: `window.webln.sendPayment` read as a payment: the invoice decoded and checked here (network, amount in whole satoshis, time left for a lockup to confirm), the ask built from the invoice's own amount, the gate entered through `beginInternal`, and the preimage checked against the invoice's payment hash before the page is told |
-| `pay-link.ts` | `createPayLink`: a payment that main builds for a `bitcoin:` link, shown in the same sheet as a page's `orivon.pay`, with no page waiting on the answer |
+| `pay-link.ts` | `createLinkPayer`: a payment that main builds for a `bitcoin:` link, shown in the same sheet as a page's `orivon.pay`, with no page waiting on the answer |
 | `install-pay.ts` | `installPay`: wires the gate to the shell's tabs, the pop-up blocker's record of the person's input and the question panel, and publishes `ctx.payHost` |
 | `leg-scores.ts` | `createLegScores`: each leg's Web3 Score from the contract its signature is for, and the route's weakest-leg score; `legSubject` |
 | `executors/executor.ts` | `LegExecutor` (`start`, `advance`, `adopt`, `refund`), `LegState`, `ConfirmedLeg`, `LegError` |

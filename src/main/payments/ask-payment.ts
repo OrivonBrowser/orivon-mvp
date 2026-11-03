@@ -221,7 +221,11 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
     let route = shown.route
     if (route.expiresAt - services.now() < REFRESH_MARGIN_MS) {
       const before = session.ranked
-      await replan(services, input, session)
+      try {
+        await replan(services, input, session)
+      } catch {
+        return signal.aborted ? { kind: 'closed' } : { kind: 'reshow', notice: NOT_PREPARED_WORDS }
+      }
       if (signal.aborted) return { kind: 'closed' }
       const fresh = session.ranked.find((entry) => entry.route.id === shown.route.id)
       if (fresh === undefined || !sameSheet(before, session.ranked)) {
@@ -282,7 +286,7 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
     stop = runner.onChange(() => {
       const item = runner.view().items.find((candidate) => candidate.id === id)
       const last = item?.legs[item.legs.length - 1]
-      if (item === undefined || item.status === 'stopped' || item.status === 'done' || (last !== undefined && PAST_SIGNATURE.has(last.icon))) release()
+      if (item === undefined || item.status === 'stopped' || item.status === 'done' || item.status === 'waiting' || (last !== undefined && PAST_SIGNATURE.has(last.icon))) release()
     })
     outcome.then(release, release)
   }

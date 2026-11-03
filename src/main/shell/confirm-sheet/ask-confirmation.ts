@@ -31,8 +31,8 @@ export interface PaymentHoldOptions {
 }
 
 interface HeldTab extends PaymentHoldOptions {
-  /** The sheets that were asked while the tab was held, in the order they were asked: each starts when the hold ends. */
-  readonly waiting: Array<() => void>
+  /** The sheets that were asked while the tab was held, in the order they were asked: each starts when the payment ends, and is cancelled when the page leaves. */
+  readonly waiting: Array<{ readonly begin: () => void, readonly cancel: () => void }>
   released: boolean
 }
 
@@ -136,7 +136,7 @@ function leave (window: ShellWindow, tabId: string, hold: TabHold, sheet: Sheet)
 /**
  * Keeps the tab for a payment: from now until `release`, a sheet that is not the payment's own (its routes, or a signature it asks for) is not
  * queued but held back, and is asked when the hold ends. Without it the person who pressed Pay could be shown the page's own request next, and
- * confirm it as the next step of the route. A hold ends by itself when the tab navigates to another document or goes. Undefined when the
+ * confirm it as the next step of the route. A hold ends by itself when the tab navigates to another document or goes, and the sheets held back are then cancelled. Undefined when the
  * tab is gone or already held.
  */
 export function holdTabForPayment (window: ShellWindow, tabId: string, options: PaymentHoldOptions): PaymentHold | undefined {
@@ -146,18 +146,19 @@ export function holdTabForPayment (window: ShellWindow, tabId: string, options: 
   if (byTab.has(tabId)) return undefined
   const entry: HeldTab = { ...options, waiting: [], released: false }
   let stopWatching: () => void = () => {}
-  const release = (): void => {
+  const end = (act: (waiting: { begin: () => void, cancel: () => void }) => void): void => {
     if (entry.released) return
     entry.released = true
     stopWatching()
     if (byTab.get(tabId) === entry) byTab.delete(tabId)
-    for (const begin of entry.waiting.splice(0)) {
-      try { begin() } catch (error) { console.error('[confirm-sheet] asking a sheet that waited for a payment failed:', error) }
+    for (const waiting of entry.waiting.splice(0)) {
+      try { act(waiting) } catch (error) { console.error('[confirm-sheet] ending a sheet that waited for a payment failed:', error) }
     }
   }
   byTab.set(tabId, entry)
-  stopWatching = watchNavigation(window, tabId, release)
-  return { release }
+  // The page that asked the held-back sheets is gone when the tab navigates: they are cancelled, never asked of the new document.
+  stopWatching = watchNavigation(window, tabId, () => { end((waiting) => { waiting.cancel() }) })
+  return { release: () => { end((waiting) => { waiting.begin() }) } }
 }
 
 const refused = (): Confirmation => ({ answer: Promise.resolve('cancelled'), failed: async () => {}, finish: () => {} })
@@ -261,7 +262,7 @@ export function openConfirmation (window: ShellWindow, tabId: string, rawSpec: C
   // A tab held for a payment shows nothing that is not the payment's: another sheet of the tab waits, out of the slots' queue, until the hold ends.
   if (heldTab === undefined || ofPayment) begin()
   else if (heldTab.waiting.length >= MAX_HELD_BACK) sheet.cancel()
-  else heldTab.waiting.push(begin)
+  else heldTab.waiting.push({ begin, cancel: sheet.cancel })
 
   return {
     answer,

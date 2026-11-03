@@ -326,13 +326,23 @@ describe('holdTabForPayment: a tab kept for one payment', () => {
     expect(heldConfirmation(idOf(sheets()[0]))?.spec.step).toBe('Step 1 of 2: sign the swap')
   })
 
-  it('ends by itself when the tab navigates to another document, and the sheets held back are then asked', () => {
+  it('ends by itself when the tab navigates to another document, and the sheets held back are then cancelled, never asked of the new page', async () => {
     const fake = fakeWindow()
     holdTabForPayment(fake.window, 'a', { stepWords })
-    void openConfirmation(fake.window, 'a', SPEC)
+    const held = openConfirmation(fake.window, 'a', SPEC)
     expect(sheets()).toHaveLength(0)
     navigate(fake.contents.get('a') as FakeContents)
-    expect(sheets()).toHaveLength(1)
+    await expect(held.answer).resolves.toBe('cancelled')
+    expect(sheets()).toHaveLength(0)
+  })
+
+  it('cancels the sheets held back when the tab\'s contents are destroyed', async () => {
+    const fake = fakeWindow()
+    holdTabForPayment(fake.window, 'a', { stepWords })
+    const held = openConfirmation(fake.window, 'a', SPEC)
+    ;(fake.contents.get('a') as FakeContents).emit('destroyed')
+    await expect(held.answer).resolves.toBe('cancelled')
+    expect(sheets()).toHaveLength(0)
   })
 
   it('keeps a hold through a navigation inside the document', () => {

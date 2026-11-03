@@ -194,7 +194,7 @@ export const confirmSheetPage: OverlayPage = {
         const close = h('button', { type: 'button', className: 'btn primary cs-close', onclick: () => { void overlay.request({ type: 'close', id: view.id }) } }, 'Close')
         return h('div', { className: 'cs-foot cs-failed', role: 'alert' }, h('p', { className: 'cs-failure' }, `Your account could not sign: ${failure ?? 'it gave no reason'}`), h('div', { className: 'btn-row' }, close))
       }
-      if (view.body.kind === 'payment') return paymentFoot(view, view.body, payState, paymentActions)
+      if (view.body.kind === 'payment') return paymentFoot(view, view.body, payState, paymentActions, PAYMENT_NOTE)
       const reject = h('button', { type: 'button', className: 'btn cs-reject', onclick: () => { press(view.id, 'reject') } }, 'Reject')
       const confirm = h('button', { type: 'button', className: `btn primary cs-confirm${view.risk === 'severe' || view.risk === 'high' ? ' risky' : ''}`, onclick: () => { press(view.id, 'confirm') } }, confirmButtonText(view))
       return h('div', { className: 'cs-foot' }, h('p', { className: 'cs-note' }, NOTE), h('div', { className: 'btn-row' }, reject, confirm))
@@ -230,7 +230,7 @@ export const confirmSheetPage: OverlayPage = {
         h('div', { className: 'cs-head-side' }, rule === undefined ? null : h('p', { className: 'cs-rule' }, rule), h('p', { className: 'cs-op' }, operationScoreText(view.operationScore))))
       const panel = view.body.kind === 'integration' ? view.panel : undefined
       if (view.body.kind === 'payment') {
-        replaceChildren(root, head, factsStrip(view), paymentBody(view, view.body, payState, paymentActions), footer(view, view.phase, view.failure))
+        replaceChildren(root, head, factsStrip(view), paymentBody(view, view.body, payState, paymentActions, PAYMENT_NOTE), footer(view, view.phase, view.failure))
       } else if (panel === undefined || view.body.kind !== 'integration') {
         replaceChildren(root, head, factsStrip(view), body(view), footer(view, view.phase, view.failure))
       } else {
