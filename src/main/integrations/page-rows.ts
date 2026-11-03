@@ -4,7 +4,7 @@
 import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { IntegrationType, StandardCode } from '../../contracts/index.js'
 import { formatStandardCode, parseStandardCode } from '../../broker/policy/standard-code.js'
-import { entryProvides } from '../../integrations/dependency-graph.js'
+import { INSTALLABLE_CRYPTO_CODES, LISTABLE_CODES, entryProvides } from '../../integrations/dependency-graph.js'
 import { backToBuiltIn } from '../../integrations/registry-edit.js'
 import { RECORD_TYPES } from '../../standards/record-types/index.js'
 import { accountKeyWords } from './account-words.js'
@@ -57,6 +57,8 @@ export interface PageRow {
   readonly note?: string
   /** A Web3 Score provider's block list, when this build has the switch: whether it is used, and what the browser holds of it. Set by the domain, not by `pageList`. */
   readonly blockList?: PageBlockList
+  /** An installed Crypto or Address list whose tests at install all passed, with at least one that expected an answer. Set by the domain, not by `pageList`. */
+  readonly verified?: true
 }
 
 export interface PageBlockList {
@@ -80,6 +82,15 @@ export function withBlockLists (list: PageList, facts: BlockListFacts): PageList
       const note = facts.noteOf(row.id)
       return { ...row, blockList: { on: facts.isOn(row.id), ...(note === undefined ? {} : { note }) } }
     })
+  }
+}
+
+/** `list` with 'verified' on each row of a Crypto or an Address list, for a coin the wallet asks it for, that `isVerified` says earned it. */
+export function withVerified (list: PageList, isVerified: (id: string) => boolean): PageList {
+  const asked = (row: PageRow): boolean => row.type === 'crypto' ? INSTALLABLE_CRYPTO_CODES.includes(row.key) : row.type === 'address-list' && LISTABLE_CODES.includes(row.key)
+  return {
+    ...list,
+    rows: list.rows.map((row) => !row.builtIn && asked(row) && isVerified(row.id) ? { ...row, verified: true as const } : row)
   }
 }
 

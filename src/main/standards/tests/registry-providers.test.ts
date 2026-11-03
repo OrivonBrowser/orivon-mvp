@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
-import { move, setState } from '../../../integrations/registry-edit.js'
+import { move, replaceActive, setState } from '../../../integrations/registry-edit.js'
 import { topLevel } from '../../../standards/call-context.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import type { IntegrationsService } from '../../integrations/integrations-service.js'
@@ -438,5 +438,57 @@ describe('the providers of a row that provides only some groups of a code', () =
     standards.providers.govern(table)
     service.install(installed(resolverDeclaration('res', ['.sol']), '.sol'))
     expect(standards.providers.providersFor('NAMES_0_1').map((entry) => [entry.keys, entry.groups])).toEqual([[['.sol'], { NAMES_0_1: ['read'] }]])
+  })
+})
+
+describe('the providers of an installed Crypto', () => {
+  const eth = (id: string): CodeProvider => ({ id, name: id, where: 'this computer', codes: ['ETH_0_1'], call: async () => id })
+  const nostr = (id: string): CodeProvider => ({ id, name: id, where: 'this computer', codes: ['NOSTR_0_1'], call: async () => id })
+
+  function cryptoSetup () {
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+    service.seedBuiltIns([builtIn('eth', 'crypto', 'ETH_0_1', { provides: ['ETH_0_1'] }), builtIn('nostr', 'crypto', 'NOSTR_0_1', { provides: ['NOSTR_0_1'] })])
+    const standards = createStandardsService({ now: Date.now })
+    const table = createRegistryProviders({
+      integrations: service,
+      held: (code) => standards.providers.held(code),
+      coreFor: (code) => standards.providers.coreFor(code),
+      shared: (entry) => entry.type === 'crypto' ? (entry.key === 'ETH_0_1' ? 'wallet-eth' : entry.key === 'NOSTR_0_1' ? 'wallet-nostr' : undefined) : undefined
+    })
+    standards.providers.govern(table)
+    standards.providers.add(eth('wallet-eth'))
+    standards.providers.add(nostr('wallet-nostr'))
+    table.bind('builtin:eth', 'wallet-eth')
+    table.bind('builtin:nostr', 'wallet-nostr')
+    return { service, standards }
+  }
+
+  const both: Integration = { type: 'crypto', id: 'both', name: 'Both', codes: ['ETH_0_1', 'NOSTR_0_1'] }
+
+  it('are answered by the wallet\'s provider of the coin for the row that is active, whichever Crypto that is', () => {
+    const { service, standards } = cryptoSetup()
+    service.install(installed(both, 'NOSTR_0_1'))
+    expect(ids(standards, 'NOSTR_0_1')).toEqual(['wallet-nostr'])
+    service.change((entries) => replaceActive(entries, { id: `${ORIGIN}#both`, key: 'NOSTR_0_1' }))
+    expect(ids(standards, 'NOSTR_0_1')).toEqual(['wallet-nostr'])
+    const states = Object.fromEntries(service.entries().filter((row) => row.type === 'crypto').map((row) => [`${row.id}|${row.key}`, row.state]))
+    expect(states['builtin:nostr|NOSTR_0_1']).toBe('idle')
+    expect(states[`${ORIGIN}#both|NOSTR_0_1`]).toBe('on')
+  })
+
+  it('answer a coin only through the row of that coin, though the declaration lists both', () => {
+    const { service, standards } = cryptoSetup()
+    service.install(installed(both, 'NOSTR_0_1'))
+    service.install(installed(both, 'ETH_0_1'))
+    service.change((entries) => replaceActive(entries, { id: `${ORIGIN}#both`, key: 'NOSTR_0_1' }))
+    expect(ids(standards, 'ETH_0_1')).toEqual(['wallet-eth'])
+    expect(ids(standards, 'NOSTR_0_1')).toEqual(['wallet-nostr'])
+  })
+
+  it('leave an installed row that is idle out of the order, and one that is off', () => {
+    const { service, standards } = cryptoSetup()
+    service.install(installed(both, 'NOSTR_0_1'))
+    service.change((entries) => setState(entries, { id: 'builtin:nostr', key: 'NOSTR_0_1' }, 'off'))
+    expect(ids(standards, 'NOSTR_0_1')).toEqual([])
   })
 })

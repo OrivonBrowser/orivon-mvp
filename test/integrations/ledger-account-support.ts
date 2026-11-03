@@ -8,6 +8,7 @@ import { expect } from 'vitest'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { askConfirm, waitConfirm } from '../support/confirm-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
+import { FakeHidDevice, FakeLedger } from './ledger-device-support.js'
 import { PANEL_SPEC, launchPanelSite, pageAt, windowViews } from './panel-support.js'
 import type { PanelRun } from './panel-support.js'
 
@@ -39,4 +40,38 @@ export async function openLedgerSheet (app: ElectronApplication): Promise<{ read
   const panel = pageAt(app, LEDGER_PANEL_URL) as Page
   await panel.waitForLoadState('load')
   return { sheet, panel, n }
+}
+
+/**
+ * A Nano X in software behind the `navigator.hid` of `panel`: the page asks for a device, is given this one, and each packet it writes goes to
+ * the software device, whose answers come back as input reports. The browser's own chooser is not driven here (e2e-integration-hid.test.ts
+ * does that against a virtual device); this is the page's side of adding an account.
+ */
+export async function plugLedgerIn (panel: Page): Promise<FakeLedger> {
+  const ledger = new FakeLedger()
+  const device = new FakeHidDevice(ledger)
+  await device.open()
+  await panel.exposeFunction('__ledgerWrite', async (reportId: number, bytes: number[]): Promise<void> => { await device.sendReport(reportId, Uint8Array.from(bytes)) })
+  device.addEventListener('inputreport', (event) => {
+    const { data } = event as Event & { data: DataView }
+    const bytes = Array.from(new Uint8Array(data.buffer, data.byteOffset, data.byteLength))
+    void panel.evaluate((report) => { (window as unknown as { __ledgerReport: (bytes: number[]) => void }).__ledgerReport(report) }, bytes).catch(() => {}) // orivon:floating-ok -- the page may be gone
+  })
+  await panel.evaluate(() => {
+    const scope = window as unknown as { __ledgerWrite: (reportId: number, bytes: number[]) => Promise<void>, __ledgerReport?: (bytes: number[]) => void }
+    const listening = new EventTarget()
+    const hid = new EventTarget()
+    const found = Object.assign(listening, {
+      vendorId: 0x2c97, productId: 0x4015, productName: 'Nano X', collections: [{ usagePage: 0xffa0, usage: 1 }], opened: false,
+      open: async function (this: { opened: boolean }) { this.opened = true },
+      close: async function (this: { opened: boolean }) { this.opened = false },
+      sendReport: async (reportId: number, data: Uint8Array) => { await scope.__ledgerWrite(reportId, Array.from(data)) }
+    })
+    scope.__ledgerReport = (bytes) => {
+      const report = Object.assign(new Event('inputreport'), { data: new DataView(Uint8Array.from(bytes).buffer) })
+      found.dispatchEvent(report)
+    }
+    Object.defineProperty(navigator, 'hid', { configurable: true, value: Object.assign(hid, { requestDevice: async () => [found], getDevices: async () => [found] }) })
+  })
+  return ledger
 }

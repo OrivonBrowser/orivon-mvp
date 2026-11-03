@@ -3,8 +3,23 @@ import { listFits } from '../../compatibility.js'
 import { descriptorServes } from '../../compatibility.js'
 import { MNEMONIC, kindOf } from '../../tests/fixtures.js'
 import { BTC_REQUIRES } from '../btc-crypto.js'
-import { BTC_ADDRESS_LISTS, BTC_CODE, BTC_DEFAULT_LIST_ID, BTC_SWAP_REFUND_LISTS, formatText, parseFormat, swapRefundPath } from '../btc-address-lists.js'
+import { BTC_ADDRESS_LISTS, BTC_CODE, BTC_DEFAULT_LIST_ID, BTC_SWAP_REFUND_LISTS, formatText, parseFormat, swapRefundPath, taprootPartnerOf } from '../btc-address-lists.js'
 import { parseTemplate, pathForIndex } from '../../key-list.js'
+
+describe('the Taproot list beside a list', () => {
+  it('is the BIP-86 list of the same network for each BIP-84 list, and a Taproot list is its own', () => {
+    expect(taprootPartnerOf(BTC_DEFAULT_LIST_ID)).toBe('builtin:btc-bip86')
+    expect(taprootPartnerOf('builtin:btc-bip84-testnet')).toBe('builtin:btc-bip86-testnet')
+    expect(taprootPartnerOf('builtin:btc-bip84-regtest')).toBe('builtin:btc-bip86-regtest')
+    expect(taprootPartnerOf('builtin:btc-bip86')).toBe('builtin:btc-bip86')
+    for (const list of BTC_ADDRESS_LISTS) expect(BTC_ADDRESS_LISTS.some((other) => other.id === taprootPartnerOf(list.id)), list.id).toBe(true)
+  })
+
+  it('does not exist for a list the browser did not ship, nor for the keys of a swap refund', () => {
+    expect(taprootPartnerOf('installed:somebody-else')).toBeNull()
+    expect(taprootPartnerOf(BTC_SWAP_REFUND_LISTS[0]?.id ?? '')).toBeNull()
+  })
+})
 
 describe('the Bitcoin address lists', () => {
   it('are six derivation lists for the code, native segwit on mainnet first', () => {

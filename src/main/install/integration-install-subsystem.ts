@@ -35,6 +35,7 @@ import { siteExtensionsOf } from './site-extensions.js'
 import { connectionIdOf } from '../../trust/score-provider.js'
 import { installIntegrationInstallTestHook } from './integration-install-test-hook.js'
 import { INTEGRATION_CHECK_MS, startUpdateWatch } from './update-watch.js'
+import { seatedCryptoReplace } from '../wallet/crypto-replace-seat.js'
 
 /** A first look soon after the start, for what changed while the browser was closed. */
 const FIRST_LOOK_MS = 60_000
@@ -78,6 +79,8 @@ export const integrationInstallSubsystem: Subsystem = {
         return id === undefined ? 'not rated' : await standards.connectionLevels.refreshContent(id, CONNECTION_WAIT_MS)
       },
       ask: askCaller,
+      // Read at the moment of the offer: the wallet's codes are installed after the standards.
+      replaceOffer: async (rows, caller, signal) => { await seatedCryptoReplace()?.offer(rows, async (spec) => await askCaller(caller, spec, signal)) },
       publisher,
       // The extensions a site carries are installed by the extension subsystem, which starts before this one.
       ...(ctx.extensions === undefined ? {} : { siteExtensions: siteExtensionsOf(ctx.extensions) }),

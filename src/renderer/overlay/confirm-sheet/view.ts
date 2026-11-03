@@ -40,7 +40,7 @@ export function isConfirmView (value: unknown): value is ConfirmView {
     typeof value['code'] === 'string' && isFacts(value['facts']) && isOperationScore(value['operationScore']) && RISKS.includes(value['risk']) &&
     typeof value['riskWord'] === 'string' && isBody(value['body']) && typeof value['confirmLabel'] === 'string' && typeof value['doublePress'] === 'boolean' &&
     typeof value['guardMs'] === 'number' && typeof value['doublePressMs'] === 'number' && typeof value['minSecondPressMs'] === 'number' &&
-    PHASES.includes(value['phase']) && optionalString(value['failure']) && (value['panel'] === undefined || isPanelFrame(value['panel']))
+    PHASES.includes(value['phase']) && optionalString(value['failure']) && (value['panel'] === undefined || isPanelFrame(value['panel'])) && (value['setup'] === undefined || value['setup'] === true)
 }
 
 /** The line over an Account's panel, so the person knows whose words they are reading. The origin is the part the browser vouches for. */
