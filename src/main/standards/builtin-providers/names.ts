@@ -4,7 +4,7 @@
 
 import { fail } from '../../../broker/errors.js'
 import type { CodeProvider } from '../standard-router.js'
-import { codeFailureCode, failedWith, msLeft, originOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
+import { codeFailureCode, failedWith, msLeft, routeOriginOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
 
 export const ENS_PROVIDER_ID = 'builtin-ens'
 
@@ -17,8 +17,8 @@ export function createEnsNamesProvider (verifier: BuiltinVerifier, env: BuiltinE
     keys: ['.eth'],
     async call (_code, fn, args, context) {
       if (fn !== 'resolve') throw fail('unavailable', 'no provider can answer this call now')
-      const { caller, sender } = servedForHost(env, context)
-      const reply = await verifier.verifierNameRecords(originOf(caller) ?? caller, args[0] as string, msLeft(env, context), context.signal, sender)
+      const parties = servedForHost(env, context)
+      const reply = await verifier.verifierNameRecords(routeOriginOf(parties) ?? parties.caller, args[0] as string, msLeft(env, context), context.signal, parties.sender)
       if (!reply.ok) return failedWith(codeFailureCode(reply.failure))
       // Rebuilt field by field: what the page is handed is the module's shape and not whatever else a reply carried.
       const { ownerDefault, records, provenance } = reply

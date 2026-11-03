@@ -4,7 +4,7 @@
 // made for this run, so another program on this computer is never carried; the user name each stream signs in with is the isolation
 // name the route made for its identity, and what the integration is told of it is a token keyed again under the profile's secret
 // with the integration's principal, so two tunnel integrations never see the same token and no token names an origin.
-import { createHmac, randomBytes } from 'node:crypto'
+import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { fail } from '../../broker/errors.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { RouteProvider } from '../../broker/route/provider.js'
@@ -12,6 +12,7 @@ import { createSocks5Provider } from '../../broker/route/socks5.js'
 import type { RouteTarget } from '../../broker/route/table.js'
 import type { Lease, TcpStream } from '../../protocols/nym-tunnel/instances.js'
 import { startSocksServer } from '../../protocols/nym-tunnel/socks-server.js'
+import { nodePort, renewNodePort } from '../verifier/loopback-port.js'
 
 /**
  * The route target that stands for the active third-party tunnel. It names no address, because the server's port is new at each
@@ -87,6 +88,18 @@ export async function startIntegrationTunnelServer (deps: IntegrationTunnelServe
 }
 
 /**
+ * `startIntegrationTunnelServer` on a port the browser holds as its own, the way Nym's SOCKS5 port is held: an app's loopback grant and a
+ * page's request are kept off a port in `heldNodePorts` (T12). Each start takes a new port, so a port that was taken meanwhile is never reused.
+ */
+export function startOnHeldPort (start: typeof startIntegrationTunnelServer = startIntegrationTunnelServer): typeof startIntegrationTunnelServer {
+  return async (deps) => {
+    const name = `integration-tunnel:${createHash('sha256').update(deps.principal).digest('hex')}`
+    renewNodePort(name)
+    return await start({ ...deps, port: nodePort(name) })
+  }
+}
+
+/**
  * The route provider of an identity routed through the active third-party tunnel: the SOCKS5 provider at the server's current port,
  * signed in with the identity's isolation user name and the server's secret. The server may not be running yet, or may have
  * restarted on another port, so each use asks for its address first; a tunnel that cannot run is a refusal, never a direct dial.
@@ -114,6 +127,7 @@ export interface IntegrationTunnelsDeps {
   readonly openThrough: (principal: Principal, host: string, port: number, isolation: string, signal: AbortSignal) => Promise<TcpStream>
   /** Whether `principal` is an installed tunnel integration that holds its grant now. Read at each ask, never kept. */
   readonly canRun: (principal: Principal) => boolean
+  /** Starts the server of one integration; left out, on a port the browser holds as its own (`startOnHeldPort`). */
   readonly startServer?: typeof startIntegrationTunnelServer
 }
 
@@ -131,7 +145,7 @@ export interface IntegrationTunnels {
 }
 
 export function createIntegrationTunnels (deps: IntegrationTunnelsDeps): IntegrationTunnels {
-  const start = deps.startServer ?? startIntegrationTunnelServer
+  const start = deps.startServer ?? startOnHeldPort()
   const servers = new Map<Principal, Promise<IntegrationTunnelServer>>()
 
   async function stop (principal: Principal): Promise<void> {
