@@ -36,7 +36,7 @@ A host:
   loopback bypass taken away, checked with `resolveProxy` before the first load, so a preconnect, WebRTC over TCP or a lookup
   reaches nothing, the verifier and the local nodes included. WebRTC is limited to proxied UDP, so with the discard proxy it reaches nothing, the spellchecker is off with its dictionary
   address on the same dead port, and a service worker's script is refused.
-- **Shows nothing and asks nothing.** Navigation away, popups, dialogs, downloads, every permission and every device are refused.
+- **Shows nothing and asks nothing.** Navigation away, popups, dialogs (`print()` included, by the sandbox every answer carries), downloads, every permission and every device are refused.
 - **Is never attributed to a site the person browses.** Its session is no site's session, so the site's grants and the control
   channel never reach it, and the shell's own windows, history, zoom and shortcuts never see its view.
 - **Starts empty.** Removing the integration ends its host and clears every kind of data its session holds, so a later integration
