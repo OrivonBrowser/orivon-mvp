@@ -3248,6 +3248,30 @@ PT-S8-09b-1  A ported app calling orivon.pay from its Worker shows the sheet aft
 
 ### S8-12 Payments view in orivon://integrations: facilitator order and rules per payment type
 
+````
+PT-S8-12-1  The Payments list reads clearly and a typed fee limit is not lost
+  Added:     2026-10-31, S8-12, branch wip/int-S8-12
+  Check:     The Payments list of orivon://integrations is legible in both themes at the narrowest window width, the grip and Alt+Up / Alt+Down move a facilitator without surprises, and a fee limit typed in a rule survives the page drawing again
+  Why here:  The end-to-end spec proves each control works and the visual state proves the layout once; only a person sees whether three cards of five rules each read as a short list or as a wall, whether the chips are clearly pressed or not, and whether typing stays calm while the page draws again
+  Setup:     A normal window on a profile with the direct transfer on and no rule set. Once with the light theme and once with the dark, then the window narrowed until the sidebar stacks above the list
+  Steps:     1. Open orivon://integrations/type/payment. 2. Read the list and the three cards without scrolling sideways. 3. Drag the grip of the direct transfer below the Uniswap row, or press Alt+Down on its grip, and press Alt+Up to bring it back. 4. In the Ethereum card turn on Never use custodial routes and Only these facilitators and press a chip off and on. 5. In the Bitcoin card type 12.5 in the fee field, then press Tab and turn Never use custodial routes on in the same card (the list draws again). 6. Turn the fee rule on, edit the amount and press Enter. 7. Open the page in a private window
+  Expected:  The three cards read as lists of switches with the same alignment as the rows above; a pressed chip is plainly different from an unpressed one in both themes; no control is cut off at the narrow width. The order shown after step 3 is the order after reopening the page. The amount typed in step 5 is still in the field when you come back, and the rule of step 6 shows the new amount. In a private window there is no facilitator and no rule, and the words say payments are not available
+  Failure:   A switch that looks on while the rule is off, or the reverse: the page drew before main answered. A field that loses what was typed: the draft is not kept across a draw. A card that overflows at the narrow width
+  Evidence:  Screenshots of the list in both themes at both widths, and of the private window
+  Status:    open
+
+PT-S8-12-2  A rule changes the routes the payment sheet lists
+  Added:     2026-10-31, S8-12, branch wip/int-S8-12
+  Check:     With a rule set in the Payments list, the payment sheet lists the route that keeps the rule first and a route that breaks it last, and the facilitator order set there is the order of preference between routes
+  Why here:  The unit tests rank routes with the rules and the order the Payments list keeps, and the page tests set them; only a real payment sheet over real quotes shows that the two meet. It can be run once the payment sheet is in the build
+  Setup:     A build that has the payment sheet, a site that asks for a payment that the direct transfer and one other facilitator can both carry (the fixture site of the payment end-to-end spec), and the Payments list open in another tab
+  Steps:     1. Ask for the payment with no rule set and note the order of the routes. 2. Turn on Never use custodial routes for the funds the payment leaves from, and ask again. 3. Drag the other facilitator above the direct transfer and ask again. 4. Turn the rule off and ask again
+  Expected:  Step 2 lists any custodial route last with the line that says which rule it breaks, and offers paying without the rule once. Step 3 lists the other facilitator's route before the direct transfer's when neither breaks a rule. Step 4 returns to the order of step 1
+  Failure:   A rule that changes nothing: the sheet reads the rules of another payment type or none. An order that does not follow the drag: the sheet reads a stale list of facilitators
+  Evidence:  Screenshots of the sheet at steps 1 to 4
+  Status:    open
+````
+
 ### S8-13 Devnet end-to-end routes and step 8 close-out: gate, docs, ledger, merge to main
 
 ### S8-14 Third-party payment facilitators over the integration channel, with a fixture
@@ -4328,5 +4352,31 @@ PT-S5-17a-1  Reveal and copy a recovery phrase on a profile with a real keyring
   Expected:  Step 2: the first press only arms the button; the second reveals twelve numbered words under the card. Step 4: the editor holds the same twelve words. Step 5: the second paste is empty or holds something else, and the manager's history has no entry with the words. Step 6: the address bar still reads orivon://wallet, and the second tab shows the cards with no words. Step 7: coming back shows no words
   Failure:   Words that are still on the page after Hide or after leaving it: the page keeps them past the panel. Words in the clipboard manager after thirty seconds: the clipboard was not cleared, or the manager took it before. A reveal on the first press: the question's double press is not enforced
   Evidence:  A screenshot of the question and of the panel, the editor before and after the wait, and the manager's history
+  Status:    open
+````
+
+### FX-63 An update of a site's integrations waits for a proven read of who publishes the name, and Delete and Clear data forget the version turned down
+
+````
+PT-FX-63-1  A widened version of an integration offered by a `.eth` name is not offered while the light client cannot prove who owns the name, and is when it can, on Windows and macOS
+  Added:     2026-11-03, FX-63, branch wip/int-FX-63
+  Check:     With the light client off, or still syncing, the standing look at a site that added an integration offers no new version of it and moves nothing, and once the light client has synced and proves the owner the same look asks the ordinary question
+  Why here:  The unit tests answer the publisher read from a stub that fails when told to; whether a real light client that is off or not yet synced gives a read the build treats as unproven, and whether the pause ends when it syncs, is only seen on a real run of each system
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and `ORIVON_TEST_UPDATE_WATCH_MS=5000`, run through the headless launcher. A fixture `.eth` name serving a site that offers a search integration, added with the light client on; a second version of the site, at the same name, that declares the integration with Background execution
+  Steps:     1. Add the integration from the site and note its row in orivon://integrations. 2. Quit, start the build again with the light client off in Settings, Web3, and let the fixture name serve the second version. 3. Wait 20 seconds with no tab of the site open. 4. Read the row and the build's log. 5. Switch the light client on, wait until Settings, Web3 reads it as synced, and wait another 20 seconds
+  Expected:  Steps 3 and 4: no question about the site appears, the row still reads as before with no Background run, and the log names no update of it. Step 5: the question "Update <name>?" appears once, listing Background execution as the new thing
+  Failure:   A question in step 3: an unproven read of the owner let the update go on. A row that reads as stopped for a new publisher in step 4: an unproven read was taken for a change. No question after step 5: the pause did not end with the proven read
+  Evidence:  A screenshot of orivon://integrations after step 4 and of the question after step 5, and the log lines of the run
+  Status:    open
+
+PT-FX-63-2  The version of an integration's site the person turned down is gone from the profile after Delete and after Clear data, on Windows and macOS
+  Added:     2026-11-03, FX-63, branch wip/int-FX-63
+  Check:     After "Keep the old version" is pressed for a site, `integrations/update-kept.json` in the profile names that site, and after the site's last integration is removed, after Delete of the site, and after Clear data of site settings it no longer does
+  Why here:  The unit tests read an in-memory record and a file in a temporary folder; the profile's real file on each system, written atomically beside the registry's other files, is only seen on a real run
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. A site that adds one integration, then a second version that widens it, served so that the build's update look finds it; the second site of the same shape
+  Steps:     1. Add the integration of the first site, let the look find the second version and press Keep the old version; open update-kept.json in the profile's integrations folder. 2. Remove the integration in orivon://integrations and open the file again. 3. Repeat step 1 on the second site, then use Delete for it in Settings, Web3sites, and open the file. 4. Repeat step 1 on the first site and run Clear browsing data with site settings chosen; open the file
+  Expected:  Step 1 lists the site's address with a version key. Steps 2, 3 and 4 show the file with no entry for the site (`"kept": {}`)
+  Failure:   The site's address still listed after step 2: a removal does not forget it. After step 3: Delete does not. After step 4: Clear data does not
+  Evidence:  The file's text after each step
   Status:    open
 ````
