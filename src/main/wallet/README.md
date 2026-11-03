@@ -57,6 +57,9 @@ main addresses, what they hold and the last things it signed, built by `wallet-s
 | `bitcoin-link.ts` | `createBitcoinLinks`: the handler of the payment sheet row for `bitcoin:`; reads the fees and the confirmed coins, builds the payment, asks on the tab that held the link, and sends after Confirm |
 | `bitcoin-link-plan.ts` | `planOf`: what a `bitcoin:` link asks, from the link alone, and every sentence the person is told when it cannot be paid |
 | `install-wallet-codes.ts` | `installWalletCodes`: builds the service and the flow, adds or removes each provider as an Account appears or goes, and gives the handler of `bitcoin:` links |
+| `compat-slot.ts` | `createCompatHost`, `installCompat`, `whyUnavailable`: puts the compatibility shims together and publishes them on the context (`ctx.compat`, `../registry-compat.ts`); another wallet global adds its entry here |
+| `compat-ethereum.ts` | `createEthereumCompat`: carries out an `eip1193.ts` plan as the page's own code calls (the ordinary question, `getAddresses`, the signatures, `sendRawTransaction`), holding no account or grant of its own; a connect in a window with no Account shows the notice |
+| `wallet-notice.ts` | `createWalletNotice`, `noticeSpec`: the one notice for a window with no Account to answer (private window, no OS keyring, no account), resolved only when the person closes it, with a repeat request from the tab joining it |
 | `shell-places.ts` | `shellPlaces`: finds a tab and checks its page against the asking origin, and tells the person a notice on a tab, through Electron |
 | `wallet-domain.ts` | `walletDomain`: the `orivon://wallet` page's requests, each checked; asks the person before a phrase is shown and re-reads it before a copy (pure over its services) |
 | `wallet-domain-runner.ts` | `walletDomainFor`, `watchWallet`: the clipboard, the question on the page's tab and the services for that domain, and the change signal the page redraws on |

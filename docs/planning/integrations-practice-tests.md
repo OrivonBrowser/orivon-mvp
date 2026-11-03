@@ -2669,6 +2669,41 @@ PT-S5-13-1  A real Level 4 site is connected without a question, a warning from 
 
 ### S5-14a window.ethereum shim part 1: EIP-1193 mapping, connect and sign over codes, EIP-6963
 
+````
+PT-S5-14a-1  A real dApp lists Orivon through EIP-6963, connects, and a signature is confirmed on the sheet, on Windows and macOS
+  Added:     2026-10-31, S5-14a, branch wip/int-S5-14a
+  Check:     app.uniswap.org (or another current dApp that follows EIP-6963) lists "Orivon" with Orivon's icon among its wallets, connecting asks the ordinary question once, and a message or a swap is confirmed on the browser's own sheet
+  Why here:  The end-to-end specs use a page of their own that calls window.ethereum directly. Only a real dApp's wallet picker shows whether its library reads the announce, the icon and the name as written, whether it treats a wallet with no isMetaMask as usable, and which methods it calls first
+  Setup:     A test build on a Windows and a macOS computer with a fresh profile, run through the headless launcher, the built-in Account created from a test phrase (ORIVON_TEST_WALLET_MNEMONIC) and the light client on. A browser-driven script (Playwright) that opens the dApp and records the requests the page makes of window.ethereum (wrap request in a page script added before the dApp's own)
+  Steps:     1. Open the dApp and open its wallet picker. 2. Choose Orivon. 3. Answer the question as Allow. 4. Ask the dApp to sign a message (a "sign in", or a swap quote that asks for a signature) and read the sheet. 5. Reject once, then confirm once
+  Expected:  Step 1: a row named Orivon with the Orivon icon, and no row for MetaMask. Step 3: the dApp shows the address of the Account. Step 4: the sheet names the dApp's address and shows the message. Step 5: after Reject the dApp shows that the request was rejected and is not stuck; after Confirm it continues. The recorded requests contain no method the shim answers 4200 or -32601 that stops the dApp from working
+  Failure:   No Orivon row: the announce is not reaching the dApp's listener (timing against the page's own script). A stuck "waiting for wallet": an error code the library does not read as a rejection. A method the dApp needs that is answered -32601: the read methods are part 2 of the shim (S5-14b), record which
+  Evidence:  A screenshot of the picker, the log of requests and answers (method, code), and the sheet
+  Status:    open
+
+PT-S5-14a-2  The ENS manager app reads and signs through the shim
+  Added:     2026-10-31, S5-14a, branch wip/int-S5-14a
+  Check:     app.ens.domains connects with Orivon and reaches the point where it asks to sign (a registration or a records change) with the sheet showing the transaction as the browser decoded it
+  Why here:  The ENS manager reads the chain through the provider with methods the shim does not answer yet (S5-14b), so only a real run says which of its first requests stop it; the e2e specs cannot stand for its library
+  Setup:     As PT-S5-14a-1, with a Mainnet Account that owns no name, so nothing is sent
+  Steps:     1. Open the app and connect with Orivon. 2. Search for a name that is free and start a registration to the point where it asks the wallet to send. 3. Read the sheet and Reject
+  Expected:  The app connects. If it asks for a read method the shim does not serve, the log shows which; the sheet for the send names the app, the recipient contract and the value, and Reject leaves the app on an error it can recover from
+  Failure:   The app cannot connect: note the first method answered -32601 or 4200. A transaction on the chain after Reject: the shim sent after a rejection
+  Evidence:  The request log and the sheet
+  Status:    open
+
+PT-S5-14a-3  A dApp inside an iframe (a Safe app) sees no provider, and a top page that embeds one is unaffected
+  Added:     2026-10-31, S5-14a, branch wip/int-S5-14a
+  Check:     A page that embeds a dApp in an iframe has window.ethereum itself, the iframe has none and hears no announce, and the embedded dApp reports that no wallet was found instead of failing silently
+  Why here:  The spec checks the property on a fixture frame; how real dApps behave when the frame has no provider (they usually expect to be given one by the page that embeds them) is only visible in a real Safe app
+  Setup:     A test build as PT-S5-14a-1; the Safe web app (app.safe.global) and a Safe app from its list
+  Steps:     1. Open the Safe web app and connect with Orivon. 2. Open a Safe app from its list, which loads in an iframe. 3. Record what the frame sees: typeof window.ethereum and an eip6963:requestProvider event
+  Expected:  Step 1: the Safe app connects. Step 3: the frame sees no provider and no announce. The Safe app talks to its host page through the Safe messaging protocol, as in other browsers
+  Failure:   A provider or an announce in the frame: the installer ran below the top frame. The Safe web app cannot connect: record the first request answered with an error
+  Evidence:  The request log of the top page and the frame's two readings
+  Status:    open
+````
+
 ### S5-14b window.ethereum shim part 2: event long poll, accountsChanged/chainChanged, read
 
 ### S5-15 window.nostr re-pointed to NOSTR_0_1 and orivon.id.requestIdentity as its alias
@@ -2839,6 +2874,19 @@ PT-S6-02-3  A slow or silent Account does not stall the wallet or the password c
 ````
 
 ### S6-03 Ledger Account integration fixture Web3site, ETH only
+
+````
+PT-S6-03-1  A real Nano X signs a mainnet personal_sign through this integration
+  Added:     2026-10-31, S6-03, branch wip/int-S6-03
+  Check:     With a real Ledger Nano X, the Ledger Account fixture installed and an account added from the device, a page that asks `personal_sign` gets a signature the page can recover to the account's address; the panel in the sheet follows the device (locked, Ethereum app closed, ready, waiting for the person), says the three fixed sentences for a rejection, blind signing off and a closed app, and a rejection on the device reaches the page as a rejection
+  Why here:  The specs answer the status words and the `v` byte as the Ethereum app's documentation gives them, from a device in software; only a real Nano X shows the words it really answers when locked and when the dashboard is in place of the app, the `v` byte of each kind of signature, how WebHID lists the Nano X's interfaces and keeps the approval through the device changing between the dashboard and the app, and that the device's screen shows the message the page sent. It also shows where the add page can ask for a device, which no spec of the browser decides
+  Setup:     Needs the owner's hands: a Nano X on firmware the Ethereum app supports, the Ethereum app installed, Blind signing off to begin with. The branch's e2e build on a fresh profile; the site of test/apps/integrations/ledger-account/ served at a local name with its manifest at /.well-known/orivon.json and the files of site/ at the root (`ledgerSiteFiles()` in test/integrations/ledger-account-support.ts), installed with the USB row on; a page of the tester's own that calls `window.ethereum.request({ method: 'personal_sign', params: [message, address] })` and `eth_signTypedData_v4`, and recovers the signer with viem's `recoverMessageAddress`. Windows and macOS through `node scripts/ci/cross-os.mjs` cannot reach a USB device; run them by hand
+  Steps:     1. Plug in the Nano X, unlock it, open the Ethereum app. 2. Open the site's own page (add-account.html), press Connect Ledger, pick the first address, press Add account; note the address. 3. Open the test page, connect it to that account and ask `personal_sign` for "hello". 4. While the sheet is open, lock the device and wait; unlock it, quit the Ethereum app to the dashboard and wait; open the app again. 5. Press Confirm in the sheet, read the message on the device and approve it. 6. Ask again and press Reject on the device. 7. Ask `eth_signTypedData_v4` with Blind signing off, then turn it on in the app's settings and ask again
+  Expected:  Step 2: the page reads five addresses, the first is the one the device shows for m/44'/60'/0'/0/0, and the account is listed in the wallet afterwards. Step 4: the panel's steps follow the device within a few seconds, with `Unlock your Ledger, then try again.` while locked and `Open the Ethereum app on your Ledger.` on the dashboard. Step 5: the device shows the message "hello" and the page receives a signature that recovers to the account's address. Step 6: the page's call is rejected and the panel says `You rejected this on your Ledger.`. Step 7: the first ask fails with `Turn on Blind signing in the Ethereum app settings, then try again.`, the second signs and recovers to the address
+  Failure:   A signature that does not recover to the address, or the wallet counting it against the Account (the Integrations page shows a strike): the `v` byte is read wrongly for that kind of payload. A panel stuck on a step the device has left, or a status word that reads as "device": the fixture's table of status words is missing one the real app answers (add it, with a line in ledger-eth.js). `Connect Ledger` in the add page answering that no device can be asked for: where the add page is shown cannot be given a device in this build, and the add step needs another place. Step 2 adding no account to the wallet's list although the page says Added: the page's storage is the tab's, not the host's session. An approval asked again after step 4: the device key of the USB grant does not survive the dashboard and app interfaces
+  Evidence:  The address of step 2 and the signature of step 5 with the signer recovered from it, a photo or screenshot of the device at step 5, the panel's text at each part of step 4, the page's rejection of step 6 and the main log between steps 3 and 7
+  Status:    open
+````
 
 ### S6-04 Speculos + virtual-HID harness and Ledger Account e2e
 
@@ -3041,6 +3089,18 @@ PT-S8-03-1  A Sepolia USDC transfer with test funds is signed once, mined, and f
 
 ### S8-04 Uniswap on-chain facilitator: QuoterV2 via Helios, Universal Router, facts decoder
 
+````
+PT-S8-04-1  A mainnet Uniswap quote read through the synced light client returns before the payment sheet gives up waiting
+  Added:     2026-10-31, S8-04, branch wip/int-S8-04
+  Check:     With the built-in Ethereum light client synced to mainnet, the Uniswap facilitator's one batched eth_call (every candidate route of ETH to USDC, priced by the pinned QuoterV2 behind Multicall3) answers with a quote inside the time the payment sheet waits for quotes, and measures how long it takes
+  Why here:  Every unit test answers the quote from a fake node in no time, and the fork spec reads a node that holds the state locally; only a light client that proves each storage slot it reads shows how long a quote that touches many pools really takes, which is the part of this facilitator that decides whether the sheet shows a Uniswap route or drops it
+  Setup:     The e2e build (node scripts/build-e2e.mjs) launched with ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on, on a network that reaches Ethereum mainnet beacon and execution servers, and the light client left to sync until Settings shows it synced. A page of a site the tester controls open in a tab. The seam that calls the facilitator from the main process (a throwaway patch that calls paymentsServices().facilitatorFor('builtin:uniswap', origin).quote(...) as src/main/payments/tests/payments-subsystem.test.ts does) with the clock printed before and after each call
+  Steps:     1. Ask for a quote of ETH to USDC for 1,500 USDC and write down the milliseconds the call took. 2. Ask again at once and write down the milliseconds. 3. Ask for a quote of DAI to USDC for 1,500 USDC and write down the milliseconds. 4. Ask for a quote of USDC to ETH and read the answer. 5. Turn the light client off and ask the first question again. 6. Read how long the payment sheet waits for quotes (the planner's budget) and compare it with the figures of steps 1 to 3. 7. Pay 1,500 USDC with DAI for the first time from an address that has never approved Permit2, confirming each of the three sheets as a person would, and write down the seconds from Pay to the signed router call  Expected:  Step 1: one quote whose input is within a few percent of 1,500 divided by the day's ETH price, whose target is the router 0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af, and which took less than the sheet's wait. Step 2: the same or faster. Step 3: one quote of about 1,500 DAI. Step 4: no quote and no error, since this facilitator buys tokens and never Ether. Step 5: no quote and no hang. Step 6: every figure is under the wait with room to spare. Step 7: the router call is signed before the token quote's four minutes end, with time to spare
+  Failure:   A figure above the sheet's wait: the batch has to be smaller (fewer routes asked at once) or the wait longer, and this entry becomes a bug with the figures written in. A quote whose input is far from the market price: a route was priced through a pool that holds almost nothing. A hang at step 5: a port waits on a light client that is off
+  Evidence:  The four milliseconds figures, the quote objects of steps 1 and 3 as JSON, and the planner's wait that step 6 read
+  Status:    open
+````
+
 ### S8-05a THORNode client, THORNODE_NET_0_1 JSON module and the built-in THORNode node beside the
 
 ````
@@ -3057,6 +3117,30 @@ PT-S8-05a-1  A real THORNode BTC -> ETH quote matches the THORChain explorer
 ````
 
 ### S8-05b THORChain facilitator: BTC <-> ETH/USDC legs, deposit executors, router decoder, mock
+
+````
+PT-S8-05b-1  A small real THORChain swap from Bitcoin to Ether with the owner's funds
+  Added:     2026-10-31, S8-05b, branch wip/int-S8-05b
+  Check:     That a swap of a small amount of Bitcoin for Ether, made through the browser's own THORChain leg, deposits to the vault THORChain lists at that moment with the memo the browser wrote, that the Ether arrives at the address given with at least the least amount the sheet showed, and that the leg is called done only after that payout is on the Ethereum chain
+  Why here:  The unit tests and the end-to-end spec read a THORNode mock and chains of their own; only the real network shows whether the vault, the memo form, the minimum amounts and the confirmation times are the ones THORChain keeps today, and whether a deposit made this way is swapped and paid out at all. It spends real money, which no automatic run may
+  Setup:     A build of this branch with the built-in Account holding a few thousand satoshis more than THORChain's minimum for the pair (the quote shows it), a second Ethereum address of the tester's own as the payee, a page of the tester's own that asks the browser to pay in Ether (the payment sheet needs a site to be the payer), the light client on, and the THORChain explorer open in an ordinary browser. Use the smallest amount the sheet allows and no more than the tester can lose
+  Steps:     1. Ask for a payment in Ether to the payee and read the sheet: the route through THORChain, its custody and who can stop it, the time it expects and the least Ether it pays out. 2. Press Pay, read the signature sheet for the Bitcoin transaction and Confirm. 3. In the explorer find the transaction and read its outputs: the vault, the memo and the change. 4. Watch the swap in the explorer until it is paid out, and read the browser's state of the payment as it goes. 5. Open the payee's address on an Ethereum explorer and find the payout. 6. Repeat once with the Bitcoin amount just under THORChain's stated minimum and read the sheet before Pay
+  Expected:  Step 1: a swap leg held by the network, with the time and the least payout THORChain's own quote gives for the same moment. Step 2: the sheet names the site and shows the vault as the address paid. Step 3: output 0 is the vault the explorer lists, one data output carries a memo that begins =:ETH.ETH: with the payee's address and a limit, and the change returns to the tester. Step 4: the payment stays paying until the payout is on Ethereum. Step 5: a payment of at least the least amount shown. Step 6: no route is offered, or the sheet says why
+  Failure:   A vault that is not the one the explorer lists: the vaults were cached or taken from the quote. A memo with an affiliate or a limit of 0: the memo was not the browser's own. A payment called done before the Ethereum payout exists: done was taken from THORNode's word. The deposit refunded: the memo, the dust threshold or the limit is wrong for the live network, and the explorer says which
+  Evidence:  The sheet of step 1, the Bitcoin transaction and the explorer's page for the swap, the Ethereum payout transaction, and the browser's log of the payment
+  Status:    open
+
+PT-S8-05b-2  The pinned router and the layout of its events are the ones on mainnet
+  Added:     2026-10-31, S8-05b, branch wip/int-S8-05b
+  Check:     That the router address pinned for Ethereum mainnet is the one THORChain lists in its inbound addresses today, that a real past Ether deposit to it reads in the signature sheet as a deposit to THORChain with the destination, limit and expiry the explorer shows for that swap, and that the Deposit and TransferOut events of real transactions read to the amounts and memos the explorer shows
+  Why here:  The decoder and the event reader were written to the router's published source and tested with the same layouts; the router address could not be read from THORNode, and no real transaction could be fetched, from the machine this package was built on. Only a real transaction shows that the pinned address is live and that a real payout is read as one
+  Setup:     A computer with a network; an ordinary browser on the THORChain explorer and on an Ethereum explorer; a scratch spec that is not committed, importing readThorchainRouterCall from src/wallet/eth/decoders/thorchain-router.ts and readTransferOut and readDepositEvent from src/wallet/eth/thorchain-calls.ts. The raw transaction and receipt of a recent swap into Ether and of one from Ether, taken from an Ethereum node of the tester's choice
+  Steps:     1. Open https://thornode.ninerealms.com/thorchain/inbound_addresses and read the router of the ETH entry; compare it with THORCHAIN_ROUTERS. 2. Take a past Ether to Bitcoin deposit to that router, pass its to, value and input to readThorchainRouterCall and compare the headline and rows with the swap's page in the explorer. 3. Take the receipt of a recent swap into Ether and pass each log of the router to readTransferOut, and compare the amount, the payee and the memo with the explorer. 4. Do the same with the receipt of the deposit of step 2 and readDepositEvent. 5. Change one byte of the memo in the call of step 2 and read it again
+  Expected:  Step 1: the same address, with the same capitals as the pinned one or the same bytes. Step 2: the headline names the destination Bitcoin address of the swap and the rows show its limit and its expiry. Step 3: the amount is the swap's payout in the token's own units, the payee is the swap's destination, and the memo is OUT: and the id of the deposit in capitals. Step 4: the vault, the asset, the amount and the memo of the deposit. Step 5: the rows change with the byte, and a memo that is no swap reads with its raw text and no destination
+  Failure:   A different router in step 1: the pin is out of date and every Ethereum leg is refused or read as an unknown contract. A log that reads as nothing in step 3 or 4: the event layout is not the one the live router emits. A memo whose id is lower case or has 0x: the leg would never be called done
+  Evidence:  The router addresses of step 1, and for each step the reading beside the explorer's page
+  Status:    open
+````
 
 ### S8-06 Boltz quoting: BOLT11 decoder, BOLTZ_NET_0_1 JSON module and node, swap-tree
 
@@ -3087,6 +3171,19 @@ PT-S8-06-2  Invoices from real wallets are read as the wallets show them
 ### S8-07 Boltz execution: lockup, status watch, script-path refund after timeout, preimage in
 
 ### S8-08 Operation scores per payment leg
+
+````
+PT-S8-08-1  While Attila publishes no operation buckets, every leg of every route reads "not rated"
+  Added:     2026-10-31, S8-08, branch wip/int-S8-08
+  Check:     With the Orivon-chosen provider (Attila) the only provider on and no `operation/` subject published, `createLegScores().rate` leaves every leg and every route "not rated", is not held up past the lookup's 1.5 seconds by it, and asks for the contract of a leg that names one; once Attila publishes a bucket for that contract the same call sets the leg's score to the level it gives
+  Why here:  The unit tests serve the buckets from a fake fetch and a fake clock; whether the real provider's IPFS path answers 404 for a bucket it has not published, and whether a cold first lookup of several contracts finishes inside the wait, is only seen against the real provider
+  Setup:     A test build (scripts/build-e2e.mjs) on a computer with a network, Attila the only provider on in Integrations, under Scores, and a scratch spec that is not committed, building the score client the way src/main/wallet/install-wallet-codes.ts does and passing its operation lookup to createLegScores from src/main/payments/leg-scores.ts. Two routes made by hand: a swap leg from ETH whose target is the mainnet Universal Router address that Uniswap's documentation lists, and a direct transfer of USDC whose target is the pinned USDC contract
+  Steps:     1. Call rate with the two routes and note the scores and the time the call took. 2. Call it again at once and note the time. 3. Install a second provider that publishes an operation bucket rating the USDC contract Level 4, below Attila in the order, and call rate a third time. 4. Move it above Attila and call a fourth time. 5. Move Attila back to the top, turn Mix several providers off at the top of Scores, and call a fifth time
+  Expected:  Step 1: every leg and both routes read "not rated" and the call returns within about two seconds. Step 2: the same and no slower. Step 3: the USDC leg and its route read 4 and the swap leg and its route read "not rated". Step 4: the same. Step 5: every leg reads "not rated" again, since only Attila is asked
+  Failure:   A call that waits more than about two seconds on a provider that has not answered, a provider that did not answer read as a level, a level of the second provider shown with mixing off, or a route that reads a level while one of its legs is "not rated"
+  Evidence:  The scores and the time of each call, and the requests the scratch spec logged
+  Status:    open
+````
 
 ### S8-09a orivon.pay request path for pages: broker, preload, main validation, PAY_0_1 JSON
 
