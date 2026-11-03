@@ -68,7 +68,7 @@ it('adds an account from the Accounts list with a Ledger in software, and the st
     await row.getByRole('button', { name: 'Set up: Ledger' }).click()
     const sheet = await waitConfirm(app, false)
     expect(await sheet.locator('.cs-headline').textContent()).toBe('Ledger setup')
-    expect(await sheet.locator('.cs-shownby').textContent()).toBe(`Shown by Ledger (${LEDGER_ORIGIN})`)
+    expect(await sheet.locator('.cs-shownby').getAttribute('title')).toBe(`Shown by Ledger (${LEDGER_ORIGIN})`)
     // Nothing here is a signature: no asker, no facts, no Reject or Confirm, and one Close.
     expect(await sheet.locator('.cs-facts, .cs-asker, .cs-reject, .cs-confirm').count()).toBe(0)
     expect(await sheet.locator('.cs-foot button').allTextContents()).toEqual(['Close'])
