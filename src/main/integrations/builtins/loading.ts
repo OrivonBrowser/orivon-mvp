@@ -12,8 +12,8 @@ import { recordTypeName } from '../../../protocols/resolution/record-type-words.
 import { RECORD_TYPES } from '../../../protocols/resolution/records.js'
 import type { RecordType } from '../../../protocols/resolution/records.js'
 import { RECORD_TYPES as RECORD_TYPE_DEFINITIONS } from '../../../standards/record-types/index.js'
-import { GATHER_RECORD_TYPES } from '../../../protocols/verifier-host/protocol.js'
-import type { EndpointSource, GatherRecordType, GatherSource } from '../../../protocols/verifier-host/protocol.js'
+import { PAGE_SOURCE_RECORD_TYPES } from '../../../protocols/verifier-host/protocol.js'
+import type { EndpointSource, GatherSource, PageSourceRecordType } from '../../../protocols/verifier-host/protocol.js'
 import { effectiveHosting } from '../../../loader/manifest/integrations.js'
 import type { GatherSourceFacts } from '../../verifier/gather-answerer.js'
 
@@ -101,7 +101,7 @@ export function endpointSourcesOf (entries: readonly IntegrationEntry[]): Endpoi
   })
 }
 
-const gatherRecordOf = (key: string): GatherRecordType | undefined => GATHER_RECORD_TYPES.find((record) => record === key)
+const gatherRecordOf = (key: string): PageSourceRecordType | undefined => PAGE_SOURCE_RECORD_TYPES.find((record) => record === key)
 
 /**
  * The installed rows that load by asking a page: a declaration that runs as a page and gathers a record type the host can ask a source for. The host builds

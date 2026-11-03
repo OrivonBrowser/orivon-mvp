@@ -100,10 +100,16 @@ export interface WalkedSite {
   readonly candidates: WalkPlan['candidates']
 }
 
-/** An identity a source reported is verified once the core has checked it against the record: it is the identity the record names, so the source's own check of its bytes is against the name's. */
+/** The record types whose content the host hashes itself, so a source's word that it checked the bytes is never the check. */
+const HASHED_BY_HOST: ReadonlySet<RecordType> = new Set(['ipfs', 'bzz'])
+
+/**
+ * An identity a source reported is verified once the core has checked it against the record: it is the identity the record names, so the source's own check of its bytes is
+ * against the name's. Not for IPFS or Swarm content, whose blocks the host's own gatherers hash: a source's report of an identity says nothing of bytes the host did not check.
+ */
 function checksOf (root: ContentRoot | ContentIdentity | undefined, record: RecordType, report: ReportCheck): SourceChecks {
   if (root === undefined) return record === 'http' ? 'unprotected' : 'unchecked'
-  if ('identity' in root) return report.ok && report.fixed ? 'verified' : 'unchecked'
+  if ('identity' in root) return report.ok && report.fixed && !HASHED_BY_HOST.has(record) ? 'verified' : 'unchecked'
   return root.kind === 'ddoc' ? 'ddoc' : 'verified'
 }
 

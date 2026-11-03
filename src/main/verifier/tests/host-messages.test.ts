@@ -106,6 +106,8 @@ describe('isFromHost gather-call', () => {
     ['a mount whose value is past the longest a record holds', { ...mount, value: 'a'.repeat(2049) }],
     ['a mount whose space is not the one of the call', { ...mount, partition: 'j'.repeat(43) }],
     ['a read of a path that is not absolute', { ...read, path: 'index.html' }],
+    ['a mount of an IPFS record, whose blocks the host checks and a page would only claim to have', { ...mount, recordType: 'ipfs' }],
+    ['a mount of a Swarm record', { ...mount, recordType: 'bzz' }],
     ['a read of a path past 1024 characters', { ...read, path: `/${'a'.repeat(1024)}` }],
     ['a read of no bytes', { ...read, length: 0 }],
     ['a read past the largest range', { ...read, length: 1024 * 1024 + 1 }],
