@@ -4,7 +4,7 @@ import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { ORIGIN, OTHER_ORIGIN, grantFor, installed, nodeDeclaration, cryptoDeclaration, seeded } from '../../integrations/tests/support.js'
-import { accountPanelOf, originAllowsPanel } from '../account-panel.js'
+import { accountPanelOf, originAllowsPanel, setupPanelOf } from '../account-panel.js'
 import { hostPartition } from '../host-partition.js'
 
 type Account = Extract<Integration, { type: 'account' }>
@@ -112,5 +112,39 @@ describe('what an Account\'s origin may hold beside a panel', () => {
   it('draws no panel for an Account whose origin holds a network node, but does for the same Account alone', () => {
     expect(panelOf(rows())).not.toBeNull()
     expect(panelOf(rows(account(), nodeDeclaration('node', ['BTC_NET_0_1'])))).toBeNull()
+  })
+})
+
+describe('the panel of an Account the person opens to set it up', () => {
+  const setupOf = (entries: readonly IntegrationEntry[], id: string = `${ORIGIN}#ledger`, grant: IntegrationGrant | null = grantOf()): ReturnType<typeof setupPanelOf> => {
+    const grants = { get: (asked: string) => (asked === grant?.principal ? grant : undefined) }
+    return setupPanelOf({ entries: () => entries, grants } as unknown as Parameters<typeof setupPanelOf>[0], id)
+  }
+
+  it('is the same panel a signature would draw, found by the Account\'s id', () => {
+    expect(setupOf(rows())).toEqual(panelOf(rows()))
+    expect(setupOf(rows())?.url).toBe(`${ORIGIN}/panel.html`)
+  })
+
+  it('is none for an id the registry does not hold, a built-in, an Account with no panel and an integration that is not an Account', () => {
+    expect(setupOf(rows(), `${OTHER_ORIGIN}#ledger`)).toBeNull()
+    expect(setupOf(rows().map((row) => ({ ...row, builtIn: true })))).toBeNull()
+    const { panel: _none, ...plain } = account()
+    expect(setupOf(rows(plain as Integration))).toBeNull()
+    const crypto: Integration = { ...cryptoDeclaration('ledger'), panel: 'panel.html' } as Integration
+    expect(setupOf(seeded(installed(crypto, 'XMR_0_1')), `${ORIGIN}#ledger`, grantFor(crypto, ORIGIN, { bundleHash: HASH }))).toBeNull()
+  })
+
+  it('is none for an Account whose origin holds a node, a code it uses or a second reach, as it is for a signature', () => {
+    expect(setupOf(rows(account(), nodeDeclaration('node', ['BTC_NET_0_1'])))).toBeNull()
+    expect(setupOf(rows(account({ uses: [{ code: 'BTC_NET_0_1', why: 'Read.' }] })), `${ORIGIN}#ledger`, grantOf(account({ uses: [{ code: 'BTC_NET_0_1', why: 'Read.' }] })))).toBeNull()
+    expect(setupOf(rows(account(), { type: 'crypto', id: 'c', name: 'C', codes: ['XMR_0_1'], uses: [{ code: 'BTC_PRICE_0_1', why: 'Price.' }] }))).toBeNull()
+  })
+
+  it('is none for an Account that is switched off, has no bundle held, or shares its page with another Account', () => {
+    expect(setupOf(rows().map((row) => ({ ...row, state: 'off' as const })))).toBeNull()
+    const { bundleHash: _unpinned, ...unpinned } = grantOf()
+    expect(setupOf(rows(), `${ORIGIN}#ledger`, unpinned)).toBeNull()
+    expect(setupOf(rows(account(), account({ id: 'second', name: 'Second' })))).toBeNull()
   })
 })

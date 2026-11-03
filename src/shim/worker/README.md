@@ -220,7 +220,7 @@ tried, and the document, holding no network for it, answers every request `denie
 and a write one request of at most 64 KiB: bytes travel as messages between the Worker and its document, never on the host's
 channel of calls, and the document tells the browser a byte was consumed only when a read hands it over, so the broker's credit
 window still bounds what is buffered. The Worker is untrusted, so the document checks every request, names a socket by a number
-of its own, and caps a session at `MAX_SOCKETS`. A listener and a datagram socket are refused at every scope, because a refused
+of its own, and caps a session at `MAX_SOCKETS`, the connections still opening counted with the open ones. A listener and a datagram socket are refused at every scope, because a refused
 network bind is retried on loopback (`../bind-scope.ts`) and a binding that served the retry would leave a port any local process
 can reach. A revoked grant is read as `WasiTerminated`, and the Worker reports itself failed so the document stops it and closes
 its sockets.

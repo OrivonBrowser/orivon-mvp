@@ -14,7 +14,7 @@ import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } fr
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { codeGrantStorageFor } from '../../src/broker/grants/node-code-grant-storage.js'
 import { REVOCATION_FORMAT } from '../../src/integrations/revocations.js'
-import { ALL_BUILT_INS, CODE, FEEDS, MINE, SITE, builtIn, countHeld, describeBuiltIns, dragBefore, installedRow, namesUnder, openIntegrations, redraw, seedInstalled, turnOff } from '../support/integrations-page-support.js'
+import { ALL_BUILT_INS, CODE, FEEDS, MINE, SITE, builtIn, countHeld, describeBuiltIns, dragBefore, installedRow, namesUnder, openIntegrations, pressRowMenu, redraw, seedInstalled, turnOff } from '../support/integrations-page-support.js'
 import { launchShell, startServer, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
 
@@ -46,7 +46,7 @@ const orderIs = async (page: Page, ...names: string[]): Promise<boolean> => awai
 
 /** Opens the menu of a row and reads its items; the caller closes it. */
 async function menuOf (page: Page, name: string): Promise<string[]> {
-  await row(page, name).locator('.btn.icon').click()
+  await pressRowMenu(row(page, name))
   await page.locator('.row-menu .row-menu-item').first().waitFor()
   return await page.locator('.row-menu .row-menu-item').allTextContents()
 }
@@ -58,7 +58,7 @@ it('lists the types with their counts and the built-ins under their key, in thei
   const { app, chrome } = await launch()
   try {
     const page = await openIntegrations(app, chrome)
-    expect(await sideLabels(page)).toEqual(['Network nodes', 'Name resolution', 'Loading', 'Scores', 'Tunnel', 'Catalogue', 'Search', 'Dashboard', 'Link schemes', 'Standards', 'Accounts', 'Crypto', 'Address lists', 'Extensions', 'Libraries', 'Health'])
+    expect(await sideLabels(page)).toEqual(['Network nodes', 'Name resolution', 'Loading', 'Scores', 'Tunnel', 'Catalogue', 'Search', 'Dashboard', 'Link schemes', 'Payments', 'Standards', 'Accounts', 'Crypto', 'Address lists', 'Extensions', 'Libraries', 'Health'])
     expect(await page.locator('.side-item[aria-current="page"] .side-label').textContent()).toBe('Network nodes')
     expect(await page.locator('.side-item', { hasText: 'Network nodes' }).locator('.side-count').textContent()).toBe(String(await countHeld(app, 'network-node')))
     expect(await page.locator('.side-item', { hasText: 'Dashboard' }).locator('.side-count').textContent()).toBe(String(await countHeld(app, 'dashboard')))
@@ -165,7 +165,7 @@ it('moves a row with Alt+Up and Alt+Down on its grip, keeps the keyboard there a
     expect(await positions(page)).toEqual(['1', '2', '3'])
 
     // The menu moves a row too.
-    await row(page, 'Alpha feed').locator('.btn.icon').click()
+    await pressRowMenu(row(page, 'Alpha feed'))
     await page.getByRole('menuitem', { name: 'Move to bottom' }).click()
     expect(await orderIs(page, 'Gamma feed', 'Beta feed', 'Alpha feed')).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')

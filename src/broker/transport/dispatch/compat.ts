@@ -5,7 +5,7 @@
 import { fail } from '../../errors.js'
 import type { Broker } from '../../broker-contracts.js'
 import type { ControlCtx, CompatTools } from '../control-ctx.js'
-import type { CompatReply } from '../compat-validation.js'
+import type { CompatEvent, CompatReply } from '../compat-validation.js'
 import { isCompatRequest, MAX_BITCOIN_PARAMS_BYTES } from '../compat-validation.js'
 import type { ControlMethod } from '../ipc-validation.js'
 import type { ControlEvent } from '../relay/port-transport.js'
@@ -30,7 +30,7 @@ export async function dispatchCompat (
   event: ControlEvent,
   abandoned: AbortSignal,
   windowForSender?: (sender: unknown) => unknown
-): Promise<CompatReply> {
+): Promise<CompatReply | readonly CompatEvent[] | null> {
   switch (method) {
     case 'compat.ethereum': {
       if (!isCompatRequest(payload)) throw fail('invalid', 'compat.ethereum requires { method: string, params?: object | array }')
@@ -43,6 +43,13 @@ export async function dispatchCompat (
       const handler = ctx?.compat?.bitcoin
       if (handler === undefined) throw fail('unavailable', 'this browser has no Bitcoin provider to offer')
       return await handler(origin, payload, toolsFor(broker, origin, ctx, event, abandoned, windowForSender))
+    }
+    // Main ends the wait by its own clock, never by `timeoutMs`; the shim answers null for "none yet", as `app.nextOpenUrl` does.
+    case 'compat.awaitEvent': {
+      if (payload !== undefined) throw fail('invalid', 'compat.awaitEvent takes no payload')
+      const waiter = ctx?.compat?.ethereumEvents
+      if (waiter === undefined) throw fail('unavailable', 'this browser has no Ethereum provider to offer')
+      return await waiter(origin, { frame: event.senderFrame }, toolsFor(broker, origin, ctx, event, abandoned, windowForSender))
     }
     default: {
       // Exhaustiveness check, same reasoning and shape as ./id.ts's own.

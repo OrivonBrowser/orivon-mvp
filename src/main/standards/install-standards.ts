@@ -26,7 +26,7 @@ import { createEnsNamesProvider } from './builtin-providers/names.js'
 import { createSwarmProvider } from './builtin-providers/swarm.js'
 import { createWeb3ScoreProvider } from './builtin-providers/web3-score.js'
 import { isConnectionLevel, type ConnectionSource } from './connection-levels.js'
-import { createHostedProviders } from './hosted-providers.js'
+import { createHostedProviders, servedByRoutes } from './hosted-providers.js'
 import { createRegistryProviders } from './registry-providers.js'
 import { answersGroup } from './standard-router.js'
 import type { StandardsService } from './standards-service.js'
@@ -58,7 +58,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   const env: BuiltinEnvironment = {
     now,
     partiesOf: (context) => standards.router.partiesOf(context),
-    routedApp: (origin) => ctx.routes?.hub.isApp(origin) === true && ctx.routes.hub.isRouted(origin),
+    routedApp: servedByRoutes(ctx).routedApp,
     noteServed: (caller, code, group, name) => {
       const origin = originOf(caller)
       if (origin !== undefined) standards.served.note(origin, code, group, name)
@@ -67,7 +67,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createEnsNamesProvider(verifier, env), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
     standards.providers.add(provider)
   }
-  const made = nodes === undefined ? [] : createNetworkNodes({ ...env, ...nodes, report: nodeConditions.reporter, siteTunnel: (origin) => { const profile = ctx.routes?.hub.profileFor(origin); return profile === 'direct' ? undefined : profile }, callInternal: async (...call) => await standards.router.callInternal(...call) })
+  const made = nodes === undefined ? [] : createNetworkNodes({ ...env, ...nodes, report: nodeConditions.reporter, siteTunnel: servedByRoutes(ctx).siteTunnel, callInternal: async (...call) => await standards.router.callInternal(...call) })
   for (const node of made) {
     standards.providers.add(node.provider)
     if ('level' in node.rating) standards.connectionLevels.rate(node.provider.id, { ...node.rating, by: RATER })

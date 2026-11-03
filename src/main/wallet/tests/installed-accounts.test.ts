@@ -133,6 +133,25 @@ describe('the Accounts the person installed', () => {
     expect(changed).toHaveBeenCalledTimes(2)
   })
 
+  it('reads the lists again at their next use after a refresh, however young they are, and tells the wallet what changed', async () => {
+    let list: unknown[] = []
+    const { accounts, calls, advance } = setup([row('a')], async () => list)
+    const changed = vi.fn()
+    accounts.onChange(changed)
+    const provider = accounts.sources()[0]!.provider
+    await provider.accountList()
+    advance(10)
+    list = summary
+    expect(await provider.accountList()).toEqual([])
+    expect(calls).toHaveLength(1)
+    accounts.refresh()
+    expect(await provider.accountList()).toEqual([])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(calls).toHaveLength(2)
+    expect(changed).toHaveBeenCalledTimes(1)
+    expect((await provider.accountList()).map((account) => account.id)).toEqual(['one'])
+  })
+
   it('lists the accounts of an installed vault Account as references to ask, and no other kind', async () => {
     const { accounts } = setup([row('v', {}, vaultDescriptors), row('a')])
     const refs = await accounts.vaults()

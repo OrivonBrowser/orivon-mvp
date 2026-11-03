@@ -75,6 +75,13 @@ carries the shim's own error code inside a successful control result, because th
 the page's side gives the call exceeds `COMPAT_ASK_MS`, the sign deadline and the broadcast together, and `abandoned` is checked by the
 handler before it sends.
 
+**`compat.awaitEvent` is a long poll that main ends itself.** It takes no payload and answers the events owed to the sending page, or
+null. The wait is main's: it ends at 25 s by main's own clock (the `timeoutMs` of the envelope is never the length of a wait, so a
+renderer asking for two billion milliseconds pins nothing), when the tab starts another document or goes, or when the same tab
+starts another wait, and then it answers null, as `app.nextOpenUrl` does. Only a tab's top frame may wait. The preload sends no
+abandon message for it, and it stays on the control bucket. The handler is `ctx.compat.ethereumEvents`; the events it answers
+are for the origin of the sending frame alone.
+
 ### `use.request`, `use.call` and `use.cancel` ([`dispatch/use.ts`](dispatch/use.ts), [`use-validation.ts`](use-validation.ts))
 
 **The browser owns the deadline, the caller and the depth.** `use.call` carries `{ code, fn, args }` and nothing else: a

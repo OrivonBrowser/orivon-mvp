@@ -85,7 +85,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
 
   publishWalletReaders({ service, balances: balancesOverStandards(standards, deps.verifier, now) })
 
-  installCompat(ctx, wallet, { site: { service, triage: wallet.triage }, notes })
+  const compat = installCompat(ctx, wallet, { site: { service, triage: wallet.triage }, notes })
 
   let turn: Promise<void> = Promise.resolve()
   const settle = async (): Promise<void> => {
@@ -96,6 +96,9 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
       const held = standards.providers.held(code).some((candidate) => candidate.id === provider.id)
       if (wanted && !held) standards.providers.add(provider)
       else if (!wanted && held) standards.providers.remove(provider.id)
+      else continue
+      // A page that listens hears an Account come or go, though no connection row changed.
+      compat.touched()
     }
   }
   const refresh = (): void => {

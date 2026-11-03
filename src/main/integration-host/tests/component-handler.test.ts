@@ -52,6 +52,8 @@ describe('the host of a component', () => {
     const { handler } = await handlerFor()
     expect((await handler(new Request('https://elsewhere.example/logic/calc.p2/calc.js'))).status).toBe(404)
     expect((await handler(new Request(`${ORIGIN}/logic/calc.p2/calc.js`, { method: 'POST', body: 'x' }))).status).toBe(404)
+    expect((await handler(new Request(`${ORIGIN}/logic/calc.p2/calc.js`, { headers: { 'service-worker': 'script' } }))).status).toBe(404)
+    expect((await handler(get('/logic/calc.p2/calc.js'))).status).toBe(200)
   })
 
   it('refuses everything when the module is not the file its declaration names', async () => {

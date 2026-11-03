@@ -3,8 +3,8 @@
   "id": "ledger.fixture.example",
   "name": "Ledger Account",
   "version": "1.0.0",
-  "entry": "add-account.html",
-  "assets": ["add-account.js", "host.html", "host.js", "ledger-eth.js", "ledger-hid.js", "panel.html", "panel.js"],
+  "entry": "index.html",
+  "assets": ["host.html", "host.js", "ledger-eth.js", "ledger-hid.js", "panel.html", "panel.js", "panel-setup.js"],
   "capabilities": {},
   "integrations": [
     {

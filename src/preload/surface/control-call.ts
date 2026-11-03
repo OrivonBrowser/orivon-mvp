@@ -107,7 +107,12 @@ export const TIMEOUT_MS = {
    * the person's coins (20 s) and the fee rates (10 s), build the payment (60 s), sign it (`useCall`'s 60 s) and broadcast it (30 s). Must exceed
    * all of them together, for the reason `compat` does.
    */
-  compatBitcoin: 330_000
+  compatBitcoin: 330_000,
+  /**
+   * compat.awaitEvent: ../ethereum.ts's long poll. Main ends each wait after 25 s by its own clock (`EVENT_WAIT_MS`), so this
+   * budget is always the later of the two and the answer is main's own, null for "none yet", as for `openUrl`.
+   */
+  compatEvents: 30_000
 } as const
 
 /** Electron's structured-clone refusal: the ARGUMENT was bad, which is the app's to fix, not a broker fault. */

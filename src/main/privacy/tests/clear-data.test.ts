@@ -95,6 +95,26 @@ describe('clearing browsing data', () => {
     expect(forgetOnTheFly).toHaveBeenCalledTimes(2)
   })
 
+  it('forgets the versions of integrations the person turned down with site settings and with all history, and not with the cache, site data or a part of history', async () => {
+    const forgetKeptVersions = vi.fn()
+    const { deps } = setup()
+    const withKept = { ...deps, forgetKeptVersions }
+    await clearBrowsingData({ ...NOTHING, cache: true, siteData: true, zoomLevels: true, appData: true, history: 'week' }, withKept)
+    expect(forgetKeptVersions).not.toHaveBeenCalled()
+    await clearBrowsingData({ ...NOTHING, siteSettings: true }, withKept)
+    expect(forgetKeptVersions).toHaveBeenCalledTimes(1)
+    await clearBrowsingData({ ...NOTHING, history: 'all' }, withKept)
+    expect(forgetKeptVersions).toHaveBeenCalledTimes(2)
+  })
+
+  it('reports the versions turned down when forgetting them fails, and still clears the rest', async () => {
+    const { deps, siteSettings } = setup()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const forgetKeptVersions = vi.fn(() => { throw new Error('locked') })
+    expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...deps, forgetKeptVersions })).toEqual({ ok: false, failed: ['keptVersions'] })
+    expect(siteSettings.resetAll).toHaveBeenCalledTimes(1)
+  })
+
   it('ends the hosts of the integrations sites run for themselves when site data is cleared, and keeps their choices', async () => {
     const endOnTheFlyHosts = vi.fn(async () => {})
     const forgetOnTheFly = vi.fn(async () => {})
