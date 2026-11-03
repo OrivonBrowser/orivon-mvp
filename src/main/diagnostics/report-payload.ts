@@ -5,6 +5,7 @@
 import type { CrashRecord } from './crash-records.js'
 import { redactDeep, redactHome } from './redact.js'
 import type { Diagnostics } from './diagnostics-facts.js'
+import type { ProblemNote } from './problem-notes.js'
 import { LOG_LINE_LIMIT, LOG_RING_LINES } from './log-ring.js'
 import { scrub, scrubDeep } from './secret-scrub.js'
 
@@ -52,6 +53,8 @@ export interface ReportPayload {
 /** What the person chose on the form. */
 export interface ReportChoices {
   readonly crashId: string | null
+  /** A problem noted in this run, in place of a crash. */
+  readonly problemId: string | null
   readonly description: string
   readonly contact: string
   readonly diagnostics: boolean
@@ -67,6 +70,10 @@ export interface ReportSources {
   readonly ignoreCase: boolean
   readonly choices: ReportChoices
   readonly crash: CrashRecord | undefined
+  /** The problem the person chose, as the diagnostics list it. */
+  readonly problem: ProblemNote | undefined
+  /** The log line most recently written for that problem, which the log starts with when the lines have lost it. */
+  readonly problemLine: string | undefined
   readonly diagnostics: Diagnostics
   readonly log: readonly string[]
   /** The dump that belongs to the crash, if one does and it fits: its size, and a way to read it that is called only when the dump is to go. */
@@ -88,13 +95,14 @@ function depthOf (value: unknown): number {
   return 1 + Math.max(0, ...Object.values(value).map(depthOf))
 }
 
-/** The parts a report can lose, in the order they go when the block is over its size: the least useful first. */
+/** The parts a report can lose, in the order they go when the block is over its size: the least useful first. The chosen `problem` is not among them. */
 const DROP_ORDER: ReadonlyArray<(d: Diagnostics) => Diagnostics> = [
   (d) => ({ ...d, recentCrashes: [] }),
   (d) => ({ ...d, processes: [] }),
   (d) => ({ ...d, browser: { ...d.browser, extensions: [] } }),
   (d) => ({ ...d, gpu: { ...d.gpu, features: {} } }),
-  (d) => ({ ...d, displays: [] })
+  (d) => ({ ...d, displays: [] }),
+  (d) => ({ ...d, problems: [] })
 ]
 
 /** The diagnostics, made to fit the server's size and depth limits by dropping whole groups. */
@@ -123,6 +131,14 @@ function crashOf (record: CrashRecord, home: string, ignoreCase: boolean): Repor
   }
 }
 
+/** The newest lines, and, when the chosen problem's own line has been pushed out of them, that line first in place of the oldest. */
+function logOf (sources: ReportSources): readonly string[] {
+  const lines = sources.log.slice(-LIMITS.logLines)
+  const { problem, problemLine } = sources
+  if (problem === undefined || problemLine === undefined || lines.some((line) => line.includes(`[problem ${problem.id}]`))) return lines
+  return [problemLine, ...lines.slice(-(LIMITS.logLines - 1))]
+}
+
 /** The report the person would send with these choices. The page address and the dump appear only when asked for, and only when the crash has them. */
 export function buildPayload (sources: ReportSources): ReportPayload {
   const { choices, home, ignoreCase } = sources
@@ -135,8 +151,8 @@ export function buildPayload (sources: ReportSources): ReportPayload {
     contact: cut(choices.contact.trim(), LIMITS.contact),
     version: wireVersion(sources.version),
     crash: crash ?? null,
-    diagnostics: choices.diagnostics ? fitDiagnostics(scrubDeep(redactDeep(sources.diagnostics, home, ignoreCase))) : null,
-    log: choices.log ? sources.log.slice(-LIMITS.logLines).map((line) => cut(redacted(line, home, ignoreCase), LIMITS.logLine)) : null,
+    diagnostics: choices.diagnostics ? fitDiagnostics(scrubDeep(redactDeep({ ...sources.diagnostics, ...(sources.problem === undefined ? {} : { problem: sources.problem }) }, home, ignoreCase))) : null,
+    log: choices.log ? logOf(sources).map((line) => cut(redacted(line, home, ignoreCase), LIMITS.logLine)) : null,
     page,
     dump: choices.dump && sources.dump !== undefined ? { base64: sources.dump.base64(), bytes: sources.dump.bytes } : null
   }

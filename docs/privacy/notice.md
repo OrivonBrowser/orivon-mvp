@@ -159,7 +159,7 @@ report before you send it, and a box for each part you can leave out.
 | `crash.message` | The error message, if there was one |
 | `crash.stack` | Where in Orivon's code the error happened (the call stack) |
 | `diagnostics` | Technical details, sent when **Technical details** is ticked, as it is when the form opens. What it holds is listed below |
-| `log` | The last lines Orivon wrote to its own log, at most 1,000, sent when **Recent log** is ticked, as it is when the form opens, except in a private window, where it starts unticked. A line can name a page or a file Orivon was working with |
+| `log` | The last lines Orivon wrote to its own log, at most 1,000, sent when **Recent log** is ticked, as it is when the form opens, except in a private window, where it starts unticked. A line can name a page or a file Orivon was working with. Each problem Orivon noticed is one line of it, and when you report a problem its line comes first |
 | `page` | The address of the page that crashed, sent only if you tick **The crashed page's address**. Never offered for a private window |
 | `dump.base64` | The crash dump, sent only if you tick **The crash dump**: a snapshot of the memory of the process that crashed, at most 5 MB. It can hold fragments of the pages that were open, including what you typed into them. Unlike the rest, the form cannot show its contents |
 | `dump.bytes` | The size of the crash dump |
@@ -180,8 +180,13 @@ Ethereum light client and whether it asks Orivon's servers or your own, where `i
 comes from (your own IPFS node or public gateways), whether the IPFS lookup service and the Swarm
 node are on, opening `.eth.limo` addresses as `.eth` names, which tunnel is chosen, whether the built-in
 Nym tunnel is on, and whether everything goes through the tunnel), never an address or a folder; and the last ten problems Orivon recorded (kind, time, process, reason,
-exit code), without their messages or addresses. In every part of a report, the path of your home
-folder is replaced by `~`.
+exit code), without their messages or addresses; and the problems Orivon noticed since it started
+that are not crashes, up to 30 (a node that did not start, files of a site that could not be
+checked): for each, the part of Orivon it concerns, the words Orivon showed you, a short reason
+code such as `exit-1` or `ERR_NAME_NOT_RESOLVED`, when it first and last happened, and how many
+times, and, if you chose one in the form, which of them the report is about. What else a problem
+said, such as an error's text, is not in this part: it is one line of the log, which has its own
+box. In every part of a report, the path of your home folder is replaced by `~`.
 
 **Why, and on what basis.** To find and fix the problem you report. Your consent, GDPR Article
 6(1)(a): you write the report, see what it holds, and press Send; without that nothing leaves.
@@ -205,8 +210,9 @@ report ID, for access, deletion or anything else; the rights and the complaint r
 
 **What stays on your computer.** So that a report can say what went wrong, Orivon keeps, in its
 own profile folder: its log of this run and of the previous one, a record of the last 30
-problems (from the last 30 days), and up to 10 crash dumps from the last 30 days. None of it
-leaves unless you send a report that includes it. A private window's records go when it closes.
+problems (from the last 30 days), and up to 10 crash dumps from the last 30 days. The
+other problems it noticed since it started, which are not crashes, are held in memory and are gone
+when it quits. None of it leaves unless you send a report that includes it. A private window's records go when it closes.
 
 ## Everything else the browser sends by itself
 

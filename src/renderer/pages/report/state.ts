@@ -16,6 +16,16 @@ export interface CrashRow {
   readonly reported: boolean
 }
 
+/** A failure Orivon showed in this run that is not a crash. */
+export interface ProblemRow {
+  readonly id: string
+  readonly area: string
+  readonly summary: string
+  readonly at: string
+  readonly lastAt: string
+  readonly count: number
+}
+
 export interface SentRow {
   readonly reportId: string
   readonly at: string
@@ -27,17 +37,25 @@ export interface ReportInfo {
   readonly private: boolean
   readonly limits: { readonly description: number, readonly contact: number }
   readonly crashes: readonly CrashRow[]
+  readonly problems: readonly ProblemRow[]
   readonly sent: readonly SentRow[]
 }
 
 export interface Choices {
   crashId: string | null
+  problemId: string | null
   description: string
   contact: string
   diagnostics: boolean
   log: boolean
   page: boolean
   dump: boolean
+}
+
+/** What an address names to start on: a crash or a problem. */
+export interface Preselect {
+  readonly kind: 'crash' | 'problem'
+  readonly id: string
 }
 
 export type Outcome = { readonly kind: 'sent', readonly reportId: string } | { readonly kind: 'failed', readonly text: string }
@@ -52,7 +70,7 @@ export class ReportState {
   preview: { readonly text: string, readonly sendable: boolean, readonly bytes: number } | null = null
   outcome: Outcome | null = null
   sending = false
-  readonly choices: Choices = { crashId: null, description: '', contact: '', diagnostics: true, log: true, page: false, dump: false }
+  readonly choices: Choices = { crashId: null, problemId: null, description: '', contact: '', diagnostics: true, log: true, page: false, dump: false }
   private readonly listeners = new Set<() => void>()
   private timer: ReturnType<typeof setTimeout> | undefined
   private previewSeq = 0
@@ -70,17 +88,21 @@ export class ReportState {
     for (const listener of this.listeners) listener()
   }
 
-  /** The crash the address names: `/crash/<id>`. */
-  static crashOfPath (pathname: string): string | null {
+  /** What the address names: `/crash/<id>` or `/problem/<id>`. */
+  static chosenOfPath (pathname: string): Preselect | null {
     const [kind, id] = pathname.split('/').filter((part) => part !== '')
-    return kind === 'crash' && id !== undefined ? id : null
+    return (kind === 'crash' || kind === 'problem') && id !== undefined ? { kind, id } : null
   }
 
   get crash (): CrashRow | undefined {
     return this.info?.crashes.find((row) => row.id === this.choices.crashId)
   }
 
-  async load (preselect: string | null): Promise<void> {
+  get problem (): ProblemRow | undefined {
+    return this.info?.problems.find((row) => row.id === this.choices.problemId)
+  }
+
+  async load (preselect: Preselect | null): Promise<void> {
     try {
       const reply = await this.bridge.request('report', { type: 'state' }) as ReportInfo | undefined
       if (reply === undefined) throw new Error('no answer')
@@ -89,7 +111,8 @@ export class ReportState {
       // The log can name a page of this window, which a private session promises not to keep: it is the person's call to include it.
       if (reply.private && !this.loaded) this.choices.log = false
       this.loaded = true
-      if (preselect !== null && reply.crashes.some((row) => row.id === preselect)) this.choices.crashId = preselect
+      if (preselect?.kind === 'crash' && reply.crashes.some((row) => row.id === preselect.id)) this.choices.crashId = preselect.id
+      if (preselect?.kind === 'problem' && reply.problems.some((row) => row.id === preselect.id)) this.choices.problemId = preselect.id
     } catch {
       this.failed = true
     }
@@ -105,9 +128,11 @@ export class ReportState {
     if (crash === undefined || crash.dumpBytes === null) this.choices.dump = false
   }
 
-  /** Records a change to the form and asks for the new preview shortly after, so typing does not ask for one per key. */
+  /** Records a change to the form and asks for the new preview shortly after, so typing does not ask for one per key. A report is about a crash or a problem: choosing one clears the other. */
   set (change: Partial<Choices>): void {
     Object.assign(this.choices, change)
+    if (typeof change.crashId === 'string') this.choices.problemId = null
+    else if (typeof change.problemId === 'string') this.choices.crashId = null
     this.keepChoicesAvailable()
     if (this.timer !== undefined) clearTimeout(this.timer)
     this.timer = setTimeout(() => { this.timer = undefined; void this.refreshPreview() }, PREVIEW_DELAY_MS)

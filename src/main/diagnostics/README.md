@@ -5,8 +5,9 @@ about one. `log-ring.ts` and `log-file.ts` keep the main process's console outpu
 `logs/current.log` on disk), and with it every line Orivon's utility processes print: `host-output.ts` turns a host's
 piped output into console lines and `host-fork.ts` forks every host that way; `crash-records.ts` and `crash-store.ts` the crash records (`crashes.json`, newest 30,
 dropped after 30 days) and the run marker (`running.json`) that says whether the last run ended in an orderly quit;
-`dumps.ts` and `dump-files.ts` the native crash dumps Crashpad leaves; `diagnostics-service.ts` composes them for one
-run. The report: `diagnostics-facts.ts` shapes the `diagnostics` block, `report-payload.ts` builds the body and cuts
+`dumps.ts` and `dump-files.ts` the native crash dumps Crashpad leaves; `problem-notes.ts` the failures Orivon showed
+that are not crashes, kept in memory for the run, and `problem-hook.ts` the way another folder notes one and links to a
+report about it; `diagnostics-service.ts` composes them for one run. The report: `diagnostics-facts.ts` shapes the `diagnostics` block, `report-payload.ts` builds the body and cuts
 every field to the length the server accepts, `report-text.ts` writes the Markdown for "Copy as text",
 `report-channel.ts` posts and reads the status, `sent-reports.ts` keeps the list of what was sent, and
 `report-domain.ts` is what [`orivon://report`](../../renderer/pages/report/) may ask. `diagnostics-runner.ts` and
@@ -70,6 +71,23 @@ the host's own code writes begins with `[nym-tunnel]`, its unhandled-rejection h
 the others and leaves them out, and one line a minute says how many came "from the Nym library". What Node prints itself when the
 host crashes carries no tag and is left out as well: the supervisor reports the exit and its code. This is a `HostLog` option, not
 Nym code here, so another host that runs a library can ask for it.
+
+**A failure that is not a crash is a note, and what else it said is a log line.** A node that does not start, a site's files
+that could not be checked or a page that could not be saved shows the person words and leaves no crash record, so a report
+could not be about it. The code that shows such a failure calls `noteProblem` from [`problem-hook.ts`](problem-hook.ts) with
+the area (`ipfs-node`, `light-client`), the words it showed, a short reason code and, apart, the detail, and opens
+`orivon://report` at `problemReportPath(id)` when the person asks to report it. The hook is filled when diagnostics starts and
+does nothing before and in a unit test, so a failure surface imports it and not the service, as the cards that report a
+crash import [`crash-lookup.ts`](crash-lookup.ts). A note holds the area, the words, the code, when it was first and last
+noted and how many times, and nothing else, because the report's `diagnostics` block promises no address, path or free text:
+what Orivon shows is its own fixed wording, so it can travel there, and a scheme-prefixed address in the words is replaced
+rather than sent. The detail (an error's message, the first five frames of its stack, a state the person did not see) goes
+into one `[problem <id>]` console line instead, which reaches the log with its own box and wording, the scrub and the `~`
+redaction. Noting the same area and words again keeps the note's id, so a card redrawn many times links to one note, and
+writes the line again only after a minute, so a failure that loops cannot fill the 1000-line ring. The notes are the
+newest 30 and live in memory for the run: a failure is worth reporting while the person is looking at it, and a file of
+them would outlive the build that explains them. When a report is about a note and the ring has since lost its line, the
+log starts with that line, kept with the note, so the detail is not gone before it is read.
 
 **A report leaves only when the person presses Send.** Nothing here sends on its own, and `ORIVON_TELEMETRY=off` and
 the telemetry consent do not govern it: it is the person's own act, with its own preview. The page never assembles

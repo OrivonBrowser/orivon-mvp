@@ -85,7 +85,8 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       appSockets: readAppSockets(broker),
       settings: reportedSettings((key) => services.settings.get(key))
     },
-    crashes: diagnostics()?.crashes() ?? []
+    crashes: diagnostics()?.crashes() ?? [],
+    problems: diagnostics()?.problems() ?? []
   }
 }
 
@@ -127,6 +128,7 @@ export function reportDomainFor (services: ShellServices, ctx: SubsystemContext)
     },
     sent: { all: () => sent.all(), add: (entry) => { sent.add(entry) }, remove: (reportId) => { sent.remove(reportId) } },
     diagnostics: async () => buildDiagnostics(await readFacts(services, ctx)),
+    problemLine: (id) => service?.problemLineOf(id),
     logSource: (crash) => service?.logSourceOf(crash) ?? 'current',
     logLines: (source) => service?.logLinesFrom(source) ?? [],
     readDump: readDumpBase64,

@@ -8,6 +8,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { listDumps } from '../../src/main/diagnostics/dump-files.js'
 import { assertNoElectronSurvivors, closeElectron, launchElectron, mainOutput } from '../support/launch-electron.mjs'
+import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit } from '../support/qa-helpers.js'
 import type { FixtureServer } from '../support/qa-helpers.js'
 import { startIngest } from '../support/telemetry-ingest.js'
@@ -123,7 +124,7 @@ it('shows the literal report, sends it only on Send, and deletes it from the ser
     expect(body['version']).toMatch(/^[0-9A-Za-z.+-]{1,32}$/)
     // The literal preview is what was sent: the diagnostics and the log of the moment the page asked.
     expect(body['diagnostics']).toEqual(full['diagnostics'])
-    expect(Object.keys(body['diagnostics'] as object)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'recentCrashes'])
+    expect(Object.keys(body['diagnostics'] as object)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'recentCrashes', 'problems'])
     const home = await app.evaluate(({ app: electronApp }) => electronApp.getPath('home'))
     expect(JSON.stringify(body)).not.toContain(home)
     await shoot(page, 'report-sent')
@@ -224,6 +225,21 @@ it('offers Report on a crashed tab\'s card, which opens the form at that crash',
     // Crash dumps are written beside the profile, not in a folder of their own.
     const where = await app.evaluate(({ app: electronApp }) => ({ dumps: electronApp.getPath('crashDumps'), data: electronApp.getPath('userData') }))
     expect(where.dumps.startsWith(where.data)).toBe(true)
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('opens with nothing chosen when the address names a problem this run never noted', async () => {
+  const { app, chrome } = await launch()
+  try {
+    await clickAddressBarRetrying(chrome, 'orivon://report/problem/ffffffffffffffff')
+    const page = await pageAt(app, 'orivon://report/problem/')
+    const shown = await previewWhere(page, (report) => report['diagnostics'] !== null)
+    expect(await page.inputValue('#report-crash')).toBe('')
+    expect(shown['crash']).toBeNull()
+    expect(shown['diagnostics']).not.toHaveProperty('problem')
+    expect((shown['diagnostics'] as { problems: unknown[] }).problems).toEqual([])
   } finally {
     await closeElectron(app)
   }
