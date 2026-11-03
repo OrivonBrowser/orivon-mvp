@@ -154,6 +154,9 @@ export const accountKept = (): Refusal =>
 export const accountMixed = (): Refusal =>
   refusal('account-reach', 'An Account keeps all its keys in one place: here, on a device, or elsewhere through one transport.')
 
+export const accountDeviceReach = (): Refusal =>
+  refusal('account-reach', 'An Account that uses USB devices keeps every key on the device and reaches no network.')
+
 /** `codes` are the transports the Account's keys name, or the one a use went past. */
 export const accountReach = (codes: readonly StandardCode[]): Refusal =>
   refusal('account-reach', `An Account may reach only the one transport its keys need (${codes.join(', ')}).`)

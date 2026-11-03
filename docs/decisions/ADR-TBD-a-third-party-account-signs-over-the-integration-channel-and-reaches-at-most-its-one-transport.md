@@ -22,6 +22,8 @@ stands in the wallet where the built-in Account stands, so the triage, the addre
   the Account is asked, not passed through unverified. A mismatch fails the call with "Your account returned a signature that does
   not match its key." and counts as a strike. This stands in for a conformance badge: an Account is checked by what it does, call by call.
 - **What it may reach is fixed at install, for the whole declaration.** Keys held `here` or on a `device`: no uses and no network.
+  An Account that lists USB devices (`hid`) holds every key on the `device` and has no uses, so the key label it gives cannot join the
+  person's hardware to a network transport.
   Keys held `elsewhere`: every descriptor names the same one network-node transport, and that code is the Account's only use.
   Anything else is refused with "An Account may reach only the one transport its keys need (CODE)." The Account's own transport is
   exempt from the reach check that every other integration passes, because reaching it is what the declaration is for. The install
