@@ -45,8 +45,8 @@ function seatWith (options: { accounts?: Array<{ entryId: string, id: string, la
   return { seat, providers, grants, prompt, notice }
 }
 
-const keyCall = (context: CallContext | undefined) => ({ principal: PRINCIPAL, fn: 'accountGetKey', args: ['', { scheme: 'secp256k1', path: PATH }], serves: context, signal: new AbortController().signal })
-const signCall = (payload = new Uint8Array(32).fill(7)) => ({ principal: PRINCIPAL, fn: 'accountOperate', args: ['', { scheme: 'secp256k1', path: PATH, payloadType: 'digest-ecdsa', payload }], serves: serves(), signal: new AbortController().signal })
+const keyCall = (context: CallContext | undefined) => ({ principal: PRINCIPAL, fn: 'accountGetKey', args: ['', { scheme: 'secp256k1-ecdsa', path: PATH }], serves: context, signal: new AbortController().signal })
+const signCall = (payload = new Uint8Array(32).fill(7)) => ({ principal: PRINCIPAL, fn: 'accountOperate', args: ['', { scheme: 'secp256k1-ecdsa', path: PATH, payloadType: 'digest-ecdsa', payload }], serves: serves(), signal: new AbortController().signal })
 
 beforeEach(() => { confirmAndSign.mockReset() })
 
@@ -64,7 +64,7 @@ describe('the Account door built from the wallet\'s parts', () => {
     const asked = (prompt.mock.calls[0] as unknown as [{ accounts: unknown, code: string, origin: string }])[0]
     expect(asked.accounts).toEqual([{ id: 'a0', label: 'Main account', where: 'this computer' }, { id: 'a1', label: 'Signer account', where: 'signer.example' }])
     expect(asked.origin).toBe(SITE)
-    expect(providers['signer']?.accountGetKey).toHaveBeenCalledWith('x', { scheme: 'secp256k1', path: PATH })
+    expect(providers['signer']?.accountGetKey).toHaveBeenCalledWith('x', { scheme: 'secp256k1-ecdsa', path: PATH })
     expect(providers['builtin']?.accountGetKey).not.toHaveBeenCalled()
     expect(answer).toEqual({ ok: true, publicKey: KEY })
   })

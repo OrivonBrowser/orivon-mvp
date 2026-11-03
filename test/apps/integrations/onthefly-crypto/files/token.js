@@ -20,12 +20,12 @@ const outcome = async (work) => {
 }
 
 async function keyAt (context, path) {
-  const answer = await (await account(context)).accountGetKey('', { scheme: 'secp256k1', path })
+  const answer = await (await account(context)).accountGetKey('', { scheme: 'secp256k1-ecdsa', path })
   return answer.ok ? hex(answer.publicKey) : `error:${answer.reason}`
 }
 
 async function signAs (context, payloadType, path) {
-  const answer = await (await account(context)).accountOperate('', { scheme: 'secp256k1', path, payloadType, payload: DIGEST, context: {} })
+  const answer = await (await account(context)).accountOperate('', { scheme: 'secp256k1-ecdsa', path, payloadType, payload: DIGEST, context: {} })
   return answer.ok ? hex(answer.signature) : `error:${answer.reason}`
 }
 
