@@ -7,8 +7,9 @@
 //
 // Not covered here: malformed calls to `window.orivon.*` (needs the page-script
 // and dev-grant machinery of e2e-capability-boundary.test.ts, which already
-// holds the permission-boundary assertions), and an uncaught exception in the
-// main process (Electron answers it with a blocking error dialog).
+// holds the permission-boundary assertions) except `orivon.pay`, whose two
+// page-side attacks are below, and an uncaught exception in the main process
+// (Electron answers it with a blocking error dialog).
 
 import { writeFile } from 'node:fs/promises'
 import type { ServerResponse } from 'node:http'
@@ -20,10 +21,11 @@ import { confirmGone } from '../support/confirm-support.js'
 import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { allowOnThisSite, request, refused } from '../integrations/ethereum-support.js'
-import { startAppServer } from '../integrations/use-support.js'
-import { questionGone, stubNativeDialogs } from '../support/question-support.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
 import { collected, windowGeometry } from '../support/qa-evidence.mjs'
+import { armButton, click, forgeUserActivation, NO_SHEET_WORDS, payOutcome, settled, waitNotice } from '../integrations/pay-support.js'
+import { registerBareSite, startAppServer } from '../integrations/use-support.js'
+import { answerQuestion, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit, visitWithoutPage, type FixtureServer } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, activeTabInfo, delay, tabIds, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 
@@ -194,6 +196,66 @@ it('a navigation abandoned mid-load, then back and forward hammered, never leave
     await closeElectron(app)
   }
 }, QA_TEST_TIMEOUT_MS)
+
+describe('orivon.pay is started by the person and bound to the site the browser saw', () => {
+  it('refuses a call that no click started, however the page dresses it up, and asks the person nothing', async () => {
+    const { app, chrome } = await launchShell()
+    const site = await startAppServer()
+    try {
+      await runPhase('pay without a click', async (check) => {
+        await stubNativeDialogs(app)
+        await registerBareSite(app, site.origin, 'qa-pay-no-click')
+        const view = await visit(app, chrome, `${site.origin}/`)
+        check('a call from a script is refused', (await payOutcome(site, view)) === 'denied')
+        // The page owns the main world's `navigator`, so it can make `userActivation` read active there; the browser asks the input it saw.
+        await forgeUserActivation(site, view)
+        check('a page that makes its own user activation read active is refused all the same', (await payOutcome(site, view)) === 'denied')
+        await delay(ABSENCE_SETTLE_MS)
+        check('no question was drawn for either', await questionGone(app))
+      })
+    } finally {
+      await closeElectron(app)
+      await site.close()
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it('draws the question and the notice for the origin the browser saw, whatever origin the request names, and one site\'s answer is not another\'s', async () => {
+    const { app, chrome } = await launchShell()
+    const first = await startAppServer()
+    const second = await startAppServer()
+    try {
+      await runPhase('pay for another origin', async (check) => {
+        await stubNativeDialogs(app)
+        await registerBareSite(app, first.origin, 'qa-pay-origin-a')
+        await registerBareSite(app, second.origin, 'qa-pay-origin-b')
+        const named = { amount: { value: '25.00', unit: 'USD' }, accepts: [{ code: 'ETH_0_1', asset: 'USDC', to: '0x52908400098527886E0F7030069857D2E4169EE7' }], origin: 'https://victim.example', tab: 1 }
+
+        const viewA = await visit(app, chrome, `${first.origin}/`)
+        await armButton(first, viewA, 1, named)
+        await click(viewA)
+        const question = await readQuestion(await waitQuestion(app))
+        check('the question names the site that asked', question.origin.includes(new URL(first.origin).host) && !question.origin.includes('victim'), question.origin)
+        await answerQuestion(app, 'Allow on this site')
+        const notice = await waitNotice(app)
+        check('so does the notice where the sheet will be', notice.said.origin.includes(new URL(first.origin).host) && notice.said.message === NO_SHEET_WORDS, notice.said.origin)
+        await answerQuestion(app, 'Close')
+        check('the payment ends unpaid like any other', (await settled(first, viewA, 0)).ended?.error === 'denied')
+
+        const viewB = await visit(app, chrome, `${second.origin}/`)
+        await armButton(second, viewB)
+        await click(viewB)
+        const other = await readQuestion(await waitQuestion(app))
+        check('a site the first one\'s allowance does not reach draws its own question', other.origin.includes(new URL(second.origin).host), other.origin)
+        await answerQuestion(app, 'Not now')
+        check('and is answered denied when turned away', (await settled(second, viewB, 0)).error === 'denied')
+      })
+    } finally {
+      await closeElectron(app)
+      await first.close()
+      await second.close()
+    }
+  }, QA_TEST_TIMEOUT_MS)
+})
 
 describe('window.ethereum: a page speaks for its own origin and a frame has nothing of its parent', () => {
   const ADDRESS = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
