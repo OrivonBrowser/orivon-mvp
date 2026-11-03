@@ -381,7 +381,7 @@ under them. Chromium maps the names a protocol serves to the verifier once, when
 
 **What a resolver may claim.** The install checks refuse each namespace that is reserved: the special-use names (`.localhost`,
 `.local`, `.test`, `.onion` and the rest of RFC 6761, 6762, 7686 and 8375), the names networks use inside themselves (`.lan`,
-`.home`, `.corp`, `.mail`, `.intranet`, `.private`), every top-level domain ICANN delegates (`.com`) and `.orivon`. They also
+`.localdomain`, `.home`, `.corp`, `.mail`, `.intranet`, `.private`), every top-level domain ICANN delegates (`.com`) and `.orivon`. They also
 refuse each namespace Orivon cannot route: the label starts with a letter, holds letters, digits and hyphens, and does not end in
 a hyphen, so `.123` is refused, since a host such as `10.0.0.123` would then be a routed name and fail the certificate check. A
 namespace a built-in serves (`.eth`) may be claimed; the resolver's row lands below the built-in's in the person's order. The

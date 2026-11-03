@@ -318,7 +318,7 @@ describe('a name resolver', () => {
     expect(await codesOf({ ...resolverDeclaration('r', ['.sol']), hosting: 'data' })).toEqual(['not-runnable'])
   })
 
-  it.each(['.com', '.org', '.onion', '.localhost', '.orivon', '.local', '.arpa', '.lan', '.home', '.corp', '.mail', '.intranet', '.private'])('is refused the namespace %s, which the internet or Orivon already uses', async (namespace) => {
+  it.each(['.com', '.org', '.onion', '.localhost', '.orivon', '.local', '.localdomain', '.arpa', '.lan', '.home', '.corp', '.mail', '.intranet', '.private'])('is refused the namespace %s, which the internet or Orivon already uses', async (namespace) => {
     expect(await codesOf(resolverDeclaration('r', [namespace]))).toEqual(['reserved-namespace'])
   })
 
