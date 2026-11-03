@@ -115,7 +115,7 @@ for (const scheme of SCHEMES) {
             ]
           }
         }
-        await askDevQuestion(app, walletQuestion('ETH_0_1', 'Ethereum account', 'Ethereum', wallet))
+        await askDevQuestion(app, walletQuestion('ETH_0_1', 'Ethereum', 'Ethereum', wallet))
         const panel = await waitQuestion(app)
         await panel.waitForSelector('.q:not(.arming)')
         const said = await readQuestion(panel)
@@ -125,13 +125,54 @@ for (const scheme of SCHEMES) {
         const fit = await panelFits(panel)
         check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
         await state(check, app, `wallet-grant-prompt-lists-${scheme}`, {
-          expected: 'A question panel floats under the address pill. Its heading reads "shop.example wants to use your Ethereum account". Under the sentence, one grey line "Address: 0x9858Ef…aEda94 (Main account)". The two switch rows ("See your Ethereum address", "Ask you to sign Ethereum messages and transactions") are on. Below them the small grey heading "Addresses from" and three radio rows: "Ethereum (MetaMask path) (default)" first, filled and outlined with the faint accent wash and the dim line "0x9858Ef…aEda94" under it, then "Ledger Live path" with the same dim address and "Legacy path" with "0xB8Fd42…45FD6A". A dim note under the list reads "The address comes from the list picked above. It can be changed later in the site info." The unticked checkbox "Use a separate address for this site" and the three buttons are at the bottom. Nothing is cut or scrolled.',
+          expected: 'A question panel floats under the address pill. Its heading reads "shop.example wants to use your Ethereum". Under the sentence, one grey line "Address: 0x9858Ef…aEda94 (Main account)". The two switch rows ("See your Ethereum address", "Ask you to sign Ethereum messages and transactions") are on. Below them the small grey heading "Addresses from" and three radio rows: "Ethereum (MetaMask path) (default)" first, filled and outlined with the faint accent wash and the dim line "0x9858Ef…aEda94" under it, then "Ledger Live path" with the same dim address and "Legacy path" with "0xB8Fd42…45FD6A". A dim note under the list reads "The address comes from the list picked above. It can be changed later in the site info." The unticked checkbox "Use a separate address for this site" and the three buttons are at the bottom. Nothing is cut or scrolled.',
           action: 'Asked the panel the question the wallet code prompt draws for one Ethereum code with three lists of addresses on, through the test hook.',
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]
         })
         await answerQuestion(app, 'Not now')
         expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it(`the question for a Nostr code names every Account that could answer, the default first, each with where it is kept and its address (${scheme})`, async () => {
+    const { app } = await launchShell({ scheme })
+    try {
+      await stubNativeDialogs(app)
+      await runPhase('visual state of the wallet question with an Account to pick', async (check) => {
+        const wallet: WalletAdditions = {
+          lines: [],
+          separateLabel: 'Use a separate address for this site',
+          accounts: {
+            selected: 'a0',
+            offers: [
+              { id: 'a0', label: 'Main account', where: 'this computer', address: 'npub1qy3x…8ge6k4' },
+              { id: 'a1', label: 'Savings', where: 'keys.example', address: 'npub1w3zt…7ycm0u' },
+              { id: 'a2', label: 'Account', where: 'vault.example', address: null }
+            ]
+          }
+        }
+        await askDevQuestion(app, walletQuestion('NOSTR_0_1', 'Nostr key', 'Nostr', wallet))
+        const panel = await waitQuestion(app)
+        await panel.waitForSelector('.q:not(.arming)')
+        const said = await readQuestion(panel)
+        check('three Accounts are offered, the default first and picked', said.options.join('|') === 'Main account (default)|Savings|Account' && said.picked === 'Main account (default)', JSON.stringify(said.options))
+        check('each row says where the Account is kept, then the address it gives', (await panel.locator('.q-option .q-option-detail').allTextContents()).join('|') === 'this computer · npub1qy3x…8ge6k4|keys.example · npub1w3zt…7ycm0u|vault.example', 'details')
+        check('the note says where the address comes from, and promises no change the site info cannot make', said.detail.includes('The address comes from the account picked above') && !said.detail.includes('changed later'), said.detail)
+        const fit = await panelFits(panel)
+        check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
+        await state(check, app, `wallet-grant-prompt-account-picker-${scheme}`, {
+          expected: 'A question panel floats under the address pill. Its heading reads "shop.example wants to use your Nostr key" with the grey sentence "Switch off anything you do not want it to use." The two switch rows ("See your Nostr address" with a low chip and "Ask you to sign Nostr messages and transactions" with a high chip) are both on. There is no "Address:" line. Below them the small grey heading "Answered by" and three radio rows, the first filled and outlined with the faint accent wash: "Main account (default)" with the dim line "this computer · npub1qy3x…8ge6k4", "Savings" with "keys.example · npub1w3zt…7ycm0u", and "Account" with "vault.example" alone. A dim note under the list reads "The address comes from the account picked above." Under it the switch "Use a separate address for this site", off, and three buttons: Not now, Only this time and Allow on this site. Nothing is cut or overlaps.',
+          action: 'Asked the panel the question the wallet code prompt draws for one Nostr code with three Accounts that could answer, through the test hook.',
+          pointer: 'keep',
+          ignore: [FIXTURE_ADDRESS]
+        })
+        await answerQuestion(app, 'Not now')
+        expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
+        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
       })
     } finally {
       await closeElectron(app)
@@ -158,7 +199,7 @@ for (const scheme of SCHEMES) {
         const row = await popup.locator('#wallet-list .wallet-row').evaluate((el) => ({ title: el.querySelector('.wallet-title')?.textContent ?? '', address: el.querySelector('.wallet-address')?.textContent ?? '', meta: el.querySelector('.wallet-meta')?.textContent ?? '', change: el.querySelector('.link-button')?.textContent ?? '' }))
         check(`the row names the code, the address cut to fit, whose Account holds it and the link (${JSON.stringify(row)})`, row.title === 'Ethereum address: ' && row.address === ETH_ADDRESS_0 && row.meta.startsWith('Main account · Main address') && row.change === 'Change')
         await state(check, app, `site-info-wallet-row-${scheme}`, {
-          expected: 'The site info popup under the key button is open on its Uses page: the back arrow and the bold title "Uses from your browser", the grey sentence, two rounded rows with a switch each, both on ("Ethereum account (addresses)" and "Ethereum account (sign)", each over the grey line "ETH_0_1 · Orivon Ethereum (this computer)"), then a rule and the small grey capitals "ADDRESS FOR THIS SITE" over one row: "Ethereum address: " in grey followed by "0x9858Ef…aEda94" in medium weight, a grey line under it "Main account · Main address · Connected when you allowed it", and the link "Change" at the right end. The row is whole, wraps nothing out of the popup and nothing scrolls sideways.',
+          expected: 'The site info popup under the key button is open on its Uses page: the back arrow and the bold title "Uses from your browser", the grey sentence, two rounded rows with a switch each, both on ("Ethereum (addresses)" and "Ethereum (sign)", each over the grey line "ETH_0_1 · Orivon Ethereum (this computer)"), then a rule and the small grey capitals "ADDRESS FOR THIS SITE" over one row: "Ethereum address: " in grey followed by "0x9858Ef…aEda94" in medium weight, a grey line under it "Main account · Main address · Connected when you allowed it", and the link "Change" at the right end. The row is whole, wraps nothing out of the popup and nothing scrolls sideways.',
           action: 'Visited a registered site, allowed Ethereum addresses on it, opened the key and pressed the Uses row.',
           ignore: [FIXTURE_ADDRESS]
         })

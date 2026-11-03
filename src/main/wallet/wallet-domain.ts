@@ -6,11 +6,13 @@
 // them from Electron. README.md's Design notes say why each rule below holds.
 import { randomUUID } from 'node:crypto'
 import { newPhrase } from '../../wallet/keys/mnemonic.js'
+import { VAULT_ACCOUNT_WORDS } from '../integrations/builtins/passwords.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
 import { secretClipboard } from '../passwords/secret-clipboard.js'
 import type { ClipboardAccess, SecretClipboard } from '../passwords/secret-clipboard.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
 import type { Served } from './account-connections.js'
+import { MNEMONIC_ACCOUNT_WORDS } from './builtins.js'
 import type { CreateResult, Keystore, KeystoreAccountInfo, KeystoreRefusal, RemoveOutcome } from './keystore.js'
 import { SITE_REQUESTS, siteRequests } from './wallet-sites-domain.js'
 import type { SiteHost, SiteRefusal, SiteRequest } from './wallet-sites-domain.js'
@@ -93,7 +95,6 @@ interface Pending {
   readonly phrase: string
 }
 
-const TYPE_WORDS = 'Recovery phrase on this computer'
 const refuse = (reason: WalletRefusal): Refusal => ({ ok: false, reason })
 const validId = (value: unknown): value is string => typeof value === 'string' && value !== '' && value.length <= MAX_ID
 
@@ -146,7 +147,7 @@ export function walletDomain (host: WalletHost): InternalDomain {
   const available = (): boolean => !host.privateSession || host.allowedInPrivate()
 
   const row = (account: KeystoreAccountInfo): AccountRow => ({
-    id: account.id, kind: 'phrase', name: account.label, type: TYPE_WORDS, createdAt: account.createdAt,
+    id: account.id, kind: 'phrase', name: account.label, type: MNEMONIC_ACCOUNT_WORDS, createdAt: account.createdAt,
     backedUp: account.backedUp, locked: account.locked, persisted: account.persisted
   })
 
@@ -155,7 +156,7 @@ export function walletDomain (host: WalletHost): InternalDomain {
     await keystore.open()
     const rows = keystore.list().map(row)
     const vault = host.privateSession ? undefined : host.vault()
-    return { accounts: vault === undefined ? rows : [...rows, { id: vault.id, kind: 'vault', name: vault.name, type: 'Saved passwords', createdAt: 0, backedUp: true, locked: false, persisted: true }] }
+    return { accounts: vault === undefined ? rows : [...rows, { id: vault.id, kind: 'vault', name: vault.name, type: VAULT_ACCOUNT_WORDS, createdAt: 0, backedUp: true, locked: false, persisted: true }] }
   }
 
   /** The account a request names, when it is a recovery-phrase account of the keystore; otherwise the reason it is not. */
