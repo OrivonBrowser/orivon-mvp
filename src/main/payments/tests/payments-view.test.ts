@@ -53,7 +53,7 @@ describe('the words of a payment in progress', () => {
   })
 
   it('has Orivon\'s own sentence for every reason and every state, and never a service\'s text', () => {
-    for (const reason of ['rejected', 'interrupted', 'check-failed', 'rule-broken', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund', 'slow', 'unreadable'] as const) expect(reasonWords(reason)).toMatch(/^[a-z]/)
+    for (const reason of ['rejected', 'interrupted', 'check-failed', 'rule-broken', 'pays-less', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund', 'slow', 'unreadable'] as const) expect(reasonWords(reason)).toMatch(/^[a-z]/)
     for (const state of ['quoted', 'awaiting-signature', 'broadcast', 'confirming', 'done', 'failed', 'refund-pending', 'refunded'] as const) expect(nowWords(storedLeg({ state }), 0).length).toBeGreaterThan(0)
   })
 })

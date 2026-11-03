@@ -16,7 +16,7 @@ import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.j
 import { openInProgressStore } from './in-progress-store.js'
 import { eventForPhase, isFinishedState, step } from './leg-states.js'
 import type { RunEvent, RunState } from './leg-states.js'
-import { prepareLater } from './prepare-later.js'
+import { prepareLater, stopOfWaitingLeg } from './prepare-later.js'
 import { paymentsViewOf } from './payments-view.js'
 import type { ProblemReason } from './payments-view.js'
 import type { PaymentsView } from '../wallet/wallet-popover-view.js'
@@ -91,7 +91,7 @@ export interface PaymentRunner {
 type Move = 'next' | 'poll' | 'retry' | 'parked'
 
 const MAX_TRIES = 5
-const NOTABLE: readonly StopReason[] = ['check-failed', 'rule-broken', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor']
+const NOTABLE: readonly StopReason[] = ['check-failed', 'rule-broken', 'pays-less', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor']
 const SLOW_GRACE_MS = 600_000
 
 const isEnded = (payment: StoredPayment): boolean => payment.legs.some((leg) => leg.state === 'failed') || payment.legs.every((leg) => isFinishedState(leg.state))
@@ -193,7 +193,23 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     return 'next'
   }
 
-  async function ask (payment: StoredPayment, at: number, signal: AbortSignal, tries: number): Promise<Move> {
+  async function ask (waiting: StoredPayment, at: number, signal: AbortSignal, tries: number): Promise<Move> {
+    let payment = waiting
+    if (at > 0) {
+      // A leg that waited for its signature, over a closed sheet or a relaunch, meets the checks it met on the way out of `quoted` before it is asked.
+      if ((waiting.legs[at] as StoredLeg).leg.expiresAt <= deps.now()) {
+        const again = await prepareLater(deps, waiting, at, signal)
+        if (!again.ok) {
+          if (signal.aborted) return 'parked'
+          return again.retry && tries < MAX_TRIES ? 'retry' : end(waiting, at, again.reason)
+        }
+        payment = withLeg(waiting, at, { leg: again.leg, prepared: again.prepared })
+        commit(payment)
+      } else {
+        const stopped = stopOfWaitingLeg(deps, waiting, at)
+        if (stopped !== undefined) return end(waiting, at, stopped)
+      }
+    }
     const stored = payment.legs[at] as StoredLeg
     const executor = deps.executorFor(stored.leg.facilitator)
     if (executor === undefined || stored.prepared === undefined) return end(payment, at, 'no-executor')

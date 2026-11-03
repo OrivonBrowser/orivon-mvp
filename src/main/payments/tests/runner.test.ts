@@ -10,26 +10,29 @@ import type { RunnerDeps } from '../runner.js'
 import { closes, fakeExecutor, fakeFacilitator, legOf, NOW, planOf, rejects, SITE } from './payments-fixture.js'
 import type { Fake } from './payments-fixture.js'
 
-function rig (options: { dir?: string, executors?: Fake[], rules?: PaymentRules, live?: () => boolean, privateSession?: boolean, facilitator?: ReturnType<typeof fakeFacilitator> } = {}) {
+function rig (options: { dir?: string, executors?: Fake[], rules?: PaymentRules, live?: () => boolean, privateSession?: boolean, facilitator?: ReturnType<typeof fakeFacilitator>, facilitatorOff?: boolean } = {}) {
   const dir = options.dir ?? mkdtempSync(join(tmpdir(), 'orivon-payments-'))
   const executors = options.executors ?? [fakeExecutor()]
   const facilitator = options.facilitator ?? fakeFacilitator()
   let live = options.live ?? ((): boolean => true)
+  let rules = options.rules ?? NO_RULES
+  let facilitatorOn = options.facilitatorOff !== true
+  const clock = { at: NOW }
   const deps: RunnerDeps = {
     dir,
     privateSession: options.privateSession ?? false,
     executorFor: (id) => executors.find((executor) => executor.id === id),
     knownExecutors: new Set(executors.map((executor) => executor.id)),
-    facilitatorFor: (id) => id === facilitator.id ? facilitator : undefined,
-    rules: () => options.rules ?? NO_RULES,
+    facilitatorFor: (id) => facilitatorOn && id === facilitator.id ? facilitator : undefined,
+    rules: () => rules,
     ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount }),
     tabIsLive: () => live(),
-    now: () => NOW,
+    now: () => clock.at,
     delay: async () => { await Promise.resolve() },
     log: () => {}
   }
   const runner = createPaymentRunner(deps)
-  return { runner, dir, executors, facilitator, deps, setLive: (next: () => boolean) => { live = next }, file: (): string => readFileSync(join(dir, IN_PROGRESS_FILE), 'utf8') }
+  return { runner, dir, executors, facilitator, deps, clock, setLive: (next: () => boolean) => { live = next }, setRules: (next: PaymentRules) => { rules = next }, setFacilitatorOn: (on: boolean) => { facilitatorOn = on }, file: (): string => readFileSync(join(dir, IN_PROGRESS_FILE), 'utf8') }
 }
 
 const TWO = [legOf(false), legOf(true)]
@@ -115,6 +118,18 @@ describe('a payment that runs while the browser does', () => {
     expect(ctx.executors[0]?.started).toHaveLength(1)
     expect(ctx.runner.problems()).toMatchObject([{ facilitator: 'fake', reason: 'rule-broken' }])
     expect(ctx.runner.view().items[0]?.ifItStops).toBe('What the earlier steps delivered is in your own wallet.')
+  })
+
+  it('stops a last leg the facilitator now prepares for less than was confirmed, without asking, and is not paid', async () => {
+    const facilitator = fakeFacilitator({ prepare: async (leg, details) => ({ input: leg.input, output: leg.output - 1n, fee: leg.fee, target: details.destination }) })
+    const ctx = rig({ facilitator })
+    const begun = ctx.runner.begin(planOf(TWO))
+    await ctx.runner.settled()
+    expect(begun.ok && await begun.outcome).toBe('failed')
+    expect(begun.ok && await begun.txid).toBeUndefined()
+    expect(ctx.executors[0]?.started).toHaveLength(1)
+    expect(ctx.runner.problems()).toMatchObject([{ facilitator: 'fake', reason: 'pays-less' }])
+    expect(ctx.runner.view().items[0]).toMatchObject({ status: 'stopped', now: 'It stopped: a step would now pay out less than the payment needs.', ifItStops: 'What the earlier steps delivered is in your own wallet.' })
   })
 
   it('reads a payment that a later leg stopped after a relaunch, with the words it stopped with', async () => {
@@ -226,6 +241,74 @@ describe('the person\'s answers', () => {
     await ctx.runner.settled()
     expect(executor.started.map((input) => input.payer.sender === undefined)).toEqual([false, false, true])
     expect(begun.ok && await begun.outcome).toBe('paid')
+  })
+})
+
+describe('a later leg that waited for its signature', () => {
+  /** A two-leg payment whose second leg's sheet was closed: it is parked, awaiting the signature, with the leg and amounts of that moment. */
+  async function parked (plan = planOf(TWO), options: Parameters<typeof rig>[0] = {}) {
+    const executor = fakeExecutor('fake', { start: (_input, call) => { if (call === 2) closes() } })
+    const ctx = rig({ executors: [executor], ...options })
+    const begun = ctx.runner.begin(plan)
+    await ctx.runner.settled()
+    expect(executor.started).toHaveLength(2)
+    expect(ctx.runner.problems()).toMatchObject([{ reason: 'waiting-signature' }])
+    executor.script = {}
+    return { ctx, executor, begun, id: ctx.runner.view().items[0]?.id as string }
+  }
+
+  it('is not signed through a facilitator the person has since switched off', async () => {
+    const { ctx, executor, begun, id } = await parked()
+    ctx.setFacilitatorOn(false)
+    expect(ctx.runner.askAgain(id)).toBe(true)
+    await ctx.runner.settled()
+    expect(executor.started).toHaveLength(2)
+    expect(begun.ok && await begun.outcome).toBe('failed')
+    expect(ctx.runner.problems()).toMatchObject([{ facilitator: 'fake', reason: 'no-executor' }])
+  })
+
+  it('is judged again against the rules the person has now, and is not asked when one is broken', async () => {
+    const { ctx, executor, id } = await parked(planOf([legOf(false), legOf(true, 'fake', { custody: 'custodial' })]))
+    ctx.setRules({ ...NO_RULES, ethereum: [{ kind: 'never-custodial' }] })
+    expect(ctx.runner.askAgain(id)).toBe(true)
+    await ctx.runner.settled()
+    expect(executor.started).toHaveLength(2)
+    expect(ctx.runner.problems()).toMatchObject([{ facilitator: 'fake', reason: 'rule-broken' }])
+  })
+
+  it('is quoted and prepared again when its quote ran out while it waited, and the signature asked is for the new leg', async () => {
+    const { ctx, executor, begun, id } = await parked(planOf([legOf(false), legOf(true, 'fake', { expiresAt: NOW + 300_000 })]))
+    const asked = executor.started[1]?.leg.expiresAt as number
+    expect(ctx.facilitator.prepared).toHaveLength(1)
+    ctx.clock.at = asked + 1
+    expect(ctx.runner.askAgain(id)).toBe(true)
+    await ctx.runner.settled()
+    expect(ctx.facilitator.quotes).toHaveLength(1)
+    expect(ctx.facilitator.prepared).toHaveLength(2)
+    expect(executor.started).toHaveLength(3)
+    expect(executor.started[2]?.leg.expiresAt).toBeGreaterThan(asked)
+    expect(begun.ok && await begun.outcome).toBe('paid')
+  })
+
+  it('is checked the same way at the next launch, where nothing has been asked yet', async () => {
+    const first = await parked()
+    first.ctx.runner.stop()
+    const executor = fakeExecutor()
+    const second = rig({ dir: first.ctx.dir, executors: [executor], facilitatorOff: true })
+    second.runner.resume()
+    await second.runner.settled()
+    expect(executor.started).toEqual([])
+    expect(second.runner.problems()).toMatchObject([{ facilitator: 'fake', reason: 'no-executor' }])
+  })
+
+  it('is asked without a second look at the facilitator while its quote holds and the rules stand', async () => {
+    const { ctx, executor, id } = await parked()
+    const prepared = ctx.facilitator.prepared.length
+    expect(ctx.runner.askAgain(id)).toBe(true)
+    await ctx.runner.settled()
+    expect(ctx.facilitator.prepared).toHaveLength(prepared)
+    expect(ctx.facilitator.quotes).toEqual([])
+    expect(executor.started).toHaveLength(3)
   })
 })
 
