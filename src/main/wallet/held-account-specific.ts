@@ -3,7 +3,7 @@
 import { BROAD_RISK } from '../../standards/risk-table.js'
 import { seenUnchecked } from '../verifier/held-code-grants.js'
 import type { HeldGrantSource } from '../verifier/held-code-grants.js'
-import { ACCOUNT_SPECIFIC_TAG } from '../consent/account-specific-prompt.js'
+import { ACCOUNT_SPECIFIC_TAG } from '../consent/account-specific-words.js'
 import type { AccountSpecificGrants } from './account-specific-grant.js'
 
 const keyOf = (principal: string): string => `account-specific:${principal}`

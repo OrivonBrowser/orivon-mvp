@@ -64,6 +64,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `on-the-fly-choices.ts` | `createOnTheFlyChoices`: the remembered choices, by (origin, declaration id, declaration hash), in `integrations/on-the-fly.json`, or in memory only when the path is `null` (a private session) |
 | `on-the-fly-sheet-source.ts` | The entry the missing-provider sheet lists first and selected, "Use the site's own <name>", and what choosing it does |
 | `on-the-fly-subsystem.ts` | Publishes `ctx.onTheFly` over the loader, the broker, the standards, the host pool and the page tracker, holds the site's files in `integrations/on-the-fly-bundles/` (emptied at each start and quit), and hands the pool the source of an on-the-fly host |
+| `wallet-code-checks.ts` (`onTheFlyWalletRefusals`), `on-the-fly.ts` (`runningOf`) | A Crypto may be marked `onTheFly` only for a coin its own standard defines and only if it uses the Account and nothing that reaches out; `runningOf` says which integration a site runs now and for which declaration, which the Account's door reads at every call |
 
 **Tied to Electron?** Only `integrations-subsystem.ts`, `catalogue-subsystem.ts` and `on-the-fly-subsystem.ts`, which publish into the subsystem context (the second also hands `net.fetch` to the feeds), and
 `revocation-subsystem.ts`, which starts the fetch and reads the list through `netFetchJson`, the route Orivon's own requests take.

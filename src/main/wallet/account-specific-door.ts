@@ -12,7 +12,8 @@ import type { AccountProvider, SignRequest } from '../../wallet/account.js'
 import { parsePath } from '../../wallet/key-list.js'
 import { MAX_SIGN_PAYLOAD_BYTES } from '../../protocols/account-signer/protocol.js'
 import type { CallContext } from '../../standards/call-context.js'
-import type { AccountOption, AccountSpecificAnswer } from '../consent/account-specific-prompt.js'
+import type { AccountSpecificAnswer } from '../consent/account-specific-prompt.js'
+import type { AccountOption } from '../consent/account-specific-words.js'
 import type { AccountSpecificGrant, AccountSpecificGrants, GrantedUnder } from './account-specific-grant.js'
 import { communityRequestRefusal } from './integration-crypto.js'
 
@@ -165,7 +166,7 @@ export function createAccountSpecificDoor (deps: AccountSpecificDoorDeps): Accou
       asking.set(key, turn)
       const done = turn
       // A rejection is the callers' to see; this only frees the place.
-      void done.then(() => undefined, () => undefined).then(() => { if (asking.get(key) === done) asking.delete(key) })
+      done.then(() => undefined, () => undefined).then(() => { if (asking.get(key) === done) asking.delete(key) }).catch((error: unknown) => { console.error('[account-specific] could not free the place of a question:', error) })
     }
     return await turn
   }

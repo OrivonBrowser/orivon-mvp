@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CodeGrantCaller } from '../../../broker/use-contracts.js'
 import { liveDoublePress } from '../../shell/question/question-rows.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
-import type { AccountOption } from '../account-specific-prompt.js'
+import type { AccountOption } from '../account-specific-words.js'
 import type { SofteningAnswer } from '../score-softening.js'
 
 // The prompt asks through askQuestion, which imports 'electron' at module scope, so it is replaced here.
@@ -11,7 +11,8 @@ vi.mock('../../shell/question/ask-question.js', () => ({ askQuestion }))
 const holdNavigation = vi.fn()
 vi.mock('../../shell/navigation-hold.js', () => ({ holdNavigation }))
 
-const { accountSpecificQuestion, createAccountSpecificPrompt } = await import('../account-specific-prompt.js')
+const { createAccountSpecificPrompt } = await import('../account-specific-prompt.js')
+const { accountSpecificQuestion } = await import('../account-specific-words.js')
 
 const ORIGIN = 'https://token-site.eth'
 const CODE = 'TOKEN_0_1@token-site.eth'
