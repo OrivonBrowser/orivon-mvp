@@ -57,8 +57,7 @@ describe('installOrivon: orivon.pay', () => {
   it('never runs a getter or a toString the page built: only own data properties are read', async () => {
     const { orivon, sent } = world()
     let ran = 0
-    const request = { amount: { value: '1', unit: 'USD' }, accepts: [{ code: 'BTC_0_1', to: 'bc1q' }] }
-    Object.defineProperty(request.amount, 'unit', { get () { ran += 1; return 'USD' }, enumerable: true })
+    const request = { amount: { value: '1', get unit () { ran += 1; return 'USD' } }, accepts: [{ code: 'BTC_0_1', to: 'bc1q' }] }
     await expect(orivon.pay(request)).rejects.toMatchObject({ code: 'invalid' })
     await expect(orivon.pay({ amount: { value: { toString: () => { ran += 1; return '1' } }, unit: 'USD' }, accepts: request.accepts })).rejects.toMatchObject({ code: 'invalid' })
     expect(ran).toBe(0)

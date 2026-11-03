@@ -637,7 +637,8 @@ no page's click. Widening this is additive.
 one-sheet-per-tab rule before anything is shown. The sheet that lists the routes is not built: where it will be, the
 person reads a notice that says nothing was sent, and the payment ends `'denied'` like any other unpaid close. A Worker's
 call and a child process's call are not passed through yet (*provisional*: the work that settles where each may call
-from is the one that adds them), and a child process's reaches the browser and is answered `'unavailable'`.
+from is the one that adds them). A payment asked for from an app's hidden child host is answered `'unavailable'` by the
+browser, with no sheet and no tab's click, for the host is no tab.
 
 ### `window.orivonIntegration`: the other side of `orivon.use`
 
