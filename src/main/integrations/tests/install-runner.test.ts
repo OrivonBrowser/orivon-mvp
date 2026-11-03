@@ -343,3 +343,26 @@ describe('adding a name resolver for a namespace that is not routed yet', () => 
     expect(made.asked).toHaveLength(1)
   })
 })
+
+describe('a link scheme the site offers', () => {
+  const handler = { type: 'link-scheme', id: 'torrents', name: 'Torrent handler', schemes: ['magnet'] } as const
+
+  it('arrives idle beside the built-in Ask each time, which stays the one in use', async () => {
+    const made = rig({ site: { integrations: [handler] } })
+    // The install gate refuses the type while this build cannot run it; the runner's own rule is proved with the gate left out.
+    const runner = createInstallRunner({ ...made.deps, skipRunnableGate: true })
+
+    expect(await runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed', ids: [`${ORIGIN}#torrents`] })
+
+    const rows = made.integrations.entries().filter((entry) => entry.type === 'link-scheme' && entry.key === 'magnet')
+    expect(rows.map((entry) => [entry.builtIn, entry.state])).toEqual([[true, 'on'], [false, 'idle']])
+    expect(rows.find((entry) => entry.builtIn)?.name).toBe('Ask each time')
+  })
+
+  it('is refused while this build cannot run its type, and nothing is written', async () => {
+    const made = rig({ site: { integrations: [handler] } })
+
+    expect(refusalCodes(await made.runner.install({ hintedUrl: ORIGIN }))).toEqual(['not-runnable'])
+    expect(made.integrations.entries().filter((entry) => entry.type === 'link-scheme')).toEqual([])
+  })
+})

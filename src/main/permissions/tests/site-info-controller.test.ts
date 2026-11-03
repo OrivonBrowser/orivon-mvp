@@ -223,6 +223,18 @@ describe('createSiteInfoController -- siteInfoFor / siteSummaryFor', () => {
     expect((await controller.siteInfoFor(OTHER)).notLetInCodes).toEqual(['ETH_NET_0_1'])
   })
 
+  it('an app never let in carries the codes its visit read when the broker holds no manifest for it', async () => {
+    const real = createBroker(baseDeps())
+    const plan = vi.fn((origin: string, codes: readonly string[]) => ({ origin, unasked: true, codes: codes.map((code) => ({ code, known: code !== 'NOT_KNOWN_0_1', groups: [], declined: false })) }))
+    const broker = { ...real, app: real.app, use: { plan } } as unknown as Broker
+    const declaredBy = (origin: string): readonly string[] | undefined => origin === OTHER ? ['ETH_NET_0_1', 'NOT_KNOWN_0_1'] : undefined
+    const controller = createSiteInfoController(ctxWith(broker), NO_TRUST, async () => false, { notLetIn: () => 'later', declaredBy, askAgain: async () => true, changed: () => {} })
+
+    expect((await controller.siteInfoFor(OTHER)).notLetInCodes).toEqual(['ETH_NET_0_1'])
+    expect(plan).toHaveBeenCalledWith(expect.any(String), ['ETH_NET_0_1', 'NOT_KNOWN_0_1'])
+    expect('notLetInCodes' in await controller.siteInfoFor('https://elsewhere.example')).toBe(false)
+  })
+
   it.each(['later', 'declined'] as const)('an app that was never let in (%s) is missing its permissions, and its popup offers the question back', async (reason) => {
     const askAgain = vi.fn(async () => true)
     const controller = createSiteInfoController(ctxWith(createBroker(baseDeps())), NO_TRUST, async () => false, { notLetIn: (origin) => origin === OTHER ? reason : undefined, askAgain, changed: () => {} })

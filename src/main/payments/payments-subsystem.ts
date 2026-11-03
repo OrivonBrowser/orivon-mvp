@@ -44,6 +44,10 @@ import type { StoredPayment } from './in-progress-model.js'
 import { createPaymentRunner } from './runner.js'
 import type { PaymentRunner } from './runner.js'
 import { reasonWords } from './payments-view.js'
+import { createPaymentRulesSettings } from './payment-rules-settings.js'
+import type { PaymentRulesSettings } from './payment-rules-settings.js'
+import { createPaymentRulesStore, paymentRulesPath } from './payment-rules-store.js'
+import type { PaymentRulesStore } from './payment-rules-store.js'
 import { thorchainSource } from './thorchain-source.js'
 import { uniswapSource } from './uniswap-source.js'
 
@@ -60,6 +64,12 @@ export interface PaymentsServices {
   readonly executorIds: () => ReadonlySet<string>
   /** The ports of the executors for the site at `origin`. */
   readonly portsFor: (origin: string) => PaymentPorts
+  /** The rules the person set per payment type: what a ranking judges a route by. */
+  readonly rules: () => PaymentRules
+  /** The person's order of facilitators, most preferred first: what a ranking prefers a route by. */
+  readonly priority: () => readonly string[]
+  /** What the Integrations page reads and changes of the rules. */
+  readonly ruleSettings: PaymentRulesSettings
 }
 
 export interface PaymentsOptions {
@@ -76,6 +86,8 @@ export interface PaymentsOptions {
   /** Whether a mainnet receipt can be proven (the built-in light client is on). */
   readonly receiptsProvable: () => boolean
   readonly now: () => number
+  /** Where the rules are kept. Without it they are kept in memory only. */
+  readonly rules?: PaymentRulesStore
 }
 
 const CHANGE_READ_MS = 15_000
@@ -112,6 +124,8 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     [UNISWAP_ID, createUniswapExecutor(swaps)],
     [THORCHAIN_ID, createThorchainExecutor({ now: options.now, receiptsProvable: options.receiptsProvable, portsFor, nonces })]
   ])
+  const rules = options.rules ?? createPaymentRulesStore({ path: null })
+  const ruleSettings = createPaymentRulesSettings({ store: rules, facilitatorIds: registry.rowIds, shielding: registry.shielding })
   const holdings = createHoldings({
     balances: () => walletReaders()?.balances,
     account: async () => {
@@ -136,7 +150,10 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     holdings: async (origin) => options.privateSession ? [] : await holdings(origin),
     executorFor: (facilitatorId) => options.privateSession ? undefined : executors.get(facilitatorId),
     executorIds: () => new Set([...executors.values()].map((executor) => executor.id)),
-    portsFor
+    portsFor,
+    rules: rules.rules,
+    priority: registry.priority,
+    ruleSettings
   }
 }
 
@@ -154,13 +171,13 @@ let environment: PaymentsEnvironment | undefined
 let started: PaymentsServices | undefined
 let runner: PaymentRunner | undefined
 
-/** What the person's rules are and how a fee is priced in the ask's unit: provided by the code that keeps the rules. With none provided no rule is set, and a fee that cannot be priced breaks a max-fee rule. */
+/** What the person's rules are and how a fee is priced in the ask's unit. With none provided the rules are the ones the person set (`services.rules`, the rules file), and a fee that cannot be priced breaks a max-fee rule. */
 export interface PaymentRulesSource {
   readonly rules: () => PaymentRules
   readonly ruleContext: (unit: StoredPayment['unit']) => RuleContext
 }
 
-let rulesSource: PaymentRulesSource = { rules: () => NO_RULES, ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount === 0n ? 0n : undefined }) }
+let rulesSource: PaymentRulesSource = { rules: () => started?.rules() ?? NO_RULES, ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount === 0n ? 0n : undefined }) }
 
 export function providePaymentRules (source: PaymentRulesSource): void {
   rulesSource = source
@@ -201,7 +218,8 @@ export const paymentsSubsystem: Subsystem = {
       triage: () => walletServices()?.triage.state() ?? emptyTriageState(),
       testNetworks: () => environment?.testNetworks() ?? false,
       receiptsProvable: () => environment?.receiptsProvable() ?? false,
-      now: Date.now
+      now: Date.now,
+      rules: createPaymentRulesStore({ path: ctx.privateSession ? null : paymentRulesPath(ctx.app.getPath('userData')) })
     })
     const services = started
     const dev = devPaymentsSeam(services)
@@ -230,4 +248,11 @@ export const paymentsSubsystem: Subsystem = {
       }
     }, made.onChange)
   }
+}
+
+/** The rules as the Integrations page reaches them: the services are read at each call, because the page starts before they do. */
+export const livePaymentRules: PaymentRulesSettings = {
+  rules: () => started?.rules() ?? NO_RULES,
+  shielding: () => started?.ruleSettings.shielding() ?? [],
+  set: (paymentType, kind, rule) => started?.ruleSettings.set(paymentType, kind, rule) ?? 'not-saved'
 }
