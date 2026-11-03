@@ -70,6 +70,7 @@ export type AccountRefusal =
   | 'payload-too-large'
   | 'rejected'
   | 'not-removable'
+  | 'bad-signature'
   | 'failed'
 
 export interface Refused {
@@ -86,6 +87,15 @@ export type CipherResult =
 export type RemoveResult = { readonly ok: true } | Refused
 
 /**
+ * The call a request is made inside, which the layer above hands down and does not read. An Account that answers over a channel
+ * hands it to the router as the call it serves, so the chain's party and what is left of its deadline carry over; one that answers
+ * in this process ignores it.
+ */
+export interface CallScope {
+  readonly serving?: object
+}
+
+/**
  * The two operations an Account performs with a secret are `accountOperate` and `accountCipher`; every other member
  * answers about identity (a public key, a summary) or removes an account. An Account answers `accountCipher` only when
  * a descriptor lists `nip44-v2` (`offersCipher`), and says `unsupported` otherwise.
@@ -97,8 +107,8 @@ export interface AccountProvider {
   /** One descriptor for each kind of key the account holds. */
   getAccountDescriptor: (accountId: string) => Promise<readonly AccountDescriptor[]>
   /** The public key only. */
-  accountGetKey: (accountId: string, request: KeyRequest) => Promise<KeyResult>
-  accountOperate: (accountId: string, request: SignRequest) => Promise<SignResult>
-  accountCipher: (accountId: string, request: CipherRequest) => Promise<CipherResult>
+  accountGetKey: (accountId: string, request: KeyRequest, scope?: CallScope) => Promise<KeyResult>
+  accountOperate: (accountId: string, request: SignRequest, scope?: CallScope) => Promise<SignResult>
+  accountCipher: (accountId: string, request: CipherRequest, scope?: CallScope) => Promise<CipherResult>
   removeAccount: (accountId: string) => Promise<RemoveResult>
 }

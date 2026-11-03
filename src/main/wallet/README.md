@@ -27,6 +27,8 @@ main addresses, what they hold and the last things it signed, built by `wallet-s
 | `signer-supervisor.ts` | `SignerSupervisor`: forks the signer on the first need, one unlock or request at a time with a timer each, locks and ends it after ten idle minutes |
 | `signer-launch.ts` | the supervisor with Electron's `utilityProcess` and the service name `Orivon account signer`; the one file that forks |
 | `mnemonic-account.ts` | `createMnemonicAccount`: the Account provider of `builtin:orivon-mnemonic`; reads a phrase's entropy from the keystore, posts it to the signer and keeps nothing |
+| `integration-account.ts` | `createIntegrationAccount`: the Account provider that stands for an installed Account over the integration channel; reads its descriptors from the pinned declaration, holds the first key it answers for a path, checks every reply's shape and every signature before it is returned, and counts a lie against the integration |
+| `installed-accounts.ts` | `installedAccountsOf(ctx)`: the Accounts the person installed that are on, each wrapped in a proxy and a short list cache that never waits long for a silent one; the wallet service and the password code both read it |
 | `signing-log.ts` | `SigningLog`: `<userData>/wallet/signing-log.jsonl`, append-only, the newest 10000 lines; memory only in a private session |
 | `wallet-subsystem.ts` | starts the keystore, the first start, the signer and the Account, wires the health; `walletKeystore()` and `walletServices()` give later packages the keystore, the Account and the log |
 | `test-wallet-seam.ts` | `ORIVON_TEST_WALLET_MNEMONIC` and `__orivonDevWallet`, compiled out of an ordinary build |

@@ -3,7 +3,9 @@
 // its site that it runs from. A few small files, so the copy is synchronous and runs before anything reads the folder. Never a
 // site's grants (the offering site is not the integration), never an integration the switch has not let in. Every integration
 // is copied on its own, because Windows may hold a file open in the profile's process: one that cannot be copied is left out
-// and logged, never raised (a private window must open whatever happens here). The file that lists them also names each
+// and logged, never raised (a private window must open whatever happens here). An Account that keeps its keys in its own storage takes
+// a copy of that storage along, so the same keys sign in the private window and are gone with the session; one whose storage cannot
+// be copied stays out. The file that lists them also names each
 // exclusive group whose active installed row stayed behind, so the built-in beside it stands in there and nowhere else.
 import { copyFileSync, cpSync, lstatSync, mkdirSync, rmSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
@@ -11,6 +13,7 @@ import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { originHash } from '../../broker/grants/origin-hash.js'
 import { allowedInPrivateWindows, groupOf } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { hostPartition } from '../integration-host/host-partition.js'
 import { bundleFolder } from '../integrations/bundle-folder.js'
 import { serializeInstalled } from '../integrations/entry-codec.js'
 import type { GroupRef } from '../integrations/entry-codec.js'
@@ -25,7 +28,12 @@ export interface PrivateIntegrationsOptions {
   readonly copyFile?: (from: string, to: string) => void
   /** Copies one folder with everything in it; a test makes it fail or watches it. */
   readonly copyFolder?: (from: string, to: string) => void
+  /** Copies the storage folders of an Account's host; a test makes it fail or watches it. */
+  readonly copyStorage?: (from: string, to: string) => void
 }
+
+/** What of a host's session folder an Account's keys can live in: its databases and files, never its cookies, caches or worker registrations. */
+const STORAGE_FOLDERS = ['Local Storage', 'IndexedDB', 'File System'] as const
 
 /** Where a principal keeps its code grants below a profile folder. */
 const codesPath = (folder: string, principal: string): string => join(folder, 'grants', originHash(principal), 'codes.json')
@@ -61,6 +69,24 @@ function copyBundle (from: string, to: string): void {
   })
 }
 
+/** Where the host of an installed Account keeps its session below a profile folder; null for one whose origin keeps nothing on disk. */
+function storagePath (folder: string, entry: IntegrationEntry): string | null {
+  const declaration = entry.declaration
+  if (entry.type !== 'account' || entry.builtIn || entry.origin === undefined || declaration === undefined) return null
+  const partition = hostPartition(entry.origin, declaration.id)
+  return partition === null || !partition.startsWith('persist:') ? null : join(folder, 'Partitions', partition.slice('persist:'.length))
+}
+
+/** The storage folders of one session folder, without the `LOCK` files a running profile holds and without any link. */
+function copyStorageFolders (from: string, to: string): void {
+  for (const name of STORAGE_FOLDERS) {
+    const source = join(from, name)
+    if (!isFolder(source)) continue
+    mkdirSync(dirname(join(to, name)), { recursive: true, mode: 0o700 })
+    cpSync(source, join(to, name), { recursive: true, force: true, filter: (path) => basename(path) !== 'LOCK' && !lstatSync(path).isSymbolicLink() })
+  }
+}
+
 /** The newest revocation list the profile fetched, so a private session turns off what the profile does. Without it the session starts on the build's list. */
 function copyRevocations (from: string, into: string, copy: (from: string, to: string) => void, log: (message: string) => void): void {
   const source = join(from, INTEGRATIONS_DIR, REVOCATIONS_FILE)
@@ -90,6 +116,7 @@ export function copyPrivateIntegrations (from: string, into: string, options: Pr
   const log = options.log ?? ((message: string) => { console.warn(message) })
   const copy = options.copyFile ?? copyOne
   const copyFolder = options.copyFolder ?? copyBundle
+  const copyStorage = options.copyStorage ?? copyStorageFolders
   try {
     copyRevocations(from, into, copy, log)
     const kept = new Map<string, { readonly principal: string, readonly rows: IntegrationEntry[] }>()
@@ -114,6 +141,20 @@ export function copyPrivateIntegrations (from: string, into: string, options: Pr
         rmSync(target, { force: true })
         kept.delete(id)
         log(`[private] the code grants of ${id} could not be copied, so it does not run in this private window: ${String(error)}`)
+      }
+    }
+    for (const [id, held] of [...kept]) {
+      const row = held.rows[0]
+      const source = row === undefined ? null : storagePath(from, row)
+      const target = row === undefined ? null : storagePath(into, row)
+      if (source === null || target === null || !isFolder(source)) continue
+      try {
+        copyStorage(source, target)
+      } catch (error) {
+        rmSync(target, { recursive: true, force: true })
+        rmSync(codesPath(into, held.principal), { force: true })
+        kept.delete(id)
+        log(`[private] the storage of ${id} could not be copied, so it does not run in this private window: ${String(error)}`)
       }
     }
     const stored = readStoredGrants(from, log)

@@ -450,6 +450,8 @@ or "Operation not rated", the Web3 Score of the contract the operation calls.
   "not rated", and the lookup carries on to answer the next ask. No verdict is kept for an operation; the files fetched are kept
   10 minutes like any provider file, so inside that window a repeat ask reads the same answer, and after it a provider that cannot be
   asked leaves "not rated", never the level it gave earlier.
+- **The payment sheet's legs read the level alone.** Each leg of a composed route is rated for the contract its quote names, before the sheet is drawn and
+  whichever route is picked, with the same wait and the same lowest-level rule; a leg that changes assets is never rated by the token it spends.
 - **Per app.** A lookup made for an app that is routed leaves through that app's route, and its answers are kept apart from every other app's.
 - **A provider that publishes no operation bucket** answers 404, which is "no rating": every confirmation then reads "Operation not rated".
 - **What a provider learns**: a bucket of the SHA-256 of the contract's CAIP-10 account, and the address the request came from, when a
