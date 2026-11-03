@@ -4327,8 +4327,8 @@ PT-FX-64-2  A site's own integration that Orivon's list turns off stops while th
   Why here:  The unit tests show the check run again on every call and at every change of the list; whether the host's renderer really leaves the process list of each system, with the site's tab open and calling, needs a real list and a real window.
   Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a site that declares an on-the-fly integration answering a price code and calls it every second from its page; a revocation list served on that computer that can be made to name the declaration's hash.
   Steps:     1. Open the site, answer the sheet with the site's own integration and note the host's process. 2. Serve a list that names the declaration and wait for the browser to take it. 3. Watch the site's page and the process list for ten seconds. 4. Serve the list without it, and reload the site.
-  Expected:  Step 3: the host's process is gone, the page's next calls fail as unavailable and no host process comes back while the tab stays open. Step 4: the site is asked again which integration to use.
-  Failure:   The process still listed or listed again after step 3: the revocation was read for installed integrations only. Calls still answered after step 3: the running host was trusted for what was true when it started.
+  Expected:  Step 3: the host's process is gone, the page's next calls fail as unavailable and no host process comes back while the tab stays open. Step 4: the site's calls are answered by its own integration again, with no sheet, and its host process is listed again.
+  Failure:   The process still listed or listed again after step 3: the revocation was read for installed integrations only. Calls still answered after step 3: the running host was trusted for what was true when it started. A sheet asks again after step 4, or the calls still fail: the choice was dropped or the host was not restarted.
   Evidence:  The process list after steps 1 and 3, and the page's log of what its calls came to
   Status:    open
 

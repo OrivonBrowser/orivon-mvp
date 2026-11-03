@@ -4,7 +4,7 @@ import { createIntegrationTunnels } from '../../route/integration-tunnel-server.
 import { createHostPool } from '../host-pool.js'
 import type { HostPool, HostSpec } from '../host-pool.js'
 import { createLifetimeManager } from '../lifetime-manager.js'
-import { createRemovalHold } from '../removal-hold.js'
+import { createRemovalHold, heldSpecs } from '../removal-hold.js'
 import { forkRig } from './host-fakes.js'
 
 const ORIGIN = 'https://offer.example'
@@ -149,5 +149,29 @@ describe('a call that waits for the end of a host whose row is still listed', ()
     hold.allow(a)
     expect((await pool.acquire(a, () => resolve(a))).ok).toBe(true)
     expect(forks.fork).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('the readers a removal holds', () => {
+  it('answer nothing for a held principal, an on-the-fly spec of the same principal included, and the spec again once it is allowed', () => {
+    const hold = createRemovalHold()
+    const principal = principalOf('a')
+    const installed = specOf('a')
+    const readers = heldSpecs({ hold, testing: new Map(), installed: () => installed, onTheFly: () => specOf('a', { kind: 'on-the-fly' }) })
+    expect(readers.specOf(principal)).toBe(installed)
+    hold.refuse(principal)
+    expect(readers.specOf(principal)).toBeNull()
+    expect(readers.lifetimeSpecOf(principal)).toBeNull()
+    hold.allow(principal)
+    expect(readers.lifetimeSpecOf(principal)).toBe(installed)
+  })
+
+  it('read a tested spec before the installed one, and the on-the-fly one last', () => {
+    const principal = principalOf('a')
+    const tested = specOf('a', { declarationId: 'tested' })
+    const fly = specOf('a', { kind: 'on-the-fly' })
+    const hold = createRemovalHold()
+    expect(heldSpecs({ hold, testing: new Map([[principal, tested]]), installed: () => specOf('a'), onTheFly: () => fly }).specOf(principal)).toBe(tested)
+    expect(heldSpecs({ hold, testing: new Map(), installed: () => null, onTheFly: () => fly }).lifetimeSpecOf(principal)).toBe(fly)
   })
 })

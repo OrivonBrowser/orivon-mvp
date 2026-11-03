@@ -25,7 +25,7 @@ import type { AcquireResult, HostPool, HostSpec } from './host-pool.js'
 import { createHostProcess } from './host-process.js'
 import type { HostChannel, HostProcessAdapter } from './host-process.js'
 import { clearHostPartition } from './host-session.js'
-import { createRemovalHold } from './removal-hold.js'
+import { createRemovalHold, heldSpecs } from './removal-hold.js'
 import { createHidRevocation } from './hid-revoke.js'
 import { openedHostOf, openHostView } from './host-view.js'
 import { installedHostSpec } from './installed-host-spec.js'
@@ -204,11 +204,16 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const testing = new Map<Principal, HostSpec>()
       // An integration being removed has no spec until its row is gone: every start, restart and tunnel server reads its spec through here.
       const removal = createRemovalHold()
-      const specOf = removal.except((principal: Principal): HostSpec | null => testing.get(principal) ?? installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code)))
+      const { specOf, lifetimeSpecOf } = heldSpecs({
+        hold: removal,
+        testing,
+        installed: (principal) => installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code)),
+        onTheFly: (principal) => onTheFlySpec(principal)
+      })
       const installedPrincipals = (): Principal[] => [...new Set(integrations.entries().flatMap((entry) => entry.builtIn || entry.principal === undefined ? [] : [entry.principal]))]
       manager = createLifetimeManager({
         pool: made,
-        specOf: removal.except((principal) => specOf(principal) ?? onTheFlySpec(principal)),
+        specOf: lifetimeSpecOf,
         busy: (principal) => carriesConnections(principal) || panelOpen(principal),
         live: (principal) => made.live().includes(principal),
         installed: installedPrincipals,

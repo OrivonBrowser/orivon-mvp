@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { memoryStorage, utf8 } from '../../../loader/tests/test-helpers.js'
+import { manifestJson, memoryStorage, utf8 } from '../../../loader/tests/test-helpers.js'
 import { createHostHandler, HOST_SANDBOX, sealVerdict } from '../host-handler.js'
 import { INDEX, pinInto, pinned, SCRIPT } from './pinned-bundle.js'
 
@@ -130,5 +130,18 @@ describe('sealVerdict', () => {
     ['', ORIGIN, 'cancel']
   ])('%s as seen by %s: %s', (url, own, verdict) => {
     expect(sealVerdict(url, own)).toBe(verdict)
+  })
+})
+
+describe('a host of a site that asks for cross-origin isolation', () => {
+  it('is served no opener policy beside its sandbox, which the engine would turn into a network error', async () => {
+    const storage = memoryStorage()
+    const bundleHash = await pinInto(storage, ORIGIN, { '/.well-known/orivon.json': manifestJson({ crossOriginIsolated: true }) })
+    const handler = await createHostHandler({ storage, bundleHash }, ORIGIN)
+    for (const path of ['/', '/page.js', '/missing']) {
+      const response = await handler(new Request(`${ORIGIN}${path}`))
+      expect(response.headers.get('content-security-policy'), path).toContain(HOST_SANDBOX)
+      expect(response.headers.get('cross-origin-opener-policy'), path).toBeNull()
+    }
   })
 })

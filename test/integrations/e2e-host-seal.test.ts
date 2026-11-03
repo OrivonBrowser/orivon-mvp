@@ -166,6 +166,20 @@ describe('the seal of an integration host', () => {
     }
   })
 
+  describe('a site that asks for cross-origin isolation', () => {
+    it('has its host load and its page answer: the sandbox is never served beside an opener policy', async () => {
+      const origin = 'https://isolated-probe.test'
+      const bundle = await pinSealProbe(join(workdir, 'isolated-bundles'), origin, { crossOriginIsolated: true })
+      const id = await seal<string>(app, 'open', { mode: 'sealed', folder: bundle.folder, origin, declarationId: 'isolated', bundleHash: bundle.bundleHash } satisfies SealRequest)
+      try {
+        expect(await seal(app, 'call', id, 'tryPrint'), 'the entry loaded and the page ran').toBe('called')
+      } finally {
+        await seal(app, 'close', id)
+        await seal(app, 'clearStorage', { origin, declarationId: 'isolated' })
+      }
+    }, TEST_TIMEOUT_MS)
+  })
+
   describe('what a host keeps', () => {
     interface Stores { localStorage: string | null, cookie: string | null, indexedDB: string | null, databases: string[], cacheNames: string[], cacheStorage: string | null, opfs: string | null, serviceWorkers: number }
     const EMPTY: Stores = { localStorage: null, cookie: null, indexedDB: null, databases: [], cacheNames: [], cacheStorage: null, opfs: null, serviceWorkers: 0 }

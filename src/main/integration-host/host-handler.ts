@@ -22,6 +22,8 @@ const refusal = (reason: string): Response =>
 /**
  * The sandbox every answer of a host carries. The page keeps its scripts, its own origin and so its storage; without `allow-modals`
  * the engine ignores window.print(), which `disableDialogs` does not cover, so a page nobody sees cannot raise the system's print dialog.
+ * A sandboxed document whose opener policy is not unsafe-none is a network error, so a host is never cross-origin isolated:
+ * the answer's opener policy is dropped, and an offscreen page has no opener or popup to isolate from.
  */
 export const HOST_SANDBOX = 'sandbox allow-scripts allow-same-origin allow-forms'
 
@@ -30,6 +32,7 @@ function sandboxed (response: Response): Response {
   // A network error carries no headers, and these statuses carry no body.
   if (response.type === 'error') return response
   const headers = new Headers(response.headers)
+  headers.delete('cross-origin-opener-policy')
   const policy = headers.get('content-security-policy')
   headers.set('content-security-policy', policy === null || policy === '' ? HOST_SANDBOX : `${policy}; ${HOST_SANDBOX}`)
   return new Response([204, 205, 304].includes(response.status) ? null : response.body, { status: response.status, statusText: response.statusText, headers })
