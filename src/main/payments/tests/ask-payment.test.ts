@@ -61,12 +61,12 @@ function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, 
   const holds: Array<{ released: number }> = []
   const begun: ConfirmedPayment[] = []
   const changes: Array<() => void> = []
-  const state = { icon: 'asking' as string, status: 'running' as string, beginFails: false, txid: '0xabc' as string | undefined, outcome: 'paid' as 'paid' | 'failed', ends: false, end: () => {} }
+  const state = { icon: 'asking' as string, status: 'running' as string, beginFails: false, txid: '0xabc' as string | undefined, preimage: undefined as string | undefined, outcome: 'paid' as 'paid' | 'failed', ends: false, end: () => {} }
   const ending = new Promise<void>((resolve) => { state.end = resolve })
   const runner = {
     begin: (payment: ConfirmedPayment): BeginResult => {
       begun.push(payment)
-      return state.beginFails ? { ok: false, reason: 'busy' } : { ok: true, id: 'pay-1', outcome: state.ends ? ending.then(() => state.outcome) : Promise.resolve(state.outcome), txid: Promise.resolve(state.txid) }
+      return state.beginFails ? { ok: false, reason: 'busy' } : { ok: true, id: 'pay-1', outcome: state.ends ? ending.then(() => state.outcome) : Promise.resolve(state.outcome), txid: Promise.resolve(state.txid), preimage: Promise.resolve(state.preimage) }
     },
     view: () => ({ items: [{ id: 'pay-1', status: state.status, legs: [{ icon: state.icon }] }] }),
     onChange: (listener: () => void) => { changes.push(listener); return () => { changes.splice(changes.indexOf(listener), 1) } }

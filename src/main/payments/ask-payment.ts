@@ -8,6 +8,7 @@
 //     from here to the last leg's signature, so no other sheet of the page can slip in between and be confirmed as the next step.
 import type { PaymentReceipt } from '../../contracts/index.js'
 import { changesOnPrepare } from '../../payments/facilitator.js'
+import { LIGHTNING } from '../../payments/facilitators/boltz.js'
 import type { PreparedLeg } from '../../payments/facilitator.js'
 import type { RankedRoute } from '../../payments/rank.js'
 import type { RuleKind } from '../../payments/rules.js'
@@ -339,9 +340,12 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
           releaseWhenSigned(deps.runner() as PaymentRunner, begun.id, begun.outcome, hold)
           const completion: Promise<PaymentEnd> = (async () => {
             const result = await begun.outcome
-            const txid = await begun.txid
-            if (result !== 'paid' || txid === undefined) return { kind: 'failed' }
-            const receipt: PaymentReceipt = { accepted: accept.index, txid }
+            const [txid, preimage] = [await begun.txid, await begun.preimage]
+            if (result !== 'paid') return { kind: 'failed' }
+            // A Lightning invoice is proven paid by its preimage, anything else by the transaction that paid it.
+            const proof = legs[legs.length - 1]?.to.code === LIGHTNING.code ? preimage === undefined ? undefined : { preimage } : txid === undefined ? undefined : { txid }
+            if (proof === undefined) return { kind: 'failed' }
+            const receipt: PaymentReceipt = { accepted: accept.index, ...proof }
             return { kind: 'paid', receipt }
           })()
           return { kind: 'confirmed', completion }
