@@ -61,6 +61,7 @@ function factsStrip (view: ConfirmView): HTMLElement {
 const WAITING_FOR_PANEL = 'Details from your account appear here when they are ready.'
 const SETUP_NOTE = 'Nothing is signed here.'
 const SETUP_GONE = 'This page could not be shown. Close this and try again.'
+const SETUP_NO_ROOM = 'Make the window taller to show this page.'
 
 /**
  * The box an Account's panel is laid over. It only holds a line of words behind the panel; main places the panel from the box's reported place,
@@ -226,7 +227,7 @@ export const confirmSheetPage: OverlayPage = {
       const top = (): HTMLElement[] => setup ? [setupHead(view)] : [signatureHead(view), factsStrip(view)]
       if (setup && panel === undefined) {
         // The panel has no room or went away: the title and Close stay, and the words say so.
-        replaceChildren(root, ...top(), h('section', { className: 'cs-body', ariaLabel: 'Setup' }, h('p', { className: 'cs-setup-gone' }, SETUP_GONE)), footer(view, view.phase, view.failure))
+        replaceChildren(root, ...top(), h('section', { className: 'cs-body', ariaLabel: 'Setup' }, h('p', { className: 'cs-setup-gone' }, view.noRoom === true ? SETUP_NO_ROOM : SETUP_GONE)), footer(view, view.phase, view.failure))
       } else if (panel === undefined || view.body.kind !== 'integration') {
         replaceChildren(root, ...top(), body(view), footer(view, view.phase, view.failure))
       } else {
@@ -269,10 +270,10 @@ export const confirmSheetPage: OverlayPage = {
         againTimer = setTimeout(restoreConfirm, ms)
       }
       if (type === 'no-panel') {
-        const { id } = event as { id?: unknown }
+        const { id, noRoom } = event as { id?: unknown, noRoom?: unknown }
         if (id === showing.id && showing.panel !== undefined) {
           const { panel: _gone, ...rest } = showing
-          draw({ ...rest, body: { kind: 'shell' } })
+          draw({ ...rest, body: { kind: 'shell' }, ...(noRoom === true ? { noRoom: true as const } : {}) })
         }
       }
       const strip = asStrip(event)

@@ -90,6 +90,8 @@ export interface ConfirmView {
   readonly failure: string | undefined
   /** Set only when `body` is an integration's and its panel will be placed over the body. */
   readonly panel?: PanelFrame
+  /** Set when the panel is left out because the window is too short for the sheet, which trying again in the same window does not change. */
+  readonly noRoom?: true
   /** The sheet is an Account's setup: no facts strip, no Reject or Confirm, one Close. */
   readonly setup?: true
 }
@@ -231,7 +233,7 @@ export const cleanFailure = (reason: unknown): string => cleanLine(reason, MAX_F
 export const cleanPanelName = (name: unknown): string => cleanLine(name, MAX_PANEL_NAME)
 
 /** The view the page is drawn from: the spec's words plus where the sheet is in its life, and the frame of the panel when one goes in the body. */
-export function viewOf (id: string, spec: ConfirmSpec, phase: ConfirmPhase, failure?: string, panel?: PanelFrame): ConfirmView {
+export function viewOf (id: string, spec: ConfirmSpec, phase: ConfirmPhase, failure?: string, panel?: PanelFrame, noRoom?: boolean): ConfirmView {
   return {
     id,
     asker: spec.asker,
@@ -251,6 +253,7 @@ export function viewOf (id: string, spec: ConfirmSpec, phase: ConfirmPhase, fail
     phase,
     failure,
     ...(panel === undefined ? {} : { panel }),
+    ...(noRoom === true ? { noRoom: true as const } : {}),
     ...(spec.setup === true ? { setup: true as const } : {})
   }
 }

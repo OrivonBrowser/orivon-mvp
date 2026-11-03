@@ -129,9 +129,9 @@ export function createConfirmSheet (now: () => number = Date.now): (win: Overlay
         // Only the confirmation on screen that still waits for its answer can be asked a question, and only one at a time.
         return id === shownId && entry?.phase === 'ask' ? await strips.open(id, spec) : null
       },
-      gone: () => {
+      gone: (noRoom) => {
         if (shownId === null) return
-        send({ type: 'no-panel', id: shownId })
+        send({ type: 'no-panel', id: shownId, ...(noRoom ? { noRoom: true } : {}) })
         rearm()
       },
       reject: (id) => {
@@ -168,7 +168,7 @@ export function createConfirmSheet (now: () => number = Date.now): (win: Overlay
         gate.show()
         watchWindow()
         const planned = placement.begin(entry.id, entry.spec)
-        return viewOf(entry.id, { ...entry.spec, body: planned.body }, entry.phase, entry.failure, planned.panel)
+        return viewOf(entry.id, { ...entry.spec, body: planned.body }, entry.phase, entry.failure, planned.panel, planned.noRoom)
       },
 
       request: (command) => {

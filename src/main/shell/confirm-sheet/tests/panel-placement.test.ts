@@ -56,7 +56,7 @@ const settle = async (): Promise<void> => { await new Promise((resolve) => { set
 describe('the body the sheet draws', () => {
   it('is the shell\'s own for a spec that asks for it, and for an integration body no source can resolve', () => {
     const { placement } = setup()
-    expect(placement.begin('a', SPEC)).toEqual({ body: { kind: 'shell' } })
+    expect(placement.begin('a', SPEC)).toEqual({ body: { kind: 'shell' }, noRoom: true })
     const none = setup({ source: { resolve: () => null } })
     expect(none.placement.begin('a', SPEC_WITH_PANEL)).toEqual({ body: { kind: 'shell' } })
     expect(setup({ source: null }).placement.begin('a', SPEC_WITH_PANEL)).toEqual({ body: { kind: 'shell' } })
@@ -254,6 +254,7 @@ describe('a panel that is not there', () => {
     room.has = false
     placement.moved()
     expect(gone).toHaveBeenCalledTimes(1)
+    expect(gone).toHaveBeenCalledWith(true)
     expect(opened[0]?.panel.closed).toBe(1)
   })
 
@@ -264,6 +265,7 @@ describe('a panel that is not there', () => {
     placement.frame({ type: 'frame', id: 'a', rect: SLOT(bandsOf(SPEC_WITH_PANEL).top) }, 'a')
     await settle()
     expect(gone).toHaveBeenCalledTimes(1)
+    expect(gone).toHaveBeenCalledWith(false)
   })
 
   it('tells the sheet the same when the panel\'s renderer dies, but not when the sheet ended first', async () => {
