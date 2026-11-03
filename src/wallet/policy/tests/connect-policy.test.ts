@@ -22,6 +22,14 @@ describe('onlyWalletRows', () => {
     expect(onlyWalletRows([{ code: 'ETH_0_1', group: 'addresses' }, { code: 'BTC_0_1', group: 'sign' }, { code: 'NOSTR_0_1', group: 'sign' }])).toBe(true)
   })
 
+  it('holds when a read-only network row rides with the wallet rows, and only its read group', () => {
+    const wallet = { code: 'ETH_0_1', group: 'addresses' }
+    expect(onlyWalletRows([wallet, { code: 'ETH_NET_0_1_READONLY', group: 'read' }])).toBe(true)
+    expect(onlyWalletRows([wallet, { code: 'BTC_NET_0_1_READONLY', group: 'read' }])).toBe(true)
+    expect(onlyWalletRows([wallet, { code: 'ETH_NET_0_1_READONLY', group: 'other' }])).toBe(false)
+    expect(onlyWalletRows([{ code: 'ETH_NET_0_1_READONLY', group: 'read' }, { code: 'ETH_NET_0_1', group: 'broadcast' }])).toBe(false)
+  })
+
   it('fails for an empty question', () => {
     expect(onlyWalletRows([])).toBe(false)
   })

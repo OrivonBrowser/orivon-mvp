@@ -19,6 +19,8 @@ interface World {
   readonly asks: Array<{ codes: readonly string[], groups: readonly string[] }>
   readonly calls: Array<{ code: string, fn: string, args: readonly unknown[] }>
   readonly revoked: string[]
+  /** The question places held now (a notice open). */
+  readonly holds: number
   readonly abandon: AbortController
   readonly tools: CompatTools
 }
@@ -29,6 +31,8 @@ interface WorldOptions {
   readonly ask?: (codes: readonly string[], groups: readonly string[], world: World) => Promise<void> | void
   readonly call?: (code: string, fn: string, args: readonly unknown[], world: World) => Promise<unknown> | unknown
   readonly held?: readonly string[]
+  /** Another question of the frame is open, so the notice cannot take its place. */
+  readonly questionOpen?: boolean
   /** Whether the tab is still on the origin; the page left when this answers false. */
   readonly stillOn?: () => boolean
 }
@@ -43,7 +47,7 @@ function allowAll (codes: readonly string[], groups: readonly string[], world: W
 function worldOf (options: WorldOptions = {}): World {
   const held = new Set<string>(options.held ?? [])
   const abandon = new AbortController()
-  const world: { -readonly [K in keyof World]: World[K] } = { held, asks: [], calls: [], revoked: [], abandon, tools: undefined as unknown as CompatTools }
+  const world: { -readonly [K in keyof World]: World[K] } = { held, asks: [], calls: [], revoked: [], holds: 0, abandon, tools: undefined as unknown as CompatTools }
   world.tools = {
     abandoned: abandon.signal,
     caller: { window: () => undefined, stillOn: options.stillOn ?? (() => true), id: options.tab ?? 'tab' },
@@ -61,6 +65,7 @@ function worldOf (options: WorldOptions = {}): World {
       if (fn === 'sendRawTransaction') return HASH
       return null
     },
+    holdQuestion: () => { if (options.questionOpen === true) throw fail('limit', 'a question is already open for this page'); world.holds += 1; return () => { world.holds -= 1 } },
     revoke: (code, group) => { world.revoked.push(row(code, group)); return held.delete(row(code, group)) }
   }
   return world
@@ -232,6 +237,25 @@ describe('a window with no Account', () => {
     expect(world.calls).toEqual([])
   })
 
+  it('holds the frame\'s question place while the notice is open, and gives it back when it closes', async () => {
+    let close: () => void = () => {}
+    const { handle } = handlerOf({ provided: () => false, notice: async () => { await new Promise<void>((resolve) => { close = resolve }) } })
+    const world = worldOf()
+    const pending = handle(ORIGIN, { method: 'eth_requestAccounts' }, world.tools)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(world.holds).toBe(1)
+    close()
+    await pending
+    expect(world.holds).toBe(0)
+  })
+
+  it('answers -32005 with no notice while another question of the frame is open, as a window with an Account does', async () => {
+    const { handle, noticed } = handlerOf({ provided: () => false })
+    const world = worldOf({ questionOpen: true })
+    expect(await handle(ORIGIN, { method: 'eth_requestAccounts' }, world.tools)).toEqual(refused(-32005))
+    expect(noticed).toEqual([])
+  })
+
   it('hands the notice the signal of the request, so a page that left withdraws it', async () => {
     let seen: AbortSignal | undefined
     const { handle } = handlerOf({ provided: () => false, notice: async (_reason, _origin, _caller, signal) => { seen = signal } })
@@ -394,6 +418,15 @@ describe('taking the connection back', () => {
     expect(world.held.size).toBe(0)
     expect(gone).toEqual([ORIGIN])
     expect(await handle(ORIGIN, { method: 'eth_accounts' }, world.tools)).toEqual(ok([]))
+  })
+})
+
+describe('taking back what was never given', () => {
+  it('leaves the wallet no mark when the origin held nothing', async () => {
+    const { handle, gone } = handlerOf()
+    const world = worldOf()
+    expect(await handle(ORIGIN, { method: 'wallet_revokePermissions', params: [{ eth_accounts: {} }] }, world.tools)).toEqual(ok(null))
+    expect(gone).toEqual([])
   })
 })
 

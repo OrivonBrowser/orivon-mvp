@@ -17,7 +17,8 @@ no account, key, grant or chain of its own. Each request crosses to main over on
 acts as the origin the transport read from the sending frame, using the same question, the same ledger and the same deadlines as
 `orivon.use`. A shim for another wallet global is another handler behind another `compat.*` method, published in one slot.
 
-- **Connect** is `ETH_0_1` `addresses` plus `ETH_NET_0_1_READONLY` in one ordinary code question. `eth_accounts` answers the
+- **Connect** is `ETH_0_1` `addresses` plus `ETH_NET_0_1_READONLY` in one ordinary code question; the read group of a read-only network code is a row a Level 4 site's silent connect may carry beside the
+  wallet rows, so a Level 4 `eth_requestAccounts` connects with no question. `eth_accounts` answers the
   addresses the origin already holds, or none, and never starts a connect.
 - **A signature or a send** asks, at its first use, for the one row it needs (`ETH_0_1` `sign`; for a send also `ETH_NET_0_1`
   `broadcast`, in the same question), under exactly the code string the broker checks. The confirm sheet still draws for every
@@ -63,7 +64,7 @@ leak an address.
   the person's site settings could show one while the other allowed.
 - **Pretending to be MetaMask (`isMetaMask`).** Rejected: it hands pages a reason to treat the browser as something else, and
   EIP-6963 makes it unnecessary for any library that follows it.
-- **Asking for sign and broadcast at connect.** Rejected: a silent Level 4 connect may name only wallet-code rows, and the rows
+- **Asking for sign and broadcast at connect.** Rejected: a silent Level 4 connect may name only wallet-code rows and read-only network reads, and the rows
   that move value are asked at the call that needs them, which grants the least.
 
 ## Reasoning
