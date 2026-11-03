@@ -55,6 +55,34 @@ export const PRIVATE_HINT = 'To use your account here, turn on Allow in private 
 /** What a private window says when an Account is allowed there: the account signs, and only a normal window lists its addresses and balances. */
 export const PRIVATE_ALLOWED = 'Your account works on sites in this window. Open a normal window to see its addresses and balances.'
 
+/** The mark of a leg of a payment in progress; the panel draws one icon for each. */
+export type PaymentLegIcon = 'waiting' | 'asking' | 'asking-parked' | 'sending' | 'confirming' | 'done' | 'failed' | 'refund' | 'refunded'
+
+export interface PaymentLegView {
+  readonly icon: PaymentLegIcon
+  readonly text: string
+}
+
+/** What a button of one payment asks main to do: ask the signature again, or take a finished payment off the list. */
+export type PaymentAction = 'ask-again' | 'dismiss'
+
+export interface PaymentItemView {
+  /** The row id the panel names a payment by; main looks the payment up from it. */
+  readonly id: string
+  readonly title: string
+  readonly status: 'active' | 'waiting' | 'stopped' | 'done'
+  readonly legs: readonly PaymentLegView[]
+  readonly now: string
+  readonly ifItStops: string
+  readonly actions: readonly PaymentAction[]
+}
+
+export interface PaymentsView {
+  readonly items: readonly PaymentItemView[]
+  /** Payments still running or waiting for the person: the number on the badge. The popover's line counts every item, so a stopped payment waiting for Dismiss stays reachable. */
+  readonly active: number
+}
+
 export type PopoverView =
   | { readonly state: 'private', readonly notice: string, readonly hint?: string }
   | { readonly state: 'setting-up' }
@@ -72,7 +100,11 @@ export type PopoverView =
     readonly network: WalletNetwork
     /** Set only while the person has test networks on. */
     readonly networks?: readonly NetworkOption[]
+    /** The "Payments in progress (n)" line: absent while there is nothing to show. */
+    readonly payments?: { readonly count: number }
   }
+  /** The payments in progress, opened from the line above. */
+  | { readonly state: 'payments', readonly payments: PaymentsView }
 
 export const NETWORK_LABELS: Readonly<Record<WalletNetwork, string>> = { mainnet: 'Ethereum Mainnet', sepolia: 'Ethereum Sepolia', hoodi: 'Ethereum Hoodi' }
 

@@ -45,6 +45,18 @@ describe('where a signature is asked', () => {
     expect(placeOf({ caller: INTEGRATION, onBehalfOf: INTERNAL }, deps())).toEqual({ kind: 'none' })
   })
 
+  it('is anchored for the payments caller only when main told it no tab caused the leg, and for no other caller', () => {
+    const PAYMENTS = 'internal:payments' as Principal
+    const background = { caller: PAYMENTS, onBehalfOf: SITE, internal: true as const, background: true as const }
+    expect(placeOf(background, deps())).toEqual({ kind: 'anchored', principal: SITE, payment: true })
+    expect(placeOf({ ...background, background: undefined } as never, deps())).toEqual({ kind: 'none' })
+    expect(placeOf({ ...background, internal: undefined } as never, deps())).toEqual({ kind: 'none' })
+    expect(placeOf({ ...background, sender: 7 }, deps())).toEqual({ kind: 'none' })
+    expect(placeOf({ ...background, caller: INTERNAL }, deps())).toEqual({ kind: 'none' })
+    expect(placeOf({ caller: SITE, onBehalfOf: SITE, internal: true, background: true }, deps())).toEqual({ kind: 'none' })
+    expect(placeOf({ ...background, onBehalfOf: undefined } as never, deps())).toEqual({ kind: 'none' })
+  })
+
   it('takes the root from the chain, not from the caller', () => {
     expect(rootOf({ caller: INTEGRATION, onBehalfOf: SITE })).toBe(SITE)
     expect(rootOf({ caller: SITE })).toBe(SITE)
@@ -55,6 +67,11 @@ describe('where a signature is asked', () => {
 })
 
 describe('who the sheet names', () => {
+  it('names a payment in progress by the site it pays, never by the browser or an integration', async () => {
+    const place = { kind: 'anchored', principal: SITE, payment: true } as const
+    expect(await askingFor(place, { caller: 'internal:payments', onBehalfOf: SITE }, async () => ({ level: null }))).toEqual({ asker: { kind: 'internal', label: 'A payment in progress (shop.example)' } })
+  })
+
   const score = async (): Promise<{ level: 3, provider: string }> => ({ level: 3, provider: 'Attila' })
 
   it('names a site that asks for itself with its score', async () => {

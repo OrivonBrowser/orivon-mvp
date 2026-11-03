@@ -43,10 +43,11 @@ function sendFailed (error: unknown): PortError {
   return new PortError(code === 'invalid' ? 'rejected' : code === 'timeout' ? 'unknown' : 'unavailable')
 }
 
-/** A signature's error: only the person's own no is `declined`; an answer that is gone or refused is not the person's decision. */
+/** A signature's error: only the person's own no is `declined`; a sheet that closed or ran out of time unanswered is `cancelled`; an answer that is gone or refused is not the person's decision. */
 export function signFailed (error: unknown): LegError {
   const code = codeOf(error)
   if (code === 'denied') return new LegError('declined', 'the person did not confirm the signature')
+  if (code === 'closed' || code === 'timeout') return new LegError('cancelled', 'the signature sheet closed without an answer')
   if (code === 'invalid') return new LegError('refused', 'the wallet refused to sign this payment')
   return new LegError('unavailable', 'the wallet could not ask for the signature')
 }
@@ -90,15 +91,16 @@ function networkOf (chainId: number): ProvenReadOptions['network'] | null {
 
 export function createRouterPorts (deps: RouterPortsDeps): (origin: string) => PaymentPorts {
   return (origin) => {
-    async function ask (code: string, fn: string, args: readonly unknown[], signal: AbortSignal, sender?: number): Promise<unknown> {
-      return await deps.callInternal(PAYMENTS_PRINCIPAL, code, fn, args, { onBehalfOf: origin, signal, ...(sender === undefined ? {} : { sender }) })
+    async function ask (code: string, fn: string, args: readonly unknown[], signal: AbortSignal, payer?: Payer): Promise<unknown> {
+      const place = payer?.sender !== undefined ? { sender: payer.sender } : payer?.background === true ? { background: true as const } : {}
+      return await deps.callInternal(PAYMENTS_PRINCIPAL, code, fn, args, { onBehalfOf: origin, signal, ...place })
     }
     const read = async (code: string, fn: string, args: readonly unknown[], signal: AbortSignal): Promise<unknown> => await ask(code, fn, args, signal).catch((error: unknown) => { throw error instanceof PortError ? error : readFailed() })
 
     const eth: EthPort = {
       chainId: async (signal) => integer(await read(ETH_READ, 'chainId', [], signal)),
       async address (payer: Payer, signal) {
-        const addresses = await ask('ETH_0_1', 'getAddresses', [], signal, payer.sender).catch(() => { throw readFailed() })
+        const addresses = await ask('ETH_0_1', 'getAddresses', [], signal, payer).catch(() => { throw readFailed() })
         const first = Array.isArray(addresses) ? addresses[0] : undefined
         if (typeof first !== 'string') throw unavailable()
         return first
@@ -149,7 +151,7 @@ export function createRouterPorts (deps: RouterPortsDeps): (origin: string) => P
 
     const btc: BtcPort = {
       async address (payer: Payer, signal) {
-        const addresses = await ask('BTC_0_1', 'getAddresses', [], signal, payer.sender).catch(() => { throw readFailed() })
+        const addresses = await ask('BTC_0_1', 'getAddresses', [], signal, payer).catch(() => { throw readFailed() })
         const first = Array.isArray(addresses) ? addresses[0] : undefined
         if (typeof first !== 'string') throw unavailable()
         return first
@@ -167,7 +169,7 @@ export function createRouterPorts (deps: RouterPortsDeps): (origin: string) => P
         }
       },
       async build (outputs, feeRate, coins, payer, signal) {
-        const built = await ask('BTC_0_1', 'buildTransaction', [outputs.map((output) => ({ address: output.address, amountSats: output.amountSats })), feeRate, coins], signal, payer.sender).catch((error: unknown) => { throw signFailed(error) }) as { psbt?: unknown, changeAddress?: unknown } | null
+        const built = await ask('BTC_0_1', 'buildTransaction', [outputs.map((output) => ({ address: output.address, amountSats: output.amountSats })), feeRate, coins], signal, payer).catch((error: unknown) => { throw signFailed(error) }) as { psbt?: unknown, changeAddress?: unknown } | null
         const changeAddress = built?.changeAddress
         if (changeAddress !== null && typeof changeAddress !== 'string') throw unavailable()
         return { psbt: bytesOf(built?.psbt), changeAddress }
@@ -189,12 +191,12 @@ export function createRouterPorts (deps: RouterPortsDeps): (origin: string) => P
 
     const sign: SignPort = {
       async ethereum (transaction, payer, signal) {
-        const signed = await ask('ETH_0_1', 'signTransaction', [transaction], signal, payer.sender).catch((error: unknown) => { throw signFailed(error) })
+        const signed = await ask('ETH_0_1', 'signTransaction', [transaction], signal, payer).catch((error: unknown) => { throw signFailed(error) })
         if (!(signed instanceof Uint8Array)) throw new LegError('unavailable', 'the wallet did not return a signed transaction')
         return signed
       },
       async bitcoin (psbt, payer, signal) {
-        const signed = await ask('BTC_0_1', 'signTransaction', [psbt], signal, payer.sender).catch((error: unknown) => { throw signFailed(error) }) as { txHex?: unknown } | null
+        const signed = await ask('BTC_0_1', 'signTransaction', [psbt], signal, payer).catch((error: unknown) => { throw signFailed(error) }) as { txHex?: unknown } | null
         const hex = signed?.txHex
         if (typeof hex !== 'string' || !/^(?:[0-9a-f]{2})+$/.test(hex)) throw new LegError('refused', 'the wallet could not finish the transaction')
         return Uint8Array.from(Buffer.from(hex, 'hex'))
