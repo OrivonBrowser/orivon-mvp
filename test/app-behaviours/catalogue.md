@@ -400,7 +400,7 @@ has a line, so a capability cannot land without that decision.
 | `udp.send` | `udp-send-reaches-granted-peer`, `udp-send-outside-grant-is-dropped` |
 | `https.connect` | `routed-fetch-reaches-granted-hosts`, `tls-self-signed-refused-unless-opted-out`, `tls-connect-honours-reject-unauthorized`, `routed-fetch-refuses-untrusted-certificate`, `audio-loads-from-granted-https-host` |
 | `fs` | `fs-confined-to-app-root`, `fs-quota-refuses-past-limit`, `file-handle-streams`, `app-files-survive-restart`, `atomic-write-by-rename`, `node-fs-writes-land-at-app-root`, `node-fs-ancestors-of-the-files-root-exist`, `node-fs-copies-files-and-trees-and-makes-temp-folders`, `page-sync-fs-writes-land`, `fs-open-create-in-place`, `page-shows-own-files-by-url`, `local-file-grant`, `user-picked-file-and-folder-handles`, `electron-dialog-paths-read-and-write-the-pick` |
-| `id` | `id-request-identity-returns-the-nostr-key`, `id-request-identity-follows-the-site-switch`; not covered: no ported app uses `orivon.id.publicKey` or `sign` yet; `e2e-id-capability` proves them |
+| `id` | `id-request-identity-returns-the-nostr-key`, `id-request-identity-follows-the-site-switch`; not covered: no ported app uses the per-origin keys of `orivon.id` yet; their own capability spec proves them |
 | `web.context` | `web-context-open-evaluate-close` |
 | `web.embed` | `webview-shows-local-pattern`, `webview-popup-reaches-the-app` |
 | `media.camera` | `app-media-declared-is-asked-once`, `app-media-undeclared-is-refused` |

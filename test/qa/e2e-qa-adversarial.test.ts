@@ -16,7 +16,7 @@ import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
-import { confirmGone } from '../support/confirm-support.js'
+import { confirmGone, pressConfirm, waitConfirm } from '../support/confirm-support.js'
 import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { allowOnThisSite, request, refused } from '../integrations/ethereum-support.js'
@@ -251,9 +251,10 @@ describe('window.nostr: a page speaks for its own origin and a frame has nothing
     try {
       await stubNativeDialogs(app)
       const first = { server: connected, view: await visit(app, chrome, `${connected.origin}/`) }
-      const pending = nostr(first, 'getPublicKey')
+      const connecting = nostr(first, 'signEvent', EVENT)
       await allowOnThisSite(app)
-      expect(await pending).toEqual({ ok: true, result: OWN_KEY })
+      await pressConfirm(await waitConfirm(app))
+      expect(await connecting).toMatchObject({ ok: true, result: { pubkey: OWN_KEY } })
 
       // The frame in the connected page has no provider of its own, and the page that embeds it cannot be reached from it.
       const frame = first.view.frames().find((candidate) => candidate.url().startsWith(framed.origin))

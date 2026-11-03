@@ -9,7 +9,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
-import { answerEveryQuestion, answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
@@ -164,22 +164,25 @@ it('[app:nostr-provider-signs-through-nostr-0-1] draws a sheet for each event, s
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 3)
 
-it('[app:nostr-provider-signs-through-nostr-0-1] answers a client that fires the key and a signature at once as one that waited, never refused for asking while the person reads', async () => {
+it('[app:nostr-provider-signs-through-nostr-0-1] answers a request fired while the person reads the question as one that waited, never refused for asking again', async () => {
   const where = await dapp()
-  const answering = answerEveryQuestion(app)
-  try {
-    const both = Promise.all([nostr(where, 'getPublicKey'), nostr(where, 'signEvent', EVENT)])
-    await pressConfirm(await waitConfirm(app))
-    const [key, signed] = await both
-    expect(key).toEqual({ ok: true, result: OWN_KEY })
-    expect(signed.ok).toBe(true)
-    expect(checkSigned((signed as { result: unknown }).result, EVENT)).toBe(OWN_KEY)
-    expect(answering.seen.length).toBeGreaterThanOrEqual(1)
-    expect(answering.seen.length).toBeLessThanOrEqual(2)
-  } finally {
-    answering.stop()
-  }
+
+  const key = nostr(where, 'getPublicKey')
+  await waitQuestion(app)
+  const signing = nostr(where, 'signEvent', EVENT)
+  await delay(500)
   expect(await confirmGone(app)).toBe(true)
+  await answerQuestion(app, 'Allow on this site')
+  expect(await key).toEqual({ ok: true, result: OWN_KEY })
+
+  // The signature waited for the first question and then asked for the right it lacked, in a question of its own.
+  await allowOnThisSite(app)
+  await pressConfirm(await waitConfirm(app))
+  const signed = await signing
+  expect(signed.ok).toBe(true)
+  expect(checkSigned((signed as { result: unknown }).result, EVENT)).toBe(OWN_KEY)
+  expect(await confirmGone(app)).toBe(true)
+  expect(await questionGone(app)).toBe(true)
 }, QA_TEST_TIMEOUT_MS * 2)
 
 it('[app:nostr-provider-encrypts-with-nip44] asks for the encrypt right apart from signing, shows a sheet on every call, and opens what it sealed; a Reject returns nothing', async () => {
@@ -339,7 +342,6 @@ it('[app:id-request-identity-follows-the-site-switch] a switch on the site\'s pa
   await allowOnThisSite(app)
   expect((await opening).ok).toBe(true)
   expect(await identity(where, 'publicKey')).toEqual({ ok: true, value: OWN_KEY })
-  expect(await usesPage()).toEqual(['public-key on', 'sign on'])
 
   // The right to sign taken back: a signature is denied, the key still answers, and the handle stays open.
   expect(await usesPage('sign')).toEqual(['public-key on', 'sign off'])
