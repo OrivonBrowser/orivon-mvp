@@ -54,10 +54,13 @@ const MAX_RAW_ENTRY = 16_384
 const ID = /^[0-9a-f]{16}$/
 const HEX = /^(?:[0-9a-f]{2})+$/
 const TXID = /^(?:0x)?[0-9a-f]{64}$/
+const PREIMAGE = /^[0-9a-f]{64}$/
 const DECIMAL = /^\d{1,60}$/
 const AMOUNT = /^\d{1,30}(?:\.\d{1,30})?$/
 const SYMBOL = /^[A-Z0-9]{1,12}$/
 const ADDRESS = /^[A-Za-z0-9._:-]{1,128}$/
+/** A BOLT 11 invoice, which is where a Lightning leg's output goes: far longer than an address, and in lower case. */
+const INVOICE = /^ln[a-z0-9]{1,4090}$/
 const MAX_SIGNED_HEX = 400_000
 const PHASES: readonly LegPhase[] = ['signed', 'broadcast', 'confirming', 'done', 'failed', 'refund-pending', 'refunded']
 
@@ -151,13 +154,14 @@ export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): 
   if (typeof txid !== 'string' || !TXID.test(txid) || !natural(signedAt)) return undefined
   const expected = readExpected(value['expected'])
   if (expected === undefined) return undefined
-  const { chainId, nonce, broadcastAt, failure, delivered, confirmations, refundAfterBlock } = value
+  const { chainId, nonce, broadcastAt, failure, delivered, confirmations, refundAfterBlock, preimage } = value
   if (chainId !== undefined && !natural(chainId)) return undefined
   if (nonce !== undefined && !natural(nonce)) return undefined
   if (broadcastAt !== undefined && !natural(broadcastAt)) return undefined
   if (failure !== undefined && readText(failure, 300) === undefined) return undefined
   if (delivered !== undefined && (typeof delivered !== 'string' || !DECIMAL.test(delivered))) return undefined
   if (refundAfterBlock !== undefined && !natural(refundAfterBlock)) return undefined
+  if (preimage !== undefined && (typeof preimage !== 'string' || !PREIMAGE.test(preimage))) return undefined
   const progress = isObject(confirmations) && natural(confirmations['have'], 1_000_000) && natural(confirmations['need'], 1_000_000) ? { have: confirmations['have'], need: confirmations['need'] } : undefined
   if (confirmations !== undefined && progress === undefined) return undefined
   return {
@@ -176,7 +180,8 @@ export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): 
     ...(failure === undefined ? {} : { failure: failure as string }),
     ...(delivered === undefined ? {} : { delivered: delivered as string }),
     ...(progress === undefined ? {} : { confirmations: progress }),
-    ...(refundAfterBlock === undefined ? {} : { refundAfterBlock: refundAfterBlock as number })
+    ...(refundAfterBlock === undefined ? {} : { refundAfterBlock: refundAfterBlock as number }),
+    ...(preimage === undefined ? {} : { preimage: preimage as string })
   }
 }
 
@@ -185,7 +190,7 @@ function readStoredLeg (value: unknown, knownExecutors: ReadonlySet<string>): St
   const leg = readLeg(value['leg'])
   const destination = value['destination']
   const state = value['state']
-  if (leg === undefined || typeof destination !== 'string' || !ADDRESS.test(destination) || !RUN_STATES.includes(state as never) || !natural(value['since'])) return undefined
+  if (leg === undefined || typeof destination !== 'string' || !(ADDRESS.test(destination) || INVOICE.test(destination)) || !RUN_STATES.includes(state as never) || !natural(value['since'])) return undefined
   const refund = value['refund']
   if (refund !== undefined && (typeof refund !== 'string' || !ADDRESS.test(refund))) return undefined
   const prepared = value['prepared'] === undefined ? undefined : readPrepared(value['prepared'])
