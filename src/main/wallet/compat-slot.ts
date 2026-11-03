@@ -5,20 +5,27 @@ import type { CompatHost } from '../../broker/transport/control-ctx.js'
 import { askCaller } from '../consent/ask-caller.js'
 import { publishCompat } from '../registry.js'
 import type { SubsystemContext } from '../registry.js'
+import { createBitcoinCompat } from './compat-bitcoin.js'
+import type { BitcoinCompatDeps } from './compat-bitcoin.js'
 import { createEthereumCompat } from './compat-ethereum.js'
 import type { EthereumCompatDeps } from './compat-ethereum.js'
+import type { ConnectNotes } from './connect-notes.js'
 import type { Connections } from './connections.js'
+import { createSiteBitcoin } from './bitcoin-site-addresses.js'
+import type { SiteBitcoinDeps } from './bitcoin-site-addresses.js'
 import { NO_KEYRING_WORDS, walletHealth } from './wallet-health.js'
 import { createWalletNotice } from './wallet-notice.js'
 import type { WalletUnavailable } from './wallet-notice.js'
 
 export interface CompatHostDeps {
   readonly ethereum: EthereumCompatDeps
+  /** Left out, the host has no Bitcoin provider and a request for one is answered `unavailable`. */
+  readonly bitcoin?: BitcoinCompatDeps
 }
 
 /** Every shim main serves, each over the deps it is given. */
 export function createCompatHost (deps: CompatHostDeps): CompatHost {
-  return { ethereum: createEthereumCompat(deps.ethereum) }
+  return { ethereum: createEthereumCompat(deps.ethereum), ...(deps.bitcoin === undefined ? {} : { bitcoin: createBitcoinCompat(deps.bitcoin) }) }
 }
 
 /** Why a window has no Account to answer: its runtime first, then the wallet's own state; never anything a page or a renderer said. */
@@ -28,8 +35,14 @@ export function whyUnavailable (ctx: Pick<SubsystemContext, 'privateSession'>, h
   return account.status === 'needs-setup' && account.reason === NO_KEYRING_WORDS ? 'needs-keyring' : 'no-account'
 }
 
+/** What the Bitcoin provider reads of the wallet beside its connections: the addresses a site holds, and the notes its connect question carries. */
+export interface BitcoinWallet {
+  readonly site: SiteBitcoinDeps
+  readonly notes: ConnectNotes
+}
+
 /** Builds the shims over this process's standards and wallet and publishes them. Throws when the standards have not started. */
-export function installCompat (ctx: SubsystemContext, wallet: { readonly connections: Pick<Connections, 'switchOff'> }): void {
+export function installCompat (ctx: SubsystemContext, wallet: { readonly connections: Pick<Connections, 'switchOff'> }, bitcoin?: BitcoinWallet): void {
   const { standards } = ctx
   if (standards === undefined) throw new Error('the standards have not started')
   const notice = createWalletNotice({
@@ -42,6 +55,18 @@ export function installCompat (ctx: SubsystemContext, wallet: { readonly connect
       whyUnavailable: () => whyUnavailable(ctx),
       notice,
       disconnected: (origin) => { for (const group of ['addresses', 'sign']) wallet.connections.switchOff(origin, 'ETH_0_1', group) }
-    }
+    },
+    ...(bitcoin === undefined
+      ? {}
+      : {
+          bitcoin: {
+            provided: (origin: string) => standards.useRouter.hasProvider('BTC_0_1', origin),
+            whyUnavailable: () => whyUnavailable(ctx),
+            notice,
+            site: createSiteBitcoin(bitcoin.site),
+            notes: bitcoin.notes,
+            disconnected: (origin: string) => { for (const group of ['addresses', 'sign']) wallet.connections.switchOff(origin, 'BTC_0_1', group) }
+          }
+        })
   }))
 }

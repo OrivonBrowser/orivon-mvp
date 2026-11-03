@@ -15,6 +15,7 @@ import { createBitcoinLinks } from './bitcoin-link.js'
 import { MNEMONIC_ACCOUNT_ID } from './builtins.js'
 import { createWalletProviders } from './code-providers.js'
 import { installCompat } from './compat-slot.js'
+import { createConnectNotes } from './connect-notes.js'
 import { createNetReads } from './net-reads.js'
 import type { SignFlowDeps } from './sign-flow.js'
 import { installedAccountsOf } from './installed-accounts.js'
@@ -64,7 +65,8 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
     kindOf: (code) => standards.view.lookup(code)?.kind,
     events
   })
-  const connecting = { service, triage: wallet.triage, connections: wallet.connections }
+  const notes = createConnectNotes()
+  const connecting = { service, triage: wallet.triage, connections: wallet.connections, notes }
   publishWallet({ connect: createWalletConnect(connecting), site: createWalletSite(connecting) })
   const flow: SignFlowDeps = {
     decode: createWalletDecoder((code) => standards.view.lookup(code)),
@@ -83,7 +85,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
 
   publishWalletReaders({ service, balances: balancesOverStandards(standards, deps.verifier, now) })
 
-  installCompat(ctx, wallet)
+  installCompat(ctx, wallet, { site: { service, triage: wallet.triage }, notes })
 
   let turn: Promise<void> = Promise.resolve()
   const settle = async (): Promise<void> => {
