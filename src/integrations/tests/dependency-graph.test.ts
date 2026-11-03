@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../contracts/index.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
-import { DATA_GATHERING_CODE, NAMES_CODE, WEB3_SCORE_CODE, declarationNode, entryProvides, entryUses, findCycle, graphNodesOf, providesOf, usesOf } from '../dependency-graph.js'
+import { ACCOUNT_CODE, DATA_GATHERING_CODE, NAMES_CODE, WEB3_SCORE_CODE, declarationNode, entryProvides, entryUses, findCycle, graphNodesOf, providesOf, usesOf } from '../dependency-graph.js'
 import type { GraphNode } from '../dependency-graph.js'
 import { addressListDeclaration, builtIn, cryptoDeclaration, installed, installedId, nodeDeclaration, seeded } from './fixtures.js'
 
@@ -30,10 +30,15 @@ describe('providesOf', () => {
     expect(providesOf(gatherer)).toEqual([])
   })
 
-  it('names the code of the one official module of each of those two kinds', () => {
+  it('names the code of the one official module of each of those three kinds', () => {
     const codeOf = (kind: string): string[] => OFFICIAL_MODULES.filter((module) => module.kind === kind).map((module) => module.code)
     expect(codeOf('name-resolution')).toEqual([NAMES_CODE])
     expect(codeOf('web3-score')).toEqual([WEB3_SCORE_CODE])
+    expect(codeOf('account')).toEqual([ACCOUNT_CODE])
+  })
+
+  it('gives an Account the one code the wallet asks it through, whatever it declares', () => {
+    expect(providesOf({ type: 'account', id: 'l', name: 'L', descriptors: [] })).toEqual([ACCOUNT_CODE])
   })
 
   it('gives an address list, a standard, a data gatherer and every other type no code', () => {
@@ -41,7 +46,6 @@ describe('providesOf', () => {
       addressListDeclaration('a', ['BTC_0_1']),
       { type: 'standard', id: 't', name: 'T', code: 'TRADE_0_1@bisq.eth', module: 't.json', hash: SHA },
       { type: 'data-gathering', id: 'arw', name: 'Arweave', records: ['arw'] },
-      { type: 'account', id: 'l', name: 'L', descriptors: [] },
       { type: 'payment', id: 'p', name: 'P', legs: ['atomic-swap:BTC>XMR'] },
       { type: 'tunnel', id: 'r', name: 'R', kinds: ['tcp'] },
       { type: 'extension', id: 'e', name: 'E', crx: 'e.crx', hash: SHA },

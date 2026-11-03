@@ -1,7 +1,6 @@
 import type { SiteInfo } from '../../main/permissions/site-info.js'
 import type { SiteTrust } from '../../main/browsing/site-trust.js'
-import { isRovingKey, rovingTarget } from '../chrome/roving.js'
-import type { RovingKey } from '../chrome/roving.js'
+import { wireRadioKeys } from './radios.js'
 import { backIcon } from './icons.js'
 import { createSwitch } from './switch.js'
 import { CROSS_CHECK_HELP, CROSS_CHECK_LABEL, hasSecondSource, introText, LOAD_FROM_TITLE, loadFromRadios, NO_SECOND_SOURCE, ORDER_LINK } from './loading-model.js'
@@ -17,12 +16,6 @@ export interface LoadingPageCallbacks {
   readonly onChoose: (row: string | null) => void
   readonly onCrossCheck: (on: boolean) => void
   readonly onOpenOrder: () => void
-}
-
-/** Maps the vertical keys of a radiogroup onto the keys the row-of-controls helper moves by. */
-function rovingKeyOf (key: string): RovingKey | undefined {
-  const mapped = key === 'ArrowDown' ? 'ArrowRight' : key === 'ArrowUp' ? 'ArrowLeft' : key
-  return isRovingKey(mapped) ? mapped : undefined
 }
 
 function paragraph (className: string, text: string): HTMLElement {
@@ -125,15 +118,7 @@ export function renderLoadingPage (container: HTMLElement, info: SiteInfo, trust
   group.setAttribute('aria-label', LOAD_FROM_TITLE)
   const buttons = radios.map((radio, index) => renderRadio(radio, index === lit, callbacks.onChoose))
   group.append(...buttons)
-  group.addEventListener('keydown', (event) => {
-    const key = rovingKeyOf(event.key)
-    const current = buttons.findIndex((button) => button === document.activeElement)
-    if (key === undefined || current < 0) return
-    event.preventDefault()
-    const next = buttons[rovingTarget(buttons.map(() => true), current, key)]
-    for (const button of buttons) button.tabIndex = button === next ? 0 : -1
-    next?.focus()
-  })
+  wireRadioKeys(group, buttons)
   container.append(group, document.createElement('hr'))
 
   renderCrossCheck(container, loading.crossCheck, hasSecondSource(loading), callbacks.onCrossCheck)

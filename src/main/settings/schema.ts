@@ -115,6 +115,8 @@ const SPECS = {
   'web3.ethGatewayRedirect': { kind: 'bool', default: true },
   // Whether a site its first Web3 Score provider rates Level 4, with no provider warning about it, has its high-risk requests shown in amber instead of red. Severe requests never change, and neither does what the site may do. Applied at once.
   'consent.softenForLevel4': { kind: 'bool', default: true },
+  // Whether a site its first Web3 Score provider rates Level 4, with no provider warning about it, is connected to the wallet's Ethereum, Bitcoin and Nostr codes without a question. Off asks every site. A value-moving request is asked either way. Applied at once.
+  'wallet.connectAtLevel4': { kind: 'bool', default: true },
   // Every tab's page can be inspected unless the person turns it off; where the tools open is theirs too.
   'developer.tools': { kind: 'bool', default: true },
   'developer.dock': { kind: 'enum', options: ['right', 'bottom', 'undocked'], default: 'right' },

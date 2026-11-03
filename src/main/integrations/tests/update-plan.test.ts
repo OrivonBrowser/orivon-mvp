@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AccountIntegration } from '../../../contracts/index.js'
+import type { ConformanceInvoke } from '../../../standards/conformance.js'
+import { conformanceStandIn } from '../../dev/dev-integration-calls.js'
+import type { NodeHosting, StartedNode } from '../node-hosting.js'
 import { ORIGIN, TRADE, createRig, scoreDeclaration, searchDeclaration, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 import { buildInstallPlan } from '../install-plan.js'
@@ -65,12 +68,15 @@ describe('what the next version of a site would do to what is installed', () => 
 
   it('lists the USB grant as new when an update adds a device filter, and only then', async () => {
     const descriptor = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
-    const account = (hid: AccountIntegration['hid']): AccountIntegration => ({ type: 'account', id: 'ledger', name: 'Ledger', descriptors: [descriptor], ...(hid === undefined ? {} : { hid }) })
-    // An Account cannot be run by this build yet, so the install and the plan skip the check that it can.
+    const account = (hid: AccountIntegration['hid']): AccountIntegration => ({ type: 'account', id: 'ledger', name: 'Ledger', entry: 'account.html', descriptors: [descriptor], ...(hid === undefined ? {} : { hid }) })
+    // The Account is started like any page, and answers its tests the way a stand-in for the host does.
     const updateOf = async (installedAs: AccountIntegration, next: AccountIntegration): Promise<UpdatePlan> => {
-      const made = createRig({ site: { integrations: [installedAs] } })
+      const made = createRig({ site: { integrations: [installedAs], files: { 'account.html': '<!doctype html><title>account</title>' } } })
       rigs.push(made)
-      const installed = await createInstallRunner({ ...made.deps, skipRunnableGate: true }).install({ hintedUrl: ORIGIN })
+      const nodes: NodeHosting = {
+        start: async (request): Promise<StartedNode> => ({ ok: true, invokeFor: (code) => conformanceStandIn(made.registry.view)(request.declaration, code) as ConformanceInvoke, end: async () => {} })
+      }
+      const installed = await createInstallRunner({ ...made.deps, nodes, skipRunnableGate: true }).install({ hintedUrl: ORIGIN })
       expect(installed, JSON.stringify(installed)).toMatchObject({ outcome: 'installed' })
       made.serve({ integrations: [next] })
       const read = await buildInstallPlan({ ...made.deps, skipRunnableGate: true }, { hintedUrl: ORIGIN })

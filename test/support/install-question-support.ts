@@ -3,6 +3,7 @@
 import type { QuestionSpec } from '../../src/main/shell/question/question-spec.js'
 import { describeInstall } from '../../src/main/integrations/install-prompt.js'
 import type { PromptItem } from '../../src/main/integrations/install-prompt.js'
+import { ACCOUNT_DETAIL } from '../../src/main/integrations/install-plan.js'
 import { hidAccessRow, integrationGrantRow } from '../../src/standards/risk-table.js'
 
 /** The question an install of a Web3 Score provider draws: its own grant, a switch for running in the background, and the one code it reads, answered by Helios. */
@@ -49,4 +50,29 @@ export function hidInstallQuestion (): QuestionSpec {
     conformance: undefined
   }
   return describeInstall({ origin: 'https://ledger.example', score: { level: undefined, badge: { level: 3, by: 'Attila' } }, items: [item] }).question
+}
+
+/** The question an install of a third-party Account whose keys are held elsewhere draws: the severe grant that names what an Account can do, and the one transport it reaches its keys through. */
+export function accountInstallQuestion (): QuestionSpec {
+  const own = integrationGrantRow('account')
+  const item: PromptItem = {
+    id: 'https://keys.example#keys',
+    name: 'Savings Account',
+    type: 'account',
+    grants: [{ id: 'account', risk: own.risk, words: own.words, optional: false, detail: ACCOUNT_DETAIL }],
+    uses: [{
+      code: 'BTC_NET_0_1',
+      optional: false,
+      why: 'To reach the keys it holds for you.',
+      defined: true,
+      official: true,
+      reachesKeys: false,
+      groups: [{ id: 'read', words: 'Read your Bitcoin balances and history', risk: 2, section: 'read', reach: 'free' }],
+      flags: [],
+      answeredBy: [{ id: 'builtin:btc-node', name: 'Bitcoin node', where: 'this computer' }]
+    }],
+    titles: { BTC_NET_0_1: 'Bitcoin network' },
+    conformance: undefined
+  }
+  return describeInstall({ origin: 'https://keys.example', score: { level: undefined, badge: { level: 3, by: 'Attila' } }, items: [item] }).question
 }
