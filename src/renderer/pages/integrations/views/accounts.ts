@@ -1,11 +1,12 @@
 // The Accounts list: a row for each Account, with the kind of keys it holds, where it comes from, how it is doing and, for the
-// Accounts the wallet holds, a button to manage them there. A private window that was not told to run the built-in Account has
-// no row of it, so the list says so in its place and how to change that.
+// Accounts the wallet holds, a button to manage them there; an installed Account with a page of its own has one to set it up. A private
+// window that was not told to run the built-in Account has no row of it, so the list says so in its place and how to change that.
 import { h } from '../../shared/dom.js'
 import { letterTile } from '../../shared/letter-tile.js'
 import { rowKey } from '../model.js'
 import type { IntegrationRow, PageContext, TypeView } from '../types.js'
 import { MANAGE_WORDS, BUILT_IN_ACCOUNT, NOT_AVAILABLE_HOW, NOT_AVAILABLE_WORDS, accountUnavailable, rowWords, walletPlace } from '../wallet-words.js'
+import { setupButton } from './account-setup.js'
 import { switchCell } from './row.js'
 import { typeList } from './type-list.js'
 
@@ -34,7 +35,7 @@ export function unavailableAccount (ctx: PageContext): HTMLElement | null {
 
 export const accountsView: TypeView = typeList({
   words: rowWords,
-  control: (row, _group, ctx) => [manageButton(row, ctx), switchCell(row, ctx)],
+  control: (row, _group, ctx) => [manageButton(row, ctx), setupButton(row, ctx), switchCell(row, ctx)],
   controlWidth: 176,
   lead: unavailableAccount
 })

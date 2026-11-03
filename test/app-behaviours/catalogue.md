@@ -422,11 +422,13 @@ and the spec replaces the line.
 | Code | Proven by rows |
 |---|---|
 | `ACCOUNT_0_1` | not covered: browser-only, no page reaches it |
+| `ADDRESS_LIST_0_1` | not covered: browser-only, no page reaches it |
 | `BOLTZ_NET_0_1` | `boltz-net-0-1-answers-pairs-swaps-and-status` |
 | `BTC_0_1` | `btc-0-1-builds-and-signs-a-psbt`, `wallet-code-null-without-an-account` |
 | `BTC_NET_0_1` | `btc-net-0-1-reads-utxos-after-the-grant`, `btc-net-0-1-broadcast-sends-once`, `use-null-without-provider` |
 | `BTC_PRICE_0_1` | `btc-price-0-1-reads-chainlink`, `use-null-without-provider` |
 | `CRYPTO_ACCESS_0_1` | `crypto-access-code-answers` |
+| `CRYPTO_RULES_0_1` | not covered: browser-only, no page reaches it |
 | `DATA_GATHERING_0_1` | `data-gathering-fetch-from-page`, `eth-name-loads-from-installed-page-source` |
 | `ETH_0_1` | `eth-0-1-addresses-need-the-grant`, `eth-0-1-sign-message-asks-every-time`, `eth-0-1-sign-transaction-shows-decoded-facts`, `eth-0-1-sign-shows-the-operation-score`, `eth-0-1-connects-silently-at-level-4`, `eth-0-1-separate-address-per-site`, `eth-0-1-address-list-per-site`, `wallet-code-null-without-an-account` |
 | `ETH_NET_0_1` | `eth-net-readonly-allowlist`, `eth-net-0-1-broadcast-sends-once`, `use-call-shape-checked` |

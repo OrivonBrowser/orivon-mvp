@@ -174,6 +174,8 @@ describe('the words', () => {
     expect(refusalWords('built-in')).toContain('never removed')
     expect(refusalWords('not-switchable')).toBe('A payment is never available in a private window.')
     expect(refusalWords('failed', 'This site declares no integrations')).toBe('This site declares no integrations')
+    expect(refusalWords('declined')).toContain('Your dashboard stays as it was')
+    expect(refusalWords('declined', 'Orivon Nostr stays as it was: you did not replace it.')).toBe('Orivon Nostr stays as it was: you did not replace it.')
     expect(refusalWords('wrong-state')).toBe('That could not be done.')
   })
 })

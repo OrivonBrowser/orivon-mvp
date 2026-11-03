@@ -94,6 +94,10 @@ body[data-overlay='confirm-sheet'] .cs-body-panel .cs-body-slot { box-sizing: bo
 body[data-overlay='confirm-sheet'] .cs-body-wait { margin: 0; font-size: 12.5px; text-align: center; color: var(--wink-dim); }
 body[data-overlay='confirm-sheet'] .cs[data-panel] .cs-foot { box-sizing: border-box; height: var(--cs-foot); overflow-y: auto; }
 
+/* An Account's setup: a title over the panel, and one Close in the foot. */
+body[data-overlay='confirm-sheet'] .cs-setup-head { align-items: center; }
+body[data-overlay='confirm-sheet'] .cs-setup-gone { margin: 0; font-size: 13px; color: var(--wink-dim); }
+
 /* The question about a USB device, above the panel's box: it takes room from the box, so the panel is laid again over what is left. */
 body[data-overlay='confirm-sheet'] .cs-strip-host:empty { display: none; }
 body[data-overlay='confirm-sheet'] .cs-strip { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 6px; background: var(--wsurface); border: 1px solid var(--wborder); }

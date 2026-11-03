@@ -1,0 +1,279 @@
+{
+  "format": "orivon-standard/1",
+  "code": "CRYPTO_RULES_0_1",
+  "kind": "core",
+  "title": "Coin rules",
+  "waitWords": "your coin support",
+  "description": "What an installed Crypto does for the wallet: the address of a public key, the request an Account signs for a call of a coin, and the answer built from the signature. Only the browser calls it, for the wallet; no page can.",
+  "browserOnly": true,
+  "groups": {
+    "rules": {
+      "words": "Build what your account signs for a coin",
+      "risk": 8,
+      "section": "addresses",
+      "learns": "the public keys of the addresses of every site that uses the coin, and the calls those sites make",
+      "privacy": "nothing: only the browser calls it"
+    }
+  },
+  "functions": {
+    "addressFromKey": {
+      "group": "rules",
+      "args": [
+        {
+          "name": "coin",
+          "type": {
+            "kind": "string",
+            "maxLength": 96
+          }
+        },
+        {
+          "name": "publicKey",
+          "type": {
+            "kind": "bytes",
+            "maxBytes": 65
+          }
+        },
+        {
+          "name": "path",
+          "type": {
+            "kind": "string",
+            "maxLength": 1024
+          }
+        },
+        {
+          "name": "format",
+          "type": {
+            "kind": "nullable",
+            "of": {
+              "kind": "string",
+              "maxLength": 64
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "of": {
+          "kind": "string",
+          "maxLength": 1024
+        }
+      },
+      "deadlineMs": 5000,
+      "effect": "none"
+    },
+    "prepare": {
+      "group": "rules",
+      "args": [
+        {
+          "name": "coin",
+          "type": {
+            "kind": "string",
+            "maxLength": 96
+          }
+        },
+        {
+          "name": "operation",
+          "type": {
+            "kind": "string",
+            "maxLength": 262144
+          }
+        },
+        {
+          "name": "from",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "path": {
+                "kind": "string",
+                "maxLength": 1024
+              },
+              "scheme": {
+                "kind": "string",
+                "maxLength": 64
+              },
+              "address": {
+                "kind": "string",
+                "maxLength": 1024
+              }
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "ok": {
+            "kind": "boolean"
+          },
+          "request": {
+            "kind": "object",
+            "fields": {
+              "scheme": {
+                "kind": "string",
+                "maxLength": 64
+              },
+              "path": {
+                "kind": "string",
+                "maxLength": 1024
+              },
+              "payloadType": {
+                "kind": "string",
+                "maxLength": 64
+              },
+              "payload": {
+                "kind": "bytes",
+                "maxBytes": 262144
+              },
+              "context": {
+                "kind": "object",
+                "fields": {
+                  "chain": {
+                    "kind": "string",
+                    "maxLength": 64
+                  },
+                  "network": {
+                    "kind": "string",
+                    "maxLength": 64
+                  }
+                },
+                "optional": [
+                  "chain",
+                  "network"
+                ]
+              }
+            },
+            "optional": [
+              "context"
+            ]
+          },
+          "carry": {
+            "kind": "string",
+            "maxLength": 262144
+          },
+          "reason": {
+            "kind": "enum",
+            "values": [
+              "unsupported-operation",
+              "bad-arguments",
+              "unavailable",
+              "failed"
+            ]
+          }
+        },
+        "optional": [
+          "request",
+          "carry",
+          "reason"
+        ]
+      },
+      "deadlineMs": 20000,
+      "effect": "none"
+    },
+    "finish": {
+      "group": "rules",
+      "args": [
+        {
+          "name": "coin",
+          "type": {
+            "kind": "string",
+            "maxLength": 96
+          }
+        },
+        {
+          "name": "operation",
+          "type": {
+            "kind": "string",
+            "maxLength": 262144
+          }
+        },
+        {
+          "name": "carry",
+          "type": {
+            "kind": "nullable",
+            "of": {
+              "kind": "string",
+              "maxLength": 262144
+            }
+          }
+        },
+        {
+          "name": "signature",
+          "type": {
+            "kind": "bytes",
+            "maxBytes": 262144
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "ok": {
+            "kind": "boolean"
+          },
+          "result": {
+            "kind": "string",
+            "maxLength": 262144
+          },
+          "reason": {
+            "kind": "enum",
+            "values": [
+              "unsupported-operation",
+              "bad-arguments",
+              "unavailable",
+              "failed"
+            ]
+          }
+        },
+        "optional": [
+          "result",
+          "reason"
+        ]
+      },
+      "deadlineMs": 10000,
+      "effect": "none"
+    }
+  },
+  "behaviour": {
+    "text": "addressFromKey answers the address of a public key as the coin spells it, or null when the key cannot be encoded; the browser also asks its own copy of the coin's rules and refuses an answer that differs. prepare answers the request an Account is to sign for one call of the coin (operation is the call as JSON: its name and its arguments), and carry, any text the Crypto wants handed back to finish; it answers no facts, because what the person is shown is read by the coin's own decoder from the bytes of the request. The scheme and the path of the request are the ones the browser sent in from, and the payload type is one the coin allows. finish answers the result of the call as JSON, built from the signature the Account returned and the carry. A key never reaches it. An answer that is not exactly what the declaration allows is dropped and counted against the Crypto. Only the browser's wallet may call any of it.",
+    "vectors": [
+      {
+        "fn": "addressFromKey",
+        "args": [
+          5,
+          5,
+          5,
+          5
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "prepare",
+        "args": [
+          5,
+          5,
+          5
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "finish",
+        "args": [
+          5,
+          5,
+          5,
+          5
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      }
+    ]
+  }
+}

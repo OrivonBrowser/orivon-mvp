@@ -80,6 +80,16 @@ function conformanceOf (value: unknown): GrantConformance | undefined {
   return { passed: value.passed, ran: value.ran, skipped: value.skipped, answered: value.answered, at: value.at, failed }
 }
 
+function pinsOf (value: unknown): Record<StandardCode, string> | undefined {
+  if (!isRecord(value) || Object.keys(value).length > MAX_ITEMS) return undefined
+  const pins: Record<StandardCode, string> = {}
+  for (const [code, pin] of Object.entries(value)) {
+    if (parseStandardCode(code) === null || typeof pin !== 'string' || pin.length > MAX_TEXT) return undefined
+    pins[code] = pin
+  }
+  return pins
+}
+
 const STOP_REASONS: readonly StopReason[] = ['new-publisher', 'not-recorded']
 
 function stopOf (value: unknown): PublisherStop | undefined {
@@ -101,7 +111,8 @@ export function grantOf (item: unknown): IntegrationGrant | null {
   const uses = usesOf(item.uses)
   const providerOverrides = overridesOf(item.providerOverrides)
   const held = conformance === undefined ? undefined : conformanceOf(conformance)
-  if (scope === undefined || grants === undefined || uses === undefined || providerOverrides === undefined || (conformance !== undefined && held === undefined)) return null
+  const pins = item.listPins === undefined ? undefined : pinsOf(item.listPins)
+  if (scope === undefined || grants === undefined || uses === undefined || providerOverrides === undefined || (conformance !== undefined && held === undefined) || (item.listPins !== undefined && pins === undefined)) return null
   if (publisher !== undefined && !isPublisher(publisher)) return null
   const stop = stopped === undefined ? undefined : stopOf(stopped)
   if (stopped !== undefined && stop === undefined) return null
@@ -117,6 +128,7 @@ export function grantOf (item: unknown): IntegrationGrant | null {
     declarationHash,
     ...(bundleHash === undefined ? {} : { bundleHash }),
     ...(held === undefined ? {} : { conformance: held }),
+    ...(pins === undefined ? {} : { listPins: pins }),
     ...(publisher === undefined ? {} : { publisher }),
     ...(stop === undefined ? {} : { stopped: stop }),
     grantedAt
