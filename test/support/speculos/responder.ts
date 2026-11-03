@@ -45,9 +45,16 @@ export class ApduAssembler {
   push (packet: Uint8Array): Uint8Array | undefined {
     const channel = (at(packet, 0) << 8) | at(packet, 1)
     const seq = (at(packet, 3) << 8) | at(packet, 4)
-    if (seq === 0 && at(packet, 2) === TAG_APDU) this.channel = channel
+    if (seq === 0 && at(packet, 2) === TAG_APDU) {
+      this.channel = channel
+      this.nextSeq = 0
+    }
     if (channel !== this.channel || at(packet, 2) !== TAG_APDU) throw new Error(`not an APDU packet: ${Buffer.from(packet.subarray(0, 5)).toString('hex')}`)
-    if (seq !== this.nextSeq) throw new Error(`packet ${seq} out of order, expected ${this.nextSeq}`)
+    if (seq !== this.nextSeq) {
+      const expected = this.nextSeq
+      this.nextSeq = 0
+      throw new Error(`packet ${seq} out of order, expected ${expected}`)
+    }
     let body: Uint8Array
     if (seq === 0) {
       this.expected = (at(packet, 5) << 8) | at(packet, 6)

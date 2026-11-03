@@ -55,7 +55,7 @@ HEAVY_WAIT_S=3600 ~/.claude/orivon-fleet/bin/heavy node scripts/run-headless.mjs
 ## Design notes
 
 - **Ethereum 1.22.5 is the floor.** Ledger's own clients refuse an older app and quit it to look for an update on Ledger's servers. The app
-  is built here, from the tag `nanox_2.7.1_1.22.5_sdk_v26.6.2`, because Ledger publishes no binary for Speculos. The build is capped at 2 cores and
+  is built here, from the tag `nanox_2.7.1_1.22.5_sdk_v26.6.2`, with the SDK of the builder image pinned by digest (v27.1.2), because Ledger publishes no binary for Speculos. The build is capped at 2 cores and
   3 GB and runs as the caller, so the files in the cache stay theirs; the source tree is removed after it.
 - **The container is reached by its address on Docker's bridge**, not through a published port: that address answers from the host, from the
   virtual-HID container (which shares the host's network) and from a run's private network namespace, and two runs cannot collide on a port.

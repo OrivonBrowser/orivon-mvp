@@ -13,7 +13,7 @@ describe('where the built app is kept', () => {
   })
 
   it('names the app after its version and model, in a folder that holds nothing else', () => {
-    expect(elfName()).toBe('app-1.22.5-nanox.elf')
+    expect(elfName()).toBe(`app-1.22.5-nanox-${BUILDER_IMAGE.slice(-12)}.elf`)
     expect(appsDir('/cache')).toBe('/cache/apps')
   })
 })

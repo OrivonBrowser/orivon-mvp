@@ -25,6 +25,17 @@ describe('HID framing', () => {
     }
   })
 
+  it('recovers after an interrupted APDU: a new first packet starts over, a mismatch resets', () => {
+    const long = Uint8Array.from({ length: 150 }, (_, i) => i & 0xff)
+    const short = Uint8Array.from([1, 2, 3])
+    const assembler = new ApduAssembler()
+    assembler.push(hostPackets(long, 0x0101)[0]!)
+    expect(hex(assembler.push(hostPackets(short, 0x0101)[0]!)!)).toBe(hex(short))
+    assembler.push(hostPackets(long, 0x0101)[0]!)
+    expect(() => assembler.push(hostPackets(long, 0x0101)[2]!)).toThrow(/out of order/)
+    expect(hex(assembler.push(hostPackets(short, 0x0101)[0]!)!)).toBe(hex(short))
+  })
+
   it('answers on the channel the host used, in 64-byte packets with a length on the first', () => {
     const answer = Buffer.alloc(100, 0xab)
     const packets = frameResponse(answer, 0x6cd2)

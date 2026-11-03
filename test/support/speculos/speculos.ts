@@ -84,7 +84,7 @@ export async function startSpeculos (options: { readonly elf?: string } = {}): P
   await run('docker', [
     'run', '-d', '--rm', '--name', name, '--label', 'orivon-speculos-test=1',
     '-v', `${dirname(elfFile)}:/apps:ro`,
-    SPECULOS_IMAGE, '--model', 'nanox', `/apps/${basename(elfFile)}`,
+    '--entrypoint', 'timeout', SPECULOS_IMAGE, '1800', 'python', './speculos.py', '--model', 'nanox', `/apps/${basename(elfFile)}`,
     '--display', 'headless', '--apdu-port', String(APDU_PORT), '--api-port', String(API_PORT)
   ], { timeout: 60_000 })
   let stopped = false

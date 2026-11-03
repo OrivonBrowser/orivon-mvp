@@ -12,7 +12,7 @@ const run = promisify(execFile)
 /** Ledger Wallet and Ledger's own clients need Ethereum 1.22.5 or later; an older app makes them quit it to look for an update online. */
 export const ETHEREUM_VERSION = '1.22.5'
 export const ETHEREUM_TAG = 'nanox_2.7.1_1.22.5_sdk_v26.6.2'
-export const BUILDER_IMAGE = 'ghcr.io/ledgerhq/ledger-app-builder/ledger-app-builder-lite:latest'
+export const BUILDER_IMAGE = 'ghcr.io/ledgerhq/ledger-app-builder/ledger-app-builder-lite@sha256:9f6f8779096e551dac8ba080227ec21287f286d1866f2dee0929e21dbb480dd0'
 const REPOSITORY = 'https://github.com/LedgerHQ/app-ethereum.git'
 const MODEL = 'nanox'
 const SDK_VARIABLE = 'NANOX_SDK'
@@ -27,7 +27,7 @@ export function cacheDir (env: Readonly<Record<string, string | undefined>> = pr
   return join(base !== undefined && base !== '' ? base : join(homedir(), '.cache'), 'orivon-speculos')
 }
 
-export const elfName = (): string => `app-${ETHEREUM_VERSION}-${MODEL}.elf`
+export const elfName = (): string => `app-${ETHEREUM_VERSION}-${MODEL}-${BUILDER_IMAGE.slice(-12)}.elf`
 
 /** The folder Speculos mounts: it holds the built apps and nothing else. */
 export const appsDir = (cache: string = cacheDir()): string => join(cache, 'apps')
