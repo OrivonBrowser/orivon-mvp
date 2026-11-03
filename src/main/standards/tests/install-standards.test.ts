@@ -87,6 +87,15 @@ describe('installing the standards', () => {
     expect(standards.connectionLevels.levelOf('builtin-swarm')).toEqual({ level: 3, by: 'Orivon' })
   })
 
+  it('gives PAY_0_1 no provider of any kind: a payment is asked through pay.request alone, so use hands out no handle and a forged call reaches nothing', async () => {
+    const { standards } = setup()
+    const code = async (promise: Promise<unknown>): Promise<string> => await promise.then(() => 'resolved', (error: { code?: string }) => error.code ?? 'other')
+    expect(standards.providers.providersFor('PAY_0_1')).toHaveLength(0)
+    expect(standards.providers.coreFor('PAY_0_1')).toHaveLength(0)
+    expect(standards.useRouter.hasProvider('PAY_0_1', SITE)).toBe(false)
+    expect(await code(standards.useRouter.call(call('PAY_0_1', 'request'), never))).toBe('unavailable')
+  })
+
   it('refuses to run before the standards have started, and a second time', () => {
     const ctx = createSubsystemContext({} as unknown as App)
     const inputs = { websiteScore: { websiteScore: async () => ({ provider: null, level: null }) }, connectionScores: connectionScoresOf().scores, verifier: {} as BuiltinVerifier }

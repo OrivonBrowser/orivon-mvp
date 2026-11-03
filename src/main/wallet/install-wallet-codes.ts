@@ -14,6 +14,7 @@ import { balancesOverStandards } from './balances-source.js'
 import { createBitcoinLinks } from './bitcoin-link.js'
 import { MNEMONIC_ACCOUNT_ID } from './builtins.js'
 import { createWalletProviders } from './code-providers.js'
+import { installCompat } from './compat-slot.js'
 import { createNetReads } from './net-reads.js'
 import type { SignFlowDeps } from './sign-flow.js'
 import { installedAccountsOf } from './installed-accounts.js'
@@ -82,6 +83,8 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
 
   publishWalletReaders({ service, balances: balancesOverStandards(standards, deps.verifier, now) })
 
+  const compat = installCompat(ctx, wallet)
+
   let turn: Promise<void> = Promise.resolve()
   const settle = async (): Promise<void> => {
     for (const provider of providers) {
@@ -91,6 +94,9 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
       const held = standards.providers.held(code).some((candidate) => candidate.id === provider.id)
       if (wanted && !held) standards.providers.add(provider)
       else if (!wanted && held) standards.providers.remove(provider.id)
+      else continue
+      // A page that listens hears an Account come or go, though no connection row changed.
+      compat.touched()
     }
   }
   const refresh = (): void => {

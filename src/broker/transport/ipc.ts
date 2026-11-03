@@ -33,10 +33,12 @@ import { dispatchFs } from './dispatch/fs.js'
 import type { FsTransport } from './dispatch/fs.js'
 import { dispatchId } from './dispatch/id.js'
 import { dispatchNet } from './dispatch/net.js'
+import { dispatchPay } from './dispatch/pay.js'
 import { dispatchWeb } from './dispatch/web.js'
 import { dispatchSecrets } from './dispatch/secrets.js'
 import { dispatchTrust } from './dispatch/trust.js'
 import { dispatchUse } from './dispatch/use.js'
+import { dispatchCompat } from './dispatch/compat.js'
 import { senderCaller } from './sender-caller.js'
 import { envelopeId, isControlMethod, isRequestEnvelope, type ControlCtx } from './ipc-validation.js'
 import type { ControlEvent, PortTransport } from './relay/port-transport.js'
@@ -142,6 +144,12 @@ async function dispatch (
     case 'use.call':
     case 'use.cancel':
       return await dispatchUse(broker, origin, method, payload, requestGrantCtx, event, transport, abandoned, cancelled, windowForSender)
+    case 'pay.request':
+    case 'pay.status':
+      return await dispatchPay(broker, origin, method, payload, requestGrantCtx, event, abandoned, windowForSender)
+    case 'compat.ethereum':
+    case 'compat.awaitEvent':
+      return await dispatchCompat(broker, origin, method, payload, requestGrantCtx, event, abandoned, windowForSender)
     default: {
       // Exhaustiveness check: if ControlMethod (control-methods.ts) ever
       // gains a member no case above names, `method` is not assignable to

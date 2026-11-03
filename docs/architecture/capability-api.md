@@ -633,7 +633,57 @@ process settles it). `orivon.pay` works from a page and from a Worker the page i
 fork, spawn, exec) or from a thread such a child started rejects `'unavailable'` at once, with no sheet, and borrows
 no page's click. Widening this is additive.
 
-In this build the contract is declared and a page has no `orivon.pay` yet.
+**In this build** a page in a tab has `orivon.pay`, and the browser checks the request, the click, the site's permission and the
+one-sheet-per-tab rule before anything is shown. The sheet that lists the routes is not built: where it will be, the
+person reads a notice that says nothing was sent, and the payment ends `'denied'` like any other unpaid close. A Worker
+the page started has `orivon.pay` too: its call reaches the page's own `orivon.pay` when it arrives, so it needs the same
+click, still recent, and the Worker's handle carries the payment's `id`, `status()`, `close()` and a `done` and `closed`
+that settle in the Worker when the page's do. A payment asked for from an app's hidden child host is answered
+`'unavailable'` by the browser, with no sheet and no tab's click, for the host is no tab.
+A child that a page-local Worker or thread starts runs as a local Worker of it, so its `orivon.pay` reaches the page's like that Worker's own call does.
+
+### Compatibility shims: `window.ethereum` over the wallet codes
+
+A dApp finds a wallet through `window.ethereum` or an EIP-6963 announce. Orivon offers both as a **shim over `orivon.use`**,
+not as a second API: it translates a wallet request into the calls the page's own origin could already make, holds no account,
+key, grant or chain of its own, and gives a page nothing `orivon.use` would not.
+
+- **Where it exists.** In the main world of an ordinary tab's top frame, installed before the page's first script runs. A frame
+  below the top frame and an extension's own page get none. The property is writable and configurable (another wallet's script
+  may take the name, as in any browser), has no `isMetaMask`, and `request`, `on` and `removeListener` cannot be replaced.
+- **The announce.** `eip6963:announceProvider` carries `{ uuid, name: 'Orivon', icon, rdns: 'org.orivon' }` and the provider
+  in a frozen `detail`, at install and on every `eip6963:requestProvider`.
+- **Who asks.** A request is answered only when it comes from the page's own script (an extension's script in the same world is
+  not the page, `window.orivon`'s rule). The origin is the one the browser read from the sending frame; nothing the page
+  passes names one.
+- **What a request means.**
+
+| Request | Answer |
+|---|---|
+| `eth_chainId`, `net_version` | Mainnet (`0x1`, `1`), with no connection |
+| `eth_accounts`, `wallet_getPermissions` | The address the origin was given, or none; never a question |
+| `eth_requestAccounts`, `wallet_requestPermissions` | The ordinary code question for `ETH_0_1` `addresses` and `ETH_NET_0_1_READONLY`; a decline is error 4001 |
+| `wallet_revokePermissions` | Takes back every row the shim asked for |
+| `personal_sign`, `eth_signTypedData_v4` | Error 4100 unless the address is the one the origin was given; asks once for `ETH_0_1` `sign`; the confirmation sheet draws on every call |
+| `eth_sendTransaction` | As a signature, and asks for `ETH_NET_0_1` `broadcast` in the same question; the signed bytes are sent once, and only if the page still waits |
+| `wallet_switchEthereumChain` | `null` for mainnet, error 4902 for any other chain: the codes name no other network |
+| `eth_blockNumber`, `eth_getBalance`, `eth_call`, `eth_estimateGas`, `eth_getTransactionCount`, `eth_getCode`, `eth_getTransactionReceipt`, `eth_getTransactionByHash`, `eth_getLogs`, `eth_gasPrice`, `eth_maxPriorityFeePerGas`, `eth_feeHistory`, `eth_getBlockByNumber` | Error 4100 until the origin is connected; then a read under `ETH_NET_0_1_READONLY`, answered as a node answers (a revert is error 3 with its data; a log range past the module's limit is -32005; `pending` reads as `latest`; transactions of a block are hashes) |
+| `eth_sign`, `eth_signTransaction`, `wallet_addEthereumChain`, `wallet_watchAsset`, `eth_subscribe` | Error 4200 |
+| any other method | Error -32601 |
+
+- **Events.** A listener for `accountsChanged`, `chainChanged`, `connect` or `disconnect` starts a wait of at most 25 s in main
+  (`compat.awaitEvent`), asked again while a listener is left; main answers it when something changed. The page is told only about
+  its own origin: `accountsChanged` follows the origin's accounts read at that moment as its own call (a connection turned off in
+  site info or on the wallet page, a new address, the same addresses in another order), `connect` the first account, and
+  `disconnect` (4900) the loss of the Account that answered. `wallet_revokePermissions` ends the connection and the reads with it.
+  What a page is owed is kept per tab, at most one event of each name, and dropped when the tab goes to another document.
+  `chainChanged` has no source while the provider serves mainnet alone.
+- **Errors.** A call that fails for the browser's own reason maps to the nearest EIP-1193 error: a Reject, a decline or a closed
+  question is 4001, too many calls in flight is -32005, a provider that has gone is 4900, and anything else is -32603 with no detail.
+- **No Account.** When no Account answers in the window, `eth_requestAccounts` shows a notice that says why (a private window, no
+  OS keyring, no account) and answers 4001 only when the person closes it. A repeated request joins the open notice or question.
+- **Another wallet global** is a handler behind another `compat.*` control method, published in the same slot, and is mapped onto
+  the codes of its own wallet the same way.
 
 ### `window.orivonIntegration`: the other side of `orivon.use`
 

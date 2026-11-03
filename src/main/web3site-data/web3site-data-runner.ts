@@ -106,7 +106,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
     // Its own integrations are ended and forgotten before the storage goes: nothing the site ran for itself keeps an id there to read back.
     onTheFlyStep(async (origin) => { await ctx.onTheFly?.forget(origin) }),
     // Through the removal an install is taken back by, and before the storage: what a site added never runs on over data that is gone.
-    integrationsStep({ providedBy: addedBy, remove: async (id) => ctx.integrationInstall === undefined ? { ok: false, reason: 'not available' } : await ctx.integrationInstall.remove(id) }),
+    integrationsStep({ providedBy: addedBy, remove: async (id) => ctx.integrationInstall === undefined ? { ok: false, reason: 'not available' } : await ctx.integrationInstall.remove(id), forgetKeptVersion: (origin) => { ctx.integrationInstall?.updates?.forgetKept(origin) } }),
     browserStorageStep({
       // Only an origin that has a partition: asking for any other would make an empty one.
       ownSession: async (origin) => servedBefore.delete(origin) || (await nodeLoaderStorage(userDataPath).listPinnedOrigins()).includes(origin) ? session.fromPartition(partitionFor(origin)) : undefined,

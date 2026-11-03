@@ -71,6 +71,18 @@ describe('the official modules', () => {
     expect(registry.riskOf('CRYPTO_ACCESS_0_1', 'read')).toBe(1)
   })
 
+  it('payments are asked of the browser itself: one core group in the payments section, one function, and no provider to answer it', () => {
+    const module = byCode('PAY_0_1')
+    expect(module?.kind).toBe('core')
+    expect(Object.keys(module?.groups ?? {})).toEqual(['request'])
+    expect(module?.groups['request']?.section).toBe('payments')
+    expect(registry.isCoreAnswered('PAY_0_1')).toBe(true)
+    expect(registry.functionsFor('PAY_0_1')).toEqual(['request'])
+    expect(registry.groupsFor('PAY_0_1')).toEqual(['request'])
+    expect(registry.checkCall('PAY_0_1', 'request', []).ok).toBe(true)
+    expect(registry.checkCall('PAY_0_1', 'request', [1]).ok).toBe(false)
+  })
+
   it('crypto access is answered by the core, and names are routed by the name asked', () => {
     expect(registry.isCoreAnswered('CRYPTO_ACCESS_0_1')).toBe(true)
     expect(registry.isCoreAnswered('NAMES_0_1')).toBe(false)

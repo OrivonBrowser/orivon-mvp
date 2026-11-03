@@ -8,7 +8,7 @@ import vm from 'node:vm'
 import { installOrivon } from '../main-world-socket.js'
 import { installStreamBuilders } from '../main-world-streams.js'
 import type {
-  MainWorldDatagram, MainWorldDirectoryBridge, MainWorldFileBridge, MainWorldServerBridge,
+  MainWorldBridge, MainWorldDatagram, MainWorldDirectoryBridge, MainWorldFileBridge, MainWorldServerBridge,
   MainWorldSocketBridge, MainWorldUdpBridge, MainWorldWebContextBridge
 } from '../main-world-bridges.js'
 import type { OrivonErrorCode } from '../../../contracts/errors.js'
@@ -211,6 +211,7 @@ export function fakeBridge (
   netLookup: (opts: { hostname: string }) => Promise<ReadonlyArray<{ address: string, family: 'IPv4' | 'IPv6' }>>
   useRequest: (codes: readonly string[], groups?: readonly string[]) => Promise<ReadonlyArray<{ code: string, functions: readonly string[] } | null>>
   useCall: (code: string, fn: string, args: readonly unknown[], onAbandon?: (listener: () => void) => void) => Promise<unknown>
+  payRequest: MainWorldBridge['payRequest']
 } {
   return {
     appManifest: async () => ({ orivonApiVersion: 0 }),
@@ -262,7 +263,9 @@ export function fakeBridge (
     netLookup: async () => [],
     // Present so this fake satisfies the bridge shape; main-world-socket-use.test.ts drives orivon.use.
     useRequest: async (codes) => codes.map(() => null),
-    useCall: async () => undefined
+    useCall: async () => undefined,
+    // Present so this fake satisfies the bridge shape; main-world-socket-pay.test.ts drives orivon.pay.
+    payRequest: async () => { throw new Error('this fake has no payment') }
   }
 }
 
