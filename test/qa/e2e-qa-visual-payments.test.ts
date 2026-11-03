@@ -17,7 +17,7 @@ import { waitConfirm } from '../support/confirm-support.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { captureState, checkState, popupSized, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
+import { captureState, checkState, popupSized, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 import type { AppServer } from '../integrations/code-support.js'
 import { answer, begin, payingTab, paymentsEnv, problems } from '../integrations/payments-support.js'
@@ -31,6 +31,8 @@ if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
 const PART = '/wallet-popover/'
 /** The paying site's port changes between runs, and so do the digits it draws. */
 const NAMES_A_PORT = 0.002
+/** The time after "since" on a failing card is the clock's. */
+const SINCE_TIME: Rect = { x: 855, y: 290, width: 100, height: 20 }
 const servers: AppServer[] = []
 let rpc: RunningEthRpcFixture
 
@@ -109,8 +111,9 @@ for (const scheme of SCHEMES) {
         await page.evaluate(() => { window.scrollTo(0, 0) })
         await page.mouse.move(1270, 20)
         await state(check, app, `payments-health-unreadable-${scheme}`, {
-          expected: 'orivon://integrations/health is open with "Health" selected and an amber dot after its name. A framed card is named "Direct transfer (built in)" with a small grey line "Payment · Built in", and its status line reads "Failing: a payment is stuck: a saved payment could not be read" (the first word may be set apart from the rest), with the small button "Details". Other built-in integrations may have cards of their own. Cards share the same left and right edges, the words wrap inside the card and nothing overlaps or is cut.',
-          action: 'Started a profile whose saved payments file holds one record the browser cannot read, and opened orivon://integrations/health.'
+          expected: 'orivon://integrations/health is open with "Health" selected and an amber dot after its name. A framed card is named "Direct transfer (built in)" with a small grey line "Payment · Built in", and its status line reads "Failing: a payment is stuck: a saved payment could not be read" (the first word may be set apart from the rest) followed by a small grey "since" and a clock time, with the small button "Details". Other built-in integrations may have cards of their own. Cards share the same left and right edges, the words wrap inside the card and nothing overlaps or is cut.',
+          action: 'Started a profile whose saved payments file holds one record the browser cannot read, and opened orivon://integrations/health.',
+          ignore: [SINCE_TIME]
         })
       })
     } finally {

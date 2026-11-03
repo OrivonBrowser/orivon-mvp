@@ -16,7 +16,7 @@ import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { closeSiteTab } from '../support/web3site-data-support.js'
 import type { AppServer } from './code-support.js'
-import { anchorOpen, answer, begin, dismiss, hostOf, markOf, outcomes, payingTab, paymentsEnv, problems, stored, view } from './payments-support.js'
+import { anchorLoaded, anchorOpen, answer, begin, dismiss, hostOf, markOf, outcomes, payingTab, paymentsEnv, problems, stored, view } from './payments-support.js'
 
 let rpc: RunningEthRpcFixture
 const servers: AppServer[] = []
@@ -53,7 +53,7 @@ it('asks the second leg over the wallet\'s activity page once the paying tab is 
 
     const second = await waitConfirm(app, true, 60_000)
     expect((await readConfirm(second)).asker).toBe(`A payment in progress (${hostOf(paying.origin)})`)
-    expect(anchorOpen(app)).toBe(true)
+    expect(await anchorLoaded(app)).toBe(true)
     const now = await view(app)
     expect(now.items).toHaveLength(1)
     expect(now.items[0]?.legs.map((leg) => leg.icon)).toEqual(['done', 'asking'])
@@ -129,7 +129,7 @@ it('leaves a refund the person answered no to due, never signs the leg again, an
     // The paying tab is not there any more: the refund is asked over the wallet's page, with no second signature of the lock.
     const sheet = await waitConfirm(second.app, true, 60_000)
     expect((await readConfirm(sheet)).asker).toBe(`A payment in progress (${hostOf(origin)})`)
-    expect(anchorOpen(second.app)).toBe(true)
+    expect(await anchorLoaded(second.app)).toBe(true)
     expect((await view(second.app)).items[0]?.legs[0]?.icon).toBe('refund')
     await answer(second.app, sheet, 'confirm')
     expect(await waitFor(async () => (await view(second.app)).items[0]?.legs[0]?.icon === 'refunded', 60_000)).toBe(true)

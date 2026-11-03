@@ -36,6 +36,9 @@ export const dismiss = async (app: ElectronApplication, id: string): Promise<boo
 /** Whether a tab shows the wallet's activity page: the shell's pages are found by the address a person reads, not by the address the tab loads. */
 export const anchorOpen = (app: ElectronApplication): boolean => app.windows().some((window) => !window.isClosed() && window.url() === ANCHOR)
 
+/** Waits for the activity page to be loaded in a tab: a sheet that is asked on a tab being opened may be drawn a moment before its page. */
+export const anchorLoaded = async (app: ElectronApplication): Promise<boolean> => await waitFor(() => anchorOpen(app), 15_000)
+
 /** The count the wallet button carries while payments are in progress, or null. */
 export const markOf = async (chrome: Page): Promise<string | null> => await chrome.locator('#identity').getAttribute('data-payments')
 
