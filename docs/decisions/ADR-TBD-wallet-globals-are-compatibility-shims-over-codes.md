@@ -31,6 +31,24 @@ acts as the origin the transport read from the sending frame, using the same que
 - **Refused:** `eth_sign`, `eth_signTransaction`, `wallet_addEthereumChain`, `wallet_watchAsset` and `eth_subscribe` answer 4200.
   `wallet_switchEthereumChain` answers `null` for mainnet and 4902 for any other chain.
 
+### The Bitcoin provider (sats-connect, WBIP-004)
+
+The same rule covers the Bitcoin wallet global: `window.btc_providers` lists `{ id: 'OrivonProviders.BitcoinProvider', name: 'Orivon',
+icon }` and `window.OrivonProviders.BitcoinProvider.request(method, params)` is a serialised installer in the same places as the
+Ethereum one, with its own control method `compat.bitcoin` (params up to 360 KB, for a base64 PSBT) and a handler behind
+`ctx.compat.bitcoin`. It answers JSON-RPC data, never a rejection, because that is how the library reads a wallet.
+
+- **Addresses.** A site holds one index of `BTC_0_1`. The `payment` address is that index on the list the site chose (native SegWit
+  unless the person picked another) and the `ordinals` address is the same index on the Taproot list beside it, so nothing new is
+  stored and a separate address for the site moves both. Connect is `BTC_0_1` `addresses` plus `BTC_NET_0_1_READONLY` in one
+  question that names both addresses. A purpose for another chain is left out of the answer.
+- **A PSBT is the page's, so the signer is not handed it as it is.** The signer signs every input that lists one of the person's keys.
+  The shim signs exactly the inputs the page named, of addresses the origin was given, and takes the key origins off every other
+  input before the signer sees the PSBT (and puts them back in the answer). A sheet and a signature therefore cover the same inputs.
+- **Reads and signatures never start a connect.** `getBalance`, `signMessage`, `signPsbt` and `sendTransfer` answer -32002 for an
+  origin that holds no connection; only `getAddresses`, `getAccounts` and `wallet_connect` ask.
+- **Refused:** Runes, Ordinals, Stacks, Spark, Starknet, `signMultipleTransactions` and every other method answer -32601.
+
 ## Context
 
 Most dApps find a wallet through `window.ethereum` or EIP-6963, and a wallet that offers neither is not found. A shim that carried its

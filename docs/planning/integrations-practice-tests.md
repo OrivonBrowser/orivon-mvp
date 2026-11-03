@@ -2789,6 +2789,30 @@ PT-S5-21-1  A real merchant BIP-321 QR link with lightning= opens correctly
 
 ### S5-23 sats-connect compatibility shim over BTC_0_1 / BTC_NET_0_1
 
+````
+PT-S5-23-1  A real Bitcoin dApp lists Orivon through sats-connect, connects, and a payment PSBT is confirmed on the sheet, on Windows and macOS
+  Added:     2026-11-03, S5-23, branch wip/int-S5-23
+  Check:     A current dApp that uses sats-connect (a Bitcoin or Ordinals marketplace, a swap or a staking site that shows a "Connect wallet" list) shows "Orivon" with Orivon's icon among its wallets, connecting asks the ordinary question once and names a payment and an ordinals address, and a payment is confirmed on the browser's own sheet
+  Why here:  The end-to-end specs use a page of their own that finds the provider the way the library does, and the library's own request path (@sats-connect/core 0.10.0, run in Node against the installer) reads the list entry and every answer as written. Only a real dApp's wallet picker shows whether its bundle reads the list entry, the icon and the id as written, whether it needs a method the shim answers -32601 (Runes, inscriptions, Stacks) before it lets the person connect, and whether the address and public key it reads are the ones it builds its PSBTs around
+  Setup:     A test build on a Windows and a macOS computer with a fresh profile, run through the headless launcher, the built-in Account created from a test phrase (ORIVON_TEST_WALLET_MNEMONIC) holding a small confirmed amount at its first address, and the light client on. A browser-driven script (Playwright) that opens the dApp, clicks its connect control and records every request the provider receives and what it answers
+  Steps:     1. Open the dApp and open its wallet picker. 2. Choose Orivon. 3. Read the question: it names a payment address and an ordinals address. Answer Allow. 4. Start the smallest payment the dApp offers and read the sheet. 5. Reject once, then Confirm once
+  Expected:  Step 1: a row named Orivon with Orivon's icon. Step 3: the dApp shows the payment address of the Account and, where it shows one, the ordinals address that starts with bc1p. Step 4: the sheet names the dApp, the amount and where it goes. Step 5: after Reject the dApp shows a rejection it can recover from; after Confirm the transaction is on the explorer once
+  Failure:   No Orivon row: the list entry is not reaching the dApp's bundle (timing against the page's own script, or a list the page replaced). A dApp that stops at connect: note the first method answered -32601 or -32002. A transaction on the explorer after Reject, or two after one Confirm: the shim sent without or twice
+  Evidence:  A screenshot of the picker, the log of requests and answers (method, code), the sheet, and the transaction id
+  Status:    open
+
+PT-S5-23-2  A marketplace PSBT that lists inputs the page did not name is signed only where it was named
+  Added:     2026-11-03, S5-23, branch wip/int-S5-23
+  Check:     A PSBT a real Ordinals marketplace builds for a purchase or a listing, which spends inputs of the seller or of other parties beside the person's own, is signed on the person's named inputs only, and the marketplace accepts the answer
+  Why here:  The specs build the PSBTs they sign. A marketplace PSBT mixes inputs, sighash types and key origins in ways only the real service produces, and the shim removes the key origins of the inputs the page did not name before the signer sees them: whether the service still accepts what comes back can only be told by it
+  Setup:     As PT-S5-23-1, on the test network the marketplace offers (or main network with the smallest listing), with an Account holding one coin of its own
+  Steps:     1. Connect with Orivon. 2. Start a purchase or a listing that asks the wallet to sign a PSBT. 3. Record the PSBT the page sends (its inputs, their sighash types, the indexes in signInputs) and the one the shim answers. 4. Confirm the sheet
+  Expected:  The answer signs exactly the inputs the page named, with the sighash type it asked for; the others are as the page sent them, key origins included; the marketplace accepts the answer and completes or lists
+  Failure:   The marketplace rejects the answer for a missing field: the restore step dropped something it should have kept. An input of the person's that the page did not name is signed: the screen did not strip it
+  Evidence:  Both PSBTs decoded, the sheet, and the marketplace's final state
+  Status:    open
+````
+
 ### S5-24 Operation scores for confirmations: CAIP-10 operation-bucket lookup across score
 
 ````
