@@ -1,9 +1,12 @@
-// The sheet over a tab whose page failed to load: what went wrong, the address, and Try again. The page sends one
-// fixed word; the tab is the one main named when it showed the sheet.
+// The sheet over a tab whose page failed to load: what went wrong, the address, Try again, and Report this problem
+// when the failure may be Orivon's. The page sends one fixed word; the tab is the one main named when it showed the
+// sheet, and the problem is the one main noted then.
+import { noteProblem, problemReportPath } from '../diagnostics/problem-hook.js'
 import type { OverlayDef, OverlayHandler, OverlayWindow } from '../overlays/overlay-types.js'
 import { slotClosed } from '../overlays/tab-slots.js'
 import { ADDRESS_LIMIT } from './sad-tab-text.js'
 import { isErrorName, loadErrorText } from './load-error-text.js'
+import { loadErrorProblem, mayBeOrivonsFailure } from './load-error-report.js'
 import { LOAD_ERROR_OVERLAY } from './load-error-watch.js'
 
 export interface LoadErrorView {
@@ -12,14 +15,20 @@ export interface LoadErrorView {
   readonly address: string
   /** Chromium's short name for the error, or empty. */
   readonly name: string
+  /** Offers "Report this problem": the failure may be Orivon's and is noted, so a report can be about it. */
+  readonly canReport: boolean
 }
 
-function asPayload (payload: unknown): { code: number, name: string, onion: boolean } | undefined {
+function asPayload (payload: unknown): { code: number, name: string, onion: boolean, url: string } | undefined {
   if (typeof payload !== 'object' || payload === null) return undefined
-  const { code, name, onion } = payload as { code?: unknown, name?: unknown, onion?: unknown }
+  const { code, name, onion, url } = payload as { code?: unknown, name?: unknown, onion?: unknown, url?: unknown }
   if (typeof code !== 'number' || !Number.isInteger(code) || code >= 0 || (name !== '' && !isErrorName(name))) return undefined
-  return { code, name, onion: onion === true }
+  return { code, name, onion: onion === true, url: typeof url === 'string' ? url : '' }
 }
+
+/** The one command the sheet takes besides Try again. */
+const isCommand = (command: unknown, type: 'retry' | 'report'): boolean =>
+  typeof command === 'object' && command !== null && (command as { type?: unknown }).type === type && Object.keys(command).length === 1
 
 export const loadErrorOverlay: OverlayDef = {
   name: LOAD_ERROR_OVERLAY,
@@ -34,25 +43,35 @@ export const loadErrorOverlay: OverlayDef = {
   height: { min: 160, max: 320 },
   attach: ({ window, close }: OverlayWindow): OverlayHandler => {
     let tabId: string | null = null
+    /** The note of the failure the sheet on screen is about, when it offers a report. */
+    let problem: string | undefined
     return {
       show: (payload): LoadErrorView | undefined => {
         const asked = asPayload(payload)
         const state = window.tabs.getState()
         tabId = asked === undefined ? null : state.activeTabId
+        problem = undefined
         if (asked === undefined) return undefined
         const address = state.tabs.find((tab) => tab.id === tabId)?.displayUrl ?? ''
-        return { ...loadErrorText(asked.code, asked.onion), address: address.slice(0, ADDRESS_LIMIT), name: asked.name }
+        const text = loadErrorText(asked.code, asked.onion)
+        if (mayBeOrivonsFailure(asked)) problem = noteProblem(loadErrorProblem(text, asked))
+        return { ...text, address: address.slice(0, ADDRESS_LIMIT), name: asked.name, canReport: problem !== undefined }
       },
       request: (command) => {
-        if (typeof command !== 'object' || command === null || (command as { type?: unknown }).type !== 'retry' || Object.keys(command).length !== 1) return undefined
         const id = tabId
         if (id === null || window.tabs.getState().activeTabId !== id) return undefined
-        close()
-        window.tabs.reload(id)
+        if (isCommand(command, 'retry')) {
+          close()
+          window.tabs.reload(id)
+        } else if (isCommand(command, 'report') && problem !== undefined) {
+          // The report page opens in a tab of its own: the sheet leaves with the switch and comes back with this tab.
+          window.tabs.openInternal('report', problemReportPath(problem))
+        }
         return undefined
       },
       closed: (reason) => {
         tabId = null
+        problem = undefined
         slotClosed(window, LOAD_ERROR_OVERLAY, reason)
       }
     }

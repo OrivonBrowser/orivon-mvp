@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { coverFor, displayName, MAX_LISTED_FILES, sheetView } from '../setup-text.js'
+import { coverFor, displayName, MAX_LISTED_FILES, sheetProblem, sheetView } from '../setup-text.js'
 
 describe('displayName', () => {
   it('shortens a long name and drops control characters, since the name is the app\'s own text', () => {
@@ -87,5 +87,36 @@ describe('sheetView', () => {
     expect(view.note.length).toBeLessThanOrEqual(160)
     expect(sheetView({ kind: 'download-failed', name: 'L', reason: 'asset app.js fetch failed: HTTP 502 (https://abc.ipfs.orivon/app.js)' }, 'a', 't').note).toBe('asset app.js fetch failed: HTTP 502')
     expect(view.address.length).toBeLessThanOrEqual(200)
+  })
+})
+
+describe('sheetProblem', () => {
+  const blocked = { kind: 'blocked' as const, name: 'Ledger', differing: ['/app.js', '/index.html'], differingCount: 2, rootMatches: true }
+  const site = 'https://ledger.example'
+
+  it('notes files that differ, by the sheet\'s title, with the origin and the files in the log detail only', () => {
+    const problem = sheetProblem(blocked, site)
+    expect(problem).toMatchObject({ area: 'app-setup', code: 'files-differ', detail: 'https://ledger.example 2 differing: /app.js, /index.html' })
+    expect(problem.summary).toMatch(/^Security warning: this app's files do not match: this app was stopped\. Its files are not the ones/)
+  })
+
+  it('tells a tree that contradicts its own files from files that differ, and files that could not be verified from both', () => {
+    expect(sheetProblem({ ...blocked, differing: [], differingCount: 0, rootMatches: false }, site)).toMatchObject({ code: 'tree-contradicts', summary: expect.stringContaining('contradicts its own files') as string })
+    const invalid = sheetProblem({ ...blocked, differing: [], differingCount: 0, invalid: 'asset fetch failed: HTTP 404 (/app.js)' }, site)
+    expect(invalid).toMatchObject({ area: 'app-setup', summary: 'Security warning: this app\'s files could not be verified', code: 'files-unverified' })
+    expect(invalid.detail).toBe('https://ledger.example asset fetch failed: HTTP 404 (/app.js)')
+  })
+
+  it('notes a download that failed without the app\'s name, which the title carries', () => {
+    const problem = sheetProblem({ kind: 'download-failed', name: 'Ledger', reason: 'gateway answered 502' }, site)
+    expect(problem).toMatchObject({ area: 'app-setup', code: 'download-failed', detail: 'https://ledger.example gateway answered 502' })
+    expect(problem.summary).toMatch(/^Couldn't check this app: /)
+  })
+
+  it('names no app and no address in the summary, whatever the app calls itself', () => {
+    for (const sheet of [blocked, { ...blocked, differing: [], differingCount: 0, invalid: 'x' }, { kind: 'download-failed' as const, name: 'Ledger', reason: 'r' }]) {
+      const { summary } = sheetProblem({ ...sheet, name: 'Ledger https://ledger.example' }, site)
+      expect(summary, summary).not.toMatch(/Ledger|ledger|https?:/)
+    }
   })
 })

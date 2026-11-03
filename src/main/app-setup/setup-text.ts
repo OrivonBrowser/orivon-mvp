@@ -1,5 +1,7 @@
 // What the setup cover and the two sheets of a first visit say. The site's name is the site's own text,
 // so it is cut and cleaned here; every other word is fixed.
+import { sheetWords } from '../diagnostics/problem-hook.js'
+import type { NewProblem } from '../diagnostics/problem-notes.js'
 import { ADDRESS_LIMIT } from '../sad-tab/sad-tab-text.js'
 import type { SetupSheet } from '../install/first-visit.js'
 
@@ -63,7 +65,12 @@ export interface SetupSheetView {
   /** One short line of detail under the body. */
   readonly note: string
   readonly canRetry: boolean
+  /** Offers "Report this problem": the failure is noted, so a report can be about it. */
+  readonly canReport: boolean
 }
+
+/** What `sheetView` builds; the overlay adds `canReport` once the failure is noted. */
+export type SetupSheetBody = Omit<SetupSheetView, 'canReport'>
 
 const FILE_LIMIT = 120
 
@@ -72,7 +79,7 @@ function withoutAddresses (reason: string): string {
   return reason.replace(/\s*\(https?:[^)]*\)/g, '')
 }
 
-export function sheetView (sheet: SetupSheet, address: string, token: string): SetupSheetView {
+export function sheetView (sheet: SetupSheet, address: string, token: string): SetupSheetBody {
   const name = displayName(sheet.name)
   const shown = address.slice(0, ADDRESS_LIMIT)
   if (sheet.kind === 'blocked' && sheet.invalid !== undefined) {
@@ -116,4 +123,14 @@ export function sheetView (sheet: SetupSheet, address: string, token: string): S
     note: withoutAddresses(sheet.reason).slice(0, NOTE_LIMIT),
     canRetry: true
   }
+}
+
+/** Why `sheet` was shown, as the failure a report can be about: the words without the app's name or address, and the app's origin and the reason for the log only. */
+export function sheetProblem (sheet: SetupSheet, site: string): NewProblem {
+  const words = sheetView({ ...sheet, name: '' }, '', '')
+  const summary = sheetWords(words.title, words.body)
+  if (sheet.kind === 'download-failed') return { area: 'app-setup', summary, code: 'download-failed', detail: `${site} ${sheet.reason}` }
+  if (sheet.invalid !== undefined) return { area: 'app-setup', summary, code: 'files-unverified', detail: `${site} ${sheet.invalid}` }
+  const differing = `${String(sheet.differingCount)} differing: ${sheet.differing.slice(0, MAX_LISTED_FILES).join(', ')}`
+  return { area: 'app-setup', summary, code: sheet.rootMatches || sheet.differingCount > 0 ? 'files-differ' : 'tree-contradicts', detail: `${site} ${differing}` }
 }

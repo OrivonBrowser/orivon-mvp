@@ -2,14 +2,16 @@
 
 **What lives here.** What the toolbar's Available networks button shows and does: a card for each node Orivon runs
 on this computer (the Ethereum light client, the IPFS node, the Swarm node, the Nym tunnel), with a status word, a switch,
-one sentence on what the node does for the person, and the figures known of it. Under them, a card for each installed integration, and for the built-in Account, that is failing or waits for the person, with a button into the Integrations page. Six files, from the facts to the window:
+one sentence on what the node does for the person, and the figures known of it. Under them, a card for each installed integration, and for the built-in Account, that is failing or waits for the person, with a button into the Integrations page. A node's card that failed also offers a report about it.
+Seven files, from the facts to the window:
 
 | File | What it is |
 |---|---|
 | `networks-view.ts` | pure: the facts of the four nodes and of the installed integrations in, the cards and the toolbar dot out (statuses, notes, figures, the colour of the dot) |
-| `networks-source.ts` | gathers the facts from injected sources, builds the view, and moves a card's switch by the setting Settings uses for the same thing; Electron-free |
+| `networks-problems.ts` | pure: a card that failed, and the facts it was built from, in; the problem to note (area, the card's words, a short code, the detail) out |
+| `networks-source.ts` | gathers the facts from injected sources, builds the view, notes each node's card that failed, and moves a card's switch by the setting Settings uses for the same thing; Electron-free |
 | `nym-watch.ts` | Nym as the popup reads it: joins the routes' Nym on the first read or subscription that finds the routes published, so a subscription made earlier is not lost; also the default tunnel and the active tunnel integration as the routes read them, which the cards name; Electron-free |
-| `networks-runner.ts` | the one file that touches live things: the verifier, the two nodes, Nym, the registry's health and `app.getAppMetrics()` |
+| `networks-runner.ts` | the one file that touches live things: the verifier, the two nodes, Nym, the registry's health and `app.getAppMetrics()`; it also tells diagnostics where to read the nodes' state for a report |
 | `builtins-runner.ts` | the same live things for the built-in integrations: the rows that mirror a setting or an extension, and the health every row reports (`ctx.integrationHealth`) |
 | `networks-panel.ts` | the popup, on `../permissions/popover-view.ts`, with its IPC (`../ipc/networks-ipc.ts`) |
 | `integration-actions.ts` | what Review and Remove do on the card of an integration that waits for the person to accept its publisher: Review is the update service's, Remove asks first and then removes |
@@ -17,7 +19,7 @@ one sentence on what the node does for the person, and the figures known of it. 
 **Tied to Electron.** `networks-runner.ts`, `builtins-runner.ts`, `networks-panel.ts` and `integration-actions.ts` (through `../consent/ask-caller.ts`) import `electron`; the other three are pure and run under
 plain vitest.
 
-**What it depends on.** [`../verifier/`](../verifier/) (the light client view, the node subsystems, the traffic the
+**What it depends on.** [`../diagnostics/`](../diagnostics/) (`problem-hook.ts` and the `NewProblem` type, to note a card that failed and find the report about it; `network-hook.ts`, which the runner fills), [`../verifier/`](../verifier/) (the light client view, the node subsystems, the traffic the
 verifier host counted, process info), [`../route/`](../route/) (Nym's state, tunnels and process, as types and through
 `ctx.routes`), [`../settings/`](../settings/) (the store and the keys), [`../permissions/popover-view.ts`](../permissions/popover-view.ts),
 `../ipc/networks-ipc.ts`, `../shell/theme-colors.ts`, [`../../protocols/local-node/`](../../protocols/local-node/) (types), and, for `builtins-runner.ts`,
@@ -44,6 +46,17 @@ serves the content itself), and the reason is on the card.
 **The dot counts only what the person switched on.** Red when such a node failed, amber while one starts or syncs, green while
 one runs, nothing otherwise. It reaches the chrome through `ShellState` (`../shell/state/networks.ts`), from memory, so a
 push never measures a process.
+
+**A card that failed is noted when the popup shows it, and a press names only the card.** `networks-source.ts` notes a card with tone
+`bad` when it builds the popup's view, never for the toolbar dot: the person is then looking at the failure, the moment
+`diagnostics/problem-hook.ts` is for. The words are the card's own (`IPFS node: Not running. <its note>`), the code is the exit code
+(`exit-1`), the stage a node says it stopped at, or else its state, and what the card does not say goes in the detail, which reaches only
+the log. The light client's failure ends with a countdown to its next try; it is left out of the words, or each draw would be a new
+note. A failure that goes on is noted again once a minute, which keeps its line in the log and makes the note's count a length of time,
+not the number of redraws. The source keeps the id of each card's note, and the popup's "Report this problem" sends the card's name:
+`networks-ipc.ts` asks the source for the path, so a page cannot name a note, and the report page opens with that problem chosen. The
+Nym card is noted here too, from the state `../route/` publishes, and `../route/` notes nothing itself, so one failure is one note.
+A bug report also lists each card's status word, tone and switch at the moment it was made (`states()`).
 
 **Nothing polls while the popup is closed.** The popup's IPC subscribes to the source and starts a two-second timer for the
 figures when it is built, and stops both when the popup is destroyed. Memory and CPU come from `app.getAppMetrics()`, matched

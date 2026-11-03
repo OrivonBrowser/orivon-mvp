@@ -2,7 +2,7 @@
 // it is never interrupted by a redraw; only the parts that depend on the state are updated when it changes.
 import { h, replaceChildren } from '../shared/dom.js'
 import { ReportState } from './state.js'
-import type { CrashRow, SentRow, TestKind } from './state.js'
+import type { CrashRow, ProblemRow, SentRow, TestKind } from './state.js'
 
 const KIND_TEXT: Readonly<Record<string, string>> = {
   'main-error': 'The browser stopped on an error',
@@ -29,6 +29,10 @@ function crashLabel (row: CrashRow): string {
   return `${KIND_TEXT[row.kind] ?? row.kind}: ${row.process}, ${row.reason}, ${when(row.at)}${row.reported ? ' (already reported)' : ''}`
 }
 
+function problemLabel (row: ProblemRow): string {
+  return `${row.summary} (${row.area}, ${when(row.lastAt)}${row.count > 1 ? `, ${row.count} times` : ''})`
+}
+
 function formatSize (bytes: number): string {
   return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1048576).toFixed(1)} MB`
 }
@@ -42,20 +46,30 @@ interface Box {
   readonly row: HTMLElement
   readonly input: HTMLInputElement
   readonly label: HTMLElement
+  readonly hint: HTMLElement
 }
 
-function box (id: string, text: string, hint: string | null): Box {
+function box (id: string, text: string, hint: string): Box {
   const input = h('input', { type: 'checkbox', id })
   const label = h('span', { textContent: text })
-  const row = h('label', { className: 'check include' }, input, h('span', { className: 'include-text' }, label, hint === null ? null : h('span', { className: 'hint', textContent: hint })))
-  return { row, input, label }
+  const note = h('span', { className: 'hint', textContent: hint })
+  const row = h('label', { className: 'check include' }, input, h('span', { className: 'include-text' }, label, note))
+  return { row, input, label, hint: note }
+}
+
+/** An option of the problem list: `kind` says which list its id belongs to, since the two are told apart by where they sit and not by their values. */
+function choice (kind: 'crash' | 'problem', id: string, text: string): HTMLOptionElement {
+  const option = h('option', { value: id, textContent: text })
+  option.dataset['kind'] = kind
+  return option
 }
 
 export function mountReport (root: HTMLElement, state: ReportState): void {
   const crashSelect = h('select', { className: 'select', id: 'report-crash' })
   const what = h('textarea', { className: 'textarea', id: 'report-what', rows: 6, placeholder: 'What were you doing, what did you expect, what happened instead?' })
   const contact = h('input', { className: 'text', id: 'report-contact', type: 'text', placeholder: 'An email address or a handle, if you want an answer' })
-  const diagnostics = box('report-diagnostics', 'Technical details', 'Versions, the computer and its graphics, the extensions installed, how many connections each app has open, settings that are switches or choices, and the crashes recorded here. No page addresses and nothing you typed.')
+  const diagnosticsHint = 'Versions, the computer and its graphics, the extensions installed, how many connections each app has open, whether each node Orivon runs is on and what its card says, settings that are switches or choices, the crashes recorded here, and the problems Orivon noticed in this session, in the words it showed. No page addresses and nothing you typed.'
+  const diagnostics = box('report-diagnostics', 'Technical details', diagnosticsHint)
   const log = box('report-log', 'Recent log', 'The last lines Orivon wrote about what it was doing. A line can name a page or a file Orivon was working with. Your home folder is replaced by ~.')
   const page = box('report-page', 'The crashed page\'s address', 'Which page was open in the tab that crashed.')
   const dump = box('report-dump', 'The crash dump', 'A memory snapshot of the crashed process. It may hold fragments of pages that were open.')
@@ -71,7 +85,12 @@ export function mountReport (root: HTMLElement, state: ReportState): void {
 
   const fieldOf = (label: string, control: HTMLElement, hint?: string): HTMLElement => h('label', { className: 'field' }, h('span', { textContent: label }), control, hint === undefined ? null : h('span', { className: 'hint', textContent: hint }))
 
-  crashSelect.addEventListener('change', () => { state.set({ crashId: crashSelect.value === '' ? null : crashSelect.value }) })
+  crashSelect.addEventListener('change', () => {
+    const id = crashSelect.value
+    if (id === '') state.set({ crashId: null, problemId: null })
+    else if (crashSelect.selectedOptions[0]?.dataset['kind'] === 'problem') state.set({ problemId: id })
+    else state.set({ crashId: id })
+  })
   what.addEventListener('input', () => { state.set({ description: what.value }) })
   contact.addEventListener('input', () => { state.set({ contact: contact.value }) })
   diagnostics.input.addEventListener('change', () => { state.set({ diagnostics: diagnostics.input.checked }) })
@@ -163,21 +182,27 @@ export function mountReport (root: HTMLElement, state: ReportState): void {
 
   let drawnSent = ''
   let shownOutcome: unknown = null
-  let drawnCrashes = ''
+  let drawnChoices = ''
 
   function render (): void {
     const { info, choices, preview, outcome } = state
     loadError.hidden = !state.failed
     privateNote.hidden = info?.private !== true
-    const crashesKey = JSON.stringify(info?.crashes ?? [])
-    if (crashesKey !== drawnCrashes) {
-      drawnCrashes = crashesKey
-      replaceChildren(crashSelect, h('option', { value: '', textContent: 'Nothing in particular' }), ...(info?.crashes ?? []).map((row) => h('option', { value: row.id, textContent: crashLabel(row) })))
+    const choicesKey = JSON.stringify([info?.crashes ?? [], info?.problems ?? []])
+    if (choicesKey !== drawnChoices) {
+      drawnChoices = choicesKey
+      const noticed = info?.problems ?? []
+      const crashes = info?.crashes ?? []
+      replaceChildren(crashSelect,
+        h('option', { value: '', textContent: 'Nothing in particular' }),
+        noticed.length > 0 && h('optgroup', { label: 'Noticed this session' }, ...noticed.map((row) => choice('problem', row.id, problemLabel(row)))),
+        crashes.length > 0 && h('optgroup', { label: 'Crashes' }, ...crashes.map((row) => choice('crash', row.id, crashLabel(row)))))
     }
-    crashSelect.value = choices.crashId ?? ''
+    crashSelect.value = choices.problemId ?? choices.crashId ?? ''
     if (what.value !== choices.description) what.value = choices.description
     if (info !== null) { what.maxLength = info.limits.description; contact.maxLength = info.limits.contact }
     diagnostics.input.checked = choices.diagnostics
+    diagnostics.hint.textContent = state.problem === undefined ? diagnosticsHint : `${diagnosticsHint} It marks the problem you chose: leave it unticked and the report does not say which problem it is about.`
     log.input.checked = choices.log
     const crash = state.crash
     page.row.hidden = crash === undefined || !crash.hasPage

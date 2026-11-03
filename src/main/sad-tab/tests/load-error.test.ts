@@ -1,6 +1,8 @@
 import { EventEmitter } from 'node:events'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { WebContents } from 'electron'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import type { OverlayHandler, OverlayWindow } from '../../overlays/overlay-types.js'
 import type { SlotAsk } from '../../overlays/tab-slots.js'
 import type { ShellWindow } from '../../shell/window-registry.js'
@@ -103,15 +105,15 @@ describe('the load-error watcher', () => {
     refused.add('7 http://abc.onion/')
     fail(s, -20, 'http://abc.onion/', true, 'ERR_BLOCKED_BY_CLIENT')
     fail(s, -20, 'http://other.example/', true, 'ERR_BLOCKED_BY_CLIENT')
-    expect(s.asks[0]?.payload).toEqual({ code: -20, name: 'ERR_BLOCKED_BY_CLIENT', onion: true })
-    expect(s.asks[1]?.payload).toEqual({ code: -20, name: 'ERR_BLOCKED_BY_CLIENT' })
+    expect(s.asks[0]?.payload).toEqual({ code: -20, name: 'ERR_BLOCKED_BY_CLIENT', url: 'http://abc.onion/', onion: true })
+    expect(s.asks[1]?.payload).toEqual({ code: -20, name: 'ERR_BLOCKED_BY_CLIENT', url: 'http://other.example/' })
   })
 
   it('passes no error name that is not one of Chromium\'s', () => {
     const s = setup()
     watchLoadErrors(s.contents as unknown as WebContents, s.deps)
     fail(s, -105, 'http://a.invalid/', true, '<img src=x>')
-    expect(s.asks[0]?.payload).toEqual({ code: -105, name: '' })
+    expect(s.asks[0]?.payload).toEqual({ code: -105, name: '', url: 'http://a.invalid/' })
   })
 
   it('withdraws the sheet when the tab navigates again, and replaces it on a second failure', () => {
@@ -150,14 +152,16 @@ describe('the load-error watcher', () => {
 })
 
 describe('the load-error overlay', () => {
-  function setup (): { handler: OverlayHandler, close: ReturnType<typeof vi.fn>, reload: ReturnType<typeof vi.fn>, state: { active: string } } {
+  function setup (): { handler: OverlayHandler, close: ReturnType<typeof vi.fn>, reload: ReturnType<typeof vi.fn>, openInternal: ReturnType<typeof vi.fn>, state: { active: string } } {
     const state = { active: 't1' }
     const reload = vi.fn()
-    const window = { tabs: { getState: () => ({ activeTabId: state.active, tabs: [{ id: 't1', displayUrl: 'unresolvable.invalid' }] }), reload } }
+    const openInternal = vi.fn()
+    const window = { tabs: { getState: () => ({ activeTabId: state.active, tabs: [{ id: 't1', displayUrl: 'unresolvable.invalid' }] }), reload, openInternal } }
     const close = vi.fn()
     const handler = loadErrorOverlay.attach({ window, services: {}, send: vi.fn(), close } as unknown as OverlayWindow)
-    return { handler, close, reload, state }
+    return { handler, close, reload, openInternal, state }
   }
+  afterEach(() => { setProblemNoter(() => undefined) })
 
   it('is a centred bar sheet that a tab switch hides and a click elsewhere leaves alone', () => {
     expect(loadErrorOverlay).toMatchObject({ name: 'load-error', placement: { kind: 'area', at: 'center', width: 420 }, focus: 'take', layer: 'bar' })
@@ -170,14 +174,15 @@ describe('the load-error overlay', () => {
       title: 'This site can\'t be reached',
       body: 'No server answers to this name. Check the address for a typing mistake.',
       address: 'unresolvable.invalid',
-      name: 'ERR_NAME_NOT_RESOLVED'
+      name: 'ERR_NAME_NOT_RESOLVED',
+      canReport: false
     })
     for (const bad of [undefined, null, {}, { code: 0, name: '' }, { code: 3, name: '' }, { code: -1.5, name: '' }, { code: '-105', name: '' }, { code: -105, name: 'nope' }]) expect(s.handler.show?.(bad), JSON.stringify(bad)).toBeUndefined()
   })
 
   it('draws the onion sentence when the watcher says the load was cancelled for being an onion address', () => {
     const s = setup()
-    expect(s.handler.show?.({ code: -20, name: 'ERR_BLOCKED_BY_CLIENT', onion: true })).toEqual({ ...loadErrorText(-20, true), address: 'unresolvable.invalid', name: 'ERR_BLOCKED_BY_CLIENT' })
+    expect(s.handler.show?.({ code: -20, name: 'ERR_BLOCKED_BY_CLIENT', onion: true })).toEqual({ ...loadErrorText(-20, true), address: 'unresolvable.invalid', name: 'ERR_BLOCKED_BY_CLIENT', canReport: false })
     expect(s.handler.show?.({ code: -20, name: '', onion: 'yes' })).toMatchObject(loadErrorText(-20))
   })
 
@@ -197,5 +202,81 @@ describe('the load-error overlay', () => {
     s.handler.request({ type: 'retry' })
     expect(s.reload).not.toHaveBeenCalled()
     expect(s.close).not.toHaveBeenCalled()
+  })
+})
+
+describe('Report this problem on the load-error sheet', () => {
+  const NOTE = '0123456789abcdef'
+  function setup (): { handler: OverlayHandler, openInternal: ReturnType<typeof vi.fn>, close: ReturnType<typeof vi.fn>, reload: ReturnType<typeof vi.fn>, seen: NewProblem[], state: { active: string } } {
+    const state = { active: 't1' }
+    const openInternal = vi.fn()
+    const close = vi.fn()
+    const reload = vi.fn()
+    const seen: NewProblem[] = []
+    setProblemNoter((problem) => { seen.push(problem); return NOTE })
+    const window = { tabs: { getState: () => ({ activeTabId: state.active, tabs: [{ id: 't1', displayUrl: 'ipfs://abc/page' }] }), reload, openInternal } }
+    const handler = loadErrorOverlay.attach({ window, services: {}, send: vi.fn(), close } as unknown as OverlayWindow)
+    return { handler, openInternal, close, reload, seen, state }
+  }
+  afterEach(() => { setProblemNoter(() => undefined) })
+
+  it('notes the failure and offers the report for an address Orivon resolves itself, a code with no words and a tunnel that did not carry the page', () => {
+    for (const [code, name, url] of [[-105, 'ERR_NAME_NOT_RESOLVED', 'https://abc.ipfs.orivon/page'], [-999, 'ERR_UNEXPECTED', 'https://a.example/'], [-111, 'ERR_PROXY_CONNECTION_FAILED', 'https://a.example/']] as const) {
+      const s = setup()
+      expect(s.handler.show?.({ code, name, url }), name).toMatchObject({ canReport: true, name })
+      expect(s.seen, name).toHaveLength(1)
+      expect(s.seen[0], name).toMatchObject({ area: 'load', code: name })
+    }
+  })
+
+  it('notes the sheet\'s own words and the origin and error for the log, with no path, query or app address in the summary', () => {
+    const s = setup()
+    s.handler.show?.({ code: -105, name: 'ERR_NAME_NOT_RESOLVED', url: 'https://vitalik.eth/secret/page?token=1' })
+    expect(s.seen).toEqual([{
+      area: 'load',
+      summary: 'This site can\'t be reached: No server answers to this name. Check the address for a typing mistake.',
+      code: 'ERR_NAME_NOT_RESOLVED',
+      detail: 'https://vitalik.eth ERR_NAME_NOT_RESOLVED (-105)'
+    }])
+  })
+
+  it('offers nothing, and notes nothing, for an ordinary unreachable web site', () => {
+    const s = setup()
+    expect(s.handler.show?.({ code: -105, name: 'ERR_NAME_NOT_RESOLVED', url: 'https://unreachable.example/' })).toMatchObject({ canReport: false })
+    expect(s.handler.show?.({ code: -105, name: 'ERR_NAME_NOT_RESOLVED' })).toMatchObject({ canReport: false })
+    expect(s.seen).toEqual([])
+    s.handler.request({ type: 'report' })
+    expect(s.openInternal).not.toHaveBeenCalled()
+  })
+
+  it('offers nothing when diagnostics noted nothing', () => {
+    const s = setup()
+    setProblemNoter(() => undefined)
+    expect(s.handler.show?.({ code: -999, name: '', url: 'https://a.example/' })).toMatchObject({ canReport: false })
+    s.handler.request({ type: 'report' })
+    expect(s.openInternal).not.toHaveBeenCalled()
+  })
+
+  it('opens the report form at the note it made, and leaves the sheet and the page as they are', () => {
+    const s = setup()
+    s.handler.show?.({ code: -999, name: '', url: 'https://a.example/' })
+    s.handler.request({ type: 'report' })
+    expect(s.openInternal).toHaveBeenCalledExactlyOnceWith('report', `/problem/${NOTE}`)
+    expect(s.seen[0]).toMatchObject({ code: 'net:-999' })
+    expect(s.close).not.toHaveBeenCalled()
+    expect(s.reload).not.toHaveBeenCalled()
+  })
+
+  it('takes no id from the page, no other word, and nothing once another tab is in front or the sheet is closed', () => {
+    const s = setup()
+    s.handler.show?.({ code: -999, name: '', url: 'https://a.example/' })
+    for (const bad of [{ type: 'report', id: 'ffffffffffffffff' }, { type: 'reports' }, 'report', null, undefined]) s.handler.request(bad)
+    s.state.active = 't2'
+    s.handler.request({ type: 'report' })
+    expect(s.openInternal).not.toHaveBeenCalled()
+    s.state.active = 't1'
+    s.handler.closed?.('tab-switch')
+    s.handler.request({ type: 'report' })
+    expect(s.openInternal).not.toHaveBeenCalled()
   })
 })
