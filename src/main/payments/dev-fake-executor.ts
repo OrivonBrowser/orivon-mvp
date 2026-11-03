@@ -1,0 +1,181 @@
+// Test builds only: facilitators and executors that run a payment through the runner with no network. The signature is real (it goes through
+// the wallet and its confirmation sheet, on the paying tab or over the wallet's activity page); nothing is sent, and the chain's answers are
+// counted. A spec starts a payment with `__orivonDevPayments.begin`. Gated on the compiled-in flag of the developer grant, so an ordinary
+// build carries none of it and an environment variable alone does nothing.
+import { createHash } from 'node:crypto'
+import { bytesToHex } from '@noble/hashes/utils.js'
+import type { Facilitator } from '../../payments/facilitator.js'
+import type { Leg } from '../../payments/types.js'
+import type { PaymentsView } from '../wallet/wallet-popover-view.js'
+import type { LegExecutor, LegState } from './executors/executor.js'
+import { LegError } from './executors/executor.js'
+import type { PaymentPorts } from './executors/direct-transfer.js'
+import type { PaymentsServices } from './payments-subsystem.js'
+import { confirmedPayment } from './runner.js'
+import type { PaymentRunner, Problem } from './runner.js'
+
+declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
+const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true
+
+export const FAKE_ID = 'dev-fake'
+/** The same executor, whose last leg locks its funds and ends in `refund-pending` once confirmed. */
+export const FAKE_LOCK_ID = 'dev-fake-lock'
+const PAYEE = '0x2222222222222222222222222222222222222222'
+const CONFIRMATIONS = 2
+
+export interface DevPaymentPlan {
+  readonly origin: string
+  /** The web contents id of the tab that pays. */
+  readonly sender: number
+  readonly legs: 1 | 2
+  /** The last leg locks funds and ends in `refund-pending`. */
+  readonly lockLast?: boolean
+}
+
+export interface DevPayments {
+  readonly begin: (plan: DevPaymentPlan) => { readonly ok: boolean, readonly id?: string, readonly reason?: string }
+  readonly view: () => PaymentsView
+  readonly problems: () => readonly Problem[]
+  readonly askAgain: (id: string) => boolean
+  readonly dismiss: (id: string) => boolean
+  readonly resume: () => void
+  /** How each payment begun in this run ended. */
+  readonly outcomes: Array<{ readonly id: string, readonly outcome: 'paid' | 'failed' }>
+}
+
+declare global {
+  // Undefined except inside a process the seam was installed in.
+  var __orivonDevPayments: DevPayments | undefined
+}
+
+export interface DevPaymentsSeam {
+  readonly executorFor: (facilitatorId: string) => LegExecutor | undefined
+  readonly executorIds: readonly string[]
+  readonly facilitatorFor: (facilitatorId: string) => Facilitator | undefined
+  readonly pollMs: number | undefined
+  readonly attach: (runner: PaymentRunner) => void
+}
+
+const ETH = { code: 'ETH_0_1', asset: 'ETH' } as const
+const USDC = { code: 'ETH_0_1', asset: 'USDC' } as const
+const FEE = { asset: ETH, amount: 0n } as const
+
+function legOf (at: number, last: boolean, facilitator: string): Leg {
+  const swap = !last
+  return {
+    from: swap ? ETH : USDC,
+    to: USDC,
+    mechanism: swap ? 'swap' : 'transfer',
+    input: swap ? 1_000_000_000_000_000n : 25_000_000n,
+    output: 25_000_000n,
+    fee: FEE,
+    expiresAt: Date.now() + 3_600_000,
+    duration: { expected: 60, worst: 600 },
+    custody: 'none',
+    ifItFails: 'nothing is lost',
+    facilitator,
+    provider: 'https://dev-fake.invalid',
+    score: 'not-rated',
+    inputs: { custody: 'none', timelockBlocks: at === 0 && last ? 24 : null, whoCanStop: ['you'] }
+  }
+}
+
+function executorOf (id: string, locks: boolean, portsFor: (origin: string) => PaymentPorts): LegExecutor {
+  const sign = async (origin: string, payer: Parameters<PaymentPorts['sign']['ethereum']>[1], signal: AbortSignal): Promise<{ from: string, raw: Uint8Array }> => {
+    const { eth, sign: signer } = portsFor(origin)
+    const from = await eth.address(payer, signal)
+    const raw = await signer.ethereum({ from, to: PAYEE, value: '0x2386f26fc10000', nonce: 0, gas: 21_000, maxFeePerGas: '0x6fc23ac00', maxPriorityFeePerGas: '0x3b9aca00', chainId: 1 }, payer, signal)
+    return { from, raw }
+  }
+  return {
+    id,
+    async start (input, signal) {
+      const { origin } = input.payer
+      const { from, raw } = await sign(origin, input.payer, signal)
+      return {
+        executor: id,
+        phase: 'signed',
+        network: 'ethereum',
+        payer: origin,
+        chainId: 1,
+        from,
+        nonce: 0,
+        signedHex: bytesToHex(raw),
+        txid: `0x${createHash('sha256').update(raw).digest('hex')}`,
+        expected: { kind: 'ether', to: PAYEE, amount: input.leg.output.toString() },
+        signedAt: Date.now()
+      }
+    },
+    advance (state: LegState): Promise<LegState> {
+      switch (state.phase) {
+        case 'signed': return Promise.resolve({ ...state, phase: 'broadcast', broadcastAt: Date.now() })
+        case 'broadcast': return Promise.resolve({ ...state, phase: 'confirming', confirmations: { have: 0, need: CONFIRMATIONS } })
+        case 'confirming': {
+          const have = (state.confirmations?.have ?? 0) + 1
+          if (have < CONFIRMATIONS) return Promise.resolve({ ...state, confirmations: { have, need: CONFIRMATIONS } })
+          return Promise.resolve(locks ? { ...state, phase: 'refund-pending', refundAfterBlock: 870_123 } : { ...state, phase: 'done', delivered: state.expected.amount, confirmations: { have, need: CONFIRMATIONS } })
+        }
+        default: return Promise.resolve(state)
+      }
+    },
+    adopt: () => {},
+    async refund (state, payer, signal) {
+      if (!locks) throw new LegError('refused', 'this leg locks nothing')
+      await sign(state.payer, payer, signal)
+      return { ...state, phase: 'refunded' }
+    }
+  }
+}
+
+function facilitatorOf (id: string): Facilitator {
+  return {
+    id,
+    origin: 'https://dev-fake.invalid',
+    mechanisms: ['transfer', 'swap'],
+    quote: async (request) => [{ from: request.from, to: request.to, mechanism: request.from.asset === request.to.asset ? 'transfer' : 'swap', input: request.amount, output: request.amount, fee: FEE, expiresAt: Date.now() + 3_600_000, duration: { expected: 60, worst: 600 }, custody: 'none', whoCanStop: ['you'], ifItFails: 'nothing is lost' }],
+    prepare: async (leg, details) => ({ input: leg.input, output: leg.output, fee: leg.fee, target: details.destination })
+  }
+}
+
+/** The fake facilitators and executors and the hook that starts a payment over them, in a build that carries the seam; undefined in an ordinary build. */
+export function devPaymentsSeam (services: Pick<PaymentsServices, 'portsFor'>): DevPaymentsSeam | undefined {
+  if (!SEAM_ENABLED) return undefined
+  const plain = executorOf(FAKE_ID, false, services.portsFor)
+  const locking = executorOf(FAKE_LOCK_ID, true, services.portsFor)
+  const poll = Number(process.env['ORIVON_TEST_PAYMENTS_POLL_MS'])
+  return {
+    executorFor: (id) => id === FAKE_ID ? plain : id === FAKE_LOCK_ID ? locking : undefined,
+    executorIds: [FAKE_ID, FAKE_LOCK_ID],
+    facilitatorFor: (id) => id === FAKE_ID || id === FAKE_LOCK_ID ? facilitatorOf(id) : undefined,
+    pollMs: Number.isFinite(poll) && poll > 0 ? poll : undefined,
+    attach: (runner) => {
+      const outcomes: DevPayments['outcomes'] = []
+      globalThis.__orivonDevPayments = {
+        outcomes,
+        view: runner.view,
+        problems: runner.problems,
+        askAgain: runner.askAgain,
+        dismiss: runner.dismiss,
+        resume: runner.resume,
+        begin: (plan) => {
+          const ids = plan.legs === 2 ? [FAKE_ID, plan.lockLast === true ? FAKE_LOCK_ID : FAKE_ID] : [plan.lockLast === true ? FAKE_LOCK_ID : FAKE_ID]
+          const legs = ids.map((facilitator, at) => legOf(at, at === ids.length - 1, facilitator))
+          const first = legs[0] as Leg
+          const begun = runner.begin(confirmedPayment({
+            payer: { origin: plan.origin, sender: plan.sender },
+            legs,
+            details: legs.map(() => ({ destination: PAYEE })),
+            first: { input: first.input, output: first.output, fee: first.fee, target: PAYEE },
+            unit: { symbol: 'USD', decimals: 2 },
+            amount: '25.00',
+            waived: []
+          }))
+          if (!begun.ok) return { ok: false, reason: begun.reason }
+          begun.outcome.then((outcome) => { outcomes.push({ id: begun.id, outcome }) }).catch((error: unknown) => { console.error('[payments] a fake payment\'s outcome could not be kept:', error) })
+          return { ok: true, id: begun.id }
+        }
+      }
+    }
+  }
+}
+

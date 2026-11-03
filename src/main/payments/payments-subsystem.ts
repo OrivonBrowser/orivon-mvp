@@ -3,14 +3,15 @@
 // and everything they reach the world through is the payments principal's, made on behalf of the paying site. A private session
 // holds none of it: no facilitator, no holdings and no executor, so there is no route.
 
+import { join } from 'node:path'
 import { fail } from '../../broker/errors.js'
 import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { Facilitator } from '../../payments/facilitator.js'
 import { DIRECT_TRANSFER_ID } from '../../payments/facilitators/direct-transfer.js'
-import { THORCHAIN_ID } from '../../payments/facilitators/thorchain.js'
-import type { PaymentRules } from '../../payments/rules.js'
 import { NO_RULES } from '../../payments/rules.js'
+import type { PaymentRules, RuleContext } from '../../payments/rules.js'
+import { THORCHAIN_ID } from '../../payments/facilitators/thorchain.js'
 import { UNISWAP_ID } from '../../payments/facilitators/uniswap.js'
 import type { Holding, SupportedAsset } from '../../payments/types.js'
 import { emptyTriageState } from '../../wallet/address-groups.js'
@@ -20,11 +21,13 @@ import type { BuiltinVerifier } from '../standards/builtin-providers/environment
 import { createEthProvenRead } from '../standards/builtin-providers/eth-net.js'
 import type { StandardRouter } from '../standards/standard-router.js'
 import { confirmedCoinsOf, paymentsBitcoinAddresses, paymentsOwnBitcoin } from '../wallet/bitcoin-own-coins.js'
+import { providePaymentsFeed } from '../wallet/payments-feed.js'
 import { walletReaders } from '../wallet/wallet-readers.js'
 import type { WalletReaders } from '../wallet/wallet-readers.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
 import { directTransferSource } from './direct-transfer-source.js'
 import { createDirectTransferExecutor } from './executors/direct-transfer.js'
+import type { PaymentPorts } from './executors/direct-transfer.js'
 import type { LegExecutor } from './executors/executor.js'
 import { createNonceLedger } from './executors/nonce-ledger.js'
 import { createThorchainExecutor } from './executors/thorchain.js'
@@ -36,6 +39,11 @@ import type { UniswapPorts } from './executors/uniswap.js'
 import { createCallPort } from './executors/uniswap-ports.js'
 import { createFacilitatorRegistry } from './facilitator-registry.js'
 import { createHoldings, firstHoldingsAccount } from './holdings.js'
+import { devPaymentsSeam } from './dev-fake-executor.js'
+import type { StoredPayment } from './in-progress-model.js'
+import { createPaymentRunner } from './runner.js'
+import type { PaymentRunner } from './runner.js'
+import { reasonWords } from './payments-view.js'
 import { createPaymentRulesSettings } from './payment-rules-settings.js'
 import type { PaymentRulesSettings } from './payment-rules-settings.js'
 import { createPaymentRulesStore, paymentRulesPath } from './payment-rules-store.js'
@@ -52,6 +60,10 @@ export interface PaymentsServices {
   readonly holdings: (origin: string) => Promise<readonly Holding[]>
   /** The executor of the legs of a facilitator, or undefined for one that has none. */
   readonly executorFor: (facilitatorId: string) => LegExecutor | undefined
+  /** The ids of the executors a stored leg may name. */
+  readonly executorIds: () => ReadonlySet<string>
+  /** The ports of the executors for the site at `origin`. */
+  readonly portsFor: (origin: string) => PaymentPorts
   /** The rules the person set per payment type: what a ranking judges a route by. */
   readonly rules: () => PaymentRules
   /** The person's order of facilitators, most preferred first: what a ranking prefers a route by. */
@@ -137,6 +149,8 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     supportedAssets: registry.supportedAssets,
     holdings: async (origin) => options.privateSession ? [] : await holdings(origin),
     executorFor: (facilitatorId) => options.privateSession ? undefined : executors.get(facilitatorId),
+    executorIds: () => new Set([...executors.values()].map((executor) => executor.id)),
+    portsFor,
     rules: rules.rules,
     priority: registry.priority,
     ruleSettings
@@ -145,6 +159,8 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
 
 /** What only the code that starts the shell knows: the person's setting for test networks, and the built-in light client's host. */
 export interface PaymentsEnvironment {
+  /** Whether the tab with this web contents id is alive and its page is still on `origin`. */
+  readonly tabIsLive: (sender: number, origin: string) => boolean
   readonly testNetworks: () => boolean
   /** Whether the built-in light client is on, which a mainnet receipt needs. */
   readonly receiptsProvable: () => boolean
@@ -153,6 +169,38 @@ export interface PaymentsEnvironment {
 
 let environment: PaymentsEnvironment | undefined
 let started: PaymentsServices | undefined
+let runner: PaymentRunner | undefined
+
+/** What the person's rules are and how a fee is priced in the ask's unit. With none provided the rules are the ones the person set (`services.rules`, the rules file), and a fee that cannot be priced breaks a max-fee rule. */
+export interface PaymentRulesSource {
+  readonly rules: () => PaymentRules
+  readonly ruleContext: (unit: StoredPayment['unit']) => RuleContext
+}
+
+/** The rules the person set, read from the services at each call, and none before they start. */
+export const storedRules = (services: () => PaymentsServices | undefined): PaymentRulesSource => ({
+  rules: () => services()?.rules() ?? NO_RULES,
+  ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount === 0n ? 0n : undefined })
+})
+
+let rulesSource: PaymentRulesSource = storedRules(() => started)
+
+export function providePaymentRules (source: PaymentRulesSource): void {
+  rulesSource = source
+}
+
+/** The runner of the payments the person confirmed; undefined before the payments start. */
+export const paymentsRunner = (): PaymentRunner | undefined => runner
+
+/** Called once the first window exists: takes up the payments a previous run left. */
+export function resumePayments (): void {
+  runner?.resume()
+}
+
+const realDelay = async (ms: number, signal: AbortSignal): Promise<void> => await new Promise<void>((resolve) => {
+  const timer = setTimeout(resolve, ms)
+  signal.addEventListener('abort', () => { clearTimeout(timer); resolve() }, { once: true })
+})
 
 /** Told once the shell exists. Until then the person has test networks off and no receipt is read through the light client. */
 export function providePaymentsEnvironment (provided: PaymentsEnvironment): void {
@@ -179,6 +227,32 @@ export const paymentsSubsystem: Subsystem = {
       now: Date.now,
       rules: createPaymentRulesStore({ path: ctx.privateSession ? null : paymentRulesPath(ctx.app.getPath('userData')) })
     })
+    const services = started
+    const dev = devPaymentsSeam(services)
+    runner = createPaymentRunner({
+      ...(ctx.privateSession ? {} : { dir: join(ctx.app.getPath('userData'), 'payments') }),
+      privateSession: ctx.privateSession,
+      executorFor: (facilitatorId) => services.executorFor(facilitatorId) ?? dev?.executorFor(facilitatorId),
+      knownExecutors: new Set([...services.executorIds(), ...(dev?.executorIds ?? [])]),
+      facilitatorFor: (facilitatorId, origin) => services.facilitators(origin).find((facilitator) => facilitator.id === facilitatorId) ?? dev?.facilitatorFor(facilitatorId),
+      rules: () => rulesSource.rules(),
+      ruleContext: (unit) => rulesSource.ruleContext(unit),
+      tabIsLive: (sender, origin) => environment?.tabIsLive(sender, origin) ?? false,
+      now: Date.now,
+      delay: realDelay,
+      ...(dev?.pollMs === undefined ? {} : { pollMs: dev.pollMs })
+    })
+    const made = runner
+    dev?.attach(made)
+    providePaymentsFeed({
+      view: made.view,
+      askAgain: made.askAgain,
+      dismiss: made.dismiss,
+      stuckOf: (facilitatorId) => {
+        const problem = made.problems().find((entry) => entry.facilitator === facilitatorId)
+        return problem === undefined ? undefined : { reason: `a payment is stuck: ${reasonWords(problem.reason)}`, since: problem.since }
+      }
+    }, made.onChange)
   }
 }
 

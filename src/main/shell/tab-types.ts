@@ -134,6 +134,8 @@ export interface ShellState extends TabsSnapshot {
   tunnelByTab: boolean
   /** The dot on the Available networks button: green while a node runs, amber while one starts or syncs, red when one the person switched on failed, none when nothing runs. */
   networksDot: 'green' | 'amber' | 'red' | 'none'
+  /** Payments running or waiting for the person, for the badge on the wallet button. Absent reads as none. */
+  paymentsInProgress?: number
   /** Which profile this window is, for the chip beside the menu. */
   profile: { name: string, color: string, isPrivate: boolean, tunnel?: 'nym', shown: boolean }
   /** The extensions loaded now, and whether the toolbar shows the Extensions button (`toolbar.extensions`). */
