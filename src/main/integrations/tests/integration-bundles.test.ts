@@ -255,4 +255,28 @@ describe('the earlier files of an origin\'s bundle', () => {
     await store.release(ORIGIN)
     expect(existsSync(join(userData, 'integrations', 'bundles', appRootDirectoryName(ORIGIN)))).toBe(false)
   })
+
+  it('of the installed store are not cleared, kept or put back by a store with a root of its own', async () => {
+    const named = new Set<string>()
+    const { userData, bundles, read } = await setup(routes(), named)
+    const first = await fetched(bundles, read)
+    await bundles.pin(first)
+    named.add(first.tree.root)
+    const { store, hash } = await pinned(userData, second, named)
+    expect(existsSync(keptFolder(userData))).toBe(true)
+
+    const root = join(userData, 'integrations', 'on-the-fly-bundles')
+    const apart = createIntegrationBundles({ userData, root, fetch: stubFetch(third), resolve: PUBLIC_RESOLVER, now: () => 7, named: () => new Set() })
+    const reader = createLoader({ fetch: stubFetch(third), storage: memoryStorage(), now: () => 7, resolve: PUBLIC_RESOLVER })
+    const thirdRead = await reader.readManifest(ORIGIN)
+    if (thirdRead.kind !== 'app') throw new Error('expected an app')
+    await apart.pin(await fetched(apart, thirdRead))
+    await apart.settle(ORIGIN)
+    await apart.prune(ORIGIN)
+
+    expect(existsSync(join(root, appRootDirectoryName(ORIGIN), 'kept'))).toBe(false)
+    expect(existsSync(keptFolder(userData))).toBe(true)
+    expect(await store.pinnedHash(ORIGIN)).toBe(hash)
+    expect(await store.restore(ORIGIN, first.tree.root)).toBe(true)
+  })
 })
