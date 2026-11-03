@@ -7,6 +7,7 @@ import { bytesToHex } from '@noble/hashes/utils.js'
 import type { Facilitator } from '../../payments/facilitator.js'
 import { NO_RULES } from '../../payments/rules.js'
 import type { PaymentRules } from '../../payments/rules.js'
+import { LIGHTNING } from '../../payments/facilitators/boltz.js'
 import { PAYMENT_TYPES, sameAsset } from '../../payments/types.js'
 import type { AssetRef, Leg, SupportedAsset } from '../../payments/types.js'
 import type { PaymentsView } from '../wallet/wallet-popover-view.js'
@@ -25,6 +26,9 @@ export const FAKE_ID = 'dev-fake'
 export const FAKE_LOCK_ID = 'dev-fake-lock'
 /** A facilitator whose swaps hold the person's funds: the rows it makes are the ones a rule against custody dims. */
 export const FAKE_CUSTODIAL_ID = 'dev-fake-custodial'
+/** A facilitator that pays a Lightning invoice from Ether and ends with `DEV_LIGHTNING_PREIMAGE`, the proof of an invoice whose payment hash is that preimage's. */
+export const FAKE_LIGHTNING_ID = 'dev-fake-lightning'
+export const DEV_LIGHTNING_PREIMAGE = 'ab'.repeat(32)
 const PAYEE = '0x2222222222222222222222222222222222222222'
 const CONFIRMATIONS = 2
 
@@ -96,7 +100,7 @@ function legOf (at: number, last: boolean, facilitator: string): Leg {
   }
 }
 
-function executorOf (id: string, locks: boolean, portsFor: (origin: string) => PaymentPorts): LegExecutor {
+function executorOf (id: string, locks: boolean, portsFor: (origin: string) => PaymentPorts, preimage?: string): LegExecutor {
   const sign = async (origin: string, payer: Parameters<PaymentPorts['sign']['ethereum']>[1], signal: AbortSignal): Promise<{ from: string, raw: Uint8Array }> => {
     const { eth, sign: signer } = portsFor(origin)
     const from = await eth.address(payer, signal)
@@ -129,7 +133,7 @@ function executorOf (id: string, locks: boolean, portsFor: (origin: string) => P
         case 'confirming': {
           const have = (state.confirmations?.have ?? 0) + 1
           if (have < CONFIRMATIONS) return Promise.resolve({ ...state, confirmations: { have, need: CONFIRMATIONS } })
-          return Promise.resolve(locks ? { ...state, phase: 'refund-pending', refundAfterBlock: 870_123 } : { ...state, phase: 'done', delivered: state.expected.amount, confirmations: { have, need: CONFIRMATIONS } })
+          return Promise.resolve(locks ? { ...state, phase: 'refund-pending', refundAfterBlock: 870_123 } : { ...state, phase: 'done', delivered: state.expected.amount, confirmations: { have, need: CONFIRMATIONS }, ...(preimage === undefined ? {} : { preimage }) })
         }
         default: return Promise.resolve(state)
       }
@@ -143,7 +147,19 @@ function executorOf (id: string, locks: boolean, portsFor: (origin: string) => P
   }
 }
 
+function lightningFacilitator (): Facilitator {
+  return {
+    id: FAKE_LIGHTNING_ID,
+    origin: 'https://dev-fake.invalid',
+    mechanisms: ['lightning'],
+    serves: (from, to) => sameAsset(from, ETH) && sameAsset(to, LIGHTNING),
+    quote: async (request) => [{ from: request.from, to: request.to, mechanism: 'lightning', input: 1_000_000_000_000_000n, output: request.amount, fee: SWAP_FEE, expiresAt: Date.now() + 3_600_000, duration: { expected: 60, worst: 600 }, custody: 'none', whoCanStop: ['you'], ifItFails: 'nothing is lost' }],
+    prepare: async (leg, details) => ({ input: leg.input, output: leg.output, fee: leg.fee, target: details.destination })
+  }
+}
+
 function facilitatorOf (id: string): Facilitator {
+  if (id === FAKE_LIGHTNING_ID) return lightningFacilitator()
   const custodial = id === FAKE_CUSTODIAL_ID
   return {
     id,
@@ -173,12 +189,13 @@ export function devPaymentsSeam (services: Pick<PaymentsServices, 'portsFor'>): 
   const plain = executorOf(FAKE_ID, false, services.portsFor)
   const locking = executorOf(FAKE_LOCK_ID, true, services.portsFor)
   const custodial = executorOf(FAKE_CUSTODIAL_ID, false, services.portsFor)
+  const lightning = executorOf(FAKE_LIGHTNING_ID, false, services.portsFor, DEV_LIGHTNING_PREIMAGE)
   const poll = Number(process.env['ORIVON_TEST_PAYMENTS_POLL_MS'])
   return {
-    executorFor: (id) => id === FAKE_ID ? plain : id === FAKE_LOCK_ID ? locking : id === FAKE_CUSTODIAL_ID ? custodial : undefined,
-    executorIds: [FAKE_ID, FAKE_LOCK_ID, FAKE_CUSTODIAL_ID],
-    facilitatorFor: (id) => id === FAKE_ID || id === FAKE_LOCK_ID || id === FAKE_CUSTODIAL_ID ? facilitatorOf(id) : undefined,
-    quoters: [facilitatorOf(FAKE_ID), facilitatorOf(FAKE_CUSTODIAL_ID)],
+    executorFor: (id) => id === FAKE_ID ? plain : id === FAKE_LOCK_ID ? locking : id === FAKE_CUSTODIAL_ID ? custodial : id === FAKE_LIGHTNING_ID ? lightning : undefined,
+    executorIds: [FAKE_ID, FAKE_LOCK_ID, FAKE_CUSTODIAL_ID, FAKE_LIGHTNING_ID],
+    facilitatorFor: (id) => id === FAKE_ID || id === FAKE_LOCK_ID || id === FAKE_CUSTODIAL_ID || id === FAKE_LIGHTNING_ID ? facilitatorOf(id) : undefined,
+    quoters: [facilitatorOf(FAKE_ID), facilitatorOf(FAKE_CUSTODIAL_ID), facilitatorOf(FAKE_LIGHTNING_ID)],
     assets: [{ asset: ETH, decimals: 18 }, { asset: USDC, decimals: 6 }, { asset: DAI, decimals: 18 }],
     rules: rulesFromEnv(),
     pollMs: Number.isFinite(poll) && poll > 0 ? poll : undefined,
