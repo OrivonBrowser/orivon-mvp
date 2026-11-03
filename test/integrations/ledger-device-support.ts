@@ -47,6 +47,25 @@ function transactionEnd (bytes: Uint8Array): number {
   return at + 1 + size + length
 }
 
+/** Where a legacy transaction's chain id starts: after the list's header and its first six items. -1 when the bytes end first. */
+function legacyChainStart (bytes: Uint8Array): number {
+  if ((bytes[0] ?? 0) < 0xc0) return -1
+  let at = bytes[0] as number < 0xf8 ? 1 : 1 + (bytes[0] as number) - 0xf7
+  for (let item = 0; item < 6; item++) {
+    const head = bytes[at]
+    if (head === undefined) return -1
+    if (head < 0x80) at += 1
+    else if (head < 0xb8) at += 1 + head - 0x80
+    else {
+      const size = head - 0xb7
+      let length = 0
+      for (let i = 1; i <= size; i++) length = length * 256 + (bytes[at + i] ?? 0)
+      at += 1 + size + length
+    }
+  }
+  return at
+}
+
 function readPath (data: Uint8Array): { path: string, rest: Uint8Array } {
   const count = data[0] ?? 0
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
@@ -119,7 +138,8 @@ export class FakeLedger {
       this.pending.bytes = concatBytes(this.pending.bytes, data)
     }
     const waiting = this.pending
-    const done = waiting.kind === 'transaction' ? waiting.bytes.length >= transactionEnd(waiting.bytes) : waiting.bytes.length >= waiting.length
+    // The real app takes a legacy transaction whose piece ends where the chain id starts as one with no chain id: it is complete there.
+    const done = waiting.kind === 'transaction' ? waiting.bytes.length >= transactionEnd(waiting.bytes) || waiting.bytes.length === legacyChainStart(waiting.bytes) : waiting.bytes.length >= waiting.length
     if (!done) return reply()
     this.pending = undefined
     if (waiting.kind === 'transaction') {
