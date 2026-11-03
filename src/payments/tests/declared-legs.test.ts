@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest'
+import { covers, describeDeclaredLeg, readDeclaredLeg, readDeclaredLegs, servesPair } from '../declared-legs.js'
+
+describe('the routes an integration declares', () => {
+  it('reads a swap from the coin to a pinned token and says it in the words of the install prompt', () => {
+    const read = readDeclaredLeg('swap:ETH>USDC')
+    expect(read.ok).toBe(true)
+    if (!read.ok) return
+    expect(read.leg.from).toEqual({ code: 'ETH_0_1', asset: 'ETH' })
+    expect(read.leg.to).toEqual({ code: 'ETH_0_1', asset: 'USDC' })
+    expect(describeDeclaredLeg(read.leg)).toBe('swap ETH to USDC')
+  })
+
+  it('refuses a route this build cannot sign or see arrive, each for its own reason', () => {
+    const why = (text: string): string => { const read = readDeclaredLeg(text); return read.ok ? 'ok' : read.reason }
+    expect(why('swap ETH to USDC')).toBe('form')
+    expect(why('swap:ETH>')).toBe('form')
+    expect(why('transfer:ETH>USDC')).toBe('mechanism')
+    expect(why('lightning:ETH>USDC')).toBe('mechanism')
+    expect(why('atomic-swap:BTC>XMR')).toBe('asset')
+    expect(why('swap:USDC>ETH')).toBe('asset')
+    expect(why('swap:ETH>MYSTERY')).toBe('asset')
+    expect(why('swap:USDC>USDC')).toBe('same')
+  })
+
+  it('reads a list, and names the first route that cannot be offered', () => {
+    expect(readDeclaredLegs(['swap:ETH>USDC', 'swap:USDC>DAI'])).toMatchObject({ ok: true })
+    expect(readDeclaredLegs(['swap:ETH>USDC', 'atomic-swap:BTC>XMR'])).toEqual({ ok: false, text: 'atomic-swap:BTC>XMR', reason: 'asset' })
+  })
+
+  it('covers the pair and the mechanism it declared, and no other', () => {
+    const read = readDeclaredLegs(['swap:ETH>USDC'])
+    if (!read.ok) throw new Error('declared legs did not read')
+    const eth = { code: 'ETH_0_1', asset: 'ETH' }
+    const usdc = { code: 'ETH_0_1', asset: 'USDC' }
+    expect(covers(read.legs, 'swap', eth, usdc)).toBe(true)
+    expect(covers(read.legs, 'bridge', eth, usdc)).toBe(false)
+    expect(covers(read.legs, 'swap', usdc, eth)).toBe(false)
+    expect(servesPair(read.legs, eth, usdc)).toBe(true)
+    expect(servesPair(read.legs, usdc, eth)).toBe(false)
+  })
+})
