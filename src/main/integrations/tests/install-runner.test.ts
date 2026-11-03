@@ -374,7 +374,7 @@ describe('the question about replacing a Crypto', () => {
 
   it('is asked once for each code of an added Crypto, after the write', async () => {
     const made = rig({ site: { integrations: [crypto], files } })
-    const replaceOffer = vi.fn(async () => { expect(made.integrations.entries().some((entry) => entry.id === `${ORIGIN}#test-crypto`)).toBe(true) })
+    const replaceOffer = vi.fn(async (_rows: readonly { id: string, key: string }[]) => { expect(made.integrations.entries().some((entry) => entry.id === `${ORIGIN}#test-crypto`)).toBe(true) })
     const runner = createInstallRunner({ ...made.deps, skipRunnableGate: true, replaceOffer })
     expect(await runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
     expect(replaceOffer).toHaveBeenCalledOnce()
