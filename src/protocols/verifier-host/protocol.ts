@@ -454,18 +454,16 @@ export type ToHost =
   | CheckpointGiven
 
 /**
- * A load of `host` reached a row nothing can check while the shell held the site back from one, and was answered with the holding page.
- * `server`: the web server the row would load from. `navigation`: the request was a page load, not a file. Main asks about the site
- * `host` names, in the tabs showing it, whatever page the request came from.
+ * A load of `host` reached a row nothing can check while the shell held the site back from one, and was answered with the holding page. `server`: the web server the row would load from.
+ * `navigation`: the request was a page load, not a file. Main asks about the site `host` names, in the tabs showing it, whatever page the request came from.
  */
 export interface SourceHeldNotice {
   readonly type: 'source-held'
   readonly host: string
   readonly row: string
   readonly server?: string
-  /** The Ethereum node that said where the name points without proving it, for a load held because of that and not because of a server. */
+  /** The Ethereum node, or with `resolver` the installed name resolver, that said where the name points without proving it, for a load held because of that and not because of a server. */
   readonly node?: string
-  /** With `node`: it names an installed name resolver, not an Ethereum node. */
   readonly resolver?: true
   readonly navigation: boolean
 }
