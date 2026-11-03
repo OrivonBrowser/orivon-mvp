@@ -7,6 +7,7 @@ import type { ConformanceInvoke, ConformanceReport } from '../../standards/confo
 import { runConformance } from '../../standards/conformance.js'
 import { ethConformanceInvoke } from '../../wallet/eth/conformance.js'
 import { createEthCrypto } from '../../wallet/eth/eth-crypto.js'
+import { pinOfList } from '../../wallet/address-list.js'
 import { listFits } from '../../wallet/compatibility.js'
 import { parseTemplate, templatesCollide } from '../../wallet/key-list.js'
 import { createConformanceAccount, nostrConformanceInvoke } from '../../wallet/nostr/conformance.js'
@@ -30,7 +31,9 @@ export function walletCodeRefusals (declaration: { readonly type: string, readon
   return wrong.length === 0 ? [] : [walletCoin(declaration.type, shipped, wrong)]
 }
 
-type Outcome = { readonly report: ConformanceReport | undefined } | { readonly refusal: RunRefusal }
+/** `lists` is how each code of an Address list described itself, pinned in the grant record. */
+export type WalletOutcome = { readonly report: ConformanceReport | undefined, readonly lists?: Readonly<Record<string, string>> }
+type Outcome = WalletOutcome | { readonly refusal: RunRefusal }
 
 const add = (total: ConformanceReport | undefined, next: ConformanceReport): ConformanceReport => total === undefined ? next : {
   passed: total.passed + next.passed, answered: total.answered + next.answered, ran: total.ran + next.ran, skipped: total.skipped + next.skipped, failed: []
@@ -69,6 +72,7 @@ async function checkCrypto (declaration: CryptoIntegration, invoke: (code: strin
 
 async function checkList (declaration: AddressListIntegration, invoke: (code: string) => ConformanceInvoke, deps: ConformanceDeps): Promise<Outcome> {
   let total: ConformanceReport | undefined
+  const pins: Record<string, string> = {}
   const interfaceModule = deps.registry.lookup(ADDRESS_LIST_CODE)
   if (interfaceModule !== null) {
     const report = await runConformance(interfaceModule, invoke(ADDRESS_LIST_CODE), { groups: deps.registry.groupsFor(ADDRESS_LIST_CODE) })
@@ -83,20 +87,21 @@ async function checkList (declaration: AddressListIntegration, invoke: (code: st
     })
     const described = await list.describe()
     if (described === undefined) return { refusal: listUnusable(declaration.name, code, 'does not follow the standard') }
-    if (described.kind === 'derivation') {
-      const fit = listFits(described, CRYPTO_REQUIRES[code])
-      if (!fit.ok) return { refusal: listUnusable(declaration.name, code, fit.reason === 'outside-crypto' ? 'is outside the keys of the coin' : 'is not a path with exactly one {i}') }
-      const own = WALLET_LISTS.filter((offered) => offered.code === code && !listStartsOff(offered))
-      const clash = own.find((offered) => {
-        const other = parseTemplate(offered.pathTemplate)
-        return other !== null && templatesCollide(fit.template, other)
-      })
-      if (clash !== undefined) return { refusal: listUnusable(declaration.name, code, `would give an address that ${clash.label} gives to another site`) }
-    }
+    // A list that only shows addresses has no view in this version of Orivon, so it would carry the badge and do nothing.
+    if (described.kind === 'fixed') return { refusal: listUnusable(declaration.name, code, 'only shows addresses, which this version of Orivon cannot show yet') }
+    pins[code] = pinOfList(described)
+    const fit = listFits(described, CRYPTO_REQUIRES[code])
+    if (!fit.ok) return { refusal: listUnusable(declaration.name, code, fit.reason === 'outside-crypto' ? 'is outside the keys of the coin' : 'is not a path with exactly one {i}') }
+    const own = WALLET_LISTS.filter((offered) => offered.code === code && !listStartsOff(offered))
+    const clash = own.find((offered) => {
+      const other = parseTemplate(offered.pathTemplate)
+      return other !== null && templatesCollide(fit.template, other)
+    })
+    if (clash !== undefined) return { refusal: listUnusable(declaration.name, code, `would give an address that ${clash.label} gives to another site`) }
     // The description is a check of its own: it ran, it passed, and it expected an answer.
     total = add(total, { passed: 1, answered: 1, ran: 1, skipped: 0, failed: [] })
   }
-  return { report: total }
+  return { report: total, lists: pins }
 }
 
 /**

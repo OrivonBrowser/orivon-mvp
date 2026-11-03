@@ -106,11 +106,24 @@ describe('replacing the Crypto of a coin', () => {
     expect(asked).toEqual([])
   })
 
-  it('refuses before the question when a connected site would meet another address', async () => {
-    const { replace, ask, asked, stateOf } = setup({ changesAddressOf: async () => 'bisq.eth' })
+  it('refuses a Replace when a connected site would meet another address', async () => {
+    const { replace, ask, asked, stateOf } = setup({ changesAddressOf: async () => ({ site: 'bisq.eth', kind: 'moved' }) })
     expect(await replace.use(ROW, ask)).toEqual({ ok: false, reason: 'failed', detail: 'Test Nostr spells the address of bisq.eth differently from Orivon, so Orivon Nostr stays.' })
-    expect(asked).toEqual([])
+    expect(asked).toHaveLength(1)
     expect(stateOf(BUILT_IN.id, BUILT_IN.key)).toBe('on')
+  })
+
+  it('refuses a Replace when a site cannot be checked, and says to unlock', async () => {
+    const { replace, ask, stateOf } = setup({ changesAddressOf: async () => ({ site: 'bisq.eth', kind: 'unchecked' }) })
+    expect(await replace.use(ROW, ask)).toEqual({ ok: false, reason: 'failed', detail: 'Orivon could not check the address of bisq.eth; unlock your wallet and try again. Orivon Nostr stays.' })
+    expect(stateOf(BUILT_IN.id, BUILT_IN.key)).toBe('on')
+  })
+
+  it('gives the Crypto no site\'s key until the person answers Replace', async () => {
+    let checks = 0
+    const { replace, ask } = setup({ changesAddressOf: async () => { checks += 1; return undefined } }, pressed(0))
+    await replace.use(ROW, ask)
+    expect(checks).toBe(0)
   })
 
   it('refuses a row Orivon turned off, a private window and a row that is not a Crypto, before any question', async () => {
@@ -127,9 +140,9 @@ describe('replacing the Crypto of a coin', () => {
     expect(asked).toHaveLength(1)
     expect(stateOf(ROW.id, ROW.key)).toBe('on')
 
-    const refused = setup({ changesAddressOf: async () => 'bisq.eth' })
+    const refused = setup({ changesAddressOf: async () => ({ site: 'bisq.eth', kind: 'moved' }) })
     await refused.replace.offer([ROW], refused.ask)
-    expect(refused.asked.map((spec) => [spec.kind, spec.title])).toEqual([['notice', 'Not replaced']])
+    expect(refused.asked.map((spec) => [spec.kind, spec.title])).toEqual([['consent', 'Replace your Nostr support from Orivon Nostr (built in) with Test Nostr?'], ['notice', 'Not replaced']])
   })
 
   it('writes the question with a name that is not the coin\'s as the code', () => {

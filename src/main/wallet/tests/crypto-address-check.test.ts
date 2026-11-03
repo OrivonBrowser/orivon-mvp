@@ -12,7 +12,7 @@ const row = { id: 'https://crypto.example#nostr', key: 'NOSTR_0_1', name: 'Test 
 const SITE = 'https://bisq.eth'
 const OTHER = 'https://other.example'
 
-function setup (spell: (own: string | null) => unknown, callers: readonly string[] = [SITE], found: Awaited<ReturnType<WalletService['siteAddress']>> | 'none' = 'none') {
+function setup (spell: (own: string | null) => unknown, callers: readonly string[] = [SITE], found: Awaited<ReturnType<WalletService['siteAddress']>> | 'none' = 'none', keyReadable = true) {
   const asked: string[] = []
   const service: Pick<WalletService, 'siteAddress' | 'accountOf'> = {
     siteAddress: async (principal) => {
@@ -21,7 +21,7 @@ function setup (spell: (own: string | null) => unknown, callers: readonly string
         ? { ok: true, address: { principal, code: 'NOSTR_0_1', accountEntryId: 'builtin:acct', accountId: CONFORMANCE_ACCOUNT_ID, listId: 'l', groupId: 'main', index: 0, path: NOSTR_CONFORMANCE.path, scheme: NOSTR_SCHEME } }
         : found
     },
-    accountOf: () => ({ accountGetKey: async (id: string, request: Parameters<typeof account.accountGetKey>[1]) => await account.accountGetKey(id, request) }) as never
+    accountOf: () => keyReadable ? ({ accountGetKey: async (id: string, request: Parameters<typeof account.accountGetKey>[1]) => await account.accountGetKey(id, request) }) as never : undefined
   }
   const candidate = createIntegrationCrypto({
     code: 'NOSTR_0_1', requires: NOSTR_REQUIRES, builtin,
@@ -45,19 +45,29 @@ describe('whether a Crypto keeps the addresses of the sites connected to its coi
   })
 
   it('names the site whose address would change', async () => {
-    expect(await setup(() => 'npub1elsewhere').check(row)).toBe('bisq.eth')
+    expect(await setup(() => 'npub1elsewhere').check(row)).toEqual({ site: 'bisq.eth', kind: 'moved' })
   })
 
   it('names the site when the Crypto cannot spell the key at all', async () => {
-    expect(await setup(() => null).check(row)).toBe('bisq.eth')
+    expect(await setup(() => null).check(row)).toEqual({ site: 'bisq.eth', kind: 'moved' })
   })
 
-  it('leaves out a site that holds no address or whose Account cannot say its key now', async () => {
+  it('leaves out a site that holds no address', async () => {
     expect(await setup(() => 'npub1elsewhere', [SITE], { ok: false, reason: 'no-account' }).check(row)).toBeUndefined()
+  })
+
+  it('refuses when the Account of a site that holds an address cannot say its key now', async () => {
+    const { check } = setup((own) => own, [SITE], 'none', false)
+    expect(await check(row)).toEqual({ site: 'bisq.eth', kind: 'unchecked' })
+  })
+
+  it('refuses a person with more connected sites than it checks', async () => {
+    const many = Array.from({ length: 501 }, (_, index) => `https://site${index}.example`)
+    expect(await setup((own) => own, many).check(row)).toEqual({ site: '502 sites', kind: 'unchecked' })
   })
 
   it('names the row itself when the build has no Crypto of its coin to compare with', async () => {
     const check = addressChecker({ service: { siteAddress: async () => ({ ok: false, reason: 'no-account' }), accountOf: () => undefined }, connections: { list: () => [] }, callersOf: () => [], cryptos: { candidate: () => undefined } })
-    expect(await check(row)).toBe('Test Nostr')
+    expect(await check(row)).toEqual({ site: 'Test Nostr', kind: 'moved' })
   })
 })

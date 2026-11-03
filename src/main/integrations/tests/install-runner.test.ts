@@ -366,3 +366,33 @@ describe('a link scheme the site offers', () => {
     expect(made.integrations.entries().filter((entry) => entry.type === 'link-scheme')).toEqual([])
   })
 })
+
+describe('the question about replacing a Crypto', () => {
+  // A Crypto for a coin the wallet does not run is let in by the test build's gate seam and tested as any module, which is all the question needs.
+  const crypto = { type: 'crypto', id: 'test-crypto', name: 'Test Crypto', codes: ['XMR_0_1', 'XMR_0_2'], entry: 'crypto.html' } as const
+  const files = { 'crypto.html': '<!doctype html>' }
+
+  it('is asked once for each code of an added Crypto, after the write', async () => {
+    const made = rig({ site: { integrations: [crypto], files } })
+    const replaceOffer = vi.fn(async () => { expect(made.integrations.entries().some((entry) => entry.id === `${ORIGIN}#test-crypto`)).toBe(true) })
+    const runner = createInstallRunner({ ...made.deps, skipRunnableGate: true, replaceOffer })
+    expect(await runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    expect(replaceOffer).toHaveBeenCalledOnce()
+    expect(replaceOffer.mock.calls[0]?.[0]).toEqual([{ id: `${ORIGIN}#test-crypto`, key: 'XMR_0_1' }, { id: `${ORIGIN}#test-crypto`, key: 'XMR_0_2' }])
+  })
+
+  it('is not asked for an integration of another type, nor when the install is refused', async () => {
+    const other = rig({ site: { integrations: [scoreDeclaration()] } })
+    const none = vi.fn(async () => undefined)
+    await createInstallRunner({ ...other.deps, replaceOffer: none }).install({ hintedUrl: ORIGIN })
+    const refused = rig({ site: { integrations: [crypto], files } })
+    await createInstallRunner({ ...refused.deps, replaceOffer: none }).install({ hintedUrl: ORIGIN })
+    expect(none).not.toHaveBeenCalled()
+  })
+
+  it('still reports the install as done when the question cannot be shown', async () => {
+    const made = rig({ site: { integrations: [crypto], files } })
+    const runner = createInstallRunner({ ...made.deps, skipRunnableGate: true, replaceOffer: async () => { throw new Error('no window') } })
+    expect(await runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed', ids: [`${ORIGIN}#test-crypto`] })
+  })
+})

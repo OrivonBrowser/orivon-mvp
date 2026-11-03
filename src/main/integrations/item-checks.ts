@@ -20,6 +20,8 @@ export type ItemCheck =
     readonly module: StandardModule | undefined
     /** The tests that ran, or undefined when none did. */
     readonly conformance: ConformanceReport | undefined
+    /** For an Address list: how each of its codes described itself, pinned in the grant record. */
+    readonly lists?: Readonly<Record<string, string>>
   }
   | { readonly ok: false, readonly refusal: RunRefusal }
 
@@ -65,7 +67,7 @@ export async function checkItem (declaration: Integration, deps: ItemCheckDeps):
       // One for a coin the wallet does not run is only let in by a test build's install seam, and its codes are tested as any module's.
       if (!isWalletDeclaration(declaration)) break
       const tested = await checkWalletCode(declaration, deps.conformance)
-      return 'refusal' in tested ? { ok: false, refusal: tested.refusal } : { ok: true, module: undefined, conformance: tested.report }
+      return 'refusal' in tested ? { ok: false, refusal: tested.refusal } : { ok: true, module: undefined, conformance: tested.report, ...(tested.lists === undefined ? {} : { lists: tested.lists }) }
     }
     default:
       break

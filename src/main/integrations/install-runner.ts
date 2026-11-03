@@ -188,6 +188,7 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
     deps.use.grantPrincipal(principal, offered(item.uses, plan.origin), answerOf(given), { askedAtInstall: true })
     undo.push(() => { deps.use.forgetPrincipal(principal) })
     const report = checked.reports.get(item.id)
+    const pins = checked.lists.get(item.id)
     const record: IntegrationGrant = {
       principal,
       origin: plan.origin,
@@ -200,6 +201,7 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
       declarationHash: item.declarationHash,
       ...(bundleHash === undefined ? {} : { bundleHash }),
       ...(report === undefined ? {} : { conformance: { ...report, at } }),
+      ...(pins === undefined ? {} : { listPins: pins }),
       // A read that was not proven records nothing and stops the integration until the person accepts who publishes it.
       ...(publisher?.ok === true ? { publisher: publisher.publisher } : {}),
       ...(publisher?.ok === false ? { stopped: { reason: 'not-recorded' as const, at } } : {}),

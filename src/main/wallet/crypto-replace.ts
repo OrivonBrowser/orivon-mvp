@@ -6,6 +6,7 @@ import { INSTALLABLE_CRYPTO_CODES } from '../../integrations/dependency-graph.js
 import { replaceActive } from '../../integrations/registry-edit.js'
 import { findEntry } from '../../integrations/registry-model.js'
 import type { EntryRef, IntegrationEntry } from '../../integrations/registry-model.js'
+import type { AddressProblem } from './crypto-address-check.js'
 import type { DomainReply } from '../integrations/integrations-domain.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
@@ -23,8 +24,8 @@ export interface CryptoReplaceDeps {
   readonly service: Pick<IntegrationsService, 'entries' | 'change' | 'privateSession'>
   /** Why Orivon turned a row off, if it did. */
   readonly turnedOff: (entry: IntegrationEntry) => boolean
-  /** Whether every site connected to the coin keeps its address under the Crypto of `row`: the site that would not, or undefined. */
-  readonly changesAddressOf: (row: IntegrationEntry) => Promise<string | undefined>
+  /** Whether every site connected to the coin keeps its address under the Crypto of `row`: the site that would not or could not be checked, or undefined. */
+  readonly changesAddressOf: (row: IntegrationEntry) => Promise<AddressProblem | undefined>
 }
 
 const nameOf = (row: IntegrationEntry): string => row.builtIn ? `${row.name} (built in)` : row.name
@@ -68,10 +69,12 @@ export function createCryptoReplace (deps: CryptoReplaceDeps): CryptoReplace {
     if (!dry.ok) return { ok: false, reason: dry.reason }
     const { replaced } = dry
     if (isAsked(row) && replaced !== undefined) {
-      const moved = await deps.changesAddressOf(row)
-      if (moved !== undefined) return { ok: false, reason: 'failed', detail: `${row.name} spells the address of ${moved} differently from Orivon, so ${replaced.name} stays.` }
+      // Ask first: the Crypto sees the sites' public keys only once the person chose it.
       const answer = await ask(replaceQuestion(row, replaced))
       if (answer.clicked !== true || answer.response !== REPLACE) return { ok: false, reason: 'declined', detail: `${replaced.name} stays as it was: you did not replace it.` }
+      const problem = await deps.changesAddressOf(row)
+      if (problem?.kind === 'unchecked') return { ok: false, reason: 'failed', detail: `Orivon could not check the address of ${problem.site}; unlock your wallet and try again. ${replaced.name} stays.` }
+      if (problem !== undefined) return { ok: false, reason: 'failed', detail: `${row.name} spells the address of ${problem.site} differently from Orivon, so ${replaced.name} stays.` }
     }
     const changed = deps.service.change((entries) => replaceActive(entries, ref))
     return changed.ok ? { ok: true } : { ok: false, reason: changed.reason }
