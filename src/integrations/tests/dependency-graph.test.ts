@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../contracts/index.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
-import { ACCOUNT_CODE, DATA_GATHERING_CODE, NAMES_CODE, WEB3_SCORE_CODE, declarationNode, entryProvides, entryUses, findCycle, graphNodesOf, providesOf, usesOf } from '../dependency-graph.js'
+import { ACCOUNT_CODE, DATA_GATHERING_CODE, FACILITATOR_CODE, NAMES_CODE, WEB3_SCORE_CODE, declarationNode, entryProvides, entryUses, findCycle, graphNodesOf, providesOf, usesOf } from '../dependency-graph.js'
 import type { GraphNode } from '../dependency-graph.js'
 import { addressListDeclaration, builtIn, cryptoDeclaration, installed, installedId, nodeDeclaration, seeded } from './fixtures.js'
 
@@ -37,6 +37,10 @@ describe('providesOf', () => {
     expect(codeOf('account')).toEqual([ACCOUNT_CODE])
   })
 
+  it('gives a payment facilitator the one code the browser\'s payments ask it through', () => {
+    expect(providesOf({ type: 'payment', id: 'p', name: 'P', legs: ['swap:ETH>USDC'] })).toEqual([FACILITATOR_CODE])
+  })
+
   it('gives an Account the one code the wallet asks it through, whatever it declares', () => {
     expect(providesOf({ type: 'account', id: 'l', name: 'L', descriptors: [] })).toEqual([ACCOUNT_CODE])
   })
@@ -46,7 +50,6 @@ describe('providesOf', () => {
       addressListDeclaration('a', ['BTC_0_1']),
       { type: 'standard', id: 't', name: 'T', code: 'TRADE_0_1@bisq.eth', module: 't.json', hash: SHA },
       { type: 'data-gathering', id: 'arw', name: 'Arweave', records: ['arw'] },
-      { type: 'payment', id: 'p', name: 'P', legs: ['atomic-swap:BTC>XMR'] },
       { type: 'tunnel', id: 'r', name: 'R', kinds: ['tcp'] },
       { type: 'extension', id: 'e', name: 'E', crx: 'e.crx', hash: SHA },
       { type: 'library', id: 'lib', name: 'Lib', library: 'lib.a@1.0.0', module: 'a.wasm', hash: SHA },
