@@ -146,15 +146,18 @@ describe('the seal of an integration host', () => {
     // the page's policy taken off (`belts`) lacks the sandbox too, so what the header changes is read from the sealed host alone: the
     // engine's own word that it ignored the call, with the page still able to keep its storage and run its scripts.
     for (const [name, origin] of [['an https origin', ORIGIN], ['a plain-http origin', HTTP_ORIGIN]] as const) {
-      it(`ignores window.print() of the page of ${name}, and the page still keeps its storage`, async () => {
+      it(`ignores window.print() of the page of ${name}`, async () => {
         const bundle = await pin(origin)
         const id = await seal<string>(app, 'open', { mode: 'sealed', folder: bundle.folder, origin, declarationId: `print-${origin.startsWith('https') ? 'https' : 'http'}`, bundleHash: bundle.bundleHash } satisfies SealRequest)
         try {
           expect(await seal(app, 'call', id, 'tryPrint'), 'the page went on after the call').toBe('called')
           const said = await seal<string[]>(app, 'consoleOf', id)
           expect(said.filter((line) => IGNORED_PRINT.test(line)), `the page's console: ${JSON.stringify(said)}`).toHaveLength(1)
-          await seal(app, 'call', id, 'fillStores', 'sandboxed')
-          expect((await seal<{ localStorage: string | null }>(app, 'call', id, 'readStores')).localStorage, 'the sandbox leaves the page its own origin').toBe('sandboxed')
+          // The probe's stores include Cache Storage, which a page of a plain-http origin does not have.
+          if (origin === ORIGIN) {
+            await seal(app, 'call', id, 'fillStores', 'sandboxed')
+            expect((await seal<{ localStorage: string | null }>(app, 'call', id, 'readStores')).localStorage, 'the sandbox leaves the page its own origin').toBe('sandboxed')
+          }
         } finally {
           await seal(app, 'close', id)
           await seal(app, 'clearStorage', { origin, declarationId: `print-${origin.startsWith('https') ? 'https' : 'http'}` })
