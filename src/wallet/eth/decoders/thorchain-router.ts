@@ -195,7 +195,7 @@ function headlineOf (amount: string, memo: SwapMemo, name: { symbol: string } | 
  * What a call to the router pinned for `chainId` says, or null for any other contract, selector or arguments. `value` is the Ether the
  * transaction carries: for the coin the router deposits what is sent, whatever the amount argument says.
  */
-export function readThorchainRouterCall (contract: string, chainId: bigint, value: bigint, data: Uint8Array): EthReading | null {
+export function readThorchainRouterCall (contract: string, chainId: bigint, data: Uint8Array, value: bigint): EthReading | null {
   if (!isPinnedRouter(chainId, contract) || data.length < 4) return null
   const deposit = readRouterDeposit(data)
   if (deposit === null) return null

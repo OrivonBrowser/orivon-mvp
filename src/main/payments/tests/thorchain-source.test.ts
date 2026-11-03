@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
+import { UNISWAP_ID } from '../../../payments/facilitators/uniswap.js'
 import { emptyTriageState } from '../../../wallet/address-groups.js'
 import { describeBuiltins } from '../../integrations/builtins/index.js'
 import { PAYMENT_KEY } from '../facilitator-registry.js'
@@ -51,7 +52,7 @@ function services (over: Partial<PaymentsOptions> = {}) {
 describe('THORChain among the payment facilitators', () => {
   it('is a built-in row of the payment type, after the direct transfer, on from the first start', () => {
     const rows = describeBuiltins({ modules: [] }).filter((row) => row.type === 'payment')
-    expect(rows.map((row) => row.id)).toEqual(['builtin:direct-transfer', THORCHAIN_ID])
+    expect(rows.map((row) => row.id)).toEqual(['builtin:direct-transfer', THORCHAIN_ID, UNISWAP_ID])
     expect(rows[1]).toEqual({ builtIn: true, id: THORCHAIN_ID, type: 'payment', key: 'payment', name: 'THORChain (built in)', installedAt: 0 })
   })
 
