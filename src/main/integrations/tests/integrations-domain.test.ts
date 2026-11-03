@@ -332,6 +332,36 @@ describe('the integrations domain: adding from a site', () => {
   })
 })
 
+describe('the integrations domain: the setup of an installed Account', () => {
+  it('says how many accounts an Account lists, and null where this window offers it no setup', async () => {
+    const accounts = vi.fn(async (id: string) => id === 'https://site.example#ledger' ? 2 : null)
+    const ask = domainOver(open(), { accountSetup: { accounts, open: () => ({ ok: true }) } })
+    expect(await ask({ type: 'setup', id: 'https://site.example#ledger' })).toEqual({ ok: true, accounts: 2 })
+    expect(await ask({ type: 'setup', id: 'https://site.example#other' })).toEqual({ ok: true, accounts: null })
+    expect(await domainOver(open())({ type: 'setup', id: 'https://site.example#ledger' })).toEqual({ ok: true, accounts: null })
+  })
+
+  it('opens the setup for the page that asked, and is unavailable in a build without it', async () => {
+    const opened = vi.fn((): DomainReply => ({ ok: true }))
+    expect(await domainOver(open(), { accountSetup: { accounts: async () => 0, open: opened } })({ type: 'openSetup', id: 'https://site.example#ledger' })).toEqual({ ok: true })
+    expect(opened).toHaveBeenCalledWith('https://site.example#ledger', caller)
+    expect(await domainOver(open())({ type: 'openSetup', id: 'https://site.example#ledger' })).toEqual({ ok: false, reason: 'unavailable' })
+  })
+
+  it('passes on the refusal of a setup this window does not offer', async () => {
+    const ask = domainOver(open(), { accountSetup: { accounts: async () => null, open: () => ({ ok: false, reason: 'unavailable' }) } })
+    expect(await ask({ type: 'openSetup', id: 'https://site.example#ledger' })).toEqual({ ok: false, reason: 'unavailable' })
+  })
+
+  it.each([['no id', {}], ['an id that is not text', { id: 7 }], ['an empty id', { id: '' }]])('refuses to ask for or open a setup with %s', async (_, body) => {
+    const opener = vi.fn((): DomainReply => ({ ok: true }))
+    const ask = domainOver(open(), { accountSetup: { accounts: async () => 0, open: opener } })
+    expect(await ask({ type: 'setup', ...body })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(await ask({ type: 'openSetup', ...body })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(opener).not.toHaveBeenCalled()
+  })
+})
+
 describe('the integrations domain: mixing several Web3 Score providers', () => {
   const switchOf = (on: boolean, accepts = true): NonNullable<IntegrationsDomainDeps['scoreMix']> & { now: () => boolean } => {
     const state = { on }

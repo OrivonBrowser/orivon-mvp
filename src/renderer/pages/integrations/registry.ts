@@ -23,6 +23,7 @@ import { dashboardView } from './views/dashboard.js'
 import { librariesView } from './views/libraries.js'
 import { scoresView } from './views/scores-header.js'
 import { runnerSection } from './views/sections/runner.js'
+import { setupSection } from './views/sections/setup.js'
 import { typeListView } from './views/type-list.js'
 import { extensionsView } from './types/extensions/view.js'
 import { paymentsView } from './views/payments.js'
@@ -99,7 +100,8 @@ export const ENTRY_SECTIONS: readonly EntrySection[] = [
   updatesSection,
   privateWindowsSection,
   actionsSection,
-  runnerSection
+  runnerSection,
+  setupSection
 ]
 
 const sortedSections = [...ENTRY_SECTIONS].sort((a, b) => a.order - b.order)

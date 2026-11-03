@@ -36,11 +36,15 @@ export interface InstalledAccounts {
   readonly vaults: () => Promise<readonly VaultAccountRef[]>
   /** Calls `listener` when an Account's list of accounts changes, a late first answer included. Returns the removal. */
   readonly onChange: (listener: () => void) => () => void
+  /** The lists held are read again at their next use, whatever their age: an Account's own page may have just changed them. */
+  readonly refresh: () => void
 }
 
 interface Kept {
   readonly hash: string | undefined
   readonly provider: AccountProvider
+  /** The list of `provider` is read again at its next use. */
+  readonly refresh: () => void
 }
 
 /** What tells the signature of a list apart from another: the accounts there and whether each can be used now. */
@@ -50,9 +54,9 @@ const signatureOf = (list: readonly AccountSummary[]): string => list.map((summa
  * The list of `provider`. An answer that is held is given at once and read again in the background once it is `LIST_TTL_MS` old; a
  * read that fails keeps it. With no answer yet the first read is waited for `LIST_WAIT_MS` at most, and a read that did not come in
  * time or failed is remembered for `LIST_TTL_MS`, so a silent Account costs one wait and not one for every call. A late answer is
- * still the newest one, and `changed` is told when it differs from the list before it.
+ * still the newest one, and `changed` is told when it differs from the list before it. `refresh` makes the list held count as old.
  */
-function listed (provider: AccountProvider, now: () => number, changed: () => void): AccountProvider['accountList'] {
+function listed (provider: AccountProvider, now: () => number, changed: () => void): { readonly list: AccountProvider['accountList'], readonly refresh: () => void } {
   let last: { readonly at: number, readonly value: readonly AccountSummary[] } | undefined
   let failedAt: number | undefined
   let pending: Promise<void> | undefined
@@ -75,7 +79,7 @@ function listed (provider: AccountProvider, now: () => number, changed: () => vo
     return pending
   }
 
-  return async () => {
+  const list: AccountProvider['accountList'] = async () => {
     if (last !== undefined) {
       if (now() - last.at >= LIST_TTL_MS) void read() // orivon:floating-ok -- read handles both outcomes of the list call
       return last.value
@@ -89,6 +93,7 @@ function listed (provider: AccountProvider, now: () => number, changed: () => vo
     await Promise.race([read(), late]).finally(() => { clearTimeout(timer) })
     return held()
   }
+  return { list, refresh: () => { if (last !== undefined) last = { at: now() - LIST_TTL_MS, value: last.value } } }
 }
 
 export function createInstalledAccounts (deps: InstalledAccountsDeps): InstalledAccounts {
@@ -106,8 +111,9 @@ export function createInstalledAccounts (deps: InstalledAccountsDeps): Installed
     const held = kept.get(principal)
     if (held !== undefined && held.hash === row.declarationHash) return held.provider
     const made = createIntegrationAccount({ entry: () => rowOf(row.id), call: deps.callFor(principal), strike: (reason) => { deps.strike(principal, reason) } })
-    const provider: AccountProvider = { ...made, accountList: listed(made, now, changed) }
-    kept.set(principal, { hash: row.declarationHash, provider })
+    const { list, refresh } = listed(made, now, changed)
+    const provider: AccountProvider = { ...made, accountList: list }
+    kept.set(principal, { hash: row.declarationHash, provider, refresh })
     return provider
   }
 
@@ -130,6 +136,7 @@ export function createInstalledAccounts (deps: InstalledAccountsDeps): Installed
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
+    refresh: () => { for (const held of kept.values()) held.refresh() },
     async vaults () {
       const refs = await Promise.all(sources().map(async ({ entryId, provider }): Promise<VaultAccountRef[]> => {
         const row = rowOf(entryId)

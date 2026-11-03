@@ -1,7 +1,7 @@
-// What an Account's panel may ask of the browser, answered on the panel's own web contents: the operation it is shown for, a
-// rejection, and a height it would like. It can answer nothing else: Confirm is the sheet's alone. Only the panel's main frame at
-// the address it was opened at is answered, and what it sends is checked here and never trusted. No Electron import: the web
-// contents are given as the slice used here.
+// What an Account's panel may ask of the browser, answered on the panel's own web contents: the operation it is shown for (null when it
+// was opened with no request), a rejection, and a height it would like. It can answer nothing else: Confirm is the sheet's alone. Only
+// the panel's main frame at the address it was opened at is answered, and what it sends is checked here and never trusted. No Electron
+// import: the web contents are given as the slice used here.
 import { INTEGRATION_PANEL_CHANNEL } from '../channels.js'
 import type { PanelContext, PanelHooks } from '../shell/confirm-sheet/panel-seam.js'
 
@@ -19,7 +19,7 @@ const MAX_HEIGHT = 20_000
 const recordOf = (value: unknown): Record<string, unknown> | undefined => typeof value === 'object' && value !== null ? value as Record<string, unknown> : undefined
 
 /** Registers the answers on `contents`, for the panel opened at `url`. */
-export function answerPanel (contents: PanelContents, url: string, context: PanelContext, hooks: Pick<PanelHooks, 'reject' | 'height'>): void {
+export function answerPanel (contents: PanelContents, url: string, context: PanelContext | null, hooks: Pick<PanelHooks, 'reject' | 'height'>): void {
   contents.ipc.handle(INTEGRATION_PANEL_CHANNEL, (event, message) => {
     const frame = contents.mainFrame()
     if (frame === null || event.senderFrame !== frame || frame.url !== url) return undefined
