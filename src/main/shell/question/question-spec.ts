@@ -56,6 +56,8 @@ export interface QuestionSpec {
   readonly facts?: readonly string[]
   /** A list of which exactly one is picked, drawn as radio rows; the answer names the pick. At most MAX_OPTIONS. */
   readonly options?: readonly QuestionOption[]
+  /** A short heading over `options`. */
+  readonly optionsLabel?: string
 }
 
 /** The same shape as Electron's `MessageBoxReturnValue`, so a call site swaps one call for the other. */
@@ -99,6 +101,7 @@ export interface QuestionView {
   readonly badge: QuestionBadge | undefined
   readonly facts: readonly string[]
   readonly options: readonly QuestionOption[] | undefined
+  readonly optionsLabel?: string
   readonly guardMs: number
 }
 
@@ -260,7 +263,8 @@ export function normaliseSpec (spec: QuestionSpec): QuestionSpec {
     ...(risk === undefined ? {} : { risk }),
     ...(badge === undefined ? {} : { badge }),
     ...(facts.length === 0 ? {} : { facts }),
-    ...(options === undefined ? {} : { options })
+    ...(options === undefined ? {} : { options }),
+    ...(options === undefined || spec.optionsLabel === undefined ? {} : { optionsLabel: cleanText(spec.optionsLabel, MAX_LABEL) })
   }
 }
 
@@ -307,6 +311,7 @@ export function viewOf (id: string, spec: QuestionSpec): QuestionView {
     badge: spec.badge,
     facts: spec.facts ?? [],
     options: spec.options,
+    ...(spec.optionsLabel === undefined ? {} : { optionsLabel: spec.optionsLabel }),
     guardMs: GUARD_MS
   }
 }

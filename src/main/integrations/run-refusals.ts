@@ -18,6 +18,7 @@ export type RunRefusalCode =
   | 'decoder-unchecked'
   | 'decoder-failed'
   | 'conformance-failed'
+  | 'account-transport'
   | 'node-unchecked'
   | 'node-not-started'
   | 'node-not-stopped'
@@ -77,6 +78,10 @@ export const decoderFailed = (path: string, why: string): RunRefusal =>
 
 export const conformanceFailed = (name: string, code: string, failed: number, ran: number): RunRefusal =>
   refusal('conformance-failed', `${name} did not pass the tests for ${code}: ${String(failed)} of ${String(ran)} failed.`)
+
+/** The code an Account's keys are reached through is a module of this site that is not a network node. */
+export const accountTransportKind = (code: string): RunRefusal =>
+  refusal('account-transport', `${code}, the transport this Account reaches its keys through, is not a network code.`)
 
 export const nodeUnchecked = (name: string): RunRefusal =>
   refusal('node-unchecked', `This version of Orivon cannot test ${name} yet, so it does not add it.`)

@@ -17,6 +17,7 @@ import { installedNamesDescriptor } from '../../protocols/installed-names.js'
 import { SHARE_GROUP } from '../../standards/floors.js'
 import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, codeGroupRisk, hidAccessRow, integrationGrantRow } from '../../standards/risk-table.js'
 import type { SofteningAnswer, SofteningLookup } from '../consent/score-softening.js'
+import { accountRefusals, transportOf } from './account-checks.js'
 import { governanceRefusals, redefinitionRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
 import { libraryNeedsKeptSite, noDashboardPage, noIntegrations, noPage, notRunnable, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin } from './install-refusals.js'
@@ -44,7 +45,8 @@ const RUNNABLE: Readonly<Partial<Record<IntegrationType, readonly (IntegrationHo
   search: ['data'],
   standard: ['data'],
   tunnel: ['page'],
-  dashboard: ['page']
+  dashboard: ['page'],
+  account: ['page']
 }
 
 /** What the site's declarations are checked against. */
@@ -103,7 +105,8 @@ function checksOf (declaration: Integration, context: DeclarationContext, uses: 
     ...governanceRefusals(declaration, origin, standards.view),
     ...redefinitionRefusals(declaration, origin, entries, standards.view),
     ...namespaceRefusals(declaration),
-    ...reachRefusals(declaration, uses),
+    ...accountRefusals(declaration, standards.view, alongside),
+    ...reachRefusals(declaration, declaration.type === 'account' ? uses.filter((use) => use.code !== transportOf(declaration)) : uses),
     ...(cycle === null ? [] : [cycle])
   ]
 }
@@ -116,12 +119,17 @@ export function checkDeclaration (declaration: Integration, context: Declaration
   return checksOf(declaration, context, plannedUses(declaration, context.standards))
 }
 
+/** What the install prompt adds under an Account's grant: the browser cannot see what an Account does with a key it holds. */
+export const ACCOUNT_DETAIL = 'Orivon cannot stop an Account from signing without asking.'
+
 /** A grant the install prompt lists for the integration itself, with its risk from the one table. */
 export interface PlannedGrant {
   readonly id: string
   readonly risk: number
   readonly words: string
   readonly optional: boolean
+  /** A second line under the words, for a grant that needs one the table's words cannot hold. */
+  readonly detail?: string
 }
 
 export interface PlanItem {
@@ -219,7 +227,7 @@ function grantsOf (declaration: Integration, standards: StandardsRead): readonly
   // An Account that lists device filters is offered them as a grant of their own, which the person can switch off and keep the Account.
   const devices = declaration.type === 'account' && declaration.hid !== undefined && declaration.hid.length > 0 ? hidAccessRow(declaration.hid) : undefined
   return [
-    { id: declaration.type, risk: own.risk, words: own.words, optional: false },
+    { id: declaration.type, risk: own.risk, words: own.words, optional: false, ...(declaration.type === 'account' ? { detail: ACCOUNT_DETAIL } : {}) },
     ...(devices === undefined ? [] : [{ id: HID_GRANT_ID, risk: devices.risk, words: devices.words, optional: true }]),
     ...(declaration.background === true ? [{ id: BACKGROUND_GRANT_ID, risk: BACKGROUND_EXECUTION.risk, words: BACKGROUND_EXECUTION.words, optional: true }] : []),
     ...(sharing === undefined ? [] : [{ id: SHARE_GRANT_ID, risk: sharing, words: RESOURCE_SHARING_WORDS, optional: false }])

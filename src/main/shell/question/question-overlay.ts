@@ -258,7 +258,7 @@ const common = {
   // A click elsewhere leaves the question open and a tab switch hides it; the ask ends when the tab does.
   closeOn: { blur: false, tabSwitch: true, navigation: false, layout: false },
   keep: 'fresh',
-  height: { initial: 170, min: 110, max: 460 }
+  height: { initial: 170, min: 110, max: 680 }
 } as const
 
 export const questionOverlay: OverlayDef = {

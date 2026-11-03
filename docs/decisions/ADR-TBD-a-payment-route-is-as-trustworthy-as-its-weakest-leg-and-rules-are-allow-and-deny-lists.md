@@ -13,7 +13,11 @@ The browser composes a payment from **legs** that facilitators offer, in `src/pa
 1. **Legs and routes.** A facilitator is asked for a leg by an asset pair and an amount (`LegRequest`), and answers with legs
    that carry a fee, an expiry, a duration, a custody model and what happens if the leg fails. The browser chains up to three
    legs into a route, asking backwards from the payee so that each leg is asked to deliver what the leg after it needs. At
-   most twenty routes are kept. A route expires with its earliest leg.
+   most twenty routes are kept. A route expires with its earliest leg. A facilitator may state which pairs it serves
+   (`serves(from, to)`, a pure read of what it supports and never of the person's holdings): a pair it does not serve is not
+   asked, so a quote call is spent only where an answer is possible. An ask is read for at most eight accepts, and an accept
+   that repeats an asset of an earlier one is refused (`too-many` and `duplicate`), so a page cannot widen the requests the
+   facilitators receive.
 2. **Quote and prepare are two calls.** `quote(LegRequest)` carries the pair and the amount only and serves ranking and every
    render of the sheet. `prepare(leg, { destination, refund })` is called by main after Pay and before the leg's first signature
    (for a later leg, when the runner reaches it). Direct transfer and Uniswap implement `prepare` locally and send nothing that
@@ -33,7 +37,8 @@ The browser composes a payment from **legs** that facilitators offer, in `src/pa
 6. **Rules are allow and deny lists, all off by default**, kept per payment type: never custodial, at most a fee, prefer
    Lightning, only these facilitators, always shield through a protocol. The rule set is picked by the payment type of the funds
    that leave the person's wallet (the source's code and kind), never by the accept. A rule that cannot be evaluated breaks the
-   route: a fee that cannot be priced in the ask's unit breaks the fee limit. `ignoreOnce` names rule kinds to set aside for one
+   route, and the evaluation fails closed: a fee that cannot be priced in the ask's unit breaks the fee limit, and a rule whose
+   inputs are missing or malformed breaks the route rather than passing it. `ignoreOnce` names rule kinds to set aside for one
    ask; it is a parameter of one call, never stored.
 7. **Ranking** is the person's facilitator order, then the prefer-lightning rule, then the weakest-leg score with `not rated`
    below every rated route, then the fee, then the expected time, then the route id, so the order is total. A route that breaks

@@ -18,8 +18,9 @@ chooser and the fill ask for logins through the standard code `PASSWORD_0_1`, a 
   router would otherwise let reach any browser-only code.
 - **Four functions.** `listForSite(origin)`, `reveal(accountId, origin, id)`, `save(accountId, origin, username, password)` and
   `remove(accountId, id)`. A login is named by the Account that holds it and the id it has there; every vault Account of the
-  registry is asked to list, and the built-in one is the only one that exists until a third party installs another. *Provisional:* this
-  build asks the built-in vault alone; installed Accounts being listed settles it.
+  registry is asked to list: the built-in one first, then each installed Account that is switched on and declares a symmetric
+  descriptor with `password-entry`, in the person's order. Each is asked alone, its list waited for a few seconds at most, and the
+  installed ones are looked for while the built-in vault is asked, so one that does not answer holds none of the others.
 - **A vault Account cannot be mistaken for a wallet Account.** Its descriptor is symmetric, scheme `os-keyring`, capability
   `password-entry`, with an empty key list and no derivation path, so the wallet never places it under a coin. It signs nothing,
   gives no key, refuses every request but its four operations, refuses to be removed (logins are removed one at a time in
@@ -63,11 +64,11 @@ watches.
 
 - The chooser and the fill ask the standards, not the store. The store's own methods remain for Settings, the save prompt and the
   password button, which read the built-in store alone.
-- A third-party vault Account is an integration the person installs and turns on; until one exists the chooser behaves as before and
-  shows the built-in Account's name on a dim line under each login.
+- A third-party vault Account is an integration the person installs and turns on; the chooser shows the name of the Account that holds
+  each login on a dim line under it, with the host of the site the Account came from when it is an installed one.
 - `PASSWORD_0_1` has no app-behaviour catalogue row to cover: no page reaches it. The catalogue says so on its coverage line.
 - *Provisional:* the save prompt and Settings still write the built-in store directly. Moving them behind `save` and `remove`
-  waits for the first third-party vault, which is what would need a choice of where a new login goes.
+  waits for a choice of where a new login goes, which an installed vault Account makes possible and no flow asks for yet.
 
 ## Reversibility
 

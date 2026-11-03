@@ -13,6 +13,7 @@ import { loadingGapsSource, loadingSource } from './loading.js'
 import { nameResolutionSource } from './name-resolution.js'
 import { networkNodesSource } from './network-nodes.js'
 import { passwordsSource } from './passwords.js'
+import { paymentsSource } from './payments.js'
 import { scoresSource } from './scores.js'
 import { searchSource } from './search.js'
 import { standardsSource } from './standards.js'
@@ -47,7 +48,8 @@ export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   accountSource,
   cryptoSource,
   addressListSource,
-  passwordsSource
+  passwordsSource,
+  paymentsSource
 ]
 
 /** Every row this build ships, in the order the sources are listed. */
