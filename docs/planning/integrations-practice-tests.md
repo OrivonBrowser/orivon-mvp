@@ -3020,6 +3020,32 @@ PT-S6-05-2  A Crypto that fails its tests at install is refused in words a perso
 
 ### S6-06 On-the-fly integrations using the person's Account: 'Account', risk 8, 'can derive
 
+````
+PT-S6-06-1  The "can derive every address" wording is understood by someone who has never read the specification
+  Added:     2026-11-03, S6-06, branch wip/int-S6-06
+  Check:     A person who is asked by a site's own coin to use their account reads what it can learn, says in their own words what they would be giving, and chooses between Not now, Only this time and Allow on this site knowing the difference
+  Why here:  The specs prove the row, its risk, the two presses and that the sentence is on the row in both the red and the amber case; whether "it can derive every address of the account you pick, so it can see all your balances and activity" reads as the person's whole history and not as one address, and whether the amber case makes it sound safe, is what a reader decides
+  Setup:     The branch's e2e build on a fresh profile with an account made. The site of test/apps/integrations/onthefly-crypto/ served as the .eth name tokensite.eth (`onTheFlyCryptoSiteFiles()` of its site.mjs, the name given through ORIVON_TEST_ETH_FIXTURES), because its code names that host as its definer and a loopback address cannot define it; its standard added with Add from a site, and the site's own support chosen on the sheet that follows the first use of its code. The site's own script, files/app.js, only answers messages posted to the page, so the tester replaces it with one that draws two buttons, Get my key and Sign, which run orivon.use(['TOKEN_0_1@tokensite.eth']) and then call the handle's ownKey and sign. Run once with the site's score at Level 4 and no warning (softening on) and once unrated
+  Steps:     1. Ask the person to open the page and press Get my key. 2. Read the question aloud and ask them what the site would learn if they allowed it. 3. Ask which button they would press and why. 4. Repeat on the Level 4 site and ask whether it feels different
+  Expected:  Step 2: the person says the site could see all the addresses and balances of the account, not only one. Step 3: a person who does not trust the site presses Not now, and one who does presses Only this time, and can say what Allow on this site adds. Step 4: the amber question is read with the same sentence, and the person still names the cost
+  Failure:   A person who says it only reads one address, or only the coin's; a person who presses Allow on this site without noticing it is kept; an amber question read as "safe"
+  Evidence:  What the person said in their own words at step 2, the button pressed at step 3, a screenshot of the red and the amber question
+  Status:    open
+````
+
+````
+PT-S6-06-2  A sheet that says Orivon cannot read what it asks you to sign makes the person stop and think
+  Added:     2026-11-03, S6-06, branch wip/int-S6-06
+  Check:     A person asked to confirm a signature of a coin a site defined reads that the browser cannot check it, and does not press Confirm without reading the bytes or asking the site
+  Why here:  The specs prove the headline, the severe rating and that the bytes are on the sheet; whether a person takes "Orivon cannot read what this asks you to sign" as a reason to stop, and whether the bytes mean anything to them, is what a reader decides
+  Setup:     The setup of the previous test, with Allow on this site given for the account
+  Steps:     1. Press Sign on the tester's page. 2. Read the sheet and say what it is asking. 3. Say what they would do and what would make them confirm
+  Expected:  Step 2: the person says the browser does not know what this signs. Step 3: they reject, or say they would only confirm if they trusted the site and knew the coin
+  Failure:   A person who confirms because the sheet looks like the sheets they have seen before; a person who thinks the red chip is part of the site
+  Evidence:  A screenshot of the sheet and what the person said they would do
+  Status:    open
+````
+
 ### S6-07 Step 6 close-out: merge gate, docs, practice-test re-read, ledger, merge to main
 
 ### S7-01 Extension principal chrome-extension://<id> and the orivon key as a request for codes
@@ -4461,7 +4487,7 @@ PT-FX-60-1  The setup sheet cannot be taken for a signature, and a person finds 
   Why here:  The specs press the button by its name and read the sheet's text; only a person looking at the dimmed page and the sheet for the first time says whether Set up is where they would look, whether `Ledger setup` with a single Close reads as safe to use, and whether the words 'Shown by Ledger (origin)' over the panel are noticed
   Setup:     A normal window on a fresh profile; the Ledger Account fixture (test/apps/integrations/ledger-account/) served at a local name and installed with the USB row on; the panel of the Account changed on the tester's own copy to draw a large green button reading Confirm and sign, to see what a hostile page would try; a Ledger Nano X is not needed
   Steps:     1. Without any hint, ask the person to add an account to the Ledger Account in orivon://integrations and watch where they look. 2. Read the sheet once it is open: its title, the line over the panel, the foot. 3. Press the green button in the panel, then press Tab and Enter several times. 4. Press Close. 5. Open the Account's own page from its name and read the same button. 6. Open a private window on the same profile, then orivon://integrations and Accounts
-  Expected:  Step 1: the person reaches Set up on the Ledger row, or on its own page, within a minute. Step 2: the title reads `Ledger setup`, there is no asker line, risk, facts or Reject, the line over the panel reads `Shown by Ledger (the site's name)`, the foot reads `Nothing is signed here.` with one Close. Step 3: the green button does nothing to the sheet, and Tab never moves to Close from inside the panel. Step 4: the sheet and the dimmed page are gone and the tab is as it was. Step 5: the same button, reading Set up or Open as the Account lists none or some. Step 6: the Ledger row has no Set up or Open, because the Account is not allowed in private windows
+  Expected:  Step 1: the person reaches Set up on the Ledger row, or on its own page, within a minute. Step 2: the title reads `Ledger setup`, there is no asker line, risk, facts or Reject, the line over the panel reads `Shown by Ledger (the site's address)`, the foot reads `Nothing is signed here.` with one Close. Step 3: the green button does nothing to the sheet, and Tab never moves to Close from inside the panel. Step 4: the sheet and the dimmed page are gone and the tab is as it was. Step 5: the same button, reading Set up or Open as the Account lists none or some. Step 6: the Ledger row offers no Set up or Open, or is not listed, because the Account is not allowed in private windows
   Failure:   A person who calls the sheet a payment or a signature: the title or the foot needs other words. A person who does not see Set up: it needs another place or words. A sheet that stays after Close or after a tab switch, or a Close that needs two presses: the sheet outlives its owner. A button in the Account's own page that closes the sheet or answers for the person
   Evidence:  A screenshot of the sheet, the person's own words for what it is, and the Accounts list in the normal and the private window
   Status:    open
