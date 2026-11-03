@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { fail } from '../../../broker/errors.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import { BOLTZ_FACILITATOR_ID } from '../../../payments/facilitators/boltz.js'
 import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
 import { emptyTriageState } from '../../../wallet/address-groups.js'
 import { describeBuiltins } from '../../integrations/builtins/index.js'
@@ -10,6 +11,7 @@ import type { PaymentsOptions } from '../payments-subsystem.js'
 
 const SITE = 'https://shop.eth'
 const direct: IntegrationEntry = { id: DIRECT_TRANSFER_ID, type: 'payment', key: PAYMENT_KEY, builtIn: true, name: 'Direct transfer (built in)', scope: 'browser', state: 'on', order: 0, installedAt: 0 }
+const boltz: IntegrationEntry = { id: BOLTZ_FACILITATOR_ID, type: 'payment', key: PAYMENT_KEY, builtIn: true, name: 'Boltz (built in)', scope: 'browser', state: 'on', order: 1, installedAt: 0 }
 
 function services (over: Partial<PaymentsOptions> = {}) {
   const asked: Array<{ principal: string, code: string, fn: string, onBehalfOf?: string }> = []
@@ -36,9 +38,35 @@ function services (over: Partial<PaymentsOptions> = {}) {
 }
 
 describe('the payments services', () => {
-  it('ships the direct transfer as a built-in row of the payment type, on from the first start', () => {
+  it('ships the direct transfer and Boltz as built-in rows of the payment type, on from the first start', () => {
     const rows = describeBuiltins({ modules: [] }).filter((row) => row.type === 'payment')
-    expect(rows).toEqual([{ builtIn: true, id: DIRECT_TRANSFER_ID, type: 'payment', key: 'payment', name: 'Direct transfer (built in)', installedAt: 0 }])
+    expect(rows).toEqual([
+      { builtIn: true, id: DIRECT_TRANSFER_ID, type: 'payment', key: 'payment', name: 'Direct transfer (built in)', installedAt: 0 },
+      { builtIn: true, id: BOLTZ_FACILITATOR_ID, type: 'payment', key: 'payment', name: 'Boltz (built in)', installedAt: 0 }
+    ])
+  })
+
+  it('offers Boltz for Bitcoin to Lightning when its row is on, reading the pair through the Boltz node as the payments principal for the paying site', async () => {
+    const asked: Array<{ principal: string, code: string, fn: string, onBehalfOf?: string }> = []
+    const pair = { hash: 'ab'.repeat(32), minimalSats: 1_000, maximalSats: 25_000_000, feeMilliPercent: 100, minerFeeSats: 462 }
+    const r = services({
+      entries: () => [direct, boltz],
+      callInternal: () => (async (principal: string, code: string, fn: string, _args: readonly unknown[], callOptions: { onBehalfOf?: string }) => {
+        asked.push({ principal, code, fn, ...(callOptions.onBehalfOf === undefined ? {} : { onBehalfOf: callOptions.onBehalfOf }) })
+        if (code === 'BOLTZ_NET_0_1' && fn === 'pairs') return pair
+        throw fail('unavailable', 'no')
+      }) as never
+    })
+    const found = r.services.facilitators(SITE).find((facilitator) => facilitator.id === BOLTZ_FACILITATOR_ID)
+    const quoted = await found?.quote({ from: { code: 'BTC_0_1', asset: 'BTC' }, to: { code: 'LN_0_1', asset: 'BTC' }, amount: 100_000n })
+    expect(quoted).toHaveLength(1)
+    expect(asked).toEqual([{ principal: 'internal:payments', code: 'BOLTZ_NET_0_1', fn: 'pairs', onBehalfOf: SITE }])
+    expect(r.services.executorFor(BOLTZ_FACILITATOR_ID)?.id).toBe('boltz-swap')
+  })
+
+  it('does not offer Boltz while its row is off, and offers no executor for it in a private session', () => {
+    expect(services({ entries: () => [direct, { ...boltz, state: 'off' }] }).services.facilitators(SITE).map((facilitator) => facilitator.id)).toEqual([DIRECT_TRANSFER_ID])
+    expect(services({ privateSession: true }).services.executorFor(BOLTZ_FACILITATOR_ID)).toBeUndefined()
   })
 
   it('offers the direct transfer, whose quote reads the chain and the fees as the payments principal for the paying site', async () => {
@@ -81,7 +109,7 @@ describe('the payments services', () => {
 
   it('names the executors a stored leg may hold, and hands the ports of a site its own', () => {
     const r = services()
-    expect([...r.services.executorIds()]).toEqual(['direct-transfer'])
+    expect([...r.services.executorIds()]).toEqual(['direct-transfer', 'boltz-swap'])
     expect(r.services.portsFor(SITE)).not.toBe(r.services.portsFor('https://other.eth'))
   })
 

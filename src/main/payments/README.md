@@ -7,7 +7,7 @@ the person's order, into facilitators made for the paying site. `direct-transfer
 (`builtin:direct-transfer`, "Direct transfer (built in)"), appended to [`../integrations/builtins/index.ts`](../integrations/builtins/index.ts), and the
 facilitator of [`../../payments/facilitators/direct-transfer.ts`](../../payments/facilitators/direct-transfer.ts) over that site's reads.
 `holdings.ts` asks the wallet's one balance reader for the first Account's balances, the pinned tokens included. `leg-scores.ts` rates the legs of the routes the planner composed. `executors/` holds the
-executor of the direct transfer and the ports it reaches the world through.
+executors of the direct transfer and of the Boltz swap, and the ports they reach the world through. `boltz-source.ts` is the Boltz facilitator's row and source, and `swap-store.ts` keeps the swaps it made, so a refund survives a restart.
 
 | File | Job |
 |---|---|
@@ -22,10 +22,14 @@ executor of the direct transfer and the ports it reaches the world through.
 | `prepare-later.ts` | what stands between a later leg and its signature: the earlier leg's delivery, a new quote, the rules of now, the facilitator's `prepare` |
 | `payments-view.ts` | the panel as plain data, and Orivon's own words for every reason a payment stops |
 | `dev-fake-executor.ts` | the test build's fake facilitators and executors and `__orivonDevPayments`, which starts a payment over them |
+| `swap-store.ts` | `openSwapStore`: `<userData>/payments/boltz-swaps.json`, the swaps a Lightning payment made and the next refund key index; a swap is written before the person is asked to lock coins, and the index is written before it is handed out |
+| `boltz-source.ts` | the Boltz row (`builtin:boltz-swap`, "Boltz (built in)") and the `FacilitatorSource` of [`../../payments/facilitators/boltz.ts`](../../payments/facilitators/boltz.ts) over that site's reads, with the wallet's refund keys and the swap store |
 | `leg-scores.ts` | `createLegScores`: each leg's Web3 Score from the contract its signature is for, and the route's weakest-leg score; `legSubject` |
 | `executors/executor.ts` | `LegExecutor` (`start`, `advance`, `adopt`, `refund`), `LegState`, `ConfirmedLeg`, `LegError` |
 | `executors/direct-transfer.ts` | `createDirectTransferExecutor`: dispatches a leg to the Ethereum or the Bitcoin half |
 | `executors/ethereum-transfer.ts`, `executors/bitcoin-transfer.ts` | the two halves: the checks before a signature, the signature, the held bytes, and what done means |
+| `executors/boltz.ts` | `createBoltzExecutor`: checks the kept swap against the leg, locks the exact amount to the swap address, watches the service's word and the chain, ends on the preimage, and takes the coins back through the refund leaf once the time lock has passed |
+| `executors/boltz-ports.ts`, `executors/boltz-router-ports.ts` | the chain reads, the service's status and the refund signature the Boltz executor needs, and the ports over the router's internal door (`BTC_NET_0_1`, `BOLTZ_NET_0_1`, `BTC_0_1`) that fill them |
 | `executors/nonce-ledger.ts` | Ethereum nonces given out one at a time per paying address and chain |
 | `executors/ports.ts` | the ports an executor reaches the world through, so it runs under plain tests with fakes |
 | `executors/router-ports.ts` | the ports over the router's internal door and the light client's proven read |

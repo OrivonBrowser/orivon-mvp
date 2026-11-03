@@ -8,6 +8,8 @@ import { fail } from '../../broker/errors.js'
 import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { Facilitator } from '../../payments/facilitator.js'
+import { BOLTZ_FACILITATOR_ID } from '../../payments/facilitators/boltz.js'
+import type { BoltzNetwork } from '../../payments/facilitators/boltz.js'
 import { DIRECT_TRANSFER_ID } from '../../payments/facilitators/direct-transfer.js'
 import { NO_RULES } from '../../payments/rules.js'
 import type { PaymentRules, RuleContext } from '../../payments/rules.js'
@@ -19,11 +21,16 @@ import type { BuiltinVerifier } from '../standards/builtin-providers/environment
 import { createEthProvenRead } from '../standards/builtin-providers/eth-net.js'
 import type { StandardRouter } from '../standards/standard-router.js'
 import { confirmedCoinsOf, paymentsBitcoinAddresses, paymentsOwnBitcoin } from '../wallet/bitcoin-own-coins.js'
+import { boltzTestUrl } from '../verifier/test-seam.js'
 import { providePaymentsFeed } from '../wallet/payments-feed.js'
 import { walletReaders } from '../wallet/wallet-readers.js'
 import type { WalletReaders } from '../wallet/wallet-readers.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
+import { boltzSource } from './boltz-source.js'
 import { directTransferSource } from './direct-transfer-source.js'
+import { createBoltzExecutor } from './executors/boltz.js'
+import type { BoltzPorts } from './executors/boltz-ports.js'
+import { createBoltzPorts, createRouterBoltzClient } from './executors/boltz-router-ports.js'
 import { createDirectTransferExecutor } from './executors/direct-transfer.js'
 import type { PaymentPorts } from './executors/direct-transfer.js'
 import type { LegExecutor } from './executors/executor.js'
@@ -36,6 +43,7 @@ import type { StoredPayment } from './in-progress-model.js'
 import { createPaymentRunner } from './runner.js'
 import type { PaymentRunner } from './runner.js'
 import { reasonWords } from './payments-view.js'
+import { openSwapStore } from './swap-store.js'
 
 export interface PaymentsServices {
   /** The facilitators of the rows that are on, in the person's order, for the site at `origin`. None in a private session. */
@@ -66,6 +74,10 @@ export interface PaymentsOptions {
   /** Whether a mainnet receipt can be proven (the built-in light client is on). */
   readonly receiptsProvable: () => boolean
   readonly now: () => number
+  /** `<userData>/payments`, where the swaps made at Boltz are kept; left out, they are kept in memory only. */
+  readonly dir?: string
+  /** `regtest` only while a test build points Boltz at a loopback server. */
+  readonly boltzNetwork?: BoltzNetwork
 }
 
 const CHANGE_READ_MS = 15_000
@@ -73,16 +85,21 @@ const CHANGE_READ_MS = 15_000
 const noProvenRead: RouterPortsDeps['provenRead'] = async () => { throw fail('unavailable', 'no provider can answer this call now') }
 
 export function createPaymentsServices (options: PaymentsOptions): PaymentsServices {
-  const portsFor = (origin: string): PaymentPorts => {
+  const routerDeps = (): RouterPortsDeps => {
     const callInternal = options.callInternal()
     if (callInternal === undefined) throw fail('unavailable', 'the standards have not started')
     const readers = options.readers()
     const ownBitcoinAddresses = async (receive: string): Promise<readonly string[]> => readers === undefined ? [receive] : await paymentsBitcoinAddresses(readers.service)(receive)
-    return createRouterPorts({ callInternal, provenRead: options.provenRead() ?? noProvenRead, ownBitcoinAddresses })(origin)
+    return { callInternal, provenRead: options.provenRead() ?? noProvenRead, ownBitcoinAddresses }
   }
+  const portsFor = (origin: string): PaymentPorts => createRouterPorts(routerDeps())(origin)
+  const boltzPortsFor = (origin: string): BoltzPorts => createBoltzPorts(routerDeps())(origin)
+  const swaps = openSwapStore({ ...(options.dir === undefined ? {} : { dir: options.dir }), now: options.now })
+  const boltz = { now: options.now, network: options.boltzNetwork ?? 'mainnet', swaps, portsFor: boltzPortsFor, clientFor: (origin: string) => createRouterBoltzClient(() => routerDeps().callInternal, origin) }
   const direct = { now: options.now, testNetworks: options.testNetworks, receiptsProvable: options.receiptsProvable, portsFor }
-  const registry = createFacilitatorRegistry({ entries: options.entries, sources: [directTransferSource(direct)], privateSession: options.privateSession })
+  const registry = createFacilitatorRegistry({ entries: options.entries, sources: [directTransferSource(direct), boltzSource(boltz)], privateSession: options.privateSession })
   const executor = createDirectTransferExecutor(direct)
+  const boltzExecutor = createBoltzExecutor({ now: options.now, network: boltz.network, swaps, portsFor: boltzPortsFor })
   const holdings = createHoldings({
     balances: () => walletReaders()?.balances,
     account: async () => {
@@ -105,8 +122,8 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     facilitators: registry.active,
     supportedAssets: registry.supportedAssets,
     holdings: async (origin) => options.privateSession ? [] : await holdings(origin),
-    executorFor: (facilitatorId) => options.privateSession || facilitatorId !== DIRECT_TRANSFER_ID ? undefined : executor,
-    executorIds: () => new Set([executor.id]),
+    executorFor: (facilitatorId) => options.privateSession ? undefined : facilitatorId === DIRECT_TRANSFER_ID ? executor : facilitatorId === BOLTZ_FACILITATOR_ID ? boltzExecutor : undefined,
+    executorIds: () => new Set([executor.id, boltzExecutor.id]),
     portsFor
   }
 }
@@ -172,7 +189,9 @@ export const paymentsSubsystem: Subsystem = {
       triage: () => walletServices()?.triage.state() ?? emptyTriageState(),
       testNetworks: () => environment?.testNetworks() ?? false,
       receiptsProvable: () => environment?.receiptsProvable() ?? false,
-      now: Date.now
+      now: Date.now,
+      ...(ctx.privateSession ? {} : { dir: join(ctx.app.getPath('userData'), 'payments') }),
+      boltzNetwork: boltzTestUrl() === undefined ? 'mainnet' : 'regtest'
     })
     const services = started
     const dev = devPaymentsSeam(services)

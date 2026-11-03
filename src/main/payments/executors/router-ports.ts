@@ -44,7 +44,7 @@ function sendFailed (error: unknown): PortError {
 }
 
 /** A signature's error: only the person's own no is `declined`; a sheet that closed unanswered is `cancelled`; an answer that is gone or refused is not the person's decision. */
-function signFailed (error: unknown): LegError {
+export function signFailed (error: unknown): LegError {
   const code = codeOf(error)
   if (code === 'denied') return new LegError('declined', 'the person did not confirm the signature')
   if (code === 'closed') return new LegError('cancelled', 'the signature sheet closed without an answer')
@@ -89,12 +89,17 @@ function networkOf (chainId: number): ProvenReadOptions['network'] | null {
   return chainId === SEPOLIA_CHAIN_ID ? 'sepolia' : null
 }
 
+/** A call as the payments principal on behalf of the site at `origin`, asked on the payer's tab, or over the wallet's page when the payer has none. */
+export function askAs (callInternal: RouterPortsDeps['callInternal'], origin: string): (code: string, fn: string, args: readonly unknown[], signal: AbortSignal, payer?: Payer) => Promise<unknown> {
+  return async (code, fn, args, signal, payer) => {
+    const place = payer?.sender !== undefined ? { sender: payer.sender } : payer?.background === true ? { background: true as const } : {}
+    return await callInternal(PAYMENTS_PRINCIPAL, code, fn, args, { onBehalfOf: origin, signal, ...place })
+  }
+}
+
 export function createRouterPorts (deps: RouterPortsDeps): (origin: string) => PaymentPorts {
   return (origin) => {
-    async function ask (code: string, fn: string, args: readonly unknown[], signal: AbortSignal, payer?: Payer): Promise<unknown> {
-      const place = payer?.sender !== undefined ? { sender: payer.sender } : payer?.background === true ? { background: true as const } : {}
-      return await deps.callInternal(PAYMENTS_PRINCIPAL, code, fn, args, { onBehalfOf: origin, signal, ...place })
-    }
+    const ask = askAs(deps.callInternal, origin)
     const read = async (code: string, fn: string, args: readonly unknown[], signal: AbortSignal): Promise<unknown> => await ask(code, fn, args, signal).catch((error: unknown) => { throw error instanceof PortError ? error : readFailed() })
 
     const eth: EthPort = {
