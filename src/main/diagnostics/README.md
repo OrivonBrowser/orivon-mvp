@@ -75,8 +75,9 @@ Nym code here, so another host that runs a library can ask for it.
 **A failure that is not a crash is a note, and what else it said is a log line.** A node that does not start, a site's files
 that could not be checked or a page that could not be saved shows the person words and leaves no crash record, so a report
 could not be about it. The code that shows such a failure calls `noteProblem` from [`problem-hook.ts`](problem-hook.ts) with
-the area (`ipfs-node`, `light-client`), the words it showed, a short reason code and, apart, the detail, and opens
-`orivon://report` at `problemReportPath(id)` when the person asks to report it. The hook is filled when diagnostics starts and
+the area (`ipfs-node`, `light-client`, `app-setup`, `app-install`, `load`), the words it showed, a short reason code and, apart, the detail, and opens
+`orivon://report` at `problemReportPath(id)` when the person asks to report it: a sheet notes its failure as it is shown, and its
+Report this problem button, which names no note (only main knows which the sheet is about), opens the form there. The hook is filled when diagnostics starts and
 does nothing before and in a unit test, so a failure surface imports it and not the service, as the cards that report a
 crash import [`crash-lookup.ts`](crash-lookup.ts). A note holds the area, the words, the code, when it was first and last
 noted and how many times, and nothing else, because the report's `diagnostics` block promises no address, path or free text:
@@ -112,7 +113,8 @@ an `unclean-exit` record dated at the dump. The newest 10 dumps are kept and any
 every start. A dump goes into a report only when the person ticks its box, at most 5 MiB.
 
 **An unclean exit and a fatal error are one event.** The marker is removed at `will-quit`, so `app.exit()` and a crash
-leave it behind. A fatal error (`start.ts` calls `recordFatal` before `app.exit(1)`) already wrote a record, and the
+leave it behind. A fatal error (`start.ts` calls `recordFatal` before `app.exit(1)`, and so does the start that stops on a
+critical subsystem's failure, before its dialog) already wrote a record, and the
 next start does not add an unclean-exit record for the same run. A renderer crash does not count: it says nothing
 about whether the browser itself ended well.
 

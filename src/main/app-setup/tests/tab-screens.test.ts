@@ -147,7 +147,7 @@ describe('createTabSetup', () => {
     const answer = screens.sheet({ kind: 'download-failed', name: 'Ledger', reason: 'gateway 502' })
     const sheet = asks.find((ask) => ask.slot === 'center')!
     expect(sheet.overlay).toBe('app-setup-sheet')
-    expect(sheet.payload).toMatchObject({ token: 'token-0', kind: 'download-failed', canRetry: true })
+    expect(sheet.payload).toMatchObject({ token: 'token-0', kind: 'download-failed', canRetry: true, problem: { area: 'app-setup', code: 'download-failed' } })
     expect(asks.at(-2)!.payload).toMatchObject({ text: { busy: false } })
     expect(answerSheet('token-0', 'retry')).toBe(true)
     await expect(answer).resolves.toBe('retry')
