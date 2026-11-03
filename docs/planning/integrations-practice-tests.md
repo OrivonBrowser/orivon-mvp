@@ -2842,6 +2842,19 @@ PT-S6-03-1  A real Nano X signs a mainnet personal_sign through this integration
 
 ### S6-04 Speculos + virtual-HID harness and Ledger Account e2e
 
+````
+PT-S6-04-1  Speculos flow re-run after an image update
+  Added:     2026-11-03, S6-04, branch wip/int-S6-04
+  Check:     After the Speculos image or the pinned Ethereum app changes, the opt-in Ledger Account spec still installs the Account, adds the account at the seed's first address, signs a personal message and an EIP-1559 transaction with the buttons pressed on the emulated screen, and reports a rejection on the device as a rejection; and the screens the spec walks are the ones the app's own documentation and a real Nano X show for those requests
+  Why here:  The spec pins the app (Ethereum 1.22.5, built from Ledger's source) but pulls the emulator's image as published, and it finds the buttons to press by the words on the screen (`Review ...`, `Sign ...`, `Reject ...`); a newer image or app can reword a screen or add one, and only a person looking at the emulated screen next to a real device can say whether the spec still walks the same review
+  Setup:     A Linux machine with Docker and /dev/uhid. `docker pull ghcr.io/ledgerhq/speculos`, or a newer Ethereum tag in test/support/speculos/build-app.ts with the cache folder emptied. The branch's e2e build. Optionally a real Nano X on the same Ethereum app version to compare screens with
+  Steps:     1. Run `node test/support/speculos/build-app.ts` and the specs of test/support/speculos and test/integrations/e2e-ledger-account.test.ts with ORIVON_REQUIRE_SPECULOS=1. 2. Read the screens each signature drew (the spec's failure output prints them) and open the emulator's web page (the container's address on Docker's bridge, port 5000) during a signature. 3. Compare the order and wording of the review screens with a real Nano X signing the same personal message and transaction
+  Expected:  Every spec passes. The emulated screens read `Review message`, `Message`, the text, `Sign message`, `Reject message` and, for a transaction, `Review transaction`, `From`, `Amount`, `To`, `Max fees`, `Sign transaction`, `Reject transaction`, as the real device does, and the signatures recover to 0xDad77910DbDFdE764fC21FCD4E74D71bBACA6D8D
+  Failure:   A spec that stops with "no screen to approve within 40 presses" or "showed nothing to answer": the app reworded or added a screen, and the review helper in test/support/speculos/speculos.ts needs the new word. A signature that recovers to another address: the seed Speculos starts with changed, and SEED_ADDRESS needs the new one. A build that fails: the builder image or the pinned tag moved
+  Evidence:  The pinned tag and the image digest (`docker image inspect ghcr.io/ledgerhq/speculos --format '{{.Id}}'`), the spec output, and the screens the failure message lists
+  Status:    open
+````
+
 ### S6-05 Third-party Crypto and Address-list integrations: channel proxies, conformance at
 
 ### S6-06 On-the-fly integrations using the person's Account: 'Account', risk 8, 'can derive
