@@ -9,13 +9,13 @@ import type { RowWords } from '../../resolution/load-order.js'
 import { shortDnslinkValue } from '../../resolution/pointer-text.js'
 import { recordTypeOf } from '../../resolution/walk.js'
 
-/** `held`: the site is held back from a source Orivon cannot check until the person has answered a question about it. `held-node`: the same, because an Ethereum node that does not prove its answers said where the name points. */
-export type ErrorPage = ResolutionFailure | 'held' | 'held-node'
+/** `held`: the site is held back from a source Orivon cannot check until the person has answered a question about it. `held-node` and `held-resolver`: the same, because an Ethereum node or an installed name resolver that does not prove its answers said where the name points. */
+export type ErrorPage = ResolutionFailure | 'held' | 'held-node' | 'held-resolver'
 
 export const ERROR_PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'"
 
 /** The failures a later attempt may pass: the page offers to make one. */
-const MAY_PASS: ReadonlySet<ErrorPage> = new Set<ErrorPage>(['not-synced', 'unavailable', 'held', 'held-node'])
+const MAY_PASS: ReadonlySet<ErrorPage> = new Set<ErrorPage>(['not-synced', 'unavailable', 'held', 'held-node', 'held-resolver'])
 
 const PAGES: Readonly<Record<ErrorPage, { status: number, title: string, lead: string }>> = {
   'not-synced': {
@@ -52,6 +52,11 @@ const PAGES: Readonly<Record<ErrorPage, { status: number, title: string, lead: s
     status: 503,
     title: 'Orivon is asking before this site loads',
     lead: "An Ethereum node you use said where this name points, and it does not prove its answers, so Orivon cannot tell that the content is the one the name's owner chose. The site holds permissions it was given while its files were checked, so Orivon asks first. Answer the question above, or Try again to be asked again; you can also put Orivon's own light client, Helios, first in Integrations."
+  },
+  'held-resolver': {
+    status: 503,
+    title: 'Orivon is asking before this site loads',
+    lead: "A name resolver you installed said where this name points, and it does not prove its answers, so Orivon cannot tell that the content is the one the name's owner chose. The site holds permissions it was given while its files were checked, so Orivon asks first. Answer the question above, or Try again to be asked again; you can also put Orivon's own light client, Helios, first in Integrations."
   },
   unsupported: {
     status: 501,

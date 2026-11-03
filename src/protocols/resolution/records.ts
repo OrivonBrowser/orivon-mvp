@@ -99,8 +99,12 @@ export type Provenance =
   /** Said by an installed name resolver, which proves nothing: `provider` is the name its registry row gives it, never a word of its reply. */
   | { readonly via: 'integration', readonly provider: string, readonly proven: false }
 
-/** The name of the Ethereum node that said where a record points without proving it, when it came from one. A record read from DNS, taken from the address, or read by the light client has none. */
-export const unprovenNodeOf = (provenance: Provenance): string | undefined => provenance.via === 'chain' && !provenance.answeredBy.proven ? provenance.answeredBy.provider : undefined
+/**
+ * The name of the Ethereum node or the installed name resolver that said where a record points without proving it, when it came from one. A record read from DNS,
+ * taken from the address, or read by the light client has none.
+ */
+export const unprovenSourceOf = (provenance: Provenance): string | undefined =>
+  provenance.via === 'chain' && !provenance.answeredBy.proven ? provenance.answeredBy.provider : provenance.via === 'integration' ? provenance.provider : undefined
 
 /**
  * What a record is, which decides the rows that may load it. `contenthash` is the Site Owner Default: the one record a name's owner
@@ -223,10 +227,11 @@ export class SourceOffered extends ResolutionError {
  * The walk reached a source nothing can check (the row `row`, the web server `server`) for a site the shell holds back from one while it
  * holds permissions the person has not confirmed for it: nothing was fetched, and the page says the person is being asked. Never a
  * `SourceOffered`, whose link would put an offer of that very source on the page. `node`: the source is held because the Ethereum node
- * of that name said where the name points without proving it, whatever the row and whatever its files can be checked against.
+ * of that name said where the name points without proving it, whatever the row and whatever its files can be checked against; with
+ * `resolver`, an installed name resolver of that name said it.
  */
 export class SourceHeld extends ResolutionError {
-  constructor (readonly row: string, message: string, readonly server?: string, readonly node?: string) {
+  constructor (readonly row: string, message: string, readonly server?: string, readonly node?: string, readonly resolver?: true) {
     super('unavailable', message)
   }
 }

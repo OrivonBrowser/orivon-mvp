@@ -465,6 +465,8 @@ export interface SourceHeldNotice {
   readonly server?: string
   /** The Ethereum node that said where the name points without proving it, for a load held because of that and not because of a server. */
   readonly node?: string
+  /** With `node`: it names an installed name resolver, not an Ethereum node. */
+  readonly resolver?: true
   readonly navigation: boolean
 }
 

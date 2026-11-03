@@ -354,6 +354,7 @@ function isSourceHeld (message: Record<string, unknown>): boolean {
   return isServedName(message['host']) && typeof message['row'] === 'string' && (BUILTIN_ROW_IDS as readonly string[]).includes(message['row']) &&
     (message['server'] === undefined || isHeldServer(message['server'])) &&
     (message['node'] === undefined || (isShortString(message['node'], MAX_NODE_NAME) && !UNSHOWABLE.test(message['node']))) &&
+    (message['resolver'] === undefined || (message['resolver'] === true && message['node'] !== undefined)) &&
     typeof message['navigation'] === 'boolean'
 }
 

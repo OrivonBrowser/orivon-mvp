@@ -670,7 +670,10 @@ describe('the loopback server, for a site held back from a source nothing can ch
   const mounted: Array<{ host: string, hold: readonly string[] | undefined }> = []
   const getHeldSite = async (host: string, choice?: { readonly holdUnchecked?: readonly string[] }): Promise<SiteRecord> => {
     mounted.push({ host, hold: choice?.holdUnchecked })
-    if (choice?.holdUnchecked?.includes('node') === true) throw new SourceHeld('ipfs-node', 'dRPC does not prove its answer', undefined, 'dRPC')
+    if (choice?.holdUnchecked?.includes('node') === true) {
+      if (host === 'resolved.eth') throw new SourceHeld('ipfs-node', 'Fixture names does not prove its answer', undefined, 'Fixture names', true)
+      throw new SourceHeld('ipfs-node', 'dRPC does not prove its answer', undefined, 'dRPC')
+    }
     if (choice?.holdUnchecked !== undefined) throw new SourceHeld('https', 'the https row is a source Orivon cannot check', 'pick.example.org')
     return { site, resolver: 'stub', mountedAt: Date.now(), candidates: [], recordTypes: [] }
   }
@@ -688,9 +691,9 @@ describe('the loopback server, for a site held back from a source nothing can ch
   })
   afterAll(() => { heldServer.close() })
 
-  async function getHeld (headers: Record<string, string>): Promise<{ status: number, headers: Record<string, string | string[] | undefined>, text: string }> {
+  async function getHeld (headers: Record<string, string>, name = 'site.eth'): Promise<{ status: number, headers: Record<string, string | string[] | undefined>, text: string }> {
     return await new Promise((resolve) => {
-      const req = request({ host: '127.0.0.1', port: heldPort, path: '/', servername: 'site.eth', rejectUnauthorized: false, headers: { host: 'site.eth', ...headers } }, (res) => {
+      const req = request({ host: '127.0.0.1', port: heldPort, path: '/', servername: name, rejectUnauthorized: false, headers: { host: name, ...headers } }, (res) => {
         const chunks: Buffer[] = []
         res.on('data', (c: Buffer) => chunks.push(c))
         res.on('end', () => { resolve({ status: res.statusCode ?? 0, headers: res.headers, text: Buffer.concat(chunks).toString() }) })
@@ -722,6 +725,16 @@ describe('the loopback server, for a site held back from a source nothing can ch
     expect(reply.text).toContain('An Ethereum node you use said where this name points')
     expect(reply.text).toContain('<a class="retry" href="">Try again</a>')
     expect(notices).toEqual([{ host: 'site.eth', row: 'ipfs-node', node: 'dRPC', navigation: true }])
+  })
+
+  it('serves its own holding page when an installed name resolver that does not prove its answers pointed at the site, and tells the shell it is a resolver', async () => {
+    notices.length = 0
+    const reply = await getHeld({ 'x-orivon-hold-unchecked': 'node', ...NAVIGATE }, 'resolved.eth')
+    expect(reply.status).toBe(503)
+    expect(reply.headers['x-orivon-failure']).toBe('held')
+    expect(reply.text).toContain('A name resolver you installed said where this name points')
+    expect(reply.text).not.toContain('Ethereum node')
+    expect(notices).toEqual([{ host: 'resolved.eth', row: 'ipfs-node', node: 'Fixture names', resolver: true, navigation: true }])
   })
 
   it('mounts the site under the transports the shell stamped, so a hold over http alone is not a hold over https', async () => {

@@ -62,11 +62,13 @@ function serverOf (records: readonly NameRecord[]): string | undefined {
   return undefined
 }
 
-/** The hold at `step`, a source nothing can check reached by a site that holds permissions the person has not confirmed for one. A load an unproven Ethereum node pointed at is held whatever the row, and the question names the node. */
+/** The hold at `step`, a source nothing can check reached by a site that holds permissions the person has not confirmed for one. A load an unproven Ethereum node or an installed name resolver pointed at is held whatever the row, and the question names it. */
 function heldAt (name: string, step: Extract<WalkStep, { kind: 'try' }>): SourceHeld {
   const server = serverOf([step.record])
   if (step.unprovenBy !== undefined) {
-    return new SourceHeld(step.row, `${name} holds permissions it was given while its files were checked, and the Ethereum node ${step.unprovenBy}, which said where it points, does not prove its answers, so its content is held back until the person answers`, server, step.unprovenBy)
+    const resolver = step.record.provenance.via === 'integration'
+    const who = resolver ? `the name resolver ${step.unprovenBy}` : `the Ethereum node ${step.unprovenBy}`
+    return new SourceHeld(step.row, `${name} holds permissions it was given while its files were checked, and ${who}, which said where it points, does not prove its answers, so its content is held back until the person answers`, server, step.unprovenBy, resolver ? true : undefined)
   }
   return new SourceHeld(step.row, `${name} holds permissions it was given while its files were checked, so a source Orivon cannot check is held back until the person answers`, server)
 }
