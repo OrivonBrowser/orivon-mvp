@@ -11,7 +11,7 @@ import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
+import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { DENIED_MESSAGE, ETH_TO, settled, statusOf } from './pay-support.js'
@@ -41,6 +41,10 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
+async function outcomes (target: ElectronApplication): Promise<Array<{ readonly outcome: string }>> {
+  return await target.evaluate(() => [...((globalThis as unknown as { __orivonDevIntegrationInstall: { outcomes: Array<{ outcome: string }> } }).__orivonDevIntegrationInstall.outcomes)])
+}
+
 /** The amount the page asks for, 25.00 USD, in the units of the USDC the facilitator was asked about. */
 const ASKED = '25000000'
 
@@ -53,8 +57,17 @@ it('refuses a facilitator that declares a route the browser cannot carry out or 
   expect(keyUse.outcome).not.toBe('installed')
   expect(JSON.stringify(keyUse)).toContain('cannot use your keys or payments (ETH_0_1)')
 
-  const installed = await installFrom(app, SWAP_ORIGIN, ['testswap-standard', 'testswap-node', 'testswap'])
-  expect(installed.outcome).toBe('installed')
+  // The sound site is installed as a person does: the question lists what it offers and what it reaches, and Add to browser answers it.
+  await app.evaluate((_, url) => { (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string) => void } }).__orivonDevIntegrationInstall.install(url as string) }, `${SWAP_ORIGIN}/`)
+  const question = await waitQuestion(app, 90_000)
+  await question.waitForSelector('.q:not(.arming)')
+  const asked = await readQuestion(question)
+  const rows = asked.choices.map((choice, index) => `${choice} [${asked.risks[index] ?? ''}]`)
+  expect(rows.join('\n')).toMatch(/Offers payment routes: swap ETH to USDC \[Medium\]/)
+  expect(asked.choices.join('\n')).toContain('TESTSWAP_NET_0_1@testswap.eth')
+  expect(asked.choices.join('\n')).toContain('answered by Test Swap node (beside it)')
+  await answerQuestion(app, 'Add to browser')
+  expect(await waitFor(async () => (await outcomes(app)).some((each) => each.outcome === 'installed'), 90_000)).toBe(true)
   // Both hosts are running before the first site asks, as they are in a browser that has been open a while.
   await facilitatorSeen(app, SWAP_PRINCIPAL)
   expect(await facilitatorSeen(app, SWAP_PRINCIPAL)).toMatchObject({ quotes: [], prepares: [], statuses: [] })
