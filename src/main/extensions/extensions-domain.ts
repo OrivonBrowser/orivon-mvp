@@ -79,6 +79,8 @@ export function extensionsDomain (deps: ExtensionsDomainDeps): InternalDomain {
         case 'setEnabled': {
           const entry = findExtension(entries(), request.id)
           if (deps.isPrivate || entry === undefined || typeof request.enabled !== 'boolean') return undefined
+          // Switching it off stays allowed; on is refused while the revocation list names it.
+          if (request.enabled && deps.extensions.revocationOf(entry) !== undefined) return undefined
           await deps.extensions.setEnabled(entry.id, request.enabled)
           deps.notify()
           return { ok: true }

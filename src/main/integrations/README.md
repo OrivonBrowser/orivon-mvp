@@ -235,6 +235,10 @@ registry and the router read `revocationOf`, so a row Orivon turned off is skipp
 it. `setRevocations` takes only a list issued after the one in force, so an older list cannot lift a revocation, and a private
 session applies a later list in memory and writes nothing.
 
+**A newer list also reaches the extensions a site carries.** `revocation-subsystem.ts` calls `ctx.extensions.turnOffRevoked()` when the
+registry takes a list, as it takes the revoked standards out of the live registry: the rows are off in the service, and the
+extension itself is switched off in `../extensions/` (`revoked-extensions.ts`).
+
 **The test build asks fast, the ordinary build once a day.** `revocation-test-seam.ts` hands the feed a loopback address and a
 schedule of a second when `ORIVON_TEST_REVOCATIONS_URL` names one, and nothing when it names none, so a test run starts no
 fetch it did not set up. The variable is one of the markers `check:dev-grant-absent` looks for in an ordinary build.
