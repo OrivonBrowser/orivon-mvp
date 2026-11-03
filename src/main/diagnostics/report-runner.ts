@@ -16,6 +16,7 @@ import { appSocketReadings, buildDiagnostics, channelOf, reportedSettings } from
 import type { DiagnosticsFacts } from './diagnostics-facts.js'
 import { diagnostics } from './diagnostics-runner.js'
 import { readDumpBase64 } from './dump-files.js'
+import { networkReadings } from './network-hook.js'
 import type { Post } from './report-channel.js'
 import { reportDomain } from './report-domain.js'
 import type { TestKind } from './report-domain.js'
@@ -85,6 +86,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       appSockets: readAppSockets(broker),
       settings: reportedSettings((key) => services.settings.get(key))
     },
+    networks: networkReadings(),
     crashes: diagnostics()?.crashes() ?? [],
     problems: diagnostics()?.problems() ?? []
   }

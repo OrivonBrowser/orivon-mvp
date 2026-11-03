@@ -43,6 +43,7 @@ export const FACTS: DiagnosticsFacts = {
   displays: [{ width: 1920, height: 1080, scaleFactor: 1.25 }],
   processes: [{ type: 'Tab', workingSetKb: 2048 }, { type: 'Tab', workingSetKb: 1024 }, { type: 'GPU', workingSetKb: 512 }],
   browser: { windows: 1, tabs: 3, privateSession: false, tunnels: { tabs: { nym: 1, socks5: 0, direct: 0 } }, extensions: [{ id: 'abc', name: 'Ext', version: '1.0', enabled: true }], appSockets: [{ open: 5, inFlight: 2, allowance: 64 }], settings: { 'appearance.theme': 'system' } },
+  networks: [{ id: 'light-client', status: 'Asleep', tone: 'idle', on: true }, { id: 'ipfs', status: 'Not running', tone: 'bad', on: true }, { id: 'swarm', status: 'Off', tone: 'idle', on: false }, { id: 'nym', status: 'Running', tone: 'ok', on: true }],
   crashes: [CRASH],
   problems: [PROBLEM, OTHER_PROBLEM]
 }

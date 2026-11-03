@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import type { LocalNodeState } from '../../../protocols/local-node/protocol.js'
 import type { NymState } from '../../route/nym-status.js'
 import type { LightClientView } from '../../verifier/status-view.js'
@@ -199,5 +201,112 @@ describe('what wakes a listener', () => {
     r.emit.nodes()
     r.emit.setting('web3.lightClient')
     expect(heard).not.toHaveBeenCalled()
+  })
+})
+
+describe('noting what failed', () => {
+  afterEach(() => { setProblemNoter(() => undefined) })
+
+  /** A noter that gives every distinct area and summary its own id, as diagnostics does, and keeps what it was asked. */
+  function noter () {
+    const asked: NewProblem[] = []
+    const ids = new Map<string, string>()
+    setProblemNoter((problem) => {
+      asked.push(problem)
+      const key = `${problem.area}|${problem.summary}`
+      if (!ids.has(key)) ids.set(key, String(ids.size + 1).padStart(16, '0'))
+      return ids.get(key)
+    })
+    return asked
+  }
+
+  it('notes a card that failed when the popup\'s view is read, and a card that did not is not noted', () => {
+    const asked = noter()
+    const r = rig()
+    r.ipfsState = { state: 'failed', reason: 'the IPFS node exited with code 1' }
+    const source = createNetworksSource(r.env)
+    expect(source.view().cards[1]).toMatchObject({ id: 'ipfs', tone: 'bad' })
+    expect(asked).toHaveLength(1)
+    expect(asked[0]).toMatchObject({ area: 'ipfs-node', summary: 'IPFS node: Not running. the IPFS node exited with code 1.', code: 'exit-1' })
+  })
+
+  it('notes nothing while no card failed, and nothing for the toolbar dot', () => {
+    const asked = noter()
+    const r = rig()
+    r.ipfsState = { state: 'failed', reason: 'it stopped' }
+    const source = createNetworksSource(r.env)
+    expect(source.dot()).toBe('red')
+    expect(source.states()).toHaveLength(4)
+    expect(asked).toEqual([])
+    r.ipfsState = { state: 'ready', peers: 0 }
+    source.view()
+    expect(asked).toEqual([])
+  })
+
+  it('notes a failure that goes on once a minute and not on every redraw, so its count is not the number of redraws', () => {
+    const asked = noter()
+    const r = rig()
+    r.ipfsState = { state: 'failed', reason: 'it stopped' }
+    let time = 1_000_000
+    const source = createNetworksSource({ ...r.env, now: () => time })
+    source.view()
+    time += 2_000
+    source.view()
+    source.view()
+    expect(asked).toHaveLength(1)
+    time += 58_000
+    source.view()
+    expect(asked).toHaveLength(2)
+  })
+
+  it('notes again at once when the words of the failure change', () => {
+    const asked = noter()
+    const r = rig()
+    r.ipfsState = { state: 'failed', reason: 'it stopped' }
+    const source = createNetworksSource(r.env)
+    source.view()
+    r.ipfsState = { state: 'failed', reason: 'it stopped again, differently' }
+    source.view()
+    expect(asked.map((problem) => problem.summary)).toEqual(['IPFS node: Not running. it stopped.', 'IPFS node: Not running. it stopped again, differently.'])
+  })
+
+  it('opens the report at the note it made for the card, and at the plain form for a card with no note', () => {
+    noter()
+    const r = rig()
+    r.ipfsState = { state: 'failed', reason: 'it stopped' }
+    const source = createNetworksSource(r.env)
+    expect(source.reportPath('ipfs')).toBe('/')
+    source.view()
+    expect(source.reportPath('ipfs')).toBe('/problem/0000000000000001')
+    expect(source.reportPath('swarm')).toBe('/')
+  })
+
+  it('forgets the note of a card that recovered, so a press does not open a report about what no longer fails', () => {
+    noter()
+    const r = rig()
+    r.ipfsState = { state: 'failed', reason: 'it stopped' }
+    const source = createNetworksSource(r.env)
+    source.view()
+    r.ipfsState = { state: 'ready', peers: 0 }
+    source.view()
+    expect(source.reportPath('ipfs')).toBe('/')
+  })
+
+  it('answers nothing for what is not a card, so a request for another name opens nothing', () => {
+    noter()
+    const source = createNetworksSource(rig().env)
+    for (const id of ['tor', '', 5, undefined, null, { id: 'ipfs' }, '0000000000000001']) expect(source.reportPath(id)).toBeUndefined()
+  })
+
+  it('is read as plain words and flags by a bug report: each card\'s id, status, tone and switch, and nothing else', () => {
+    const r = rig()
+    r.ipfsState = { state: 'failed', reason: 'it stopped' }
+    r.values['web3.swarmNode'] = false
+    expect(createNetworksSource(r.env).states()).toEqual([
+      { id: 'light-client', status: 'Asleep', tone: 'idle', on: true },
+      { id: 'ipfs', status: 'Not running', tone: 'bad', on: true },
+      { id: 'swarm', status: 'Off', tone: 'idle', on: false },
+      { id: 'nym', status: 'Asleep', tone: 'idle', on: true }
+    ])
   })
 })

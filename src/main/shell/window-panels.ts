@@ -66,7 +66,7 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
     browserTunnels(services.settings, () => browserTunnelTabs(services.windows)))
 
   // The networks list is a panel inside this window rather than a second one -- ../networks/networks-panel.ts.
-  const networks = createNetworksPanel(win, win.contentView, services.networks, dirname, () => tabs.activeWebContents())
+  const networks = createNetworksPanel(win, win.contentView, services.networks, dirname, () => tabs.activeWebContents(), (path) => { tabs.openInternal('report', path) })
 
   const siteInfo = createSiteInfoPanel(
     win, win.contentView, siteInfoController, app.getPath('userData'),

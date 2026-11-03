@@ -66,6 +66,8 @@ it('lists the four nodes in order, each with a status word and a switch, under a
     expect(read.map((card) => card.name)).toEqual(['Ethereum light client', 'IPFS node', 'Swarm node', 'Nym tunnel'])
     for (const card of read) expect(['Running', 'Starting', 'Syncing', 'Asleep', 'Off', 'Not running']).toContain(card.status)
     expect(await popup.locator('.card .switch').count()).toBe(4)
+    // No node failed, so no card offers a report: the link is only on a card that failed (e2e-eth-light-client-status.test.ts).
+    expect(await popup.locator('.card-report:visible').count()).toBe(0)
     expect(await chrome.locator('#networks-btn .networks-dot').getAttribute('data-dot')).toBe('none')
     // Set ORIVON_UI_SHOTS_DIR to also photograph the popup in both colour schemes.
     await shoot(app, chrome, popup, 'networks-popup')

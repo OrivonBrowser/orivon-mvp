@@ -28,6 +28,10 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
       const result: unknown = await ipcRenderer.invoke(NETWORKS_COMMAND_CHANNEL, { type: 'setSwitch', id, on } satisfies NetworksCommand)
       return result === true
     },
+    /** "Report this problem" on a card that failed: asks main to open the report about that card's failure, and close the popup. Names the card only. */
+    reportProblem: (id: string): void => {
+      void ipcRenderer.invoke(NETWORKS_COMMAND_CHANNEL, { type: 'reportProblem', id } satisfies NetworksCommand)
+    },
     /** Pushed by main on every change of a node and every two seconds for the figures, while the popup is open. */
     onChange: (listener: (view: NetworksView) => void): void => {
       ipcRenderer.on(NETWORKS_CHANGED_CHANNEL, (_event, view: unknown) => { if (isView(view)) listener(view) })

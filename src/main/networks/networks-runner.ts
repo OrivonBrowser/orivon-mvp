@@ -1,7 +1,9 @@
 // Wires the Available networks source to the live nodes: the verifier host's light client, the IPFS and Swarm nodes,
-// the Nym tunnel and Electron's process metrics. The decisions are networks-source.ts's and networks-view.ts's.
+// the Nym tunnel and Electron's process metrics, and tells diagnostics where to read the nodes' state for a report. The
+// decisions are networks-source.ts's and networks-view.ts's.
 
 import { app } from 'electron'
+import { setNetworkReader } from '../diagnostics/network-hook.js'
 import { ipfsNode } from '../verifier/ipfs-node-subsystem.js'
 import { swarmNode } from '../verifier/swarm-node-subsystem.js'
 import { lightClientForcedOff, nodeTraffic, onVerifierChange, verifierProcessInfo, verifierView } from '../verifier/verifier-subsystem.js'
@@ -27,7 +29,7 @@ function readMetrics (): readonly ProcessMetric[] {
 }
 
 export function createNetworks (settings: SettingsStore, ctx: SubsystemContext): NetworksSource {
-  return createNetworksSource({
+  const source = createNetworksSource({
     settings: { get: (key) => settings.get(key), set: (key, value) => settings.set(key, value), isHeld: (key) => settings.heldKeys().includes(key), onChange: (listener) => settings.onChange(listener) },
     lightClient: { view: verifierView, forcedOff: lightClientForcedOff, process: verifierProcessInfo, onChange: onVerifierChange },
     ipfs: ipfsNode,
@@ -36,4 +38,6 @@ export function createNetworks (settings: SettingsStore, ctx: SubsystemContext):
     nym: nymSourceFor(ctx),
     metrics: readMetrics
   })
+  setNetworkReader(source.states)
+  return source
 }
