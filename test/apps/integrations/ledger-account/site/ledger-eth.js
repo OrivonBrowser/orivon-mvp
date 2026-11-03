@@ -308,6 +308,34 @@ function readSignature (data) {
   return { v: data[0], r: data.slice(1, 33), s: data.slice(33, 65) }
 }
 
+/** The offset in `bytes` of one RLP item's header, and the size of the item with it, or `undefined` when the bytes end first. */
+function rlpItem (bytes, at) {
+  const head = bytes[at]
+  if (head === undefined) return undefined
+  if (head < 0x80) return { start: at, end: at + 1 }
+  if (head < 0xb8) return { start: at, end: at + 1 + head - 0x80 }
+  if (head < 0xc0) return rlpLong(bytes, at, head - 0xb7)
+  if (head < 0xf8) return { start: at, end: at + 1 + head - 0xc0 }
+  return rlpLong(bytes, at, head - 0xf7)
+}
+
+function rlpLong (bytes, at, size) {
+  let length = 0
+  for (let i = 1; i <= size; i++) length = length * 256 + (bytes[at + i] ?? 0)
+  return { start: at, end: at + 1 + size + length }
+}
+
+/**
+ * Where the chain id (the `v` field) starts in a legacy transaction, or -1 for any other bytes. The app finishes a legacy transaction as one
+ * without a chain id when a piece ends exactly there.
+ */
+export function legacyChainOffset (transaction) {
+  if (transaction[0] < 0xc0) return -1
+  let at = transaction[0] < 0xf8 ? 1 : 1 + transaction[0] - 0xf7
+  for (let item = 0; item < 6 && at !== undefined; item++) at = rlpItem(transaction, at)?.end
+  return at ?? -1
+}
+
 export function ledgerEth (transport) {
   async function send (ins, p1, data, signal) {
     if (data.length > 255) throw new LedgerError('frame', 'data too long for one APDU')
@@ -317,12 +345,16 @@ export function ledgerEth (transport) {
     return out
   }
 
-  /** Sends `head` and `body` as the app takes a long input: the first APDU leads with the head, the rest are continuations. */
-  async function sendChunked (ins, head, body, signal) {
+  /**
+   * Sends `head` and `body` as the app takes a long input: the first APDU leads with the head, the rest are continuations. `avoid` is an offset
+   * of `body` no piece may end at: the app reads a piece that ends there as the end of the transaction.
+   */
+  async function sendChunked (ins, head, body, signal, avoid = -1) {
     let out = new Uint8Array(0)
     let offset = 0
     for (let first = true; first || offset < body.length; first = false) {
-      const room = CHUNK - (first ? head.length : 0)
+      let room = CHUNK - (first ? head.length : 0)
+      if (offset + room === avoid) room--
       const piece = body.subarray(offset, offset + room)
       out = await send(ins, first ? FIRST : MORE, first ? concat([head, piece]) : piece, signal)
       offset += piece.length
@@ -347,7 +379,7 @@ export function ledgerEth (transport) {
     },
     /** `transaction`: the unsigned bytes as the network hashes them (a type byte and RLP, or legacy RLP with the chain id). */
     async signTransaction (path, transaction, { signal } = {}) {
-      return await sendChunked(INS.transaction, pathBytes(path), transaction, signal)
+      return await sendChunked(INS.transaction, pathBytes(path), transaction, signal, legacyChainOffset(transaction))
     },
     async signPersonalMessage (path, message, { signal } = {}) {
       return await sendChunked(INS.personal, concat([pathBytes(path), uint32(message.length)]), message, signal)

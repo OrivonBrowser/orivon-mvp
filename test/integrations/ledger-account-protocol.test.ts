@@ -12,7 +12,7 @@ import { readTypedData } from '../../src/wallet/sign-payloads/eth-typed-data.js'
 import { ethPayload } from '../../src/wallet/sign-payloads/eth.js'
 import { verifySignature } from '../../src/wallet/verify-signature.js'
 import { CHANNEL, createJoiner, findLedger, LedgerError, openTransport, PACKET_SIZE, splitMessage, splitResponse, TAG } from '../apps/integrations/ledger-account/site/ledger-hid.js'
-import { checksumAddress, compressPublicKey, keccak256, ledgerEth, pathBytes, personalMessageDigest, recoveredSignature, typedDataHashes } from '../apps/integrations/ledger-account/site/ledger-eth.js'
+import { checksumAddress, compressPublicKey, keccak256, ledgerEth, legacyChainOffset, pathBytes, personalMessageDigest, recoveredSignature, typedDataHashes } from '../apps/integrations/ledger-account/site/ledger-eth.js'
 import { FakeHid, FakeHidDevice, FakeLedger } from './ledger-device-support.js'
 import type { FakeLedgerOptions } from './ledger-device-support.js'
 
@@ -298,6 +298,19 @@ describe('the Ethereum app\'s commands', () => {
     const second = nano({ legacyChainId: 137 })
     const legacySignature = finish(second.fake, await second.ethereum.signTransaction(PATH, legacy), keccak_256(legacy))
     expect(await valid(second.fake, 'eth-transaction', sealed('eth-transaction', legacy), legacySignature)).toBe('valid')
+  })
+
+  it('keeps a legacy transaction whole when the first piece would end where its chain id starts', async () => {
+    const to = '0x3535353535353535353535353535353535353535'
+    const build = (size: number): Uint8Array => hexToBytes(serializeTransaction({ type: 'legacy', chainId: 137, nonce: 3, gasPrice: 9n, gas: 21_000n, to, value: 7n, data: `0x${'ab'.repeat(size)}` }).slice(2))
+    const size = Array.from({ length: 140 }, (_each, at) => at).find((at) => legacyChainOffset(build(at)) === 129)
+    expect(size).toBeDefined()
+    const legacy = build(size as number)
+    const { ethereum, fake } = nano({ legacyChainId: 137 })
+    const signature = finish(fake, await ethereum.signTransaction(PATH, legacy), keccak_256(legacy))
+    expect(await valid(fake, 'eth-transaction', sealed('eth-transaction', legacy), signature)).toBe('valid')
+    expect(fake.log.every((each) => each.length <= 150)).toBe(true)
+    expect(fake.log.length).toBeGreaterThan(1)
   })
 
   it('signs the two hashes of typed data', async () => {

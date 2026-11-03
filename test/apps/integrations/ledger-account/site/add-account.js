@@ -1,5 +1,6 @@
 // The page that adds a Ledger account: it reads the first five addresses of the Ledger Ethereum account from the device, lets the person
-// pick one and keeps its path, address and public key in this site's storage, where the host reads them. Nothing is sent anywhere.
+// pick one and keeps its path, address and public key in this page's own storage. Opened as a site's page it runs in a tab's session, not
+// the host's sealed one, so the host does not read what it keeps and the tab is given no device chooser: the add step belongs in the panel.
 import { accountStore } from './host.js'
 import { describeWord, ledgerEth } from './ledger-eth.js'
 import { LedgerError, openTransport, requestLedger } from './ledger-hid.js'

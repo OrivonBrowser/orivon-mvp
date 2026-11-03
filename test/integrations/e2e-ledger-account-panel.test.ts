@@ -53,3 +53,6 @@ it('draws the three steps in the sheet and, with no Ledger plugged in, says so a
     await run.close()
   }
 }, QA_TEST_TIMEOUT_MS)
+
+// Owed once the panel draws outside a signature: opening add-account.html in a tab and adding an address must show in the routed accountList.
+it.todo('lists an account added from the add-account page, through the standards router')
