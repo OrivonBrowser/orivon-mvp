@@ -383,3 +383,61 @@ describe('a private window', () => {
     expect(reads).toEqual([`${ORIGIN}/page`])
   })
 })
+
+describe('an Account', () => {
+  const keys = (held: 'here' | 'device' | 'elsewhere', transport?: string): AccountIntegration['descriptors'][number] =>
+    ({ algorithm: { mode: 'hd-wallet', scheme: 'secp256k1-ecdsa', capabilities: ['sign'] }, key: { keyList: ['m/{*}'], held, ...(transport === undefined ? {} : { transport }) }, context: { maxPayloadSize: 4096 } }) as AccountIntegration['descriptors'][number]
+  const account = (descriptors: AccountIntegration['descriptors'], uses: readonly string[] = [], extra: Record<string, unknown> = {}): Integration =>
+    withUses({ type: 'account', id: 'acct', name: 'Test account', descriptors, ...extra } as Integration, ...uses)
+  const refusalsOf = async (declaration: Integration, others: readonly Integration[] = []): Promise<string[]> =>
+    (await planOf([declaration, ...others], ['acct', ...others.map((other) => other.id)])).items.find((item) => item.declaration.id === 'acct')?.refusals.map((refusal) => refusal.code) ?? []
+  const wordsOf = async (declaration: Integration): Promise<string[]> => (await planOf([declaration])).items[0]?.refusals.map((refusal) => refusal.words) ?? []
+
+  it('is runnable as a page, which keeps its keys on this computer or on a device and uses no code', async () => {
+    expect(await refusalsOf(account([keys('here')]))).toEqual([])
+    expect(await refusalsOf(account([keys('device')]))).toEqual([])
+  })
+
+  it('is refused any use of a code while it keeps its keys here or on a device', async () => {
+    expect(await refusalsOf(account([keys('here')], ['BTC_NET_0_1']))).toContain('account-reach')
+    expect(await refusalsOf(account([keys('device')], ['NAMES_0_1']))).toContain('account-reach')
+    expect(await wordsOf(account([keys('here')], ['BTC_NET_0_1']))).toContain('An Account that keeps its keys on this computer or on a device reaches no network and uses no code.')
+  })
+
+  it('is accepted keeping its keys elsewhere with the one transport they name as its only use', async () => {
+    expect(await refusalsOf(account([keys('elsewhere', 'BTC_NET_0_1')], ['BTC_NET_0_1']))).toEqual([])
+    expect(await refusalsOf(account([keys('elsewhere', 'BTC_NET_0_1'), keys('elsewhere', 'BTC_NET_0_1')], ['BTC_NET_0_1']))).toEqual([])
+  })
+
+  it('is refused a second code beside its transport, with the words that name the transport', async () => {
+    const declaration = account([keys('elsewhere', 'BTC_NET_0_1')], ['BTC_NET_0_1', 'ETH_NET_0_1_READONLY'])
+    expect(await refusalsOf(declaration)).toContain('account-reach')
+    expect(await wordsOf(declaration)).toContain('An Account may reach only the one transport its keys need (BTC_NET_0_1).')
+  })
+
+  it('is refused a use of a code that is not its transport, and a transport it does not use', async () => {
+    expect(await wordsOf(account([keys('elsewhere', 'BTC_NET_0_1')], ['ETH_NET_0_1_READONLY']))).toContain('An Account may reach only the one transport its keys need (BTC_NET_0_1).')
+    expect(await wordsOf(account([keys('elsewhere', 'BTC_NET_0_1')], []))).toContain('An Account may reach only the one transport its keys need (BTC_NET_0_1).')
+  })
+
+  it('is refused keys of different places in one declaration, however its uses read', async () => {
+    expect(await refusalsOf(account([keys('here'), keys('elsewhere', 'BTC_NET_0_1')], ['BTC_NET_0_1']))).toContain('account-reach')
+    expect(await refusalsOf(account([keys('here'), keys('elsewhere', 'BTC_NET_0_1')]))).toContain('account-reach')
+  })
+
+  it('is refused descriptors that name two transports, and a transport that is not a network code', async () => {
+    expect(await refusalsOf(account([keys('elsewhere', 'BTC_NET_0_1'), keys('elsewhere', 'ETH_NET_0_1')], ['BTC_NET_0_1']))).toContain('account-reach')
+    expect(await wordsOf(account([keys('elsewhere', 'NAMES_0_1')], ['NAMES_0_1']))).toContain('NAMES_0_1, the transport this Account reaches its keys through, is not a network code this browser knows.')
+  })
+
+  it('may name a transport the same site installs beside it', async () => {
+    const standardOf: Integration = { type: 'standard', id: 'std', name: 'Std', code: 'NOSTR_NET_0_1@site.example', module: 'std.json', hash: SHA }
+    expect(await refusalsOf(account([keys('elsewhere', 'NOSTR_NET_0_1@site.example')], ['NOSTR_NET_0_1@site.example']), [standardOf])).toEqual([])
+  })
+
+  it('asks for a severe grant whose line says the browser cannot stop it signing, and names no transport when it keeps its keys here', async () => {
+    const item = (await planOf([account([keys('here')])])).items[0]
+    expect(item?.grants).toEqual([{ id: 'account', ...integrationGrantRow('account'), optional: false, detail: 'Orivon cannot stop an Account from signing without asking.' }])
+    expect(item?.grants[0]?.risk).toBe(10)
+  })
+})

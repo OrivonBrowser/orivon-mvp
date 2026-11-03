@@ -14,6 +14,7 @@ import { mnemonicToAccount } from 'viem/accounts'
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { MAX_ADDRESSES } from '../../src/wallet/address-groups.js'
 import { shortAddress } from '../../src/main/wallet/address-views.js'
 import { appManifest, grantApp } from '../app-behaviours/app-behaviour-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
@@ -139,8 +140,8 @@ async function connectedAddress (site: Where): Promise<string | undefined> {
 
 const sameAddress = (a: string | undefined, b: string | undefined): boolean => a !== undefined && b !== undefined && a.toLowerCase() === b.toLowerCase()
 
-/** The first addresses of the test phrase on the MetaMask path: the address of the main group is the first and the ones a site gets of its own come after it. */
-const OWN_ADDRESSES = [1, 2, 3, 4, 5, 6].map((addressIndex) => mnemonicToAccount(PHRASE, { addressIndex }).address.toLowerCase())
+/** The addresses of the test phrase a site gets of its own on the MetaMask path: past the main addresses, which end at `MAX_ADDRESSES`. */
+const OWN_ADDRESSES = [0, 1, 2, 3, 4, 5].map((n) => mnemonicToAccount(PHRASE, { addressIndex: MAX_ADDRESSES + n }).address.toLowerCase())
 
 async function openUsesPage (popup: Page): Promise<void> {
   await popup.click('#uses-summary')

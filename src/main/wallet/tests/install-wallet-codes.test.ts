@@ -1,5 +1,8 @@
 import type { App } from 'electron'
 import { describe, expect, it } from 'vitest'
+import type { AccountIntegration } from '../../../contracts/index.js'
+import { declarationHashOf } from '../../../loader/manifest/integrations.js'
+import { LIST_WAIT_MS } from '../installed-accounts.js'
 import { setState } from '../../../integrations/registry-edit.js'
 import { NOT_RATED } from '../../../trust/operation-mix.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
@@ -45,13 +48,18 @@ async function setup (options: { privateSession?: boolean, phrase?: boolean } = 
   installWalletCodes(ctx, { wallet, scores: { operationFor: async () => NOT_RATED }, places: { contentsById: () => undefined, stillOnContents: () => false }, siteScore: async () => ({ level: null }), tell: async () => {} })
   await settled()
   const held = (): string[] => CODES.flatMap((code) => standards.providers.held(code).map((provider) => provider.id))
-  return { held, integrations, made, standards }
+  return { ctx, held, integrations, made, standards }
 }
 
 describe('the providers of the wallet codes', () => {
   it('are added once an Account can answer for each code', async () => {
     const { held } = await setup()
     expect(held()).toEqual(['builtin-eth-wallet', 'builtin-btc-wallet', 'builtin-nostr-wallet'])
+  })
+
+  it('come with the Ethereum compatibility shim, published for the control channel even while no Account can answer', async () => {
+    const { ctx } = await setup({ phrase: false })
+    expect(typeof ctx.compat?.ethereum).toBe('function')
   })
 
   it('are added for no code while there is no Account: the codes then have no provider and a site that was allowed reads null', async () => {
@@ -81,5 +89,22 @@ describe('the providers of the wallet codes', () => {
     await made.keystore.importPhrase({ phrase: PHRASE_A, label: 'Main account', memoryOnly: true })
     await settled()
     expect(held()).toHaveLength(3)
+  })
+
+  it('follow an installed Account whose list comes after the wait: no registry event is needed', async () => {
+    const { held, integrations, standards } = await setup({ phrase: false })
+    const declaration: AccountIntegration = {
+      type: 'account', id: 'keys', name: 'Keys',
+      descriptors: [{ algorithm: { mode: 'hd-wallet', scheme: 'secp256k1-schnorr', capabilities: ['sign', 'nip44-v2'] }, key: { keyList: ['m/44\'/1237\'/{*}'], held: 'here' }, context: { maxPayloadSize: 4096 } }]
+    }
+    let answer: ((list: unknown) => void) | undefined
+    const router = standards.router as unknown as { callInternal: (...call: unknown[]) => Promise<unknown> }
+    router.callInternal = async (_principal, _code, fn) => fn === 'accountList' ? await new Promise((resolve) => { answer = resolve }) : []
+    expect(integrations.install({ builtIn: false, origin: 'https://keys.example', declaration, declarationHash: declarationHashOf(declaration), key: 'account', installedAt: 2 }).ok).toBe(true)
+    await new Promise((resolve) => setTimeout(resolve, LIST_WAIT_MS + 200))
+    expect(held()).toEqual([])
+    answer?.([{ id: 'one', type: 'fixture', label: 'Keys', createdAt: 1, backedUp: true, state: 'ready' }])
+    await settled()
+    expect(held()).toContain('builtin-nostr-wallet')
   })
 })

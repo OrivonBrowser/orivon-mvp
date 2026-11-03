@@ -5,6 +5,7 @@
 
 import type { StandardModule } from '../module-format.js'
 import { createStandardRegistry, type StandardRegistry } from '../registry.js'
+import account from './account-0-1.json'
 import boltzNet from './boltz-net-0-1.json'
 import btc from './btc-0-1.json'
 import btcNet from './btc-net-0-1.json'
@@ -27,18 +28,19 @@ import widgets from './widgets-0-1.json'
 /** The official modules as parsed JSON; the registry validates them when it takes them. */
 export const OFFICIAL_MODULES: readonly StandardModule[] = [
   web3Score, ipfs, swarm, ethNet, btcNet, btcPrice, ethPrice, names, cryptoAccess, dataGathering, nostr,
-  eth, btc, password, thornodeNet, boltzNet, integrationList, widgets
+  eth, btc, password, thornodeNet, boltzNet, integrationList, widgets, account
 ] as unknown as readonly StandardModule[]
 
 /** SHA-256 of each module's canonical JSON (`canonicalJson`), by code. A test recomputes them; an edit to a file re-pins its line. */
 export const OFFICIAL_MODULE_SHA256: Readonly<Record<string, string>> = {
+  ACCOUNT_0_1: '6311556a2643413df835ce51d887758b5e04e4117f43c5853c3a91cd19b8e2d7',
   BOLTZ_NET_0_1: '9ef51d55fb04110c2885bc3fa1bc040d8f5f4669783b6b50fbd0bc23d280f457',
   BTC_0_1: '9e979c7363dacd395a64ae4234bb63fb6757c7c5f5a260bcb93f03072fb200e4',
   BTC_NET_0_1: '7860496002d5ace4c48aef623f5d1089d3109d0844b5e09c00166f731bb8cdf4',
   BTC_PRICE_0_1: '96722ff59a2982ed90590e3a6c3815c4a392b05d3fa45ab1fda4b4b9de5f740b',
   CRYPTO_ACCESS_0_1: 'e816705bc4253bdf8b443ead3dde5efbe1d12bc7e329bffab865eecf791336ae',
   DATA_GATHERING_0_1: '72e1f263fd22a6ad4e6eac0e3536bcd8df11022183f8b44a5ef25ed07a10dd26',
-  ETH_0_1: '0d7dc2e26f6d30efb01ef4a2549da6901fe6d2dcc0a329967637b748a97f3bc4',
+  ETH_0_1: '73ddd72bed6051695fd5c548ee9a1490ebb081c9ab21c52e879a9a9cc28ad5b5',
   ETH_NET_0_1: 'b66fd4d4274291ccee57a67462a8a60fec9f67cb441a099610e1a2cfc06fc90a',
   ETH_PRICE_0_1: '5156c857229af237b8a91fa124420c47fc01cc1219f9e8a970f777265586614d',
   INTEGRATION_LIST_0_1: 'e32ac8fdd86aa2006595e50e65c84e9f162245c51c429d58b77c69898fb2d036',

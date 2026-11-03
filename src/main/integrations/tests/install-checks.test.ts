@@ -30,7 +30,8 @@ describe('the runnable gate', () => {
       { type: 'search', id: 's', name: 'S', url: 'https://s.example/?q=%s' },
       standard('TRADE_0_1@site.example'),
       { ...nodeDeclaration('n', ['BTC_NET_0_1']), entry: 'node.html' },
-      { ...nodeDeclaration('n', ['BTC_NET_0_1']), hosting: 'component', module: 'n.wasm', hash: SHA }
+      { ...nodeDeclaration('n', ['BTC_NET_0_1']), hosting: 'component', module: 'n.wasm', hash: SHA },
+      { type: 'account', id: 'a', name: 'A', descriptors: [] }
     ]
     for (const declaration of runnable) expect(checkDeclaration(declaration, CTX), declaration.type).toEqual([])
   })
@@ -38,7 +39,6 @@ describe('the runnable gate', () => {
   it('refuses every other type with the words of a build that cannot run it yet', () => {
     const others: Integration[] = [
       { type: 'data-gathering', id: 'd', name: 'D', records: ['arw'] },
-      { type: 'account', id: 'a', name: 'A', descriptors: [] },
       { type: 'crypto', id: 'c', name: 'C', codes: ['XMR_0_1'] },
       { type: 'address-list', id: 'l', name: 'L', codes: ['XMR_0_1'] },
       { type: 'payment', id: 'p', name: 'P', legs: ['atomic-swap:BTC>XMR'] },

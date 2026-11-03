@@ -1,10 +1,11 @@
-// exposeOrdinaryTabSurface's install order: the children bridge reads the internal-net slot
-// exposeOrivon() creates, and exposeFetchRoute() releases that slot, so the bridge goes between.
+// exposeOrdinaryTabSurface's install order: the children bridge and window.ethereum read the internal-net slot
+// exposeOrivon() creates, and exposeFetchRoute() releases that slot, so both go between.
 import { expect, it, vi } from 'vitest'
 
 const order = vi.hoisted(() => [] as string[])
 vi.mock('../surface/orivon.js', () => ({ exposeOrivon: () => { order.push('orivon') } }))
 vi.mock('../expose-child-host-connect.js', () => ({ exposeChildHostConnect: () => { order.push('children') } }))
+vi.mock('../expose-ethereum.js', () => ({ exposeEthereum: () => { order.push('ethereum') } }))
 vi.mock('../expose-fetch-route.js', () => ({ exposeFetchRoute: () => { order.push('fetch-route') } }))
 vi.mock('../expose-shim-globals.js', () => ({ exposeShimGlobals: () => { order.push('shim-globals') } }))
 vi.mock('../embed-event-relay.js', () => ({ installEmbedEventRelay: () => { order.push('embed-event-relay') } }))
@@ -30,6 +31,11 @@ it('installs the children bridge after window.orivon and before the routed insta
   expect(order.indexOf('children')).toBeLessThan(order.indexOf('fetch-route'))
 })
 
+it('installs window.ethereum between window.orivon and the release of the slot it reads its page-caller check from', () => {
+  expect(order.indexOf('ethereum')).toBeGreaterThan(order.indexOf('orivon'))
+  expect(order.indexOf('ethereum')).toBeLessThan(order.indexOf('fetch-route'))
+})
+
 it('wraps the page\'s screen sharing for every ordinary tab', async () => {
   expect(order).toContain('display-capture')
 })
@@ -44,4 +50,16 @@ it('wraps the page\'s permission query for every ordinary tab', async () => {
 
 it('keeps a page from declaring window drag regions in every ordinary tab', async () => {
   expect(order).toContain('no-drag-regions')
+})
+
+it('gives an extension\'s own page no provider: nothing is installed there at all', async () => {
+  order.length = 0
+  vi.stubGlobal('location', { protocol: 'chrome-extension:' })
+  try {
+    const { exposeOrdinaryTabSurface } = await import('../ordinary-tab.js')
+    exposeOrdinaryTabSurface()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+  expect(order).toEqual([])
 })

@@ -13,10 +13,12 @@ import { loadingGapsSource, loadingSource } from './loading.js'
 import { nameResolutionSource } from './name-resolution.js'
 import { networkNodesSource } from './network-nodes.js'
 import { passwordsSource } from './passwords.js'
+import { paymentsSource } from './payments.js'
 import { scoresSource } from './scores.js'
 import { searchSource } from './search.js'
 import { standardsSource } from './standards.js'
 import { tunnelsSource } from './tunnels.js'
+import { uniswapSource } from './uniswap.js'
 
 /** What a source may read when it describes its rows. */
 export interface BuiltinEnv {
@@ -47,7 +49,9 @@ export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   accountSource,
   cryptoSource,
   addressListSource,
-  passwordsSource
+  passwordsSource,
+  paymentsSource,
+  uniswapSource
 ]
 
 /** Every row this build ships, in the order the sources are listed. */

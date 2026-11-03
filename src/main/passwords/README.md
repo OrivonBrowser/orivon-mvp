@@ -18,7 +18,7 @@ saved login and a filled one:
 | `chooser-overlays.ts`, `suggest-keys.ts`, `field-anchor.ts` | the chooser under the password button, and under a focused box with the keys main routes to it |
 | `fill-login.ts` | fills a chosen login or a generated password, only while the page is still at the login's origin |
 | `vault-account.ts` | the store as the built-in vault Account the wallet layers know: symmetric, no key, answering four `password-entry` operations and nothing else |
-| `passwords-provider.ts`, `password-code.ts`, `install-passwords-code.ts` | `PASSWORD_0_1`: the provider that asks the vault Accounts it is given (the built-in one alone in this build, provisional until installed Accounts are listed) and answers one caller, the typed door the chooser and the fill use, and the installer that adds the provider to the standards |
+| `passwords-provider.ts`, `password-code.ts`, `install-passwords-code.ts` | `PASSWORD_0_1`: the provider that asks the vault Accounts it is given (the built-in one, then each installed Account that holds `password-entry`, from `../wallet/installed-accounts.ts`) and answers one caller, the typed door the chooser and the fill use, and the installer that adds the provider to the standards |
 | `logins-state.ts`, `passwords-key-action.ts` | `ShellState.logins` for the address bar's password button, and the button's click |
 | `install-form-watch.ts` | the installer `../shell/shell-installers.ts` runs at start: the channel, the navigations, the settings and vault changes |
 

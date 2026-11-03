@@ -7,6 +7,7 @@ import { formatStandardCode, parseStandardCode } from '../../broker/policy/stand
 import { entryProvides } from '../../integrations/dependency-graph.js'
 import { backToBuiltIn } from '../../integrations/registry-edit.js'
 import { RECORD_TYPES } from '../../standards/record-types/index.js'
+import { accountKeyWords } from './account-words.js'
 import { askEachTimeId } from './builtins/link-schemes.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, entriesOf, allowedInPrivateWindows, groupOf as kindOf } from '../../integrations/registry-model.js'
@@ -52,7 +53,7 @@ export interface PageRow {
   readonly turnedOff?: string
   /** A widget a site offers, kept as a row of the dashboard type: it is never a dashboard a new tab can open. */
   readonly widget?: true
-  /** A few words after "Built in" on a built-in's row, such as the node it works through. */
+  /** A few words on the row: the node a built-in works through, where an Account keeps its keys, the path an Address list derives. */
   readonly note?: string
   /** A Web3 Score provider's block list, when this build has the switch: whether it is used, and what the browser holds of it. Set by the domain, not by `pageList`. */
   readonly blockList?: PageBlockList
@@ -220,6 +221,7 @@ export function pageList (
   const rows = groups.flatMap((group) => entriesOf(entries, group.type, group.key)).map((entry): PageRow => {
     const health = healthOf(entry)
     const turnedOff = turnedOffOf(entry)
+    const note = entry.note ?? accountKeyWords(entry.declaration)
     return {
       id: entry.id,
       key: entry.key,
@@ -235,7 +237,7 @@ export function pageList (
       privateWindows: allowedInPrivateWindows(entry),
       ...(entry.widget === undefined ? {} : { widget: true as const }),
       ...(turnedOff === undefined ? {} : { turnedOff }),
-      ...(entry.note === undefined ? {} : { note: entry.note })
+      ...(note === undefined ? {} : { note })
     }
   })
   const gaps = all.filter((entry) => entry.placeholder === true).map((entry): PageGap => ({ id: entry.id, key: entry.key, order: entry.order }))

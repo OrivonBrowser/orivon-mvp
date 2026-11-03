@@ -6,18 +6,23 @@ import type { ShellPlaces } from './shell-places.js'
 import { createOperationScore } from '../browsing/operation-score.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import type { SubsystemContext } from '../registry.js'
+import type { BuiltinVerifier } from '../standards/builtin-providers/environment.js'
 import type { BuiltinLinkHandler } from '../scheme-routing/builtin-handlers.js'
 import { openConfirmationForContents } from '../shell/confirm-sheet/confirm-for-contents.js'
 import { askConfirmationAnchored } from '../shell/confirm-sheet/confirm-anchor.js'
+import { balancesOverStandards } from './balances-source.js'
 import { createBitcoinLinks } from './bitcoin-link.js'
 import { MNEMONIC_ACCOUNT_ID } from './builtins.js'
 import { createWalletProviders } from './code-providers.js'
+import { installCompat } from './compat-slot.js'
 import { createNetReads } from './net-reads.js'
 import type { SignFlowDeps } from './sign-flow.js'
+import { installedAccountsOf } from './installed-accounts.js'
 import { createWalletDecoder } from './wallet-decode.js'
 import { publishWallet } from './connect-hook.js'
 import { createWalletSite } from './site-wallet.js'
 import { createWalletConnect } from './wallet-connect.js'
+import { publishWalletReaders } from './wallet-readers.js'
 import { createWalletEvents } from './wallet-events.js'
 import { createWalletService } from './wallet-service.js'
 import type { WalletService } from './wallet-service.js'
@@ -29,6 +34,8 @@ export interface WalletCodesDeps extends ShellPlaces {
   readonly wallet: WalletServices
   readonly scores: Pick<MixedScoreClient, 'operationFor'>
   readonly now?: () => number
+  /** The host request the balance reads make of the built-in light client. Left out, that client answers no read and the balances come from the person's other nodes. */
+  readonly verifier?: Pick<BuiltinVerifier, 'verifierEthRpc'>
 }
 
 /** What the wallet gives the rest of the browser. */
@@ -48,10 +55,11 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   wallet.triage.onChange(events.changed)
   wallet.keystore.onChange(events.changed)
   integrations.onChange(events.changed)
+  installedAccountsOf(ctx).onChange(events.changed)
 
   const service = createWalletService({
     entries: () => integrations.entries(),
-    accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: wallet.account }],
+    accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: wallet.account }, ...installedAccountsOf(ctx).sources()],
     triage: wallet.triage,
     kindOf: (code) => standards.view.lookup(code)?.kind,
     events
@@ -72,6 +80,10 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   const reads = createNetReads({ callInternal: (...call) => standards.router.callInternal(...call), now, routedApp: (origin) => ctx.routes?.hub.isApp(origin) === true && ctx.routes.hub.isRouted(origin) })
   const providers = createWalletProviders({ service, partiesOf: (context) => standards.router.partiesOf(context), reads, flow })
   const bitcoinLinks = createBitcoinLinks({ service, reads, flow, tell: deps.tell, privateSession: ctx.privateSession, now })
+
+  publishWalletReaders({ service, balances: balancesOverStandards(standards, deps.verifier, now) })
+
+  installCompat(ctx, wallet)
 
   let turn: Promise<void> = Promise.resolve()
   const settle = async (): Promise<void> => {
