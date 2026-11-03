@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { noteProblem, problemReportPath, setProblemNoter, sheetWords } from '../problem-hook.js'
+import { failureDetail, noteProblem, problemReportPath, setProblemNoter, sheetWords } from '../problem-hook.js'
 
 afterEach(() => { setProblemNoter(() => undefined) })
 
@@ -35,5 +35,15 @@ describe('sheetWords', () => {
     expect(sheetWords('This page couldn\'t be loaded', 'Trying again may help.')).toBe('This page couldn\'t be loaded: Trying again may help.')
     expect(sheetWords('Title', 'b'.repeat(200))).toBe('Title')
     expect(sheetWords('T', 'b'.repeat(197)).length).toBe(200)
+  })
+})
+
+describe('failureDetail', () => {
+  it('is the stack of an error, the text of anything else, and nothing for no failure', () => {
+    const error = new Error('render')
+    expect(failureDetail(error)).toBe(error.stack)
+    expect(failureDetail(new Error('no stack', { cause: 1 }))).toContain('no stack')
+    expect(failureDetail('the page had crashed')).toBe('the page had crashed')
+    expect(failureDetail(undefined)).toBeUndefined()
   })
 })

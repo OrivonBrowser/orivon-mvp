@@ -28,3 +28,9 @@ export function sheetWords (title: string, body: string): string {
   const both = `${title}: ${body}`
   return both.length <= SUMMARY_CHARS ? both : title
 }
+
+/** What a caught failure tells the log: an error's stack (or its message), or the state a caller names; undefined for no failure. Pass it as `detail`. */
+export function failureDetail (failure: unknown): string | undefined {
+  if (failure === undefined) return undefined
+  return failure instanceof Error ? failure.stack ?? failure.message : String(failure)
+}
