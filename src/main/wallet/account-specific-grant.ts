@@ -1,0 +1,238 @@
+// The "Account (specific)" grants: what the person let one site's own integration (the Crypto it runs on the fly for that site alone) use of
+// an Account, and the answers that took the question away. A grant is kept by (principal, scoped origin), apart from every row an install
+// reads, so adding the same integration to the browser never carries it over: the installed integration answers for every site, and this
+// grant was given for one. It names the declaration it was given for by hash, so a site that declares the integration differently is asked
+// again. Only a remembered grant is written; one given for this visit, a decline and everything in a private session stay in memory.
+import { mkdirSync, readFileSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
+import { parsePrincipal } from '../../broker/policy/principal.js'
+import { DebouncedWriter } from '../storage/debounced-writer.js'
+
+/** The load a grant was given on, as the code grants record it: files Orivon checked, or a page it could not check over https or over http. */
+export type GrantedUnder = 'checked' | 'unchecked-https' | 'unchecked-http'
+
+const GRANTED_UNDER: readonly unknown[] = ['checked', 'unchecked-https', 'unchecked-http']
+const HASH = /^[0-9a-f]{64}$/
+const FILE_VERSION = 1
+/** The most grants kept; past it the one written longest ago is dropped. */
+export const MAX_ACCOUNT_SPECIFIC_GRANTS = 2000
+const MAX_TEXT = 200
+
+/** The Account the person picked for the integration. The label is shown in the site info; the ids say which Account answers. */
+export interface GrantedAccount {
+  readonly entryId: string
+  readonly accountId: string
+  readonly label: string
+}
+
+export interface AccountSpecificGrant {
+  /** `integration:<origin>#<declarationId>` */
+  readonly principal: string
+  /** The site the integration runs for. */
+  readonly origin: string
+  /** SHA-256 of the declaration the person was asked about. */
+  readonly declarationHash: string
+  readonly account: GrantedAccount
+  readonly duration: 'remembered' | 'this-time'
+  readonly givenUnder?: GrantedUnder
+}
+
+export interface AccountSpecificGrants {
+  /** True when remembered grants are kept on disk. */
+  readonly persistent: boolean
+  /** The grant for (principal, origin) given for exactly this declaration, or undefined. A grant given for another declaration is dropped here, so the next use asks again. */
+  get: (principal: string, origin: string, declarationHash: string) => AccountSpecificGrant | undefined
+  /** Keeps the grant, replacing any for the same (principal, origin). False when it is not one this store would read back. */
+  grant: (grant: AccountSpecificGrant) => boolean
+  /** The switch of the site info: takes the grant back. Whether there was one. */
+  revoke: (principal: string, origin: string) => boolean
+  /** What the site's integrations may use of an Account now, in the order they were given. */
+  ofOrigin: (origin: string) => readonly AccountSpecificGrant[]
+  /** Every grant, for the sources a hold is built from. */
+  all: () => readonly AccountSpecificGrant[]
+  /** The site's last page closed: what was given for this time ends, and so does every decline. A remembered grant stays. */
+  endVisit: (principal: string) => void
+  /** The integration is no longer one the site runs for itself (it was added to the browser): every grant of it ends, whatever its duration. */
+  dropPrincipal: (principal: string) => void
+  /** Delete: every grant of an integration of this origin, whatever its duration. How many. */
+  forgetOrigin: (origin: string) => number
+  /** Clear data: every grant. How many. */
+  forgetAll: () => number
+  /** The person closed the notice that no Account is there to answer: later uses of the same visit fail at once. */
+  decline: (principal: string, origin: string) => void
+  declined: (principal: string, origin: string) => boolean
+  onChange: (listener: () => void) => () => void
+  flush: () => Promise<void>
+}
+
+const keyOf = (principal: string, origin: string): string => `${principal}\n${origin}`
+
+const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= MAX_TEXT
+
+function isOrigin (value: unknown): value is string {
+  if (typeof value !== 'string') return false
+  try {
+    const parsed = new URL(value)
+    return (parsed.protocol === 'https:' || parsed.protocol === 'http:') && parsed.origin === value
+  } catch {
+    return false
+  }
+}
+
+/** The grant a value is, or undefined: the file is the person's to edit, so nothing is taken as it stands. */
+function readGrant (value: unknown): AccountSpecificGrant | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const { principal, origin, declarationHash, account, givenUnder } = value as Record<string, unknown>
+  if (typeof principal !== 'string' || !isOrigin(origin)) return undefined
+  const parsed = parsePrincipal(principal)
+  if (parsed?.kind !== 'integration' || parsed.origin !== origin) return undefined
+  if (typeof declarationHash !== 'string' || !HASH.test(declarationHash)) return undefined
+  if (typeof account !== 'object' || account === null) return undefined
+  const { entryId, accountId, label } = account as Record<string, unknown>
+  if (!text(entryId) || !text(accountId) || !text(label)) return undefined
+  if (givenUnder !== undefined && !GRANTED_UNDER.includes(givenUnder)) return undefined
+  return { principal, origin, declarationHash, account: { entryId, accountId, label }, duration: 'remembered', ...(givenUnder === undefined ? {} : { givenUnder: givenUnder as GrantedUnder }) }
+}
+
+export function createAccountSpecificGrants (filePath: string | null): AccountSpecificGrants {
+  /** Insertion order is write order, so the first key is the grant written longest ago. */
+  const held = new Map<string, AccountSpecificGrant>()
+  const declines = new Set<string>()
+  const listeners = new Set<() => void>()
+  let loaded = false
+  const writer = filePath === null ? null : new DebouncedWriter(async () => { writeNow() })
+
+  const changed = (): void => { for (const listener of [...listeners]) listener() }
+
+  function writeNow (): void {
+    if (filePath === null) return
+    try {
+      mkdirSync(dirname(filePath), { recursive: true })
+      const remembered = [...held.values()].filter((grant) => grant.duration === 'remembered').map(({ duration: _duration, ...rest }) => rest)
+      writeFileAtomic(filePath, JSON.stringify({ version: FILE_VERSION, grants: remembered }, null, 2))
+    } catch (error) {
+      console.error('[orivon] failed to persist the Account (specific) grants:', error)
+      throw error
+    }
+  }
+
+  /** Reads the file on first use. A file that is missing, corrupt or of another version starts the store empty. */
+  function load (): void {
+    if (loaded) return
+    loaded = true
+    if (filePath === null) return
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(readFileSync(filePath, 'utf8'))
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.warn('[orivon] the Account (specific) grants are unreadable, starting with none:', error)
+      return
+    }
+    if (typeof parsed !== 'object' || parsed === null || (parsed as { version?: unknown }).version !== FILE_VERSION) return
+    const stored = (parsed as { grants?: unknown }).grants
+    if (!Array.isArray(stored)) return
+    for (const value of stored) {
+      const grant = readGrant(value)
+      if (grant !== undefined) held.set(keyOf(grant.principal, grant.origin), grant)
+    }
+    trim()
+  }
+
+  function trim (): void {
+    for (const key of held.keys()) {
+      if (held.size <= MAX_ACCOUNT_SPECIFIC_GRANTS) break
+      held.delete(key)
+    }
+  }
+
+  /** Drops every grant `drop` names and says so; the file is rewritten only when a remembered one went. */
+  function remove (drop: (grant: AccountSpecificGrant) => boolean): number {
+    load()
+    let count = 0
+    let wrote = false
+    for (const [key, grant] of [...held]) {
+      if (!drop(grant)) continue
+      held.delete(key)
+      count += 1
+      if (grant.duration === 'remembered') wrote = true
+    }
+    if (count === 0) return 0
+    if (wrote) writer?.schedule()
+    changed()
+    return count
+  }
+
+  return {
+    persistent: filePath !== null,
+
+    get (principal, origin, declarationHash) {
+      load()
+      const found = held.get(keyOf(principal, origin))
+      if (found === undefined) return undefined
+      if (found.declarationHash === declarationHash) return found
+      remove((grant) => grant === found)
+      return undefined
+    },
+
+    grant (grant) {
+      load()
+      const kept = readGrant({ ...grant, duration: undefined })
+      if (kept === undefined) return false
+      held.delete(keyOf(grant.principal, grant.origin))
+      held.set(keyOf(grant.principal, grant.origin), { ...kept, duration: grant.duration })
+      declines.delete(keyOf(grant.principal, grant.origin))
+      trim()
+      if (grant.duration === 'remembered') writer?.schedule()
+      changed()
+      return true
+    },
+
+    revoke (principal, origin) {
+      return remove((grant) => grant.principal === principal && grant.origin === origin) > 0
+    },
+
+    ofOrigin (origin) {
+      load()
+      return [...held.values()].filter((grant) => grant.origin === origin)
+    },
+
+    all () {
+      load()
+      return [...held.values()]
+    },
+
+    endVisit (principal) {
+      for (const key of [...declines]) if (key.startsWith(`${principal}\n`)) declines.delete(key)
+      remove((grant) => grant.principal === principal && grant.duration === 'this-time')
+    },
+
+    dropPrincipal (principal) {
+      for (const key of [...declines]) if (key.startsWith(`${principal}\n`)) declines.delete(key)
+      remove((grant) => grant.principal === principal)
+    },
+
+    forgetOrigin (origin) {
+      for (const key of [...declines]) if (key.endsWith(`\n${origin}`)) declines.delete(key)
+      return remove((grant) => grant.origin === origin)
+    },
+
+    forgetAll () {
+      declines.clear()
+      return remove(() => true)
+    },
+
+    decline (principal, origin) {
+      declines.add(keyOf(principal, origin))
+    },
+
+    declined: (principal, origin) => declines.has(keyOf(principal, origin)),
+
+    onChange (listener) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+
+    flush: async () => { await writer?.flush() }
+  }
+}

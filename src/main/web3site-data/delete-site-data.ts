@@ -35,6 +35,15 @@ export function walletConnectionsStep (forget: (origin: string) => void, grantsS
   }
 }
 
+/**
+ * The step that forgets what the site's own integrations may use of an Account: every "Account (specific)" grant of an `integration:<origin>#<id>` principal whose
+ * origin is the site, remembered or given for this time. The permissions step never touches an integration's principal, so this is the one that does. After the
+ * wallet connections, since it keeps a store apart from the code grants; `forget` is the store's own and throws when the removal could not be kept.
+ */
+export function accountSpecificGrantsStep (forget: (origin: string) => void): DeleteStep {
+  return { name: 'what its own integrations may use of your account', run: forget }
+}
+
 /** The step that takes the site's permissions back; `forget` is the broker's. An origin it failed for is put in `failed`, which `walletConnectionsStep` reads. */
 export function permissionsStep (forget: (origin: string) => Promise<void> | void, failed: Set<string>): DeleteStep {
   return {

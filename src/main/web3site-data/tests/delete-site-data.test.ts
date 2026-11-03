@@ -9,9 +9,10 @@ import { CodePartitions, createCodeFilesForgetter, createOriginProfileForgetter 
 import { LoadChoicesStore } from '../../verifier/load-choices.js'
 import { codePartition } from '../../verifier/verifier-requests.js'
 import { createOnTheFlyChoices } from '../../integrations/on-the-fly-choices.js'
-import { confirmedGrantsStep, deleteSiteData, integrationsStep, keptFilesStep, loadChoicesStep, onTheFlyStep, permissionsStep, walletConnectionsStep } from '../delete-site-data.js'
+import { accountSpecificGrantsStep, confirmedGrantsStep, deleteSiteData, integrationsStep, keptFilesStep, loadChoicesStep, onTheFlyStep, permissionsStep, walletConnectionsStep } from '../delete-site-data.js'
 import { allocateGroup, choiceFor, setSiteChoice } from '../../../wallet/address-groups.js'
 import type { TriageEdit } from '../../../wallet/address-groups.js'
+import { createAccountSpecificGrants } from '../../wallet/account-specific-grant.js'
 import { createConnections } from '../../wallet/connections.js'
 import { createTriageStore } from '../../wallet/triage-store.js'
 import type { DeleteStep } from '../delete-site-data.js'
@@ -464,5 +465,50 @@ describe('the step that forgets how a site was connected to the wallet', () => {
     const report = await deleteSiteData({ refusals: [() => 'a tab of this site is open'], steps: [walletConnectionsStep((origin) => { connections.forget(origin) })] }, ORIGIN)
     expect(report.ok).toBe(false)
     expect(connections.get(ORIGIN, ETH)).toBeDefined()
+  })
+})
+
+describe('forgetting what a site\'s own integrations may use of an Account', () => {
+  const OTHER = 'https://other.example'
+  const PRINCIPAL = `integration:${ORIGIN}#token`
+  const grantFor = (principal: string, origin: string, duration: 'remembered' | 'this-time' = 'remembered') =>
+    ({ principal, origin, declarationHash: 'a'.repeat(64), account: { entryId: 'builtin:orivon-mnemonic', accountId: 'main', label: 'Main account' }, duration }) as const
+
+  it('forgets every Account (specific) grant of an integration of the site, remembered or given for this time, and no other site\'s', async () => {
+    const grants = createAccountSpecificGrants(null)
+    grants.grant(grantFor(PRINCIPAL, ORIGIN))
+    grants.grant(grantFor(`integration:${ORIGIN}#second`, ORIGIN, 'this-time'))
+    grants.grant(grantFor(`integration:${OTHER}#token`, OTHER))
+    const report = await deleteSiteData({ refusals: [], steps: [accountSpecificGrantsStep((origin) => { grants.forgetOrigin(origin) })] }, ORIGIN)
+    expect(report).toEqual({ ok: true, failed: [] })
+    expect(grants.ofOrigin(ORIGIN)).toEqual([])
+    expect(grants.ofOrigin(OTHER)).toHaveLength(1)
+  })
+
+  it('reaches a grant the permissions step cannot: the site\'s own grants are not an integration principal\'s', async () => {
+    const grants = createAccountSpecificGrants(null)
+    grants.grant(grantFor(PRINCIPAL, ORIGIN))
+    await deleteSiteData({ refusals: [], steps: [permissionsStep(() => {}, new Set())] }, ORIGIN)
+    expect(grants.ofOrigin(ORIGIN)).toHaveLength(1)
+    await deleteSiteData({ refusals: [], steps: [accountSpecificGrantsStep((origin) => { grants.forgetOrigin(origin) })] }, ORIGIN)
+    expect(grants.ofOrigin(ORIGIN)).toEqual([])
+  })
+
+  it('is its own step, named in the report when it fails, and the steps around it still run', async () => {
+    const { ran, step } = recorder()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const report = await deleteSiteData({ refusals: [], steps: [step('before'), accountSpecificGrantsStep(() => { throw new Error('the grants could not be removed') }), step('after')] }, ORIGIN)
+    error.mockRestore()
+    expect(report).toEqual({ ok: false, failed: [accountSpecificGrantsStep(() => {}).name] })
+    expect(accountSpecificGrantsStep(() => {}).name).not.toBe(walletConnectionsStep(() => {}).name)
+    expect(ran).toEqual([`before:${ORIGIN}`, `after:${ORIGIN}`])
+  })
+
+  it('forgets nothing when the site is in use', async () => {
+    const grants = createAccountSpecificGrants(null)
+    grants.grant(grantFor(PRINCIPAL, ORIGIN))
+    const report = await deleteSiteData({ refusals: [() => 'a tab of this site is open'], steps: [accountSpecificGrantsStep((origin) => { grants.forgetOrigin(origin) })] }, ORIGIN)
+    expect(report.ok).toBe(false)
+    expect(grants.ofOrigin(ORIGIN)).toHaveLength(1)
   })
 })
