@@ -149,7 +149,7 @@ it('shows each list\'s addresses five at a time, labels them by group, copies on
   const shared = await siteAt('lists-shared', LEVEL_2)
   const own = await siteAt('lists-own', LEVEL_2)
   expect(same(await allow(shared), ETH_ADDRESS_0)).toBe(true)
-  expect(same(await allow(own, true), METAMASK(1))).toBe(true)
+  expect((await allow(own, true))?.toLowerCase()).toBe(METAMASK(1).toLowerCase())
 
   const page = await openWallet('/addresses', 'Addresses')
   expect(await page.locator('.side-item[aria-current="page"]').textContent()).toBe('Addresses')
@@ -200,7 +200,7 @@ it('moves a site to the list the person picked for it only, and a change of the 
   const followed = await siteAt('lists-follows', LEVEL_2)
   const picked = await siteAt('lists-picks', LEVEL_2)
   expect(same(await allow(followed), ETH_ADDRESS_0)).toBe(true)
-  expect(same(await allow(picked, true), METAMASK(2))).toBe(true)
+  expect((await allow(picked, true))?.toLowerCase()).toBe(METAMASK(2).toLowerCase())
 
   // The Connections view: the site takes the Ledger Live path; the other does not move.
   let page = await openWallet('/connections', 'Connections')
@@ -263,22 +263,23 @@ it('switches a site off: its handle fails, its next request is asked even at Lev
   expect(await waitFor(async () => (await activeTabId(chrome)) === opened.tabId)).toBe(true)
   expect(await callHeld(off.server, opened.view, 'getAddresses', [])).not.toBe('ok')
 
-  // Its next orivon.use is a question, not the rule again.
-  const asked = connect(off, opened.view)
+  // Its next orivon.use is a question, not the rule again, also for a group it did not hold when it was switched off. A Not now ends the asking for the visit, so each is asked in a visit of its own.
+  const other = connect(off, opened.view, ['sign'], 'signMessage', [bytesOf('after switch-off')])
+  const first = await waitQuestion(app)
+  await first.waitForSelector('.q:not(.arming)')
+  expect(other.settled(), 'the call waits for the person').toBe(false)
+  await answerQuestion(app, 'Not now')
+  await other.address
+  await closeSiteTab(app, chrome, opened.tabId, off.origin)
+
+  const again = await visitInNewTab(app, chrome, `${off.origin}/`)
+  const asked = connect(off, again.view)
   const question = await waitQuestion(app)
   await question.waitForSelector('.q:not(.arming)')
   expect(asked.settled(), 'the call waits for the person').toBe(false)
   await answerQuestion(app, 'Not now')
   expect(await asked.address).toBeUndefined()
-
-  // Nor does it come back through a group it did not hold when it was switched off.
-  const other = connect(off, opened.view, ['sign'], 'signMessage', [bytesOf('after switch-off')])
-  const second = await waitQuestion(app)
-  await second.waitForSelector('.q:not(.arming)')
-  expect(other.settled(), 'the call waits for the person').toBe(false)
-  await answerQuestion(app, 'Not now')
-  await other.address
-  await closeSiteTab(app, chrome, opened.tabId, off.origin)
+  await closeSiteTab(app, chrome, again.tabId, off.origin)
 
   // The other Level 4 site is still connected without one.
   expect(await addressOf(stays)).toBeDefined()
@@ -347,7 +348,8 @@ it('shows a signature made while the Activity view is open, with no reload', asy
   await site.sign('while open', 'reject')
   await chrome.evaluate((id) => { document.querySelector<HTMLElement>(`.tab[data-id="${id}"]`)?.click() }, walletTab)
   expect(await waitFor(async () => (await activeTabId(chrome)) === walletTab)).toBe(true)
-  expect(await waitFor(async () => (await page.locator('.atable.log tbody tr').count()) === held + 1, 20_000)).toBe(true)
+  await waitFor(async () => (await page.locator('.atable.log tbody tr').count()) === held + 1, 20_000)
+  expect(await page.locator('.atable.log tbody tr').count()).toBe(held + 1)
   expect(await page.locator('.atable.log tbody tr td:nth-child(5)').first().textContent()).toBe('Rejected')
   expect(await page.evaluate(() => (window as unknown as { keptAcrossSigning?: boolean }).keptAcrossSigning), 'the page was not reloaded').toBe(true)
   expect(await noNativeDialogs(app)).toEqual([])
