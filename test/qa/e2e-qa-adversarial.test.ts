@@ -20,7 +20,9 @@ import { confirmGone } from '../support/confirm-support.js'
 import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { allowOnThisSite, request, refused } from '../integrations/ethereum-support.js'
+import { connectDapp, heard, heardAccounts, listen } from '../integrations/ethereum-events-support.js'
 import { startAppServer } from '../integrations/use-support.js'
+import type { AppServer } from '../integrations/use-support.js'
 import { questionGone, stubNativeDialogs } from '../support/question-support.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
 import { collected, windowGeometry } from '../support/qa-evidence.mjs'
@@ -238,4 +240,47 @@ describe('window.ethereum: a page speaks for its own origin and a frame has noth
       await rpc.close()
     }
   }, QA_TEST_TIMEOUT_MS * 2)
+})
+
+describe('window.ethereum events: a page hears only what is owed to it', () => {
+  const ADDRESS = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
+
+  it('[app:ethereum-events-follow-revoke] keeps one tab\'s revoke from another tab on another origin, and an origin a tab has left from the origin it moved to', async () => {
+    const rpc = await startEthRpcFixture()
+    const { app, chrome } = await launchShell({ env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: rpc.url } })
+    const page = async (): Promise<AppServer> => await startAppServer({ '/': { type: 'text/html; charset=utf-8', body: '<!doctype html><title>dapp</title><body>dapp</body>' } })
+    const [one, two, three] = [await page(), await page(), await page()] as [AppServer, AppServer, AppServer]
+    try {
+      await stubNativeDialogs(app)
+      const first = { server: one, view: await visit(app, chrome, `${one.origin}/`) }
+      await listen(first)
+      await connectDapp(app, first, ADDRESS)
+
+      // A second tab on another origin listens too, and is not connected.
+      await chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('tab.new') })
+      const second = { server: two, view: await visit(app, chrome, `${two.origin}/`) }
+      await listen(second)
+      expect(await request(second, 'eth_accounts')).toEqual({ ok: true, result: [] })
+
+      // The first tab, now in the background, takes its connection back: it hears accountsChanged([]), the second tab hears nothing at all.
+      expect(await request(first, 'wallet_revokePermissions', [{ eth_accounts: {} }])).toEqual({ ok: true, result: null })
+      await heardAccounts(first, [])
+      await delay(ABSENCE_SETTLE_MS)
+      expect(await heard(second)).toEqual([])
+
+      // The second tab connects and revokes, and moves to a third origin before it asks again: the third origin is owed none of it.
+      await connectDapp(app, second, ADDRESS)
+      expect(await request(second, 'wallet_revokePermissions', [{ eth_accounts: {} }])).toEqual({ ok: true, result: null })
+      const moved = { server: three, view: await visit(app, chrome, `${three.origin}/`) }
+      await listen(moved)
+      expect(await request(moved, 'eth_accounts')).toEqual({ ok: true, result: [] })
+      await delay(ABSENCE_SETTLE_MS)
+      expect(await heard(moved)).toEqual([])
+      expect(await questionGone(app)).toBe(true)
+    } finally {
+      await closeElectron(app).catch(() => {})
+      await Promise.all([one.close(), two.close(), three.close()])
+      await rpc.close()
+    }
+  }, QA_TEST_TIMEOUT_MS * 3)
 })
