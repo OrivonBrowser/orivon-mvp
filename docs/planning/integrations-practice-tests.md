@@ -2711,6 +2711,30 @@ PT-S5-14a-3  A dApp inside an iframe (a Safe app) sees no provider, and a top pa
 
 ### S5-14b window.ethereum shim part 2: event long poll, accountsChanged/chainChanged, read
 
+````
+PT-S5-14b-1  app.uniswap.org updates when the connection is turned off (accountsChanged)
+  Added:     2026-11-03, S5-14b, branch wip/int-S5-14b
+  Check:     With a real dApp connected through Orivon, turning the site's connection off in the site info makes the dApp show itself disconnected without a reload, and turning it back on lets it connect again without a second question
+  Why here:  The end-to-end spec registers its own listeners on a plain page. Only a real dApp's library shows whether it reacts to accountsChanged([]) as a disconnect, whether it also expects a disconnect or chainChanged event, and whether its own polling of eth_accounts races the event
+  Setup:     A test build as PT-S5-14a-1 on a Windows and a macOS computer, run through the headless launcher with the built-in Account created from a test phrase (ORIVON_TEST_WALLET_MNEMONIC), the light client on, and a browser-driven script (Playwright) that wraps window.ethereum.on in a page script added before the dApp's own, to record every event the page's listeners are given and when
+  Steps:     1. Open app.uniswap.org and connect with Orivon (Allow on this site). 2. Open the site info, then Uses, and turn off the row for the Ethereum addresses. 3. Watch the dApp for ten seconds without touching it. 4. Turn the row back on and press Connect in the dApp. 5. In a second tab open the same dApp and leave both tabs open, then repeat step 2 in the first tab
+  Expected:  Step 3: the dApp shows its Connect button within a few seconds, and the log holds accountsChanged with an empty list and no other event for this origin. Step 4: the dApp is connected again and no question was drawn. Step 5: both tabs show the Connect button within a few seconds
+  Failure:   The dApp stays connected after step 2: its library does not listen for accountsChanged (note which library and what it listens for instead), or the poll did not reach the page (the log shows no event). A question in step 4: the grant was not given back by the switch. The second tab stays connected: its page was not woken
+  Evidence:  The event log with timestamps, and a screenshot of the dApp before and after step 3
+  Status:    open
+
+PT-S5-14b-2  eth_call latency through Helios on a busy dApp (measure)
+  Added:     2026-11-03, S5-14b, branch wip/int-S5-14b
+  Check:     A dApp that reads the chain through the wallet loads its first screen in a time a person accepts, and the reads that fail show which method and why
+  Why here:  The fixture answers at once. Only the light client over the real network shows how many reads a busy dApp makes in its first seconds, how long each takes, and whether the per-origin limit on calls in flight turns a burst into -32005 errors the dApp cannot recover from
+  Setup:     A test build as PT-S5-14a-1 on the real network with the Ethereum light client on and synced, and a script that wraps window.ethereum.request in a page script added before the dApp's own, recording method, parameters, start, end and the error code
+  Steps:     1. Open app.uniswap.org, then app.ens.domains, then a lending dApp that shows balances, connecting with Orivon each time. 2. Leave each open for thirty seconds. 3. Read the log: the number of reads per method, the median and the slowest time of eth_call, and every error with its code
+  Expected:  The median eth_call is under two seconds once the light client is synced, no read is answered -32005 or -32603 in steady state, and the first screen shows its balances. The log is attached with the three medians
+  Failure:   A burst of -32005 in the first seconds: the dApp sends more reads at once than the browser lets one origin have in flight (record the count, then decide whether the limit or the dApp gives way). A median above ten seconds: the proof of each read is the cost, so batching by the dApp's multicall helps and a shim-side cache does not. An error 3 on a call the dApp expects to succeed: compare with the same call on a public node
+  Evidence:  The log (method, start, end, code) for each dApp and the three medians
+  Status:    open
+````
+
 ### S5-15 window.nostr re-pointed to NOSTR_0_1 and orivon.id.requestIdentity as its alias
 
 ### S5-16 Toolbar wallet button and popover: account, addresses, balances, recent activity
