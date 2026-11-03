@@ -65,12 +65,12 @@ export function withoutDroppedHid (grants: readonly IntegrationGrantItem[], decl
 }
 
 /** The record of what the person accepted, after the update: what they said yes to now added to what they had, or, for another type, replacing it. */
-function recordAfter (held: IntegrationGrant, item: UpdateItem, given: ItemAnswer | undefined, bundleHash: string | undefined, at: number, report: ConformanceReport | undefined): IntegrationGrant {
+function recordAfter (held: IntegrationGrant, item: UpdateItem, given: ItemAnswer | undefined, bundleHash: string | undefined, at: number, report: ConformanceReport | undefined, pins: Readonly<Record<string, string>> | undefined): IntegrationGrant {
   const withBundle = bundleHash === undefined ? held : { ...held, bundleHash }
   const next = item.next
   if (next === undefined) return withBundle
   const typeChanged = item.kind === 'type-changed'
-  const { conformance: _kept, ...rest } = withBundle
+  const { conformance: _kept, listPins: _pins, ...rest } = withBundle
   const base = typeChanged ? rest : withBundle
   return {
     ...base,
@@ -80,7 +80,8 @@ function recordAfter (held: IntegrationGrant, item: UpdateItem, given: ItemAnswe
     grants: typeChanged ? given?.grants ?? [] : withoutDroppedHid(mergedGrants(held.grants, given?.grants ?? []), next.declaration),
     uses: typeChanged ? given?.uses ?? [] : mergedUses(held.uses, given?.uses ?? []),
     providerOverrides: typeChanged ? {} : held.providerOverrides,
-    ...(report === undefined ? {} : { conformance: { ...report, at } })
+    ...(report === undefined ? {} : { conformance: { ...report, at } }),
+    ...(pins === undefined ? {} : { listPins: pins })
   }
 }
 
@@ -250,7 +251,7 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
     const held = deps.integrations.grants.get(item.principal)
     if (held === undefined) continue
     before.push(held)
-    after.push(recordAfter(held, item, answers.get(item.id), bundleHash, at, checked.reports.get(item.id)))
+    after.push(recordAfter(held, item, answers.get(item.id), bundleHash, at, checked.reports.get(item.id), checked.lists.get(item.id)))
   }
   keepBefore(before)
   deps.integrations.grants.putAll(after)

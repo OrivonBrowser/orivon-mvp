@@ -2992,6 +2992,32 @@ PT-S6-04-1  Speculos flow re-run after an image update
 
 ### S6-05 Third-party Crypto and Address-list integrations: channel proxies, conformance at
 
+````
+PT-S6-05-1  Replacing a coin's Crypto and going back keeps every site's address unchanged
+  Added:     2026-11-03, S6-05, branch wip/int-S6-05
+  Check:     With several sites connected to Nostr, some on the main address and one on an address of its own, a Crypto a site offers can be made the default and taken off again, a site is given the same address and the same kind of signature throughout, and the question names what it replaces in words a person who did not build it understands
+  Why here:  The specs prove the re-derivation of every connected site's address, that a Crypto which spells one differently is refused, and that the old Crypto is idle and gets no calls; whether the question, the order of the rows and the words of the refusal let a person decide, and whether a real Crypto from a real site spells the same address as the browser's own, can only be seen with one
+  Setup:     The branch's build on a fresh profile with the system keyring; a Web3site of the tester's own that offers a Crypto for NOSTR_0_1 (or the fixture Test Nostr from test/apps/integrations/crypto-fixture/, served from a loopback port), installed with Add from a site; three loopback pages that connect NOSTR_0_1 and sign an event, one connected with a separate address
+  Steps:     1. Connect the three pages and note the public key each shows. 2. Open orivon://integrations, then Crypto, and read the Nostr group. 3. Press Make default on the installed Crypto, read the question, press the second button once and then again. 4. Sign an event on each page and read the sheet. 5. Press Back to built-in twice. 6. Read each page's public key again and sign again
+  Expected:  Step 2: Orivon Nostr reads Built in and Default; the installed Crypto names its site, reads Verified implementation and Idle beside Make default. Step 3: the question says "Replace your Nostr support from Orivon Nostr (built in) with <name>?" and that the old one stays installed but idle; the first press of the second button only arms it. Step 4: every sheet reads the event the page sent, in the browser's own words, and the signatures verify under the keys of step 1. Step 5: the built-in one reads Default again and asks nothing. Step 6: every key is the one of step 1
+  Failure:   A public key that differs after step 3 or step 6, on any of the three pages (the Crypto spells an address the browser does not, or the group moved); a sheet that reads anything the page did not send; a swap with no question or after one press; a refusal that does not say which site would have moved
+  Evidence:  The three public keys before, during and after, a screenshot of the Nostr group in each state and of the question, and one sheet
+  Status:    open
+````
+
+````
+PT-S6-05-2  A Crypto that fails its tests at install is refused in words a person can act on
+  Added:     2026-11-03, S6-05, branch wip/int-S6-05
+  Check:     A person who adds a Crypto that spells a Nostr address the browser does not reads that nothing was added, which coin it failed for and how many tests, and does not need a developer to tell them it is not their mistake
+  Why here:  The specs prove the refusal, its wording and that nothing is written; whether the sentence reads as the publisher's failure and not the person's, and whether the person gives up on that site or tries another, is what a reader decides
+  Setup:     The branch's build; the fixture site of test/apps/integrations/crypto-fixture/ served with its behaviour set to spell the wrong address (`wrongAddress`), and a second copy that is honest, on two loopback names
+  Steps:     1. Open Add from a site... and type the name of the dishonest copy. 2. Read what the browser says and whether anything was added in orivon://integrations. 3. Repeat with the honest copy. 4. Ask the person what they would do next after step 2
+  Expected:  Step 2 says the site's Crypto did not pass the tests for NOSTR_0_1, with the number that failed out of the number that ran, nothing is listed under Crypto, and the person says the site's Crypto is faulty. Step 3 installs it with the Verified implementation line on its row
+  Failure:   A person who thinks they must change something, or who cannot tell whether the Crypto was added: the words say what was found but not that nothing happened
+  Evidence:  A screenshot of the refusal and of the Crypto page after it, and what the person said they would do
+  Status:    open
+````
+
 ### S6-06 On-the-fly integrations using the person's Account: 'Account', risk 8, 'can derive
 
 ### S6-07 Step 6 close-out: merge gate, docs, practice-test re-read, ledger, merge to main
@@ -4486,5 +4512,30 @@ PT-FX-62-3  An integration holding the network grant cannot tell a name on the l
   Expected:  Step 2: the code, the message and the platform code of the two errors are equal for each of the three calls, in both modes
   Failure:   Any field that differs: the integration can tell the person's local names from absent ones
   Evidence:  The node's log of both errors for each call and each mode
+  Status:    open
+````
+### S5-18 The addresses the wallet page shows are the ones another wallet derives, and a site switched off stays off
+
+````
+PT-S5-18-1  The table of addresses on each path equals what another wallet derives from the same phrase
+  Added:     2026-10-31, S5-18, branch wip/int-S5-18
+  Check:     That the first addresses orivon://wallet/addresses lists on the MetaMask, Ledger Live and Legacy paths of Ethereum, and on the Bitcoin and Nostr lists, are the addresses a second, independent wallet shows for the same recovery phrase, and that the label column names the sites that were given an address of their own
+  Why here:  The automated specs compare the table with addresses the repository's own library derives from the published test phrase; only a second wallet product shows that the paths are the ones people expect, and only a person reads whether the Label column tells them which site is paid on which address
+  Setup:     A normal window; a throwaway recovery phrase imported as an account under Accounts (never one that holds money); the same phrase imported in MetaMask (or another Ethereum wallet) and in an independent Bitcoin wallet; two test pages that ask for an Ethereum address, one let in with an address of its own
+  Steps:     1. Open orivon://wallet/addresses and read the first five addresses of Ethereum on the default path. 2. Press Show 5 more and read ten. 3. Choose Ledger Live path in the drop-down and read the first five, then Legacy path. 4. In MetaMask, switch to the account number of each row of step 1 and compare. 5. In the other wallet, compare the Ledger Live and Legacy addresses and the first Bitcoin addresses. 6. Read the Label column and the Address groups section. 7. Press Use for new sites on Ledger Live path, answer the question, and open the Connections view
+  Expected:  Step 4: each address equals MetaMask's account of that number. Step 5: the Ledger Live addresses equal that device's accounts, the Legacy ones equal the old single-account layout, and the Bitcoin addresses equal the other wallet's first receiving addresses. Step 6: index 0 reads Main, the index given to the site with an address of its own reads Separate for that site, and the others are empty. Step 7: the question counts the sites that follow the default; afterwards a site that had picked its own path keeps its address and the others show new ones
+  Failure:   An address that differs from the other wallet on the same path: the path or the derivation is wrong. A label on an index no site uses, or no label on one a site was given: the page and the triage disagree. A site that moved though it had picked its own path
+  Evidence:  A screenshot of the table on each path beside the other wallet's accounts, and of the groups section and the question
+  Status:    open
+
+PT-S5-18-2  A Level 4 site the person switched off asks again at its next visit, with a real Web3 Score provider
+  Added:     2026-10-31, S5-18, branch wip/int-S5-18
+  Check:     That a Web3site the person's real Web3 Score provider rates Level 4, which connected to the wallet without a question, shows under Connections as connected automatically, stops answering the wallet codes the moment its Connected switch is turned off, and draws the question again at its next request, including after the browser is restarted
+  Why here:  The end-to-end spec rates its sites through a loopback provider and a developer-only origin; only a real provider and a real Web3site show that the score read at the next visit does not bring the site back by itself, and that the mark survives a restart of the real browser
+  Setup:     A normal window on a profile with the default Web3 Score provider and the setting that lets a Level 4 site connect without a question on; a Web3site that provider rates Level 4 and that asks for an Ethereum address
+  Steps:     1. Open the site and let it connect without a question; open orivon://wallet/connections and read its card. 2. Leave the site open in one tab, turn Connected off on its card and watch the card. 3. In the open tab press the site's connect button again. 4. Answer the question with Not now. 5. Quit the browser, start it again, and open the site. 6. Answer Allow on this site and open Connections again. 7. Open a second Level 4 site that was never switched off
+  Expected:  Step 1: the card says it connected without a question because its Web3 Score is Level 4. Step 2: the card goes and the open page's next call fails. Step 3 and 5: a question is drawn, naming the address the site would be given; nothing is answered by itself. Step 6: the card is back and no longer says it connected automatically. Step 7: connects without a question
+  Failure:   A site that connects without a question after step 2 or step 5: the switch-off mark was lost or not read. A call that still works after step 2: the grant was not ended
+  Evidence:  A screenshot of the card before and after, of the question in step 3, and the console of the site's page
   Status:    open
 ````

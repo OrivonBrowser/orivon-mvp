@@ -1,0 +1,130 @@
+// What an install holds a Crypto and an Address list to. The wallet asks an installed Crypto through `CRYPTO_RULES_0_1` and an Address
+// list through `ADDRESS_LIST_0_1`, so the tests of the coin's own module (`ETH_0_1`, `NOSTR_0_1`) run through the proxy the wallet would use,
+// over a test Account that holds a published key and a test network that answers the chain only; the person's Account is never reached.
+// A list is asked what it describes and held to the coin's keys and to the lists the build offers. Nothing here writes.
+import type { AddressListIntegration, CryptoIntegration, StandardCode } from '../../contracts/index.js'
+import type { ConformanceInvoke, ConformanceReport } from '../../standards/conformance.js'
+import { runConformance } from '../../standards/conformance.js'
+import { ethConformanceInvoke } from '../../wallet/eth/conformance.js'
+import { createEthCrypto } from '../../wallet/eth/eth-crypto.js'
+import { pinOfList } from '../../wallet/address-list.js'
+import { listFits } from '../../wallet/compatibility.js'
+import { parseTemplate, templatesCollide } from '../../wallet/key-list.js'
+import { createConformanceAccount, nostrConformanceInvoke } from '../../wallet/nostr/conformance.js'
+import { createNostrCrypto } from '../../wallet/nostr/nostr-crypto.js'
+import { payloadTypesFor } from '../../wallet/sign-payloads/by-code.js'
+import { CRYPTO_REQUIRES, WALLET_LISTS, listStartsOff } from '../wallet/builtins.js'
+import { createIntegrationAddressList, ADDRESS_LIST_CODE } from '../wallet/integration-address-list.js'
+import { createIntegrationCrypto, CRYPTO_RULES_CODE } from '../wallet/integration-crypto.js'
+import { conformanceFailed, listUnusable, nodeNotStarted, nodeNotStopped, nodeUnchecked } from './run-refusals.js'
+import type { RunRefusal } from './run-refusals.js'
+import { INSTALLABLE_CRYPTO_CODES, LISTABLE_CODES } from '../../integrations/dependency-graph.js'
+import { walletCoin } from './install-refusals.js'
+import type { Refusal } from './install-refusals.js'
+import type { ConformanceDeps } from './conformance-at-install.js'
+
+/** The refusal of a declaration that lists a coin the build cannot hold an installed Crypto or Address list to. */
+export function walletCodeRefusals (declaration: { readonly type: string, readonly codes?: readonly StandardCode[] }): readonly Refusal[] {
+  if (declaration.type !== 'crypto' && declaration.type !== 'address-list') return []
+  const shipped = declaration.type === 'crypto' ? INSTALLABLE_CRYPTO_CODES : LISTABLE_CODES
+  const wrong = (declaration.codes ?? []).filter((code) => !shipped.includes(code) || payloadTypesFor(code).length === 0)
+  return wrong.length === 0 ? [] : [walletCoin(declaration.type, shipped, wrong)]
+}
+
+/** `lists` is how each code of an Address list described itself, pinned in the grant record. */
+export type WalletOutcome = { readonly report: ConformanceReport | undefined, readonly lists?: Readonly<Record<string, string>> }
+type Outcome = WalletOutcome | { readonly refusal: RunRefusal }
+
+const add = (total: ConformanceReport | undefined, next: ConformanceReport): ConformanceReport => total === undefined ? next : {
+  passed: total.passed + next.passed, answered: total.answered + next.answered, ran: total.ran + next.ran, skipped: total.skipped + next.skipped, failed: []
+}
+
+/** How the vectors of a coin reach an installed Crypto: through the proxy the wallet uses, signed by the test Account. */
+function cryptoInvoke (code: StandardCode, call: ConformanceInvoke): ConformanceInvoke | undefined {
+  const requires = CRYPTO_REQUIRES[code]
+  if (requires === undefined) return undefined
+  const make = (builtin: Parameters<typeof createIntegrationCrypto>[0]['builtin']) => createIntegrationCrypto({ code, requires, builtin, call, strike: () => undefined })
+  if (code === 'NOSTR_0_1') return nostrConformanceInvoke(make(createNostrCrypto()), createConformanceAccount())
+  if (code === 'ETH_0_1') return ethConformanceInvoke((net) => make(createEthCrypto({ net })))
+  return undefined
+}
+
+async function checkCrypto (declaration: CryptoIntegration, invoke: (code: string) => ConformanceInvoke, deps: ConformanceDeps): Promise<Outcome> {
+  let total: ConformanceReport | undefined
+  const interfaceModule = deps.registry.lookup(CRYPTO_RULES_CODE)
+  if (interfaceModule !== null) {
+    const report = await runConformance(interfaceModule, invoke(CRYPTO_RULES_CODE), { groups: deps.registry.groupsFor(CRYPTO_RULES_CODE) })
+    if (report.failed.length > 0) return { refusal: conformanceFailed(declaration.name, CRYPTO_RULES_CODE, report.failed.length, report.ran) }
+  }
+  for (const code of declaration.codes) {
+    const module = deps.registry.lookup(code)
+    const through = cryptoInvoke(code, invoke(CRYPTO_RULES_CODE))
+    if (module === null || through === undefined) return { refusal: conformanceFailed(declaration.name, code, 1, 1) }
+    const report = await runConformance(module, through, { groups: deps.registry.groupsFor(code) })
+    if (report.failed.length > 0) {
+      console.warn(`[integrations] ${declaration.name} failed its tests for ${code}: ${report.failed.map((failure) => `${failure.fn} ${failure.reason}`).join('; ')}`)
+      return { refusal: conformanceFailed(declaration.name, code, report.failed.length, report.ran) }
+    }
+    total = add(total, report)
+  }
+  return { report: total }
+}
+
+async function checkList (declaration: AddressListIntegration, invoke: (code: string) => ConformanceInvoke, deps: ConformanceDeps): Promise<Outcome> {
+  let total: ConformanceReport | undefined
+  const pins: Record<string, string> = {}
+  const interfaceModule = deps.registry.lookup(ADDRESS_LIST_CODE)
+  if (interfaceModule !== null) {
+    const report = await runConformance(interfaceModule, invoke(ADDRESS_LIST_CODE), { groups: deps.registry.groupsFor(ADDRESS_LIST_CODE) })
+    if (report.failed.length > 0) return { refusal: conformanceFailed(declaration.name, ADDRESS_LIST_CODE, report.failed.length, report.ran) }
+    total = report
+  }
+  for (const code of declaration.codes) {
+    const list = createIntegrationAddressList({
+      id: declaration.id, code, label: declaration.name,
+      formats: WALLET_LISTS.filter((own) => own.code === code).flatMap((own) => own.format ?? []),
+      call: invoke(ADDRESS_LIST_CODE), strike: () => undefined
+    })
+    const described = await list.describe()
+    if (described === undefined) return { refusal: listUnusable(declaration.name, code, 'does not follow the standard') }
+    // A list that only shows addresses has no view in this version of Orivon, so it would carry the badge and do nothing.
+    if (described.kind === 'fixed') return { refusal: listUnusable(declaration.name, code, 'only shows addresses, which this version of Orivon cannot show yet') }
+    pins[code] = pinOfList(described)
+    const fit = listFits(described, CRYPTO_REQUIRES[code])
+    if (!fit.ok) return { refusal: listUnusable(declaration.name, code, fit.reason === 'outside-crypto' ? 'is outside the keys of the coin' : 'is not a path with exactly one {i}') }
+    const own = WALLET_LISTS.filter((offered) => offered.code === code && !listStartsOff(offered))
+    const clash = own.find((offered) => {
+      const other = parseTemplate(offered.pathTemplate)
+      return other !== null && templatesCollide(fit.template, other)
+    })
+    if (clash !== undefined) return { refusal: listUnusable(declaration.name, code, `would give an address that ${clash.label} gives to another site`) }
+    // The description is a check of its own: it ran, it passed, and it expected an answer.
+    total = add(total, { passed: 1, answered: 1, ran: 1, skipped: 0, failed: [] })
+  }
+  return { report: total, lists: pins }
+}
+
+/**
+ * A Crypto or an Address list tested through its host: the host is started over the pinned bundle with no network and no grant, the
+ * checks go through its channel, and the host is ended before the answer, whatever the answer is.
+ */
+export async function checkWalletCode (declaration: CryptoIntegration | AddressListIntegration, deps: ConformanceDeps): Promise<Outcome> {
+  const { name } = declaration
+  if (deps.startNode === undefined) return { refusal: nodeUnchecked(name) }
+  const started = await deps.startNode(declaration)
+  if (!started.ok) return { refusal: nodeNotStarted(name) }
+  let checked: Outcome
+  try {
+    checked = declaration.type === 'crypto' ? await checkCrypto(declaration, started.invokeFor, deps) : await checkList(declaration, started.invokeFor, deps)
+  } catch (error) {
+    await started.end().catch(() => undefined)
+    throw error
+  }
+  try {
+    await started.end()
+  } catch (error) {
+    console.warn(`[integrations] the host of ${name} did not end after its tests: ${String(error)}`)
+    return { refusal: nodeNotStopped(name) }
+  }
+  return checked
+}

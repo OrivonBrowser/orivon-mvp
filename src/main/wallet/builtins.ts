@@ -4,8 +4,11 @@
 // that switch on in a normal window; the Cryptos and the lists are built in and stay registered there.
 import type { NewBuiltIn } from '../../integrations/registry-edit.js'
 import { BTC_ADDRESS_LISTS } from '../../wallet/btc/btc-address-lists.js'
+import { BTC_REQUIRES } from '../../wallet/btc/btc-crypto.js'
 import { ETH_ADDRESS_LISTS } from '../../wallet/eth/eth-address-lists.js'
-import { nip06List } from '../../wallet/nostr/nostr-crypto.js'
+import { ETH_REQUIRES } from '../../wallet/eth/eth-crypto.js'
+import { NOSTR_REQUIRES, nip06List } from '../../wallet/nostr/nostr-crypto.js'
+import type { CryptoRequires } from '../../wallet/crypto.js'
 import type { DerivationListInfo } from '../../wallet/address-list.js'
 
 export const MNEMONIC_ACCOUNT_ID = 'builtin:orivon-mnemonic'
@@ -22,13 +25,16 @@ export const ETH_WALLET_PROVIDER_ID = 'builtin-eth-wallet'
 export const BTC_WALLET_PROVIDER_ID = 'builtin-btc-wallet'
 export const NOSTR_WALLET_PROVIDER_ID = 'builtin-nostr-wallet'
 
+/** What each Crypto the build ships needs, by code: an installed Crypto of the code asks for the same keys. */
+export const CRYPTO_REQUIRES: Readonly<Record<string, CryptoRequires>> = { ETH_0_1: ETH_REQUIRES, BTC_0_1: BTC_REQUIRES, NOSTR_0_1: NOSTR_REQUIRES }
+
 export const NIP06_LIST_ID = 'builtin:nostr-nip06'
 
 /** Every list the build ships, in the order a code's rows start in: the first of each code is its default (MetaMask path, BIP-84, NIP-06). */
 export const WALLET_LISTS: readonly DerivationListInfo[] = [...ETH_ADDRESS_LISTS, ...BTC_ADDRESS_LISTS, nip06List(NIP06_LIST_ID)]
 
 /** A list for a network that holds no value starts off: the person turns it on to try a wallet against it. */
-const startsOff = (list: DerivationListInfo): boolean => list.format?.endsWith('-testnet') === true || list.format?.endsWith('-regtest') === true
+export const listStartsOff = (list: DerivationListInfo): boolean => list.format?.endsWith('-testnet') === true || list.format?.endsWith('-regtest') === true
 
 export const accountSource = (): readonly NewBuiltIn[] => [
   { builtIn: true, id: MNEMONIC_ACCOUNT_ID, type: 'account', key: 'account', name: MNEMONIC_ACCOUNT_NAME, note: MNEMONIC_ACCOUNT_WORDS, installedAt: 0 }
@@ -44,4 +50,4 @@ export const cryptoSource = (): readonly NewBuiltIn[] => [
 export const pathWords = (list: DerivationListInfo): string => list.pathTemplate.replaceAll('{i}', 'i')
 
 export const addressListSource = (): readonly NewBuiltIn[] =>
-  WALLET_LISTS.map((list): NewBuiltIn => ({ builtIn: true, id: list.id, type: 'address-list', key: list.code, name: list.label, note: pathWords(list), state: startsOff(list) ? 'off' : 'on', installedAt: 0 }))
+  WALLET_LISTS.map((list): NewBuiltIn => ({ builtIn: true, id: list.id, type: 'address-list', key: list.code, name: list.label, note: pathWords(list), state: listStartsOff(list) ? 'off' : 'on', installedAt: 0 }))
