@@ -51,6 +51,9 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'BTC_0_1.buildTransaction': 'free',
   'BTC_0_1.signTransaction': 'free',
   'BTC_0_1.signMessage': 'free',
+  // Browser-only: the wallet's own refund of a swap, which no integration can use.
+  'BTC_0_1.swapRefundKey': 'free',
+  'BTC_0_1.signSwapRefund': 'free',
   'BTC_NET_0_1.getUTXOs': 'free',
   'BTC_NET_0_1.getTransaction': 'free',
   'BTC_NET_0_1.getAddressHistory': 'free',
