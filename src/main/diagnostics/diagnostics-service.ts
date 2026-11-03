@@ -13,6 +13,8 @@ import type { LogLevel } from './log-ring.js'
 import { problemLine, ProblemNotes } from './problem-notes.js'
 import type { NewProblem, ProblemNote } from './problem-notes.js'
 import { cut, LIMITS } from './report-payload.js'
+import { describeRun } from './run-facts.js'
+import type { RunFacts } from './run-facts.js'
 import { scrub } from './secret-scrub.js'
 
 export interface ServiceEnv {
@@ -24,6 +26,8 @@ export interface ServiceEnv {
   readonly now: () => number
   readonly randomBytes: (count: number) => Uint8Array
   readonly pid: number
+  /** What the first line of the log file says about this run; the header names only the run when absent. */
+  readonly run?: RunFacts
 }
 
 /** Whose log a report about a crash carries: this run's (the ring), the previous run's file, or none that is still kept. */
@@ -56,7 +60,7 @@ export class DiagnosticsService {
 
   constructor (private readonly env: ServiceEnv) {
     this.sessionId = idFromBytes(env.randomBytes(8))
-    this.logFile = new LogFile(`${env.dir}/logs`, logHeader(this.sessionId))
+    this.logFile = new LogFile(`${env.dir}/logs`, logHeader(this.sessionId, env.run === undefined ? undefined : describeRun(env.run)))
     this.store = new CrashStore(env.dir, env.now())
     this.marker = new RunMarkerFile(env.dir)
     this.notes = new ProblemNotes(env.randomBytes)
