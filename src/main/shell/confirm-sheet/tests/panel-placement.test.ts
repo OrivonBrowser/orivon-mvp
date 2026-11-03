@@ -56,14 +56,14 @@ const settle = async (): Promise<void> => { await new Promise((resolve) => { set
 describe('the body the sheet draws', () => {
   it('is the shell\'s own for a spec that asks for it, and for an integration body no source can resolve', () => {
     const { placement } = setup()
-    expect(placement.begin('a', SPEC)).toEqual({ body: { kind: 'shell' }, noRoom: true })
+    expect(placement.begin('a', SPEC)).toEqual({ body: { kind: 'shell' } })
     const none = setup({ source: { resolve: () => null } })
     expect(none.placement.begin('a', SPEC_WITH_PANEL)).toEqual({ body: { kind: 'shell' } })
     expect(setup({ source: null }).placement.begin('a', SPEC_WITH_PANEL)).toEqual({ body: { kind: 'shell' } })
   })
 
   it('is the shell\'s own when the window has no room for the sheet at its full height', () => {
-    expect(setup({ room: false }).placement.begin('a', SPEC_WITH_PANEL)).toEqual({ body: { kind: 'shell' } })
+    expect(setup({ room: false }).placement.begin('a', SPEC_WITH_PANEL)).toEqual({ body: { kind: 'shell' }, noRoom: true })
   })
 
   it('is the integration\'s with the name over it and the bands main computed', () => {
