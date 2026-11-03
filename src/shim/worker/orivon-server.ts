@@ -18,6 +18,8 @@ const HANDLE_STREAMS = new Set(['connections'])
 export type CallBody =
   | { readonly path: readonly string[], readonly args: readonly unknown[] }
   | { readonly handle: number, readonly method: string, readonly args: readonly unknown[] }
+  /** What the page's promise on a handle came to (HandleDescriptor.awaited): one call that settles when it does. */
+  | { readonly handle: number, readonly awaited: string }
   /**
    * child_process's spawnSync/execSync/execFileSync (SPAWN_SYNC,
    * sync-channel.ts): not an orivon.* call, so it carries its own opaque
@@ -32,8 +34,8 @@ export type CallBody =
 /** `abandonable`: the Worker's call carried an AbortSignal, which cannot cross the port; a later `{ abandon: id }` stands for its abort (ADR-0071). */
 export type CallRequest = CallBody & { readonly id: number, readonly sync?: true, readonly abandonable?: true }
 
-/** Everything call() dispatches through target() -- CallRequest minus the spawnSync variant, which call() answers through runSpawnSync instead. */
-type OrivonCallRequest = Exclude<CallRequest, { readonly spawnSync: unknown }>
+/** Everything call() dispatches through target() -- CallRequest minus the spawnSync variant, which call() answers through runSpawnSync instead, and the awaited one, which it answers from `awaiting`. */
+type OrivonCallRequest = Exclude<CallRequest, { readonly spawnSync: unknown } | { readonly awaited: string }>
 
 /**
  * child_process's spawnSync/execSync/execFileSync, served where a Worker's
@@ -62,6 +64,8 @@ export interface HandleDescriptor {
   readonly pumped: Readonly<Record<string, number>>
   /** A code handle (`orivon.use`'s): it never closes and has no `closed`, and the Worker builds it frozen with no prototype. */
   readonly code?: true
+  /** Names of the handle's Promise-valued properties (a payment's `done`): not in `data`, each rebuilt in the Worker as one call that settles when the page's promise does. */
+  readonly awaited?: readonly string[]
 }
 
 export type ServerMessage =
@@ -132,16 +136,16 @@ function wireErrorOf (error: unknown): WireError & { platformCode?: string } {
 const FALLBACK_REPLY_ERROR: WireError = { name: 'OrivonShimError', message: 'the reply to this call was too large to deliver', code: 'limit' }
 
 function notSynchronous (): Error {
-  return Object.assign(new Error('a stream or a code handle cannot be returned by a synchronous call'), { name: 'OrivonShimError', reason: 'not-applicable' })
+  return Object.assign(new Error('a stream, a code handle or a handle holding a promise cannot be returned by a synchronous call'), { name: 'OrivonShimError', reason: 'not-applicable' })
 }
 
 function isPlainData (value: unknown): boolean {
   return typeof value !== 'object' || value === null || ArrayBuffer.isView(value) || value instanceof ArrayBuffer
 }
 
-/** Whether a synchronous reply can carry `value`: no stream, and no handle whose streams are pumped. */
+/** Whether a synchronous reply can carry `value`: no stream, no promise (which would arrive as `{}`), and no handle whose streams are pumped. */
 function crossesSynchronously (value: unknown): boolean {
-  if (isStream(value) || isCodeHandle(value)) return false
+  if (isStream(value) || isCodeHandle(value) || value instanceof Promise) return false
   if (isHandle(value)) {
     return propertyNames(value).every((name) => !HANDLE_STREAMS.has(name) &&
       (name === 'closed' || typeof value[name] === 'function' || crossesSynchronously(value[name])))
@@ -173,6 +177,8 @@ export function serveOrivon (port: MessagePort, orivon: object, runSpawnSync?: R
   const handles = new Map<number, LiveHandle>()
   /** The number a code handle was given, by its code and function names: a handle's functions only ask the page for that code's function, so one stands for every later handle that looks the same, and a Worker that asks again and again adds nothing. */
   const codeHandles = new Map<string, number>()
+  /** The promises on handles this server described, by handle number and property name: all a Worker's `awaited` call can reach, each served once. Kept apart from `handles` so a handle that closes before the Worker's call arrives still answers it. */
+  const awaiting = new Map<number, Map<string, Promise<unknown>>>()
   const readers = new Map<number, ReadableStreamDefaultReader<unknown>>()
   /** Every spawnSync grandchild currently running on this server's behalf -- killed by dispose(), never otherwise (each entry removes itself once its own call finishes, win or lose). */
   const liveSpawnSync = new Set<() => void>()
@@ -199,19 +205,22 @@ export function serveOrivon (port: MessagePort, orivon: object, runSpawnSync?: R
     const methods: string[] = []
     const data: Record<string, unknown> = {}
     const pumped: Record<string, number> = {}
+    const promises = new Map<string, Promise<unknown>>()
     for (const name of propertyNames(handle)) {
       if (name === 'closed') continue
       const value = handle[name]
       if (typeof value === 'function') methods.push(name)
+      else if (value instanceof Promise) promises.set(name, value)
       else if (value instanceof ReadableStream && HANDLE_STREAMS.has(name)) pumped[name] = pump(value)
       else data[name] = encode(value, transfer)
     }
+    if (promises.size > 0) awaiting.set(id, promises)
     const closed = handle.closed as Promise<void> | undefined
     void closed?.then(
       () => { handles.delete(id); post({ closed: id }) },
       (error: unknown) => { handles.delete(id); post({ closed: id, error: wireErrorOf(error) }) }
     )
-    return { __orivonHandle: id, methods, data, pumped }
+    return { __orivonHandle: id, methods, data, pumped, ...(promises.size === 0 ? {} : { awaited: [...promises.keys()] }) }
   }
 
   const describeCode = (handle: Record<string, unknown>): HandleDescriptor => {
@@ -244,6 +253,16 @@ export function serveOrivon (port: MessagePort, orivon: object, runSpawnSync?: R
       readers.delete(id)
       post({ stream: id, error: wireErrorOf(error) })
     }
+  }
+
+  /** What a Worker's `awaited` call waits on: a promise recorded when its handle was described, taken once, and nothing it merely names. */
+  const awaitedOf = (handle: number, name: string): Promise<unknown> => {
+    const promises = typeof handle === 'number' ? awaiting.get(handle) : undefined
+    const promise = promises?.get(name)
+    if (promises === undefined || promise === undefined) throw Object.assign(new Error(`handle ${String(handle)} has no awaited value ${String(name)}`), { name: 'OrivonError', code: 'closed' })
+    promises.delete(name)
+    if (promises.size === 0) awaiting.delete(handle)
+    return promise
   }
 
   const target = (request: OrivonCallRequest): { fn: unknown, self: unknown } => {
@@ -297,6 +316,9 @@ export function serveOrivon (port: MessagePort, orivon: object, runSpawnSync?: R
         } finally {
           if (kill !== undefined) liveSpawnSync.delete(kill)
         }
+      } else if ('awaited' in request) {
+        if (sync) throw notSynchronous()
+        value = await awaitedOf(request.handle, request.awaited)
       } else {
         const { fn, self } = target(request)
         if (typeof fn !== 'function') throw new TypeError(`orivon has no method ${'path' in request ? request.path.join('.') : request.method}`)
@@ -386,6 +408,7 @@ export function serveOrivon (port: MessagePort, orivon: object, runSpawnSync?: R
       const open = [...handles.values()].filter((live) => live.code !== true)
       handles.clear()
       codeHandles.clear()
+      awaiting.clear()
       await Promise.allSettled(open.map(async ({ handle }) => { await (handle.close as () => Promise<void>)() }))
     }
   }

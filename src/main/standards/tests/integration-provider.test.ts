@@ -194,6 +194,19 @@ describe('a code a site defines, with a function that writes', () => {
     await expect(providerOver(fail('unavailable', 'gone')).call(MINE, 'getBlockHeight', [], context)).rejects.toMatchObject({ code: 'unavailable' })
   })
 
+  it('refuses a call its route cannot serve as unavailable even when it writes, and never asks the host', async () => {
+    const asked: string[] = []
+    const refusing = createIntegrationProvider({
+      principal: NODE, name: 'n', where: 'w', codes: [MINE],
+      channelFor: async () => { asked.push('channel'); throw fail('unavailable', 'gone') },
+      partiesOf: () => ({ caller: SITE }), registry: createStandardRegistry([mine]).asView(), strike: () => {},
+      checkServed: (parties) => { asked.push(parties.caller); throw fail('unavailable', 'not by this route') }
+    })
+    await expect(refusing.call(MINE, 'broadcastTransaction', [new Uint8Array([1])], context)).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(refusing.call(MINE, 'getBlockHeight', [], context)).rejects.toMatchObject({ code: 'unavailable' })
+    expect(asked).toEqual([SITE, SITE])
+  })
+
   it('reads a function the module does not define as a read, and a prototype name as no function at all', async () => {
     for (const fn of ['noSuchFunction', 'toString', '__proto__']) {
       await expect(providerOver(fail('unavailable', 'gone')).call(MINE, fn, [], context)).rejects.toMatchObject({ code: 'unavailable' })

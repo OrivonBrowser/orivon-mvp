@@ -17,9 +17,16 @@ executors of the direct transfer, of THORChain and of Uniswap and the ports they
 | `payments-subsystem.ts` | `createPaymentsServices`, `paymentsSubsystem`, `paymentsServices()`, and `providePaymentsEnvironment`, which `src/main/index.ts` calls once the shell exists with the test-network setting and the light client's host |
 | `facilitator-registry.ts` | `createFacilitatorRegistry`: the rows that are on, in the person's order; none in a private session |
 | `direct-transfer-source.ts` | the direct transfer's row and `FacilitatorSource` |
+| `payment-rules-store.ts` | `createPaymentRulesStore`: the rules a person sets per payment type, kept in `payments/rules.json` of the profile folder (memory only in a private session), and `parseRule`, which reads a rule back with only the fields this build knows |
+| `payment-rules-settings.ts` | `createPaymentRulesSettings`: what the Integrations page may do with the rules, the store's checks plus the ones that need the browser's facts (a rule can name only a facilitator that has a row and a shielding protocol a facilitator that is on offers) |
 | `thorchain-source.ts` | THORChain's row and `FacilitatorSource` |
 | `uniswap-source.ts` | Uniswap's row and `FacilitatorSource`: a coin and the pinned tokens, never the wrapped coin |
 | `holdings.ts` | `createHoldings`: balances read as `internal:payments` for the paying site; `firstHoldingsAccount` picks the Account the popover shows first |
+| `pay-request.ts` | `createPayRequests`: the gate a page's `orivon.pay` passes (and `beginInternal`, for a payment main built), the sheet or the notice that stands in for it, and the status a page polls |
+| `pay-offer.ts` | `readOffer`: a request read into what the sheet shows (each way to be paid with its checked address and invoice) and the `PaymentAsk` planning reads |
+| `pay-records.ts` | `createPayRecords`: the payments pages asked for, each readable by its origin alone, with the caps on records and long polls |
+| `pay-sheet.ts` | `PaymentSheet`, the one call that shows the routes and settles when the sheet is closed: types only |
+| `install-pay.ts` | `installPay`: wires the gate to the shell's tabs, the pop-up blocker's record of the person's input and the question panel, and publishes `ctx.payHost` |
 | `leg-scores.ts` | `createLegScores`: each leg's Web3 Score from the contract its signature is for, and the route's weakest-leg score; `legSubject` |
 | `executors/executor.ts` | `LegExecutor` (`start`, `advance`, `adopt`), `LegState`, `ConfirmedLeg`, `LegError` |
 | `executors/direct-transfer.ts` | `createDirectTransferExecutor`: dispatches a leg to the Ethereum or the Bitcoin half |
@@ -35,7 +42,8 @@ executors of the direct transfer, of THORChain and of Uniswap and the ports they
 | `executors/thorchain-state.ts`, `executors/thorchain-ports.ts`, `executors/thorchain-router-ports.ts` | the state a THORChain leg keeps, the ports it adds to a payment's, and their wiring over the node standard |
 
 **What it depends on.** `src/payments/` (the planner and the direct transfer), `src/wallet/` (the pinned tokens, the encoders, the readers of a
-signed transaction and of a PSBT), the router's internal door, the wallet's readers (`../wallet/wallet-readers.ts`) and the operation score lookup (`../browsing/operation-score.ts`).
+signed transaction and of a PSBT), the router's internal door, the wallet's readers (`../wallet/wallet-readers.ts`), the operation score lookup (`../browsing/operation-score.ts`), and the reader of the
+integrations stores' files (`../integrations/stored-file.ts`), which the rules file is read through, and `src/broker/adapters/atomic-write.ts` (the rules file).
 
 **What it must never import.** A site's grants: everything here runs as `internal:payments`, and a page can neither name that principal nor reach an
 executor, and it never reads `symbol()` or `decimals()` from a chain.
@@ -44,6 +52,22 @@ executor, and it never reads `symbol()` or `decimals()` from a chain.
 `payments-subsystem.ts` reads the process (`ctx`).
 
 ## Design notes
+
+**A page's payment passes one gate, in this order, before anything about the person is read** (`pay-request.ts`): the sender is a normal tab
+(an app's hidden child host is not, and is answered `unavailable` with no sheet), the request reads, the tab has no sheet open (`limit`), the
+browser saw a click or key press in that tab and spends it (`denied`: one input, one sheet), and the site holds its right to ask. The call
+then answers with the payment's id and the sheet opens after it, so a page whose call timed out cannot ask again unaware of the first sheet.
+The input is the browser's record of what reached the tab, never `navigator.userActivation`, which the page can rewrite in its own world.
+
+**Every payment that ends unpaid before the person confirmed a route ends `denied`**, whether they closed the sheet, nothing could pay it or
+the window is private, and a page reads `asking` until then. A route the person confirmed reads `paying`, then `paid` with a receipt main
+checked, or `failed`. An id that is unknown, another origin's or no longer kept reads as a payment that ended unpaid, so a stranger learns
+nothing from asking. Until the sheet exists, the person is told there is none and the payment ends the same way. The kept records and the long
+polls are capped per origin (*provisional*: no owner decision sets the numbers).
+
+**A fiat price is offered in a dollar coin only.** The ask carries a way to be paid when its asset is the unit of the price, or when a dollar
+price is paid in USDC (one to one, *provisional*); any other fiat price waits for a price source, so such a way is read and kept for the sheet
+but not planned.
 
 **The principal.** `internal:payments` is on the internal list (`src/broker/policy/principal.ts`) and is never parsed from a frame or a
 payload. The wallet answers it as it answers a site, with the main address, only for a call made through `callInternal` that names the tab it
@@ -126,3 +150,10 @@ now pays less than the person confirmed. A router deposit is valid for ten minut
 refused when the wallet builds anything but the vault first, the one data output and the person's own change, when an input is not the person's own coin (THORChain refunds to the
 first input's address), or when the fee is below the rate THORChain asks.
 
+**The rules are the person's, kept apart from the registry.** The registry keeps which facilitators there are, their order and their switches; the rules
+for each payment type are another file, because a rule is not a row. `PaymentsServices.rules()` and `priority()` are what a ranking reads: the rules of the
+funds that leave, and the person's order of every facilitator row, on or off, so a facilitator turned on again takes the place it had. A rule is set or
+cleared one kind at a time (`ruleSettings.set`), and the answer is `saved`, `invalid` (a rule the store would not read back, a facilitator with no row,
+a fee limit of zero, a protocol no facilitator offers) or `not-saved`; nothing changes unless it is `saved`. A fee limit is always in dollars with up
+to two decimals and above zero, because a limit of zero would break every route (a transfer always costs something) and the rule fails closed.
+A private session has no stored rules and sets none: payments are not available there.
