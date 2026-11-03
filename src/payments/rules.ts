@@ -12,6 +12,8 @@ export type Rule =
 
 export type RuleKind = Rule['kind']
 
+export const RULE_KINDS: readonly RuleKind[] = ['never-custodial', 'max-fee', 'prefer-lightning', 'only-facilitators', 'always-shield-through']
+
 export type PaymentRules = Readonly<Record<PaymentType, readonly Rule[]>>
 
 export const NO_RULES: PaymentRules = Object.freeze({ ethereum: [], 'bitcoin-onchain': [], lightning: [] })

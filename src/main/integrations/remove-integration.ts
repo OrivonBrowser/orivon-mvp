@@ -3,6 +3,7 @@
 // site's files it ran from. A built-in is never removed: it can be turned off.
 import type { BrokerUseMethods } from '../../broker/use-contracts.js'
 import type { Principal } from '../../broker/policy/principal.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { LiveRegistry } from '../standards/live-registry.js'
 import type { IntegrationBundles } from './integration-bundles.js'
 import type { IntegrationsService } from './integrations-service.js'
@@ -21,6 +22,10 @@ export interface RemoveDeps {
   readonly use: Pick<BrokerUseMethods, 'forgetPrincipal' | 'forgetCodeEverywhere'>
   /** Stops the integration's host and resolves once it is gone and its storage is cleared. Resolves at once for an integration that has no host. */
   readonly endHost: (principal: Principal) => Promise<void>
+  /** From now nothing starts the integration's host or the server of its tunnel, though its row is still listed: a call that waited for the host's end would start a new one in the cleared session. Counted with `allowStarts`. */
+  readonly refuseStarts: (principal: Principal) => void
+  /** The removal is over, whether the row is gone or the removal was refused: the integration, if it is still listed, may start again. */
+  readonly allowStarts: (principal: Principal) => void
   /** Lets go of what the principal's code kept in the IPFS node, and names its partitions anew so a reinstall finds none of it. Rejects when the node could not be asked or did not let go of a pin; the partitions are named anew all the same. */
   readonly forgetKept: (principal: Principal) => Promise<void>
   /** The versions of a site the person kept the old one of: forgotten with the last integration of the site. Absent in a build that does not look for updates. */
@@ -44,6 +49,16 @@ export async function removeIntegration (deps: RemoveDeps, id: string): Promise<
   }
   const { principal, origin, declaration } = first
   if (principal === undefined || origin === undefined) return refused('unknown')
+  deps.refuseStarts(principal)
+  try {
+    return await removeHosted(deps, id, principal, origin, declaration)
+  } finally {
+    deps.allowStarts(principal)
+  }
+}
+
+/** The steps of a removal that begin with the host's end, run with the integration's starts refused. */
+async function removeHosted (deps: RemoveDeps, id: string, principal: Principal, origin: string, declaration: IntegrationEntry['declaration']): Promise<RemoveResult> {
   try {
     await deps.endHost(principal)
   } catch (error) {

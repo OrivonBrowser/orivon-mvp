@@ -8,6 +8,7 @@ export const PAYLOAD_TYPES: readonly string[] = [
   'eth-typed-data',
   'btc-psbt',
   'btc-bip322',
+  'btc-swap-refund',
   'digest-ecdsa',
   'digest-schnorr'
 ]

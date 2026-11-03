@@ -11,7 +11,7 @@ const transfer = hexToBytes(`a9059cbb${word(PAYEE)}${word((25_000_000).toString(
 const payment = { to: TOKEN, data: transfer, nonce: 7, gas: 70_000, maxFeePerGas: '0x6fc23ac00', maxPriorityFeePerGas: '0x3b9aca00', chainId: 1 }
 
 /** A payment's signature as main asks for it: through the internal door, for the site that is paid, on the tab that asked. */
-const sign = async (fixture: WalletFixture, options: { onBehalfOf?: string, sender?: number } = {}): Promise<unknown> =>
+const sign = async (fixture: WalletFixture, options: { onBehalfOf?: string, sender?: number, background?: true } = {}): Promise<unknown> =>
   await fixture.router.callInternal(PAYMENTS_PRINCIPAL, 'ETH_0_1', 'signTransaction', [payment], { onBehalfOf: SITE, ...options })
 
 describe('a payment signing through the wallet', () => {
@@ -38,12 +38,33 @@ describe('a payment signing through the wallet', () => {
     expect(fixture.operate).not.toHaveBeenCalled()
   })
 
-  it('asks nowhere when no tab caused it, and never on the wallet\'s page', async () => {
+  it('asks nowhere when nothing says how to ask: no tab and no background mark, or a tab that is not one', async () => {
     const fixture = await walletFixture()
     fixture.auto.answer = 'confirm'
     expect(await codeOf(sign(fixture))).toBe('closed')
     expect(await codeOf(sign(fixture, { sender: 99 }))).toBe('closed')
     expect(fixture.sheets).toEqual([])
+    expect(fixture.operate).not.toHaveBeenCalled()
+  })
+
+  it('asks a background leg on the wallet\'s page, as the browser\'s own work naming the site it pays, and signs only on Confirm', async () => {
+    const fixture = await walletFixture()
+    fixture.auto.answer = 'confirm'
+    const signed = await sign(fixture, { background: true }) as Uint8Array
+    expect(signed.length).toBeGreaterThan(100)
+    expect(fixture.sheets).toHaveLength(1)
+    expect(fixture.sheets[0]?.anchored).toEqual({ kind: 'internal' })
+    expect(fixture.sheets[0]?.spec.asker).toEqual({ kind: 'internal', label: 'A payment in progress (shop.example)' })
+    expect(JSON.stringify(fixture.sheets[0]?.spec.facts)).toContain('25 USDC')
+    expect(fixture.log.recent()[0]).toMatchObject({ principal: SITE, outcome: 'signed' })
+  })
+
+  it('does not sign a background leg the person rejected or closed', async () => {
+    const fixture = await walletFixture()
+    fixture.auto.answer = 'reject'
+    expect(await codeOf(sign(fixture, { background: true }))).toBe('denied')
+    fixture.auto.answer = 'cancelled'
+    expect(await codeOf(sign(fixture, { background: true }))).toBe('closed')
     expect(fixture.operate).not.toHaveBeenCalled()
   })
 

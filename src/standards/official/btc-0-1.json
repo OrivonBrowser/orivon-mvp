@@ -19,6 +19,22 @@
       "section": "account",
       "learns": "nothing: your browser's wallet answers",
       "privacy": "that you hold the address you sign for, and the payments you choose to sign"
+    },
+    "swap": {
+      "words": "Take back the coins of a swap that did not complete, each time you confirm",
+      "risk": 8,
+      "section": "account",
+      "learns": "nothing: your browser's wallet answers",
+      "privacy": "that you take back coins locked in a swap; no site is told it",
+      "browserOnly": true
+    },
+    "swap-key": {
+      "words": "Read the keys a swap refund will be signed with",
+      "risk": 3,
+      "section": "addresses",
+      "learns": "nothing: your browser's wallet answers",
+      "privacy": "a key of your own that only a swap uses; no site is told it",
+      "browserOnly": true
     }
   },
   "functions": {
@@ -212,6 +228,63 @@
       },
       "deadlineMs": 60000,
       "effect": "account"
+    },
+    "swapRefundKey": {
+      "group": "swap-key",
+      "args": [
+        {
+          "name": "index",
+          "type": {
+            "kind": "integer",
+            "min": 0,
+            "max": 2147483647
+          }
+        }
+      ],
+      "result": {
+        "kind": "bytes",
+        "maxBytes": 33
+      },
+      "deadlineMs": 10000,
+      "effect": "local"
+    },
+    "signSwapRefund": {
+      "group": "swap",
+      "args": [
+        {
+          "name": "psbt",
+          "type": {
+            "kind": "bytes",
+            "maxBytes": 262144
+          }
+        },
+        {
+          "name": "index",
+          "type": {
+            "kind": "integer",
+            "min": 0,
+            "max": 2147483647
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "psbt": {
+            "kind": "bytes",
+            "maxBytes": 262144
+          },
+          "txHex": {
+            "kind": "nullable",
+            "of": {
+              "kind": "string",
+              "maxLength": 600000
+            }
+          }
+        }
+      },
+      "deadlineMs": 60000,
+      "effect": "account"
     }
   },
   "decoder": {
@@ -219,7 +292,7 @@
     "id": "btc-0-1"
   },
   "behaviour": {
-    "text": "getAddresses answers the addresses the person gives this site for the list they chose, and getAddressLists the lists they can choose from. buildTransaction takes outputs (an address and an amount in satoshis, or one data output as hexadecimal of at most 80 bytes), a fee rate in satoshis per virtual byte and the coins to choose from (each with the address that holds it), and answers a PSBT that spends some of them, with change to the next internal key; it refuses a coin that is not one of the person's own. signTransaction takes a PSBT, shows the person its outputs and fee and signs the inputs that are theirs, each time they confirm, answering the PSBT and the finished transaction as hexadecimal when every input is signed; it refuses an input whose amount cannot be proven, and any signature type but ALL and DEFAULT. signMessage signs a text for the address the person gave the site, as a BIP-322 simple signature in base64.",
+    "text": "getAddresses answers the addresses the person gives this site for the list they chose, and getAddressLists the lists they can choose from. buildTransaction takes outputs (an address and an amount in satoshis, or one data output as hexadecimal of at most 80 bytes), a fee rate in satoshis per virtual byte and the coins to choose from (each with the address that holds it), and answers a PSBT that spends some of them, with change to the next internal key; it refuses a coin that is not one of the person's own. signTransaction takes a PSBT, shows the person its outputs and fee and signs the inputs that are theirs, each time they confirm, answering the PSBT and the finished transaction as hexadecimal when every input is signed; it refuses an input whose amount cannot be proven, and any signature type but ALL and DEFAULT. signMessage signs a text for the address the person gave the site, as a BIP-322 simple signature in base64. swapRefundKey and signSwapRefund are the browser's own and a site never asks for them: the first answers the public key of the swap-refund chain at an index, and the second signs a PSBT that spends one swap lockup through its refund leaf to the address the caller was given, once the person confirms.",
     "vectors": [
       {
         "fn": "getAddresses",
