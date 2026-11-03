@@ -33,8 +33,8 @@ export const outcomes = async (app: ElectronApplication): Promise<DevPayments['o
 export const dismiss = async (app: ElectronApplication, id: string): Promise<boolean> =>
   await app.evaluate((_electron, which) => (globalThis as unknown as { __orivonDevPayments: DevPayments }).__orivonDevPayments.dismiss(which), id)
 
-export const anchorOpen = async (app: ElectronApplication): Promise<boolean> =>
-  await app.evaluate(({ webContents }, url) => webContents.getAllWebContents().some((wc) => !wc.isDestroyed() && wc.getURL().startsWith(url)), ANCHOR)
+/** Whether a tab shows the wallet's activity page: the shell's pages are found by the address a person reads, not by the address the tab loads. */
+export const anchorOpen = (app: ElectronApplication): boolean => app.windows().some((window) => !window.isClosed() && window.url() === ANCHOR)
 
 /** The count the wallet button carries while payments are in progress, or null. */
 export const markOf = async (chrome: Page): Promise<string | null> => await chrome.locator('#identity').getAttribute('data-payments')
