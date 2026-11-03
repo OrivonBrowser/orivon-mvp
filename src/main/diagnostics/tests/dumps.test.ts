@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { listDumps, pruneDumps } from '../dump-files.js'
-import { DUMP_MATCH_MS, DUMP_MAX_AGE_MS, DUMP_MAX_BYTES, dumpFits, dumpFor, dumpsToDelete, DUMPS_KEPT, uncleanExitDump } from '../dumps.js'
+import { DUMP_MATCH_MS, DUMP_MAX_AGE_MS, DUMP_MAX_BYTES, dumpFits, dumpFor, dumpsToDelete, DUMPS_KEPT, isSignerCrash, signerDumps, uncleanExitDump } from '../dumps.js'
 import { stamp } from '../crash-records.js'
 import type { CrashRecord } from '../crash-records.js'
 import type { DumpFile } from '../dumps.js'
@@ -107,5 +107,29 @@ describe('the dump folder', () => {
     pruneDumps(dir, Date.now())
     expect(listDumps(dir).map((entry) => entry.path.endsWith('new.dmp'))).toEqual([true])
     expect(() => listDumps(dir)).not.toThrow()
+  })
+})
+
+describe('the account signer\'s dumps', () => {
+  const record = (process: string, atMs: number, kind: CrashRecord['kind'] = 'child-process'): CrashRecord => ({ id: 'a'.repeat(16), sessionId: 's1', kind, at: stamp(atMs), process, reason: 'crashed', exitCode: 1, message: '', stack: '' })
+  const SIGNER = 'Utility:Orivon account signer'
+
+  it('knows the signer\'s crash by the process a record names, and by nothing a page could set', () => {
+    expect(isSignerCrash(record(SIGNER, NOW))).toBe(true)
+    expect(isSignerCrash(record('Utility:Orivon decoder host', NOW))).toBe(false)
+    expect(isSignerCrash(record('Utility', NOW))).toBe(false)
+    expect(isSignerCrash(record(SIGNER, NOW, 'renderer'))).toBe(false)
+  })
+
+  it('names the dumps whose nearest record is the signer\'s: a dump nearer another record is that record\'s', () => {
+    const signer = record(SIGNER, NOW)
+    const tab = record('tab', NOW + 20_000, 'renderer')
+    const mine = dump('mine', 2_000)
+    const theirs = dump('theirs', -19_000)
+    const far = dump('far', DUMP_MATCH_MS + 1_000)
+    expect(signerDumps([signer, tab], [mine, theirs, far]).map((each) => each.path)).toEqual(['mine'])
+    expect(signerDumps([signer], [mine, theirs, far]).map((each) => each.path)).toEqual(['mine', 'theirs'])
+    expect(signerDumps([tab], [mine, theirs, far])).toEqual([])
+    expect(signerDumps([], [mine])).toEqual([])
   })
 })

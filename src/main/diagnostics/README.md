@@ -19,7 +19,7 @@ is pure, or reads and writes plain files, and runs under plain vitest.
 **What it depends on.** `electron` (the runners); [`../pages/`](../pages/) (the internal-domain type, the page ids);
 [`../shell/`](../shell/) (the window registry and the shell scheme, types and one constant, and `tab-tunnel-facts.ts`'s counts of the tabs' tunnel choices, which reach `../route/` for the choice names); [`../settings/`](../settings/)
 (the setting names, to pick which ones a report states); [`../../telemetry/mode.ts`](../../telemetry/mode.ts) (where
-reports go, and the test-build override); [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts) (the write that lands whole or not at all); [`../registry.ts`](../registry.ts) (the `Subsystem` type); [`../../protocols/verifier-host/light-client/endpoint-mask.ts`](../../protocols/verifier-host/light-client/endpoint-mask.ts) (`MASK`, the one mask every shown address and every scrubbed secret goes through, which `secret-scrub.ts` imports and nothing else of the host).
+reports go, and the test-build override); [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts) (the write that lands whole or not at all); [`../registry.ts`](../registry.ts) (the `Subsystem` type); [`../../protocols/verifier-host/light-client/endpoint-mask.ts`](../../protocols/verifier-host/light-client/endpoint-mask.ts) (`MASK`, the one mask every shown address and every scrubbed secret goes through, which `secret-scrub.ts` imports and nothing else of the host); [`../../protocols/account-signer/protocol.ts`](../../protocols/account-signer/protocol.ts) (`SIGNER_SERVICE_NAME`, the one constant, so `dumps.ts` knows the signer's crash by the name the record carries).
 
 **What it must never import.** [`../../renderer/`](../../renderer/), and anything that could reach the person's
 files, passwords or browsing: a report is built from the facts passed to it, never from a store read here.
@@ -94,7 +94,10 @@ empty). Its modification time is the moment of the crash. `dump-files.ts` also r
 macOS and Windows keep theirs, which has not been measured here. A dump belongs to the crash record written within
 60 seconds of its modification time; a main-process native crash leaves no record of its own, so the next start writes
 an `unclean-exit` record dated at the dump. The newest 10 dumps are kept and any older than 30 days are deleted at
-every start. A dump goes into a report only when the person ticks its box, at most 5 MiB.
+every start. A dump goes into a report only when the person ticks its box, at most 5 MiB. **The account signer's crash keeps its
+record and no dump:** a minidump holds the memory its threads point at, and the process holds up to 64 seeds, so the dump nearest a
+`child-process` record of `Utility:Orivon account signer` is deleted when the record is written, when a report asks for the crash's dump
+and at every start, and `dumpOf` answers none for it (the page then offers no box). A dump nearer another record is that record's.
 
 **An unclean exit and a fatal error are one event.** The marker is removed at `will-quit`, so `app.exit()` and a crash
 leave it behind. A fatal error (`start.ts` calls `recordFatal` before `app.exit(1)`) already wrote a record, and the

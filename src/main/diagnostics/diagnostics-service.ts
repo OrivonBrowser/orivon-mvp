@@ -5,8 +5,8 @@
 import { errorFacts, idFromBytes, lastRunCrash, stamp, uncleanExitRecord } from './crash-records.js'
 import type { CrashKind, CrashRecord } from './crash-records.js'
 import { CrashStore, RunMarkerFile } from './crash-store.js'
-import { listDumps, pruneDumps } from './dump-files.js'
-import { dumpFor, uncleanExitDump } from './dumps.js'
+import { listDumps, pruneDumps, removeDumps } from './dump-files.js'
+import { dumpFor, isSignerCrash, signerDumps, uncleanExitDump } from './dumps.js'
 import { LogFile, logHeader, readLogTail, sessionOfLog } from './log-file.js'
 import { LOG_RING_LINES, LogRing } from './log-ring.js'
 import type { LogLevel } from './log-ring.js'
@@ -82,6 +82,7 @@ export class DiagnosticsService {
   /** Reads what the last run left, records an unclean exit, marks this run as running and clears old dumps. */
   begin (): void {
     const now = this.env.now()
+    this.dropSignerDumps()
     const previous = this.marker.read()
     const dumpAt = previous === undefined ? undefined : uncleanExitDump(previous, this.store.list(), listDumps(this.env.crashDumpsDir))
     const unclean = uncleanExitRecord(previous, this.store.list(), idFromBytes(this.env.randomBytes(8)), dumpAt)
@@ -125,7 +126,15 @@ export class DiagnosticsService {
     }
     this.store.add(record, this.env.now())
     this.logFile.flush()
+    if (isSignerCrash(record)) this.dropSignerDumps()
     return record
+  }
+
+  /** Deletes the dumps of the account signer's crashes, which may hold a seed: the record stays, with no dump to offer. Crashpad writes a dump before the process is reported gone, but a late one is found at the next ask or start. */
+  private dropSignerDumps (): void {
+    const records = this.store.list()
+    if (!records.some(isSignerCrash)) return
+    removeDumps(signerDumps(records, listDumps(this.env.crashDumpsDir)))
   }
 
   /** An error that ends the process. Written synchronously, because nothing runs after it; only the first of a run is kept. */
@@ -156,6 +165,10 @@ export class DiagnosticsService {
 
   /** The dump written within a minute of this crash, when Crashpad left one. A run that ended without one starts at its `at`, so nothing earlier is its. */
   dumpOf (record: CrashRecord): ReturnType<typeof dumpFor> {
+    if (isSignerCrash(record)) {
+      this.dropSignerDumps()
+      return undefined
+    }
     const at = Date.parse(record.at)
     return dumpFor(at, listDumps(this.env.crashDumpsDir), record.kind === 'unclean-exit' ? at : undefined)
   }

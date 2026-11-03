@@ -1,10 +1,12 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DiagnosticsService, LOG_GONE_LINE } from '../diagnostics-service.js'
 import type { ServiceEnv } from '../diagnostics-service.js'
 import { forgetSecrets, noteSecret } from '../secret-scrub.js'
+import { childProcessName } from '../shell-console.js'
+import { SIGNER_SERVICE_NAME } from '../../../protocols/account-signer/protocol.js'
 
 let root: string
 let clock: number
@@ -120,6 +122,72 @@ describe('a run that does not', () => {
     const third = new DiagnosticsService(env())
     third.begin()
     expect(third.lastRunCrash()).toBeUndefined()
+  })
+})
+
+describe('the account signer\'s crash', () => {
+  const SIGNER = childProcessName({ type: 'Utility', serviceName: SIGNER_SERVICE_NAME, name: undefined })
+  const signerCrash = (service: DiagnosticsService) => service.record({ kind: 'child-process', process: SIGNER, reason: 'crashed', exitCode: 11, message: `The ${SIGNER} process ended: crashed.`, stack: '' })
+  const present = (name: string): boolean => existsSync(join(root, 'Crashpad', 'pending', name))
+
+  it('is recorded, and the dump Crashpad left is deleted at once and never offered', () => {
+    const service = new DiagnosticsService(env())
+    service.begin()
+    clock += 60_000
+    dump('signer.dmp', clock)
+    const record = signerCrash(service)
+    expect(present('signer.dmp')).toBe(false)
+    expect(service.dumpOf(record)).toBeUndefined()
+    expect(service.crashes()).toMatchObject([{ kind: 'child-process', process: SIGNER, reason: 'crashed' }])
+  })
+
+  it('has the dump deleted when it is asked for, if it was written after the record', () => {
+    const service = new DiagnosticsService(env())
+    service.begin()
+    clock += 60_000
+    const record = signerCrash(service)
+    dump('late.dmp', clock + 4_000)
+    expect(service.dumpOf(record)).toBeUndefined()
+    expect(present('late.dmp')).toBe(false)
+  })
+
+  it('has the dump deleted at the next start, when nothing saw it before', () => {
+    const first = new DiagnosticsService(env())
+    first.begin()
+    clock += 60_000
+    signerCrash(first)
+    dump('missed.dmp', clock + 2_000)
+    first.end()
+    clock += 60_000
+    const second = new DiagnosticsService(env())
+    second.begin()
+    expect(present('missed.dmp')).toBe(false)
+    expect(second.crashes()).toHaveLength(1)
+  })
+
+  it('leaves the dump of another process alone, even one written seconds from the signer\'s', () => {
+    const service = new DiagnosticsService(env())
+    service.begin()
+    clock += 60_000
+    dump('tab.dmp', clock)
+    const tab = service.record({ kind: 'renderer', process: 'tab', reason: 'crashed', exitCode: 1, message: '', stack: '' })
+    clock += 15_000
+    dump('signer.dmp', clock)
+    const record = signerCrash(service)
+    expect(present('signer.dmp')).toBe(false)
+    expect(present('tab.dmp')).toBe(true)
+    expect(service.dumpOf(tab)?.path.endsWith('tab.dmp')).toBe(true)
+    expect(service.dumpOf(record)).toBeUndefined()
+  })
+
+  it('does not treat another utility process\'s crash alike', () => {
+    const service = new DiagnosticsService(env())
+    service.begin()
+    clock += 60_000
+    dump('decoder.dmp', clock)
+    const record = service.record({ kind: 'child-process', process: 'Utility:Orivon decoder host', reason: 'crashed', exitCode: 11, message: '', stack: '' })
+    expect(service.dumpOf(record)?.path.endsWith('decoder.dmp')).toBe(true)
+    expect(present('decoder.dmp')).toBe(true)
   })
 })
 
