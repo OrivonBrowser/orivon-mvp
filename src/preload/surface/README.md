@@ -34,7 +34,7 @@ is not active, so a call with no click never reaches the browser; the page owns 
 true there, which is why this check is not the authority: main spends its own record of the input it saw (`src/main/payments/pay-request.ts`).
 `pay.request` answers with the payment's id, and `pay.ts` then follows `pay.status` with long polls whose budget (`payStatus`, 30 s) sits above the
 shell's wait (25 s), so a quiet poll comes back as the status it started from and is asked again. The handle the page receives is built in the main
-world from the request it copied (own data properties only, so no getter or Proxy of the page's runs) and reads the receipt field by field.
+world from the request it copied (own data properties only, each read once, so no getter or toString runs; a Proxy's descriptor trap may run, and what it returns is what is copied) and reads the receipt field by field.
 
 **Why the streams are built in the main world.** `contextBridge` copies a stream built in the
 isolated world as a dead, frozen object, so `main-world-socket.ts`'s `installOrivon` runs in the

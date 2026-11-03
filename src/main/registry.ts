@@ -26,7 +26,7 @@ import type { CodeGrantAsker } from '../broker/use-contracts.js'
 import type { Loader, LoadResult } from '../loader/index.js'
 import type { GrantedWithoutInstall } from './install/grant-without-install.js'
 import type { DialogCaller } from './consent/request-grant.js'
-import type { PayHost, SchemeHost } from '../broker/transport/ipc-validation.js'
+import type { SchemeHost } from '../broker/transport/ipc-validation.js'
 import type { CapabilityRequest, WebsiteScore } from '../contracts/index.js'
 import type { ExtensionsApi } from './extensions/extensions-subsystem.js'
 import type { AppUpdates } from './install/app-updates.js'
@@ -47,8 +47,10 @@ import type { DashboardService } from './dashboard/dashboard-service.js'
 import type { NewTabWidgets } from './dashboard/newtab-widgets.js'
 import type { LibraryStore } from './libraries/library-store.js'
 import type { IntegrationsContext } from './registry-integrations.js'
+import { compatSlot, type CompatContext } from './registry-compat.js'
+import { payHostSlot, type PayContext } from './registry-pay.js'
 
-export interface SubsystemContext extends IntegrationsContext {
+export interface SubsystemContext extends IntegrationsContext, CompatContext, PayContext {
   readonly app: App
   /**
    * This process is a private session: it keeps nothing after it ends, so a subsystem that would
@@ -165,8 +167,6 @@ export interface SubsystemContext extends IntegrationsContext {
    * routine early in startup and reads it at the moment of the call, as `../broker/transport/ipc.ts` does.
    */
   readonly schemeHost: SchemeHost | undefined
-  /** What `orivon.pay` reaches (`./payments/pay-request.ts`), published in `main/index.ts` once the shell exists and read at the moment of the call. */
-  readonly payHost: PayHost | undefined
   /**
    * The network route each app can have (`./route/`): which apps are routed through the person's proxy, the front their
    * Chromium sessions use and the route the broker and the loader read. Published by `routeSubsystem`, which is
@@ -253,7 +253,6 @@ const scoreVerdictForSlot = createPublishedSlot<(id: string | undefined, waitMs?
 const scoreSofteningForSlot = createPublishedSlot<SofteningLookup>('scoreSofteningFor', 'a second one could soften a prompt on the word of a different provider than the one the person chose')
 const websiteScoreSlot = createPublishedSlot<(origin: string, address: string) => Promise<WebsiteScore>>('websiteScore', 'a second one would keep a second set of per-caller caches, and a page could tell them apart')
 const schemeHostSlot = createPublishedSlot<SchemeHost>('schemeHost', 'a second one would keep a second queue of links, and an app would hear each link from only one of them')
-const payHostSlot = createPublishedSlot<PayHost>('payHost', 'a second one would keep a second set of payments and pending sheets, and a tab could have one on screen in each')
 const routesSlot = createPublishedSlot<RouteService>('routes', 'a second one would keep a second set of fronts, and a session could be pointed at one the broker does not know')
 const showNoticeSlot = createPublishedSlot<(notice: { readonly title: string, readonly message: string }) => void>('showNotice', 'a second one could draw a message somewhere the first does not')
 
@@ -350,6 +349,10 @@ class SubsystemContextImpl implements SubsystemContext {
     return newTabWidgetsSlot.get(this)
   }
 
+  get compat (): CompatContext['compat'] {
+    return compatSlot.get(this)
+  }
+
   get onTheFly (): OnTheFly | undefined {
     return onTheFlySlot.get(this)
   }
@@ -370,7 +373,7 @@ class SubsystemContextImpl implements SubsystemContext {
     return schemeHostSlot.get(this)
   }
 
-  get payHost (): PayHost | undefined { return payHostSlot.get(this) }
+  get payHost (): PayContext['payHost'] { return payHostSlot.get(this) }
 
   get routes (): RouteService | undefined {
     return routesSlot.get(this)
@@ -468,9 +471,6 @@ export function publishSchemeHost (ctx: SubsystemContext, schemeHost: SchemeHost
   schemeHostSlot.publish(ctx, schemeHost)
 }
 
-/** The one sanctioned way to set `ctx.payHost` -- see `publishBroker`'s own doc; same guarantee, same reason. */
-export function publishPayHost (ctx: SubsystemContext, payHost: PayHost): void { payHostSlot.publish(ctx, payHost) }
-
 /** The one sanctioned way to set `ctx.routes` -- see `publishBroker`'s own doc; same guarantee, same reason. */
 export function publishRoutes (ctx: SubsystemContext, routes: RouteService): void {
   routesSlot.publish(ctx, routes)
@@ -489,6 +489,7 @@ export {
   publishStandards
 } from './registry-integrations.js'
 export type { IntegrationsContext } from './registry-integrations.js'
+export { publishCompat, type CompatContext } from './registry-compat.js'
 
 export {
   criticalFailureMessage,

@@ -5,7 +5,7 @@
 import { randomBytes } from 'node:crypto'
 import type { WebContents } from 'electron'
 import type { SubsystemContext } from '../registry.js'
-import { publishPayHost } from '../registry.js'
+import { publishPayHost } from '../registry-pay.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import { sitePopups } from '../site-settings/site-popups.js'
 import type { ShellPlaces } from '../wallet/shell-places.js'
