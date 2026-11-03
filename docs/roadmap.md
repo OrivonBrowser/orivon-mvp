@@ -18,7 +18,7 @@ In progress: links from other programs that open in Orivon. An `orivon:open?u=..
 
 ## Expected next
 
-- Integrations. Sites use IPFS, Swarm, Ethereum, names and Web3 Score by standard code (`orivon.use`), the person chooses the providers in `orivon://integrations`, and a site can offer providers of its own, among them network nodes, name resolvers, tunnels and sources that load content Orivon has no code for, that the person adds with one question. Next are wallets and payments built on the same codes. A native wallet is on the way.
+- Integrations. Sites use IPFS, Swarm, Ethereum, names and Web3 Score by standard code (`orivon.use`), the person chooses the providers in `orivon://integrations`, and a site can offer providers of its own, among them network nodes, name resolvers, tunnels, a dashboard for the new tab and sources that load content Orivon has no code for, that the person adds with one question. Next are wallets and payments built on the same codes. A native wallet is on the way.
 - Signed self-update: the check runs by default, installing always waits for the person's
   "Yes, install", and a manual download path is always offered.
 - Orivon Explore as a directory of apps.
@@ -35,6 +35,7 @@ In progress: links from other programs that open in Orivon. An `orivon:open?u=..
 - Orivon as the system's handler for a file type, so a `.torrent` file opens in an app.
 - Windows and macOS code signing with bought certificates.
 - Web3 search.
+- An agent that acts on what a person asks for, such as "move half my ETH to Monero, privately": it would plan the request as calls to standard codes and payment routes, hold no keys and no network of its own, and show every step where an Account is asked. Nothing of it is built in this build.
 - Proxy chains: one tunnel behind another. One tunnel for an installed app, for any website and for the whole browser is built, Nym or your own SOCKS5 address.
 - Loading from Arweave, torrents and other content-addressed stores than IPFS and Swarm by a source Orivon ships. A name already carries an Arweave or magnet record, and it loads when the person has added a source for it in Integrations under Loading; this build ships none.
 - DDOC anchored in DNS. A `DDOC=` record on a domain is read as the domain's anchor, and an `ipns://` page is not yet checked against it.
