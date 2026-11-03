@@ -4565,3 +4565,39 @@ PT-S5-18-2  A Level 4 site the person switched off asks again at its next visit,
   Evidence:  A screenshot of the card before and after, of the question in step 3, and the console of the site's page
   Status:    open
 ````
+### FX-64 Host lifecycle: no host starts again during its removal, a revoked on-the-fly integration ends while its site is open, a hidden host cannot open a print dialog
+
+````
+PT-FX-64-1  Pressing Remove on a tunnel integration that is carrying new connections leaves no host process behind, on Windows and macOS, and a reinstall reads nothing the old one stored
+  Added:     2026-11-03, FX-64, branch wip/int-FX-64
+  Check:     Removing an installed tunnel integration while the browser keeps opening connections through it starts no new host process after the press, closes the integration's SOCKS5 server, and leaves its session empty for a reinstall of the same declaration.
+  Why here:  The unit tests hold the principal's spec at none during a removal and show a waiting start refused; whether any host renderer is left in the operating system's process list, and whether its data folder is empty, is only seen on each system with real traffic arriving every few milliseconds.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a tunnel integration installed through the real flow and chosen as the browser's tunnel, whose page writes a value to its local storage at every stream; a script that opens a new connection through the browser every 20 ms.
+  Steps:     1. Start the script and note the host's process in the system's process list. 2. In orivon://integrations press Remove on the tunnel and confirm. 3. Look at the process list at once and again after ten seconds, and keep the script running. 4. Install the same tunnel again from its site and read what its page finds in local storage.
+  Expected:  Step 3: the host's process is gone at once and no new one appears while the script runs; the script's connections fail instead of being carried. Step 4: the page finds no value from before.
+  Failure:   A host process listed after step 3, or one that appears after the press: a stream started a host in the session that was just cleared. A value found in step 4: what the removed host wrote survived the removal.
+  Evidence:  The process list after steps 1 and 3, and the page's storage read in step 4
+  Status:    open
+
+PT-FX-64-2  A site's own integration that Orivon's list turns off stops while the site is still open, on Windows and macOS
+  Added:     2026-11-03, FX-64, branch wip/int-FX-64
+  Check:     A host the person chose to run for a site on the fly ends within seconds of a revocation list naming its declaration, though a tab of the site is open and calling it, and the next call is answered as unavailable.
+  Why here:  The unit tests show the check run again on every call and at every change of the list; whether the host's renderer really leaves the process list of each system, with the site's tab open and calling, needs a real list and a real window.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a site that declares an on-the-fly integration answering a price code and calls it every second from its page; a revocation list served on that computer that can be made to name the declaration's hash.
+  Steps:     1. Open the site, answer the sheet with the site's own integration and note the host's process. 2. Serve a list that names the declaration and wait for the browser to take it. 3. Watch the site's page and the process list for ten seconds. 4. Serve the list without it, and reload the site.
+  Expected:  Step 3: the host's process is gone, the page's next calls fail as unavailable and no host process comes back while the tab stays open. Step 4: the site's calls are answered by its own integration again, with no sheet, and its host process is listed again.
+  Failure:   The process still listed or listed again after step 3: the revocation was read for installed integrations only. Calls still answered after step 3: the running host was trusted for what was true when it started. A sheet asks again after step 4, or the calls still fail: the choice was dropped or the host was not restarted.
+  Evidence:  The process list after steps 1 and 3, and the page's log of what its calls came to
+  Status:    open
+
+PT-FX-64-3  A hidden integration page that calls window.print() raises no print dialog, on Windows and macOS
+  Added:     2026-11-03, FX-64, branch wip/int-FX-64
+  Check:     No operating-system print dialog or panel appears for the page of an installed integration when its script calls window.print() on load and every second.
+  Why here:  The end-to-end spec reads the engine's own note that it ignored the call, on the system the suite runs on, and does not ask a page without the sandbox, because that would raise the system's dialog. Whether a dialog would have appeared, and that none does, is only seen on a real desktop of each system.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a site whose integration page calls window.print() on load and again every second, installed through the real flow, then used once.
+  Steps:     1. Install the integration and use it so that its host starts. 2. Watch the whole screen for thirty seconds while the browser is used as usual. 3. Quit the browser and look for a print job in the system's print queue.
+  Expected:  Step 2: no print dialog, panel or window appears anywhere, and the browser stays responsive. Step 3: the print queue holds nothing from the browser.
+  Failure:   A print dialog or panel on screen: the sandbox was not applied to the host's document. A browser that stops answering until the dialog is closed: the page's call blocks its renderer.
+  Evidence:  A screen recording of step 2 and the print queue after step 3
+  Status:    open
+````

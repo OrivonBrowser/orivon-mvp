@@ -11,13 +11,17 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import { REVOCATION_FORMAT } from '../../src/integrations/revocations.js'
 import type { IntegrationHostSeam } from '../../src/main/dev/dev-integration-install.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
+import { readCachedRevocations } from '../../src/main/integrations/revocation-store.js'
 import { onTheFlySiteFiles } from '../apps/integrations/onthefly-site/site.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { runCommand } from '../support/auth-support.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { startServer } from '../support/qa-helpers.js'
+import type { FixtureServer } from '../support/qa-helpers.js'
 import { findChrome, tabIds, waitFor } from '../support/smoke-helpers.mjs'
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { activeTabId, userDataOf } from '../support/web3site-data-support.js'
@@ -58,6 +62,24 @@ const hostsOf = async (app: ElectronApplication): Promise<Facts[]> => await seam
 const liveOf = async (app: ElectronApplication): Promise<string[]> => await seam<string[]>(app, 'live')
 const choicesFile = (dir: string): string => join(dir, 'integrations', 'on-the-fly.json')
 const bundlesOf = (dir: string): string => join(dir, 'integrations', 'on-the-fly-bundles', originHash(ORIGIN))
+const choiceHash = (dir: string): string => ((JSON.parse(readFileSync(choicesFile(dir), 'utf8')) as { sites?: Record<string, Array<{ declarationId: string, declarationHash: string }>> }).sites?.[ORIGIN] ?? []).find((choice) => choice.declarationId === 'price')?.declarationHash ?? ''
+const REVOKED_WHY = 'It sent the prices a site asked for to a third party.'
+const listAt = (issuedMs: number, entries: unknown[] = []): string =>
+  JSON.stringify({ format: REVOCATION_FORMAT, issued: new Date(Math.floor(issuedMs / 1000) * 1000).toISOString(), entries })
+
+/** A revocation list served on this computer, which the test build asks for each second; its body is what the next ask is answered. */
+async function serveList (initial: string): Promise<FixtureServer & { body: string }> {
+  const state = { body: initial }
+  const server = await startServer((req, res) => {
+    if (req.url !== '/revocations.json') {
+      res.writeHead(404).end()
+      return
+    }
+    res.writeHead(200, { 'content-type': 'application/json' }).end(state.body)
+  })
+  return { ...server, get body () { return state.body }, set body (value: string) { state.body = value } }
+}
+
 const chosenSites = (dir: string): string[] => existsSync(choicesFile(dir)) ? Object.keys((JSON.parse(readFileSync(choicesFile(dir), 'utf8')) as { sites?: Record<string, unknown> }).sites ?? {}) : []
 
 /**
@@ -187,13 +209,15 @@ it('[app:integration-on-the-fly] runs a site\'s own integration for that site al
     }
     let rig: Rig | undefined
     let app: ElectronApplication | undefined
+    let revocations: Awaited<ReturnType<typeof serveList>> | undefined
     try {
+      revocations = await serveList(listAt(Date.now()))
       rig = await startRig({
         site: await withDeclaredTree(onTheFlySiteFiles({ net: true })),
         other: await withDeclaredTree(onTheFlySiteFiles({ id: 'other.site.example', declare: [] })),
         third: await withDeclaredTree(onTheFlySiteFiles({ id: 'third.site.example', declare: [] }))
       }, {})
-      app = await launchPhase(rig, { names: { [SITE]: 'site', 'othersite.eth': 'other', 'thirdsite.eth': 'third' } })
+      app = await launchPhase(rig, { names: { [SITE]: 'site', 'othersite.eth': 'other', 'thirdsite.eth': 'third' }, env: { ORIVON_TEST_REVOCATIONS_URL: `${revocations.origin}/revocations.json` } })
       const running = app
       await stubNativeDialogs(app)
       await leavePricesUnprovided(app)
@@ -247,6 +271,24 @@ it('[app:integration-on-the-fly] runs a site\'s own integration for that site al
         (await liveOf(running)).join() === PRINCIPAL && afterChange.length === 1 && pidBefore !== undefined && afterChange[0]?.pid === pidBefore)
       const afterPrice = await askPrice(running, URL_OF_SITE)
       check(`and it still answers the site (${JSON.stringify(afterPrice?.price)})`, afterPrice?.price?.value?.price === '65000.00' && (await liveOf(running)).join() === PRINCIPAL)
+
+      // 3c. Orivon's list names the feed's declaration while its site is open: the host ends at once, the site's next call is not answered by it and
+      // nothing starts it again, until a list that no longer names it comes.
+      const hash = choiceHash(userData)
+      check(`the choice holds the hash of the declaration (${hash})`, /^[0-9a-f]{64}$/.test(hash))
+      const naming = listAt(Date.now() + 60_000, [{ kind: 'hash', value: hash, reason: REVOKED_WHY }])
+      revocations.body = naming
+      check('the list that names it is taken', await waitFor(() => readCachedRevocations(userData)?.issued === Date.parse(JSON.parse(naming).issued as string), 30_000))
+      check(`the feed's host ends with its site still open (${JSON.stringify(await liveOf(running))})`, await waitFor(async () => (await liveOf(running)).length === 0 && (await hostsOf(running)).length === 0, HOST_ENDS_MS))
+      const revoked = await askPrice(running, URL_OF_SITE)
+      check(`and the site's next call is not answered by the feed (${JSON.stringify(revoked?.price)})`, revoked?.price?.value === undefined)
+      await new Promise<void>((resolve) => { setTimeout(resolve, PAST_RESTART_MS) })
+      check('no host starts again for it', (await liveOf(running)).length === 0 && (await hostsOf(running)).length === 0)
+      const lifted = listAt(Date.now() + 120_000)
+      revocations.body = lifted
+      check('a list that no longer names it is taken', await waitFor(() => readCachedRevocations(userData)?.issued === Date.parse(JSON.parse(lifted).issued as string), 30_000))
+      const restored = await askPrice(running, URL_OF_SITE)
+      check(`and the feed answers again (${JSON.stringify(restored?.price)})`, restored?.price?.value?.price === '65000.00' && (await liveOf(running)).join() === PRINCIPAL)
 
       // 4. Another site is told nothing of it while the feed runs: the same null, the same sheet, and no handle to call.
       const third = await openSite(running, chrome, `${THIRD}/`, { inNewTab: true })
@@ -342,6 +384,7 @@ it('[app:integration-on-the-fly] runs a site\'s own integration for that site al
     } finally {
       if (app !== undefined) await closeElectron(app)
       await rig?.close()
+      await revocations?.close()
     }
   })
 }, TEST_TIMEOUT_MS)
