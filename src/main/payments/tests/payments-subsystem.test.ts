@@ -79,6 +79,12 @@ describe('the payments services', () => {
     expect(r.asked).toEqual([])
   })
 
+  it('names the executors a stored leg may hold, and hands the ports of a site its own', () => {
+    const r = services()
+    expect([...r.services.executorIds()]).toEqual(['direct-transfer'])
+    expect(r.services.portsFor(SITE)).not.toBe(r.services.portsFor('https://other.eth'))
+  })
+
   it('has no route when the person turned the direct transfer off', () => {
     const r = services({ entries: () => [{ ...direct, state: 'off' }] })
     expect(r.services.facilitators(SITE)).toEqual([])

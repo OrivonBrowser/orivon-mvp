@@ -59,7 +59,7 @@ import { installStandards } from './standards/install-standards.js'
 import { installPasswordsCode } from './passwords/install-passwords-code.js'
 import { walletSite } from './wallet/connect-hook.js'
 import { installWalletCodes } from './wallet/install-wallet-codes.js'
-import { providePaymentsEnvironment } from './payments/payments-subsystem.js'
+import { providePaymentsEnvironment, resumePayments } from './payments/payments-subsystem.js'
 import { shellPlaces } from './wallet/shell-places.js'
 import { walletServices } from './wallet/wallet-subsystem.js'
 import { startBuiltins } from './networks/builtins-runner.js'
@@ -259,7 +259,13 @@ export function boot (runtime: Runtime): void {
     const wallet = walletServices()
     const walletInstall = wallet === undefined ? undefined : installWalletCodes(ctx, { wallet, scores: shell.scoreProvider, verifier: { verifierEthRpc }, ...shellPlaces(shell.windows) })
     // A payment reads the receipt of its transaction through the built-in light client and offers test networks only while the person has them on.
-    providePaymentsEnvironment({ testNetworks: () => shell.settings.get('developer.ethTestnets'), receiptsProvable: () => !lightClientSwitchedOff(), verifier: { verifierEthRpc } })
+    const paying = shellPlaces(shell.windows).places
+    providePaymentsEnvironment({
+      tabIsLive: (sender, origin) => { const contents = paying.contentsById(sender); return typeof contents === 'object' && contents !== null && paying.stillOnContents(contents, origin) },
+      testNetworks: () => shell.settings.get('developer.ethTestnets'),
+      receiptsProvable: () => !lightClientSwitchedOff(),
+      verifier: { verifierEthRpc }
+    })
     // The verifier host reads names through the Ethereum nodes and the installed name resolvers in the person's order, so it follows every change of the registry that can move one.
     ctx.integrations?.onChange(ethereumNodesChanged)
     ctx.integrationHealth?.onChange(ethereumNodesChanged)
@@ -410,6 +416,8 @@ export function boot (runtime: Runtime): void {
       }
       // The rest of a restored session, once the first window exists and a second launch may be answered.
       try { afterFirst?.() } catch (error) { console.error('[orivon] restoring the other windows failed:', error) }
+      // What a previous run left in flight: a signature that is due is asked over the wallet's page in this window.
+      resumePayments()
       app.on('activate', () => {
         if (BaseWindow.getAllWindows().length === 0) createShellWindow(ctx, shell)
       })

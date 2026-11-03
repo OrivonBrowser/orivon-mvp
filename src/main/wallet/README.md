@@ -33,7 +33,8 @@ main addresses, what they hold and the last things it signed, built by `wallet-s
 | `code-providers.ts` | `createWalletProviders`: the `ETH_0_1`, `BTC_0_1` and `NOSTR_0_1` providers, one Crypto per call; maps a Crypto's refusal to `invalid` or `unavailable` |
 | `sign-flow.ts` | `confirmAndSign`, `confirmAndCipher`: prepare, decode, screen, rate, ask, and on Confirm check the call is still wanted, then sign and log |
 | `wallet-session.ts` | `openSession`, `mustBeWanted`, `holdsSameKey`: the call's parties, its signal, and the checks made again after Confirm. It answers `internal:payments` as it answers a site, with the main address, only for a call main made through the router's internal door and that names the tab it serves; the sheet then names the site that is paid |
-| `asking-place.ts` | `placeOf`, `askingFor`: which tab a call asks on, from the sender, and when it is anchored instead |
+| `asking-place.ts` | `placeOf`, `askingFor`: which tab a call asks on, from the sender, and when it is anchored instead (an integration's own chain, or the payments' background work) |
+| `payments-feed.ts` | the door the popover, the wallet button and the Health view read the payments in progress through, provided by the payments once they start; the wallet never imports the payments |
 | `wallet-service.ts` | `createWalletService`: which Accounts, lists and Cryptos serve a code, and the address handed to a site (`siteAddress`) |
 | `wallet-events.ts` | `createWalletEvents`: one change signal for the triage, the keystore and the registry |
 | `triage-store.ts` | `createTriageStore`: the address groups and counters in `<userData>/wallet/triage.json` (no loopback choice is written); memory only in a private session |
@@ -143,7 +144,8 @@ the payload type, the size and the context itself before asking, and logs a refu
 it `asking-place.ts` finds the tab that holds the page, and the sheet opens there only while that page is still on the origin
 that asked, checked again after Confirm. A call nested under a site asks on that site's tab; a tab that is gone ends the call
 cancelled and the sheet is never moved. Only a chain with no site at its root, an integration's own, is anchored. An internal
-caller is refused.
+caller is refused, except the payments' runner: a call it makes for a payment's later leg carries `background` (the router sets it
+only when no tab caused the call), and that sheet is anchored, with the asker line "A payment in progress (the site)".
 
 **Nothing is signed for a call nobody waits for.** After Confirm `sign-flow.ts` checks the call's signal and the tab again, and
 that the Account still holds the key the sheet showed, before the key is used; a deadline, a cancel or a page that left signs

@@ -1,0 +1,260 @@
+import { mkdtempSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { NO_RULES } from '../../../payments/rules.js'
+import type { PaymentRules } from '../../../payments/rules.js'
+import { IN_PROGRESS_FILE } from '../in-progress-store.js'
+import { createPaymentRunner } from '../runner.js'
+import type { RunnerDeps } from '../runner.js'
+import { closes, fakeExecutor, fakeFacilitator, legOf, NOW, planOf, rejects, SITE } from './payments-fixture.js'
+import type { Fake } from './payments-fixture.js'
+
+function rig (options: { dir?: string, executors?: Fake[], rules?: PaymentRules, live?: () => boolean, privateSession?: boolean, facilitator?: ReturnType<typeof fakeFacilitator> } = {}) {
+  const dir = options.dir ?? mkdtempSync(join(tmpdir(), 'orivon-payments-'))
+  const executors = options.executors ?? [fakeExecutor()]
+  const facilitator = options.facilitator ?? fakeFacilitator()
+  let live = options.live ?? ((): boolean => true)
+  const deps: RunnerDeps = {
+    dir,
+    privateSession: options.privateSession ?? false,
+    executorFor: (id) => executors.find((executor) => executor.id === id),
+    knownExecutors: new Set(executors.map((executor) => executor.id)),
+    facilitatorFor: (id) => id === facilitator.id ? facilitator : undefined,
+    rules: () => options.rules ?? NO_RULES,
+    ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount }),
+    tabIsLive: () => live(),
+    now: () => NOW,
+    delay: async () => { await Promise.resolve() },
+    log: () => {}
+  }
+  const runner = createPaymentRunner(deps)
+  return { runner, dir, executors, facilitator, deps, setLive: (next: () => boolean) => { live = next }, file: (): string => readFileSync(join(dir, IN_PROGRESS_FILE), 'utf8') }
+}
+
+const TWO = [legOf(false), legOf(true)]
+
+describe('a payment that runs while the browser does', () => {
+  it('asks leg 1 on the paying tab and leg 2 over the wallet\'s page once that tab is gone, and is paid', async () => {
+    const executor = fakeExecutor('fake', { start: (_input, call) => { if (call === 1) ctx.setLive(() => false) } })
+    const ctx = rig({ executors: [executor] })
+    const begun = ctx.runner.begin(planOf(TWO))
+    expect(begun.ok).toBe(true)
+    await ctx.runner.settled()
+    expect(executor.started.map((input) => input.payer)).toEqual([{ origin: SITE, sender: 7 }, { origin: SITE, background: true }])
+    if (begun.ok) expect(await begun.outcome).toBe('paid')
+    expect(ctx.runner.view().items).toEqual([])
+    expect(ctx.runner.problems()).toEqual([])
+  })
+
+  it('writes the signed bytes to disk before the first send, and never signs the leg again after a restart', async () => {
+    const seen: string[] = []
+    const first = rig({ executors: [fakeExecutor('fake', { advance: (state) => { seen.push(first.file()); first.runner.stop(); return state } })] })
+    first.runner.begin(planOf([legOf(true)]))
+    await first.runner.settled()
+    expect(seen).toHaveLength(1)
+    expect(JSON.parse(seen[0] as string).payments[0].legs[0]).toMatchObject({ state: 'broadcast', held: { phase: 'signed', signedHex: '02f8aa' } })
+
+    const after = fakeExecutor()
+    const second = rig({ dir: first.dir, executors: [after] })
+    second.runner.resume()
+    await second.runner.settled()
+    expect(after.started).toEqual([])
+    expect(after.adopted).toHaveLength(1)
+    expect(after.advanced[0]?.signedHex).toBe('02f8aa')
+    expect(second.runner.view().items).toEqual([])
+  })
+
+  it('takes a later leg\'s input from what the earlier leg delivered and stops it when that is less than the leg needs', async () => {
+    const executor = fakeExecutor('fake', { delivered: '24999999' })
+    const ctx = rig({ executors: [executor] })
+    const begun = ctx.runner.begin(planOf(TWO))
+    await ctx.runner.settled()
+    expect(begun.ok && await begun.outcome).toBe('failed')
+    expect(executor.started).toHaveLength(1)
+    expect(ctx.runner.view().items[0]).toMatchObject({ status: 'stopped', now: expect.stringContaining('delivered less') })
+    expect(ctx.runner.problems()).toMatchObject([{ facilitator: 'fake', reason: 'delivered-less' }])
+  })
+
+  it('prepares a later leg only when it reaches it, sending the facilitator its destination then', async () => {
+    const ctx = rig()
+    ctx.runner.begin(planOf(TWO, { details: [{ destination: '0x9858EfFD232B4033E47d90003D41EC34EcaEda94' }, { destination: '0x2222222222222222222222222222222222222222', refund: '0x9858EfFD232B4033E47d90003D41EC34EcaEda94' }] }))
+    expect(ctx.facilitator.prepared).toEqual([])
+    await ctx.runner.settled()
+    expect(ctx.facilitator.prepared).toEqual([{ destination: '0x2222222222222222222222222222222222222222', refund: { kind: 'address', address: '0x9858EfFD232B4033E47d90003D41EC34EcaEda94' } }])
+  })
+
+  it('quotes a leg again when its quote ran out while it waited, and asks the signature for the new one', async () => {
+    const ctx = rig()
+    ctx.runner.begin(planOf([legOf(false), legOf(true, 'fake', { expiresAt: NOW - 1 })]))
+    await ctx.runner.settled()
+    expect(ctx.facilitator.quotes).toEqual([{ from: legOf(true).from, to: legOf(true).to, amount: 25_000_000n }])
+    expect(ctx.executors[0]?.started[1]?.leg.expiresAt).toBeGreaterThan(NOW)
+  })
+
+  it('stops a later leg that breaks a rule the person has now, without asking, and tells the facilitator\'s card', async () => {
+    const rules: PaymentRules = { ...NO_RULES, ethereum: [{ kind: 'never-custodial' }] }
+    const ctx = rig({ rules })
+    const begun = ctx.runner.begin(planOf([legOf(false), legOf(true, 'fake', { custody: 'custodial' })]))
+    await ctx.runner.settled()
+    expect(begun.ok && await begun.outcome).toBe('failed')
+    expect(ctx.executors[0]?.started).toHaveLength(1)
+    expect(ctx.runner.problems()).toMatchObject([{ facilitator: 'fake', reason: 'rule-broken' }])
+    expect(ctx.runner.view().items[0]?.ifItStops).toBe('What the earlier steps delivered is in your own wallet.')
+  })
+
+  it('lets a rule the person set aside for this payment stand', async () => {
+    const rules: PaymentRules = { ...NO_RULES, ethereum: [{ kind: 'never-custodial' }] }
+    const ctx = rig({ rules })
+    const begun = ctx.runner.begin(planOf([legOf(false), legOf(true, 'fake', { custody: 'custodial' })], { waived: ['never-custodial'] }))
+    await ctx.runner.settled()
+    expect(begun.ok && await begun.outcome).toBe('paid')
+  })
+})
+
+describe('a run that ends at any step', () => {
+  const WALK: Record<string, 'broadcast' | 'confirming' | 'done'> = { signed: 'broadcast', broadcast: 'confirming', confirming: 'done' }
+
+  it.each([0, 1, 2, 3])('signs the leg once, whichever step the run stopped at (%i), and the next run finishes the payment', async (step) => {
+    let calls = 0
+    const first: ReturnType<typeof rig> = rig({
+      executors: [fakeExecutor('fake', {
+        start: () => { if (step === 0) first.runner.stop() },
+        advance: (state) => {
+          calls += 1
+          if (calls === step) first.runner.stop()
+          const phase = WALK[state.phase]
+          return phase === undefined ? state : { ...state, phase, ...(phase === 'done' ? { delivered: state.expected.amount } : {}) }
+        }
+      })]
+    })
+    first.runner.begin(planOf([legOf(true)]))
+    await first.runner.settled()
+
+    const second = rig({ dir: first.dir })
+    second.runner.resume()
+    await second.runner.settled()
+    expect(first.executors[0]?.started.length ?? 0).toBe(1)
+    expect(second.executors[0]?.started).toEqual([])
+    expect(second.runner.view().items).toEqual([])
+    expect(JSON.parse(second.file()).payments).toEqual([])
+  })
+})
+
+describe('the person\'s answers', () => {
+  it('fails the payment when the person rejects a later leg, and says where the funds that moved are', async () => {
+    const executor = fakeExecutor('fake', { start: (_input, call) => { if (call === 2) rejects() } })
+    const ctx = rig({ executors: [executor] })
+    const begun = ctx.runner.begin(planOf(TWO))
+    await ctx.runner.settled()
+    expect(begun.ok && await begun.outcome).toBe('failed')
+    expect(ctx.runner.view().items[0]).toMatchObject({ status: 'stopped', now: 'It stopped: you declined a step.', ifItStops: 'What the earlier steps delivered is in your own wallet.', actions: ['dismiss'] })
+    expect(ctx.runner.problems()).toEqual([])
+    expect(ctx.runner.dismiss(ctx.runner.view().items[0]?.id as string)).toBe(true)
+    expect(ctx.runner.view().items).toEqual([])
+  })
+
+  it('ends a first leg that was rejected or closed with nothing moved and leaves no record', async () => {
+    for (const answer of [rejects, closes]) {
+      const executor = fakeExecutor('fake', { start: () => { answer() } })
+      const ctx = rig({ executors: [executor] })
+      const begun = ctx.runner.begin(planOf(TWO))
+      await ctx.runner.settled()
+      expect(begun.ok && await begun.outcome).toBe('failed')
+      expect(ctx.runner.view().items).toEqual([])
+      expect(JSON.parse(ctx.file()).payments).toEqual([])
+    }
+  })
+
+  it('does not ask the first signature when the paying tab is gone', async () => {
+    const ctx = rig({ live: () => false })
+    const begun = ctx.runner.begin(planOf(TWO))
+    await ctx.runner.settled()
+    expect(begun.ok && await begun.outcome).toBe('failed')
+    expect(ctx.executors[0]?.started).toEqual([])
+  })
+
+  it('leaves a later leg whose sheet was closed awaiting its signature, asks once, and asks again only when told', async () => {
+    const executor = fakeExecutor('fake', { start: (_input, call) => { if (call === 2) closes() } })
+    const ctx = rig({ executors: [executor] })
+    ctx.runner.begin(planOf(TWO))
+    await ctx.runner.settled()
+    expect(executor.started).toHaveLength(2)
+    expect(ctx.runner.problems()).toMatchObject([{ reason: 'waiting-signature' }])
+    expect(ctx.runner.view().items[0]).toMatchObject({ status: 'waiting', actions: ['ask-again'] })
+    expect(JSON.parse(ctx.file()).payments[0].legs[1].state).toBe('awaiting-signature')
+
+    executor.script = {}
+    expect(ctx.runner.askAgain(ctx.runner.view().items[0]?.id as string)).toBe(true)
+    await ctx.runner.settled()
+    expect(executor.started).toHaveLength(3)
+    expect(ctx.runner.view().items).toEqual([])
+  })
+
+  it('falls back to the wallet\'s page for a later leg when its tab left between the check and the sheet', async () => {
+    let calls = 0
+    const executor = fakeExecutor('fake', { start: (input) => { calls += 1; if (calls === 2 && input.payer.sender !== undefined) { ctx.setLive(() => false); closes() } } })
+    const ctx = rig({ executors: [executor] })
+    const begun = ctx.runner.begin(planOf(TWO))
+    await ctx.runner.settled()
+    expect(executor.started.map((input) => input.payer.sender === undefined)).toEqual([false, false, true])
+    expect(begun.ok && await begun.outcome).toBe('paid')
+  })
+})
+
+describe('a refund', () => {
+  const locks = { advance: (state: import('../executors/executor.js').LegState) => state.phase === 'signed' ? { ...state, phase: 'broadcast' as const } : { ...state, phase: 'refund-pending' as const, refundAfterBlock: 870_123 } }
+
+  it('is asked of the person; a no leaves it due, never starts the leg again, and is asked again at the next launch', async () => {
+    const first = fakeExecutor('fake', { ...locks, refund: () => rejects() })
+    const ctx = rig({ executors: [first] })
+    ctx.runner.begin(planOf([legOf(true)]))
+    await ctx.runner.settled()
+    expect(first.refunds).toHaveLength(1)
+    expect(first.started).toHaveLength(1)
+    expect(ctx.runner.problems()).toMatchObject([{ reason: 'waiting-refund' }])
+    expect(ctx.runner.view().items[0]).toMatchObject({ status: 'waiting', now: 'Now: your refund is waiting for your signature', ifItStops: 'If it stops: refund after block 870123', actions: ['ask-again'] })
+    expect(JSON.parse(ctx.file()).payments[0].legs[0].state).toBe('refund-pending')
+
+    const next = fakeExecutor('fake', locks)
+    const relaunched = rig({ dir: ctx.dir, executors: [next] })
+    relaunched.runner.resume()
+    await relaunched.runner.settled()
+    expect(next.refunds).toHaveLength(1)
+    expect(next.started).toEqual([])
+    expect(next.advanced).toEqual([])
+    expect(relaunched.runner.view().items[0]?.legs[0]?.icon).toBe('refunded')
+    expect(relaunched.runner.view().items[0]).toMatchObject({ status: 'stopped', actions: ['dismiss'] })
+  })
+
+  it('is done by the executor\'s refund step when the person agrees, and the payment ends refunded', async () => {
+    const executor = fakeExecutor('fake', locks)
+    const ctx = rig({ executors: [executor] })
+    const begun = ctx.runner.begin(planOf([legOf(true)]))
+    await ctx.runner.settled()
+    expect(begun.ok && await begun.outcome).toBe('failed')
+    expect(executor.refunds).toHaveLength(1)
+    expect(executor.started).toHaveLength(1)
+  })
+})
+
+describe('what is allowed in', () => {
+  it('takes only a route that was confirmed, under a cap, and never in a private session', () => {
+    const ctx = rig()
+    expect(ctx.runner.begin({ payer: { origin: SITE, sender: 1 }, legs: TWO, details: [], first: planOf(TWO).first, unit: { symbol: 'USD', decimals: 2 }, amount: '1', waived: [] } as never)).toEqual({ ok: false, reason: 'not-confirmed' })
+    const full = rig({ executors: [fakeExecutor('fake', { start: async () => { await new Promise(() => {}) } })] })
+    for (let at = 0; at < 4; at++) expect(full.runner.begin(planOf(TWO)).ok).toBe(true)
+    expect(full.runner.begin(planOf(TWO))).toEqual({ ok: false, reason: 'busy' })
+    const quiet = rig({ privateSession: true })
+    expect(quiet.runner.begin(planOf(TWO))).toEqual({ ok: false, reason: 'private' })
+    expect(() => quiet.file()).toThrow()
+  })
+
+  it('refuses a leg of a facilitator with no executor, a leg count out of range and a route without the tab that paid', () => {
+    const ctx = rig()
+    expect(ctx.runner.begin(planOf([legOf(true, 'other')]))).toEqual({ ok: false, reason: 'no-executor' })
+    expect(ctx.runner.begin({ ...planOf(TWO), legs: [], details: [] })).toEqual({ ok: false, reason: 'invalid' })
+    expect(ctx.runner.begin(planOf(TWO, { payer: { origin: SITE } }))).toEqual({ ok: false, reason: 'invalid' })
+    expect(ctx.runner.begin(planOf(TWO, { amount: 'twenty' }))).toEqual({ ok: false, reason: 'invalid' })
+  })
+})

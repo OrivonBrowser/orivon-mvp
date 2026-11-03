@@ -3,7 +3,7 @@ import { FAILED_MS } from '../balances.js'
 import { WALLET_POPOVER_CHANGED_CHANNEL, WALLET_POPOVER_COMMAND_CHANNEL } from '../../channels.js'
 import { registerWalletPopoverIpc } from '../wallet-popover-ipc.js'
 import type { WalletPopoverActions, WalletPopoverCommand } from '../wallet-popover-ipc.js'
-import type { PopoverView } from '../wallet-popover-view.js'
+import type { PaymentItemView, PaymentsView, PopoverView } from '../wallet-popover-view.js'
 import { refOf } from '../wallet-summary.js'
 import type { Built, Selection } from '../wallet-summary.js'
 
@@ -42,8 +42,13 @@ function setup (options: { testnets?: boolean, build?: (selection: Selection, re
   const addressOf = vi.fn((to: string) => `orivon://wallet/${to}`)
   let balances: () => void = () => {}
   const stopped = vi.fn()
+  let payments: PaymentsView = { items: [], active: 0 }
+  let paymentsChanged: () => void = () => {}
+  const askAgain = vi.fn((_id: string) => true)
+  const dismiss = vi.fn((_id: string) => true)
   const actions: WalletPopoverActions = {
     summary: { build, addressOf },
+    payments: { view: () => payments, askAgain, dismiss, onChange: (listener) => { paymentsChanged = listener; return () => {} } },
     onBalances: (listener) => { balances = listener; return stopped },
     copy: vi.fn(),
     openPage: vi.fn(),
@@ -53,12 +58,13 @@ function setup (options: { testnets?: boolean, build?: (selection: Selection, re
   const height = vi.fn()
   const unregister = registerWalletPopoverIpc(panel as never, URL_OF_PANEL, actions, height)
   const ask = async (command: unknown, from: unknown = frame): Promise<unknown> => await (handler as NonNullable<typeof handler>)({ senderFrame: from }, command as WalletPopoverCommand)
-  return { ask, frame, build, addressOf, actions, sent, height, unregister, stopped, balancesLanded: () => { balances() } }
+  const setPayments = (next: PaymentsView): void => { payments = next; paymentsChanged() }
+  return { ask, frame, build, addressOf, actions, sent, height, unregister, stopped, askAgain, dismiss, setPayments, balancesLanded: () => { balances() } }
 }
 
 const later = async (): Promise<void> => await new Promise((resolve) => setImmediate(resolve))
 
-const COMMANDS = [{ type: 'summary' }, { type: 'copyAddress', account: refOf(MAIN), chain: 'ethereum' }, { type: 'openWallet', to: 'wallet' }, { type: 'openSettings' }, { type: 'switchAccount', account: refOf(MAIN) }, { type: 'setNetwork', network: 'mainnet' }, { type: 'close' }]
+const COMMANDS = [{ type: 'summary' }, { type: 'copyAddress', account: refOf(MAIN), chain: 'ethereum' }, { type: 'openWallet', to: 'wallet' }, { type: 'openSettings' }, { type: 'switchAccount', account: refOf(MAIN) }, { type: 'setNetwork', network: 'mainnet' }, { type: 'payments' }, { type: 'back' }, { type: 'askAgain', payment: 'p1' }, { type: 'dismiss', payment: 'p1' }, { type: 'close' }]
 
 async function refusedEverything (ctx: ReturnType<typeof setup>, from: unknown): Promise<void> {
   for (const command of COMMANDS) expect(await ctx.ask(command, from), command.type).toBeUndefined()
@@ -311,5 +317,49 @@ describe('when a balance lands', () => {
     expect(await ask({ type: 'summary' })).toBeUndefined()
     expect(warn).toHaveBeenCalled()
     warn.mockRestore()
+  })
+})
+
+const ITEM: PaymentItemView = { id: 'p1', title: '25.00 USD to shop.eth', status: 'waiting', legs: [{ icon: 'done', text: 'Swap ETH to USDC' }, { icon: 'asking-parked', text: 'Send USDC' }], now: 'Now: waiting for your signature', ifItStops: 'If it stops: nothing has left your wallet for this step', actions: ['ask-again'] }
+const WITH_ITEM: PaymentsView = { items: [ITEM], active: 1 }
+
+describe('the payments in progress', () => {
+  it('adds the line that leads to them only while there is a payment to show', async () => {
+    const ctx = setup()
+    expect(await ctx.ask({ type: 'summary' })).toEqual(READY)
+    ctx.setPayments(WITH_ITEM)
+    expect(await ctx.ask({ type: 'summary' })).toEqual({ ...READY, payments: { count: 1 } })
+  })
+
+  it('opens their page, goes back to the wallet, and keeps the page open when the wallet\'s balances land', async () => {
+    const ctx = setup()
+    ctx.setPayments(WITH_ITEM)
+    expect(await ctx.ask({ type: 'payments' })).toEqual({ state: 'payments', payments: WITH_ITEM })
+    ctx.balancesLanded()
+    await later()
+    expect(ctx.sent.at(-1)?.payload).toEqual({ state: 'payments', payments: WITH_ITEM })
+    expect(await ctx.ask({ type: 'back' })).toEqual({ ...READY, payments: { count: 1 } })
+    ctx.balancesLanded()
+    await later()
+    expect(ctx.sent.at(-1)?.payload).toEqual({ ...READY, payments: { count: 1 } })
+  })
+
+  it('pushes the page again when a payment moves while it is open', async () => {
+    const ctx = setup()
+    await ctx.ask({ type: 'payments' })
+    ctx.setPayments(WITH_ITEM)
+    expect(ctx.sent.at(-1)).toEqual({ channel: WALLET_POPOVER_CHANGED_CHANNEL, payload: { state: 'payments', payments: WITH_ITEM } })
+  })
+
+  it('honours Ask again only for a payment the page offered it for, and Dismiss likewise', async () => {
+    const ctx = setup()
+    ctx.setPayments(WITH_ITEM)
+    await ctx.ask({ type: 'askAgain', payment: 'p1' })
+    expect(ctx.askAgain).toHaveBeenCalledWith('p1')
+    await ctx.ask({ type: 'dismiss', payment: 'p1' })
+    await ctx.ask({ type: 'askAgain', payment: 'p2' })
+    await ctx.ask({ type: 'askAgain', payment: 7 })
+    expect(ctx.dismiss).not.toHaveBeenCalled()
+    expect(ctx.askAgain).toHaveBeenCalledTimes(1)
   })
 })
