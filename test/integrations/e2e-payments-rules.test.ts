@@ -1,5 +1,5 @@
 // The Payments list of orivon://integrations in the running shell: the facilitators in the person's order with a switch and a grip each
-// (the built-in direct transfer first), moved by Alt+Down, and the rules for each payment type, all off to begin with. A rule the
+// (the built-in direct transfer first, the facilitator the spec describes last), moved by Alt+Down, and the rules for each payment type, all off to begin with. A rule the
 // person turns on is kept in the profile, shown again after a relaunch, and refused by main when a page forges one it would not
 // read back. A private window runs no payment: it lists no facilitator, says payments are not available there, and shows no rules. The sheet that ranks
 // routes by these rules and this order is covered below the page, in src/main/payments/tests/payment-rules-services.test.ts.
@@ -21,6 +21,7 @@ type Launch = Parameters<typeof launchShell>[0]
 const DIRECT = 'Direct transfer (built in)'
 const SECOND = 'Second payer'
 const SECOND_ID = 'builtin:second-payer'
+const DIRECT_ID = 'builtin:direct-transfer'
 const FEE_WORDS = 'Type the most you will spend in fees, above zero, such as 5 or 2.50.'
 
 async function launch (options: Launch = {}): Promise<{ app: ElectronApplication, chrome: Page }> {
@@ -55,22 +56,32 @@ async function drawn (page: Page, act: () => Promise<void>): Promise<void> {
 const request = async (page: Page, command: object): Promise<unknown> =>
   await page.evaluate(async (body) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', body), command)
 
+/** The ids of the facilitators in the person's order: whatever else this build ships beside the direct transfer is in the list too. */
+async function facilitatorIds (page: Page): Promise<string[]> {
+  const listed = await request(page, { type: 'list' }) as { rows: Array<{ id: string, type: string }> }
+  return listed.rows.filter((each) => each.type === 'payment').map((each) => each.id)
+}
+
 it('lists the facilitators with the direct transfer first, and moves one by the keyboard', async () => {
   const { app, chrome } = await launch()
   try {
     const page = await openPayments(app, chrome)
     expect(await page.locator('.side-item[aria-current="page"] .side-label').textContent()).toBe('Payments')
-    expect(await page.locator('.side-item', { hasText: 'Payments' }).locator('.side-count').textContent()).toBe('2')
     expect(await page.locator('.type-title').textContent()).toBe('Payments')
-    expect(await namesUnder(page, 'Facilitators')).toEqual([DIRECT, SECOND])
-    expect(await page.locator('section.group', { has: page.locator('h3.group-head', { hasText: 'Facilitators' }) }).locator('.irow .row-pos').allTextContents()).toEqual(['1', '2'])
+    const names = await namesUnder(page, 'Facilitators')
+    expect(names[0]).toBe(DIRECT)
+    expect(names.at(-1)).toBe(SECOND)
+    expect(names.length).toBeGreaterThan(2)
+    expect(await page.locator('.side-item', { hasText: 'Payments' }).locator('.side-count').textContent()).toBe(String(names.length))
+    expect(await page.locator('section.group', { has: page.locator('h3.group-head', { hasText: 'Facilitators' }) }).locator('.irow .row-pos').allTextContents()).toEqual(names.map((_, at) => String(at + 1)))
     expect(await row(page, DIRECT).locator('.row-origin').textContent()).toBe('Built in')
     expect(await row(page, DIRECT).locator('.switch input').getAttribute('aria-label')).toBe(`${DIRECT} is on`)
     expect(await row(page, DIRECT).locator('.default-badge, button:has-text("Make default")').count()).toBe(0)
 
     await row(page, DIRECT).locator('.drag-grip').focus()
     await page.keyboard.press('Alt+ArrowDown')
-    expect(await waitFor(async () => (await namesUnder(page, 'Facilitators')).join() === [SECOND, DIRECT].join())).toBe(true)
+    const moved = [names[1] ?? '', DIRECT, ...names.slice(2)]
+    expect(await waitFor(async () => (await namesUnder(page, 'Facilitators')).join() === moved.join())).toBe(true)
     await row(page, SECOND).locator('.switch').click()
     expect(await waitFor(async () => (await row(page, SECOND).locator('.switch input').getAttribute('aria-label')) === `${SECOND} is off`)).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
@@ -120,14 +131,23 @@ it('shows every rule off, keeps the ones turned on in the profile, and shows the
     expect(await waitFor(() => (rulesOnDisk(profile)['ethereum'] ?? []).some((rule) => (rule as { limit?: string }).limit === '6'))).toBe(true)
 
     // Only these facilitators starts from the ones that are on; the last one named cannot be taken away.
+    const everyone = await facilitatorIds(page)
+    expect(everyone[0]).toBe(DIRECT_ID)
+    expect(everyone.at(-1)).toBe(SECOND_ID)
     await drawn(page, async () => { await switchOf(page, 'Lightning', 'Only these facilitators').click() })
     expect(await diskHas(profile, 'lightning', 'only-facilitators')).toBe(true)
-    expect(rulesOnDisk(profile)['lightning']).toEqual([{ kind: 'only-facilitators', ids: ['builtin:direct-transfer', SECOND_ID] }])
-    await drawn(page, async () => { await line(page, 'Lightning', 'Only these facilitators').locator('.chip', { hasText: SECOND }).click() })
-    expect(await waitFor(() => JSON.stringify(rulesOnDisk(profile)['lightning']) === JSON.stringify([{ kind: 'only-facilitators', ids: ['builtin:direct-transfer'] }]))).toBe(true)
-    await line(page, 'Lightning', 'Only these facilitators').locator('.chip', { hasText: DIRECT }).click()
+    expect(rulesOnDisk(profile)['lightning']).toEqual([{ kind: 'only-facilitators', ids: everyone }])
+    const chipOf = (name: string): Locator => line(page, 'Lightning', 'Only these facilitators').locator('.chip', { hasText: name })
+    const named = [...everyone]
+    for (const name of (await namesUnder(page, 'Facilitators')).slice(1).reverse()) {
+      named.pop()
+      await drawn(page, async () => { await chipOf(name).click() })
+      expect(await waitFor(() => JSON.stringify(rulesOnDisk(profile)['lightning']) === JSON.stringify([{ kind: 'only-facilitators', ids: named }]))).toBe(true)
+    }
+    expect(named).toEqual([DIRECT_ID])
+    await chipOf(DIRECT).click()
     expect(await waitFor(async () => (await page.locator('.banner.error').textContent()) === 'Keep at least one facilitator, or turn this rule off.')).toBe(true)
-    expect(rulesOnDisk(profile)['lightning']).toEqual([{ kind: 'only-facilitators', ids: ['builtin:direct-transfer'] }])
+    expect(rulesOnDisk(profile)['lightning']).toEqual([{ kind: 'only-facilitators', ids: [DIRECT_ID] }])
     expect(mainOutput(first.app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(first.app, { keepProfile: true })
@@ -142,7 +162,8 @@ it('shows every rule off, keeps the ones turned on in the profile, and shows the
     expect(await isOn(page, 'Bitcoin on-chain', 'in fees')).toBe(false)
     expect(await isOn(page, 'Lightning', 'Only these facilitators')).toBe(true)
     const chips = line(page, 'Lightning', 'Only these facilitators').locator('.chip')
-    expect(await chips.evaluateAll((all) => all.map((chip) => `${chip.textContent ?? ''}:${chip.getAttribute('aria-pressed') ?? ''}`))).toEqual([`${DIRECT}:true`, `${SECOND}:false`])
+    expect(await chips.evaluateAll((all) => all.map((chip) => `${chip.textContent ?? ''}:${chip.getAttribute('aria-pressed') ?? ''}`)))
+      .toEqual((await namesUnder(page, 'Facilitators')).map((name) => `${name}:${String(name === DIRECT)}`))
 
     // Turning a rule off removes it from the profile.
     await switchOf(page, 'Ethereum payments', 'Never use custodial routes').click()
