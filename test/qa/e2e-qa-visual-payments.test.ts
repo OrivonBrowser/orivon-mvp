@@ -1,6 +1,7 @@
 // Visual QA of the payments in progress: the wallet popover with its "Payments in progress" line and the page behind it (a lock whose
 // refund is due and was answered no, with the Ask again button), and the card on orivon://integrations/health for a saved payment the
-// browser could not read. Light and dark, audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/
+// browser could not read, and the payment sheet of orivon.pay: the routes ranked with one dimmed for the person's rule, a route's steps opened, the
+// signature of the first step, and the state with no route that meets the rule. Light and dark, audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/
 // for a reader (npm run qa:report lists them). The paying site is a loopback origin whose port changes, so the two states that name it
 // allow a wider difference than the default.
 //
@@ -13,7 +14,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { runPhase } from '../support/e2e-helpers.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
-import { waitConfirm } from '../support/confirm-support.js'
+import { pressConfirm, pressReject, waitConfirm } from '../support/confirm-support.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -21,6 +22,7 @@ import { captureState, checkState, popupSized, prepareWindow, type Check, type R
 import { popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 import type { AppServer } from '../integrations/code-support.js'
 import { answer, begin, payingTab, paymentsEnv, problems } from '../integrations/payments-support.js'
+import { askPay, newPaySite, pickRow, rowsOf, textOf } from '../integrations/pay-sheet-support.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -115,6 +117,67 @@ for (const scheme of SCHEMES) {
           action: 'Started a profile whose saved payments file holds one record the browser cannot read, and opened orivon://integrations/health.',
           ignore: [SINCE_TIME]
         })
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it(`the payment sheet lists the routes ranked with one dimmed for the person's rule, opens a route's steps and asks the first signature as its own step (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme, env: { ...paymentsEnv(rpc.url), ORIVON_TEST_PAYMENT_RULES: JSON.stringify({ ethereum: [{ kind: 'never-custodial' }] }) } })
+    try {
+      await runPhase('visual states of the payment sheet with routes', async (check) => {
+        const { site, view } = await newPaySite(app, chrome, servers, 'visual-pay-sheet')
+        const sheet = await askPay(app, site, view, true)
+        const rows = await rowsOf(sheet)
+        check('three routes or more are listed, and one of them is dimmed', rows.length >= 3 && rows.some((row) => row.broken !== ''), JSON.stringify(rows))
+        await state(check, app, `payment-sheet-routes-${scheme}`, {
+          expected: 'The tab is dimmed under a translucent wash that stops at the address bar and the tab strip, with one sheet centred on it. Header: a round letter mark, the bold origin "http://127.0.0.1:" followed by a port, the line "asks you to pay 25.00 USD" and, at the right, the small grey line "Your rule: Ethereum payments never custodial" over the operation grade. Under the header, the facts strip with the amount, then a numbered list of three or more framed rows. Each row has a radio mark, its number, "Main account", the path of the coins joined by arrows and ending in a shortened address like "0x5290..9EE7", a grade such as "L4" or "not rated", a fee, a time such as "about 1 min", and a small toggle at the right reading "1 step" or "2 steps". The first row that can be paid is selected. The rows that break the rule are dimmed, show "breaks your rule: never custodial" under their line and have a disabled radio. At the foot: "Details" at the left, "Cancel" and the accent-coloured "Pay with 1" at the right. Nothing overlaps, no row is cut off, the sheet has no scrollbar.',
+          action: 'Opened a page, asked to be paid 25.00 USD, allowed the site to ask and waited out the sheet\'s guard, with a rule that no Ethereum payment may be custodial.',
+          audit: { pages: [sheet], verticalScroll: 'forbid' },
+          maxDiffRatio: NAMES_A_PORT
+        })
+        const longest = rows.reduce((best, row) => row.steps > best.steps ? row : best, rows[0] ?? { steps: 0, number: '1', text: '', broken: '', selected: false })
+        const at = rows.indexOf(longest)
+        check('a route that can be paid has more than one step', longest.steps >= 2 && longest.broken === '', JSON.stringify(longest))
+        await pickRow(sheet, at)
+        await sheet.locator('.cs-route').nth(at).locator('.cs-legs-toggle').click()
+        await sheet.waitForSelector('.cs-legs .cs-leg')
+        await state(check, app, `payment-sheet-steps-${scheme}`, {
+          expected: 'The same sheet, the picked route selected and its toggle reading "Hide steps", its steps opened under its line: one block per step, each headed "Step 1", "Step 2" and so on with what the step does and who carries it (for example "swap via Uniswap") and its grade at the right, then labelled rows "Holds your funds", "Who can stop it" and "If it stops". Where a provider gave a sentence it sits in a dashed box captioned "The provider says". The step blocks are inside the sheet, their words whole and nothing overlaps; the footer buttons are visible and the accent button reads "Pay with" and the number of the picked route.',
+          action: 'Picked the route with the most steps and opened its steps.',
+          audit: { pages: [sheet], verticalScroll: 'allow' },
+          maxDiffRatio: NAMES_A_PORT
+        })
+        await pressConfirm(sheet)
+        const step = await waitConfirm(app, true, 60_000)
+        check('the first signature says which step it is', /^Step 1 of \d+: sign the /.test(await textOf(step, '.cs-step')), await textOf(step, '.cs-step'))
+        await state(check, app, `payment-sheet-step-${scheme}`, {
+          expected: 'The tab is dimmed under the wash and one sheet is centred on it: the header with the origin and "asks you to pay 25.00 USD", an accent-coloured line under it reading "Step 1 of" followed by a count and ": sign the" and a word such as "swap", then the facts of that one signature (what is sent, the network, the fee) in the framed strip, and the footer with "Reject" and an accent-coloured button. There is no list of routes on it. Nothing overlaps or is cut off.',
+          action: 'Picked the route with the most steps, pressed Pay and waited for the first signature to be asked.',
+          audit: { pages: [step], verticalScroll: 'forbid' },
+          maxDiffRatio: NAMES_A_PORT
+        })
+        await pressReject(step)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it(`the payment sheet says no route meets the rules and offers to pay without the rule this once (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme, env: { ...paymentsEnv(rpc.url), ORIVON_TEST_PAYMENT_RULES: JSON.stringify({ ethereum: [{ kind: 'only-facilitators', ids: ['nobody'] }] }) } })
+    try {
+      await runPhase('visual state of the payment sheet with no route that meets the rules', async (check) => {
+        const { site, view } = await newPaySite(app, chrome, servers, 'visual-pay-none')
+        const sheet = await askPay(app, site, view, true)
+        await state(check, app, `payment-sheet-no-route-${scheme}`, {
+          expected: 'The tab dimmed under the wash with one sheet centred on it, the header "asks you to pay 25.00 USD" and, at its right, "Your rule: Ethereum payments only nobody". One or more dimmed rows each carry "breaks your rule: only nobody" and none is selected. Under the rows the plain sentence "No route meets your rules." and an outlined button "Pay without the rule this once". At the foot "Details" at the left, "Cancel" and a greyed, disabled "Pay" at the right. Nothing overlaps or is cut off.',
+          action: 'Opened a page, asked to be paid 25.00 USD and allowed the site to ask, with a rule that only a provider named "nobody" may be used.',
+          audit: { pages: [sheet], verticalScroll: 'forbid' },
+          maxDiffRatio: NAMES_A_PORT
+        })
+        await pressReject(sheet)
       })
     } finally {
       await closeElectron(app)
