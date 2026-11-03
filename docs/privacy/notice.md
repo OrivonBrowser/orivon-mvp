@@ -215,7 +215,9 @@ report ID, for access, deletion or anything else; the rights and the complaint r
 own profile folder: its log of this run and of the previous one, a record of the last 30
 problems (from the last 30 days), and up to 10 crash dumps from the last 30 days. The
 other problems it noticed since it started, which are not crashes, are held in memory and are gone
-when it quits. None of it leaves unless you send a report that includes it. A private window's records go when it closes.
+when it quits. The log names the site, never the full address, of a page that failed to load or stopped
+responding, also while history is off; in a private window it names no site. None of it leaves unless you send a report
+that includes it. A private window's records go when it closes.
 
 ## Everything else the browser sends by itself
 

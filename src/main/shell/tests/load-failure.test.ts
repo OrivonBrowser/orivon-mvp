@@ -89,6 +89,16 @@ describe('the log line of a failed load', () => {
     expect(warn.mock.calls).toEqual([['[orivon][load] ERR_NAME_NOT_RESOLVED (-105) for https://down.example']])
   })
 
+  it('names no address for a page in a private window, whose records go when it closes', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const contents = new EventEmitter()
+    watchLoadFailure(contents as unknown as WebContents, () => {}, () => true)
+
+    contents.emit('did-fail-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://down.example/inbox', true, 1, 1)
+
+    expect(warn.mock.calls).toEqual([['[orivon][load] ERR_NAME_NOT_RESOLVED (-105) for (private window)']])
+  })
+
   it('is none for a cancelled navigation or a failure in a frame inside the page', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const contents = new EventEmitter()

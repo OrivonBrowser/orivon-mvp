@@ -58,7 +58,7 @@ export const crashedSignal: TabSignal = {
     }
 
     wc.once('destroyed', () => { dimmed.delete(view) })
-    logResponsiveness(wc, () => hasPendingPageDialog(wc))
+    logResponsiveness(wc, () => hasPendingPageDialog(wc), () => record.host.services?.isPrivate === true)
     wc.on('render-process-gone', (_event, details) => {
       if (wc.isDestroyed() || !shown() || details.reason === 'clean-exit') return
       record.crashed = details.reason

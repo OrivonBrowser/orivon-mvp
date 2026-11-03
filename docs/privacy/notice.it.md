@@ -232,7 +232,9 @@ reclamo in [I tuoi diritti](#i-tuoi-diritti) valgono anche per le segnalazioni.
 Orivon conserva, nella cartella del proprio profilo: il suo registro di questa esecuzione e della
 precedente, una traccia degli ultimi 30 problemi (degli ultimi 30 giorni), e fino a 10 dump degli
 ultimi 30 giorni. Gli altri problemi notati da quando si è avviato, che non sono arresti anomali, sono
-tenuti in memoria e spariscono quando Orivon si chiude. Nulla di questo esce se non invii una segnalazione che lo include. Le tracce di
+tenuti in memoria e spariscono quando Orivon si chiude. Il registro nomina il sito, mai l'indirizzo completo, di una
+pagina che non si è caricata o ha smesso di rispondere, anche con la cronologia spenta; in una finestra privata non
+nomina alcun sito. Nulla di questo esce se non invii una segnalazione che lo include. Le tracce di
 una finestra privata se ne vanno quando si chiude.
 
 ## Tutto il resto che il browser invia da solo

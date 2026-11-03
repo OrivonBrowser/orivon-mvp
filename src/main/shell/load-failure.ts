@@ -23,8 +23,8 @@ export function loadFailed (contents: WebContents | undefined): boolean {
 
 /** Follows `contents`. `changed` runs when a failure is recorded, so the state that reads it is pushed again. The flag
  * stays until a later navigation commits: nothing between a failure and then redraws a lock over the error page. Each
- * failure is also one line of main's log, with the address reduced to its origin. */
-export function watchLoadFailure (contents: WebContents, changed: () => void): void {
+ * failure is also one line of main's log, with the address reduced to its origin, or to none in a private window. */
+export function watchLoadFailure (contents: WebContents, changed: () => void, privateWindow: () => boolean = () => false): void {
   const state: Tracking = { started: 0, failedAt: null }
   tracking.set(contents, state)
   contents.on('did-start-navigation', (details) => {
@@ -32,7 +32,7 @@ export function watchLoadFailure (contents: WebContents, changed: () => void): v
   })
   contents.on('did-fail-load', (_event, errorCode, description, url, isMainFrame) => {
     if (!isMainFrame || errorCode === ERR_ABORTED) return
-    console.warn(loadFailureLine(errorCode, description, url))
+    console.warn(loadFailureLine(errorCode, description, url, privateWindow()))
     state.failedAt = state.started
     changed()
   })

@@ -74,7 +74,7 @@ export type SetupSheetBody = Omit<SetupSheetView, 'canReport'>
 
 const FILE_LIMIT = 120
 
-/** A failure's reason names the address it asked, which the sheet already shows. */
+/** A failure's reason names the address it asked: the sheet already shows it, and the log keeps the site alone. */
 function withoutAddresses (reason: string): string {
   return reason.replace(/\s*\(https?:[^)]*\)/g, '')
 }
@@ -129,8 +129,8 @@ export function sheetView (sheet: SetupSheet, address: string, token: string): S
 export function sheetProblem (sheet: SetupSheet, site: string): NewProblem {
   const words = sheetView({ ...sheet, name: '' }, '', '')
   const summary = sheetWords(words.title, words.body)
-  if (sheet.kind === 'download-failed') return { area: 'app-setup', summary, code: 'download-failed', detail: `${site} ${sheet.reason}` }
-  if (sheet.invalid !== undefined) return { area: 'app-setup', summary, code: 'files-unverified', detail: `${site} ${sheet.invalid}` }
+  if (sheet.kind === 'download-failed') return { area: 'app-setup', summary, code: 'download-failed', detail: `${site} ${withoutAddresses(sheet.reason)}` }
+  if (sheet.invalid !== undefined) return { area: 'app-setup', summary, code: 'files-unverified', detail: `${site} ${withoutAddresses(sheet.invalid)}` }
   const differing = `${String(sheet.differingCount)} differing: ${sheet.differing.slice(0, MAX_LISTED_FILES).join(', ')}`
   return { area: 'app-setup', summary, code: sheet.rootMatches || sheet.differingCount > 0 ? 'files-differ' : 'tree-contradicts', detail: `${site} ${differing}` }
 }

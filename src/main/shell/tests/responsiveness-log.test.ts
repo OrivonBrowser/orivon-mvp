@@ -5,15 +5,28 @@ import { logResponsiveness } from '../signals/responsiveness-log.js'
 
 afterEach(() => { vi.restoreAllMocks() })
 
-function page (url = 'https://slow.example/deep/path?q=1') {
+function page (url = 'https://slow.example/deep/path?q=1', privateWindow = false) {
   const wc = Object.assign(new EventEmitter(), { isDestroyed: () => false, getURL: () => url })
   let clock = 1000
   let waiting = false
-  logResponsiveness(wc as unknown as WebContents, () => waiting, () => clock)
+  logResponsiveness(wc as unknown as WebContents, () => waiting, () => privateWindow, () => clock)
   return { wc, advance: (ms: number) => { clock += ms }, waitOnDialog: (on: boolean) => { waiting = on } }
 }
 
 describe('logResponsiveness', () => {
+  it('names no address for a page in a private window', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { wc } = page('https://slow.example/deep/path?q=1', true)
+
+    wc.emit('unresponsive')
+    wc.emit('responsive')
+
+    expect(warn.mock.calls.map((call) => String(call[0]))).toEqual([
+      '[orivon][tab] the page on (private window) stopped responding',
+      '[orivon][tab] the page on (private window) responded again after 0.0 s'
+    ])
+  })
+
   it('writes one line when the page stops answering and one, with how long, when it answers', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const { wc, advance } = page()
