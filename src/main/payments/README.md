@@ -31,6 +31,11 @@ executors of the direct transfer, of THORChain and of Uniswap and the ports they
 | `pay-offer.ts` | `readOffer`: a request read into what the sheet shows (each way to be paid with its checked address and invoice) and the `PaymentAsk` planning reads |
 | `pay-records.ts` | `createPayRecords`: the payments pages asked for, each readable by its origin alone, with the caps on records and long polls |
 | `pay-sheet.ts` | `PaymentSheet`, the one call that shows the routes and settles when the sheet is closed: types only |
+| `ask-payment.ts` | `createPaymentSheet`: plans the routes of an offer, keeps them ranked, answers the sheet's select, waive and pay, quotes again at Pay, prepares the first leg and hands the route to the runner, and holds the tab until the last leg's signature is asked |
+| `payment-plan.ts` | `planRoutes`, `rankPlanned` and `sameSheet`: the routes of an ask over the services, the rules applied or set aside once, and whether a new quote still shows what the person saw |
+| `payment-routes.ts` | the words of a row: the path of the coins, fee, time, grade, the rule line, what a rule a route breaks says, and each leg's custody and "if it stops" lines |
+| `install-payment-sheet.ts` | `createShellPaymentSheet`: the shell's window, the tab's slot and the confirmation sheet behind `PaymentSheet` |
+| `pay-link.ts` | `createPayLink`: a payment that main builds for a `bitcoin:` link, shown in the same sheet as a page's `orivon.pay`, with no page waiting on the answer |
 | `install-pay.ts` | `installPay`: wires the gate to the shell's tabs, the pop-up blocker's record of the person's input and the question panel, and publishes `ctx.payHost` |
 | `leg-scores.ts` | `createLegScores`: each leg's Web3 Score from the contract its signature is for, and the route's weakest-leg score; `legSubject` |
 | `executors/executor.ts` | `LegExecutor` (`start`, `advance`, `adopt`, `refund`), `LegState`, `ConfirmedLeg`, `LegError` |
@@ -66,7 +71,7 @@ The input is the browser's record of what reached the tab, never `navigator.user
 **Every payment that ends unpaid before the person confirmed a route ends `denied`**, whether they closed the sheet, nothing could pay it or
 the window is private, and a page reads `asking` until then. A route the person confirmed reads `paying`, then `paid` with a receipt main
 checked, or `failed`. An id that is unknown, another origin's or no longer kept reads as a payment that ended unpaid, so a stranger learns
-nothing from asking. Until the sheet exists, the person is told there is none and the payment ends the same way. The kept records and the long
+nothing from asking. Where there is no sheet to show, the person is told so and the payment ends the same way. The kept records and the long
 polls are capped per origin (*provisional*: no owner decision sets the numbers).
 
 **A fiat price is offered in a dollar coin only.** The ask carries a way to be paid when its asset is the unit of the price, or when a dollar
@@ -84,7 +89,20 @@ checks the decoded recipient and amount against the leg, refuses the zero addres
 reads the signed bytes again before keeping them.
 
 **Quote and prepare are split.** `quote` carries the pair and the amount and reads the chain and the going fee; it tells nobody who pays or
-who is paid. `prepare` runs locally for the direct transfer after Pay and sends nothing.
+who is paid, and it serves the ranking and every draw of the sheet. `prepare` runs after Pay (locally for the direct transfer, sending nothing),
+and a prepared leg that differs from the one shown in a fee, an amount or a contract draws the sheet again and waits for a new Pay.
+
+**The payment sheet keeps its rows in main.** The sheet's page is sent text and opaque row ids (`r1`, `r2`, ...) and answers with one of
+those ids; a press for any other id, for a row main dimmed or for a row other than the selected one is dropped. A dimmed row can be selected
+only after `Pay without the rule this once`, which is its own message: main logs it, ranks the routes again with that rule left out and keeps
+that fact with the payment, and the person's rules are never changed. A quote that comes within half a minute of its end is asked again at
+Pay, and what the person pays is the sheet that was shown last: any change of the row, the rules or the price draws the sheet again and
+starts its guard over. A rule set aside once makes the press a double press. Each leg's signature is a sheet of its own (`Step 1 of 2: sign
+the swap`), asked by the runner with the facts of its bytes; the tab is held for the payment from Pay to the last leg's signature, so a
+request the page raises meanwhile is asked after the route, never as one of its steps.
+
+**A row ends at the shortened destination address.** The last leg pays the address the accept names (an invoice, for Lightning) and an
+earlier leg pays the person's own address; the full address is under Details, and the asker appears in the header alone.
 
 **A token is a row of the pinned table, never a contract a page named.** An accept asset is a symbol (`USDC`, `USDC@sepolia`); the table gives
 the contract and the decimals. An address, a lower-case symbol or a token not in the table is no asset and gets no route.
