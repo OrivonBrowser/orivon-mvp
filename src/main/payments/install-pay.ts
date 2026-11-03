@@ -1,0 +1,31 @@
+// Wires `orivon.pay` to the running shell once it exists: the tabs come from the window registry, the person's own input from the
+// pop-up blocker's record of what the browser saw, the notice from the question panel. Publishes the host the control channel reads
+// (`ctx.payHost`). The payment sheet is given to it by whatever draws one; until one is, the person is told there is none.
+// Tied to Electron through what it is given.
+import { randomBytes } from 'node:crypto'
+import type { WebContents } from 'electron'
+import type { SubsystemContext } from '../registry.js'
+import { publishPayHost } from '../registry-pay.js'
+import type { ShellServices } from '../shell/shell-services.js'
+import { sitePopups } from '../site-settings/site-popups.js'
+import type { ShellPlaces } from '../wallet/shell-places.js'
+import { createPayRequests } from './pay-request.js'
+import type { PayRequests } from './pay-request.js'
+import type { PaymentSheet } from './pay-sheet.js'
+
+const NOTICE_TITLE = 'Payment'
+
+export function installPay (ctx: SubsystemContext, shell: Pick<ShellServices, 'windows'>, tell: ShellPlaces['tell'], sheet?: PaymentSheet): PayRequests {
+  const requests = createPayRequests({
+    isTab: (sender) => shell.windows.findTab(sender as WebContents) !== null,
+    personInput: (tab) => sitePopups.personInput(tab as WebContents),
+    spendInput: (tab) => { sitePopups.spendInput(tab as WebContents) },
+    sheet,
+    notify: async (tab, origin, words) => { await tell(tab, origin, { title: NOTICE_TITLE, message: words }) },
+    privateSession: ctx.privateSession,
+    now: Date.now,
+    randomId: () => `pay_${randomBytes(16).toString('hex')}`
+  })
+  publishPayHost(ctx, requests)
+  return requests
+}

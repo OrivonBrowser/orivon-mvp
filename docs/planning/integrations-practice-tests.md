@@ -1190,6 +1190,7 @@ PT-S1-19-1  NAMES_0_1.resolve('vitalik.eth') through the real light client is pr
 none: it fixes no behaviour of a real network or device; Clear browsing data forgetting code grants is proved by test/integrations/e2e-use-clear-data.test.ts.
 
 ### S2-01 Contracts: integrations declaration, pre-declared standards
+none: it adds types and no behaviour; the loader that reads them (S2-02) and every package after it have their own entries.
 
 ### S2-02 Loader: validate integrations, standards and widgets; declaration hashes; update facts
 
@@ -1227,8 +1228,8 @@ PT-S2-03a-1  Each integration type's row in the install prompt reads in its word
 PT-S2-03b-1  A private window runs the integrations the person allowed, with their grants, and leaves the profile's files as they were
   Added:     2026-10-27, S2-03b, branch wip/int-S2-03b
   Check:     A private window opened from a profile with two installed integrations, one with 'Allow in private windows' on and one off, runs the first with its accepted record and code grants and has no trace of the second, and nothing done in the window changes a file of the profile.
-  Why here:  The unit tests cover the copier, the stores and the private storage one at a time over temporary folders; only a real private process, started by the real opener, shows that the folder it was given is the one the registry reads and that nothing it does reaches the profile. The install flow and the integrations page that set the switch are built later, so until they land the profile's files are written by hand.
-  Setup:     The e2e build; a profile folder whose integrations/installed.json, grants.json and grants/<principal hash>/codes.json hold two integrations offered from https fixture origins (the files S2-05b writes, or ones written with the service), only the first with "privateWindows": true; a copy of the profile folder kept to compare with afterwards.
+  Why here:  The unit tests cover the copier, the stores and the private storage one at a time over temporary folders; only a real private process, started by the real opener, shows that the folder it was given is the one the registry reads and that nothing it does reaches the profile. The profile's files can be written by an install from a fixture site or by hand, and the switch is set on the integration's detail page.
+  Setup:     The e2e build; a profile folder whose integrations/installed.json, grants.json and grants/<principal hash>/codes.json hold two integrations offered from https fixture origins (the files an install writes, or ones written with the service), only the first with "privateWindows": true; a copy of the profile folder kept to compare with afterwards.
   Steps:     1. Launch the profile through node scripts/run-headless.mjs and open a private window. 2. In the private session's folder, read integrations/installed.json, grants.json and the grants folder. 3. In the private window use the Integrations page (S2-06) to reorder a built-in and to try to turn the first integration off, and open a fixture site that asks for a code, answering Always. 4. Close the private window, and compare the profile folder with the copy.
   Expected:  Step 2: only the first integration's rows, its record and its principal's codes.json are in the private folder, and no code grants file of any site. In step 3 the reorder holds in the window, turning the integration off is refused with the private-window words, and no file in the private folder is written. Step 4: the profile folder is byte-identical, and the private folder is gone after the process ends.
   Failure:   The second integration or a site's code grants are in the private folder (the copier ignored the switch or the principal kind), a file in the private folder changes after step 2 (a store wrote in a private session), or the profile folder differs (the private session wrote to the profile).
@@ -1305,6 +1306,7 @@ PT-S2-04-3  The tunnel, the load order and uBlock Origin chosen elsewhere show i
 ```
 
 ### S2-05a Install plan and its checks: reach class, governance, runnable gate, cycles, private
+none: the plan and its checks are pure functions with no screen or device of their own; the install prompt and runner that use them (S2-05b) and the entry points (S2-05c) have the entries.
 
 ### S2-05b Install prompt and runner: grant record, integration-principal code grants, conformance
 
@@ -1683,18 +1685,21 @@ PT-S2-15b-2  A provider's largest list costs a page load nothing a person notice
 
 ### S2-16 Third-party WASM decoders run in a utility process, never in main
 
+```
 PT-S2-16-1  A confirmation shows a third party's plain facts, and a looping decoder shows none
   Added:     2026-10-26, S2-16, branch wip/int-S2-16
   Check:     a decoder in an installed integration's bundle produces the facts on the confirmation, and a decoder that never returns costs the page only the missing facts.
-  Why here:  the unit and e2e tests drive the decoder host over its message port with fixture decoders; the confirmation that reads them is wired by a later package.
+  Why here:  the unit and e2e tests drive the decoder host over its message port with fixture decoders; only the wallet's confirmation, reading the decoder of a real installed integration, shows that the facts reach the person and that a decoder that never returns costs the page nothing but the facts line.
   Setup:     a build of the branch; two test integrations whose modules carry a wasm decoder, one that returns "Keep 1.2 kB" and one that loops forever.
   Steps:     1. Install both integrations. 2. From a page, ask for a code of each that needs a confirmation. 3. Read the confirmation of each. 4. Ask the first again right after the second.
   Expected:  the first shows "Keep 1.2 kB"; the second appears within half a second with no facts line; the repeat of the first shows its facts again at once.
   Failure:   the browser freezes during the second (a decoder ran in the main process), or the repeat shows no facts (the host did not recover).
   Evidence:  a screenshot of each confirmation.
   Status:    open
+```
 
 ### S2-17 Step 2 close-out: gate, adversarial review of the loader, broker and install diff
+none: its one change a person sees, the key popup of a refused or dismissed site listing the codes it declares, is driven from a real refused first visit by test/qa/e2e-qa-visual-integrations-review-card.test.ts and its screenshot is read against its Expected line; nothing else it changes needs a real network or device.
 
 ### S3-01a The registry owns the load order: migrate P2's strict row model and every other writer
 
@@ -2669,6 +2674,41 @@ PT-S5-13-1  A real Level 4 site is connected without a question, a warning from 
 
 ### S5-14a window.ethereum shim part 1: EIP-1193 mapping, connect and sign over codes, EIP-6963
 
+````
+PT-S5-14a-1  A real dApp lists Orivon through EIP-6963, connects, and a signature is confirmed on the sheet, on Windows and macOS
+  Added:     2026-10-31, S5-14a, branch wip/int-S5-14a
+  Check:     app.uniswap.org (or another current dApp that follows EIP-6963) lists "Orivon" with Orivon's icon among its wallets, connecting asks the ordinary question once, and a message or a swap is confirmed on the browser's own sheet
+  Why here:  The end-to-end specs use a page of their own that calls window.ethereum directly. Only a real dApp's wallet picker shows whether its library reads the announce, the icon and the name as written, whether it treats a wallet with no isMetaMask as usable, and which methods it calls first
+  Setup:     A test build on a Windows and a macOS computer with a fresh profile, run through the headless launcher, the built-in Account created from a test phrase (ORIVON_TEST_WALLET_MNEMONIC) and the light client on. A browser-driven script (Playwright) that opens the dApp and records the requests the page makes of window.ethereum (wrap request in a page script added before the dApp's own)
+  Steps:     1. Open the dApp and open its wallet picker. 2. Choose Orivon. 3. Answer the question as Allow. 4. Ask the dApp to sign a message (a "sign in", or a swap quote that asks for a signature) and read the sheet. 5. Reject once, then confirm once
+  Expected:  Step 1: a row named Orivon with the Orivon icon, and no row for MetaMask. Step 3: the dApp shows the address of the Account. Step 4: the sheet names the dApp's address and shows the message. Step 5: after Reject the dApp shows that the request was rejected and is not stuck; after Confirm it continues. The recorded requests contain no method the shim answers 4200 or -32601 that stops the dApp from working
+  Failure:   No Orivon row: the announce is not reaching the dApp's listener (timing against the page's own script). A stuck "waiting for wallet": an error code the library does not read as a rejection. A method the dApp needs that is answered -32601: the read methods are part 2 of the shim (S5-14b), record which
+  Evidence:  A screenshot of the picker, the log of requests and answers (method, code), and the sheet
+  Status:    open
+
+PT-S5-14a-2  The ENS manager app reads and signs through the shim
+  Added:     2026-10-31, S5-14a, branch wip/int-S5-14a
+  Check:     app.ens.domains connects with Orivon and reaches the point where it asks to sign (a registration or a records change) with the sheet showing the transaction as the browser decoded it
+  Why here:  The ENS manager reads the chain through the provider with methods the shim does not answer yet (S5-14b), so only a real run says which of its first requests stop it; the e2e specs cannot stand for its library
+  Setup:     As PT-S5-14a-1, with a Mainnet Account that owns no name, so nothing is sent
+  Steps:     1. Open the app and connect with Orivon. 2. Search for a name that is free and start a registration to the point where it asks the wallet to send. 3. Read the sheet and Reject
+  Expected:  The app connects. If it asks for a read method the shim does not serve, the log shows which; the sheet for the send names the app, the recipient contract and the value, and Reject leaves the app on an error it can recover from
+  Failure:   The app cannot connect: note the first method answered -32601 or 4200. A transaction on the chain after Reject: the shim sent after a rejection
+  Evidence:  The request log and the sheet
+  Status:    open
+
+PT-S5-14a-3  A dApp inside an iframe (a Safe app) sees no provider, and a top page that embeds one is unaffected
+  Added:     2026-10-31, S5-14a, branch wip/int-S5-14a
+  Check:     A page that embeds a dApp in an iframe has window.ethereum itself, the iframe has none and hears no announce, and the embedded dApp reports that no wallet was found instead of failing silently
+  Why here:  The spec checks the property on a fixture frame; how real dApps behave when the frame has no provider (they usually expect to be given one by the page that embeds them) is only visible in a real Safe app
+  Setup:     A test build as PT-S5-14a-1; the Safe web app (app.safe.global) and a Safe app from its list
+  Steps:     1. Open the Safe web app and connect with Orivon. 2. Open a Safe app from its list, which loads in an iframe. 3. Record what the frame sees: typeof window.ethereum and an eip6963:requestProvider event
+  Expected:  Step 1: the Safe app connects. Step 3: the frame sees no provider and no announce. The Safe app talks to its host page through the Safe messaging protocol, as in other browsers
+  Failure:   A provider or an announce in the frame: the installer ran below the top frame. The Safe web app cannot connect: record the first request answered with an error
+  Evidence:  The request log of the top page and the frame's two readings
+  Status:    open
+````
+
 ### S5-14b window.ethereum shim part 2: event long poll, accountsChanged/chainChanged, read
 
 ### S5-15 window.nostr re-pointed to NOSTR_0_1 and orivon.id.requestIdentity as its alias
@@ -2854,6 +2894,19 @@ PT-S6-03-1  A real Nano X signs a mainnet personal_sign through this integration
 ````
 
 ### S6-04 Speculos + virtual-HID harness and Ledger Account e2e
+
+````
+PT-S6-04-1  Speculos flow re-run after an image update
+  Added:     2026-11-03, S6-04, branch wip/int-S6-04
+  Check:     After the Speculos image or the pinned Ethereum app changes, the opt-in Ledger Account spec still installs the Account, adds the account at the seed's first address, signs a personal message and an EIP-1559 transaction with the buttons pressed on the emulated screen, and reports a rejection on the device as a rejection; and the screens the spec walks are the ones the app's own documentation and a real Nano X show for those requests
+  Why here:  The spec pins the app (Ethereum 1.22.5, built from Ledger's source) but pulls the emulator's image as published, and it finds the buttons to press by the words on the screen (`Review ...`, `Sign ...`, `Reject ...`); a newer image or app can reword a screen or add one, and only a person looking at the emulated screen next to a real device can say whether the spec still walks the same review
+  Setup:     A Linux machine with Docker and /dev/uhid. `docker pull ghcr.io/ledgerhq/speculos`, or a newer Ethereum tag in test/support/speculos/build-app.ts with the cache folder emptied. The branch's e2e build. Optionally a real Nano X on the same Ethereum app version to compare screens with
+  Steps:     1. Run `node test/support/speculos/build-app.ts` and the specs of test/support/speculos and test/integrations/e2e-ledger-account.test.ts with ORIVON_REQUIRE_SPECULOS=1. 2. Read the screens each signature drew (the spec's failure output prints them) and open the emulator's web page (the container's address on Docker's bridge, port 5000) during a signature. 3. Compare the order and wording of the review screens with a real Nano X signing the same personal message and transaction
+  Expected:  Every spec passes. The emulated screens read `Review message`, `Message`, the text, `Sign message`, `Reject message` and, for a transaction, `Review transaction`, `From`, `Amount`, `To`, `Max fees`, `Sign transaction`, `Reject transaction`, as the real device does, and the signatures recover to 0xDad77910DbDFdE764fC21FCD4E74D71bBACA6D8D
+  Failure:   A spec that stops with "no screen to approve within 40 presses" or "showed nothing to answer": the app reworded or added a screen, and the review helper in test/support/speculos/speculos.ts needs the new word. A signature that recovers to another address: the seed Speculos starts with changed, and SEED_ADDRESS needs the new one. A build that fails: the builder image or the pinned tag moved
+  Evidence:  The pinned tag and the image digest (`docker image inspect ghcr.io/ledgerhq/speculos --format '{{.Id}}'`), the spec output, and the screens the failure message lists
+  Status:    open
+````
 
 ### S6-05 Third-party Crypto and Address-list integrations: channel proxies, conformance at
 
@@ -3126,7 +3179,44 @@ PT-S8-08-1  While Attila publishes no operation buckets, every leg of every rout
 
 ### S8-09a orivon.pay request path for pages: broker, preload, main validation, PAY_0_1 JSON
 
+````
+PT-S8-09a-1  A payment starts from a click, a key press, a touch and an assistive-technology press, and from nothing else
+  Added:     2026-10-31, S8-09a, branch wip/int-S8-09a
+  Check:     On Windows and on macOS, a page's button that calls orivon.pay starts a payment (the question for the site's right to ask, then the notice where the sheet will be) when it is pressed by a mouse click, by Enter or Space on the focused button, by a touch on a screen that has one, and by the operating system's screen reader pressing it, and starts nothing when the page scrolls, hovers, focuses or loads
+  Why here:  The browser reads the person's input from what reached the tab (the end-to-end specs press with Playwright's mouse, and a script's own click() is refused). Only a real keyboard, touch screen and screen reader show which of those the browser records as the person's input and which only the page's own activation sees, and a press that the page sees as a click while the browser recorded none is answered denied with no sheet
+  Setup:     A Windows computer and a Mac, each running Orivon from source or a package of the branch, with the Narrator (Windows) and VoiceOver (macOS) screen readers, and on one of them a touch screen or a trackpad tap. A page of any origin the tester controls over https, open in a tab, with one button whose click handler calls orivon.pay with the request in docs/architecture/capability-api.md and shows the rejection code in the page. The page must be a Web3site or an app, so that it has window.orivon
+  Steps:     1. Press the button with the mouse. 2. Close the notice, then Tab to the button and press Enter. 3. Close the notice, then press Space on the focused button. 4. Touch the button, where there is a touch screen, or tap the trackpad. 5. Turn the screen reader on, move to the button and activate it with the reader's own command (Narrator: Caps Lock+Enter; VoiceOver: VO+Space). 6. Reload the page and wait ten seconds without touching it, then scroll and hover the button. 7. Press the button, answer Not now to the question, press it again
+  Expected:  Steps 1 to 4: the first time, the question asking for the right to ask for payments, naming the site; after Allow, a notice reading 'This version of Orivon cannot show a payment sheet yet, so nothing was sent.' on the tab; the page's rejection after Close is denied, once. Step 5: the same as step 1 or, if the reader's press is recorded by the browser as no input at all, the page shows denied and nothing is drawn (note which). Step 6: nothing is drawn and the page shows no call. Step 7: the first press draws the question, Not now makes the page show denied, and the second press shows denied at once with no new question
+  Failure:   A press by any means above that the page saw as a click and that drew nothing: the browser did not record that kind of input as the person's, and a person who uses it cannot pay. A question or a notice at step 6: a payment started without the person. A second question at step 7 after Not now: the answer for the visit was not kept
+  Evidence:  For each step, a screenshot or the page's text, and for step 5 the name and version of the screen reader and whether it announced the notice
+  Status:    open
+
+PT-S8-09a-2  The first question and the notice read well to a person on a real shop page
+  Added:     2026-10-31, S8-09a, branch wip/int-S8-09a
+  Check:     A person who has not seen the browser before, shown a shop page whose Pay button calls orivon.pay, understands from the question that the site is asking for the right to ask for payments (and not for a payment), what Not now does, and from the notice that nothing was sent
+  Why here:  The words come from one line in a module ('Ask you for payments') and the question's frame; whether a person takes that for permission to take money, or for the payment itself, can only be seen with a person who has not read the design
+  Setup:     The e2e build or a package of the branch, in light and dark appearance and at the narrowest window width the browser allows. A page the tester controls with a Pay button as in PT-S8-09a-1, a price of 25.00 USD in the page's own text above it, and a second page on another origin with the same button. One person who has not seen the feature, asked to think aloud
+  Steps:     1. Ask the person to buy the item on the first page and say what they expect at each screen. 2. Let them answer the question as they wish. 3. Ask what they believe happened when the notice appeared and what they would do next. 4. Ask them to buy it again on the same page, then on the second page, and say whether the second page asking again surprised them
+  Expected:  The person says the site asked to be allowed to ask them for payments, not that it charged them. After the notice they say nothing was paid, and they do not look for a charge in their wallet. The second page asking again does not surprise them
+  Failure:   The person believes that Allow made a payment, or that the notice is an error of the site: the line 'Ask you for payments' or the notice's words need changing, and the doc and the module both name them. The person cannot tell which site is asking at a narrow width: the question's origin line is clipped
+  Evidence:  The person's words at each step, screenshots of the question and the notice in both appearances and at the narrow width
+  Status:    open
+````
+
 ### S8-09b orivon.pay from Workers: top-level callable path and awaited handle properties in the
+
+````
+PT-S8-09b-1  A ported app calling orivon.pay from its Worker shows the sheet after a click
+  Added:     2026-11-03, S8-09b, branch wip/int-S8-09b
+  Check:     On Windows and on macOS, a page's Pay button that sends its own dedicated Worker a message, whose handler calls orivon.pay, starts a payment as the page's own button does when the person presses it: the question for the right to ask (the first time), then the notice where the sheet will be, and the Worker is told that the payment was not made once the notice is closed. The same call from a child process the app forks is answered at once, without drawing anything
+  Why here:  The end-to-end specs press with Playwright's mouse and hand the Worker its order in the same task. Only a real press, on each operating system's own input and with a Worker that does real work first (decoding, hashing, a slow start), shows whether the click is still recent when the Worker's call has crossed its message hops to the page, and whether a person who presses once is ever asked twice
+  Setup:     A Windows computer and a Mac, each running Orivon from source or a package of the branch. A page of any origin the tester controls over https, open in a tab, that is a Web3site or an app (so that it has window.orivon), with a button whose handler posts a message to a dedicated Worker the page started and serves orivon to (src/shim/worker/orivon-server.ts), and a Worker that calls orivon.pay with the request in docs/architecture/capability-api.md and shows what it came to in the page. A second button that makes the Worker wait 8 seconds before it asks. For the app's child, an app that forks a module which calls orivon.pay
+  Steps:     1. Press the button. Allow the question. Read the notice, then close it. 2. Press the button again. 3. Press the second button and wait. 4. Press the button once and look at the tab for a second notice. 5. Have the app's forked module ask, with the person having pressed a button in the app's tab a moment before
+  Expected:  Step 1: the question names the site, after Allow the notice reads 'This version of Orivon cannot show a payment sheet yet, so nothing was sent.', and the page shows that the Worker's payment ended denied once the notice is closed. Step 2: the notice at once, with no question. Step 3: the page shows denied after the wait and nothing is drawn. Step 4: one notice only. Step 5: the module's call fails with unavailable and nothing is drawn
+  Failure:   A press that drew nothing although the Worker asked at once: the click did not reach the page's check, and a person using a ported app with its payment code in a Worker cannot pay. A notice or a question at step 3 or 5: a payment started without the person's own recent press. Two notices at step 4: one press paid twice
+  Evidence:  For each step, a screenshot of the tab or the page's text, and on each system how long a Worker's start-up work could take before the press stopped counting
+  Status:    open
+````
 
 ### S8-10 Payment sheet: routes ranked, legs expandable, rule line, pay without the rule this
 
