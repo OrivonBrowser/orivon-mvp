@@ -16,12 +16,16 @@ import { providesSection } from './views/sections/provides.js'
 import { updatesSection } from './views/sections/updates.js'
 import { usedBySection } from './views/sections/used-by.js'
 import { usesSection } from './views/sections/uses.js'
+import { accountsView } from './views/accounts.js'
+import { addressListsView } from './views/address-lists.js'
+import { cryptoView } from './views/crypto.js'
 import { dashboardView } from './views/dashboard.js'
 import { librariesView } from './views/libraries.js'
 import { scoresView } from './views/scores-header.js'
 import { runnerSection } from './views/sections/runner.js'
 import { typeListView } from './views/type-list.js'
 import { extensionsView } from './types/extensions/view.js'
+import { paymentsView } from './views/payments.js'
 
 export type { EntrySection, PageContext, PageView, SidebarItem, TypeInfo, TypeView } from './types.js'
 
@@ -35,7 +39,11 @@ export const TYPES: readonly TypeInfo[] = [
   { type: 'search', label: 'Search', blurb: 'Search engines answer what you type in the address bar. One is the default.' },
   { type: 'dashboard', label: 'Dashboard', blurb: 'The dashboard is the page a new tab opens. One is shown at a time.' },
   { type: 'link-scheme', label: 'Link schemes', blurb: 'Links such as mailto: and magnet: open in the one you choose here, or the browser asks each time.' },
+  { type: 'payment', label: 'Payments', blurb: 'Facilitators find the ways to pay a site. Their order is your priority, and your rules decide which routes are allowed.' },
   { type: 'standard', label: 'Standards', blurb: 'Standards define the codes sites use to ask for things, such as ETH_NET_0_1. Every one that is on can be asked for.' },
+  { type: 'account', label: 'Accounts', blurb: 'Accounts hold your keys and sign what you confirm.' },
+  { type: 'crypto', label: 'Crypto', blurb: 'One integration answers each coin\'s rules. The others stay idle.' },
+  { type: 'address-list', label: 'Address lists', blurb: 'Which addresses sites see for each coin.' },
   { type: 'extension', label: 'Extensions', blurb: 'Extensions add features to the pages you visit. Every one that is on runs.' },
   { type: 'library', label: 'Libraries', blurb: 'Libraries are code that Web3sites share, such as a hash or a database engine. Each is kept once, by its hash. A site that finds none brings its own copy, so removing one costs a download and nothing else.' }
 ]
@@ -56,7 +64,11 @@ export const SIDEBAR: ReadonlyArray<SidebarItem | 'separator'> = [
   typeLine('search'),
   typeLine('dashboard'),
   typeLine('link-scheme'),
+  typeLine('payment'),
   typeLine('standard'),
+  typeLine('account'),
+  typeLine('crypto'),
+  typeLine('address-list'),
   typeLine('extension'),
   // Its rows are the copies the store holds, not the registry's, so the line carries no count.
   { id: 'library', label: 'Libraries', place: { view: 'type', type: 'library' } },
@@ -68,8 +80,12 @@ export const SIDEBAR: ReadonlyArray<SidebarItem | 'separator'> = [
 export const TYPE_VIEWS: Readonly<Partial<Record<IntegrationType, TypeView>>> = {
   'web3-score': scoresView,
   library: librariesView(),
+  payment: paymentsView(),
   dashboard: dashboardView,
-  extension: extensionsView
+  extension: extensionsView,
+  account: accountsView,
+  crypto: cryptoView,
+  'address-list': addressListsView
 }
 
 /** One per line; shown sorted by `order`. */

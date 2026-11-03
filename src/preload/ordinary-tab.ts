@@ -4,6 +4,7 @@ import { installDisplayCapture } from './display-capture.js'
 import { installHidAnnounce } from './hid-announce.js'
 import { exposeShimGlobals } from './expose-shim-globals.js'
 import { exposeChildHostConnect } from './expose-child-host-connect.js'
+import { exposeEthereum } from './expose-ethereum.js'
 import { installEmbedEventRelay } from './embed-event-relay.js'
 import { installFormWatch } from './form-watch.js'
 import { installManifestHintWatcher } from './manifest-hint.js'
@@ -50,6 +51,10 @@ export function exposeOrdinaryTabSurface (): void {
   // exposeFetchRoute(): its entries take their page-caller check from the
   // internal-net slot the first creates and the second releases.
   exposeChildHostConnect()
+  // `window.ethereum` and the EIP-6963 announce, a compatibility shim over the codes (surface/ethereum.ts). Same order rule: it reads
+  // the page-caller check from the internal-net slot once, here, before exposeFetchRoute() releases it. This function runs in a tab's
+  // top frame only, and returns above for an extension's own page, so a frame or such a page never has a provider.
+  exposeEthereum()
   // ADR-0017: routes this tab's own fetch(), XMLHttpRequest and
   // EventSource through orivon.net for a registered app's granted hosts.
   // Must run AFTER exposeOrivon() -- it depends on window.orivon already

@@ -1,0 +1,64 @@
+// The one place the wallet compatibility shims are put together and published (`ctx.compat`, `../registry-compat.ts`). A shim
+// is one handler per control method, built over this window's wallet; the page-facing installer is in `src/preload/`, the mapping of
+// each request in `src/wallet/compat/`. Another shim adds its entry to `createCompatHost` and nothing in `registry.ts`.
+import type { CompatHost } from '../../broker/transport/control-ctx.js'
+import { askCaller } from '../consent/ask-caller.js'
+import { publishCompat } from '../registry.js'
+import type { SubsystemContext } from '../registry.js'
+import { createEthereumCompat, createEthereumEvents } from './compat-ethereum.js'
+import type { EthereumCompatDeps } from './compat-ethereum.js'
+import { createCompatEvents } from './compat-events.js'
+import type { CompatEvents } from './compat-events.js'
+import type { Connections } from './connections.js'
+import { NO_KEYRING_WORDS, walletHealth } from './wallet-health.js'
+import { createWalletNotice } from './wallet-notice.js'
+import type { WalletUnavailable } from './wallet-notice.js'
+
+export interface CompatHostDeps {
+  readonly ethereum: EthereumCompatDeps
+  /** The page's events (`./compat-events.ts`). Left out, a page is answered every request and waits for no event. */
+  readonly events?: CompatEvents | undefined
+}
+
+/** Every shim main serves, each over the deps it is given. */
+export function createCompatHost (deps: CompatHostDeps): CompatHost {
+  const { events } = deps
+  return {
+    ethereum: createEthereumCompat({ ...deps.ethereum, ...(events === undefined ? {} : { events }) }),
+    ...(events === undefined ? {} : { ethereumEvents: createEthereumEvents({ events, provided: deps.ethereum.provided }) })
+  }
+}
+
+/** Why a window has no Account to answer: its runtime first, then the wallet's own state; never anything a page or a renderer said. */
+export function whyUnavailable (ctx: Pick<SubsystemContext, 'privateSession'>, health: Pick<typeof walletHealth, 'account'> = walletHealth): WalletUnavailable {
+  if (ctx.privateSession) return 'private'
+  const account = health.account()
+  return account.status === 'needs-setup' && account.reason === NO_KEYRING_WORDS ? 'needs-keyring' : 'no-account'
+}
+
+/**
+ * Builds the shims over this process's standards and wallet and publishes them. Throws when the standards have not started.
+ * A page's events are fed by the two places a connection changes: the wallet's own record of connections, and the broker's code
+ * grants (a site-info switch revokes through the broker, not through the wallet).
+ */
+export function installCompat (ctx: SubsystemContext, wallet: { readonly connections: Pick<Connections, 'switchOff' | 'onChange'> }): Pick<CompatEvents, 'touched'> {
+  const { standards } = ctx
+  if (standards === undefined) throw new Error('the standards have not started')
+  const events = createCompatEvents()
+  const notice = createWalletNotice({
+    ask: askCaller,
+    openTab: (url, caller) => { ctx.openTabs?.open(url, caller?.contents?.()) }
+  })
+  publishCompat(ctx, createCompatHost({
+    events,
+    ethereum: {
+      provided: (origin) => standards.useRouter.hasProvider('ETH_0_1', origin),
+      whyUnavailable: () => whyUnavailable(ctx),
+      notice,
+      disconnected: (origin) => { for (const group of ['addresses', 'sign']) wallet.connections.switchOff(origin, 'ETH_0_1', group) }
+    }
+  }))
+  wallet.connections.onChange(() => { events.touched() })
+  ctx.broker?.onGrantsChanged((origin, scope) => { if (scope === 'code') events.touched(origin) })
+  return { touched: events.touched }
+}

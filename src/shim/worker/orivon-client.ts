@@ -10,7 +10,7 @@ import type { WireError } from './protocol.js'
 import { SPAWN_SYNC, SYNCHRONOUS, awaitReply, createChannelBuffer, decodeReply, hasSharedMemory } from './sync-channel.js'
 
 /** Top-level members of `orivon` that are calls themselves, not namespaces of calls. */
-const TOP_LEVEL_CALLABLE: readonly string[] = ['use']
+const TOP_LEVEL_CALLABLE: readonly string[] = ['use', 'pay']
 
 interface Pending { resolve: (value: unknown) => void, reject: (error: unknown) => void }
 
@@ -86,6 +86,13 @@ export function createOrivonClient (port: MessagePort, activity?: ClientActivity
     return Object.freeze(handle)
   }
 
+  /** A page's promise on a handle, as one call that settles when it does; unread, a rejection is nobody's unhandled one, as `closed` is. */
+  const awaitedValue = (handle: number, name: string): Promise<unknown> => {
+    const settled = call({ handle, awaited: name })
+    settled.catch(() => {})
+    return settled
+  }
+
   const handleOf = (descriptor: HandleDescriptor): Record<string, unknown> => {
     if (descriptor.code === true) return codeHandleOf(descriptor)
     const handle: Record<string, unknown> = { ...(decode(descriptor.data) as Record<string, unknown>) }
@@ -93,6 +100,7 @@ export function createOrivonClient (port: MessagePort, activity?: ClientActivity
       handle[method] = async (...args: unknown[]) => await call({ handle: descriptor.__orivonHandle, method, args })
     }
     for (const [name, id] of Object.entries(descriptor.pumped)) handle[name] = pumpedStream(id)
+    for (const name of descriptor.awaited ?? []) handle[name] = awaitedValue(descriptor.__orivonHandle, name)
     activity?.ref()
     handle.closed = new Promise<void>((resolve, reject) => { closedHandles.set(descriptor.__orivonHandle, { resolve, reject }) })
       .finally(() => { activity?.unref() })

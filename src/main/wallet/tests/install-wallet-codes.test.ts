@@ -43,18 +43,24 @@ async function setup (options: { privateSession?: boolean, phrase?: boolean } = 
     account: createMnemonicAccount({ keystore: made.keystore, signer: supervisor, privateSession: options.privateSession ?? false, allowedInPrivate: () => integrations.entries().some((entry) => entry.id === MNEMONIC_ACCOUNT_ID), log: () => {} }),
     signer: supervisor,
     signingLog: new SigningLog({}),
-    triage: createTriageStore({ log: () => {} })
+    triage: createTriageStore({ log: () => {} }),
+    connections: { switchOff: () => {}, onChange: () => () => {} }
   } as unknown as WalletServices
   installWalletCodes(ctx, { wallet, scores: { operationFor: async () => NOT_RATED }, places: { contentsById: () => undefined, stillOnContents: () => false }, siteScore: async () => ({ level: null }), tell: async () => {} })
   await settled()
   const held = (): string[] => CODES.flatMap((code) => standards.providers.held(code).map((provider) => provider.id))
-  return { held, integrations, made, standards }
+  return { ctx, held, integrations, made, standards }
 }
 
 describe('the providers of the wallet codes', () => {
   it('are added once an Account can answer for each code', async () => {
     const { held } = await setup()
     expect(held()).toEqual(['builtin-eth-wallet', 'builtin-btc-wallet', 'builtin-nostr-wallet'])
+  })
+
+  it('come with the Ethereum compatibility shim, published for the control channel even while no Account can answer', async () => {
+    const { ctx } = await setup({ phrase: false })
+    expect(typeof ctx.compat?.ethereum).toBe('function')
   })
 
   it('are added for no code while there is no Account: the codes then have no provider and a site that was allowed reads null', async () => {
