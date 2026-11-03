@@ -14,7 +14,8 @@ import { buildInstallPlan } from './install-plan.js'
 import type { InstallRunDeps } from './install-runner.js'
 import type { ItemAnswer } from './install-prompt.js'
 import type { PublisherReader } from './publisher-reader.js'
-import type { PlanItem } from './install-plan.js'
+import type { PlanItem, Refusal } from './install-plan.js'
+import { nameNotProven } from './install-refusals.js'
 import { offerRestart, resolversAddedBy } from './restart-offer.js'
 import type { Turns } from './turns.js'
 import type { UpdateKept } from './update-kept.js'
@@ -68,7 +69,7 @@ export interface IntegrationUpdates {
    * An install from a site whose integrations run another version of its files asks this update first. `updated`: the files moved.
    * The name resolvers the update gave a new namespace are pushed onto `added`, for the install to offer the restart for once its turn is released.
    */
-  beforeInstall: (hintedUrl: string, caller?: DialogCaller, signal?: AbortSignal, added?: PlanItem[]) => Promise<'updated' | 'kept' | 'cancelled' | 'none'>
+  beforeInstall: (hintedUrl: string, caller?: DialogCaller, signal?: AbortSignal, added?: PlanItem[]) => Promise<'updated' | 'kept' | 'cancelled' | 'none' | { readonly refused: Refusal }>
   /** Forgets the version of `origin` the person kept, so the same version is asked about again. */
   forgetKept: (origin: string) => void
   /** Forgets every version the person kept. */
@@ -287,12 +288,14 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
       const { origin } = planned.plan
       const held = heldAt(origin)
       if (held.length === 0 || deps.integrations.grants.list().some((grant) => grant.origin === origin && (grant.stopped !== undefined || deps.integrations.grants.stopped().has(grant.principal)))) return 'none'
-      if (await checkPublisher(origin, held, signal) !== 'ok') return 'none'
+      const looked = await checkPublisher(origin, held, signal)
+      if (looked === 'unproven') return { refused: nameNotProven(NOT_PROVEN) }
+      if (looked !== 'ok') return 'none'
       const update = planUpdate(deps, held, planned.plan)
-      if (update.refusals.length > 0) return 'none'
+      if (update.refusals[0] !== undefined) return { refused: update.refusals[0] }
       if (nameUnproven(update)) {
         console.warn(`[integrations] ${origin} was not updated before the add: ${NOT_PROVEN}`)
-        return 'none'
+        return { refused: nameNotProven(NOT_PROVEN) }
       }
       const asked = await ask(update, callerOf(origin, caller), signal)
       if (asked.outcome === 'kept' || asked.outcome === 'cancelled') return asked.outcome

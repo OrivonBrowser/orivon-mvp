@@ -15,7 +15,8 @@ import { droppedIntegration, typeWords } from './install-refusals.js'
 /**
  * `widened` and `type-changed` ask the person again. `moved`: the declaration differs and asks for nothing more. `same`: it is
  * the declaration that was accepted. `removed`: the site no longer declares it. Nothing declares what to test it by, so an update
- * that would move the files it runs from is refused until the person removes it.
+ * that would move the files it runs from is refused until the person removes it; a library is not, since it is kept by its declared
+ * hash and runs the same whichever bundle the site serves.
  */
 export type UpdateKind = 'widened' | 'type-changed' | 'moved' | 'same' | 'removed'
 
@@ -117,7 +118,7 @@ function offeredKeyOf (offered: InstallPlan): string {
  */
 function refusalsOf (deps: Pick<InstallPlanDeps, 'skipRunnableGate'>, items: readonly UpdateItem[]): readonly Refusal[] {
   return items.flatMap((item) => {
-    if (item.next === undefined) return filesOf(item.installed).length > 0 ? [droppedIntegration(item.installed.name)] : []
+    if (item.next === undefined) return item.installed.type !== 'library' && filesOf(item.installed).length > 0 ? [droppedIntegration(item.installed.name)] : []
     const moved = item.kind === 'type-changed' || effectiveHosting(item.next.declaration) !== effectiveHosting(item.installed)
     const gate = moved && deps.skipRunnableGate !== true ? runnableRefusal(item.next.declaration) : null
     return [...item.next.refusals, ...(gate === null ? [] : [gate])]

@@ -27,6 +27,7 @@ export type RefusalCode =
   | 'unroutable-namespace'
   | 'account-reach'
   | 'dropped-integration'
+  | 'not-proven'
 
 export interface Refusal {
   readonly code: RefusalCode
@@ -154,6 +155,8 @@ export const accountReach = (codes: readonly StandardCode[]): Refusal =>
 
 export const accountTransportUnknown = (code: StandardCode): Refusal =>
   refusal('account-reach', `${code}, the transport this Account reaches its keys through, is not a network code this browser knows.`)
+
+export const nameNotProven = (words: string): Refusal => refusal('not-proven', words)
 
 export const droppedIntegration = (name: string): Refusal =>
   refusal('dropped-integration', `The site no longer declares ${name}, which runs from the site's files, so the files are not moved under it. Remove ${name} first.`)

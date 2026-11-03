@@ -43,6 +43,14 @@ describe('the versions the person kept', () => {
     expect(createUpdateKept({ userData, log: () => {} }).has('https://a.example', 'root-1')).toBe(false)
   })
 
+  it('throws when forgetting every site cannot be written down', () => {
+    const userData = folder()
+    mkdirSync(join(userData, 'integrations'), { recursive: true })
+    mkdirSync(join(userData, 'integrations', UPDATE_KEPT_FILE))
+    const kept = createUpdateKept({ userData, log: () => {} })
+    expect(() => { kept.forgetAll() }).toThrow('could not be saved')
+  })
+
   it('keeps what was kept across a restart, and writes nothing without a profile', () => {
     const userData = folder()
     createUpdateKept({ userData, log: () => {} }).keep('https://a.example', 'root-1')
