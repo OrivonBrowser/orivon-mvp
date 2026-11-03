@@ -42,6 +42,7 @@ describe('replacing the Crypto of a coin', () => {
       expect(question?.message).toBe('Orivon Nostr stays installed but idle, so you can go back in one click (Integrations > Crypto).')
       expect(question?.buttons).toEqual(['Keep Orivon Nostr', 'Replace'])
       expect(question?.doublePress).toEqual([1])
+      expect(question?.doublePressNote).toBe('Press Replace twice: Test Nostr would decide what your account is asked to sign.')
       expect(question?.cancelId).toBe(0)
     })
   })

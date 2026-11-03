@@ -803,11 +803,11 @@ for (const scheme of SCHEMES) {
         await panel.waitForSelector('.q:not(.arming)')
         const said = await readQuestion(panel)
         check('the question names both Cryptos and says the old one stays', said.title === 'Replace your Nostr support from Orivon Nostr (built in) with Test Nostr?' && said.message.includes('stays installed but idle'), JSON.stringify(said))
-        check('the second button needs two presses', said.doubleNote !== '', said.doubleNote)
+        check('a line above the buttons says Replace needs two presses', said.doubleNote === 'Press Replace twice: Test Nostr would decide what your account is asked to sign.', said.doubleNote)
         const fit = await panelFits(panel)
         check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
         await state(check, app, `integration-replace-crypto-${scheme}`, {
-          expected: 'orivon://integrations is open on Crypto. A question panel floats under the address pill and the page behind it is dimmed. The title reads "Replace your Nostr support from Orivon Nostr (built in) with Test Nostr?", the message "Orivon Nostr stays installed but idle, so you can go back in one click (Integrations > Crypto)." and a dim line says Test Nostr would decide what the account is asked to sign for every site that uses Nostr. Two buttons sit at the bottom, "Keep Orivon Nostr" selected and "Replace" asking for two presses, with the line above them that says so. Nothing is cut or scrolled.',
+          expected: 'orivon://integrations is open on Crypto, with Orivon Nostr, Test Nostr and the other coins listed behind a question panel that hangs under the address pill at the left and does not dim the page. The panel is in the warning style: the title reads "Replace your Nostr support from Orivon Nostr (built in) with Test Nostr?", the message "Orivon Nostr stays installed but idle, so you can go back in one click (Integrations > Crypto)." sits in red beside a "High" chip, and a grey line below says Test Nostr would decide what the account is asked to sign for every site that uses Nostr. Above two buttons a line reads "Press Replace twice: Test Nostr would decide what your account is asked to sign." The buttons are "Keep Orivon Nostr", outlined and focused, and "Replace", filled. Nothing is cut or scrolled.',
           action: 'Installed the fixture Crypto from a site, opened Crypto and pressed Make default on it.',
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]
@@ -816,7 +816,7 @@ for (const scheme of SCHEMES) {
         check('Test Nostr reads Default and the built-in one Idle', await waitFor(async () => await row(page, 'Test Nostr').locator('.default-badge').count() === 1) && await row(page, 'Orivon Nostr').locator('.row-idle').count() === 1)
         check('the verified Crypto is marked, the built-in one is not', await row(page, 'Test Nostr').locator('.row-verified').textContent() === 'Verified implementation' && await row(page, 'Orivon Nostr').locator('.row-verified').count() === 0)
         await state(check, app, `integration-crypto-verified-${scheme}`, {
-          expected: 'orivon://integrations is open on Crypto, under the group "Nostr · NOSTR_0_1". Two rows: "Orivon Nostr" with the dim word "Built in", the small grey word "Idle" and a button "Make default"; and "Test Nostr" with the dim host "nostr.eth" and, after it, the words "Verified implementation" in the green of a passed check, then the badge "Default". Under the group a link "Back to built-in". Nothing overlaps, nothing is cut at a side, and the dim text is readable in this colour scheme.',
+          expected: 'orivon://integrations is open on Crypto, under the group "Nostr · NOSTR_0_1". Two rows: "Orivon Nostr" with the dim word "Built in", the status "Not the one in use", the small grey word "Idle" and a button "Make default"; and "Test Nostr", tinted as the row in use, with the dim host "nostr.eth" and under it, on its own line, the words "Verified implementation" in green, then the status "Working" and the badge "Default". Under the group a link "Back to built-in". Nothing overlaps, nothing is cut at a side, and the dim text is readable in this colour scheme.',
           action: 'Answered Replace on the question.',
           pointer: 'keep'
         })

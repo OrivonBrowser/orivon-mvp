@@ -41,6 +41,7 @@ export function replaceQuestion (next: IntegrationEntry, current: IntegrationEnt
     buttons: [`Keep ${current.name}`, 'Replace'],
     cancelId: KEEP,
     doublePress: [REPLACE],
+    doublePressNote: `Press Replace twice: ${next.name} would decide what your account is asked to sign.`,
     focus: KEEP
   }
 }
