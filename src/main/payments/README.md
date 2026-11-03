@@ -6,7 +6,7 @@ holdings, and the executor of a facilitator's legs. `facilitator-registry.ts` tu
 the person's order, into facilitators made for the paying site. `direct-transfer-source.ts` is the built-in direct transfer: its row
 (`builtin:direct-transfer`, "Direct transfer (built in)"), appended to [`../integrations/builtins/index.ts`](../integrations/builtins/index.ts), and the
 facilitator of [`../../payments/facilitators/direct-transfer.ts`](../../payments/facilitators/direct-transfer.ts) over that site's reads.
-`holdings.ts` asks the wallet's one balance reader for the first Account's balances, the pinned tokens included. `executors/` holds the
+`holdings.ts` asks the wallet's one balance reader for the first Account's balances, the pinned tokens included. `leg-scores.ts` rates the legs of the routes the planner composed. `executors/` holds the
 executor of the direct transfer and the ports it reaches the world through.
 
 | File | Job |
@@ -20,6 +20,7 @@ executor of the direct transfer and the ports it reaches the world through.
 | `pay-records.ts` | `createPayRecords`: the payments pages asked for, each readable by its origin alone, with the caps on records and long polls |
 | `pay-sheet.ts` | `PaymentSheet`, the one call that shows the routes and settles when the sheet is closed: types only |
 | `install-pay.ts` | `installPay`: wires the gate to the shell's tabs, the pop-up blocker's record of the person's input and the question panel, and publishes `ctx.payHost` |
+| `leg-scores.ts` | `createLegScores`: each leg's Web3 Score from the contract its signature is for, and the route's weakest-leg score; `legSubject` |
 | `executors/executor.ts` | `LegExecutor` (`start`, `advance`, `adopt`), `LegState`, `ConfirmedLeg`, `LegError` |
 | `executors/direct-transfer.ts` | `createDirectTransferExecutor`: dispatches a leg to the Ethereum or the Bitcoin half |
 | `executors/ethereum-transfer.ts`, `executors/bitcoin-transfer.ts` | the two halves: the checks before a signature, the signature, the held bytes, and what done means |
@@ -28,7 +29,7 @@ executor of the direct transfer and the ports it reaches the world through.
 | `executors/router-ports.ts` | the ports over the router's internal door and the light client's proven read |
 
 **What it depends on.** `src/payments/` (the planner and the direct transfer), `src/wallet/` (the pinned tokens, the encoders, the readers of a
-signed transaction and of a PSBT), the router's internal door and the wallet's readers (`../wallet/wallet-readers.ts`).
+signed transaction and of a PSBT), the router's internal door, the wallet's readers (`../wallet/wallet-readers.ts`) and the operation score lookup (`../browsing/operation-score.ts`).
 
 **What it must never import.** A site's grants: everything here runs as `internal:payments`, and a page can neither name that principal nor reach an
 executor, and it never reads `symbol()` or `decimals()` from a chain.
@@ -98,6 +99,15 @@ a read that fails in that case leaves the leg as it was.
 **A payment is made from the first address of the main group.** The holdings sum the first 20 main addresses of each chain; the executor checks the
 paying address's own balance before it asks for a signature and refuses when it does not hold enough, so a person whose funds sit on other
 addresses is told so after Pay.
+
+**A leg is rated for the contract its quote names, and the word is the quoter's.** `leg-scores.ts` takes the contract from `Leg.target` and the chain
+from the asset the person spends, asks the person's providers for the operation score of that CAIP-10 account (the lookup a confirmation uses, with the same
+1.5 second wait and the same lowest-level-on-disagreement rule), and sets `Leg.score`; the route's score is its weakest leg's, so one leg nobody rated leaves
+the route "not rated". A Bitcoin or Lightning leg, a coin sent to an address and a target that is not a `0x` address have no subject and are never rated, and a
+score a leg came with is dropped. A leg that changes assets is never rated by the token it spends, because the target check alone does not cover that. A built-in facilitator names a contract it pins (the token contract of a direct transfer), but a third-party facilitator's
+target is only its claim: the score ranks the route, and the confirmation of the signature rates the contract that is really called. A facilitator that runs a leg
+must therefore refuse a transaction for any other contract than the one its quote named, before the person is asked. One lookup is made for each distinct contract
+in a call, at most as many as a composed ask can hold (`MAX_LOOKUPS`), and a provider learns the bucket of each, as for a confirmation.
 
 **Private windows.** The built-in wallet is not there, and a payment in progress and its refund path must survive a restart, which a private session never
 does. There is no facilitator, no holding and no executor; the sheet says why.
