@@ -104,3 +104,37 @@ body[data-overlay='confirm-sheet'] .cs-strip-title { font-weight: 600; overflow-
 body[data-overlay='confirm-sheet'] .cs-strip-sub { color: var(--wink-dim); overflow-wrap: anywhere; }
 body[data-overlay='confirm-sheet'] .cs-strip .btn-row { margin: 0; justify-content: flex-end; }
 body[data-overlay='confirm-sheet'] .cs-strip.arming .btn { opacity: 0.6; }
+
+/* A payment: the rule on the right of the head, the routes ranked, a dimmed row for a rule it breaks, the steps of a row opened under it. */
+body[data-overlay='confirm-sheet'] .cs-head-side { flex: 0 1 45%; min-width: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
+body[data-overlay='confirm-sheet'] .cs-head-side p { margin: 0; }
+body[data-overlay='confirm-sheet'] .cs-rule { font-size: 12.5px; color: var(--wink-dim); overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-step { font-size: 12.5px; font-weight: 600; color: var(--waccent-text); }
+
+body[data-overlay='confirm-sheet'] .cs-pay { display: flex; flex-direction: column; gap: 8px; }
+body[data-overlay='confirm-sheet'] .cs-routes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+body[data-overlay='confirm-sheet'] .cs-route { border: 1px solid var(--wborder); border-radius: 8px; background: var(--wsurface); }
+body[data-overlay='confirm-sheet'] .cs-route[data-selected] { border-color: var(--waccent-text); box-shadow: 0 0 0 1px var(--waccent-text); }
+body[data-overlay='confirm-sheet'] .cs-route-top { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 10px; }
+body[data-overlay='confirm-sheet'] .cs-route-line { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-size: 13px; cursor: pointer; }
+body[data-overlay='confirm-sheet'] .cs-route[data-broken] .cs-route-line { opacity: 0.55; cursor: default; }
+body[data-overlay='confirm-sheet'] .cs-route-line input { align-self: center; margin: 0; }
+body[data-overlay='confirm-sheet'] .cs-route-num { font-weight: 700; }
+body[data-overlay='confirm-sheet'] .cs-route-account { font-weight: 600; }
+body[data-overlay='confirm-sheet'] .cs-route-path { overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-route-meta { display: inline-flex; gap: 10px; color: var(--wink-dim); white-space: nowrap; }
+body[data-overlay='confirm-sheet'] .cs-route-broken { margin: 0; padding: 0 10px 8px 34px; font-size: 12.5px; font-weight: 600; color: var(--wrisk-high-fg); }
+body[data-overlay='confirm-sheet'] .cs-legs-toggle { flex: none; padding: 2px 10px; font-size: 12px; }
+body[data-overlay='confirm-sheet'] .cs-legs { list-style: none; margin: 0; padding: 0 10px 10px 34px; display: flex; flex-direction: column; gap: 8px; }
+body[data-overlay='confirm-sheet'] .cs-leg { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--wborder); }
+body[data-overlay='confirm-sheet'] .cs-leg-head { margin: 0; display: flex; gap: 10px; align-items: baseline; font-size: 13px; font-weight: 600; }
+body[data-overlay='confirm-sheet'] .cs-leg-num { color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs-leg-score { margin-left: auto; color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs-leg .cs-rows { font-size: 12.5px; }
+body[data-overlay='confirm-sheet'] .cs-notice { margin: 0; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-waived { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--wrisk-high-fg); }
+body[data-overlay='confirm-sheet'] .cs-waive { align-self: flex-start; }
+body[data-overlay='confirm-sheet'] .cs-pay .cs-details { margin-top: 4px; }
+body[data-overlay='confirm-sheet'] .cs-pay-foot { gap: 12px; }
+body[data-overlay='confirm-sheet'] .cs-confirm:disabled { opacity: 0.5; }
+body[data-overlay='confirm-sheet'] .cs-pay > * { flex: none; }
