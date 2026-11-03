@@ -538,6 +538,23 @@ describe('isNameRecord, for a record an installed resolver said', () => {
   })
 })
 
+describe('isNameRecord, for a record read from an Ethereum node', () => {
+  const read = (answeredBy: unknown): unknown => ({ type: 'contenthash', pointer: { kind: 'ipfs', cid: 'bafy' }, provenance: { via: 'chain', block: 5, offchain: false, answeredBy } })
+
+  it('accepts the light client under its own id and a node under its own name', () => {
+    expect(isNameRecord(read({ id: 'helios', provider: 'Helios', proven: true }))).toBe(true)
+    expect(isNameRecord(read({ id: 'n0123456789ab', provider: 'dRPC', proven: false }))).toBe(true)
+  })
+
+  it.each([
+    ['the light client', 'Helios'],
+    ['a spaced spelling of the light client', 'H e l i o s'],
+    ['Orivon', 'Orivon']
+  ])('refuses a node that does not prove its answers under the name of %s', (_what, provider) => {
+    expect(isNameRecord(read({ id: 'n0123456789ab', provider, proven: false }))).toBe(false)
+  })
+})
+
 describe('creditsUnknownResolver, for a site a host says an installed resolver answered', () => {
   const site = (provider: string): unknown => ({ host: 'site.fixturens', resolver: 'name-resolver', pointers: [{ step: 'contenthash', name: 'site.fixturens', pointer: { kind: 'ipfs', cid: 'bafy' }, provenance: { via: 'integration', provider, proven: false } }] })
   const known = new Set(['Fixture names'])

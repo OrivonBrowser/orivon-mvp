@@ -74,6 +74,18 @@ export function integrationSourceName (name: string): string {
   return isBuiltinSourceName(base) ? `${base} (installed resolver)` : base
 }
 
+const NODE_QUALIFIER = ' (installed node)'
+
+/**
+ * The name an installed Ethereum node's answers are said to come from: the name its row gives it, cleaned and cut to a length the verifier host may
+ * carry, and qualified when it would read as one of Orivon's own sources, so a node called "Helios" is never shown as the light client.
+ */
+export function installedNodeName (name: string): string {
+  const shown = name.replace(UNSHOWABLE_TEXT, '').trim().slice(0, MAX_NODE_NAME).trim()
+  if (shown === '') return 'Ethereum node'
+  return isBuiltinSourceName(shown) ? `${shown.slice(0, MAX_NODE_NAME - NODE_QUALIFIER.length).trim()}${NODE_QUALIFIER}` : shown
+}
+
 /** How a record reached this machine. */
 export type Provenance =
   /** Read from Ethereum at `block` by `answeredBy`: proven only when that node proves. `offchain`: a CCIP-Read answer took part, checked inside the call. */

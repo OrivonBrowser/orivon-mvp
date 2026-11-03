@@ -73,11 +73,12 @@ function isContentPointer (value: unknown): value is ContentPointer {
 /** Control and format characters (bidi overrides, zero-width joiners): text the person is shown carries none. */
 const UNSHOWABLE = /[\p{Cc}\p{Cf}]/u
 
-/** The node that answered a read: its id, the name the person sees, and whether it proves its answers. Only the light client the host runs itself is believed to prove them. */
+/** The node that answered a read: its id, the name the person sees, and whether it proves its answers. Only the light client the host runs itself is believed to prove them, or to go by the name of one of Orivon's own sources. */
 export function isAnsweredBy (value: unknown): value is AnsweredBy {
   return isRecord(value) && isShortString(value['id'], MAX_NODE_NAME) && !UNSHOWABLE.test(value['id']) &&
     isShortString(value['provider'], MAX_NODE_NAME) && !UNSHOWABLE.test(value['provider']) &&
-    (value['proven'] === false || (value['proven'] === true && value['id'] === HELIOS.id))
+    (value['proven'] === false || (value['proven'] === true && value['id'] === HELIOS.id)) &&
+    (value['id'] === HELIOS.id || !isBuiltinSourceName(value['provider']))
 }
 
 function isProvenance (value: unknown): value is Provenance {
