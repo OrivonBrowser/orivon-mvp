@@ -49,6 +49,7 @@ import { KIOSK_FLAG } from './window-state/kiosk.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
 import { configureVerifier, ethServersChanged, ipfsSettingsChanged, lightClientSettingChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid } from './verifier/verifier-subsystem.js'
 import { effectiveEthServers, noteEthSecrets } from './verifier/eth-servers.js'
+import { failureDetail, noteProblem } from './diagnostics/problem-hook.js'
 import { noteSecret } from './diagnostics/secret-scrub.js'
 import { createPageScoreLookup } from './browsing/page-score-lookup.js'
 import { installSchemeRouting } from './scheme-routing/install-scheme-routing.js'
@@ -90,6 +91,9 @@ function report (failures: SubsystemFailure[]): void {
   // security-relevant code is HIGHER than the default, not lower.
   for (const { name, phase, error } of failures) {
     console.error(`[orivon] subsystem "${name}" failed during ${phase}:`, error)
+    // Noted as well, so a report from this run can be about it; one that fails before diagnostics starts is in the log only.
+    const detail = failureDetail(error)
+    noteProblem({ area: 'startup', summary: `Part of Orivon did not start: ${name}`, code: phase, ...(detail === undefined ? {} : { detail }) })
   }
 }
 
