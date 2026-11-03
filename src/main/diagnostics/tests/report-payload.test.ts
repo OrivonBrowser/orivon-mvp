@@ -47,6 +47,11 @@ describe('buildPayload', () => {
     expect(read).toBe(0)
   })
 
+  it('carries where each node stood in the diagnostics, and leaves it out with them', () => {
+    expect(buildPayload(sources()).diagnostics?.networks).toEqual(FACTS.networks)
+    expect(buildPayload(sources({ choices: { ...CHOICES, diagnostics: false } })).diagnostics).toBeNull()
+  })
+
   it('redacts the home directory in the log and in every string of the diagnostics', () => {
     const payload = buildPayload(sources({ diagnostics: buildDiagnostics({ ...FACTS, system: { ...FACTS.system, cpuModel: '/home/ann/odd' } }) }))
     expect(payload.log?.[0]).toBe('2026-10-07T11:00:00.000Z LOG hello ~/x')
@@ -217,6 +222,29 @@ describe('the diagnostics limits', () => {
     expect(fitted.displays).toEqual([])
     const roomy = fitDiagnostics({ ...base, problems: noted.slice(0, 40), problem: PROBLEM })
     expect(roomy.problems).toHaveLength(40)
+  })
+
+  it('drops the nodes\' state after the screens and before the problems of the run: a block one byte over its size loses only the nodes\' state', () => {
+    const base = buildDiagnostics(FACTS)
+    const lean = { ...base, recentCrashes: [], processes: [], displays: [], gpu: { ...base.gpu, features: {} }, browser: { ...base.browser, extensions: [] } }
+    const size = (diagnostics: typeof base): number => Buffer.byteLength(JSON.stringify(diagnostics))
+    const make = (count: number, tail: number): typeof base => ({ ...lean, problems: [...Array.from({ length: count }, (_, index) => ({ ...PROBLEM, id: index.toString(16).padStart(16, '0'), summary: 's'.repeat(100) })), { ...PROBLEM, id: 'f'.repeat(16), summary: 's'.repeat(tail) }] })
+    let count = 0
+    while (size(make(count + 1, 1)) <= LIMITS.diagnosticsBytes) count += 1
+    let tail = 1
+    while (size(make(count, tail + 1)) <= LIMITS.diagnosticsBytes) tail += 1
+    expect(fitDiagnostics(make(count, tail)).networks).toEqual(base.networks)
+    const over = make(count, tail + 1)
+    expect(size(over)).toBe(LIMITS.diagnosticsBytes + 1)
+    const fitted = fitDiagnostics(over)
+    expect(fitted.networks).toEqual([])
+    expect(fitted.problems).toEqual(over.problems)
+  })
+
+  it('keeps the nodes\' state while the groups dropped before it are enough', () => {
+    const base = buildDiagnostics(FACTS)
+    const big = { ...base, browser: { ...base.browser, extensions: Array.from({ length: 2000 }, (_, index) => ({ id: `e${index}`, name: 'n'.repeat(40), version: '1', enabled: true })) } }
+    expect(fitDiagnostics(big).networks).toEqual(base.networks)
   })
 
   it('keeps the problems while the groups dropped before them are enough', () => {

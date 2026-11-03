@@ -193,7 +193,10 @@ controllo ortografico, strumenti per sviluppatori, modalità sviluppatore delle 
 degli aggiornamenti, il light client di Ethereum e se interroga i server di Orivon o i tuoi, da dove arrivano i contenuti
 `ipfs://` (il tuo nodo IPFS o i gateway pubblici), se il servizio di ricerca IPFS e il nodo Swarm
 sono attivi, l'apertura degli indirizzi `.eth.limo` come nomi `.eth`, quale tunnel è scelto, se il tunnel Nym integrato è attivo, e se tutto passa dal tunnel), mai un indirizzo o una
-cartella; e gli ultimi dieci problemi registrati da
+cartella; per ciascuno dei quattro nodi che Orivon esegue sul tuo computer (il light client di Ethereum, il nodo IPFS, il nodo Swarm e il
+tunnel Nym), la parola che la sua scheda mostra nell'elenco delle reti disponibili (`Running`, `Starting`, `Syncing`, `Asleep`, `Off` o
+`Not running`), se conta come funzionante, ancora in avvio, in errore o nessuno di questi, e se hai attivato il nodo, mai un indirizzo o un
+messaggio; e gli ultimi dieci problemi registrati da
 Orivon (tipo, ora, processo, motivo, codice di uscita), senza i loro messaggi o indirizzi. In ogni
 parte di una segnalazione, il percorso della tua cartella home è sostituito da `~`.
 

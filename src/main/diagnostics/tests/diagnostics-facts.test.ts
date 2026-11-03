@@ -7,7 +7,7 @@ describe('buildDiagnostics', () => {
   const diagnostics = buildDiagnostics(FACTS)
 
   it('has the groups the notice describes, in order, and nothing else', () => {
-    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'recentCrashes', 'problems'])
+    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
     expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'settings'])
@@ -16,6 +16,16 @@ describe('buildDiagnostics', () => {
   it('lists the problems noted in the run as they were noted: the words shown, the code, the times and the count, and nothing else', () => {
     expect(diagnostics.problems).toEqual(FACTS.problems)
     expect(Object.keys(diagnostics.problems[0] ?? {})).toEqual(['id', 'area', 'summary', 'code', 'at', 'lastAt', 'count'])
+  })
+
+  it('states where each node Orivon runs stood: its id, the word on its card, its tone and its switch, and nothing else', () => {
+    expect(diagnostics.networks).toEqual(FACTS.networks)
+    for (const reading of diagnostics.networks) expect(Object.keys(reading)).toEqual(['id', 'status', 'tone', 'on'])
+  })
+
+  it('copies only those four fields of a reading, so a reader that knows more cannot put it in a report', () => {
+    const wider = { id: 'ipfs', status: 'Not running', tone: 'bad', on: true, note: 'it stopped at http://127.0.0.1:5001', reason: 'exit 1' }
+    expect(buildDiagnostics({ ...FACTS, networks: [wider] }).networks).toEqual([{ id: 'ipfs', status: 'Not running', tone: 'bad', on: true }])
   })
 
   it('states how many tabs carry each tunnel choice, as counts and nothing else', () => {

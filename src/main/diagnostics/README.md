@@ -7,7 +7,8 @@ piped output into console lines and `host-fork.ts` forks every host that way; `c
 dropped after 30 days) and the run marker (`running.json`) that says whether the last run ended in an orderly quit;
 `dumps.ts` and `dump-files.ts` the native crash dumps Crashpad leaves; `problem-notes.ts` the failures Orivon showed
 that are not crashes, kept in memory for the run, and `problem-hook.ts` the way another folder notes one and links to a
-report about it; `diagnostics-service.ts` composes them for one run. The report: `diagnostics-facts.ts` shapes the `diagnostics` block, `report-payload.ts` builds the body and cuts
+report about it; `network-hook.ts` how a report reads where each node Orivon runs stands, which `../networks/` fills;
+`diagnostics-service.ts` composes them for one run. The report: `diagnostics-facts.ts` shapes the `diagnostics` block, `report-payload.ts` builds the body and cuts
 every field to the length the server accepts, `report-text.ts` writes the Markdown for "Copy as text",
 `report-channel.ts` posts and reads the status, `sent-reports.ts` keeps the list of what was sent, and
 `report-domain.ts` is what [`orivon://report`](../../renderer/pages/report/) may ask. `diagnostics-runner.ts` and
@@ -88,6 +89,14 @@ writes the line again only after a minute, so a failure that loops cannot fill t
 newest 30 and live in memory for the run: a failure is worth reporting while the person is looking at it, and a file of
 them would outlive the build that explains them. When a report is about a note and the ring has since lost its line, the
 log starts with that line, kept with the note, so the detail is not gone before it is read.
+
+**A report states where each node stood, in words and a flag.** The `diagnostics` block lists the Ethereum light client, the IPFS node, the
+Swarm node and the Nym tunnel as the Available networks popup shows them: the status word on the card, how the card counts (its
+tone) and whether the person switched it on. Nothing else about a node goes in it, no address, port or message, and
+`buildDiagnostics` copies those four fields and no more, so a reader that knows more cannot widen it. `report-runner.ts` reads it at
+the moment the page asks, through `network-hook.ts`, so this folder does not import the networks folder; a report made before the
+popup's source is built, or in a unit test, lists none. When the block is over its size the group goes after the screens
+and before the problems of the run.
 
 **A report leaves only when the person presses Send.** Nothing here sends on its own, and `ORIVON_TELEMETRY=off` and
 the telemetry consent do not govern it: it is the person's own act, with its own preview. The page never assembles

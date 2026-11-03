@@ -22,9 +22,11 @@ export interface NetworksPanel {
 export function createNetworksPanel (
   win: BaseWindow,
   contentView: View,
-  networks: Pick<NetworksSource, 'view' | 'setSwitch' | 'onChange'>,
+  networks: Pick<NetworksSource, 'view' | 'setSwitch' | 'onChange' | 'reportPath'>,
   dirname: string,
-  activeContents: () => WebContents | undefined
+  activeContents: () => WebContents | undefined,
+  /** Opens the report page at `path`, in a tab of the window. */
+  openReport: (path: string) => void
 ): NetworksPanel {
   const popover = createPopoverView(win, contentView, {
     dirname,
@@ -37,7 +39,7 @@ export function createNetworksPanel (
     maxHeight: Number.POSITIVE_INFINITY,
     background: PANEL_POPOVER_BACKGROUND,
     activeContents,
-    registerIpc: (webContents, url, onContentHeight) => registerNetworksIpc(webContents, url, networks, onContentHeight, () => { popover.close() })
+    registerIpc: (webContents, url, onContentHeight) => registerNetworksIpc(webContents, url, networks, onContentHeight, () => { popover.close() }, openReport)
   })
 
   return {
