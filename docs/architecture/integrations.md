@@ -75,7 +75,7 @@ lower-case hexadecimal digits.
 | `account` | Key holding and signing | `descriptors` (required), `hid?` | `page` |
 | `crypto` | One crypto code each; the browser keeps exactly one per code | `codes` | `page` |
 | `address-list` | Addresses for a crypto code | `codes` | `page` |
-| `payment` | Payment legs such as `atomic-swap:BTC>XMR` | `legs` | `page` |
+| `payment` | Payment legs such as `swap:ETH>USDC`, answered over `FACILITATOR_0_1` | `legs` | `page` |
 | `network-node` | Network codes, with fallback among the nodes the person has | `codes`, `local?`, `runner?` | `page` |
 | `tunnel` | A stream to host:port for the browser's own traffic | `kinds` (`tcp`, `udp`) | `page` |
 | `name-resolution` | The records of a namespace such as `.sol` | `namespaces` | `page` |
@@ -307,6 +307,7 @@ store of their own (`integrations/bundles/<originHash>/`). They are pinned once 
 | Search | The address is one a search can be made with: `https`, with `%s` where the search goes |
 | Standard | The module is among the site's files, hashes to the declaration's hash, validates, defines the declared code, and a WebAssembly decoder it carries passes its own vectors in the decoder host |
 | Network node | A node that runs as a page names its page (an entry), and one that runs as a component names its module. Either is started as a host of its own over the files already pinned for it, so its tests run against what would be added. The standards the site defines in the same install count beside the browser's own, so a node is tested against the code its site defines. A component's Worker is given no network in that host, and each socket it opens is refused, so its glue may name sockets and a test that needs an answer from the network is one the author marks `live` |
+| Payment | Every route it declares is one the browser's executors can carry out (a swap between a coin or a pinned token and a pinned token on Ethereum), it uses no code that reaches the person's keys or payments, every code it uses is defined beside it or by Orivon, and its page, started as a host of its own over the files just pinned, answers `FACILITATOR_0_1` as the standard says ('This version of Orivon can pay from Ether or a token it knows, into a token it knows, so it cannot offer atomic-swap:BTC>XMR.'). It is never carried into a private window |
 
 An integration that provides a code also runs the vectors of the module that defines it. The tests that passed are kept in
 the record and shown as 'Checked: N tests passed'. 'Verified implementation' needs every vector that ran to pass and at
