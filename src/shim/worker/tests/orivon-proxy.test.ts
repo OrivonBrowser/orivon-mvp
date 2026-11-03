@@ -294,6 +294,188 @@ describe('orivon.use from a Worker', () => {
   })
 })
 
+describe('orivon.pay from a Worker', () => {
+  type Pay = (request: unknown) => Promise<Record<string, unknown>>
+  const REQUEST = { amount: { value: '25.00', unit: 'USD' }, accepts: [{ code: 'ETH_0_1', asset: 'USDC', to: '0x52908400098527886E0F7030069857D2E4169EE7' }] }
+  const RECEIPT = Object.freeze({ accepted: 0, txid: '0xabc' })
+  const DENIED = 'orivon.pay: the payment was not made'
+
+  /** A payment as the page's `orivon.pay` builds it: frozen, with `done` and `closed` live promises, and a `close` that only releases the view. */
+  interface Payment { readonly handle: Record<string, unknown>, end: (receipt: unknown) => void, decline: () => void, closeCalls: () => number, statusCalls: () => number }
+  function payment (): Payment {
+    let end: (receipt: unknown) => void = () => {}
+    let decline: () => void = () => {}
+    let closeCalls = 0
+    let statusCalls = 0
+    const done = new Promise<unknown>((resolve, reject) => { end = resolve; decline = () => { reject(Object.assign(new Error(DENIED), { name: 'OrivonError', code: 'denied' })) } })
+    done.catch(() => {})
+    let release: () => void = () => {}
+    const closed = new Promise<void>((resolve) => { release = resolve })
+    const handle = Object.freeze({
+      id: 'pay_0123456789abcdef0123456789abcdef',
+      status: async () => { statusCalls++; return 'asking' },
+      done,
+      closed,
+      close: async () => { closeCalls++; release() }
+    })
+    return { handle, end, decline, closeCalls: () => closeCalls, statusCalls: () => statusCalls }
+  }
+  const connectPay = (pay: (...args: unknown[]) => Promise<unknown>): { pay: Pay } => connect({ pay }) as unknown as { pay: Pay }
+
+  it('is a call at the top of the Worker\'s orivon, the same function every time, and never a thenable', async () => {
+    const client = connectPay(async () => payment().handle)
+    expect(typeof client.pay).toBe('function')
+    expect(client.pay).toBe(client.pay)
+    expect((client.pay as unknown as { then?: unknown }).then).toBeUndefined()
+    expect(await Promise.resolve(client.pay)).toBe(client.pay)
+    expect(Object.getOwnPropertyDescriptor(client, 'pay')?.value).toBe(client.pay)
+  })
+
+  it('sends the request, and resolves a handle whose done settles with the receipt when the page\'s does', async () => {
+    const asked: unknown[][] = []
+    const page = payment()
+    const client = connectPay(async (...args) => { asked.push(args); return page.handle })
+    const handle = await client.pay(REQUEST)
+    expect(asked).toEqual([[REQUEST]])
+    expect(handle.id).toBe('pay_0123456789abcdef0123456789abcdef')
+    expect(await (handle.status as Method)()).toBe('asking')
+    expect(handle.done).toBeInstanceOf(Promise)
+    let settled = false
+    void (handle.done as Promise<unknown>).then(() => { settled = true })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(settled).toBe(false)
+    page.end(RECEIPT)
+    await expect(handle.done).resolves.toEqual({ accepted: 0, txid: '0xabc' })
+  })
+
+  it('rejects done in the Worker with the page\'s code and message when the payment ends denied', async () => {
+    const page = payment()
+    const client = connectPay(async () => page.handle)
+    const handle = await client.pay(REQUEST)
+    page.decline()
+    await expect(handle.done).rejects.toMatchObject({ name: 'OrivonError', code: 'denied', message: DENIED })
+    const error = await (handle.done as Promise<unknown>).catch((caught: unknown) => caught as Record<string, unknown>) as Record<string, unknown>
+    expect(Object.keys(error).sort()).toEqual(['code', 'name'])
+  })
+
+  it('leaves a Worker that never reads done standing when the payment is declined', async () => {
+    const unhandled: unknown[] = []
+    const watch = (reason: unknown): void => { unhandled.push(reason) }
+    process.on('unhandledRejection', watch)
+    try {
+      const page = payment()
+      const client = connectPay(async () => page.handle)
+      await client.pay(REQUEST)
+      page.decline()
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off('unhandledRejection', watch)
+    }
+  })
+
+  it('describes the promise as an awaited name, outside the data, and keeps closed on its own message path', async () => {
+    channel = new MessageChannel()
+    const page = payment()
+    server = serveOrivon(channel.port1, { pay: async () => page.handle })
+    const replies: Array<Record<string, unknown>> = []
+    channel.port2.onmessage = (event: MessageEvent<Record<string, unknown>>) => { replies.push(event.data) }
+    channel.port2.postMessage({ path: ['pay'], args: [REQUEST], id: 1 })
+    await vi.waitFor(() => { expect(replies).toHaveLength(1) })
+    const descriptor = (replies[0] as { value: { __orivonHandle: number, methods: string[], data: Record<string, unknown>, awaited?: string[] } }).value
+    expect(descriptor.awaited).toEqual(['done'])
+    expect(descriptor.methods.sort()).toEqual(['close', 'status'])
+    expect(descriptor.data).toEqual({ id: 'pay_0123456789abcdef0123456789abcdef' })
+    page.end(RECEIPT)
+    channel.port2.postMessage({ handle: descriptor.__orivonHandle, awaited: 'done', id: 2 })
+    await vi.waitFor(() => { expect(replies.some((reply) => reply.id === 2)).toBe(true) })
+    expect(replies.find((reply) => reply.id === 2)).toEqual({ id: 2, ok: true, value: { accepted: 0, txid: '0xabc' } })
+    expect(replies.some((reply) => reply.closed === descriptor.__orivonHandle)).toBe(false)
+    await (page.handle.close as () => Promise<void>)()
+    await vi.waitFor(() => { expect(replies.some((reply) => reply.closed === descriptor.__orivonHandle)).toBe(true) })
+  })
+
+  it('serves only the awaited names it recorded when it described the handle, and reads nothing live for any other name a Worker sends', async () => {
+    let reads = 0
+    const handle: Record<string, unknown> = { id: 'p1', close: async () => {}, done: Promise.resolve('receipt') }
+    channel = new MessageChannel()
+    server = serveOrivon(channel.port1, { pay: async () => handle })
+    const replies: Array<Record<string, unknown>> = []
+    channel.port2.onmessage = (event: MessageEvent<Record<string, unknown>>) => { replies.push(event.data) }
+    channel.port2.postMessage({ path: ['pay'], args: [], id: 1 })
+    await vi.waitFor(() => { expect(replies).toHaveLength(1) })
+    const id = (replies[0] as { value: { __orivonHandle: number } }).value.__orivonHandle
+    Object.defineProperty(handle, 'sneaky', { enumerable: false, get: () => { reads++; return Promise.resolve('leak') } })
+    handle['later'] = Promise.resolve('added after the description')
+    for (const [index, name] of ['sneaky', 'later', 'id', 'close', 'closed', 'constructor', '__proto__', 'then', 'missing'].entries()) {
+      channel.port2.postMessage({ handle: id, awaited: name, id: 2 + index })
+    }
+    await vi.waitFor(() => { expect(replies).toHaveLength(10) })
+    expect(replies.slice(1).every((reply) => reply.ok === false)).toBe(true)
+    expect(reads).toBe(0)
+    channel.port2.postMessage({ handle: id, awaited: 'done', id: 20 })
+    await vi.waitFor(() => { expect(replies.find((reply) => reply.id === 20)).toEqual({ id: 20, ok: true, value: 'receipt' }) })
+  })
+
+  it('refuses a handle with an awaited property to a synchronous call, and closes it', async () => {
+    const page = payment()
+    expect(await syncReply({ pay: async () => page.handle }, ['pay'])).toMatchObject({ ok: false, error: { name: 'OrivonShimError', reason: 'not-applicable' } })
+    expect(page.closeCalls()).toBe(1)
+  })
+
+  it('refuses a synchronous request for an awaited name', async () => {
+    const page = payment()
+    channel = new MessageChannel()
+    server = serveOrivon(channel.port1, { pay: async () => page.handle })
+    const replies: Array<{ id: number, value: { __orivonHandle: number } }> = []
+    channel.port2.onmessage = (event: MessageEvent<(typeof replies)[number]>) => { replies.push(event.data) }
+    channel.port2.postMessage({ path: ['pay'], args: [], id: 1 })
+    await vi.waitFor(() => { expect(replies).toHaveLength(1) })
+    const buffer = createChannelBuffer()
+    const header = new Int32Array(buffer, 0, 4)
+    channel.port2.postMessage({ syncBuffer: buffer })
+    channel.port2.postMessage({ handle: replies[0]?.value.__orivonHandle, awaited: 'done', id: 2, sync: true })
+    await vi.waitFor(() => { expect(Atomics.load(header, 0)).toBe(1) })
+    expect(decodeReply(new Uint8Array(buffer, 16, header[1]).slice())).toMatchObject({ ok: false, error: { name: 'OrivonShimError', reason: 'not-applicable' } })
+  })
+
+  it('on dispose only closes the handle, so the payment goes on, and a settlement after that reaches nobody', async () => {
+    const page = payment()
+    const client = connectPay(async () => page.handle)
+    const handle = await client.pay(REQUEST)
+    void (handle.done as Promise<unknown>).catch(() => {})
+    await server?.dispose()
+    server = undefined
+    expect(page.closeCalls()).toBe(1)
+    expect(page.statusCalls()).toBe(0)
+    page.end(RECEIPT)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(page.closeCalls()).toBe(1)
+  })
+
+  it('relays through a Worker that serves its own orivon to a child: done crosses both hops', async () => {
+    const page = payment()
+    const inner = connect({ pay: async () => page.handle })
+    const nested = new MessageChannel()
+    const nestedServer = serveOrivon(nested.port1, inner)
+    try {
+      const grandchild = createOrivonClient(nested.port2) as unknown as { pay: Pay }
+      const handle = await grandchild.pay(REQUEST)
+      expect(handle.id).toBe('pay_0123456789abcdef0123456789abcdef')
+      page.end(RECEIPT)
+      await expect(handle.done).resolves.toEqual({ accepted: 0, txid: '0xabc' })
+    } finally {
+      await nestedServer.dispose()
+      nested.port2.close()
+    }
+  })
+
+  it('has no synchronous twin: a Worker cannot block on the person', () => {
+    const twin = (connect({}) as unknown as Record<symbol, Record<string, unknown> | undefined>)[Symbol.for('orivon.synchronous')]
+    expect(twin?.pay).toBeUndefined()
+  })
+})
+
 /**
  * One synchronous call answered by the server, read without blocking: this
  * thread serves it too. The header is sync-channel.ts's: a state word

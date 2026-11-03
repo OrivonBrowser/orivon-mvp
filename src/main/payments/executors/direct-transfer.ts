@@ -11,6 +11,7 @@ import type { EthereumDeps } from './ethereum-transfer.js'
 import type { ConfirmedLeg, LegExecutor, LegState } from './executor.js'
 import { isConfirmedLeg, LegError, refuse } from './executor.js'
 import { createNonceLedger } from './nonce-ledger.js'
+import type { NonceLedger } from './nonce-ledger.js'
 import type { BtcPort, EthPort, SignPort } from './ports.js'
 
 /** What an executor reaches the world through for one paying site: every read it makes is made on that site's behalf. */
@@ -27,13 +28,15 @@ export interface DirectExecutorDeps {
   readonly receiptsProvable: () => boolean
   /** The ports for the site at `origin`. */
   readonly portsFor: (origin: string) => PaymentPorts
+  /** The ledger of nonces the person's addresses are signed with; every executor that signs for the same addresses shares one. */
+  readonly nonces?: NonceLedger
 }
 
 /** A service that did not answer is a leg that did not start, whatever the service said. */
 const asLegError = (error: unknown): LegError => error instanceof LegError ? error : new LegError('unavailable', 'a service the payment needs did not answer')
 
 export function createDirectTransferExecutor (deps: DirectExecutorDeps): LegExecutor {
-  const nonces = createNonceLedger()
+  const nonces = deps.nonces ?? createNonceLedger()
   const ethereumFor = (origin: string): EthereumDeps => {
     const { eth, sign } = deps.portsFor(origin)
     return { now: deps.now, testNetworks: deps.testNetworks, receiptsProvable: deps.receiptsProvable, eth, sign, nonces }

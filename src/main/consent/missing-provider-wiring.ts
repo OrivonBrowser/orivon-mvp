@@ -7,6 +7,9 @@ import { codeFactsOf } from './code-grant-facts.js'
 import { createMissingProviderSheet } from './missing-provider-sheet.js'
 import type { MissingProviderSheet, SheetEntrySource } from './missing-provider-sheet.js'
 
+/** Codes the browser answers through a door of its own, not through a provider: no sheet looks for an integration to provide them. */
+const BROWSER_DOORS: ReadonlySet<string> = new Set(['PAY_0_1'])
+
 /** The sheet, or undefined while the broker or the standards are not published. The tabs are read when a sheet is answered, not now: the shell is built after this runs. */
 export function missingProviderSheetFor (ctx: SubsystemContext, sources: readonly SheetEntrySource[]): MissingProviderSheet | undefined {
   const { broker, standards } = ctx
@@ -14,7 +17,7 @@ export function missingProviderSheetFor (ctx: SubsystemContext, sources: readonl
   const factsOf = codeFactsOf(standards)
   return createMissingProviderSheet({
     granted: (origin) => broker.use.granted(origin),
-    hasProvider: (code, principal) => standards.useRouter.hasProvider(code, principal),
+    hasProvider: (code, principal) => BROWSER_DOORS.has(code) || standards.useRouter.hasProvider(code, principal),
     titleOf: (code) => factsOf(code)?.title,
     ask: askCaller,
     watch: watchCaller,

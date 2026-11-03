@@ -47,10 +47,10 @@ import type { DashboardService } from './dashboard/dashboard-service.js'
 import type { NewTabWidgets } from './dashboard/newtab-widgets.js'
 import type { LibraryStore } from './libraries/library-store.js'
 import type { IntegrationsContext } from './registry-integrations.js'
-import { compatSlot } from './registry-compat.js'
-import type { CompatContext } from './registry-compat.js'
+import { compatSlot, type CompatContext } from './registry-compat.js'
+import { payHostSlot, type PayContext } from './registry-pay.js'
 
-export interface SubsystemContext extends IntegrationsContext, CompatContext {
+export interface SubsystemContext extends IntegrationsContext, CompatContext, PayContext {
   readonly app: App
   /**
    * This process is a private session: it keeps nothing after it ends, so a subsystem that would
@@ -373,6 +373,8 @@ class SubsystemContextImpl implements SubsystemContext {
     return schemeHostSlot.get(this)
   }
 
+  get payHost (): PayContext['payHost'] { return payHostSlot.get(this) }
+
   get routes (): RouteService | undefined {
     return routesSlot.get(this)
   }
@@ -487,8 +489,7 @@ export {
   publishStandards
 } from './registry-integrations.js'
 export type { IntegrationsContext } from './registry-integrations.js'
-export { publishCompat } from './registry-compat.js'
-export type { CompatContext } from './registry-compat.js'
+export { publishCompat, type CompatContext } from './registry-compat.js'
 
 export {
   criticalFailureMessage,
