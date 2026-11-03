@@ -22,6 +22,7 @@ import type { FileStat, LookupAddress, SecureHandshake, SendRefusal } from '../.
 import type { BindScope, CapabilityRequest, SecureConnectOptions } from '../../contracts/index.js'
 import type { ResponseEnvelope } from '../../contracts/ipc.js'
 import type { WebsiteScore } from '../../contracts/trust.js'
+import type { PaymentReceipt, PaymentRequest, PaymentStatus } from '../../contracts/pay.js'
 
 /**
  * What surface/orivon.ts's fsOpen bridge closure resolves to -- narrower
@@ -93,6 +94,19 @@ export interface MainWorldDirectoryBridge {
 export interface MainWorldCodeSpec {
   readonly code: string
   readonly functions: readonly string[]
+}
+
+/**
+ * What ./pay.ts's payRequestBridge resolves to: a payment the browser accepted for asking. `done` and `closed` are live promises built
+ * from `pay.status` long polls in the isolated world, so a page that reads neither still sees them settle in the browser's own time;
+ * `done` rejects `denied` or `unreachable` with one message each and no other field.
+ */
+export interface MainWorldPayBridge {
+  readonly id: string
+  status: () => Promise<PaymentStatus>
+  readonly done: Promise<PaymentReceipt>
+  readonly closed: Promise<void>
+  close: () => Promise<void>
 }
 
 export interface OrivonLimits {
@@ -257,6 +271,8 @@ export interface MainWorldBridge {
   useRequest: (codes: readonly string[], groups?: readonly string[]) => Promise<ReadonlyArray<MainWorldCodeSpec | null>>
   /** One function of one granted code (`use.call`); `onAbandon` registers the page's withdrawal, which sends `use.cancel`. */
   useCall: (code: string, fn: string, args: readonly unknown[], onAbandon?: (listener: () => void) => void) => Promise<unknown>
+  /** `orivon.pay`: asks for a payment and follows it. `PaymentRequest` is copied field by field in the main world before it crosses. */
+  payRequest: (request: PaymentRequest) => Promise<MainWorldPayBridge>
   /** `net.lookup` (d-0030) -- plain data, not a bridge: no per-socket state to wrap, unlike every other `net*` entry above. */
   netLookup: (opts: { hostname: string }) => Promise<readonly LookupAddress[]>
 }
