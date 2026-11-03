@@ -4515,3 +4515,18 @@ PT-S5-18-2  A Level 4 site the person switched off asks again at its next visit,
   Evidence:  A screenshot of the card before and after, of the question in step 3, and the console of the site's page
   Status:    open
 ````
+
+### FX-66 A private window, a lent keystore, an account signer's crash dump and a connect notice answer as the person's own choices do
+
+````
+PT-FX-66-1  A site in a private window is never given the address another site holds in the normal window, on a real computer
+  Added:     2026-11-03, FX-66, branch wip/int-FX-66
+  Check:     That with the built-in Account allowed in private windows, the address a site is given with 'Use a separate address for this site' in a private window differs from every address a normal window gave a site, and that the main address is the same in both
+  Why here:  The unit specs compare indexes; only a real window pair on each system shows the addresses a person would see on a second wallet, and that a private window did not hand a site an address a normal window's site already holds
+  Setup:     A test build of this branch on Windows and macOS, each with a fresh profile and a throwaway account. Settings, Accounts: Allow in private windows on for the built-in Account. Two test pages that ask for an Ethereum address, one.example and two.example
+  Steps:     1. In a normal window connect one.example and choose 'Use a separate address for this site'; read the address in the wallet popover and on orivon://wallet/addresses. 2. Open a private window, connect two.example, choose 'Use a separate address for this site' and read the address it was given. 3. In the same private window connect three.example with the main address and read it. 4. Compare the three addresses with the main address in the normal window
+  Expected:  Step 2: an address that is not the one of step 1 and appears on no row of the normal window's address table. Step 3: equals the main address of the normal window
+  Failure:   The address of step 2 equals the one of step 1: two sites hold one address and can read each other's history
+  Evidence:  The three addresses beside the normal window's table
+  Status:    open
+````

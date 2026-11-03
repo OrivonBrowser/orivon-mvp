@@ -2,8 +2,9 @@ import { chmodSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { ensureIndex, setSiteChoice } from '../../../wallet/address-groups.js'
-import { createTriageStore, TRIAGE_ASIDE_PREFIX, TRIAGE_FILE } from '../triage-store.js'
+import { MAX_ADDRESSES, allocateGroup, counterOf, ensureIndex, groupOf, indexOf, setSiteChoice } from '../../../wallet/address-groups.js'
+import { HARDENED } from '../../../wallet/key-list.js'
+import { createTriageStore, privateSeparateStart, TRIAGE_ASIDE_PREFIX, TRIAGE_FILE } from '../triage-store.js'
 
 const folder = (): string => mkdtempSync(join(tmpdir(), 'orivon-triage-'))
 const quiet = { log: () => {} }
@@ -77,5 +78,60 @@ describe('the triage store', () => {
 
   it('starts empty when there is no file', () => {
     expect(createTriageStore({ dir: folder(), ...quiet }).state().groups.map((group) => group.id)).toEqual(['main'])
+  })
+})
+
+describe('a file this version cannot read', () => {
+  const NEWER = {
+    version: 2,
+    groups: [
+      { id: 'main', label: 'Main', indexes: { ETH_0_1: 0, NOSTR_0_1: 0 }, colour: 'blue' },
+      { id: 'shop', label: 'Shop', indexes: { ETH_0_1: 20 } },
+      { id: 'forum', label: 'Forum', indexes: { ETH_0_1: 21 } }
+    ],
+    choices: [{ principal: 'https://shop.example', code: 'ETH_0_1', groupId: 'shop' }],
+    next: { ETH_0_1: 22, NOSTR_0_1: 1 }
+  }
+
+  it('is set aside, and its indexes are not handed out again: the main address stays, and the next group follows the last', () => {
+    const dir = folder()
+    writeFileSync(join(dir, TRIAGE_FILE), JSON.stringify(NEWER))
+    const store = createTriageStore({ dir, now: () => 9, ...quiet })
+    expect(readdirSync(dir)).toEqual([`${TRIAGE_ASIDE_PREFIX}9`])
+    expect(store.state().choices).toEqual([])
+    expect(counterOf(store.state(), 'ETH_0_1')).toBe(22)
+    expect(store.edit((state) => allocateGroup(state, { id: 'tracker', label: 'Tracker', codes: ['ETH_0_1', 'NOSTR_0_1'] })).ok).toBe(true)
+    const state = store.state()
+    expect(indexOf(groupOf(state, 'main') as never, 'ETH_0_1')).toBe(0)
+    expect(indexOf(groupOf(state, 'tracker') as never, 'ETH_0_1')).toBe(22)
+    expect(indexOf(groupOf(state, 'tracker') as never, 'NOSTR_0_1')).toBe(MAX_ADDRESSES)
+  })
+
+  it('leaves a file that is not JSON to start from nothing, as before', () => {
+    const dir = folder()
+    writeFileSync(join(dir, TRIAGE_FILE), '{"version":2,')
+    expect(createTriageStore({ dir, ...quiet }).state().next).toEqual({})
+  })
+})
+
+describe('a store that has no folder and a range of its own', () => {
+  it('gives a separate group an index from the range, and the main group its first', () => {
+    const store = createTriageStore({ separateFrom: 2 ** 30 + 5, ...quiet })
+    expect(store.edit((state) => allocateGroup(state, { id: 'a', label: 'A', codes: ['ETH_0_1'] })).ok).toBe(true)
+    expect(store.edit((state) => allocateGroup(state, { id: 'b', label: 'B', codes: ['ETH_0_1'] })).ok).toBe(true)
+    const state = store.state()
+    expect([groupOf(state, 'main'), groupOf(state, 'a'), groupOf(state, 'b')].map((group) => indexOf(group as never, 'ETH_0_1'))).toEqual([0, 2 ** 30 + 5, 2 ** 30 + 6])
+  })
+
+  it('starts somewhere random inside the range the profile\'s counters can never reach', () => {
+    const asked: Array<[number, number]> = []
+    expect(privateSeparateStart((min, max) => { asked.push([min, max]); return min + 7 })).toBe(2 ** 30 + 7)
+    const [[min, max]] = asked as [[number, number]]
+    expect(min).toBeGreaterThan(10_000 * 2)
+    expect(max).toBeLessThan(HARDENED)
+    expect(max - min).toBeGreaterThanOrEqual(2 ** 20)
+    const starts = new Set(Array.from({ length: 20 }, () => privateSeparateStart()))
+    expect(starts.size).toBeGreaterThan(15)
+    for (const start of starts) expect(start >= min && start < max).toBe(true)
   })
 })

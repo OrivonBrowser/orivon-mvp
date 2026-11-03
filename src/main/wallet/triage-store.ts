@@ -2,6 +2,7 @@
 // has run (`../../wallet/address-groups.ts`). It lives in `<userData>/wallet/triage.json`, written whole and atomically, and
 // is held in memory alone when no folder is given (a private session). The registry, not this file, says which Crypto is
 // active and which list is a code's default.
+import { randomInt } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
@@ -9,14 +10,26 @@ import { isPersistableOrigin } from '../../broker/policy/origin.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import { emptyTriageState } from '../../wallet/address-groups.js'
 import type { TriageEdit, TriageState } from '../../wallet/address-groups.js'
-import { parseTriageState } from '../../wallet/triage-state.js'
+import { HARDENED } from '../../wallet/key-list.js'
+import { parseTriageState, salvagedState } from '../../wallet/triage-state.js'
 
 export const TRIAGE_FILE = 'triage.json'
 export const TRIAGE_ASIDE_PREFIX = `${TRIAGE_FILE}.unreadable-`
 
+/** A private session's separate groups count from a random point inside [2^30, 2^31 - 2^24): far above any index a profile hands out (10000 groups at most, from 20), and room for 2^24 groups. */
+const PRIVATE_RANGE_FROM = 2 ** 30
+const PRIVATE_RANGE_ROOM = 2 ** 24
+
+/** Where a private session's separate groups start counting. Chosen at random, so two private sessions are unlikely to give one index to two sites. */
+export function privateSeparateStart (random: (min: number, max: number) => number = randomInt): number {
+  return random(PRIVATE_RANGE_FROM, HARDENED - PRIVATE_RANGE_ROOM)
+}
+
 export interface TriageStoreOptions {
   /** `<userData>/wallet`. Left out, nothing is read or written. */
   readonly dir?: string
+  /** With no folder: where a group other than the main one starts counting, a range the profile's own counters never reach (`privateSeparateStart`). Ignored with a folder. */
+  readonly separateFrom?: number
   readonly now?: () => number
   readonly log?: (message: string) => void
 }
@@ -50,9 +63,11 @@ function load (dir: string, now: () => number, log: (message: string) => void): 
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') log(`[wallet] the address groups could not be read: ${(error as Error).message}`)
     return emptyTriageState()
   }
+  let json: unknown
   let parsed: ReturnType<typeof parseTriageState> | undefined
   try {
-    parsed = parseTriageState(JSON.parse(text) as unknown, { acceptPrincipal: (principal) => parsePrincipal(principal) !== null })
+    json = JSON.parse(text) as unknown
+    parsed = parseTriageState(json, { acceptPrincipal: (principal) => parsePrincipal(principal) !== null })
   } catch {
     parsed = undefined
   }
@@ -64,13 +79,14 @@ function load (dir: string, now: () => number, log: (message: string) => void): 
   } catch (error) {
     log(`[wallet] the address groups file could not be set aside: ${(error as Error).message}`)
   }
-  return emptyTriageState()
+  // What the file handed out stays handed out: starting from nothing would give the next site an address an earlier one holds.
+  return salvagedState(json)
 }
 
 export function createTriageStore (options: TriageStoreOptions = {}): TriageStore {
   const log = options.log ?? ((message: string) => { console.warn(message) })
   const { dir } = options
-  let current = dir === undefined ? emptyTriageState() : load(dir, options.now ?? Date.now, log)
+  let current = dir === undefined ? emptyTriageState(options.separateFrom) : load(dir, options.now ?? Date.now, log)
   const listeners = new Set<() => void>()
   return {
     state: () => current,

@@ -41,6 +41,30 @@ describe('a fresh state', () => {
   })
 })
 
+describe('a state with a start of its own for separate groups', () => {
+  const START = 2 ** 30 + 9
+
+  it('gives the main group its first index and a separate group the start, then the ones after it', () => {
+    const state = group(group(emptyTriageState(START), 'a', [ETH, BTC]), 'b', [ETH])
+    expect(groupOf(state, MAIN_GROUP_ID)?.indexes).toEqual({ [ETH]: 0, [BTC]: 0 })
+    expect(groupOf(state, 'a')?.indexes).toEqual({ [ETH]: START, [BTC]: START })
+    expect(groupOf(state, 'b')?.indexes).toEqual({ [ETH]: START + 1 })
+    expect(state.separateFrom).toBe(START)
+    expect(sharedIndexes(state)).toEqual([])
+  })
+
+  it('keeps it through every edit, and a state without one still starts at MAX_ADDRESSES', () => {
+    let state = group(emptyTriageState(START), 'a')
+    state = ok(setSiteChoice(state, { principal: SITE, code: ETH, groupId: 'a' }))
+    expect(state.separateFrom).toBe(START)
+    expect(forgetAllSites(state).separateFrom).toBe(START)
+    expect(forgetSite(state, SITE).separateFrom).toBe(START)
+    expect(ok(renameGroup(state, 'a', 'A')).separateFrom).toBe(START)
+    expect('separateFrom' in emptyTriageState()).toBe(false)
+    expect(indexOf(groupOf(group(emptyTriageState(), 'a'), 'a') as never, ETH)).toBe(MAX_ADDRESSES)
+  })
+})
+
 describe('group indexes are never reused', () => {
   it('gives the main group the first index of a code, whichever group asks first', () => {
     const state = group(emptyTriageState(), 'persona', [ETH])
