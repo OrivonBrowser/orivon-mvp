@@ -308,7 +308,7 @@ export async function asPage<T> (
     script.src = url + (url.includes('?') ? '&' : '?') + 'asPage=' + encodeURIComponent(marker)
     document.head.appendChild(script)
   }, { url: scriptUrl, marker })
-  await view.waitForFunction((m: string) => (window as unknown as Record<string, unknown>)[m] !== undefined, marker, { timeout: 30_000 })
+  await view.waitForFunction((m: string) => (window as unknown as Record<string, unknown>)[m] !== undefined, marker, { timeout: 30_000, polling: 50 })
   const outcome = await view.evaluate((m: string) => (window as unknown as Record<string, unknown>)[m], marker) as
     { ok: true, result: T } | { ok: false, name?: string, message?: string, code?: string }
   if (!outcome.ok) {

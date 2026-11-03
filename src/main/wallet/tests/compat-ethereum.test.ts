@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fail } from '../../../broker/errors.js'
 import type { CompatReply } from '../../../broker/transport/compat-validation.js'
 import type { CompatTools } from '../../../broker/transport/control-ctx.js'
-import { createEthereumCompat } from '../compat-ethereum.js'
+import { createEthereumCompat, createEthereumEvents } from '../compat-ethereum.js'
+import { createCompatEvents } from '../compat-events.js'
 import type { EthereumCompatDeps } from '../compat-ethereum.js'
 import type { WalletUnavailable } from '../wallet-notice.js'
 
@@ -130,7 +131,7 @@ describe('refusals of the mapping', () => {
     for (const method of ['eth_sign', 'eth_signTransaction', 'wallet_addEthereumChain', 'wallet_watchAsset', 'eth_subscribe']) {
       expect(await handle(ORIGIN, { method, params: [] }, world.tools), method).toMatchObject({ ok: false, code: 4200 })
     }
-    expect(await handle(ORIGIN, { method: 'eth_getBalance', params: [MINE, 'latest'] }, world.tools)).toMatchObject({ ok: false, code: -32601 })
+    expect(await handle(ORIGIN, { method: 'eth_getBlockByHash', params: [HASH, false] }, world.tools)).toMatchObject({ ok: false, code: -32601 })
     expect(await handle(ORIGIN, { method: 'wallet_switchEthereumChain', params: [{ chainId: '0xaa36a7' }] }, world.tools)).toMatchObject({ ok: false, code: 4902 })
     expect(await handle(ORIGIN, { method: 'wallet_switchEthereumChain', params: [{ chainId: '0x1' }] }, world.tools)).toEqual(ok(null))
     expect(world.asks).toEqual([])
@@ -449,5 +450,182 @@ describe('errors of the code calls', () => {
     const { handle } = handlerOf()
     const world = worldOf({ call: () => null })
     expect(await handle(ORIGIN, { method: 'eth_requestAccounts' }, world.tools)).toEqual(refused(4001))
+  })
+})
+
+const READ = 'ETH_NET_0_1_READONLY'
+const BLOCK_HASH = `0x${'ab'.repeat(32)}`
+
+describe('reading the chain', () => {
+  it('answers a read before the connection with 4100, with no question and no call', async () => {
+    const { handle } = handlerOf()
+    const world = worldOf()
+    for (const [method, params] of [['eth_blockNumber', []], ['eth_getBalance', [MINE, 'latest']], ['eth_call', [{ to: OTHER }, 'latest']], ['eth_getLogs', [{}]], ['eth_gasPrice', []]] as const) {
+      expect(await handle(ORIGIN, { method, params }, world.tools), method).toEqual(refused(4100))
+    }
+    expect(world.asks).toEqual([])
+    expect(world.calls).toEqual([])
+  })
+
+  it('reads as the code the connect granted, ETH_NET_0_1_READONLY, with the module\'s own function names, and writes the answer as JSON-RPC', async () => {
+    const { handle } = handlerOf()
+    const answers: Record<string, unknown> = {
+      blockNumber: 256, getBalance: '0xde0b6b3a7640000', getTransactionCount: 5, getCode: new Uint8Array([0x60, 0x01]),
+      call: { data: new Uint8Array([7]), revert: null, offchainLookup: null }, estimateGas: 21_000, gasPrice: '0x3b9aca00', maxPriorityFeePerGas: '0x59682f00',
+      getTransactionReceipt: null, getTransaction: null, getLogs: [],
+      getBlock: { number: 256, hash: BLOCK_HASH, parentHash: BLOCK_HASH, timestamp: 1, gasLimit: 2, gasUsed: 3, baseFeePerGas: null, miner: OTHER, transactions: [] },
+      feeHistory: { oldestBlock: 1, baseFeePerGas: ['0x1'], gasUsedRatio: [0.5], reward: null }
+    }
+    const world = worldOf({ held: CONNECTED, call: (_code, fn) => answers[fn] })
+    const asked: Array<[string, unknown[], unknown]> = [
+      ['eth_blockNumber', [], '0x100'], ['eth_getBalance', [MINE, 'latest'], '0xde0b6b3a7640000'], ['eth_getTransactionCount', [MINE, 'pending'], '0x5'], ['eth_getCode', [OTHER], '0x6001'],
+      ['eth_call', [{ to: OTHER, data: '0x11111111' }, 'latest'], '0x07'], ['eth_estimateGas', [{ to: OTHER }], '0x5208'], ['eth_gasPrice', [], '0x3b9aca00'], ['eth_maxPriorityFeePerGas', [], '0x59682f00'],
+      ['eth_getTransactionReceipt', [BLOCK_HASH], null], ['eth_getTransactionByHash', [BLOCK_HASH], null], ['eth_getLogs', [{ fromBlock: '0x1', toBlock: '0x2' }], []],
+      ['eth_getBlockByNumber', ['latest', false], { number: '0x100', hash: BLOCK_HASH, parentHash: BLOCK_HASH, timestamp: '0x1', gasLimit: '0x2', gasUsed: '0x3', miner: OTHER, transactions: [] }],
+      ['eth_feeHistory', ['0x1', 'latest'], { oldestBlock: '0x1', baseFeePerGas: ['0x1'], gasUsedRatio: [0.5] }]
+    ]
+    for (const [method, params, result] of asked) expect(await handle(ORIGIN, { method, params }, world.tools), method).toEqual(ok(result))
+    expect(world.calls.map((call) => `${call.code}.${call.fn}`)).toEqual(['blockNumber', 'getBalance', 'getTransactionCount', 'getCode', 'call', 'estimateGas', 'gasPrice', 'maxPriorityFeePerGas', 'getTransactionReceipt', 'getTransaction', 'getLogs', 'getBlock', 'feeHistory'].map((fn) => `${READ}.${fn}`))
+    expect(world.calls[2]).toEqual({ code: READ, fn: 'getTransactionCount', args: [MINE, 'latest'] })
+    expect(world.asks).toEqual([])
+  })
+
+  it('never asks the full ETH_NET_0_1 code to read, which the ledger would deny even after a connect', async () => {
+    const { handle } = handlerOf()
+    const world = worldOf({ held: CONNECTED, call: () => 256 })
+    await handle(ORIGIN, { method: 'eth_blockNumber' }, world.tools)
+    expect(world.calls.every((call) => call.code === READ)).toBe(true)
+  })
+
+  it('answers 4100 and reads nothing once either row of the connection is taken back, read from the ledger on each call', async () => {
+    const { handle } = handlerOf()
+    const world = worldOf({ held: CONNECTED, call: () => 256 })
+    expect(await handle(ORIGIN, { method: 'eth_blockNumber' }, world.tools)).toEqual(ok('0x100'))
+    world.held.delete(row('ETH_NET_0_1_READONLY', 'read'))
+    expect(await handle(ORIGIN, { method: 'eth_blockNumber' }, world.tools)).toEqual(refused(4100))
+    world.held.add(row('ETH_NET_0_1_READONLY', 'read'))
+    world.held.delete(row('ETH_0_1', 'addresses'))
+    expect(await handle(ORIGIN, { method: 'eth_blockNumber' }, world.tools)).toEqual(refused(4100))
+    expect(world.calls).toHaveLength(1)
+  })
+
+  it('stops the reads when wallet_revokePermissions takes the connection back, since it removes the READONLY row with the address row', async () => {
+    const { handle } = handlerOf()
+    const world = worldOf({ held: CONNECTED, call: () => 256 })
+    expect(await handle(ORIGIN, { method: 'wallet_revokePermissions', params: [{ eth_accounts: {} }] }, world.tools)).toEqual(ok(null))
+    expect(await handle(ORIGIN, { method: 'eth_blockNumber' }, world.tools)).toEqual(refused(4100))
+    expect(world.calls).toEqual([])
+  })
+
+  it('answers 4100 when the connection was taken away under a read, and -32005 with the range for a log query over the limit', async () => {
+    const { handle } = handlerOf()
+    const denied = worldOf({ held: CONNECTED, call: () => { throw fail('denied', 'gone') } })
+    expect(await handle(ORIGIN, { method: 'eth_getBalance', params: [MINE] }, denied.tools)).toEqual(refused(4100))
+    const limited = worldOf({ held: CONNECTED, call: () => { throw fail('limit', 'range') } })
+    expect(await handle(ORIGIN, { method: 'eth_getLogs', params: [{ fromBlock: '0x0', toBlock: '0x1000' }] }, limited.tools)).toMatchObject({ ok: false, code: -32005, message: expect.stringContaining('1024') as unknown as string })
+    expect(await handle(ORIGIN, { method: 'eth_blockNumber' }, limited.tools)).toEqual(refused(-32005))
+  })
+
+  it('tells a log query that is only rate-limited the limit, not a range', async () => {
+    const { handle } = handlerOf()
+    const limited = worldOf({ held: CONNECTED, call: () => { throw fail('limit', 'busy') } })
+    const answer = await handle(ORIGIN, { method: 'eth_getLogs', params: [{ fromBlock: '0x10', toBlock: '0x20' }] }, limited.tools)
+    expect(answer).toMatchObject({ ok: false, code: -32005 })
+    expect((answer as { message: string }).message).not.toContain('1024')
+  })
+
+  it('answers a revert as the error a node gives, with the return data', async () => {
+    const { handle } = handlerOf()
+    const world = worldOf({ held: CONNECTED, call: () => ({ data: null, revert: new Uint8Array([0x08, 0xc3, 0x79, 0xa0]), offchainLookup: null }) })
+    expect(await handle(ORIGIN, { method: 'eth_call', params: [{ to: OTHER }] }, world.tools)).toEqual({ ok: false, code: 3, message: 'execution reverted', data: '0x08c379a0' })
+  })
+
+  it('refuses a malformed read with -32602 before it checks the connection or reads anything', async () => {
+    const { handle } = handlerOf()
+    const world = worldOf()
+    expect(await handle(ORIGIN, { method: 'eth_getBalance', params: ['nope'] }, world.tools)).toEqual(refused(-32602))
+    expect(world.calls).toEqual([])
+  })
+})
+
+describe('what a page was told is what a later change is measured against', () => {
+  it('tells the events the accounts every answer of accounts gave the tab, and the connect that was just made', async () => {
+    const told: Array<[unknown, string, readonly string[]]> = []
+    const { handle } = handlerOf({ events: { told: (tab, origin, accounts) => { told.push([tab, origin, accounts]) } } })
+    const closed = worldOf({ tab: 'tab-1' })
+    await handle(ORIGIN, { method: 'eth_accounts' }, closed.tools)
+    await handle(ORIGIN, { method: 'wallet_getPermissions' }, closed.tools)
+    const open = worldOf({ tab: 'tab-1' })
+    await handle(ORIGIN, { method: 'eth_requestAccounts' }, open.tools)
+    await handle(ORIGIN, { method: 'eth_accounts' }, open.tools)
+    expect(told).toEqual([['tab-1', ORIGIN, []], ['tab-1', ORIGIN, []], ['tab-1', ORIGIN, [MINE]], ['tab-1', ORIGIN, [MINE]]])
+  })
+
+  it('tells nothing for a request that gives no accounts, such as a read or a revoke', async () => {
+    const told: unknown[] = []
+    const { handle } = handlerOf({ events: { told: (...args) => { told.push(args) } } })
+    const world = worldOf({ held: CONNECTED, call: () => 256 })
+    await handle(ORIGIN, { method: 'eth_blockNumber' }, world.tools)
+    await handle(ORIGIN, { method: 'wallet_revokePermissions', params: [{ eth_accounts: {} }] }, world.tools)
+    expect(told).toEqual([])
+  })
+})
+
+describe('waiting for events', () => {
+  const wait = { frame: null }
+
+  it('owes a connected page accountsChanged([]) once its connection is turned off, read live as its own accounts', async () => {
+    const events = createCompatEvents({ waitMs: 2_000 })
+    const waiter = createEthereumEvents({ events, provided: () => true })
+    const world = worldOf({ held: CONNECTED, tab: 'tab-1' })
+    const waiting = waiter(ORIGIN, wait, world.tools)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    world.held.delete(row('ETH_0_1', 'addresses'))
+    events.touched(ORIGIN)
+    expect(await waiting).toEqual([{ name: 'accountsChanged', value: [] }])
+    expect(world.calls.filter((call) => call.fn === 'getAddresses')).toHaveLength(1)
+  })
+
+  it('reads no account for a page that holds no connection, so it owes it none and learns nothing of the wallet', async () => {
+    const events = createCompatEvents({ waitMs: 30 })
+    const waiter = createEthereumEvents({ events, provided: () => true })
+    const world = worldOf({ tab: 'tab-1' })
+    expect(await waiter(ORIGIN, wait, world.tools)).toBeNull()
+    expect(world.calls).toEqual([])
+  })
+
+  it('says a disconnect only when no Account answers any more', async () => {
+    const events = createCompatEvents({ waitMs: 2_000 })
+    let provided = true
+    const waiter = createEthereumEvents({ events, provided: () => provided })
+    const world = worldOf({ held: CONNECTED, tab: 'tab-1' })
+    const waiting = waiter(ORIGIN, wait, world.tools)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    world.held.clear()
+    provided = false
+    events.touched(ORIGIN)
+    expect((await waiting)?.map((event) => event.name)).toEqual(['accountsChanged', 'disconnect'])
+  })
+
+  it('owes accountsChanged([]) and disconnect when the Account goes while the rows stay, without asking the gone Account for addresses', async () => {
+    const events = createCompatEvents({ waitMs: 2_000 })
+    let provided = true
+    const waiter = createEthereumEvents({ events, provided: () => provided })
+    const world = worldOf({ held: CONNECTED, tab: 'tab-1' })
+    const waiting = waiter(ORIGIN, wait, world.tools)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    const reads = world.calls.filter((call) => call.fn === 'getAddresses').length
+    provided = false
+    events.touched(ORIGIN)
+    expect((await waiting)?.map((event) => event.name)).toEqual(['accountsChanged', 'disconnect'])
+    expect(world.calls.filter((call) => call.fn === 'getAddresses')).toHaveLength(reads)
+  })
+
+  it('answers none for a call that cannot name its tab', async () => {
+    const events = createCompatEvents({ waitMs: 30 })
+    const waiter = createEthereumEvents({ events, provided: () => true })
+    const world = worldOf({ held: CONNECTED })
+    const tools = { ...world.tools, caller: { window: () => undefined, stillOn: () => true } }
+    expect(await waiter(ORIGIN, wait, tools)).toBeNull()
   })
 })

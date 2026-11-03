@@ -6,6 +6,7 @@ import type { Principal } from '../../broker/policy/principal.js'
 import type { LiveRegistry } from '../standards/live-registry.js'
 import type { IntegrationBundles } from './integration-bundles.js'
 import type { IntegrationsService } from './integrations-service.js'
+import type { UpdateKept } from './update-kept.js'
 
 export type RemoveRefusal = 'unknown' | 'built-in' | 'private-session' | 'host-running' | 'not-saved'
 
@@ -22,6 +23,8 @@ export interface RemoveDeps {
   readonly endHost: (principal: Principal) => Promise<void>
   /** Lets go of what the principal's code kept in the IPFS node, and names its partitions anew so a reinstall finds none of it. Rejects when the node could not be asked or did not let go of a pin; the partitions are named anew all the same. */
   readonly forgetKept: (principal: Principal) => Promise<void>
+  /** The versions of a site the person kept the old one of: forgotten with the last integration of the site. Absent in a build that does not look for updates. */
+  readonly updateKept?: Pick<UpdateKept, 'forget'>
 }
 
 const refused = (reason: RemoveRefusal): RemoveResult => ({ ok: false, reason })
@@ -87,6 +90,8 @@ export async function removeIntegration (deps: RemoveDeps, id: string): Promise<
     }
     if (!deps.integrations.uninstall(entry.id).ok) return { ok: true, bundleReleased: false }
   }
+  // The site has nothing left here, so nothing remembers which version of it was turned down.
+  deps.updateKept?.forget(origin)
   try {
     await deps.bundles.release(origin)
   } catch (error) {

@@ -57,6 +57,17 @@ export const BTC_ADDRESS_LISTS: readonly DerivationListInfo[] = SHAPES.map((shap
 export const BTC_DEFAULT_LIST_ID = 'builtin:btc-bip84'
 
 /**
+ * The Taproot list that sits beside a built-in list on the same network: the one a collectible's address is read from at the index
+ * a site already holds. A Taproot list is its own; a list the browser did not ship has no such partner.
+ */
+export function taprootPartnerOf (listId: string): string | null {
+  const found = SHAPES.find((shape) => `builtin:${shape.key}` === listId)
+  if (found === undefined) return null
+  if (found.kind === 'p2tr') return listId
+  return `builtin:${found.key.replace('bip84', 'bip86')}`
+}
+
+/**
  * The chain below the first BIP-84 account whose keys a swap is refunded with. Chain 0 is the receiving addresses and chain 1 the
  * change, so no list a person sees, no default, no balance read and no change address is on chain 2.
  */

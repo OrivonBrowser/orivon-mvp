@@ -194,7 +194,13 @@ export interface PaymentRulesSource {
   readonly ruleContext: (unit: StoredPayment['unit']) => RuleContext
 }
 
-let rulesSource: PaymentRulesSource = { rules: () => started?.rules() ?? NO_RULES, ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount === 0n ? 0n : undefined }) }
+/** The rules the person set, read from the services at each call, and none before they start. */
+export const storedRules = (services: () => PaymentsServices | undefined): PaymentRulesSource => ({
+  rules: () => services()?.rules() ?? NO_RULES,
+  ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount === 0n ? 0n : undefined })
+})
+
+let rulesSource: PaymentRulesSource = storedRules(() => started)
 
 export function providePaymentRules (source: PaymentRulesSource): void {
   rulesSource = source

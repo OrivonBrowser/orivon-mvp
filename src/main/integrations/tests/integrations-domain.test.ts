@@ -16,7 +16,7 @@ import { entriesOf } from '../../../integrations/registry-model.js'
 import { DEFAULT_LOAD_ORDER } from '../../../protocols/resolution/load-order.js'
 import { createPaymentRulesSettings } from '../../payments/payment-rules-settings.js'
 import { createPaymentRulesStore } from '../../payments/payment-rules-store.js'
-import { builtIn, installed, nodeDeclaration, profile } from './support.js'
+import { builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration, profile } from './support.js'
 
 const caller = { page: 'integrations' as const, contents: {} as WebContents }
 const MODULES: readonly ModuleFacts[] = [{ code: 'IPFS_0_1', title: 'IPFS', kind: 'network-node' }]
@@ -67,6 +67,25 @@ describe('the integrations domain: what it lists', () => {
     const list = await listOf(domainOver(withMine()))
     expect(namesIn(list, 'IPFS_0_1')).toEqual(['IPFS-NODE', 'SWARM-NODE', 'MINE'])
     expect(list.groups.find((group) => group.key === 'IPFS_0_1')).toMatchObject({ heading: 'IPFS · IPFS_0_1', kind: 'ordered', empty: false })
+  })
+
+  it('marks an installed Crypto or Address list whose tests at install all passed as verified, and nothing else', async () => {
+    const service = open()
+    const verified = cryptoDeclaration('verified', ['NOSTR_0_1'])
+    const refused = cryptoDeclaration('failing', ['NOSTR_0_1'])
+    const unchecked = cryptoDeclaration('unchecked', ['NOSTR_0_1'])
+    const lists: Integration = { type: 'address-list', id: 'lists', name: 'LISTS', codes: ['ETH_0_1'] }
+    const elsewhere = cryptoDeclaration('elsewhere', ['XMR_0_1'])
+    for (const declaration of [verified, refused, unchecked, lists]) expect(service.install(installed(declaration, declaration.type === 'crypto' ? 'NOSTR_0_1' : 'ETH_0_1')).ok).toBe(true)
+    expect(service.install(installed(elsewhere, 'XMR_0_1')).ok).toBe(true)
+    const ran = { at: 1, skipped: 0 }
+    // A Crypto for a coin the wallet does not ask it for earns no claim, whatever its tests found.
+    service.grants.put(grantFor(elsewhere, undefined, { conformance: { ...ran, ran: 3, passed: 3, answered: 3, failed: [] } }))
+    service.grants.put(grantFor(verified, undefined, { conformance: { ...ran, ran: 12, passed: 12, answered: 8, failed: [] } }))
+    service.grants.put(grantFor(refused, undefined, { conformance: { ...ran, ran: 12, passed: 9, answered: 6, failed: [{ fn: 'prepare', reason: 'wrong' }] } }))
+    service.grants.put(grantFor(lists, undefined, { conformance: { ...ran, ran: 1, passed: 1, answered: 1, failed: [] } }))
+    const list = await listOf(domainOver(service))
+    expect(list.rows.filter((row) => row.verified === true).map((row) => row.name)).toEqual(['VERIFIED', 'LISTS'])
   })
 
   it('answers nothing to a command it does not have, and to one that is not an object', async () => {
@@ -329,6 +348,36 @@ describe('the integrations domain: adding from a site', () => {
     const findSource = vi.fn()
     expect(await domainOver(open(), { findSource })({ type: 'findSource', ...body })).toEqual({ ok: false, reason: 'invalid-request' })
     expect(findSource).not.toHaveBeenCalled()
+  })
+})
+
+describe('the integrations domain: the setup of an installed Account', () => {
+  it('says how many accounts an Account lists, and null where this window offers it no setup', async () => {
+    const accounts = vi.fn(async (id: string) => id === 'https://site.example#ledger' ? 2 : null)
+    const ask = domainOver(open(), { accountSetup: { accounts, open: () => ({ ok: true }) } })
+    expect(await ask({ type: 'setup', id: 'https://site.example#ledger' })).toEqual({ ok: true, accounts: 2 })
+    expect(await ask({ type: 'setup', id: 'https://site.example#other' })).toEqual({ ok: true, accounts: null })
+    expect(await domainOver(open())({ type: 'setup', id: 'https://site.example#ledger' })).toEqual({ ok: true, accounts: null })
+  })
+
+  it('opens the setup for the page that asked, and is unavailable in a build without it', async () => {
+    const opened = vi.fn((): DomainReply => ({ ok: true }))
+    expect(await domainOver(open(), { accountSetup: { accounts: async () => 0, open: opened } })({ type: 'openSetup', id: 'https://site.example#ledger' })).toEqual({ ok: true })
+    expect(opened).toHaveBeenCalledWith('https://site.example#ledger', caller)
+    expect(await domainOver(open())({ type: 'openSetup', id: 'https://site.example#ledger' })).toEqual({ ok: false, reason: 'unavailable' })
+  })
+
+  it('passes on the refusal of a setup this window does not offer', async () => {
+    const ask = domainOver(open(), { accountSetup: { accounts: async () => null, open: () => ({ ok: false, reason: 'unavailable' }) } })
+    expect(await ask({ type: 'openSetup', id: 'https://site.example#ledger' })).toEqual({ ok: false, reason: 'unavailable' })
+  })
+
+  it.each([['no id', {}], ['an id that is not text', { id: 7 }], ['an empty id', { id: '' }]])('refuses to ask for or open a setup with %s', async (_, body) => {
+    const opener = vi.fn((): DomainReply => ({ ok: true }))
+    const ask = domainOver(open(), { accountSetup: { accounts: async () => 0, open: opener } })
+    expect(await ask({ type: 'setup', ...body })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(await ask({ type: 'openSetup', ...body })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(opener).not.toHaveBeenCalled()
   })
 })
 

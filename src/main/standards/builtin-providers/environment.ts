@@ -32,13 +32,16 @@ export function servedBy (env: BuiltinEnvironment, context: ProviderContext): Se
 }
 
 /**
- * Whom the call serves, for a provider that asks the verifier host: a routed app's call is `unavailable`, since the host would
- * answer it on the direct route, and an offchain lookup or a peer it reaches would see the address the tunnel hides.
+ * Whom the call serves, for a provider that asks the verifier host: a call that serves a routed app, as the caller or as the party of
+ * the chain, is `unavailable`, since the host would answer it on the direct route, and an offchain lookup or a peer it reaches would
+ * see the address the tunnel hides.
  */
 export function servedForHost (env: BuiltinEnvironment, context: ProviderContext): ServedParties {
   const parties = servedBy(env, context)
-  const origin = originOf(parties.caller)
-  if (origin !== undefined && env.routedApp(origin)) throw fail('unavailable', 'no provider can answer this call now')
+  for (const party of [parties.caller, parties.onBehalfOf]) {
+    const origin = party === undefined ? undefined : originOf(party)
+    if (origin !== undefined && env.routedApp(origin)) throw fail('unavailable', 'no provider can answer this call now')
+  }
   return parties
 }
 
@@ -51,6 +54,14 @@ export function msLeft (env: BuiltinEnvironment, context: ProviderContext): numb
 export function originOf (caller: Principal): string | undefined {
   const parsed = parsePrincipal(caller)
   return parsed?.kind === 'site' || parsed?.kind === 'integration' ? parsed.origin : undefined
+}
+
+/**
+ * The origin whose route a read follows: that of the party the chain serves, and else that of the caller. A read an integration makes inside a
+ * site's call is the site's, so it leaves the way the site's reads do, never the way the integration's own site does.
+ */
+export function routeOriginOf (parties: ServedParties): string | undefined {
+  return (parties.onBehalfOf === undefined ? undefined : originOf(parties.onBehalfOf)) ?? originOf(parties.caller)
 }
 
 /** A refusal is the request's fault (`invalid`), a source that could not serve or lied is `unavailable` so the next provider may answer, and a size limit stays one. */

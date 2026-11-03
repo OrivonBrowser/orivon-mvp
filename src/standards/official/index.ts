@@ -6,11 +6,13 @@
 import type { StandardModule } from '../module-format.js'
 import { createStandardRegistry, type StandardRegistry } from '../registry.js'
 import account from './account-0-1.json'
+import addressList from './address-list-0-1.json'
 import boltzNet from './boltz-net-0-1.json'
 import btc from './btc-0-1.json'
 import btcNet from './btc-net-0-1.json'
 import btcPrice from './btc-price-0-1.json'
 import cryptoAccess from './crypto-access-0-1.json'
+import cryptoRules from './crypto-rules-0-1.json'
 import dataGathering from './data-gathering-0-1.json'
 import eth from './eth-0-1.json'
 import ethNet from './eth-net-0-1.json'
@@ -29,17 +31,19 @@ import widgets from './widgets-0-1.json'
 /** The official modules as parsed JSON; the registry validates them when it takes them. */
 export const OFFICIAL_MODULES: readonly StandardModule[] = [
   web3Score, ipfs, swarm, ethNet, btcNet, btcPrice, ethPrice, names, cryptoAccess, dataGathering, nostr,
-  eth, btc, password, thornodeNet, boltzNet, integrationList, widgets, account, pay
+  eth, btc, password, thornodeNet, boltzNet, integrationList, widgets, account, pay, cryptoRules, addressList
 ] as unknown as readonly StandardModule[]
 
 /** SHA-256 of each module's canonical JSON (`canonicalJson`), by code. A test recomputes them; an edit to a file re-pins its line. */
 export const OFFICIAL_MODULE_SHA256: Readonly<Record<string, string>> = {
   ACCOUNT_0_1: '6311556a2643413df835ce51d887758b5e04e4117f43c5853c3a91cd19b8e2d7',
+  ADDRESS_LIST_0_1: 'be0f548b4c979afd12c9118fe958cd59311f2a3954dc8d2f3c1574637b308576',
   BOLTZ_NET_0_1: '9ef51d55fb04110c2885bc3fa1bc040d8f5f4669783b6b50fbd0bc23d280f457',
   BTC_0_1: '46711692e7a0f24893eb81ca0454a9412e3eba0a9f41a959a72f0933db83ba94',
   BTC_NET_0_1: '7860496002d5ace4c48aef623f5d1089d3109d0844b5e09c00166f731bb8cdf4',
   BTC_PRICE_0_1: '96722ff59a2982ed90590e3a6c3815c4a392b05d3fa45ab1fda4b4b9de5f740b',
   CRYPTO_ACCESS_0_1: 'e816705bc4253bdf8b443ead3dde5efbe1d12bc7e329bffab865eecf791336ae',
+  CRYPTO_RULES_0_1: '50572a143565deae21903cc5b0dbf1b83dfad36ffc85f1e9fd533deb94198982',
   DATA_GATHERING_0_1: '72e1f263fd22a6ad4e6eac0e3536bcd8df11022183f8b44a5ef25ed07a10dd26',
   ETH_0_1: '73ddd72bed6051695fd5c548ee9a1490ebb081c9ab21c52e879a9a9cc28ad5b5',
   ETH_NET_0_1: 'b66fd4d4274291ccee57a67462a8a60fec9f67cb441a099610e1a2cfc06fc90a',
