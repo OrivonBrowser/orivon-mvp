@@ -128,7 +128,7 @@ it('[app:pay-resolves-with-a-receipt] pays the row the person picked in two sign
     expect((await readConfirm(first)).asker).toContain(hostOf(site.origin))
     expect(await textOf(first, '.cs-step')).toBe('Step 1 of 2: sign the swap')
     expect(await first.locator('.cs-route').count()).toBe(0)
-    expect(await statusOf(site, view)).toBe('asking')
+    expect(await statusOf(site, view)).toBe('paying')
 
     // Another request of the tab, asked mid-route, waits: it is not shown in place of a step, and nothing answers it.
     await askConfirm(app, FOREIGN)

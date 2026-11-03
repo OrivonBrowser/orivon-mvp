@@ -17,7 +17,7 @@ export interface Row {
 
 export const rowsOf = async (sheet: Page): Promise<Row[]> => await sheet.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>('.cs-route')).map((item) => ({
   number: item.querySelector('.cs-route-num')?.textContent ?? '',
-  text: (item.querySelector('.cs-route-line')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+  text: ((item.querySelector('.cs-route-line') as HTMLElement | null)?.innerText ?? '').replace(/\s+/g, ' ').trim(),
   broken: (item.querySelector('.cs-route-broken')?.textContent ?? '').trim(),
   selected: item.hasAttribute('data-selected'),
   steps: Number(item.dataset['steps'] ?? '0')
