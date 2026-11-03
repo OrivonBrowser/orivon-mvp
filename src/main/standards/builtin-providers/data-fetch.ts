@@ -6,7 +6,7 @@
 import { fail } from '../../../broker/errors.js'
 import type { GatherRecordType } from '../../../protocols/verifier-host/protocol.js'
 import type { CodeProvider } from '../standard-router.js'
-import { MAX_READ_BYTES, codeFailureCode, failedWith, msLeft, originOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
+import { MAX_READ_BYTES, codeFailureCode, failedWith, msLeft, routeOriginOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
 
 export const DATA_FETCH_PROVIDER_ID = 'builtin-data-fetch'
 
@@ -18,9 +18,10 @@ export function createDataFetchProvider (verifier: BuiltinVerifier, env: Builtin
     codes: ['DATA_GATHERING_0_1'],
     async call (_code, fn, args, context) {
       if (fn !== 'fetch') throw fail('unavailable', 'no provider can answer this call now')
-      const { caller, sender } = servedForHost(env, context)
+      const parties = servedForHost(env, context)
+      const { caller } = parties
       const limit = typeof args[3] === 'number' ? Math.min(args[3], MAX_READ_BYTES) : MAX_READ_BYTES
-      const reply = await verifier.verifierRecordFetch(caller, args[0] as GatherRecordType, args[1] as string, args[2] as string | undefined, limit, msLeft(env, context), originOf(caller), context.signal, sender)
+      const reply = await verifier.verifierRecordFetch(caller, args[0] as GatherRecordType, args[1] as string, args[2] as string | undefined, limit, msLeft(env, context), routeOriginOf(parties), context.signal, parties.sender)
       if (!reply.ok) return failedWith(codeFailureCode(reply.failure))
       // The name goes to the person's Uses page and no further: the answer a page reads never says which source served it.
       if (reply.servedBy !== undefined) env.noteServed?.(caller, 'DATA_GATHERING_0_1', 'fetch', reply.servedBy)
