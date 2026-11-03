@@ -8,13 +8,13 @@ import { openRowMenu } from '../../shared/row-menu.js'
 import type { MenuItem } from '../../shared/row-menu.js'
 import { BLOCK_LIST_TITLE, healthWords, offersControls, rowKey, showsRemove, turnedOffWords } from '../model.js'
 import { pathFor } from '../router.js'
-import type { IntegrationGroup, IntegrationRow, PageContext } from '../types.js'
+import type { IntegrationGroup, IntegrationRow, PageContext, RowParts } from '../types.js'
 import { command } from './command.js'
 import { arm, isArmed, press } from './two-press.js'
 
 const DOT_BY_STATUS = { working: 'ok', starting: 'idle', 'needs-setup': 'warn', 'needs-ok': 'warn', failing: 'danger', off: 'idle' } as const
 
-function nameCell (row: IntegrationRow, ctx: PageContext): HTMLElement {
+function nameCell (row: IntegrationRow, ctx: PageContext, parts: RowParts): HTMLElement {
   const href = pathFor({ view: 'entry', id: row.id })
   const link = h('a', {
     className: 'row-name',
@@ -23,9 +23,12 @@ function nameCell (row: IntegrationRow, ctx: PageContext): HTMLElement {
     onclick: (event: MouseEvent) => { event.preventDefault(); ctx.navigate(href) }
   })
   link.dataset['focus'] = `${rowKey(row)}:name`
+  const origin = row.builtIn ? 'Built in' : (row.site ?? '')
+  const words = parts.words?.(row)
   return h('div', { className: 'row-main' }, link,
-    h('span', { className: row.builtIn ? 'row-origin built-in' : 'row-origin', textContent: row.builtIn ? 'Built in' : (row.site ?? '') }),
-    row.note === undefined ? null : h('span', { className: 'row-note muted', textContent: `· ${row.note}` }),
+    // A type that words its rows says its words ahead of the origin, on the one line.
+    h('span', { className: row.builtIn ? 'row-origin built-in' : 'row-origin', textContent: words === undefined ? origin : [words, origin].filter((part) => part !== '').join(' · ') }),
+    parts.words !== undefined || row.note === undefined ? null : h('span', { className: 'row-note muted', textContent: `· ${row.note}` }),
     blockListCell(row, ctx))
 }
 
@@ -38,7 +41,7 @@ function healthCell (row: IntegrationRow): HTMLElement {
   return cell
 }
 
-function switchCell (row: IntegrationRow, ctx: PageContext): HTMLElement {
+export function switchCell (row: IntegrationRow, ctx: PageContext): HTMLElement {
   const input = h('input', {
     type: 'checkbox',
     checked: row.state !== 'off',
@@ -65,12 +68,14 @@ function blockListCell (row: IntegrationRow, ctx: PageContext): HTMLElement | nu
     list.note === undefined ? null : h('span', { className: 'muted', textContent: `· ${list.note}` }))
 }
 
+export const defaultBadge = (): HTMLElement => h('span', { className: 'badge ok default-badge', textContent: 'Default' })
+
 /** The active row of an exclusive group reads Default; the others offer Make default. */
 function activeCell (row: IntegrationRow, ctx: PageContext): HTMLElement {
-  return row.state === 'on' ? h('span', { className: 'badge ok default-badge', textContent: 'Default' }) : defaultButton(row, ctx)
+  return row.state === 'on' ? defaultBadge() : defaultButton(row, ctx)
 }
 
-function defaultButton (row: IntegrationRow, ctx: PageContext): HTMLElement {
+export function defaultButton (row: IntegrationRow, ctx: PageContext): HTMLElement {
   const button = h('button', {
     className: 'btn small',
     type: 'button',
@@ -96,12 +101,13 @@ function removeCell (row: IntegrationRow, ctx: PageContext): HTMLElement {
   return button
 }
 
-function controls (row: IntegrationRow, group: IntegrationGroup, ctx: PageContext): HTMLElement {
+function controls (row: IntegrationRow, group: IntegrationGroup, ctx: PageContext, parts: RowParts): HTMLElement {
   // A row Orivon turned off has no switch, Default or Make default: it cannot be turned on again.
   if (!offersControls(row)) return h('div', { className: 'row-control' }, showsRemove(row, ctx.isPrivate) ? removeCell(row, ctx) : null)
+  if (parts.control !== undefined) return h('div', { className: 'row-control' }, ...parts.control(row, group, ctx))
   if (group.kind === 'exclusive') return h('div', { className: 'row-control' }, activeCell(row, ctx))
   return h('div', { className: 'row-control' },
-    group.keepsDefault ? (row.isDefault ? h('span', { className: 'badge ok default-badge', textContent: 'Default' }) : defaultButton(row, ctx)) : null,
+    group.keepsDefault ? (row.isDefault ? defaultBadge() : defaultButton(row, ctx)) : null,
     switchCell(row, ctx))
 }
 
@@ -151,15 +157,15 @@ function gripCell (row: IntegrationRow, group: IntegrationGroup, rows: readonly 
   return h('div', { className: 'row-lead' }, grip, h('span', { className: 'row-pos', textContent: String(row.order + 1) }))
 }
 
-/** A row's `li`. `rows` are the rows of its group in order. */
-export function integrationRow (row: IntegrationRow, group: IntegrationGroup, rows: readonly IntegrationRow[], ctx: PageContext): HTMLElement {
+/** A row's `li`. `rows` are the rows of its group in order; `parts` is what the type's own view changes. */
+export function integrationRow (row: IntegrationRow, group: IntegrationGroup, rows: readonly IntegrationRow[], ctx: PageContext, parts: RowParts = {}): HTMLElement {
   const className = row.turnedOff !== undefined ? 'irow off turned-off' : row.state === 'off' ? 'irow off' : 'irow'
   const item = h('li', { className },
     gripCell(row, group, rows),
     letterTile(row.name, 'row-tile', 'div'),
-    nameCell(row, ctx),
+    nameCell(row, ctx, parts),
     healthCell(row),
-    controls(row, group, ctx),
+    controls(row, group, ctx, parts),
     menuCell(row, group, rows, ctx))
   item.dataset['rowKey'] = rowKey(row)
   return item
