@@ -1,0 +1,166 @@
+// A page's `orivon.pay`, from the control channel to the sheet and back to what the page may read. The transport has checked the shape of the
+// message and asked the person for the site's right to ask; this decides the rest from the sending tab and never from the payload.
+//
+// The gate every payment passes, from a page or from main (`beginInternal`), in this order and before anything about the person is read:
+//   1. the sender is a normal tab, else `unavailable` (an app's hidden child host runs in the app's own session and origin, belongs to no tab,
+//      and is never shown a sheet nor lent a tab's click);
+//   2. the request is read (`pay-offer.ts`), else `invalid`;
+//   3. the tab has no payment on screen, else `limit`;
+//   4. the browser saw the person's click or key press in that tab and spends it, else `denied`: one input, one sheet;
+//   5. the site's right to ask, else `denied`; the call is still wanted (its budget has not ended), else nothing is shown.
+// The call then answers with the payment's id, and the sheet opens after it. Every payment that ends unpaid before the person confirmed a
+// route ends the same way, `denied`, whether they closed the sheet, nothing could pay it or the window is private; the sheet alone tells the
+// person why.
+
+import { fail } from '../../broker/errors.js'
+import type { PayBegin, PayGrant, PayHost, PayStatusAnswer, PayStatusCall } from '../../broker/transport/pay-host.js'
+import type { PaymentReceipt } from '../../contracts/index.js'
+import type { PaymentAsk } from '../../payments/types.js'
+import { PRIVATE_WORDS } from '../wallet/bitcoin-link-plan.js'
+import { readOffer } from './pay-offer.js'
+import type { PayOffer } from './pay-offer.js'
+import { createPayRecords, isTerminal, PAY_STATUS_POLL_MS } from './pay-records.js'
+import type { PayRecord } from './pay-records.js'
+import type { PaymentEnd, PaymentSheet, PaymentSheetResult } from './pay-sheet.js'
+
+export const NO_SHEET_WORDS = 'This version of Orivon cannot show a payment sheet yet, so nothing was sent.'
+
+export interface PayRequestDeps {
+  /** Whether the sender is a normal tab's WebContents. */
+  readonly isTab: (sender: object) => boolean
+  /** Whether the browser itself saw a click or key press in the tab that is recent and unspent. */
+  readonly personInput: (tab: object) => boolean
+  /** Marks that input spent. */
+  readonly spendInput: (tab: object) => void
+  /** The payment sheet. Absent, the person is told there is none and the payment ends unpaid. */
+  readonly sheet?: PaymentSheet | undefined
+  /** Tells the person something on the tab, with a Close; settles when they closed it or the tab went. */
+  readonly notify: (tab: object, origin: string, words: string) => Promise<void>
+  /** A private window pays nothing; its sheet is a notice. */
+  readonly privateSession: boolean
+  readonly now: () => number
+  /** An unguessable id for a payment. */
+  readonly randomId: () => string
+  readonly log?: ((message: string) => void) | undefined
+}
+
+/** What main hands the gate for a payment it built itself (a compatibility global): the offer is already read, and the right to ask is held through `grant`. */
+export interface InternalBegin {
+  readonly origin: string
+  readonly sender: unknown
+  readonly offer: PayOffer
+  readonly ask: PaymentAsk
+  readonly stillOn?: () => boolean
+  readonly grant: () => Promise<PayGrant>
+  readonly abandoned: AbortSignal
+}
+
+export interface PayRequests extends PayHost {
+  /** The gate of `begin` for an offer main built; every check but the reading of a page's request. */
+  beginInternal (call: InternalBegin): Promise<{ readonly id: string }>
+}
+
+const receiptOk = (receipt: PaymentReceipt, accepts: number): boolean => {
+  if (!Number.isSafeInteger(receipt.accepted) || receipt.accepted < 0 || receipt.accepted >= accepts) return false
+  const { txid, preimage } = receipt
+  if (txid !== undefined) return preimage === undefined && typeof txid === 'string' && txid.length >= 1 && txid.length <= 128
+  return typeof preimage === 'string' && /^[0-9a-f]{64}$/.test(preimage)
+}
+
+const answerOf = (record: PayRecord): PayStatusAnswer => record.receipt === undefined ? { status: record.status } : { status: record.status, receipt: record.receipt }
+
+export function createPayRequests (deps: PayRequestDeps): PayRequests {
+  const log = deps.log ?? ((message: string) => { console.warn(message) })
+  const records = createPayRecords(deps.randomId)
+  /** The tabs with a sheet on screen: a second payment in one waits for the person to deal with the first. */
+  const onScreen = new WeakSet<object>()
+
+  /** Shows the sheet, or the notice that stands in for it, and says how it ended. */
+  async function show (origin: string, tab: object, offer: PayOffer, ask: PaymentAsk, signal: AbortSignal): Promise<PaymentSheetResult> {
+    if (deps.privateSession || deps.sheet === undefined) {
+      await deps.notify(tab, origin, deps.privateSession ? PRIVATE_WORDS : NO_SHEET_WORDS)
+      return { kind: 'closed' }
+    }
+    return await deps.sheet.show({ origin, tab, offer, ask, signal })
+  }
+
+  async function run (record: PayRecord, tab: object, offer: PayOffer, ask: PaymentAsk, grant: PayGrant): Promise<void> {
+    const sheetEnds = new AbortController()
+    const withdraw = (): void => { sheetEnds.abort() }
+    grant.signal.addEventListener('abort', withdraw, { once: true })
+    let result: PaymentSheetResult
+    try {
+      result = await show(record.origin, tab, offer, ask, sheetEnds.signal)
+    } catch (error) {
+      log(`[pay] the sheet for ${record.origin} failed: ${error instanceof Error ? error.message : String(error)}`)
+      result = { kind: 'closed' }
+    }
+    grant.signal.removeEventListener('abort', withdraw)
+    onScreen.delete(tab)
+    grant.release()
+    if (result.kind === 'closed') {
+      records.move(record, 'denied')
+      return
+    }
+    records.move(record, 'paying')
+    let end: PaymentEnd
+    try { end = await result.completion } catch { end = { kind: 'failed' } }
+    if (end.kind === 'paid' && receiptOk(end.receipt, offer.accepts.length)) records.move(record, 'paid', end.receipt)
+    else records.move(record, 'failed')
+  }
+
+  async function start (call: InternalBegin & { readonly tab: object }): Promise<{ readonly id: string }> {
+    const { tab, origin } = call
+    if (onScreen.has(tab)) throw fail('limit', 'this tab already has a payment on screen')
+    onScreen.add(tab)
+    let grant: PayGrant | undefined
+    let record: PayRecord
+    try {
+      if (!deps.personInput(tab)) throw fail('denied', 'orivon.pay needs a click or key press in the page')
+      deps.spendInput(tab)
+      grant = await call.grant()
+      if (call.abandoned.aborted || call.stillOn?.() === false) throw fail('closed', 'the page that asked has left')
+      record = records.open(origin)
+    } catch (error) {
+      grant?.release()
+      onScreen.delete(tab)
+      throw error
+    }
+    const held = grant
+    // The sheet opens after the page has its answer, so a page whose call ended meanwhile never leaves a sheet it cannot hear about.
+    setImmediate(() => {
+      run(record, tab, call.offer, call.ask, held).catch((error: unknown) => {
+        log(`[pay] the payment for ${origin} could not be carried on: ${error instanceof Error ? error.message : String(error)}`)
+        records.move(record, 'failed')
+      })
+    })
+    return { id: record.id }
+  }
+
+  function tabOf (sender: unknown): object {
+    if (typeof sender !== 'object' || sender === null || !deps.isTab(sender)) throw fail('unavailable', 'payments are asked for from a page in a tab')
+    return sender
+  }
+
+  return {
+    async begin (call: PayBegin) {
+      const tab = tabOf(call.sender)
+      const read = readOffer(call.request, deps.now())
+      if (!read.ok) {
+        log(`[pay] ${call.origin} asked for a payment that cannot be read: ${read.message}`)
+        throw fail('invalid', `orivon.pay: ${read.message}`)
+      }
+      return await start({ origin: call.origin, sender: call.sender, tab, offer: read.offer, ask: read.ask, stillOn: call.stillOn, grant: call.grant, abandoned: call.abandoned })
+    },
+    async beginInternal (call) {
+      return await start({ ...call, tab: tabOf(call.sender) })
+    },
+    async status (call: PayStatusCall) {
+      const record = records.read(call.origin, call.id)
+      // An id that is unknown, another origin's or no longer kept reads as a payment that ended unpaid: one answer for all three.
+      if (record === undefined) return { status: 'denied' }
+      if (call.since !== undefined && call.since === record.status && !isTerminal(record.status)) await records.changed(record, call.since, PAY_STATUS_POLL_MS, call.abandoned)
+      return answerOf(record)
+    }
+  }
+}

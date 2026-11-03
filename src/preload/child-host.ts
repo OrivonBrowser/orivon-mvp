@@ -17,6 +17,7 @@ import { CHILD_HOST_PAGE_CHANNEL, CHILD_HOST_READY_CHANNEL } from '../main/chann
 import { installOrivon } from './surface/main-world-socket.js'
 import { installStreamBuilders } from './surface/main-world-streams.js'
 import { buildOrivonBridge } from './surface/orivon.js'
+import { payRequestBridge } from './surface/pay.js'
 import { createChildHost } from '../shim/worker/host.js'
 
 const WELL_KNOWN_PATH = '/.well-known/orivon/child-host'
@@ -39,7 +40,8 @@ if (typeof (process as unknown as { nextTick?: unknown }).nextTick !== 'function
 if (isChildHostDocument()) {
   const target: { orivon?: unknown } = {}
   installStreamBuilders(target)
-  installOrivon(buildOrivonBridge(), {
+  // The host has no click to read; main answers a payment from it `unavailable`, for it is no tab (contracts/pay.ts).
+  installOrivon({ ...buildOrivonBridge(), payRequest: async (request) => await payRequestBridge(request, false) }, {
     readWindowBytes: LIMITS.readWindowBytes,
     writeWindowBytes: LIMITS.writeWindowBytes,
     inboundDatagramWindow: LIMITS.inboundDatagramWindow,
