@@ -47,6 +47,19 @@ describe('replacing the Crypto of a coin', () => {
     })
   })
 
+  it('makes a Crypto for a coin the build does not run the default with no question, and no offer is made for it', async () => {
+    const other: Integration = { type: 'crypto', id: 'other-bitcoin', name: 'Other Bitcoin', codes: ['BTC_0_1'] }
+    const { replace, ask, asked, set, stateOf } = setup()
+    set(seeded(...cryptoSource(), installed(other, 'BTC_0_1')))
+    const ref = { id: `${ORIGIN}#other-bitcoin`, key: 'BTC_0_1' }
+    await replace.offer([ref], ask)
+    expect(asked).toEqual([])
+    expect(stateOf(ref.id, ref.key)).toBe('idle')
+    expect(await replace.use(ref, ask)).toEqual({ ok: true })
+    expect(asked).toEqual([])
+    expect(stateOf(ref.id, ref.key)).toBe('on')
+  })
+
   it('replaces on the second button, leaves the old one idle and the other coins alone', async () => {
     const { replace, ask, stateOf } = setup()
     expect(await replace.use(ROW, ask)).toEqual({ ok: true })

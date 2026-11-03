@@ -12,7 +12,7 @@ import { openIntegrations } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, panelFits, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
+import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { NOSTR_ORIGIN, installFrom, launchCryptoRig } from '../integrations/third-party-crypto-support.js'
 
@@ -23,6 +23,9 @@ if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
 }
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
+
+/** The address text, which a question hangs over: it is not what the state is about. */
+const FIXTURE_ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 24 }
 
 const row = (page: Page, name: string) => page.locator('.irow', { hasText: name })
 

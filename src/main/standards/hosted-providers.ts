@@ -2,7 +2,7 @@
 // integration host's pool, the broker's doors for an integration's principal and the router, and the factory the registry's table
 // asks for the provider of an installed row.
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
-import { hostCodesOf, providesOf, usesOf } from '../../integrations/dependency-graph.js'
+import { hostCodesOf, isWalletDeclaration, providesOf, usesOf } from '../../integrations/dependency-graph.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { createChannelHub } from '../integration-host/channel-hub.js'
@@ -76,8 +76,8 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
       const { declaration, principal } = entry
       const hosting = declaration === undefined ? undefined : effectiveHosting(declaration)
       if (principal === undefined || declaration === undefined || (hosting !== 'page' && hosting !== 'component')) return undefined
-      // A Crypto and an Address list never answer a site: the wallet answers it, and asks them through their channel.
-      if (declaration.type === 'crypto' || declaration.type === 'address-list') return undefined
+      // A Crypto and an Address list for the coins the wallet runs never answer a site: the wallet answers it, and asks them through their channel.
+      if (isWalletDeclaration(declaration)) return undefined
       const provided = providesOf(declaration)
       const codes = [...new Set(provided.flatMap((code) => moduleCodeOf(code) ?? []))]
       if (codes.length === 0) return undefined
