@@ -1,5 +1,5 @@
-// exposeOrdinaryTabSurface's install order: the children bridge, window.ethereum and window.nostr read the internal-net slot
-// exposeOrivon() creates, and exposeFetchRoute() releases that slot, so all go between.
+// exposeOrdinaryTabSurface's install order: the children bridge, window.ethereum, window.nostr and the Bitcoin provider read the
+// internal-net slot exposeOrivon() creates, and exposeFetchRoute() releases that slot, so all four go between.
 import { expect, it, vi } from 'vitest'
 
 const order = vi.hoisted(() => [] as string[])
@@ -7,6 +7,7 @@ vi.mock('../surface/orivon.js', () => ({ exposeOrivon: () => { order.push('orivo
 vi.mock('../expose-child-host-connect.js', () => ({ exposeChildHostConnect: () => { order.push('children') } }))
 vi.mock('../expose-ethereum.js', () => ({ exposeEthereum: () => { order.push('ethereum') } }))
 vi.mock('../expose-nostr.js', () => ({ exposeNostr: () => { order.push('nostr') } }))
+vi.mock('../expose-bitcoin.js', () => ({ exposeBitcoinProvider: () => { order.push('bitcoin') } }))
 vi.mock('../expose-fetch-route.js', () => ({ exposeFetchRoute: () => { order.push('fetch-route') } }))
 vi.mock('../expose-shim-globals.js', () => ({ exposeShimGlobals: () => { order.push('shim-globals') } }))
 vi.mock('../embed-event-relay.js', () => ({ installEmbedEventRelay: () => { order.push('embed-event-relay') } }))
@@ -40,6 +41,11 @@ it('installs window.ethereum between window.orivon and the release of the slot i
 it('installs window.nostr between window.orivon and the release of the slot it reads its page-caller check from', () => {
   expect(order.indexOf('nostr')).toBeGreaterThan(order.indexOf('orivon'))
   expect(order.indexOf('nostr')).toBeLessThan(order.indexOf('fetch-route'))
+})
+
+it('installs the Bitcoin provider between window.orivon and the release of the slot it reads its page-caller check from', () => {
+  expect(order.indexOf('bitcoin')).toBeGreaterThan(order.indexOf('orivon'))
+  expect(order.indexOf('bitcoin')).toBeLessThan(order.indexOf('fetch-route'))
 })
 
 it('wraps the page\'s screen sharing for every ordinary tab', async () => {

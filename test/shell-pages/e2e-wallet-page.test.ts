@@ -204,7 +204,7 @@ it('creates, imports, shows, copies, backs up and removes accounts, asking from 
 it('reads the address for the place only: an unknown route shows the accounts, and an import address fills nothing in', async () => {
   const { app, chrome } = await launchShell({ env: FAKE_KEYRING })
   try {
-    const page = await openWallet(app, chrome, '/activity')
+    const page = await openWallet(app, chrome, '/settings')
     expect(await page.locator('.view h2').first().textContent()).toBe('Accounts')
     expect(await waitFor(() => page.url() === 'orivon://wallet/accounts')).toBe(true)
     expect(await page.locator('.side-item[aria-current="page"]').textContent()).toBe('Accounts')

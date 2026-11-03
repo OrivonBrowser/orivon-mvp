@@ -6,6 +6,7 @@ import { exposeShimGlobals } from './expose-shim-globals.js'
 import { exposeChildHostConnect } from './expose-child-host-connect.js'
 import { exposeEthereum } from './expose-ethereum.js'
 import { exposeNostr } from './expose-nostr.js'
+import { exposeBitcoinProvider } from './expose-bitcoin.js'
 import { installEmbedEventRelay } from './embed-event-relay.js'
 import { installFormWatch } from './form-watch.js'
 import { installManifestHintWatcher } from './manifest-hint.js'
@@ -58,6 +59,8 @@ export function exposeOrdinaryTabSurface (): void {
   exposeEthereum()
   // `window.nostr` (NIP-07), the same kind of shim over the NOSTR_0_1 code and under the same rules: the order, the top frame, no extension page.
   exposeNostr()
+  // The Bitcoin provider a sats-connect dApp discovers (surface/bitcoin-provider.ts): same order rule, same top frames, same pages left out.
+  exposeBitcoinProvider()
   // ADR-0017: routes this tab's own fetch(), XMLHttpRequest and
   // EventSource through orivon.net for a registered app's granted hosts.
   // Must run AFTER exposeOrivon() -- it depends on window.orivon already

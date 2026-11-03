@@ -2,15 +2,22 @@
 // integration host's pool, the broker's doors for an integration's principal and the router, and the factory the registry's table
 // asks for the provider of an installed row.
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
-import { providesOf, usesOf } from '../../integrations/dependency-graph.js'
+import type { Integration } from '../../contracts/index.js'
+import { hostCodesOf, isWalletDeclaration, providesOf, usesOf } from '../../integrations/dependency-graph.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
+import { allowedTabChoice } from '../route/site-routes.js'
+import { tabChoiceOfContents, tunnelForTab } from '../route/tab-tunnel.js'
 import { createChannelHub } from '../integration-host/channel-hub.js'
 import type { ChannelHub } from '../integration-host/channel-hub.js'
 import { integrationNotOff } from '../integration-host/integration-off.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
+import { REACH_CLASS_BY_TYPE } from '../integrations/reach-tables.js'
 import type { SubsystemContext } from '../registry.js'
+import { checkServed } from '../network-nodes/serve-check.js'
+import type { ServeCheckDeps } from '../network-nodes/serve-check.js'
 import { createIntegrationProvider } from './integration-provider.js'
+import type { IntegrationProviderOptions } from './integration-provider.js'
 import type { CodeProvider } from './standard-router.js'
 import type { StandardsService } from './standards-service.js'
 
@@ -38,6 +45,37 @@ export function groupsProvided (provided: readonly string[], view: Pick<Standard
   return Object.fromEntries([...byModule].map(([module, groups]) => [module, [...groups]]))
 }
 
+/**
+ * What the route hub says of whom a call serves, for the checks that keep a read on the route of the party it serves: whether `origin` is an
+ * installed app the person routed, and the tunnel a website has of its own. Read at each call, as the routes are published after the standards.
+ */
+export function servedByRoutes (ctx: Pick<SubsystemContext, 'routes'>): Pick<ServeCheckDeps, 'routedApp' | 'siteTunnel'> {
+  return {
+    routedApp: (origin) => ctx.routes?.hub.isApp(origin) === true && ctx.routes.hub.isRouted(origin),
+    siteTunnel: (origin) => { const profile = ctx.routes?.hub.profileFor(origin); return profile === 'direct' ? undefined : profile }
+  }
+}
+
+/**
+ * The check on whom a hosted integration may answer. Its requests leave by the route of the site that offered it, so a website on a tunnel of its
+ * own, or in a tab with a tunnel choice, is served only while that is the same tunnel, and a routed app is not served at all. An integration that
+ * sends nothing out and calls no other code (a logic type with no uses) cannot show an address, so it is served whoever asks.
+ */
+function checkFor (ctx: Pick<SubsystemContext, 'routes'>, entry: IntegrationEntry, declaration: Integration): Pick<IntegrationProviderOptions, 'checkServed'> {
+  if (REACH_CLASS_BY_TYPE[entry.type] !== 'egress' && usesOf(declaration).length === 0) return {}
+  const base: ServeCheckDeps = {
+    ...servedByRoutes(ctx),
+    mayServeTunnelSite: (tunnel) => entry.origin !== undefined && ctx.routes?.hub.kindOf(entry.origin) === tunnel
+  }
+  // A tab with a tunnel choice sends the website through it, whatever entry the website has of its own, so the check follows the tab the call serves.
+  return {
+    checkServed: (parties) => {
+      const choice = parties.sender === undefined ? undefined : allowedTabChoice(tabChoiceOfContents(parties.sender))
+      checkServed({ ...base, siteTunnel: (origin) => tunnelForTab(choice, origin, ctx.routes?.hub.profileFor(origin)) }, parties)
+    }
+  }
+}
+
 /** What the provider of an integration that runs in a host of its own is wired from: everything is read when used, so the order the subsystems start in does not matter. */
 export function createHostedProviders (ctx: SubsystemContext, standards: StandardsService, log: (message: string) => void = (message) => { console.warn(message) }): HostedProviders {
   const rows = (principal: string): readonly IntegrationEntry[] => (ctx.integrations?.entries() ?? []).filter((entry) => !entry.builtIn && entry.principal === principal)
@@ -55,7 +93,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
     declared: (principal) => {
       const declaration = rows(principal)[0]?.declaration
       // An integration its site runs for itself has no row: what it declares is what the site's files held when its host started.
-      return declaration === undefined ? ctx.onTheFly?.declaredOf(principal) : { provides: providesOf(declaration), uses: usesOf(declaration).map((use) => use.code) }
+      return declaration === undefined ? ctx.onTheFly?.declaredOf(principal) : { provides: hostCodesOf(declaration), uses: usesOf(declaration).map((use) => use.code) }
     },
     registry: standards.view,
     mayRun: (principal) => integrationNotOff(ctx.integrations?.entries() ?? [], principal),
@@ -76,6 +114,8 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
       const { declaration, principal } = entry
       const hosting = declaration === undefined ? undefined : effectiveHosting(declaration)
       if (principal === undefined || declaration === undefined || (hosting !== 'page' && hosting !== 'component')) return undefined
+      // A Crypto and an Address list for the coins the wallet runs never answer a site: the wallet answers it, and asks them through their channel.
+      if (isWalletDeclaration(declaration)) return undefined
       const provided = providesOf(declaration)
       const codes = [...new Set(provided.flatMap((code) => moduleCodeOf(code) ?? []))]
       if (codes.length === 0) return undefined
@@ -87,6 +127,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
         groups: groupsProvided(provided, standards.view),
         channelFor: hub.channelFor,
         partiesOf: (context) => standards.router.partiesOf(context),
+        ...checkFor(ctx, entry, declaration),
         registry: standards.view,
         strike: (who, reason) => { strike(who, reason) }
       })

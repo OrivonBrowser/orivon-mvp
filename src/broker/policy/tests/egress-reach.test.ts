@@ -101,16 +101,16 @@ describe('checkEgressAnswers: a name is checked as a whole', () => {
 
   it('refuses the whole name when any one answer is not reachable', () => {
     for (const bad of ['10.0.0.1', '127.0.0.1', '169.254.169.254', '192.168.1.1', '::1', 'fe80::1', '224.0.0.1', '::ffff:10.0.0.1']) {
-      expect(checkEgressAnswers(['93.184.216.34', bad])).toEqual({ allowed: false, code: 'denied', reason: 'non-public-address' })
-      expect(checkEgressAnswers([bad, '93.184.216.34'])).toEqual({ allowed: false, code: 'denied', reason: 'non-public-address' })
+      expect(checkEgressAnswers(['93.184.216.34', bad])).toEqual({ allowed: false, code: 'unreachable', reason: 'non-public-address' })
+      expect(checkEgressAnswers([bad, '93.184.216.34'])).toEqual({ allowed: false, code: 'unreachable', reason: 'non-public-address' })
     }
   })
 
-  it('says unreachable for no answer, and refuses an answer that is no address or more answers than it holds', () => {
+  it('says unreachable for no answer, for an answer that is no address and for more answers than it holds, as for a name that does not exist', () => {
     expect(checkEgressAnswers([])).toEqual({ allowed: false, code: 'unreachable', reason: 'empty-resolution' })
-    expect(checkEgressAnswers(['93.184.216.34', 'node.example'])).toEqual({ allowed: false, code: 'denied', reason: 'bad-answer' })
+    expect(checkEgressAnswers(['93.184.216.34', 'node.example'])).toEqual({ allowed: false, code: 'unreachable', reason: 'bad-answer' })
     const many = Array.from({ length: MAX_EGRESS_ANSWERS + 1 }, (_, i) => `93.184.${String(i >> 8)}.${String(i & 255)}`)
-    expect(checkEgressAnswers(many)).toEqual({ allowed: false, code: 'denied', reason: 'too-many-answers' })
+    expect(checkEgressAnswers(many)).toEqual({ allowed: false, code: 'unreachable', reason: 'too-many-answers' })
   })
 
   it('accepts a loopback answer only with the seam', () => {
@@ -138,7 +138,7 @@ describe('directEgress: resolve once, check every answer, dial what was checked'
 
   it('refuses a name whose answers mix public and private ones, and a name that answers private first', async () => {
     for (const answers of [['93.184.216.34', '10.0.0.5'], ['10.0.0.5', '93.184.216.34'], ['169.254.169.254']]) {
-      expect(await directEgress(name, 443, { resolve: async () => answers, proxyConfigured: async () => false })).toMatchObject({ allowed: false, code: 'denied' })
+      expect(await directEgress(name, 443, { resolve: async () => answers, proxyConfigured: async () => false })).toMatchObject({ allowed: false, code: 'unreachable' })
     }
   })
 

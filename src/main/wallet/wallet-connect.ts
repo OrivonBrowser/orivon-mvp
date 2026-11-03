@@ -4,11 +4,13 @@
 import type { CodeGrantAnswer } from '../../broker/use-contracts.js'
 import { connectDecision, isWalletConnectCode, onlyWalletRows } from '../../wallet/policy/connect-policy.js'
 import type { AskedRow } from '../../wallet/policy/connect-policy.js'
-import { accountViewsFor, CODE_TITLES, shortAddress, viewFor } from './address-views.js'
+import { taprootPartnerOf } from '../../wallet/btc/btc-address-lists.js'
+import { accountViewsFor, addressOnList, CODE_TITLES, shortAddress, viewFor } from './address-views.js'
 import type { AddressView } from './address-views.js'
 import { applyChoices, groupLabel } from './site-choice.js'
 import type { AddressPick, ChoiceDeps } from './site-choice.js'
 import type { ConnectionHow, Connections } from './connections.js'
+import type { ConnectNotes } from './connect-notes.js'
 
 /** What the score says of the asking site, as the question read it. */
 export interface ConnectFacts {
@@ -67,6 +69,8 @@ export interface WalletConnect {
 
 export interface WalletConnectDeps extends ChoiceDeps {
   readonly connections: Connections
+  /** What a shim noted for the question it asks; left out, every question names one address per code. */
+  readonly notes?: ConnectNotes
 }
 
 const SEPARATE_LABEL = 'Use a separate address for this site'
@@ -75,6 +79,16 @@ const SEPARATE_LABEL = 'Use a separate address for this site'
 function lineOf (view: AddressView, alone: boolean): string {
   const label = alone ? 'Address' : CODE_TITLES[view.code] ?? view.code
   return `${label}: ${shortAddress(view.text)} (${view.accountLabel})`
+}
+
+/** The Bitcoin question when the shim noted an `ordinals` address too: the payment address and the Taproot one at the same index. */
+async function bitcoinLines (deps: WalletConnectDeps, view: AddressView): Promise<string[] | undefined> {
+  if (view.code !== 'BTC_0_1' || deps.notes?.purposes(view.principal, view.code).includes('ordinals') !== true) return undefined
+  const partner = taprootPartnerOf(view.listId)
+  const text = partner === null ? null : await addressOnList(deps, view.principal, view.code, partner)
+  if (text === null || text === view.text) return undefined
+  const named = (label: string, address: string): string => `${label}: ${shortAddress(address)} (${view.accountLabel})`
+  return [named('Payment address', view.text), named('Ordinals address', text)]
 }
 
 export function createWalletConnect (deps: WalletConnectDeps): WalletConnect {
@@ -102,9 +116,14 @@ export function createWalletConnect (deps: WalletConnectDeps): WalletConnect {
       const lists = accounts === undefined && views.length === 1 && only !== undefined && only.lists.length > 1
         ? { code: only.code, offers: only.lists.map((list): ListOffer => ({ id: list.id, label: list.label, address: list.text === null ? null : shortAddress(list.text) })), selected: only.listId }
         : undefined
+      const bitcoin = new Map<AddressView, string[]>()
+      for (const view of views) {
+        const lines = await bitcoinLines(deps, view)
+        if (lines !== undefined) bitcoin.set(view, lines)
+      }
       return {
         silent,
-        lines: accounts === undefined ? views.map((view) => lineOf(view, views.length === 1)) : [],
+        lines: accounts === undefined ? views.flatMap((view) => bitcoin.get(view) ?? [lineOf(view, views.length === 1)]) : [],
         separateLabel: SEPARATE_LABEL,
         ...(lists === undefined ? {} : { lists }),
         ...(accounts === undefined ? {} : { accounts }),

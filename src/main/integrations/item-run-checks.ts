@@ -38,6 +38,8 @@ export interface CheckPin {
 export interface Checked {
   readonly modules: ReadonlyMap<string, StandardModule>
   readonly reports: ReadonlyMap<string, ConformanceReport>
+  /** The descriptions an Address list gave of each code, by item. */
+  readonly lists: ReadonlyMap<string, Readonly<Record<string, string>>>
 }
 
 /**
@@ -71,6 +73,7 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
   }
   const modules = new Map<string, StandardModule>()
   const reports = new Map<string, ConformanceReport>()
+  const lists = new Map<string, Readonly<Record<string, string>>>()
   const standardsFirst = [...items.filter((item) => item.declaration.type === 'standard'), ...items.filter((item) => item.declaration.type !== 'standard')]
   for (const item of standardsFirst) {
     const refused = await checkComponent(item.declaration, conformance.files, REACH_CLASS_BY_TYPE[item.declaration.type] === 'egress') ?? await checkLibrary(item.declaration, conformance.files)
@@ -85,6 +88,7 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
       nodeView = withSiteStandards(deps.standards.view, modules.values())
     }
     if (checked.conformance !== undefined) reports.set(item.id, checked.conformance)
+    if (checked.lists !== undefined) lists.set(item.id, checked.lists)
   }
-  return { modules, reports }
+  return { modules, reports, lists }
 }

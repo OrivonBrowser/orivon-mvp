@@ -8,10 +8,10 @@ import { createUseCapability } from '../../capabilities/use.js'
 import { CodeGrantLedger } from '../../grants/code-grant-ledger.js'
 import type { CodeGrantAnswer, CodeGrantCaller, UseCall } from '../../use-contracts.js'
 import { handleControlRequest } from '../ipc.js'
-import type { CompatHandler, CompatTools, ControlCtx } from '../control-ctx.js'
+import type { CompatHandler, CompatTools, CompatWaiter, ControlCtx } from '../control-ctx.js'
 import { COMPAT_ASK_MS, dispatchCompat } from '../dispatch/compat.js'
 import type { CompatControlMethod } from '../dispatch/compat.js'
-import { APP, OTHER, envelope, fakePortPair, fakeTransport, frameFor, NO_FRAME, stubBroker } from './ipc.test-helpers.js'
+import { APP, OTHER, envelope, fakePortPair, fakeTransport, frameFor, NO_FRAME, stubBroker, subframeFor } from './ipc.test-helpers.js'
 
 function world () {
   const ledger = new CodeGrantLedger({ now: Date.now })
@@ -23,12 +23,12 @@ const allow = (code: string, groups: string[]): CodeGrantAnswer => ({ decision: 
 const ethereum = (payload: unknown) => envelope('compat.ethereum', payload, 5_000)
 const nostr = (payload: unknown) => envelope('compat.nostr', payload, 5_000)
 
-function ctxWith (parts: Partial<ControlCtx> & { handler?: CompatHandler, nostrHandler?: CompatHandler, routed?: (call: UseCall) => unknown } = {}): ControlCtx {
-  const { handler, nostrHandler, routed, ...rest } = parts
+function ctxWith (parts: Partial<ControlCtx> & { handler?: CompatHandler, nostrHandler?: CompatHandler, waiter?: CompatWaiter, routed?: (call: UseCall) => unknown } = {}): ControlCtx {
+  const { handler, nostrHandler, waiter, routed, ...rest } = parts
   return {
     requestGrant: undefined,
     ...rest,
-    ...(handler === undefined && nostrHandler === undefined ? {} : { compat: { ...(handler === undefined ? {} : { ethereum: handler }), ...(nostrHandler === undefined ? {} : { nostr: nostrHandler }) } }),
+    ...(handler === undefined && nostrHandler === undefined && waiter === undefined ? {} : { compat: { ...(handler === undefined ? {} : { ethereum: handler }), ...(nostrHandler === undefined ? {} : { nostr: nostrHandler }), ...(waiter === undefined ? {} : { ethereumEvents: waiter }) } }),
     ...(routed === undefined ? {} : { standards: { useRouter: { hasProvider: () => true, call: async (call: UseCall) => routed(call) } } })
   }
 }
@@ -341,6 +341,82 @@ describe('compat.nostr', () => {
 
     expect(plans).toEqual([{ origin: APP, groups: ['public-key', 'sign'] }])
     expect(response).toMatchObject({ result: { ok: true, result: [true, true, false] } })
+  })
+})
+
+const awaitEvent = (payload?: unknown, timeoutMs = 30_000) => envelope('compat.awaitEvent', payload, timeoutMs)
+
+describe('compat.awaitEvent', () => {
+  it('takes no payload: anything the page puts in it makes the call invalid before the waiter runs', async () => {
+    const w = world()
+    let ran = 0
+    const ctx = ctxWith({ waiter: async () => { ran += 1; return null } })
+    for (const payload of [null, {}, [], 'x', 7, { origin: 'https://evil.example' }]) {
+      expect(await handleControlRequest(w.broker, frameFor(APP), awaitEvent(payload), w.transport, undefined, ctx), JSON.stringify(payload)).toMatchObject({ ok: false, code: 'invalid' })
+    }
+    expect(ran).toBe(0)
+  })
+
+  it('answers unavailable when main has installed no events', async () => {
+    const w = world()
+    expect(await handleControlRequest(w.broker, frameFor(APP), awaitEvent(), w.transport, undefined, ctxWith())).toMatchObject({ ok: false, code: 'unavailable' })
+    expect(await handleControlRequest(w.broker, frameFor(APP), awaitEvent(), w.transport, undefined, ctxWith({ handler: async () => ({ ok: true, result: null }) }))).toMatchObject({ ok: false, code: 'unavailable' })
+  })
+
+  it('hands the waiter the origin of the sending frame, the frame itself and the tab, and answers its events as the result, or null for none', async () => {
+    const w = world()
+    const frame = frameFor(OTHER)
+    const seen: Array<{ origin: string, frame: object | null, tab: unknown }> = []
+    let answer: readonly { name: string, value: unknown }[] | null = [{ name: 'accountsChanged', value: [] }]
+    const ctx = ctxWith({ waiter: async (origin, wait, tools) => { seen.push({ origin, frame: wait.frame, tab: tools.caller.id }); return answer } })
+
+    expect(await handleControlRequest(w.broker, frame, awaitEvent(), w.transport, undefined, ctx)).toEqual({ id: 'req-1', ok: true, result: [{ name: 'accountsChanged', value: [] }] })
+    answer = null
+    expect(await handleControlRequest(w.broker, frame, awaitEvent(), w.transport, undefined, ctx)).toEqual({ id: 'req-1', ok: true, result: null })
+    expect(seen).toEqual([{ origin: OTHER, frame: frame.senderFrame, tab: frame.sender }, { origin: OTHER, frame: frame.senderFrame, tab: frame.sender }])
+  })
+
+  it('refuses a frame with no authenticated origin before the waiter, and draws on the control bucket like any other call', async () => {
+    const w = world()
+    let ran = 0
+    const ctx = ctxWith({ waiter: async () => { ran += 1; return null } })
+    expect(await handleControlRequest(w.broker, NO_FRAME, awaitEvent(), w.transport, undefined, ctx)).toMatchObject({ ok: false, code: 'denied' })
+    const spent: string[] = []
+    const limiter = { tryConsume: (origin: string) => { spent.push(origin); return false } }
+    expect(await handleControlRequest(w.broker, frameFor(APP), awaitEvent(), w.transport, limiter, ctx)).toMatchObject({ ok: false, code: 'limit' })
+    expect(spent).toEqual([APP])
+    expect(ran).toBe(0)
+  })
+
+  it('leaves the length of the wait to main: a budget of two billion milliseconds from a hostile renderer does not hold the waiter, and the signal still tells it when the page stops waiting', async () => {
+    const w = world()
+    const signals: AbortSignal[] = []
+    const ctx = ctxWith({ waiter: async (_origin, _wait, tools) => { signals.push(tools.abandoned); return null } })
+
+    expect(await handleControlRequest(w.broker, frameFor(APP), awaitEvent(undefined, 2_147_483_647), w.transport, undefined, ctx)).toMatchObject({ ok: true, result: null })
+    expect(signals).toHaveLength(1)
+
+    const slow = ctxWith({ waiter: async (_origin, _wait, tools) => { signals.push(tools.abandoned); return await new Promise<never>(() => {}) } })
+    expect(await handleControlRequest(w.broker, frameFor(APP), awaitEvent(undefined, 30), w.transport, undefined, slow)).toMatchObject({ ok: false, code: 'timeout' })
+    expect(signals[1]?.aborted).toBe(true)
+  })
+
+  it('hands a subframe\'s wait to the waiter with that subframe\'s own frame, so main can tell it is not the tab\'s top frame', async () => {
+    const w = world()
+    const frame = subframeFor(APP)
+    let seen: object | null | undefined
+    const ctx = ctxWith({ waiter: async (_origin, wait) => { seen = wait.frame; return null } })
+    await handleControlRequest(w.broker, frame, awaitEvent(), w.transport, undefined, ctx)
+    expect(seen).toBe(frame.senderFrame)
+    expect(seen).not.toBe(frame.sender.mainFrame)
+  })
+
+  it('is not reachable as an extension\'s own page', async () => {
+    const w = world()
+    let ran = 0
+    const ctx = ctxWith({ waiter: async () => { ran += 1; return null } })
+    expect(await handleControlRequest(w.broker, NO_FRAME, awaitEvent(), w.transport, undefined, ctx, undefined, undefined, undefined, () => true)).toMatchObject({ ok: false, code: 'denied' })
+    expect(ran).toBe(0)
   })
 })
 

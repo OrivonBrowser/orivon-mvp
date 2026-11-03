@@ -6,7 +6,7 @@
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { Integration } from '../../contracts/index.js'
-import { providesOf, usesOf } from '../../integrations/dependency-graph.js'
+import { hostCodesOf, usesOf } from '../../integrations/dependency-graph.js'
 import type { LoaderStorage } from '../../loader/index.js'
 import { topLevel } from '../../standards/call-context.js'
 import type { NodeHosting, NodeRegistry } from '../integrations/node-hosting.js'
@@ -41,7 +41,7 @@ export function createNodeHosting (deps: NodeHostingDeps): NodeHosting {
       if (host === undefined || hub === undefined || spec === null) return { ok: false, reason: 'no host can be started for it' }
       const { principal } = spec
       // Given before the host is forked, which is when its channel is made.
-      const withdraw = hub.expecting(principal, { provides: providesOf(declaration), uses: usesOf(declaration).map((use) => use.code) }, (code) => registry.functionsFor(code))
+      const withdraw = hub.expecting(principal, { provides: hostCodesOf(declaration), uses: usesOf(declaration).map((use) => use.code) }, (code) => registry.functionsFor(code))
       const leaving = new AbortController()
       const end = async (): Promise<void> => {
         leaving.abort()

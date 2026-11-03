@@ -25,7 +25,8 @@ import type { DetailFacts } from './entry-detail.js'
 import type { ChangeRefusal, IntegrationsService } from './integrations-service.js'
 import type { RemoveRefusal, RemoveResult } from './remove-integration.js'
 import { forgetHandler, sweepIdleChoices } from './link-scheme-rows.js'
-import { defaultHealth, pageList, withBlockLists } from './page-rows.js'
+import { isVerifiedImplementation } from '../../integrations/grant-record.js'
+import { defaultHealth, pageList, withBlockLists, withVerified } from './page-rows.js'
 import type { BlockListFacts, ModuleFacts } from './page-rows.js'
 
 /** The longest id and key the registry takes (`registry-edit.ts` and `entry-codec.ts` bound them the same). */
@@ -67,6 +68,8 @@ export interface IntegrationsDomainDeps {
   readonly installFrom?: (address: string, caller: InternalCaller) => Promise<DomainReply>
   /** Makes the row the dashboard a new tab opens, after the question an integration dashboard needs. Without it a dashboard is chosen like any exclusive row. */
   readonly useDashboard?: (ref: EntryRef, caller: InternalCaller) => Promise<DomainReply>
+  /** Makes the row the Crypto that answers its coin, after the question an installed Crypto needs. Without it a Crypto is chosen like any exclusive row. */
+  readonly useCrypto?: (ref: EntryRef, caller: InternalCaller) => Promise<DomainReply>
   /** Opens the sheet that finds a provider for a code. Without it an unserved code is only said. */
   readonly findOne?: (code: string, caller: InternalCaller) => void
   /** Opens the sheet that finds a source for a record type nobody gathers. Without it a 'no source yet' row only says so. */
@@ -77,6 +80,11 @@ export interface IntegrationsDomainDeps {
   readonly runner?: {
     readonly has: (id: string) => boolean
     readonly open: (id: string, caller: InternalCaller) => Promise<DomainReply>
+  }
+  /** The setup of an installed Account that declares a panel: how many accounts it lists now (null when this window offers no setup), and opening its panel in a sheet over the page that asked. Without it the page offers none. */
+  readonly accountSetup?: {
+    readonly accounts: (id: string) => Promise<number | null>
+    readonly open: (id: string, caller: InternalCaller) => DomainReply
   }
   /** The switch of `web3.scoreMix`, which makes every Web3 Score provider that is on be asked. `set` answers whether the setting took it. Without it the page has no switch. */
   readonly scoreMix?: { readonly get: () => boolean, readonly set: (on: boolean) => boolean }
@@ -170,7 +178,9 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
             canFindSource: deps.findSource !== undefined
           }
         case 'list': {
-          const listed = pageList(service.entries(), deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf)
+          const entries = service.entries()
+          const verified = new Set(entries.filter((row) => row.principal !== undefined && isVerifiedImplementation(service.grants.get(row.principal)?.conformance)).map((row) => row.id))
+          const listed = withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf), (id) => verified.has(id))
           return { ...(deps.scoreFilters === undefined ? listed : withBlockLists(listed, deps.scoreFilters)), ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }) }
         }
         case 'setScoreMix': {
@@ -229,6 +239,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const state = request.state
           const row = findEntry(service.entries(), ref)
           if (state === 'on' && row?.type === 'dashboard' && !isWidgetKey(row.key) && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
+          if (state === 'on' && row?.type === 'crypto' && deps.useCrypto !== undefined) return await deps.useCrypto(ref, caller)
           if (state !== 'off' && row !== undefined && turnedOff(row)) return TURNED_OFF
           // A row of the load order is a source of content: the owner's own record is loaded or not, never asked about.
           const bundledId = builtInExtensionIdOf(row)
@@ -261,6 +272,8 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const row = ref === undefined ? undefined : findEntry(service.entries(), ref)
           // A dashboard sees the whole list of what is installed, so choosing one asks first.
           if (ref !== undefined && row?.type === 'dashboard' && !isWidgetKey(row.key) && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
+          // An installed Crypto decides what is signed for every site, so making one the default asks first.
+          if (ref !== undefined && row?.type === 'crypto' && deps.useCrypto !== undefined) return await deps.useCrypto(ref, caller)
           return makeDefaultOf(request)
         }
         case 'useDashboard': {
@@ -340,6 +353,13 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (!isText(request.id, MAX_ID_LENGTH)) return INVALID
           if (deps.runner === undefined) return { ok: false, reason: 'unavailable' }
           return await deps.runner.open(request.id, caller)
+        }
+        case 'setup':
+          return isText(request.id, MAX_ID_LENGTH) ? { ok: true, accounts: await deps.accountSetup?.accounts(request.id) ?? null } : INVALID
+        case 'openSetup': {
+          if (!isText(request.id, MAX_ID_LENGTH)) return INVALID
+          if (deps.accountSetup === undefined) return { ok: false, reason: 'unavailable' }
+          return deps.accountSetup.open(request.id, caller)
         }
         case 'findSource': {
           // The type must be one a site can be loaded from, since the page's word is all main has for it.
