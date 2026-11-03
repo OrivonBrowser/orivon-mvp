@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { noteProblem, problemReportPath, setProblemNoter } from '../problem-hook.js'
+import { noteProblem, problemReportPath, setProblemNoter, sheetWords } from '../problem-hook.js'
 
 afterEach(() => { setProblemNoter(() => undefined) })
 
@@ -27,5 +27,13 @@ describe('problemReportPath', () => {
   it('opens the report at the note, or the plain form when there is none', () => {
     expect(problemReportPath('0123456789abcdef')).toBe('/problem/0123456789abcdef')
     expect(problemReportPath(undefined)).toBe('/')
+  })
+})
+
+describe('sheetWords', () => {
+  it('joins the title and the body when both fit in a summary, and keeps the title when they do not', () => {
+    expect(sheetWords('This page couldn\'t be loaded', 'Trying again may help.')).toBe('This page couldn\'t be loaded: Trying again may help.')
+    expect(sheetWords('Title', 'b'.repeat(200))).toBe('Title')
+    expect(sheetWords('T', 'b'.repeat(197)).length).toBe(200)
   })
 })

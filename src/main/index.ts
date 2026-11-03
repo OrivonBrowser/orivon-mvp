@@ -42,6 +42,8 @@ import { removeAfterExit, removePrivateDir, sweepPrivateDirs } from './launch/pr
 import { copyPrivateExtensions } from './launch/private-extensions.js'
 import { copyPrivatePicture } from './launch/private-picture.js'
 import { loadFetchStack } from './startup/fetch-stack.js'
+import { startFailureText } from './startup/start-failure.js'
+import { KIOSK_FLAG } from './window-state/kiosk.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
 import { configureVerifier, ethServersChanged, ipfsSettingsChanged, lightClientSettingChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid } from './verifier/verifier-subsystem.js'
 import { effectiveEthServers, noteEthSecrets } from './verifier/eth-servers.js'
@@ -53,7 +55,7 @@ import { isDevEthName } from './dev/eth-resolver.js'
 import { isOriginPinnedSync } from '../loader/electron/serve.js'
 import type { Runtime } from './launch/start-launch.js'
 import { decideDefaultProfile } from './default-profile/profile-start.js'
-import { recordFatal as recordFatalCrash, setPageClassifier, startDiagnostics } from './diagnostics/diagnostics-runner.js'
+import { diagnostics as runningDiagnostics, recordFatal as recordFatalCrash, setPageClassifier, startDiagnostics } from './diagnostics/diagnostics-runner.js'
 
 // Do not add `ozone-platform: x11` here without solving its GPU crash on
 // this machine first -- the window-visibility bug it was chasing is really
@@ -192,7 +194,9 @@ export function boot (runtime: Runtime): void {
     // browser that only looks like it works (open-questions.md A51).
     const fatal = criticalFailureMessage([...beforeReadyFailures, ...afterReadyFailures])
     if (fatal !== null) {
-      dialog.showErrorBox('Orivon failed to start', fatal)
+      // The record the next start's bar offers a report for; app.exit skips the orderly quit that would clear the run marker.
+      recordFatalCrash('critical subsystem failed', new Error(fatal))
+      dialog.showErrorBox('Orivon failed to start', startFailureText(fatal, { isPrivate: runtime.isPrivate, kiosk: app.commandLine.hasSwitch(KIOSK_FLAG.slice(2)), diagnosticsRunning: runningDiagnostics() !== undefined }))
       app.exit(1)
       return
     }

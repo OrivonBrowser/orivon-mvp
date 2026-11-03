@@ -1,5 +1,6 @@
 // How a place that shows a failure notes it, and links to a report about it, without importing the service:
 // diagnostics-runner.ts fills the noter once at start. Before that, and in a unit test, nothing is noted.
+import { SUMMARY_CHARS } from './problem-notes.js'
 import type { NewProblem } from './problem-notes.js'
 
 let noter: (problem: NewProblem) => string | undefined = () => undefined
@@ -20,4 +21,10 @@ export function noteProblem (problem: NewProblem): string | undefined {
 /** Where a report about a noted problem opens. */
 export function problemReportPath (id: string | undefined): string {
   return id === undefined ? '/' : `/problem/${id}`
+}
+
+/** The words a sheet showed, as a note's summary: its title, and its body after it when both fit in a summary. Both must be free of the site, the app and the address. */
+export function sheetWords (title: string, body: string): string {
+  const both = `${title}: ${body}`
+  return both.length <= SUMMARY_CHARS ? both : title
 }
