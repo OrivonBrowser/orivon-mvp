@@ -1,0 +1,347 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { PayBegin, PayGrant } from '../../../broker/transport/pay-host.js'
+import type { PaymentReceipt, PaymentRequest } from '../../../contracts/index.js'
+import { PRIVATE_WORDS } from '../../wallet/bitcoin-link-plan.js'
+import { NO_SHEET_WORDS, createPayRequests } from '../pay-request.js'
+import type { InternalBegin } from '../pay-request.js'
+import { readOffer } from '../pay-offer.js'
+import { MAX_POLLS_PER_ORIGIN, PAY_STATUS_POLL_MS } from '../pay-records.js'
+import type { PaymentEnd, PaymentSheetResult } from '../pay-sheet.js'
+
+const SITE = 'https://shop.example'
+const ETH_TO = '0x52908400098527886E0F7030069857D2E4169EE7'
+const REQUEST: PaymentRequest = { amount: { value: '25.00', unit: 'USD' }, accepts: [{ code: 'ETH_0_1', asset: 'USDC', to: ETH_TO }] }
+const RECEIPT: PaymentReceipt = { accepted: 0, txid: '0xabc' }
+
+function deferred<T> (): { promise: Promise<T>, resolve: (value: T) => void, reject: (error: unknown) => void } {
+  let resolve: (value: T) => void = () => {}
+  let reject: (error: unknown) => void = () => {}
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej })
+  return { promise, resolve, reject }
+}
+
+const tick = async (): Promise<void> => { await new Promise((resolve) => setImmediate(resolve)); await new Promise((resolve) => setImmediate(resolve)) }
+
+function setup (over: { privateSession?: boolean, noSheet?: boolean } = {}) {
+  const tab = { name: 'tab' }
+  const input = { fresh: true, spent: 0 }
+  const notices: string[] = []
+  const noticesOpen: Array<() => void> = []
+  const shown: Array<{ signal: AbortSignal, tab: unknown, origin: string }> = []
+  let next: Array<ReturnType<typeof deferred<PaymentSheetResult>>> = []
+  const sheet = {
+    show: vi.fn(async (call: { signal: AbortSignal, tab: unknown, origin: string }) => {
+      shown.push(call)
+      const open = deferred<PaymentSheetResult>()
+      next.push(open)
+      return await open.promise
+    })
+  }
+  let counter = 0
+  const requests = createPayRequests({
+    isTab: (sender) => sender === tab,
+    personInput: () => input.fresh,
+    spendInput: () => { input.spent += 1; input.fresh = false },
+    ...(over.noSheet === true ? {} : { sheet }),
+    notify: async (_tab, _origin, words) => { notices.push(words); await new Promise<void>((resolve) => { noticesOpen.push(resolve) }) },
+    privateSession: over.privateSession === true,
+    now: () => 1_800_000_000_000,
+    randomId: () => `pay_${++counter}`,
+    log: () => {}
+  })
+  const aborted = new AbortController()
+  const granted = { signal: new AbortController().signal, release: vi.fn() } satisfies PayGrant
+  const grant = vi.fn(async () => granted)
+  const begin = (over: Partial<PayBegin> = {}) => requests.begin({ origin: SITE, request: REQUEST, sender: tab, stillOn: () => true, grant, abandoned: aborted.signal, ...over })
+  const close = (index = 0, result: PaymentSheetResult = { kind: 'closed' }): void => { next[index]?.resolve(result); for (const done of noticesOpen.splice(0)) done() }
+  const reset = (): void => { next = [] }
+  return { tab, input, notices, shown, sheet, requests, grant, granted, begin, close, reset, aborted }
+}
+
+const status = async (w: ReturnType<typeof setup>, id: string, origin = SITE) => await w.requests.status({ origin, id, abandoned: new AbortController().signal })
+
+describe('the gate, in order', () => {
+  it('answers unavailable for a sender that is no tab, before anything about the person is read', async () => {
+    const w = setup()
+    await expect(w.begin({ sender: { name: 'a hidden child host' } })).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(w.begin({ sender: null })).rejects.toMatchObject({ code: 'unavailable' })
+    expect(w.grant).not.toHaveBeenCalled()
+    expect(w.input.spent).toBe(0)
+    expect(w.sheet.show).not.toHaveBeenCalled()
+    expect(w.notices).toEqual([])
+  })
+
+  it('answers invalid for a request it cannot read, and spends no input and asks nothing', async () => {
+    const w = setup()
+    await expect(w.begin({ request: { ...REQUEST, amount: { value: '25', unit: 'GBP' } } })).rejects.toMatchObject({ code: 'invalid' })
+    expect(w.grant).not.toHaveBeenCalled()
+    expect(w.input.spent).toBe(0)
+  })
+
+  it('answers denied with no question and no sheet when the browser saw no click, and one click gives one payment', async () => {
+    const w = setup()
+    w.input.fresh = false
+    await expect(w.begin()).rejects.toMatchObject({ code: 'denied' })
+    expect(w.grant).not.toHaveBeenCalled()
+    w.input.fresh = true
+    const first = await w.begin()
+    expect(w.input.spent).toBe(1)
+    await tick()
+    w.close()
+    await tick()
+    await expect(status(w, first.id)).resolves.toEqual({ status: 'denied' })
+    await expect(w.begin()).rejects.toMatchObject({ code: 'denied' })
+    expect(w.sheet.show).toHaveBeenCalledTimes(1)
+  })
+
+  it('answers denied when the person refuses the site\'s right to ask, and the tab is free again', async () => {
+    const w = setup()
+    w.grant.mockRejectedValueOnce(Object.assign(new Error('declined'), { code: 'denied' }))
+    await expect(w.begin()).rejects.toMatchObject({ code: 'denied' })
+    expect(w.sheet.show).not.toHaveBeenCalled()
+    w.input.fresh = true
+    await expect(w.begin()).resolves.toMatchObject({ id: expect.any(String) })
+  })
+
+  it('shows nothing for a call whose budget ended while the question was open, and releases the right and the tab', async () => {
+    const w = setup()
+    const budget = new AbortController()
+    w.grant.mockImplementationOnce(async () => { budget.abort(); return w.granted })
+    await expect(w.begin({ abandoned: budget.signal })).rejects.toMatchObject({ code: 'closed' })
+    await tick()
+    expect(w.sheet.show).not.toHaveBeenCalled()
+    expect(w.granted.release).toHaveBeenCalledTimes(1)
+    w.input.fresh = true
+    await expect(w.begin()).resolves.toBeDefined()
+  })
+
+  it('shows nothing for a page that left while the question was open', async () => {
+    const w = setup()
+    await expect(w.begin({ stillOn: () => false })).rejects.toMatchObject({ code: 'closed' })
+    expect(w.sheet.show).not.toHaveBeenCalled()
+  })
+
+  it('answers limit while the tab has a sheet open, spends no click on it, and lets the next payment in once it closed', async () => {
+    const w = setup()
+    await w.begin()
+    await tick()
+    w.input.fresh = true
+    await expect(w.begin()).rejects.toMatchObject({ code: 'limit' })
+    expect(w.input.fresh).toBe(true)
+    w.close()
+    await tick()
+    await expect(w.begin()).resolves.toBeDefined()
+  })
+})
+
+describe('the answer comes before the sheet', () => {
+  it('returns the payment\'s id, unguessable and in the status asking, and opens the sheet after', async () => {
+    const w = setup()
+    const started = await w.begin()
+    expect(started.id).toMatch(/^pay_/)
+    expect(w.sheet.show).not.toHaveBeenCalled()
+    await expect(status(w, started.id)).resolves.toEqual({ status: 'asking' })
+    await tick()
+    expect(w.sheet.show).toHaveBeenCalledTimes(1)
+    expect(w.shown[0]).toMatchObject({ origin: SITE, tab: w.tab })
+  })
+
+  it('withdraws the sheet, unconfirmed, when the site\'s right is taken back', async () => {
+    const w = setup()
+    const revoked = new AbortController()
+    w.grant.mockResolvedValueOnce({ signal: revoked.signal, release: vi.fn() })
+    await w.begin()
+    await tick()
+    expect(w.shown[0]?.signal.aborted).toBe(false)
+    revoked.abort()
+    expect(w.shown[0]?.signal.aborted).toBe(true)
+  })
+})
+
+describe('every payment that ends unpaid before a route was confirmed looks alike', () => {
+  async function trace (w: ReturnType<typeof setup>, finish: () => void): Promise<unknown[]> {
+    const started = await w.begin()
+    const seen: unknown[] = [await status(w, started.id)]
+    await tick()
+    seen.push(await status(w, started.id))
+    finish()
+    await tick()
+    seen.push(await status(w, started.id))
+    seen.push(await status(w, started.id))
+    return seen
+  }
+
+  it('is the same answer and the same sequence of statuses for a cancelled sheet, a sheet that found no route and a private window', async () => {
+    const cancelled = setup()
+    const sequence = await trace(cancelled, () => { cancelled.close() })
+    expect(sequence).toEqual([{ status: 'asking' }, { status: 'asking' }, { status: 'denied' }, { status: 'denied' }])
+
+    // The sheet found nothing that could pay and says so to the person: it closes unpaid like a Cancel.
+    const noRoute = setup({ noSheet: true })
+    expect(await trace(noRoute, () => { noRoute.close() })).toEqual(sequence)
+    expect(noRoute.notices).toEqual([NO_SHEET_WORDS])
+
+    const quiet = setup({ privateSession: true })
+    expect(await trace(quiet, () => { quiet.close() })).toEqual(sequence)
+    expect(quiet.notices).toEqual([PRIVATE_WORDS])
+    expect(quiet.sheet.show).not.toHaveBeenCalled()
+  })
+
+  it('is the same when the sheet throws, and a thrown sheet frees the tab', async () => {
+    const w = setup()
+    w.sheet.show.mockRejectedValueOnce(new Error('the sheet broke'))
+    const sequence = await trace(w, () => {})
+    expect(sequence.slice(-2)).toEqual([{ status: 'denied' }, { status: 'denied' }])
+    w.input.fresh = true
+    await expect(w.begin()).resolves.toBeDefined()
+  })
+})
+
+describe('a route the person confirmed', () => {
+  async function confirmed (completion: Promise<PaymentEnd>) {
+    const w = setup()
+    const started = await w.begin()
+    await tick()
+    w.close(0, { kind: 'confirmed', completion })
+    await tick()
+    return { w, id: started.id }
+  }
+
+  it('reads paying once the sheet is closed, then paid with the receipt, which stays readable', async () => {
+    const end = deferred<PaymentEnd>()
+    const { w, id } = await confirmed(end.promise)
+    await expect(status(w, id)).resolves.toEqual({ status: 'paying' })
+    end.resolve({ kind: 'paid', receipt: RECEIPT })
+    await tick()
+    await expect(status(w, id)).resolves.toEqual({ status: 'paid', receipt: RECEIPT })
+    await expect(status(w, id)).resolves.toEqual({ status: 'paid', receipt: RECEIPT })
+  })
+
+  it('frees the tab at the close of the sheet, not at the end of the payment', async () => {
+    const end = deferred<PaymentEnd>()
+    const { w } = await confirmed(end.promise)
+    w.input.fresh = true
+    await expect(w.begin()).resolves.toBeDefined()
+  })
+
+  it('reads failed, with nothing else, when the payment does not complete or its completion throws', async () => {
+    const failed = await confirmed(Promise.resolve({ kind: 'failed' }))
+    await expect(status(failed.w, failed.id)).resolves.toEqual({ status: 'failed' })
+    const broken = Promise.reject(new Error('swap refunded on the Boltz leg'))
+    broken.catch(() => {})
+    const thrown = await confirmed(broken)
+    await expect(status(thrown.w, thrown.id)).resolves.toEqual({ status: 'failed' })
+  })
+
+  it.each([
+    ['an entry that is not one of the request\'s', { accepted: 3, txid: '0x1' }],
+    ['both a txid and a preimage', { accepted: 0, txid: '0x1', preimage: 'a'.repeat(64) }],
+    ['a preimage that is not 64 lower-case hex digits', { accepted: 0, preimage: 'A'.repeat(64) }],
+    ['no proof', { accepted: 0 }],
+    ['a txid that is long', { accepted: 0, txid: '0x' + '1'.repeat(200) }]
+  ])('reads failed, not paid, for a receipt with %s', async (_name, receipt) => {
+    const { w, id } = await confirmed(Promise.resolve({ kind: 'paid', receipt: receipt as PaymentReceipt }))
+    await expect(status(w, id)).resolves.toEqual({ status: 'failed' })
+  })
+
+  it('reads a Lightning receipt', async () => {
+    const preimage = 'ab'.repeat(32)
+    const { w, id } = await confirmed(Promise.resolve({ kind: 'paid', receipt: { accepted: 0, preimage } }))
+    await expect(status(w, id)).resolves.toEqual({ status: 'paid', receipt: { accepted: 0, preimage } })
+  })
+})
+
+describe('pay.status', () => {
+  it('answers a stranger\'s id, an unknown id and a forgotten one the same way as a payment that ended unpaid', async () => {
+    const w = setup()
+    const started = await w.begin()
+    await tick()
+    w.close()
+    await tick()
+    const own = await status(w, started.id)
+    expect(await status(w, started.id, 'https://other.example')).toEqual(own)
+    expect(await status(w, 'pay_unknown')).toEqual(own)
+    expect(own).toEqual({ status: 'denied' })
+  })
+
+  it('does not wait on an id it does not know, so a stranger learns nothing from the time it takes', async () => {
+    const w = setup()
+    const started = await w.begin()
+    const answer = await w.requests.status({ origin: 'https://other.example', id: started.id, since: 'asking', abandoned: new AbortController().signal })
+    expect(answer).toEqual({ status: 'denied' })
+  })
+
+  it('waits for a change from the status the page last read and answers it', async () => {
+    const w = setup()
+    const started = await w.begin()
+    await tick()
+    let answer: unknown
+    const waiting = w.requests.status({ origin: SITE, id: started.id, since: 'asking', abandoned: new AbortController().signal }).then((value) => { answer = value })
+    await tick()
+    expect(answer).toBeUndefined()
+    w.close()
+    await waiting
+    expect(answer).toEqual({ status: 'denied' })
+  })
+
+  it('answers a quiet poll with the status it started from, never an error, and ends the wait when the call is abandoned', async () => {
+    vi.useFakeTimers()
+    try {
+      const w = setup()
+      const started = await w.begin()
+      const quiet = w.requests.status({ origin: SITE, id: started.id, since: 'asking', abandoned: new AbortController().signal })
+      await vi.advanceTimersByTimeAsync(PAY_STATUS_POLL_MS)
+      await expect(quiet).resolves.toEqual({ status: 'asking' })
+      const gone = new AbortController()
+      const abandoned = w.requests.status({ origin: SITE, id: started.id, since: 'asking', abandoned: gone.signal })
+      gone.abort()
+      await expect(abandoned).resolves.toEqual({ status: 'asking' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('bounds the polls one origin has waiting', async () => {
+    const w = setup()
+    const started = await w.begin()
+    const stop = new AbortController()
+    const waiting = Array.from({ length: MAX_POLLS_PER_ORIGIN }, () => w.requests.status({ origin: SITE, id: started.id, since: 'asking', abandoned: stop.signal }))
+    await tick()
+    await expect(w.requests.status({ origin: SITE, id: started.id, since: 'asking', abandoned: stop.signal })).rejects.toMatchObject({ code: 'limit' })
+    stop.abort()
+    await Promise.all(waiting)
+  })
+})
+
+describe('an offer main built itself passes the same gate', () => {
+  function internal (w: ReturnType<typeof setup>, over: Partial<InternalBegin> = {}): InternalBegin {
+    const read = readOffer({ amount: { value: '0.0001', unit: 'BTC' }, accepts: [{ code: 'BTC_0_1', to: 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4' }] }, 1_800_000_000_000)
+    if (!read.ok) throw new Error(read.message)
+    return { origin: SITE, sender: w.tab, offer: read.offer, ask: read.ask, grant: w.grant, abandoned: w.aborted.signal, ...over }
+  }
+
+  it('is refused for a sender that is no tab, a tab with no click, and a tab with a sheet already open, and asks the site\'s right first', async () => {
+    const w = setup()
+    await expect(w.requests.beginInternal(internal(w, { sender: {} }))).rejects.toMatchObject({ code: 'unavailable' })
+    w.input.fresh = false
+    await expect(w.requests.beginInternal(internal(w))).rejects.toMatchObject({ code: 'denied' })
+    w.input.fresh = true
+    const started = await w.requests.beginInternal(internal(w))
+    expect(w.grant).toHaveBeenCalledTimes(1)
+    await tick()
+    w.input.fresh = true
+    await expect(w.begin()).rejects.toMatchObject({ code: 'limit' })
+    await expect(w.requests.beginInternal(internal(w))).rejects.toMatchObject({ code: 'limit' })
+    w.close()
+    await tick()
+    await expect(status(w, started.id)).resolves.toEqual({ status: 'denied' })
+  })
+
+  it('is refused when the site\'s right is not held, with no sheet', async () => {
+    const w = setup()
+    w.grant.mockRejectedValueOnce(Object.assign(new Error('off'), { code: 'denied' }))
+    await expect(w.requests.beginInternal(internal(w))).rejects.toMatchObject({ code: 'denied' })
+    await tick()
+    expect(w.sheet.show).not.toHaveBeenCalled()
+  })
+})

@@ -3,7 +3,7 @@
 **What lives here.** The `orivon.*` exposure every ordinary tab gets: `orivon.ts`
 (`exposeOrivon()`, shared by `../app.ts` and `../newtab.ts`'s fallback, so there is one
 definition), `control-call.ts` (the call and timeout machinery: `call` on `CONTROL_CHANNEL`, `callOn` on any channel, which the host of an integration uses for its own), `net.ts`, `socket-bridge-result.ts` (a socket's descriptor and port as the closures the main world gets, shared with an integration host),
-`web.ts` and `use.ts` (bridge closures), and `main-world-socket.ts`, the one function serialised into the
+`web.ts`, `use.ts` and `pay.ts` (bridge closures), and `main-world-socket.ts`, the one function serialised into the
 main world, with its types in `main-world-bridges.ts`. `main-world-streams.ts` is the second function
 serialised into the main world: it builds the socket, server and datagram streams `main-world-socket.ts` hands the page.
 `webauthn-probe.ts` is the third: a dev-only shim, compiled out of an ordinary build, that answers the page's `navigator.credentials` WebAuthn calls from a software authenticator in main (`../../main/dev/webauthn-probe-authenticator.ts`).
@@ -28,6 +28,13 @@ answer reaches the page and this transport-level `timeout` never replaces it: `n
 (65 s, over `USE_LIMITS.maxCallMs`, the latest deadline the broker sets for a handle call). `grant` and `useAsk` wait on a
 person, have no deadline below them and are themselves the bound; `useAsk` (130 s) is kept above `grant` so a standard's
 question never gets less time than a capability's. `tests/use.test.ts` keeps `useCall` and `useAsk` ordered.
+
+**`orivon.pay` reads the click in this world and again in the browser.** `pay.ts` refuses a call when `navigator.userActivation` of the isolated world
+is not active, so a call with no click never reaches the browser; the page owns the main world's `Navigator.prototype` and can make that read
+true there, which is why this check is not the authority: main spends its own record of the input it saw (`src/main/payments/pay-request.ts`).
+`pay.request` answers with the payment's id, and `pay.ts` then follows `pay.status` with long polls whose budget (`payStatus`, 30 s) sits above the
+shell's wait (25 s), so a quiet poll comes back as the status it started from and is asked again. The handle the page receives is built in the main
+world from the request it copied (own data properties only, each read once, so no getter or toString runs; a Proxy's descriptor trap may run, and what it returns is what is copied) and reads the receipt field by field.
 
 **Why the streams are built in the main world.** `contextBridge` copies a stream built in the
 isolated world as a dead, frozen object, so `main-world-socket.ts`'s `installOrivon` runs in the

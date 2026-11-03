@@ -7,6 +7,8 @@ import { dispatchId } from '../id.js'
 import type { IdControlMethod } from '../id.js'
 import { dispatchTrust } from '../trust.js'
 import type { TrustControlMethod } from '../trust.js'
+import { dispatchPay } from '../pay.js'
+import type { PayControlMethod } from '../pay.js'
 import { dispatchUse } from '../use.js'
 import type { UseControlMethod } from '../use.js'
 import { dispatchWeb } from '../web.js'
@@ -70,6 +72,14 @@ describe('dispatchFs/dispatchApp/dispatchId fail closed on an unrouted method, i
     const event = frameFor(APP)
 
     await expect(dispatchUse(broker, APP, UNROUTED as unknown as UseControlMethod, {}, undefined, event, undefined, new AbortController().signal, undefined))
+      .rejects.toMatchObject({ code: 'internal' })
+  })
+
+  it('dispatchPay throws internal rather than resolving undefined', async () => {
+    const broker = stubBroker([])
+    const event = frameFor(APP)
+
+    await expect(dispatchPay(broker, APP, UNROUTED as unknown as PayControlMethod, {}, undefined, event, new AbortController().signal))
       .rejects.toMatchObject({ code: 'internal' })
   })
 })
