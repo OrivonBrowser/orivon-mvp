@@ -57,7 +57,6 @@ export function onTheFlyCryptoSiteFiles ({ id = 'tokensite.example', version = '
       entry: 'index.html',
       assets: Object.keys(files).filter((path) => path !== 'index.html'),
       capabilities: net ? { net: { https: { connect: ['api.example.com:443'] } } } : {},
-      standards: [ONTHEFLY_CRYPTO_CODE],
       ...(integrations.length === 0 ? {} : { integrations })
     })
   }
