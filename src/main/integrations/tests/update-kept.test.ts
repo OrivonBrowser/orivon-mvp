@@ -32,6 +32,17 @@ describe('the versions the person kept', () => {
     expect(kept.has('https://a.example', 'root-1')).toBe(false)
   })
 
+  it('forgets every site, and writes that down', () => {
+    const userData = folder()
+    const kept = createUpdateKept({ userData, log: () => {} })
+    kept.keep('https://a.example', 'root-1')
+    kept.keep('https://b.example', 'root-2')
+    kept.forgetAll()
+    expect([kept.has('https://a.example', 'root-1'), kept.has('https://b.example', 'root-2')]).toEqual([false, false])
+    expect(JSON.parse(readFileSync(join(userData, 'integrations', UPDATE_KEPT_FILE), 'utf8'))).toEqual({ version: 1, kept: {} })
+    expect(createUpdateKept({ userData, log: () => {} }).has('https://a.example', 'root-1')).toBe(false)
+  })
+
   it('keeps what was kept across a restart, and writes nothing without a profile', () => {
     const userData = folder()
     createUpdateKept({ userData, log: () => {} }).keep('https://a.example', 'root-1')

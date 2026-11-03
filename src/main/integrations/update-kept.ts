@@ -20,6 +20,8 @@ export interface UpdateKept {
   keep: (origin: string, offeredKey: string) => void
   /** Forgets the site: its integrations are gone, or the person asked again by hand. */
   forget: (origin: string) => void
+  /** Forgets every site, so every version is asked about again. */
+  forgetAll: () => void
 }
 
 export interface UpdateKeptOptions {
@@ -62,6 +64,10 @@ export function createUpdateKept (options: UpdateKeptOptions): UpdateKept {
     },
     forget: (origin) => {
       if (kept.delete(origin)) save()
+    },
+    forgetAll: () => {
+      kept.clear()
+      save()
     }
   }
 }

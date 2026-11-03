@@ -69,12 +69,22 @@ export interface IntegrationUpdates {
    * The name resolvers the update gave a new namespace are pushed onto `added`, for the install to offer the restart for once its turn is released.
    */
   beforeInstall: (hintedUrl: string, caller?: DialogCaller, signal?: AbortSignal, added?: PlanItem[]) => Promise<'updated' | 'kept' | 'cancelled' | 'none'>
+  /** Forgets the version of `origin` the person kept, so the same version is asked about again. */
+  forgetKept: (origin: string) => void
+  /** Forgets every version the person kept. */
+  forgetAllKept: () => void
 }
 
 export interface IntegrationUpdatesDeps extends Omit<InstallRunDeps, 'publisher' | 'updates'>, UpdateExtras {}
 
 const BOUND_MS = 30_000
 const ROUNDS = 2
+
+/** What the person is told when an update they pressed could not go on because the name behind the site was not proven. */
+const NOT_PROVEN = 'Who publishes this site could not be proven just now, so nothing was updated. Try again when the light client has synced.'
+
+/** Whether a baseline is of a kind a read that was not proven could have contradicted: an account that owns a name, or the key a DNS name names. */
+const comparable = (baseline: Publisher | undefined): boolean => baseline?.kind === 'ens' || baseline?.kind === 'dnslink'
 
 type Asked =
   | { readonly outcome: 'update', readonly answers: ReadonlyMap<string, ItemAnswer> }
@@ -108,21 +118,39 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     }
   }
 
-  /** Reads who publishes the site once and compares it with the baseline each integration recorded. 'stopped' while any integration of the site waits. */
-  async function checkPublisher (origin: string, held: readonly InstalledRow[], signal: AbortSignal | undefined): Promise<'ok' | 'stopped'> {
+  /**
+   * Reads who publishes the site once and compares it with the baseline each integration recorded. 'stopped' while any integration of
+   * the site waits; 'unproven' when the read could not be proven and a baseline needed it, which says nothing either way, so nothing
+   * of the site moves until a proven read comes back.
+   */
+  async function checkPublisher (origin: string, held: readonly InstalledRow[], signal: AbortSignal | undefined): Promise<'ok' | 'stopped' | 'unproven'> {
     const grants = held.flatMap((row) => deps.integrations.grants.get(row.principal) ?? [])
     if (grants.length === 0) return 'ok'
     const read = await deps.publisher(origin, signal)
     const isStopped = (grant: IntegrationGrant): boolean => grant.stopped !== undefined || deps.integrations.grants.stopped().has(grant.principal)
     let waiting = grants.some(isStopped)
+    let unproven = false
     for (const grant of grants) {
       if (isStopped(grant)) continue
       const verdict = judgePublisher(grant.publisher, read)
+      if (verdict === 'unread') unproven ||= comparable(grant.publisher)
       if (verdict !== 'changed' && verdict !== 'unrecorded') continue
       await stop(grant, verdict === 'changed' ? 'new-publisher' : 'not-recorded', read.ok ? read.publisher : undefined)
       waiting = true
     }
-    return waiting ? 'stopped' : 'ok'
+    return waiting ? 'stopped' : unproven ? 'unproven' : 'ok'
+  }
+
+  /** Whether `update` is of a `.eth` name that no proving node said where it points: its files would come from an answer nobody checked. */
+  function nameUnproven (update: UpdatePlan): boolean {
+    return update.offered.root?.pointersVerified === false && update.items.some((item) => deps.integrations.grants.get(item.principal)?.publisher?.kind === 'ens')
+  }
+
+  /** The press found the name unproven: nothing moves, and the person is told, as they are of any update that is refused. */
+  async function notProven (origin: string, caller: DialogCaller | undefined, signal: AbortSignal | undefined): Promise<UpdateOutcome> {
+    console.warn(`[integrations] ${origin} was not updated: ${NOT_PROVEN}`)
+    await deps.ask(caller, notice('Not updated', NOT_PROVEN), signal).catch(() => undefined)
+    return { outcome: 'refused', words: [NOT_PROVEN] }
   }
 
   /** The question for the update, and what the person answered. */
@@ -172,12 +200,18 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
         return { outcome: 'refused', words: update.refusals.map((refusal) => refusal.words) }
       }
       if (deps.kept.has(origin, update.offeredKey)) return { outcome: 'kept' }
+      if (nameUnproven(update)) {
+        console.warn(`[integrations] ${origin} offers a version that is not offered to the person: ${NOT_PROVEN}`)
+        return { outcome: 'refused', words: [NOT_PROVEN] }
+      }
       const asked = await ask(update, callerOf(origin, caller), signal)
       if (asked.outcome !== 'update') return asked
       // The press moves what was asked about and nothing newer: a name that moved while the question was open is asked about again.
       const done = await turns(async () => {
-        if (await checkPublisher(origin, heldAt(origin), signal) === 'stopped') return { outcome: 'stopped' } as const
+        const looked = await checkPublisher(origin, heldAt(origin), signal)
+        if (looked === 'stopped') return { outcome: 'stopped' } as const
         const fresh = await plan(origin, origin)
+        if (looked === 'unproven' || (fresh !== undefined && nameUnproven(fresh))) return await notProven(origin, callerOf(origin, caller), signal)
         return fresh === undefined || !sameBasis(update, fresh) ? undefined : await moveTo(update, asked.answers, origin, callerOf(origin, caller), signal)
       })
       if (done !== undefined) return done.outcome === 'updated' ? await withRestartOffer(update, done, callerOf(origin, caller), signal) : done
@@ -186,14 +220,16 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
   }
 
   async function check (origin: string, caller?: DialogCaller, signal?: AbortSignal): Promise<UpdateOutcome> {
-    if (deps.integrations.privateSession || checking.has(origin)) return { outcome: 'none' }
+    if (checking.has(origin)) return { outcome: 'none' }
     const held = heldAt(origin)
     if (held.length === 0) return { outcome: 'none' }
     if (deps.paused(origin, held.some((row) => row.declaration.type === 'tunnel'))) return { outcome: 'paused' }
     checking.add(origin)
     try {
-      if (await checkPublisher(origin, held, signal) === 'stopped') return { outcome: 'stopped' }
-      return await offer(origin, caller, signal)
+      const looked = await checkPublisher(origin, held, signal)
+      if (looked === 'stopped') return { outcome: 'stopped' }
+      // A private session stops an integration whose publisher changed after it opened, and offers nothing: what it runs is what it started with.
+      return looked === 'unproven' || deps.integrations.privateSession ? { outcome: 'none' } : await offer(origin, caller, signal)
     } finally {
       checking.delete(origin)
     }
@@ -242,6 +278,8 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
   return {
     check,
     review,
+    forgetKept: (origin) => { deps.kept.forget(origin) },
+    forgetAllKept: () => { deps.kept.forgetAll() },
     origins: () => [...new Set(deps.integrations.entries().flatMap((entry) => entry.builtIn || entry.origin === undefined ? [] : [entry.origin]))],
     beforeInstall: async (hintedUrl, caller, signal, added) => {
       const planned = await buildInstallPlan(planDeps, { hintedUrl, boundMs: BOUND_MS })
@@ -249,9 +287,13 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
       const { origin } = planned.plan
       const held = heldAt(origin)
       if (held.length === 0 || deps.integrations.grants.list().some((grant) => grant.origin === origin && (grant.stopped !== undefined || deps.integrations.grants.stopped().has(grant.principal)))) return 'none'
-      if (await checkPublisher(origin, held, signal) === 'stopped') return 'none'
+      if (await checkPublisher(origin, held, signal) !== 'ok') return 'none'
       const update = planUpdate(deps, held, planned.plan)
       if (update.refusals.length > 0) return 'none'
+      if (nameUnproven(update)) {
+        console.warn(`[integrations] ${origin} was not updated before the add: ${NOT_PROVEN}`)
+        return 'none'
+      }
       const asked = await ask(update, callerOf(origin, caller), signal)
       if (asked.outcome === 'kept' || asked.outcome === 'cancelled') return asked.outcome
       if (asked.outcome !== 'update') return 'none'

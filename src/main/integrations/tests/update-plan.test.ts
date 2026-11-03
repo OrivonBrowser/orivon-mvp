@@ -38,6 +38,20 @@ describe('what the next version of a site would do to what is installed', () => 
     expect(update.asks).toBe(true)
   })
 
+  it('refuses an update that would move the files an integration the site dropped runs from, and not one that runs from none', async () => {
+    const trade = tradeFile()
+    const dropped = await planned(
+      { site: { integrations: [standardDeclaration(trade), searchDeclaration()], files: { 'trade.json': trade } } },
+      { integrations: [searchDeclaration({ background: true })], files: { 'trade.json': trade } }
+    )
+    expect(kinds(dropped.update)).toEqual({ trade: 'removed', search: 'widened' })
+    expect(dropped.update.refusals.map((refusal) => refusal.code)).toEqual(['dropped-integration'])
+    expect(dropped.update.refusals[0]?.words).toContain('Trade')
+    const filesFree = await planned({ site: { integrations: [scoreDeclaration(), searchDeclaration()] } }, { integrations: [scoreDeclaration()] })
+    expect(kinds(filesFree.update)).toEqual({ score: 'same', search: 'removed' })
+    expect(filesFree.update.refusals).toEqual([])
+  })
+
   it('does not ask for a rename or a narrower declaration', async () => {
     const { update } = await planned({ site: { integrations: [searchDeclaration({ background: true })] } }, { integrations: [searchDeclaration({ name: 'Renamed' })] })
     expect(kinds(update)).toEqual({ search: 'moved' })
