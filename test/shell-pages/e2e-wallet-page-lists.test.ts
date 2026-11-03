@@ -138,6 +138,14 @@ async function openWallet (path: string, heading: string): Promise<Page> {
 const crypto = (page: Page, title: string): Locator => page.locator('section.crypto', { has: page.locator('h3', { hasText: new RegExp(`^${title}$`) }) })
 const siteCard = (page: Page, origin: string): Locator => page.locator('li.site', { has: page.locator('.site-name', { hasText: origin.replace('http://', '') }) })
 
+/** Presses 'Show 5 more' until the table holds `rows` rows. */
+async function growTo (section: Locator, rows: number): Promise<void> {
+  for (let held = await section.locator('tbody tr').count(); held < rows; held += 5) {
+    await section.getByRole('button', { name: 'Show 5 more' }).click()
+    await section.locator('tbody tr').nth(held + 4).waitFor()
+  }
+}
+
 async function tableOf (section: Locator): Promise<Array<{ index: string, address: string, path: string, label: string }>> {
   return await section.locator('tbody tr').evaluateAll((rows) => rows.map((row) => ({
     index: row.children[0]?.textContent ?? '',
@@ -162,12 +170,15 @@ it('shows each list\'s addresses five at a time, labels them by group, copies on
   expect(first.map((row) => row.path)).toEqual([0, 1, 2, 3, 4].map((index) => `m/44'/60'/0'/0/${String(index)}`))
   expect(first[0]).toMatchObject({ index: '0', address: ETH_ADDRESS_0, label: 'Main' })
   expect(first[1]?.address.toLowerCase()).toBe(METAMASK(1))
-  expect(first[1]?.label).toMatch(/^Separate for /)
-  expect(first[2]?.label).toBe('')
+  expect(first[1]?.label).toBe('')
 
-  await ethereum.getByRole('button', { name: 'Show 5 more' }).click()
-  await ethereum.locator('tbody tr').nth(9).waitFor()
-  expect((await tableOf(ethereum)).map((row) => row.index)).toEqual(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'])
+  // Each press derives five more; the index the second site was given lies above the twenty of the main group.
+  await growTo(ethereum, 25)
+  const grown = await tableOf(ethereum)
+  expect(grown.map((row) => row.index)).toEqual(Array.from({ length: 25 }, (_, index) => String(index)))
+  expect(grown[FIRST_SEPARATE]?.address.toLowerCase()).toBe(METAMASK(FIRST_SEPARATE))
+  expect(grown[FIRST_SEPARATE]?.label).toMatch(/^Separate for /)
+  expect(grown[FIRST_SEPARATE - 1]?.label).toBe('')
 
   // Another list shows its own paths, and the default stays the one it was.
   await ethereum.locator('select').selectOption({ label: 'Ledger Live path' })
@@ -190,7 +201,8 @@ it('shows each list\'s addresses five at a time, labels them by group, copies on
   await site.locator('input').fill('Bisq')
   await site.getByRole('button', { name: 'Save' }).click()
   await page.locator('.group-name', { hasText: 'Bisq' }).waitFor()
-  expect(await waitFor(async () => (await tableOf(ethereum))[1]?.label === 'Bisq')).toBe(true)
+  await growTo(ethereum, 25)
+  expect(await waitFor(async () => (await tableOf(ethereum))[FIRST_SEPARATE]?.label === 'Bisq')).toBe(true)
   await site.getByRole('button', { name: /^Rename/ }).click()
   await site.locator('input').fill('x'.repeat(61))
   await site.getByRole('button', { name: 'Save' }).click()
