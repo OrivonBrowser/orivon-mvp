@@ -14,7 +14,7 @@ import { chooseHandler } from '../link-scheme-rows.js'
 import { addExtension, addWidget } from '../../../integrations/registry-edit.js'
 import { entriesOf } from '../../../integrations/registry-model.js'
 import { DEFAULT_LOAD_ORDER } from '../../../protocols/resolution/load-order.js'
-import { builtIn, installed, nodeDeclaration, profile } from './support.js'
+import { builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration, profile } from './support.js'
 
 const caller = { page: 'integrations' as const, contents: {} as WebContents }
 const MODULES: readonly ModuleFacts[] = [{ code: 'IPFS_0_1', title: 'IPFS', kind: 'network-node' }]
@@ -65,6 +65,21 @@ describe('the integrations domain: what it lists', () => {
     const list = await listOf(domainOver(withMine()))
     expect(namesIn(list, 'IPFS_0_1')).toEqual(['IPFS-NODE', 'SWARM-NODE', 'MINE'])
     expect(list.groups.find((group) => group.key === 'IPFS_0_1')).toMatchObject({ heading: 'IPFS · IPFS_0_1', kind: 'ordered', empty: false })
+  })
+
+  it('marks an installed Crypto or Address list whose tests at install all passed as verified, and nothing else', async () => {
+    const service = open()
+    const verified = cryptoDeclaration('verified', ['NOSTR_0_1'])
+    const refused = cryptoDeclaration('failing', ['NOSTR_0_1'])
+    const unchecked = cryptoDeclaration('unchecked', ['NOSTR_0_1'])
+    const lists: Integration = { type: 'address-list', id: 'lists', name: 'LISTS', codes: ['ETH_0_1'] }
+    for (const declaration of [verified, refused, unchecked, lists]) expect(service.install(installed(declaration, declaration.type === 'crypto' ? 'NOSTR_0_1' : 'ETH_0_1')).ok).toBe(true)
+    const ran = { at: 1, skipped: 0 }
+    service.grants.put(grantFor(verified, undefined, { conformance: { ...ran, ran: 12, passed: 12, answered: 8, failed: [] } }))
+    service.grants.put(grantFor(refused, undefined, { conformance: { ...ran, ran: 12, passed: 9, answered: 6, failed: [{ fn: 'prepare', reason: 'wrong' }] } }))
+    service.grants.put(grantFor(lists, undefined, { conformance: { ...ran, ran: 1, passed: 1, answered: 1, failed: [] } }))
+    const list = await listOf(domainOver(service))
+    expect(list.rows.filter((row) => row.verified === true).map((row) => row.name)).toEqual(['VERIFIED', 'LISTS'])
   })
 
   it('answers nothing to a command it does not have, and to one that is not an object', async () => {

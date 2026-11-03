@@ -60,7 +60,7 @@ describe('replacing the Crypto of a coin', () => {
     ['a click on the second button that was not a click', { response: 1, checkboxChecked: false } satisfies QuestionResult]
   ])('changes nothing when the answer is %s', async (_name, answer) => {
     const { replace, ask, stateOf } = setup({}, answer)
-    expect(await replace.use(ROW, ask)).toEqual({ ok: false, reason: 'declined' })
+    expect(await replace.use(ROW, ask)).toEqual({ ok: false, reason: 'declined', detail: 'Orivon Nostr stays as it was: you did not replace it.' })
     expect(stateOf(ROW.id, ROW.key)).toBe('idle')
     expect(stateOf(BUILT_IN.id, BUILT_IN.key)).toBe('on')
   })

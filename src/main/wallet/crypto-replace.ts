@@ -66,7 +66,7 @@ export function createCryptoReplace (deps: CryptoReplaceDeps): CryptoReplace {
       const moved = await deps.changesAddressOf(row)
       if (moved !== undefined) return { ok: false, reason: 'failed', detail: `${row.name} spells the address of ${moved} differently from Orivon, so ${replaced.name} stays.` }
       const answer = await ask(replaceQuestion(row, replaced))
-      if (answer.clicked !== true || answer.response !== REPLACE) return { ok: false, reason: 'declined' }
+      if (answer.clicked !== true || answer.response !== REPLACE) return { ok: false, reason: 'declined', detail: `${replaced.name} stays as it was: you did not replace it.` }
     }
     const changed = deps.service.change((entries) => replaceActive(entries, ref))
     return changed.ok ? { ok: true } : { ok: false, reason: changed.reason }

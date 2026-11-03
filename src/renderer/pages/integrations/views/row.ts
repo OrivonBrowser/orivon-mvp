@@ -8,6 +8,7 @@ import { openRowMenu } from '../../shared/row-menu.js'
 import type { MenuItem } from '../../shared/row-menu.js'
 import { BLOCK_LIST_TITLE, healthWords, offersControls, rowKey, showsRemove, turnedOffWords } from '../model.js'
 import { pathFor } from '../router.js'
+import { VERIFIED_WORDS } from '../wallet-words.js'
 import type { IntegrationGroup, IntegrationRow, PageContext, RowParts } from '../types.js'
 import { command } from './command.js'
 import { arm, isArmed, press } from './two-press.js'
@@ -29,6 +30,7 @@ function nameCell (row: IntegrationRow, ctx: PageContext, parts: RowParts): HTML
     // A type that words its rows says its words ahead of the origin, on the one line.
     h('span', { className: row.builtIn ? 'row-origin built-in' : 'row-origin', textContent: words === undefined ? origin : [words, origin].filter((part) => part !== '').join(' · ') }),
     parts.words !== undefined || row.note === undefined ? null : h('span', { className: 'row-note muted', textContent: `· ${row.note}` }),
+    row.verified === true ? h('span', { className: 'row-verified', textContent: VERIFIED_WORDS }) : null,
     blockListCell(row, ctx))
 }
 

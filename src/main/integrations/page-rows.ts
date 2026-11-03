@@ -57,6 +57,8 @@ export interface PageRow {
   readonly note?: string
   /** A Web3 Score provider's block list, when this build has the switch: whether it is used, and what the browser holds of it. Set by the domain, not by `pageList`. */
   readonly blockList?: PageBlockList
+  /** An installed Crypto or Address list whose tests at install all passed, with at least one that expected an answer. Set by the domain, not by `pageList`. */
+  readonly verified?: true
 }
 
 export interface PageBlockList {
@@ -80,6 +82,14 @@ export function withBlockLists (list: PageList, facts: BlockListFacts): PageList
       const note = facts.noteOf(row.id)
       return { ...row, blockList: { on: facts.isOn(row.id), ...(note === undefined ? {} : { note }) } }
     })
+  }
+}
+
+/** `list` with 'verified' on each row of a Crypto or an Address list that `isVerified` says earned it. */
+export function withVerified (list: PageList, isVerified: (id: string) => boolean): PageList {
+  return {
+    ...list,
+    rows: list.rows.map((row) => (row.type === 'crypto' || row.type === 'address-list') && !row.builtIn && isVerified(row.id) ? { ...row, verified: true as const } : row)
   }
 }
 

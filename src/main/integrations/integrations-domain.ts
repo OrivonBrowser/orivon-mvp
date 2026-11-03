@@ -24,7 +24,8 @@ import type { DetailFacts } from './entry-detail.js'
 import type { ChangeRefusal, IntegrationsService } from './integrations-service.js'
 import type { RemoveRefusal, RemoveResult } from './remove-integration.js'
 import { forgetHandler, sweepIdleChoices } from './link-scheme-rows.js'
-import { defaultHealth, pageList, withBlockLists } from './page-rows.js'
+import { isVerifiedImplementation } from '../../integrations/grant-record.js'
+import { defaultHealth, pageList, withBlockLists, withVerified } from './page-rows.js'
 import type { BlockListFacts, ModuleFacts } from './page-rows.js'
 
 /** The longest id and key the registry takes (`registry-edit.ts` and `entry-codec.ts` bound them the same). */
@@ -169,7 +170,9 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
             canFindSource: deps.findSource !== undefined
           }
         case 'list': {
-          const listed = pageList(service.entries(), deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf)
+          const entries = service.entries()
+          const verified = new Set(entries.filter((row) => row.principal !== undefined && isVerifiedImplementation(service.grants.get(row.principal)?.conformance)).map((row) => row.id))
+          const listed = withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf), (id) => verified.has(id))
           return { ...(deps.scoreFilters === undefined ? listed : withBlockLists(listed, deps.scoreFilters)), ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }) }
         }
         case 'setScoreMix': {
