@@ -1,6 +1,6 @@
 // What an end-to-end spec uses to drive orivon://integrations: the built-ins a spec describes through the dev hook, the
 // installed integrations a profile starts with, the page opened and drawn, and the rows read back.
-import type { ElectronApplication, Page } from 'playwright'
+import type { ElectronApplication, Locator, Page } from 'playwright'
 import { expect } from 'vitest'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { Integration } from '../../src/contracts/index.js'
@@ -88,6 +88,19 @@ export async function turnOff (app: ElectronApplication, reasons: Readonly<Recor
     if (hook === undefined) throw new Error('the integrations hook is not in this build -- run node scripts/build-e2e.mjs')
     hook.turnOff(marked)
   }, reasons)
+}
+
+/**
+ * Presses the menu button of `row`. A click that has to scroll the page to the button opens the menu before the page's scroll event
+ * arrives, and the menu closes on that event; so the row goes to the upper part of the window first and the scroll is let through.
+ */
+export async function pressRowMenu (row: Locator): Promise<void> {
+  await row.evaluate(async (element) => {
+    element.scrollIntoView({ block: 'start' })
+    window.scrollBy(0, -96)
+    await new Promise<void>((resolve) => { requestAnimationFrame(() => { requestAnimationFrame(() => { resolve() }) }) })
+  })
+  await row.locator('.btn.icon').click()
 }
 
 /** Draws the page again, as a new document, once it is open. */
