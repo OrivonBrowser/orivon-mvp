@@ -43,11 +43,11 @@ function sendFailed (error: unknown): PortError {
   return new PortError(code === 'invalid' ? 'rejected' : code === 'timeout' ? 'unknown' : 'unavailable')
 }
 
-/** A signature's error: only the person's own no is `declined`; a sheet that closed unanswered is `cancelled`; an answer that is gone or refused is not the person's decision. */
+/** A signature's error: only the person's own no is `declined`; a sheet that closed or ran out of time unanswered is `cancelled`; an answer that is gone or refused is not the person's decision. */
 export function signFailed (error: unknown): LegError {
   const code = codeOf(error)
   if (code === 'denied') return new LegError('declined', 'the person did not confirm the signature')
-  if (code === 'closed') return new LegError('cancelled', 'the signature sheet closed without an answer')
+  if (code === 'closed' || code === 'timeout') return new LegError('cancelled', 'the signature sheet closed without an answer')
   if (code === 'invalid') return new LegError('refused', 'the wallet refused to sign this payment')
   return new LegError('unavailable', 'the wallet could not ask for the signature')
 }

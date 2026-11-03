@@ -13,7 +13,7 @@ import type { Expected, LegPhase, LegState } from './executors/executor.js'
 import type { RunState } from './leg-states.js'
 import { RUN_STATES } from './leg-states.js'
 
-/** Why a leg ended or waits, as a fixed code. Each has Orivon's own words (`payments-words.ts`); a service's error text is never kept. */
+/** Why a leg ended or waits, as a fixed code. Each has Orivon's own words (`payments-view.ts`); a service's error text is never kept. */
 export const STOP_REASONS = ['rejected', 'interrupted', 'check-failed', 'rule-broken', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund'] as const
 export type StopReason = (typeof STOP_REASONS)[number]
 
@@ -204,7 +204,7 @@ function readStoredLeg (value: unknown, knownExecutors: ReadonlySet<string>): St
   const signed = runState === 'broadcast' || runState === 'confirming' || runState === 'refund-pending' || runState === 'refunded'
   if (signed && held === undefined) return undefined
   if ((runState === 'quoted' || runState === 'awaiting-signature') && held !== undefined) return undefined
-  if (runState !== 'quoted' && prepared === undefined) return undefined
+  if (runState !== 'quoted' && runState !== 'failed' && prepared === undefined) return undefined
   return { leg, destination, ...(refund === undefined ? {} : { refund }), ...(prepared === undefined ? {} : { prepared }), state: runState, ...(held === undefined ? {} : { held }), ...(stop === undefined ? {} : { stop: stop as StopReason }), since: value['since'] as number }
 }
 

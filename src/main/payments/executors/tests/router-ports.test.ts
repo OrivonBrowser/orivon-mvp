@@ -153,6 +153,7 @@ describe('the ports over the standards', () => {
     const code = async (answer: string): Promise<unknown> => (await rig(() => failing(answer)).ports.sign.ethereum({ from: ADDRESS, to: ADDRESS, nonce: 1, gas: 21_000, maxFeePerGas: '0x1', maxPriorityFeePerGas: '0x1', chainId: 1 }, PAYER, signal).catch((error: LegError) => error.kind))
     expect(await code('denied')).toBe('declined')
     expect(await code('closed')).toBe('cancelled')
+    expect(await code('timeout')).toBe('cancelled')
     expect(await code('invalid')).toBe('refused')
     const background = rig(({ fn }) => fn === 'signTransaction' ? signed : null)
     await background.ports.sign.ethereum({ from: ADDRESS, to: ADDRESS, nonce: 1, gas: 21_000, maxFeePerGas: '0x1', maxPriorityFeePerGas: '0x1', chainId: 1 }, { origin: SITE, background: true }, signal)

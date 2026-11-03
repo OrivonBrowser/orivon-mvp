@@ -53,6 +53,7 @@ const ETH_RISK: Readonly<Record<EthReading['kind'], ScreeningRisk>> = {
   'approval-for-all': 'severe',
   revoke: 'medium',
   permit: 'high',
+  swap: 'high',
   'contract-call': 'high',
   'contract-creation': 'high',
   message: 'medium',
@@ -106,7 +107,7 @@ function screenEth (input: ScreeningInput): Screening {
       ? { risk: 'medium', warnings: [], ...named }
       : { risk: 'high', warnings: ['The sign-in is written for a different site than the one asking'], ...named }
   }
-  if (reading.unlimited === true) return { risk: 'severe', warnings: [], ...named }
+  if (reading.unlimited === true || reading.severe === true) return { risk: 'severe', warnings: [], ...named }
   return { risk: ETH_RISK[reading.kind], warnings: [], ...named }
 }
 

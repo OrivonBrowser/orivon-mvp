@@ -3,6 +3,9 @@ import { fail } from '../../../broker/errors.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { BOLTZ_FACILITATOR_ID } from '../../../payments/facilitators/boltz.js'
 import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
+import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
+import { UNISWAP_ID } from '../../../payments/facilitators/uniswap.js'
+import { MULTICALL3 } from '../../../wallet/eth/eth-token-calls.js'
 import { emptyTriageState } from '../../../wallet/address-groups.js'
 import { describeBuiltins } from '../../integrations/builtins/index.js'
 import { PAYMENT_KEY } from '../facilitator-registry.js'
@@ -12,6 +15,7 @@ import type { PaymentsOptions } from '../payments-subsystem.js'
 const SITE = 'https://shop.eth'
 const direct: IntegrationEntry = { id: DIRECT_TRANSFER_ID, type: 'payment', key: PAYMENT_KEY, builtIn: true, name: 'Direct transfer (built in)', scope: 'browser', state: 'on', order: 0, installedAt: 0 }
 const boltz: IntegrationEntry = { id: BOLTZ_FACILITATOR_ID, type: 'payment', key: PAYMENT_KEY, builtIn: true, name: 'Boltz (built in)', scope: 'browser', state: 'on', order: 1, installedAt: 0 }
+const uniswap: IntegrationEntry = { id: UNISWAP_ID, type: 'payment', key: PAYMENT_KEY, builtIn: true, name: 'Uniswap (on-chain)', scope: 'browser', state: 'on', order: 1, installedAt: 0 }
 
 function services (over: Partial<PaymentsOptions> = {}) {
   const asked: Array<{ principal: string, code: string, fn: string, onBehalfOf?: string }> = []
@@ -38,11 +42,13 @@ function services (over: Partial<PaymentsOptions> = {}) {
 }
 
 describe('the payments services', () => {
-  it('ships the direct transfer and Boltz as built-in rows of the payment type, on from the first start', () => {
+  it('ships the direct transfer, Boltz, THORChain and then Uniswap as built-in rows of the payment type, on from the first start', () => {
     const rows = describeBuiltins({ modules: [] }).filter((row) => row.type === 'payment')
     expect(rows).toEqual([
       { builtIn: true, id: DIRECT_TRANSFER_ID, type: 'payment', key: 'payment', name: 'Direct transfer (built in)', installedAt: 0 },
-      { builtIn: true, id: BOLTZ_FACILITATOR_ID, type: 'payment', key: 'payment', name: 'Boltz (built in)', installedAt: 0 }
+      { builtIn: true, id: BOLTZ_FACILITATOR_ID, type: 'payment', key: 'payment', name: 'Boltz (built in)', installedAt: 0 },
+      { builtIn: true, id: THORCHAIN_ID, type: 'payment', key: 'payment', name: 'THORChain (built in)', installedAt: 0 },
+      { builtIn: true, id: UNISWAP_ID, type: 'payment', key: 'payment', name: 'Uniswap (on-chain)', installedAt: 0 }
     ])
   })
 
@@ -69,6 +75,43 @@ describe('the payments services', () => {
     expect(services({ privateSession: true }).services.executorFor(BOLTZ_FACILITATOR_ID)).toBeUndefined()
   })
 
+  it('offers Uniswap after the direct transfer, whose quote is one batched read of the person\'s node as the payments principal for the paying site', async () => {
+    const reads: Array<{ principal: string, code: string, fn: string, args: readonly unknown[], onBehalfOf?: string }> = []
+    const r = services({
+      entries: () => [direct, uniswap],
+      callInternal: () => (async (principal: string, code: string, fn: string, args: readonly unknown[], callOptions: { onBehalfOf?: string }) => {
+        reads.push({ principal, code, fn, args, ...(callOptions.onBehalfOf === undefined ? {} : { onBehalfOf: callOptions.onBehalfOf }) })
+        if (fn === 'chainId') return 1
+        if (fn === 'gasPrice') return '0x77359400'
+        if (fn === 'maxPriorityFeePerGas') return '0x3b9aca00'
+        throw fail('unavailable', 'no')
+      }) as never
+    })
+    const facilitators = r.services.facilitators(SITE)
+    expect(facilitators.map((facilitator) => facilitator.id)).toEqual([DIRECT_TRANSFER_ID, UNISWAP_ID])
+    const eth = { code: 'ETH_0_1', asset: 'ETH' }
+    await expect(facilitators[1]?.quote({ from: eth, to: { code: 'ETH_0_1', asset: 'USDC' }, amount: 1_500_000_000n })).resolves.toEqual([])
+    const call = reads.filter((read) => read.fn === 'call')
+    expect(call).toHaveLength(1)
+    expect(call[0]).toMatchObject({ principal: 'internal:payments', code: 'ETH_NET_0_1_READONLY', onBehalfOf: SITE })
+    expect((call[0]?.args[0] as { to: string }).to).toBe(MULTICALL3)
+    expect(r.services.supportedAssets().map((entry) => entry.asset.asset)).toEqual(['ETH', 'USDC', 'USDT', 'DAI', 'WETH', 'BTC'])
+    expect(r.services.executorFor(UNISWAP_ID)?.id).toBe('uniswap')
+    expect(r.services.executorFor(DIRECT_TRANSFER_ID)?.id).toBe('direct-transfer')
+  })
+
+  it('offers Uniswap alone, with the coin and the tokens it swaps and no wrapped coin or Bitcoin, when the direct transfer is off', () => {
+    const r = services({ entries: () => [{ ...direct, state: 'off' }, uniswap] })
+    expect(r.services.facilitators(SITE).map((facilitator) => facilitator.id)).toEqual([UNISWAP_ID])
+    expect(r.services.supportedAssets().map((entry) => entry.asset.asset)).toEqual(['ETH', 'USDC', 'USDT', 'DAI'])
+  })
+
+  it('has no Uniswap in a private session', () => {
+    const r = services({ privateSession: true, entries: () => [direct, uniswap] })
+    expect(r.services.facilitators(SITE)).toEqual([])
+    expect(r.services.executorFor(UNISWAP_ID)).toBeUndefined()
+  })
+
   it('offers the direct transfer, whose quote reads the chain and the fees as the payments principal for the paying site', async () => {
     const r = services()
     const [facilitator] = r.services.facilitators(SITE)
@@ -81,6 +124,7 @@ describe('the payments services', () => {
     for (const call of r.asked) expect(call).toMatchObject({ principal: 'internal:payments', onBehalfOf: SITE })
     expect(r.services.supportedAssets().map((entry) => entry.asset.asset)).toEqual(['ETH', 'USDC', 'USDT', 'DAI', 'WETH', 'BTC'])
     expect(r.services.executorFor(DIRECT_TRANSFER_ID)?.id).toBe('direct-transfer')
+    expect(r.services.executorFor(THORCHAIN_ID)?.id).toBe('thorchain')
     expect(r.services.executorFor('builtin:other')).toBeUndefined()
   })
 
@@ -104,12 +148,14 @@ describe('the payments services', () => {
     expect(r.services.supportedAssets()).toEqual([])
     expect(await r.services.holdings(SITE)).toEqual([])
     expect(r.services.executorFor(DIRECT_TRANSFER_ID)).toBeUndefined()
+    expect(r.services.executorFor(THORCHAIN_ID)).toBeUndefined()
     expect(r.asked).toEqual([])
   })
 
   it('names the executors a stored leg may hold, and hands the ports of a site its own', () => {
     const r = services()
     expect([...r.services.executorIds()]).toEqual(['direct-transfer', 'boltz-swap'])
+    expect([...r.services.executorIds()].sort()).toEqual(['direct-transfer', 'thorchain', 'uniswap'])
     expect(r.services.portsFor(SITE)).not.toBe(r.services.portsFor('https://other.eth'))
   })
 

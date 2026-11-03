@@ -265,9 +265,9 @@ describe('the table of addresses', () => {
     const r = await rig()
     await r.join(site('a'), [ETH], true)
     const eth = (await r.send({ type: 'addresses.list' })).cryptos.find((panel: Reply) => panel.code === ETH)
-    expect(eth.labels).toEqual({ 0: 'Main', 1: 'Separate for a.example' })
+    expect(eth.labels).toEqual({ 0: 'Main', 20: 'Separate for a.example' })
     expect(await r.send({ type: 'groups.rename', id: 'site-1', label: 'Bisq' })).toEqual({ ok: true })
-    expect((await r.send({ type: 'addresses.list' })).cryptos.find((panel: Reply) => panel.code === ETH).labels[1]).toBe('Bisq')
+    expect((await r.send({ type: 'addresses.list' })).cryptos.find((panel: Reply) => panel.code === ETH).labels[20]).toBe('Bisq')
   })
 
   it('stops at the total and refuses a place past it', async () => {
