@@ -4343,6 +4343,8 @@ PT-FX-60-1  The setup sheet cannot be taken for a signature, and a person finds 
   Expected:  Step 1: the person reaches Set up on the Ledger row, or on its own page, within a minute. Step 2: the title reads `Ledger setup`, there is no asker line, risk, facts or Reject, the line over the panel reads `Shown by Ledger (the site's name)`, the foot reads `Nothing is signed here.` with one Close. Step 3: the green button does nothing to the sheet, and Tab never moves to Close from inside the panel. Step 4: the sheet and the dimmed page are gone and the tab is as it was. Step 5: the same button, reading Set up or Open as the Account lists none or some. Step 6: the Ledger row has no Set up or Open, because the Account is not allowed in private windows
   Failure:   A person who calls the sheet a payment or a signature: the title or the foot needs other words. A person who does not see Set up: it needs another place or words. A sheet that stays after Close or after a tab switch, or a Close that needs two presses: the sheet outlives its owner. A button in the Account's own page that closes the sheet or answers for the person
   Evidence:  A screenshot of the sheet, the person's own words for what it is, and the Accounts list in the normal and the private window
+  Status:    open
+````
 ### FX-63 An update of a site's integrations waits for a proven read of who publishes the name, and Delete and Clear data forget the version turned down
 
 ````
