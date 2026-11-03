@@ -37,7 +37,7 @@ const DEFAULT_USES = [{ code: SWAP_CODE, why: 'To ask the Test Swap node for pri
  * @returns {object}
  */
 export function swapPayment ({ legs = ['swap:ETH>USDC'], uses = DEFAULT_USES } = {}) {
-  return { type: 'payment', id: 'testswap', name: 'Test Swap', legs, hosting: 'page', entry: 'facilitator.html', uses }
+  return { type: 'payment', id: 'testswap', name: 'Test Swap', legs, hosting: 'page', entry: 'facilitator.html', ...(uses.length === 0 ? {} : { uses }) }
 }
 
 /**
