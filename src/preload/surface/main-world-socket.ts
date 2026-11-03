@@ -128,7 +128,7 @@ export function installOrivon (
   // Refuses extension code at every page-callable method below, over every built-in the decision path calls -- decision rule, what it catches and why: README.md's Design notes.
   const RealError = Error
   const nativeCaptureStackTrace = RealError.captureStackTrace
-  const { defineProperty: defineOwn, getOwnPropertyDescriptor: ownDescriptor, apply: applyOwn, getPrototypeOf: getProtoOf, setPrototypeOf: setProtoOf } = Reflect
+  const { defineProperty: defineOwn, getOwnPropertyDescriptor: ownDescriptor, apply: applyOwn, getPrototypeOf: getProtoOf, setPrototypeOf: setProtoOf, ownKeys: ownKeysOf } = Reflect
   const someOwn = Array.prototype.some
   const { indexOf: indexOfOwn, startsWith: startsWithOwn } = String.prototype
   function hasSource (text: unknown, needles: readonly string[]): boolean {
@@ -302,6 +302,91 @@ export function installOrivon (
     return single ? handles[0] : freezeOwn(handles)
   }
 
+  // `orivon.id.requestIdentity`: an alias of NOSTR_0_1 over the two round trips of `orivon.use`, so its grant is the one behind `window.nostr` (README.md's Design notes).
+  const IDENTITY_CODE = 'NOSTR_0_1'
+  let identities = 0
+  /** The 32 bytes of the lower-case hexadecimal key `NOSTR_0_1.getPublicKey` answers, or a refusal: nothing else becomes a key. */
+  function keyBytes (answer: unknown): Uint8Array {
+    const hex = field(answer, 'hex')
+    const bytes = new Uint8Array(32)
+    if (typeof hex !== 'string' || hex.length !== 64) throw toOrivonError('unavailable', { message: 'orivon.id: the Account gave no Nostr key' })
+    for (let i = 0; i < 64; i++) {
+      const c = applyOwn(charCodeAtOwn, hex, [i]) as number
+      const digit = c >= 48 && c <= 57 ? c - 48 : c >= 97 && c <= 102 ? c - 87 : -1
+      if (digit < 0) throw toOrivonError('unavailable', { message: 'orivon.id: the Account gave no Nostr key' })
+      bytes[i >> 1] = i % 2 === 0 ? digit * 16 : (bytes[i >> 1] as number) + digit
+    }
+    return bytes
+  }
+  /** NIP-01's four fields in the module's spelling, from own data properties only; any other field is refused, so a page cannot name the key it signs as. */
+  function identityEvent (event: unknown): object {
+    if (typeof event !== 'object' || event === null || isArrayOwn(event)) throw toOrivonError('invalid', { message: 'orivon.id: an event must be an object' })
+    const keys = ownKeysOf(event)
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i]
+      if (key !== 'created_at' && key !== 'kind' && key !== 'tags' && key !== 'content') throw toOrivonError('invalid', { message: 'orivon.id: an event has only created_at, kind, tags and content' })
+    }
+    return { createdAt: field(event, 'created_at'), kind: field(event, 'kind'), tags: field(event, 'tags'), content: field(event, 'content') }
+  }
+  /** The handle of one granted `NOSTR_0_1` answer: README.md's Design notes say what its calls and `closed` mean when the grant goes. */
+  function buildIdentity (granted: { getPublicKey: boolean, signEvent: boolean }): object {
+    let ended: 'closed' | 'revoked' | undefined
+    let resolveClosed = (): void => {}
+    let rejectClosed = (_error: unknown): void => {}
+    const closed = new Promise<void>((resolve, reject) => { resolveClosed = resolve; rejectClosed = reject })
+    closed.catch(() => {})
+    const revokedError = (): Error => toOrivonError('revoked', { message: 'orivon.id: the grant behind this identity was withdrawn' })
+    function end (how: 'closed' | 'revoked'): void {
+      if (ended !== undefined) return
+      ended = how
+      if (how === 'closed') resolveClosed()
+      else rejectClosed(revokedError())
+    }
+    /** A denial is the person's Reject or a grant taken away; getPublicKey asks nothing, so only the second can deny it, and asking for it again tells the two apart for a signature. */
+    async function grantGone (fn: string): Promise<boolean> {
+      if (fn === 'getPublicKey') return true
+      if (!granted.getPublicKey) return false
+      try { await callRevived(bridge.useCall(IDENTITY_CODE, 'getPublicKey', [])); return false } catch (error) { return field(error, 'code') === 'denied' }
+    }
+    async function run (fn: 'getPublicKey' | 'signEvent', args: unknown[]): Promise<unknown> {
+      if (ended !== undefined) throw ended === 'closed' ? toOrivonError('closed', { message: 'orivon.id: this identity is closed' }) : revokedError()
+      if (!granted[fn]) throw toOrivonError('denied')
+      try {
+        return await callRevived(bridge.useCall(IDENTITY_CODE, fn, args))
+      } catch (error) {
+        if (field(error, 'code') !== 'denied' || !(await grantGone(fn))) throw error
+        end('revoked')
+        throw revokedError()
+      }
+    }
+    const handle = { __proto__: null } as Record<string, unknown>
+    const set = (name: string, value: unknown): void => { defineOwn(handle, name, { __proto__: null, value, enumerable: true } as PropertyDescriptor) }
+    set('id', `identity-${++identities}`)
+    set('kind', 'nostr')
+    set('closed', closed)
+    set('close', guarded(async () => { end('closed') }))
+    set('publicKey', guarded(async () => keyBytes(await run('getPublicKey', []))))
+    set('signEvent', guarded(async (event: unknown) => {
+      const signed = await run('signEvent', [identityEvent(event)])
+      return { id: field(signed, 'id'), pubkey: field(signed, 'pubkey'), created_at: field(signed, 'createdAt'), kind: field(signed, 'kind'), tags: field(signed, 'tags'), content: field(signed, 'content'), sig: field(signed, 'sig') }
+    }))
+    return freezeOwn(handle)
+  }
+  /** One `use.request` for the key and the right to sign, asked as `orivon.use` asks. Only the kind 'nostr' exists; any other answers null before anything is asked. */
+  async function requestIdentity (opts: unknown): Promise<object | null> {
+    if (field(opts, 'kind') !== 'nostr') return null
+    const spec = field(await callRevived(bridge.useRequest([IDENTITY_CODE], ['public-key', 'sign'])), 0)
+    const names = field(spec, 'functions')
+    if (field(spec, 'code') !== IDENTITY_CODE || !isArrayOwn(names)) return null
+    const granted = { getPublicKey: false, signEvent: false }
+    for (let i = 0, count = field(names, 'length') as number; i < count; i++) {
+      const name = field(names, i)
+      if (name === 'getPublicKey') granted.getPublicKey = true
+      else if (name === 'signEvent') granted.signEvent = true
+    }
+    return granted.getPublicKey || granted.signEvent ? buildIdentity(granted) : null
+  }
+
   const app = Object.freeze({
     manifest: guarded(async () => await callRevived(bridge.appManifest())),
     grants: guarded(async () => await callRevived(bridge.appGrants())),
@@ -333,7 +418,8 @@ export function installOrivon (
     }),
     id: Object.freeze({
       publicKey: guarded(async (opts: { curve: string }) => await callRevived(bridge.idPublicKey(opts.curve))),
-      sign: guarded(async (opts: { curve: string, payload: Uint8Array }) => await callRevived(bridge.idSign(opts.curve, opts.payload)))
+      sign: guarded(async (opts: { curve: string, payload: Uint8Array }) => await callRevived(bridge.idSign(opts.curve, opts.payload))),
+      requestIdentity: guarded(requestIdentity)
     }),
     secrets: Object.freeze({
       available: guarded(async () => await callRevived(bridge.secretsAvailable())),
