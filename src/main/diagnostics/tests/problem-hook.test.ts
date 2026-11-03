@@ -1,0 +1,31 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { noteProblem, problemReportPath, setProblemNoter } from '../problem-hook.js'
+
+afterEach(() => { setProblemNoter(() => undefined) })
+
+describe('noting a problem before diagnostics has started, or in a unit test', () => {
+  it('does nothing and has no id', () => {
+    expect(noteProblem({ area: 'load', summary: 'It failed.' })).toBeUndefined()
+  })
+})
+
+describe('noting a problem once diagnostics runs', () => {
+  it('hands the problem on and returns the id of its note', () => {
+    const seen: unknown[] = []
+    setProblemNoter((problem) => { seen.push(problem); return '0123456789abcdef' })
+    expect(noteProblem({ area: 'ipfs-node', summary: 'It did not start.', code: 'exit-1', detail: 'spawn' })).toBe('0123456789abcdef')
+    expect(seen).toEqual([{ area: 'ipfs-node', summary: 'It did not start.', code: 'exit-1', detail: 'spawn' }])
+  })
+
+  it('never throws into the failure card that asked', () => {
+    setProblemNoter(() => { throw new Error('disk full') })
+    expect(noteProblem({ area: 'load', summary: 'It failed.' })).toBeUndefined()
+  })
+})
+
+describe('problemReportPath', () => {
+  it('opens the report at the note, or the plain form when there is none', () => {
+    expect(problemReportPath('0123456789abcdef')).toBe('/problem/0123456789abcdef')
+    expect(problemReportPath(undefined)).toBe('/')
+  })
+})

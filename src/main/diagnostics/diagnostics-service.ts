@@ -8,8 +8,10 @@ import { CrashStore, RunMarkerFile } from './crash-store.js'
 import { listDumps, pruneDumps } from './dump-files.js'
 import { dumpFor, uncleanExitDump } from './dumps.js'
 import { LogFile, logHeader, readLogTail, sessionOfLog } from './log-file.js'
-import { LOG_RING_LINES, LogRing } from './log-ring.js'
+import { LOG_RING_LINES, logLines, LogRing } from './log-ring.js'
 import type { LogLevel } from './log-ring.js'
+import { problemLine, ProblemNotes } from './problem-notes.js'
+import type { NewProblem, ProblemNote } from './problem-notes.js'
 import { cut, LIMITS } from './report-payload.js'
 import { scrub } from './secret-scrub.js'
 
@@ -47,6 +49,7 @@ export class DiagnosticsService {
   private readonly logFile: LogFile
   private readonly store: CrashStore
   private readonly marker: RunMarkerFile
+  private readonly notes: ProblemNotes
   private previousCrashId: string | undefined
   private previousLogSession: string | undefined
   private fatal: CrashRecord | undefined
@@ -56,6 +59,7 @@ export class DiagnosticsService {
     this.logFile = new LogFile(`${env.dir}/logs`, logHeader(this.sessionId))
     this.store = new CrashStore(env.dir, env.now())
     this.marker = new RunMarkerFile(env.dir)
+    this.notes = new ProblemNotes(env.randomBytes)
   }
 
   /** The line sink for the console wrapper. A key in an Ethereum server's address reaches neither the ring nor the file (secret-scrub.ts). */
@@ -148,6 +152,33 @@ export class DiagnosticsService {
   /** The newest record of a page that died in this run, which the sad-tab card uses to open its report. */
   crashOfPage (webContentsId: number): CrashRecord | undefined {
     return [...this.store.list()].reverse().find((record) => record.sessionId === this.sessionId && record.webContentsId === webContentsId)
+  }
+
+  /**
+   * Notes a failure that is not a crash and logs it as one `[problem <id>]` line. The summary and the detail are scrubbed of
+   * noted secrets like any log line; the detail goes into that line only, never into the note, which a report sends. A repeat
+   * writes the line again only once a minute has passed since the last. Undefined when the area or the summary is not acceptable.
+   */
+  noteProblem (problem: NewProblem): ProblemNote | undefined {
+    const now = this.env.now()
+    const note = this.notes.note({ area: problem.area, summary: scrub(problem.summary), ...(problem.code === undefined ? {} : { code: scrub(problem.code) }) }, now)
+    if (note === undefined) return undefined
+    if (this.notes.logDue(note.id, now)) {
+      const text = problemLine(note, problem.detail === undefined ? undefined : scrub(problem.detail))
+      this.notes.logged(note.id, now, logLines('warn', text, new Date(now))[0] ?? text)
+      console.warn(text)
+    }
+    return note
+  }
+
+  /** The problems noted in this run, newest first. */
+  problems (): readonly ProblemNote[] {
+    return this.notes.list()
+  }
+
+  /** The log line most recently written for a noted problem, which a report puts first when the ring has lost it. */
+  problemLineOf (id: string): string | undefined {
+    return this.notes.lineOf(id)
   }
 
   markReported (crashId: string, reportId: string | undefined): void {

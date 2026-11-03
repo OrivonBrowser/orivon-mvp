@@ -1,0 +1,23 @@
+// How a place that shows a failure notes it, and links to a report about it, without importing the service:
+// diagnostics-runner.ts fills the noter once at start. Before that, and in a unit test, nothing is noted.
+import type { NewProblem } from './problem-notes.js'
+
+let noter: (problem: NewProblem) => string | undefined = () => undefined
+
+export function setProblemNoter (next: typeof noter): void {
+  noter = next
+}
+
+/** Notes a failure Orivon is showing the person, and returns the id of its note for `problemReportPath`; undefined when diagnostics is not running or refused the note. It never throws, so a failure card can call it while it is drawn. */
+export function noteProblem (problem: NewProblem): string | undefined {
+  try {
+    return noter(problem)
+  } catch {
+    return undefined
+  }
+}
+
+/** Where a report about a noted problem opens. */
+export function problemReportPath (id: string | undefined): string {
+  return id === undefined ? '/' : `/problem/${id}`
+}

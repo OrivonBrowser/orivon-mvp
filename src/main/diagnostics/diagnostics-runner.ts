@@ -9,6 +9,7 @@ import type { Subsystem } from '../registry.js'
 import { setCrashLookups, takeEndedOnPurpose } from './crash-lookup.js'
 import { DiagnosticsService } from './diagnostics-service.js'
 import { captureConsole } from './log-ring.js'
+import { setProblemNoter } from './problem-hook.js'
 import { childProcessName, isOrdinaryEnd, processName, rendererLine, shellPageName } from './shell-console.js'
 import { isShellSchemeUrl } from '../shell/shell-session.js'
 
@@ -64,6 +65,7 @@ export function startDiagnostics (runtime: { readonly dir: string, readonly isPr
     captureConsole(console, (level, text) => { started.log(level, text) })
     started.begin()
     setCrashLookups({ page: (id) => started.crashOfPage(id)?.id, lastRun: () => started.lastRunCrash()?.id })
+    setProblemNoter((problem) => started.noteProblem(problem)?.id)
 
     app.on('before-quit', () => { quitting = true })
     // An orderly quit removes the marker; app.exit() and a crash do not reach will-quit, which is how the next start knows.
