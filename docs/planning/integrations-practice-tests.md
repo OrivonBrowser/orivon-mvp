@@ -2844,6 +2844,32 @@ PT-S6-02-3  A slow or silent Account does not stall the wallet or the password c
 
 ### S6-05 Third-party Crypto and Address-list integrations: channel proxies, conformance at
 
+````
+PT-S6-05-1  Replacing a coin's Crypto and going back keeps every site's address unchanged
+  Added:     2026-11-03, S6-05, branch wip/int-S6-05
+  Check:     With several sites connected to Nostr, some on the main address and one on an address of its own, a Crypto a site offers can be made the default and taken off again, a site is given the same address and the same kind of signature throughout, and the question names what it replaces in words a person who did not build it understands
+  Why here:  The specs prove the re-derivation of every connected site's address, that a Crypto which spells one differently is refused, and that the old Crypto is idle and gets no calls; whether the question, the order of the rows and the words of the refusal let a person decide, and whether a real Crypto from a real site spells the same address as the browser's own, can only be seen with one
+  Setup:     The branch's build on a fresh profile with the system keyring; a Web3site of the tester's own that offers a Crypto for NOSTR_0_1 (or the fixture Test Nostr from test/apps/integrations/crypto-fixture/, served from a loopback port), installed with Add from a site; three loopback pages that connect NOSTR_0_1 and sign an event, one connected with a separate address
+  Steps:     1. Connect the three pages and note the public key each shows. 2. Open orivon://integrations, then Crypto, and read the Nostr group. 3. Press Make default on the installed Crypto, read the question, press the second button once and then again. 4. Sign an event on each page and read the sheet. 5. Press Back to built-in twice. 6. Read each page's public key again and sign again
+  Expected:  Step 2: Orivon Nostr reads Built in and Default; the installed Crypto names its site, reads Verified implementation and Idle beside Make default. Step 3: the question says "Replace your Nostr support from Orivon Nostr (built in) with <name>?" and that the old one stays installed but idle; the first press of the second button only arms it. Step 4: every sheet reads the event the page sent, in the browser's own words, and the signatures verify under the keys of step 1. Step 5: the built-in one reads Default again and asks nothing. Step 6: every key is the one of step 1
+  Failure:   A public key that differs after step 3 or step 6, on any of the three pages (the Crypto spells an address the browser does not, or the group moved); a sheet that reads anything the page did not send; a swap with no question or after one press; a refusal that does not say which site would have moved
+  Evidence:  The three public keys before, during and after, a screenshot of the Nostr group in each state and of the question, and one sheet
+  Status:    open
+````
+
+````
+PT-S6-05-2  A Crypto that fails its tests at install is refused in words a person can act on
+  Added:     2026-11-03, S6-05, branch wip/int-S6-05
+  Check:     A person who adds a Crypto that spells a Nostr address the browser does not reads that nothing was added, which coin it failed for and how many tests, and does not need a developer to tell them it is not their mistake
+  Why here:  The specs prove the refusal, its wording and that nothing is written; whether the sentence reads as the publisher's failure and not the person's, and whether the person gives up on that site or tries another, is what a reader decides
+  Setup:     The branch's build; the fixture site of test/apps/integrations/crypto-fixture/ served with its behaviour set to spell the wrong address (`wrongAddress`), and a second copy that is honest, on two loopback names
+  Steps:     1. Open Add from a site... and type the name of the dishonest copy. 2. Read what the browser says and whether anything was added in orivon://integrations. 3. Repeat with the honest copy. 4. Ask the person what they would do next after step 2
+  Expected:  Step 2 says the site's Crypto did not pass the tests for NOSTR_0_1, with the number that failed out of the number that ran, nothing is listed under Crypto, and the person says the site's Crypto is faulty. Step 3 installs it with the Verified implementation line on its row
+  Failure:   A person who thinks they must change something, or who cannot tell whether the Crypto was added: the words say what was found but not that nothing happened
+  Evidence:  A screenshot of the refusal and of the Crypto page after it, and what the person said they would do
+  Status:    open
+````
+
 ### S6-06 On-the-fly integrations using the person's Account: 'Account', risk 8, 'can derive
 
 ### S6-07 Step 6 close-out: merge gate, docs, practice-test re-read, ledger, merge to main
