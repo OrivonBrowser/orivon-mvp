@@ -7,7 +7,7 @@ moment after Pay), the check on every answer a quoter gives (`check-quote.ts`), 
 (`rank.ts`), the decimal-to-base-unit arithmetic they share (`units.ts`), how an asset of the direct transfer is spelled and read (`assets.ts`), the fee bounds (`fees.ts`) and the clients of the services a facilitator's
 network node asks (`clients/`: `thornode.ts`, the THORNode API of THORChain, and `boltz.ts`, the Boltz API for swaps to Lightning, both
 over the size cap and time limit of `bounded-fetch.ts`), the Boltz facilitator (`facilitators/`: `boltz.ts` and `boltz-tree.ts`, which rebuilds a
-swap's scripts and address from the browser's own keys; `direct-transfer.ts`, the same coin or pinned token from the person to the payee with nothing between) and the BOLT 11 invoice reader (`lightning/`). The design is in
+swap's scripts and address from the browser's own keys; `direct-transfer.ts`, the same coin or pinned token from the person to the payee with nothing between; `uniswap.ts` and `uniswap-swap.ts`, a swap between a coin or a pinned token and a pinned token on mainnet, paid exactly to the payee) and the BOLT 11 invoice reader (`lightning/`). The design is in
 [`ADR-TBD-a-payment-route-is-as-trustworthy-as-its-weakest-leg-and-rules-are-allow-and-deny-lists`](../../docs/decisions/ADR-TBD-a-payment-route-is-as-trustworthy-as-its-weakest-leg-and-rules-are-allow-and-deny-lists.md).
 
 **What it depends on.** The pure modules of `src/wallet/`: the pinned token table (`src/wallet/eth/tokens.ts`, the only source of
@@ -64,3 +64,11 @@ a test network's as `USDC@sepolia`, so the same symbol on two networks is two as
 `src/wallet/eth/tokens.ts` and takes the contract and the decimals from there: a contract address, a lower-case symbol or an unpinned token is no asset, and
 no `symbol()` or `decimals()` is ever read from a chain. `fees.ts` holds the bounds above which no route is offered (500 sat/vB, a `maxFeePerGas` of 500 gwei;
 *provisional*, a season of real fees would settle them), so a node that answers an absurd rate is a node with no route and never a payment at that rate.
+
+**A Uniswap swap is priced for an exact amount out, and its quote never names the payee.** `uniswap.ts` asks the pinned QuoterV2 what each candidate route
+costs for the amount asked (the pool of each fee tier, and for two tokens the pairs of pools through the wrapped coin), all in one `eth_call` through
+Multicall3 so the person's light client is asked once, and keeps the cheapest answer. The leg's `input` is that price plus 0.5%, rounded up, and its `output` is
+exactly the amount asked: the router reverts a swap that would cost more than the input, so the person never pays above what the sheet showed. The quote
+carries the pair and the amount only; `prepare` runs locally after Pay, takes the payee from the ask, and returns the router as the target. A path of an
+exact-output swap is written from the token that comes out to the token that goes in, for the quoter and the router alike. Tether is not an input (its
+`approve` refuses to change a nonzero allowance) and the wrapped coin is neither an input nor an output (the coin is that pair).

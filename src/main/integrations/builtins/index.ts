@@ -18,6 +18,7 @@ import { scoresSource } from './scores.js'
 import { searchSource } from './search.js'
 import { standardsSource } from './standards.js'
 import { tunnelsSource } from './tunnels.js'
+import { uniswapSource } from './uniswap.js'
 
 /** What a source may read when it describes its rows. */
 export interface BuiltinEnv {
@@ -49,7 +50,8 @@ export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   cryptoSource,
   addressListSource,
   passwordsSource,
-  paymentsSource
+  paymentsSource,
+  uniswapSource
 ]
 
 /** Every row this build ships, in the order the sources are listed. */

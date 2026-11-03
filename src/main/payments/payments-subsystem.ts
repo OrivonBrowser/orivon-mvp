@@ -10,6 +10,7 @@ import type { Facilitator } from '../../payments/facilitator.js'
 import { DIRECT_TRANSFER_ID } from '../../payments/facilitators/direct-transfer.js'
 import type { PaymentRules } from '../../payments/rules.js'
 import { NO_RULES } from '../../payments/rules.js'
+import { UNISWAP_ID } from '../../payments/facilitators/uniswap.js'
 import type { Holding, SupportedAsset } from '../../payments/types.js'
 import { emptyTriageState } from '../../wallet/address-groups.js'
 import type { TriageState } from '../../wallet/address-groups.js'
@@ -27,12 +28,17 @@ import type { PaymentPorts } from './executors/direct-transfer.js'
 import type { LegExecutor } from './executors/executor.js'
 import { createRouterPorts } from './executors/router-ports.js'
 import type { RouterPortsDeps } from './executors/router-ports.js'
+import { createNonceLedger } from './executors/nonce-ledger.js'
+import { createUniswapExecutor } from './executors/uniswap.js'
+import type { UniswapPorts } from './executors/uniswap.js'
+import { createCallPort } from './executors/uniswap-ports.js'
 import { createFacilitatorRegistry } from './facilitator-registry.js'
 import { createHoldings, firstHoldingsAccount } from './holdings.js'
 import { createPaymentRulesSettings } from './payment-rules-settings.js'
 import type { PaymentRulesSettings } from './payment-rules-settings.js'
 import { createPaymentRulesStore, paymentRulesPath } from './payment-rules-store.js'
 import type { PaymentRulesStore } from './payment-rules-store.js'
+import { uniswapSource } from './uniswap-source.js'
 
 export interface PaymentsServices {
   /** The facilitators of the rows that are on, in the person's order, for the site at `origin`. None in a private session. */
@@ -81,9 +87,20 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     const ownBitcoinAddresses = async (receive: string): Promise<readonly string[]> => readers === undefined ? [receive] : await paymentsBitcoinAddresses(readers.service)(receive)
     return createRouterPorts({ callInternal, provenRead: options.provenRead() ?? noProvenRead, ownBitcoinAddresses })(origin)
   }
-  const direct = { now: options.now, testNetworks: options.testNetworks, receiptsProvable: options.receiptsProvable, portsFor }
-  const registry = createFacilitatorRegistry({ entries: options.entries, sources: [directTransferSource(direct)], privateSession: options.privateSession })
-  const executor = createDirectTransferExecutor(direct)
+  const nonces = createNonceLedger()
+  const direct = { now: options.now, testNetworks: options.testNetworks, receiptsProvable: options.receiptsProvable, portsFor, nonces }
+  const swaps = {
+    now: options.now,
+    nonces,
+    receiptsProvable: options.receiptsProvable,
+    portsFor: (origin: string): UniswapPorts => {
+      const callInternal = options.callInternal()
+      if (callInternal === undefined) throw fail('unavailable', 'the standards have not started')
+      return { ...portsFor(origin), call: createCallPort(callInternal, origin) }
+    }
+  }
+  const registry = createFacilitatorRegistry({ entries: options.entries, sources: [directTransferSource(direct), uniswapSource(swaps)], privateSession: options.privateSession })
+  const executors = new Map<string, LegExecutor>([[DIRECT_TRANSFER_ID, createDirectTransferExecutor(direct)], [UNISWAP_ID, createUniswapExecutor(swaps)]])
   const rules = options.rules ?? createPaymentRulesStore({ path: null })
   const ruleSettings = createPaymentRulesSettings({ store: rules, facilitatorIds: registry.rowIds, shielding: registry.shielding })
   const holdings = createHoldings({
@@ -108,7 +125,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     facilitators: registry.active,
     supportedAssets: registry.supportedAssets,
     holdings: async (origin) => options.privateSession ? [] : await holdings(origin),
-    executorFor: (facilitatorId) => options.privateSession || facilitatorId !== DIRECT_TRANSFER_ID ? undefined : executor,
+    executorFor: (facilitatorId) => options.privateSession ? undefined : executors.get(facilitatorId),
     rules: rules.rules,
     priority: registry.priority,
     ruleSettings
