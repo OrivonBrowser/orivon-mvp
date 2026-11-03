@@ -138,3 +138,5 @@ body[data-overlay='confirm-sheet'] .cs-pay .cs-details { margin-top: 4px; }
 body[data-overlay='confirm-sheet'] .cs-pay-foot { gap: 12px; }
 body[data-overlay='confirm-sheet'] .cs-confirm:disabled { opacity: 0.5; }
 body[data-overlay='confirm-sheet'] .cs-pay > * { flex: none; }
+/* The facts of a payment keep their height whole: the rows below them are what scrolls. */
+body[data-overlay='confirm-sheet'] .cs:has(.cs-pay) .cs-facts { flex: none; }

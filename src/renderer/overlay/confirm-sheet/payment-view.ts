@@ -66,7 +66,7 @@ function detailsBlock (view: ConfirmView, body: PaymentBody): HTMLElement {
   return h('dl', { className: 'cs-details' }, ...row('Asked by', who), ...row('Through', view.code), ...pays)
 }
 
-/** The rows of the payment, the notice that says why none can be paid, the offer to set the rule aside once, and Details when open. */
+/** The notice that says why none can be paid and the offer to set the rule aside once, over the rows of the payment, and Details when open. */
 export function paymentBody (view: ConfirmView, body: PaymentBody, state: PaymentPageState, actions: PaymentActions): HTMLElement {
   const waive = body.canWaive && view.phase === 'ask'
     ? h('button', { type: 'button', className: 'btn cs-waive', onclick: () => { actions.waive() } }, 'Pay without the rule this once')
@@ -74,9 +74,9 @@ export function paymentBody (view: ConfirmView, body: PaymentBody, state: Paymen
   if (waive !== null) waive.dataset['key'] = 'waive'
   return h('section', { className: 'cs-body cs-pay', ariaLabel: 'Ways to pay' },
     body.waived ? h('p', { className: 'cs-waived' }, 'Your rule is set aside for this payment only.') : null,
-    body.routes.length === 0 ? null : h('ol', { className: 'cs-routes' }, ...body.routes.map((route) => routeItem(route, body, view, state, actions))),
     body.notice === undefined ? null : h('p', { className: 'cs-notice', role: 'status' }, body.notice),
     waive,
+    body.routes.length === 0 ? null : h('ol', { className: 'cs-routes' }, ...body.routes.map((route) => routeItem(route, body, view, state, actions))),
     state.detailsOpen ? detailsBlock(view, body) : null)
 }
 

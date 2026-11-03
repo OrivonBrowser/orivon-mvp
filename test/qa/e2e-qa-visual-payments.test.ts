@@ -172,7 +172,7 @@ for (const scheme of SCHEMES) {
         const { site, view } = await newPaySite(app, chrome, servers, 'visual-pay-none')
         const sheet = await askPay(app, site, view, true)
         await state(check, app, `payment-sheet-no-route-${scheme}`, {
-          expected: 'The tab dimmed under the wash with one sheet centred on it, the header "asks you to pay 25.00 USD" and, at its right, "Your rule: Ethereum payments only nobody". One or more dimmed rows each carry "breaks your rule: only nobody" and none is selected. Under the rows the plain sentence "No route meets your rules." and an outlined button "Pay without the rule this once". At the foot "Details" at the left, "Cancel" and a greyed, disabled "Pay" at the right. Nothing overlaps or is cut off.',
+          expected: 'The tab dimmed under the wash with one sheet centred on it, the header "asks you to pay 25.00 USD" and, at its right, "Your rule: Ethereum payments only nobody". One or more dimmed rows each carry "breaks your rule: only nobody" and none is selected. Above the rows, under the facts, the plain sentence "No route meets your rules." and an outlined button "Pay without the rule this once". At the foot "Details" at the left, "Cancel" and a greyed, disabled "Pay" at the right. Nothing overlaps or is cut off.',
           action: 'Opened a page, asked to be paid 25.00 USD and allowed the site to ask, with a rule that only a provider named "nobody" may be used.',
           audit: { pages: [sheet], verticalScroll: 'forbid' },
           maxDiffRatio: NAMES_A_PORT
