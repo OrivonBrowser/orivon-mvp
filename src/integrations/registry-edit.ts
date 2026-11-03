@@ -208,9 +208,12 @@ function identityOf (input: NewEntry, type: IntegrationType): Identity | Registr
   return { id: `${origin}#${declaration.id}`, name: declaration.name, builtIn: false, principal, origin, declarationHash: input.declarationHash, declaration }
 }
 
+/** An installed dashboard sees every integration the person installed, so it is never active because nothing else was: only choosing it, after its question, makes it so. */
+const startsIdle = (input: NewEntry, type: IntegrationType): boolean => !input.builtIn && type === 'dashboard'
+
 /**
  * Adds a row. An id is one integration of one type, so a row whose id another type already uses is refused. It lands below the last row of its key and never moves one above it, except that a built-in may name the place it starts in. An exclusive group's new row is
- * idle unless none is active, an ordered or additive group's is on, and the first row of a key that keeps a default
+ * idle unless none is active (an installed dashboard's always is), an ordered or additive group's is on, and the first row of a key that keeps a default
  * becomes it. An installed row's principal is built here, and the add is refused when the origin or the id cannot
  * make one, or when the key is not one the declaration lists.
  */
@@ -228,7 +231,7 @@ export function add (entries: readonly IntegrationEntry[], input: NewEntry): Reg
     type,
     key: input.key,
     scope: type === 'tunnel' ? scopeOfKey(input.key) : BROWSER_SCOPE,
-    state: started ?? (group === 'exclusive' && members.some((member) => member.state === 'on') ? 'idle' : 'on'),
+    state: started ?? (group === 'exclusive' && (startsIdle(input, type) || members.some((member) => member.state === 'on')) ? 'idle' : 'on'),
     order: members.reduce((next, member) => Math.max(next, member.order + 1), 0),
     installedAt: input.installedAt
   }

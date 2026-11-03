@@ -1,11 +1,12 @@
 // INTEGRATION_LIST_0_1 answered by the browser itself: one record for each installed integration and built-in, with where it came
 // from, the standard codes it provides and how it is doing. A core provider (`ProviderBook.add` with `core`), so no integration can
-// answer the code or be asked in the browser's place; a dashboard reads it to show the person what they have.
+// answer the code or be asked in the browser's place; a dashboard reads it to show the person what they have. It answers the page of
+// the dashboard in use and no other page of that site, whatever the site holds.
 import { fail } from '../../broker/errors.js'
 import { entryProvides } from '../../integrations/dependency-graph.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
-import type { CodeProvider } from '../standards/standard-router.js'
+import type { CodeProvider, ProviderContext, ServedParties } from '../standards/standard-router.js'
 
 export const INTEGRATION_LIST_PROVIDER_ID = 'builtin-integration-list'
 
@@ -56,14 +57,25 @@ export function listIntegrations (source: IntegrationListSource): readonly Liste
   return listed.slice(0, MAX_ROWS)
 }
 
-export function createIntegrationListProvider (source: IntegrationListSource): CodeProvider {
+/** Who may be answered: the page behind a call, and whether it is the dashboard in use. */
+export interface ListAccess {
+  readonly partiesOf: (context: ProviderContext) => ServedParties | undefined
+  /** Whether `contents` is a page of the dashboard the person uses now, for the site `origin`. */
+  readonly isDashboardPage: (contents: unknown, origin: string) => boolean
+}
+
+export function createIntegrationListProvider (source: IntegrationListSource, access: ListAccess): CodeProvider {
   return {
     id: INTEGRATION_LIST_PROVIDER_ID,
     name: 'Your browser',
     where: 'this computer',
     codes: ['INTEGRATION_LIST_0_1'],
-    async call (_code, fn) {
+    async call (_code, fn, _args, context) {
       if (fn !== 'list') throw fail('unavailable', 'no provider can answer this call now')
+      // The grant is the site's, which an ordinary tab of the site holds as much as its dashboard: the answer is for the dashboard's page alone.
+      const parties = access.partiesOf(context)
+      const page = parties?.page
+      if (parties === undefined || page === undefined || !page.stillOn(parties.caller) || !access.isDashboardPage(page.contents(), parties.caller)) throw fail('denied', 'this call is not allowed')
       return listIntegrations(source)
     }
   }
