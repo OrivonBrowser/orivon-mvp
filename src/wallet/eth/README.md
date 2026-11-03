@@ -8,14 +8,14 @@ with the readers of [`../sign-payloads/`](../sign-payloads/index.ts) (`eth.ts`, 
 `eth-address.ts`), through `eth-calldata.ts` (the token functions), `eth-typed-facts.ts` (permits), `eth-siwe.ts` (EIP-4361),
 `eth-known.ts` (networks, and a token by the pinned table below) and `eth-facts.ts` (the one-line form). `tokens.ts` is the pinned token table: chain, contract, symbol, decimals and where each address came from, pure data with no imports. It is the only source of a token for the decoder, the payment planner and the executors; a token it does not list is shown as its address with raw base units, and nothing reads `symbol()` or `decimals()` from a chain. `eth-address-lists.ts` holds the three Address
 lists. `eth-vectors.json` is the table of published and cross-checked values the code must reproduce, and `conformance.ts`
-runs the module's behaviour vectors against any implementation of the Crypto. `eth-signed.ts` reads a signed transaction back (its id, chain, nonce, recipient, gas, fees, value and data), and `eth-token-calls.ts` holds the ERC-20 `transfer` and `balanceOf` calls, the Multicall3 batch and the check that a log is a transfer. `chainlink.ts` is the one file here that reads
+runs the module's behaviour vectors against any implementation of the Crypto. `eth-signed.ts` reads a signed transaction back (its id, chain, nonce, recipient, gas, fees, value and data), and `eth-token-calls.ts` holds the ERC-20 `transfer` and `balanceOf` calls, the Multicall3 batch and the check that a log is a transfer. `uniswap-contracts.ts` pins Uniswap's router, its older router and its quoter per chain, with where each address was taken from, and `uniswap-calls.ts` writes the calls a swap makes (the quoter's, the Universal Router's `execute`, the allowances of a token and of Permit2) and reads their answers. `decoders/` holds the readers of the contracts a person signs a call to, registered in `eth-decoder.ts` (`ROUTER_READERS`): `universal-router.ts` reads a call to Uniswap's router and `universal-router-parse.ts` is its parser. `chainlink.ts` is the one file here that reads
 a price and signs nothing: the call a Chainlink feed takes (`latestRoundData()`), the two mainnet USD proxies with where each
 is listed, and the checks (positive, complete, no older than two hours, not ahead of the clock) that turn the answer into a
 price; [`src/main/network-nodes/`](../../main/network-nodes/README.md) makes the call through the person's Ethereum node.
 
 **What it depends on.** [`../crypto.ts`](../crypto.ts), [`../account.ts`](../account.ts), [`../address-list.ts`](../address-list.ts),
 the payload readers named above, `src/standards/conformance.ts` (for the adapter), `@noble/curves` and `@noble/hashes`, and
-`viem` in `eth-crypto.ts`, to serialise a transaction, in `eth-signed.ts`, to parse one, and in `chainlink.ts` and `eth-token-calls.ts`, for the ABI of a call.
+`viem` in `eth-crypto.ts`, to serialise a transaction, in `eth-signed.ts`, to parse one, and in `chainlink.ts`, `eth-token-calls.ts` and `uniswap-calls.ts`, for the ABI of a call.
 
 **What it must never import.** `electron`, `node:*`, anything in `src/main/`, `src/broker/` or `src/preload/`, the key layer
 (`keys/`) from non-test code, or another coin's folder. `viem` is imported by no file outside this folder, and by no payload
@@ -72,6 +72,15 @@ to both.
 **The network is read at most five times, and never trusted for the chain.** `prepare` reads the chain, then the nonce, the gas
 estimate and the fees as the page left them open. A page naming another chain than the browser's is refused rather than signed
 for a network the person was not shown. Gas is capped at 30 000 000.
+
+**A call to Uniswap's router is read command by command, and what it cannot read it says.** The Universal Router runs a string of commands, so a headline
+that read only the first would hide the rest: `decoders/universal-router.ts` reads every command (its type is the byte's low six bits, the top bit is the
+allow-revert flag and is shown) and names every address that is paid, so a swap that reads "for 1,500 USDC" cannot also sweep, transfer or pay a share to
+someone the sheet did not name. A recipient that is not the signer is written into the headline. The parser takes only the canonical encoding (offsets,
+zero padding and length exact), because a lax reader and the contract would otherwise read two different calls from one set of bytes. A call to a pinned
+router that has no steps, an unknown command, a reserved bit, more than twelve commands or an encoding the parser will not read is rated severe (the
+black-on-red sheet) whatever its kind, as is an unlimited approval; a router that is not pinned is no router and reads as an unknown contract call. The
+slippage a swap allows is not in the calldata and is not claimed: it is the input amount the sheet shows ("up to"), which the router enforces.
 
 **The vectors are frozen and say where each came from.** A row that names a specification, documentation page or test file
 holds the value published there. A row that names viem was computed once by viem and is recomputed by

@@ -3002,6 +3002,18 @@ PT-S8-03-1  A Sepolia USDC transfer with test funds is signed once, mined, and f
 
 ### S8-04 Uniswap on-chain facilitator: QuoterV2 via Helios, Universal Router, facts decoder
 
+````
+PT-S8-04-1  A mainnet Uniswap quote read through the synced light client returns before the payment sheet gives up waiting
+  Added:     2026-10-31, S8-04, branch wip/int-S8-04
+  Check:     With the built-in Ethereum light client synced to mainnet, the Uniswap facilitator's one batched eth_call (every candidate route of ETH to USDC, priced by the pinned QuoterV2 behind Multicall3) answers with a quote inside the time the payment sheet waits for quotes, and measures how long it takes
+  Why here:  Every unit test answers the quote from a fake node in no time, and the fork spec reads a node that holds the state locally; only a light client that proves each storage slot it reads shows how long a quote that touches many pools really takes, which is the part of this facilitator that decides whether the sheet shows a Uniswap route or drops it
+  Setup:     The e2e build (node scripts/build-e2e.mjs) launched with ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on, on a network that reaches Ethereum mainnet beacon and execution servers, and the light client left to sync until Settings shows it synced. A page of a site the tester controls open in a tab. The seam that calls the facilitator from the main process (a throwaway patch that calls paymentsServices().facilitatorFor('builtin:uniswap', origin).quote(...) as src/main/payments/tests/payments-subsystem.test.ts does) with the clock printed before and after each call
+  Steps:     1. Ask for a quote of ETH to USDC for 1,500 USDC and write down the milliseconds the call took. 2. Ask again at once and write down the milliseconds. 3. Ask for a quote of DAI to USDC for 1,500 USDC and write down the milliseconds. 4. Ask for a quote of USDC to ETH and read the answer. 5. Turn the light client off and ask the first question again. 6. Read how long the payment sheet waits for quotes (the planner's budget) and compare it with the figures of steps 1 to 3. 7. Pay 1,500 USDC with DAI for the first time from an address that has never approved Permit2, confirming each of the three sheets as a person would, and write down the seconds from Pay to the signed router call  Expected:  Step 1: one quote whose input is within a few percent of 1,500 divided by the day's ETH price, whose target is the router 0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af, and which took less than the sheet's wait. Step 2: the same or faster. Step 3: one quote of about 1,500 DAI. Step 4: no quote and no error, since this facilitator buys tokens and never Ether. Step 5: no quote and no hang. Step 6: every figure is under the wait with room to spare. Step 7: the router call is signed before the token quote's four minutes end, with time to spare
+  Failure:   A figure above the sheet's wait: the batch has to be smaller (fewer routes asked at once) or the wait longer, and this entry becomes a bug with the figures written in. A quote whose input is far from the market price: a route was priced through a pool that holds almost nothing. A hang at step 5: a port waits on a light client that is off
+  Evidence:  The four milliseconds figures, the quote objects of steps 1 and 3 as JSON, and the planner's wait that step 6 read
+  Status:    open
+````
+
 ### S8-05a THORNode client, THORNODE_NET_0_1 JSON module and the built-in THORNode node beside the
 
 ````
