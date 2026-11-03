@@ -1,6 +1,6 @@
 // The short messages the page tools show over the page, and the call that shows one. A message is
 // a code here so a caller cannot invent wording, and a file name travels beside its text, never inside it.
-import { noteProblem } from '../diagnostics/problem-hook.js'
+import { failureDetail, noteProblem } from '../diagnostics/problem-hook.js'
 import type { CommandId } from '../shortcuts/commands.js'
 import type { ShellWindow } from '../shell/window-registry.js'
 
@@ -104,7 +104,7 @@ export function toastView (code: ToastCode, name?: string, reveals = false): Toa
 
 /** Notes `code` as a failure of Orivon's own and answers the note's id. `failure` is an error, or the state the person did not see, and reaches only the log. */
 function noteFailure (code: ToastCode, failure: unknown): string | undefined {
-  const detail = failure instanceof Error ? failure.stack ?? failure.message : failure === undefined ? undefined : String(failure)
+  const detail = failureDetail(failure)
   return noteProblem({ area: 'page-tools', summary: TOAST_TEXT[code].text, code, ...(detail === undefined ? {} : { detail }) })
 }
 

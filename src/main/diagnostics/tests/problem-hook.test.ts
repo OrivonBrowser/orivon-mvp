@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { noteProblem, problemReportPath, setProblemNoter } from '../problem-hook.js'
+import { failureDetail, noteProblem, problemReportPath, setProblemNoter } from '../problem-hook.js'
 
 afterEach(() => { setProblemNoter(() => undefined) })
 
@@ -27,5 +27,15 @@ describe('problemReportPath', () => {
   it('opens the report at the note, or the plain form when there is none', () => {
     expect(problemReportPath('0123456789abcdef')).toBe('/problem/0123456789abcdef')
     expect(problemReportPath(undefined)).toBe('/')
+  })
+})
+
+describe('failureDetail', () => {
+  it('is the stack of an error, the text of anything else, and nothing for no failure', () => {
+    const error = new Error('render')
+    expect(failureDetail(error)).toBe(error.stack)
+    expect(failureDetail(new Error('no stack', { cause: 1 }))).toContain('no stack')
+    expect(failureDetail('the page had crashed')).toBe('the page had crashed')
+    expect(failureDetail(undefined)).toBeUndefined()
   })
 })
