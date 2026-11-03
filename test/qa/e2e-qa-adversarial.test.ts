@@ -20,8 +20,9 @@ import { confirmGone } from '../support/confirm-support.js'
 import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { allowOnThisSite, request, refused } from '../integrations/ethereum-support.js'
+import { nostr, OWN_KEY, refused as nostrRefused, DECLINED, EVENT } from '../integrations/nostr-support.js'
 import { startAppServer } from '../integrations/use-support.js'
-import { questionGone, stubNativeDialogs } from '../support/question-support.js'
+import { answerQuestion, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
 import { collected, windowGeometry } from '../support/qa-evidence.mjs'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit, visitWithoutPage, type FixtureServer } from '../support/qa-helpers.js'
@@ -236,6 +237,50 @@ describe('window.ethereum: a page speaks for its own origin and a frame has noth
       await connected.close()
       await framed.close()
       await rpc.close()
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
+})
+
+describe('window.nostr: a page speaks for its own origin and a frame has nothing of its parent', () => {
+  const OTHER_KEY = 'd41b22899549e1f3d335a31002cfd382174006e166d3e658e3a5eecdb6463573'
+
+  it('answers a second origin as itself when another is connected, refuses an event that names another key, and a cross-origin frame cannot reach its parent\'s provider', async () => {
+    const { app, chrome } = await launchShell({ env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE } })
+    const framed = await startAppServer({ '/': { type: 'text/html; charset=utf-8', body: '<!doctype html><title>other</title><body>other</body>' }, '/frame.html': { type: 'text/html; charset=utf-8', body: '<!doctype html><title>frame</title><body>frame</body>' } })
+    const connected = await startAppServer({ '/': { type: 'text/html; charset=utf-8', body: `<!doctype html><title>connected</title><body><iframe id="child" src="${framed.origin}/frame.html"></iframe></body>` } })
+    try {
+      await stubNativeDialogs(app)
+      const first = { server: connected, view: await visit(app, chrome, `${connected.origin}/`) }
+      const pending = nostr(first, 'getPublicKey')
+      await allowOnThisSite(app)
+      expect(await pending).toEqual({ ok: true, result: OWN_KEY })
+
+      // The frame in the connected page has no provider of its own, and the page that embeds it cannot be reached from it.
+      const frame = first.view.frames().find((candidate) => candidate.url().startsWith(framed.origin))
+      expect(frame, 'the frame loaded').toBeDefined()
+      const seen = await frame?.evaluate(() => {
+        let parentRead: string
+        try { parentRead = typeof (window.parent as unknown as { nostr?: unknown }).nostr } catch (error) { parentRead = (error as Error).name }
+        return { own: typeof (window as unknown as { nostr?: unknown }).nostr, parentRead }
+      })
+      expect(seen).toEqual({ own: 'undefined', parentRead: 'SecurityError' })
+
+      // The connected page cannot have the Account sign as a key it does not hold, with no sheet drawn for it.
+      expect(await nostr(first, 'signEvent', { ...EVENT, pubkey: OTHER_KEY })).toEqual(nostrRefused('invalid'))
+      expect(await confirmGone(app)).toBe(true)
+
+      // Another origin, in the same browser, is not connected by the first one's grant: it is asked on its own account, and a decline gives it nothing.
+      const second = { server: framed, view: await visit(app, chrome, `${framed.origin}/`) }
+      const asking = nostr(second, 'signEvent', EVENT)
+      await waitQuestion(app)
+      await answerQuestion(app, 'Not now')
+      expect(await asking).toEqual({ ok: false, code: 'denied', message: DECLINED })
+      expect(await confirmGone(app)).toBe(true)
+      expect(await questionGone(app)).toBe(true)
+    } finally {
+      await closeElectron(app).catch(() => {})
+      await connected.close()
+      await framed.close()
     }
   }, QA_TEST_TIMEOUT_MS * 2)
 })

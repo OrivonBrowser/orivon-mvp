@@ -210,7 +210,7 @@ describe('signEvent', () => {
 
   it('refuses the shared key on a site with a key of its own, and the site\'s own key where the shared one was given, before any signature', async () => {
     const { handle } = handlerOf()
-    const separate = worldOf({ key: SHARED === KEY ? PEER : KEY, held: [row('public-key'), row('sign')] })
+    const separate = worldOf({ key: KEY, held: [row('public-key'), row('sign')] })
     expect(await handle(ORIGIN, { method: 'signEvent', params: [{ ...EVENT, pubkey: SHARED }] }, separate.tools)).toEqual(refused('invalid'))
     expect(separate.calls.some((call) => call.fn === 'signEvent')).toBe(false)
     const shared = worldOf({ key: SHARED, held: [row('public-key'), row('sign')] })
