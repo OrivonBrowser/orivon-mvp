@@ -12,7 +12,14 @@ export interface CompatRequest {
 /** What a shim is answered: the value, or the code and words of the error the dApp is thrown. Never an `OrivonError`: a shim's error codes are its own standard's. */
 export type CompatReply =
   | { readonly ok: true, readonly result: unknown }
-  | { readonly ok: false, readonly code: number, readonly message: string }
+  /** `data` is what a library decodes the failure from (an execution revert's return data); most errors carry none. */
+  | { readonly ok: false, readonly code: number, readonly message: string, readonly data?: string }
+
+/** One event of a shim, as the page's listeners hear it: the name they registered for, and what they are called with. */
+export interface CompatEvent {
+  readonly name: string
+  readonly value: unknown
+}
 
 const MAX_METHOD = 64
 /** More than the largest honest request: 64 KiB of calldata is 128 Ki hexadecimal characters, and typed data is capped at 64 Ki. */

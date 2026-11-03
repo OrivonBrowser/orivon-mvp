@@ -63,7 +63,7 @@ export interface InstallRunDeps extends InstallPlanDeps {
   /** Adds and updates the extensions a site carries, which the extension subsystem installs. Absent, a site's extension is refused as one this build cannot run. */
   readonly siteExtensions?: SiteExtensions | undefined
   /** Asks the update of the site's integrations that are installed already, when the files a new one needs are another version of the ones they run. */
-  readonly updates?: { readonly beforeInstall: (hintedUrl: string, caller?: DialogCaller, signal?: AbortSignal, added?: PlanItem[]) => Promise<'updated' | 'kept' | 'cancelled' | 'none'> }
+  readonly updates?: { readonly beforeInstall: (hintedUrl: string, caller?: DialogCaller, signal?: AbortSignal, added?: PlanItem[]) => Promise<'updated' | 'kept' | 'cancelled' | 'none' | { readonly refused: Refusal }> }
 }
 
 export interface InstallRunRequest extends InstallPlanRequest {
@@ -299,6 +299,7 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
   let fetched = await fetchFiles(deps, plan, items, request)
   if ('refusal' in fetched && fetched.refusal.code === 'other-bundle' && deps.updates !== undefined) {
     const first = await deps.updates.beforeInstall(request.hintedUrl, request.caller, request.signal, updated)
+    if (typeof first === 'object') return done(refused(first.refused))
     if (first === 'cancelled') return done({ outcome: 'cancelled' })
     if (first === 'updated') fetched = await fetchFiles(deps, plan, items, request)
   }
