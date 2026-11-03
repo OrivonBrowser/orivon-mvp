@@ -4473,6 +4473,8 @@ PT-FX-64-3  A hidden integration page that calls window.print() raises no print 
   Expected:  Step 2: no print dialog, panel or window appears anywhere, and the browser stays responsive. Step 3: the print queue holds nothing from the browser.
   Failure:   A print dialog or panel on screen: the sandbox was not applied to the host's document. A browser that stops answering until the dialog is closed: the page's call blocks its renderer.
   Evidence:  A screen recording of step 2 and the print queue after step 3
+  Status:    open
+````
 ### FX-60 An installed Account's own panel opened from orivon://integrations outside a signature, so a device Account can be set up
 
 ````
