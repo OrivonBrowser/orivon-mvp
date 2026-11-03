@@ -4529,4 +4529,15 @@ PT-FX-66-1  A site in a private window is never given the address another site h
   Failure:   The address of step 2 equals the one of step 1: two sites hold one address and can read each other's history
   Evidence:  The three addresses beside the normal window's table
   Status:    open
+
+PT-FX-66-2  An account removed in a normal window stops signing in a private window that was already open, on a real keyring
+  Added:     2026-11-03, FX-66, branch wip/int-FX-66
+  Check:     That after the person removes an account in a normal window, a private window that was open before the removal no longer gives a site that account's address and cannot sign with it
+  Why here:  The unit specs use a stand-in keyring and a file in a temporary folder; only the real keyring, and a real second window process that was lent the file, show that the removal reaches a private window which is already running
+  Setup:     A test build of this branch on Windows and macOS, each with a fresh profile and two throwaway accounts, Old account and Main account. Settings, Accounts: Allow in private windows on for the built-in Account. A test page that asks for an Ethereum address and signs a message
+  Steps:     1. Open a private window, open the test page, connect and read the address it was given. 2. In a normal window open orivon://wallet, remove Old account after the double press. 3. Without closing the private window, press Sign message on the test page, then reload it and connect again. 4. Read the address the page is given and whether the sheet names Old account
+  Expected:  Step 3: the signature is not made with Old account's key, and the connect is offered Main account's address or none, never Old account's
+  Failure:   The private window signs with, or shows the address of, the removed account
+  Evidence:  The addresses before and after, and the sheet's account name
+  Status:    open
 ````

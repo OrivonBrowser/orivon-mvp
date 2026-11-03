@@ -128,7 +128,11 @@ on Allow in private windows for it in a normal window (a new Account row answers
 signer and lists no account. With it on, the process that opened the session names the profile's `keystore.json` on the
 command line (`--orivon-private-keystore=`, accepted only by a private process, an absolute path), and the keystore opens
 it as `borrowed`: it reads the file and opens phrases through the keyring, and never writes, re-seals, sets aside, creates
-or imports. A lent file that cannot be read is left where it is and lists nothing.
+or imports. A lent file that cannot be read is left where it is and lists nothing. The lent file is looked at on every list and every phrase
+(size, time and identity) and read again when it changed, so an account the person removes in a normal window stops being listed and
+signed with in an open private window at once; the private runtime holds only the accounts the file held when it opened, so an account
+made later in the profile is not lent to it. The seed of a removed account stays in the signer process until its idle lock, with no
+way to ask for it.
 
 **A phrase reaches a page only after the person pressed twice, from main, and never comes back from it.** The page asks to
 show an account's phrase; `wallet-domain.ts` asks the question itself, on the tab the page is in, with a double-press
