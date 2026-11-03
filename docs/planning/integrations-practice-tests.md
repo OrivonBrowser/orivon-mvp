@@ -1732,6 +1732,7 @@ PT-S3-01b-1  A second IPFS source takes over when the first stalls within the fi
 ````
 
 ### S3-01c 'No source yet [Find one]' rows for record types nobody gathers
+none: the row, its Find one button and the sheet are driven from a real Loading page by test/integrations/e2e-loading-find-one.test.ts against a fixture catalogue, and their screenshots are read against the states of test/qa/e2e-qa-visual-loading.test.ts; what a real catalogue lists is PT-S2-10-1.
 
 ### S3-02 Source reports checked, level capped by the source, re-ask extended to code grants
 
@@ -1764,8 +1765,10 @@ PT-S3-03-1  A real Arweave transaction and a real torrent are asked of the provi
 ````
 
 ### S3-04 Attila accepts the widened identifiers
+none: the change is in web3-score-manager, and a provider that publishes the widened identifiers is the setup of PT-S3-03-1, which finds them in a real bucket.
 
 ### S3-05 Step 3 close-out: gate, adversarial review of the verifier and loader diff
+none: it writes documents and changes no behaviour; each step 3 package has its own entry or its reason.
 
 ### S4-01 Contracts: page-hosted integration API, incl. provideTunnel
 
