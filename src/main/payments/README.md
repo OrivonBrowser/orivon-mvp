@@ -6,22 +6,38 @@ holdings, and the executor of a facilitator's legs. `facilitator-registry.ts` tu
 the person's order, into facilitators made for the paying site. `direct-transfer-source.ts` is the built-in direct transfer: its row
 (`builtin:direct-transfer`, "Direct transfer (built in)"), appended to [`../integrations/builtins/index.ts`](../integrations/builtins/index.ts), and the
 facilitator of [`../../payments/facilitators/direct-transfer.ts`](../../payments/facilitators/direct-transfer.ts) over that site's reads.
+`thorchain-source.ts` is the built-in THORChain: its row (`builtin:thorchain`, "THORChain (built in)") and the facilitator of [`../../payments/facilitators/thorchain.ts`](../../payments/facilitators/thorchain.ts) over the node standard and that site's Ethereum reads.
+`uniswap-source.ts` is the built-in Uniswap row (`builtin:uniswap`, "Uniswap (on-chain)"), appended the same way, and the facilitator of
+[`../../payments/facilitators/uniswap.ts`](../../payments/facilitators/uniswap.ts) over that site's reads, which include the one `eth_call` that prices a swap.
 `holdings.ts` asks the wallet's one balance reader for the first Account's balances, the pinned tokens included. `leg-scores.ts` rates the legs of the routes the planner composed. `executors/` holds the
-executor of the direct transfer and the ports it reaches the world through.
+executors of the direct transfer, of THORChain and of Uniswap and the ports they reach the world through.
 
 | File | Job |
 |---|---|
 | `payments-subsystem.ts` | `createPaymentsServices`, `paymentsSubsystem`, `paymentsServices()`, and `providePaymentsEnvironment`, which `src/main/index.ts` calls once the shell exists with the test-network setting and the light client's host |
 | `facilitator-registry.ts` | `createFacilitatorRegistry`: the rows that are on, in the person's order; none in a private session |
 | `direct-transfer-source.ts` | the direct transfer's row and `FacilitatorSource` |
+| `thorchain-source.ts` | THORChain's row and `FacilitatorSource` |
+| `uniswap-source.ts` | Uniswap's row and `FacilitatorSource`: a coin and the pinned tokens, never the wrapped coin |
 | `holdings.ts` | `createHoldings`: balances read as `internal:payments` for the paying site; `firstHoldingsAccount` picks the Account the popover shows first |
+| `pay-request.ts` | `createPayRequests`: the gate a page's `orivon.pay` passes (and `beginInternal`, for a payment main built), the sheet or the notice that stands in for it, and the status a page polls |
+| `pay-offer.ts` | `readOffer`: a request read into what the sheet shows (each way to be paid with its checked address and invoice) and the `PaymentAsk` planning reads |
+| `pay-records.ts` | `createPayRecords`: the payments pages asked for, each readable by its origin alone, with the caps on records and long polls |
+| `pay-sheet.ts` | `PaymentSheet`, the one call that shows the routes and settles when the sheet is closed: types only |
+| `install-pay.ts` | `installPay`: wires the gate to the shell's tabs, the pop-up blocker's record of the person's input and the question panel, and publishes `ctx.payHost` |
 | `leg-scores.ts` | `createLegScores`: each leg's Web3 Score from the contract its signature is for, and the route's weakest-leg score; `legSubject` |
 | `executors/executor.ts` | `LegExecutor` (`start`, `advance`, `adopt`), `LegState`, `ConfirmedLeg`, `LegError` |
 | `executors/direct-transfer.ts` | `createDirectTransferExecutor`: dispatches a leg to the Ethereum or the Bitcoin half |
 | `executors/ethereum-transfer.ts`, `executors/bitcoin-transfer.ts` | the two halves: the checks before a signature, the signature, the held bytes, and what done means |
 | `executors/nonce-ledger.ts` | Ethereum nonces given out one at a time per paying address and chain |
+| `executors/uniswap.ts` | `createUniswapExecutor`: prices again, lets Permit2 take exactly the cap when the input is a token, and signs the router call |
+| `executors/uniswap-ports.ts` | `createCallPort`: `eth_call` through the router's internal door for the paying site |
 | `executors/ports.ts` | the ports an executor reaches the world through, so it runs under plain tests with fakes |
 | `executors/router-ports.ts` | the ports over the router's internal door and the light client's proven read |
+| `executors/thorchain.ts` | `createThorchainExecutor`: the checks after Pay, the deposit of either chain, and the wait for the payout |
+| `executors/thorchain-bitcoin.ts`, `executors/thorchain-ethereum.ts` | the two deposits: the vault first and one data output with the memo for Bitcoin; `depositWithExpiry` on the pinned router, and for a token an exact allowance signed with it and sent first, for Ethereum |
+| `executors/thorchain-outbound.ts` | what makes a swap done or refunded: the destination chain showing the payout (or the refund), tied to the deposit by its memo |
+| `executors/thorchain-state.ts`, `executors/thorchain-ports.ts`, `executors/thorchain-router-ports.ts` | the state a THORChain leg keeps, the ports it adds to a payment's, and their wiring over the node standard |
 
 **What it depends on.** `src/payments/` (the planner and the direct transfer), `src/wallet/` (the pinned tokens, the encoders, the readers of a
 signed transaction and of a PSBT), the router's internal door, the wallet's readers (`../wallet/wallet-readers.ts`) and the operation score lookup (`../browsing/operation-score.ts`).
@@ -33,6 +49,22 @@ executor, and it never reads `symbol()` or `decimals()` from a chain.
 `payments-subsystem.ts` reads the process (`ctx`).
 
 ## Design notes
+
+**A page's payment passes one gate, in this order, before anything about the person is read** (`pay-request.ts`): the sender is a normal tab
+(an app's hidden child host is not, and is answered `unavailable` with no sheet), the request reads, the tab has no sheet open (`limit`), the
+browser saw a click or key press in that tab and spends it (`denied`: one input, one sheet), and the site holds its right to ask. The call
+then answers with the payment's id and the sheet opens after it, so a page whose call timed out cannot ask again unaware of the first sheet.
+The input is the browser's record of what reached the tab, never `navigator.userActivation`, which the page can rewrite in its own world.
+
+**Every payment that ends unpaid before the person confirmed a route ends `denied`**, whether they closed the sheet, nothing could pay it or
+the window is private, and a page reads `asking` until then. A route the person confirmed reads `paying`, then `paid` with a receipt main
+checked, or `failed`. An id that is unknown, another origin's or no longer kept reads as a payment that ended unpaid, so a stranger learns
+nothing from asking. Until the sheet exists, the person is told there is none and the payment ends the same way. The kept records and the long
+polls are capped per origin (*provisional*: no owner decision sets the numbers).
+
+**A fiat price is offered in a dollar coin only.** The ask carries a way to be paid when its asset is the unit of the price, or when a dollar
+price is paid in USDC (one to one, *provisional*); any other fiat price waits for a price source, so such a way is read and kept for the sheet
+but not planned.
 
 **The principal.** `internal:payments` is on the internal list (`src/broker/policy/principal.ts`) and is never parsed from a frame or a
 payload. The wallet answers it as it answers a site, with the main address, only for a call made through `callInternal` that names the tab it
@@ -49,6 +81,14 @@ who is paid. `prepare` runs locally for the direct transfer after Pay and sends 
 
 **A token is a row of the pinned table, never a contract a page named.** An accept asset is a symbol (`USDC`, `USDC@sepolia`); the table gives
 the contract and the decimals. An address, a lower-case symbol or a token not in the table is no asset and gets no route.
+
+**A swap through Uniswap is one router call, and an allowance is never more than the cap.** The leg's `input` is the most the person agreed to pay (the quote
+plus 0.5%) and its `output` is exactly the amount the payee is owed. A coin is wrapped inside the call and the unused part comes back to the payer in the same
+call. A token first lets Permit2 take exactly the cap and Permit2 let the router take it until the quote ends: two transactions that `start` signs, sends and
+waits for in turn (each is confirmed by the person and harmless to repeat, since one is made only when the chain shows the allowance short), so a nonce is
+never read before the previous transaction is mined. Only the router call is held unsent, so a restart cannot sign the value-moving transaction twice. The
+cap is not max: Permit2's allowance to the router ends with the quote, and what a swap leaves of the token's allowance to Permit2 stays until it is spent or revoked. The executor prices again before it signs and refuses a price
+above the cap the person confirmed. Both executors share one nonce ledger, so a payment of Uniswap and a direct transfer from one address never sign the same nonce.
 
 **Test networks.** A Sepolia asset gets a route only while the developer setting `developer.ethTestnets` is on, and only when the wallet's Ethereum
 reads answer on Sepolia, because the transaction is signed for the chain the wallet reads. A route on any other chain than the wallet's is not offered.
@@ -92,3 +132,18 @@ in a call, at most as many as a composed ask can hold (`MAX_LOOKUPS`), and a pro
 does. There is no facilitator, no holding and no executor; the sheet says why.
 
 **What is open.** A leg that stops on `failed` or `unavailable` is told to the runner as it is; what a page is told of it is the contract's (`pay.ts`).
+
+**A THORChain leg is done when the destination chain shows the payout.** THORNode's status names the outbound transactions it believes were made; each one is read from the
+chain it is on and counts only when it carries the memo that ties it to this deposit (`OUT:` or `REFUND:` and the deposit's id), pays the address the person gave (or, for a
+refund, the address the deposit came from) and, for a payout, at least the least amount the person confirmed. For Ethereum the evidence is a receipt the light client checked,
+with the pinned router's own `TransferOut` log; for Bitcoin, a transaction the person's node reports in a block, whose id is computed from its bytes. A deposit is taken when the
+pinned router logs its `Deposit` for this vault, this asset and this amount. A leg whose payout is not seen stays `confirming`: this build gives no time after which it is called
+failed, because the funds may still be in flight; what to tell the page is the runner's. The payout threshold is the memo's limit, so a swap that pays out less is refunded
+rather than completed (*provisional*, until a real swap shows how the outbound fee counts against the limit).
+
+**The vaults and the price are read again after Pay.** Vaults churn, so the executor lists the inbound addresses again, asks the final quote with the destination alone (no refund address, which would only bend the node's memo, and no tolerance), and builds the
+deposit to the vault listed now; it refuses on a pause, a vault or router it cannot use, a memo of the node's that differs from its own, an amount under the node's minimums, and a price that
+now pays less than the person confirmed. A router deposit is valid for ten minutes at most, or until the quote's expiry. A Bitcoin deposit pays the larger of the wallet's rate and THORChain's, and is
+refused when the wallet builds anything but the vault first, the one data output and the person's own change, when an input is not the person's own coin (THORChain refunds to the
+first input's address), or when the fee is below the rate THORChain asks.
+

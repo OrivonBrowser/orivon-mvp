@@ -40,7 +40,6 @@ import { searchSource } from '../../src/main/integrations/builtins/search.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { feedCid, feedText } from '../integrations/catalogue-support.js'
 import { askUseTracked, closeSiteInfo, dismissMissingProviderSheet, leaveBitcoinUnprovided, NAMED_HOST_RULES, openSiteInfo, readUses, registerBareSite, startAppServer, underName } from '../integrations/use-support.js'
-import { NOSTR_ORIGIN, installFrom, launchCryptoRig } from '../integrations/third-party-crypto-support.js'
 
 /** The address text of a fixture page: its port changes on every run. */
 const FIXTURE_ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 24 }
@@ -782,48 +781,4 @@ for (const scheme of SCHEMES) {
       await closeElectron(app)
     }
   }, QA_TEST_TIMEOUT_MS)
-}
-
-for (const scheme of SCHEMES) {
-  it(`the Crypto page asks before a Crypto a site offers replaces the built-in one, and lists the two with the verified one marked (${scheme})`, async () => {
-    const run = await launchCryptoRig({ scheme })
-    const { app, chrome } = run
-    try {
-      await stubNativeDialogs(app)
-      await runPhase('visual state of the question that replaces a coin\'s Crypto, and of the Crypto page after it', async (check) => {
-        const installed = await installFrom(app, NOSTR_ORIGIN, ['nostr'])
-        check('the Crypto is added', installed.outcome === 'installed', JSON.stringify(installed))
-        const page = await openIntegrations(app, chrome, '/type/crypto')
-        await page.waitForSelector('.type-title:text-is("Crypto")')
-        await page.reload()
-        await page.waitForSelector('.irow .row-name')
-        const make = row(page, 'Test Nostr').getByRole('button', { name: 'Make Test Nostr the default' })
-        await make.click()
-        const panel = await waitQuestion(app)
-        await panel.waitForSelector('.q:not(.arming)')
-        const said = await readQuestion(panel)
-        check('the question names both Cryptos and says the old one stays', said.title === 'Replace your Nostr support from Orivon Nostr (built in) with Test Nostr?' && said.message.includes('stays installed but idle'), JSON.stringify(said))
-        check('the second button needs two presses', said.doubleNote !== '', said.doubleNote)
-        const fit = await panelFits(panel)
-        check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
-        await state(check, app, `integration-replace-crypto-${scheme}`, {
-          expected: 'orivon://integrations is open on Crypto. A question panel floats under the address pill and the page behind it is dimmed. The title reads "Replace your Nostr support from Orivon Nostr (built in) with Test Nostr?", the message "Orivon Nostr stays installed but idle, so you can go back in one click (Integrations > Crypto)." and a dim line says Test Nostr would decide what the account is asked to sign for every site that uses Nostr. Two buttons sit at the bottom, "Keep Orivon Nostr" selected and "Replace" asking for two presses, with the line above them that says so. Nothing is cut or scrolled.',
-          action: 'Installed the fixture Crypto from a site, opened Crypto and pressed Make default on it.',
-          pointer: 'keep',
-          ignore: [FIXTURE_ADDRESS]
-        })
-        await answerQuestion(app, 'Replace')
-        check('Test Nostr reads Default and the built-in one Idle', await waitFor(async () => await row(page, 'Test Nostr').locator('.default-badge').count() === 1) && await row(page, 'Orivon Nostr').locator('.row-idle').count() === 1)
-        check('the verified Crypto is marked, the built-in one is not', await row(page, 'Test Nostr').locator('.row-verified').textContent() === 'Verified implementation' && await row(page, 'Orivon Nostr').locator('.row-verified').count() === 0)
-        await state(check, app, `integration-crypto-verified-${scheme}`, {
-          expected: 'orivon://integrations is open on Crypto, under the group "Nostr · NOSTR_0_1". Two rows: "Orivon Nostr" with the dim word "Built in", the small grey word "Idle" and a button "Make default"; and "Test Nostr" with the dim host "nostr.eth" and, after it, the words "Verified implementation" in the green of a passed check, then the badge "Default". Under the group a link "Back to built-in". Nothing overlaps, nothing is cut at a side, and the dim text is readable in this colour scheme.',
-          action: 'Answered Replace on the question.',
-          pointer: 'keep'
-        })
-        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
-      })
-    } finally {
-      await run.close()
-    }
-  }, QA_TEST_TIMEOUT_MS * 2)
 }

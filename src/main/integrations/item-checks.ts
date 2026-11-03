@@ -4,7 +4,7 @@
 import type { Integration } from '../../contracts/index.js'
 import type { ConformanceReport } from '../../standards/conformance.js'
 import type { StandardModule } from '../../standards/module-format.js'
-import { providesOf } from '../../integrations/dependency-graph.js'
+import { isWalletDeclaration, providesOf } from '../../integrations/dependency-graph.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { checkNode, checkProvides, checkStandard } from './conformance-at-install.js'
 import type { ConformanceDeps } from './conformance-at-install.js'
@@ -62,6 +62,8 @@ export async function checkItem (declaration: Integration, deps: ItemCheckDeps):
     }
     case 'crypto': case 'address-list': {
       // The wallet asks them through an interface of its own, so their coin's vectors run through the wallet's proxy and not directly.
+      // One for a coin the wallet does not run is only let in by a test build's install seam, and its codes are tested as any module's.
+      if (!isWalletDeclaration(declaration)) break
       const tested = await checkWalletCode(declaration, deps.conformance)
       return 'refusal' in tested ? { ok: false, refusal: tested.refusal } : { ok: true, module: undefined, conformance: tested.report }
     }

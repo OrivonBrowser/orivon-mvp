@@ -1,0 +1,136 @@
+// What a page asked for with `orivon.pay`, read once in main into the offer the sheet shows and the ask the planner reads. The wire shape was
+// checked by the control channel; this is the meaning: the unit the browser lists, the chains it has an address form for, the address in that
+// form, and the invoice, so nothing the sheet shows or a route pays came from a string nobody read. A refusal is a message for the log and for
+// the page's `invalid`; it says nothing of the person.
+
+import type { PaymentRequest } from '../../contracts/index.js'
+import { PAY_LIMITS } from '../../contracts/index.js'
+import { decodeAddress } from '../../wallet/btc/btc-address.js'
+import { parseAddress } from '../../wallet/sign-payloads/eth-address.js'
+import { BITCOIN_ASSET, ETHEREUM_CODE, ethereumAsset, ETHEREUM_NETWORKS, BITCOIN_CODE, NATIVE_SYMBOL } from '../../payments/assets.js'
+import type { EthereumNetwork } from '../../payments/assets.js'
+import { Bolt11Error, decodeBolt11 } from '../../payments/lightning/bolt11.js'
+import type { Bolt11Invoice } from '../../payments/lightning/bolt11.js'
+import { LIGHTNING } from '../../payments/facilitators/boltz.js'
+import { formatUnits, parseUnits } from '../../payments/units.js'
+import type { AssetRef, PaymentAsk, PaymentAskAccept } from '../../payments/types.js'
+
+/** The units a request may be priced in: the currencies and assets the browser lists, with the decimals a value of each may carry. */
+const UNITS = {
+  USD: { decimals: 2, asset: undefined },
+  EUR: { decimals: 2, asset: undefined },
+  BTC: { decimals: 8, asset: BITCOIN_ASSET },
+  ETH: { decimals: 18, asset: ethereumAsset('mainnet', NATIVE_SYMBOL) },
+  USDC: { decimals: 6, asset: ethereumAsset('mainnet', 'USDC') }
+} as const satisfies Readonly<Record<string, { readonly decimals: number, readonly asset: AssetRef | undefined }>>
+
+type Unit = keyof typeof UNITS
+
+const isUnit = (unit: string): unit is Unit => Object.hasOwn(UNITS, unit)
+
+const SYMBOL = /^[A-Za-z0-9]{1,12}$/
+const DEADLINE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?Z$/
+/** Control, format and separator characters: nothing a person reads, everything that reorders or hides what they do. */
+const UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u
+const MAX_REFERENCE = 120
+
+/** One way to be paid, as read. `asset` is the planner's spelling (`USDC`, `USDC@sepolia`, `BTC`). */
+export interface OfferAccept {
+  /** The index in the request's `accepts`, which a receipt names. */
+  readonly index: number
+  readonly asset: AssetRef
+  /** The payee's address, in the form of the chain, checked. */
+  readonly to: string
+  /** The invoice that is this same payment by Lightning, when it decoded, is on the main network, carries an amount, has not expired and agrees with the price. */
+  readonly lightning?: string
+}
+
+export interface PayOffer {
+  readonly amount: { readonly value: string, readonly unit: string, readonly decimals: number }
+  readonly accepts: readonly OfferAccept[]
+  readonly reference?: string
+  /** Milliseconds since the epoch. */
+  readonly deadlineAt?: number
+}
+
+export type Offer = { readonly ok: true, readonly offer: PayOffer, readonly ask: PaymentAsk } | { readonly ok: false, readonly message: string }
+
+const refuse = (message: string): Offer => ({ ok: false, message })
+
+/** The asset a request names for one accept, or why it names none. */
+function assetOf (code: string, asset: string | undefined, chain: string | undefined): AssetRef | string {
+  if (code === BITCOIN_CODE) {
+    if (asset !== undefined && asset !== BITCOIN_ASSET.asset) return 'Bitcoin has one coin'
+    if (chain !== undefined && chain !== 'mainnet') return 'Bitcoin is paid on its main network only'
+    return BITCOIN_ASSET
+  }
+  const network = chain ?? 'mainnet'
+  if (!Object.hasOwn(ETHEREUM_NETWORKS, network)) return 'an Ethereum network the browser does not list'
+  if (asset !== undefined && !SYMBOL.test(asset)) return 'an asset symbol of letters and digits'
+  return ethereumAsset(network as EthereumNetwork, asset ?? NATIVE_SYMBOL)
+}
+
+/** The address form each code has. */
+function addressOk (code: string, to: string): boolean {
+  if (code === ETHEREUM_CODE) return parseAddress(to) !== null
+  const decoded = decodeAddress(to)
+  return decoded !== null && decoded.network === 'mainnet'
+}
+
+/** Whole satoshis of an invoice's amount, or undefined when it names none or is not whole. */
+function invoiceSats (invoice: Bolt11Invoice): bigint | undefined {
+  return invoice.amountMsat === null || invoice.amountMsat % 1000n !== 0n ? undefined : invoice.amountMsat / 1000n
+}
+
+/**
+ * Reads `request`, or says why not. The offer is exactly what was asked, normalised; the ask is what planning needs of it: an accept's amount
+ * stated in its own asset, which a price in that asset or in USD for USDC states without a price feed (provisional: one USDC is one USD, and
+ * every other fiat price waits for a price source, so such an accept gets no route). The Lightning accept joins only when the invoice agrees
+ * with a price in BTC.
+ */
+export function readOffer (request: PaymentRequest, now: number): Offer {
+  const { value, unit } = request.amount
+  if (!isUnit(unit)) return refuse('a unit the browser does not list')
+  const { decimals } = UNITS[unit]
+  const price = parseUnits(value, decimals)
+  if (!price.ok) return refuse(`an amount that is not a positive decimal of at most ${decimals} places (${price.reason})`)
+  if (request.accepts.length < 1 || request.accepts.length > PAY_LIMITS.accepts) return refuse(`between 1 and ${PAY_LIMITS.accepts} ways to be paid`)
+  let deadlineAt: number | undefined
+  if (request.deadline !== undefined) {
+    deadlineAt = DEADLINE.test(request.deadline) ? Date.parse(request.deadline) : Number.NaN
+    if (!Number.isFinite(deadlineAt)) return refuse('a deadline that is not an ISO 8601 time in UTC')
+  }
+  if (request.reference !== undefined && (request.reference.length > MAX_REFERENCE || UNSAFE.test(request.reference))) return refuse('a reference that is long or holds control characters')
+
+  const accepts: OfferAccept[] = []
+  const priced: PaymentAskAccept[] = []
+  const unitAsset: AssetRef | undefined = UNITS[unit].asset
+  for (const [index, accept] of request.accepts.entries()) {
+    if (accept.code !== ETHEREUM_CODE && accept.code !== BITCOIN_CODE) return refuse(`a code with no address form (${accept.code.slice(0, 32)})`)
+    const asset = assetOf(accept.code, accept.asset, accept.chain)
+    if (typeof asset === 'string') return refuse(asset)
+    if (!addressOk(accept.code, accept.to)) return refuse(`an address that is not in the form of ${accept.code}`)
+    if (accept.lightning !== undefined && accept.code !== BITCOIN_CODE) return refuse('a Lightning invoice on a code that is not Bitcoin')
+    let lightning: string | undefined
+    if (accept.lightning !== undefined) {
+      let invoice: Bolt11Invoice
+      try { invoice = decodeBolt11(accept.lightning) } catch (error) { return refuse(error instanceof Bolt11Error ? 'an invoice that is not a BOLT 11 invoice' : 'an invoice that could not be read') }
+      const sats = invoiceSats(invoice)
+      const agrees = sats !== undefined && unit === 'BTC' && invoice.network === 'bitcoin' && invoice.expiresAt * 1000 > now && sats === price.units
+      if (agrees) lightning = accept.lightning
+    }
+    accepts.push({ index, asset, to: accept.to, ...(lightning === undefined ? {} : { lightning }) })
+    // Stated in its own asset when the price is in that asset, or a dollar price for a dollar coin.
+    const sameAsUnit = unitAsset !== undefined && unitAsset.code === asset.code && unitAsset.asset === asset.asset
+    const dollarCoin = unit === 'USD' && asset.code === ETHEREUM_CODE && asset.asset === 'USDC'
+    if (sameAsUnit || dollarCoin) priced.push({ asset, amount: value })
+    if (lightning !== undefined) priced.push({ asset: LIGHTNING, amount: formatUnits(price.units, decimals) })
+  }
+  const offer: PayOffer = {
+    amount: { value, unit, decimals },
+    accepts,
+    ...(request.reference === undefined ? {} : { reference: request.reference }),
+    ...(deadlineAt === undefined ? {} : { deadlineAt })
+  }
+  return { ok: true, offer, ask: { unit: { symbol: unit, decimals }, accepts: priced } }
+}

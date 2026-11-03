@@ -4,7 +4,7 @@
 import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { IntegrationType, StandardCode } from '../../contracts/index.js'
 import { formatStandardCode, parseStandardCode } from '../../broker/policy/standard-code.js'
-import { entryProvides } from '../../integrations/dependency-graph.js'
+import { INSTALLABLE_CRYPTO_CODES, LISTABLE_CODES, entryProvides } from '../../integrations/dependency-graph.js'
 import { backToBuiltIn } from '../../integrations/registry-edit.js'
 import { RECORD_TYPES } from '../../standards/record-types/index.js'
 import { accountKeyWords } from './account-words.js'
@@ -85,11 +85,12 @@ export function withBlockLists (list: PageList, facts: BlockListFacts): PageList
   }
 }
 
-/** `list` with 'verified' on each row of a Crypto or an Address list that `isVerified` says earned it. */
+/** `list` with 'verified' on each row of a Crypto or an Address list, for a coin the wallet asks it for, that `isVerified` says earned it. */
 export function withVerified (list: PageList, isVerified: (id: string) => boolean): PageList {
+  const asked = (row: PageRow): boolean => row.type === 'crypto' ? INSTALLABLE_CRYPTO_CODES.includes(row.key) : row.type === 'address-list' && LISTABLE_CODES.includes(row.key)
   return {
     ...list,
-    rows: list.rows.map((row) => (row.type === 'crypto' || row.type === 'address-list') && !row.builtIn && isVerified(row.id) ? { ...row, verified: true as const } : row)
+    rows: list.rows.map((row) => !row.builtIn && asked(row) && isVerified(row.id) ? { ...row, verified: true as const } : row)
   }
 }
 

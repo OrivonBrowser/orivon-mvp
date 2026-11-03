@@ -4,7 +4,7 @@
 // A list is asked what it describes and held to the coin's keys and to the lists the build offers. Nothing here writes.
 import { parseStandardCode, moduleCodeOf } from '../../broker/policy/standard-code.js'
 import type { AddressListIntegration, CryptoIntegration, Integration, StandardCode } from '../../contracts/index.js'
-import { ACCOUNT_CODE } from '../../integrations/dependency-graph.js'
+import { ACCOUNT_CODE, INSTALLABLE_CRYPTO_CODES, LISTABLE_CODES } from '../../integrations/dependency-graph.js'
 import type { ConformanceInvoke, ConformanceReport } from '../../standards/conformance.js'
 import { runConformance } from '../../standards/conformance.js'
 import { ethConformanceInvoke } from '../../wallet/eth/conformance.js'
@@ -22,11 +22,6 @@ import type { RunRefusal } from './run-refusals.js'
 import { accountOnTheFly, ownCoinOnTheFly, walletCoin } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { ConformanceDeps } from './conformance-at-install.js'
-
-/** The coins an installed Crypto may answer: those whose requests the build can decode for the person and whose vectors it can run through a proxy. */
-export const INSTALLABLE_CRYPTO_CODES: readonly StandardCode[] = ['ETH_0_1', 'NOSTR_0_1']
-/** The coins an installed Address list may list. */
-export const LISTABLE_CODES: readonly StandardCode[] = ['ETH_0_1', 'BTC_0_1', 'NOSTR_0_1']
 
 /** The refusal of a declaration that lists a coin the build cannot hold an installed Crypto or Address list to. */
 export function walletCodeRefusals (declaration: { readonly type: string, readonly codes?: readonly StandardCode[] }): readonly Refusal[] {

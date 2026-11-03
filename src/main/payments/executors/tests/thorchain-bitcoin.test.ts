@@ -1,0 +1,211 @@
+import { bytesToHex } from '@noble/hashes/utils.js'
+import { describe, expect, it } from 'vitest'
+import { BITCOIN_ASSET, ethereumAsset } from '../../../../payments/assets.js'
+import { limitOf } from '../../../../payments/facilitators/thorchain-memo.js'
+import { BTC_VAULT, ETH_DESTINATION, vault } from '../../../../payments/facilitators/tests/thorchain-support.js'
+import { decodeAddress } from '../../../../wallet/btc/btc-address.js'
+import { readSignedBitcoinTransaction } from '../../../../wallet/btc/btc-signed.js'
+import { confirmedLeg, LegError } from '../executor.js'
+import { dataOutputText } from '../thorchain-bitcoin.js'
+import type { ThorchainState } from '../thorchain-state.js'
+import { BTC_ADDRESS } from './rig.js'
+import { thorRig } from './thorchain-rig.js'
+
+const ETH = ethereumAsset('mainnet', 'ETH')
+const USDC = ethereumAsset('mainnet', 'USDC')
+const WEI = 10n ** 17n
+
+const refusal = async (promise: Promise<unknown>): Promise<LegError> => {
+  const error: unknown = await promise.then(() => undefined, (caught: unknown) => caught)
+  expect(error).toBeInstanceOf(LegError)
+  return error as LegError
+}
+
+const outputsOf = (state: ThorchainState): { script: Uint8Array, amount: bigint }[] => [...(readSignedBitcoinTransaction(Uint8Array.from(Buffer.from(state.signedHex, 'hex')))?.outputs ?? [])]
+
+describe('a Bitcoin deposit to THORChain', () => {
+  it('signs once: the vault first, the memo this build wrote in one data output, the change last', async () => {
+    const r = thorRig()
+    const leg = await r.confirm({ from: BITCOIN_ASSET, to: ETH, amount: WEI }, ETH_DESTINATION)
+    const state = await r.executor().start(leg, r.signal) as ThorchainState
+    expect(r.btc.world.signs).toBe(1)
+    expect(r.btc.world.sent).toHaveLength(0)
+    expect(state).toMatchObject({ executor: 'thorchain', phase: 'signed', network: 'bitcoin', from: BTC_ADDRESS, swap: { stage: 'deposit', source: 'BTC', refundTo: [BTC_ADDRESS], payout: { chain: 'ETH', kind: 'ether', destination: ETH_DESTINATION, minimum: leg.prepared.output.toString() } } })
+    const outputs = outputsOf(state)
+    expect(outputs).toHaveLength(3)
+    expect(outputs[0]?.script).toEqual(decodeAddress(BTC_VAULT)?.script)
+    expect(outputs[0]?.amount).toBe(leg.prepared.input)
+    expect(dataOutputText(outputs[1]?.script ?? new Uint8Array())).toBe(`=:ETH.ETH:${ETH_DESTINATION}:${(leg.prepared.output / 10n ** 10n).toString()}`)
+    expect(outputs[1]?.amount).toBe(0n)
+    expect(state.expected).toEqual({ kind: 'bitcoin', to: BTC_VAULT, amount: leg.prepared.input.toString() })
+  })
+
+  it('writes the memo with the pinned short form of USDC, which fits the data output', async () => {
+    const r = thorRig()
+    const leg = await r.confirm({ from: BITCOIN_ASSET, to: USDC, amount: 100_000_000n }, ETH_DESTINATION)
+    const state = await r.executor().start(leg, r.signal) as ThorchainState
+    const memo = dataOutputText(outputsOf(state)[1]?.script ?? new Uint8Array()) ?? ''
+    expect(memo.startsWith('=:ETH.USDC-EB48:0x')).toBe(true)
+    expect(new TextEncoder().encode(memo).length).toBeLessThanOrEqual(80)
+    expect(state.swap.payout).toMatchObject({ kind: 'token', token: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48' })
+  })
+
+  it('refuses a prepared answer that is not the leg the person confirmed', async () => {
+    const r = thorRig()
+    const leg = await r.confirm({ from: BITCOIN_ASSET, to: ETH, amount: WEI }, ETH_DESTINATION)
+    for (const prepared of [{ ...leg.prepared, output: leg.prepared.output - 1n }, { ...leg.prepared, input: leg.prepared.input + 1n }]) {
+      const changed = confirmedLeg({ leg: leg.leg, prepared, destination: leg.destination, payer: leg.payer })
+      expect((await refusal(r.executor().start(changed, r.signal))).reason).toMatch(/amounts/)
+    }
+    expect(r.btc.world.signs).toBe(0)
+  })
+
+  it('asks the node for the destination only now, after the person has paid, and never for the quote', async () => {
+    const r = thorRig()
+    const leg = await r.confirm({ from: BITCOIN_ASSET, to: ETH, amount: WEI }, ETH_DESTINATION)
+    const before = r.node.quotes.length
+    await r.executor().start(leg, r.signal)
+    expect(r.node.quotes.slice(0, before).every((asked) => asked.destination === undefined || asked === r.node.quotes[before - 1])).toBe(true)
+    const final = r.node.quotes[r.node.quotes.length - 1]
+    expect(final).toMatchObject({ destination: ETH_DESTINATION })
+    expect(final?.refundAddress).toBeUndefined()
+    expect(final?.toleranceBps).toBeUndefined()
+  })
+
+  it('reads the vault again and deposits to the one listed now, not the one the quote named', async () => {
+    const r = thorRig()
+    const leg = await r.confirm({ from: BITCOIN_ASSET, to: ETH, amount: WEI }, ETH_DESTINATION)
+    const moved = 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq'
+    r.node.vaults = [vault('BTC', { address: moved }), vault('ETH')]
+    const state = await r.executor().start(leg, r.signal)
+    expect(outputsOf(state as ThorchainState)[0]?.script).toEqual(decodeAddress(moved)?.script)
+  })
+
+  it('refuses while THORChain has paused trading, halted the chain, or listed an unusable vault', async () => {
+    for (const bad of [vault('BTC', { halted: true }), vault('BTC', { globalTradingPaused: true }), vault('BTC', { chainTradingPaused: true }), vault('BTC', { address: 'not-an-address' })]) {
+      const r = thorRig()
+      const leg = await r.confirm({ from: BITCOIN_ASSET, to: ETH, amount: WEI }, ETH_DESTINATION)
+      r.node.vaults = [bad, vault('ETH')]
+      expect((await refusal(r.executor().start(leg, r.signal))).kind).toBe('refused')
+      expect(r.btc.world.signs).toBe(0)
+    }
+    const r = thorRig()
+    const leg = await r.confirm({ from: BITCOIN_ASSET, to: ETH, amount: WEI }, ETH_DESTINATION)
+    r.node.vaults = [vault('BTC'), vault('ETH', { chainTradingPaused: true })]
+    expect((await refusal(r.executor().start(leg, r.signal))).kind).toBe('refused')
+  })
+
+  it('refuses when the node writes a memo for another destination, an affiliate, or a swap that is not the one asked', async () => {
+    const memos = ['=:ETH.ETH:0x3333333333333333333333333333333333333333:1', '=:ETH.ETH:0x2222222222222222222222222222222222222222:1:thor1affiliate:50', '=:BTC.BTC:0x2222222222222222222222222222222222222222:1', 'ADD:ETH.ETH']
+    for (const memo of memos) {
+      const r = thorRig()
+      const leg = await r.confirm({ from: BITCOIN_ASSET, to: ETH, amount: WEI }, ETH_DESTINATION)
+      r.node.shape = (quote, request) => request.destination === undefined ? quote : { ...quote, memo }
+      expect((await refusal(r.executor().start(leg, r.signal))).kind).toBe('refused')
+      expect(r.btc.world.signs).toBe(0)
+    }
+  })
+
+  it('refuses when the price has moved below what the person confirmed', async () => {
+    const r = thorRig()
+    const leg = await r.confirm({ from: BITCOIN_ASSET, to: ETH, amount: WEI }, ETH_DESTINATION)
+    r.node.shape = (quote, request) => request.destination === undefined ? quote : { ...quote, expectedAmountOut: quote.expectedAmountOut / 2n }
+    expect((await refusal(r.executor().start(leg, r.signal))).reason).toMatch(/price moved/)
+    expect(limitOf(1_000n)).toBeLessThan(1_000n)
+  })
+
+  it('refuses an amount under THORChain\'s dust threshold, which it would ignore and keep', async () => {
+    const r = thorRig()
+    const leg = await r.confirm({ from: BITCOIN_ASSET, to: ETH, amount: WEI }, ETH_DESTINATION)
+    r.node.shape = (quote, request) => request.destination === undefined ? quote : { ...quote, dustThreshold: 10n ** 12n }
+    expect((await refusal(r.executor().start(leg, r.signal))).reason).toMatch(/below what THORChain takes in/)
+  })
+
+  it('refuses a fee rate below THORChain\'s, which it would not carry', async () => {
+    const r = thorRig()
+    const leg = await r.confirm({ from: BITCOIN_ASSET, to: ETH, amount: WEI }, ETH_DESTINATION)
+    r.node.vaults = [vault('BTC', { gasRate: 400n }), vault('ETH')]
+    expect((await refusal(r.executor().start(leg, r.signal))).reason).toMatch(/below the rate THORChain asks/)
+  })
+
+  it('refuses a wallet that builds anything but the vault, the memo and its own change', async () => {
+    const shapes: [string, (outputs: { script: Uint8Array, amount: bigint }[]) => { script: Uint8Array, amount: bigint }[]][] = [
+      ['the vault is not first', ([vaultOut, data, change]) => [data as never, vaultOut as never, change as never]],
+      ['another memo', ([vaultOut, data, change]) => [vaultOut as never, { ...(data as never as { script: Uint8Array, amount: bigint }), script: Uint8Array.from([0x6a, 3, 0x41, 0x42, 0x43]) }, change as never]],
+      ['a second data output', ([vaultOut, data, change]) => [vaultOut as never, data as never, data as never, change as never]],
+      ['a payment to someone else', ([vaultOut, data, change]) => [vaultOut as never, data as never, { script: decodeAddress('bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq')?.script ?? new Uint8Array(), amount: (change as never as { amount: bigint }).amount }]],
+      ['less than the vault is owed', ([vaultOut, data, change]) => [{ ...(vaultOut as never as { script: Uint8Array, amount: bigint }), amount: 1n }, data as never, change as never]]
+    ]
+    for (const [, tamper] of shapes) {
+      const r = thorRig()
+      const leg = await r.confirm({ from: BITCOIN_ASSET, to: ETH, amount: WEI }, ETH_DESTINATION)
+      r.chain.tamper = tamper
+      expect((await refusal(r.executor().start(leg, r.signal))).kind).toBe('refused')
+      expect(r.btc.world.signs).toBe(0)
+    }
+  })
+
+  it('refuses a fee that eats the deposit, and a wallet that signs something else than it built', async () => {
+    const r = thorRig()
+    const leg = await r.confirm({ from: BITCOIN_ASSET, to: ETH, amount: WEI }, ETH_DESTINATION)
+    r.btc.world.feeSats = 200_000n
+    expect((await refusal(r.executor().start(leg, r.signal))).reason).toMatch(/fee/)
+    const t = thorRig()
+    const second = await t.confirm({ from: BITCOIN_ASSET, to: ETH, amount: WEI }, ETH_DESTINATION)
+    t.btc.world.tamperOutputs = (outputs) => outputs.map((output, at) => at === 0 ? { ...output, amount: output.amount + 1n } : output)
+    expect((await refusal(t.executor().start(second, t.signal))).reason).toMatch(/not the payment/)
+  })
+
+  it('sends the held bytes again after a restart and never signs twice', async () => {
+    const r = thorRig()
+    const leg = await r.confirm({ from: BITCOIN_ASSET, to: ETH, amount: WEI }, ETH_DESTINATION)
+    const state = await r.executor().start(leg, r.signal)
+    const stored = JSON.parse(JSON.stringify(state)) as ThorchainState
+    const resumed = await r.executor().advance(stored, r.signal)
+    expect(resumed.phase).toBe('broadcast')
+    expect(bytesToHex(r.btc.world.sent[0] ?? new Uint8Array())).toBe(state.signedHex)
+    expect(r.btc.world.signs).toBe(1)
+  })
+
+  it('is deposited when the node reports it mined, and then waits for the payout', async () => {
+    const r = thorRig()
+    const leg = await r.confirm({ from: BITCOIN_ASSET, to: ETH, amount: WEI }, ETH_DESTINATION)
+    const state = await r.executor().start(leg, r.signal)
+    r.btc.world.confirmations.set(state.txid, 1)
+    const next = await r.executor().advance(state, r.signal) as ThorchainState
+    expect(next).toMatchObject({ phase: 'confirming', swap: { stage: 'swapping' } })
+    expect(r.chain.statusFor).toEqual([])
+  })
+})
+
+describe('a Bitcoin deposit held before it is sent', () => {
+  async function held () {
+    const r = thorRig()
+    const executor = r.executor()
+    const state = await executor.start(await r.confirm({ from: BITCOIN_ASSET, to: ETH, amount: WEI }, ETH_DESTINATION), r.signal) as ThorchainState
+    return { r, executor, state }
+  }
+
+  it.each([
+    ['the vault was retired', (r: Awaited<ReturnType<typeof held>>['r']) => { r.node.vaults = [vault('BTC', { address: 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq' }), vault('ETH')] }],
+    ['trading was paused', (r: Awaited<ReturnType<typeof held>>['r']) => { r.node.vaults = [vault('BTC', { chainTradingPaused: true }), vault('ETH')] }],
+    ['the chain was halted', (r: Awaited<ReturnType<typeof held>>['r']) => { r.node.vaults = [vault('BTC', { halted: true }), vault('ETH')] }],
+    ['it was signed long ago', (r: Awaited<ReturnType<typeof held>>['r']) => { r.clock.now += 11 * 60_000 }]
+  ])('is not sent when %s', async (_name, change) => {
+    const { r, executor, state } = await held()
+    change(r)
+    const next = await executor.advance(state, r.signal)
+    expect(next.phase).toBe('failed')
+    expect(r.btc.world.sent).toHaveLength(0)
+  })
+
+  it('waits when the vaults cannot be read, and sends a transaction the network already knows', async () => {
+    const { r, executor, state } = await held()
+    r.ports.thornode.inboundAddresses = async () => { throw new Error('down') }
+    expect(await executor.advance(state, r.signal)).toEqual(state)
+    expect(r.btc.world.sent).toHaveLength(0)
+    r.node.vaults = [vault('BTC', { address: 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq' }), vault('ETH')]
+    r.btc.world.confirmations.set(state.txid, 1)
+    expect((await executor.advance(state, r.signal)).phase).not.toBe('failed')
+  })
+})

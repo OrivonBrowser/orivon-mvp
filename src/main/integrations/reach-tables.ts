@@ -108,6 +108,8 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'PASSWORD_0_1.reveal': 'free',
   'PASSWORD_0_1.save': 'writes',
   'PASSWORD_0_1.remove': 'writes',
+  // The browser answers it itself, through orivon.pay: no integration can provide it.
+  'PAY_0_1.request': 'free',
   'SWARM_0_1.get': 'sends',
   'THORNODE_NET_0_1.quote': 'free',
   'THORNODE_NET_0_1.inboundAddresses': 'free',

@@ -73,8 +73,12 @@ describe('the integrations domain: what it lists', () => {
     const refused = cryptoDeclaration('failing', ['NOSTR_0_1'])
     const unchecked = cryptoDeclaration('unchecked', ['NOSTR_0_1'])
     const lists: Integration = { type: 'address-list', id: 'lists', name: 'LISTS', codes: ['ETH_0_1'] }
+    const elsewhere = cryptoDeclaration('elsewhere', ['XMR_0_1'])
     for (const declaration of [verified, refused, unchecked, lists]) expect(service.install(installed(declaration, declaration.type === 'crypto' ? 'NOSTR_0_1' : 'ETH_0_1')).ok).toBe(true)
+    expect(service.install(installed(elsewhere, 'XMR_0_1')).ok).toBe(true)
     const ran = { at: 1, skipped: 0 }
+    // A Crypto for a coin the wallet does not ask it for earns no claim, whatever its tests found.
+    service.grants.put(grantFor(elsewhere, undefined, { conformance: { ...ran, ran: 3, passed: 3, answered: 3, failed: [] } }))
     service.grants.put(grantFor(verified, undefined, { conformance: { ...ran, ran: 12, passed: 12, answered: 8, failed: [] } }))
     service.grants.put(grantFor(refused, undefined, { conformance: { ...ran, ran: 12, passed: 9, answered: 6, failed: [{ fn: 'prepare', reason: 'wrong' }] } }))
     service.grants.put(grantFor(lists, undefined, { conformance: { ...ran, ran: 1, passed: 1, answered: 1, failed: [] } }))
