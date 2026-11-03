@@ -103,27 +103,22 @@ it('[app:ethereum-events-follow-revoke] tells the page\'s listeners accountsChan
   await connect(where)
   expect(await request(where, 'eth_accounts')).toEqual({ ok: true, result: [ADDRESS] })
 
+  // The row stays in the list while the popover is open, so the switch can be put back; closing it forgets the row.
   const popup = await openSiteInfo(app, chrome)
   await popup.click('#uses-summary')
   await popup.waitForSelector('#uses-list')
   const row = '.use-row[data-code="ETH_0_1"][data-group="addresses"]'
   await popup.click(`${row} .switch`)
   await popup.waitForSelector(`${row}.off`)
-  await closeSiteInfo(app, popup)
 
   const off = await heardAccounts(where, [])
   expect(await request(where, 'eth_accounts'), 'the page that was told is right').toEqual({ ok: true, result: [] })
   expect(await request(where, 'eth_blockNumber'), 'and the reads stopped with the connection').toEqual(refused(4100))
 
-  await chrome.waitForTimeout(400)
-  const again = await openSiteInfo(app, chrome)
-  await again.click('#uses-summary')
-  await again.waitForSelector('#uses-list')
-  await again.click(`${row} .switch`)
-  await again.waitForSelector(`${row}:not(.off)`)
-  await closeSiteInfo(app, again)
-
-  expect(await heardAccounts(where, [ADDRESS]), 'the address is heard again after the switch went back on').toBeGreaterThan(off)
+  await popup.click(`${row} .switch`)
+  await popup.waitForSelector(`${row}:not(.off)`)
+  await heardAccounts(where, [ADDRESS], off)
+  await closeSiteInfo(app, popup)
   expect(await request(where, 'eth_accounts')).toEqual({ ok: true, result: [ADDRESS] })
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)

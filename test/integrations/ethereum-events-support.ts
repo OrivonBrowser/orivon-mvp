@@ -25,11 +25,11 @@ export async function listen (where: Dapp): Promise<void> {
 
 export const heard = async (where: Dapp): Promise<Heard[]> => await where.view.evaluate(() => (window as unknown as { __heard: Heard[] }).__heard)
 
-/** Waits until the page has heard an accountsChanged with exactly `accounts`, and returns where in what it heard the last one was. */
-export async function heardAccounts (where: Dapp, accounts: readonly string[]): Promise<number> {
-  const same = (event: Heard): boolean => event.name === 'accountsChanged' && JSON.stringify(event.value) === JSON.stringify(accounts)
-  expect(await waitFor(async () => (await heard(where)).some(same))).toBe(true)
-  return (await heard(where)).findLastIndex(same)
+/** Waits until the page has heard an accountsChanged with exactly `accounts` after the event at index `after`, and returns where in what it heard that one was. */
+export async function heardAccounts (where: Dapp, accounts: readonly string[], after = -1): Promise<number> {
+  const at = async (): Promise<number> => (await heard(where)).findLastIndex((event) => event.name === 'accountsChanged' && JSON.stringify(event.value) === JSON.stringify(accounts))
+  expect(await waitFor(async () => (await at()) > after)).toBe(true)
+  return await at()
 }
 
 /** Connects the page through the ordinary question, answered as a person who wants the site to use the wallet does. */
