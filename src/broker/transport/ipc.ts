@@ -144,6 +144,7 @@ async function dispatch (
     case 'use.cancel':
       return await dispatchUse(broker, origin, method, payload, requestGrantCtx, event, transport, abandoned, cancelled, windowForSender)
     case 'compat.ethereum':
+    case 'compat.bitcoin':
       return await dispatchCompat(broker, origin, method, payload, requestGrantCtx, event, abandoned, windowForSender)
     default: {
       // Exhaustiveness check: if ControlMethod (control-methods.ts) ever
