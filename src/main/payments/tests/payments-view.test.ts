@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { ifItStopsWords, nowWords, paymentsViewOf, reasonWords } from '../payments-view.js'
+import type { StopReason } from '../in-progress-model.js'
 import { heldOf, legOf, paymentOf, storedLeg } from './payments-fixture.js'
 
-const none = { parked: new Set<string>(), unreadable: [] as string[] }
+const none = { parked: new Map<string, StopReason>(), unreadable: [] as string[] }
 const ID = 'a1b2c3d4e5f60718'
 
 describe('the words of a payment in progress', () => {
@@ -30,7 +31,9 @@ describe('the words of a payment in progress', () => {
 
   it('offers Ask again for a payment waiting on a signature and Dismiss for one that ended', () => {
     const waiting = paymentOf({ legs: [storedLeg({ state: 'done', held: heldOf({ phase: 'done' }) }), storedLeg({ leg: legOf(true), state: 'awaiting-signature' })] })
-    expect(paymentsViewOf([waiting], { ...none, parked: new Set([ID]) }).items[0]).toMatchObject({ status: 'waiting', now: 'Now: waiting for your signature', actions: ['ask-again'] })
+    expect(paymentsViewOf([waiting], { ...none, parked: new Map<string, StopReason>([[ID, 'waiting-signature']]) }).items[0]).toMatchObject({ status: 'waiting', now: 'Now: waiting for your signature', actions: ['ask-again'] })
+    const gone = paymentOf({ legs: [storedLeg({ state: 'broadcast', held: heldOf({ phase: 'signed' }) })] })
+    expect(paymentsViewOf([gone], { ...none, parked: new Map<string, StopReason>([[ID, 'no-executor']]) }).items[0]).toMatchObject({ status: 'waiting', now: 'It is waiting: the service for a step is not available.', actions: ['ask-again'] })
     const stopped = paymentOf({ legs: [storedLeg({ state: 'done', held: heldOf({ phase: 'done' }) }), storedLeg({ leg: legOf(true), state: 'failed', stop: 'rejected' })] })
     expect(paymentsViewOf([stopped], none).items[0]).toMatchObject({ status: 'stopped', now: 'It stopped: you declined a step.', ifItStops: 'What the earlier steps delivered is in your own wallet.', actions: ['dismiss'] })
     expect(paymentsViewOf([stopped], none).active).toBe(0)

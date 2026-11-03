@@ -223,7 +223,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     if (eventForPhase('awaiting-signature', held.phase) !== 'signed') return end(payment, at, 'check-failed')
     const next = move(payment, at, 'signed', { held })
     // The signed bytes are on disk before the first send; a disk that refuses them ends the leg with nothing sent.
-    if (!commit(next)) return end(next, at, 'check-failed')
+    if (!commit(next)) return end(payment, at, 'check-failed')
     return 'next'
   }
 
@@ -370,7 +370,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   return {
     begin,
     resume,
-    view: () => paymentsViewOf(payments, { parked: new Set(parked.keys()), unreadable }),
+    view: () => paymentsViewOf(payments, { parked, unreadable }),
     askAgain (id) {
       if (inert || !parked.has(id) || drivers.has(id) || find(id) === undefined) return false
       start(id)

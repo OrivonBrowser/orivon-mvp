@@ -79,7 +79,7 @@ export interface PaymentItemView {
 
 export interface PaymentsView {
   readonly items: readonly PaymentItemView[]
-  /** Payments still running or waiting for the person: the number on the badge and on the popover's line. */
+  /** Payments still running or waiting for the person: the number on the badge. The popover's line counts every item, so a stopped payment waiting for Dismiss stays reachable. */
   readonly active: number
 }
 

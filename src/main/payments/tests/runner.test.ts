@@ -117,6 +117,19 @@ describe('a payment that runs while the browser does', () => {
     expect(ctx.runner.view().items[0]?.ifItStops).toBe('What the earlier steps delivered is in your own wallet.')
   })
 
+  it('reads a payment that a later leg stopped after a relaunch, with the words it stopped with', async () => {
+    const rules: PaymentRules = { ...NO_RULES, ethereum: [{ kind: 'never-custodial' }] }
+    const first = rig({ rules })
+    first.runner.begin(planOf([legOf(false), legOf(true, 'fake', { custody: 'custodial' })]))
+    await first.runner.settled()
+    const second = rig({ dir: first.dir, rules })
+    second.runner.resume()
+    await second.runner.settled()
+    expect(second.runner.view().items[0]).toMatchObject({ title: '25.00 USD to shop.eth', now: 'It stopped: a step now breaks a rule you set.', ifItStops: 'What the earlier steps delivered is in your own wallet.' })
+    expect(second.runner.view().items).toHaveLength(1)
+    expect(second.runner.problems()).toMatchObject([{ facilitator: 'fake', reason: 'rule-broken' }])
+  })
+
   it('lets a rule the person set aside for this payment stand', async () => {
     const rules: PaymentRules = { ...NO_RULES, ethereum: [{ kind: 'never-custodial' }] }
     const ctx = rig({ rules })
