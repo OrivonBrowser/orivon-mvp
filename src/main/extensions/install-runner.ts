@@ -35,6 +35,7 @@ import type { ExtensionEntries } from './extension-entries.js'
 import { readExtensionFacts } from './extensions-view-runner.js'
 import { takeEnabledRulesetOverride, writeEnabledRulesetOverride } from './dnr/dnr-runner.js'
 import { generateId } from '../../../vendor/electron-chrome-web-store/src/browser/id.js'
+import { isBuiltInExtension } from '../integrations/builtins/extensions.js'
 
 // resolveSlotKey moved to registry-runner.ts (key.pub is persisted
 // bookkeeping under <userData>/extensions/, the same concern registry.json
@@ -136,6 +137,8 @@ export interface PendingInstall {
   readonly preApproved?: boolean
   /** Pins (or not) a fresh install, in place of the `pinInstalled` setting: the choice of the one who bundled it. */
   readonly pin?: boolean
+  /** The file ships with Orivon: the only install that may hold the id of a built-in extension (`isBuiltInExtension`). */
+  readonly bundled?: boolean
   /** The name and description the person reads, when the manifest's own are message references: resolved from the package's catalogue. */
   readonly words?: { readonly name?: string, readonly description?: string }
   /** The judgement of the copy a site carries, bound to the site's name and the file's hash; absent, the question says the copy is not judged. */
@@ -190,6 +193,8 @@ export async function finishInstall (ctx: InstallContext, pending: PendingInstal
   const key = keyResult.key
   manifest.key = key
   const id = generateId(key)
+  // A manifest `key` is public, so a file can name the id of an extension Orivon ships; only Orivon's own copy holds it.
+  if (isBuiltInExtension(id) && pending.bundled !== true) return { installed: false, reason: 'install refused: this id belongs to an extension Orivon ships' }
 
   // Matched by SLOT, the directory the versions of one install live under
   // (README.md's Design notes); the key resolved above makes `id` stable
@@ -421,10 +426,10 @@ export function scoreForFile (carried: CarriedScore | undefined, bytes: Uint8Arr
 /** Installs a packed extension that ships with Orivon, with no question: the person chose Orivon, not this extension,
  * so there is nobody to ask and the signed file is the whole of what is checked. `pinned` is whether its icon is in the toolbar. */
 export async function installBundled (ctx: InstallContext, filePath: string, options: { readonly pinned: boolean }): Promise<InstallOutcome> {
-  return await installPackedFile(ctx, filePath, undefined, { preApproved: true, pin: options.pinned })
+  return await installPackedFile(ctx, filePath, undefined, { preApproved: true, pin: options.pinned, bundled: true })
 }
 
-async function installPackedFile (ctx: InstallContext, filePath: string, where: InstallWhere | undefined, extra: Pick<PendingInstall, 'preApproved' | 'pin'>, carried?: CarriedScore): Promise<InstallOutcome> {
+async function installPackedFile (ctx: InstallContext, filePath: string, where: InstallWhere | undefined, extra: Pick<PendingInstall, 'preApproved' | 'pin' | 'bundled'>, carried?: CarriedScore): Promise<InstallOutcome> {
   const refused = refusePrivateInstall(ctx)
   if (refused !== undefined) return refused
   const bytes = Buffer.from(readFileSync(filePath))
