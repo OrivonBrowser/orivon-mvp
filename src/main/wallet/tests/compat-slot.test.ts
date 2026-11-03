@@ -61,7 +61,7 @@ describe('taking a connection back', () => {
       holds: () => true,
       ask: async () => {},
       call: async () => null,
-      revoke: (code: string, group: string) => { revoked.push(`${code}/${group}`); return true }
+      holdQuestion: () => () => {}, revoke: (code: string, group: string) => { revoked.push(`${code}/${group}`); return true }
     }
     const reply = await ctx.compat?.ethereum?.('https://dapp.example', { method: 'wallet_revokePermissions', params: [{ eth_accounts: {} }] }, tools)
     expect(reply).toEqual({ ok: true, result: null })

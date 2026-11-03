@@ -10,7 +10,13 @@ import { isCompatRequest } from '../compat-validation.js'
 import type { ControlMethod } from '../ipc-validation.js'
 import type { ControlEvent } from '../relay/port-transport.js'
 import { senderCaller } from '../sender-caller.js'
-import { call, request } from './use.js'
+import { call, openQuestion, request } from './use.js'
+
+/**
+ * How long a shim's question may stay open. `TIMEOUT_MS.compat` (the page's budget, in the preload) is this plus a signature and a
+ * broadcast, so a slow answer cannot eat into the time those two need: the question is cut here, and nothing is signed after it.
+ */
+export const COMPAT_ASK_MS = 130_000
 
 /** The `compat.*` slice of `ControlMethod` -- see ./app.ts's own `AppControlMethod` for why this is derived rather than retyped. */
 export type CompatControlMethod = Extract<ControlMethod, `compat.${string}`>
@@ -54,7 +60,17 @@ function toolsFor (broker: Broker, origin: string, ctx: ControlCtx | undefined, 
     abandoned,
     caller,
     holds: (code, group) => broker.use.granted(origin).some((grant) => grant.code === code && grant.group === group),
-    ask: async (codes, groups) => { await request(broker, origin, { codes, groups }, ctx, event.senderFrame, caller, abandoned) },
+    ask: async (codes, groups) => {
+      const overran = AbortSignal.timeout(COMPAT_ASK_MS)
+      try {
+        await request(broker, origin, { codes, groups }, ctx, event.senderFrame, caller, AbortSignal.any([abandoned, overran]))
+      } catch (error) {
+        // A question nobody answered in time is a decline to the page, never a failure of the browser it could retry into a second sheet.
+        if (overran.aborted && !abandoned.aborted) throw fail('denied', 'the question was not answered in time')
+        throw error
+      }
+    },
+    holdQuestion: () => openQuestion(event.senderFrame, broker.use.plan(origin, [], undefined).origin),
     call: async (code, fn, args) => await call(broker, origin, { code, fn, args }, ctx, abandoned, undefined, caller, event.sender.id),
     revoke: (code, group) => broker.use.revoke(origin, code, group)
   }

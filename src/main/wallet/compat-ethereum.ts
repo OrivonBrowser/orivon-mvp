@@ -104,7 +104,13 @@ export function createEthereumCompat (deps: EthereumCompatDeps): CompatHandler {
 
   async function connect (origin: string, tools: CompatTools): Promise<readonly string[]> {
     if (!deps.provided(origin)) {
-      await deps.notice(deps.whyUnavailable(), origin, tools.caller, tools.abandoned)
+      // The notice takes the place a question would, so a page cannot tell this window from one with a wallet by what happens beside it.
+      const release = tools.holdQuestion()
+      try {
+        await deps.notice(deps.whyUnavailable(), origin, tools.caller, tools.abandoned)
+      } finally {
+        release()
+      }
       throw userRejected()
     }
     await needs(tools, CONNECT)
@@ -164,8 +170,9 @@ export function createEthereumCompat (deps: EthereumCompatDeps): CompatHandler {
         }
       }
       case 'revoke': {
-        for (const [code, group] of ALL) tools.revoke(code, group)
-        deps.disconnected?.(origin)
+        const took = ALL.map(([code, group]) => tools.revoke(code, group)).some(Boolean)
+        // An origin that held nothing leaves no mark: a page with no grant cannot make the wallet write state.
+        if (took) deps.disconnected?.(origin)
         return null
       }
       case 'sign-message': {
