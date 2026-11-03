@@ -91,7 +91,7 @@ profile is not refused: its reads travel its tunnel.
 
 **An installed node or resolver is asked only for a call its own route can carry.** `hosted-providers.ts` gives the provider of an installed
 row the check `network-nodes/serve-check.ts` applies to the browser's own nodes, before the host's channel is asked: a call that serves a
-routed app is `unavailable`, and so is one that serves a website on a tunnel of its own unless the site that offered the integration leaves by that
+routed app is `unavailable`, and so is one that serves a website on a tunnel of its own or in a tab with a tunnel choice unless the site that offered the integration leaves by that
 same tunnel (the route its requests take, `RouteHub.kindOf`). The router then walks on to the next provider, the light client or the tunnel's
 own client. A row whose type reaches no network and that calls no other code is not looked at, since it has no address to show.
 

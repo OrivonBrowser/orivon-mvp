@@ -27,7 +27,7 @@ import { dialSecureThroughRoute } from '../route/routed-secure.js'
 import { directEgress } from '../policy/egress-reach.js'
 import type { EgressReachOptions } from '../policy/egress-reach.js'
 import type { EgressCaller, EgressCallers } from './egress-callers.js'
-import { egressRefusal, planEgress, stillReaches } from './net-egress.js'
+import { egressRefusal, maskedResolvers, planEgress, stillReaches } from './net-egress.js'
 
 export interface ConnectSecureOptions {
   readonly deps: CreateBrokerOptions
@@ -85,6 +85,8 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
     return { host, port, addresses }
   }
 
+  const egressResolve = maskedResolvers(deps).resolve
+
   /**
    * An integration's secure connection. The name is resolved once, here, and every answer must pass the egress rule: the
    * handshake binding the name does not stand in for it, because a hostile name can point at the local network. The checked
@@ -105,7 +107,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
           assertSocketRoom(handleTable, key, socketAllowance(key))
           dialed = await dialSecureThroughRoute(route, { host: target.host, port }, options, signal)
         } else {
-          const reached = await directEgress(target, port, { resolve: deps.resolve, proxyConfigured: plan.routed ? null : deps.proxyConfigured }, reach)
+          const reached = await directEgress(target, port, { resolve: egressResolve, proxyConfigured: plan.routed ? null : deps.proxyConfigured }, reach)
           if (!reached.allowed) throw egressRefusal(reached, 'the secure connection was not authorised')
           if (reachesOwnLoopbackPort(reached.addresses, port, deps.ownLoopbackPort)) throw fail('denied', 'the secure connection was not authorised')
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')

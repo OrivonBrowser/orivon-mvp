@@ -6,6 +6,8 @@ import type { Integration } from '../../contracts/index.js'
 import { providesOf, usesOf } from '../../integrations/dependency-graph.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
+import { allowedTabChoice } from '../route/site-routes.js'
+import { tabChoiceOfContents, tunnelForTab } from '../route/tab-tunnel.js'
 import { createChannelHub } from '../integration-host/channel-hub.js'
 import type { ChannelHub } from '../integration-host/channel-hub.js'
 import { integrationNotOff } from '../integration-host/integration-off.js'
@@ -56,16 +58,22 @@ export function servedByRoutes (ctx: Pick<SubsystemContext, 'routes'>): Pick<Ser
 
 /**
  * The check on whom a hosted integration may answer. Its requests leave by the route of the site that offered it, so a website on a tunnel of its
- * own is served only while that is the same tunnel, and a routed app is not served at all. An integration that sends nothing out and calls no
- * other code (a logic type with no uses) cannot show an address, so it is served whoever asks.
+ * own, or in a tab with a tunnel choice, is served only while that is the same tunnel, and a routed app is not served at all. An integration that
+ * sends nothing out and calls no other code (a logic type with no uses) cannot show an address, so it is served whoever asks.
  */
 function checkFor (ctx: Pick<SubsystemContext, 'routes'>, entry: IntegrationEntry, declaration: Integration): Pick<IntegrationProviderOptions, 'checkServed'> {
   if (REACH_CLASS_BY_TYPE[entry.type] !== 'egress' && usesOf(declaration).length === 0) return {}
-  const deps: ServeCheckDeps = {
+  const base: ServeCheckDeps = {
     ...servedByRoutes(ctx),
     mayServeTunnelSite: (tunnel) => entry.origin !== undefined && ctx.routes?.hub.kindOf(entry.origin) === tunnel
   }
-  return { checkServed: (parties) => { checkServed(deps, parties) } }
+  // A tab with a tunnel choice sends the website through it, whatever entry the website has of its own, so the check follows the tab the call serves.
+  return {
+    checkServed: (parties) => {
+      const choice = parties.sender === undefined ? undefined : allowedTabChoice(tabChoiceOfContents(parties.sender))
+      checkServed({ ...base, siteTunnel: (origin) => tunnelForTab(choice, origin, ctx.routes?.hub.profileFor(origin)) }, parties)
+    }
+  }
 }
 
 /** What the provider of an integration that runs in a host of its own is wired from: everything is read when used, so the order the subsystems start in does not matter. */

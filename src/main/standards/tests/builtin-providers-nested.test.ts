@@ -8,6 +8,7 @@ import { createDataFetchProvider } from '../builtin-providers/data-fetch.js'
 import { createEthNetProvider } from '../builtin-providers/eth-net.js'
 import { createIpfsProvider } from '../builtin-providers/ipfs.js'
 import { createEnsNamesProvider } from '../builtin-providers/names.js'
+import { createWeb3ScoreProvider } from '../builtin-providers/web3-score.js'
 import { createSwarmProvider } from '../builtin-providers/swarm.js'
 import type { CodeProvider, ProviderContext, ServedParties } from '../standard-router.js'
 
@@ -104,5 +105,13 @@ describe('a read an integration makes inside a call', () => {
     const env = envFor({ caller: RESOLVER, onBehalfOf: SHOP }, (origin) => { asked.push(origin); return false })
     expect(await createIpfsProvider(verifier, env).call('IPFS_0_1', 'get', [CID], ctx)).toEqual(new Uint8Array([1]))
     expect(asked).toEqual(['https://resolver.example', SHOP])
+  })
+
+  it('looks a score up on the route of the site the chain serves, and of the integration only when it serves no one else', async () => {
+    const websiteScore = vi.fn(async () => ({ provider: null, level: 'unknown' }))
+    const lookup = { websiteScore } as never
+    await createWeb3ScoreProvider(lookup, envFor({ caller: RESOLVER, onBehalfOf: SHOP })).call('WEB3_SCORE_0_1', 'websiteScore', ['bisq.eth'], ctx)
+    await createWeb3ScoreProvider(lookup, envFor({ caller: RESOLVER })).call('WEB3_SCORE_0_1', 'websiteScore', ['bisq.eth'], ctx)
+    expect(websiteScore.mock.calls.map((call) => (call as unknown[])[0])).toEqual([SHOP, 'https://resolver.example'])
   })
 })

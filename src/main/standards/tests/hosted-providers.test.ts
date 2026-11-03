@@ -7,6 +7,7 @@ import type { AcquireResult } from '../../integration-host/host-pool.js'
 import type { HostProcessAdapter } from '../../integration-host/host-process.js'
 import type { SubsystemContext } from '../../registry.js'
 import { createHostedProviders, hostedChannelsOf } from '../hosted-providers.js'
+import { setTabTunnelSource } from '../../route/tab-tunnel.js'
 import { createStandardsService } from '../standards-service.js'
 
 const READ = 'ETH_NET_0_1_READONLY'
@@ -202,7 +203,7 @@ describe('a call the tunnel of its party cannot carry', () => {
   const never = new AbortController().signal
 
   /** The router's walk over the one hosted provider, with the host ready: whether the host was asked, and what the page is told. */
-  async function asked (routes: Routes | undefined, who: { readonly caller: string, readonly onBehalfOf?: string }, declaration: 'node' | 'resolver' | 'plain-resolver' = 'node') {
+  async function asked (routes: Routes | undefined, who: { readonly caller: string, readonly onBehalfOf?: string, readonly sender?: number }, declaration: 'node' | 'resolver' | 'plain-resolver' = 'node') {
     const made = setup({ ...(routes === undefined ? {} : { routes }), ownerOfPort: integrationPrincipal(ORIGIN, declaration === 'node' ? 'mine' : 'res') ?? '' })
     if (declaration !== 'node') {
       const resolver = declaration === 'resolver' ? { ...resolverDeclaration('res', ['.sol']), uses: [{ code: 'ETH_NET_0_1', why: 'reads the chain' }] } as const : resolverDeclaration('res', ['.sol'])
@@ -218,7 +219,7 @@ describe('a call the tunnel of its party cannot carry', () => {
     const code = declaration === 'node' ? 'ETH_NET_0_1' : 'NAMES_0_1'
     const walk = who.onBehalfOf === undefined
       ? made.standards.router.forBroker.call({ caller: who.caller, depth: 1, deadlineAt: Date.now() + 5_000, code, fn: declaration === 'node' ? 'chainId' : 'resolve', args: declaration === 'node' ? [] : ['shop.sol'] }, never)
-      : made.standards.router.callInternal(who.caller, code, declaration === 'node' ? 'chainId' : 'resolve', declaration === 'node' ? [] : ['shop.sol'], { onBehalfOf: who.onBehalfOf })
+      : made.standards.router.callInternal(who.caller, code, declaration === 'node' ? 'chainId' : 'resolve', declaration === 'node' ? [] : ['shop.sol'], { onBehalfOf: who.onBehalfOf, ...(who.sender === undefined ? {} : { sender: who.sender }) })
     const outcome = walk.then(() => 'answered', (error: { code?: string }) => error.code ?? 'failed')
     await new Promise((resolve) => setTimeout(resolve, 20))
     const sent = made.doc.sent.filter((message) => (message as { type?: string }).type === 'call')
@@ -237,6 +238,17 @@ describe('a call the tunnel of its party cannot carry', () => {
     expect(await asked({ profiles: { [SHOP]: 'nym' }, kinds: { [ORIGIN]: 'socks5' } }, { caller: SHOP })).toEqual({ reached: false, outcome: 'unavailable' })
     expect(await asked({ profiles: { [OPEN]: 'direct' } }, { caller: OPEN })).toEqual({ reached: true, outcome: 'answered' })
     expect(await asked({}, { caller: OPEN })).toEqual({ reached: true, outcome: 'answered' })
+  })
+
+  it('is not sent to a node for a website in a tab with a tunnel choice, though the website has no tunnel of its own', async () => {
+    setTabTunnelSource({ choiceOfContents: (id) => id === 7 ? 'nym' : undefined, kindShowing: () => undefined, choiceShowing: () => undefined })
+    try {
+      expect(await asked({}, { caller: 'internal:verifier', onBehalfOf: SHOP, sender: 7 })).toEqual({ reached: false, outcome: 'unavailable' })
+      expect(await asked({ kinds: { [ORIGIN]: 'nym' } }, { caller: 'internal:verifier', onBehalfOf: SHOP, sender: 7 })).toEqual({ reached: true, outcome: 'answered' })
+      expect(await asked({}, { caller: 'internal:verifier', onBehalfOf: SHOP, sender: 8 })).toEqual({ reached: true, outcome: 'answered' })
+    } finally {
+      setTabTunnelSource(undefined)
+    }
   })
 
   it('is not sent to a node for an app the person routed, whatever route the node has', async () => {

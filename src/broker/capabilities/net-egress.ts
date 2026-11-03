@@ -34,6 +34,17 @@ export interface EgressPlan {
  */
 const unresolvedName = (): Error => Object.assign(new Error('the name did not resolve'), { code: 'ENOTFOUND' })
 
+/**
+ * The resolvers an integration's names go through: a name that fails to resolve, whatever the resolver's own error says, is the unresolved name's
+ * error, the one a refused name raises, so the two cannot be told apart by the words or the platform code.
+ */
+export function maskedResolvers (deps: Pick<CreateBrokerOptions, 'resolve' | 'resolveLookup'>): Pick<CreateBrokerOptions, 'resolve' | 'resolveLookup'> {
+  return {
+    resolve: async (host) => { try { return await deps.resolve(host) } catch { throw unresolvedName() } },
+    resolveLookup: async (host) => { try { return await deps.resolveLookup(host) } catch { throw unresolvedName() } }
+  }
+}
+
 /** What a connect throws when a direct dial's name was refused: the unresolved name's error for a refusal that came of the name's answers, `denied` for any other. */
 export function egressRefusal (refused: EgressNotReached, words: string): Error {
   return refused.code === 'unreachable' ? unresolvedName() : fail(refused.code, words)
@@ -67,6 +78,8 @@ export function createEgressNet ({ deps, handleTable, reach, socketAllowance, to
   connect: (caller: EgressCaller, opts: ConnectOptions) => Promise<FailableTcpSocket>
   lookup: (caller: EgressCaller, opts: { hostname: string }) => Promise<readonly LookupAddress[]>
 } {
+  const resolvers = maskedResolvers(deps)
+
   async function connect (caller: EgressCaller, opts: ConnectOptions): Promise<FailableTcpSocket> {
     const { key, grantId } = caller
     const plan = planEgress(deps, caller, opts.host, opts.port, reach)
@@ -81,7 +94,7 @@ export function createEgressNet ({ deps, handleTable, reach, socketAllowance, to
           assertSocketRoom(handleTable, key, socketAllowance(key))
           dialed = await dialThroughRoute(route, target.host, opts.port, signal)
         } else {
-          const reached = await directEgress(target, opts.port, { resolve: deps.resolve, proxyConfigured: plan.routed ? null : deps.proxyConfigured }, reach)
+          const reached = await directEgress(target, opts.port, { resolve: resolvers.resolve, proxyConfigured: plan.routed ? null : deps.proxyConfigured }, reach)
           if (!reached.allowed) throw egressRefusal(reached, 'the connection was not authorised')
           if (reachesOwnLoopbackPort(reached.addresses, opts.port, deps.ownLoopbackPort)) throw fail('denied', 'the connection was not authorised')
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
@@ -137,7 +150,7 @@ export function createEgressNet ({ deps, handleTable, reach, socketAllowance, to
           const probeUrl = proxyProbeUrl(target.host)
           if (probeUrl === null) throw fail('denied', 'the hostname was not authorised')
           if (!plan.routed && await deps.proxyConfigured(probeUrl)) throw fail('denied', 'a system proxy is configured; net.lookup refuses to bypass it')
-          resolved = await deps.resolveLookup(target.host)
+          resolved = await resolvers.resolveLookup(target.host)
         } catch (error) {
           throw mapIoError(error, 'net')
         }

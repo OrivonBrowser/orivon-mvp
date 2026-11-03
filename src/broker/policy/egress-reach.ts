@@ -18,7 +18,7 @@ export interface EgressReachOptions {
   readonly allowLoopback?: boolean
 }
 
-/** LOCAL LOG ONLY, like every denial reason in this directory: an integration is told `denied` and nothing more. */
+/** LOCAL LOG ONLY, like every denial reason in this directory: an integration is told the code alone, `unreachable` for a refusal its name's answers cause and `denied` for any other. */
 export type EgressDenialReason =
   | 'bad-port'
   | 'bad-host'

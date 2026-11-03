@@ -7,6 +7,7 @@ import { baseDeps, okSecureSocket, okSocket } from './index.test-helpers.js'
 import { echoServer, recordedRoute } from './net-route.test-helpers.js'
 import type { EchoServer } from './net-route.test-helpers.js'
 import { createBroker } from '../index.js'
+import { fail } from '../errors.js'
 import type { Broker, CreateBrokerOptions } from '../broker-contracts.js'
 import { LIMITS } from '../../contracts/index.js'
 import type { LookupAddress } from '../../contracts/index.js'
@@ -97,7 +98,8 @@ describe('connect: public unicast on any port, nothing else', () => {
   })
 
   it('tells a name on the local network from a name that does not exist by nothing the integration can read', async () => {
-    const gone = Object.assign(new Error('getaddrinfo ENOTFOUND nas.lan'), { code: 'ENOTFOUND' })
+    // The shape the browser's own resolver gives a name that does not exist (src/main/privacy/chromium-resolver.ts).
+    const gone = fail('unreachable', 'could not resolve nas.lan', undefined, 'net::ERR_NAME_NOT_RESOLVED')
     const missing = (): Promise<never> => Promise.reject(gone)
     const dial = vi.fn(async () => okSocket())
     const dialSecure = vi.fn(async () => okSecureSocket())
