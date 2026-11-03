@@ -200,6 +200,7 @@ export function mountReport (root: HTMLElement, state: ReportState): void {
     }
     crashSelect.value = choices.problemId ?? choices.crashId ?? ''
     if (what.value !== choices.description) what.value = choices.description
+    if (contact.value !== choices.contact) contact.value = choices.contact
     if (info !== null) { what.maxLength = info.limits.description; contact.maxLength = info.limits.contact }
     diagnostics.input.checked = choices.diagnostics
     diagnostics.hint.textContent = state.problem === undefined ? diagnosticsHint : `${diagnosticsHint} It marks the problem you chose: leave it unticked and the report does not say which problem it is about.`

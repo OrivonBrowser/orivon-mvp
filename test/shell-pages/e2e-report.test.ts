@@ -230,6 +230,22 @@ it('offers Report on a crashed tab\'s card, which opens the form at that crash',
   }
 }, QA_TEST_TIMEOUT_MS)
 
+it('keeps what was typed when the report tab loads again, as a Report link elsewhere makes it', async () => {
+  const { app, chrome } = await launch()
+  try {
+    await runCommand(chrome, 'report.open')
+    const page = await pageAt(app, 'orivon://report')
+    await page.fill('#report-what', 'Half of what I meant to say')
+    await page.fill('#report-contact', 'someone@example.org')
+    await page.reload()
+    await page.waitForSelector('#report-what')
+    expect(await page.inputValue('#report-what')).toBe('Half of what I meant to say')
+    expect(await page.inputValue('#report-contact')).toBe('someone@example.org')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
 it('opens with nothing chosen when the address names a problem this run never noted', async () => {
   const { app, chrome } = await launch()
   try {

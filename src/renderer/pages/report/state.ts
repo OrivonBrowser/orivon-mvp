@@ -58,6 +58,32 @@ export interface Preselect {
   readonly id: string
 }
 
+/** Where the form keeps what was typed into it: the tab's own session storage, in the internal pages' in-memory partition. */
+export type DraftStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+
+const DRAFT_KEY = 'report-draft'
+
+function tabStorage (): DraftStore | undefined {
+  try {
+    return globalThis.sessionStorage
+  } catch {
+    return undefined
+  }
+}
+
+/** The words kept in `store`, or none when it holds nothing readable. */
+function readDraft (store: DraftStore | undefined): Partial<Pick<Choices, 'description' | 'contact'>> {
+  try {
+    const kept = JSON.parse(store?.getItem(DRAFT_KEY) ?? '{}') as Record<string, unknown>
+    return {
+      ...(typeof kept['description'] === 'string' ? { description: kept['description'] } : {}),
+      ...(typeof kept['contact'] === 'string' ? { contact: kept['contact'] } : {})
+    }
+  } catch {
+    return {}
+  }
+}
+
 export type Outcome = { readonly kind: 'sent', readonly reportId: string } | { readonly kind: 'failed', readonly text: string }
 
 export type TestKind = 'renderer' | 'main-error' | 'main-native'
@@ -78,7 +104,23 @@ export class ReportState {
   private shownSeq = 0
   private loaded = false
 
-  constructor (private readonly bridge: OrivonInternal = internalBridge()) {}
+  /**
+   * `drafts` keeps the words typed for as long as the tab lives: a Report link elsewhere in Orivon loads an open report tab
+   * again at the failure it is about, and a reload must not lose a half-written report.
+   */
+  constructor (private readonly bridge: OrivonInternal = internalBridge(), private readonly drafts: DraftStore | undefined = tabStorage()) {
+    Object.assign(this.choices, readDraft(drafts))
+  }
+
+  private keepDraft (): void {
+    const { description, contact } = this.choices
+    try {
+      if (description === '' && contact === '') this.drafts?.removeItem(DRAFT_KEY)
+      else this.drafts?.setItem(DRAFT_KEY, JSON.stringify({ description, contact }))
+    } catch {
+      // A store that refuses keeps nothing: the form works as it did, and a reload loses the words.
+    }
+  }
 
   onChange (listener: () => void): void {
     this.listeners.add(listener)
@@ -131,6 +173,7 @@ export class ReportState {
   /** Records a change to the form and asks for the new preview shortly after, so typing does not ask for one per key. A report is about a crash or a problem: choosing one clears the other. */
   set (change: Partial<Choices>): void {
     Object.assign(this.choices, change)
+    if (change.description !== undefined || change.contact !== undefined) this.keepDraft()
     if (typeof change.crashId === 'string') this.choices.problemId = null
     else if (typeof change.problemId === 'string') this.choices.crashId = null
     this.keepChoicesAvailable()
@@ -174,6 +217,7 @@ export class ReportState {
         this.outcome = { kind: 'sent', reportId: reply.reportId }
         if (this.info !== null) this.info = { ...this.info, sent: reply.sent ?? this.info.sent, crashes: this.info.crashes.map((row) => row.id === this.choices.crashId ? { ...row, reported: true } : row) }
         this.choices.description = ''
+        this.keepDraft()
       } else {
         this.outcome = { kind: 'failed', text: reply?.text ?? 'The report could not be sent.' }
       }

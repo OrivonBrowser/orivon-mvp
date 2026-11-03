@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OrivonInternal } from '../../shared/bridge.js'
 import { PREVIEW_DELAY_MS, ReportState } from '../state.js'
+import type { DraftStore } from '../state.js'
 
 interface Call { type: string, choices?: Record<string, unknown> }
 
@@ -147,5 +148,45 @@ describe('the problem list', () => {
     expect(state.choices).toMatchObject({ page: true, dump: true })
     state.set({ problemId: PROBLEM_ROW.id })
     expect(state.choices).toMatchObject({ page: false, dump: false })
+  })
+})
+
+describe('the words typed into the form', () => {
+  function store (): DraftStore & { items: Map<string, string> } {
+    const items = new Map<string, string>()
+    return { items, getItem: (key) => items.get(key) ?? null, setItem: (key, value) => { items.set(key, value) }, removeItem: (key) => { items.delete(key) } }
+  }
+
+  it('come back when the page loads again in the same tab, at another failure', async () => {
+    const kept = store()
+    const before = new ReportState(bridge(WITH_BOTH, [READY]).bridge, kept)
+    await before.load(null)
+    before.set({ description: 'It froze when I opened the wallet.', contact: 'me@x' })
+    const after = new ReportState(bridge(WITH_BOTH, [READY]).bridge, kept)
+    await after.load({ kind: 'problem', id: PROBLEM_ROW.id })
+    expect(after.choices).toMatchObject({ description: 'It froze when I opened the wallet.', contact: 'me@x', problemId: PROBLEM_ROW.id })
+  })
+
+  it('go once the report is sent, and the contact stays', async () => {
+    const kept = store()
+    const { bridge: sending } = bridge(INFO, [READY])
+    const report = new ReportState({ ...sending, request: async (domain, command) => (command as Call).type === 'send' ? { ok: true, reportId: 'r1', sent: [] } : await sending.request(domain, command) }, kept)
+    await report.load(null)
+    report.set({ description: 'words', contact: 'me@x' })
+    await vi.advanceTimersByTimeAsync(PREVIEW_DELAY_MS)
+    await report.send()
+    expect(new ReportState(sending, kept).choices).toMatchObject({ description: '', contact: 'me@x' })
+  })
+
+  it('leave nothing kept once both boxes are empty, and a store holding something else is read as empty', () => {
+    const kept = store()
+    const report = new ReportState(bridge(INFO, [READY]).bridge, kept)
+    report.set({ description: 'x' })
+    report.set({ description: '' })
+    expect(kept.items.size).toBe(0)
+    kept.items.set('report-draft', '{"description":7')
+    expect(new ReportState(bridge(INFO, [READY]).bridge, kept).choices.description).toBe('')
+    kept.items.set('report-draft', '{"description":7}')
+    expect(new ReportState(bridge(INFO, [READY]).bridge, kept).choices.description).toBe('')
   })
 })
