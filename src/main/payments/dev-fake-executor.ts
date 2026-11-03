@@ -171,7 +171,7 @@ export function devPaymentsSeam (services: Pick<PaymentsServices, 'portsFor'>): 
             waived: []
           }))
           if (!begun.ok) return { ok: false, reason: begun.reason }
-          void begun.outcome.then((outcome) => { outcomes.push({ id: begun.id, outcome }) })
+          begun.outcome.then((outcome) => { outcomes.push({ id: begun.id, outcome }) }).catch((error: unknown) => { console.error('[payments] a fake payment\'s outcome could not be kept:', error) })
           return { ok: true, id: begun.id }
         }
       }
