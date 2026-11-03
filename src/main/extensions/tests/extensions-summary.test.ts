@@ -45,6 +45,7 @@ describe('the access chip', () => {
   it('is red for every site, amber for a list of sites, and green for none, by the colours of the one risk table', () => {
     expect(accessChip(factsOf(['<all_urls>']), ALL)).toEqual({ label: 'All sites', tone: 'red' })
     expect(accessChip(factsOf(['*://*/*']), ALL)).toEqual({ label: 'All sites', tone: 'red' })
+    expect(accessChip(factsOf(['*://*.com/*', '*://*.org/*', '*://*.net/*', '*://*.eth/*']), ALL)).toEqual({ label: 'All sites', tone: 'red' })
     expect(accessChip(factsOf(['https://a.example/*', 'https://b.example/*', 'https://*.c.example/*']), ALL)).toEqual({ label: '3 sites', tone: 'amber' })
     expect(accessChip(factsOf(['https://a.example/*', 'https://a.example/other/*']), ALL)).toEqual({ label: '1 site', tone: 'amber' })
     expect(accessChip(factsOf([]), ALL)).toEqual({ label: 'No sites', tone: 'green' })

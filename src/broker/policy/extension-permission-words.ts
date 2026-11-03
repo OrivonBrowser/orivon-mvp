@@ -3,6 +3,8 @@
 // permission prompt at request time and the details page, so the three never
 // say different things about one permission. Pure: no electron, no I/O.
 
+import { parse } from 'tldts'
+
 /** One line per API permission Orivon serves that deserves a warning.
  * `sidePanel` and `activeTab` have none: neither reaches anything the person
  * has not just chosen to show it. `cookies`, `clipboardRead`, `notifications`
@@ -26,14 +28,29 @@ export const PERMISSION_WORDS: Readonly<Record<string, string>> = {
   privacy: 'Read your privacy settings'
 }
 
+/**
+ * Whether `host` is a wildcard over a name that is no single site: a top-level name (`*.com`, `*.eth`) or another public
+ * suffix (`*.co.uk`). It reaches every site under that name, which is the reach of a bare wildcard in all but the number
+ * of sites left out. The suffix list is the ICANN part of the public-suffix list, as for `siteOf`, and a name it does not
+ * know counts as a top-level name of its own.
+ */
+export function isSuffixWildcard (host: string): boolean {
+  if (!host.startsWith('*.')) return false
+  const name = host.slice(2).toLowerCase().replace(/\.$/, '')
+  return name === '' || parse(name).domain === null
+}
+
 /** Whether a pattern covers every site: `<all_urls>`, or any pattern whose
- * host is a bare wildcard, whatever its scheme and path. Chrome words the
- * https-only and the http-only spelling as all hosts too, so splitting the
- * access by scheme does not hide it from the install question. (A literal
- * wildcard host followed by a slash is not spelled out here: it would close
- * this comment early.) */
+ * host is a bare wildcard, whatever its scheme and path, or a wildcard over
+ * a whole top-level name (`isSuffixWildcard`). Chrome words the https-only
+ * and the http-only spelling as all hosts too, so splitting the access by
+ * scheme does not hide it from the install question. (A literal wildcard
+ * host followed by a slash is not spelled out here: it would close this
+ * comment early.) */
 export function isAllSitesPattern (pattern: string): boolean {
-  return pattern === '<all_urls>' || friendlyHost(pattern) === '*'
+  if (pattern === '<all_urls>') return true
+  const host = friendlyHost(pattern)
+  return host === '*' || isSuffixWildcard(host)
 }
 
 /** A pattern's host portion for display: everything between "://" and the

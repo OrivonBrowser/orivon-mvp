@@ -14,7 +14,7 @@ import type { Session } from 'electron'
 import { loadableManifest, readExtensionManifest } from '../../broker/policy/extension-manifest.js'
 import {
   describeExtensionInstall,
-  type ExtensionInstallDescription, type ExtensionInstallScore, type ExtensionInstallSource
+  type ExtensionInstallDescription, type ExtensionInstallScore
 } from '../../broker/policy/extension-install-description.js'
 import { isString, ownProperty } from '../../broker/policy/own-property.js'
 import { verifyCrx3 } from './crx.js'
@@ -36,6 +36,7 @@ import { readExtensionFacts } from './extensions-view-runner.js'
 import { takeEnabledRulesetOverride, writeEnabledRulesetOverride } from './dnr/dnr-runner.js'
 import { generateId } from '../../../vendor/electron-chrome-web-store/src/browser/id.js'
 import { isBuiltInExtension } from '../integrations/builtins/extensions.js'
+import { carrierOf } from './revoked-extensions.js'
 
 // resolveSlotKey moved to registry-runner.ts (key.pub is persisted
 // bookkeeping under <userData>/extensions/, the same concern registry.json
@@ -79,11 +80,6 @@ export const DECLINED_REASON = 'declined by the person'
 
 /** The reason an outcome carries when the question ended with no press, which a caller asks again at its next look. */
 export const DISMISSED_REASON = 'the question was closed before it was answered'
-
-/** The wording of the question for an install from `source`: a copy a site carries reads as an add, like the store's. */
-function promptSourceOf (source: ExtensionSource): ExtensionInstallSource {
-  return source.kind === 'site' ? 'store' : source.kind
-}
 
 function extensionsRoot (userDataPath: string): string {
   return join(userDataPath, 'extensions')
@@ -143,6 +139,8 @@ export interface PendingInstall {
   readonly words?: { readonly name?: string, readonly description?: string }
   /** The judgement of the copy a site carries, bound to the site's name and the file's hash; absent, the question says the copy is not judged. */
   readonly score?: ExtensionInstallScore
+  /** The name of the site that carries the copy, as the question words it; the question names it whether or not the copy was judged. */
+  readonly carrier?: string
   /** Writes the loaded copy at `targetDir`, with `manifestJson` (already
    * carrying its resolved `key`) in place of `manifest.json` -- everything
    * install-runner.ts's caller-specific step (folder copy, or the
@@ -176,9 +174,10 @@ export async function finishInstall (ctx: InstallContext, pending: PendingInstal
   if (!manifestResult.ok) return { installed: false, reason: `manifest refused: ${manifestResult.reason}` }
   const { facts } = manifestResult
 
-  const description = describeExtensionInstall(facts, promptSourceOf(pending.source), {
+  const description = describeExtensionInstall(facts, pending.source.kind, {
     uses: ctx.codeGrants?.rowsFor(facts.requestedCodes) ?? [],
     ...(pending.score === undefined ? {} : { score: pending.score }),
+    ...(pending.carrier === undefined ? {} : { carrier: pending.carrier }),
     ...(pending.words?.name === undefined ? {} : { name: pending.words.name }),
     ...(pending.words?.description === undefined ? {} : { description: pending.words.description })
   })
@@ -381,7 +380,8 @@ export async function finishInstall (ctx: InstallContext, pending: PendingInstal
   ctx.codeGrants?.record(id, facts.requestedCodes, { asked: pending.preApproved !== true || previousInSlot.length === 0 })
   if (ctx.entries !== undefined) {
     const { resolvedName } = await readExtensionFacts(entry)
-    ctx.entries.record({ id, name: resolvedName === '' ? facts.name : resolvedName, installedAt: entry.installedAt, codes: facts.requestedCodes })
+    const carrier = carrierOf(entry.source)
+    ctx.entries.record({ id, name: resolvedName === '' ? facts.name : resolvedName, installedAt: entry.installedAt, codes: facts.requestedCodes, ...(carrier === undefined ? {} : { carrier }) })
     if (!enabled) ctx.entries.setEnabled(id, false)
   }
   return { installed: true, entry }
