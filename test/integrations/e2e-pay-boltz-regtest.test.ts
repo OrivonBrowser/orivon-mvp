@@ -4,7 +4,7 @@
 //
 // The first block runs on the Bitcoin regtest of the Esplora image and proves what the refund depends on: a signed refund is refused as
 // non-final one block before the swap's refund height, the same bytes are accepted at it, and they pay the person's own address. The second
-// block needs Boltz's regtest image (pinned by digest in test/support/devnets/boltz-regtest.ts): the real service makes the swap the browser
+// block needs Boltz's regtest image (ORIVON_BOLTZ_REGTEST_IMAGE, an image that serves the Boltz API; the public boltz/regtest has only the nodes): the real service makes the swap the browser
 // rebuilds, pays an invoice of the second Lightning node when the exact amount is locked, and holds an under-paid lockup until the refund.
 //
 //   ORIVON_DEVNETS=1 npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-pay-boltz-regtest.test.ts

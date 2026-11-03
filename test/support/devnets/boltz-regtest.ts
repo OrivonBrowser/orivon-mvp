@@ -1,7 +1,9 @@
 // A Boltz backend on a regtest chain with two Lightning nodes, for a test that must see a swap really paid: Boltz's own all-in-one regtest
 // image runs bitcoind, the two nodes and the backend in one short-lived Docker container, so nothing stays installed. Heavy, and opt-in twice:
-// a spec asks `skipReason()` of ./anvil.js for Docker. The image is pinned by digest (`DEFAULT_IMAGE`, *provisional* until a newer backend
-// is wanted), so a run is repeatable; `ORIVON_BOLTZ_REGTEST_IMAGE` names another. The commands run in the
+// a spec asks `skipReason()` of ./anvil.js for Docker and then `imageReason()` here. The image must serve the Boltz API on its port 9001
+// next to the nodes, and no public image is known to do that: `boltz/regtest` (the digest in `NODES_ONLY_IMAGE`) starts only the chain and
+// the Lightning nodes, with no backend, so the Boltz block is skipped until `ORIVON_BOLTZ_REGTEST_IMAGE` names one that does (*provisional*;
+// a floating tag would make a run unrepeatable). The commands run in the
 // container are the image's own helpers (`bitcoin-cli-sim-client`, `lncli-sim`), which are shell aliases there, hence `bash -ic`.
 // See README.md in this folder.
 import { execFile } from 'node:child_process'
@@ -28,12 +30,12 @@ export interface BoltzRegtest {
   stop: () => Promise<void>
 }
 
-/** The all-in-one image the harness runs, by the digest of its multi-platform index. */
-export const DEFAULT_IMAGE = 'boltz/regtest@sha256:2477639181d3a546fa78316027c8f4bc00846910f2e8465c78c25c28436121b0'
+/** The `boltz/regtest` image by the digest of its multi-platform index: Bitcoin, Elements, two Lightning implementations and no Boltz backend. */
+export const NODES_ONLY_IMAGE = 'boltz/regtest@sha256:2477639181d3a546fa78316027c8f4bc00846910f2e8465c78c25c28436121b0'
 
-/** Why the Boltz regtest cannot run now, or undefined: it always has an image, so only Docker (`skipReason` of ./anvil.js) can stop it. */
+/** Why the Boltz regtest cannot run now, or undefined: it needs an image that serves the Boltz API, named by the person running the spec. */
 export function imageReason (): string | undefined {
-  return undefined
+  return process.env['ORIVON_BOLTZ_REGTEST_IMAGE'] === undefined ? `no public image serving the Boltz API is known: set ORIVON_BOLTZ_REGTEST_IMAGE to a pinned one (${NODES_ONLY_IMAGE} has the nodes only)` : undefined
 }
 
 async function waitFor (ready: () => Promise<boolean>, timeoutMs: number, what: string): Promise<void> {
@@ -47,7 +49,8 @@ async function waitFor (ready: () => Promise<boolean>, timeoutMs: number, what: 
 
 /** Starts the container and waits for the backend to answer the submarine pair. */
 export async function startBoltzRegtest (options: { readonly image?: string, readonly readyTimeoutMs?: number } = {}): Promise<BoltzRegtest> {
-  const image = options.image ?? process.env['ORIVON_BOLTZ_REGTEST_IMAGE'] ?? DEFAULT_IMAGE
+  const image = options.image ?? process.env['ORIVON_BOLTZ_REGTEST_IMAGE']
+  if (image === undefined) throw new Error(imageReason())
   const name = `${NAME_PREFIX}-${String(process.pid)}-${randomBytes(3).toString('hex')}`
   await run('docker', ['run', '-d', '--rm', '--name', name, '-p', `127.0.0.1::${String(API_PORT)}`, image])
   let stopped = false
