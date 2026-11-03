@@ -309,6 +309,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       // Sites only; throws when the address choices could not be kept, which the page then names.
       forgetWalletConnections: () => { walletServices()?.connections.forgetAllSites() },
       forgetOnTheFly: async () => { await ctx.onTheFly?.forgetAll() },
+      forgetKeptVersions: () => { ctx.integrationInstall?.updates?.forgetAllKept() },
       endOnTheFlyHosts: async () => { await ctx.onTheFly?.endAll() },
       forgetNodeData,
       forgetEarnedLevels: () => { forgetKeptProvenance(); services.scoreProvider.forget() },

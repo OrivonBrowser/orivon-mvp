@@ -6,7 +6,7 @@
 import { contextBridge } from 'electron'
 import { call, TIMEOUT_MS } from './surface/control-call.js'
 import { installEthereum } from './surface/ethereum.js'
-import type { EthereumBridge, EthereumReply } from './surface/ethereum.js'
+import type { EthereumBridge, EthereumPoll, EthereumReply } from './surface/ethereum.js'
 
 /** The words of a failure of the transport itself (a refused frame, a request budget that ran out); the main process words its own answers. */
 function transportFailure (error: unknown): EthereumReply {
@@ -25,7 +25,24 @@ export async function ethereumRequestBridge (method: string, params: unknown): P
   }
 }
 
-export const ethereumBridge: EthereumBridge = { request: ethereumRequestBridge }
+/**
+ * One wait for the page's events. It sends no abandon message (a cancel would be a second request, and main ends the wait itself
+ * at 25 s, on a navigation, or when the same frame asks again), and it answers what to do next as data: ask again, ask after a
+ * pause (the origin is calling too often), or stop (the transport refused it).
+ */
+export async function ethereumEventsBridge (): Promise<EthereumPoll> {
+  try {
+    const events = await call<ReadonlyArray<{ readonly name: string, readonly value: unknown }> | null>('compat.awaitEvent', undefined, TIMEOUT_MS.compatEvents)
+    return events === null || events.length === 0 ? { kind: 'idle' } : { kind: 'events', events }
+  } catch (error) {
+    const code = (error as { code?: unknown } | null)?.code
+    if (code === 'timeout') return { kind: 'idle' }
+    if (code === 'limit') return { kind: 'wait' }
+    return { kind: 'stop' }
+  }
+}
+
+export const ethereumBridge: EthereumBridge = { request: ethereumRequestBridge, awaitEvents: ethereumEventsBridge }
 
 /**
  * Fail-open like `exposeFetchRoute()`: `executeInMainWorld` is experimental, and a page without `window.ethereum` is
