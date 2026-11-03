@@ -101,7 +101,12 @@ export const TIMEOUT_MS = {
    * (`useCall`'s 60 s) and then the broadcast (30 s). Must exceed all three, so the main process's own answer reaches the
    * page and a slow confirmation is never reported as a timeout that a dApp then retries into a second sheet.
    */
-  compat: 240_000
+  compat: 240_000,
+  /**
+   * compat.awaitEvent: ../ethereum.ts's long poll. Main ends each wait after 25 s by its own clock (`EVENT_WAIT_MS`), so this
+   * budget is always the later of the two and the answer is main's own, null for "none yet", as for `openUrl`.
+   */
+  compatEvents: 30_000
 } as const
 
 /** Electron's structured-clone refusal: the ARGUMENT was bad, which is the app's to fix, not a broker fault. */

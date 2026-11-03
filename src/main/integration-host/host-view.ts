@@ -8,6 +8,7 @@ import { INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRA
 import { lockNavigation } from '../shell/lock-navigation.js'
 import { componentLaunchArgument } from './component-launch.js'
 import type { ComponentLaunch } from './component-launch.js'
+import { createHostConsoleLimit } from './host-console.js'
 import { assertHostConfined, openHostSession } from './host-session.js'
 import type { HostSessionSpec } from './host-session.js'
 import type { OpenedHost } from './host-process.js'
@@ -61,8 +62,9 @@ export function markIntegrationHost (contents: WebContents): void {
 }
 
 function reportFailures (label: string, contents: WebContents): void {
+  const say = createHostConsoleLimit((text) => { console.error(`[orivon][integration-host ${label}] ${text}`) })
   contents.on('console-message', (details) => {
-    if (details.level === 'warning' || details.level === 'error') console.error(`[orivon][integration-host ${label}] ${details.message}`)
+    if (details.level === 'warning' || details.level === 'error') say(details.message)
   })
   contents.on('render-process-gone', (_event, details) => {
     console.error(`[orivon][integration-host ${label}] the renderer died: ${details.reason} (exit ${String(details.exitCode)})`)
