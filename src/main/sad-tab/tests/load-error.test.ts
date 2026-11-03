@@ -240,6 +240,15 @@ describe('Report this problem on the load-error sheet', () => {
     }])
   })
 
+  it('notes a failure once when its sheet is shown again as the tab comes back to the front, and a tab\'s other failure anew', () => {
+    const s = setup()
+    const failure = { code: -999, name: '', url: 'https://a.example/' }
+    for (let shown = 0; shown < 3; shown++) expect(s.handler.show?.(failure)).toMatchObject({ canReport: true })
+    expect(s.seen).toHaveLength(1)
+    s.handler.show?.({ ...failure, url: 'https://b.example/' })
+    expect(s.seen).toHaveLength(2)
+  })
+
   it('offers nothing, and notes nothing, for an ordinary unreachable web site', () => {
     const s = setup()
     expect(s.handler.show?.({ code: -105, name: 'ERR_NAME_NOT_RESOLVED', url: 'https://unreachable.example/' })).toMatchObject({ canReport: false })

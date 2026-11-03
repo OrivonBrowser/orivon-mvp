@@ -127,13 +127,13 @@ describe('reporting the failure a sheet shows', () => {
     expect(openInternal).not.toHaveBeenCalled()
   })
 
-  it('notes the same failure again when the sheet comes back with its tab', () => {
+  it('notes a sheet\'s failure once, when the sheet comes back with its tab it keeps the same note', () => {
     const seen = noted()
     const { handler } = rig()
     const payload = { ...BLOCKED, problem: sheetProblem(BLOCKED_SHEET, 'https://abc.example') }
     handler.show?.(payload)
     handler.closed?.('tab-switch')
     expect(handler.show?.(payload)).toMatchObject({ canReport: true })
-    expect(seen).toHaveLength(2)
+    expect(seen).toHaveLength(1)
   })
 })

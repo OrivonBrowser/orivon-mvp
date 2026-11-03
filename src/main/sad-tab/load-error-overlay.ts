@@ -1,7 +1,7 @@
 // The sheet over a tab whose page failed to load: what went wrong, the address, Try again, and Report this problem
 // when the failure may be Orivon's. The page sends one fixed word; the tab is the one main named when it showed the
 // sheet, and the problem is the one main noted then.
-import { noteProblem, problemReportPath } from '../diagnostics/problem-hook.js'
+import { BoundedNotes, noteProblem, problemReportPath } from '../diagnostics/problem-hook.js'
 import type { OverlayDef, OverlayHandler, OverlayWindow } from '../overlays/overlay-types.js'
 import { slotClosed } from '../overlays/tab-slots.js'
 import { ADDRESS_LIMIT } from './sad-tab-text.js'
@@ -45,6 +45,8 @@ export const loadErrorOverlay: OverlayDef = {
     let tabId: string | null = null
     /** The note of the failure the sheet on screen is about, when it offers a report. */
     let problem: string | undefined
+    /** The note made for each tab's failure: the sheet is shown again each time its tab comes back to the front, and that is not another failure. */
+    const noted = new BoundedNotes()
     return {
       show: (payload): LoadErrorView | undefined => {
         const asked = asPayload(payload)
@@ -54,7 +56,7 @@ export const loadErrorOverlay: OverlayDef = {
         if (asked === undefined) return undefined
         const address = state.tabs.find((tab) => tab.id === tabId)?.displayUrl ?? ''
         const text = loadErrorText(asked.code, asked.onion)
-        if (mayBeOrivonsFailure(asked)) problem = noteProblem(loadErrorProblem(text, asked))
+        if (mayBeOrivonsFailure(asked)) problem = noted.once(`${tabId ?? ''} ${String(asked.code)} ${asked.url}`, () => noteProblem(loadErrorProblem(text, asked)))
         return { ...text, address: address.slice(0, ADDRESS_LIMIT), name: asked.name, canReport: problem !== undefined }
       },
       request: (command) => {

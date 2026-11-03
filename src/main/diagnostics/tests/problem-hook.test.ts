@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { failureDetail, noteProblem, problemReportPath, setProblemNoter, sheetWords } from '../problem-hook.js'
+import { BoundedNotes, failureDetail, noteProblem, problemReportPath, REMEMBERED_NOTES, setProblemNoter, sheetWords } from '../problem-hook.js'
 
 afterEach(() => { setProblemNoter(() => undefined) })
 
@@ -45,5 +45,19 @@ describe('failureDetail', () => {
     expect(failureDetail(new Error('no stack', { cause: 1 }))).toContain('no stack')
     expect(failureDetail('the page had crashed')).toBe('the page had crashed')
     expect(failureDetail(undefined)).toBeUndefined()
+  })
+})
+
+describe('BoundedNotes', () => {
+  it('notes a failure once, tries one that was not noted again, and forgets the oldest past its bound', () => {
+    const notes = new BoundedNotes()
+    let made = 0
+    const note = (): string => String(++made).padStart(16, '0')
+    expect(notes.once('a', note)).toBe('0000000000000001')
+    expect(notes.once('a', note)).toBe('0000000000000001')
+    expect(notes.once('b', () => undefined)).toBeUndefined()
+    expect(notes.once('b', note)).toBe('0000000000000002')
+    for (let key = 0; key < REMEMBERED_NOTES; key++) notes.once(`k${String(key)}`, note)
+    expect(notes.once('a', note)).not.toBe('0000000000000001')
   })
 })

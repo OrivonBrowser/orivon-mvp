@@ -2,7 +2,7 @@
 // site declared (no way forward), or "Couldn't download" with Try again. Main words everything
 // (./setup-text.ts); the page sends back the token it was shown with and one fixed word. Each sheet notes its failure
 // as it is shown, and Report this problem opens the report form at that note: the page never names it.
-import { noteProblem, problemReportPath } from '../diagnostics/problem-hook.js'
+import { BoundedNotes, noteProblem, problemReportPath } from '../diagnostics/problem-hook.js'
 import type { NewProblem } from '../diagnostics/problem-notes.js'
 import type { OverlayDef, OverlayHandler, OverlayWindow } from '../overlays/overlay-types.js'
 import { slotClosed } from '../overlays/tab-slots.js'
@@ -64,13 +64,15 @@ export const setupSheetOverlay: OverlayDef = {
     let shown: SetupSheetView | undefined
     /** The note of the failure the sheet on screen is about. */
     let problem: string | undefined
+    /** The note made for each sheet, by its token: a sheet is shown again each time its tab comes back to the front, and that is not another failure. */
+    const noted = new BoundedNotes()
     return {
       show: (payload): SetupSheetView | undefined => {
         shown = undefined
         problem = undefined
         if (!isBody(payload)) return undefined
         const { problem: failure, ...body } = payload
-        problem = failure === undefined ? undefined : noteProblem(failure)
+        problem = failure === undefined ? undefined : noted.once(body.token, () => noteProblem(failure))
         shown = { ...body, canReport: problem !== undefined }
         return shown
       },

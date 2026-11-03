@@ -34,3 +34,28 @@ export function failureDetail (failure: unknown): string | undefined {
   if (failure === undefined) return undefined
   return failure instanceof Error ? failure.stack ?? failure.message : String(failure)
 }
+
+/** How many failures a surface remembers its note for. */
+export const REMEMBERED_NOTES = 32
+
+/**
+ * The note each failure a surface shows was given, so a failure shown again (a sheet drawn once more when its tab comes back to the
+ * front) is noted once and its note's count stays the number of failures. The oldest are forgotten past `REMEMBERED_NOTES`.
+ */
+export class BoundedNotes {
+  private readonly ids = new Map<string, string>()
+
+  /** The note of the failure `key` names: the one made before, or the one `note` makes now. A failure that was not noted is tried again. */
+  once (key: string, note: () => string | undefined): string | undefined {
+    const earlier = this.ids.get(key)
+    if (earlier !== undefined) return earlier
+    const id = note()
+    if (id === undefined) return undefined
+    this.ids.set(key, id)
+    for (const oldest of this.ids.keys()) {
+      if (this.ids.size <= REMEMBERED_NOTES) break
+      this.ids.delete(oldest)
+    }
+    return id
+  }
+}
