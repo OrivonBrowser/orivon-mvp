@@ -12,7 +12,7 @@ import { createLoader } from '../../loader/index.js'
 import type { CreateLoaderOptions, FirstBundle, FirstManifestApp, Loader, LoaderStorage } from '../../loader/index.js'
 import { nodeLoaderStorageIn } from '../../loader/cache/node-storage.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
-import { bundleFolder, bundlesRoot } from './bundle-folder.js'
+import { bundlesRoot } from './bundle-folder.js'
 import { dropUnwanted, keptHashes, mendShelved, shelve, unshelve } from './bundle-retention.js'
 
 /** A bundle fetched and verified against its tree, held in staging until it is pinned or discarded. */
@@ -86,13 +86,15 @@ function entryOf (bundle: FetchedBundle, declaredPath: string): FetchedBundle['e
 export function createIntegrationBundles (options: IntegrationBundlesOptions): IntegrationBundles {
   const root = options.root ?? bundlesRoot(options.userData)
   const storage = nodeLoaderStorageIn(root)
+  // The kept trees sit beside the pin, so they follow the store's root: a store with a root of its own never reaches the profile's.
+  const folderOf = (origin: string): string => join(root, originHash(origin))
   // A loader of its own over the integrations' storage and no hook to serve what it pins: a pinned bundle is read by the
   // hosts of the integrations, and is never served as an app.
   const loader: Loader = createLoader({ fetch: options.fetch, resolve: options.resolve, now: options.now, storage })
   const pinnedHash = async (origin: string): Promise<string | undefined> => parsePinRecord(await storage.readPin(origin))?.bundleHash
   const prune = async (origin: string): Promise<void> => {
     const named = options.named()
-    await dropUnwanted(bundleFolder(options.userData, origin), (hash) => named.has(hash))
+    await dropUnwanted(folderOf(origin), (hash) => named.has(hash))
   }
 
   return {
@@ -105,7 +107,7 @@ export function createIntegrationBundles (options: IntegrationBundlesOptions): I
     },
     pin: async (bundle) => {
       const { canonicalOrigin: origin } = bundle
-      const folder = bundleFolder(options.userData, origin)
+      const folder = folderOf(origin)
       const replaced = await pinnedHash(origin)
       // A record that names the tree about to be replaced is a record that must find it again; the new files then go into an empty code folder.
       const toKeep = replaced !== undefined && replaced !== bundle.tree.root && options.named().has(replaced) ? replaced : undefined
@@ -125,7 +127,7 @@ export function createIntegrationBundles (options: IntegrationBundlesOptions): I
       }
     },
     restore: async (origin, hash) => {
-      const restored = await unshelve(bundleFolder(options.userData, origin), hash)
+      const restored = await unshelve(folderOf(origin), hash)
       await prune(origin)
       return restored
     },
@@ -133,10 +135,10 @@ export function createIntegrationBundles (options: IntegrationBundlesOptions): I
     settle: async (origin) => {
       const named = options.named()
       const current = await pinnedHash(origin)
-      if (current !== undefined) await mendShelved(bundleFolder(options.userData, origin), current)
+      if (current !== undefined) await mendShelved(folderOf(origin), current)
       if (current === undefined || !named.has(current)) {
-        const held = (await keptHashes(bundleFolder(options.userData, origin))).find((hash) => named.has(hash))
-        if (held !== undefined) await unshelve(bundleFolder(options.userData, origin), held)
+        const held = (await keptHashes(folderOf(origin))).find((hash) => named.has(hash))
+        if (held !== undefined) await unshelve(folderOf(origin), held)
       }
       await prune(origin)
     },
@@ -146,7 +148,7 @@ export function createIntegrationBundles (options: IntegrationBundlesOptions): I
       return path === null ? undefined : await storage.readAsset(origin, path)
     },
     release: async (origin) => {
-      await rm(join(root, originHash(origin)), { recursive: true, force: true })
+      await rm(folderOf(origin), { recursive: true, force: true })
     }
   }
 }

@@ -92,10 +92,10 @@ export type FirstVisitResult =
   /** Another visit finished first: the origin is an app Orivon holds now (`settling`: with its download still going), or the person said no there. The host was not used. */
   | { readonly outcome: 'known' | 'declined' | 'settling' }
   /** The person dismissed the question (Escape, a timeout): nothing is recorded, and for the rest of the run the origin is not asked about again. The staged cache is kept for as long. */
-  | { readonly outcome: 'later', readonly keeper?: Keeper }
+  | { readonly outcome: 'later', readonly keeper?: Keeper, readonly declares?: readonly string[] }
   /** The same tab already has a visit to this origin running (a reload, the page's own hint): this one was dropped. */
   | { readonly outcome: 'duplicate' }
-  | { readonly outcome: 'plain', readonly why: 'website' | 'unread' | 'denied' }
+  | { readonly outcome: 'plain', readonly why: 'website' | 'unread' | 'denied', readonly declares?: readonly string[] }
   | { readonly outcome: 'blocked', readonly differing: readonly string[] }
   | { readonly outcome: 'failed', readonly reason: string }
   | { readonly outcome: 'left' }
@@ -153,13 +153,13 @@ export async function runFirstVisit (deps: FirstVisitDeps, hintingOrigin: string
     if (ask.outcome === 'left') {
       notNow = true
       host.end()
-      return { outcome: 'later', keeper }
+      return { outcome: 'later', keeper, ...(read.manifest.standards === undefined ? {} : { declares: read.manifest.standards }) }
     }
     if (ask.outcome === 'denied') {
       deps.declined.add(origin)
       deps.changed?.()
       host.plain()
-      return { outcome: 'plain', why: 'denied' }
+      return { outcome: 'plain', why: 'denied', ...(read.manifest.standards === undefined ? {} : { declares: read.manifest.standards }) }
     }
 
     let declaration: FirstDeclaration
@@ -293,6 +293,8 @@ export interface FirstVisit {
   resume: () => Promise<void>
   /** Why an origin is an app Orivon was never let into: its question was dismissed this run (`later`) or answered with nothing switched on (`declined`). Undefined for every other origin. */
   notLetIn: (origin: string) => 'later' | 'declined' | undefined
+  /** The standard codes the manifest of an origin that was not let in declares, as read at the visit that was dismissed or refused this run; undefined when none, or after a restart. */
+  declaredBy: (origin: string) => readonly string[] | undefined
   /** Forgets that the question was dismissed or refused, and lets go of the cache a dismissal kept staged: the next visit asks again. False when a refusal could not be forgotten, so nothing will ask. */
   askAgain: (origin: string) => Promise<boolean>
   /** Lets go of everything this run holds for an origin whose data is being deleted: stops its download and any cache a dismissal kept, and makes its next visit a first visit. Returns once nothing of the download can still land. */
@@ -317,6 +319,8 @@ export function createFirstVisit (options: FirstVisitOptions): FirstVisit {
   const keepers = new Map<string, Keeper>()
   /** Origins whose question was dismissed this run, with the cache each kept staged. Nothing of this is written down. */
   const notNow = new Map<string, Keeper | undefined>()
+  /** The codes each origin that was not let in declared, from the visit that read its manifest. */
+  const declares = new Map<string, readonly string[]>()
   /** The visits running, by origin and tab: a reload or the page's own hint in a tab that is already being asked is the same visit. */
   const running: Array<{ origin: string, tab: object | undefined }> = []
 
@@ -344,6 +348,10 @@ export function createFirstVisit (options: FirstVisitOptions): FirstVisit {
       if (kind !== 'first') return { outcome: kind }
       const result = await runFirstVisit(deps, origin, hintedUrl, caller, host, signal)
       if (result.outcome === 'later') { notNow.set(origin, result.keeper); deps.changed?.() }
+      if (result.outcome === 'later' || (result.outcome === 'plain' && result.why === 'denied')) {
+        if (result.declares === undefined) declares.delete(origin)
+        else declares.set(origin, result.declares)
+      }
       if (result.outcome === 'entered') {
         // The download holds the origin's queue after the visit has returned, so nothing installs the same files beside it.
         // An app whose download did not finish stays settling for the run: the ordinary install path, which checks no
@@ -376,6 +384,7 @@ export function createFirstVisit (options: FirstVisitOptions): FirstVisit {
       // The dismissal kept its staged cache for the run; the visit that follows stages its own.
       await kept?.cancel()
       notNow.delete(origin)
+      declares.delete(origin)
       const forgotten = !deps.declined.has(origin) || deps.declined.remove(origin)
       deps.changed?.()
       return forgotten
@@ -386,9 +395,10 @@ export function createFirstVisit (options: FirstVisitOptions): FirstVisit {
     const keepersOf = [keepers.get(origin), notNow.get(origin)]
     settling.delete(origin)
     notNow.delete(origin)
+    declares.delete(origin)
     keepers.delete(origin)
     for (const keeper of keepersOf) await keeper?.cancel()
   }
 
-  return { kindOf, run, resume, notLetIn, askAgain, forget }
+  return { kindOf, run, resume, notLetIn, declaredBy: (origin) => declares.get(origin), askAgain, forget }
 }
