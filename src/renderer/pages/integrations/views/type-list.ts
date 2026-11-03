@@ -4,7 +4,7 @@
 import { h, replaceChildren } from '../../shared/dom.js'
 import { installListDrag } from '../../shared/drag-list.js'
 import { dropIndex, groupsOf, movedWords, nudgedIndex, rowsOf } from '../model.js'
-import type { IntegrationGroup, IntegrationRow, PageContext, TypeInfo, TypeView } from '../types.js'
+import type { IntegrationGroup, IntegrationRow, PageContext, RowParts, TypeInfo, TypeView } from '../types.js'
 import { command } from './command.js'
 import { integrationRow } from './row.js'
 import { isArmed, press } from './two-press.js'
@@ -90,10 +90,11 @@ function makeMovable (list: HTMLElement, rows: readonly IntegrationRow[], ctx: P
   }))
 }
 
-function groupSection (group: IntegrationGroup, ctx: PageContext): HTMLElement {
+function groupSection (group: IntegrationGroup, ctx: PageContext, parts: RowParts): HTMLElement {
   const rows = rowsOf(ctx.snapshot, group)
-  const list = h('ul', { className: 'rows', role: 'list' }, ...rows.map((row) => integrationRow(row, group, rows, ctx)))
+  const list = h('ul', { className: 'rows', role: 'list' }, ...rows.map((row) => integrationRow(row, group, rows, ctx, parts)))
   list.setAttribute('aria-label', group.heading ?? 'Integrations')
+  if (parts.controlWidth !== undefined) list.style.setProperty('--control-width', `${parts.controlWidth}px`)
   if (group.kind === 'ordered' && rows.length > 1) makeMovable(list, rows, ctx)
   return h('section', { className: 'group' },
     group.heading === null ? null : h('h3', { className: 'group-head', textContent: group.heading }),
@@ -101,16 +102,23 @@ function groupSection (group: IntegrationGroup, ctx: PageContext): HTMLElement {
     group.canGoBack ? h('div', { className: 'group-foot' }, backButton(group, ctx)) : null)
 }
 
-export const typeListView: TypeView = {
-  render: (root: HTMLElement, info: TypeInfo, ctx: PageContext) => {
-    endDrags()
-    const groups = groupsOf(ctx.snapshot, info.type)
-    replaceChildren(root,
-      h('h2', { className: 'type-title', textContent: info.label }),
-      h('p', { className: 'type-blurb', textContent: info.blurb }),
-      groups.length === 0
-        ? h('div', { className: 'empty-state compact' }, h('strong', { textContent: 'Nothing here yet' }))
-        : h('div', { className: 'groups' }, ...groups.map((group) => groupSection(group, ctx))))
-  },
-  leave: endDrags
+/** The list of a type, its rows changed as `parts` say; the generic list changes none. */
+export function typeList (parts: RowParts = {}): TypeView {
+  return {
+    render: (root: HTMLElement, info: TypeInfo, ctx: PageContext) => {
+      endDrags()
+      const groups = groupsOf(ctx.snapshot, info.type)
+      const lead = parts.lead?.(ctx) ?? null
+      replaceChildren(root,
+        h('h2', { className: 'type-title', textContent: info.label }),
+        h('p', { className: 'type-blurb', textContent: info.blurb }),
+        lead,
+        groups.length === 0
+          ? (lead === null ? h('div', { className: 'empty-state compact' }, h('strong', { textContent: 'Nothing here yet' })) : null)
+          : h('div', { className: 'groups' }, ...groups.map((group) => groupSection(group, ctx, parts))))
+    },
+    leave: endDrags
+  }
 }
+
+export const typeListView: TypeView = typeList()

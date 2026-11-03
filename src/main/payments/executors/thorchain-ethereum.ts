@@ -1,0 +1,190 @@
+// The Ethereum half of a THORChain deposit: `depositWithExpiry` on the router pinned for the chain, and for USDC the exact allowance it
+// pulls from, signed first and sent first. Every field is chosen here and bounded, read back from the bytes that were signed, and the
+// deposit counts as taken only when a receipt through the light client shows status 1 and the router's own `Deposit` log for this vault,
+// this asset and this amount.
+
+import { bytesToHex } from '@noble/hashes/utils.js'
+import type { ThorAsset } from '../../../payments/facilitators/thorchain-assets.js'
+import { ethFeesInBounds } from '../../../payments/fees.js'
+import { readRouterDeposit } from '../../../wallet/eth/decoders/thorchain-router.js'
+import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
+import { MAINNET_CHAIN_ID } from '../../../wallet/eth/tokens.js'
+import { decodeApprove, encodeApprove, encodeDepositWithExpiry, readDepositEvent } from '../../../wallet/eth/thorchain-calls.js'
+import type { ConfirmedLeg, LegState } from './executor.js'
+import { failed, isAbsorbing, LegError, refuse, REFUSAL_GRACE_MS } from './executor.js'
+import { advanceEthereum } from './ethereum-transfer.js'
+import type { NonceLedger } from './nonce-ledger.js'
+import type { EthReceipt, EthTransaction } from './ports.js'
+import { PortError } from './ports.js'
+import type { ThorchainPorts } from './thorchain-ports.js'
+import { THORCHAIN_EXECUTOR_ID } from './thorchain-state.js'
+import type { SwapPayout, ThorchainState } from './thorchain-state.js'
+
+/** The most gas a deposit of Ether may be given, whatever the node estimates. */
+export const DEPOSIT_GAS_LIMIT = 250_000n
+/** What a token deposit and its allowance are given: the allowance does not exist yet when the deposit would be estimated. */
+export const TOKEN_DEPOSIT_GAS = 250_000n
+export const APPROVAL_GAS = 70_000n
+/** The longest a person is given to sign one transaction in the wallet's sheet. */
+export const SHEET_DEADLINE_MS = 60_000
+
+export interface EthereumDepositPlan {
+  readonly router: string
+  readonly vault: string
+  readonly memo: string
+  /** Units of the asset on Ethereum. */
+  readonly amount: bigint
+  readonly asset: ThorAsset
+  /** Seconds since 1970 after which the router refuses the deposit. */
+  readonly expiration: bigint
+}
+
+export interface EthereumDepositDeps {
+  readonly now: () => number
+  readonly receiptsProvable: () => boolean
+  readonly ports: ThorchainPorts
+  readonly nonces: NonceLedger
+}
+
+const hexOf = (value: bigint): string => `0x${value.toString(16)}`
+const sameAddress = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
+const keyOf = (from: string): string => `${String(MAINNET_CHAIN_ID)}:${from.toLowerCase()}`
+
+export async function startEthereumDeposit (deps: EthereumDepositDeps, input: ConfirmedLeg, plan: EthereumDepositPlan, payout: SwapPayout, signal: AbortSignal): Promise<ThorchainState> {
+  const { ports } = deps
+  const { payer } = input
+  const { eth } = ports
+  const token = plan.asset.token?.contract ?? null
+  if (Number(plan.expiration) * 1000 - deps.now() < 2 * SHEET_DEADLINE_MS) return refuse('the quote lapses before the signatures could be made')
+  if (await eth.chainId(signal) !== MAINNET_CHAIN_ID) return refuse('the wallet is not on the network of this payment')
+  const from = await eth.address(payer, signal)
+  const fees = await eth.fees(signal)
+  if (!ethFeesInBounds(fees)) return refuse('the network asks a fee above what Orivon pays')
+  const data = encodeDepositWithExpiry(plan.vault, token, plan.amount, plan.memo, plan.expiration)
+  const value = token === null ? plan.amount : 0n
+
+  const depositGas = token === null ? await gasFor(deps, { from, to: plan.router, data, value }, signal) : TOKEN_DEPOSIT_GAS
+  const total = depositGas + (token === null ? 0n : APPROVAL_GAS)
+  const [coin, held] = await Promise.all([eth.balance(from, signal), token === null ? Promise.resolve(0n) : eth.tokenBalance(token, from, signal)])
+  if (token === null ? coin < plan.amount + total * fees.maxFeePerGas : held < plan.amount || coin < total * fees.maxFeePerGas) return refuse('the paying address does not hold enough for this payment')
+
+  return await deps.nonces.exclusive(keyOf(from), async (floor) => {
+    if (signal.aborted) throw new LegError('unavailable', 'the payment was cancelled before it was signed')
+    const first = Math.max(await eth.transactionCount(from, signal), floor)
+    const sign = async (to: string, nonce: number, gas: bigint, body: Uint8Array | undefined, sent: bigint): Promise<{ raw: Uint8Array, txid: string }> => {
+      const transaction: EthTransaction = { from, to, ...(sent > 0n ? { value: hexOf(sent) } : {}), ...(body === undefined ? {} : { data: body }), nonce, gas: Number(gas), maxFeePerGas: hexOf(fees.maxFeePerGas), maxPriorityFeePerGas: hexOf(fees.maxPriorityFeePerGas), chainId: MAINNET_CHAIN_ID }
+      const raw = await ports.sign.ethereum(transaction, payer, signal)
+      const read = readSignedTransaction(raw)
+      const asked = read !== null && read.chainId === MAINNET_CHAIN_ID && read.nonce === nonce && read.to === to.toLowerCase() && read.gas === gas && read.maxFeePerGas === fees.maxFeePerGas && read.value === sent && bytesToHex(read.data) === bytesToHex(body ?? new Uint8Array())
+      if (read === null || !asked) throw new LegError('refused', 'the signed transaction is not the payment that was confirmed')
+      return { raw, txid: read.txid }
+    }
+
+    // The allowance is exactly the amount deposited, so what the router can pull is what the person confirmed and nothing is left over.
+    const approval = token === null ? undefined : await sign(token, first, APPROVAL_GAS, encodeApprove(plan.router, plan.amount), 0n)
+    const nonce = approval === undefined ? first : first + 1
+    const deposit = await sign(plan.router, nonce, depositGas, data, value)
+    const read = readSignedTransaction(deposit.raw)
+    const written = read === null ? null : readRouterDeposit(read.data)
+    const asset = token === null ? null : token.toLowerCase()
+    if (written === null || !sameAddress(written.vault, plan.vault) || (written.asset?.toLowerCase() ?? null) !== asset || written.amount !== plan.amount || written.memo !== plan.memo || written.expiration !== plan.expiration) throw new LegError('refused', 'the signed deposit is not the swap that was confirmed')
+    if (approval !== undefined) {
+      const allowance = decodeApprove(readSignedTransaction(approval.raw)?.data ?? new Uint8Array())
+      if (allowance === null || !sameAddress(allowance.spender, plan.router) || allowance.amount !== plan.amount) throw new LegError('refused', 'the signed allowance is not the amount that was confirmed')
+    }
+    // The sheets take time: a deposit whose expiry has passed meanwhile is never kept, for the router would refuse it.
+    if (deps.now() >= Number(plan.expiration) * 1000) throw new LegError('refused', 'the quote lapsed while the signatures were made')
+    deps.nonces.take(keyOf(from), nonce)
+    return {
+      executor: THORCHAIN_EXECUTOR_ID,
+      phase: 'signed',
+      network: 'ethereum',
+      payer: payer.origin,
+      chainId: MAINNET_CHAIN_ID,
+      from,
+      nonce,
+      signedHex: bytesToHex(deposit.raw),
+      txid: deposit.txid,
+      expected: { kind: 'ether', to: plan.router, amount: value.toString() },
+      signedAt: deps.now(),
+      swap: {
+        stage: 'deposit',
+        source: 'ETH',
+        payout,
+        refundTo: [from],
+        deposit: { vault: plan.vault, asset: token, amount: plan.amount.toString(), router: plan.router, expiration: plan.expiration.toString() },
+        ...(approval === undefined ? {} : { approval: { signedHex: bytesToHex(approval.raw), txid: approval.txid, nonce: first } })
+      }
+    }
+  })
+}
+
+/** The node's estimate with a quarter more, between a plain transfer's cost and the limit: a router that does more than expected is refused, not paid for. */
+async function gasFor (deps: EthereumDepositDeps, call: { readonly from: string, readonly to: string, readonly data: Uint8Array, readonly value: bigint }, signal: AbortSignal): Promise<bigint> {
+  const estimate = BigInt(await deps.ports.eth.estimateGas(call, signal))
+  if (estimate < 21_000n || estimate > DEPOSIT_GAS_LIMIT) return refuse('the deposit asks for more gas than a swap needs')
+  return estimate * 5n / 4n > DEPOSIT_GAS_LIMIT ? DEPOSIT_GAS_LIMIT : estimate * 5n / 4n
+}
+
+/** Whether the router logged this deposit: its own `Deposit` event for the vault, the asset and the amount. */
+function routerTookDeposit (receipt: EthReceipt, deposit: NonNullable<ThorchainState['swap']['deposit']>): boolean {
+  return receipt.logs.some((log) => {
+    if (log.removed === true || !sameAddress(log.address, deposit.router)) return false
+    const event = readDepositEvent(log)
+    return event !== null && event.vault === deposit.vault.toLowerCase() && event.asset === (deposit.asset?.toLowerCase() ?? null) && event.amount === BigInt(deposit.amount)
+  })
+}
+
+/** Sends the allowance bytes before the deposit, and again while the network does not hold them: `sent` once it knows them, `wait` while that cannot be told, `dropped` when it long refused them and does not hold them. */
+async function approvalSent (deps: EthereumDepositDeps, state: ThorchainState, signal: AbortSignal): Promise<'sent' | 'wait' | 'dropped'> {
+  const approval = state.swap.approval
+  if (approval === undefined) return 'sent'
+  try {
+    await deps.ports.eth.send(Uint8Array.from(Buffer.from(approval.signedHex, 'hex')), signal)
+    return 'sent'
+  } catch (error) {
+    if (!(error instanceof PortError) || error.kind !== 'rejected') return 'wait'
+    // The network may already hold these very bytes (a restart between the send and the save): a read that finds nothing is waited out first.
+    const known = await deps.ports.eth.isKnown(approval.txid, signal).catch(() => null)
+    if (known === true) return 'sent'
+    return known === false && deps.now() - state.signedAt > REFUSAL_GRACE_MS ? 'dropped' : 'wait'
+  }
+}
+
+/** The leg ends with nothing sent that the network keeps: both nonces go back to the ledger, the deposit's first, so the next leg does not sign behind a gap. */
+function giveUp (deps: EthereumDepositDeps, state: ThorchainState, why: string): ThorchainState {
+  const key = keyOf(state.from)
+  if (state.nonce !== undefined) deps.nonces.release(key, state.nonce)
+  if (state.swap.approval !== undefined) deps.nonces.release(key, state.swap.approval.nonce)
+  return { ...failed(state, why), swap: state.swap }
+}
+
+/** One step of the deposit: the allowance first, then the deposit's own steps, and `swapping` once the router has taken it. */
+export async function advanceEthereumDeposit (deps: EthereumDepositDeps, state: ThorchainState, signal: AbortSignal): Promise<ThorchainState> {
+  if (isAbsorbing(state.phase)) return state
+  const expiration = state.swap.deposit?.expiration
+  if (state.phase === 'signed' && expiration !== undefined && deps.now() >= Number(expiration) * 1000) {
+    // Held bytes are sent late only when the network already knows them (a crash between the send and the save); otherwise the router would refuse them and the allowance would be spent for nothing.
+    const known = await deps.ports.eth.isKnown(state.txid, signal).catch(() => null)
+    if (known === null) return state
+    if (!known) return giveUp(deps, state, 'the deposit expired before it was sent')
+  }
+  if (state.phase === 'signed' || state.phase === 'broadcast') {
+    const sent = await approvalSent(deps, state, signal)
+    if (sent === 'wait' && state.phase === 'signed') return state
+    if (sent === 'dropped') return giveUp(deps, state, 'the network did not accept the allowance')
+  }
+  let mined: EthReceipt | undefined
+  const { eth } = deps.ports
+  const watching = { ...eth, receipt: async (txid: string, chainId: number, stop: AbortSignal) => {
+    const found = await eth.receipt(txid, chainId, stop)
+    if (found !== null && found.receipt.transactionHash.toLowerCase() === state.txid) mined = found.receipt
+    return found
+  } }
+  const stepped = await advanceEthereum({ now: deps.now, testNetworks: () => false, receiptsProvable: deps.receiptsProvable, eth: watching, sign: deps.ports.sign, nonces: deps.nonces }, state, signal)
+  const result: ThorchainState = { ...stepped, swap: state.swap }
+  if (result.phase !== 'done') return result
+  const deposit = state.swap.deposit
+  if (deposit === undefined || mined === undefined || !routerTookDeposit(mined, deposit)) return { ...failed(result, 'the router did not take the deposit'), swap: state.swap }
+  return { ...result, phase: 'confirming', swap: { ...state.swap, stage: 'swapping' } }
+}

@@ -81,8 +81,14 @@
 .row-health > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-filter { justify-self: start; align-items: center; gap: 6px; margin-top: 4px; color: var(--wink-dim); font-size: 12.5px; }
 .row-filter .muted { font-size: 12px; }
-.row-control { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex: none; min-width: 108px; }
+.row-control { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex: none; min-width: var(--control-width, 108px); }
 .irow > .btn { flex: none; }
+
+/* Crypto: an integration that does not answer the coin's rules says so beside Make default. */
+.row-idle { margin-right: 2px; }
+/* Accounts: the built-in Account's place in a private window that holds no row of it, and how to change that. */
+.irow.unavailable .row-health { flex-basis: 260px; }
+.unavailable-how { margin: 8px 2px 0; }
 
 .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--wink-off); }
 .dot.ok { background: var(--wok); }

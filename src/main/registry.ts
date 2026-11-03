@@ -47,8 +47,10 @@ import type { DashboardService } from './dashboard/dashboard-service.js'
 import type { NewTabWidgets } from './dashboard/newtab-widgets.js'
 import type { LibraryStore } from './libraries/library-store.js'
 import type { IntegrationsContext } from './registry-integrations.js'
+import { compatSlot } from './registry-compat.js'
+import type { CompatContext } from './registry-compat.js'
 
-export interface SubsystemContext extends IntegrationsContext {
+export interface SubsystemContext extends IntegrationsContext, CompatContext {
   readonly app: App
   /**
    * This process is a private session: it keeps nothing after it ends, so a subsystem that would
@@ -350,6 +352,10 @@ class SubsystemContextImpl implements SubsystemContext {
     return newTabWidgetsSlot.get(this)
   }
 
+  get compat (): CompatContext['compat'] {
+    return compatSlot.get(this)
+  }
+
   get onTheFly (): OnTheFly | undefined {
     return onTheFlySlot.get(this)
   }
@@ -489,6 +495,8 @@ export {
   publishStandards
 } from './registry-integrations.js'
 export type { IntegrationsContext } from './registry-integrations.js'
+export { publishCompat } from './registry-compat.js'
+export type { CompatContext } from './registry-compat.js'
 
 export {
   criticalFailureMessage,

@@ -54,7 +54,7 @@ export async function dispatchUse (
 const asking = new WeakMap<object, Set<string>>()
 
 /** Takes the one place a frame has for a principal's open question; `limit` while it holds it. The release frees it once the asker has settled. */
-function openQuestion (frame: object | null, principal: string): () => void {
+export function openQuestion (frame: object | null, principal: string): () => void {
   if (frame === null) throw fail('denied', 'no authenticated origin for this frame')
   const held = asking.get(frame) ?? new Set<string>()
   if (held.has(principal)) throw fail('limit', 'a question is already open for this page')
@@ -96,7 +96,7 @@ export async function askForCodes (broker: Broker, origin: string, params: UseRe
  * Answers one entry per code asked, in order, after `askForCodes`. A code that has no handle for any reason (nobody defines it, nobody
  * provides it, or the person already declined it) is `null`, the same for all three, so a repeat tells a page nothing a first answer did not.
  */
-async function request (broker: Broker, origin: string, params: UseRequestParams, ctx: UseCtx | undefined, frame: object | null, caller: CodeGrantCaller, abandoned: AbortSignal): Promise<unknown> {
+export async function request (broker: Broker, origin: string, params: UseRequestParams, ctx: UseCtx | undefined, frame: object | null, caller: CodeGrantCaller, abandoned: AbortSignal): Promise<unknown> {
   const plan = await askForCodes(broker, origin, params, ctx, frame, caller, abandoned)
   const router = ctx?.standards?.useRouter
   return params.codes.map((code) => broker.use.handleFor(origin, code, {
@@ -111,7 +111,7 @@ async function request (broker: Broker, origin: string, params: UseRequestParams
  * The tab that sent it goes with the call, built from the sending WebContents, for the browser's own providers (`partiesOf`), and so does that WebContents' id, which the chain's reads follow to the tab's tunnel choice.
  * The in-flight slot is held until the answer, a cancel, a revoke of its group, or the deadline, whichever comes first, even if the router never answers.
  */
-async function call (
+export async function call (
   broker: Broker,
   origin: string,
   params: UseCallParams,

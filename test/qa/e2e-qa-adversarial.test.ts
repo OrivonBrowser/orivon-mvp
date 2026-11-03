@@ -16,7 +16,11 @@ import type { ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { confirmGone } from '../support/confirm-support.js'
 import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
+import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
+import { allowOnThisSite, request, refused } from '../integrations/ethereum-support.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
 import { collected, windowGeometry } from '../support/qa-evidence.mjs'
 import { armButton, click, forgeUserActivation, NO_SHEET_WORDS, payOutcome, settled, waitNotice } from '../integrations/pay-support.js'
@@ -251,4 +255,49 @@ describe('orivon.pay is started by the person and bound to the site the browser 
       await second.close()
     }
   }, QA_TEST_TIMEOUT_MS)
+})
+
+describe('window.ethereum: a page speaks for its own origin and a frame has nothing of its parent', () => {
+  const ADDRESS = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
+  const HEX_MESSAGE = `0x${Buffer.from('sign me').toString('hex')}`
+
+  it('answers a second origin as itself when another is connected, and a cross-origin frame cannot reach its parent\'s provider', async () => {
+    const rpc = await startEthRpcFixture()
+    const { app, chrome } = await launchShell({ env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: rpc.url } })
+    const framed = await startAppServer({ '/': { type: 'text/html; charset=utf-8', body: '<!doctype html><title>other</title><body>other</body>' }, '/frame.html': { type: 'text/html; charset=utf-8', body: '<!doctype html><title>frame</title><body>frame</body>' } })
+    const connected = await startAppServer({ '/': { type: 'text/html; charset=utf-8', body: `<!doctype html><title>connected</title><body><iframe id="child" src="${framed.origin}/frame.html"></iframe></body>` } })
+    try {
+      await stubNativeDialogs(app)
+      const first = { server: connected, view: await visit(app, chrome, `${connected.origin}/`) }
+      const pending = request(first, 'eth_requestAccounts')
+      await allowOnThisSite(app)
+      expect(await pending).toEqual({ ok: true, result: [ADDRESS] })
+      expect(await request(first, 'eth_accounts')).toEqual({ ok: true, result: [ADDRESS] })
+
+      // The frame in the connected page has no provider of its own, and the page that embeds it cannot be reached from it. The tab is still on that page: visiting the second origin below navigates it away.
+      const frame = first.view.frames().find((candidate) => candidate.url().startsWith(framed.origin))
+      expect(frame, 'the frame loaded').toBeDefined()
+      const seen = await frame?.evaluate(() => {
+        let parentRead: string
+        try { parentRead = typeof (window.parent as unknown as { ethereum?: unknown }).ethereum } catch (error) { parentRead = (error as Error).name }
+        return { own: typeof (window as unknown as { ethereum?: unknown }).ethereum, parentRead }
+      })
+      expect(seen).toEqual({ own: 'undefined', parentRead: 'SecurityError' })
+
+      // Another origin, in the same browser, is not connected by the first one's grant: it is told nothing, may not sign, and is not asked about the first one's address.
+      const second = { server: framed, view: await visit(app, chrome, `${framed.origin}/`) }
+      expect(await request(second, 'eth_accounts')).toEqual({ ok: true, result: [] })
+      expect(await request(second, 'wallet_getPermissions')).toEqual({ ok: true, result: [] })
+      expect(await request(second, 'personal_sign', [HEX_MESSAGE, ADDRESS])).toEqual(refused(4100))
+      expect(await request(second, 'eth_sendTransaction', [{ from: ADDRESS, to: ADDRESS, value: '0x1' }])).toEqual(refused(4100))
+      expect(await questionGone(app)).toBe(true)
+      expect(await confirmGone(app)).toBe(true)
+      expect(rpc.sends).toEqual([])
+    } finally {
+      await closeElectron(app).catch(() => {})
+      await connected.close()
+      await framed.close()
+      await rpc.close()
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
 })

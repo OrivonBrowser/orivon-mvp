@@ -95,7 +95,13 @@ export const TIMEOUT_MS = {
    * pay.status: ./pay.ts's long poll. The shell ends each wait after 25 s (`PAY_STATUS_POLL_MS`), so this budget is always the later of
    * the two and a quiet poll answers with the status it started from, never `timeout`.
    */
-  payStatus: 30_000
+  payStatus: 30_000,
+  /**
+   * compat.ethereum: one request of a wallet shim, which can ask the person a question (`useAsk`), then a signature
+   * (`useCall`'s 60 s) and then the broadcast (30 s). Must exceed all three, so the main process's own answer reaches the
+   * page and a slow confirmation is never reported as a timeout that a dApp then retries into a second sheet.
+   */
+  compat: 240_000
 } as const
 
 /** Electron's structured-clone refusal: the ARGUMENT was bad, which is the app's to fix, not a broker fault. */
