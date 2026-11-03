@@ -302,8 +302,8 @@ export function installOrivon (
     return single ? handles[0] : freezeOwn(handles)
   }
 
-  // `orivon.pay` (README.md's Design notes): the request is copied from own data properties only, so a getter or a Proxy the page built is never run
-  // and nothing but strings and the two lists crosses; the receipt is read back field by field, as a code handle is. The count mirrors `PAY_LIMITS.accepts`.
+  // `orivon.pay` (README.md's Design notes): the request is copied from own data properties only, each once, so no getter or toString runs and
+  // only plain strings and the two lists cross (a Proxy's descriptor trap may run, and what it returns is what is copied); the receipt is read back field by field, as a code handle is. The count mirrors `PAY_LIMITS.accepts`.
   const MAX_PAY_ACCEPTS = 8
   const isSafeIntegerOwn = Number.isSafeInteger
   function setField (target: object, key: string, value: unknown): void { defineOwn(target, key, { __proto__: null, value, writable: true, enumerable: true, configurable: true } as PropertyDescriptor) }

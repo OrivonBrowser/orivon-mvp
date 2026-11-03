@@ -62,6 +62,7 @@ describe('pay.request', () => {
       { request: { amount: REQUEST.amount } },
       { request: { accepts: REQUEST.accepts } },
       { request: { ...REQUEST, accepts: [] } },
+      { request: { ...REQUEST, accepts: new Array(1) } },
       { request: { ...REQUEST, accepts: Array.from({ length: PAY_LIMITS.accepts + 1 }, () => REQUEST.accepts[0]) } },
       { request: { ...REQUEST, amount: { value: 25, unit: 'USD' } } },
       { request: { ...REQUEST, amount: { value: '25', unit: 'USD', extra: 1 } } },

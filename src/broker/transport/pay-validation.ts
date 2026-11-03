@@ -26,6 +26,12 @@ function text (value: unknown, max: number, optional = false): boolean {
   return value === undefined ? optional : typeof value === 'string' && value.length <= max
 }
 
+// By index: `every` skips the holes of a sparse array, and a hole would reach the host as `undefined`.
+function everyAccept (accepts: readonly unknown[]): boolean {
+  for (let i = 0; i < accepts.length; i++) if (!isAccept(accepts[i])) return false
+  return true
+}
+
 function isAccept (value: unknown): value is PaymentAccept {
   if (!isRecord(value) || !hasOnly(value, ['code', 'asset', 'to', 'chain', 'lightning'])) return false
   return text(value['code'], 64) && text(value['to'], 128) &&
@@ -39,7 +45,7 @@ export function isPayRequestParams (payload: unknown): payload is PayRequestPara
   const amount = request['amount']
   if (!isRecord(amount) || !hasOnly(amount, ['value', 'unit']) || !text(amount['value'], 64) || !text(amount['unit'], 16)) return false
   const accepts = request['accepts']
-  if (!Array.isArray(accepts) || accepts.length < 1 || accepts.length > PAY_LIMITS.accepts || !accepts.every(isAccept)) return false
+  if (!Array.isArray(accepts) || accepts.length < 1 || accepts.length > PAY_LIMITS.accepts || !everyAccept(accepts)) return false
   return text(request['reference'], 400, true) && text(request['deadline'], 40, true)
 }
 
