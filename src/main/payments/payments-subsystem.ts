@@ -26,6 +26,7 @@ import type { PaymentPorts } from './executors/direct-transfer.js'
 import type { LegExecutor } from './executors/executor.js'
 import { createRouterPorts } from './executors/router-ports.js'
 import type { RouterPortsDeps } from './executors/router-ports.js'
+import { createNonceLedger } from './executors/nonce-ledger.js'
 import { createUniswapExecutor } from './executors/uniswap.js'
 import type { UniswapPorts } from './executors/uniswap.js'
 import { createCallPort } from './executors/uniswap-ports.js'
@@ -72,9 +73,11 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     const ownBitcoinAddresses = async (receive: string): Promise<readonly string[]> => readers === undefined ? [receive] : await paymentsBitcoinAddresses(readers.service)(receive)
     return createRouterPorts({ callInternal, provenRead: options.provenRead() ?? noProvenRead, ownBitcoinAddresses })(origin)
   }
-  const direct = { now: options.now, testNetworks: options.testNetworks, receiptsProvable: options.receiptsProvable, portsFor }
+  const nonces = createNonceLedger()
+  const direct = { now: options.now, testNetworks: options.testNetworks, receiptsProvable: options.receiptsProvable, portsFor, nonces }
   const swaps = {
     now: options.now,
+    nonces,
     receiptsProvable: options.receiptsProvable,
     portsFor: (origin: string): UniswapPorts => {
       const callInternal = options.callInternal()

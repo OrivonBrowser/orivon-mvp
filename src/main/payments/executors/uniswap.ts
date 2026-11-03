@@ -101,6 +101,7 @@ async function signCall (run: Run, call: { readonly to: string, readonly data: U
       from: run.from, to: call.to, ...(call.value === 0n ? {} : { value: hexOf(call.value) }), data: call.data, nonce, gas: Number(gas),
       maxFeePerGas: hexOf(run.fees.maxFeePerGas), maxPriorityFeePerGas: hexOf(run.fees.maxPriorityFeePerGas), chainId: run.chainId
     }, run.payer, run.signal)
+    if (run.deps.now() >= run.leg.expiresAt) throw new LegError('refused', 'the quote ended before the signature was made')
     const read = readSignedTransaction(raw)
     const is = read !== null && read.chainId === run.chainId && read.nonce === nonce && read.to === call.to.toLowerCase() && read.value === call.value && read.gas === gas &&
       read.maxFeePerGas === run.fees.maxFeePerGas && sameBytes(read.data, call.data)
@@ -119,7 +120,10 @@ async function approve (run: Run, approval: Approval): Promise<void> {
     await run.ports.eth.send(signed.raw, run.signal)
   } catch (error) {
     // A send whose outcome is not known may still be mined: the receipt decides. One the network refused, or never took, ends the payment.
-    if (!(error instanceof PortError) || error.kind !== 'unknown') throw new LegError('unavailable', 'the network did not take the allowance')
+    if (!(error instanceof PortError) || error.kind !== 'unknown') {
+      run.nonces.release(keyOf(run), signed.nonce)
+      throw new LegError('unavailable', 'the network did not take the allowance')
+    }
   }
   const sleep = run.deps.sleep ?? wait
   while (!run.signal.aborted && run.deps.now() < run.leg.expiresAt) {

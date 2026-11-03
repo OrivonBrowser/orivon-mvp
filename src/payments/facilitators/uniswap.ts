@@ -3,6 +3,7 @@
 // and says nothing about who pays or is paid; `prepare` runs here, checks the destination and sends nothing to anyone.
 
 import { decodeQuoteBatch, encodeQuoteBatch } from '../../wallet/eth/uniswap-calls.js'
+import { ADDRESS_THIS, MSG_SENDER, UNISWAP_DEPLOYMENTS } from '../../wallet/eth/uniswap-contracts.js'
 import { MULTICALL3 } from '../../wallet/eth/eth-token-calls.js'
 import { isPinnedContract } from '../../wallet/eth/tokens.js'
 import { parseAddress, toChecksumAddress } from '../../wallet/sign-payloads/eth-address.js'
@@ -22,6 +23,8 @@ export const UNISWAP_NAME = 'Uniswap (on-chain)'
 
 /** How long a quoted price is shown as current. */
 export const QUOTE_LIFETIME_MS = 60_000
+/** A token payment signs two allowances and waits for each to be mined and proven before the swap, so its quote lasts longer; the planner's cap bounds it. */
+export const TOKEN_QUOTE_LIFETIME_MS = 240_000
 
 /** What a quote allows for the fee: the swap, and for a token the two approvals before it. *Provisional*: a season of real swaps would settle them. */
 export const SWAP_GAS_ESTIMATE = 300_000n
@@ -33,7 +36,7 @@ export const APPROVAL_GAS_LIMIT = 150_000n
 const COIN_DURATION = { expected: 60, worst: 1800 }
 const TOKEN_DURATION = { expected: 120, worst: 3600 }
 
-const IF_IT_FAILS = 'Nothing leaves your wallet until you confirm each signature. A swap that cannot be filled within the limit reverts and costs only the network fee; an allowance for a token ends with the quote.'
+const IF_IT_FAILS = "Nothing leaves your wallet until you confirm each signature. A swap that cannot be filled within the limit reverts and costs only the network fee; the allowance Permit2 gives the router ends with the quote; what remains of the token's allowance to Permit2 stays until it is spent or revoked."
 
 export type UniswapRefusalReason = 'leg' | 'destination' | 'lost-funds'
 
@@ -43,11 +46,13 @@ export class UniswapRefusal extends Error {
   constructor (readonly reason: UniswapRefusalReason, message: string) { super(message) }
 }
 
-/** The payee as an address, or why the funds sent there could not be taken back: an address that is not one, the zero address and a token contract. */
+/** The payee as an address, or why the funds sent there could not be taken back: an address that is not one, the zero address, the router's stand-in addresses, a router and a token contract. */
 export function readPayee (destination: string): { readonly address: string } | { readonly reason: UniswapRefusalReason, readonly message: string } {
   const bytes = parseAddress(destination)
   if (bytes === null) return { reason: 'destination', message: 'not an Ethereum address' }
   if (bytes.every((byte) => byte === 0)) return { reason: 'lost-funds', message: 'the zero address cannot give funds back' }
+  if (destination.toLowerCase() === MSG_SENDER || destination.toLowerCase() === ADDRESS_THIS) return { reason: 'lost-funds', message: 'that address is one the router reads as a stand-in, not an account' }
+  if (UNISWAP_DEPLOYMENTS.some((deployment) => [deployment.router, ...deployment.olderRouters].some((router) => router.toLowerCase() === destination.toLowerCase()))) return { reason: 'lost-funds', message: 'the router cannot give funds back' }
   if (isPinnedContract(destination)) return { reason: 'lost-funds', message: 'a token contract cannot give funds back' }
   return { address: toChecksumAddress(bytes) }
 }
@@ -116,7 +121,7 @@ export function createUniswapFacilitator (deps: UniswapDeps): Facilitator {
           output: request.amount,
           fee: { asset: ethereumAsset('mainnet', NATIVE_SYMBOL), amount: gas * fees.maxFeePerGas },
           rate: 'up to 0.5% above the quote',
-          expiresAt: deps.now() + QUOTE_LIFETIME_MS,
+          expiresAt: deps.now() + (token ? TOKEN_QUOTE_LIFETIME_MS : QUOTE_LIFETIME_MS),
           duration: token ? TOKEN_DURATION : COIN_DURATION,
           custody: 'none',
           whoCanStop: ['nobody'],

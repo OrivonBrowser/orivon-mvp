@@ -13,6 +13,7 @@ import type { Command, Party } from './universal-router-parse.js'
 const UNKNOWN_TOKEN = 'This token is not one the browser knows, so the amount is in its smallest unit'
 const UNREADABLE = 'The browser cannot tell what this request does. Sign it only if you know'
 const MAX_NAMED = 3
+const MAX_HEADLINE = 200
 
 /** The whole part with thousands separated, so 1500 reads 1,500. */
 function grouped (value: bigint, decimals: number): string {
@@ -29,7 +30,7 @@ interface Reader {
   readonly weth: string | undefined
   readonly native: string
   readonly value: bigint
-  unknownToken: boolean
+  readonly unknownTokens: Set<string>
   readonly outsiders: Set<string>
 }
 
@@ -40,13 +41,18 @@ function nativeText (reader: Reader, wei: bigint): string {
 function tokenText (reader: Reader, token: string, amount: bigint): string {
   if (isZeroAddress(token)) return amount === CONTRACT_BALANCE ? `all the ${reader.native} the router holds` : nativeText(reader, amount)
   const known = knownToken(reader.chainId, token)
+  if (known === undefined) reader.unknownTokens.add(token)
   if (amount === CONTRACT_BALANCE) return `all the ${known?.symbol ?? shortAddress(token)} the router holds`
   if (known !== undefined) return `${grouped(amount, known.decimals)} ${known.symbol}`
-  reader.unknownToken = true
   return `${amount.toString()} units of ${shortAddress(token)}`
 }
 
-const symbolOf = (reader: Reader, token: string): string => isZeroAddress(token) ? reader.native : knownToken(reader.chainId, token)?.symbol ?? shortAddress(token)
+function symbolOf (reader: Reader, token: string): string {
+  if (isZeroAddress(token)) return reader.native
+  const known = knownToken(reader.chainId, token)
+  if (known === undefined) reader.unknownTokens.add(token)
+  return known?.symbol ?? shortAddress(token)
+}
 
 function whoText (reader: Reader, who: Party): string {
   if (who === 'sender') return 'you'
@@ -134,20 +140,35 @@ function describeCommands (reader: Reader, commands: readonly Command[], deadlin
     if (clause !== null && clause !== '') (step.kind === 'swap' ? draft.swaps : draft.others).push(clause)
   }
   const parts = [...draft.swaps, ...draft.others]
-  const headline = draft.swaps.length > 0
+  let headline = draft.swaps.length > 0
     ? `${capital(parts[0] ?? '')} on Uniswap${parts.slice(1).map((part) => `, then ${part}`).join('')}`
     : parts.length === 0 ? "Call Uniswap's router with no steps" : `On Uniswap, ${parts.join(', then ')}`
+  if (headline.length > MAX_HEADLINE) {
+    headline = `Run ${commands.length.toString()} steps on Uniswap`
+    draft.severe = true
+  }
+  if (commands.length === 0) draft.severe = true
   const sent = reader.value > 0n
-  if (sent && !commands.some((step) => step.kind === 'wrap')) draft.warnings.push('The coin sent with this request stays in the router unless a step pays it out')
+  const wraps = commands.filter((step) => step.kind === 'wrap')
+  if (sent && wraps.length === 0) draft.warnings.push('The coin sent with this request stays in the router unless a step pays it out')
+  else if (sent && !wraps.some((step) => step.amount === CONTRACT_BALANCE)) {
+    const wrapped = wraps.reduce((sum, step) => sum + step.amount, 0n)
+    const paidOut = commands.some((step) => (step.kind === 'sweep' || step.kind === 'transfer') && isZeroAddress(step.token))
+    if (reader.value > wrapped && !paidOut) {
+      draft.severe = true
+      draft.warnings.push(`${nativeText(reader, reader.value - wrapped)} stays in the router, where anyone can take it`)
+    }
+  }
   if (commands.some((step) => step.allowRevert)) draft.warnings.push('A step can fail without stopping the rest of the request')
   if (reader.outsiders.size > 0) {
     const named = [...reader.outsiders].slice(0, MAX_NAMED).map(shortAddress).join(', ')
     draft.warnings.unshift(`Pays out to ${named}${reader.outsiders.size > MAX_NAMED ? ' and more' : ''}: make sure ${reader.outsiders.size === 1 ? 'it is' : 'they are'} yours or meant`)
   }
-  if (reader.unknownToken) draft.warnings.push(UNKNOWN_TOKEN)
+  if (reader.unknownTokens.size > 0) draft.warnings.push(UNKNOWN_TOKEN)
   const rows: FactRow[] = [{ label: 'Network', value: chainName(reader.chainId) }, { label: 'To', value: routerShown }]
-  for (const address of reader.outsiders) rows.push({ label: 'Pays out to', value: address })
   if (sent) rows.push({ label: 'Sends', value: nativeText(reader, reader.value) })
+  for (const address of reader.outsiders) rows.push({ label: 'Pays out to', value: address })
+  for (const address of reader.unknownTokens) rows.push({ label: 'Unknown token', value: address })
   if (deadline !== null) rows.push({ label: 'Deadline', value: utcTime(deadline) })
   rows.push({ label: 'Steps', value: commands.length === 0 ? 'none' : commands.map((step) => `${step.name}${step.allowRevert ? ' (may fail)' : ''}`).join(', ') })
   return {
@@ -168,12 +189,16 @@ export function readUniversalRouterCall (contract: string, chainId: bigint, data
   if (parsed === null) {
     return {
       kind: 'contract-call', headline: "Call Uniswap's router in a way the browser cannot read", severe: true, contract,
-      rows: [{ label: 'Network', value: chainName(chainId) }, { label: 'To', value: contract }, { label: 'Data', value: `${data.length.toString()} bytes` }],
+      rows: [
+        { label: 'Network', value: chainName(chainId) }, { label: 'To', value: contract },
+        ...(value > 0n ? [{ label: 'Sends', value: `${grouped(value, 18)} ${deployment.nativeSymbol}` }] : []),
+        { label: 'Data', value: `${data.length.toString()} bytes` }
+      ],
       warnings: [UNREADABLE]
     }
   }
   const reader: Reader = {
-    chainId, router: contract, weth: pinnedTokenBySymbol(Number(chainId), 'WETH')?.contract, native: deployment.nativeSymbol, value, unknownToken: false, outsiders: new Set()
+    chainId, router: contract, weth: pinnedTokenBySymbol(Number(chainId), 'WETH')?.contract, native: deployment.nativeSymbol, value, unknownTokens: new Set(), outsiders: new Set()
   }
   return describeCommands(reader, parsed.commands, parsed.deadline, contract)
 }

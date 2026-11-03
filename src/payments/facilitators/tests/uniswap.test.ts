@@ -10,7 +10,7 @@ import { composeRoutes } from '../../compose.js'
 import { changesOnPrepare } from '../../facilitator.js'
 import { MAX_ETH_FEE_PER_GAS } from '../../fees.js'
 import type { Leg, LegRequest } from '../../types.js'
-import { APPROVAL_GAS_ESTIMATE, createUniswapFacilitator, priceRoutes, QUOTE_LIFETIME_MS, SWAP_GAS_ESTIMATE, UNISWAP_ID, UNISWAP_ORIGIN, UniswapRefusal } from '../uniswap.js'
+import { APPROVAL_GAS_ESTIMATE, createUniswapFacilitator, priceRoutes, QUOTE_LIFETIME_MS, SWAP_GAS_ESTIMATE, TOKEN_QUOTE_LIFETIME_MS, UNISWAP_ID, UNISWAP_ORIGIN, UniswapRefusal } from '../uniswap.js'
 import type { UniswapDeps } from '../uniswap.js'
 import { amountInMaxOf, candidateRoutes, readSwapPair, swapCall } from '../uniswap-swap.js'
 import { node, single } from './uniswap-node.js'
@@ -121,6 +121,8 @@ describe('a quote', () => {
     expect(coin.fee).toEqual({ asset: asset('ETH'), amount: SWAP_GAS_ESTIMATE * FEES.maxFeePerGas })
     expect(tokenLeg.fee.amount).toBe((SWAP_GAS_ESTIMATE + 2n * APPROVAL_GAS_ESTIMATE) * FEES.maxFeePerGas)
     expect(tokenLeg.duration.worst).toBeGreaterThan(coin.duration.worst)
+    expect(tokenLeg.expiresAt).toBe(NOW + TOKEN_QUOTE_LIFETIME_MS)
+    expect(coin.expiresAt).toBe(NOW + QUOTE_LIFETIME_MS)
   })
 
   it('is empty where no pool prices the amount, where the node cannot answer, or where a price is not a number of units', async () => {
@@ -177,7 +179,10 @@ describe('preparing a leg', () => {
   it.each([
     ['a destination that is not an address', 'shop.eth', 'destination'],
     ['the zero address', '0x0000000000000000000000000000000000000000', 'lost-funds'],
-    ['a token contract, which cannot give funds back', USDC, 'lost-funds']
+    ['a token contract, which cannot give funds back', USDC, 'lost-funds'],
+    ['the router\'s stand-in for the caller', '0x0000000000000000000000000000000000000001', 'lost-funds'],
+    ['the router\'s stand-in for itself', '0x0000000000000000000000000000000000000002', 'lost-funds'],
+    ['the router', ROUTER, 'lost-funds']
   ])('refuses %s', async (_name, destination, reason) => {
     const { facilitator } = rig(prices)
     const leg = await legOf(facilitator, request('ETH', 'USDC', 1_500_000_000n))

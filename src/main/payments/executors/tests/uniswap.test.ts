@@ -13,8 +13,11 @@ import { ethPayload } from '../../../../wallet/sign-payloads/eth.js'
 import { parseExecute } from '../../../../wallet/eth/decoders/universal-router-parse.js'
 import { confirmedLeg, LegError } from '../executor.js'
 import type { ConfirmedLeg, LegState } from '../executor.js'
+import { createDirectTransferExecutor } from '../direct-transfer.js'
+import { createNonceLedger } from '../nonce-ledger.js'
+import { PortError } from '../ports.js'
 import { MIN_LEFT_MS } from '../uniswap.js'
-import { ETH_ADDRESS, NOW, PAYEE, PAYER, receiptOf } from './rig.js'
+import { ask as askDirect, ETH_ADDRESS, NOW, PAYEE, PAYER, receiptOf, rig } from './rig.js'
 import type { SwapRig } from './uniswap-rig.js'
 import { DAI, DAI_PRICE, ETH_PRICE, ROUTER, swapRig, USDC, WETH } from './uniswap-rig.js'
 import { single } from '../../../../payments/facilitators/tests/uniswap-node.js'
@@ -333,5 +336,66 @@ describe('the clock of the executor', () => {
     expect(leg.leg.expiresAt).toBe(NOW + 60_000)
     const state = await r.executor().start(leg, r.signal)
     expect(parseExecute(dataOf(state))?.deadline).toBe(BigInt((NOW + 60_000) / 1000))
+  })
+})
+
+describe('a payment that ends before its router call is signed', () => {
+  it('gives the nonce of an allowance back when the network refuses it, so the next payment does not wait behind a gap', async () => {
+    const r = swapRig()
+    r.eth.world.token = DAI_CAP
+    const asked = watchSigning(r)
+    const executor = r.executor()
+    const leg = await r.confirm(ask('DAI', 'USDC', USD_1500), PAYEE)
+    r.eth.world.sendError = new PortError('rejected')
+    expect((await refusal(executor.start(leg, r.signal))).kind).toBe('unavailable')
+    r.eth.world.sendError = null
+    await executor.start(leg, r.signal)
+    expect(asked.map((transaction) => transaction.nonce).slice(0, 2)).toEqual([5, 5])
+  })
+
+  it('holds nothing and keeps the nonce free when the quote ends while the person is signing', async () => {
+    const r = swapRig()
+    const executor = r.executor()
+    const leg = await r.confirm(ask('ETH', 'USDC', USD_1500), PAYEE)
+    const base = r.ports.sign.ethereum
+    r.ports.sign.ethereum = async (transaction, payer, signal) => {
+      const raw = await base(transaction, payer, signal)
+      r.world.now = leg.leg.expiresAt
+      return raw
+    }
+    expect((await refusal(executor.start(leg, r.signal))).kind).toBe('refused')
+    expect(r.eth.world.sent).toHaveLength(0)
+    r.ports.sign.ethereum = base
+    r.world.now = NOW
+    expect((await executor.start(leg, r.signal)).nonce).toBe(5)
+  })
+
+  it('signs the router call of a first token payment when each person-confirmed allowance takes half a minute', async () => {
+    const r = swapRig()
+    r.eth.world.token = DAI_CAP
+    const base = r.ports.sign.ethereum
+    r.ports.sign.ethereum = async (transaction, payer, signal) => {
+      r.world.now += 30_000
+      return await base(transaction, payer, signal)
+    }
+    const state = await r.executor().start(await r.confirm(ask('DAI', 'USDC', USD_1500), PAYEE), r.signal)
+    expect(state.phase).toBe('signed')
+    expect(r.eth.world.signs).toBe(3)
+  })
+
+  it('never signs one nonce for a swap and a direct transfer started together from one address', async () => {
+    const swap = swapRig()
+    const direct = rig()
+    const nonces = createNonceLedger()
+    const noBitcoin = direct.btc.port
+    const transfer = createDirectTransferExecutor({
+      now: () => NOW, testNetworks: () => false, receiptsProvable: () => true, nonces,
+      portsFor: () => ({ eth: direct.eth.port, btc: noBitcoin, sign: { ...direct.eth.sign, ...direct.btc.sign } })
+    })
+    const [swapState, transferState] = await Promise.all([
+      swap.executor({ nonces }).start(await swap.confirm(ask('ETH', 'USDC', USD_1500), PAYEE), swap.signal),
+      direct.confirm(askDirect(ethereumAsset('mainnet', 'ETH'), 10n ** 17n), PAYEE).then(async (leg) => await transfer.start(leg, direct.signal))
+    ])
+    expect(new Set([swapState.nonce, transferState.nonce]).size).toBe(2)
   })
 })

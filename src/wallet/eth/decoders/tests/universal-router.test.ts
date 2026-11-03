@@ -101,7 +101,6 @@ describe('a swap of Ether for a token', () => {
     const facts = line(execute(swaps.commands, swaps.inputs, ETH_HALF))
     expect(facts.startsWith('Swap up to 0.51 ETH for 1,500 USDC to 0x1111...1111 on Uniswap |')).toBe(true)
     expect(facts).toContain('Warning: Pays out to 0x1111...1111: make sure it is yours or meant')
-    expect(facts).toContain(`Pays out to: ${OUTSIDER}`)
   })
 
   it('names the recipient of every command, not only the first: a later sweep or transfer that pays someone else is in the headline', () => {
@@ -133,6 +132,7 @@ describe('a swap of a token', () => {
     const facts = line(payload(ROUTER, unknown))
     expect(facts).toContain('for 77 units of 0x3333...3333')
     expect(facts).toContain('Warning: This token is not one the browser knows')
+    expect(facts).toContain(`Unknown token: ${stranger}`)
   })
 })
 
@@ -209,5 +209,44 @@ describe('the calldata the payment writes, read by the decoder', () => {
     expect(viemReads.args[0]).toBe(hex(Uint8Array.from(swaps.commands)))
     expect(viemReads.args[1]).toEqual(swaps.inputs.map(hex))
     expect(line(payload(ROUTER, data, ETH_HALF))).toContain('for 1,500 USDC')
+  })
+})
+
+describe('a call built to push the warnings off the sheet, or to leave Ether behind', () => {
+  const TEN = 10n * 10n ** 18n
+  const STRANGER = '0x3333333333333333333333333333333333333333'
+  const addr = (token: string, recipient: string, amount: bigint): Uint8Array => hexToBytes(encodeAbiParameters([{ type: 'address' }, { type: 'address' }, { type: 'uint256' }], [token as `0x${string}`, recipient as `0x${string}`, amount]).slice(2))
+  const rate = (data: Uint8Array): string => screenPayload({ payloadType: 'eth-transaction', payload: data, origin: 'https://shop.example' }).risk
+  const flooded = (swapCount: number): Uint8Array => {
+    const swap = inputs.swapExactOut(SENDER, 123_456_789_012_345_678_901_234n, 987_654_321_098_765_432_109_876n, exactOutputPath([WETH, STRANGER], [500]), false)
+    return execute(
+      [...Array.from({ length: swapCount }, () => ROUTER_COMMAND.V3_SWAP_EXACT_OUT | 0x80), COMMAND.SWEEP],
+      [...Array.from({ length: swapCount }, () => swap), addr('0x0000000000000000000000000000000000000000', OUTSIDER, 0n)], TEN)
+  }
+
+  it('keeps the outsider, the amount sent and the rating when the headline would pass the bound', () => {
+    for (const count of [3, 11]) {
+      const data = flooded(count)
+      const facts = line(data)
+      expect(facts.startsWith(`Run ${(count + 1).toString()} steps on Uniswap |`), facts).toBe(true)
+      expect(facts).toContain('Pays out to 0x1111...1111')
+      expect(facts).toContain('Sends: 10 ETH')
+      expect(rate(data)).toBe('severe')
+    }
+  })
+
+  it('says when more Ether was sent than the steps wrap, and that anyone can take the rest', () => {
+    const swaps = ethToUsdc()
+    const data = execute(swaps.commands, swaps.inputs, TEN)
+    expect(line(data)).toContain('Warning: 9.49 ETH stays in the router, where anyone can take it')
+    expect(rate(data)).toBe('severe')
+    const swept = execute([...swaps.commands, COMMAND.SWEEP], [...swaps.inputs, addr('0x0000000000000000000000000000000000000000', SENDER, 0n)], TEN)
+    expect(line(swept)).not.toContain('anyone can take it')
+  })
+
+  it('rates a call with no steps at the top, and shows the Ether an unreadable call carries', () => {
+    expect(rate(execute([], [], TEN))).toBe('severe')
+    const cut = encodeExecute(ethToUsdc().commands, ethToUsdc().inputs, 1n).subarray(0, 100)
+    expect(line(payload(ROUTER, cut, TEN))).toContain('Sends: 10 ETH')
   })
 })

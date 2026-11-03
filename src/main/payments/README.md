@@ -59,8 +59,8 @@ plus 0.5%) and its `output` is exactly the amount the payee is owed. A coin is w
 call. A token first lets Permit2 take exactly the cap and Permit2 let the router take it until the quote ends: two transactions that `start` signs, sends and
 waits for in turn (each is confirmed by the person and harmless to repeat, since one is made only when the chain shows the allowance short), so a nonce is
 never read before the previous transaction is mined. Only the router call is held unsent, so a restart cannot sign the value-moving transaction twice. The
-cap is not max: what a swap leaves of an allowance stays below the cap and ends with the quote. The executor prices again before it signs and refuses a price
-above the cap the person confirmed. Its nonce ledger is its own, so a payment of Uniswap and a direct transfer from one address do not share a count.
+cap is not max: Permit2's allowance to the router ends with the quote, and what a swap leaves of the token's allowance to Permit2 stays until it is spent or revoked. The executor prices again before it signs and refuses a price
+above the cap the person confirmed. Both executors share one nonce ledger, so a payment of Uniswap and a direct transfer from one address never sign the same nonce.
 
 **Test networks.** A Sepolia asset gets a route only while the developer setting `developer.ethTestnets` is on, and only when the wallet's Ethereum
 reads answer on Sepolia, because the transaction is signed for the chain the wallet reads. A route on any other chain than the wallet's is not offered.
