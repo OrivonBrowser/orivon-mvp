@@ -14,7 +14,7 @@ No installer. No account. No Orivon server in the path of using it.
 
 [![Release](https://img.shields.io/github/v/release/OrivonBrowser/orivon-mvp?include_prereleases&label=release&color=6d3ff2)](https://github.com/OrivonBrowser/orivon-mvp/releases/latest)
 [![Status: early access](https://img.shields.io/badge/status-early%20access-a7e638)](docs/known-limitations.md)
-[![Licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-6d3ff2)](LICENSE)
+[![Licence: BUSL-1.1](https://img.shields.io/badge/licence-BUSL--1.1-6d3ff2)](LICENSE)
 [![Platforms](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-1fb4ff)](#download)
 [![CI](https://github.com/OrivonBrowser/orivon-mvp/actions/workflows/ci.yml/badge.svg)](https://github.com/OrivonBrowser/orivon-mvp/actions/workflows/ci.yml)
 
@@ -109,7 +109,7 @@ through the same grants. Nothing an app ships runs as machine code on your syste
 
 Nothing of ours sits between you and an app. No account, no cloud: your keys and data stay on your
 machine. Usage statistics and bug reports go to a small endpoint we run, and only if you say yes.
-Copyleft under the AGPL, so it stays that way.
+The source is public, and each version becomes AGPL a year after its release, so it stays that way.
 
 </td>
 </tr>

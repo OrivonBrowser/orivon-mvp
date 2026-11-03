@@ -1,7 +1,9 @@
 import { EventEmitter } from 'node:events'
 import type { WebContents } from 'electron'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { loadFailed, watchLoadFailure } from '../load-failure.js'
+
+afterEach(() => { vi.restoreAllMocks() })
 
 function watched () {
   const contents = new EventEmitter()
@@ -73,5 +75,28 @@ describe('loadFailed', () => {
     fail()
     navigated()
     expect(loadFailed(wc)).toBe(true)
+  })
+})
+
+describe('the log line of a failed load', () => {
+  it('is one line per main-frame failure, with the origin only', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const contents = new EventEmitter()
+    watchLoadFailure(contents as unknown as WebContents, () => {})
+
+    contents.emit('did-fail-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://down.example/inbox?token=s3cret', true, 1, 1)
+
+    expect(warn.mock.calls).toEqual([['[orivon][load] ERR_NAME_NOT_RESOLVED (-105) for https://down.example']])
+  })
+
+  it('is none for a cancelled navigation or a failure in a frame inside the page', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const contents = new EventEmitter()
+    watchLoadFailure(contents as unknown as WebContents, () => {})
+
+    contents.emit('did-fail-load', {}, -3, 'ERR_ABORTED', 'https://a.example/', true, 1, 1)
+    contents.emit('did-fail-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://ad.example/', false, 1, 1)
+
+    expect(warn).not.toHaveBeenCalled()
   })
 })
