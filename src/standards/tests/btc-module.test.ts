@@ -15,7 +15,7 @@ describe('BTC_0_1', () => {
     expect(validateModule(module).ok).toBe(true)
     expect(module?.kind).toBe('crypto')
     expect(module?.decoder).toEqual({ kind: 'builtin', id: 'btc-0-1' })
-    expect(Object.keys(module?.functions ?? {})).toEqual(['getAddresses', 'getAddressLists', 'buildTransaction', 'signTransaction', 'signMessage'])
+    expect(Object.keys(module?.functions ?? {})).toEqual(['getAddresses', 'getAddressLists', 'buildTransaction', 'signTransaction', 'signMessage', 'swapRefundKey', 'signSwapRefund'])
   })
 
   it('asks each call of the sign group to be confirmed, at no less than the account floor', () => {
@@ -30,6 +30,20 @@ describe('BTC_0_1', () => {
     }
     expect(module?.groups.addresses?.section).toBe('addresses')
     expect(registry.riskOf(CODE, 'addresses')).toBeLessThan(registry.riskOf(CODE, 'sign') ?? 0)
+  })
+
+  it('keeps the swap refund to the browser: both groups are browser-only, and the signature asks for confirmation at the account floor', () => {
+    expect(module?.groups['swap-key']?.browserOnly).toBe(true)
+    expect(module?.groups.swap?.browserOnly).toBe(true)
+    expect(registry.isBrowserOnly(CODE, 'swap-key')).toBe(true)
+    expect(registry.isBrowserOnly(CODE, 'swap')).toBe(true)
+    expect(registry.isBrowserOnly(CODE, 'sign')).toBe(false)
+    expect(registry.needsConfirmation(CODE, 'signSwapRefund')).toBe(true)
+    expect(registry.riskOf(CODE, 'swap')).toBeGreaterThanOrEqual(8)
+    expect(call('swapRefundKey', [4]).ok).toBe(true)
+    expect(call('swapRefundKey', [-1]).ok).toBe(false)
+    expect(call('signSwapRefund', [new Uint8Array([1]), 4]).ok).toBe(true)
+    expect(call('signSwapRefund', [new Uint8Array([1])]).ok).toBe(false)
   })
 
   it('holds a call to its declared shape', () => {

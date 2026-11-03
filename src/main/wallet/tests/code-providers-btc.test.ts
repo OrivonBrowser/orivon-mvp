@@ -1,8 +1,11 @@
 import { hex } from '@scure/base'
 import { describe, expect, it } from 'vitest'
 import { readPsbt } from '../../../wallet/btc/psbt-inspect.js'
-import { BIP84, BIP86, buildPsbt, funding, MASTER_FINGERPRINT, ownScript } from '../../../wallet/btc/tests/psbt-fixtures.js'
-import { BTC_ADDRESS_0, codeOf, walletFixture } from './wallet-fixture.js'
+import { swapRefundPath } from '../../../wallet/btc/btc-address-lists.js'
+import { BIP84, BIP86, buildPsbt, funding, MASTER_FINGERPRINT, ownScript, publicKeyAt } from '../../../wallet/btc/tests/psbt-fixtures.js'
+import { swapFixture } from '../../../wallet/btc/tests/swap-fixtures.js'
+import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
+import { BTC_ADDRESS_0, codeOf, SITE, walletFixture } from './wallet-fixture.js'
 import type { WalletFixture } from './wallet-fixture.js'
 
 const outside = hex.decode('0014' + '11'.repeat(20))
@@ -114,5 +117,56 @@ describe('a Bitcoin payment', () => {
     expect(await codeOf(fixture.call('BTC_0_1', 'signMessage', ['prove it'], { tab }))).toBe('denied')
     expect(fixture.log.recent()).toHaveLength(1)
     expect(JSON.stringify(fixture.log.recent())).not.toContain('prove it')
+  })
+})
+
+describe('the refund of a swap, which only the browser asks for', () => {
+  const internal = async (fixture: WalletFixture, fn: string, args: unknown[], options: { sender?: number, background?: true } = {}): Promise<unknown> =>
+    await fixture.router.callInternal(PAYMENTS_PRINCIPAL, 'BTC_0_1', fn, args, { onBehalfOf: SITE, ...options })
+
+  it('is refused to a page, in both its groups, as for a code nothing defines', async () => {
+    const { fixture, tab } = await ready()
+    expect(await codeOf(fixture.call('BTC_0_1', 'swapRefundKey', [4], { tab }))).toBe('denied')
+    expect(await codeOf(fixture.call('BTC_0_1', 'signSwapRefund', [swapFixture(4).refund(own(0)), 4], { tab }))).toBe('denied')
+    expect(fixture.sheets).toEqual([])
+    expect(fixture.operate).not.toHaveBeenCalled()
+  })
+
+  it('answers the key of the swap-refund chain at an index, from the Account', async () => {
+    const { fixture } = await ready()
+    fixture.newTab(4)
+    expect(await internal(fixture, 'swapRefundKey', [4], { sender: 4 })).toEqual(publicKeyAt(swapRefundPath('mainnet', 4)))
+    expect(await codeOf(internal(fixture, 'swapRefundKey', [-1], { sender: 4 }))).toBe('invalid')
+  })
+
+  it('is signed after Confirm for the address the call was made for, in words that say what it is, and the finished transaction is final', async () => {
+    const { fixture } = await ready()
+    const swap = swapFixture(4)
+    const signed = await internal(fixture, 'signSwapRefund', [swap.refund(own(0)), 4], { background: true }) as { txHex: string | null }
+    expect(signed.txHex).toMatch(/^0[0-9a-f]+$/)
+    const [sheet] = fixture.sheets
+    expect(sheet?.anchored).toEqual({ kind: 'internal' })
+    expect(sheet?.spec.verb).toBe('take back the coins of a Lightning payment that did not complete')
+    expect(sheet?.spec.risk).toBe('medium')
+    expect(`${sheet?.spec.facts.headline ?? ''} ${(sheet?.spec.facts.rows ?? []).map((row) => row.value).join(' ')}`).toContain('Take back 0.0014')
+    expect(fixture.log.recent()[0]).toMatchObject({ kind: 'sign', operation: 'btc-swap-refund', outcome: 'signed', path: swapRefundPath('mainnet', 4) })
+  })
+
+  it('signs nothing the person rejected, and shows no sheet for a refund that pays another address, even one of the same account', async () => {
+    const { fixture } = await ready()
+    fixture.newTab(4)
+    const swap = swapFixture(4)
+    expect(await codeOf(internal(fixture, 'signSwapRefund', [swap.refund(own(1)), 4], { sender: 4 }))).toBe('invalid')
+    expect(await codeOf(internal(fixture, 'signSwapRefund', [swap.refund(outside), 4], { sender: 4 }))).toBe('invalid')
+    expect(fixture.sheets).toEqual([])
+    fixture.auto.answer = 'reject'
+    expect(await codeOf(internal(fixture, 'signSwapRefund', [swap.refund(own(0)), 4], { sender: 4 }))).toBe('denied')
+    expect(fixture.operate).not.toHaveBeenCalled()
+  })
+
+  it('does not hand the refund keys to a payment: the same PSBT asked as a payment signs nothing', async () => {
+    const { fixture, tab } = await ready()
+    expect(await codeOf(fixture.call('BTC_0_1', 'signTransaction', [swapFixture(4).refund(own(0))], { tab }))).toBe('unavailable')
+    expect(fixture.log.recent().every((line) => line.outcome !== 'signed')).toBe(true)
   })
 })

@@ -109,7 +109,7 @@ describe('a quote', () => {
       ifItFails: expect.stringContaining('refund') as unknown
     }])
     const leg = await legOf(facilitator)
-    expect(leg).toMatchObject({ facilitator: 'builtin:boltz', provider: 'https://api.boltz.exchange', inputs: { custody: 'time-locked', timelockBlocks: SWAP_TIMEOUT_MAX_BLOCKS, whoCanStop: ['provider'] } })
+    expect(leg).toMatchObject({ facilitator: 'builtin:boltz-swap', provider: 'https://api.boltz.exchange', inputs: { custody: 'time-locked', timelockBlocks: SWAP_TIMEOUT_MAX_BLOCKS, whoCanStop: ['provider'] } })
     expect(leg.target).toBeUndefined()
   })
 
