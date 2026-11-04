@@ -71,8 +71,8 @@ it('[app:webln-other-methods-not-supported] has window.webln before the page\'s 
   expect(await questionGone(app)).toBe(true)
   expect(await confirmGone(app)).toBe(true)
   expect(await noNativeDialogs(app)).toEqual([])
-  // A call that no click started never leaves the page.
-  expect(await weblnCall(site, view, 'sendPayment', invoiceOf())).toBe(NO_CLICK_WORDS)
+  // A call that no click started is refused before anything is asked: by the page's own check where it sees no activation, else by the browser's record of the input.
+  expect([NO_CLICK_WORDS, DENIED_WORDS]).toContain(await weblnCall(site, view, 'sendPayment', invoiceOf()))
   expect(await questionGone(app)).toBe(true)
 }, QA_TEST_TIMEOUT_MS)
 

@@ -154,7 +154,8 @@ function lightningFacilitator (): Facilitator {
     mechanisms: ['lightning'],
     serves: (from, to) => sameAsset(from, ETH) && sameAsset(to, LIGHTNING),
     quote: async (request) => [{ from: request.from, to: request.to, mechanism: 'lightning', input: 1_000_000_000_000_000n, output: request.amount, fee: SWAP_FEE, expiresAt: Date.now() + 3_600_000, duration: { expected: 60, worst: 600 }, custody: 'none', whoCanStop: ['you'], ifItFails: 'nothing is lost' }],
-    prepare: async (leg, details) => ({ input: leg.input, output: leg.output, fee: leg.fee, target: details.destination })
+    // The real leg's target is the swap's lockup address; the invoice is the leg's destination, and is far longer than a stored target may be.
+    prepare: async (leg) => ({ input: leg.input, output: leg.output, fee: leg.fee, target: 'dev-fake-lightning-lockup' })
   }
 }
 

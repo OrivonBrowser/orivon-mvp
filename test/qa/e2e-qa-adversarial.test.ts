@@ -479,10 +479,12 @@ describe('window.webln: a payment is started by the person and bound to the site
         await registerBareSite(app, site.origin, 'qa-webln-no-click')
         const view = await visit(app, chrome, `${site.origin}/`)
         const invoice = invoiceOf({ network: 'lnbc' })
-        check('a call from a script is refused', (await weblnCall(site, view, 'sendPayment', invoice)) === NO_CLICK_WORDS)
+        // The script's own evaluation may count as activation to the page's check; the browser's record of real input is what refuses it then.
+        const refusal = (words: string): boolean => words === NO_CLICK_WORDS || words === WEBLN_DENIED
+        check('a call from a script is refused', refusal(await weblnCall(site, view, 'sendPayment', invoice)))
         // The page owns the main world's `navigator`; the preload reads the click in its own world, and main keeps its own record of the input it saw.
         await forgeUserActivation(site, view)
-        check('so is one from a page that makes its own user activation read active', (await weblnCall(site, view, 'sendPayment', invoice)) === NO_CLICK_WORDS)
+        check('so is one from a page that makes its own user activation read active', refusal(await weblnCall(site, view, 'sendPayment', invoice)))
         await delay(ABSENCE_SETTLE_MS)
         check('no question and no sheet was drawn for either', (await questionGone(app)) && (await confirmGone(app)))
 
