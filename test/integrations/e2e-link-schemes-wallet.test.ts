@@ -1,6 +1,6 @@
 // A bitcoin: link a page holds opens the built-in payment sheet: the person is asked on the tab that held the link, with the amount
 // the link states and the words the page wrote shown apart from it, and the payment is sent to the person's Bitcoin node after
-// Confirm and not before. A link with only a Lightning instruction says so. An app the person chose for the scheme keeps the
+// the route is confirmed and its signature given, and not before. A link with no address on the chain says Orivon cannot pay it. An app the person chose for the scheme keeps the
 // link, and an installed app that merely lists the scheme does not turn the link into a question. An ordinary loopback website
 // holds the links and each is a real click; the Account holds the published BIP-39 test phrase and its coin is served by an
 // Esplora fixture on loopback. NOTHING LAUNCHES: the OS openers are stubs on PATH that record their argument.
@@ -16,6 +16,8 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { appManifest, grantApp, startAppServer, type AppServer } from '../app-behaviours/app-behaviour-support.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
+import { NO_ROUTE_WORDS } from '../../src/main/wallet/bitcoin-link-plan.js'
+import { shortAddress } from '../../src/main/wallet/wallet-popover-view.js'
 import { startEsploraFixture } from '../support/esplora-fixture.js'
 import type { EsploraFixture } from '../support/esplora-fixture.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
@@ -32,9 +34,8 @@ const MERCHANT = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4'
 const MERCHANT_SCRIPT = '0014751e76e8199196d454941c45d1b3a323f1433bd6'
 const BTC_ADDRESS_0 = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu'
 const PAY = `bitcoin:${MERCHANT}?amount=0.001&label=Order&message=1042`
-// Built, not copied: the link grammar checks an invoice's checksum and its length, nothing else.
+// Built, not copied: the link grammar checks an invoice's checksum and its length, nothing else. With no address on the chain there is nothing to pay.
 const LIGHTNING = `bitcoin:?lightning=${bech32Of('lnbc2500u', Array.from({ length: 120 }, (_, i) => (i * 7) % 32))}`
-const LIGHTNING_SENTENCE = 'This link asks for a Lightning payment. Orivon cannot pay over Lightning yet.'
 
 const APP_SCRIPT = 'window.__links = []\norivon.app.onOpenUrl(function (url) { window.__links.push(url) })\n'
 const APP_PAGE = '<!doctype html><title>wallet</title><body>wallet<script src="/app.js"></script></body>'
@@ -99,30 +100,37 @@ it('[app:scheme-link-bitcoin-opens-the-payment-sheet] a bitcoin: link asks to se
 
       await siteView.click('#pay')
       const sheet = await waitConfirm(app)
+      await sheet.waitForSelector('.cs-route[data-selected]')
       const said = await readConfirm(sheet)
-      const shown = `${said.headline} ${said.payloadRows.join(' ')}`
-      check('[app:scheme-link-bitcoin-opens-the-payment-sheet] the sheet names the page and asks to send the amount the link states, though an installed app lists the scheme', said.asker.includes(new URL(site.origin).host) && said.asks.includes('send 0.001 BTC') && await questionGone(app), JSON.stringify(said))
-      check('[app:scheme-link-bitcoin-opens-the-payment-sheet] it shows where the money goes, read from the link', shown.includes(MERCHANT), JSON.stringify(said))
-      check('[app:scheme-link-bitcoin-opens-the-payment-sheet] the label and the message of the link are one row apart, as the page\'s words', said.payloadRows.includes('The link says: Order: 1042') && !said.headline.includes('Order') && !said.shellRows.join(' ').includes('Order'), JSON.stringify(said))
+      const route = await sheet.evaluate(() => (document.querySelector('.cs-route[data-selected] .cs-route-line')?.textContent ?? '').replace(/\s+/g, ' ').trim())
+      check('[app:scheme-link-bitcoin-opens-the-payment-sheet] the sheet names the page and asks to pay the amount the link states, though an installed app lists the scheme', said.asker.includes(new URL(site.origin).host) && said.asks === 'asks you to pay 0.001 BTC' && await questionGone(app), JSON.stringify(said))
+      check('[app:scheme-link-bitcoin-opens-the-payment-sheet] the route it offers ends at the address the link names, shortened', route.includes('BTC (Bitcoin)') && route.includes(shortAddress(MERCHANT)), route)
+      check('[app:scheme-link-bitcoin-opens-the-payment-sheet] the label and the message of the link are one row apart, as the page\'s words', said.payloadRows.includes('The page says: Order: 1042') && !said.headline.includes('Order') && !said.shellRows.join(' ').includes('Order'), JSON.stringify(said))
 
       await pressReject(sheet)
       await delay(ABSENCE_SETTLE_MS)
-      check('[app:scheme-link-bitcoin-opens-the-payment-sheet] Reject sends nothing and asks nothing more', await confirmGone(app) && await questionGone(app) && broadcasts().length === 0)
+      check('[app:scheme-link-bitcoin-opens-the-payment-sheet] Cancel sends nothing and asks nothing more', await confirmGone(app) && await questionGone(app) && broadcasts().length === 0)
 
       await siteView.click('#pay')
-      await pressConfirm(await waitConfirm(app))
-      const told = await readQuestion(await waitQuestion(app))
-      check('[app:scheme-link-bitcoin-opens-the-payment-sheet] Confirm sends the payment, and the person is told with a notice that names the page', told.title === 'Bitcoin payment link' && told.message.startsWith('Sent 0.001 BTC') && told.buttons.join('|') === 'Close' && told.origin.includes(new URL(site.origin).host), JSON.stringify(told))
-      await answerQuestion(app, 'Close')
+      const again = await waitConfirm(app)
+      await again.waitForSelector('.cs-route[data-selected]')
+      await pressConfirm(again)
+      // Pay signs nothing itself: the transaction has a sheet of its own, with no routes in it, and nothing is sent before it is confirmed.
+      const leg = await waitConfirm(app, true, 60_000)
+      await leg.waitForFunction(() => document.querySelector('.cs-route') === null && document.querySelector('.cs')?.getAttribute('data-phase') === 'ask')
+      await leg.waitForSelector('.cs:not(.arming)')
+      check('[app:scheme-link-bitcoin-opens-the-payment-sheet] the transaction is asked in a sheet of its own for the same page, and nothing is sent before it is confirmed', (await readConfirm(leg)).asker.includes(new URL(site.origin).host) && broadcasts().length === 0)
+      await pressConfirm(leg)
 
+      check('[app:scheme-link-bitcoin-opens-the-payment-sheet] the node was sent one transaction', await waitFor(() => broadcasts().length === 1, 60_000), String(broadcasts().length))
       const sent = broadcasts()
       const tx = sent.length === 1 ? Transaction.fromRaw(hex.decode(sent[0] as string), { allowUnknownOutputs: true, allowUnknownInputs: true }) : undefined
       const outputs = tx === undefined ? [] : Array.from({ length: tx.outputsLength }, (_, at) => tx.getOutput(at))
-      check('[app:scheme-link-bitcoin-opens-the-payment-sheet] the node was sent one transaction, which pays the link\'s amount to the link\'s address', outputs.some((output) => output.amount === 100_000n && hex.encode(output.script as Uint8Array) === MERCHANT_SCRIPT), String(sent.length))
+      check('[app:scheme-link-bitcoin-opens-the-payment-sheet] it pays the link\'s amount to the link\'s address', outputs.some((output) => output.amount === 100_000n && hex.encode(output.script as Uint8Array) === MERCHANT_SCRIPT), String(sent.length))
 
       await siteView.click('#lightning')
       const lightning = await readQuestion(await waitQuestion(app))
-      check('[app:scheme-link-bitcoin-opens-the-payment-sheet] a link with only a Lightning instruction says Orivon cannot pay it, and opens no sheet', lightning.title === 'Bitcoin payment link' && lightning.message === LIGHTNING_SENTENCE && lightning.buttons.join('|') === 'Close' && await confirmGone(app), JSON.stringify(lightning))
+      check('[app:scheme-link-bitcoin-opens-the-payment-sheet] a link with no address on the chain says Orivon cannot pay it, and opens no sheet', lightning.title === 'Bitcoin payment link' && lightning.message === NO_ROUTE_WORDS && lightning.buttons.join('|') === 'Close' && await confirmGone(app), JSON.stringify(lightning))
       await answerQuestion(app, 'Close')
 
       check('the link went nowhere else: the system\'s opener launched nothing and no native message box was opened', launched() === '' && (await noNativeDialogs(app)).length === 0)

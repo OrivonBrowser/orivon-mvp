@@ -90,6 +90,9 @@ export const notRunnable = (type: IntegrationType): Refusal =>
 export const noPage = (name: string): Refusal =>
   refusal('no-page', `${name} names no page to run, so it cannot be added.`)
 
+export const pageHostedContentRecords = (name: string): Refusal =>
+  refusal('not-runnable', `${name} gathers IPFS or Swarm content from a page, and Orivon checks that content itself: it can add only a source that serves it from an address, or one that gathers Arweave or magnet records.`)
+
 export const onlyDatagrams = (): Refusal =>
   refusal('not-runnable', 'This version of Orivon cannot run a tunnel integration that carries only datagrams yet: it opens TCP connections through a tunnel.')
 

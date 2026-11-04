@@ -139,7 +139,7 @@ export function createUncheckedSource<Tab extends Reloadable> (deps: UncheckedSo
       return
     }
     console.log(`[verifier] ${origin} holds permissions given while its files were checked, so ${notice.node === undefined ? `its ${notice.row} source` : `what ${notice.node} said`} is held back until the person answers`)
-    const facts: UncheckedSourceFacts = { origin, name: new URL(origin).host, server: notice.server ?? 'its server', scheme: transport === 'http' ? 'http' : 'https', ...(notice.node !== undefined && { node: notice.node }), grants, ...(others.length === 0 ? {} : { others: others.map(({ row }) => row) }) }
+    const facts: UncheckedSourceFacts = { origin, name: new URL(origin).host, server: notice.server ?? 'its server', scheme: transport === 'http' ? 'http' : 'https', ...(notice.node !== undefined && { node: notice.node }), ...(notice.resolver === true && { resolver: true as const }), grants, ...(others.length === 0 ? {} : { others: others.map(({ row }) => row) }) }
     const answer = await askAboutUncheckedSource(deps.callerFor(tab), facts, signal)
     if (!answer.load) {
       declined.add(origin)

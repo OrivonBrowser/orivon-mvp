@@ -81,5 +81,12 @@ export function destinationRefusal (to: ThorAsset, destination: string, network:
   return bytes.every((byte) => byte === 0) || isPinnedContract(destination) ? 'funds sent there could not be taken back' : undefined
 }
 
+/**
+ * Why the Ether of a payout cannot go to an address whose code is `code`, or undefined. The router sends Ether with a 2300-gas stipend; a
+ * contract that needs more refuses it, and the router then hands the Ether back to the vault and still writes the payout.
+ */
+export const contractRefusal = (to: ThorAsset, code: Uint8Array): string | undefined =>
+  to.kind === 'ether' && code.length > 0 ? 'THORChain pays Ether to a contract with a 2300-gas stipend and keeps what the contract cannot take' : undefined
+
 /** The router the browser deposits to on Ethereum. */
 export const ethereumRouter = (): string => pinnedRouter(MAINNET_CHAIN_ID)?.contract ?? ''

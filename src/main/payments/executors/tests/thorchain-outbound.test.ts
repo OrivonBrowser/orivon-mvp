@@ -5,7 +5,7 @@ import { decodeAddress } from '../../../../wallet/btc/btc-address.js'
 import { dataScriptOf } from '../../../../wallet/btc/btc-build.js'
 import type { BitcoinTransaction } from '../thorchain-ports.js'
 import { BTC_ADDRESS, ETH_ADDRESS } from './rig.js'
-import { deposited, memoIdOf, out, payoutLog, routerReceipt, status, thorRig } from './thorchain-rig.js'
+import { deposited, failedLog, memoIdOf, out, payoutLog, routerReceipt, status, thorRig } from './thorchain-rig.js'
 
 const ETH = ethereumAsset('mainnet', 'ETH')
 const USDC = ethereumAsset('mainnet', 'USDC')
@@ -47,6 +47,7 @@ describe('a swap paid out on Ethereum', () => {
       ['another contract', (id, minimum) => routerReceipt(`0x${OUT_ID}`, [payoutLog('0x5555555555555555555555555555555555555555', { ...good(id), amount: minimum })])],
       ['a reverted transaction', (id, minimum) => routerReceipt(`0x${OUT_ID}`, [payoutLog(ROUTER, { ...good(id), amount: minimum })], 0)],
       ['the hash of another transaction', (id, minimum) => routerReceipt(`0x${'cd'.repeat(32)}`, [payoutLog(ROUTER, { ...good(id), amount: minimum })])],
+      ['a send the router bounced back to the vault', (id, minimum) => routerReceipt(`0x${OUT_ID}`, [payoutLog(ROUTER, { ...good(id), amount: minimum }), failedLog(ROUTER, { ...good(id), amount: minimum })])],
       ['a receipt the light client did not check', (id, minimum) => routerReceipt(`0x${OUT_ID}`, [payoutLog(ROUTER, { ...good(id), amount: minimum })]), false]
     ]
     for (const [name, receipt, verified] of cases) {
@@ -57,6 +58,17 @@ describe('a swap paid out on Ethereum', () => {
       if (made !== null) r.eth.world.receipts.set(`0x${OUT_ID}`, { receipt: made, verified: verified ?? true })
       const next = await executor.advance(state, r.signal)
       expect({ name, phase: next.phase }).toEqual({ name, phase: 'confirming' })
+    }
+  })
+
+  it('is still done when the bounce the router wrote was another payee\'s, or came from another contract', async () => {
+    for (const bounced of [{ to: '0x3333333333333333333333333333333333333333' }, { router: '0x5555555555555555555555555555555555555555' }]) {
+      const r = thorRig()
+      const { state, executor } = await deposited(r, request, ETH_DESTINATION)
+      r.chain.status = status([out('ETH', OUT_ID)])
+      const minimum = BigInt(state.swap.payout.minimum)
+      r.eth.world.receipts.set(`0x${OUT_ID}`, { receipt: routerReceipt(`0x${OUT_ID}`, [payoutLog(ROUTER, { memo: `OUT:${memoIdOf(state)}`, amount: minimum }), failedLog(bounced.router ?? ROUTER, { memo: `OUT:${memoIdOf(state)}`, amount: minimum, ...(bounced.to === undefined ? {} : { to: bounced.to }) })]), verified: true })
+      expect((await executor.advance(state, r.signal)).phase).toBe('done')
     }
   })
 
