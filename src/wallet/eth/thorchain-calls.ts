@@ -1,6 +1,6 @@
 // The calls a swap through THORChain's router makes and the event its payout leaves: the deposit that starts the swap, the exact
 // allowance a token deposit needs, the router's `TransferOut`, which names the deposit it pays out for in its memo, and the
-// `TransferFailed` a router writes beside it when the send bounced.
+// `TransferFailed` a router may write beside it (*provisional*, same reason) when the send bounced.
 // Pure functions over bytes; `viem` is used here for the ABI, as in `eth-token-calls.ts`.
 
 import { bytesToHex, decodeEventLog, encodeAbiParameters, encodeEventTopics, encodeFunctionData, hexToBytes, parseAbi, toEventSelector } from 'viem'

@@ -161,7 +161,7 @@ refund, the address the deposit came from) and, for a payout, at least the least
 with the pinned router's own `TransferOut` log; for Bitcoin, a transaction the person's node reports in a block, whose id is computed from its bytes. A deposit is taken when the
 pinned router logs its `Deposit` for this vault, this asset and this amount. The router sends Ether with a 2300-gas stipend and, when a contract refuses it, hands it back to the vault and still
 writes the payout, so an Ether payout to an address that holds code is refused at `prepare` and again before the deposit is signed (`ports.code`, read through the light client and taken only when it checked
-the answer), and a payout the same receipt shows the router took back is not one. A leg whose payout is not seen stays `confirming`: this build gives no time after which it is called
+the answer), and a payout the same receipt shows the router took back is not one (*provisional*: whether the pinned router writes `TransferFailed` is settled by a mainnet-fork run). A leg whose payout is not seen stays `confirming`: this build gives no time after which it is called
 failed, because the funds may still be in flight; what to tell the page is the runner's. The payout threshold is the memo's limit, so a swap that pays out less is refunded
 rather than completed (*provisional*, until a real swap shows how the outbound fee counts against the limit).
 

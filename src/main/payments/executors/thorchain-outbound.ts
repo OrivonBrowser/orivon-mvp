@@ -1,8 +1,10 @@
 // What makes a swap done, or refunded: the destination chain showing it. THORNode only names the outbound transactions it believes were
 // made; each one named is read from the chain it is on, and counts only when it carries the memo that ties it to this deposit
 // (`OUT:` or `REFUND:` and the deposit's id) and pays the address the person gave, or the address the deposit came from, at least the
-// least amount confirmed. An id the node invents, or a payment to anyone else, shows nothing here, and neither does a payout the router
-// wrote and then took back because the send bounced.
+// least amount confirmed. An id the node invents, or a payment to anyone else, shows nothing here;
+// a payout the router took back is not one when the same receipt carries the router's `TransferFailed` for it
+// (*provisional*: whether the pinned router writes that event is settled by a mainnet-fork run). Against the pinned router, an Ether payout
+// to an address that holds code is refused before the deposit (thorchain.ts).
 
 import { MAX_OUT_TXS } from '../../../payments/clients/thornode.js'
 import type { OutTx } from '../../../payments/clients/thornode.js'
