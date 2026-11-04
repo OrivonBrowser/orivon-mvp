@@ -2,6 +2,7 @@
 // in; what a facilitator or a network said is never shown, and what the file holds is shown only after it was read as a leg of this version.
 import type { Leg } from '../../payments/types.js'
 import type { PaymentItemView, PaymentLegView, PaymentsView } from '../wallet/wallet-popover-view.js'
+import { NOT_SENT_FAILURE } from './executors/executor.js'
 import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
 import { isFinishedState } from './leg-states.js'
 
@@ -96,10 +97,13 @@ export function ifItStopsWords (stored: StoredLeg): string {
   return stored.leg.mechanism === 'transfer' ? 'If it stops: the transaction stays on the network and needs nothing from you' : 'If it stops: this step does not complete and your wallet keeps what it was not able to move'
 }
 
+/** Whether the leg holds a transaction that may have gone out: a leg given up before its first send holds one that never did. */
+const mayHaveSent = (stored: StoredLeg): boolean => stored.held !== undefined && !(stored.held.phase === 'failed' && stored.held.failure === NOT_SENT_FAILURE)
+
 function fundsWords (payment: StoredPayment): string {
   const delivered = payment.legs.some((stored) => stored.state === 'done')
   if (delivered) return 'What the earlier steps delivered is in your own wallet.'
-  return payment.legs.some((stored) => stored.held !== undefined) ? 'A transaction was sent: its outcome is in your wallet\'s activity.' : 'Nothing was sent.'
+  return payment.legs.some(mayHaveSent) ? 'A transaction was sent: its outcome is in your wallet\'s activity.' : 'Nothing was sent.'
 }
 
 export interface ViewContext {

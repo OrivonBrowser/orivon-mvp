@@ -18,7 +18,7 @@ import { buildSwapRefund, MAX_REFUND_FEE_RATE, REFUND_SEQUENCE } from '../../../
 import type { Lockup } from '../../../wallet/btc/swap-refund.js'
 import { classifySpend, readSpendingTransaction } from '../../../wallet/btc/swap-spend.js'
 import type { KeptSwap, BoltzSwapStore } from '../swap-store.js'
-import { advanceBitcoin, BITCOIN_CONFIRMATIONS, signPayment } from './bitcoin-transfer.js'
+import { abandonBitcoin, advanceBitcoin, BITCOIN_CONFIRMATIONS, signPayment } from './bitcoin-transfer.js'
 import type { BitcoinDeps } from './bitcoin-transfer.js'
 import type { BoltzPorts } from './boltz-ports.js'
 import type { ConfirmedLeg, LegExecutor, LegState, Payer } from './executor.js'
@@ -240,6 +240,16 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
     return due ? { ...current, phase: 'refund-pending', refundAfterBlock: kept.record.timeoutBlockHeight } : current
   }
 
+  /** A lockup signed and never sent, once the site stops accepting the payment: given up and its swap let go when the node does not know the bytes (no coin is locked to a swap whose lockup the network never saw); as it is when it does; undefined when that cannot be read. */
+  async function abandon (state: LegState, signal: AbortSignal): Promise<LegState | undefined> {
+    const gone = await abandonBitcoin(bitcoinOf(deps.portsFor(state.payer)), state, signal)
+    if (state.phase === 'signed' && gone?.phase === 'failed') {
+      const kept = keptAt(state.expected.to)
+      if (kept !== null) deps.swaps.settle(kept.record.id)
+    }
+    return gone
+  }
+
   async function refund (state: LegState, payer: Payer, signal: AbortSignal): Promise<LegState> {
     if (state.phase !== 'refund-pending') return refuse('this leg has no refund due')
     const kept = keptAt(state.expected.to)
@@ -333,5 +343,5 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
     return { ...state, refundHex: bytesToHex(raw) }
   }
 
-  return { id: BOLTZ_EXECUTOR_ID, start, advance, adopt: () => {}, refund }
+  return { id: BOLTZ_EXECUTOR_ID, start, advance, adopt: () => {}, abandon, refund }
 }

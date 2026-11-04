@@ -11,7 +11,7 @@ import { readSignedTransaction } from '../../../../wallet/eth/eth-signed.js'
 import { PERMIT2 } from '../../../../wallet/eth/eth-known.js'
 import { ethPayload } from '../../../../wallet/sign-payloads/eth.js'
 import { parseExecute } from '../../../../wallet/eth/decoders/universal-router-parse.js'
-import { confirmedLeg, LegError } from '../executor.js'
+import { confirmedLeg, LegError, REFUSAL_GRACE_MS } from '../executor.js'
 import type { ConfirmedLeg, LegState } from '../executor.js'
 import { createDirectTransferExecutor } from '../direct-transfer.js'
 import { createNonceLedger } from '../nonce-ledger.js'
@@ -421,5 +421,33 @@ describe('a payment that ends before its router call is signed', () => {
       direct.confirm(askDirect(ethereumAsset('mainnet', 'ETH'), 10n ** 17n), PAYEE).then(async (leg) => await transfer.start(leg, direct.signal))
     ])
     expect(new Set([swapState.nonce, transferState.nonce]).size).toBe(2)
+  })
+})
+
+describe('a swap given up when the site stops accepting the payment', () => {
+  async function held () {
+    const r = swapRig()
+    const executor = r.executor()
+    const state = await executor.start(await r.confirm(ask('ETH', 'USDC', USD_1500), PAYEE), r.signal)
+    return { r, executor, state, late: { ...state, signedAt: NOW - REFUSAL_GRACE_MS - 1 } }
+  }
+
+  it('is failed with nothing sent when the network does not know the router call, and its nonce goes back', async () => {
+    const { r, executor, state, late } = await held()
+    const gone = await executor.abandon?.(late, r.signal)
+    expect(gone).toMatchObject({ phase: 'failed', txid: state.txid })
+    expect(gone?.failure).toMatch(/before it was sent/)
+    expect(r.eth.world.sent).toHaveLength(0)
+    expect((await executor.start(await r.confirm(ask('ETH', 'USDC', USD_1500), PAYEE), r.signal)).nonce).toBe(state.nonce)
+  })
+
+  it('is left as it is when the network holds the call, waits inside the grace and when the network cannot say, and refuses a leg that is not its own', async () => {
+    const { r, executor, state, late } = await held()
+    expect(await executor.abandon?.({ ...state, signedAt: NOW - REFUSAL_GRACE_MS }, r.signal)).toBeUndefined()
+    r.eth.port.isKnown = async () => { throw new PortError('unavailable') }
+    expect(await executor.abandon?.(late, r.signal)).toBeUndefined()
+    r.eth.port.isKnown = async (txid) => txid === state.txid
+    expect(await executor.abandon?.(late, r.signal)).toEqual(late)
+    await expect(executor.abandon?.({ ...late, executor: 'thorchain' }, r.signal)).rejects.toBeInstanceOf(LegError)
   })
 })

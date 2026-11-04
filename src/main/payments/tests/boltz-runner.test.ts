@@ -8,17 +8,26 @@ import { NO_RULES } from '../../../payments/rules.js'
 import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
 import { readSpendingTransaction } from '../../../wallet/btc/swap-spend.js'
 import { BOLTZ_EXECUTOR_ID } from '../executors/boltz.js'
+import { REFUSAL_GRACE_MS } from '../executors/executor.js'
+import type { LegState } from '../executors/executor.js'
 import { BACKGROUND, claimOf, INVOICE, NOW, PAYER, PREIMAGE, rig, TIMEOUT } from '../executors/tests/boltz-rig.js'
 import type { Rig } from '../executors/tests/boltz-rig.js'
 import { IN_PROGRESS_FILE } from '../in-progress-store.js'
 import { confirmedPayment, createPaymentRunner } from '../runner.js'
 import type { PaymentRunner } from '../runner.js'
 
-/** A runner over the Boltz executor and the rig's world. `tick` runs at every wait between polls, as the world moves on. */
-function runnerOver (r: Rig, dir: string, options: { live: boolean, tick: (n: number) => void }): PaymentRunner {
-  const executor = r.executor()
+/** A runner that is still polling after this many waits is stopped, so a payment that never ends fails its test instead of spinning. */
+const RUNAWAY_TICKS = 200
+
+/**
+ * A runner over the Boltz executor and the rig's world. `tick` runs at every wait between polls, as the world moves on. `now` is the runner's
+ * clock; `hold` stops the runner at its first step on a signed lockup, as a browser closed before the first send leaves it.
+ */
+function runnerOver (r: Rig, dir: string, options: { live: boolean, tick: (n: number) => void, now?: () => number, hold?: true }): PaymentRunner {
+  const real = r.executor()
+  const executor = options.hold === true ? { ...real, advance: async (state: LegState) => { runner.stop(); return state } } : real
   let ticks = 0
-  return createPaymentRunner({
+  const runner: PaymentRunner = createPaymentRunner({
     dir,
     privateSession: false,
     executorFor: (facilitatorId) => facilitatorId === BOLTZ_FACILITATOR_ID ? executor : undefined,
@@ -27,13 +36,14 @@ function runnerOver (r: Rig, dir: string, options: { live: boolean, tick: (n: nu
     rules: () => NO_RULES,
     ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount }),
     tabIsLive: () => options.live,
-    now: () => NOW,
-    delay: async () => { ticks += 1; options.tick(ticks); await Promise.resolve() },
+    now: options.now ?? (() => NOW),
+    delay: async () => { ticks += 1; options.tick(ticks); if (ticks > RUNAWAY_TICKS) runner.stop(); await Promise.resolve() },
     log: () => {}
   })
+  return runner
 }
 
-async function planOf (r: Rig) {
+async function planOf (r: Rig, deadlineAt?: number) {
   const leg = await r.confirm()
   return confirmedPayment({
     payer: PAYER,
@@ -42,7 +52,8 @@ async function planOf (r: Rig) {
     first: leg.prepared,
     unit: { symbol: 'BTC', decimals: 8 },
     amount: '0.001',
-    waived: []
+    waived: [],
+    ...(deadlineAt === undefined ? {} : { deadlineAt })
   })
 }
 
@@ -202,5 +213,59 @@ describe('a Lightning payment through Boltz, carried by the runner', () => {
     expect(stored(dir).legs[0]?.state).toBe('refunded')
     expect(r.w.refundPayers).toEqual([BACKGROUND, BACKGROUND, BACKGROUND])
     expect(hexToBytes(stored(dir).legs[0]?.held?.signedHex ?? '').length).toBeGreaterThan(0)
+  })
+})
+
+describe('a lockup signed and not yet sent when the site stops accepting the payment', () => {
+  const DEADLINE = NOW + 180_000
+
+  /** The first launch signs the lockup and stops before the send; returns the rig, the file's folder and the id of the payment. */
+  async function signedAndHeld () {
+    const r = rig()
+    const dir = dirOf()
+    const first = runnerOver(r, dir, { live: true, tick () {}, hold: true })
+    const begun = first.begin(await planOf(r, DEADLINE))
+    await first.settled()
+    expect(stored(dir).legs[0]).toMatchObject({ state: 'broadcast', held: { phase: 'signed' } })
+    expect(r.w.sent).toEqual([])
+    return { r, dir, id: begun.ok ? begun.id : '' }
+  }
+
+  it('is not sent after the deadline: the coins never leave, the leg ends past its deadline, and the swap is let go', async () => {
+    const { r, dir } = await signedAndHeld()
+    const second = runnerOver(r, dir, { live: false, now: () => DEADLINE + 1, tick (n) { if (n === 1) r.w.now = NOW + REFUSAL_GRACE_MS + 1 } })
+    second.resume()
+    await second.settled()
+    expect(r.w.sent).toEqual([])
+    expect(r.w.lockupSigns).toBe(1)
+    expect(r.w.refundSigns).toBe(0)
+    expect(stored(dir).legs[0]).toMatchObject({ state: 'failed', held: { phase: 'failed' } })
+    expect(second.problems()).toMatchObject([{ reason: 'deadline-passed' }])
+    expect(second.view().items[0]).toMatchObject({ status: 'stopped', now: 'It stopped: the deadline the site set for this payment passed.', ifItStops: 'Nothing was sent.' })
+    expect(r.w.settled).toEqual([r.w.record.id])
+  })
+
+  it('waits, sending nothing, while the node cannot say whether it holds the lockup, and ends once it says it does not', async () => {
+    const { r, dir } = await signedAndHeld()
+    r.w.now = NOW + REFUSAL_GRACE_MS + 1
+    r.w.confirmationsDown = true
+    const second = runnerOver(r, dir, { live: false, now: () => DEADLINE + 1, tick (n) { if (n === 2) r.w.confirmationsDown = false } })
+    second.resume()
+    await second.settled()
+    expect(r.w.sent).toEqual([])
+    expect(stored(dir).legs[0]?.state).toBe('failed')
+    expect(second.problems()).toMatchObject([{ reason: 'deadline-passed' }])
+  })
+
+  it('goes on as a lockup the node already holds, which the refund height and the claim then decide', async () => {
+    const { r, dir } = await signedAndHeld()
+    r.w.confirmations.set(stored(dir).legs[0]?.held?.txid ?? '', 0)
+    r.w.now = NOW + REFUSAL_GRACE_MS + 1
+    const second = runnerOver(r, dir, { live: false, now: () => DEADLINE + 1, tick (n) { if (n === 3) second.stop() } })
+    second.resume()
+    await second.settled()
+    expect(stored(dir).legs[0]?.state).not.toBe('failed')
+    expect(second.problems()).toEqual([])
+    expect(r.w.lockupSigns).toBe(1)
   })
 })

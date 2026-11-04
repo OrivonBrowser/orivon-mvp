@@ -92,9 +92,10 @@ export interface LegExecutor {
   /** Takes back the nonce of a held state at a restart, so a payment started before the next one is mined never shares it. */
   adopt: (state: LegState) => void
   /**
-   * Only on an executor that sends the bytes it holds without a time of its own after which it will not: for a leg `signed` and not yet sent, whether the
-   * network has the bytes. Returns the leg `failed`, what it reserved given back, when the network does not know them; the state as it is when the network
-   * does (or the bytes were sent); undefined when that cannot be read. The runner asks before the first send of a payment the site no longer accepts.
+   * For a leg `signed` and not yet sent, whether the network has the bytes. Returns the leg `failed`, what it reserved given back, when the network does not
+   * know them; the state as it is when the network does (or the bytes were sent); undefined when that cannot be read, and inside the grace a node needs to show
+   * a pending transaction. The runner asks before the first send of a payment the site no longer accepts, so an executor that holds bytes to send has one;
+   * a time of its own after which it will not send does not replace it.
    */
   abandon?: (state: LegState, signal: AbortSignal) => Promise<LegState | undefined>
   /**
