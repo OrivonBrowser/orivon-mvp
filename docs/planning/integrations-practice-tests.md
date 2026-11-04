@@ -4648,6 +4648,8 @@ PT-FX-66-4  A connect in a window with no Account cannot be told from a declined
   Expected:  Steps 1 and 2: the second call answers 4001 within a second, with nothing drawn. Steps 3 and 4: both answer 4001 at about 130 seconds and close what was drawn. Step 5: a notice is drawn again, because the visit has ended
   Failure:   A second call that draws again, waits, or answers late in step 1 but not in step 2; -32603 after four minutes in step 3
   Evidence:  The page's log of times and codes for the four runs
+  Status:    open
+````
 ### FX-64 Host lifecycle: no host starts again during its removal, a revoked on-the-fly integration ends while its site is open, a hidden host cannot open a print dialog
 
 ````
