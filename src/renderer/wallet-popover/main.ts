@@ -14,6 +14,10 @@ interface OrivonWallet {
   setNetwork: (network: string) => Promise<PopoverView | null>
   openWallet: (to: 'wallet' | 'backup' | 'import') => void
   openSettings: () => void
+  payments: () => Promise<PopoverView | null>
+  back: () => Promise<PopoverView | null>
+  askAgain: (payment: string) => Promise<PopoverView | null>
+  dismiss: (payment: string) => Promise<PopoverView | null>
   close: () => void
   reportHeight: (height: number) => void
 }
@@ -53,7 +57,11 @@ function show (view: PopoverView): void {
     switchAccount: (account) => { void wallet.switchAccount(account).then(showIf) },
     setNetwork: (network) => { void wallet.setNetwork(network).then(showIf) },
     openWallet: (to) => { wallet.openWallet(to) },
-    openSettings: () => { wallet.openSettings() }
+    openSettings: () => { wallet.openSettings() },
+    openPayments: () => { void wallet.payments().then(showIf) },
+    backToWallet: () => { void wallet.back().then(showIf) },
+    askAgain: (payment) => { void wallet.askAgain(payment).then(showIf) },
+    dismiss: (payment) => { void wallet.dismiss(payment).then(showIf) }
   }))
   if (kept !== undefined) page.querySelector<HTMLElement>(`[data-key="${CSS.escape(kept)}"]`)?.focus()
   reportContentHeight()

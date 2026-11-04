@@ -16,7 +16,7 @@ import { publishWebsiteScore, type SubsystemContext } from '../registry.js'
 import { createNetworkNodes } from '../network-nodes/builtins.js'
 import { nodeConditions } from '../network-nodes/node-conditions.js'
 import type { NodeSources } from '../network-nodes/builtins.js'
-import { BUILTIN_ROW_PROVIDERS, RATER, rateBuiltins } from './builtin-providers/builtin-connection.js'
+import { BUILTIN_ROW_PROVIDERS, RATER, WALLET_PROVIDER_BY_CODE, rateBuiltins } from './builtin-providers/builtin-connection.js'
 import { originOf, type BuiltinEnvironment, type BuiltinVerifier } from './builtin-providers/environment.js'
 import { createCryptoAccessProvider } from './builtin-providers/crypto-access.js'
 import { createDataFetchProvider } from './builtin-providers/data-fetch.js'
@@ -26,7 +26,7 @@ import { createEnsNamesProvider } from './builtin-providers/names.js'
 import { createSwarmProvider } from './builtin-providers/swarm.js'
 import { createWeb3ScoreProvider } from './builtin-providers/web3-score.js'
 import { isConnectionLevel, type ConnectionSource } from './connection-levels.js'
-import { createHostedProviders } from './hosted-providers.js'
+import { createHostedProviders, servedByRoutes } from './hosted-providers.js'
 import { createRegistryProviders } from './registry-providers.js'
 import { answersGroup } from './standard-router.js'
 import type { StandardsService } from './standards-service.js'
@@ -58,7 +58,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   const env: BuiltinEnvironment = {
     now,
     partiesOf: (context) => standards.router.partiesOf(context),
-    routedApp: (origin) => ctx.routes?.hub.isApp(origin) === true && ctx.routes.hub.isRouted(origin),
+    routedApp: servedByRoutes(ctx).routedApp,
     noteServed: (caller, code, group, name) => {
       const origin = originOf(caller)
       if (origin !== undefined) standards.served.note(origin, code, group, name)
@@ -67,7 +67,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createEnsNamesProvider(verifier, env), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
     standards.providers.add(provider)
   }
-  const made = nodes === undefined ? [] : createNetworkNodes({ ...env, ...nodes, report: nodeConditions.reporter, siteTunnel: (origin) => { const profile = ctx.routes?.hub.profileFor(origin); return profile === 'direct' ? undefined : profile }, callInternal: async (...call) => await standards.router.callInternal(...call) })
+  const made = nodes === undefined ? [] : createNetworkNodes({ ...env, ...nodes, report: nodeConditions.reporter, siteTunnel: servedByRoutes(ctx).siteTunnel, callInternal: async (...call) => await standards.router.callInternal(...call) })
   for (const node of made) {
     standards.providers.add(node.provider)
     if ('level' in node.rating) standards.connectionLevels.rate(node.provider.id, { ...node.rating, by: RATER })
@@ -88,7 +88,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
     // The record of how each hosted integration answers starts with the hosts, after the standards: it is read at each call.
     const lifetime = (): IntegrationLifetime | undefined => ctx.integrationHost?.lifetime
     standards.observe({ asked: (id) => lifetime()?.outcomes.asked(id) ?? true, answered: (id) => { lifetime()?.outcomes.answered(id) }, missed: (id, askedAt) => { lifetime()?.outcomes.missed(id, askedAt) } })
-    const table = createRegistryProviders({ integrations: ctx.integrations, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code), hosted: hosted.providerFor, skip: (principal) => lifetime()?.skipped(principal) === true, scoped: (code, caller, wide) => ctx.onTheFly?.providersFor(code, caller, wide) ?? [] })
+    const table = createRegistryProviders({ integrations: ctx.integrations, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code), hosted: hosted.providerFor, shared: (entry) => entry.type === 'crypto' && Object.hasOwn(WALLET_PROVIDER_BY_CODE, entry.key) ? WALLET_PROVIDER_BY_CODE[entry.key] : undefined, skip: (principal) => lifetime()?.skipped(principal) === true, scoped: (code, caller, wide) => ctx.onTheFly?.providersFor(code, caller, wide) ?? [] })
     for (const [row, provider] of Object.entries(BUILTIN_ROW_PROVIDERS)) table.bind(row, provider)
     for (const node of made) table.bind(node.rowId, node.provider.id)
     standards.providers.govern(table)

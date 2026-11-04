@@ -315,10 +315,8 @@ export interface Broker {
    * per-origin, silent, checked against a live `id` grant whose `patterns`
    * are the curves that grant actually names (manifest.ts's
    * `IdCapability.curves`). NOT `requestIdentity` (the NAMED IDENTITIES
-   * half): that one needs the connect-prompt UI, which does not exist yet,
-   * and has no `Broker` entry point here for the same reason
-   * `preload/README.md` gives for leaving a method off `window.orivon`
-   * entirely rather than wiring one that can only ever fail.
+   * half): that one is an alias of the wallet code `NOSTR_0_1` asked
+   * through `use`, so it has no `Broker` entry point here.
    */
   readonly id: {
     /** Silent, no prompt -- checked against the `id` grant only. 'invalid' for an unrecognised curve, 'internal' for a recognised one this policy layer cannot serve yet (capabilities/id.ts, policy/derive-p256.ts). */

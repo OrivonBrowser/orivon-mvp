@@ -448,3 +448,40 @@ describe('an Account', () => {
     expect(item?.grants[0]?.risk).toBe(10)
   })
 })
+
+describe('a Crypto and an Address list', () => {
+  const crypto = (codes: readonly string[] = ['NOSTR_0_1'], extra: Record<string, unknown> = {}): Integration => ({ type: 'crypto', id: 'test-nostr', name: 'Test Nostr', codes, entry: 'crypto.html', ...extra } as Integration)
+  const list = (codes: readonly string[] = ['ETH_0_1']): Integration => ({ type: 'address-list', id: 'my-list', name: 'My accounts', codes, entry: 'list.html' } as Integration)
+  const pageless = (declaration: Integration, extra: Record<string, unknown> = {}): Integration => {
+    const { entry: _entry, ...rest } = declaration as Integration & { entry?: string }
+    return { ...rest, ...extra } as unknown as Integration
+  }
+  const itemOf = async (declaration: Integration): Promise<InstallPlan['items'][number]> => {
+    const item = (await planOf([declaration])).items[0]
+    if (item === undefined) throw new Error('no item')
+    return item
+  }
+
+  it('are runnable as a page, which stays refused as a component or as data', async () => {
+    expect((await itemOf(crypto())).refusals).toEqual([])
+    expect((await itemOf(list())).refusals).toEqual([])
+    expect((await itemOf(pageless(crypto(), { hosting: 'component', module: 'c.wasm', hash: SHA }))).refusals.map((refusal) => refusal.code)).toContain('not-runnable')
+    expect((await itemOf(pageless(list(), { hosting: 'data' }))).refusals.map((refusal) => refusal.code)).toContain('not-runnable')
+  })
+
+  it('name the page they run when they name none', async () => {
+    expect((await itemOf(pageless(crypto()))).refusals.map((refusal) => refusal.code)).toEqual(['no-page'])
+    expect((await itemOf(pageless(list()))).refusals.map((refusal) => refusal.code)).toEqual(['no-page'])
+  })
+
+  it('refuse a coin the build cannot hold them to', async () => {
+    expect((await itemOf(crypto(['BTC_0_1']))).refusals.map((refusal) => refusal.code)).toEqual(['wallet-coin'])
+    expect((await itemOf(list(['XMR_0_1']))).refusals.map((refusal) => refusal.code)).toEqual(['wallet-coin'])
+  })
+
+  it('ask a Crypto for what it answers for every site, at the Crypto\'s own level, and a list for the addresses it chooses', async () => {
+    const item = await itemOf(crypto(['ETH_0_1', 'NOSTR_0_1']))
+    expect(item.grants).toEqual([{ id: 'crypto', risk: BROAD_RISK, words: 'Answers ETH_0_1 and NOSTR_0_1 for every site: builds what your account signs', optional: false, own: true }])
+    expect((await itemOf(list())).grants).toEqual([{ id: 'address-list', ...integrationGrantRow('address-list'), optional: false }])
+  })
+})

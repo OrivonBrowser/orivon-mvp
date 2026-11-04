@@ -9,6 +9,8 @@ import { needsDoublePress, type RiskLevel } from '../../consent/risk-scale.js'
 import { DOUBLE_PRESS_MS, GUARD_MS } from '../question/question-spec.js'
 import { MIN_SECOND_PRESS_MS } from './confirm-gate.js'
 import type { PanelBands } from './panel-layout.js'
+import { MAX_PAYMENT_LEGS, MAX_PAYMENT_ROUTES } from './payment-body.js'
+import type { PaymentBody, PaymentLegView, PaymentRouteView } from './payment-body.js'
 
 /** What a confirmation came to. `cancelled` is every way out that is not the person pressing Reject: a closed or navigated tab, a full queue, an abort. */
 export type ConfirmAnswer = 'confirm' | 'reject' | 'cancelled'
@@ -34,8 +36,11 @@ export interface ConfirmFacts {
   readonly chips: readonly ConfirmChip[]
 }
 
-/** The shell's own 'Details', or the panel of the Account that will sign (drawn by the wallet's panel placement, never from a field a request filled). */
-export type ConfirmBody = { readonly kind: 'shell' } | { readonly kind: 'integration', readonly origin: string, readonly path: string }
+/**
+ * The shell's own 'Details', the panel of the Account that will sign (drawn by the wallet's panel placement, never from a field a request
+ * filled), or the routes of a payment, written by main from the routes it holds.
+ */
+export type ConfirmBody = { readonly kind: 'shell' } | { readonly kind: 'integration', readonly origin: string, readonly path: string } | PaymentBody
 
 export interface ConfirmSpec {
   readonly asker: ConfirmAsker
@@ -53,6 +58,13 @@ export interface ConfirmSpec {
   readonly confirmLabel?: string
   /** The id the Account knows this operation by, which an Account's panel is told; the sheet's own id when left out. */
   readonly operationId?: string
+  /** Where this signature stands in a payment that needs several (`Step 1 of 2: sign the swap`), set by main for a payment's own signatures. */
+  readonly step?: string
+  /**
+   * The person opened the Account's panel to set it up: there is no request, so the sheet draws a title, the panel and one Close, the
+   * panel is told it has no operation, and nothing answers but Close. The other fields name the Account and are drawn nowhere else.
+   */
+  readonly setup?: true
 }
 
 /** Where the sheet is in its life: asking, or after Confirm waiting for the Account, or told the Account could not sign. */
@@ -76,6 +88,7 @@ export interface ConfirmView {
   readonly riskWord: string
   readonly body: ConfirmBody
   readonly confirmLabel: string
+  readonly step: string | undefined
   /** Confirm is a pair of presses. */
   readonly doublePress: boolean
   readonly guardMs: number
@@ -85,6 +98,10 @@ export interface ConfirmView {
   readonly failure: string | undefined
   /** Set only when `body` is an integration's and its panel will be placed over the body. */
   readonly panel?: PanelFrame
+  /** Set when the panel is left out because the window is too short for the sheet, which trying again in the same window does not change. */
+  readonly noRoom?: true
+  /** The sheet is an Account's setup: no facts strip, no Reject or Confirm, one Close. */
+  readonly setup?: true
 }
 
 export const MAX_ROWS = 12
@@ -102,6 +119,11 @@ const MAX_PATH = 300
 const MAX_FAILURE = 200
 const MAX_OPERATION_ID = 64
 const MAX_PANEL_NAME = 60
+const MAX_STEP = 80
+const MAX_ROW_TEXT = 160
+const MAX_ADDRESS = 128
+const MAX_NOTICE = 200
+const MAX_ROUTE_ID = 32
 
 /** The labels the shell's own rows may wear. A row of any other label is the payload's, whatever its flag says. */
 export const SHELL_LABELS: ReadonlySet<string> = new Set(['Network', 'From', 'To', 'Amount', 'Fee', 'Spender', 'Contract'])
@@ -177,7 +199,50 @@ function cleanChips (chips: readonly ConfirmChip[]): readonly ConfirmChip[] {
   return kept
 }
 
+const line = (text: unknown): string => cleanLine(text, MAX_ROW_TEXT)
+const optionalLine = (text: unknown): string | undefined => {
+  const cleaned = line(text)
+  return cleaned === '' ? undefined : cleaned
+}
+
+function cleanLegView (leg: PaymentLegView): PaymentLegView {
+  return { what: line(leg.what), score: line(leg.score), custody: line(leg.custody), lock: optionalLine(leg.lock), stoppers: line(leg.stoppers), ifItStops: line(leg.ifItStops), providerSays: optionalLine(leg.providerSays) }
+}
+
+function cleanRouteView (route: PaymentRouteView, at: number): PaymentRouteView {
+  return {
+    id: cleanLine(route.id, MAX_ROUTE_ID),
+    number: at + 1,
+    account: optionalLine(route.account),
+    path: line(route.path),
+    to: cleanLine(route.to, MAX_ADDRESS),
+    toFull: cleanLine(route.toFull, MAX_ADDRESS),
+    score: line(route.score),
+    fee: line(route.fee),
+    time: line(route.time),
+    broken: optionalLine(route.broken),
+    legs: route.legs.slice(0, MAX_PAYMENT_LEGS).map(cleanLegView)
+  }
+}
+
+/** The routes of a payment sheet, cleaned like any text a facilitator or a page chose; the ids are kept whole, because they are what an answer names. */
+function cleanPaymentBody (body: PaymentBody): PaymentBody {
+  const routes = body.routes.slice(0, MAX_PAYMENT_ROUTES).map(cleanRouteView)
+  const selected = routes.some((route) => route.id === body.selected) ? body.selected : undefined
+  return {
+    kind: 'payment',
+    amount: line(body.amount),
+    rule: optionalLine(body.rule),
+    routes,
+    selected,
+    notice: body.notice === undefined || cleanLine(body.notice, MAX_NOTICE) === '' ? undefined : cleanLine(body.notice, MAX_NOTICE),
+    canWaive: body.canWaive === true,
+    waived: body.waived === true
+  }
+}
+
 function cleanBody (body: ConfirmBody): ConfirmBody {
+  if (body.kind === 'payment') return cleanPaymentBody(body)
   if (body.kind !== 'integration') return { kind: 'shell' }
   return { kind: 'integration', origin: cleanLine(body.origin, MAX_ORIGIN), path: cleanLine(body.path, MAX_PATH) }
 }
@@ -197,6 +262,7 @@ function cleanFields (spec: ConfirmSpec): ConfirmSpec {
   const onBehalfOf = spec.onBehalfOf === undefined ? '' : cleanLine(spec.onBehalfOf, MAX_ORIGIN)
   const confirmLabel = spec.confirmLabel === undefined ? '' : cleanLine(spec.confirmLabel, MAX_BUTTON)
   const operationId = spec.operationId === undefined ? '' : cleanLine(spec.operationId, MAX_OPERATION_ID)
+  const step = spec.step === undefined ? '' : cleanLine(spec.step, MAX_STEP)
   return {
     asker: cleanAsker(spec.asker),
     ...(onBehalfOf === '' ? {} : { onBehalfOf }),
@@ -207,7 +273,9 @@ function cleanFields (spec: ConfirmSpec): ConfirmSpec {
     risk: cleanRisk(spec.risk),
     body: cleanBody(spec.body),
     ...(confirmLabel === '' ? {} : { confirmLabel }),
-    ...(operationId === '' ? {} : { operationId })
+    ...(operationId === '' ? {} : { operationId }),
+    ...(step === '' ? {} : { step }),
+    ...(spec.setup === true ? { setup: true as const } : {})
   }
 }
 
@@ -223,7 +291,7 @@ export const cleanFailure = (reason: unknown): string => cleanLine(reason, MAX_F
 export const cleanPanelName = (name: unknown): string => cleanLine(name, MAX_PANEL_NAME)
 
 /** The view the page is drawn from: the spec's words plus where the sheet is in its life, and the frame of the panel when one goes in the body. */
-export function viewOf (id: string, spec: ConfirmSpec, phase: ConfirmPhase, failure?: string, panel?: PanelFrame): ConfirmView {
+export function viewOf (id: string, spec: ConfirmSpec, phase: ConfirmPhase, failure?: string, panel?: PanelFrame, noRoom?: boolean): ConfirmView {
   return {
     id,
     asker: spec.asker,
@@ -236,12 +304,15 @@ export function viewOf (id: string, spec: ConfirmSpec, phase: ConfirmPhase, fail
     riskWord: RISK_WORD[spec.risk],
     body: spec.body,
     confirmLabel: spec.confirmLabel ?? 'Sign',
+    step: spec.step,
     doublePress: needsTwoPresses(spec),
     guardMs: GUARD_MS,
     doublePressMs: DOUBLE_PRESS_MS,
     minSecondPressMs: MIN_SECOND_PRESS_MS,
     phase,
     failure,
-    ...(panel === undefined ? {} : { panel })
+    ...(panel === undefined ? {} : { panel }),
+    ...(noRoom === true ? { noRoom: true as const } : {}),
+    ...(spec.setup === true ? { setup: true as const } : {})
   }
 }

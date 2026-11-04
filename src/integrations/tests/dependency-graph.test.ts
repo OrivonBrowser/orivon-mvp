@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../contracts/index.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
-import { ACCOUNT_CODE, DATA_GATHERING_CODE, NAMES_CODE, WEB3_SCORE_CODE, declarationNode, entryProvides, entryUses, findCycle, graphNodesOf, providesOf, usesOf } from '../dependency-graph.js'
+import { ACCOUNT_CODE, ADDRESS_LIST_CODE, CRYPTO_RULES_CODE, DATA_GATHERING_CODE, NAMES_CODE, WEB3_SCORE_CODE, declarationNode, entryProvides, entryUses, findCycle, graphNodesOf, hostCodesOf, isWalletDeclaration, providesOf, usesOf } from '../dependency-graph.js'
 import type { GraphNode } from '../dependency-graph.js'
 import { addressListDeclaration, builtIn, cryptoDeclaration, installed, installedId, nodeDeclaration, seeded } from './fixtures.js'
 
@@ -9,6 +9,24 @@ const SHA = 'c'.repeat(64)
 const node = (id: string, provides: string[], uses: string[]): GraphNode => ({ id, provides, uses })
 const withUses = (declaration: Integration, uses: Array<{ code: string, optional?: boolean }>): Integration =>
   ({ ...declaration, uses: uses.map((use) => ({ ...use, why: 'Needed.' })) }) as Integration
+
+describe('what the wallet asks of a Crypto and an Address list', () => {
+  it('asks a Crypto or an Address list for the coins the build runs through the one code of its interface', () => {
+    expect(isWalletDeclaration(cryptoDeclaration('c', ['NOSTR_0_1', 'ETH_0_1']))).toBe(true)
+    expect(hostCodesOf(cryptoDeclaration('c', ['NOSTR_0_1']))).toEqual([CRYPTO_RULES_CODE])
+    expect(isWalletDeclaration(addressListDeclaration('l', ['BTC_0_1']))).toBe(true)
+    expect(hostCodesOf(addressListDeclaration('l', ['BTC_0_1']))).toEqual([ADDRESS_LIST_CODE])
+  })
+
+  it('leaves a Crypto for any other coin, one that lists none, and every other type to the codes they answer', () => {
+    expect(isWalletDeclaration(cryptoDeclaration('c', ['NOSTR_0_1', 'XMR_0_1']))).toBe(false)
+    expect(isWalletDeclaration(cryptoDeclaration('c', ['BTC_0_1']))).toBe(false)
+    expect(isWalletDeclaration(cryptoDeclaration('c', []))).toBe(false)
+    expect(hostCodesOf(cryptoDeclaration('c', ['XMR_0_1']))).toEqual(['XMR_0_1'])
+    expect(hostCodesOf(nodeDeclaration('n', ['BTC_NET_0_1']))).toEqual(['BTC_NET_0_1'])
+    expect(isWalletDeclaration(nodeDeclaration('n', ['NOSTR_0_1']))).toBe(false)
+  })
+})
 
 describe('providesOf', () => {
   it('gives the codes a network node or a crypto integration lists', () => {

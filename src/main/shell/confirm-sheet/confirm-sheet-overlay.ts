@@ -9,9 +9,10 @@ import { DOUBLE_PRESS_MS } from '../question/question-spec.js'
 import { coverIsUp } from './confirm-cover-overlay.js'
 import { createConfirmGate, type ConfirmGate } from './confirm-gate.js'
 import { createDeviceStrips } from './device-strip.js'
-import { needsTwoPresses, viewOf, type ConfirmAnswer, type ConfirmPhase, type ConfirmSpec, type ConfirmView } from './confirm-spec.js'
+import { cleanConfirmSpec, needsTwoPresses, viewOf, type ConfirmAnswer, type ConfirmPhase, type ConfirmSpec, type ConfirmView } from './confirm-spec.js'
 import { roomForPanelSheet } from './panel-layout.js'
 import { createPanelPlacement } from './panel-placement.js'
+import { paymentCommandOf, paymentPressOf, type PaymentControl } from './payment-body.js'
 
 export const CONFIRM_SHEET_OVERLAY = 'confirm-sheet'
 
@@ -25,6 +26,8 @@ interface Held {
   readonly window: ShellWindow
   readonly spec: ConfirmSpec
   readonly settle: (answer: ConfirmAnswer) => void
+  /** Set on a payment sheet: the routes it draws are main's, and a row is named by the id main sent. */
+  readonly control?: PaymentControl | undefined
   /** Where the sheet is in its life; read again at every show, so a tab switch away and back keeps it. */
   phase: ConfirmPhase
   failure: string | undefined
@@ -34,10 +37,21 @@ interface Held {
 const held = new Map<string, Held>()
 
 /** Holds a spec until it is answered or ends; returns its id. */
-export function holdConfirmation (window: ShellWindow, spec: ConfirmSpec, settle: (answer: ConfirmAnswer) => void): string {
+export function holdConfirmation (window: ShellWindow, spec: ConfirmSpec, settle: (answer: ConfirmAnswer) => void, control?: PaymentControl): string {
   const id = randomBytes(12).toString('hex')
-  held.set(id, { id, window, spec, settle, phase: 'ask', failure: undefined })
+  held.set(id, { id, window, spec, settle, control, phase: 'ask', failure: undefined })
   return id
+}
+
+/** What the sheet shows now: the spec it was asked with, and for a payment the frame its routes are in. A frame that cannot be read leaves the sheet as it was. */
+function specOf (entry: Held): ConfirmSpec {
+  if (entry.control === undefined) return entry.spec
+  try {
+    return cleanConfirmSpec({ ...entry.spec, ...entry.control.frame() })
+  } catch (error) {
+    console.error('[confirm-sheet] a payment frame could not be read:', error)
+    return entry.spec
+  }
 }
 
 export function releaseConfirmation (id: string): void {
@@ -129,14 +143,15 @@ export function createConfirmSheet (now: () => number = Date.now): (win: Overlay
         // Only the confirmation on screen that still waits for its answer can be asked a question, and only one at a time.
         return id === shownId && entry?.phase === 'ask' ? await strips.open(id, spec) : null
       },
-      gone: () => {
+      gone: (noRoom) => {
         if (shownId === null) return
-        send({ type: 'no-panel', id: shownId })
+        send({ type: 'no-panel', id: shownId, ...(noRoom ? { noRoom: true } : {}) })
         rearm()
       },
       reject: (id) => {
         const entry = held.get(id)
-        if (entry === undefined || id !== shownId || entry.phase !== 'ask') return
+        // A setup has no request to reject: only its Close ends it.
+        if (entry === undefined || id !== shownId || entry.phase !== 'ask' || entry.spec.setup === true) return
         entry.settle('reject')
         close()
       }
@@ -151,6 +166,19 @@ export function createConfirmSheet (now: () => number = Date.now): (win: Overlay
       unwatch = () => { for (const event of WINDOW_EVENTS) base.removeListener?.(event, rearm) }
     }
 
+    /** The person moved what the accepting button pays (another row, the rules set aside): the sheet is drawn again from main's frame and the guard starts over. */
+    function reshowFor (command: NonNullable<ReturnType<typeof paymentCommandOf>>): void {
+      const entry = held.get(command.id)
+      const { control } = entry ?? {}
+      if (entry === undefined || control === undefined || command.id !== shownId || entry.phase !== 'ask' || !coverIsUp(window)) return
+      if (!(command.kind === 'select' ? control.select(command.route) : control.waive())) return
+      const spec = specOf(entry)
+      gate = createConfirmGate({ now, doublePress: needsTwoPresses(spec) })
+      gate.show()
+      strips.end()
+      send({ type: 'view', view: viewOf(entry.id, spec, entry.phase, entry.failure) })
+    }
+
     return {
       key: (key) => {
         strips.key(key)
@@ -163,11 +191,12 @@ export function createConfirmSheet (now: () => number = Date.now): (win: Overlay
         // A show draws the page afresh, which has no strip: a question still open is cancelled.
         strips.end()
         shownId = entry.id
-        gate = createConfirmGate({ now, doublePress: needsTwoPresses(entry.spec) })
+        const spec = specOf(entry)
+        gate = createConfirmGate({ now, doublePress: needsTwoPresses(spec) })
         gate.show()
         watchWindow()
-        const planned = placement.begin(entry.id, entry.spec)
-        return viewOf(entry.id, { ...entry.spec, body: planned.body }, entry.phase, entry.failure, planned.panel)
+        const planned = placement.begin(entry.id, spec)
+        return viewOf(entry.id, { ...spec, body: planned.body }, entry.phase, entry.failure, planned.panel, planned.noRoom)
       },
 
       request: (command) => {
@@ -180,14 +209,25 @@ export function createConfirmSheet (now: () => number = Date.now): (win: Overlay
         }
         const closing = closeId(command)
         if (closing !== undefined) {
-          if (closing === shownId && held.get(closing)?.phase === 'failed') close()
+          const closed = closing === shownId ? held.get(closing) : undefined
+          if (closed !== undefined && (closed.phase === 'failed' || closed.spec.setup === true)) close()
           return undefined
         }
-        const press = asPress(command)
+        const moved = paymentCommandOf(command)
+        if (moved !== undefined) {
+          reshowFor(moved)
+          return undefined
+        }
+        const paid = paymentPressOf(command)
+        const plain = asPress(command)
+        const press = plain ?? (paid === undefined ? undefined : { id: paid.id, button: 'confirm' as const })
         const entry = press === undefined || press.id !== shownId ? undefined : held.get(press.id)
-        if (press === undefined || entry === undefined || gate === null || entry.phase !== 'ask') return undefined
+        // A setup is answered by Close alone: Reject and Confirm are not buttons of it, whatever the page names.
+        if (press === undefined || entry === undefined || gate === null || entry.phase !== 'ask' || entry.spec.setup === true) return undefined
         // Nothing answers before the wash behind the sheet has drawn: the page under it must be dimmed and inert first.
         if (!coverIsUp(window)) return undefined
+        // A payment sheet is accepted only with the row it pays, and only for the row main selected and has not dimmed; a sheet of any other kind is not paid by a row.
+        if (press.button === 'confirm' && (entry.control === undefined ? paid !== undefined : paid === undefined || !entry.control.payable(paid.route))) return undefined
         if (press.button === 'reject') {
           if (gate.reject() !== 'answer') return undefined
           entry.settle('reject')
@@ -199,6 +239,7 @@ export function createConfirmSheet (now: () => number = Date.now): (win: Overlay
         if (outcome !== 'answer') return undefined
         // The sheet stays up and says it waits for the Account; whoever asked closes it when the Account has answered.
         strips.end()
+        if (paid !== undefined) entry.control?.pay(paid.route)
         setConfirmationPhase(entry.id, 'waiting')
         entry.settle('confirm')
         return undefined

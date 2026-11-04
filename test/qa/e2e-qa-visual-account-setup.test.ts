@@ -1,0 +1,76 @@
+// Visual QA of an Account's setup: the Accounts list in orivon://integrations with the Ledger Account's one button (Set up while it lists no
+// account), and the setup the button opens, the Account's own page in the centred confirmation sheet with a title in the shell's words, no
+// facts and one Close, in light and in dark, audited, compared with a machine-local pixel baseline and written to
+// qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
+//
+// Run: npm run qa:visual      First run on a machine records baselines;
+//      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
+import { afterAll, expect, it } from 'vitest'
+import type { Page } from 'playwright'
+import { confirmGone, waitConfirm } from '../support/confirm-support.js'
+import { runPhase } from '../support/e2e-helpers.js'
+import { openIntegrations } from '../support/integrations-page-support.js'
+import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
+import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { captureState, checkState, prepareWindow } from '../support/qa-visual.js'
+import { popoverShown, waitFor } from '../support/smoke-helpers.mjs'
+import { LEDGER_PANEL_URL, launchLedgerSite } from '../integrations/ledger-account-support.js'
+import { pageAt, windowViews } from '../integrations/panel-support.js'
+
+const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
+const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
+if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
+  throw new Error(`ORIVON_QA_SCHEMES must list "light" and/or "dark", comma-separated; got "${process.env['ORIVON_QA_SCHEMES'] ?? ''}"`)
+}
+
+afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
+
+const ROW: Record<'light' | 'dark', string> = {
+  light: 'orivon://integrations is open on "Accounts": the heading "Integrations" with its grey line, a left column of types with "Accounts" selected and its count 3, and on the right the heading "Accounts" over its grey line. One framed list of three rows, each with a round coloured letter tile, a bold name over a small grey line, a green "Working" status and, at the right end, a switch and a round "more" button. "Main account (this computer)" and "Saved passwords (this computer)" each have a small grey rounded button "Manage in Wallet" before the switch. The third row, "Ledger" over "Hardware device \u00b7 ledgersite.eth", has a button of the same kind and height reading "Set up" in the same place before its switch. No row is tinted, since the pointer rests below the list. The rows share the same left and right edges, the words are whole and nothing overlaps or is cut.',
+  dark: 'The same list in the dark scheme: the framed list of three rows on a dark ground with light text, the two built-in rows with a small dark-grey rounded "Manage in Wallet" button, and the row "Ledger" with a button of the same kind and height reading "Set up" before its switch. No row is tinted. Nothing overlaps or is cut.'
+}
+
+const SHEET: Record<'light' | 'dark', string> = {
+  light: 'The Integrations page is dimmed under a translucent wash that stops at the address bar and the tab strip. On it, one tall sheet centred in the tab area, a card with a thin border and a soft shadow. Its header is only a bold title "Ledger setup" (no origin line, no score badge, no "asks you to"). Under it the small capitals line "SHOWN BY LEDGER (HTTPS://LEDGERSITE.ETH)". There is no facts strip, no chip, no "Details" block and no risk pill. Below the line a box a little inside the sheet holds the Account\'s own page on a warm cream ground: the heading "Add a Ledger account", a grey sentence about connecting and unlocking the Nano X, an outlined button "Connect Ledger", a greyed-out button "Add account", then the heading "Added" over an empty list. The footer is the small grey line "Nothing is signed here." and one outlined button "Close" at the right; there is no Reject and no Sign. Nothing overlaps or is cut.',
+  dark: 'The same setup sheet in the dark scheme: the dimmed Integrations page, the tall sheet with the bold title "Ledger setup", the line "SHOWN BY LEDGER (HTTPS://LEDGERSITE.ETH)", the box with the Account\'s own page on a dark grey ground with light text ("Add a Ledger account", the sentence, a grey "Connect Ledger" button, a dimmed "Add account" button, "Added" over an empty list), and the footer with "Nothing is signed here." and one outlined "Close". No Reject, no Sign, no facts. Nothing overlaps or is cut.'
+}
+
+for (const scheme of SCHEMES) {
+  it(`the Accounts list offers Set up on a Ledger Account that lists no account, and the setup it opens is the Account's page with one Close (${scheme})`, async () => {
+    const run = await launchLedgerSite({ scheme })
+    try {
+      const { app, chrome } = run
+      await runPhase('visual states of an Account\'s setup', async (check) => {
+        const page: Page = await openIntegrations(app, chrome, '/type/account')
+        const button = page.getByRole('button', { name: 'Set up: Ledger' })
+        await button.waitFor({ timeout: 30_000 })
+        check('the Ledger row offers Set up and nothing else of its kind', (await page.getByRole('button', { name: /^(Set up|Open): / }).count()) === 1 && (await button.textContent())?.trim() === 'Set up')
+        await page.mouse.move(700, 640)
+        await prepareWindow(app)
+        checkState(check, await captureState(app, `account-setup-button-${scheme}`, {
+          expected: ROW[scheme],
+          action: 'Installed the Ledger Account from a site, opened orivon://integrations on Accounts, and waited for the Ledger row to offer Set up.'
+        }))
+
+        await button.click()
+        const sheet = await waitConfirm(app, false)
+        check('the sheet is titled in the shell\'s words and its panel is laid in it', await waitFor(async () => (await windowViews(app, LEDGER_PANEL_URL)).panel?.visible === true, 30_000) && (await sheet.locator('.cs-headline').textContent()) === 'Ledger setup')
+        const panel = pageAt(app, LEDGER_PANEL_URL) as Page
+        await panel.waitForLoadState('load')
+        await panel.waitForSelector('#setup:not([hidden])')
+        check('the sheet carries no facts, asker, Reject or Confirm, and one Close', (await sheet.locator('.cs-facts, .cs-asker, .cs-reject, .cs-confirm').count()) === 0 && (await sheet.locator('.cs-foot button').allTextContents()).join('|') === 'Close')
+        check('the wash is on screen', await waitFor(async () => await popoverShown(app, 'overlay=confirm-cover')))
+        await prepareWindow(app)
+        checkState(check, await captureState(app, `account-setup-sheet-${scheme}`, {
+          expected: SHEET[scheme],
+          action: 'Pressed Set up on the Ledger row and waited for the Account\'s own page to be laid in the sheet.',
+          audit: { pages: [sheet], verticalScroll: 'forbid' }
+        }))
+        await sheet.getByRole('button', { name: 'Close' }).click()
+        check('Close ends the sheet, its panel and its wash', await waitFor(async () => await confirmGone(app), 30_000) && (await windowViews(app, LEDGER_PANEL_URL)).panel === null)
+      })
+    } finally {
+      await run.close()
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
+}

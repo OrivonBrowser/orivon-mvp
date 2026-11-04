@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest'
+import { NO_PAYMENTS, paymentsFeed, providePaymentsFeed } from '../payments-feed.js'
+import type { PaymentsFeed } from '../payments-feed.js'
+import type { PaymentsView } from '../wallet-popover-view.js'
+
+const VIEW: PaymentsView = { items: [], active: 2 }
+
+describe('the door to the payments in progress', () => {
+  it('shows none, answers no one and holds no stuck payment until the payments exist', () => {
+    expect(paymentsFeed.view()).toBe(NO_PAYMENTS)
+    expect(paymentsFeed.askAgain('x')).toBe(false)
+    expect(paymentsFeed.dismiss('x')).toBe(false)
+    expect(paymentsFeed.stuckOf('direct')).toBeUndefined()
+  })
+
+  it('tells a listener added before the payments existed about the first change, then every later one, until it is removed', () => {
+    let heard = 0
+    const stop = paymentsFeed.onChange(() => { heard += 1 })
+    const changes = new Set<() => void>()
+    const feed: PaymentsFeed = { view: () => VIEW, askAgain: () => true, dismiss: () => true, stuckOf: () => ({ reason: 'a payment is stuck: x', since: 1 }) }
+    providePaymentsFeed(feed, (listener) => { changes.add(listener); return () => { changes.delete(listener) } })
+    expect(heard).toBe(1)
+    expect(paymentsFeed.view()).toBe(VIEW)
+    expect(paymentsFeed.askAgain('x')).toBe(true)
+    expect(paymentsFeed.stuckOf('direct')).toEqual({ reason: 'a payment is stuck: x', since: 1 })
+    for (const change of changes) change()
+    expect(heard).toBe(2)
+    stop()
+    for (const change of changes) change()
+    expect(heard).toBe(2)
+  })
+
+  it('does not let a listener that throws keep the others from hearing', () => {
+    let heard = 0
+    const quiet = paymentsFeed.onChange(() => { throw new Error('broken') })
+    const loud = paymentsFeed.onChange(() => { heard += 1 })
+    providePaymentsFeed({ view: () => VIEW, askAgain: () => false, dismiss: () => false, stuckOf: () => undefined }, () => () => {})
+    expect(heard).toBe(1)
+    quiet()
+    loud()
+  })
+})

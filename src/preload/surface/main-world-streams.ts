@@ -1,6 +1,6 @@
 // The stream builders: the three functions that turn a bridge's proxied socket, server and datagram closures into the
-// page's real ReadableStream/WritableStream objects. Split out of ./main-world-socket.ts, whose `installOrivon` is
-// serialised whole and cannot import, and had no line budget left.
+// page's real ReadableStream/WritableStream objects, and the builder of an `orivon.id.requestIdentity` handle. Split out of
+// ./main-world-socket.ts, whose `installOrivon` is serialised whole and cannot import, and had no line budget left.
 //
 // Same constraint as that file: `installStreamBuilders` is handed to `contextBridge.executeInMainWorld` and
 // re-evaluated in the main world from its source text, so everything it needs is declared INSIDE its body -- no free
@@ -19,10 +19,24 @@ export interface StreamHelpers {
   pageClosed: (closed: Promise<void>) => Promise<void>
 }
 
+/** What the identity handle takes from `installOrivon` when a handle is built: its caller guard, its safe reads, and the one call that reaches the code. */
+export interface IdentityHelpers {
+  guarded: <F extends (...args: never[]) => unknown>(fn: F) => F
+  field: (value: unknown, key: PropertyKey) => unknown
+  ownKeysOf: (value: object) => Array<string | symbol>
+  isArray: (value: unknown) => boolean
+  freeze: <T>(value: T) => T
+  charCodeAt: (text: string, index: number) => number
+  /** `NOSTR_0_1`'s function `fn`, revived: the rejection of a refused call carries its `code`. */
+  callCode: (fn: string, args: unknown[]) => Promise<unknown>
+}
+
 export interface StreamBuilders {
   buildSocket: (s: MainWorldSocketBridge) => unknown
   buildServer: (s: MainWorldServerBridge) => unknown
   buildUdpSocket: (u: MainWorldUdpBridge) => UdpSocket
+  /** A frozen `IdentityHandle` over the functions of `NOSTR_0_1` the question granted: README.md's Design notes say what its calls and `closed` mean when the grant goes. */
+  buildIdentity: (granted: { getPublicKey: boolean, signEvent: boolean }, helpers: IdentityHelpers) => object
 }
 
 export type MakeStreamBuilders = (helpers: StreamHelpers, limits: OrivonLimits) => StreamBuilders
@@ -248,7 +262,72 @@ export function installStreamBuilders (
         }
       })
     }
-    return { buildSocket, buildServer, buildUdpSocket }
+
+    let identities = 0
+    const idError = (code: OrivonErrorCode, message: string): Error => toOrivonError(code, { message: `orivon.id: ${message}` })
+    /** The 32 bytes of the lower-case hexadecimal key `NOSTR_0_1.getPublicKey` answers, or a refusal: nothing else becomes a key. */
+    function keyBytes (answer: unknown, { field, charCodeAt }: IdentityHelpers): Uint8Array {
+      const hex = field(answer, 'hex')
+      const bytes = new Uint8Array(32)
+      for (let i = 0; i < 64; i++) {
+        const c = typeof hex === 'string' && hex.length === 64 ? charCodeAt(hex, i) : -1
+        const digit = c >= 48 && c <= 57 ? c - 48 : c >= 97 && c <= 102 ? c - 87 : -1
+        if (digit < 0) throw idError('unavailable', 'the Account gave no Nostr key')
+        bytes[i >> 1] = i % 2 === 0 ? digit * 16 : (bytes[i >> 1] as number) + digit
+      }
+      return bytes
+    }
+    /** NIP-01's four fields in the module's spelling, from own data properties only; any other field is refused, so a page cannot name the key it signs as. */
+    function identityEvent (event: unknown, { field, ownKeysOf, isArray }: IdentityHelpers): object {
+      if (typeof event !== 'object' || event === null || isArray(event)) throw idError('invalid', 'an event must be an object')
+      const keys = ownKeysOf(event)
+      for (let i = 0; i < keys.length; i++) if (keys[i] !== 'created_at' && keys[i] !== 'kind' && keys[i] !== 'tags' && keys[i] !== 'content') throw idError('invalid', 'an event has only created_at, kind, tags and content')
+      return { createdAt: field(event, 'created_at'), kind: field(event, 'kind'), tags: field(event, 'tags'), content: field(event, 'content') }
+    }
+    function buildIdentity (granted: { getPublicKey: boolean, signEvent: boolean }, helpers: IdentityHelpers): object {
+      const { guarded, field, callCode, freeze } = helpers
+      let ended: 'closed' | 'revoked' | undefined
+      let resolveClosed = (): void => {}
+      let rejectClosed = (_error: unknown): void => {}
+      const closed = new Promise<void>((resolve, reject) => { resolveClosed = resolve; rejectClosed = reject })
+      closed.catch(() => {})
+      const revokedError = (): Error => idError('revoked', 'the grant behind this identity was withdrawn')
+      function end (how: 'closed' | 'revoked'): void {
+        if (ended !== undefined) return
+        ended = how
+        if (how === 'closed') resolveClosed(); else rejectClosed(revokedError())
+      }
+      /** A denial is the person's Reject or a grant taken away; getPublicKey asks nothing, so only the second can deny it, and asking for it again tells the two apart for a signature. */
+      async function grantGone (fn: string): Promise<boolean> {
+        if (fn === 'getPublicKey') return true
+        if (!granted.getPublicKey) return false
+        try { await callCode('getPublicKey', []); return false } catch (error) { return field(error, 'code') === 'denied' }
+      }
+      async function run (fn: 'getPublicKey' | 'signEvent', args: unknown[]): Promise<unknown> {
+        if (ended !== undefined) throw ended === 'closed' ? idError('closed', 'this identity is closed') : revokedError()
+        if (!granted[fn]) throw toOrivonError('denied')
+        try {
+          return await callCode(fn, args)
+        } catch (error) {
+          if (field(error, 'code') !== 'denied' || !(await grantGone(fn))) throw error
+          end('revoked')
+          throw revokedError()
+        }
+      }
+      return freeze({
+        __proto__: null,
+        id: `identity-${++identities}`,
+        kind: 'nostr',
+        closed,
+        close: guarded(async () => { end('closed') }),
+        publicKey: guarded(async () => keyBytes(await run('getPublicKey', []), helpers)),
+        signEvent: guarded(async (event: unknown) => {
+          const signed = await run('signEvent', [identityEvent(event, helpers)])
+          return { id: field(signed, 'id'), pubkey: field(signed, 'pubkey'), created_at: field(signed, 'createdAt'), kind: field(signed, 'kind'), tags: field(signed, 'tags'), content: field(signed, 'content'), sig: field(signed, 'sig') }
+        })
+      })
+    }
+    return { buildSocket, buildServer, buildUdpSocket, buildIdentity }
   }
   if (!Reflect.defineProperty(target, Symbol.for('orivon.stream-builders'), { value: makeStreamBuilders, writable: false, configurable: true, enumerable: false })) {
     throw new Error('orivon: the stream-builders slot is taken')

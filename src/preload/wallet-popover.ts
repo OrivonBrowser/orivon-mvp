@@ -10,7 +10,7 @@ import type { PopoverChain, PopoverView, WalletTarget } from '../main/wallet/wal
 const URL_PREFIX = '--orivon-wallet-popover-url='
 const expectedUrl = process.argv.find((arg) => arg.startsWith(URL_PREFIX))?.slice(URL_PREFIX.length)
 
-const STATES: readonly unknown[] = ['private', 'setting-up', 'needs-setup', 'no-account', 'ready']
+const STATES: readonly unknown[] = ['private', 'setting-up', 'needs-setup', 'no-account', 'ready', 'payments']
 
 function isView (value: unknown): value is PopoverView {
   return typeof value === 'object' && value !== null && STATES.includes((value as { state?: unknown }).state)
@@ -43,6 +43,24 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
     openWallet: (to: WalletTarget): void => { void send({ type: 'openWallet', to }) },
     /** The Ethereum node row, when the node is off. */
     openSettings: (): void => { void send({ type: 'openSettings' }) },
+    /** The payments in progress, from the line that leads to them. */
+    payments: async (): Promise<PopoverView | null> => {
+      const view = await send({ type: 'payments' })
+      return isView(view) ? view : null
+    },
+    back: async (): Promise<PopoverView | null> => {
+      const view = await send({ type: 'back' })
+      return isView(view) ? view : null
+    },
+    /** A button of one payment, named by the id the view gave it; main honours it only if that view offered it. */
+    askAgain: async (payment: string): Promise<PopoverView | null> => {
+      const view = await send({ type: 'askAgain', payment })
+      return isView(view) ? view : null
+    },
+    dismiss: async (payment: string): Promise<PopoverView | null> => {
+      const view = await send({ type: 'dismiss', payment })
+      return isView(view) ? view : null
+    },
     close: (): void => { void send({ type: 'close' }) },
     /** Tells main how tall the rendered content is, so the popover sizes to it. */
     reportHeight: (height: number): void => { void send({ type: 'contentHeight', height }) }

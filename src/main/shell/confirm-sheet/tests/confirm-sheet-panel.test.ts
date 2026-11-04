@@ -3,9 +3,10 @@ import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GUARD_MS } from '../../question/question-spec.js'
 import { MIN_SECOND_PRESS_MS } from '../confirm-gate.js'
-import { PANEL_SHEET_HEIGHT, PANEL_SHEET_WIDTH } from '../panel-layout.js'
+import { PANEL_SHEET_HEIGHT, PANEL_SHEET_WIDTH, SETUP_TOP_PX } from '../panel-layout.js'
 import { setConfirmPanelSource } from '../panel-seam.js'
 import type { OpenedPanel, PanelBox, PanelOpening } from '../panel-seam.js'
+import type { ConfirmSpec } from '../confirm-spec.js'
 import { SPEC } from './confirm-support.js'
 
 vi.mock('../../../overlays/tab-slots.js', () => ({ slotClosed: vi.fn() }))
@@ -15,12 +16,13 @@ const { createConfirmSheet, holdConfirmation, setConfirmationPhase } = await imp
 
 const clock = { at: 100_000 }
 const WITH_PANEL = { ...SPEC, body: { kind: 'integration' as const, origin: 'https://ledger.example', path: '/panel.html' } }
+const SETUP: ConfirmSpec = { ...WITH_PANEL, setup: true, facts: { headline: 'Ledger setup', rows: [], chips: [] }, asker: { kind: 'internal', label: 'Ledger' }, risk: 'low' }
 const SHEET: PanelBox = { x: 200, y: 60, width: PANEL_SHEET_WIDTH, height: PANEL_SHEET_HEIGHT }
 const REPORT = (id: string): unknown => ({ type: 'frame', id, rect: { x: 18, y: 300, width: 764, height: 150 } })
 
 interface Opened { opening: PanelOpening, panel: OpenedPanel & { closed: number, lifted: number } }
 
-function setup (room = true) {
+function setup (room = true, spec: ConfirmSpec = WITH_PANEL) {
   const opened: Opened[] = []
   setConfirmPanelSource({
     resolve: () => ({
@@ -41,7 +43,7 @@ function setup (room = true) {
   const handler = createConfirmSheet(() => clock.at)({
     window, services: {}, send: (message: { type?: string }) => { sent.push(message) }, close: () => { closes.push(clock.at) }, viewBounds: () => ({ bounds: SHEET, zoom: 1 }), focusView: () => { focused.push(clock.at) }
   } as never)
-  const id = holdConfirmation(window as never, WITH_PANEL, (answer) => { answers.push(answer) })
+  const id = holdConfirmation(window as never, spec, (answer) => { answers.push(answer) })
   const view = handler.show?.({ id }) as { body: { kind: string }, panel?: { name: string } } | undefined
   return { handler, id, view, opened, closes, answers, focused, sent }
 }
@@ -122,6 +124,57 @@ describe('the sheet with an Account\'s panel in its body', () => {
     clock.at += GUARD_MS
     handler.request({ type: 'press', id, button: 'reject' })
     expect(answers).toEqual(['reject'])
+  })
+})
+
+describe('the sheet with an Account\'s panel opened to set the Account up', () => {
+  it('hands the page a setup with its title band, and the panel an operation of none', async () => {
+    const { handler, id, view, opened } = setup(true, SETUP)
+    expect(view).toMatchObject({ setup: true, body: { kind: 'integration' }, phase: 'ask', panel: { name: 'Ledger', top: SETUP_TOP_PX } })
+    handler.request(REPORT(id))
+    await settle()
+    expect(opened[0]?.opening.context).toBeNull()
+  })
+
+  it('is ended by Close alone: Reject and Confirm answer nothing, and the panel\'s own rejection is ignored', async () => {
+    const { handler, id, opened, closes, answers } = setup(true, SETUP)
+    handler.request({ type: 'drawn', id })
+    handler.request(REPORT(id))
+    await settle()
+    clock.at += GUARD_MS * 4
+    for (const button of ['reject', 'confirm']) handler.request({ type: 'press', id, button })
+    opened[0]?.opening.hooks.reject('done')
+    expect(answers).toEqual([])
+    expect(closes).toEqual([])
+    handler.request({ type: 'close', id })
+    expect(closes).toHaveLength(1)
+    expect(answers).toEqual([])
+  })
+
+  it('does not close for the Close of a sheet that is not on screen, and a signature\'s sheet still ignores Close until it has failed', async () => {
+    const setupSheet = setup(true, SETUP)
+    setupSheet.handler.request({ type: 'close', id: 'another' })
+    expect(setupSheet.closes).toEqual([])
+    const signature = setup()
+    signature.handler.request({ type: 'close', id: signature.id })
+    expect(signature.closes).toEqual([])
+  })
+
+  it('draws a page with no panel, and only Close, when the window has no room', async () => {
+    const { view, opened } = setup(false, SETUP)
+    expect(view).toMatchObject({ setup: true, body: { kind: 'shell' } })
+    expect(view?.panel).toBeUndefined()
+    expect(opened).toEqual([])
+  })
+
+  it('answers a USB question while it is on screen, as a signature\'s panel is', async () => {
+    const { handler, id, opened, sent } = setup(true, SETUP)
+    handler.request({ type: 'drawn', id })
+    handler.request(REPORT(id))
+    await settle()
+    void opened[0]?.opening.hooks.chooseDevice({ name: 'Ledger', items: [{ id: '0', title: 'Nano X', sub: 'USB' }] }) // orivon:floating-ok -- the test ends the sheet
+    expect(sent.some((message) => message.type === 'strip')).toBe(true)
+    handler.closed?.('request')
   })
 })
 

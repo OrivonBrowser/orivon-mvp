@@ -70,4 +70,22 @@ describe('the facilitator registry', () => {
     })
     expect(registry.supportedAssets().map((entry) => entry.asset.asset)).toEqual(['ETH', 'USDC', 'DAI'])
   })
+
+  it('keeps the person\'s order of every row, on or off, as the priority of a ranking, and none in a private session', () => {
+    const entries = [row('builtin:a', 1), row('builtin:b', 0, 'off'), { ...row('builtin:c', 2), type: 'account' as const }]
+    const registry = createFacilitatorRegistry({ entries: () => entries, sources: [], privateSession: false })
+    expect(registry.priority()).toEqual(['builtin:b', 'builtin:a'])
+    expect(registry.rowIds()).toEqual(['builtin:b', 'builtin:a'])
+    expect(createFacilitatorRegistry({ entries: () => entries, sources: [], privateSession: true }).priority()).toEqual([])
+  })
+
+  it('lists each protocol the facilitators that are on can shield through once, and none of a facilitator that is off', () => {
+    const shields = (id: string, protocols: string[]): FacilitatorSource => ({ ...source(id), shielding: () => protocols })
+    const registry = createFacilitatorRegistry({
+      entries: () => [row('builtin:a', 0), row('builtin:b', 1), row('builtin:c', 2, 'off'), row('builtin:d', 3)],
+      sources: [shields('builtin:a', ['railgun']), shields('builtin:b', ['railgun', 'tornado']), shields('builtin:c', ['aztec']), source('builtin:d')],
+      privateSession: false
+    })
+    expect(registry.shielding()).toEqual(['railgun', 'tornado'])
+  })
 })

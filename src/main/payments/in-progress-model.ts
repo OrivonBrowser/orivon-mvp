@@ -1,0 +1,275 @@
+// What a payment in progress is, as the runner keeps it and as the file holds it, and the reading of that file. The file is untrusted
+// input: a same-user process or a torn write can shape it, so every field is checked against the shape this version writes, and what
+// does not fit is an unreadable record that is kept aside and shown, never acted on. Nothing here performs I/O.
+import { parsePrincipal } from '../../broker/policy/principal.js'
+import { readAsset, readDuration, readFee, readStoppers, readText } from '../../payments/check-quote.js'
+import type { PreparedLeg } from '../../payments/facilitator.js'
+import type { RuleKind } from '../../payments/rules.js'
+import { RULE_KINDS } from '../../payments/rules.js'
+import type { Leg } from '../../payments/types.js'
+import { CUSTODIES, MECHANISMS } from '../../payments/types.js'
+import { isUnits, MAX_UNITS } from '../../payments/units.js'
+import type { Expected, LegPhase, LegState } from './executors/executor.js'
+import type { RunState } from './leg-states.js'
+import { RUN_STATES } from './leg-states.js'
+
+/** Why a leg ended or waits, as a fixed code. Each has Orivon's own words (`payments-view.ts`); a service's error text is never kept. */
+export const STOP_REASONS = ['rejected', 'interrupted', 'check-failed', 'rule-broken', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund'] as const
+export type StopReason = (typeof STOP_REASONS)[number]
+
+export interface StoredLeg {
+  readonly leg: Leg
+  /** Where this leg's output goes: the payee for the last leg, the person's own address before a later leg. */
+  readonly destination: string
+  /** The person's own address a failed leg comes back to, for a facilitator that is told one when the leg is prepared. */
+  readonly refund?: string
+  readonly prepared?: PreparedLeg
+  readonly state: RunState
+  /** The executor's state, which holds the signed bytes from the moment the leg is `broadcast`. */
+  readonly held?: LegState
+  /** Why the leg ended, for a `failed` leg. */
+  readonly stop?: StopReason
+  readonly since: number
+}
+
+export interface StoredPayment {
+  readonly id: string
+  /** The origin of the paying site: the site that is paid. */
+  readonly payer: string
+  readonly unit: { readonly symbol: string, readonly decimals: number }
+  /** What the person confirmed, as a decimal in `unit`: "25.00". */
+  readonly amount: string
+  /** Rule kinds the person set aside for this payment alone. */
+  readonly waived: readonly RuleKind[]
+  readonly createdAt: number
+  readonly legs: readonly StoredLeg[]
+}
+
+export const MAX_PAYMENTS = 16
+export const MAX_ACTIVE = 4
+export const MAX_FILE_BYTES = 1_048_576
+export const MAX_UNREADABLE = 8
+const MAX_RAW_ENTRY = 16_384
+
+const ID = /^[0-9a-f]{16}$/
+const HEX = /^(?:[0-9a-f]{2})+$/
+const TXID = /^(?:0x)?[0-9a-f]{64}$/
+const PREIMAGE = /^[0-9a-f]{64}$/
+const DECIMAL = /^\d{1,60}$/
+const AMOUNT = /^\d{1,30}(?:\.\d{1,30})?$/
+const SYMBOL = /^[A-Z0-9]{1,12}$/
+const ADDRESS = /^[A-Za-z0-9._:-]{1,128}$/
+/** A BOLT 11 invoice, which is where a Lightning leg's output goes: far longer than an address, and in lower case. */
+const INVOICE = /^ln[a-z0-9]{1,4090}$/
+const MAX_SIGNED_HEX = 400_000
+const PHASES: readonly LegPhase[] = ['signed', 'broadcast', 'confirming', 'done', 'failed', 'refund-pending', 'refunded']
+
+type Json = Record<string, unknown>
+
+const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value)
+const natural = (value: unknown, max = Number.MAX_SAFE_INTEGER): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= max
+
+function unitsOf (value: unknown, zeroOk = false): bigint | undefined {
+  if (typeof value !== 'string' || !DECIMAL.test(value)) return undefined
+  const units = BigInt(value)
+  return (zeroOk ? units >= 0n : isUnits(units)) && units <= MAX_UNITS ? units : undefined
+}
+
+function readPrepared (value: unknown): PreparedLeg | undefined {
+  if (!isObject(value)) return undefined
+  const input = unitsOf(value['input'])
+  const output = unitsOf(value['output'])
+  const fee = isObject(value['fee']) ? readFee({ asset: value['fee']['asset'], amount: unitsOf(value['fee']['amount'], true) }) : undefined
+  const target = readText(value['target'], 128)
+  return input === undefined || output === undefined || fee === undefined || target === undefined ? undefined : { input, output, fee, target }
+}
+
+function readLeg (value: unknown): Leg | undefined {
+  if (!isObject(value)) return undefined
+  const from = readAsset(value['from'])
+  const to = readAsset(value['to'])
+  const input = unitsOf(value['input'])
+  const output = unitsOf(value['output'])
+  const fee = isObject(value['fee']) ? readFee({ asset: value['fee']['asset'], amount: unitsOf(value['fee']['amount'], true) }) : undefined
+  const duration = readDuration(value['duration'])
+  const whoCanStop = readStoppers(isObject(value['inputs']) ? value['inputs']['whoCanStop'] : undefined)
+  const facilitator = readText(value['facilitator'], 128)
+  const provider = readText(value['provider'], 128)
+  const ifItFails = readText(value['ifItFails'], 300)
+  const { mechanism, custody, expiresAt, score } = value
+  const inputs = value['inputs']
+  if (from === undefined || to === undefined || input === undefined || output === undefined || fee === undefined || duration === undefined || whoCanStop === undefined) return undefined
+  if (facilitator === undefined || facilitator === '' || provider === undefined || ifItFails === undefined || !isObject(inputs)) return undefined
+  if (typeof mechanism !== 'string' || !MECHANISMS.includes(mechanism as never) || typeof custody !== 'string' || !CUSTODIES.includes(custody as never)) return undefined
+  if (typeof expiresAt !== 'number' || !Number.isFinite(expiresAt)) return undefined
+  if (score !== 'not-rated' && !(typeof score === 'number' && Number.isFinite(score))) return undefined
+  const timelock = inputs['timelockBlocks']
+  if (timelock !== null && !natural(timelock, 1_000_000)) return undefined
+  const rate = value['rate']
+  const protocol = value['protocol']
+  const target = value['target']
+  if (rate !== undefined && readText(rate, 64) === undefined) return undefined
+  if (protocol !== undefined && (readText(protocol, 64) === undefined || protocol === '')) return undefined
+  if (target !== undefined && readText(target, 128) === undefined) return undefined
+  const custodyKind = custody as Leg['custody']
+  return {
+    from,
+    to,
+    mechanism: mechanism as Leg['mechanism'],
+    input,
+    output,
+    fee,
+    ...(rate === undefined ? {} : { rate: rate as string }),
+    expiresAt,
+    duration,
+    custody: custodyKind,
+    ifItFails,
+    ...(protocol === undefined ? {} : { protocol: protocol as string }),
+    ...(target === undefined ? {} : { target: target as string }),
+    facilitator,
+    provider,
+    score: score as Leg['score'],
+    inputs: { custody: custodyKind, timelockBlocks: timelock === null ? null : (timelock as number), whoCanStop }
+  }
+}
+
+function readExpected (value: unknown): Expected | undefined {
+  if (!isObject(value)) return undefined
+  const { kind, to, amount, token } = value
+  if (kind !== 'ether' && kind !== 'token' && kind !== 'bitcoin') return undefined
+  if (typeof to !== 'string' || !ADDRESS.test(to) || typeof amount !== 'string' || !DECIMAL.test(amount)) return undefined
+  if (token !== undefined && (typeof token !== 'string' || !ADDRESS.test(token))) return undefined
+  return { kind, to, amount, ...(token === undefined ? {} : { token }) }
+}
+
+/** The executor's state, checked field by field against the shape the executors write. A field this version does not know is dropped, not kept. */
+export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): LegState | undefined {
+  if (!isObject(value)) return undefined
+  const { executor, phase, network, payer, from, signedHex, txid, signedAt } = value
+  if (typeof executor !== 'string' || !knownExecutors.has(executor) || !PHASES.includes(phase as never)) return undefined
+  if (network !== 'ethereum' && network !== 'bitcoin') return undefined
+  if (typeof payer !== 'string' || parsePrincipal(payer)?.kind !== 'site') return undefined
+  if (typeof from !== 'string' || !ADDRESS.test(from)) return undefined
+  if (typeof signedHex !== 'string' || signedHex.length > MAX_SIGNED_HEX || !HEX.test(signedHex)) return undefined
+  if (typeof txid !== 'string' || !TXID.test(txid) || !natural(signedAt)) return undefined
+  const expected = readExpected(value['expected'])
+  if (expected === undefined) return undefined
+  const { chainId, nonce, broadcastAt, failure, delivered, confirmations, refundAfterBlock, preimage, refundHex } = value
+  if (chainId !== undefined && !natural(chainId)) return undefined
+  if (nonce !== undefined && !natural(nonce)) return undefined
+  if (broadcastAt !== undefined && !natural(broadcastAt)) return undefined
+  if (failure !== undefined && readText(failure, 300) === undefined) return undefined
+  if (delivered !== undefined && (typeof delivered !== 'string' || !DECIMAL.test(delivered))) return undefined
+  if (refundAfterBlock !== undefined && !natural(refundAfterBlock)) return undefined
+  if (refundHex !== undefined && (typeof refundHex !== 'string' || refundHex.length > MAX_SIGNED_HEX || !HEX.test(refundHex))) return undefined
+  if (preimage !== undefined && (typeof preimage !== 'string' || !PREIMAGE.test(preimage))) return undefined
+  const progress = isObject(confirmations) && natural(confirmations['have'], 1_000_000) && natural(confirmations['need'], 1_000_000) ? { have: confirmations['have'], need: confirmations['need'] } : undefined
+  if (confirmations !== undefined && progress === undefined) return undefined
+  return {
+    executor,
+    phase: phase as LegPhase,
+    network,
+    payer,
+    ...(chainId === undefined ? {} : { chainId: chainId as number }),
+    from,
+    ...(nonce === undefined ? {} : { nonce: nonce as number }),
+    signedHex,
+    txid,
+    expected,
+    signedAt,
+    ...(broadcastAt === undefined ? {} : { broadcastAt: broadcastAt as number }),
+    ...(failure === undefined ? {} : { failure: failure as string }),
+    ...(delivered === undefined ? {} : { delivered: delivered as string }),
+    ...(progress === undefined ? {} : { confirmations: progress }),
+    ...(refundAfterBlock === undefined ? {} : { refundAfterBlock: refundAfterBlock as number }),
+    ...(refundHex === undefined ? {} : { refundHex: refundHex as string }),
+    ...(preimage === undefined ? {} : { preimage: preimage as string })
+  }
+}
+
+function readStoredLeg (value: unknown, knownExecutors: ReadonlySet<string>): StoredLeg | undefined {
+  if (!isObject(value)) return undefined
+  const leg = readLeg(value['leg'])
+  const destination = value['destination']
+  const state = value['state']
+  if (leg === undefined || typeof destination !== 'string' || !(ADDRESS.test(destination) || INVOICE.test(destination)) || !RUN_STATES.includes(state as never) || !natural(value['since'])) return undefined
+  const refund = value['refund']
+  if (refund !== undefined && (typeof refund !== 'string' || !ADDRESS.test(refund))) return undefined
+  const prepared = value['prepared'] === undefined ? undefined : readPrepared(value['prepared'])
+  if (value['prepared'] !== undefined && prepared === undefined) return undefined
+  const held = value['held'] === undefined ? undefined : readHeld(value['held'], knownExecutors)
+  if (value['held'] !== undefined && held === undefined) return undefined
+  const stop = value['stop']
+  if (stop !== undefined && !STOP_REASONS.includes(stop as never)) return undefined
+  const runState = state as RunState
+  // A leg past the signature holds the bytes, and a leg before it holds none: anything else is a record this version did not write.
+  const signed = runState === 'broadcast' || runState === 'confirming' || runState === 'refund-pending' || runState === 'refunded'
+  if (signed && held === undefined) return undefined
+  if ((runState === 'quoted' || runState === 'awaiting-signature') && held !== undefined) return undefined
+  if (runState !== 'quoted' && runState !== 'failed' && prepared === undefined) return undefined
+  return { leg, destination, ...(refund === undefined ? {} : { refund }), ...(prepared === undefined ? {} : { prepared }), state: runState, ...(held === undefined ? {} : { held }), ...(stop === undefined ? {} : { stop: stop as StopReason }), since: value['since'] as number }
+}
+
+export interface ReadEntry {
+  readonly payment?: StoredPayment
+  /** A record this version cannot read: kept as it was, never acted on. */
+  readonly unreadable?: string
+}
+
+export function readPayment (value: unknown, knownExecutors: ReadonlySet<string>): StoredPayment | undefined {
+  if (!isObject(value) || typeof value['id'] !== 'string' || !ID.test(value['id'])) return undefined
+  const { payer, unit, amount, waived, createdAt, legs } = value
+  if (typeof payer !== 'string' || parsePrincipal(payer)?.kind !== 'site') return undefined
+  if (!isObject(unit) || typeof unit['symbol'] !== 'string' || !SYMBOL.test(unit['symbol']) || !natural(unit['decimals'], 36)) return undefined
+  if (typeof amount !== 'string' || !AMOUNT.test(amount) || !natural(createdAt)) return undefined
+  if (!Array.isArray(waived) || waived.length > RULE_KINDS.length || !waived.every((kind) => RULE_KINDS.includes(kind as never))) return undefined
+  if (!Array.isArray(legs) || legs.length < 1 || legs.length > 3) return undefined
+  const read = legs.map((entry) => readStoredLeg(entry, knownExecutors))
+  if (read.some((entry) => entry === undefined)) return undefined
+  return { id: value['id'], payer, unit: { symbol: unit['symbol'], decimals: unit['decimals'] as number }, amount, waived: waived as RuleKind[], createdAt, legs: read as StoredLeg[] }
+}
+
+export interface ReadFile {
+  readonly payments: readonly StoredPayment[]
+  /** Raw text of records that could not be read, each cut to a bound. */
+  readonly unreadable: readonly string[]
+  /** The whole file could not be read: not JSON, not this version's shape, or past the size bound. */
+  readonly whole: boolean
+}
+
+export const EMPTY_FILE: ReadFile = { payments: [], unreadable: [], whole: false }
+
+export function readFile (text: string, knownExecutors: ReadonlySet<string>): ReadFile {
+  if (text.length > MAX_FILE_BYTES) return { ...EMPTY_FILE, whole: true }
+  let parsed: unknown
+  try { parsed = JSON.parse(text) } catch { return { ...EMPTY_FILE, whole: true } }
+  if (!isObject(parsed) || parsed['version'] !== 1 || !Array.isArray(parsed['payments'])) return { ...EMPTY_FILE, whole: true }
+  const payments: StoredPayment[] = []
+  const unreadable: string[] = []
+  const unread = parsed['unreadable']
+  if (Array.isArray(unread)) for (const raw of unread) if (typeof raw === 'string' && unreadable.length < MAX_UNREADABLE) unreadable.push(raw.slice(0, MAX_RAW_ENTRY))
+  for (const entry of parsed['payments']) {
+    const payment = readPayment(entry, knownExecutors)
+    if (payment !== undefined && payments.length < MAX_PAYMENTS && !payments.some((other) => other.id === payment.id)) payments.push(payment)
+    else if (unreadable.length < MAX_UNREADABLE) unreadable.push(JSON.stringify(entry ?? null).slice(0, MAX_RAW_ENTRY))
+  }
+  return { payments, unreadable, whole: false }
+}
+
+const bigintText = (value: bigint): string => value.toString()
+
+function legJson (leg: Leg): unknown {
+  return { ...leg, input: bigintText(leg.input), output: bigintText(leg.output), fee: { asset: leg.fee.asset, amount: bigintText(leg.fee.amount) } }
+}
+
+export function fileText (payments: readonly StoredPayment[], unreadable: readonly string[]): string {
+  const out = payments.map((payment) => ({
+    ...payment,
+    legs: payment.legs.map((stored) => ({
+      ...stored,
+      leg: legJson(stored.leg),
+      ...(stored.prepared === undefined ? {} : { prepared: { ...stored.prepared, input: bigintText(stored.prepared.input), output: bigintText(stored.prepared.output), fee: { asset: stored.prepared.fee.asset, amount: bigintText(stored.prepared.fee.amount) } } })
+    }))
+  }))
+  return `${JSON.stringify({ version: 1, payments: out, unreadable })}\n`
+}

@@ -40,6 +40,8 @@ export interface IntegrationRow {
   readonly note?: string
   /** A Web3 Score provider's block list: whether it is used, and what the browser holds of it. Absent in a build without the switch. */
   readonly blockList?: { readonly on: boolean, readonly note?: string }
+  /** An installed Crypto or Address list whose tests at install all passed. */
+  readonly verified?: true
 }
 
 export interface IntegrationGroup {

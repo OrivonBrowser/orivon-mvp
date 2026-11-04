@@ -7,7 +7,7 @@ import { OFFICIAL_MODULES } from '../../../../standards/official/index.js'
 import { SIDEBAR, TYPES, TYPE_VIEWS, infoFor } from '../registry.js'
 import { placeFor } from '../router.js'
 import type { IntegrationType } from '../types.js'
-import { BUILT_IN_ACCOUNT, accountUnavailable, cryptoEnd, rowWords, walletPlace } from '../wallet-words.js'
+import { BUILT_IN_ACCOUNT, accountUnavailable, cryptoEnd, rowWords, setupWords, walletPlace } from '../wallet-words.js'
 
 const row = (id: string, type: IntegrationType = 'account'): { id: string, type: IntegrationType } => ({ id, type })
 
@@ -70,7 +70,7 @@ describe('the end of a Crypto row', () => {
 describe('the three types in the page', () => {
   it('lists each in the sidebar, answers its address, and draws it with a view of its own', () => {
     const labels = SIDEBAR.flatMap((item) => item === 'separator' ? [] : [item.label])
-    expect(labels).toEqual(['Network nodes', 'Name resolution', 'Loading', 'Scores', 'Tunnel', 'Catalogue', 'Search', 'Dashboard', 'Link schemes', 'Standards', 'Accounts', 'Crypto', 'Address lists', 'Extensions', 'Libraries', 'Health'])
+    expect(labels).toEqual(['Network nodes', 'Name resolution', 'Loading', 'Scores', 'Tunnel', 'Catalogue', 'Search', 'Dashboard', 'Link schemes', 'Payments', 'Standards', 'Accounts', 'Crypto', 'Address lists', 'Extensions', 'Libraries', 'Health'])
     for (const type of ['account', 'crypto', 'address-list'] as const) {
       expect(infoFor(type)?.type).toBe(type)
       expect(TYPE_VIEWS[type]).toBeDefined()
@@ -83,5 +83,13 @@ describe('the three types in the page', () => {
     expect(infoFor('account')?.blurb).toBe('Accounts hold your keys and sign what you confirm.')
     expect(infoFor('crypto')?.blurb).toBe("One integration answers each coin's rules. The others stay idle.")
     expect(infoFor('address-list')?.blurb).toBe('Which addresses sites see for each coin.')
+  })
+})
+
+describe('the words of the setup button', () => {
+  it('reads Set up while an Account lists no account and Open once it lists one', () => {
+    expect(setupWords(0)).toBe('Set up')
+    expect(setupWords(1)).toBe('Open')
+    expect(setupWords(12)).toBe('Open')
   })
 })

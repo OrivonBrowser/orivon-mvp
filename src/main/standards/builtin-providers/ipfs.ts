@@ -5,13 +5,13 @@
 import { fail } from '../../../broker/errors.js'
 import { canonicalCid } from '../../../protocols/ipfs/names.js'
 import type { CodeProvider } from '../standard-router.js'
-import { MAX_READ_BYTES, codeFailureCode, failedWith, msLeft, originOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
+import { MAX_READ_BYTES, codeFailureCode, failedWith, msLeft, routeOriginOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
 
 export const IPFS_PROVIDER_ID = 'builtin-ipfs'
 
 export function createIpfsProvider (verifier: BuiltinVerifier, env: BuiltinEnvironment): CodeProvider {
-  async function read (args: readonly unknown[], caller: string, ms: number, signal: AbortSignal, sender: number | undefined): Promise<Uint8Array> {
-    const reply = await verifier.verifierIpfsGet(caller, args[0] as string, args[1] as string | undefined, MAX_READ_BYTES, ms, originOf(caller), signal, sender)
+  async function read (args: readonly unknown[], caller: string, ms: number, origin: string | undefined, signal: AbortSignal, sender: number | undefined): Promise<Uint8Array> {
+    const reply = await verifier.verifierIpfsGet(caller, args[0] as string, args[1] as string | undefined, MAX_READ_BYTES, ms, origin, signal, sender)
     return reply.ok ? reply.bytes : failedWith(codeFailureCode(reply.failure))
   }
 
@@ -21,11 +21,12 @@ export function createIpfsProvider (verifier: BuiltinVerifier, env: BuiltinEnvir
     where: 'this computer',
     codes: ['IPFS_0_1'],
     async call (_code, fn, args, context) {
-      const { caller, sender } = servedForHost(env, context)
+      const parties = servedForHost(env, context)
+      const { caller, sender } = parties
       const ms = msLeft(env, context)
-      const origin = originOf(caller)
+      const origin = routeOriginOf(parties)
       switch (fn) {
-        case 'get': return await read(args, caller, ms, context.signal, sender)
+        case 'get': return await read(args, caller, ms, origin, context.signal, sender)
         // The host has no stat of its own: a file is measured by reading it. A folder, or a file past the read limit, this provider cannot measure, and the next provider in the person's order may.
         case 'stat': {
           if (typeof args[0] !== 'string' || canonicalCid(args[0]) === undefined) throw fail('invalid', 'the request was refused')

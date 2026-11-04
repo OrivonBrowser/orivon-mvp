@@ -24,6 +24,11 @@ export interface IntegrationProviderOptions {
   readonly channelFor: (principal: Principal) => Promise<IntegrationChannel>
   /** Whom a context the router handed out serves. Only main code that holds the router has it, and what it returns never leaves this file. */
   readonly partiesOf: (context: ProviderContext) => ServedParties | undefined
+  /**
+   * Throws `unavailable` for a call whose parties this integration's own route cannot serve: its requests would leave by a route that is
+   * not the one of the site or app the call serves. Asked before the host is, so nothing has been sent and the router walks on.
+   */
+  readonly checkServed?: (parties: ServedParties) => void
   readonly registry: Pick<StandardRegistryView, 'checkResult' | 'lookup'>
   readonly strike: (principal: Principal, reason: string) => void
 }
@@ -48,8 +53,10 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
     ...(options.keys === undefined ? {} : { keys: options.keys }),
     ...(options.groups === undefined ? {} : { groups: options.groups }),
     async call (code, fn, args, context) {
+      // Nothing has left yet, so a refusal is `unavailable` even for a write: `timeout` would end the router's walk before a provider that can carry the call.
+      const parties = options.partiesOf(context)
+      if (parties !== undefined) options.checkServed?.(parties)
       try {
-        const parties = options.partiesOf(context)
         if (parties === undefined) throw unavailable('the call is not one the browser made')
         const serves: CallContext = { caller: parties.caller, ...(parties.onBehalfOf === undefined ? {} : { onBehalfOf: parties.onBehalfOf }), ...(parties.sender === undefined ? {} : { sender: parties.sender }), depth: context.depth, deadlineAt: context.deadlineAt }
         const channel = await options.channelFor(principal)
