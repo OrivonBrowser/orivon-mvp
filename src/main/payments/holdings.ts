@@ -9,6 +9,7 @@ import type { Holding } from '../../payments/types.js'
 import type { TriageState } from '../../wallet/address-groups.js'
 import { pinnedTokensOf } from '../../wallet/eth/tokens.js'
 import { compatibleAccounts } from '../../wallet/triage.js'
+import { accountName } from '../wallet/address-views.js'
 import { createDeriver } from '../wallet/wallet-addresses.js'
 import type { WalletService } from '../wallet/wallet-service.js'
 import { refOf } from '../wallet/wallet-summary.js'
@@ -72,4 +73,10 @@ export async function firstHoldingsAccount (service: Pick<WalletService, 'source
     if (provider !== undefined) return { accountKey: refOf(ref), derive: createDeriver(sources, ref, provider) }
   }
   return undefined
+}
+
+/** The name of the Account that answers for `code` when the caller made no choice, which is the one a payment signs with: how the wallet's pages name it. Undefined when none can serve the code. */
+export async function mainAccountName (service: Pick<WalletService, 'sources'>, code: string): Promise<string | undefined> {
+  const offer = compatibleAccounts(await service.sources(), code)[0]?.offer
+  return offer === undefined ? undefined : accountName(offer.summary)
 }

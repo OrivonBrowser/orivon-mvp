@@ -10,7 +10,7 @@ import { validInvoice } from '../../../../payments/lightning/tests/invoice-build
 import type { BoltzPorts } from '../boltz-ports.js'
 import { createBoltzExecutor, PAID_WORDS, STATUS_BACKOFF_MS } from '../boltz.js'
 import type { LegState } from '../executor.js'
-import { LegError } from '../executor.js'
+import { LegError, RefundAccountError } from '../executor.js'
 import { PortError } from '../ports.js'
 import { BACKGROUND, claimOf, INVOICE, NOW, OWN_ADDRESS, PAYER, PREIMAGE, rig, STRANGER_ADDRESS, TIMEOUT } from './boltz-rig.js'
 import type { Rig } from './boltz-rig.js'
@@ -539,17 +539,30 @@ describe('the refund', () => {
     expect(r.w.settled).toEqual([r.w.record.id])
   })
 
-  it('is not signed when the main Bitcoin Account is not the one the swap was made with, and is when it is again', async () => {
-    const r = rig()
+  it('is not signed when the main Bitcoin Account is not the one the swap was made with, and says which Account that is, and is signed when it is main again', async () => {
+    const r = rig({ account: 'Savings' })
     const { state, executor } = await due(r)
     const swapsKey = r.w.walletKeyAt
     r.w.walletKeyAt = () => new Uint8Array([2, ...new Uint8Array(32).fill(1)])
-    expect((await refusal(executor.refund?.(state, PAYER, r.signal) ?? Promise.resolve())).kind).toBe('unavailable')
+    const refused = await refusal(executor.refund?.(state, PAYER, r.signal) ?? Promise.resolve())
+    expect(refused.kind).toBe('unavailable')
+    expect(refused).toBeInstanceOf(RefundAccountError)
+    expect((refused as RefundAccountError).account).toBe('Savings')
     expect(r.w.refundSigns).toBe(0)
     expect(r.w.sent).toHaveLength(1)
     r.w.walletKeyAt = swapsKey
     expect((await executor.refund?.(state, PAYER, r.signal))?.phase).toBe('refunded')
     expect(r.w.refundSigns).toBe(1)
+  })
+
+  it('names no Account for a swap kept without one, and is still not signed', async () => {
+    const r = rig()
+    const { state, executor } = await due(r)
+    r.w.walletKeyAt = () => new Uint8Array([2, ...new Uint8Array(32).fill(1)])
+    const refused = await refusal(executor.refund?.(state, PAYER, r.signal) ?? Promise.resolve())
+    expect(refused).toBeInstanceOf(RefundAccountError)
+    expect((refused as RefundAccountError).account).toBeUndefined()
+    expect(r.w.refundSigns).toBe(0)
   })
 
   it('refuses a leg that is not waiting on a refund', async () => {

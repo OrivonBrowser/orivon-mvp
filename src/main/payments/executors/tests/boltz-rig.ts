@@ -63,6 +63,8 @@ export interface World {
   confirmations: Map<string, number>
   /** Makes the node's answer about a transaction fail. */
   confirmationsDown: boolean
+  /** The address the wallet pays from and takes a refund to: the main Account's. */
+  address: string
   sent: Uint8Array[]
   sendError: PortError | null
   /** The confirmations a refund has once it is sent; 0 leaves it in the mempool. */
@@ -78,12 +80,13 @@ export interface World {
   signedRefund: Uint8Array | undefined
 }
 
-export function world (over: { network?: 'mainnet' | 'regtest', timeout?: number } = {}): World {
+export function world (over: { network?: 'mainnet' | 'regtest', timeout?: number, account?: string } = {}): World {
   const timeout = over.timeout ?? TIMEOUT
-  const record = recordOf({ invoice: INVOICE, network: over.network ?? 'mainnet' }, over.network ?? 'mainnet', timeout)
+  const made = recordOf({ invoice: INVOICE, network: over.network ?? 'mainnet' }, over.network ?? 'mainnet', timeout)
+  const record = over.account === undefined ? made : { ...made, account: over.account }
   return {
     record, now: NOW, settled: [], kept: record, tip: TIP, rate: 12, word: 'transaction.confirmed', down: false, statusCalls: 0, historyCalls: 0,
-    coins: [{ txid: '11'.repeat(32), index: 0, sats: Number(FUNDS), address: OWN_ADDRESS }], utxos: [], history: [], deposits: [], raws: new Map(), confirmations: new Map(), confirmationsDown: false,
+    coins: [{ txid: '11'.repeat(32), index: 0, sats: Number(FUNDS), address: OWN_ADDRESS }], utxos: [], history: [], deposits: [], raws: new Map(), confirmations: new Map(), confirmationsDown: false, address: OWN_ADDRESS,
     sent: [], sendError: null, refundConfirmations: 1, lockupSigns: 0, refundSigns: 0, refundPayers: [], refundPsbts: [], refundAnswer: 'sign', walletKeyAt: () => secp256k1.getPublicKey(REFUND_PRIVATE, true), signedRefund: undefined
   }
 }
@@ -101,7 +104,7 @@ function signRefund (psbt: Uint8Array, key: Uint8Array): Uint8Array {
 export function ports (w: World): BoltzPorts {
   return {
     btc: {
-      address: async () => OWN_ADDRESS,
+      address: async () => w.address,
       coins: async () => w.coins,
       feeRate: async () => w.rate,
       build: async (outputs) => {

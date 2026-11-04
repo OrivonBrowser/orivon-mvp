@@ -1,6 +1,7 @@
 // The "Payments in progress" panel as plain data, and the words of a stuck payment. Every sentence is Orivon's own for the state a leg is
 // in; what a facilitator or a network said is never shown, and what the file holds is shown only after it was read as a leg of this version.
 import type { Leg } from '../../payments/types.js'
+import { shown } from '../wallet/wallet-popover-view.js'
 import type { PaymentItemView, PaymentLegView, PaymentsView } from '../wallet/wallet-popover-view.js'
 import { NOT_SENT_FAILURE } from './executors/executor.js'
 import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
@@ -21,6 +22,7 @@ const REASON_WORDS: Readonly<Record<ProblemReason, string>> = {
   'no-executor': 'the service for a step is not available',
   'waiting-signature': 'it is waiting for your signature',
   'waiting-refund': 'your refund is waiting for your signature',
+  'waiting-refund-account': 'your refund waits for the Account the swap was made with to be the main Account',
   slow: 'a step is taking longer than expected',
   unreadable: 'a saved payment could not be read'
 }
@@ -36,6 +38,9 @@ const MECHANISM_WORDS: Readonly<Record<Leg['mechanism'], string>> = {
   shield: 'Shield',
   unshield: 'Unshield'
 }
+
+/** The longest Account name the panel shows. */
+const ACCOUNT_SHOWN = 60
 
 const siteWords = (origin: string): string => origin.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '')
 
@@ -106,9 +111,17 @@ function fundsWords (payment: StoredPayment): string {
   return payment.legs.some(mayHaveSent) ? 'A transaction was sent: its outcome is in your wallet\'s activity.' : 'Nothing was sent.'
 }
 
+/** The Account a refund waits for, named when the swap kept its name; the name is the Account's own text, so it is shown bounded and on one line. */
+function refundAccountWords (name: string | undefined): string {
+  const who = name === undefined ? 'the Account' : `${shown(name, ACCOUNT_SHOWN)}, the Account`
+  return `Now: your refund waits for ${who} this swap was made with. Make it the main Account to sign the refund, then use Ask again.`
+}
+
 export interface ViewContext {
   /** Payments whose leg waits for the person, by the reason it was parked: asked once this launch and answered with no decision. */
   readonly parked: ReadonlyMap<string, StopReason>
+  /** The Account a parked refund waits for, by payment id, for a swap that kept its name. */
+  readonly accounts?: ReadonlyMap<string, string>
   /** Records that could not be read, by the id the panel names them with. */
   readonly unreadable: readonly string[]
 }
@@ -135,7 +148,7 @@ function itemOf (payment: StoredPayment, context: ViewContext): PaymentItemView 
     title,
     status: finished ? (refunded ? 'stopped' : 'done') : parked ? 'waiting' : 'active',
     legs,
-    now: finished ? nowWords(current, at) : reason === 'waiting-signature' && refundAt === -1 ? 'Now: waiting for your signature' : parked && refundAt === -1 ? `It is waiting: ${reasonWords(reason)}.` : nowWords(current, at),
+    now: finished ? nowWords(current, at) : reason === 'waiting-refund-account' ? refundAccountWords(context.accounts?.get(payment.id)) : reason === 'waiting-signature' && refundAt === -1 ? 'Now: waiting for your signature' : parked && refundAt === -1 ? `It is waiting: ${reasonWords(reason)}.` : nowWords(current, at),
     ifItStops: ifItStopsWords(current),
     actions: parked ? ['ask-again'] : finished && refunded ? ['dismiss'] : []
   }

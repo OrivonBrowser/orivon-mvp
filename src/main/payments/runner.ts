@@ -9,7 +9,7 @@ import { DIRECT_TRANSFER_ID } from '../../payments/facilitators/direct-transfer.
 import type { Facilitator, PreparedLeg } from '../../payments/facilitator.js'
 import type { PaymentRules, RuleContext, RuleKind } from '../../payments/rules.js'
 import type { Leg } from '../../payments/types.js'
-import { confirmedLeg, LegError } from './executors/executor.js'
+import { confirmedLeg, LegError, RefundAccountError } from './executors/executor.js'
 import type { LegExecutor, LegState, Payer } from './executors/executor.js'
 import { MAX_ACTIVE, MAX_PAYMENTS, readFile, fileText } from './in-progress-model.js'
 import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
@@ -121,6 +121,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   const unreadable: string[] = inert ? [] : [...store.loaded.unreadable, ...(store.loaded.whole ? ['the whole file'] : [])]
   const unreadableSince = deps.now()
   const parked = new Map<string, StopReason>()
+  /** The Account a parked refund waits for, by payment id, when the swap kept its name. */
+  const refundAccounts = new Map<string, string>()
   const slow = new Set<string>()
   const tabs = new Map<string, number>()
   const drivers = new Map<string, Promise<void>>()
@@ -167,6 +169,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   function remove (id: string): void {
     payments = payments.filter((payment) => payment.id !== id)
     parked.delete(id)
+    refundAccounts.delete(id)
     slow.delete(id)
     tabs.delete(id)
     store.write(payments, unreadable)
@@ -180,6 +183,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     outcomes.delete(payment.id)
     tabs.delete(payment.id)
     parked.delete(payment.id)
+    refundAccounts.delete(payment.id)
     slow.delete(payment.id)
     // A payment that moved nothing and a payment that was paid leave no record; one that stopped after funds moved stays until the person dismisses it.
     const moved = payment.legs.some((leg) => leg.held !== undefined || leg.state === 'done')
@@ -337,6 +341,12 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       next = await executor.refund(stored.held as LegState, payerOf(payment).payer, signal)
     } catch (error) {
       if (signal.aborted) return 'parked'
+      // Only the Account the swap was made with can sign its refund: nothing is asked while another is main, and the person is told which one to make main.
+      if (error instanceof RefundAccountError) {
+        if (error.account === undefined) refundAccounts.delete(payment.id)
+        else refundAccounts.set(payment.id, error.account)
+        return park(payment.id, 'waiting-refund-account')
+      }
       // Signed bytes are held: what is left is sending them again, which is no question to the person and goes on being tried.
       if ((stored.held as LegState).refundHex !== undefined && error instanceof LegError && error.kind === 'unavailable') return 'poll'
       // A refund the person answered no, or closed, stays due: it is asked again at the next launch or from the panel, never in a loop here.
@@ -382,6 +392,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   function start (id: string): void {
     if (drivers.has(id) || aborter.signal.aborted) return
     parked.delete(id)
+    refundAccounts.delete(id)
     const running = drive(id).catch((error: unknown) => { log(`[payments] a payment could not go on: ${String(error)}`) }).finally(() => { drivers.delete(id); changed() })
     drivers.set(id, running)
   }
@@ -455,7 +466,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   return {
     begin,
     resume,
-    view: () => paymentsViewOf(payments, { parked, unreadable }),
+    view: () => paymentsViewOf(payments, { parked, unreadable, accounts: refundAccounts }),
     askAgain (id) {
       if (inert || !parked.has(id) || drivers.has(id) || find(id) === undefined) return false
       start(id)

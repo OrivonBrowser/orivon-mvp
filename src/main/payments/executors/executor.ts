@@ -118,6 +118,14 @@ export class LegError extends Error {
   constructor (readonly kind: LegErrorKind, readonly reason: string) { super(reason) }
 }
 
+/**
+ * A refund only the Account its swap was made with can sign, asked while another Account is main: nothing was asked of the person and nothing is
+ * lost, and the refund waits until that Account is main again. `account` is the name that Account had when the swap was made; absent for a swap kept without one.
+ */
+export class RefundAccountError extends LegError {
+  constructor (readonly account?: string) { super('unavailable', 'the Account this swap was made with is not the main Bitcoin Account') }
+}
+
 export const refuse = (reason: string): never => { throw new LegError('refused', reason) }
 
 export const failed = (state: LegState, failure: string): LegState => ({ ...state, phase: 'failed', failure })

@@ -10,7 +10,7 @@ import { readSpendingTransaction } from '../../../wallet/btc/swap-spend.js'
 import { BOLTZ_EXECUTOR_ID } from '../executors/boltz.js'
 import { REFUSAL_GRACE_MS } from '../executors/executor.js'
 import type { LegState } from '../executors/executor.js'
-import { BACKGROUND, claimOf, INVOICE, NOW, PAYER, PREIMAGE, rig, TIMEOUT } from '../executors/tests/boltz-rig.js'
+import { BACKGROUND, claimOf, INVOICE, NOW, PAYER, PREIMAGE, rig, STRANGER_ADDRESS, TIMEOUT } from '../executors/tests/boltz-rig.js'
 import type { Rig } from '../executors/tests/boltz-rig.js'
 import { IN_PROGRESS_FILE } from '../in-progress-store.js'
 import { confirmedPayment, createPaymentRunner } from '../runner.js'
@@ -213,6 +213,66 @@ describe('a Lightning payment through Boltz, carried by the runner', () => {
     expect(stored(dir).legs[0]?.state).toBe('refunded')
     expect(r.w.refundPayers).toEqual([BACKGROUND, BACKGROUND, BACKGROUND])
     expect(hexToBytes(stored(dir).legs[0]?.held?.signedHex ?? '').length).toBeGreaterThan(0)
+  })
+})
+
+describe('a refund that falls due while another Account is main', () => {
+  const OTHER_KEY = new Uint8Array([2, ...new Uint8Array(32).fill(1)])
+
+  it('waits for the Account the swap was made with, by name, signs nothing, and is signed once that Account is main again', async () => {
+    const r = rig({ account: 'Savings' })
+    const dir = dirOf()
+    const swapsKey = r.w.walletKeyAt
+    const runner = runnerOver(r, dir, { live: true, tick (n) { if (n === 1) mine(r); if (n === 2) { r.w.tip = TIMEOUT; r.w.walletKeyAt = () => OTHER_KEY } } })
+    const begun = runner.begin(await planOf(r))
+    await runner.settled()
+    expect(stored(dir).legs[0]?.state).toBe('refund-pending')
+    expect(runner.problems()).toMatchObject([{ reason: 'waiting-refund-account' }])
+    expect(runner.view().items[0]).toMatchObject({
+      status: 'waiting',
+      now: 'Now: your refund waits for Savings, the Account this swap was made with. Make it the main Account to sign the refund, then use Ask again.',
+      ifItStops: expect.stringContaining('refund after block'),
+      actions: ['ask-again']
+    })
+    expect(r.w.refundSigns).toBe(0)
+    r.w.walletKeyAt = swapsKey
+    expect(runner.askAgain(begun.ok ? begun.id : '')).toBe(true)
+    await runner.settled()
+    expect(stored(dir).legs[0]?.state).toBe('refunded')
+    expect(r.w.refundSigns).toBe(1)
+    expect(runner.problems()).toEqual([])
+  })
+
+  it('says the same without a name for a swap kept before the Account was kept, and waits again at the next launch', async () => {
+    const r = rig()
+    const dir = dirOf()
+    const first = runnerOver(r, dir, { live: true, tick (n) { if (n === 1) mine(r); if (n === 2) { r.w.tip = TIMEOUT; r.w.walletKeyAt = () => OTHER_KEY } } })
+    first.begin(await planOf(r))
+    await first.settled()
+    expect(first.view().items[0]?.now).toBe('Now: your refund waits for the Account this swap was made with. Make it the main Account to sign the refund, then use Ask again.')
+
+    const second = runnerOver(r, dir, { live: false, tick () {} })
+    second.resume()
+    await second.settled()
+    expect(stored(dir).legs[0]?.state).toBe('refund-pending')
+    expect(second.problems()).toMatchObject([{ reason: 'waiting-refund-account' }])
+    expect(r.w.refundSigns).toBe(0)
+  })
+
+  it('still waits on the Account, never on a signature, when the refund bytes the leg held no longer fit the main Account', async () => {
+    const r = rig({ account: 'Savings' })
+    const dir = dirOf()
+    r.w.refundConfirmations = 0
+    const first = runnerOver(r, dir, { live: true, tick (n) { if (n === 1) mine(r); if (n === 2) r.w.tip = TIMEOUT; if (n === 4) first.stop() } })
+    first.begin(await planOf(r))
+    await first.settled()
+    expect(stored(dir).legs[0]).toMatchObject({ state: 'refund-pending', held: { refundHex: expect.any(String) } })
+    r.w.walletKeyAt = () => OTHER_KEY
+    r.w.address = STRANGER_ADDRESS
+    const second = runnerOver(r, dir, { live: false, tick (n) { if (n > 3) second.stop() } })
+    second.resume()
+    await second.settled()
+    expect(second.problems()).toMatchObject([{ reason: 'waiting-refund-account' }])
   })
 })
 

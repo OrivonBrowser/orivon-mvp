@@ -22,7 +22,7 @@ import { abandonBitcoin, advanceBitcoin, BITCOIN_CONFIRMATIONS, signPayment } fr
 import type { BitcoinDeps } from './bitcoin-transfer.js'
 import type { BoltzPorts } from './boltz-ports.js'
 import type { ConfirmedLeg, LegExecutor, LegState, Payer } from './executor.js'
-import { failed, isAbsorbing, LegError, refuse } from './executor.js'
+import { failed, isAbsorbing, LegError, RefundAccountError, refuse } from './executor.js'
 
 export const BOLTZ_EXECUTOR_ID = 'boltz-swap'
 
@@ -295,7 +295,7 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
       }
       // The refund is signed with the key the swap was made with: another main Account would sign a refund the swap's script does not accept.
       const key = await ports.sign.refundKey(record.refundIndex, payer, signal).catch((error: unknown) => { throw error instanceof LegError ? error : unavailable('the wallet could not give the refund key') })
-      if (bytesToHex(key) !== record.refundPublicKey) throw unavailable('the Account this swap was made with is not the main Bitcoin Account')
+      if (bytesToHex(key) !== record.refundPublicKey) throw new RefundAccountError(record.account)
       const estimate = await ports.btc.feeRate(signal).catch(() => null)
       const rate = estimate === null || !(estimate >= 1) ? FALLBACK_REFUND_RATE : Math.min(estimate, MAX_REFUND_FEE_RATE)
       const built = buildSwapRefund(rebuilt.tree, rebuilt.outputKey, lockup, payee.script, rate)
