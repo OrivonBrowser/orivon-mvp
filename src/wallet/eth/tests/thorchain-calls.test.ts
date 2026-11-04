@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decodeApprove, DEPOSIT_TOPIC, depositLog, encodeApprove, encodeDepositWithExpiry, readDepositEvent, readTransferOut, TRANSFER_OUT_TOPIC, transferOutLog } from '../thorchain-calls.js'
+import { decodeApprove, DEPOSIT_TOPIC, depositLog, encodeApprove, encodeDepositWithExpiry, readDepositEvent, readTransferFailed, readTransferOut, TRANSFER_FAILED_TOPIC, TRANSFER_OUT_TOPIC, transferFailedLog, transferOutLog } from '../thorchain-calls.js'
 import { readRouterDeposit } from '../decoders/thorchain-router.js'
 
 const VAULT = '0x4444444444444444444444444444444444444444'
@@ -11,6 +11,8 @@ describe('the router\'s events', () => {
   it('are told by the topics THORChain\'s router emits: keccak-256 of the event signatures', () => {
     expect(TRANSFER_OUT_TOPIC).toBe('0xa9cd03aa3c1b4515114539cd53d22085129d495cb9e9f9af77864526240f1bf7')
     expect(DEPOSIT_TOPIC).toBe('0xef519b7eb82aaf6ac376a6df2d793843ebfd593de5f1a0601d3cc6ab49ebb395')
+    expect(TRANSFER_FAILED_TOPIC).toBe('0xa6a370fa655359af5f69091e908830c250b8daffb80f6b578741423ae4c47ab1')
+    expect(transferFailedLog({ vault: VAULT, to: TO, asset: null, amount: 1n, memo: 'OUT:A' }).topics[0]).toBe(TRANSFER_FAILED_TOPIC)
     expect(transferOutLog({ vault: VAULT, to: TO, asset: null, amount: 1n, memo: 'OUT:A' }).topics[0]).toBe(TRANSFER_OUT_TOPIC)
     expect(depositLog({ vault: VAULT, asset: null, amount: 1n, memo: '=:BTC.BTC:x' }).topics[0]).toBe(DEPOSIT_TOPIC)
   })
@@ -19,6 +21,14 @@ describe('the router\'s events', () => {
     const log = { address: ROUTER, ...transferOutLog({ vault: VAULT, to: TO, asset: USDC, amount: 123_456n, memo: 'OUT:ABC' }) }
     expect(readTransferOut(log)).toEqual({ vault: VAULT, to: TO, asset: USDC.toLowerCase(), amount: 123_456n, memo: 'OUT:ABC' })
     expect(readTransferOut({ address: ROUTER, ...transferOutLog({ vault: VAULT, to: TO, asset: null, amount: 7n, memo: 'REFUND:ABC' }) })?.asset).toBeNull()
+  })
+
+  it('read a payout that bounced back: the same fields as a payout, from the router\'s own `TransferFailed`', () => {
+    const log = { address: ROUTER, ...transferFailedLog({ vault: VAULT, to: TO, asset: null, amount: 5n, memo: 'OUT:ABC' }) }
+    expect(readTransferFailed(log)).toEqual({ vault: VAULT, to: TO, asset: null, amount: 5n, memo: 'OUT:ABC' })
+    expect(readTransferOut(log)).toBeNull()
+    expect(readTransferFailed({ address: ROUTER, ...transferOutLog({ vault: VAULT, to: TO, asset: null, amount: 5n, memo: 'OUT:ABC' }) })).toBeNull()
+    expect(readTransferFailed({ address: ROUTER, topics: log.topics, data: log.data.slice(0, 40) })).toBeNull()
   })
 
   it('read a deposit back', () => {

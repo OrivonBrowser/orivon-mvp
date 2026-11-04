@@ -4651,3 +4651,54 @@ PT-FX-64-3  A hidden integration page that calls window.print() raises no print 
   Evidence:  A screen recording of step 2 and the print queue after step 3
   Status:    open
 ````
+
+### FX-70 An Ether payout from THORChain is not read as paid when the router took it back, and a THORChain leg in progress keeps its swap across a relaunch
+
+````
+PT-FX-70-1  The pinned THORChain router, on a fork of mainnet, hands the Ether of a payout to a proxy wallet back to the vault, and the browser refuses that payee
+  Added:     2026-11-04, FX-70, branch wip/int-FX-70
+  Check:     What the real router at the pinned address writes when its send of Ether to a contract with a fallback fails, and that the browser refuses to promise an Ether payout to that contract
+  Why here:  The unit tests use a router the test wrote: the event the real router writes for a bounced send (its name, fields and whether it exists in the pinned version) and the 2300-gas behaviour are only seen against the real bytecode at the pinned address
+  Setup:     ORIVON_DEVNETS=1 and Docker (test/support/devnets/README.md); anvil forking mainnet at a recent block with the vault account impersonated; a Safe proxy deployed at a fresh address, and a plain account
+  Steps:     1. From the impersonated vault call transferOut on the pinned router with the Ether value, the proxy as the payee and the memo OUT:<64 hex digits>. 2. Read the receipt's logs and the balances of the vault and the proxy before and after. 3. Repeat with the plain account as the payee. 4. In a build of this branch, confirm a Bitcoin to Ether payment whose receiving address is the proxy, and again the plain account
+  Expected:  Step 2: the proxy's balance is unchanged and the vault's too (the Ether came back), and the receipt carries a TransferOut for the proxy; note every other log the router wrote, and whether one has the first topic keccak256("TransferFailed(address,address,address,uint256,string)"). Step 3: the plain account's balance rose by the value. Step 4: the proxy is refused with a line about a contract and nothing is signed; the plain account goes on to the signature sheet.
+  Failure:   A proxy balance that rose: the router delivered, so the refusal is stricter than needed. No TransferFailed log in step 2: the router writes none, and only the refusal of step 4 protects the payee, which the tester reports so that the log check can be dropped or its signature corrected. A contract payee that reaches the signature sheet in step 4: the code was not read.
+  Evidence:  The receipt's logs and the four balances, and a screenshot of the refusal and of the sheet
+  Status:    open
+
+PT-FX-70-2  A Bitcoin to Ether payment is quit mid-swap and relaunched, on Windows and macOS, and still ends paid
+  Added:     2026-11-04, FX-70, branch wip/int-FX-70
+  Check:     A THORChain leg whose deposit is in and whose payout is awaited is taken up again at the next launch from the file, watched on the destination chain, and ends paid without a second payment
+  Why here:  The unit test writes and reads the file in one process and drives the executor with fakes; the real quit, the real file in the profile and the real executor ports after a relaunch are only seen on each system
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; the THORNode mock and a Bitcoin regtest node from test/support/devnets (ORIVON_DEVNETS=1) with a payee that is an account; a shop page that asks for Ether and is paid through Bitcoin
+  Steps:     1. Pay through the route with the THORChain leg and wait until the panel says the deposit is in and the payout is awaited. 2. Quit the browser. 3. Make the mock list the payout and the destination chain show it. 4. Start the browser again and open orivon://wallet. 5. Wait a minute without paying again.
+  Expected:  After step 4 the payment is listed as waiting for the payout, never as stopped by a check; after step 5 it is gone as paid, the shop is told it was paid, and the Bitcoin wallet shows one deposit only.
+  Failure:   A payment shown as stopped by a check before a step, or a record under Unreadable payments: the swap the leg waits on was lost across the restart. A second deposit: the leg was started again.
+  Evidence:  The payments panel after steps 1, 4 and 5, and the wallet's Bitcoin history
+  Status:    open
+````
+### FX-61 The verifier and names: a record an installed resolver chose is held and worded as a resolver's, and .localdomain is not an installed resolver's to claim
+
+````
+PT-FX-61-1  The question about a name an installed resolver pointed at says a resolver chose it, in a real window on Windows and macOS
+  Added:     2026-11-03, FX-61, branch wip/int-FX-61
+  Check:     That a site holding a broad grant, loaded under a name an installed name resolver answers, is held back with a question that names the resolver and says it does not prove its answers, with a button that says "Load what the resolver says", and that the page behind it says a name resolver you installed said where the name points
+  Why here:  The unit specs compare the words and the e2e specs press the real buttons in a stand-in window; only a person in each system's real window reads whether the question reads as the resolver's and not as the light client's or an Ethereum node's, and whether the double press is hard to take by accident
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a Web3site fixture that holds the Account grant, was just given it and has no confirmation yet, under a name in a namespace only the fixture resolver serves (no node override); a name resolver fixture integration installed through the real flow for that namespace, answering with a CID
+  Steps:     1. Reload the site. 2. Read the held page and the question without answering. 3. Press Not now. 4. Reload the site and press 'Load what the resolver says' once, then twice. 5. Open Site information
+  Expected:  Step 2: the page reads "A name resolver you installed said where this name points", and the question reads "<resolver> is a name resolver you installed, and it does not prove its answers", with buttons "Not now" and "Load what the resolver says" and nothing about an Ethereum node. Step 3: Not now leaves the held page. Step 4: the load button asks for a second press and then loads the CID. Step 5: names the resolver as the one that said so, not proven
+  Failure:   A question that says "Ethereum node" or "Helios": the resolver is worded as a node. The site running with no question: the resolver's word is counted as checked again
+  Evidence:  A screenshot of the held page, of the question, and of Site information on each system
+  Status:    open
+
+PT-FX-61-2  A name resolver cannot take .localdomain from a network that uses it, and the router's own name still opens
+  Added:     2026-11-03, FX-61, branch wip/int-FX-61
+  Check:     That an integration declaring a name resolver for `.localdomain` is refused at install as a reserved name, and that an address such as `http://router.localdomain/` on a network whose router answers it still reaches the router and is not sent to Orivon's own verifier
+  Why here:  The unit specs read the lists of reserved and home-network names; only a computer on a network that really names its machines under `.localdomain` shows that the name still reaches the router and that the install is refused before the launch map is built
+  Setup:     A Windows and a macOS computer on a network whose router or a machine answers a name under `.localdomain` (a router that does, or an entry in the system's hosts file for `router.localdomain` that points at a local web server), a test build of this branch with a fresh profile, and an integration fixture declaring a name resolver for `.localdomain`
+  Steps:     1. Try to install the fixture through the real flow and read the answer. 2. Quit and start Orivon again. 3. Open `http://router.localdomain/`
+  Expected:  Step 1: the install is refused, naming `.localdomain` as a name the internet or Orivon already uses. Step 3: the router's or the local server's own page opens, over plain HTTP with no certificate, and no page of the fixture appears
+  Failure:   The fixture installs: the name is not reserved. The router's name shows a page with a valid certificate and the resolver's content: the name was routed to the verifier
+  Evidence:  The refusal text of step 1 and a screenshot of step 3 on each system
+  Status:    open
+````

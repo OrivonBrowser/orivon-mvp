@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GatewaysOffered, MAX_NODE_NAME, ResolutionError, SourceOffered, integrationSourceName, isBuiltinSourceName, rootId } from '../records.js'
+import { GatewaysOffered, MAX_NODE_NAME, ResolutionError, SourceOffered, installedNodeName, integrationSourceName, isBuiltinSourceName, rootId } from '../records.js'
 
 describe('rootId', () => {
   it('is the CID of an IPFS or Swarm root', () => {
@@ -55,5 +55,22 @@ describe('integrationSourceName', () => {
 
   it('leaves a name that only contains one alone', () => {
     expect(integrationSourceName('Helios Pro')).toBe('Helios Pro')
+  })
+})
+
+describe('installedNodeName', () => {
+  it('is the name of the node, cleaned and cut, and a name when it has none', () => {
+    expect(installedNodeName('dRPC')).toBe('dRPC')
+    expect(installedNodeName('  d\u202eRPC\u200b ')).toBe('dRPC')
+    expect(installedNodeName('x'.repeat(200))).toBe('x'.repeat(MAX_NODE_NAME))
+    expect(installedNodeName(' \u200b ')).toBe('Ethereum node')
+  })
+
+  it.each(['Helios', 'helios', ' H e l i o s ', 'Hel\u00ADios', 'Orivon', 'ENS', 'the address', `Helios${'!'.repeat(58)}`])('qualifies %j, which would pass for one of Orivon\'s own sources', (name) => {
+    expect(isBuiltinSourceName(name)).toBe(true)
+    const shown = installedNodeName(name)
+    expect(shown).toMatch(/ \(installed node\)$/)
+    expect(shown.length).toBeLessThanOrEqual(MAX_NODE_NAME)
+    expect(isBuiltinSourceName(shown)).toBe(false)
   })
 })

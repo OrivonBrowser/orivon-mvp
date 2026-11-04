@@ -27,7 +27,7 @@ every answer from it is proven, and decides where an offchain lookup may go.
 order applies to the next name: a list of `{ id, name, proven, provider }`. A node that did not answer (unavailable,
 still syncing) passes the name to the next; an answer about the name itself (`not-found`,
 `invalid-name`) and a failed proof (`unverifiable`, a detected lie that the next node's unproven answer would hide)
-are final, and a cancelled load stops the walk. When no node answers, the failure is the most
+are final, and a cancelled load stops the walk. The resolver says which of its empty answers and `not-found`s were the word of a node that does not prove its answers (`NameResolver.unprovenAnswerBy`), so [`../verifier-host/integration-names.ts`](../verifier-host/integration-names.ts) never asks an installed `.eth` resolver in its place. When no node answers, the failure is the most
 specific one. Every record then carries `answeredBy` (the node's id and name, and whether it proves its answers; [the decision](../../../docs/decisions/ADR-TBD-integrations-use-each-other-through-codes.md)), and only a
 proven answer counts toward the proof of the name (`pointer-chain.ts`). The selection holds Helios, in this process, which is the speed shortcut of two built-ins sharing one, and any node the person ordered, which the verifier host reaches through main; an entry that `followsOffchain` is a node that follows EIP-3668 lookups itself. All nodes share the one offchain budget of a resolution, and each but the last is given a share of the time (`subDeadlineMs`), so a node that never answers leaves the next some.
 

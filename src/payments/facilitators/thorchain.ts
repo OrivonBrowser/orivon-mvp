@@ -11,7 +11,7 @@ import type { AssetRef, Leg, LegRequest, QuotedLeg } from '../types.js'
 import { isUnits } from '../units.js'
 import { fromThorUnits, quantized, thorPairOf, toThorUnits, toThorUnitsCeil } from './thorchain-assets.js'
 import type { ThorAsset } from './thorchain-assets.js'
-import { destinationRefusal, ethereumRouter, quoteRefusal, vaultsFor } from './thorchain-checks.js'
+import { contractRefusal, destinationRefusal, ethereumRouter, quoteRefusal, vaultsFor } from './thorchain-checks.js'
 import { expectedFor, limitOf } from './thorchain-memo.js'
 
 export const THORCHAIN_ID = 'builtin:thorchain'
@@ -53,6 +53,8 @@ export interface ThorchainDeps {
   /** The network Bitcoin addresses are for: `mainnet` as shipped. */
   readonly bitcoinNetwork: BtcNetwork
   readonly thornode: ThornodeReads
+  /** The code at an Ethereum address, empty for an account: read before an Ether payout is promised to it. */
+  readonly code: (address: string, signal?: AbortSignal) => Promise<Uint8Array>
 }
 
 const probeOf = (asset: ThorAsset): bigint => PROBE_THOR[asset.notation] ?? PROBE_THOR[asset.ref.asset] ?? 1_000_000n
@@ -132,6 +134,11 @@ export function createThorchainFacilitator (deps: ThorchainDeps): Facilitator {
       const { from, to } = pair
       const unusable = destinationRefusal(to, details.destination, deps.bitcoinNetwork)
       if (unusable !== undefined) throw new ThorchainRefusal('destination', unusable)
+      if (to.kind === 'ether') {
+        const code = await deps.code(details.destination, signal).catch(() => null)
+        const held = code === null ? 'the destination could not be checked for a contract' : contractRefusal(to, code)
+        if (held !== undefined) throw new ThorchainRefusal('destination', held)
+      }
       const amount = toThorUnits(from, leg.input)
       if (amount <= 0n || fromThorUnits(from, amount) !== leg.input) throw new ThorchainRefusal('amount', 'THORChain counts eight decimals and this amount has more')
       const read = vaultsFor(await deps.thornode.inboundAddresses(signal).catch(() => []), pair, deps.bitcoinNetwork)

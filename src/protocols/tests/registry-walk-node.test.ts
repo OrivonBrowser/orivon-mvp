@@ -82,6 +82,18 @@ describe('a load an Ethereum node that does not prove its answers pointed at', (
     expect((await registryOf({ 'ipfs-node': source('ipfs-node') }).walk('a.eth', [unproven(contenthash())], request())).site.servedFrom?.source).toBe('ipfs-node')
   })
 
+  it('holds a record an installed name resolver said the same way, and says that a resolver, not a node, chose it', async () => {
+    const ipfs = source('ipfs-node')
+    const said: NameRecord = { ...contenthash(), provenance: { via: 'integration', provider: 'Fixture names', proven: false } }
+    const error = await registryOf({ 'ipfs-node': ipfs }).walk('a.eth', [said], nodeHeld).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(SourceHeld)
+    expect(error).toMatchObject({ row: 'ipfs-node', node: 'Fixture names', resolver: true })
+    expect((error as SourceHeld).message).toContain('name resolver Fixture names')
+    expect((error as SourceHeld).message).not.toContain('Ethereum node')
+    expect(ipfs.calls).toEqual([])
+    expect((await registryOf({ 'ipfs-node': source('ipfs-node') }).walk('a.eth', [said], request({ holdUnchecked: ['https', 'http'] }))).site.servedFrom?.source).toBe('ipfs-node')
+  })
+
   it('holds the cross-check\'s second source the same way', async () => {
     const ipfs = source('ipfs-node')
     const record = unproven(contenthash())
