@@ -17,7 +17,7 @@ import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
-import { confirmGone, pressConfirm, waitConfirm } from '../support/confirm-support.js'
+import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { allowOnThisSite, request, refused } from '../integrations/ethereum-support.js'
@@ -28,7 +28,7 @@ import { connectDapp, heard, heardAccounts, listen } from '../integrations/ether
 import type { AppServer } from '../integrations/use-support.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
 import { collected, windowGeometry } from '../support/qa-evidence.mjs'
-import { armButton, click, forgeUserActivation, NO_SHEET_WORDS, payOutcome, settled, waitNotice } from '../integrations/pay-support.js'
+import { armButton, click, forgeUserActivation, payOutcome, settled } from '../integrations/pay-support.js'
 import { armWorker, waitWorkerReply, workerPayScripts } from '../integrations/pay-worker-support.js'
 import { registerBareSite, startAppServer } from '../integrations/use-support.js'
 import { answerQuestion, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
@@ -245,9 +245,10 @@ describe('orivon.pay is started by the person and bound to the site the browser 
         const question = await readQuestion(await waitQuestion(app))
         check('the question names the site that asked', question.origin.includes(new URL(first.origin).host) && !question.origin.includes('victim'), question.origin)
         await answerQuestion(app, 'Allow on this site')
-        const notice = await waitNotice(app)
-        check('so does the notice where the sheet will be', notice.said.origin.includes(new URL(first.origin).host) && notice.said.message === NO_SHEET_WORDS, notice.said.origin)
-        await answerQuestion(app, 'Close')
+        const sheet = await waitConfirm(app)
+        const sheetSaid = await readConfirm(sheet)
+        check('so does the payment sheet', sheetSaid.asker.includes(new URL(first.origin).host) && !sheetSaid.asker.includes('victim') && sheetSaid.asks === 'asks you to pay 25.00 USD', JSON.stringify(sheetSaid))
+        await pressReject(sheet)
         check('the payment ends unpaid like any other', (await settled(first, viewA, 0)).ended?.error === 'denied')
 
         const viewB = await visit(app, chrome, `${second.origin}/`)

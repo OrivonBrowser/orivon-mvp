@@ -47,6 +47,20 @@ describe('a payment that runs while the browser does', () => {
     expect(ctx.runner.problems()).toEqual([])
   })
 
+  it('gives the transaction of the last leg with the outcome, for the receipt, and none for a payment that did not complete', async () => {
+    const paid = rig()
+    const begun = paid.runner.begin(planOf(TWO))
+    await paid.runner.settled()
+    expect(begun.ok && await begun.outcome).toBe('paid')
+    expect(begun.ok && await begun.txid).toBe(`0x${'ab'.repeat(32)}`)
+
+    const short = rig({ executors: [fakeExecutor('fake', { delivered: '24999999' })] })
+    const stopped = short.runner.begin(planOf(TWO))
+    await short.runner.settled()
+    expect(stopped.ok && await stopped.outcome).toBe('failed')
+    expect(stopped.ok && await stopped.txid).toBeUndefined()
+  })
+
   it('writes the signed bytes to disk before the first send, and never signs the leg again after a restart', async () => {
     const seen: string[] = []
     const first = rig({ executors: [fakeExecutor('fake', { advance: (state) => { seen.push(first.file()); first.runner.stop(); return state } })] })

@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest'
+import type { PaymentRules } from '../../../payments/rules.js'
+import { NO_RULES } from '../../../payments/rules.js'
+import type { Leg, Route } from '../../../payments/types.js'
+import { assetWords, brokenWords, legView, routeView, ruleLine, scoreWords, stepWords, timeWords } from '../payment-routes.js'
+import type { RouteWords } from '../payment-routes.js'
+
+const ETH = { code: 'ETH_0_1', asset: 'ETH' }
+const USDC = { code: 'ETH_0_1', asset: 'USDC' }
+const names = (id: string): string => ({ 'dex-a': 'Uniswap', 'dex-b': 'Changelly' })[id] ?? id
+
+function leg (over: Partial<Leg> = {}): Leg {
+  return {
+    from: ETH, to: USDC, mechanism: 'swap', input: 1_000_000_000_000_000n, output: 25_000_000n, fee: { asset: ETH, amount: 400_000_000_000_000n },
+    expiresAt: 1, duration: { expected: 60, worst: 600 }, custody: 'none', ifItFails: 'the provider returns your funds', facilitator: 'dex-a', provider: 'https://dex-a.example', score: 4,
+    inputs: { custody: 'none', timelockBlocks: null, whoCanStop: ['you'] }, ...over
+  }
+}
+const route = (legs: Leg[], over: Partial<Route> = {}): Route => ({ id: 'x', paymentType: 'ethereum', legs, score: 4, expiresAt: 1, duration: { expected: 60, worst: 600 }, ...over })
+const words = (over: Partial<RouteWords> = {}): RouteWords => ({
+  facilitatorName: names,
+  decimalsOf: (asset) => asset.asset === 'ETH' ? 18 : asset.asset === 'USDC' ? 6 : undefined,
+  rule: { unit: { symbol: 'USD', decimals: 2 }, priceFee: (fee) => fee.amount === 0n ? 0n : fee.amount / 10n ** 14n },
+  account: 'Main account',
+  ...over
+})
+
+describe('the words of a row', () => {
+  it('writes an asset with its network', () => {
+    expect(assetWords(USDC)).toBe('USDC (Ethereum)')
+    expect(assetWords({ code: 'BTC_0_1', asset: 'BTC' })).toBe('BTC (Bitcoin)')
+    expect(assetWords({ code: 'ETH_0_1', asset: 'USDC@sepolia' })).toBe('USDC (Ethereum Sepolia)')
+  })
+
+  it('writes the time in a unit a person reads', () => {
+    expect(timeWords(30)).toBe('under 1 min')
+    expect(timeWords(120)).toBe('about 2 min')
+    expect(timeWords(7200)).toBe('about 2 h')
+    expect(timeWords(3 * 86400)).toBe('about 3 days')
+    expect(timeWords(Number.NaN)).toBe('time unknown')
+  })
+
+  it('writes the score of a leg, a route, and an unrated one', () => {
+    expect(scoreWords(4)).toBe('L4')
+    expect(scoreWords('not-rated')).toBe('not rated')
+    expect(scoreWords(undefined)).toBe('not rated')
+  })
+
+  it('shows a route as where it starts, each step that changes what is held, and the shortened address it ends at', () => {
+    const view = routeView(route([leg()]), { broken: [], waived: [] }, 0, 'r1', { address: '0x2222222222222222222222222222222222222222' }, NO_RULES, words())
+    expect(view).toMatchObject({ id: 'r1', number: 1, account: 'Main account', path: 'ETH (Ethereum) -> USDC (Uniswap)', to: '0x2222..2222', toFull: '0x2222222222222222222222222222222222222222', score: 'L4', fee: 'fee 0.04 USD', time: 'about 1 min', broken: undefined })
+    expect(view.legs).toHaveLength(1)
+  })
+
+  it('drops a transfer in the same asset from the steps, and writes a fee the browser cannot price in the coin it is paid in', () => {
+    const swap = leg()
+    const transfer = leg({ from: USDC, mechanism: 'transfer', facilitator: 'dex-b', fee: { asset: ETH, amount: 21_000_000_000_000n } })
+    const view = routeView(route([swap, transfer]), { broken: [], waived: [] }, 0, 'r1', { address: '0x2222222222222222222222222222222222222222' }, NO_RULES, words({ rule: { unit: { symbol: 'USD', decimals: 2 }, priceFee: () => undefined } }))
+    expect(view.path).toBe('ETH (Ethereum) -> USDC (Uniswap)')
+    expect(view.fee).toBe('fee 0.000421 ETH')
+  })
+
+  it('writes no fee as none and a fee of a coin it does not know as not priced', () => {
+    const free = routeView(route([leg({ fee: { asset: ETH, amount: 0n } })]), { broken: [], waived: [] }, 0, 'r1', { address: '0x22' }, NO_RULES, words())
+    expect(free.fee).toBe('fee none')
+    const unknown = routeView(route([leg({ fee: { asset: { code: 'ETH_0_1', asset: 'ZZZ' }, amount: 5n } })]), { broken: [], waived: [] }, 0, 'r1', { address: '0x22' }, NO_RULES, words({ rule: { unit: { symbol: 'USD', decimals: 2 }, priceFee: () => undefined } }))
+    expect(unknown.fee).toBe('fee not priced')
+  })
+
+  it('describes a step: who holds the funds, who can stop it, and what the provider says apart', () => {
+    const view = legView(leg({ custody: 'custodial', inputs: { custody: 'custodial', timelockBlocks: 24, whoCanStop: ['provider', 'network'] } }), words())
+    expect(view).toMatchObject({ what: 'swap via Uniswap', score: 'L4', custody: 'The provider holds your funds while it runs', lock: 'Time lock: 24 blocks', stoppers: 'Can be stopped by the provider, the network', providerSays: 'the provider returns your funds' })
+    expect(view.ifItStops).toContain('24 blocks')
+    expect(legView(leg({ ifItFails: '' }), words()).providerSays).toBeUndefined()
+  })
+
+  it('says nobody can stop a step that nobody can stop', () => {
+    expect(legView(leg({ inputs: { custody: 'none', timelockBlocks: null, whoCanStop: ['nobody'] } }), words()).stoppers).toBe('Nobody can stop it once it is sent')
+  })
+})
+
+describe('the rule line and the dimmed row', () => {
+  const rules: PaymentRules = { ...NO_RULES, ethereum: [{ kind: 'never-custodial' }, { kind: 'max-fee', limit: '2.00', unit: 'USD' }] }
+
+  it('names the rules of the kind of funds the rows spend, as the person set them', () => {
+    expect(ruleLine(rules, [route([leg()])], names)).toBe('Your rule: Ethereum payments never custodial, fee at most 2.00 USD')
+  })
+
+  it('has no line when the person set no rule for those funds', () => {
+    expect(ruleLine(NO_RULES, [route([leg()])], names)).toBeUndefined()
+    expect(ruleLine(rules, [route([leg()], { paymentType: 'lightning' })], names)).toBeUndefined()
+  })
+
+  it('names the rules of every kind of funds on the list when they differ', () => {
+    const both: PaymentRules = { ...rules, lightning: [{ kind: 'only-facilitators', ids: ['dex-a'] }] }
+    expect(ruleLine(both, [route([leg()]), route([leg()], { paymentType: 'lightning' })], names)).toBe('Your rules: Ethereum payments never custodial, fee at most 2.00 USD; Lightning payments only Uniswap')
+  })
+
+  it('says which rule a row breaks, in the words of the rule', () => {
+    expect(brokenWords(rules, route([leg()]), { broken: ['never-custodial'], waived: [] }, names)).toBe('breaks your rule: never custodial')
+    expect(brokenWords(rules, route([leg()]), { broken: ['max-fee', 'never-custodial'], waived: [] }, names)).toBe('breaks your rule: never custodial, fee at most 2.00 USD')
+    expect(brokenWords(rules, route([leg()]), { broken: [], waived: ['never-custodial'] }, names)).toBeUndefined()
+  })
+})
+
+describe('the step over a signature', () => {
+  it('names the step and the kind of signature for a payment with several, and nothing for one with one', () => {
+    const legs = [leg(), leg({ mechanism: 'transfer', from: USDC })]
+    expect(stepWords(legs, 0)).toBe('Step 1 of 2: sign the swap')
+    expect(stepWords(legs, 1)).toBe('Step 2 of 2: sign the payment')
+    expect(stepWords([leg()], 0)).toBeUndefined()
+    expect(stepWords(legs, 5)).toBeUndefined()
+  })
+})
