@@ -149,6 +149,20 @@ describe('installFromSite: a copy a site carries, held to the hash its declarati
     })
   })
 
+  it('keeps the judgement the question showed with the extension, level and provider, and none when the copy had none', async () => {
+    await withTempDir(async (root) => {
+      const crx = carriedCrx(MANIFEST, makeRsaKeyPair())
+      const kept: unknown[] = []
+      for (const score of [{ level: 3, by: 'Attila', carrier: 'bisq.eth' } as const, undefined]) {
+        const userDataPath = join(root, `userData-${String(kept.length)}`)
+        const { session } = fakeSession()
+        expect((await installFromSite({ userDataPath, session, prompt: ALWAYS_ALLOW }, declared(crx, score === undefined ? {} : { score }))).installed).toBe(true)
+        kept.push(readRegistry(userDataPath)[0]?.judgement)
+      }
+      expect(kept).toEqual([{ level: 3, by: 'Attila' }, undefined])
+    })
+  })
+
   it('does not take over an extension that is installed another way', async () => {
     await withTempDir(async (root) => {
       const userDataPath = join(root, 'userData')
@@ -213,6 +227,21 @@ describe('updateFromSite: a new version arrives only under a new pinned hash, an
       const [entry] = readRegistry(ctx.userDataPath)
       expect(entry?.version).toBe('1.1.0')
       expect(entry?.source).toMatchObject({ kind: 'site', hash: sha256(next.bytes) })
+    })
+  })
+
+  it('judges again at an update: the new version\'s judgement replaces the old, and a version with none clears it', async () => {
+    await withTempDir(async (root) => {
+      const dev = makeRsaKeyPair()
+      const { session } = fakeSession()
+      const ctx: InstallContext = { userDataPath: join(root, 'userData'), session, prompt: ALWAYS_ALLOW }
+      const judged = (level: 1 | 2 | 3 | 4, by: string) => ({ score: { level, by, carrier: 'bisq.eth' } })
+      expect((await installFromSite(ctx, declared(carriedCrx(MANIFEST, dev), judged(3, 'Attila')))).installed).toBe(true)
+      expect(readRegistry(ctx.userDataPath)[0]?.judgement).toEqual({ level: 3, by: 'Attila' })
+      expect(await updateFromSite(ctx, declared(carriedCrx({ ...MANIFEST, version: '1.1.0' }, dev), judged(4, 'Kann')))).toMatchObject({ kind: 'updated' })
+      expect(readRegistry(ctx.userDataPath)[0]?.judgement).toEqual({ level: 4, by: 'Kann' })
+      expect(await updateFromSite(ctx, declared(carriedCrx({ ...MANIFEST, version: '1.2.0' }, dev)))).toMatchObject({ kind: 'updated' })
+      expect(readRegistry(ctx.userDataPath)[0]?.judgement).toBeUndefined()
     })
   })
 

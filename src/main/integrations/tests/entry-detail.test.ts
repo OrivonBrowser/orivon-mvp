@@ -217,6 +217,18 @@ describe('its grants', () => {
     ])
   })
 
+  it('says an installed Account answered a different key for an address it gave before, and only while it is otherwise working', () => {
+    const descriptor = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'here' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
+    const account: AccountIntegration = { type: 'account', id: 'savings', name: 'Savings', descriptors: [descriptor] }
+    const all = seeded(installed(account, 'account'))
+    const asked: string[] = []
+    const health = detailOf(all, `${ORIGIN}#savings`, undefined, { keyChanged: (who) => { asked.push(who); return true } }).health
+    expect(health).toMatchObject({ status: 'failing', reason: 'This Account answered a different key for an address it gave before; the new key was refused.' })
+    expect(asked).toHaveLength(1)
+    expect(detailOf(all, `${ORIGIN}#savings`, undefined, { keyChanged: () => false }).health).toEqual({ status: 'working' })
+    expect(detailOf(all, `${ORIGIN}#savings`, undefined).health).toEqual({ status: 'working' })
+  })
+
   it('words the USB grant by the vendors it names, with the devices the person approved under it', () => {
     const descriptor = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
     const ledger: AccountIntegration = { type: 'account', id: 'ledger', name: 'Ledger', descriptors: [descriptor], hid: [{ vendorId: 0x2c97 }] }
