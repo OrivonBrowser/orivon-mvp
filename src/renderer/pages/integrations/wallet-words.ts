@@ -11,6 +11,12 @@ export const BUILT_IN_ACCOUNT = {
 } as const
 
 export const MANAGE_WORDS = 'Manage in Wallet'
+export const SET_UP_WORDS = 'Set up'
+export const OPEN_SETUP_WORDS = 'Open'
+export const SETUP_LINE = 'Add accounts to this Account, or see the ones it holds, in the page it offers.'
+
+/** The button of an installed Account's own page: Set up while it lists no account, Open once it lists one. */
+export const setupWords = (accounts: number): string => accounts === 0 ? SET_UP_WORDS : OPEN_SETUP_WORDS
 export const IDLE_WORDS = 'Idle'
 /** What a Crypto or an Address list earns when every test at install passed and one of them expected an answer. */
 export const VERIFIED_WORDS = 'Verified implementation'

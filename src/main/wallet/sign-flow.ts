@@ -99,7 +99,7 @@ async function confirmed<T> (deps: SignFlowDeps, work: Work<T>): Promise<T> {
   const { session, context, place } = work
   const sheet: Sheet = place.kind === 'tab'
     ? deps.openForContents(place.contents, work.spec, { signal: context.signal })
-    : deps.askAnchored(work.spec, { kind: 'integration', principal: place.principal })
+    : deps.askAnchored(work.spec, place.payment === true ? { kind: 'internal' } : { kind: 'integration', principal: place.principal })
   // An anchored sheet takes no signal: the call ending closes it.
   const end = (): void => { sheet.finish() }
   context.signal.addEventListener('abort', end, { once: true })

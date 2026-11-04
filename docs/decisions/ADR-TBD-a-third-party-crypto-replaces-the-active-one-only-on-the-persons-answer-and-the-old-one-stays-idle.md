@@ -32,8 +32,10 @@ A Crypto or an Address list a site offers is installed like any integration. The
   is not trust: every run-time check above stays on.
 - **An Address list is a path template and nothing else.** It describes itself (`describe`): a derivation list is one template with exactly one `{i}`, which the
   browser fills in and derives through the person's Account and the coin's Crypto; the list never receives a key or an address. An install accepts the template only
-  inside the coin's own key list and when no list the build offers can give a second site the same address (`templatesCollide`), so a list that repeats an
-  existing path, or has no `{i}`, is refused. A fixed list is described the same way and is for viewing: it never reaches a site, so there is no address of it to sign from.
+  inside the coin's own key list and when no list the build offers can give a second site the same address (`templatesCollide`), so a list that meets another at a different index, or has no `{i}`, is refused; one equal
+  to an existing template gives each group the same address it already has. What it described at install is kept in the grant record, and a list that later describes a
+  different template is struck and no longer offered: a new template comes through an update, which tests it again. A fixed list is refused until a view shows its
+  addresses, because it would carry the badge and do nothing.
 - **Only the coins whose requests the browser can decode and test are installable.** An installed Crypto answers `ETH_0_1` and `NOSTR_0_1`; an install for another coin is
   refused with the list of those it can run. An Address list may list `ETH_0_1`, `BTC_0_1` and `NOSTR_0_1`.
 - **A private window follows the switch.** An installed Crypto or list is copied into the private session only when its "Allow in private windows" switch is on; a
@@ -61,7 +63,7 @@ so a contract cannot make a Crypto's read reach a gateway of its choosing. The c
 A Crypto decides what the person is asked to sign for every site that uses its coin: it builds the request the Account signs. A hostile one can build a
 harmful request, spell the wrong address so every site pays an attacker, or learn the public keys of every site and so link the addresses of sites the
 person keeps apart. The facts the person reads in the sheet are the defence, and they only defend when they describe the bytes the Account hashes.
-An Address list decides which key a site is given, and a template that repeats another gives two sites one address.
+An Address list decides which key a site is given, and a template that meets another at a different index gives two sites one address.
 
 ## Alternatives considered
 
@@ -82,8 +84,8 @@ The Crypto supplies only bytes the Account can sign and a result built from the 
 - A Crypto still sees every site's public keys and so can link the addresses of "separate address for this site". Installing one is a High row, and the question says what it decides.
 - A pass at install proves the Crypto answers the public vectors, not that it will always answer as they do; the run-time checks stay on after "Verified implementation".
 - With several lists or Accounts in use, one Account's used indexes have gaps, because the wallet counts once per coin; another wallet restoring the phrase may need a gap limit above 20.
-- A Crypto for a coin other than `ETH_0_1` and `NOSTR_0_1` waits for a decoder and a test adapter for its requests to run through a proxy.
-- An Address list holds no address, so a fixed list cannot be tested beyond its description.
+- A Crypto for a coin other than `ETH_0_1` and `NOSTR_0_1` is refused. `BTC_0_1` has a decoder and conformance vectors, but building its request and the decoder context of each request are outside `CRYPTO_RULES_0_1`; a code that relies on a community decoder has no proxy path yet.
+- The Crypto is given the public keys of the sites only once the person answered Replace, and never while it is idle.
 
 ## Reversibility
 

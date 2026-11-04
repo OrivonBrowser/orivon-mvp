@@ -6,7 +6,7 @@ const sent = vi.hoisted(() => ({ calls: [] as Array<{ method: string, payload: u
 
 vi.mock('electron', () => ({ contextBridge: {} }))
 vi.mock('../surface/control-call.js', () => ({
-  TIMEOUT_MS: { compat: 240_000 },
+  TIMEOUT_MS: { compat: 340_000, compatEvents: 30_000 },
   call: async (method: string, payload: unknown, timeoutMs: number) => {
     sent.calls.push({ method, payload, timeoutMs })
     if (sent.failure !== undefined) throw sent.failure
@@ -14,7 +14,7 @@ vi.mock('../surface/control-call.js', () => ({
   }
 }))
 
-const { ethereumRequestBridge } = await import('../expose-ethereum.js')
+const { ethereumEventsBridge, ethereumRequestBridge } = await import('../expose-ethereum.js')
 
 beforeEach(() => {
   sent.calls = []
@@ -28,8 +28,8 @@ describe('the request closure', () => {
     expect(await ethereumRequestBridge('eth_chainId', undefined)).toEqual({ ok: true, result: '0x1' })
     expect(await ethereumRequestBridge('personal_sign', ['0x01', '0x02'])).toEqual({ ok: true, result: '0x1' })
     expect(sent.calls).toEqual([
-      { method: 'compat.ethereum', payload: { method: 'eth_chainId' }, timeoutMs: 240_000 },
-      { method: 'compat.ethereum', payload: { method: 'personal_sign', params: ['0x01', '0x02'] }, timeoutMs: 240_000 }
+      { method: 'compat.ethereum', payload: { method: 'eth_chainId' }, timeoutMs: 340_000 },
+      { method: 'compat.ethereum', payload: { method: 'personal_sign', params: ['0x01', '0x02'] }, timeoutMs: 340_000 }
     ])
     expect(240_000).toBeGreaterThan(130_000 + 65_000 + 30_000)
   })
@@ -48,5 +48,34 @@ describe('the request closure', () => {
     expect(await ethereumRequestBridge('eth_accounts', undefined)).toEqual({ ok: false, code: -32603, message: 'Internal error' })
     sent.failure = 'a string'
     expect(await ethereumRequestBridge('eth_accounts', undefined)).toEqual({ ok: false, code: -32603, message: 'Internal error' })
+  })
+})
+
+describe('the events closure', () => {
+  it('waits on compat.awaitEvent with no payload and a budget above the 25 s main waits, and sends no abandon message', async () => {
+    sent.answer = [{ name: 'chainChanged', value: '0x1' }]
+    expect(await ethereumEventsBridge()).toEqual({ kind: 'events', events: [{ name: 'chainChanged', value: '0x1' }] })
+    expect(sent.calls).toEqual([{ method: 'compat.awaitEvent', payload: undefined, timeoutMs: 30_000 }])
+    expect(30_000).toBeGreaterThan(25_000)
+  })
+
+  it('answers idle for a wait that found none, and for a transport timeout', async () => {
+    sent.answer = null
+    expect(await ethereumEventsBridge()).toEqual({ kind: 'idle' })
+    sent.answer = []
+    expect(await ethereumEventsBridge()).toEqual({ kind: 'idle' })
+    sent.failure = Object.assign(new Error('late'), { code: 'timeout' })
+    expect(await ethereumEventsBridge()).toEqual({ kind: 'idle' })
+  })
+
+  it('answers wait when the origin is calling too often, and stop for any final refusal, never rejecting', async () => {
+    sent.failure = Object.assign(new Error('busy'), { code: 'limit' })
+    expect(await ethereumEventsBridge()).toEqual({ kind: 'wait' })
+    for (const code of ['denied', 'unavailable', 'invalid', 'internal']) {
+      sent.failure = Object.assign(new Error(code), { code })
+      expect(await ethereumEventsBridge(), code).toEqual({ kind: 'stop' })
+    }
+    sent.failure = 'a string'
+    expect(await ethereumEventsBridge()).toEqual({ kind: 'stop' })
   })
 })

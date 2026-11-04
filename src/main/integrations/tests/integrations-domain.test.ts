@@ -14,6 +14,8 @@ import { chooseHandler } from '../link-scheme-rows.js'
 import { addExtension, addWidget } from '../../../integrations/registry-edit.js'
 import { entriesOf } from '../../../integrations/registry-model.js'
 import { DEFAULT_LOAD_ORDER } from '../../../protocols/resolution/load-order.js'
+import { createPaymentRulesSettings } from '../../payments/payment-rules-settings.js'
+import { createPaymentRulesStore } from '../../payments/payment-rules-store.js'
 import { builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration, profile } from './support.js'
 
 const caller = { page: 'integrations' as const, contents: {} as WebContents }
@@ -349,6 +351,36 @@ describe('the integrations domain: adding from a site', () => {
   })
 })
 
+describe('the integrations domain: the setup of an installed Account', () => {
+  it('says how many accounts an Account lists, and null where this window offers it no setup', async () => {
+    const accounts = vi.fn(async (id: string) => id === 'https://site.example#ledger' ? 2 : null)
+    const ask = domainOver(open(), { accountSetup: { accounts, open: () => ({ ok: true }) } })
+    expect(await ask({ type: 'setup', id: 'https://site.example#ledger' })).toEqual({ ok: true, accounts: 2 })
+    expect(await ask({ type: 'setup', id: 'https://site.example#other' })).toEqual({ ok: true, accounts: null })
+    expect(await domainOver(open())({ type: 'setup', id: 'https://site.example#ledger' })).toEqual({ ok: true, accounts: null })
+  })
+
+  it('opens the setup for the page that asked, and is unavailable in a build without it', async () => {
+    const opened = vi.fn((): DomainReply => ({ ok: true }))
+    expect(await domainOver(open(), { accountSetup: { accounts: async () => 0, open: opened } })({ type: 'openSetup', id: 'https://site.example#ledger' })).toEqual({ ok: true })
+    expect(opened).toHaveBeenCalledWith('https://site.example#ledger', caller)
+    expect(await domainOver(open())({ type: 'openSetup', id: 'https://site.example#ledger' })).toEqual({ ok: false, reason: 'unavailable' })
+  })
+
+  it('passes on the refusal of a setup this window does not offer', async () => {
+    const ask = domainOver(open(), { accountSetup: { accounts: async () => null, open: () => ({ ok: false, reason: 'unavailable' }) } })
+    expect(await ask({ type: 'openSetup', id: 'https://site.example#ledger' })).toEqual({ ok: false, reason: 'unavailable' })
+  })
+
+  it.each([['no id', {}], ['an id that is not text', { id: 7 }], ['an empty id', { id: '' }]])('refuses to ask for or open a setup with %s', async (_, body) => {
+    const opener = vi.fn((): DomainReply => ({ ok: true }))
+    const ask = domainOver(open(), { accountSetup: { accounts: async () => 0, open: opener } })
+    expect(await ask({ type: 'setup', ...body })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(await ask({ type: 'openSetup', ...body })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(opener).not.toHaveBeenCalled()
+  })
+})
+
 describe('the integrations domain: mixing several Web3 Score providers', () => {
   const switchOf = (on: boolean, accepts = true): NonNullable<IntegrationsDomainDeps['scoreMix']> & { now: () => boolean } => {
     const state = { on }
@@ -381,6 +413,54 @@ describe('the integrations domain: mixing several Web3 Score providers', () => {
   it('says the control is unavailable in a build without the switch, and failed when the setting would not take it', async () => {
     expect(await domainOver(open())({ type: 'setScoreMix', on: false })).toEqual({ ok: false, reason: 'unavailable' })
     expect(await domainOver(open(), { scoreMix: switchOf(true, false) })({ type: 'setScoreMix', on: false })).toEqual({ ok: false, reason: 'failed' })
+  })
+})
+
+describe('the integrations domain: the rules for each payment type', () => {
+  const DIRECT = builtIn('direct-transfer', 'payment', 'payment')
+  const OTHER = builtIn('other-payer', 'payment', 'payment')
+  const never = { kind: 'never-custodial' }
+
+  function rules (shielding: readonly string[] = [], privateSession = false) {
+    const service = createIntegrationsService({ userData: profile(), privateSession, log: quiet })
+    service.seedBuiltIns([DIRECT, OTHER])
+    const store = createPaymentRulesStore({ path: null })
+    const paymentRules = createPaymentRulesSettings({ store, facilitatorIds: () => service.entries().map((row) => row.id), shielding: () => shielding })
+    return domainOver(service, { paymentRules })
+  }
+
+  it('lists the rules and the protocols a facilitator can shield through, and sets and clears one rule at a time', async () => {
+    const ask = rules(['railgun'])
+    expect(await ask({ type: 'paymentRules' })).toEqual({ ok: true, rules: { ethereum: [], 'bitcoin-onchain': [], lightning: [] }, shielding: ['railgun'] })
+    expect(await ask({ type: 'setPaymentRule', paymentType: 'ethereum', kind: 'never-custodial', rule: never })).toEqual({ ok: true })
+    expect(await ask({ type: 'setPaymentRule', paymentType: 'ethereum', kind: 'only-facilitators', rule: { kind: 'only-facilitators', ids: ['builtin:other-payer'] } })).toEqual({ ok: true })
+    expect(await ask({ type: 'setPaymentRule', paymentType: 'ethereum', kind: 'always-shield-through', rule: { kind: 'always-shield-through', protocol: 'railgun' } })).toEqual({ ok: true })
+    expect(await ask({ type: 'paymentRules' })).toMatchObject({ rules: { ethereum: [never, { kind: 'only-facilitators', ids: ['builtin:other-payer'] }, { kind: 'always-shield-through', protocol: 'railgun' }] } })
+    expect(await ask({ type: 'setPaymentRule', paymentType: 'ethereum', kind: 'never-custodial', rule: null })).toEqual({ ok: true })
+    expect(await ask({ type: 'paymentRules' })).toMatchObject({ rules: { ethereum: [{ kind: 'only-facilitators' }, { kind: 'always-shield-through' }] } })
+  })
+
+  it.each([
+    ['a payment type that does not exist', { paymentType: 'monero', kind: 'never-custodial', rule: never }],
+    ['a kind that does not exist', { paymentType: 'ethereum', kind: 'always-cheap', rule: never }],
+    ['a rule of another kind than the one named', { paymentType: 'ethereum', kind: 'max-fee', rule: never }],
+    ['a facilitator that has no row', { paymentType: 'ethereum', kind: 'only-facilitators', rule: { kind: 'only-facilitators', ids: ['builtin:nobody'] } }],
+    ['a shielding protocol no facilitator offers', { paymentType: 'ethereum', kind: 'always-shield-through', rule: { kind: 'always-shield-through', protocol: 'railgun' } }],
+    ['a fee limit of zero', { paymentType: 'ethereum', kind: 'max-fee', rule: { kind: 'max-fee', limit: '0', unit: 'USD' } }],
+    ['no rule field, which is no way to clear one', { paymentType: 'ethereum', kind: 'never-custodial' }]
+  ])('refuses %s, and changes nothing', async (_, body) => {
+    const ask = rules()
+    expect(await ask({ type: 'setPaymentRule', ...body })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(await ask({ type: 'paymentRules' })).toMatchObject({ rules: { ethereum: [], 'bitcoin-onchain': [], lightning: [] } })
+  })
+
+  it('sets no rule in a private window, where no payment is made', async () => {
+    expect(await rules([], true)({ type: 'setPaymentRule', paymentType: 'ethereum', kind: 'never-custodial', rule: never })).toEqual({ ok: false, reason: 'private-session' })
+  })
+
+  it('says the rules are unavailable in a build without them', async () => {
+    expect(await domainOver(open())({ type: 'paymentRules' })).toEqual({ ok: false, reason: 'unavailable' })
+    expect(await domainOver(open())({ type: 'setPaymentRule', paymentType: 'ethereum', kind: 'never-custodial', rule: never })).toEqual({ ok: false, reason: 'unavailable' })
   })
 })
 

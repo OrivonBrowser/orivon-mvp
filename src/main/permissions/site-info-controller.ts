@@ -65,6 +65,8 @@ export interface SiteSummary {
 export interface AppEntry {
   /** Why `origin` is an app Orivon was never let into, when it is one. */
   readonly notLetIn: (origin: string) => 'later' | 'declined' | undefined
+  /** The standard codes the manifest of `origin` declared when it was last read and not let in; undefined when this run has not read it. */
+  readonly declaredBy?: (origin: string) => readonly string[] | undefined
   /** Gives the first-visit question back for `origin`. */
   readonly askAgain: (origin: string) => Promise<boolean>
   /** Called after a switch of the popup moved, so the key can show or drop its dot. */
@@ -204,11 +206,11 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     return { toCid: offer.toCid, toVersion: offer.toVersion, fromVersion: offer.fromVersion, verified: offer.verified, level: offer.level, reasons: offer.reasons.map((reason) => reasonText(reason, offer)) }
   }
 
-  /** The codes the manifest of an app never let in declares; none when it cannot be read. */
+  /** The codes the manifest of an app never let in declares: as the visit that was dismissed or refused read it, else as a registered manifest holds it; none when neither is there. */
   async function declaredCodesOf (origin: string): Promise<readonly string[]> {
     if (ctx.broker === undefined) return []
     try {
-      return await declaredCodeNames(ctx.broker, ctx.standards, origin)
+      return await declaredCodeNames(ctx.broker, ctx.standards, origin, entry.declaredBy?.(origin))
     } catch {
       return []
     }

@@ -2,9 +2,11 @@
 // it takes the place of the active one only on the person's answer, a second press, and only when every site already connected to the
 // coin would keep its address. The Crypto it replaces stays installed and idle, one click back. Going back to the build's own Crypto
 // asks nothing: it is the one the person already trusts.
+import { INSTALLABLE_CRYPTO_CODES } from '../../integrations/dependency-graph.js'
 import { replaceActive } from '../../integrations/registry-edit.js'
 import { findEntry } from '../../integrations/registry-model.js'
 import type { EntryRef, IntegrationEntry } from '../../integrations/registry-model.js'
+import type { AddressProblem } from './crypto-address-check.js'
 import type { DomainReply } from '../integrations/integrations-domain.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
@@ -22,11 +24,14 @@ export interface CryptoReplaceDeps {
   readonly service: Pick<IntegrationsService, 'entries' | 'change' | 'privateSession'>
   /** Why Orivon turned a row off, if it did. */
   readonly turnedOff: (entry: IntegrationEntry) => boolean
-  /** Whether every site connected to the coin keeps its address under the Crypto of `row`: the site that would not, or undefined. */
-  readonly changesAddressOf: (row: IntegrationEntry) => Promise<string | undefined>
+  /** Whether every site connected to the coin keeps its address under the Crypto of `row`: the site that would not or could not be checked, or undefined. */
+  readonly changesAddressOf: (row: IntegrationEntry) => Promise<AddressProblem | undefined>
 }
 
 const nameOf = (row: IntegrationEntry): string => row.builtIn ? `${row.name} (built in)` : row.name
+
+/** Whether the wallet asks the Crypto of this row: one installed for a coin the build runs. A row for any other coin has no rules of the browser's to hold it to, and making it the default asks nothing. */
+const isAsked = (row: IntegrationEntry): boolean => !row.builtIn && INSTALLABLE_CRYPTO_CODES.includes(row.key)
 
 /** The question: whose coin, which Crypto it leaves and which it takes, answered by a second press. Nothing changes by the first. */
 export function replaceQuestion (next: IntegrationEntry, current: IntegrationEntry): QuestionSpec {
@@ -63,11 +68,13 @@ export function createCryptoReplace (deps: CryptoReplaceDeps): CryptoReplace {
     const dry = replaceActive(deps.service.entries(), ref)
     if (!dry.ok) return { ok: false, reason: dry.reason }
     const { replaced } = dry
-    if (!row.builtIn && replaced !== undefined) {
-      const moved = await deps.changesAddressOf(row)
-      if (moved !== undefined) return { ok: false, reason: 'failed', detail: `${row.name} spells the address of ${moved} differently from Orivon, so ${replaced.name} stays.` }
+    if (isAsked(row) && replaced !== undefined) {
+      // Ask first: the Crypto sees the sites' public keys only once the person chose it.
       const answer = await ask(replaceQuestion(row, replaced))
       if (answer.clicked !== true || answer.response !== REPLACE) return { ok: false, reason: 'declined', detail: `${replaced.name} stays as it was: you did not replace it.` }
+      const problem = await deps.changesAddressOf(row)
+      if (problem?.kind === 'unchecked') return { ok: false, reason: 'failed', detail: `Orivon could not check the address of ${problem.site}; unlock your wallet and try again. ${replaced.name} stays.` }
+      if (problem !== undefined) return { ok: false, reason: 'failed', detail: `${row.name} spells the address of ${problem.site} differently from Orivon, so ${replaced.name} stays.` }
     }
     const changed = deps.service.change((entries) => replaceActive(entries, ref))
     return changed.ok ? { ok: true } : { ok: false, reason: changed.reason }
@@ -78,7 +85,7 @@ export function createCryptoReplace (deps: CryptoReplaceDeps): CryptoReplace {
     async offer (rows, ask) {
       for (const ref of rows) {
         const row = findEntry(deps.service.entries(), ref)
-        if (row === undefined || row.type !== 'crypto' || row.state !== 'idle') continue
+        if (row === undefined || row.type !== 'crypto' || row.state !== 'idle' || !isAsked(row)) continue
         try {
           const reply = await use(ref, ask)
           if (!reply.ok && reply.reason === 'failed' && reply.detail !== undefined) await ask({ kind: 'notice', title: 'Not replaced', message: reply.detail, buttons: ['OK'], cancelId: 0 })

@@ -59,6 +59,12 @@ function parsed (line: string): SigningLogEntry | undefined {
   }
 }
 
+/** One page of the log: lines newest first, each with its place from the oldest. */
+export interface LogPage {
+  readonly entries: ReadonlyArray<{ readonly seq: number, readonly entry: SigningLogEntry }>
+  readonly more: boolean
+}
+
 export class SigningLog {
   readonly #path: string | undefined
   readonly #dir: string | undefined
@@ -66,8 +72,11 @@ export class SigningLog {
   readonly #slack: number
   readonly #memory: SigningLogEntry[] = []
   readonly #warn: (message: string) => void
+  readonly #listeners = new Set<() => void>()
   #count: number | undefined
   #needsNewline = false
+  /** Lines dropped from the front of the log, so a line keeps its `seq` while older ones are cut away. */
+  #cut = 0
 
   constructor (options: SigningLogOptions) {
     this.#dir = options.dir
@@ -82,8 +91,20 @@ export class SigningLog {
     return this.#path !== undefined
   }
 
+  /** Calls `listener` after each line kept. Returns the way to stop. */
+  onChange (listener: () => void): () => void {
+    this.#listeners.add(listener)
+    return () => { this.#listeners.delete(listener) }
+  }
+
   /** Keeps a line for `entry`; false when it is not a line this log keeps, or the file refused it. */
   append (entry: SigningLogEntry): boolean {
+    const kept = this.#keep(entry)
+    if (kept) for (const listener of this.#listeners) listener()
+    return kept
+  }
+
+  #keep (entry: SigningLogEntry): boolean {
     const line = cleaned(entry)
     if (typeof line === 'string') {
       this.#warn(`[wallet] a signing-log line was refused: ${line} is not fit to keep`)
@@ -91,7 +112,11 @@ export class SigningLog {
     }
     if (this.#path === undefined || this.#dir === undefined) {
       this.#memory.push(line)
-      if (this.#memory.length > this.#max) this.#memory.splice(0, this.#memory.length - this.#max)
+      if (this.#memory.length > this.#max) {
+        const dropped = this.#memory.length - this.#max
+        this.#memory.splice(0, dropped)
+        this.#cut += dropped
+      }
       return true
     }
     try {
@@ -111,6 +136,36 @@ export class SigningLog {
   recent (limit = this.#max): readonly SigningLogEntry[] {
     if (this.#path === undefined) return this.#memory.slice(-limit).reverse()
     return this.#lines(this.#path).flatMap((line) => parsed(line) ?? []).slice(-limit).reverse()
+  }
+
+  /**
+   * At most `limit` lines older than `before`, newest first. A line is numbered by its place from the oldest line ever kept (`seq`),
+   * so a page read while newer lines arrive, or the file is cut back, still continues from where the last one ended. `principal` keeps only that caller's lines, and `more`
+   * says whether an older one is left.
+   */
+  page (options: { readonly before?: number, readonly limit: number, readonly principal?: string }): LogPage {
+    const all = this.#everything()
+    const entries: Array<{ readonly seq: number, readonly entry: SigningLogEntry }> = []
+    let more = false
+    for (let place = Math.min((options.before ?? this.#cut + all.length) - this.#cut, all.length) - 1; place >= 0; place -= 1) {
+      const entry = all[place]
+      if (entry === undefined || (options.principal !== undefined && entry.principal !== options.principal)) continue
+      if (entries.length === options.limit) { more = true; break }
+      entries.push({ seq: this.#cut + place, entry })
+    }
+    return { entries, more }
+  }
+
+  /** The callers that have a line, newest first, at most `limit`. */
+  principals (limit: number): readonly string[] {
+    const seen = new Set<string>()
+    const all = this.#everything()
+    for (let at = all.length - 1; at >= 0 && seen.size < limit; at -= 1) seen.add((all[at] as SigningLogEntry).principal)
+    return [...seen]
+  }
+
+  #everything (): readonly SigningLogEntry[] {
+    return this.#path === undefined ? this.#memory : this.#lines(this.#path).flatMap((line) => parsed(line) ?? [])
   }
 
   /** Makes the folder and learns what the file already holds, once. */
@@ -139,8 +194,11 @@ export class SigningLog {
   /** Writes the newest `maxLines` lines over the file whole or not at all: a failure leaves the old file, and the next line tries again. */
   #rotate (path: string): void {
     try {
-      const kept = readFileSync(path, 'utf8').split('\n').filter((line) => line !== '').slice(-this.#max)
+      const all = readFileSync(path, 'utf8').split('\n').filter((line) => line !== '')
+      const kept = all.slice(-this.#max)
       writeFileAtomic(path, `${kept.join('\n')}\n`, 0o600)
+      // `seq` counts the lines `page` can read, so only those that parse count as dropped.
+      this.#cut += all.slice(0, all.length - kept.length).filter((line) => parsed(line) !== undefined).length
       this.#count = kept.length
     } catch (error) {
       this.#warn(`[wallet] the signing log could not be cut back and is left as it is: ${String(error)}`)

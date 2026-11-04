@@ -105,6 +105,8 @@ export const onTheFlySubsystem: Subsystem = {
     ctx.integrationHost?.onTheFlyFrom(onTheFly.hostSpecOf)
     // An integration the person installs from the site ends the site's own copy: the installed one answers for the whole browser.
     integrations.onChange(() => { onTheFly.reconcile().catch((error: unknown) => { console.error('[integrations] a site\'s own integration could not be ended after an install:', error) }) })
+    // A declaration Orivon's list turns off, or that a check refuses for another reason, stops running with its site still open.
+    integrations.onChange(() => { onTheFly.recheck().catch((error: unknown) => { console.error('[integrations] a site\'s own integration the checks refuse could not be ended:', error) }) })
     publishOnTheFly(ctx, onTheFly)
   },
   // The pool shuts the hosts down; the files they ran from go with the process.

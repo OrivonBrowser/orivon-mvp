@@ -6,6 +6,7 @@ import { CONFORMANCE_ACCOUNT_ID, NOSTR_CONFORMANCE, createConformanceAccount } f
 import { NOSTR_SCHEME, createNostrCrypto } from '../../../wallet/nostr/nostr-crypto.js'
 import { ORIGIN, installed, seeded } from '../../integrations/tests/support.js'
 import { addressListSource, cryptoSource, ETH_CRYPTO_ID, NOSTR_CRYPTO_ID } from '../builtins.js'
+import { pinOfList } from '../../../wallet/address-list.js'
 import { createInstalledCryptos } from '../installed-cryptos.js'
 import type { InstalledCryptosDeps } from '../installed-cryptos.js'
 
@@ -25,6 +26,9 @@ const replaced = (entries: readonly IntegrationEntry[], id: string, key: string)
   return edit.entries
 }
 
+const pinOf = (pathTemplate: string): string => pinOfList({ id: LIST_ROW, code: 'ETH_0_1', label: 'List', kind: 'derivation', pathTemplate })
+const TEMPLATE = 'm/44\'/60\'/0\'/1/{i}'
+
 function cryptosOf (entries: () => readonly IntegrationEntry[], extra: Partial<InstalledCryptosDeps> = {}) {
   const calls: Array<{ principal: string, code: string, fn: string, args: readonly unknown[] }> = []
   const strikes: string[] = []
@@ -32,6 +36,7 @@ function cryptosOf (entries: () => readonly IntegrationEntry[], extra: Partial<I
     entries,
     revocationOf: () => undefined,
     skipped: () => false,
+    pinnedList: () => pinOf(TEMPLATE),
     strike: (_principal, reason) => { strikes.push(reason) },
     call: (principal, code) => async (fn, args) => {
       calls.push({ principal, code, fn, args })
@@ -108,10 +113,30 @@ describe('the installed Cryptos the wallet reads', () => {
 
     it('drops a list whose addresses could be a list\'s already offered at another index, and keeps one that cannot', async () => {
       const entries = registry(installed(list, 'ETH_0_1'))
-      const collides = cryptosOf(() => entries, { call: () => async () => ({ kind: 'derivation', pathTemplate: 'm/44\'/60\'/1\'/0/{i}' }) })
+      const collides = cryptosOf(() => entries, { pinnedList: () => pinOf('m/44\'/60\'/1\'/0/{i}'), call: () => async () => ({ kind: 'derivation', pathTemplate: 'm/44\'/60\'/1\'/0/{i}' }) })
       expect((await collides.cryptos.offers()).lists).toEqual([])
-      const kept = cryptosOf(() => entries, { call: () => async () => ({ kind: 'derivation', pathTemplate: 'm/44\'/60\'/0\'/0/{i}' }) })
+      const kept = cryptosOf(() => entries, { pinnedList: () => pinOf('m/44\'/60\'/0\'/0/{i}'), call: () => async () => ({ kind: 'derivation', pathTemplate: 'm/44\'/60\'/0\'/0/{i}' }) })
       expect((await kept.cryptos.offers()).lists).toHaveLength(1)
+    })
+
+    it('stops offering a list that describes another template than the one it was added with, and strikes it', async () => {
+      const entries = registry(installed(list, 'ETH_0_1'))
+      let template = TEMPLATE
+      let at = 0
+      const { cryptos, strikes } = cryptosOf(() => entries, { now: () => at, call: () => async () => ({ kind: 'derivation', pathTemplate: template }) })
+      expect((await cryptos.offers()).lists).toHaveLength(1)
+      template = 'm/44\'/60\'/{i}\'/1/25'
+      at = 120_000
+      await cryptos.offers()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect((await cryptos.offers()).lists).toEqual([])
+      expect(strikes).toEqual(['described a template other than the one it was added with'])
+    })
+
+    it('offers no list that was pinned nothing', async () => {
+      const entries = registry(installed(list, 'ETH_0_1'))
+      const { cryptos } = cryptosOf(() => entries, { pinnedList: () => undefined })
+      expect((await cryptos.offers()).lists).toEqual([])
     })
 
     it('says nothing of a list that cannot answer in time, and tells the wallet when it answers later', async () => {

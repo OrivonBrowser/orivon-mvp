@@ -22,8 +22,8 @@ export interface PanelPlacementDeps {
   readonly leave: () => void
   /** The panel asked to reject the confirmation shown under `id`. */
   readonly reject: (id: string) => void
-  /** The panel did not open or its renderer died: the sheet draws the shell's own body from here on. */
-  readonly gone: () => void
+  /** The panel did not open, its renderer died, or the window shrank under it (`noRoom`): the sheet draws the shell's own body from here on. */
+  readonly gone: (noRoom: boolean) => void
   /** The panel's integration asks to connect to a USB device in the confirmation shown under `id`: the strip above the panel, answered with the device connected or null. */
   readonly chooseDevice: (id: string, spec: DeviceChoice) => Promise<string | null>
   /** Where the panel's source is read from; the registered one by default. */
@@ -32,7 +32,7 @@ export interface PanelPlacementDeps {
 
 export interface PanelPlacement {
   /** What the sheet draws for `spec` under `id`: the body, and the frame of a panel when one will be placed over it. Ends the panel of an earlier show. */
-  readonly begin: (id: string, spec: ConfirmSpec) => { readonly body: ConfirmBody, readonly panel?: PanelFrame }
+  readonly begin: (id: string, spec: ConfirmSpec) => { readonly body: ConfirmBody, readonly panel?: PanelFrame, readonly noRoom?: true }
   /** The page's report of where its body box is. True when `command` was one; it is ignored unless it names the confirmation shown. */
   readonly frame: (command: unknown, shownId: string | null) => boolean
   /** The sheet moved or was resized: the panel follows. */
@@ -93,10 +93,10 @@ export function createPanelPlacement (deps: PanelPlacementDeps): PanelPlacement 
   }
 
   /** The panel is not there and will not be: the page is told to draw the shell's body, and the guard starts over. */
-  function lose (target: Current): void {
+  function lose (target: Current, noRoom = false): void {
     target.panel = null
     current = null
-    deps.gone()
+    deps.gone(noRoom)
   }
 
   async function open (target: Current): Promise<void> {
@@ -105,7 +105,7 @@ export function createPanelPlacement (deps: PanelPlacementDeps): PanelPlacement 
       const opened = await target.resolved.open({
         parent: deps.parent,
         placement: () => place(target),
-        context: { code: target.spec.code, facts: target.spec.facts, operationId: target.spec.operationId ?? target.id },
+        context: target.spec.setup === true ? null : { code: target.spec.code, facts: target.spec.facts, operationId: target.spec.operationId ?? target.id },
         hooks: {
           chooseDevice: async (spec) => current === target ? await deps.chooseDevice(target.id, spec) : null,
           key: () => { if (current === target) deps.rearm() },
@@ -136,7 +136,8 @@ export function createPanelPlacement (deps: PanelPlacementDeps): PanelPlacement 
       end()
       if (spec.body.kind !== 'integration') return { body: spec.body }
       const resolved = sourceOf()?.resolve({ origin: spec.body.origin, path: spec.body.path }) ?? null
-      if (resolved === null || !deps.roomFor()) return { body: { kind: 'shell' } }
+      if (resolved === null) return { body: { kind: 'shell' } }
+      if (!deps.roomFor()) return { body: { kind: 'shell' }, noRoom: true }
       const bands = bandsOf(spec)
       current = { id, spec, resolved, bands, reported: null, panel: null, attempted: false, last: '' }
       return { body: spec.body, panel: { name: cleanPanelName(resolved.name), ...bands } }
@@ -156,7 +157,7 @@ export function createPanelPlacement (deps: PanelPlacementDeps): PanelPlacement 
     },
     moved: () => {
       // A window that shrank under an open panel leaves no room for the sheet at its full height, which is what keeps the buttons in view: the shell's own body takes its place.
-      if (current !== null && !deps.roomFor()) { current.panel?.close(); lose(current); return }
+      if (current !== null && !deps.roomFor()) { current.panel?.close(); lose(current, true); return }
       current?.panel?.reposition()
     },
     restacked: () => { current?.panel?.restack() },

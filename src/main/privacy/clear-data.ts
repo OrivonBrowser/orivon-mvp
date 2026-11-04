@@ -51,6 +51,8 @@ export interface ClearDeps {
   readonly forgetLoadChoices?: () => void
   /** The integrations sites were let run for themselves: every choice forgotten and every host ended, with site settings and with all history, since the choices name sites visited. */
   readonly forgetOnTheFly?: () => Promise<void>
+  /** The versions of integrations the person kept the old one of, by site: forgotten with site settings and with all history, since they name sites visited. */
+  readonly forgetKeptVersions?: () => void
   /** Ends the hosts of the integrations sites run for themselves, which clears what they stored; the choices stay. Part of clearing site data. */
   readonly endOnTheFlyHosts?: () => Promise<void>
   /** What each site was let use from the browser by standard code, remembered or not: forgotten with site settings. An integration's grants stay. */
@@ -115,6 +117,7 @@ export async function clearBrowsingData (request: ClearRequest, deps: ClearDeps)
   if (request.siteData || request.cache || request.history === 'all') await attempt('earnedLevels', () => { deps.forgetEarnedLevels?.() })
   if (request.siteSettings || request.history === 'all') await attempt('loadChoices', () => { deps.forgetLoadChoices?.() })
   if (request.siteSettings || request.history === 'all') await attempt('onTheFly', async () => { await deps.forgetOnTheFly?.() })
+  if (request.siteSettings || request.history === 'all') await attempt('keptVersions', () => { deps.forgetKeptVersions?.() })
   if (request.zoomLevels) await attempt('zoomLevels', () => { deps.zoom.clear() })
   if (request.siteSettings) {
     const grantsForgotten = await attempt('codeGrants', async () => { await deps.forgetCodeGrants?.() })

@@ -2,6 +2,7 @@
 // code's decoder read from the payload (the shell's facts strip), the body, and the only two buttons that answer.
 // Main sends every word and enforces every guard, counting from this page's report that the sheet is drawn; the page
 // names a button. Whatever came out of the payload is set as text and drawn in a style the shell's own rows never wear.
+// The same sheet carries an Account's panel opened to set the Account up: a title, the panel and one Close, and no button that answers.
 import { h, replaceChildren } from '../../pages/shared/dom.js'
 import { stopIcon } from '../../pages/shared/icons.js'
 import { paintShield, web3Shield } from '../../web3-shield.js'
@@ -29,6 +30,18 @@ function asker (view: ConfirmView): HTMLElement {
   return h('div', { className: 'cs-asker' }, h('span', { className: 'cs-mark', ariaHidden: 'true' }, initial), h('span', { className: 'cs-origin' }, origin), badge)
 }
 
+/** Who asks and what is asked, the first band of a signature. */
+function signatureHead (view: ConfirmView): HTMLElement {
+  return h('header', { className: 'cs-head' },
+    h('div', { className: 'cs-head-main' }, asker(view), h('p', { className: 'cs-asks' }, asksLine(view)), view.onBehalfOf === undefined ? null : h('p', { className: 'cs-onbehalf' }, `for ${view.onBehalfOf}`)),
+    h('p', { className: 'cs-op' }, operationScoreText(view.operationScore)))
+}
+
+/** The title of a setup: the Account's name and the word setup, in the shell's voice. */
+function setupHead (view: ConfirmView): HTMLElement {
+  return h('header', { className: 'cs-head cs-setup-head' }, h('h1', { className: 'cs-headline', id: 'cs-headline' }, view.facts.headline))
+}
+
 function factsStrip (view: ConfirmView): HTMLElement {
   const shellRows = view.facts.rows.filter((row) => row.payload !== true)
   const payloadRows = view.facts.rows.filter((row) => row.payload === true)
@@ -46,6 +59,9 @@ function factsStrip (view: ConfirmView): HTMLElement {
 }
 
 const WAITING_FOR_PANEL = 'Details from your account appear here when they are ready.'
+const SETUP_NOTE = 'Nothing is signed here.'
+const SETUP_GONE = 'This page could not be shown. Close this and try again.'
+const SETUP_NO_ROOM = 'Make the window taller to show this page.'
 
 /**
  * The box an Account's panel is laid over. It only holds a line of words behind the panel; main places the panel from the box's reported place,
@@ -168,6 +184,10 @@ export const confirmSheetPage: OverlayPage = {
     }
 
     function footer (view: ConfirmView, phase: ConfirmPhase, failure: string | undefined): HTMLElement {
+      if (view.setup === true) {
+        const close = h('button', { type: 'button', className: 'btn primary cs-close', onclick: () => { void overlay.request({ type: 'close', id: view.id }) } }, 'Close')
+        return h('div', { className: 'cs-foot' }, h('p', { className: 'cs-note' }, SETUP_NOTE), h('div', { className: 'btn-row' }, close))
+      }
       if (phase === 'waiting') {
         return h('div', { className: 'cs-foot cs-waiting', role: 'status' }, h('span', { className: 'cs-spinner', ariaHidden: 'true' }), h('span', null, 'Waiting for your account...'))
       }
@@ -201,12 +221,15 @@ export const confirmSheetPage: OverlayPage = {
       delete root.dataset['panel']
       root.removeAttribute('style')
       root.setAttribute('aria-labelledby', 'cs-headline')
-      const head = h('header', { className: 'cs-head' },
-        h('div', { className: 'cs-head-main' }, asker(view), h('p', { className: 'cs-asks' }, asksLine(view)), view.onBehalfOf === undefined ? null : h('p', { className: 'cs-onbehalf' }, `for ${view.onBehalfOf}`)),
-        h('p', { className: 'cs-op' }, operationScoreText(view.operationScore)))
       const panel = view.body.kind === 'integration' ? view.panel : undefined
-      if (panel === undefined || view.body.kind !== 'integration') {
-        replaceChildren(root, head, factsStrip(view), body(view), footer(view, view.phase, view.failure))
+      const setup = view.setup === true
+      /** What stands over the body: the title of a setup, or the asker and the facts of a signature. */
+      const top = (): HTMLElement[] => setup ? [setupHead(view)] : [signatureHead(view), factsStrip(view)]
+      if (setup && panel === undefined) {
+        // The panel has no room or went away: the title and Close stay, and the words say so.
+        replaceChildren(root, ...top(), h('section', { className: 'cs-body', ariaLabel: 'Setup' }, h('p', { className: 'cs-setup-gone' }, view.noRoom === true ? SETUP_NO_ROOM : SETUP_GONE)), footer(view, view.phase, view.failure))
+      } else if (panel === undefined || view.body.kind !== 'integration') {
+        replaceChildren(root, ...top(), body(view), footer(view, view.phase, view.failure))
       } else {
         // The rows are main's numbers, so the box the panel is laid over sits where main will place it, whatever the facts say.
         root.dataset['panel'] = ''
@@ -219,7 +242,7 @@ export const confirmSheetPage: OverlayPage = {
         slot = h('div', { className: 'cs-body-slot' }, h('p', { className: 'cs-body-wait' }, WAITING_FOR_PANEL))
         stripHost = h('div', { className: 'cs-strip-host' })
         replaceChildren(root,
-          h('div', { className: 'cs-top' }, head, factsStrip(view)),
+          h('div', { className: 'cs-top' }, ...top()),
           h('p', { className: 'cs-shownby', title: label }, h('span', { className: 'cs-shownby-name' }, parts.name), h('span', { className: 'cs-shownby-origin' }, parts.origin)),
           panelBody(view, slot, stripHost),
           footer(view, view.phase, view.failure))
@@ -247,10 +270,10 @@ export const confirmSheetPage: OverlayPage = {
         againTimer = setTimeout(restoreConfirm, ms)
       }
       if (type === 'no-panel') {
-        const { id } = event as { id?: unknown }
+        const { id, noRoom } = event as { id?: unknown, noRoom?: unknown }
         if (id === showing.id && showing.panel !== undefined) {
           const { panel: _gone, ...rest } = showing
-          draw({ ...rest, body: { kind: 'shell' } })
+          draw({ ...rest, body: { kind: 'shell' }, ...(noRoom === true ? { noRoom: true as const } : {}) })
         }
       }
       const strip = asStrip(event)

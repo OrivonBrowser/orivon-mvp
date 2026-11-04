@@ -57,7 +57,7 @@ async function installedSearch (): Promise<Rig> {
 }
 
 const depsOf = (made: Rig, forgetKept: RemoveDeps['forgetKept']): RemoveDeps =>
-  ({ integrations: made.integrations, bundles: made.bundles, registry: made.registry, use: made.use, endHost: async () => {}, forgetKept })
+  ({ integrations: made.integrations, bundles: made.bundles, registry: made.registry, use: made.use, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept })
 
 describe('an integration that kept files in the IPFS node, removed and added again', () => {
   it('finds none of its pins, and none of the blocks cached for it, in the shared partition or a profile\'s', async () => {

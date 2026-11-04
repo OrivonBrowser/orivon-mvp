@@ -18,7 +18,7 @@ export interface EgressReachOptions {
   readonly allowLoopback?: boolean
 }
 
-/** LOCAL LOG ONLY, like every denial reason in this directory: an integration is told `denied` and nothing more. */
+/** LOCAL LOG ONLY, like every denial reason in this directory: an integration is told the code alone, `unreachable` for a refusal its name's answers cause and `denied` for any other. */
 export type EgressDenialReason =
   | 'bad-port'
   | 'bad-host'
@@ -54,7 +54,10 @@ export interface EgressReached {
 
 export interface EgressNotReached {
   readonly allowed: false
-  /** `unreachable` when the name resolved to nothing, `denied` for everything else. */
+  /**
+   * `unreachable` for every refusal the answers of a name cause (nothing, or an address outside the reach), the code a name that does not exist
+   * gets, so an integration cannot list the names of the person's own network; `denied` for the refusals that do not depend on the answers.
+   */
   readonly code: Extract<OrivonErrorCode, 'denied' | 'unreachable'>
   readonly reason: EgressDenialReason
 }
@@ -121,12 +124,12 @@ export function egressTarget (hostArg: string, port: number | undefined, options
  */
 export function checkEgressAnswers (answers: readonly string[], options: EgressReachOptions = {}): EgressResolution {
   if (answers.length === 0) return { allowed: false, code: 'unreachable', reason: 'empty-resolution' }
-  if (answers.length > MAX_EGRESS_ANSWERS) return { allowed: false, code: 'denied', reason: 'too-many-answers' }
+  if (answers.length > MAX_EGRESS_ANSWERS) return { allowed: false, code: 'unreachable', reason: 'too-many-answers' }
   const checked: string[] = []
   for (const answer of answers) {
     const canonical = canonicalAddress(answer)
-    if (canonical === null) return { allowed: false, code: 'denied', reason: 'bad-answer' }
-    if (!egressReaches(canonical, options)) return { allowed: false, code: 'denied', reason: 'non-public-address' }
+    if (canonical === null) return { allowed: false, code: 'unreachable', reason: 'bad-answer' }
+    if (!egressReaches(canonical, options)) return { allowed: false, code: 'unreachable', reason: 'non-public-address' }
     if (!checked.includes(canonical)) checked.push(canonical)
   }
   return { allowed: true, addresses: checked }

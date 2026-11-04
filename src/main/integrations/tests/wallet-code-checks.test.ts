@@ -114,6 +114,7 @@ describe('the tests of an installed Address list', () => {
     if (!('report' in checked) || checked.report === undefined) throw new Error('refused')
     expect(checked.report.answered).toBeGreaterThanOrEqual(1)
     expect(checked.report.failed).toEqual([])
+    expect(checked.lists).toEqual({ ETH_0_1: '["derivation","m/44\'/60\'/0\'/1/{i}",null]' })
   })
 
   it.each([
@@ -126,7 +127,7 @@ describe('the tests of an installed Address list', () => {
     expect(checked).toMatchObject({ refusal: { code: 'list-unusable', words: `My accounts gave a path for ETH_0_1 that ${why}, so it is not added.` } })
   })
 
-  it('accepts a list that only shows addresses', async () => {
-    expect('report' in await checkWalletCode(list, depsOf(described({ kind: 'fixed' })))).toBe(true)
+  it('refuses a list that only shows addresses, since nothing of this version of Orivon shows them', async () => {
+    expect(await checkWalletCode(list, depsOf(described({ kind: 'fixed' })))).toMatchObject({ refusal: { code: 'list-unusable' } })
   })
 })

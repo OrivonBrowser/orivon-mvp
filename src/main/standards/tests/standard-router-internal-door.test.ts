@@ -47,4 +47,18 @@ describe('what a provider can learn of the door a call came through', () => {
     await router.callInternal('internal:payments', NET, 'getBlockHeight', [], { onBehalfOf: SITE, sender: 12 })
     expect(router.partiesOf(only.contexts[0] as ProviderContext)).toEqual({ caller: 'internal:payments', onBehalfOf: SITE, sender: 12, internal: true })
   })
+
+  it('marks work no tab caused, for the providers that ask the person over the wallet\'s own page', async () => {
+    const only = recording()
+    const router = routerOver(only)
+    await router.callInternal('internal:payments', NET, 'getBlockHeight', [], { onBehalfOf: SITE, background: true })
+    expect(router.partiesOf(only.contexts[0] as ProviderContext)).toEqual({ caller: 'internal:payments', onBehalfOf: SITE, background: true, internal: true })
+  })
+
+  it('does not mark a call background when a tab caused it', async () => {
+    const only = recording()
+    const router = routerOver(only)
+    await router.callInternal('internal:payments', NET, 'getBlockHeight', [], { onBehalfOf: SITE, sender: 4, background: true })
+    expect(router.partiesOf(only.contexts[0] as ProviderContext)).toEqual({ caller: 'internal:payments', onBehalfOf: SITE, sender: 4, internal: true })
+  })
 })

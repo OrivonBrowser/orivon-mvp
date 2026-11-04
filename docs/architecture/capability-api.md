@@ -358,8 +358,10 @@ orivon.id.publicKey({ curve })       // => Promise<Uint8Array>   derived per ori
 orivon.id.sign({ curve, payload })   // => Promise<Uint8Array>
 
 // --- identity: named identities (cross-origin BY CONSENT) ---
-orivon.id.requestIdentity({ kind })  // => Promise<IdentityHandle | null> — connect prompt
-// IdentityHandle.publicKey() : the SAME identity on every site the user connects it to
+orivon.id.requestIdentity({ kind })  // => Promise<IdentityHandle | null>; the only kind is 'nostr', an alias of the wallet code
+//   NOSTR_0_1 under this origin: one ordinary question for its public-key and sign rows, the rows window.nostr
+//   and orivon.use('NOSTR_0_1') read; null for another kind or when no Account answers; a decline is 'denied'
+// IdentityHandle.publicKey() : the Account's Nostr key for this origin, the one window.nostr answers: shared across sites given the shared key, another on a site given its own
 // IdentityHandle.signEvent(obj): STRUCTURED, never raw bytes — the Account serialises it, computes
 //   the id and signs. EVERY signature asks the person, kinds 1/6/7 included; the kind only sets
 //   how loud the question is (0, 3, 5, 10002, 22242 and any delegation are the loudest).
@@ -667,15 +669,64 @@ key, grant or chain of its own, and gives a page nothing `orivon.use` would not.
 | `personal_sign`, `eth_signTypedData_v4` | Error 4100 unless the address is the one the origin was given; asks once for `ETH_0_1` `sign`; the confirmation sheet draws on every call |
 | `eth_sendTransaction` | As a signature, and asks for `ETH_NET_0_1` `broadcast` in the same question; the signed bytes are sent once, and only if the page still waits |
 | `wallet_switchEthereumChain` | `null` for mainnet, error 4902 for any other chain: the codes name no other network |
+| `eth_blockNumber`, `eth_getBalance`, `eth_call`, `eth_estimateGas`, `eth_getTransactionCount`, `eth_getCode`, `eth_getTransactionReceipt`, `eth_getTransactionByHash`, `eth_getLogs`, `eth_gasPrice`, `eth_maxPriorityFeePerGas`, `eth_feeHistory`, `eth_getBlockByNumber` | Error 4100 until the origin is connected; then a read under `ETH_NET_0_1_READONLY`, answered as a node answers (a revert is error 3 with its data; a log range past the module's limit is -32005; `pending` reads as `latest`; transactions of a block are hashes) |
 | `eth_sign`, `eth_signTransaction`, `wallet_addEthereumChain`, `wallet_watchAsset`, `eth_subscribe` | Error 4200 |
 | any other method | Error -32601 |
 
+- **Events.** A listener for `accountsChanged`, `chainChanged`, `connect` or `disconnect` starts a wait of at most 25 s in main
+  (`compat.awaitEvent`), asked again while a listener is left; main answers it when something changed. The page is told only about
+  its own origin: `accountsChanged` follows the origin's accounts read at that moment as its own call (a connection turned off in
+  site info or on the wallet page, a new address, the same addresses in another order), `connect` the first account, and
+  `disconnect` (4900) the loss of the Account that answered. `wallet_revokePermissions` ends the connection and the reads with it.
+  What a page is owed is kept per tab, at most one event of each name, and dropped when the tab goes to another document.
+  `chainChanged` has no source while the provider serves mainnet alone.
 - **Errors.** A call that fails for the browser's own reason maps to the nearest EIP-1193 error: a Reject, a decline or a closed
   question is 4001, too many calls in flight is -32005, a provider that has gone is 4900, and anything else is -32603 with no detail.
 - **No Account.** When no Account answers in the window, `eth_requestAccounts` shows a notice that says why (a private window, no
   OS keyring, no account) and answers 4001 only when the person closes it. A repeated request joins the open notice or question.
 - **Another wallet global** is a handler behind another `compat.*` control method, published in the same slot, and is mapped onto
-  the codes of its own wallet the same way.
+  the codes of its own wallet the same way. The Bitcoin one is below.
+
+#### `window.OrivonProviders.BitcoinProvider` over `BTC_0_1` and `BTC_NET_0_1`
+
+A sats-connect dApp (WBIP-004) finds a Bitcoin wallet through `window.btc_providers`, a list of `{ id, name, icon }`, and resolves the
+chosen `id` as a path under `window`. Orivon lists `Orivon` with the id `OrivonProviders.BitcoinProvider` in an ordinary tab's top
+frame, appending to a list another script made and making it when none did. Like the Ethereum shim it exists before the page's first
+script, in no frame below the top frame and in no extension page, has no authority of its own, and acts only as the origin the
+browser read from the sending frame. It speaks JSON-RPC as the library reads it: `request(method, params)` settles `{ jsonrpc, id,
+result }` or `{ jsonrpc, id, error: { code, message } }` and never rejects.
+
+| Request | Answer |
+|---|---|
+| `getInfo` | The protocol version, `platform: 'web'`, the methods served; with no connection |
+| `getAddresses`, `getAccounts`, `wallet_connect` | The ordinary code question for `BTC_0_1` `addresses` and `BTC_NET_0_1_READONLY`, naming both addresses; the `payment` address (the site's index on the list it chose, native SegWit by default) and the `ordinals` address (the same index on the Taproot list beside it); a purpose for another chain is left out, and a request naming nothing else is -32602 |
+| `wallet_disconnect` | `null`; takes back every row the shim asked for |
+| `getBalance` | The confirmed and unconfirmed sats of the payment address, read through the network reads the origin was given; -32002 with no connection |
+| `signMessage` | A BIP-322 signature with the payment address after the sign question and a confirmation on every call; -32002 for an address the origin was not given |
+| `signPsbt` | The PSBT back with the inputs signed that the page named in `signInputs` (each an address the origin was given, spent by that input) or, when it named none, those that pay to the address the site can sign for; the other inputs lose their key origins before the signer sees them and get them back in the answer. With `broadcast: true` it also asks for `BTC_NET_0_1` `broadcast`, sends the signed transaction once, and answers its id |
+| `sendTransfer` | Builds the payment from the confirmed coins of the payment address at the node's normal fee, asks for the sign and broadcast rows in one question, and answers the transaction id after a Confirm |
+| any other method | Error -32601 |
+
+- **Errors.** A Reject, a decline or a closed question is -32000, an origin with no connection is -32002, a served method asked
+  for something the wallet does not do is -32001, bad parameters are -32602 and anything else is -32603 with no detail.
+- **The security of a PSBT.** The signer signs every input that lists one of the person's keys, and a page writes the PSBT, so the
+  shim signs exactly the inputs the page named and the origin was given the address of, writes the wallet's own key origin on them,
+  and strips the origins of every other input. An input whose amount cannot be proven (a native SegWit input with no previous
+  transaction) is refused, with the previous transaction read from the Bitcoin node when the page left it out.
+- **No Account.** As the Ethereum shim: a notice that says why, answered -32000 only when the person closes it.
+
+`window.nostr` (NIP-07) is the second such handler, behind `compat.nostr`, mapped onto `NOSTR_0_1` under the same rules as above:
+
+| Request | Answer |
+|---|---|
+| `getRelays` | An empty map, with no question |
+| `getPublicKey` | The ordinary code question for `NOSTR_0_1` `public-key`; the origin's Nostr key in hexadecimal; a decline is `denied` |
+| `signEvent` | One question for `public-key` and `sign` at the first call; an event with a field NIP-01 does not know, or a `pubkey` other than the key the origin was given, is `invalid` before anything is shown; the confirmation sheet draws on every call; the event comes back with `id`, `pubkey` and `sig`, held against the event asked about and its NIP-01 hash |
+| `nip44.encrypt`, `nip44.decrypt` | A question for `encrypt` apart from signing; a confirmation on every call |
+| `nip04.encrypt`, `nip04.decrypt` | `unavailable`, with words that name NIP-44: NIP-04 messages are not authenticated |
+
+A Reject, a decline, a closed question and a withdrawn grant are all `denied` ("User rejected the request."). Asks are serialised
+per tab and site, so a client that fires several requests at login is answered as one that waited.
 
 ### `window.orivonIntegration`: the other side of `orivon.use`
 
@@ -792,8 +843,8 @@ different Nostr identity to snort.social and noStrudel. So `id` yields two disti
 |---|---|---|
 | Scope | one origin, silent | cross-origin **by design** |
 | Consent | none needed, since it cannot link users across apps | connects automatically on a Web3 Score Level 4 site; elsewhere a one-click or broker grant per site, revocable. A value-bearing action always prompts |
-| Backing | `derive(seed, "app", origin)` | `derive(seed, "identity", identityId)` |
-| Consumer | app-internal crypto | `window.nostr` (NIP-07), future wallet connect |
+| Backing | `derive(seed, "app", origin)` | the Account's NIP-06 Nostr key (`NOSTR_0_1`), never a key derived from the app keys' seed |
+| Consumer | app-internal crypto | `window.nostr` (NIP-07) and `orivon.id.requestIdentity`, which share one grant |
 
 **What `origin` and `identityId` are, precisely** (`ADR-0010`). Both
 are frozen into a key that Orivon cannot yet export, back up or migrate (`ADR-0003`), so two
@@ -806,7 +857,8 @@ spellings of one of them are two different identities, permanently.
   disagree, and skipping that gives a sandboxed opaque-origin document the embedder's grants and
   identity key (T3, T13b). For a document opened from this computer the key is its `file:` URL,
   so a moved or renamed file has other keys.
-- **`identityId`** is **opaque and broker-generated, never a user-typed name and never derived
+- **`identityId`**, wherever Orivon itself derives the key of a named identity (`requestIdentity`'s only kind is an Account
+  key, so none does today), is **opaque and broker-generated, never a user-typed name and never derived
   from one.** The user-visible label is stored beside the identity, not used to derive it.
   Otherwise renaming an identity, or merely changing its case, destroys the npub with nothing to
   restore from.
@@ -815,8 +867,11 @@ The connect rule for named identities, wallet accounts included: they connect au
 Score Level 4 (trustless); on any other site a one-click or broker grant is asked first; a value-bearing action (a
 signature that moves money, a send) always prompts, on every site.
 
-`window.nostr` semantics: injected in ordinary tabs; first `getPublicKey()` per site connects under the rule above and
-answers the site's own Nostr key (`NOSTR_0_1`, the NIP-06 list of the Account). After connecting, every `signEvent` and
+`window.nostr` semantics: injected in an ordinary tab's top frame; first `getPublicKey()` per site connects under the rule above and
+answers the site's own Nostr key (`NOSTR_0_1`, the NIP-06 list of the Account); the first `signEvent` asks for that key and the right
+to sign in one question, and `nip44` needs the right to encrypt apart from signing. `getRelays` answers an empty map, and `nip04`
+answers `unavailable` because its messages are not authenticated. `orivon.id.requestIdentity({ kind: 'nostr' })` asks for the same
+rows, so a site connected through one is connected through the other and one switch on its Uses page ends both. After connecting, every `signEvent` and
 every NIP-44 encryption or decryption still asks the person, kinds 1, 6 and 7 included, because the `account` section
 confirms each call whatever the module says; the kind sets only the tone of the question. A client that signs many
 events therefore shows many questions. Presence of `window.nostr` is fingerprintable, as it is of every NIP-07

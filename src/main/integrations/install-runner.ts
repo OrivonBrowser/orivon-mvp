@@ -63,7 +63,7 @@ export interface InstallRunDeps extends InstallPlanDeps {
   /** Adds and updates the extensions a site carries, which the extension subsystem installs. Absent, a site's extension is refused as one this build cannot run. */
   readonly siteExtensions?: SiteExtensions | undefined
   /** Asks the update of the site's integrations that are installed already, when the files a new one needs are another version of the ones they run. */
-  readonly updates?: { readonly beforeInstall: (hintedUrl: string, caller?: DialogCaller, signal?: AbortSignal, added?: PlanItem[]) => Promise<'updated' | 'kept' | 'cancelled' | 'none'> }
+  readonly updates?: { readonly beforeInstall: (hintedUrl: string, caller?: DialogCaller, signal?: AbortSignal, added?: PlanItem[]) => Promise<'updated' | 'kept' | 'cancelled' | 'none' | { readonly refused: Refusal }> }
 }
 
 export interface InstallRunRequest extends InstallPlanRequest {
@@ -188,6 +188,7 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
     deps.use.grantPrincipal(principal, offered(item.uses, plan.origin), answerOf(given), { askedAtInstall: true })
     undo.push(() => { deps.use.forgetPrincipal(principal) })
     const report = checked.reports.get(item.id)
+    const pins = checked.lists.get(item.id)
     const record: IntegrationGrant = {
       principal,
       origin: plan.origin,
@@ -200,6 +201,7 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
       declarationHash: item.declarationHash,
       ...(bundleHash === undefined ? {} : { bundleHash }),
       ...(report === undefined ? {} : { conformance: { ...report, at } }),
+      ...(pins === undefined ? {} : { listPins: pins }),
       // A read that was not proven records nothing and stops the integration until the person accepts who publishes it.
       ...(publisher?.ok === true ? { publisher: publisher.publisher } : {}),
       ...(publisher?.ok === false ? { stopped: { reason: 'not-recorded' as const, at } } : {}),
@@ -297,6 +299,7 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
   let fetched = await fetchFiles(deps, plan, items, request)
   if ('refusal' in fetched && fetched.refusal.code === 'other-bundle' && deps.updates !== undefined) {
     const first = await deps.updates.beforeInstall(request.hintedUrl, request.caller, request.signal, updated)
+    if (typeof first === 'object') return done(refused(first.refused))
     if (first === 'cancelled') return done({ outcome: 'cancelled' })
     if (first === 'updated') fetched = await fetchFiles(deps, plan, items, request)
   }

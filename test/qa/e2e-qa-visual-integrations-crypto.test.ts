@@ -24,7 +24,7 @@ if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-/** The address pill shows the fixture's host, which differs between runs. */
+/** The address text, which a question hangs over: it is not what the state is about. */
 const FIXTURE_ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 24 }
 
 const row = (page: Page, name: string) => page.locator('.irow', { hasText: name })

@@ -7,6 +7,7 @@ import { fail } from '../../broker/errors.js'
 import type { StandardCode } from '../../contracts/index.js'
 import { activeFor } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { pinOfList } from '../../wallet/address-list.js'
 import type { AddressListInfo } from '../../wallet/address-list.js'
 import type { CryptoProvider } from '../../wallet/crypto.js'
 import { parseTemplate, templatesCollide } from '../../wallet/key-list.js'
@@ -41,6 +42,8 @@ export interface InstalledCryptosDeps {
   readonly skipped: (principal: string) => boolean
   readonly call: RulesCall
   readonly strike: (principal: string, reason: string) => void
+  /** How the list of `principal` described `code` when it was added or last updated, or undefined when nothing was pinned. */
+  readonly pinnedList: (principal: string, code: string) => string | undefined
   readonly now?: () => number
 }
 
@@ -107,7 +110,11 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
     })
     const read = (): Promise<void> => {
       state.pending ??= list.describe().then(
-        (value) => {
+        (answer) => {
+          // The list the person added is the one that described itself so then; a new description comes through an update, which tests it again.
+          const pinned = deps.pinnedList(principal, code)
+          const value = answer !== undefined && pinned !== pinOfList(answer) ? undefined : answer
+          if (answer !== undefined && value === undefined) deps.strike(principal, 'described a template other than the one it was added with')
           const before = JSON.stringify(state.value)
           state.value = value
           state.at = now()
@@ -236,7 +243,8 @@ export function installedCryptosOf (ctx: SubsystemContext): InstalledCryptos {
     revocationOf: (entry) => integrations.revocationOf(entry),
     skipped: (principal) => ctx.integrationHost?.lifetime.skipped(principal) === true,
     call: (principal, code) => async (fn, args, serving) => await callHost(ctx, principal, code, fn, args, serving),
-    strike: (principal, reason) => { ctx.integrationHost?.lifetime.strike(principal, 'malformed', reason) }
+    strike: (principal, reason) => { ctx.integrationHost?.lifetime.strike(principal, 'malformed', reason) },
+    pinnedList: (principal, code) => integrations.grants.get(principal)?.listPins?.[code]
   })
   made.set(ctx, cryptos)
   return cryptos

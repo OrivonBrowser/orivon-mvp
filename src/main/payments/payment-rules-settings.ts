@@ -1,0 +1,45 @@
+// What the Integrations page may do with the payment rules: read them, and set or clear one. The store checks that a rule is one it
+// would read back; this adds the checks that need the browser's facts, which a store over a file cannot make. A rule can only name a
+// facilitator that has a row, and can only name a shielding protocol that a facilitator the person has can shield through.
+
+import type { PaymentRules, RuleKind } from '../../payments/rules.js'
+import { PAYMENT_TYPES } from '../../payments/types.js'
+import type { PaymentType } from '../../payments/types.js'
+import { parseRule, RULE_KINDS } from './payment-rules-store.js'
+import type { PaymentRulesStore, RuleChange } from './payment-rules-store.js'
+
+export interface PaymentRulesSettings {
+  readonly rules: () => PaymentRules
+  /** The privacy protocols a facilitator that is on can shield through; empty while none is installed. */
+  readonly shielding: () => readonly string[]
+  /** Sets the rule of `kind` for `paymentType`, or clears it when `rule` is undefined. Every argument is a page's word and is checked here. */
+  readonly set: (paymentType: unknown, kind: unknown, rule: unknown) => RuleChange
+}
+
+export interface PaymentRulesSettingsDeps {
+  readonly store: PaymentRulesStore
+  /** The ids of the facilitators that have a row, on or off. */
+  readonly facilitatorIds: () => readonly string[]
+  readonly shielding: () => readonly string[]
+}
+
+const isPaymentType = (value: unknown): value is PaymentType => PAYMENT_TYPES.includes(value as PaymentType)
+const isKind = (value: unknown): value is RuleKind => RULE_KINDS.includes(value as RuleKind)
+
+export function createPaymentRulesSettings (deps: PaymentRulesSettingsDeps): PaymentRulesSettings {
+  return {
+    rules: deps.store.rules,
+    shielding: deps.shielding,
+    set (paymentType, kind, rule) {
+      if (!isPaymentType(paymentType) || !isKind(kind)) return 'invalid'
+      const parsed = rule === undefined ? undefined : parseRule(rule)
+      if (rule !== undefined && parsed?.kind !== kind) return 'invalid'
+      if (parsed?.kind === 'only-facilitators') {
+        const known = deps.facilitatorIds()
+        if (!parsed.ids.every((id) => known.includes(id))) return 'invalid'
+      }
+      if (parsed?.kind === 'always-shield-through' && !deps.shielding().includes(parsed.protocol)) return 'invalid'
+      return deps.store.set(paymentType, kind, parsed)
+    }
+  }
+}

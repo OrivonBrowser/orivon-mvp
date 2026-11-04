@@ -1,7 +1,7 @@
-// The preload of an Account's panel in a confirmation (src/main/integration-host/confirm-panel.ts), and of nothing else. It stands
-// `window.orivonPanel` only in the main frame, and only when the document is exactly the address the browser opened the panel at.
-// The panel can read what the operation is, reject it, say how tall it would like to be and hear that the confirmation is ending. It
-// cannot confirm: nothing here answers for the person. Every reply is waited for a bounded time, so a browser that does not answer
+// The preload of an Account's panel in a confirmation or its setup (src/main/integration-host/confirm-panel.ts), and of nothing else.
+// It stands `window.orivonPanel` only in the main frame, and only when the document is exactly the address the browser opened the panel
+// at. The panel can read what the operation is, reject it, say how tall it would like to be and hear that the confirmation is ending.
+// It cannot confirm: nothing here answers for the person. Every reply is waited for a bounded time, so a browser that does not answer
 // leaves the page an error and not a call that never returns. A Tab typed in the panel is the browser's to take (panel-keys.ts) and
 // comes back here as a request to move focus to the next control of the panel.
 import { contextBridge, ipcRenderer } from 'electron'
@@ -34,7 +34,7 @@ if (inMainFrame() && expected !== undefined && location.href === expected) {
     }
   })
   contextBridge.exposeInMainWorld('orivonPanel', {
-    /** What the operation is: `{ code, facts: { headline, rows, chips }, operationId }`. */
+    /** What the operation is: `{ code, facts: { headline, rows, chips }, operationId }`, or null when the panel was opened with no request (an Account's setup). */
     context: async (): Promise<unknown> => await ask({ type: 'context' }),
     /** Rejects the operation; the one answer a panel can give. */
     reject: async (reason?: unknown): Promise<unknown> => await ask({ type: 'reject', reason: typeof reason === 'string' ? reason : '' }),

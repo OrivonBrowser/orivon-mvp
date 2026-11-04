@@ -73,6 +73,8 @@ export interface ProvidedIntegrationsDeps {
   readonly providedBy: (origin: string) => ReadonlyArray<{ readonly id: string }>
   /** `removeIntegration`, through the one queue installs share; a refusal comes back as a reason. */
   readonly remove: (id: string) => Promise<{ readonly ok: true } | { readonly ok: false, readonly reason: string }>
+  /** Forgets the version of the site the person kept the old one of, which a removal that left nothing behind has forgotten already. */
+  readonly forgetKeptVersion?: (origin: string) => void
 }
 
 /**
@@ -96,6 +98,7 @@ export function integrationsStep (deps: ProvidedIntegrationsDeps): DeleteStep {
         }
       }
       if (failures.length > 0) throw new Error(`could not remove ${failures.join(', ')}`)
+      deps.forgetKeptVersion?.(origin)
     }
   }
 }

@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { AccountIntegration } from '../../../contracts/index.js'
+import type { AccountIntegration, Integration } from '../../../contracts/index.js'
 import type { ConformanceInvoke } from '../../../standards/conformance.js'
 import { conformanceStandIn } from '../../dev/dev-integration-calls.js'
 import type { NodeHosting, StartedNode } from '../node-hosting.js'
@@ -36,6 +37,31 @@ describe('what the next version of a site would do to what is installed', () => 
     )
     expect(kinds(update)).toEqual({ score: 'same', search: 'widened', gone: 'removed', kind: 'type-changed' })
     expect(update.asks).toBe(true)
+  })
+
+  it('refuses an update that would move the files an integration the site dropped runs from, and not one that runs from none', async () => {
+    const trade = tradeFile()
+    const dropped = await planned(
+      { site: { integrations: [standardDeclaration(trade), searchDeclaration()], files: { 'trade.json': trade } } },
+      { integrations: [searchDeclaration({ background: true })], files: { 'trade.json': trade } }
+    )
+    expect(kinds(dropped.update)).toEqual({ trade: 'removed', search: 'widened' })
+    expect(dropped.update.refusals.map((refusal) => refusal.code)).toEqual(['dropped-integration'])
+    expect(dropped.update.refusals[0]?.words).toContain('Trade')
+    const filesFree = await planned({ site: { integrations: [scoreDeclaration(), searchDeclaration()] } }, { integrations: [scoreDeclaration()] })
+    expect(kinds(filesFree.update)).toEqual({ score: 'same', search: 'removed' })
+    expect(filesFree.update.refusals).toEqual([])
+  })
+
+  it('does not refuse an update because the site stopped declaring a library', async () => {
+    const wasm = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00])
+    const library = { type: 'library', id: 'add', name: 'Shared adder', library: 'lib.add@1.0.0', module: 'lib/add.wasm', hash: createHash('sha256').update(wasm).digest('hex') } as unknown as Integration
+    const { update } = await planned(
+      { site: { integrations: [searchDeclaration(), library], files: { 'lib/add.wasm': wasm } } },
+      { integrations: [searchDeclaration({ background: true })], files: { 'lib/add.wasm': wasm } }
+    )
+    expect(kinds(update)).toEqual({ search: 'widened', add: 'removed' })
+    expect(update.refusals).toEqual([])
   })
 
   it('does not ask for a rename or a narrower declaration', async () => {

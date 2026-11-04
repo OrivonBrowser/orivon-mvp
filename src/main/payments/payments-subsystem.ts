@@ -3,11 +3,16 @@
 // and everything they reach the world through is the payments principal's, made on behalf of the paying site. A private session
 // holds none of it: no facilitator, no holdings and no executor, so there is no route.
 
+import { join } from 'node:path'
 import { fail } from '../../broker/errors.js'
 import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { Facilitator } from '../../payments/facilitator.js'
+import { BOLTZ_FACILITATOR_ID } from '../../payments/facilitators/boltz.js'
+import type { BoltzNetwork } from '../../payments/facilitators/boltz.js'
 import { DIRECT_TRANSFER_ID } from '../../payments/facilitators/direct-transfer.js'
+import { NO_RULES } from '../../payments/rules.js'
+import type { PaymentRules, RuleContext } from '../../payments/rules.js'
 import { THORCHAIN_ID } from '../../payments/facilitators/thorchain.js'
 import { UNISWAP_ID } from '../../payments/facilitators/uniswap.js'
 import type { Holding, SupportedAsset } from '../../payments/types.js'
@@ -18,11 +23,18 @@ import type { BuiltinVerifier } from '../standards/builtin-providers/environment
 import { createEthProvenRead } from '../standards/builtin-providers/eth-net.js'
 import type { StandardRouter } from '../standards/standard-router.js'
 import { confirmedCoinsOf, paymentsBitcoinAddresses, paymentsOwnBitcoin } from '../wallet/bitcoin-own-coins.js'
+import { boltzTestUrl } from '../verifier/test-seam.js'
+import { providePaymentsFeed } from '../wallet/payments-feed.js'
 import { walletReaders } from '../wallet/wallet-readers.js'
 import type { WalletReaders } from '../wallet/wallet-readers.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
+import { boltzSource } from './boltz-source.js'
 import { directTransferSource } from './direct-transfer-source.js'
+import { createBoltzExecutor } from './executors/boltz.js'
+import type { BoltzPorts } from './executors/boltz-ports.js'
+import { createBoltzPorts, createRouterBoltzClient } from './executors/boltz-router-ports.js'
 import { createDirectTransferExecutor } from './executors/direct-transfer.js'
+import type { PaymentPorts } from './executors/direct-transfer.js'
 import type { LegExecutor } from './executors/executor.js'
 import { createNonceLedger } from './executors/nonce-ledger.js'
 import { createThorchainExecutor } from './executors/thorchain.js'
@@ -34,6 +46,16 @@ import type { UniswapPorts } from './executors/uniswap.js'
 import { createCallPort } from './executors/uniswap-ports.js'
 import { createFacilitatorRegistry } from './facilitator-registry.js'
 import { createHoldings, firstHoldingsAccount } from './holdings.js'
+import { devPaymentsSeam } from './dev-fake-executor.js'
+import type { StoredPayment } from './in-progress-model.js'
+import { createPaymentRunner } from './runner.js'
+import type { PaymentRunner } from './runner.js'
+import { reasonWords } from './payments-view.js'
+import { openSwapStore } from './swap-store.js'
+import { createPaymentRulesSettings } from './payment-rules-settings.js'
+import type { PaymentRulesSettings } from './payment-rules-settings.js'
+import { createPaymentRulesStore, paymentRulesPath } from './payment-rules-store.js'
+import type { PaymentRulesStore } from './payment-rules-store.js'
 import { thorchainSource } from './thorchain-source.js'
 import { uniswapSource } from './uniswap-source.js'
 
@@ -46,6 +68,16 @@ export interface PaymentsServices {
   readonly holdings: (origin: string) => Promise<readonly Holding[]>
   /** The executor of the legs of a facilitator, or undefined for one that has none. */
   readonly executorFor: (facilitatorId: string) => LegExecutor | undefined
+  /** The ids of the executors a stored leg may name. */
+  readonly executorIds: () => ReadonlySet<string>
+  /** The ports of the executors for the site at `origin`. */
+  readonly portsFor: (origin: string) => PaymentPorts
+  /** The rules the person set per payment type: what a ranking judges a route by. */
+  readonly rules: () => PaymentRules
+  /** The person's order of facilitators, most preferred first: what a ranking prefers a route by. */
+  readonly priority: () => readonly string[]
+  /** What the Integrations page reads and changes of the rules. */
+  readonly ruleSettings: PaymentRulesSettings
 }
 
 export interface PaymentsOptions {
@@ -62,6 +94,12 @@ export interface PaymentsOptions {
   /** Whether a mainnet receipt can be proven (the built-in light client is on). */
   readonly receiptsProvable: () => boolean
   readonly now: () => number
+  /** Where the rules are kept. Without it they are kept in memory only. */
+  readonly rules?: PaymentRulesStore
+  /** `<userData>/payments`, where the swaps made at Boltz are kept; left out, they are kept in memory only. */
+  readonly dir?: string
+  /** `regtest` only while a test build points Boltz at a loopback server. */
+  readonly boltzNetwork?: BoltzNetwork
 }
 
 const CHANGE_READ_MS = 15_000
@@ -69,13 +107,17 @@ const CHANGE_READ_MS = 15_000
 const noProvenRead: RouterPortsDeps['provenRead'] = async () => { throw fail('unavailable', 'no provider can answer this call now') }
 
 export function createPaymentsServices (options: PaymentsOptions): PaymentsServices {
-  const portsFor = (origin: string): ThorchainPorts => {
+  const routerDeps = (): RouterPortsDeps => {
     const callInternal = options.callInternal()
     if (callInternal === undefined) throw fail('unavailable', 'the standards have not started')
     const readers = options.readers()
     const ownBitcoinAddresses = async (receive: string): Promise<readonly string[]> => readers === undefined ? [receive] : await paymentsBitcoinAddresses(readers.service)(receive)
-    return createThorchainPorts({ callInternal, provenRead: options.provenRead() ?? noProvenRead, ownBitcoinAddresses })(origin)
+    return { callInternal, provenRead: options.provenRead() ?? noProvenRead, ownBitcoinAddresses }
   }
+  const portsFor = (origin: string): ThorchainPorts => createThorchainPorts(routerDeps())(origin)
+  const boltzPortsFor = (origin: string): BoltzPorts => createBoltzPorts(routerDeps())(origin)
+  const boltzSwaps = openSwapStore({ ...(options.dir === undefined ? {} : { dir: options.dir }), now: options.now })
+  const boltz = { now: options.now, network: options.boltzNetwork ?? 'mainnet', swaps: boltzSwaps, portsFor: boltzPortsFor, clientFor: (origin: string) => createRouterBoltzClient(() => routerDeps().callInternal, origin) }
   const nonces = createNonceLedger()
   const direct = { now: options.now, testNetworks: options.testNetworks, receiptsProvable: options.receiptsProvable, portsFor, nonces }
   const swaps = {
@@ -90,14 +132,17 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
   }
   const registry = createFacilitatorRegistry({
     entries: options.entries,
-    sources: [directTransferSource(direct), uniswapSource(swaps), thorchainSource({ now: options.now, receiptsProvable: options.receiptsProvable, portsFor })],
+    sources: [directTransferSource(direct), uniswapSource(swaps), thorchainSource({ now: options.now, receiptsProvable: options.receiptsProvable, portsFor }), boltzSource(boltz)],
     privateSession: options.privateSession
   })
   const executors = new Map<string, LegExecutor>([
     [DIRECT_TRANSFER_ID, createDirectTransferExecutor(direct)],
     [UNISWAP_ID, createUniswapExecutor(swaps)],
+    [BOLTZ_FACILITATOR_ID, createBoltzExecutor({ now: options.now, network: boltz.network, swaps: boltzSwaps, portsFor: boltzPortsFor })],
     [THORCHAIN_ID, createThorchainExecutor({ now: options.now, receiptsProvable: options.receiptsProvable, portsFor, nonces })]
   ])
+  const rules = options.rules ?? createPaymentRulesStore({ path: null })
+  const ruleSettings = createPaymentRulesSettings({ store: rules, facilitatorIds: registry.rowIds, shielding: registry.shielding })
   const holdings = createHoldings({
     balances: () => walletReaders()?.balances,
     account: async () => {
@@ -120,12 +165,19 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     facilitators: registry.active,
     supportedAssets: registry.supportedAssets,
     holdings: async (origin) => options.privateSession ? [] : await holdings(origin),
-    executorFor: (facilitatorId) => options.privateSession ? undefined : executors.get(facilitatorId)
+    executorFor: (facilitatorId) => options.privateSession ? undefined : executors.get(facilitatorId),
+    executorIds: () => new Set([...executors.values()].map((executor) => executor.id)),
+    portsFor,
+    rules: rules.rules,
+    priority: registry.priority,
+    ruleSettings
   }
 }
 
 /** What only the code that starts the shell knows: the person's setting for test networks, and the built-in light client's host. */
 export interface PaymentsEnvironment {
+  /** Whether the tab with this web contents id is alive and its page is still on `origin`. */
+  readonly tabIsLive: (sender: number, origin: string) => boolean
   readonly testNetworks: () => boolean
   /** Whether the built-in light client is on, which a mainnet receipt needs. */
   readonly receiptsProvable: () => boolean
@@ -134,6 +186,38 @@ export interface PaymentsEnvironment {
 
 let environment: PaymentsEnvironment | undefined
 let started: PaymentsServices | undefined
+let runner: PaymentRunner | undefined
+
+/** What the person's rules are and how a fee is priced in the ask's unit. With none provided the rules are the ones the person set (`services.rules`, the rules file), and a fee that cannot be priced breaks a max-fee rule. */
+export interface PaymentRulesSource {
+  readonly rules: () => PaymentRules
+  readonly ruleContext: (unit: StoredPayment['unit']) => RuleContext
+}
+
+/** The rules the person set, read from the services at each call, and none before they start. */
+export const storedRules = (services: () => PaymentsServices | undefined): PaymentRulesSource => ({
+  rules: () => services()?.rules() ?? NO_RULES,
+  ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount === 0n ? 0n : undefined })
+})
+
+let rulesSource: PaymentRulesSource = storedRules(() => started)
+
+export function providePaymentRules (source: PaymentRulesSource): void {
+  rulesSource = source
+}
+
+/** The runner of the payments the person confirmed; undefined before the payments start. */
+export const paymentsRunner = (): PaymentRunner | undefined => runner
+
+/** Called once the first window exists: takes up the payments a previous run left. */
+export function resumePayments (): void {
+  runner?.resume()
+}
+
+const realDelay = async (ms: number, signal: AbortSignal): Promise<void> => await new Promise<void>((resolve) => {
+  const timer = setTimeout(resolve, ms)
+  signal.addEventListener('abort', () => { clearTimeout(timer); resolve() }, { once: true })
+})
 
 /** Told once the shell exists. Until then the person has test networks off and no receipt is read through the light client. */
 export function providePaymentsEnvironment (provided: PaymentsEnvironment): void {
@@ -157,7 +241,43 @@ export const paymentsSubsystem: Subsystem = {
       triage: () => walletServices()?.triage.state() ?? emptyTriageState(),
       testNetworks: () => environment?.testNetworks() ?? false,
       receiptsProvable: () => environment?.receiptsProvable() ?? false,
-      now: Date.now
+      now: Date.now,
+      rules: createPaymentRulesStore({ path: ctx.privateSession ? null : paymentRulesPath(ctx.app.getPath('userData')) }),
+      ...(ctx.privateSession ? {} : { dir: join(ctx.app.getPath('userData'), 'payments') }),
+      boltzNetwork: boltzTestUrl() === undefined ? 'mainnet' : 'regtest'
     })
+    const services = started
+    const dev = devPaymentsSeam(services)
+    runner = createPaymentRunner({
+      ...(ctx.privateSession ? {} : { dir: join(ctx.app.getPath('userData'), 'payments') }),
+      privateSession: ctx.privateSession,
+      executorFor: (facilitatorId) => services.executorFor(facilitatorId) ?? dev?.executorFor(facilitatorId),
+      knownExecutors: new Set([...services.executorIds(), ...(dev?.executorIds ?? [])]),
+      facilitatorFor: (facilitatorId, origin) => services.facilitators(origin).find((facilitator) => facilitator.id === facilitatorId) ?? dev?.facilitatorFor(facilitatorId),
+      rules: () => rulesSource.rules(),
+      ruleContext: (unit) => rulesSource.ruleContext(unit),
+      tabIsLive: (sender, origin) => environment?.tabIsLive(sender, origin) ?? false,
+      now: Date.now,
+      delay: realDelay,
+      ...(dev?.pollMs === undefined ? {} : { pollMs: dev.pollMs })
+    })
+    const made = runner
+    dev?.attach(made)
+    providePaymentsFeed({
+      view: made.view,
+      askAgain: made.askAgain,
+      dismiss: made.dismiss,
+      stuckOf: (facilitatorId) => {
+        const problem = made.problems().find((entry) => entry.facilitator === facilitatorId)
+        return problem === undefined ? undefined : { reason: `a payment is stuck: ${reasonWords(problem.reason)}`, since: problem.since }
+      }
+    }, made.onChange)
   }
+}
+
+/** The rules as the Integrations page reaches them: the services are read at each call, because the page starts before they do. */
+export const livePaymentRules: PaymentRulesSettings = {
+  rules: () => started?.rules() ?? NO_RULES,
+  shielding: () => started?.ruleSettings.shielding() ?? [],
+  set: (paymentType, kind, rule) => started?.ruleSettings.set(paymentType, kind, rule) ?? 'not-saved'
 }

@@ -6,7 +6,7 @@ import { fail } from '../../../broker/errors.js'
 import { LIGHT_CLIENT_CANNOT_ANSWER, LOG_RANGE_TOO_WIDE } from '../../../protocols/verifier-host/eth-rpc-params.js'
 import type { EthNetwork, EthRpcReply } from '../../../protocols/verifier-host/protocol.js'
 import type { CodeProvider } from '../standard-router.js'
-import { failedWith, msLeft, originOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
+import { failedWith, msLeft, routeOriginOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
 import { array, bytes, hexOf, integer, log, orNull, quantity, record, text, transactionHash, transactionParam } from './eth-values.js'
 
 export const ETH_NET_PROVIDER_ID = 'builtin-ethereum'
@@ -181,8 +181,9 @@ export function createEthNetProvider (verifier: BuiltinVerifier, env: BuiltinEnv
       const read = Object.hasOwn(functions, fn) ? functions[fn] : undefined
       if (read === undefined) throw fail('unavailable', 'no provider can answer this call now')
       // A nested read (a price) is made as the browser for a party: the route is that party's, never the browser's direct one.
-      const { caller, onBehalfOf, sender } = servedForHost(env, context)
-      const origin = originOf(caller) ?? (onBehalfOf === undefined ? undefined : originOf(onBehalfOf)) ?? caller
+      const parties = servedForHost(env, context)
+      const { sender } = parties
+      const origin = routeOriginOf(parties) ?? parties.caller
       const { method, params, ccipRead } = read.request(args)
       const ask = async (): Promise<EthRpcReply> => await verifier.verifierEthRpc(origin, method, params, msLeft(env, context), ccipRead, context.signal, undefined, sender)
       if (fn === 'sendRawTransaction') return await sent(ask)
@@ -222,7 +223,7 @@ export function createEthProvenRead (verifier: BuiltinVerifier): (fn: string, ar
     const read = Object.hasOwn(functions, fn) && fn !== 'sendRawTransaction' ? functions[fn] : undefined
     if (read === undefined) throw fail('unavailable', 'no provider can answer this call now')
     const { method, params, ccipRead } = read.request(args)
-    const origin = originOf(options.caller) ?? (options.onBehalfOf === undefined ? undefined : originOf(options.onBehalfOf)) ?? options.caller
+    const origin = routeOriginOf({ caller: options.caller, ...(options.onBehalfOf === undefined ? {} : { onBehalfOf: options.onBehalfOf }) }) ?? options.caller
     const reply = await verifier.verifierEthRpc(origin, method, params, options.deadlineMs, ccipRead, options.signal, options.network)
     const value = fn === 'call' ? callAnswer(reply) : reply.ok ? read.answer(reply.result) : failedAs(fn, reply)
     return { value, proven: reply.ok && reply.answeredBy.proven, ...(reply.ok && reply.answeredBy.block !== undefined ? { block: reply.answeredBy.block } : {}) }

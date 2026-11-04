@@ -353,6 +353,21 @@ describe('integrationsStep', () => {
     expect(removed).toEqual([`${ORIGIN}#a`, `${ORIGIN}#b`])
   })
 
+  it('forgets the version of the site that was kept once every integration is removed, even for a site that added none', async () => {
+    const forgetKeptVersion = vi.fn()
+    const run = integrationsStep({ providedBy: (origin) => origin === ORIGIN ? [{ id: `${ORIGIN}#a` }] : [], remove: async () => ({ ok: true }), forgetKeptVersion })
+    await run.run(ORIGIN)
+    await run.run('https://other.example')
+    expect(forgetKeptVersion.mock.calls).toEqual([[ORIGIN], ['https://other.example']])
+  })
+
+  it('keeps the version that was kept while an integration of the site stays', async () => {
+    const forgetKeptVersion = vi.fn()
+    const run = integrationsStep({ providedBy: () => [{ id: `${ORIGIN}#a` }], remove: async () => ({ ok: false, reason: 'host-running' }), forgetKeptVersion })
+    await expect(run.run(ORIGIN)).rejects.toThrow('host-running')
+    expect(forgetKeptVersion).not.toHaveBeenCalled()
+  })
+
   it('is named integrations, and does nothing for a site that added none', async () => {
     const remove = vi.fn(async () => ({ ok: true as const }))
     const run = step([], remove)
