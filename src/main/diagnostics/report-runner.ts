@@ -12,10 +12,11 @@ import { tabChoiceCounts } from '../shell/tab-tunnel-facts.js'
 import { IS_TEST_BUILD, ingestBaseUrl, modeInputsFromEnv, testOverrides } from '../../telemetry/mode.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import { BUILD_COMMIT } from './build-commit.js'
-import { appSocketReadings, buildDiagnostics, channelOf, reportedSettings } from './diagnostics-facts.js'
+import { appSocketReadings, buildDiagnostics, reportedSettings } from './diagnostics-facts.js'
 import type { DiagnosticsFacts } from './diagnostics-facts.js'
-import { diagnostics } from './diagnostics-runner.js'
+import { currentChannel, diagnostics } from './diagnostics-runner.js'
 import { readDumpBase64 } from './dump-files.js'
+import { networkReadings } from './network-hook.js'
 import type { Post } from './report-channel.js'
 import { reportDomain } from './report-domain.js'
 import type { TestKind } from './report-domain.js'
@@ -55,7 +56,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
   const broker = ctx.broker
   return {
     commit: BUILD_COMMIT,
-    channel: channelOf({ development: devModeEnabled() || (process.env['ELECTRON_RENDERER_URL'] ?? '') !== '', packaged: app.isPackaged, platform: process.platform, appImage: (process.env['APPIMAGE'] ?? '') !== '' }),
+    channel: currentChannel(),
     versions: { electron: process.versions.electron, chromium: process.versions.chrome, node: process.versions.node, v8: process.versions.v8 },
     packaged: app.isPackaged,
     uptimeSec: process.uptime(),
@@ -85,7 +86,9 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       appSockets: readAppSockets(broker),
       settings: reportedSettings((key) => services.settings.get(key))
     },
-    crashes: diagnostics()?.crashes() ?? []
+    networks: networkReadings(),
+    crashes: diagnostics()?.crashes() ?? [],
+    problems: diagnostics()?.problems() ?? []
   }
 }
 
@@ -127,6 +130,7 @@ export function reportDomainFor (services: ShellServices, ctx: SubsystemContext)
     },
     sent: { all: () => sent.all(), add: (entry) => { sent.add(entry) }, remove: (reportId) => { sent.remove(reportId) } },
     diagnostics: async () => buildDiagnostics(await readFacts(services, ctx)),
+    problemLine: (id) => service?.problemLineOf(id),
     logSource: (crash) => service?.logSourceOf(crash) ?? 'current',
     logLines: (source) => service?.logLinesFrom(source) ?? [],
     readDump: readDumpBase64,

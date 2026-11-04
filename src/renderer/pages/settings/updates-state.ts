@@ -9,6 +9,8 @@ interface Answer {
   readonly latest: string | null
   readonly newer: boolean
   readonly url: string | null
+  /** The look itself failed, as against a release list with nothing on it. */
+  readonly failed?: boolean
 }
 
 /** What Settings says where the Store delivers updates. */
@@ -46,6 +48,17 @@ export class UpdatesState {
     const answer = this.answer
     if (answer === null || answer === 'checking' || answer === 'refused' || answer === 'store' || !answer.newer || answer.latest === null) return null
     return answer.latest.replace(/^v/i, '')
+  }
+
+  /** True while the last look failed, so the words say so and a report about it is on offer. */
+  failed (): boolean {
+    const answer = this.answer
+    return answer !== null && answer !== 'checking' && answer !== 'refused' && answer !== 'store' && answer.failed === true
+  }
+
+  /** Opens the report form about the failed look, in a tab of this window. Main knows which problem it is: the page only asks. */
+  async report (): Promise<void> {
+    await this.bridge.request('updates', { type: 'report' })
   }
 
   /** Opens the release page in a tab of this window. Main builds the address from the answer it kept. */

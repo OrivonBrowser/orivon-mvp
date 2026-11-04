@@ -244,6 +244,18 @@ describe('starting the host', () => {
     expect(r.otf.hostSpecOf(NODE)).toBeNull()
   })
 
+  it('refuses a call to a running host whose declaration the checks refuse now, and ends the host', async () => {
+    const r = rig()
+    await chosen(r)
+    await r.otf.prepare(NODE)
+    r.site.refusals.push({ code: 'revoked', words: 'Orivon turned it off.' })
+    await expect(r.otf.prepare(NODE)).rejects.toThrow('Orivon turned it off.')
+    expect(r.otf.hostSpecOf(NODE)).toBeNull()
+    expect(r.calls).toContain(`end ${NODE}`)
+    await expect(r.otf.prepare(NODE)).rejects.toThrow('Orivon turned it off.')
+    expect(r.calls.filter((call) => call === 'stage')).toHaveLength(1)
+  })
+
   it('forgets the choice of a site that declares the integration differently now, so it is chosen again and never started unasked', async () => {
     const r = rig()
     await chosen(r)
@@ -471,6 +483,52 @@ describe('forgetting', () => {
     expect(r.choices.get(ORIGIN, 'price')).toBeUndefined()
     expect(r.otf.hostSpecOf(NODE)).toBeNull()
     expect(r.calls).toContain(`end ${NODE}`)
+  })
+
+  it('an integration installed while its host is not running still loses the Account use its site gave it', async () => {
+    const dropped: string[] = []
+    const r = rig({ accountUseOf: () => [NODE, 'integration:other.example#x' as never], dropAccountUse: (principal) => { dropped.push(principal) } })
+    r.site.installed.add(NODE)
+    await r.otf.reconcile()
+    expect(dropped).toEqual([NODE])
+  })
+})
+
+describe('a running host whose declaration the checks refuse after it started', () => {
+  it('is ended by the recheck, with its site still open, and the next call answers unavailable', async () => {
+    const r = rig()
+    await chosen(r)
+    await r.otf.prepare(NODE)
+    r.site.refusals.push({ code: 'revoked', words: 'Orivon turned it off.' })
+    await r.otf.recheck()
+    expect(r.otf.hostSpecOf(NODE)).toBeNull()
+    expect(r.calls).toEqual(expect.arrayContaining([`end ${NODE}`, `visit ${NODE}`, `release ${ORIGIN}`]))
+    await expect(r.otf.prepare(NODE)).rejects.toThrow('Orivon turned it off.')
+    expect(r.calls.filter((call) => call === 'stage')).toHaveLength(1)
+  })
+
+  it('leaves a host the checks still pass, and a choice that was never started', async () => {
+    const r = rig()
+    await chosen(r)
+    await r.otf.recheck()
+    await r.otf.prepare(NODE)
+    await r.otf.recheck()
+    expect(r.otf.hostSpecOf(NODE)).not.toBeNull()
+    expect(r.calls.filter((call) => call.startsWith('end '))).toEqual([])
+  })
+
+  it('ends only the hosts that are refused', async () => {
+    const refused = new Set<string>()
+    const r = rig({ check: (declaration) => refused.has(declaration.id) ? [{ code: 'revoked', words: 'Orivon turned it off.' }] as never : [] })
+    r.site.integrations = [PRICE, { ...PRICE, id: 'price2' }]
+    for (const offer of await r.otf.offersFor(ORIGIN, 'BTC_PRICE_0_1')) r.otf.choose(ORIGIN, offer)
+    const other = integrationPrincipal(ORIGIN, 'price2') ?? ''
+    await r.otf.prepare(NODE)
+    await r.otf.prepare(other)
+    refused.add('price')
+    await r.otf.recheck()
+    expect(r.otf.hostSpecOf(NODE)).toBeNull()
+    expect(r.otf.hostSpecOf(other)).not.toBeNull()
   })
 })
 

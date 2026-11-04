@@ -43,6 +43,8 @@ export interface HealthSources {
   readonly hosted?: (principal: Principal) => HostedCondition | undefined
   /** Why a node of the main process is failing, when it is (`nodeConditions.failingOf`). */
   readonly nodeCondition?: (rowId: string) => { readonly reason: string, readonly since: number, readonly strikes: number } | undefined
+  /** A payment that cannot go on, told by the facilitator whose leg it is stuck at (`paymentsFeed.stuckOf`). */
+  readonly paymentCondition?: (rowId: string) => { readonly reason: string, readonly since: number } | undefined
   /** Called whenever any of the above may have changed. Returns the removal. */
   readonly onChange: (listener: () => void) => () => void
   readonly now?: () => number
@@ -51,6 +53,11 @@ export interface HealthSources {
 export interface BuiltinHealth {
   /** The health of a row, built-in or not: a row with nothing to report works. */
   readonly healthOf: (entry: IntegrationEntry) => IntegrationHealth
+  /**
+   * `healthOf` without the payments in progress: what a site that may list the integrations is told. A payment stuck at a facilitator belongs to the
+   * person and the site they paid, so it stays on the pages of the browser (`healthOf`) and out of what any site reads.
+   */
+  readonly listedHealthOf: (entry: IntegrationEntry) => IntegrationHealth
   readonly onChange: (listener: () => void) => () => void
 }
 
@@ -131,6 +138,9 @@ function ipfsEnabled (sources: HealthSources): boolean {
 
 /** The row's own condition, before what it uses. */
 function ownHealth (entry: IntegrationEntry, sources: HealthSources): Own {
+  // A payment stuck at one of this facilitator's legs is its card; the row's own switch and node come first for every other row.
+  const stuck = entry.type === 'payment' ? sources.paymentCondition?.(entry.id) : undefined
+  if (stuck !== undefined) return { status: 'failing', reason: stuck.reason, since: stuck.since, strikes: 1 }
   switch (entry.id) {
     case IPFS_NODE_ID: return nodeHealth(ipfsEnabled(sources), sources.ipfs.state(), IPFS_TURNED_OFF)
     case SWARM_NODE_ID: return nodeHealth(sources.settings.get('web3.swarmNode') === true, sources.swarm.state())
@@ -167,40 +177,42 @@ function answered (code: string, caller: Principal, sources: HealthSources): boo
   })
 }
 
-export function createBuiltinHealth (sources: HealthSources): BuiltinHealth {
+/** The health of the rows over `sources`, each failing row keeping the moment it was first seen failing. */
+function healthReader (sources: HealthSources): BuiltinHealth['healthOf'] {
   const now = sources.now ?? Date.now
   /** When each row was first seen failing, so a failure that goes on keeps the moment it began. */
   const failingSince = new Map<string, number>()
 
-  return {
-    onChange: sources.onChange,
-    healthOf (entry) {
-      const stop = entry.builtIn || entry.principal === undefined ? undefined : sources.stopOf?.(entry.principal)
-      if (stop !== undefined && sources.revocationOf(entry) === undefined) {
-        failingSince.delete(entry.id)
-        return { status: 'needs-ok', reason: STOP_WORDS[stop.reason] }
-      }
-      const turnedOff = sources.revocationOf(entry)
-      if (turnedOff !== undefined) {
-        failingSince.delete(entry.id)
-        return { status: 'off', reason: turnedOffWords(turnedOff) }
-      }
-      if (entry.state === 'off' || entry.state === 'idle') {
-        failingSince.delete(entry.id)
-        return entry.state === 'off' ? { status: 'off' } : { status: 'off', reason: 'Not the one in use' }
-      }
-      const own = ownHealth(entry, sources)
-      if (own.status !== 'failing') failingSince.delete(entry.id)
-      if (own.status === 'failing') {
-        const since = own.since ?? failingSince.get(entry.id) ?? now()
-        failingSince.set(entry.id, since)
-        return { status: 'failing', reason: own.reason, since, strikes: own.strikes ?? 1 }
-      }
-      if (own.status === 'needs-setup') return own
-      if (own.status === 'starting') return own
-      const caller = entry.principal ?? 'internal:browser'
-      const unmet = entryUses(entry).find((use) => use.optional !== true && !answered(use.code, caller, sources))
-      return unmet === undefined ? own : { status: 'needs-setup', reason: `no ${nounFor(unmet.code)}`, code: unmet.code }
+  return (entry) => {
+    const stop = entry.builtIn || entry.principal === undefined ? undefined : sources.stopOf?.(entry.principal)
+    if (stop !== undefined && sources.revocationOf(entry) === undefined) {
+      failingSince.delete(entry.id)
+      return { status: 'needs-ok', reason: STOP_WORDS[stop.reason] }
     }
+    const turnedOff = sources.revocationOf(entry)
+    if (turnedOff !== undefined) {
+      failingSince.delete(entry.id)
+      return { status: 'off', reason: turnedOffWords(turnedOff) }
+    }
+    if (entry.state === 'off' || entry.state === 'idle') {
+      failingSince.delete(entry.id)
+      return entry.state === 'off' ? { status: 'off' } : { status: 'off', reason: 'Not the one in use' }
+    }
+    const own = ownHealth(entry, sources)
+    if (own.status !== 'failing') failingSince.delete(entry.id)
+    if (own.status === 'failing') {
+      const since = own.since ?? failingSince.get(entry.id) ?? now()
+      failingSince.set(entry.id, since)
+      return { status: 'failing', reason: own.reason, since, strikes: own.strikes ?? 1 }
+    }
+    if (own.status === 'needs-setup') return own
+    if (own.status === 'starting') return own
+    const caller = entry.principal ?? 'internal:browser'
+    const unmet = entryUses(entry).find((use) => use.optional !== true && !answered(use.code, caller, sources))
+    return unmet === undefined ? own : { status: 'needs-setup', reason: `no ${nounFor(unmet.code)}`, code: unmet.code }
   }
+}
+
+export function createBuiltinHealth (sources: HealthSources): BuiltinHealth {
+  return { onChange: sources.onChange, healthOf: healthReader(sources), listedHealthOf: healthReader({ ...sources, paymentCondition: () => undefined }) }
 }

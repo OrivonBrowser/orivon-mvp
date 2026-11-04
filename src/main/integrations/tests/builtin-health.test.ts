@@ -371,3 +371,47 @@ describe('the health of the built-in THORChain node', () => {
     expect(of(THORNODE_NODE_ID)).toEqual({ status: 'working' })
   })
 })
+
+describe('the health of a facilitator whose leg a payment is stuck at', () => {
+  it('is failing with the payment\'s words, and the row works again once the payment goes on', () => {
+    const w = world()
+    const stuck = new Map<string, { reason: string, since: number }>()
+    const health = createBuiltinHealth({
+      settings: { get: (key) => w.settings[key] }, lightClient: { view: () => w.light, forcedOff: () => w.forcedOff }, ipfs: { state: () => w.ipfs }, swarm: { state: () => w.swarm },
+      nym: { state: () => w.nym }, entries: () => w.entries, revocationOf: () => undefined, hasProvider: () => true, paymentCondition: (id) => stuck.get(id), onChange: () => () => {}, now: () => 1000
+    })
+    const row = w.entries.find((entry) => entry.type === 'payment') as IntegrationEntry
+    expect(health.healthOf(row).status).toBe('working')
+    stuck.set(row.id, { reason: 'a payment is stuck: it is waiting for your signature', since: 7 })
+    expect(health.healthOf(row)).toMatchObject({ status: 'failing', reason: 'a payment is stuck: it is waiting for your signature', since: 7 })
+    stuck.clear()
+    expect(health.healthOf(row).status).toBe('working')
+  })
+
+  it('is not what a site that may list the integrations reads: the listed health of the row is its own, with no payment in it', () => {
+    const w = world()
+    const stuck = new Map<string, { reason: string, since: number }>()
+    const health = createBuiltinHealth({
+      settings: { get: (key) => w.settings[key] }, lightClient: { view: () => w.light, forcedOff: () => w.forcedOff }, ipfs: { state: () => w.ipfs }, swarm: { state: () => w.swarm },
+      nym: { state: () => w.nym }, entries: () => w.entries, revocationOf: (entry) => w.revoked.get(entry.id), hasProvider: () => true, paymentCondition: (id) => stuck.get(id), onChange: () => () => {}, now: () => 1000
+    })
+    const row = w.entries.find((entry) => entry.type === 'payment') as IntegrationEntry
+    const before = health.listedHealthOf(row)
+    stuck.set(row.id, { reason: 'a payment is stuck: your refund is waiting for your signature', since: 7 })
+    expect(health.healthOf(row)).toMatchObject({ status: 'failing', since: 7 })
+    expect(health.listedHealthOf(row)).toEqual(before)
+    expect(health.listedHealthOf(row)).toEqual({ status: 'working' })
+    // What the row is for itself is still told: Orivon turned it off.
+    w.revoked = new Map([[row.id, 'It sent addresses away.']])
+    expect(health.listedHealthOf(row)).toEqual({ status: 'off', reason: 'Turned off by Orivon: It sent addresses away.' })
+  })
+
+  it('leaves a row of another type alone', () => {
+    const w = world()
+    const health = createBuiltinHealth({
+      settings: { get: (key) => w.settings[key] }, lightClient: { view: () => w.light, forcedOff: () => w.forcedOff }, ipfs: { state: () => w.ipfs }, swarm: { state: () => w.swarm },
+      nym: { state: () => w.nym }, entries: () => w.entries, revocationOf: () => undefined, hasProvider: () => true, paymentCondition: () => ({ reason: 'x', since: 1 }), onChange: () => () => {}, now: () => 1000
+    })
+    expect(health.healthOf(w.entries.find((entry) => entry.id === IPFS_NODE_ID) as IntegrationEntry).status).not.toBe('failing')
+  })
+})

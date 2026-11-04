@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { HOME_NETWORK_SUFFIXES } from '../../../reserved-names.js'
 import { isInternetHost, serverAddressProblem } from '../server-address.js'
 
 const execution = (text: string): string | undefined => serverAddressProblem(text, 'execution')
@@ -99,6 +100,10 @@ describe('serverAddressProblem: a beacon server', () => {
 describe('isInternetHost', () => {
   it('takes a public name and a public address literal', () => {
     for (const host of ['eth.drpc.org', 'mainnet.infura.io', '8.8.8.8', '[2606:4700:4700::1111]']) expect(isInternetHost(host), host).toBe(true)
+  })
+
+  it('refuses every name a home network uses for its own machines', () => {
+    for (const suffix of HOME_NETWORK_SUFFIXES) expect(isInternetHost(`router.${suffix}`), suffix).toBe(false)
   })
 
   it('refuses a name that can never resolve', () => {

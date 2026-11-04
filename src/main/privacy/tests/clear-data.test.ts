@@ -144,6 +144,24 @@ describe('clearing browsing data', () => {
     expect(siteSettings.resetAll).toHaveBeenCalledTimes(1)
   })
 
+  it('forgets what the integrations sites run for themselves may use of an Account with site settings, and with nothing else', async () => {
+    const forgetAccountSpecificGrants = vi.fn()
+    const { deps } = setup()
+    const withGrants = { ...deps, forgetAccountSpecificGrants }
+    await clearBrowsingData({ ...NOTHING, cache: true, siteData: true, zoomLevels: true, appData: true, history: 'all' }, withGrants)
+    expect(forgetAccountSpecificGrants).not.toHaveBeenCalled()
+    await clearBrowsingData({ ...NOTHING, siteSettings: true }, withGrants)
+    expect(forgetAccountSpecificGrants).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports the Account grants when forgetting them fails, and still clears the rest', async () => {
+    const { deps, siteSettings } = setup()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const forgetAccountSpecificGrants = vi.fn(() => { throw new Error('locked') })
+    expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...deps, forgetAccountSpecificGrants })).toEqual({ ok: false, failed: ['accountSpecificGrants'] })
+    expect(siteSettings.resetAll).toHaveBeenCalledTimes(1)
+  })
+
   it('forgets what sites were let use from the browser with site settings, and with nothing else', async () => {
     const forgetCodeGrants = vi.fn(async () => {})
     const { deps } = setup()

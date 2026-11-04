@@ -2,10 +2,11 @@
 // upgraded to HTTPS, and which is left alone because HTTPS could never work
 // there or is already answered some other way. Pure: no `electron` import.
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { HOME_NETWORK_SUFFIXES } from '../../protocols/reserved-names.js'
 
 /** Name endings no public certificate can cover: a network's own names, the reserved ones and those routers and
  * companies use that were never delegated (`.home`, `.corp`). */
-const LOCAL_SUFFIXES = ['.local', '.localdomain', '.lan', '.internal', '.home.arpa', '.home', '.corp', '.intranet', '.private']
+const LOCAL_SUFFIXES = HOME_NETWORK_SUFFIXES.map((suffix) => `.${suffix}`)
 
 function ipv4Octets (host: string): number[] | null {
   const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)

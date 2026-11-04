@@ -15,12 +15,14 @@ export interface HeldGrantSource {
   readonly held: (origin: string, transport: HeldTransport) => readonly HeldRow[]
   /** Takes back the grant the row `key` stands for, as the person switched it off. */
   readonly revoke: (origin: string, key: string) => void | Promise<void>
+  /** Told of a site whose grants of this kind changed outside the broker, so a confirmation of a row that ended is not kept for a grant given again. */
+  readonly onChange?: (listener: (origin: string) => void) => () => void
 }
 
 const keyOf = (code: string, group: string): string => `use:${code}:${group}`
 
 /** The person saw a page that was already unchecked over this transport or a weaker one, so a load over `transport` has nothing new to say. No grant records a node's choice, so none has seen `node`. */
-const seenUnchecked = (given: GivenUnder | undefined, transport: HeldTransport): boolean =>
+export const seenUnchecked = (given: GivenUnder | undefined, transport: HeldTransport): boolean =>
   transport !== 'node' && (given === 'unchecked-http' || (given === 'unchecked-https' && transport === 'https'))
 
 export interface HeldCodeGrantDeps {

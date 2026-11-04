@@ -158,24 +158,23 @@ anything that can reach this handle sign literally anything under the user's ide
 ```ts
 async function publishNote(content: string): Promise<void> {
   const identity = await orivon.id.requestIdentity({ kind: 'nostr' })
-  if (identity === null) return // the person declined, or the connect was refused
+  if (identity === null) return // no Account answers here; a person who declines is a rejection with code 'denied'
 
-  const pubkey = await identity.publicKey()
   const unsigned = {
-    pubkey: toHex(pubkey),
     created_at: Math.floor(Date.now() / 1000),
     kind: 1, // text note -- asks the person, in the lowest tone; kind 0/3/5/22242 ask in the highest
     tags: [],
     content
   }
 
-  const signed = await identity.signEvent(unsigned) // structured object in, structured object out
+  // Structured object in, structured object out: the event is signed under the key `identity.publicKey()` names, which the
+  // page may not write on the event.
+  const signed = await identity.signEvent(unsigned)
   await publishToRelay(signed)
 
   await identity.close() // releases this app's reference; does not disconnect the identity
 }
 
-declare function toHex(bytes: Uint8Array): string
 declare function publishToRelay(event: object): Promise<void>
 ```
 

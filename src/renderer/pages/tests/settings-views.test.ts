@@ -46,6 +46,25 @@ describe('what "Check now" says', () => {
     expect(store.updates.words()).toContain('Microsoft Store')
   })
 
+  it('offers a report only after a look that failed, and asks main for it without naming one', async () => {
+    const offline = state({ ok: true, answer: { reached: false, current: '1.0.0', latest: null, newer: false, url: null, failed: true } })
+    expect(offline.updates.failed()).toBe(false)
+    await offline.updates.check()
+    expect(offline.updates.failed()).toBe(true)
+    const empty = state({ ok: true, answer: { reached: false, current: '1.0.0', latest: null, newer: false, url: null } })
+    await empty.updates.check()
+    expect(empty.updates.failed()).toBe(false)
+    const found = state({ ok: true, answer: { reached: true, current: '1.0.0', latest: 'v1.1.0', newer: true, url: 'x' } })
+    await found.updates.check()
+    expect(found.updates.failed()).toBe(false)
+    const refused = state({ ok: false, reason: 'private' })
+    await refused.updates.check()
+    expect(refused.updates.failed()).toBe(false)
+    const request = vi.fn(async () => ({ ok: true }))
+    await new UpdatesState({ request } as unknown as OrivonInternal, () => {}).report()
+    expect(request).toHaveBeenCalledWith('updates', { type: 'report' })
+  })
+
   it('names the newer release without its v, and only when there is one', async () => {
     const newer = state({ ok: true, answer: { reached: true, current: '1.0.0', latest: 'v1.1.0', newer: true, url: 'x' } })
     expect(newer.updates.available()).toBeNull()

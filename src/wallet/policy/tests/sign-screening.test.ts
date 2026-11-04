@@ -7,6 +7,7 @@ import { messagePayload } from '../../btc/message-frame.js'
 import { BIP84, buildPsbt, MASTER_FINGERPRINT, ownAddress, ownScript, type SpendInput } from '../../btc/tests/psbt-fixtures.js'
 import { ethPayload } from '../../sign-payloads/eth.js'
 import { encodeNostrEvent } from '../../sign-payloads/nostr.js'
+import { encodeDepositWithExpiry } from '../../eth/thorchain-calls.js'
 import { screenPayload } from '../sign-screening.js'
 
 const SITE = 'https://app.example'
@@ -50,7 +51,8 @@ describe('an Ethereum transaction', () => {
 
   it('rates an unlimited approval and a grant over a whole collection severe, and names the address that gains power', () => {
     const unlimited = eth(call(USDC, '095ea7b3', addressWord(SPENDER), word(MAX)), 'eth-transaction')
-    expect(unlimited).toMatchObject({ risk: 'severe', contract: { chainId: 1, address: USDC }, power: { chainId: 1, address: SPENDER } })
+    expect(unlimited).toMatchObject({ risk: 'severe', power: { chainId: 1, address: SPENDER } })
+    expect(unlimited).not.toHaveProperty('contract')
     const forAll = eth(call(NFT, 'a22cb465', addressWord(SPENDER), word(1n)), 'eth-transaction')
     expect(forAll).toMatchObject({ risk: 'severe', contract: { address: NFT }, power: { address: SPENDER } })
   })
@@ -58,6 +60,19 @@ describe('an Ethereum transaction', () => {
   it('rates a limited approval high and a revoke medium', () => {
     expect(eth(call(USDC, '095ea7b3', addressWord(SPENDER), word(5_000_000n)), 'eth-transaction').risk).toBe('high')
     expect(eth(call(USDC, '095ea7b3', addressWord(SPENDER), word(0n)), 'eth-transaction').risk).toBe('medium')
+  })
+
+  it('rates a transferFrom at a contract it does not know severe, since it may move an NFT, and one at a known token high', () => {
+    expect(eth(call('0x4444444444444444444444444444444444444444', '23b872dd', addressWord(OWNER), addressWord(SPENDER), word(1234n)), 'eth-transaction').risk).toBe('severe')
+    expect(eth(call(USDC, '23b872dd', addressWord(OWNER), addressWord(SPENDER), word(5n)), 'eth-transaction').risk).toBe('high')
+  })
+
+  it('names the vault of a THORChain deposit as the address that gains power over it, beside the router as the contract', () => {
+    const router = '0xD37BbE5744D730a1d98d8DC97c42F0Ca46aD7146'
+    const data = encodeDepositWithExpiry(SPENDER, null, 10n ** 18n, '=:BTC.BTC:your wallet:0', 1_893_456_000n)
+    const screening = eth(transaction({ to: router, value: 10n ** 18n, data: `0x${hex.encode(data)}` }), 'eth-transaction')
+    expect(screening).toMatchObject({ risk: 'high', contract: { chainId: 1, address: router }, power: { chainId: 1, address: SPENDER } })
+    expect(eth(call('0x7777777777777777777777777777777777777777', '12345678', word(1n)), 'eth-transaction').power).toBeUndefined()
   })
 
   it('rates a call it cannot name and the creation of a contract high, with the contract called as the subject', () => {
@@ -73,9 +88,10 @@ describe('an Ethereum transaction', () => {
 })
 
 describe('Ethereum typed data', () => {
-  it('rates an unlimited permit severe, with the token or Permit2 as the contract and the spender as the power', () => {
+  it('rates an unlimited permit severe, with the spender as the power and a pinned token not lent to the rating', () => {
     const screening = eth(typed(permit(USDC, MAX.toString())), 'eth-typed-data')
-    expect(screening).toMatchObject({ risk: 'severe', contract: { chainId: 1, address: USDC }, power: { chainId: 1, address: SPENDER } })
+    expect(screening).toMatchObject({ risk: 'severe', power: { chainId: 1, address: SPENDER } })
+    expect(screening).not.toHaveProperty('contract')
   })
 
   it('rates a limited permit high and any other typed data high', () => {

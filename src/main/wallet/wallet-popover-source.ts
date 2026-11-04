@@ -4,6 +4,7 @@
 import { allowedInPrivateWindows } from '../../integrations/registry-model.js'
 import { emptyTriageState } from '../../wallet/address-groups.js'
 import type { SubsystemContext } from '../registry.js'
+import { paymentsFeed } from './payments-feed.js'
 import { walletReaders } from './wallet-readers.js'
 import { walletHealth } from './wallet-health.js'
 import type { WalletPopoverSource } from './wallet-popover.js'
@@ -50,6 +51,7 @@ export function walletPopoverSource (ctx: SubsystemContext, facts: WindowFacts, 
       })
       return () => { stopBalances?.(); stopHealth() }
     },
-    copy: facts.copy
+    copy: facts.copy,
+    payments: paymentsFeed
   }
 }

@@ -65,6 +65,7 @@ function untilAborted<T>(pending: Promise<T>, signal: AbortSignal | undefined): 
     const settled = pending.then(resolve, reject)
     if (signal.aborted) return stop()
     signal.addEventListener('abort', stop, { once: true })
+    // orivon:floating-ok -- `settled` ends in `resolve, reject`, so it never rejects, and the finally callback cannot throw
     void settled.finally(() => signal.removeEventListener('abort', stop))
   })
 }

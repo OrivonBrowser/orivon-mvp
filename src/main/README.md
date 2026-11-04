@@ -7,8 +7,9 @@ subsystem registry every other stream plugs into, one directory per job
 `index.ts`, `registry.ts`, `subsystems.ts` and `channels.ts` stay at the top level: `registry.ts` and
 `channels.ts` are the seam other packages import as values; `published-slot.ts` is the one-time slot behind each field `registry.ts` lists;
 `registry-integrations.ts` holds the integrations' seven fields of that list (standards, integrations, host, install, catalogue, health, libraries), their slots and their `publish*` functions, which `registry.ts` re-exports;
-`registry-compat.ts` holds the one field of the wallet compatibility shims (`compat`: `window.ethereum` today), its slot and `publishCompat`, which `registry.ts` re-exports;
+`registry-compat.ts` holds the one field of the wallet compatibility shims (`compat`: `window.ethereum` and `window.nostr`), its slot and `publishCompat`, which `registry.ts` re-exports;
 `subsystem-run.ts` runs the subsystems' lifecycle hooks and reports their failures (`registry.ts` re-exports it).
+`subsystem-timing.ts` times each subsystem's start hooks and writes the one line of the log that sums a start up.
 
 **Tied to Electron, entirely.** Only the pure `<name>.ts` files run under plain vitest.
 
