@@ -4615,6 +4615,9 @@ PT-FX-71-1  The payment sheet offers no route that would end after the request's
   Expected:  Step 1: at least one numbered row, each taking under two minutes, and a Pay by line with the deadline in UTC. Step 2 and 3: the sheet is drawn again with no row and the notice 'The deadline the site set for this payment has passed. Nothing was sent.'; the page is not paid and no signature sheet opens. Step 4: the page is answered denied. Step 5: no row, the notice 'No route can finish before the deadline the site set.', and the accepting button is dimmed. Step 6: the page is answered denied
   Failure:   A signature sheet after step 2: Pay was taken after the deadline. A row in step 5 that takes longer than ten seconds: the deadline is not read against the route's time. A notice that says the price changed or that nothing can pay: the sheet does not say why. A sheet at step 3 that still lists a row
   Evidence:  A screenshot of the sheet at steps 1, 3 and 5 on each system, and the page's answer after steps 4 and 6
+  Status:    open
+````
+
 ### FX-64 Host lifecycle: no host starts again during its removal, a revoked on-the-fly integration ends while its site is open, a hidden host cannot open a print dialog
 
 ````
