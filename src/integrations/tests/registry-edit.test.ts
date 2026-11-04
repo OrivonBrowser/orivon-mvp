@@ -596,6 +596,8 @@ describe('a one-list type (data gathering)', () => {
 })
 
 describe('addExtension', () => {
+  const HASH_A = 'a'.repeat(64)
+  const HASH_B = 'b'.repeat(64)
   const ID = 'abcdefghijklmnopabcdefghijklmnop'
   const OTHER = 'ponmlkjihgfedcbaponmlkjihgfedcba'
   const PRINCIPAL = `chrome-extension://${ID}`
@@ -630,6 +632,22 @@ describe('addExtension', () => {
     const second = accepted(addExtension(first, { ...input, name: 'Blocker 2', uses: [], installedAt: 99 }))
     expect(second).toHaveLength(1)
     expect(second[0]).toMatchObject({ name: 'Blocker 2', uses: [], installedAt: 5, order: 0 })
+  })
+
+  it('keeps the site and the file hash of a copy a site carries, and takes the new hash with an update', () => {
+    const carrier = { origin: 'https://site.example', hash: HASH_A }
+    const first = accepted(addExtension(seeded(), { ...input, carrier }))
+    expect(first[0]).toMatchObject({ carrier })
+    const second = accepted(addExtension(first, { ...input, carrier: { origin: carrier.origin, hash: HASH_B } }))
+    expect(second[0]?.carrier).toEqual({ origin: carrier.origin, hash: HASH_B })
+    expect(accepted(addExtension(seeded(), input))[0]).not.toHaveProperty('carrier')
+  })
+
+  it('can add the row switched off, which an extension Orivon turned off needs, and leaves an existing row\'s switch alone', () => {
+    const off = accepted(addExtension(seeded(), { ...input, off: true }))
+    expect(off[0]?.state).toBe('off')
+    const on = accepted(addExtension(seeded(), input))
+    expect(accepted(addExtension(on, { ...input, off: true }))[0]?.state).toBe('on')
   })
 
   it('refuses what is not an extension id, an empty name, and a time that is not a time', () => {

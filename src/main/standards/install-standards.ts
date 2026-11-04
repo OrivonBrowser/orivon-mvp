@@ -76,8 +76,8 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   }
   // The code of the cryptocurrencies this browser supports is answered by the browser and by no provider an integration adds.
   standards.providers.add(createCryptoAccessProvider(() => cryptoCodesOn(ctx, (code) => standards.view.isBrowserOnly(code))), { core: true })
-  // The list of what is installed is answered by the browser too; the health is read at each call, as it is published after the standards.
-  standards.providers.add(createIntegrationListProvider({ entries: () => ctx.integrations?.entries() ?? [], healthOf: (row) => ctx.integrationHealth?.healthOf(row) ?? defaultHealth(row) }, {
+  // The list of what is installed is answered by the browser too; the health is read at each call, as it is published after the standards, and without the payments in progress, which no site is told of.
+  standards.providers.add(createIntegrationListProvider({ entries: () => ctx.integrations?.entries() ?? [], healthOf: (row) => ctx.integrationHealth?.listedHealthOf(row) ?? defaultHealth(row) }, {
     partiesOf: env.partiesOf,
     isDashboardPage: (contents, origin) => {
       const pick = ctx.dashboard?.pick()

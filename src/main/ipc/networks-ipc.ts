@@ -1,8 +1,8 @@
-// The Available networks popup's own command channel: the cards, and a switch. The sender must be the popup's own top
-// frame, by identity and by the address it was created at (the popup's view is locked to its document,
-// lock-navigation.ts, and its preload gates on the URL). The handler is registered on the popup's own webContents, so it
-// goes when the popup does -- see ../networks/networks-panel.ts. While the popup is open, main pushes the cards on every
-// change and every two seconds for the figures; nothing is pushed or polled once the popup is gone.
+// The Available networks popup's own command channel: the cards, a switch, and a report of a card's failure. The sender
+// must be the popup's own top frame, by identity and by the address it was created at (the popup's view is locked to its
+// document, lock-navigation.ts, and its preload gates on the URL). The handler is registered on the popup's own
+// webContents, so it goes when the popup does -- see ../networks/networks-panel.ts. While the popup is open, main pushes
+// the cards on every change and every two seconds for the figures; nothing is pushed or polled once the popup is gone.
 
 import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import { NETWORKS_CHANGED_CHANNEL, NETWORKS_COMMAND_CHANNEL } from '../channels.js'
@@ -13,6 +13,8 @@ export type NetworksCommand =
   | { type: 'view' }
   /** Moves one card's switch. The reply says whether it moved; the new cards follow as a push. */
   | { type: 'setSwitch', id: string, on: boolean }
+  /** "Report this problem" on a card that failed. It names the card only: main keeps the note it made for that card, and opens the report at it. No reply. */
+  | { type: 'reportProblem', id: string }
   /** How tall the rendered cards are, so the popup sizes to them. Advisory: the panel clamps it. */
   | { type: 'contentHeight', height: number }
   /** Escape in the popup's page: closes it. No argument. */
@@ -56,9 +58,10 @@ const REAL_TIMERS: NetworksTimers = {
 export function registerNetworksIpc (
   panel: WebContents,
   panelUrl: string,
-  source: Pick<NetworksSource, 'view' | 'setSwitch' | 'onChange'>,
+  source: Pick<NetworksSource, 'view' | 'setSwitch' | 'onChange' | 'reportPath'>,
   onContentHeight: (height: number) => void = () => {},
   closePanel: () => void = () => {},
+  openReport: (path: string) => void = () => {},
   timers: NetworksTimers = REAL_TIMERS,
   openIntegrations: () => void = () => {},
   integrationAction: (id: string, action: IntegrationAction) => void = () => {}
@@ -87,6 +90,15 @@ export function registerNetworksIpc (
       case 'setSwitch':
         // Typed on the wire, not trusted: the renderer picks the payload.
         return source.setSwitch(command.id, command.on)
+      case 'reportProblem': {
+        // Typed on the wire, not trusted: only a card's name is read, and an id of a note, if the page sends one, is not.
+        const path = source.reportPath(command.id)
+        if (path === undefined) return
+        openReport(path)
+        // The report opens in a tab of its own, and the popup gives way to it, after the reply as `close` does.
+        setImmediate(closePanel)
+        return
+      }
       case 'contentHeight':
         // Number.isFinite, not a bare typeof check: NaN and Infinity are both numbers, and either would reach setBounds as a corrupt height.
         if (Number.isFinite(command.height)) onContentHeight(command.height)

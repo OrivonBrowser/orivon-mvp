@@ -113,6 +113,11 @@ async function textIn (deps: AddressDeps, read: TriageSources, state: TriageStat
   return found.ok ? await addressText(deps, found.address) : null
 }
 
+/** The caller's address for `code` read on another list at the index it already holds, or null when that list cannot give one. Nothing is stored. */
+export async function addressOnList (deps: AddressDeps, principal: string, code: string, listId: string): Promise<string | null> {
+  return await textIn(deps, await deps.service.sources(), deps.triage.state(), principal, code, listId)
+}
+
 /** The caller's address for `code` with everything a row draws, or undefined when no Account can answer for it. A caller with no index yet is given the next one first, as its first call would. */
 export async function viewFor (deps: AddressDeps, principal: string, code: string): Promise<AddressView | undefined> {
   const found = await deps.service.siteAddress(principal, code)

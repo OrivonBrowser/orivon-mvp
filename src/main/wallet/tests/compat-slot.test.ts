@@ -29,11 +29,13 @@ describe('why a window has no Account', () => {
 })
 
 describe('the shims main serves', () => {
-  it('has the Ethereum one', () => {
-    const host = createCompatHost({ ethereum: { provided: () => true, whyUnavailable: () => 'no-account', notice: async () => {} } })
+  it('has the Ethereum one and the Nostr one, and the Ethereum events where they have a place to be kept', () => {
+    const deps = { provided: () => true, whyUnavailable: () => 'no-account' as const, notice: async () => {} }
+    const host = createCompatHost({ ethereum: deps, nostr: deps })
     expect(typeof host.ethereum).toBe('function')
+    expect(typeof host.nostr).toBe('function')
     expect(host.ethereumEvents, 'no events without a place to keep them').toBeUndefined()
-    expect(typeof createCompatHost({ ethereum: { provided: () => true, whyUnavailable: () => 'no-account', notice: async () => {} }, events: createCompatEvents() }).ethereumEvents).toBe('function')
+    expect(typeof createCompatHost({ ethereum: deps, nostr: deps, events: createCompatEvents() }).ethereumEvents).toBe('function')
   })
 
   it('are published on the context once, and refused before the standards have started', () => {
@@ -44,6 +46,7 @@ describe('the shims main serves', () => {
     expect(ctx.compat).toBeUndefined()
     installCompat(ctx, { connections })
     expect(typeof ctx.compat?.ethereum).toBe('function')
+    expect(typeof ctx.compat?.nostr).toBe('function')
     expect(() => { installCompat(ctx, { connections }) }).toThrow()
   })
 })
@@ -62,6 +65,9 @@ describe('taking a connection back', () => {
       ask: async () => {},
       call: async () => null,
       holdQuestion: () => () => {},
+      noticeSignal: () => new AbortController().signal,
+      declined: () => false,
+      decline: () => {},
       revoke: (code: string, group: string) => { revoked.push(`${code}/${group}`); return true }
     }
     const reply = await ctx.compat?.ethereum?.('https://dapp.example', { method: 'wallet_revokePermissions', params: [{ eth_accounts: {} }] }, tools)
@@ -94,6 +100,9 @@ describe('what feeds a page\'s events', () => {
       ask: async () => {},
       call: async () => [MINE],
       holdQuestion: () => () => {},
+      noticeSignal: () => new AbortController().signal,
+      declined: () => false,
+      decline: () => {},
       revoke: () => true
     }
     return { ctx, compat, standards, grantListeners, connectionListeners, state, tools }

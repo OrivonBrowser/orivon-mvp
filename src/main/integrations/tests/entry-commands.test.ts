@@ -234,6 +234,8 @@ describe('a built-in survives every way a person has to remove an integration', 
       registry: { uninstall: vi.fn() },
       use: { forgetPrincipal: vi.fn(), forgetCodeEverywhere: vi.fn() },
       endHost: async () => {},
+      refuseStarts: () => {},
+      allowStarts: () => {},
       forgetKept: async () => {}
     }, id)
     const domain = integrationsDomain({ service, modules: [], remove })

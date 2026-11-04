@@ -26,6 +26,8 @@ import { installDownloads } from './downloads/install-downloads.js'
 import { installDownloadsPeek } from './downloads/auto-open.js'
 import { createSubsystemContext, criticalFailureMessage, publishOpenTabs, publishScoreSofteningFor, publishScoreVerdictFor, publishShowNotice, publishWindowForSender, runAfterReady, runBeforeQuit, runBeforeReady, type SubsystemFailure } from './registry.js'
 import { subsystems } from './subsystems.js'
+import { startupSummary } from './subsystem-timing.js'
+import type { SubsystemTiming } from './subsystem-timing.js'
 import { DebouncedWriter } from './storage/debounced-writer.js'
 import { devOnlySwitches } from './shell/dev-switches.js'
 import { applyGlobalPrivacyControl } from './privacy/gpc-switch.js'
@@ -46,11 +48,16 @@ import { removeAfterExit, removePrivateDir, sweepPrivateDirs } from './launch/pr
 import { copyPrivateExtensions } from './launch/private-extensions.js'
 import { copyPrivatePicture } from './launch/private-picture.js'
 import { loadFetchStack } from './startup/fetch-stack.js'
+import { startFailureText } from './startup/start-failure.js'
+import { KIOSK_FLAG } from './window-state/kiosk.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
 import { codeFactsOf } from './consent/code-grant-facts.js'
 import { heldCodeGrants } from './verifier/held-code-grants.js'
+import { heldAccountSpecific } from './wallet/held-account-specific.js'
+import { onAccountSpecificChanged } from './wallet/account-specific-hook.js'
 import { configureUncheckedSource, configureVerifier, ethereumNodesChanged, ethServersChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, nameResolversChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsGet, verifierIpfsPin, verifierIpfsPins, verifierNameRecords, verifierRecordFetch, verifierSwarmGet } from './verifier/verifier-subsystem.js'
 import { effectiveEthServers, noteEthSecrets } from './verifier/eth-servers.js'
+import { failureDetail, noteProblem } from './diagnostics/problem-hook.js'
 import { noteSecret } from './diagnostics/secret-scrub.js'
 import { dialogCallerFor } from './install/dialog-caller.js'
 import { DEFAULT_LOAD_ORDER } from '../protocols/resolution/load-order.js'
@@ -59,9 +66,13 @@ import { installStandards } from './standards/install-standards.js'
 import { installPasswordsCode } from './passwords/install-passwords-code.js'
 import { walletSite } from './wallet/connect-hook.js'
 import { installWalletCodes } from './wallet/install-wallet-codes.js'
-import { providePaymentsEnvironment } from './payments/payments-subsystem.js'
+import { providePaymentsEnvironment, resumePayments } from './payments/payments-subsystem.js'
 import { shellPlaces } from './wallet/shell-places.js'
 import { installPay } from './payments/install-pay.js'
+import { createShellPaymentSheet } from './payments/install-payment-sheet.js'
+import { createLinkPayer } from './payments/pay-link.js'
+import type { LinkPayer } from './wallet/bitcoin-link-plan.js'
+import { createOperationScore } from './browsing/operation-score.js'
 import { walletServices } from './wallet/wallet-subsystem.js'
 import { startBuiltins } from './networks/builtins-runner.js'
 import { endpointSourcesOf, gatherSourceFacts, gatherSourcesOf, installedRowsOf, loadOrderOf, unrevoked, watchLoadOrder } from './integrations/builtins/loading.js'
@@ -75,7 +86,7 @@ import { isOriginPinnedSync } from '../loader/electron/serve.js'
 import { siteKeepsData } from './site-storage/storage-kept-runner.js'
 import type { Runtime } from './launch/start-launch.js'
 import { decideDefaultProfile } from './default-profile/profile-start.js'
-import { recordFatal as recordFatalCrash, setPageClassifier, startDiagnostics } from './diagnostics/diagnostics-runner.js'
+import { diagnostics as runningDiagnostics, recordFatal as recordFatalCrash, setPageClassifier, startDiagnostics } from './diagnostics/diagnostics-runner.js'
 
 // Do not add `ozone-platform: x11` here without solving its GPU crash on
 // this machine first -- the window-visibility bug it was chasing is really
@@ -108,6 +119,9 @@ function report (failures: SubsystemFailure[]): void {
   // security-relevant code is HIGHER than the default, not lower.
   for (const { name, phase, error } of failures) {
     console.error(`[orivon] subsystem "${name}" failed during ${phase}:`, error)
+    // Noted as well, so a report from this run can be about it; one that fails before diagnostics starts is in the log only.
+    const detail = failureDetail(error)
+    noteProblem({ area: 'startup', summary: `Part of Orivon did not start: ${name}`, code: phase, ...(detail === undefined ? {} : { detail }) })
   }
 }
 
@@ -166,7 +180,8 @@ export function boot (runtime: Runtime): void {
   app.setMaxListeners(Math.max(app.getMaxListeners(), APP_LISTENER_ROOM))
   // Chromium reads the feature at start, so the saved choice is read here, before the settings store exists.
   applyGlobalPrivacyControl(app.commandLine, readSettingBeforeReady(join(runtime.dir, 'settings.json'), 'privacy.globalPrivacyControl'))
-  const beforeReadyFailures = runBeforeReady(subsystems)
+  const startTimings: SubsystemTiming[] = []
+  const beforeReadyFailures = runBeforeReady(subsystems, startTimings)
   report(beforeReadyFailures)
 
   // A second start of this profile asks it to show itself, to open a window or a private session, and to open what it was given.
@@ -205,8 +220,9 @@ export function boot (runtime: Runtime): void {
       await Promise.all([copyPrivateExtensions(runtime.extensionsFrom, runtime.dir), copyPrivatePicture(runtime.extensionsFrom, runtime.dir)])
     }
     const ctx = createSubsystemContext(app, runtime.isPrivate, runtime.launch.kind === 'private' ? runtime.launch.tunnel ?? null : null, runtime.launch.kind === 'private' ? runtime.launch.keystore : undefined)
-    const afterReadyFailures = await runAfterReady(subsystems, ctx)
+    const afterReadyFailures = await runAfterReady(subsystems, ctx, startTimings)
     report(afterReadyFailures)
+    console.log(startupSummary(startTimings))
 
     // A CRITICAL subsystem failing (today: only the broker) means the
     // capability layer is dark -- opening a normal-looking shell window in
@@ -216,7 +232,9 @@ export function boot (runtime: Runtime): void {
     // browser that only looks like it works (open-questions.md A51).
     const fatal = criticalFailureMessage([...beforeReadyFailures, ...afterReadyFailures])
     if (fatal !== null) {
-      dialog.showErrorBox('Orivon failed to start', fatal)
+      // The record the next start's bar offers a report for; app.exit skips the orderly quit that would clear the run marker.
+      recordFatalCrash('critical subsystem failed', new Error(fatal))
+      dialog.showErrorBox('Orivon failed to start', startFailureText(fatal, { isPrivate: runtime.isPrivate, kiosk: app.commandLine.hasSwitch(KIOSK_FLAG.slice(2)), diagnosticsRunning: runningDiagnostics() !== undefined }))
       app.exit(1)
       return
     }
@@ -258,9 +276,17 @@ export function boot (runtime: Runtime): void {
     installPasswordsCode(ctx, shell.passwords)
     // The built-in Cryptos answer ETH_0_1, BTC_0_1 and NOSTR_0_1 over the wallet's Account, a signature only after the person confirms it on the asking tab.
     const wallet = walletServices()
-    const walletInstall = wallet === undefined ? undefined : installWalletCodes(ctx, { wallet, scores: shell.scoreProvider, verifier: { verifierEthRpc }, ...shellPlaces(shell.windows) })
+    // A bitcoin: link opens the payment sheet, which is made below with the payments gate it needs.
+    let payLink: LinkPayer | undefined
+    const walletInstall = wallet === undefined ? undefined : installWalletCodes(ctx, { wallet, scores: shell.scoreProvider, verifier: { verifierEthRpc }, payLink: async (from, request) => payLink === undefined ? { kind: 'refused', why: 'failed' } : await payLink(from, request), ...shellPlaces(shell.windows) })
     // A payment reads the receipt of its transaction through the built-in light client and offers test networks only while the person has them on.
-    providePaymentsEnvironment({ testNetworks: () => shell.settings.get('developer.ethTestnets'), receiptsProvable: () => !lightClientSwitchedOff(), verifier: { verifierEthRpc } })
+    const paying = shellPlaces(shell.windows).places
+    providePaymentsEnvironment({
+      tabIsLive: (sender, origin) => { const contents = paying.contentsById(sender); return typeof contents === 'object' && contents !== null && paying.stillOnContents(contents, origin) },
+      testNetworks: () => shell.settings.get('developer.ethTestnets'),
+      receiptsProvable: () => !lightClientSwitchedOff(),
+      verifier: { verifierEthRpc }
+    })
     // The verifier host reads names through the Ethereum nodes and the installed name resolvers in the person's order, so it follows every change of the registry that can move one.
     ctx.integrations?.onChange(ethereumNodesChanged)
     ctx.integrationHealth?.onChange(ethereumNodesChanged)
@@ -268,7 +294,9 @@ export function boot (runtime: Runtime): void {
     // A link of a scheme an app declares can open in that app, once the windows that show it exist.
     installSchemeRouting(ctx, shell, { paymentSheet: walletInstall?.bitcoinLinks })
     // A page asks for a payment with orivon.pay: a click in the tab, the site's right to ask, then the payment sheet on that tab.
-    installPay(ctx, shell, shellPlaces(shell.windows).tell)
+    const places = shellPlaces(shell.windows)
+    const payRequests = installPay(ctx, shell, places.tell, createShellPaymentSheet({ ctx, shell, places, operationScore: createOperationScore({ scores: shell.scoreProvider }) }))
+    payLink = createLinkPayer({ requests: payRequests, now: Date.now, stillOn: places.places.stillOnContents })
     // A refusal the person should read, drawn in the window they are using.
     publishShowNotice(ctx, ({ title, message }) => { void askQuestion({}, { kind: 'notice', title, message, buttons: ['OK'], cancelId: 0 }).catch((error: unknown) => { console.error('[main] showing a notice failed:', error) }) })
     // Before the first window, so it opens in the chosen theme with the chosen
@@ -327,7 +355,7 @@ export function boot (runtime: Runtime): void {
         tabsOn: (origin) => shell.windows.liveTabsOn(origin),
         callerFor: (tab) => dialogCallerFor(tab, (sender) => ctx.windowForSender?.(sender as never)),
         // The code grants a site holds at a broad risk are asked about again beside its capabilities.
-        ...(standards === undefined ? {} : { heldKinds: [heldCodeGrants({ use: ctx.broker.use, view: standards.view, iconOf: (code) => factsOf?.(code)?.icon ?? 'code-network', onRevoked: (origin, code, group) => { walletSite.switched(origin, code, group, false) } })] })
+        ...(standards === undefined ? {} : { heldKinds: [heldCodeGrants({ use: ctx.broker.use, view: standards.view, iconOf: (code) => factsOf?.(code)?.icon ?? 'code-network', onRevoked: (origin, code, group) => { walletSite.switched(origin, code, group, false) } }), heldAccountSpecific({ ofOrigin: (origin) => walletServices()?.accountSpecific.ofOrigin(origin) ?? [], revoke: (principal, origin) => walletServices()?.accountSpecific.revoke(principal, origin) ?? false }, onAccountSpecificChanged)] })
       })
     }
     // Where IPFS is read from, and whether the light client runs, apply at once: the node and the verifier host start again from the new choice.
@@ -413,6 +441,8 @@ export function boot (runtime: Runtime): void {
       }
       // The rest of a restored session, once the first window exists and a second launch may be answered.
       try { afterFirst?.() } catch (error) { console.error('[orivon] restoring the other windows failed:', error) }
+      // What a previous run left in flight: a signature that is due is asked over the wallet's page in this window.
+      resumePayments()
       app.on('activate', () => {
         if (BaseWindow.getAllWindows().length === 0) createShellWindow(ctx, shell)
       })

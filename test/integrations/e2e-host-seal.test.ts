@@ -139,6 +139,47 @@ describe('the seal of an integration host', () => {
     }, TEST_TIMEOUT_MS)
   }
 
+  describe('what a host may ask the system for', () => {
+    const IGNORED_PRINT = /Ignored call to 'print\(\)'.*sandboxed/
+
+    // A page without the host's sandbox is not asked: its print() raises the system's own dialog, which this run must not do. The host with
+    // the page's policy taken off (`belts`) lacks the sandbox too, so what the header changes is read from the sealed host alone: the
+    // engine's own word that it ignored the call, with the page still able to keep its storage and run its scripts.
+    for (const [name, origin] of [['an https origin', ORIGIN], ['a plain-http origin', HTTP_ORIGIN]] as const) {
+      it(`ignores window.print() of the page of ${name}`, async () => {
+        const bundle = await pin(origin)
+        const id = await seal<string>(app, 'open', { mode: 'sealed', folder: bundle.folder, origin, declarationId: `print-${origin.startsWith('https') ? 'https' : 'http'}`, bundleHash: bundle.bundleHash } satisfies SealRequest)
+        try {
+          expect(await seal(app, 'call', id, 'tryPrint'), 'the page went on after the call').toBe('called')
+          const said = await seal<string[]>(app, 'consoleOf', id)
+          expect(said.filter((line) => IGNORED_PRINT.test(line)), `the page's console: ${JSON.stringify(said)}`).toHaveLength(1)
+          // The probe's stores include Cache Storage, which a page of a plain-http origin does not have.
+          if (origin === ORIGIN) {
+            await seal(app, 'call', id, 'fillStores', 'sandboxed')
+            expect((await seal<{ localStorage: string | null }>(app, 'call', id, 'readStores')).localStorage, 'the sandbox leaves the page its own origin').toBe('sandboxed')
+          }
+        } finally {
+          await seal(app, 'close', id)
+          await seal(app, 'clearStorage', { origin, declarationId: `print-${origin.startsWith('https') ? 'https' : 'http'}` })
+        }
+      }, TEST_TIMEOUT_MS)
+    }
+  })
+
+  describe('a site that asks for cross-origin isolation', () => {
+    it('has its host load and its page answer: the sandbox is never served beside an opener policy', async () => {
+      const origin = 'https://isolated-probe.test'
+      const bundle = await pinSealProbe(join(workdir, 'isolated-bundles'), origin, { crossOriginIsolated: true })
+      const id = await seal<string>(app, 'open', { mode: 'sealed', folder: bundle.folder, origin, declarationId: 'isolated', bundleHash: bundle.bundleHash } satisfies SealRequest)
+      try {
+        expect(await seal(app, 'call', id, 'tryPrint'), 'the entry loaded and the page ran').toBe('called')
+      } finally {
+        await seal(app, 'close', id)
+        await seal(app, 'clearStorage', { origin, declarationId: 'isolated' })
+      }
+    }, TEST_TIMEOUT_MS)
+  })
+
   describe('what a host keeps', () => {
     interface Stores { localStorage: string | null, cookie: string | null, indexedDB: string | null, databases: string[], cacheNames: string[], cacheStorage: string | null, opfs: string | null, serviceWorkers: number }
     const EMPTY: Stores = { localStorage: null, cookie: null, indexedDB: null, databases: [], cacheNames: [], cacheStorage: null, opfs: null, serviceWorkers: 0 }

@@ -2,6 +2,7 @@
 // it. Every text goes in through textContent, never markup, because an account's name, a node's name and a site's name are
 // written by somebody else.
 import type { ActivityView, AccountView, BalanceView, PopoverChain, PopoverView, RowView, WalletTarget } from '../../main/wallet/wallet-popover-view.js'
+import { paymentsNodes } from './payments-view.js'
 
 export interface PopoverHandlers {
   readonly copy: (account: string, chain: PopoverChain) => void
@@ -9,6 +10,10 @@ export interface PopoverHandlers {
   readonly setNetwork: (network: string) => void
   readonly openWallet: (to: WalletTarget) => void
   readonly openSettings: () => void
+  readonly openPayments: () => void
+  readonly backToWallet: () => void
+  readonly askAgain: (payment: string) => void
+  readonly dismiss: (payment: string) => void
 }
 
 type Ready = Extract<PopoverView, { state: 'ready' }>
@@ -140,6 +145,7 @@ function readyNodes (view: Ready, handlers: PopoverHandlers): HTMLElement[] {
   const rows = element('ul', 'rows')
   for (const row of view.rows) rows.append(rowNode(view.account.ref, row, handlers))
   nodes.push(rows)
+  if (view.payments !== undefined) nodes.push(button('payments-line', `Payments in progress (${String(view.payments.count)}) \u203A`, 'payments', handlers.openPayments))
   const activity = element('section', 'activity')
   activity.append(element('h2', '', 'Recent activity'))
   if (view.activity.length === 0) {
@@ -174,5 +180,7 @@ export function viewNodes (view: PopoverView, handlers: PopoverHandlers): HTMLEl
       return message('You do not have an account yet.', { label: 'Open wallet', key: 'open-wallet', press: () => { handlers.openWallet('wallet') } })
     case 'ready':
       return readyNodes(view, handlers)
+    case 'payments':
+      return paymentsNodes(view, { back: handlers.backToWallet, askAgain: handlers.askAgain, dismiss: handlers.dismiss })
   }
 }

@@ -77,6 +77,10 @@ export interface NewExtensionRow {
   /** The codes its manifest asks for. */
   readonly uses: readonly EntryUse[]
   readonly installedAt: number
+  /** The site and the file hash of a copy a Web3site carries; absent for any other. */
+  readonly carrier?: { readonly origin: string, readonly hash: string }
+  /** The row is added switched off, as for an extension Orivon turned off; a row there already keeps its switch. */
+  readonly off?: boolean
 }
 
 /** `builtin:<name>`, or `builtin:std-<CODE>` for the module a standard code is defined by, whose codes are upper case. */
@@ -282,15 +286,15 @@ export function moveWidget (entries: readonly IntegrationEntry[], id: string, be
 const EXTENSION_KEY = 'extension'
 
 /**
- * Adds the row of an installed extension, or renames the one it already has and updates what it uses, leaving its place and
- * its switch where they are. The row's id is the extension's principal, so a row of a site's integration can never be taken
+ * Adds the row of an installed extension, or renames the one it already has and updates what it uses (and the copy a site
+ * carries), leaving its place and its switch where they are. The row's id is the extension's principal, so a row of a site's integration can never be taken
  * for it.
  */
 export function addExtension (entries: readonly IntegrationEntry[], input: NewExtensionRow): RegistryEdit {
   const principal = extensionPrincipal(input.id)
   if (principal === null || input.name.length === 0 || !Number.isFinite(input.installedAt)) return refuse('invalid-entry')
   const existing = findEntry(entries, { id: principal, key: EXTENSION_KEY })
-  if (existing !== undefined) return done(entries.map((entry) => entry === existing ? { ...entry, name: input.name, uses: input.uses } : entry))
+  if (existing !== undefined) return done(entries.map((entry) => entry === existing ? { ...entry, name: input.name, uses: input.uses, ...(input.carrier === undefined ? {} : { carrier: input.carrier }) } : entry))
   if (entries.some((entry) => entry.id === principal)) return refuse('duplicate')
   const members = entriesOf(entries, 'extension', EXTENSION_KEY)
   const row: IntegrationEntry = {
@@ -301,10 +305,11 @@ export function addExtension (entries: readonly IntegrationEntry[], input: NewEx
     builtIn: false,
     name: input.name,
     scope: BROWSER_SCOPE,
-    state: 'on',
+    state: input.off === true ? 'off' : 'on',
     order: members.reduce((next, member) => Math.max(next, member.order + 1), 0),
     uses: input.uses,
-    installedAt: input.installedAt
+    installedAt: input.installedAt,
+    ...(input.carrier === undefined ? {} : { carrier: input.carrier })
   }
   return done(commit(entries, 'extension', EXTENSION_KEY, [...members, row]))
 }

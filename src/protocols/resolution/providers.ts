@@ -2,7 +2,7 @@
 // pages, as internal interfaces. Built in, not yet open to Apps; a protocol
 // (../protocol.ts) groups them under the namespaces it serves.
 
-import type { ContentIdentity, ContentRoot, NameRecord, PointerStep, RecordType, SourceChecks, SourceFailure } from './records.js'
+import type { ContentIdentity, ContentRoot, NameRecord, PointerStep, RecordType, ResolutionError, SourceChecks, SourceFailure } from './records.js'
 
 /**
  * Where a name lives: a top-level domain, `.eth`, whose names are hosts; or
@@ -27,6 +27,11 @@ export interface NameResolver {
   available?: () => boolean
   /** The id to report for the list `resolve` returned, for a resolver made of several (the built-in ones, then an installed one): the one that answered. Absent: `id`. */
   answeredBy?: (records: readonly NameRecord[]) => string
+  /**
+   * The name of the Ethereum node, which does not prove its answers, whose word `outcome` is: the empty list `resolve` returned, or the `not-found` it threw. An
+   * empty list or a missing name from such a node says nothing about the name, so no resolver is asked in its place. Absent, or undefined: nobody's.
+   */
+  unprovenAnswerBy?: (outcome: readonly NameRecord[] | ResolutionError) => string | undefined
 }
 
 /** Inclusive offsets, as an HTTP Range and src/loader/serve/range.ts's ByteRange are. */

@@ -49,6 +49,16 @@ describe('uncheckedSourceQuestion', () => {
     expect(spec.doublePressNote).toBe('Press Load what the node says twice: it keeps every permission still switched on.')
   })
 
+  it('names the installed name resolver instead of an Ethereum node when the resolver chose what the name points to', () => {
+    const spec = uncheckedSourceQuestion(facts({ node: 'Fixture names', resolver: true }))
+    expect(spec.title).toBe('pick.eth now loads what Fixture names says')
+    expect(spec.message).toBe('Fixture names is a name resolver you installed, and it does not prove its answers, so Orivon cannot tell that what it says pick.eth points to is what its owner chose. pick.eth holds permissions you gave it while its files were checked.')
+    expect(spec.message).not.toContain('Ethereum node')
+    expect(spec.buttons).toEqual(['Not now', 'Load what the resolver says'])
+    expect(spec.choicesNote).toBe('Switch off what it should not keep when it loads what the resolver says.')
+    expect(spec.doublePressNote).toBe('Press Load what the resolver says twice: it keeps every permission still switched on.')
+  })
+
   it('has two buttons, Not now first, and every way out answers Not now, which is where the focus starts', () => {
     const spec = uncheckedSourceQuestion(facts())
     expect(spec.buttons).toEqual(['Not now', 'Load from the server'])

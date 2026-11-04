@@ -88,7 +88,9 @@ without the badge.
 and answers the same array when no row changes, so the service writes only a real change. A built-in is never named, and the
 `hash` an entry carries is read from the pinned declaration (`declarationHash`) and from the module a standard points at,
 so a site that changes what it serves cannot slip past an entry for what the person accepted. A revoked active row of an
-exclusive group hands its place to the built-in that waits beside it, so a code is never left with nothing behind it.
+exclusive group hands its place to the built-in that waits beside it, so a code is never left with nothing behind it. An
+extension a Web3site carries has no declaration: its row keeps the site and the file's hash it was added with (`carrier`), and
+`subjectOfEntry` asks the list about those, so a `hash` or `origin` entry reaches it like any installed row.
 
 **A list is bounded so it can always be read.** `parseRevocations` takes at most 4096 entries of at most 100 characters of
 value and of reason, so the largest list stays under the 1 MiB cap of the fetch; it leaves out an entry that does not hold

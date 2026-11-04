@@ -12,8 +12,8 @@ import { recordTypeName } from '../../../protocols/resolution/record-type-words.
 import { RECORD_TYPES } from '../../../protocols/resolution/records.js'
 import type { RecordType } from '../../../protocols/resolution/records.js'
 import { RECORD_TYPES as RECORD_TYPE_DEFINITIONS } from '../../../standards/record-types/index.js'
-import { GATHER_RECORD_TYPES } from '../../../protocols/verifier-host/protocol.js'
-import type { EndpointSource, GatherRecordType, GatherSource } from '../../../protocols/verifier-host/protocol.js'
+import { PAGE_SOURCE_RECORD_TYPES } from '../../../protocols/verifier-host/protocol.js'
+import type { EndpointSource, GatherSource, PageSourceRecordType } from '../../../protocols/verifier-host/protocol.js'
 import { effectiveHosting } from '../../../loader/manifest/integrations.js'
 import type { GatherSourceFacts } from '../../verifier/gather-answerer.js'
 
@@ -74,6 +74,9 @@ export const loadOrderFacts = (entries: readonly IntegrationEntry[]): Array<Load
 export function installedRowsOf (entries: readonly IntegrationEntry[]): InstalledRows {
   const rows: Record<string, InstalledRow> = {}
   for (const { row, source } of loadTableOf(entries)) {
+    const declaration = source.declaration
+    const pageOnly = declaration?.type === 'data-gathering' && declaration.endpoint === undefined && effectiveHosting(declaration) === 'page'
+    if (pageOnly && gatherRecordOf(source.key) === undefined) continue
     if (!source.builtIn && (RECORD_TYPES as readonly string[]).includes(source.key)) rows[row.id] = { type: source.key as RecordType, name: source.name }
   }
   return rows
@@ -101,7 +104,7 @@ export function endpointSourcesOf (entries: readonly IntegrationEntry[]): Endpoi
   })
 }
 
-const gatherRecordOf = (key: string): GatherRecordType | undefined => GATHER_RECORD_TYPES.find((record) => record === key)
+const gatherRecordOf = (key: string): PageSourceRecordType | undefined => PAGE_SOURCE_RECORD_TYPES.find((record) => record === key)
 
 /**
  * The installed rows that load by asking a page: a declaration that runs as a page and gathers a record type the host can ask a source for. The host builds
