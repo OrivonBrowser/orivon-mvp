@@ -32,7 +32,9 @@ const FAILED_WORDS: Readonly<Record<string, string>> = {
   siteSettings: 'site settings',
   loadChoices: 'where each site loads from',
   onTheFly: 'the integrations sites run for themselves',
+  keptVersions: 'which new versions of a site\'s integrations you turned down',
   codeGrants: 'what sites may use from your browser',
+  walletConnections: 'which sites are connected to your wallet and the addresses they were given',
   appData: 'data of Web3sites kept offline'
 }
 

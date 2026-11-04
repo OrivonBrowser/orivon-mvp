@@ -132,6 +132,66 @@ describe('the row for the USB devices of an Account', () => {
   })
 })
 
+describe('the question of a third-party Account', () => {
+  const account: PromptItem = {
+    id: 'https://acct.example#acct',
+    name: 'Test account',
+    type: 'account',
+    grants: [{ id: 'account', risk: 10, words: 'Holds your keys and signs for you', optional: false, detail: 'Orivon cannot stop an Account from signing without asking.' }],
+    uses: [{
+      code: 'BTC_NET_0_1',
+      optional: false,
+      why: 'to reach its keys',
+      defined: true,
+      official: true,
+      reachesKeys: false,
+      groups: [{ id: 'read', words: 'Read the Bitcoin network', risk: 2, section: 'read', reach: 'free' }],
+      flags: [],
+      answeredBy: []
+    }],
+    titles: { BTC_NET_0_1: 'Bitcoin network' },
+    conformance: undefined
+  }
+
+  it('is severe, with the sentence that the browser cannot stop an Account from signing, and presses twice to add', () => {
+    const { question } = describeInstall(model([account]))
+    expect(question.choices?.[0]).toMatchObject({ message: 'Account: holds your keys and signs for you', detail: 'Orivon cannot stop an Account from signing without asking.', risk: 'severe', fixed: true })
+    expect(question.doublePressWhenRisky).toEqual([ADD_TO_BROWSER])
+  })
+
+  it('names the transport its keys are reached through, with the title of its code', () => {
+    const { question } = describeInstall(model([account]))
+    expect(question.choices?.[1]?.message).toBe('Reaches its keys through BTC_NET_0_1 (Bitcoin network)')
+  })
+
+  it('grants the transport it names when Add to browser is pressed', () => {
+    const content = describeInstall(model([account]))
+    expect(readInstallAnswer(content, pressed(ADD_TO_BROWSER, []))).toMatchObject({ accepted: true, items: [{ uses: [{ code: 'BTC_NET_0_1', groups: ['read'] }] }] })
+  })
+})
+
+describe('the question of a third-party Crypto', () => {
+  const crypto: PromptItem = {
+    id: 'https://crypto.example#test-nostr',
+    name: 'Test Nostr',
+    type: 'crypto',
+    grants: [{ id: 'crypto', risk: 8, words: 'Answers NOSTR_0_1 for every site: builds what your account signs', optional: false, own: true }],
+    uses: [],
+    titles: {},
+    conformance: undefined
+  }
+
+  it('says what the Crypto answers for every site as a sentence of its own, at a high level, with no type before it', () => {
+    const { question } = describeInstall(model([crypto]))
+    expect(question.choices?.[0]).toMatchObject({ message: 'Answers NOSTR_0_1 for every site: builds what your account signs', risk: 'high', fixed: true })
+  })
+
+  it('keeps the type before the words of a grant that is not a sentence of its own', () => {
+    const list: PromptItem = { ...crypto, type: 'address-list', grants: [{ id: 'address-list', risk: 5, words: 'Chooses the addresses your sites see', optional: false }] }
+    expect(describeInstall(model([list])).question.choices?.[0]?.message).toBe('Address list: chooses the addresses your sites see')
+  })
+})
+
 describe('the connection of a network node', () => {
   const node: PromptItem = { ...score, id: `${ORIGIN}#node`, name: 'Open node', type: 'network-node', grants: [], uses: [], conformance: undefined }
 

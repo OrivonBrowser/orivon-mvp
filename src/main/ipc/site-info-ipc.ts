@@ -62,6 +62,12 @@ export interface UseSwitchResult {
   readonly info: SiteInfo
 }
 
+/** The answer to a change of address on the Uses page: whether it was done, and the info the popup then draws. */
+export interface WalletChoiceResult {
+  readonly ok: boolean
+  readonly info: SiteInfo
+}
+
 /** The answer to Add to browser on the Uses page: how the install ended, in words when it was refused, and the info the popup then draws. */
 export interface AddIntegrationResult extends AddOneReply {
   readonly info: SiteInfo
@@ -94,6 +100,8 @@ export type SiteInfoCommand =
   | { type: 'revokePickedPath'; pickId: string }
   /** One switch of the Uses page: a group of a standard code the site holds, taken back (off) or given back (on). On is accepted only for a row the person switched off in this popup. */
   | { type: 'useSwitch'; code: string; group: string; on: boolean }
+  /** The address a wallet code the site holds is answered with: `mode` its own address or the main one, `listId` the list it comes from. Names no group and no origin: main takes both. Refused for a code the site does not hold and a list that is not on for the code. */
+  | { type: 'walletChoice'; code: string; mode?: 'main' | 'separate'; listId?: string }
   /** Adds the integration `id` this popup's site brings (a row of `SiteInfo.brings`), asking the person in the tab that is in front. Main refuses an id the site's manifest does not list as not yet added. */
   | { type: 'addIntegration'; id: string }
   /** Takes the update offered for this popup's origin: `cid` must name exactly the pending offer, and main refuses any other. */
@@ -223,7 +231,7 @@ export function registerSiteInfoIpc (
   siteInfoWebContents.ipc.handle(SITE_INFO_COMMAND_CHANNEL, async (
     event: IpcMainInvokeEvent,
     command: SiteInfoCommand
-  ): Promise<void | boolean | SiteInfo | SiteTrust | null | SiteDataSnapshot | ApplyResult | TunnelResult | ProxyAddressResult | UseSwitchResult | AddIntegrationResult | ProxyTestReply | SitePermissionsView | ApplyOutcome> => {
+  ): Promise<void | boolean | SiteInfo | SiteTrust | null | SiteDataSnapshot | ApplyResult | TunnelResult | ProxyAddressResult | UseSwitchResult | WalletChoiceResult | AddIntegrationResult | ProxyTestReply | SitePermissionsView | ApplyOutcome> => {
     if (!isFromSiteInfoWindow(event, siteInfoWebContents, popupUrl)) return
 
     switch (command.type) {
@@ -277,6 +285,14 @@ export function registerSiteInfoIpc (
         if (ok && on) switchedOff.on(code, group)
         else if (ok && row !== undefined) switchedOff.off(row)
         return { ok, info: withRoute(await controller.siteInfoFor(origin)) } satisfies UseSwitchResult
+      }
+      case 'walletChoice': {
+        const { code, mode, listId } = command
+        const valid = typeof code === 'string' && (mode === undefined || mode === 'main' || mode === 'separate') && (listId === undefined || typeof listId === 'string')
+        // Only a code the site holds in this popup has its address moved.
+        const held = valid && controller.usesFor(origin).some((candidate) => candidate.code === code && candidate.on)
+        const ok = held && await controller.chooseAddress(origin, code, { ...(mode === undefined ? {} : { mode }), ...(listId === undefined ? {} : { listId }) }) === 'ok'
+        return { ok, info: withRoute(await controller.siteInfoFor(origin)) } satisfies WalletChoiceResult
       }
       case 'addIntegration': {
         // Only an integration the popup lists is added, whatever id a document sends.

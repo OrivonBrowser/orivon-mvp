@@ -421,36 +421,39 @@ export interface DirectoryHandle extends Handle {
 }
 
 /**
- * A named identity the user has connected to this origin.
+ * A named identity the user has connected to this origin. No
+ * readable/writable: it is not a byte channel, only revocable and
+ * origin-scoped like every other capability.
  *
- * No readable/writable -- this is not a byte channel. It is modelled as a
- * handle because it is revocable and origin-scoped like every other
- * capability, not because it streams anything.
+ * NO RAW-BYTES SIGNING ORACLE. Binding contract rule: signEvent takes and
+ * returns a structured event OBJECT, and the broker performs the
+ * serialisation. An interface accepting pre-serialised bytes would let a
+ * compromised client sign literally anything under the user's identity -- wipe
+ * the follow list (kind 3), delete posts (kind 5), replace the profile (kind
+ * 0), or authenticate to relays (NIP-42, kind 22242) -- and ADR-0003 excludes
+ * export, so the user could not rotate away from it.
  *
- * NO RAW-BYTES SIGNING ORACLE. Binding contract rule, so it cannot be quietly
- * reintroduced by an implementation detail: signEvent takes and returns a
- * structured event OBJECT, and the broker performs the serialisation. An
- * interface accepting pre-serialised bytes would let a compromised client sign
- * literally anything under the user's identity -- wipe the follow list (kind
- * 3), delete posts (kind 5), replace the profile (kind 0), or authenticate to
- * relays (NIP-42, kind 22242) -- and ADR-0003 excludes export, so the user
- * could not rotate away from it.
+ * EVERY signEvent SHOWS THE CONFIRMATION, kinds 1, 6 and 7 included: the
+ * Account confirms each call that reaches it, and the kind sets only the tone
+ * of the question (0, 3, 5, 10002, 22242 and any delegation event loudest).
+ * The question that opened the handle covers 'public-key' and 'sign'; NIP-44
+ * is a grant of its own and not a member of this handle.
  *
- * Event-kind screening: kinds 1/6/7 sign silently after the initial connect;
- * kinds 0, 3, 5, 22242 and any delegation event prompt every time.
- *
- * close() releases THIS APP'S reference. It does NOT disconnect the named
- * identity from the origin -- disconnecting is a user action in browser
- * chrome. Without this rule an app could force a fresh connect prompt on
- * demand by closing and immediately re-requesting, which is exactly the
- * prompt-fatigue outcome named identities exist to avoid.
+ * close() releases THIS APP'S reference and does NOT disconnect the identity
+ * from the origin (a user action in browser chrome): otherwise an app could
+ * force a fresh connect prompt by closing and re-requesting. `closed` resolves
+ * on close(). A site switched off is not pushed to the page: the next call
+ * rejects 'revoked', and `closed` rejects 'revoked' with it. A single refused
+ * call -- the person's Reject, only the right to sign taken back, a function
+ * never given -- rejects 'denied' and leaves the handle open; 'denied' is
+ * uniform, so the page cannot tell which of these it was.
  */
 export interface IdentityHandle extends Handle {
   /** e.g. 'nostr'. */
   readonly kind: string
-  /** The SAME key on every origin the user has connected this identity to. */
+  /** The Account's Nostr key for this origin, the one `window.nostr.getPublicKey()` answers: the same key on every site given the shared one, and another on a site the person gave a key of its own. */
   publicKey(): Promise<Uint8Array>
-  /** Structured; the broker serialises and screens `kind`. */
+  /** Structured, with NIP-01's `created_at`, `kind`, `tags` and `content` and no other field; the Account serialises it, computes the id and signs, and the person confirms. Answers the event with `id`, `pubkey` and `sig`. */
   signEvent(event: object): Promise<object>
 }
 

@@ -48,6 +48,8 @@ export interface OpenSheet {
   readonly anchored: AnchorCaller | undefined
   readonly spec: ConfirmSpec
   readonly failures: string[]
+  /** Whether the sheet was opened as one a payment itself asks for. */
+  readonly ofPayment: boolean
   finished: number
   answer: (answer: ConfirmAnswer) => void
 }
@@ -100,10 +102,10 @@ export async function walletFixture () {
 
   const sheets: OpenSheet[] = []
   const auto: { answer: ConfirmAnswer | undefined, ignoreAbort: boolean } = { answer: undefined, ignoreAbort: false }
-  const open = (contents: unknown, anchored: AnchorCaller | undefined, spec: ConfirmSpec, signal?: AbortSignal): Confirmation & AnchoredConfirmation => {
+  const open = (contents: unknown, anchored: AnchorCaller | undefined, spec: ConfirmSpec, signal?: AbortSignal, ofPayment = false): Confirmation & AnchoredConfirmation => {
     let settle: (answer: ConfirmAnswer) => void = () => {}
     const answer = new Promise<ConfirmAnswer>((resolve) => { settle = resolve })
-    const sheet: OpenSheet = { contents, anchored, spec, failures: [], finished: 0, answer: (given) => { settle(given) } }
+    const sheet: OpenSheet = { contents, anchored, spec, failures: [], ofPayment, finished: 0, answer: (given) => { settle(given) } }
     sheets.push(sheet)
     // A sheet that ignored the abort would still hand the call a Confirm; the wallet must not sign for it.
     signal?.addEventListener('abort', () => { if (!auto.ignoreAbort) settle('cancelled') }, { once: true })
@@ -122,7 +124,7 @@ export async function walletFixture () {
       return level === undefined ? NOT_RATED : { shown: { level, privacy: false, by: 'Attila' }, disagreeing: [], providers: [] }
     },
     places: { contentsById: (id) => tabs.get(id), stillOnContents: (contents, key) => { const tab = contents as FakeTab; return tab.alive && tab.origin === key } },
-    openForContents: (contents, spec, options) => open(contents, undefined, spec, options?.signal),
+    openForContents: (contents, spec, options) => open(contents, undefined, spec, options?.signal, options?.ofPayment === true),
     askAnchored: (spec, caller) => open(undefined, caller, spec),
     siteScore: async () => ({ level: 3, provider: 'Attila' }),
     entryOf: (entryId) => integrations.entries().find((entry) => entry.id === entryId),

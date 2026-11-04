@@ -6,12 +6,16 @@
 // them from Electron. README.md's Design notes say why each rule below holds.
 import { randomUUID } from 'node:crypto'
 import { newPhrase } from '../../wallet/keys/mnemonic.js'
+import { VAULT_ACCOUNT_WORDS } from '../integrations/builtins/passwords.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
 import { secretClipboard } from '../passwords/secret-clipboard.js'
 import type { ClipboardAccess, SecretClipboard } from '../passwords/secret-clipboard.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
 import type { Served } from './account-connections.js'
+import { MNEMONIC_ACCOUNT_WORDS } from './builtins.js'
 import type { CreateResult, Keystore, KeystoreAccountInfo, KeystoreRefusal, RemoveOutcome } from './keystore.js'
+import { SITE_REQUESTS, siteRequests } from './wallet-sites-domain.js'
+import type { SiteHost, SiteRefusal, SiteRequest } from './wallet-sites-domain.js'
 
 /** How long a shown phrase stays copyable and on the page. */
 export const REVEAL_WINDOW_MS = 60_000
@@ -48,6 +52,8 @@ export interface WalletHost {
   readonly forget: (served: readonly Served[]) => void
   /** Lets the signer drop what it holds, so a removed account's key does not wait for the idle lock. */
   readonly lockSigner: () => void
+  /** What the addresses, connections and activity views read and change. Left out, those requests are not answered. */
+  readonly sites?: SiteHost
   readonly now?: () => number
   readonly newId?: () => string
   readonly newPhrase?: () => string
@@ -68,7 +74,7 @@ export interface AccountRow {
 
 export type WalletRefusal =
   | 'private' | 'unknown-account' | 'no-phrase' | 'cancelled' | 'busy' | 'locked' | 'no-reveal' | 'unknown-create'
-  | 'invalid-phrase' | 'invalid-label' | 'too-many' | 'not-saved' | 'unreadable-file' | 'failed'
+  | 'invalid-phrase' | 'invalid-label' | 'too-many' | 'not-saved' | 'unreadable-file' | 'failed' | SiteRefusal
 type Refusal = { readonly ok: false, readonly reason: WalletRefusal }
 
 interface Request {
@@ -89,7 +95,6 @@ interface Pending {
   readonly phrase: string
 }
 
-const TYPE_WORDS = 'Recovery phrase on this computer'
 const refuse = (reason: WalletRefusal): Refusal => ({ ok: false, reason })
 const validId = (value: unknown): value is string => typeof value === 'string' && value !== '' && value.length <= MAX_ID
 
@@ -137,11 +142,12 @@ export function walletDomain (host: WalletHost): InternalDomain {
   const reveals = new WeakMap<object, Reveal>()
   const pending = new WeakMap<object, Pending>()
   const asking = new WeakSet<object>()
+  const sites = host.sites === undefined ? undefined : siteRequests(host.sites)
 
   const available = (): boolean => !host.privateSession || host.allowedInPrivate()
 
   const row = (account: KeystoreAccountInfo): AccountRow => ({
-    id: account.id, kind: 'phrase', name: account.label, type: TYPE_WORDS, createdAt: account.createdAt,
+    id: account.id, kind: 'phrase', name: account.label, type: MNEMONIC_ACCOUNT_WORDS, createdAt: account.createdAt,
     backedUp: account.backedUp, locked: account.locked, persisted: account.persisted
   })
 
@@ -150,7 +156,7 @@ export function walletDomain (host: WalletHost): InternalDomain {
     await keystore.open()
     const rows = keystore.list().map(row)
     const vault = host.privateSession ? undefined : host.vault()
-    return { accounts: vault === undefined ? rows : [...rows, { id: vault.id, kind: 'vault', name: vault.name, type: 'Saved passwords', createdAt: 0, backedUp: true, locked: false, persisted: true }] }
+    return { accounts: vault === undefined ? rows : [...rows, { id: vault.id, kind: 'vault', name: vault.name, type: VAULT_ACCOUNT_WORDS, createdAt: 0, backedUp: true, locked: false, persisted: true }] }
   }
 
   /** The account a request names, when it is a recovery-phrase account of the keystore; otherwise the reason it is not. */
@@ -275,6 +281,11 @@ export function walletDomain (host: WalletHost): InternalDomain {
         return { ok: true }
       default:
     }
+    // The views of the sites' addresses read the Account's keys and the signing log, which a private window keeps in memory alone: they are refused there.
+    if (typeof request.type === 'string' && SITE_REQUESTS.has(request.type)) {
+      if (host.privateSession) return refuse('private')
+      return sites === undefined ? undefined : await sites(request as SiteRequest, caller, ask)
+    }
     // Every change is refused in a private window, before anything is asked or read.
     if (host.privateSession) return typeof request.type === 'string' && CHANGES.has(request.type) ? refuse('private') : undefined
     switch (request.type) {
@@ -298,7 +309,7 @@ export function walletDomain (host: WalletHost): InternalDomain {
         return await run(request, caller)
       } catch {
         // Nothing of the failure is logged or sent: a phrase may be in what threw.
-        console.warn(`[wallet] a request from the wallet page failed: ${typeof request.type === 'string' && (CHANGES.has(request.type) || READS.has(request.type)) ? request.type : 'unknown'}`)
+        console.warn(`[wallet] a request from the wallet page failed: ${typeof request.type === 'string' && (CHANGES.has(request.type) || READS.has(request.type) || SITE_REQUESTS.has(request.type)) ? request.type : 'unknown'}`)
         return refuse('failed')
       }
     }

@@ -55,6 +55,7 @@ import { telemetrySubsystem } from '../telemetry/runner.js'
 import { pagesSubsystem } from './pages/pages-subsystem.js'
 import { diagnosticsSubsystem } from './diagnostics/diagnostics-runner.js'
 import { walletSubsystem } from './wallet/wallet-subsystem.js'
+import { paymentsSubsystem } from './payments/payments-subsystem.js'
 
 export const subsystems: Subsystem[] = [
   diagnosticsSubsystem, // native crash dumps, collected here and never uploaded -> src/main/diagnostics/. Reads neither ctx.broker nor ctx.loader.
@@ -101,6 +102,7 @@ export const subsystems: Subsystem[] = [
   revocationSubsystem, // the daily fetch of the list that switches integrations off -> src/main/integrations/. Reads ctx.integrations AND ctx.standards -- must stay below both. Fetches nothing in a private session.
   catalogueSubsystem, // the catalogue feeds and who provides what -> src/main/integrations/. Publishes ctx.catalogue. Reads ctx.integrations, ctx.standards AND ctx.broker -- must stay below integrationsSubsystem and codeGrantSubsystem's dependencies.
   walletSubsystem, // the built-in wallet: this profile's keystore and its first Account, made when the profile first starts -> src/main/wallet/. Reads neither ctx.broker nor ctx.loader; listed below brokerIpcSubsystem for the packages that sign through it. Makes nothing in a private session, which signs only from the keystore it was lent.
+  paymentsSubsystem, // the facilitators a payment is planned over, what the person holds and the executors of a confirmed route -> src/main/payments/. Reads ctx.integrations, ctx.standards AND the wallet's readers, each when a payment asks, so it has no ordering constraint. Offers no route in a private session.
   appInstallSubsystem, // queue item S4-4: install-time consent -> src/main/app-install.ts. Reads ctx.broker AND ctx.loader -- must stay below both brokerIpcSubsystem and loaderSubsystem.
   // S4-2: the discovery trigger -> src/main/manifest-hint.ts. Reads BOTH
   // ctx.broker and ctx.loader, and must stay below appInstallSubsystem too:
@@ -110,7 +112,7 @@ export const subsystems: Subsystem[] = [
   ownListenerMediaGateSubsystem, // ADR-0069: the loopback ports a listen-granted page may load media from -> src/main/sessions/. Reads ctx.broker -- must stay below brokerIpcSubsystem.
   appFilesByUrlSubsystem, // ADR-0070: an app's page shows its own files at /orivon/app/<path> -> src/main/sessions/. Reads ctx.broker -- must stay below brokerIpcSubsystem.
   // build step 7: trust     -> src/trust/
-  // nostr -> src/nostr/, parked: an idea, not a build step
+  // nostr -> src/nostr/: NIP-07 mapping only; window.nostr is answered by src/main/wallet/compat-nostr.ts through the compat slot
   telemetrySubsystem, // build step 8: telemetry -> src/telemetry/
   pagesSubsystem // the shell's own pages: their scheme and session -> src/main/pages/. Reads neither ctx.broker nor ctx.loader.
 ]

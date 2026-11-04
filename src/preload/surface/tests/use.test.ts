@@ -5,6 +5,7 @@ import { USE_LIMITS } from '../../../contracts/index.js'
 const invoke = vi.fn()
 vi.mock('electron', () => ({ ipcRenderer: { invoke: (...args: unknown[]) => invoke(...args) } }))
 
+import { COMPAT_ASK_MS } from '../../../broker/transport/dispatch/compat.js'
 const { useCallBridge, useRequestBridge } = await import('../use.js')
 const { TIMEOUT_MS } = await import('../control-call.js')
 
@@ -72,6 +73,15 @@ describe('useCallBridge', () => {
 describe('the timeouts of use', () => {
   it('put a handle call above the broker\'s deadline for it, so the broker\'s answer is the one the page sees', () => {
     expect(TIMEOUT_MS.useCall).toBeGreaterThan(USE_LIMITS.maxCallMs)
+  })
+
+  it('size a shim\'s budget above its question, a signature and a broadcast together', () => {
+    const BROADCAST_MS = 30_000
+    expect(TIMEOUT_MS.compat).toBeGreaterThan(COMPAT_ASK_MS + USE_LIMITS.maxCallMs + BROADCAST_MS)
+  })
+
+  it('size a joined Nostr request\'s budget above two questions and a signature', () => {
+    expect(TIMEOUT_MS.compat).toBeGreaterThan(2 * COMPAT_ASK_MS + TIMEOUT_MS.useCall)
   })
 
   it('keep the question about a standard above the question about a capability', () => {

@@ -19,6 +19,7 @@ domains live beside what they serve (`../settings/`, `../history/`, `../browsing
 [`../local-files/`](../local-files/) (`refuse-file-scheme.ts` for the shell scheme's session, `partition.ts` to clear every local session with site data);
 [`../browsing/omnibox.ts`](../browsing/omnibox.ts) (`sanitizeDirectUrl`, for what a page may open in an
 ordinary tab); [`../shell/shell-services.ts`](../shell/shell-services.ts) (type only);
+[`../wallet/wallet-subsystem.ts`](../wallet/wallet-subsystem.ts) (`walletServices()`, `start-internal-pages.ts` only); [`../payments/payments-subsystem.ts`](../payments/payments-subsystem.ts) (`livePaymentRules`, `start-internal-pages.ts` only);
 [`../shell/renderer-entry.ts`](../shell/renderer-entry.ts)'s `validatedDevServerUrl` (the same
 packaged-build gate every renderer-loading view in `../shell/` applies to `ELECTRON_RENDERER_URL`,
 reused here for the dev server `serve.ts` proxies to); the top-level `channels.ts` and

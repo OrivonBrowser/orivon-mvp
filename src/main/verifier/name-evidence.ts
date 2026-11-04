@@ -6,7 +6,7 @@
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { pointerChainVerdict } from '../../protocols/resolution/pointer-chain.js'
 import { shortDnslinkValue } from '../../protocols/resolution/pointer-text.js'
-import { HELIOS, rootId, unprovenNodeOf } from '../../protocols/resolution/records.js'
+import { HELIOS, rootId, unprovenSourceOf } from '../../protocols/resolution/records.js'
 import { recordTypeOf } from '../../protocols/resolution/walk.js'
 import type { AnsweredBy, ContentPointer, PointerStep, Provenance, RecordType, SourceFailure } from '../../protocols/resolution/records.js'
 import { BUILTIN_ROW_IDS, CHECK_WORDS, rowNameOf } from '../../protocols/resolution/load-order.js'
@@ -153,7 +153,7 @@ function serverEvidence (provenance: SiteProvenance): ContentEvidence | undefine
 function unprovenNode (provenance: SiteProvenance): string | undefined {
   const first = provenance.pointers[0]
   if (first?.step !== 'contenthash') return undefined
-  return first.provenance.via === 'integration' ? first.provenance.provider : unprovenNodeOf(first.provenance)
+  return unprovenSourceOf(first.provenance)
 }
 
 /**

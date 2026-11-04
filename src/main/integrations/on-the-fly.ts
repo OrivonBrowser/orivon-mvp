@@ -77,6 +77,8 @@ export interface OnTheFly {
   declaredOf: (principal: Principal) => { readonly provides: readonly string[], readonly uses: readonly string[] } | undefined
   /** Ends what an installed integration now answers for: its on-the-fly choice and host. */
   reconcile: () => Promise<void>
+  /** Ends every running host whose declaration the checks refuse now (turned off by Orivon, a gate that closed), with its site still open. The choice stays: the next call answers why. */
+  recheck: () => Promise<void>
   /** Forgets the site's choices and ends its hosts. */
   forget: (origin: string) => Promise<void>
   /** Forgets every choice and ends every host. */
@@ -183,6 +185,12 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
     const served = await deps.servedRoot(origin)
     if (held?.declarationHash === choice.declarationHash) {
       if (served !== undefined && held.root !== undefined && served !== held.root) throw unavailable('its page loaded other files')
+      // A host that is running is not trusted for what was true when it started: a call checks the declaration as it is now.
+      const refusals = deps.check(held.declaration, origin)
+      if (refusals.length > 0) {
+        await endPrincipal(principal)
+        throw unavailable(refusals[0]?.words ?? 'it is refused now')
+      }
       return
     }
     const read = await deps.read(origin)
@@ -342,6 +350,20 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
         deps.choices.forget(parsed.origin, parsed.declarationId)
         await inTurn(parsed.origin, async () => { await endPrincipal(principal) })
       }
+    },
+
+    async recheck () {
+      const failures: unknown[] = []
+      for (const [principal, held] of [...running]) {
+        if (deps.check(held.declaration, held.origin).length === 0) continue
+        try {
+          // Read again in its turn: a start that ran in between may have replaced the host.
+          await inTurn(held.origin, async () => { if (running.get(principal) === held) await endPrincipal(principal) })
+        } catch (error) {
+          failures.push(error)
+        }
+      }
+      if (failures.length > 0) throw failures[0]
     },
 
     forget,

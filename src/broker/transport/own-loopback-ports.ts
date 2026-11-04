@@ -1,7 +1,7 @@
 // `CreateBrokerOptions['ownLoopbackPort']`: the loopback listeners Orivon runs
 // itself, which `orivon.net` must not dial (policy/own-loopback.ts). Each source
 // is read on every call, because nodes and route fronts start and stop while the
-// browser runs; the Nym SOCKS port is a held node port.
+// browser runs; the Nym SOCKS port and the SOCKS port of a tunnel integration are held node ports.
 
 export interface OwnLoopbackSources {
   /** The .eth verifier's port. */

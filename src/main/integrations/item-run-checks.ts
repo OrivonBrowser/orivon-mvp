@@ -3,6 +3,7 @@
 import type { ConformanceReport } from '../../standards/conformance.js'
 import type { StandardModule } from '../../standards/module-format.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
+import { transportOf } from './account-checks.js'
 import { checkComponent } from './component-checks.js'
 import { withSiteStandards } from './conformance-at-install.js'
 import type { ConformanceDeps } from './conformance-at-install.js'
@@ -13,6 +14,7 @@ import { checkLibrary } from './library-items.js'
 import type { NodeHosting } from './node-hosting.js'
 import type { ProviderCheckDeps } from './provider-checks.js'
 import { REACH_CLASS_BY_TYPE } from './reach-tables.js'
+import { accountTransportKind } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 import type { StandardsRead } from './planned-uses.js'
 
@@ -36,6 +38,8 @@ export interface CheckPin {
 export interface Checked {
   readonly modules: ReadonlyMap<string, StandardModule>
   readonly reports: ReadonlyMap<string, ConformanceReport>
+  /** The descriptions an Address list gave of each code, by item. */
+  readonly lists: ReadonlyMap<string, Readonly<Record<string, string>>>
 }
 
 /**
@@ -69,10 +73,14 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
   }
   const modules = new Map<string, StandardModule>()
   const reports = new Map<string, ConformanceReport>()
+  const lists = new Map<string, Readonly<Record<string, string>>>()
   const standardsFirst = [...items.filter((item) => item.declaration.type === 'standard'), ...items.filter((item) => item.declaration.type !== 'standard')]
   for (const item of standardsFirst) {
     const refused = await checkComponent(item.declaration, conformance.files, REACH_CLASS_BY_TYPE[item.declaration.type] === 'egress') ?? await checkLibrary(item.declaration, conformance.files)
     if (refused !== undefined) return { refusal: refused }
+    const transport = transportOf(item.declaration)
+    const defined = transport === undefined ? undefined : [...modules.values()].find((module) => module.code === transport)
+    if (transport !== undefined && defined !== undefined && defined.kind !== 'network-node') return { refusal: accountTransportKind(transport) }
     const checked = await checkItem(item.declaration, { provider: deps.provider, conformance: item.declaration.type === 'network-node' ? { ...conformance, registry: nodeView } : conformance })
     if (!checked.ok) return { refusal: checked.refusal }
     if (checked.module !== undefined) {
@@ -80,6 +88,7 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
       nodeView = withSiteStandards(deps.standards.view, modules.values())
     }
     if (checked.conformance !== undefined) reports.set(item.id, checked.conformance)
+    if (checked.lists !== undefined) lists.set(item.id, checked.lists)
   }
-  return { modules, reports }
+  return { modules, reports, lists }
 }

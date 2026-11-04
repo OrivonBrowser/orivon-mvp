@@ -3,7 +3,7 @@
 // tab's top frame is still on the site: never on "a tab of that origin". When the tab has gone, left the site, or the
 // page was no tab, nothing is asked. Only a chain with no site at its root, a background integration's own work, has no
 // tab to ask on, and is asked on the wallet's page instead.
-import { parsePrincipal } from '../../broker/policy/principal.js'
+import { PAYMENTS_PRINCIPAL, parsePrincipal } from '../../broker/policy/principal.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
 import type { ConfirmAsker } from '../shell/confirm-sheet/confirm-spec.js'
 import type { ServedParties } from '../standards/standard-router.js'
@@ -17,7 +17,7 @@ export interface PlaceDeps {
 
 export type Place =
   | { readonly kind: 'tab', readonly contents: unknown, readonly stillOn: () => boolean, readonly root: string }
-  | { readonly kind: 'anchored', readonly principal: string }
+  | { readonly kind: 'anchored', readonly principal: string, /** A payment leg that runs with no tab: asked as the browser's own work, naming the site it pays. */ readonly payment?: true }
   | { readonly kind: 'none' }
 
 const NONE: Place = { kind: 'none' }
@@ -31,6 +31,8 @@ export function placeOf (parties: ServedParties, deps: PlaceDeps): Place {
   if (parsed === null) return NONE
   if (parsed.kind === 'integration') return { kind: 'anchored', principal: root }
   if (parsed.kind === 'internal') return NONE
+  // Only main's own payments caller, told by main that no tab caused this leg: a page's call is never anchored, and a tab that left is not a reason to open one.
+  if (parties.caller === PAYMENTS_PRINCIPAL && parties.internal === true && parties.background === true && parties.sender === undefined && parsed.kind === 'site') return { kind: 'anchored', principal: root, payment: true }
   const { page } = parties
   const contents = page !== undefined ? page.contents() : parties.sender === undefined ? undefined : deps.contentsById(parties.sender)
   if (typeof contents !== 'object' || contents === null) return NONE
@@ -60,6 +62,9 @@ export function originOf (principal: string): string | undefined {
   return parsed?.kind === 'site' || parsed?.kind === 'integration' ? parsed.origin : undefined
 }
 
+/** The site as a person reads it in a line: the origin without its scheme. */
+const siteWords = (origin: string): string => origin.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '')
+
 function integrationLabel (principal: string): string {
   const origin = originOf(principal)
   return origin === undefined ? 'An integration' : `The integration from ${origin}`
@@ -70,9 +75,11 @@ function integrationLabel (principal: string): string {
  * the integration, with the site it works for beside it; the site's score is not put on the integration's word.
  */
 export async function askingFor (place: Place, parties: ServedParties, scoreOf: (contents: unknown, origin: string) => Promise<SiteScore>): Promise<Asking> {
+  if (place.kind === 'anchored' && place.payment === true) return { asker: { kind: 'internal', label: `A payment in progress (${siteWords(place.principal)})` } }
   if (place.kind === 'anchored') return { asker: { kind: 'internal', label: integrationLabel(parties.caller) } }
   if (place.kind === 'none') return { asker: { kind: 'internal', label: 'Unknown' } }
-  if (parties.caller === place.root) {
+  // A payment signs in the name of the site it pays: the sheet names that site, never the browser's own payments caller.
+  if (parties.caller === place.root || parties.caller === PAYMENTS_PRINCIPAL) {
     const score = await scoreOf(place.contents, place.root).catch((): SiteScore => ({ level: null }))
     return { asker: { kind: 'site', origin: place.root, scoreLevel: score.level, ...(score.provider === undefined ? {} : { provider: score.provider }) } }
   }

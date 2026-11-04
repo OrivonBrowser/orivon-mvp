@@ -60,7 +60,7 @@ body[data-overlay^='question'] .btn.pressed { outline: 2px solid var(--wwarn-mar
 body[data-overlay^='question'] .q-choices { margin-top: 10px; }
 body[data-overlay^='question'] .q-choice-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow-y: auto; }
 /* The card is never taller than the panel's view (`height.max` in ../../../main/shell/question/question-overlay.ts): the lines around the rows keep their size and the rows give way and scroll, so the buttons stay in view. */
-body[data-overlay^='question'] .q-with-choices { display: flex; flex-direction: column; box-sizing: border-box; max-height: 460px; }
+body[data-overlay^='question'] .q-with-choices { display: flex; flex-direction: column; box-sizing: border-box; max-height: 680px; }
 body[data-overlay^='question'] .q-with-choices .q-choices { display: flex; flex-direction: column; min-height: 0; }
 body[data-overlay^='question'] .q-choice { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 6px; background: var(--wsurface); }
 body[data-overlay^='question'] .q-choice.warning { background: var(--wwarn-wash); border: 1px solid color-mix(in srgb, var(--wwarn) 40%, transparent); }
@@ -81,6 +81,7 @@ body[data-overlay^='question'] .q-with-choices .btn-row .btn:not(.primary) { bac
 body[data-overlay^='question'] .q-with-choices .btn-row .btn:not(.primary):hover { text-decoration: underline; background: none; }
 
 /* A list of which exactly one is picked: radio rows. */
+body[data-overlay^='question'] .q-options-label { margin: 10px 0 0; font-size: 12px; font-weight: 600; color: var(--wink-dim); }
 body[data-overlay^='question'] .q-options { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow-y: auto; }
 body[data-overlay^='question'] .q-option { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 1px solid transparent; border-radius: 6px; background: var(--wsurface); text-align: left; cursor: pointer; }
 body[data-overlay^='question'] .q-option.on { border-color: var(--waccent); background: var(--waccent-wash); }

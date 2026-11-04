@@ -9,7 +9,7 @@ import type { EthReading } from '../eth/eth-facts.js'
 import { knownToken, PERMIT2 } from '../eth/eth-known.js'
 import { parseSignIn } from '../eth/eth-siwe.js'
 import { nostrTonePayload } from '../nostr/nostr-decoder.js'
-import { BTC_BIP322, BTC_PSBT } from '../sign-payloads/btc.js'
+import { BTC_BIP322, BTC_PSBT, BTC_SWAP_REFUND } from '../sign-payloads/btc.js'
 import { ethBody, isEthPayloadType } from '../sign-payloads/eth.js'
 import { NOSTR_EVENT } from '../sign-payloads/nostr.js'
 
@@ -53,6 +53,7 @@ const ETH_RISK: Readonly<Record<EthReading['kind'], ScreeningRisk>> = {
   'approval-for-all': 'severe',
   revoke: 'medium',
   permit: 'high',
+  swap: 'high',
   'contract-call': 'high',
   'contract-creation': 'high',
   message: 'medium',
@@ -106,7 +107,7 @@ function screenEth (input: ScreeningInput): Screening {
       ? { risk: 'medium', warnings: [], ...named }
       : { risk: 'high', warnings: ['The sign-in is written for a different site than the one asking'], ...named }
   }
-  if (reading.unlimited === true) return { risk: 'severe', warnings: [], ...named }
+  if (reading.unlimited === true || reading.severe === true) return { risk: 'severe', warnings: [], ...named }
   return { risk: ETH_RISK[reading.kind], warnings: [], ...named }
 }
 
@@ -116,8 +117,9 @@ export function screenPayload (input: ScreeningInput): Screening {
   switch (input.payloadType) {
     // A payload whose type and bytes disagree is the one the signer refuses, so it is not rated as the other.
     case BTC_PSBT:
+    case BTC_SWAP_REFUND:
     case BTC_BIP322:
-      return hasPsbtMagic(input.payload) === (input.payloadType === BTC_PSBT) ? { risk: btcPayloadRiskWith(input.payload, input.btc ?? {}), warnings: [] } : UNREADABLE
+      return hasPsbtMagic(input.payload) === (input.payloadType !== BTC_BIP322) ? { risk: btcPayloadRiskWith(input.payload, input.btc ?? {}), warnings: [] } : UNREADABLE
     case NOSTR_EVENT: {
       const tone = nostrTonePayload(input.payload)
       return tone === null ? UNREADABLE : { risk: tone, warnings: [] }

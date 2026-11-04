@@ -61,6 +61,27 @@ re-exports it.
 sending frame and the origin derived for it; a frame cancels only what it began. The dial's `AbortSignal` goes to the
 broker, which answers the request `'closed'`. A `signal` in the payload of either call is never read.
 
+### `compat.*` ([`dispatch/compat.ts`](dispatch/compat.ts), [`compat-validation.ts`](compat-validation.ts))
+
+**A shim has no authority of its own.** `compat.ethereum`, `compat.bitcoin` and `compat.nostr` carry `{ method, params? }` (the method at most 64
+characters, the params an object or array of at most 256 KiB, and for `compat.bitcoin` 360 KB, the room a base64 PSBT of the largest
+size the wallet reads needs) and nothing else: an origin, a caller or a deadline in the payload makes it `invalid`. Each handler is
+main's (`ctx.compat.ethereum`, `ctx.compat.bitcoin`, `ctx.compat.nostr`, read live like the rest of `ControlCtx`; a method with no handler is
+`unavailable`, and one shim's handler never answers another's method), and it is handed tools that act
+only as the origin of the sending frame: the ordinary code question (`use.request`), one call of a granted code (`use.call`), and a
+revoke, plus a hold on the frame's question place for a notice the shim shows instead of a question. A grant, a decline, a per-frame
+question lock and a deadline therefore mean what they mean for `orivon.use`, and the question is cut at `COMPAT_ASK_MS` on its own clock. The reply
+carries the shim's own error code inside a successful control result, because the control error codes are a closed set (a number for `window.ethereum`, one of the browser's code words for `window.nostr`). The budget
+the page's side gives the call exceeds `COMPAT_ASK_MS`, the sign deadline and the broadcast together, and twice `COMPAT_ASK_MS` and the sign deadline for a `window.nostr` request that joined an open question, and `abandoned` is checked by the
+handler before it sends.
+
+**`compat.awaitEvent` is a long poll that main ends itself.** It takes no payload and answers the events owed to the sending page, or
+null. The wait is main's: it ends at 25 s by main's own clock (the `timeoutMs` of the envelope is never the length of a wait, so a
+renderer asking for two billion milliseconds pins nothing), when the tab starts another document or goes, or when the same tab
+starts another wait, and then it answers null, as `app.nextOpenUrl` does. Only a tab's top frame may wait. The preload sends no
+abandon message for it, and it stays on the control bucket. The handler is `ctx.compat.ethereumEvents`; the events it answers
+are for the origin of the sending frame alone.
+
 ### `use.request`, `use.call` and `use.cancel` ([`dispatch/use.ts`](dispatch/use.ts), [`use-validation.ts`](use-validation.ts))
 
 **The browser owns the deadline, the caller and the depth.** `use.call` carries `{ code, fn, args }` and nothing else: a
@@ -98,6 +119,24 @@ exactly one of `data`, `revert` and `offchainLookup`, and none or two is `invali
 **`use.cancel` rides the handle budget, like `net.cancel`**, so a page whose control bucket is spent can still free its
 in-flight calls. [`pending-uses.ts`](pending-uses.ts) is a second instance of the pending-dials table: a frame cancels only a
 call it began, and the two kinds never reach each other.
+
+### `pay.request` and `pay.status` ([`dispatch/pay.ts`](dispatch/pay.ts), [`pay-validation.ts`](pay-validation.ts), [`pay-host.ts`](pay-host.ts))
+
+`orivon.pay` crosses here as two methods and is decided in `src/main/payments/`. The transport checks the shape of the request
+(`isPayRequestParams`: the request and nothing else, an amount, one to eight ways to be paid, every string within a bound), derives the
+origin from the frame, and hands the host the sending WebContents, a `stillOn` for the page that asked, and a `grant` it calls once it
+has decided to show a sheet. The payload holds no origin, tab or permission, and a key it does not name is `invalid`.
+
+**The site's right to ask is drawn here and held by the host.** `grant` asks the person through the question `use.request` draws (one
+question per frame at a time, an answer recorded only while the page is still on its origin) for the `request` group of `PAY_0_1`,
+then checks it as a call of the module's one function, so a refusal, a Not now and a taken-back right all read `denied`. What it
+returns holds the call's slot until the host releases it and aborts its signal when the right is taken back, so a sheet that is open is
+withdrawn unconfirmed. Registering a provider for `PAY_0_1` would let `use.call` reach the code with no click, no tab and no sheet, so none is
+registered and `use.request` hands out no handle for it.
+
+**`pay.request` answers with the payment's id and the sheet opens after.** A call whose budget ends while the person reads the sheet
+cannot be asked again unaware of it, and `pay.status` is a long poll on the id that the shell ends before the preload's budget does. A
+missing host (`ControlCtx.payHost`) is `unavailable`.
 
 ### [`control-methods.ts`](control-methods.ts) and [`control-ctx.ts`](control-ctx.ts)
 

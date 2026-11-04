@@ -95,6 +95,26 @@ describe('clearing browsing data', () => {
     expect(forgetOnTheFly).toHaveBeenCalledTimes(2)
   })
 
+  it('forgets the versions of integrations the person turned down with site settings and with all history, and not with the cache, site data or a part of history', async () => {
+    const forgetKeptVersions = vi.fn()
+    const { deps } = setup()
+    const withKept = { ...deps, forgetKeptVersions }
+    await clearBrowsingData({ ...NOTHING, cache: true, siteData: true, zoomLevels: true, appData: true, history: 'week' }, withKept)
+    expect(forgetKeptVersions).not.toHaveBeenCalled()
+    await clearBrowsingData({ ...NOTHING, siteSettings: true }, withKept)
+    expect(forgetKeptVersions).toHaveBeenCalledTimes(1)
+    await clearBrowsingData({ ...NOTHING, history: 'all' }, withKept)
+    expect(forgetKeptVersions).toHaveBeenCalledTimes(2)
+  })
+
+  it('reports the versions turned down when forgetting them fails, and still clears the rest', async () => {
+    const { deps, siteSettings } = setup()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const forgetKeptVersions = vi.fn(() => { throw new Error('locked') })
+    expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...deps, forgetKeptVersions })).toEqual({ ok: false, failed: ['keptVersions'] })
+    expect(siteSettings.resetAll).toHaveBeenCalledTimes(1)
+  })
+
   it('ends the hosts of the integrations sites run for themselves when site data is cleared, and keeps their choices', async () => {
     const endOnTheFlyHosts = vi.fn(async () => {})
     const forgetOnTheFly = vi.fn(async () => {})
@@ -139,6 +159,36 @@ describe('clearing browsing data', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const forgetCodeGrants = vi.fn(async () => { throw new Error('locked') })
     expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...deps, forgetCodeGrants })).toEqual({ ok: false, failed: ['codeGrants'] })
+    expect(siteSettings.resetAll).toHaveBeenCalledTimes(1)
+  })
+
+  it('forgets how sites were connected to the wallet with site settings, after the code grants, and with nothing else', async () => {
+    const order: string[] = []
+    const forgetCodeGrants = vi.fn(async () => { order.push('codeGrants') })
+    const forgetWalletConnections = vi.fn(() => { order.push('walletConnections') })
+    const { deps } = setup()
+    const withWallet = { ...deps, forgetCodeGrants, forgetWalletConnections }
+    await clearBrowsingData({ ...NOTHING, cache: true, siteData: true, zoomLevels: true, appData: true, history: 'all' }, withWallet)
+    expect(forgetWalletConnections).not.toHaveBeenCalled()
+    expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, withWallet)).toEqual({ ok: true, failed: [] })
+    expect(order).toEqual(['codeGrants', 'walletConnections'])
+  })
+
+  it('skips the wallet connections, and names them, when the code grants could not be forgotten', async () => {
+    const { deps, siteSettings } = setup()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const forgetCodeGrants = vi.fn(async () => { throw new Error('locked') })
+    const forgetWalletConnections = vi.fn()
+    expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...deps, forgetCodeGrants, forgetWalletConnections })).toEqual({ ok: false, failed: ['codeGrants', 'walletConnections'] })
+    expect(forgetWalletConnections).not.toHaveBeenCalled()
+    expect(siteSettings.resetAll).toHaveBeenCalledTimes(1)
+  })
+
+  it('names the wallet connections when forgetting them fails, and still clears the rest', async () => {
+    const { deps, siteSettings } = setup()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const forgetWalletConnections = vi.fn(() => { throw new Error('the address choices could not be forgotten') })
+    expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...deps, forgetCodeGrants: async () => {}, forgetWalletConnections })).toEqual({ ok: false, failed: ['walletConnections'] })
     expect(siteSettings.resetAll).toHaveBeenCalledTimes(1)
   })
 

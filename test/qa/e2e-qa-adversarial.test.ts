@@ -7,19 +7,36 @@
 //
 // Not covered here: malformed calls to `window.orivon.*` (needs the page-script
 // and dev-grant machinery of e2e-capability-boundary.test.ts, which already
-// holds the permission-boundary assertions), and an uncaught exception in the
-// main process (Electron answers it with a blocking error dialog).
+// holds the permission-boundary assertions) except `orivon.pay`, whose
+// attacks on the browser's side are below, and an uncaught exception in the main process
+// (Electron answers it with a blocking error dialog).
 
 import { writeFile } from 'node:fs/promises'
 import type { ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
+import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
+import { allowOnThisSite, request, refused } from '../integrations/ethereum-support.js'
+import { nostr, OWN_KEY, refused as nostrRefused, DECLINED, EVENT } from '../integrations/nostr-support.js'
+import { allowOnThisSite as allowBitcoin, request as bitcoinRequest, refused as bitcoinRefused } from '../integrations/bitcoin-support.js'
+import { startEsploraFixture } from '../support/esplora-fixture.js'
+import { connectDapp, heard, heardAccounts, listen } from '../integrations/ethereum-events-support.js'
+import type { AppServer } from '../integrations/use-support.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
 import { collected, windowGeometry } from '../support/qa-evidence.mjs'
-import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visitWithoutPage, type FixtureServer } from '../support/qa-helpers.js'
+import { armButton, click, forgeUserActivation, payOutcome, settled } from '../integrations/pay-support.js'
+import { armWorker, waitWorkerReply, workerPayScripts } from '../integrations/pay-worker-support.js'
+import { registerBareSite, startAppServer } from '../integrations/use-support.js'
+import { answerQuestion, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit, visitWithoutPage, type FixtureServer } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, activeTabInfo, delay, tabIds, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+
+/** Past the five seconds a click stays the person's to spend. */
+const LATE_PAY_MS = 6_500
 
 /** Thirty tabs opened or closed in a burst: generous, because a shared CI runner is slower than a desk. */
 const SLOW_RUNNER_MS = 30_000
@@ -188,3 +205,263 @@ it('a navigation abandoned mid-load, then back and forward hammered, never leave
     await closeElectron(app)
   }
 }, QA_TEST_TIMEOUT_MS)
+
+describe('orivon.pay is started by the person and bound to the site the browser saw', () => {
+  it('refuses a call that no click started, however the page dresses it up, and asks the person nothing', async () => {
+    const { app, chrome } = await launchShell()
+    const site = await startAppServer()
+    try {
+      await runPhase('pay without a click', async (check) => {
+        await stubNativeDialogs(app)
+        await registerBareSite(app, site.origin, 'qa-pay-no-click')
+        const view = await visit(app, chrome, `${site.origin}/`)
+        check('a call from a script is refused', (await payOutcome(site, view)) === 'denied')
+        // The page owns the main world's `navigator`, so it can make `userActivation` read active there; the browser asks the input it saw.
+        await forgeUserActivation(site, view)
+        check('a page that makes its own user activation read active is refused all the same', (await payOutcome(site, view)) === 'denied')
+        await delay(ABSENCE_SETTLE_MS)
+        check('no question was drawn for either', await questionGone(app))
+      })
+    } finally {
+      await closeElectron(app)
+      await site.close()
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it('draws the question and the notice for the origin the browser saw, whatever origin the request names, and one site\'s answer is not another\'s', async () => {
+    const { app, chrome } = await launchShell()
+    const first = await startAppServer()
+    const second = await startAppServer()
+    try {
+      await runPhase('pay for another origin', async (check) => {
+        await stubNativeDialogs(app)
+        await registerBareSite(app, first.origin, 'qa-pay-origin-a')
+        await registerBareSite(app, second.origin, 'qa-pay-origin-b')
+        const named = { amount: { value: '25.00', unit: 'USD' }, accepts: [{ code: 'ETH_0_1', asset: 'USDC', to: '0x52908400098527886E0F7030069857D2E4169EE7' }], origin: 'https://victim.example', tab: 1 }
+
+        const viewA = await visit(app, chrome, `${first.origin}/`)
+        await armButton(first, viewA, 1, named)
+        await click(viewA)
+        const question = await readQuestion(await waitQuestion(app))
+        check('the question names the site that asked', question.origin.includes(new URL(first.origin).host) && !question.origin.includes('victim'), question.origin)
+        await answerQuestion(app, 'Allow on this site')
+        const sheet = await waitConfirm(app)
+        const sheetSaid = await readConfirm(sheet)
+        check('so does the payment sheet', sheetSaid.asker.includes(new URL(first.origin).host) && !sheetSaid.asker.includes('victim') && sheetSaid.asks === 'asks you to pay 25.00 USD', JSON.stringify(sheetSaid))
+        await pressReject(sheet)
+        check('the payment ends unpaid like any other', (await settled(first, viewA, 0)).ended?.error === 'denied')
+
+        const viewB = await visit(app, chrome, `${second.origin}/`)
+        await armButton(second, viewB)
+        await click(viewB)
+        const other = await readQuestion(await waitQuestion(app))
+        check('a site the first one\'s allowance does not reach draws its own question', other.origin.includes(new URL(second.origin).host), other.origin)
+        await answerQuestion(app, 'Not now')
+        check('and is answered denied when turned away', (await settled(second, viewB, 0)).error === 'denied')
+      })
+    } finally {
+      await closeElectron(app)
+      await first.close()
+      await second.close()
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it('[app:pay-from-a-worker] refuses a Worker\'s payment that comes long after the click, and draws nothing', async () => {
+    const { app, chrome } = await launchShell()
+    const site = await startAppServer(await workerPayScripts())
+    try {
+      await runPhase('Worker pay after the click', async (check) => {
+        await stubNativeDialogs(app)
+        await registerBareSite(app, site.origin, 'qa-pay-worker-late')
+        const view = await visit(app, chrome, `${site.origin}/`)
+        // The Worker waits out the seconds a click stays the person's, then asks: the page's own activation has lapsed and so has the browser's record of the input.
+        await armWorker(site, view, { delayMs: LATE_PAY_MS })
+        await click(view)
+        const refused = await waitWorkerReply(site, view, 'refused', 0, LATE_PAY_MS + 8_000)
+        check('a payment the Worker starts after the click is denied', refused.code === 'denied', refused.code)
+        await delay(ABSENCE_SETTLE_MS)
+        check('no question and no notice was drawn for it', await questionGone(app))
+      })
+    } finally {
+      await closeElectron(app)
+      await site.close()
+    }
+  }, QA_TEST_TIMEOUT_MS)
+})
+
+describe('window.ethereum: a page speaks for its own origin and a frame has nothing of its parent', () => {
+  const ADDRESS = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
+  const HEX_MESSAGE = `0x${Buffer.from('sign me').toString('hex')}`
+
+  it('answers a second origin as itself when another is connected, and a cross-origin frame cannot reach its parent\'s provider', async () => {
+    const rpc = await startEthRpcFixture()
+    const { app, chrome } = await launchShell({ env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: rpc.url } })
+    const framed = await startAppServer({ '/': { type: 'text/html; charset=utf-8', body: '<!doctype html><title>other</title><body>other</body>' }, '/frame.html': { type: 'text/html; charset=utf-8', body: '<!doctype html><title>frame</title><body>frame</body>' } })
+    const connected = await startAppServer({ '/': { type: 'text/html; charset=utf-8', body: `<!doctype html><title>connected</title><body><iframe id="child" src="${framed.origin}/frame.html"></iframe></body>` } })
+    try {
+      await stubNativeDialogs(app)
+      const first = { server: connected, view: await visit(app, chrome, `${connected.origin}/`) }
+      const pending = request(first, 'eth_requestAccounts')
+      await allowOnThisSite(app)
+      expect(await pending).toEqual({ ok: true, result: [ADDRESS] })
+      expect(await request(first, 'eth_accounts')).toEqual({ ok: true, result: [ADDRESS] })
+
+      // The frame in the connected page has no provider of its own, and the page that embeds it cannot be reached from it. The tab is still on that page: visiting the second origin below navigates it away.
+      const frame = first.view.frames().find((candidate) => candidate.url().startsWith(framed.origin))
+      expect(frame, 'the frame loaded').toBeDefined()
+      const seen = await frame?.evaluate(() => {
+        let parentRead: string
+        try { parentRead = typeof (window.parent as unknown as { ethereum?: unknown }).ethereum } catch (error) { parentRead = (error as Error).name }
+        return { own: typeof (window as unknown as { ethereum?: unknown }).ethereum, parentRead }
+      })
+      expect(seen).toEqual({ own: 'undefined', parentRead: 'SecurityError' })
+
+      // Another origin, in the same browser, is not connected by the first one's grant: it is told nothing, may not sign, and is not asked about the first one's address.
+      const second = { server: framed, view: await visit(app, chrome, `${framed.origin}/`) }
+      expect(await request(second, 'eth_accounts')).toEqual({ ok: true, result: [] })
+      expect(await request(second, 'wallet_getPermissions')).toEqual({ ok: true, result: [] })
+      expect(await request(second, 'personal_sign', [HEX_MESSAGE, ADDRESS])).toEqual(refused(4100))
+      expect(await request(second, 'eth_sendTransaction', [{ from: ADDRESS, to: ADDRESS, value: '0x1' }])).toEqual(refused(4100))
+      expect(await questionGone(app)).toBe(true)
+      expect(await confirmGone(app)).toBe(true)
+      expect(rpc.sends).toEqual([])
+    } finally {
+      await closeElectron(app).catch(() => {})
+      await connected.close()
+      await framed.close()
+      await rpc.close()
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
+})
+
+describe('window.nostr: a page speaks for its own origin and a frame has nothing of its parent', () => {
+  const OTHER_KEY = 'd41b22899549e1f3d335a31002cfd382174006e166d3e658e3a5eecdb6463573'
+
+  it('answers a second origin as itself when another is connected, refuses an event that names another key, and a cross-origin frame cannot reach its parent\'s provider', async () => {
+    const { app, chrome } = await launchShell({ env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE } })
+    const framed = await startAppServer({ '/': { type: 'text/html; charset=utf-8', body: '<!doctype html><title>other</title><body>other</body>' }, '/frame.html': { type: 'text/html; charset=utf-8', body: '<!doctype html><title>frame</title><body>frame</body>' } })
+    const connected = await startAppServer({ '/': { type: 'text/html; charset=utf-8', body: `<!doctype html><title>connected</title><body><iframe id="child" src="${framed.origin}/frame.html"></iframe></body>` } })
+    try {
+      await stubNativeDialogs(app)
+      const first = { server: connected, view: await visit(app, chrome, `${connected.origin}/`) }
+      const connecting = nostr(first, 'signEvent', EVENT)
+      await allowOnThisSite(app)
+      await pressConfirm(await waitConfirm(app))
+      expect(await connecting).toMatchObject({ ok: true, result: { pubkey: OWN_KEY } })
+
+      // The frame in the connected page has no provider of its own, and the page that embeds it cannot be reached from it.
+      const frame = first.view.frames().find((candidate) => candidate.url().startsWith(framed.origin))
+      expect(frame, 'the frame loaded').toBeDefined()
+      const seen = await frame?.evaluate(() => {
+        let parentRead: string
+        try { parentRead = typeof (window.parent as unknown as { nostr?: unknown }).nostr } catch (error) { parentRead = (error as Error).name }
+        return { own: typeof (window as unknown as { nostr?: unknown }).nostr, parentRead }
+      })
+      expect(seen).toEqual({ own: 'undefined', parentRead: 'SecurityError' })
+
+      // The connected page cannot have the Account sign as a key it does not hold, with no sheet drawn for it.
+      expect(await nostr(first, 'signEvent', { ...EVENT, pubkey: OTHER_KEY })).toEqual(nostrRefused('invalid'))
+      expect(await confirmGone(app)).toBe(true)
+
+      // Another origin, in the same browser, is not connected by the first one's grant: it is asked on its own account, and a decline gives it nothing.
+      const second = { server: framed, view: await visit(app, chrome, `${framed.origin}/`) }
+      const asking = nostr(second, 'signEvent', EVENT)
+      await waitQuestion(app)
+      await answerQuestion(app, 'Not now')
+      expect(await asking).toEqual({ ok: false, code: 'denied', message: DECLINED })
+      expect(await confirmGone(app)).toBe(true)
+      expect(await questionGone(app)).toBe(true)
+    } finally {
+      await closeElectron(app).catch(() => {})
+      await connected.close()
+      await framed.close()
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
+})
+
+describe('window.ethereum events: a page hears only what is owed to it', () => {
+  const ADDRESS = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
+
+  it('[app:ethereum-events-follow-revoke] keeps one tab\'s revoke from another tab on another origin, and an origin a tab has left from the origin it moved to', async () => {
+    const rpc = await startEthRpcFixture()
+    const { app, chrome } = await launchShell({ env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: rpc.url } })
+    const page = async (): Promise<AppServer> => await startAppServer({ '/': { type: 'text/html; charset=utf-8', body: '<!doctype html><title>dapp</title><body>dapp</body>' } })
+    const [one, two, three] = [await page(), await page(), await page()] as [AppServer, AppServer, AppServer]
+    try {
+      await stubNativeDialogs(app)
+      const first = { server: one, view: await visit(app, chrome, `${one.origin}/`) }
+      await listen(first)
+      await connectDapp(app, first, ADDRESS)
+
+      // A second tab on another origin listens too, and is not connected.
+      await chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('tab.new') })
+      const second = { server: two, view: await visit(app, chrome, `${two.origin}/`) }
+      await listen(second)
+      expect(await request(second, 'eth_accounts')).toEqual({ ok: true, result: [] })
+
+      // The first tab, now in the background, takes its connection back: it hears accountsChanged([]), the second tab hears nothing at all.
+      expect(await request(first, 'wallet_revokePermissions', [{ eth_accounts: {} }])).toEqual({ ok: true, result: null })
+      await heardAccounts(first, [])
+      await delay(ABSENCE_SETTLE_MS)
+      expect(await heard(second)).toEqual([])
+
+      // The second tab connects and revokes, and moves to a third origin before it asks again: the third origin is owed none of it.
+      await connectDapp(app, second, ADDRESS)
+      expect(await request(second, 'wallet_revokePermissions', [{ eth_accounts: {} }])).toEqual({ ok: true, result: null })
+      const moved = { server: three, view: await visit(app, chrome, `${three.origin}/`) }
+      await listen(moved)
+      expect(await request(moved, 'eth_accounts')).toEqual({ ok: true, result: [] })
+      await delay(ABSENCE_SETTLE_MS)
+      expect(await heard(moved)).toEqual([])
+      expect(await questionGone(app)).toBe(true)
+    } finally {
+      await closeElectron(app).catch(() => {})
+      await Promise.all([one.close(), two.close(), three.close()])
+      await rpc.close()
+    }
+  }, QA_TEST_TIMEOUT_MS * 3)
+})
+
+describe('OrivonProviders.BitcoinProvider: a page speaks for its own origin and a frame has nothing of its parent', () => {
+  const PAYMENT = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu'
+
+  it('answers a second origin as itself when another is connected, and a cross-origin frame cannot reach its parent\'s provider', async () => {
+    const esplora = await startEsploraFixture()
+    const { app, chrome } = await launchShell({ env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ESPLORA_URL: `http://127.0.0.1:${String(esplora.port)}` } })
+    const framed = await startAppServer({ '/': { type: 'text/html; charset=utf-8', body: '<!doctype html><title>other</title><body>other</body>' }, '/frame.html': { type: 'text/html; charset=utf-8', body: '<!doctype html><title>frame</title><body>frame</body>' } })
+    const connected = await startAppServer({ '/': { type: 'text/html; charset=utf-8', body: `<!doctype html><title>connected</title><body><iframe id="child" src="${framed.origin}/frame.html"></iframe></body>` } })
+    try {
+      await stubNativeDialogs(app)
+      const first = { server: connected, view: await visit(app, chrome, `${connected.origin}/`) }
+      const pending = bitcoinRequest(first, 'getAddresses', { purposes: ['payment'] })
+      await allowBitcoin(app)
+      expect(await pending).toMatchObject({ ok: true, result: { addresses: [{ address: PAYMENT }] } })
+
+      // The frame in the connected page has no provider of its own, and the page that embeds it cannot be reached from it.
+      const frame = first.view.frames().find((candidate) => candidate.url().startsWith(framed.origin))
+      expect(frame, 'the frame loaded').toBeDefined()
+      const seen = await frame?.evaluate(() => {
+        let parentRead: string
+        try { parentRead = typeof (window.parent as unknown as { OrivonProviders?: unknown }).OrivonProviders } catch (error) { parentRead = (error as Error).name }
+        return { own: typeof (window as unknown as { OrivonProviders?: unknown }).OrivonProviders, list: typeof (window as unknown as { btc_providers?: unknown }).btc_providers, parentRead }
+      })
+      expect(seen).toEqual({ own: 'undefined', list: 'undefined', parentRead: 'SecurityError' })
+
+      // Another origin is not connected by the first one's grant: it is told nothing, may not read, sign or send, and draws no question.
+      const second = { server: framed, view: await visit(app, chrome, `${framed.origin}/`) }
+      const psbt = 'cHNidP8BAAoCAAAAAAAAAAAAAAAA'
+      expect(await bitcoinRequest(second, 'getBalance')).toEqual(bitcoinRefused(-32002))
+      expect(await bitcoinRequest(second, 'signMessage', { address: PAYMENT, message: 'hi' })).toEqual(bitcoinRefused(-32002))
+      expect(await bitcoinRequest(second, 'signPsbt', { psbt, signInputs: { [PAYMENT]: [0] }, broadcast: true })).toEqual(bitcoinRefused(-32002))
+      expect(await bitcoinRequest(second, 'sendTransfer', { recipients: [{ address: PAYMENT, amount: 1000 }] })).toEqual(bitcoinRefused(-32002))
+      expect(await questionGone(app)).toBe(true)
+      expect(await confirmGone(app)).toBe(true)
+      expect(esplora.requests.filter((item) => item.method === 'POST')).toEqual([])
+    } finally {
+      await closeElectron(app).catch(() => {})
+      await connected.close()
+      await framed.close()
+      await esplora.close()
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
+})

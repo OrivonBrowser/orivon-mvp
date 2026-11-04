@@ -4,9 +4,10 @@
 import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { IntegrationType, StandardCode } from '../../contracts/index.js'
 import { formatStandardCode, parseStandardCode } from '../../broker/policy/standard-code.js'
-import { entryProvides } from '../../integrations/dependency-graph.js'
+import { INSTALLABLE_CRYPTO_CODES, LISTABLE_CODES, entryProvides } from '../../integrations/dependency-graph.js'
 import { backToBuiltIn } from '../../integrations/registry-edit.js'
 import { RECORD_TYPES } from '../../standards/record-types/index.js'
+import { accountKeyWords } from './account-words.js'
 import { askEachTimeId } from './builtins/link-schemes.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, entriesOf, allowedInPrivateWindows, groupOf as kindOf } from '../../integrations/registry-model.js'
@@ -52,10 +53,12 @@ export interface PageRow {
   readonly turnedOff?: string
   /** A widget a site offers, kept as a row of the dashboard type: it is never a dashboard a new tab can open. */
   readonly widget?: true
-  /** A few words after "Built in" on a built-in's row, such as the node it works through. */
+  /** A few words on the row: the node a built-in works through, where an Account keeps its keys, the path an Address list derives. */
   readonly note?: string
   /** A Web3 Score provider's block list, when this build has the switch: whether it is used, and what the browser holds of it. Set by the domain, not by `pageList`. */
   readonly blockList?: PageBlockList
+  /** An installed Crypto or Address list whose tests at install all passed, with at least one that expected an answer. Set by the domain, not by `pageList`. */
+  readonly verified?: true
 }
 
 export interface PageBlockList {
@@ -79,6 +82,15 @@ export function withBlockLists (list: PageList, facts: BlockListFacts): PageList
       const note = facts.noteOf(row.id)
       return { ...row, blockList: { on: facts.isOn(row.id), ...(note === undefined ? {} : { note }) } }
     })
+  }
+}
+
+/** `list` with 'verified' on each row of a Crypto or an Address list, for a coin the wallet asks it for, that `isVerified` says earned it. */
+export function withVerified (list: PageList, isVerified: (id: string) => boolean): PageList {
+  const asked = (row: PageRow): boolean => row.type === 'crypto' ? INSTALLABLE_CRYPTO_CODES.includes(row.key) : row.type === 'address-list' && LISTABLE_CODES.includes(row.key)
+  return {
+    ...list,
+    rows: list.rows.map((row) => !row.builtIn && asked(row) && isVerified(row.id) ? { ...row, verified: true as const } : row)
   }
 }
 
@@ -220,6 +232,7 @@ export function pageList (
   const rows = groups.flatMap((group) => entriesOf(entries, group.type, group.key)).map((entry): PageRow => {
     const health = healthOf(entry)
     const turnedOff = turnedOffOf(entry)
+    const note = entry.note ?? accountKeyWords(entry.declaration)
     return {
       id: entry.id,
       key: entry.key,
@@ -235,7 +248,7 @@ export function pageList (
       privateWindows: allowedInPrivateWindows(entry),
       ...(entry.widget === undefined ? {} : { widget: true as const }),
       ...(turnedOff === undefined ? {} : { turnedOff }),
-      ...(entry.note === undefined ? {} : { note: entry.note })
+      ...(note === undefined ? {} : { note })
     }
   })
   const gaps = all.filter((entry) => entry.placeholder === true).map((entry): PageGap => ({ id: entry.id, key: entry.key, order: entry.order }))

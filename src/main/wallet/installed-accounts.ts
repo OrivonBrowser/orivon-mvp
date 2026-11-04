@@ -1,0 +1,174 @@
+// The Accounts the person installed, as the wallet lists them: one for each row of the registry that is an Account, switched on and not
+// turned off by Orivon, each answering through `ACCOUNT_0_1` over the channel of its own host. The list is read from the registry at each
+// use, so an install, a removal and a private window (whose registry holds only the copies the person allowed there) change it with no
+// event of its own. A host is started when the wallet first lists an Account, and a slow or silent one cannot hold the wallet: its first list
+// is waited for briefly, a held list is given at once, and a change in a list is announced (`onChange`) so the wallet follows it.
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import type { AccountProvider, AccountSummary } from '../../wallet/account.js'
+import type { SubsystemContext } from '../registry.js'
+import type { ProviderContext } from '../standards/standard-router.js'
+import { isVaultDescriptor } from '../passwords/vault-account.js'
+import type { VaultAccountRef } from '../passwords/passwords-provider.js'
+import { ACCOUNT_CODE, createIntegrationAccount } from './integration-account.js'
+import type { AccountCall } from './integration-account.js'
+import { WALLET_PRINCIPAL } from './net-reads.js'
+import type { AccountSource } from './wallet-service.js'
+
+/** An Account's list is read again after this long; a change inside it is seen at the next read. */
+export const LIST_TTL_MS = 3_000
+/** The longest the wallet waits for an Account's first list of its accounts: less than the wallet's part of a question may take. */
+export const LIST_WAIT_MS = 1_500
+
+export interface InstalledAccountsDeps {
+  readonly entries: () => readonly IntegrationEntry[]
+  /** Why Orivon turned the row off, if it did. */
+  readonly revocationOf: (entry: IntegrationEntry) => string | undefined
+  /** Makes a call of `ACCOUNT_0_1` to the integration behind `principal`. */
+  readonly callFor: (principal: string) => AccountCall
+  readonly strike: (principal: string, reason: string) => void
+  readonly now?: () => number
+}
+
+export interface InstalledAccounts {
+  /** An Account for each row that is one and is on. */
+  readonly sources: () => readonly AccountSource[]
+  /** The accounts of the installed Accounts that hold saved logins, each with the operation they answer. */
+  readonly vaults: () => Promise<readonly VaultAccountRef[]>
+  /** Calls `listener` when an Account's list of accounts changes, a late first answer included. Returns the removal. */
+  readonly onChange: (listener: () => void) => () => void
+  /** The lists held are read again at their next use, whatever their age: an Account's own page may have just changed them. */
+  readonly refresh: () => void
+}
+
+interface Kept {
+  readonly hash: string | undefined
+  readonly provider: AccountProvider
+  /** The list of `provider` is read again at its next use. */
+  readonly refresh: () => void
+}
+
+/** What tells the signature of a list apart from another: the accounts there and whether each can be used now. */
+const signatureOf = (list: readonly AccountSummary[]): string => list.map((summary) => `${summary.id}:${summary.state}`).join('\n')
+
+/**
+ * The list of `provider`. An answer that is held is given at once and read again in the background once it is `LIST_TTL_MS` old; a
+ * read that fails keeps it. With no answer yet the first read is waited for `LIST_WAIT_MS` at most, and a read that did not come in
+ * time or failed is remembered for `LIST_TTL_MS`, so a silent Account costs one wait and not one for every call. A late answer is
+ * still the newest one, and `changed` is told when it differs from the list before it. `refresh` makes the list held count as old.
+ */
+function listed (provider: AccountProvider, now: () => number, changed: () => void): { readonly list: AccountProvider['accountList'], readonly refresh: () => void } {
+  let last: { readonly at: number, readonly value: readonly AccountSummary[] } | undefined
+  let failedAt: number | undefined
+  let pending: Promise<void> | undefined
+  /** What is held now, which the read in flight may have changed while a caller waited. */
+  const held = (): readonly AccountSummary[] => last?.value ?? []
+
+  const read = (): Promise<void> => {
+    pending ??= provider.accountList().then(
+      (value) => {
+        const before = last === undefined ? '' : signatureOf(last.value)
+        last = { at: now(), value }
+        failedAt = undefined
+        if (signatureOf(value) !== before) changed()
+      },
+      () => {
+        if (last === undefined) failedAt = now()
+        else last = { at: now(), value: last.value }
+      }
+    ).finally(() => { pending = undefined })
+    return pending
+  }
+
+  const list: AccountProvider['accountList'] = async () => {
+    if (last !== undefined) {
+      if (now() - last.at >= LIST_TTL_MS) void read() // orivon:floating-ok -- read handles both outcomes of the list call
+      return last.value
+    }
+    if (failedAt !== undefined && now() - failedAt < LIST_TTL_MS) return []
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const late = new Promise<void>((resolve) => {
+      timer = setTimeout(() => { failedAt ??= now(); resolve() }, LIST_WAIT_MS)
+      timer.unref()
+    })
+    await Promise.race([read(), late]).finally(() => { clearTimeout(timer) })
+    return held()
+  }
+  return { list, refresh: () => { if (last !== undefined) last = { at: now() - LIST_TTL_MS, value: last.value } } }
+}
+
+export function createInstalledAccounts (deps: InstalledAccountsDeps): InstalledAccounts {
+  const now = deps.now ?? Date.now
+  const kept = new Map<string, Kept>()
+  const listeners = new Set<() => void>()
+  const changed = (): void => { for (const listener of [...listeners]) listener() }
+
+  function rowOf (entryId: string): IntegrationEntry | undefined {
+    const row = deps.entries().find((entry) => entry.id === entryId && entry.type === 'account' && !entry.builtIn)
+    return row === undefined || deps.revocationOf(row) !== undefined ? undefined : row
+  }
+
+  function providerFor (row: IntegrationEntry, principal: string): AccountProvider {
+    const held = kept.get(principal)
+    if (held !== undefined && held.hash === row.declarationHash) return held.provider
+    const made = createIntegrationAccount({ entry: () => rowOf(row.id), call: deps.callFor(principal), strike: (reason) => { deps.strike(principal, reason) } })
+    const { list, refresh } = listed(made, now, changed)
+    const provider: AccountProvider = { ...made, accountList: list }
+    kept.set(principal, { hash: row.declarationHash, provider, refresh })
+    return provider
+  }
+
+  function sources (): readonly AccountSource[] {
+    const live = deps.entries().filter((entry) => !entry.builtIn && entry.type === 'account' && entry.principal !== undefined && entry.state === 'on' && deps.revocationOf(entry) === undefined)
+    const seen = new Set<string>()
+    const found: AccountSource[] = []
+    for (const row of live) {
+      if (row.principal === undefined || seen.has(row.id)) continue
+      seen.add(row.id)
+      found.push({ entryId: row.id, provider: providerFor(row, row.principal) })
+    }
+    for (const principal of [...kept.keys()]) if (!live.some((row) => row.principal === principal)) kept.delete(principal)
+    return found
+  }
+
+  return {
+    sources,
+    onChange: (listener) => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    refresh: () => { for (const held of kept.values()) held.refresh() },
+    async vaults () {
+      const refs = await Promise.all(sources().map(async ({ entryId, provider }): Promise<VaultAccountRef[]> => {
+        const row = rowOf(entryId)
+        const vault = row?.declaration?.type === 'account' ? row.declaration.descriptors.find(isVaultDescriptor) : undefined
+        if (row === undefined || vault === undefined) return []
+        const accounts = (await provider.accountList()).filter((account) => account.state === 'ready')
+        return accounts.map((account): VaultAccountRef => ({ entryId, accountId: account.id, name: `${account.label} (${hostOf(row.origin)})`, scheme: vault.algorithm.scheme, provider }))
+      }))
+      return refs.flat()
+    }
+  }
+}
+
+const hostOf = (origin: string | undefined): string => origin !== undefined && URL.canParse(origin) ? new URL(origin).host : 'a site'
+
+const made = new WeakMap<object, InstalledAccounts>()
+
+/** The one set of installed Accounts of this process, made the first time the wallet or the password code asks and found by the other. Throws when the standards have not started. */
+export function installedAccountsOf (ctx: SubsystemContext): InstalledAccounts {
+  const have = made.get(ctx)
+  if (have !== undefined) return have
+  const { standards, integrations } = ctx
+  if (standards === undefined || integrations === undefined) throw new Error('the standards have not started')
+  const accounts = createInstalledAccounts({
+    entries: () => integrations.entries(),
+    revocationOf: (entry) => integrations.revocationOf(entry),
+    callFor: (principal) => async (fn, args, scope) => {
+      const parent = scope?.serving as ProviderContext | undefined
+      return await standards.router.callInternal(WALLET_PRINCIPAL, ACCOUNT_CODE, fn, args, { provider: principal, ...(parent === undefined ? {} : { parent, signal: parent.signal }) })
+    },
+    strike: (principal, reason) => { ctx.integrationHost?.lifetime.strike(principal, 'malformed', reason) }
+  })
+  made.set(ctx, accounts)
+  return accounts
+}

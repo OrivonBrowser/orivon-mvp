@@ -284,6 +284,13 @@ describe('the refusals on an item', () => {
       expect(await codes(gatherer({ hosting: 'page', endpoint: 'https://store.example' }))).toEqual([])
     })
 
+    it('refuses a page that gathers IPFS or Swarm content, which the host could not check, and lets a server or an arw page through', async () => {
+      expect(await codes(gatherer({ id: 'ipfs', records: ['ipfs'], entry: 'source.html' }))).toEqual(['not-runnable'])
+      expect(await codes(gatherer({ id: 'both', records: ['arw', 'bzz'], entry: 'source.html' }))).toEqual(['not-runnable'])
+      expect(await codes(gatherer({ id: 'ipfs', records: ['ipfs'], hosting: 'page', endpoint: 'https://store.example' }))).toEqual([])
+      expect(await codes(gatherer({ entry: 'source.html' }))).toEqual([])
+    })
+
     it('still refuses one that runs as a component, with the words every unrunnable hosting has', async () => {
       const plan = await planOf([gatherer({ hosting: 'component', module: 'source.wasm', hash: SHA })])
       expect(plan.items[0]?.refusals.map((refusal) => refusal.code)).toEqual(['not-runnable'])
@@ -318,7 +325,7 @@ describe('a name resolver', () => {
     expect(await codesOf({ ...resolverDeclaration('r', ['.sol']), hosting: 'data' })).toEqual(['not-runnable'])
   })
 
-  it.each(['.com', '.org', '.onion', '.localhost', '.orivon', '.local', '.arpa', '.lan', '.home', '.corp', '.mail', '.intranet', '.private'])('is refused the namespace %s, which the internet or Orivon already uses', async (namespace) => {
+  it.each(['.com', '.org', '.onion', '.localhost', '.orivon', '.local', '.localdomain', '.arpa', '.lan', '.home', '.corp', '.mail', '.intranet', '.private'])('is refused the namespace %s, which the internet or Orivon already uses', async (namespace) => {
     expect(await codesOf(resolverDeclaration('r', [namespace]))).toEqual(['reserved-namespace'])
   })
 
@@ -381,5 +388,100 @@ describe('a private window', () => {
     const { deps, reads } = planDeps(manifestRead([score]))
     expect((await buildInstallPlan(deps, { hintedUrl: `${ORIGIN}/page` })).ok).toBe(true)
     expect(reads).toEqual([`${ORIGIN}/page`])
+  })
+})
+
+describe('an Account', () => {
+  const keys = (held: 'here' | 'device' | 'elsewhere', transport?: string): AccountIntegration['descriptors'][number] =>
+    ({ algorithm: { mode: 'hd-wallet', scheme: 'secp256k1-ecdsa', capabilities: ['sign'] }, key: { keyList: ['m/{*}'], held, ...(transport === undefined ? {} : { transport }) }, context: { maxPayloadSize: 4096 } }) as AccountIntegration['descriptors'][number]
+  const account = (descriptors: AccountIntegration['descriptors'], uses: readonly string[] = [], extra: Record<string, unknown> = {}): Integration =>
+    withUses({ type: 'account', id: 'acct', name: 'Test account', descriptors, ...extra } as Integration, ...uses)
+  const refusalsOf = async (declaration: Integration, others: readonly Integration[] = []): Promise<string[]> =>
+    (await planOf([declaration, ...others], ['acct', ...others.map((other) => other.id)])).items.find((item) => item.declaration.id === 'acct')?.refusals.map((refusal) => refusal.code) ?? []
+  const wordsOf = async (declaration: Integration): Promise<string[]> => (await planOf([declaration])).items[0]?.refusals.map((refusal) => refusal.words) ?? []
+
+  it('is runnable as a page, which keeps its keys on this computer or on a device and uses no code', async () => {
+    expect(await refusalsOf(account([keys('here')]))).toEqual([])
+    expect(await refusalsOf(account([keys('device')]))).toEqual([])
+  })
+
+  it('is refused any use of a code while it keeps its keys here or on a device', async () => {
+    expect(await refusalsOf(account([keys('here')], ['BTC_NET_0_1']))).toContain('account-reach')
+    expect(await refusalsOf(account([keys('device')], ['NAMES_0_1']))).toContain('account-reach')
+    expect(await wordsOf(account([keys('here')], ['BTC_NET_0_1']))).toContain('An Account that keeps its keys on this computer or on a device reaches no network and uses no code.')
+  })
+
+  it('is accepted keeping its keys elsewhere with the one transport they name as its only use', async () => {
+    expect(await refusalsOf(account([keys('elsewhere', 'BTC_NET_0_1')], ['BTC_NET_0_1']))).toEqual([])
+    expect(await refusalsOf(account([keys('elsewhere', 'BTC_NET_0_1'), keys('elsewhere', 'BTC_NET_0_1')], ['BTC_NET_0_1']))).toEqual([])
+  })
+
+  it('is refused a second code beside its transport, with the words that name the transport', async () => {
+    const declaration = account([keys('elsewhere', 'BTC_NET_0_1')], ['BTC_NET_0_1', 'ETH_NET_0_1_READONLY'])
+    expect(await refusalsOf(declaration)).toContain('account-reach')
+    expect(await wordsOf(declaration)).toContain('An Account may reach only the one transport its keys need (BTC_NET_0_1).')
+  })
+
+  it('is refused a use of a code that is not its transport, and a transport it does not use', async () => {
+    expect(await wordsOf(account([keys('elsewhere', 'BTC_NET_0_1')], ['ETH_NET_0_1_READONLY']))).toContain('An Account may reach only the one transport its keys need (BTC_NET_0_1).')
+    expect(await wordsOf(account([keys('elsewhere', 'BTC_NET_0_1')], []))).toContain('An Account may reach only the one transport its keys need (BTC_NET_0_1).')
+  })
+
+  it('is refused keys of different places in one declaration, however its uses read', async () => {
+    expect(await refusalsOf(account([keys('here'), keys('elsewhere', 'BTC_NET_0_1')], ['BTC_NET_0_1']))).toContain('account-reach')
+    expect(await refusalsOf(account([keys('here'), keys('elsewhere', 'BTC_NET_0_1')]))).toContain('account-reach')
+  })
+
+  it('is refused descriptors that name two transports, and a transport that is not a network code', async () => {
+    expect(await refusalsOf(account([keys('elsewhere', 'BTC_NET_0_1'), keys('elsewhere', 'ETH_NET_0_1')], ['BTC_NET_0_1']))).toContain('account-reach')
+    expect(await wordsOf(account([keys('elsewhere', 'NAMES_0_1')], ['NAMES_0_1']))).toContain('NAMES_0_1, the transport this Account reaches its keys through, is not a network code this browser knows.')
+  })
+
+  it('may name a transport the same site installs beside it', async () => {
+    const standardOf: Integration = { type: 'standard', id: 'std', name: 'Std', code: 'NOSTR_NET_0_1@site.example', module: 'std.json', hash: SHA }
+    expect(await refusalsOf(account([keys('elsewhere', 'NOSTR_NET_0_1@site.example')], ['NOSTR_NET_0_1@site.example']), [standardOf])).toEqual([])
+  })
+
+  it('asks for a severe grant whose line says the browser cannot stop it signing, and names no transport when it keeps its keys here', async () => {
+    const item = (await planOf([account([keys('here')])])).items[0]
+    expect(item?.grants).toEqual([{ id: 'account', ...integrationGrantRow('account'), optional: false, detail: 'Orivon cannot stop an Account from signing without asking.' }])
+    expect(item?.grants[0]?.risk).toBe(10)
+  })
+})
+
+describe('a Crypto and an Address list', () => {
+  const crypto = (codes: readonly string[] = ['NOSTR_0_1'], extra: Record<string, unknown> = {}): Integration => ({ type: 'crypto', id: 'test-nostr', name: 'Test Nostr', codes, entry: 'crypto.html', ...extra } as Integration)
+  const list = (codes: readonly string[] = ['ETH_0_1']): Integration => ({ type: 'address-list', id: 'my-list', name: 'My accounts', codes, entry: 'list.html' } as Integration)
+  const pageless = (declaration: Integration, extra: Record<string, unknown> = {}): Integration => {
+    const { entry: _entry, ...rest } = declaration as Integration & { entry?: string }
+    return { ...rest, ...extra } as unknown as Integration
+  }
+  const itemOf = async (declaration: Integration): Promise<InstallPlan['items'][number]> => {
+    const item = (await planOf([declaration])).items[0]
+    if (item === undefined) throw new Error('no item')
+    return item
+  }
+
+  it('are runnable as a page, which stays refused as a component or as data', async () => {
+    expect((await itemOf(crypto())).refusals).toEqual([])
+    expect((await itemOf(list())).refusals).toEqual([])
+    expect((await itemOf(pageless(crypto(), { hosting: 'component', module: 'c.wasm', hash: SHA }))).refusals.map((refusal) => refusal.code)).toContain('not-runnable')
+    expect((await itemOf(pageless(list(), { hosting: 'data' }))).refusals.map((refusal) => refusal.code)).toContain('not-runnable')
+  })
+
+  it('name the page they run when they name none', async () => {
+    expect((await itemOf(pageless(crypto()))).refusals.map((refusal) => refusal.code)).toEqual(['no-page'])
+    expect((await itemOf(pageless(list()))).refusals.map((refusal) => refusal.code)).toEqual(['no-page'])
+  })
+
+  it('refuse a coin the build cannot hold them to', async () => {
+    expect((await itemOf(crypto(['BTC_0_1']))).refusals.map((refusal) => refusal.code)).toEqual(['wallet-coin'])
+    expect((await itemOf(list(['XMR_0_1']))).refusals.map((refusal) => refusal.code)).toEqual(['wallet-coin'])
+  })
+
+  it('ask a Crypto for what it answers for every site, at the Crypto\'s own level, and a list for the addresses it chooses', async () => {
+    const item = await itemOf(crypto(['ETH_0_1', 'NOSTR_0_1']))
+    expect(item.grants).toEqual([{ id: 'crypto', risk: BROAD_RISK, words: 'Answers ETH_0_1 and NOSTR_0_1 for every site: builds what your account signs', optional: false, own: true }])
+    expect((await itemOf(list())).grants).toEqual([{ id: 'address-list', ...integrationGrantRow('address-list'), optional: false }])
   })
 })

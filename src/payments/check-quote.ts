@@ -23,11 +23,11 @@ type Checked = { readonly leg: Leg } | { readonly drop: DropReason }
 
 const drop = (reason: DropReason): Checked => ({ drop: reason })
 
-function readText(value: unknown, max: number): string | undefined {
+export function readText(value: unknown, max: number): string | undefined {
   return typeof value === 'string' && value.length <= max && !CONTROL.test(value) ? value : undefined
 }
 
-function readAsset(value: unknown): AssetRef | undefined {
+export function readAsset(value: unknown): AssetRef | undefined {
   if (typeof value !== 'object' || value === null) return undefined
   const { code, asset } = value as Record<string, unknown>
   const readCode = readText(code, MAX_SHORT_TEXT)
@@ -35,21 +35,21 @@ function readAsset(value: unknown): AssetRef | undefined {
   return readCode === undefined || readName === undefined || readCode === '' || readName === '' ? undefined : { code: readCode, asset: readName }
 }
 
-function readFee(value: unknown): LegFee | undefined {
+export function readFee(value: unknown): LegFee | undefined {
   if (typeof value !== 'object' || value === null) return undefined
   const { asset, amount } = value as Record<string, unknown>
   const feeAsset = readAsset(asset)
   return feeAsset !== undefined && typeof amount === 'bigint' && amount >= 0n && amount <= MAX_UNITS ? { asset: feeAsset, amount } : undefined
 }
 
-function readDuration(value: unknown): Duration | undefined {
+export function readDuration(value: unknown): Duration | undefined {
   if (typeof value !== 'object' || value === null) return undefined
   const { expected, worst } = value as Record<string, unknown>
   const inRange = (seconds: unknown): seconds is number => typeof seconds === 'number' && Number.isFinite(seconds) && seconds >= 0 && seconds <= MAX_SECONDS
   return inRange(expected) && inRange(worst) && expected <= worst ? { expected, worst } : undefined
 }
 
-function readStoppers(value: unknown): readonly Stopper[] | undefined {
+export function readStoppers(value: unknown): readonly Stopper[] | undefined {
   if (!Array.isArray(value) || value.length > STOPPERS.length) return undefined
   return value.every((entry) => STOPPERS.includes(entry as Stopper)) ? (value as Stopper[]).slice() : undefined
 }

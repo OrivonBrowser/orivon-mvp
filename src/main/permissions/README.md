@@ -17,11 +17,12 @@
 reports the update a moved name offers the installed app and takes the person's choice to apply it
 (`ADR-0056`). Its `siteSummaryFor` says whether the toolbar key wears a dot (`missing`: an app's declared capability is
 off, or the app was never let in), and an app never let in carries `SiteInfo.notLetIn` and has `reviewPermissions`
-(`ADR-0085`); what it asks of the first visit (`AppEntry`) is injected by `../shell/window-panels.ts`.
+(`ADR-0085`), and `SiteInfo.notLetInCodes`, the codes its manifest declared, as the visit that was dismissed or refused this run read
+them; what it asks of the first visit (`AppEntry`) is injected by `../shell/window-panels.ts`.
 `site-uses.ts` (pure) builds what the popup's Uses page lists: a `CodeUseRow` for each group of a standard code the site holds
 (`SiteInfo.uses`, read from `broker.use.granted`, so it covers a site that is no registered app) and the `ExclusiveRow`s of what the
 browser chose for the site, today its tunnel (`SiteInfo.chosen`). The controller's `useSwitch` takes a group back with its switch,
-or gives it back for good (the switch is the answer to the question, so none is asked). `site-uses.ts` also builds `SiteInfo.brings`: a `BringsRow` for each integration the site's manifest declares that the registry does not hold (one the manifest marks `onTheFly` carries its code, and the popup says it runs only on this site), which the controller reads from the manifest the broker already has (never from the site) and whose Add to browser the controller hands to `ctx.integrationInstall` (`addIntegration`).
+or gives it back for good (the switch is the answer to the question, so none is asked); a switch off a wallet code leaves the mark that keeps a Level 4 site from connecting again by itself, and `site-wallet-access.ts` is the controller's reach into the wallet: the address rows (`SiteInfo.wallet`), `chooseAddress` (a word and a list id, the origin and group taken here) and that mark. `site-uses.ts` also builds `SiteInfo.brings`: a `BringsRow` for each integration the site's manifest declares that the registry does not hold (one the manifest marks `onTheFly` carries its code, and the popup says it runs only on this site), which the controller reads from the manifest the broker already has (never from the site) and whose Add to browser the controller hands to `ctx.integrationInstall` (`addIntegration`).
 
 The tunnels page also opens for a tab rather than a site (ADR-0104): for a new tab, and for every website in a tab, whether or not the tab carries a choice and the website an entry. `site-info-tab.ts` (pure) words the tunnel rows of "This tab" for the tab's own choice (and, while the tunnel settings cannot be read, for the one tunnel every website takes then), and for a website builds them from the website's facts with the tab's laid over them (`tabSiteTunnel`). `site-info-tab-controller.ts`, which the controller mounts, reads and moves that choice through the tab manager (`../shell/tab-tunnel-choice.ts`): `tabInfoFor`, `setTabTunnel` (a row sets the tab, and the website's entry too while "Always use for this site" is on) and `setSiteAlways` (saves what the rows show as the website's entry, or takes the entry away, with `../route/site-always.ts` deciding each step). The popup opened this way is bound to the tab, not to an origin: the website a command is about is read from the tab at the moment it arrives, and the popup's `shownOrigin` is only a check that it still shows that website, refused when it does not. It answers only the tunnel commands (`../ipc/site-info-tab-ipc.ts`).
 
@@ -52,6 +53,7 @@ types), [`../../loader/`](../../loader/) (`index.ts`, `manifest/manifest.ts`),
 `../shell/theme-colors.ts`, `../shell/view-background-test-hook.ts`, [`../standards/`](../standards/README.md)'s `StandardsService`
 (`site-uses.ts`, `site-info-controller.ts`: the registry and the provider table, read for the words and the provider of a row),
 `../consent/code-grant-facts.ts` (the title, icon and answering provider of a code, which the question and this page both draw),
+[`../wallet/connect-hook.ts`](../wallet/connect-hook.ts) and the types of `../wallet/site-wallet.ts` and `../wallet/site-choice.ts`, and `../../wallet/policy/connect-policy.ts`'s `isWalletConnectCode` (`site-wallet-access.ts` only: the address rows and their change),
 `../ipc/site-info-ipc.ts`, the top-level
 `channels.ts`/`registry.ts`, `node:fs/promises`, `node:path`.
 

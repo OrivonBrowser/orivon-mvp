@@ -58,7 +58,8 @@ export interface PanelOpening {
   readonly parent: BaseWindow
   /** Where the panel goes now; null hides it. Read at every reposition. */
   readonly placement: () => PanelBox | null
-  readonly context: PanelContext
+  /** What the panel is told of the operation; null when it was opened with no request (an Account's setup). */
+  readonly context: PanelContext | null
   readonly hooks: PanelHooks
   /** Called once when the panel ends for a reason of its own (its renderer died), not for `close`. */
   readonly onGone: () => void

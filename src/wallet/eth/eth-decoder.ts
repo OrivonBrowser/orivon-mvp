@@ -7,6 +7,8 @@ import { ETH_PAYLOAD_TAGS, MAX_MESSAGE_BYTES } from '../sign-payloads/eth.js'
 import { parseUnsignedTransaction, type EthTransaction } from '../sign-payloads/eth-transaction.js'
 import { readTypedData } from '../sign-payloads/eth-typed-data.js'
 import { readKnownCall, selectorOf } from './eth-calldata.js'
+import { readThorchainRouterCall } from './decoders/thorchain-router.js'
+import { readUniversalRouterCall } from './decoders/universal-router.js'
 import { clip, factsLine, shortAddress } from './eth-facts.js'
 import type { EthReading, FactRow } from './eth-facts.js'
 import { chainName, nativeAmount } from './eth-known.js'
@@ -18,6 +20,9 @@ const MAX_BYTES_SHOWN = 32
 /** A network fee at or above this many wei (0.1 of the coin) is called out. */
 const HIGH_FEE = 10n ** 17n
 const UNREADABLE_CONTROL = /[\p{Cc}]/u
+
+/** Readers of the calls to routers the browser pins by chain, tried in order: the first that recognises the call answers. */
+const ROUTER_READERS: readonly ((contract: string, chainId: bigint, data: Uint8Array, value: bigint) => EthReading | null)[] = [readUniversalRouterCall, readThorchainRouterCall]
 
 function chainNumber (chainId: bigint): { chainId: number } | Record<string, never> {
   return chainId <= BigInt(Number.MAX_SAFE_INTEGER) ? { chainId: Number(chainId) } : {}
@@ -44,6 +49,8 @@ function transactionReading (tx: EthTransaction): EthReading {
   if (tx.data.length === 0) {
     return { kind: 'transfer', headline: `Send ${nativeAmount(tx.chainId, tx.value)} to ${shortAddress(to)}`, rows, warnings, ...chain }
   }
+  const routed = ROUTER_READERS.reduce<EthReading | null>((found, read) => found ?? read(to, tx.chainId, tx.data, tx.value), null)
+  if (routed !== null) return { ...routed, rows: [...routed.rows, feeRow(tx)], warnings: [...routed.warnings, ...warnings], ...chain }
   const call = readKnownCall(to, tx.chainId, tx.data)
   if (call !== null) {
     const extra: FactRow[] = tx.value > 0n ? [{ label: 'Also sends', value: nativeAmount(tx.chainId, tx.value) }] : []

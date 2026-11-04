@@ -29,6 +29,11 @@ export interface RegistryProvidersOptions {
    */
   readonly hosted?: (entry: IntegrationEntry) => CodeProvider | undefined
   /**
+   * The id of the provider that answers for an installed row whose code the browser answers itself, over what the row provides (the wallet,
+   * for a Crypto): the row decides who is active, and that provider reads the row's integration when it answers. Undefined for any other row.
+   */
+  readonly shared?: (entry: IntegrationEntry) => string | undefined
+  /**
    * Whether the integration behind a principal is left out of the order now because it keeps failing. In a group that tries its rows in
    * the person's order the row is passed over; in a group with one active row the built-in beside it answers instead, or nothing does.
    */
@@ -69,7 +74,7 @@ function restrictedTo (entry: IntegrationEntry, provider: CodeProvider): CodePro
   }
 }
 
-export function createRegistryProviders ({ integrations, held, coreFor, hosted, skip, scoped }: RegistryProvidersOptions): RegistryProviders {
+export function createRegistryProviders ({ integrations, held, coreFor, hosted, shared, skip, scoped }: RegistryProvidersOptions): RegistryProviders {
   const bound = new Map<string, string>()
   const hostedKept = new Map<string, { readonly hash: string | undefined, readonly provider: CodeProvider | undefined }>()
 
@@ -90,9 +95,12 @@ export function createRegistryProviders ({ integrations, held, coreFor, hosted, 
    */
   function rowsFor (code: string, states: readonly IntegrationEntry['state'][] = ['on']): IntegrationEntry[] {
     return integrations.entries()
-      .filter((entry) => states.includes(entry.state) && (bound.has(entry.id) || hostedFor(entry) !== undefined) && integrations.revocationOf(entry) === undefined && entryProvides(entry).some((provided) => moduleOf(provided) === code))
+      .filter((entry) => states.includes(entry.state) && (bound.has(entry.id) || hostedFor(entry) !== undefined || sharedFor(entry) !== undefined) && integrations.revocationOf(entry) === undefined &&
+        (sharedFor(entry) === undefined || moduleOf(entry.key) === code) && entryProvides(entry).some((provided) => moduleOf(provided) === code))
       .sort((a, b) => a.order - b.order)
   }
+
+  const sharedFor = (entry: IntegrationEntry): string | undefined => entry.builtIn ? undefined : shared?.(entry)
 
   const isSkipped = (entry: IntegrationEntry): boolean => entry.principal !== undefined && skip?.(entry.principal) === true
 
@@ -142,7 +150,7 @@ export function createRegistryProviders ({ integrations, held, coreFor, hosted, 
           if (taken.has(once)) return []
           taken.add(once)
         }
-        const provider = hostedProvider ?? available.find((candidate) => candidate.id === bound.get(entry.id))
+        const provider = hostedProvider ?? available.find((candidate) => candidate.id === (bound.get(entry.id) ?? sharedFor(entry)))
         return provider === undefined ? [] : [{ entry, provider: restrictedTo(entry, provider) }]
       })
       // A row an integration named for its own calls answers them alone; one that is off or gone leaves the person's order.

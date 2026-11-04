@@ -1,0 +1,67 @@
+// The checks that stand between a later leg and its signature. When the runner reaches leg 2 or 3 the quote may be hours old, so the leg
+// takes its input from what the earlier leg delivered and never from the quote, is quoted again when its quote ran out, is prepared
+// with the destination (the first time a facilitator learns it), and is judged against the rules the person has now.
+import { checkQuotedLeg } from '../../payments/check-quote.js'
+import { DEFAULT_LIMITS } from '../../payments/compose.js'
+import type { Facilitator, PreparedLeg } from '../../payments/facilitator.js'
+import { changesOnPrepare } from '../../payments/facilitator.js'
+import type { PaymentRules, RuleContext, RuleKind } from '../../payments/rules.js'
+import { judgeRoute } from '../../payments/rules.js'
+import type { Leg, Route } from '../../payments/types.js'
+import { paymentTypeOf } from '../../payments/types.js'
+import type { StopReason, StoredPayment } from './in-progress-model.js'
+
+export interface PrepareDeps {
+  readonly facilitatorFor: (facilitatorId: string, origin: string) => Facilitator | undefined
+  readonly rules: () => PaymentRules
+  readonly ruleContext: (unit: StoredPayment['unit']) => RuleContext
+  readonly now: () => number
+}
+
+export type Prepared =
+  | { readonly ok: true, readonly leg: Leg, readonly prepared: PreparedLeg }
+  /** `retry`: the failure is the service not answering, which may pass; anything else ends the leg. */
+  | { readonly ok: false, readonly reason: StopReason, readonly retry: boolean }
+
+const stop = (reason: StopReason, retry = false): Prepared => ({ ok: false, reason, retry })
+
+function routeOf (payment: StoredPayment, index: number, leg: Leg): Route | undefined {
+  const legs = payment.legs.map((stored, at) => at === index ? leg : stored.leg)
+  const first = legs[0]
+  const paymentType = first === undefined ? undefined : paymentTypeOf(first.from)
+  return paymentType === undefined ? undefined : { id: payment.id, paymentType, legs, score: 'not-rated', expiresAt: 0, duration: { expected: 0, worst: 0 } }
+}
+
+const broken = (deps: PrepareDeps, payment: StoredPayment, index: number, leg: Leg): boolean => {
+  const route = routeOf(payment, index, leg)
+  return route === undefined || judgeRoute(route, deps.rules(), deps.ruleContext(payment.unit), payment.waived as readonly RuleKind[]).broken.length > 0
+}
+
+export async function prepareLater (deps: PrepareDeps, payment: StoredPayment, index: number, signal: AbortSignal): Promise<Prepared> {
+  const stored = payment.legs[index]
+  const delivered = payment.legs[index - 1]?.held?.delivered
+  if (stored === undefined || delivered === undefined) return stop('check-failed')
+  const facilitator = deps.facilitatorFor(stored.leg.facilitator, payment.payer)
+  if (facilitator === undefined) return stop('no-executor')
+  let leg = stored.leg
+  if (leg.expiresAt <= deps.now()) {
+    const request = { from: leg.from, to: leg.to, amount: leg.output }
+    let answers: readonly unknown[]
+    try { answers = await facilitator.quote(request, signal) } catch { return stop('quote-unavailable', true) }
+    const checked = answers.map((raw) => checkQuotedLeg(raw, request, facilitator, deps.now(), DEFAULT_LIMITS)).find((answer) => 'leg' in answer)
+    if (checked === undefined || !('leg' in checked)) return stop('quote-unavailable')
+    leg = { ...checked.leg, score: leg.score }
+  }
+  if (broken(deps, payment, index, leg)) return stop('rule-broken')
+  let prepared: PreparedLeg
+  try {
+    prepared = await facilitator.prepare(leg, { destination: stored.destination, ...(stored.refund === undefined ? {} : { refund: { kind: 'address' as const, address: stored.refund } }) }, signal)
+  } catch { return stop('quote-unavailable', true) }
+  if (changesOnPrepare(leg, prepared).length > 0) {
+    // The leg's own sheet shows what was prepared, and the rules are asked again of those amounts.
+    leg = { ...leg, input: prepared.input, output: prepared.output, fee: prepared.fee, ...(leg.target === undefined ? {} : { target: prepared.target }) }
+    if (broken(deps, payment, index, leg)) return stop('rule-broken')
+  }
+  if (BigInt(delivered) < prepared.input) return stop('delivered-less')
+  return { ok: true, leg, prepared }
+}

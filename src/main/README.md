@@ -7,6 +7,7 @@ subsystem registry every other stream plugs into, one directory per job
 `index.ts`, `registry.ts`, `subsystems.ts` and `channels.ts` stay at the top level: `registry.ts` and
 `channels.ts` are the seam other packages import as values; `published-slot.ts` is the one-time slot behind each field `registry.ts` lists;
 `registry-integrations.ts` holds the integrations' seven fields of that list (standards, integrations, host, install, catalogue, health, libraries), their slots and their `publish*` functions, which `registry.ts` re-exports;
+`registry-compat.ts` holds the one field of the wallet compatibility shims (`compat`: `window.ethereum` and `window.nostr`), its slot and `publishCompat`, which `registry.ts` re-exports;
 `subsystem-run.ts` runs the subsystems' lifecycle hooks and reports their failures (`registry.ts` re-exports it).
 
 **Tied to Electron, entirely.** Only the pure `<name>.ts` files run under plain vitest.
@@ -85,6 +86,7 @@ rather than editing here.
 | [`sessions/`](sessions/) | What an Electron `Session` is allowed to do | each site's notification answer | `permission-gate.ts`, `web-context-host.ts`, `web-request-owner.ts`, `session-attribution.ts` |
 | [`keyring/`](keyring/) | The identity seed, OS-keyring-backed or session-only | the encrypted seed file | `electron-keychain.ts` only |
 | [`wallet/`](wallet/) | The built-in Account: its recovery phrases sealed by the OS keyring, made at a profile's first start, and the card that says when the computer has no keyring | `wallet/keystore.json` on disk (nothing in a private session) | `wallet-subsystem.ts` only |
+| [`payments/`](payments/) | The facilitators a payment is planned over, what the person holds, and the executors that run a confirmed route under `internal:payments` | the signed bytes and id of a leg in progress, held by the runner | `payments-subsystem.ts` only |
 | [`self-update/`](self-update/) | Look for a newer release and tell the person in the window in use, never install | `lastCheckedAt`, `lastFoundVersion`, `lastNotifiedVersion` in `update-check-state.json` | `update-check-runner.ts` only; the window files reach it through the question panel |
 | [`dev/`](dev/) | Dev only: inert, gated, or compiled out | no | `local-ddoc.ts` only, lazily |
 | [`verifier/`](verifier/) | Start the `.eth` verifier, trust its certificate, choose its checkpoint | host process, checkpoint, IPNS sequences | `verifier-subsystem.ts` only |

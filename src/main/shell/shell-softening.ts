@@ -15,6 +15,8 @@ export interface ShellSofteningDeps {
   readonly siteTrustFor: (origin: string) => Promise<SiteTrust | null> | undefined
   /** `consent.softenForLevel4`. */
   readonly enabled: () => boolean
+  /** `wallet.connectAtLevel4`. */
+  readonly connectAtLevel4?: () => boolean
   readonly waitMs?: number
 }
 
@@ -46,6 +48,7 @@ export function createShellSoftening (deps: ShellSofteningDeps): SofteningLookup
   return createScoreSoftening({
     developerOverride: scoreLevelOverrideFor,
     enabled: deps.enabled,
+    ...(deps.connectAtLevel4 === undefined ? {} : { connectAtLevel4: deps.connectAtLevel4 }),
     shownScore: async (origin) => {
       const trust = await deps.siteTrustFor(origin) ?? null
       return shownScoreOf(web3Score(trust), trust?.mix)

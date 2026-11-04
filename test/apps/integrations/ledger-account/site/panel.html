@@ -1,0 +1,71 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Ledger Account panel</title>
+<style>
+  :root { --bg: #f4f1ea; --fg: #1b1b1b; --muted: #5b5b5b; --line: #cfc9bb; --accent: #1f6f4a; --problem: #a1322a; --body: #2b2b2b; --screen: #cfe9d7; --button: #8a8a8a; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #202225; --fg: #eeeeee; --muted: #a9a9a9; --line: #4a4d52; --accent: #6bd19a; --problem: #ff8a80; --body: #0e0e0e; --screen: #2c4a38; --button: #6b6b6b; } }
+  body { margin: 0; font: 14px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--fg); }
+  main { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: center; padding: 14px 16px; }
+  svg { flex: 0 0 auto; width: 220px; max-width: 100%; height: auto; }
+  section { flex: 1 1 260px; min-width: 0; }
+  h1 { margin: 0 0 8px; font-size: 16px; }
+  ol { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; gap: 10px; align-items: baseline; margin: 6px 0; color: var(--muted); }
+  li .n { flex: 0 0 22px; height: 22px; border: 1px solid var(--line); border-radius: 50%; text-align: center; line-height: 21px; font-size: 12px; }
+  li.done { color: var(--fg); }
+  li.done .n { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+  li.active { color: var(--fg); font-weight: 600; }
+  li.active .n { border-color: var(--accent); color: var(--accent); }
+  li.stuck { color: var(--problem); font-weight: 600; }
+  li.stuck .n { border-color: var(--problem); }
+  .problem { min-height: 1.45em; margin: 10px 0 0; color: var(--problem); }
+  button { font: inherit; padding: 6px 12px; margin-top: 8px; }
+  main[hidden], #setup[hidden] { display: none; }
+  #setup { display: block; max-width: 640px; padding: 14px 16px; }
+  #setup h1 { margin: 0 0 6px; }
+  #setup h2 { margin: 16px 0 6px; font-size: 14px; }
+  #setup p { margin: 0 0 8px; color: var(--muted); }
+  #setup #setup-status { min-height: 1.45em; color: var(--muted); }
+  #setup #setup-status.problem { color: var(--problem); }
+  #setup fieldset { margin: 10px 0 0; padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; }
+  #setup label { display: flex; gap: 10px; align-items: baseline; padding: 4px 0; }
+  #setup .address { font-family: ui-monospace, monospace; word-break: break-all; color: var(--fg); }
+  #setup .path { color: var(--muted); font-size: 12px; }
+  #setup ul { margin: 0; padding-left: 20px; }
+</style>
+<main id="signing">
+  <svg viewBox="0 0 220 90" role="img" aria-label="A Ledger Nano X">
+    <rect x="12" y="22" width="196" height="46" rx="10" fill="var(--body)"/>
+    <rect x="0" y="39" width="14" height="12" rx="3" fill="var(--button)"/>
+    <rect x="104" y="17" width="22" height="7" rx="2" fill="var(--button)"/>
+    <rect x="148" y="17" width="22" height="7" rx="2" fill="var(--button)"/>
+    <rect x="62" y="31" width="104" height="28" rx="3" fill="var(--screen)"/>
+    <rect x="72" y="39" width="60" height="4" rx="2" fill="var(--body)" opacity="0.55"/>
+    <rect x="72" y="47" width="38" height="4" rx="2" fill="var(--body)" opacity="0.55"/>
+  </svg>
+  <section>
+    <h1>Ledger Nano X</h1>
+    <ol id="steps">
+      <li data-step="1" class="todo"><span class="n">1</span> Connect and unlock your Nano X</li>
+      <li data-step="2" class="todo"><span class="n">2</span> Open the Ethereum app</li>
+      <li data-step="3" class="todo"><span class="n">3</span> Review and approve on the device</li>
+    </ol>
+    <p id="problem" class="problem" role="status"></p>
+    <button id="connect" type="button" hidden>Connect Ledger</button>
+  </section>
+</main>
+<main id="setup" hidden>
+  <h1>Add a Ledger account</h1>
+  <p>Connect and unlock your Nano X, open the Ethereum app, then press Connect Ledger and pick the address to add.</p>
+  <button id="setup-connect" type="button">Connect Ledger</button>
+  <p id="setup-status" role="status"></p>
+  <fieldset id="addresses" hidden>
+    <legend>Addresses on your Ledger</legend>
+  </fieldset>
+  <button id="add" type="button" disabled>Add account</button>
+  <h2>Added</h2>
+  <ul id="added"></ul>
+</main>
+<script type="module" src="/panel.js"></script>

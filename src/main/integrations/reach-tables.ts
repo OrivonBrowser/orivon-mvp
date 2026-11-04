@@ -37,6 +37,15 @@ export type Reach = 'free' | 'sends' | 'writes'
 
 /** The verdict on every function of every official module, by `CODE.function`. A function missing here reads as unclassified. */
 export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
+  // Browser-only: the wallet calls an Account, and no integration can use it, so these only keep the table whole.
+  'ACCOUNT_0_1.accountTypes': 'free',
+  'ACCOUNT_0_1.accountList': 'free',
+  'ACCOUNT_0_1.accountGetKey': 'free',
+  'ACCOUNT_0_1.accountOperate': 'free',
+  'ACCOUNT_0_1.accountCipher': 'free',
+  // Browser-only, like the Account's: the wallet calls an installed Crypto and an installed Address list, and no integration can use either.
+  'ADDRESS_LIST_0_1.describe': 'free',
+  'ADDRESS_LIST_0_1.addresses': 'free',
   'BOLTZ_NET_0_1.pairs': 'free',
   'BOLTZ_NET_0_1.createSubmarine': 'writes',
   'BOLTZ_NET_0_1.swapStatus': 'free',
@@ -45,6 +54,9 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'BTC_0_1.buildTransaction': 'free',
   'BTC_0_1.signTransaction': 'free',
   'BTC_0_1.signMessage': 'free',
+  // Browser-only: the wallet's own refund of a swap, which no integration can use.
+  'BTC_0_1.swapRefundKey': 'free',
+  'BTC_0_1.signSwapRefund': 'free',
   'BTC_NET_0_1.getUTXOs': 'free',
   'BTC_NET_0_1.getTransaction': 'free',
   'BTC_NET_0_1.getAddressHistory': 'free',
@@ -54,6 +66,9 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'BTC_NET_0_1.broadcastTransaction': 'writes',
   'BTC_PRICE_0_1.price': 'free',
   'CRYPTO_ACCESS_0_1.supported': 'free',
+  'CRYPTO_RULES_0_1.addressFromKey': 'free',
+  'CRYPTO_RULES_0_1.prepare': 'free',
+  'CRYPTO_RULES_0_1.finish': 'free',
   // The gather group is the browser's alone, and the other group hands its arguments to the source the person ordered for the record type, never to a party they pick.
   ...Object.fromEntries(['mount', 'read', 'report', 'fetch'].map((fn) => [`DATA_GATHERING_0_1.${fn}`, 'free' as const])),
   'ETH_0_1.getAddresses': 'free',
@@ -96,6 +111,8 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'PASSWORD_0_1.reveal': 'free',
   'PASSWORD_0_1.save': 'writes',
   'PASSWORD_0_1.remove': 'writes',
+  // The browser answers it itself, through orivon.pay: no integration can provide it.
+  'PAY_0_1.request': 'free',
   'SWARM_0_1.get': 'sends',
   'THORNODE_NET_0_1.quote': 'free',
   'THORNODE_NET_0_1.inboundAddresses': 'free',

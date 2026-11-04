@@ -1,10 +1,15 @@
 // What the views of the wallet page share: the account rows main sends, what a view may do through the page, and the
 // shape of a view and of a sidebar line.
+import type { AddressRow, CryptoPanel } from '../../../main/wallet/address-table.js'
+import type { ConnectionRow } from '../../../main/wallet/connection-rows.js'
+import type { LogRow } from '../../../main/wallet/log-rows.js'
 import type { AccountRow } from '../../../main/wallet/wallet-domain.js'
 import type { Place } from './router.js'
 
 /** What main sends of one account: never a seal and never a word. */
 export type { AccountRow }
+/** What main sends of the addresses sites are given. */
+export type { AddressRow, ConnectionRow, CryptoPanel, LogRow }
 
 export interface PageContext {
   readonly isPrivate: boolean
@@ -12,6 +17,8 @@ export interface PageContext {
   readonly available: boolean
   readonly keyring: boolean
   readonly accounts: readonly AccountRow[]
+  /** Counts what main announced changed under the page: a view that fetched at an earlier count fetches again. */
+  readonly version: number
   request: <T>(type: string, body?: object) => Promise<T>
   /** Takes the person to another of the browser's pages, through main. */
   openPage: (page: string, path: string) => void

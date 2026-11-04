@@ -5,7 +5,7 @@
 // (overridable, matching src/shim/globals.ts) so a test never mutates the shared global.
 
 import type { OrivonErrorCode } from '../../contracts/errors.js'
-import type { BindScope, CapabilityRequest, SecureConnectOptions } from '../../contracts/index.js'
+import type { BindScope, CapabilityRequest, PaymentRequest, SecureConnectOptions } from '../../contracts/index.js'
 import type { MakeStreamBuilders, StreamBuilders } from './main-world-streams.js'
 import type {
   CallSiteMethods, MainWorldBridge, MainWorldDirectoryBridge, MainWorldFile, MainWorldWebContextBridge, OrivonLimits
@@ -128,7 +128,7 @@ export function installOrivon (
   // Refuses extension code at every page-callable method below, over every built-in the decision path calls -- decision rule, what it catches and why: README.md's Design notes.
   const RealError = Error
   const nativeCaptureStackTrace = RealError.captureStackTrace
-  const { defineProperty: defineOwn, getOwnPropertyDescriptor: ownDescriptor, apply: applyOwn, getPrototypeOf: getProtoOf, setPrototypeOf: setProtoOf } = Reflect
+  const { defineProperty: defineOwn, getOwnPropertyDescriptor: ownDescriptor, apply: applyOwn, getPrototypeOf: getProtoOf, setPrototypeOf: setProtoOf, ownKeys: ownKeysOf } = Reflect
   const someOwn = Array.prototype.some
   const { indexOf: indexOfOwn, startsWith: startsWithOwn } = String.prototype
   function hasSource (text: unknown, needles: readonly string[]): boolean {
@@ -302,6 +302,87 @@ export function installOrivon (
     return single ? handles[0] : freezeOwn(handles)
   }
 
+  // `orivon.id.requestIdentity`: an alias of NOSTR_0_1 over the two round trips of `orivon.use`, so its grant is the one behind `window.nostr`; the handle is built in ./main-world-streams.ts (README.md's Design notes).
+  const IDENTITY_CODE = 'NOSTR_0_1'
+  /** One `use.request` for the key and the right to sign, asked as `orivon.use` asks. Only the kind 'nostr' exists; any other answers null before anything is asked. */
+  async function requestIdentity (opts: unknown): Promise<object | null> {
+    if (field(opts, 'kind') !== 'nostr') return null
+    const spec = field(await callRevived(bridge.useRequest([IDENTITY_CODE], ['public-key', 'sign'])), 0)
+    const names = field(spec, 'functions')
+    if (field(spec, 'code') !== IDENTITY_CODE || !isArrayOwn(names)) return null
+    const granted = { getPublicKey: false, signEvent: false }
+    for (let i = 0, count = field(names, 'length') as number; i < count; i++) {
+      const name = field(names, i)
+      if (name === 'getPublicKey') granted.getPublicKey = true
+      else if (name === 'signEvent') granted.signEvent = true
+    }
+    if (!granted.getPublicKey && !granted.signEvent) return null
+    const helpers = { guarded, field, ownKeysOf, isArray: isArrayOwn, freeze: freezeOwn, charCodeAt: (text: string, index: number) => applyOwn(charCodeAtOwn, text, [index]) as number, callCode: async (fn: string, args: unknown[]) => await callRevived(bridge.useCall(IDENTITY_CODE, fn, args)) }
+    return streamsOrDenied().buildIdentity(granted, helpers)
+  }
+
+  // `orivon.pay` (README.md's Design notes): the request is copied from own data properties only, each once, so no getter or toString runs and
+  // only plain strings and the two lists cross (a Proxy's descriptor trap may run, and what it returns is what is copied); the receipt is read back field by field, as a code handle is. The count mirrors `PAY_LIMITS.accepts`.
+  const MAX_PAY_ACCEPTS = 8
+  const isSafeIntegerOwn = Number.isSafeInteger
+  function setField (target: object, key: string, value: unknown): void { defineOwn(target, key, { __proto__: null, value, writable: true, enumerable: true, configurable: true } as PropertyDescriptor) }
+  function payText (value: unknown, what: string, optional = false): string | undefined {
+    if (value === undefined && optional) return undefined
+    if (typeof value !== 'string') throw toOrivonError('invalid', { message: `orivon.pay: ${what} must be a string` })
+    return value
+  }
+  function payRequestCopy (request: unknown): PaymentRequest {
+    const amount = field(request, 'amount')
+    const accepts = field(request, 'accepts')
+    const length = isArrayOwn(accepts) ? field(accepts, 'length') as number : -1
+    if (typeof amount !== 'object' || amount === null || !(length >= 1 && length <= MAX_PAY_ACCEPTS)) throw toOrivonError('invalid', { message: `orivon.pay: a request needs an amount and 1 to ${MAX_PAY_ACCEPTS} ways to be paid` })
+    const price = {}
+    setField(price, 'value', payText(field(amount, 'value'), 'amount.value'))
+    setField(price, 'unit', payText(field(amount, 'unit'), 'amount.unit'))
+    const list: unknown[] = []
+    for (let i = 0; i < length; i++) {
+      const entry = field(accepts, i)
+      const accept = {}
+      for (const key of ['code', 'to']) setField(accept, key, payText(field(entry, key), `accepts[${i}].${key}`))
+      for (const key of ['asset', 'chain', 'lightning']) {
+        const optional = payText(field(entry, key), `accepts[${i}].${key}`, true)
+        if (optional !== undefined) setField(accept, key, optional)
+      }
+      setItem(list, i, accept)
+    }
+    const copy = {}
+    setField(copy, 'amount', price)
+    setField(copy, 'accepts', list)
+    for (const key of ['reference', 'deadline']) {
+      const optional = payText(field(request, key), key, true)
+      if (optional !== undefined) setField(copy, key, optional)
+    }
+    return copy as PaymentRequest
+  }
+  function payReceipt (value: unknown): object {
+    const accepted = field(value, 'accepted')
+    const txid = field(value, 'txid')
+    const preimage = field(value, 'preimage')
+    if (typeof accepted !== 'number' || !isSafeIntegerOwn(accepted) || (typeof txid !== 'string' && typeof preimage !== 'string')) throw toOrivonError('internal', { message: 'orivon.pay: the receipt could not be read' })
+    const receipt = {}
+    setField(receipt, 'accepted', accepted)
+    if (typeof txid === 'string') setField(receipt, 'txid', txid)
+    else setField(receipt, 'preimage', preimage)
+    return freezeOwn(receipt)
+  }
+  /** The handle of a payment the browser accepted for asking. `done` settles with the receipt or the one rejection of its end; neither it nor `closed` can raise an unhandled rejection. */
+  function buildPayment (p: Awaited<ReturnType<typeof bridge.payRequest>>): object {
+    const done = (async () => payReceipt(await callRevived(p.done)))()
+    done.catch(() => {})
+    return freezeOwn({
+      id: p.id,
+      status: guarded(async () => await callRevived(p.status())),
+      done,
+      closed: pageClosed(p.closed),
+      close: guarded(async () => { await callRevived(p.close()) })
+    })
+  }
+
   const app = Object.freeze({
     manifest: guarded(async () => await callRevived(bridge.appManifest())),
     grants: guarded(async () => await callRevived(bridge.appGrants())),
@@ -333,7 +414,8 @@ export function installOrivon (
     }),
     id: Object.freeze({
       publicKey: guarded(async (opts: { curve: string }) => await callRevived(bridge.idPublicKey(opts.curve))),
-      sign: guarded(async (opts: { curve: string, payload: Uint8Array }) => await callRevived(bridge.idSign(opts.curve, opts.payload)))
+      sign: guarded(async (opts: { curve: string, payload: Uint8Array }) => await callRevived(bridge.idSign(opts.curve, opts.payload))),
+      requestIdentity: guarded(requestIdentity)
     }),
     secrets: Object.freeze({
       available: guarded(async () => await callRevived(bridge.secretsAvailable())),
@@ -342,6 +424,7 @@ export function installOrivon (
     }),
     trust: Object.freeze({ websiteScore: guarded(async (address: string) => await callRevived(bridge.trustWebsiteScore(address))) }),
     use: guarded(useCodes),
+    pay: guarded(async (request: unknown) => buildPayment(await callRevived(bridge.payRequest(payRequestCopy(request))))),
     web: Object.freeze({
       openContext: guarded(async (origin: string, options?: { width?: number, height?: number }) => buildWebContext(await callRevived(bridge.webOpenContext({ origin, ...options })))),
       setEmbedScript: guarded(async (source: string) => { await callRevived(bridge.webSetEmbedScript(source)) })

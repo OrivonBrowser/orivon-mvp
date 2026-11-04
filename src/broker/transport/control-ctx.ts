@@ -2,7 +2,9 @@
 // keeps the payload shapes and validators and re-exports these names.
 
 import type { CapabilityRequest, WebsiteScore } from '../../contracts/index.js'
-import type { UseCtx } from '../use-contracts.js'
+import type { CodeGrantCaller, UseCtx } from '../use-contracts.js'
+import type { CompatEvent, CompatReply, CompatRequest } from './compat-validation.js'
+import type { PayCtx } from './pay-host.js'
 
 /**
  * What `app.requestGrant`'s own dialog needs to know about the calling tab
@@ -69,5 +71,52 @@ export interface SchemeCtx {
   readonly schemeHost?: SchemeHost | undefined
 }
 
+/**
+ * What a compatibility shim's request is handed to act as its page: the page's own code calls, never anyone else's. Every
+ * one is made for the origin the transport derived from the sending frame; a handler names no origin, caller or deadline.
+ */
+export interface CompatTools {
+  /** Aborts when the page no longer waits for the answer (the request's own budget ran out). */
+  readonly abandoned: AbortSignal
+  /** The tab that asked, for a question or notice drawn in it. */
+  readonly caller: CodeGrantCaller
+  /** Whether the origin holds `group` of `code` now, exactly as asked. */
+  readonly holds: (code: string, group: string) => boolean
+  /** The ordinary code-grant question (`use.request`): asks for the groups of the codes the person has not yet answered. Rejects as `use.request` does; says nothing of what was answered. */
+  readonly ask: (codes: readonly string[], groups: readonly string[]) => Promise<void>
+  /** Takes the frame's one place for an open question, as `ask` does while it waits, for a notice the shim shows in its stead; `limit` while another question holds it. Returns the release. */
+  readonly holdQuestion: () => () => void
+  /** One call of a function of a granted code, as the origin's own `use.call`. */
+  readonly call: (code: string, fn: string, args: readonly unknown[]) => Promise<unknown>
+  /** Takes one group of a code back from the origin. */
+  readonly revoke: (code: string, group: string) => boolean
+}
+
+/** Answers one request of a shim. It throws nothing the page should read: an error of the shim is a reply with `ok: false`. */
+export type CompatHandler = (origin: string, request: CompatRequest, tools: CompatTools) => Promise<CompatReply>
+
+/** Who is waiting for an event: the frame the wait came from, which the shim keeps at most one wait for. */
+export interface CompatWait {
+  readonly frame: object | null
+}
+
+/**
+ * Waits for the next events of a shim for one page (`compat.awaitEvent`) and answers them, or null when the wait ended with none: main
+ * ends each wait at its own deadline, when the page navigates or goes, or when the same frame starts another wait.
+ */
+export type CompatWaiter = (origin: string, wait: CompatWait, tools: CompatTools) => Promise<readonly CompatEvent[] | null>
+
+/** The shims main has installed, by the control method that reaches them (`compat.ethereum` is `ethereum`, `compat.bitcoin` is `bitcoin`, `compat.nostr` is `nostr`, `compat.awaitEvent` is `ethereumEvents`). Read live, like the rest of the context. */
+export interface CompatHost {
+  readonly ethereum?: CompatHandler | undefined
+  readonly bitcoin?: CompatHandler | undefined
+  readonly nostr?: CompatHandler | undefined
+  readonly ethereumEvents?: CompatWaiter | undefined
+}
+
+export interface CompatCtx {
+  readonly compat?: CompatHost | undefined
+}
+
 /** What the control channel reads, live, from the subsystem context. */
-export type ControlCtx = RequestGrantCtx & TrustCtx & SchemeCtx & UseCtx
+export type ControlCtx = RequestGrantCtx & TrustCtx & SchemeCtx & UseCtx & PayCtx & CompatCtx

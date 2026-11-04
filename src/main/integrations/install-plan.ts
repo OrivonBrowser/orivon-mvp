@@ -11,15 +11,19 @@ import { subjectOfDeclaration } from '../../integrations/revocations.js'
 import type { RevocationSubject } from '../../integrations/revocations.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { NewInstalled } from '../../integrations/registry-edit.js'
+import { isWalletDeclaration } from '../../integrations/dependency-graph.js'
 import type { FirstManifestApp, Loader } from '../../loader/index.js'
 import { declarationHashOf, effectiveHosting } from '../../loader/manifest/integrations.js'
+import { PAGE_SOURCE_RECORD_TYPES } from '../../protocols/verifier-host/protocol.js'
 import { installedNamesDescriptor } from '../../protocols/installed-names.js'
 import { SHARE_GROUP } from '../../standards/floors.js'
 import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, codeGroupRisk, hidAccessRow, integrationGrantRow } from '../../standards/risk-table.js'
 import type { SofteningAnswer, SofteningLookup } from '../consent/score-softening.js'
+import { accountRefusals, transportOf } from './account-checks.js'
+import { walletCodeRefusals } from './wallet-code-checks.js'
 import { governanceRefusals, redefinitionRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
-import { libraryNeedsKeptSite, noDashboardPage, noIntegrations, noPage, notRunnable, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin } from './install-refusals.js'
+import { libraryNeedsKeptSite, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { plannedUses } from './planned-uses.js'
@@ -44,7 +48,10 @@ const RUNNABLE: Readonly<Partial<Record<IntegrationType, readonly (IntegrationHo
   search: ['data'],
   standard: ['data'],
   tunnel: ['page'],
-  dashboard: ['page']
+  dashboard: ['page'],
+  account: ['page'],
+  crypto: ['page'],
+  'address-list': ['page']
 }
 
 /** What the site's declarations are checked against. */
@@ -56,7 +63,7 @@ export interface DeclarationContext {
   readonly standards: StandardsRead
   /** The other declarations installed in the same step, which count beside the registry's rows. */
   readonly alongside?: readonly Integration[]
-  /** Leaves out the check that this build can run the declaration's hosting. Only a test build's install seam sets it. */
+  /** Leaves out the checks that this build can run the declaration's hosting, and a Crypto's or an Address list's coins. Only a test build's install seam sets it. */
   readonly skipRunnableGate?: boolean
   /** Why Orivon has turned off what the subject names, if it has (`IntegrationsService.revocationFor`). */
   readonly revocationFor: (subject: RevocationSubject) => string | undefined
@@ -85,8 +92,14 @@ function namespaceRefusals (declaration: Integration): readonly Refusal[] {
 /** A declaration that runs as a page and names none has nothing to start, whatever this build can run. A data source that asks a server runs none. */
 function pageRefusal (declaration: Integration): Refusal | null {
   if (effectiveHosting(declaration) !== 'page' || declaration.entry !== undefined) return null
-  const runs = declaration.type === 'network-node' || (declaration.type === 'data-gathering' && declaration.endpoint === undefined)
+  const runs = declaration.type === 'network-node' || declaration.type === 'crypto' || declaration.type === 'address-list' || (declaration.type === 'data-gathering' && declaration.endpoint === undefined)
   return runs ? noPage(declaration.name) : null
+}
+
+/** A page cannot gather IPFS or Swarm content: its bytes would reach the site unchecked, so only a source that asks a server (whose blocks the host checks) may. */
+function pageContentRefusal (declaration: Integration): Refusal | null {
+  if (declaration.type !== 'data-gathering' || declaration.endpoint !== undefined || effectiveHosting(declaration) !== 'page') return null
+  return declaration.records.some((record) => !(PAGE_SOURCE_RECORD_TYPES as readonly string[]).includes(record) && (record === 'ipfs' || record === 'bzz')) ? pageHostedContentRecords(declaration.name) : null
 }
 
 function checksOf (declaration: Integration, context: DeclarationContext, uses: readonly PlannedUse[]): readonly Refusal[] {
@@ -96,14 +109,16 @@ function checksOf (declaration: Integration, context: DeclarationContext, uses: 
   if (turnedOff !== undefined) return [revoked(turnedOff)]
   const gate = context.skipRunnableGate === true ? null : runnableRefusal(declaration)
   const cycle = cycleRefusal(declaration, origin, entries, alongside)
-  const page = pageRefusal(declaration)
+  const page = pageRefusal(declaration) ?? pageContentRefusal(declaration)
   return [
     ...(gate === null ? [] : [gate]),
     ...(page === null ? [] : [page]),
     ...governanceRefusals(declaration, origin, standards.view),
     ...redefinitionRefusals(declaration, origin, entries, standards.view),
     ...namespaceRefusals(declaration),
-    ...reachRefusals(declaration, uses),
+    ...accountRefusals(declaration, standards.view, alongside),
+    ...(context.skipRunnableGate === true ? [] : walletCodeRefusals(declaration)),
+    ...reachRefusals(declaration, declaration.type === 'account' ? uses.filter((use) => use.code !== transportOf(declaration)) : uses),
     ...(cycle === null ? [] : [cycle])
   ]
 }
@@ -116,12 +131,22 @@ export function checkDeclaration (declaration: Integration, context: Declaration
   return checksOf(declaration, context, plannedUses(declaration, context.standards))
 }
 
+/** What the install prompt adds under an Account's grant: the browser cannot see what an Account does with a key it holds. */
+export const ACCOUNT_DETAIL = 'Orivon cannot stop an Account from signing without asking.'
+
+/** The row of a Crypto's grant: what it decides for every site the person uses the coin on. */
+export const CRYPTO_WORDS = (coins: string): string => `Answers ${coins} for every site: builds what your account signs`
+
 /** A grant the install prompt lists for the integration itself, with its risk from the one table. */
 export interface PlannedGrant {
   readonly id: string
   readonly risk: number
   readonly words: string
   readonly optional: boolean
+  /** A second line under the words, for a grant that needs one the table's words cannot hold. */
+  readonly detail?: string
+  /** The words are a sentence of their own, shown without the type before them. */
+  readonly own?: boolean
 }
 
 export interface PlanItem {
@@ -215,11 +240,15 @@ function grantsOf (declaration: Integration, standards: StandardsRead): readonly
   // A library has no grants of its own: it runs with its caller's.
   if (declaration.type === 'library') return []
   const own = integrationGrantRow(declaration.type)
+  // A Crypto answers its coins for every site, so its row names them: that is what the person decides on.
+  const coins = declaration.type === 'crypto' && isWalletDeclaration(declaration) ? declaration.codes.join(' and ') : undefined
   const sharing = sharingRisk(declaration, standards)
   // An Account that lists device filters is offered them as a grant of their own, which the person can switch off and keep the Account.
   const devices = declaration.type === 'account' && declaration.hid !== undefined && declaration.hid.length > 0 ? hidAccessRow(declaration.hid) : undefined
   return [
-    { id: declaration.type, risk: own.risk, words: own.words, optional: false },
+    coins === undefined
+      ? { id: declaration.type, risk: own.risk, words: own.words, optional: false, ...(declaration.type === 'account' ? { detail: ACCOUNT_DETAIL } : {}) }
+      : { id: declaration.type, risk: own.risk, words: CRYPTO_WORDS(coins), optional: false, own: true },
     ...(devices === undefined ? [] : [{ id: HID_GRANT_ID, risk: devices.risk, words: devices.words, optional: true }]),
     ...(declaration.background === true ? [{ id: BACKGROUND_GRANT_ID, risk: BACKGROUND_EXECUTION.risk, words: BACKGROUND_EXECUTION.words, optional: true }] : []),
     ...(sharing === undefined ? [] : [{ id: SHARE_GRANT_ID, risk: sharing, words: RESOURCE_SHARING_WORDS, optional: false }])

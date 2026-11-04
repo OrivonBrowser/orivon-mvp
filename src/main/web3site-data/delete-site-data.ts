@@ -20,6 +20,38 @@ export function confirmedGrantsStep (forget: (origin: string) => void): DeleteSt
 }
 
 /**
+ * The step that forgets how the site came to be connected to the wallet (the record, and a code the person switched off) and the address choices
+ * kept for it and for the integrations it brought. `forget` is the wallet's own and throws when the choices could not be kept, so the step is named.
+ * After the grants: nothing of the site can be connected again by what it held. When the permissions step failed (`grantsStayed` names the origin), the choices are kept with the grants and the step is named.
+ */
+export function walletConnectionsStep (forget: (origin: string) => void, grantsStayed?: Set<string>): DeleteStep {
+  return {
+    name: 'wallet connections and address choices',
+    run: (origin) => {
+      // A choice forgotten while its grant stays would hand a site that chose an address of its own the main one.
+      if (grantsStayed?.delete(origin) === true) throw new Error('the site\'s grants stayed')
+      forget(origin)
+    }
+  }
+}
+
+/** The step that takes the site's permissions back; `forget` is the broker's. An origin it failed for is put in `failed`, which `walletConnectionsStep` reads. */
+export function permissionsStep (forget: (origin: string) => Promise<void> | void, failed: Set<string>): DeleteStep {
+  return {
+    name: 'permissions',
+    run: async (origin) => {
+      try {
+        await forget(origin)
+        failed.delete(origin)
+      } catch (error) {
+        failed.add(origin)
+        throw error
+      }
+    }
+  }
+}
+
+/**
  * The step that forgets the integrations the site was let run for itself: the choice, its host (stopped, its exit awaited and its session cleared, so what it
  * stored is gone) and the code grants it held. `forget` is the service's own. Runs before the site's storage and after its grants.
  */
@@ -32,6 +64,8 @@ export interface ProvidedIntegrationsDeps {
   readonly providedBy: (origin: string) => ReadonlyArray<{ readonly id: string }>
   /** `removeIntegration`, through the one queue installs share; a refusal comes back as a reason. */
   readonly remove: (id: string) => Promise<{ readonly ok: true } | { readonly ok: false, readonly reason: string }>
+  /** Forgets the version of the site the person kept the old one of, which a removal that left nothing behind has forgotten already. */
+  readonly forgetKeptVersion?: (origin: string) => void
 }
 
 /**
@@ -55,6 +89,7 @@ export function integrationsStep (deps: ProvidedIntegrationsDeps): DeleteStep {
         }
       }
       if (failures.length > 0) throw new Error(`could not remove ${failures.join(', ')}`)
+      deps.forgetKeptVersion?.(origin)
     }
   }
 }

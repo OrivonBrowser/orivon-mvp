@@ -75,6 +75,7 @@ describe('exposeOrivon -- the fail-closed fallback covers BOTH "absent" and "thr
     expect(typeof (surface.site as Record<string, unknown>).manifest).toBe('function')
     expect(typeof (surface.id as Record<string, unknown>).publicKey).toBe('function')
     expect(typeof (surface.id as Record<string, unknown>).sign).toBe('function')
+    expect(typeof (surface.id as Record<string, unknown>).requestIdentity).toBe('function')
     // orivon.web.openContext (ADR-0019) needs no main-world stream wrapping
     // either -- surface/web.ts's own header -- so, like the extended fs
     // surface below, it is genuinely wired in the fallback too, not merely
@@ -161,25 +162,27 @@ describe('exposeOrivon -- the fail-closed fallback covers BOTH "absent" and "thr
       app: { manifest: AnyCall, grants: AnyCall, requestGrant: AnyCall }
       site: { manifest: AnyCall, grants: AnyCall, requestGrant: AnyCall, isSchemeHandler: AnyCall }
       fs: { readFile: AnyCall, writeFile: AnyCall, mkdir: AnyCall, readdir: AnyCall, stat: AnyCall, rm: AnyCall, rename: AnyCall, open: AnyCall, userSelected: AnyCall }
-      id: { publicKey: AnyCall, sign: AnyCall }
+      id: { publicKey: AnyCall, sign: AnyCall, requestIdentity: AnyCall }
       secrets: { available: AnyCall, encrypt: AnyCall, decrypt: AnyCall }
       trust: { websiteScore: AnyCall }
       net: { lookup: AnyCall }
       use: AnyCall
+      pay: AnyCall
       web: { openContext: AnyCall, setEmbedScript: AnyCall }
     }
-    const { app, site, fs, id, secrets, trust, net, use, web } = surface as unknown as FallbackSurface
+    const { app, site, fs, id, secrets, trust, net, use, pay, web } = surface as unknown as FallbackSurface
 
     const calls: Array<Promise<unknown>> = [
       app.manifest(), app.grants(), app.requestGrant({ capability: 'net' }),
       site.manifest(), site.grants(), site.requestGrant({ capability: 'net' }), site.isSchemeHandler('web+x'),
       fs.readFile('/a'), fs.writeFile('/a', new Uint8Array()), fs.mkdir('/a'), fs.readdir('/a'),
       fs.stat('/a'), fs.rm('/a'), fs.rename('/a', '/b'), fs.open('/a', 'r'), fs.userSelected(),
-      id.publicKey({ curve: 'p256' }), id.sign({ curve: 'p256', payload: new Uint8Array() }),
+      id.publicKey({ curve: 'p256' }), id.sign({ curve: 'p256', payload: new Uint8Array() }), id.requestIdentity({ kind: 'nostr' }),
       secrets.available(), secrets.encrypt(new Uint8Array()), secrets.decrypt(new Uint8Array()),
       trust.websiteScore('ipfs://bafy'),
       net.lookup({ hostname: 'x.example' }),
       use(['BTC_0_1']), use('BTC_0_1', { groups: ['read'] }),
+      pay({ amount: { value: '1', unit: 'USD' }, accepts: [] }),
       web.openContext('https://example.com'), web.setEmbedScript('x')
     ]
 

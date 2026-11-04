@@ -1,0 +1,83 @@
+// What an executor reaches the world through: the chains it reads and sends to, and the wallet that signs. Each port is a few
+// functions, so an executor runs under plain tests with fakes, and the wiring (`router-ports.ts`) is the one place that names a code.
+
+import type { EthFees } from '../../../payments/fees.js'
+import type { Payer } from './executor.js'
+
+/** A port that could not do what was asked. `rejected`: the network read the request and refused it. `unknown`: a send whose outcome is not known. `unavailable`: nothing was done. */
+export class PortError extends Error {
+  override readonly name = 'PortError'
+  constructor (readonly kind: 'rejected' | 'unknown' | 'unavailable', message: string = kind) { super(message) }
+}
+
+export interface EthLog {
+  readonly address: string
+  readonly topics: readonly string[]
+  readonly data: Uint8Array
+  readonly removed?: boolean
+}
+
+export interface EthReceipt {
+  readonly transactionHash: string
+  readonly status: number | null
+  readonly blockNumber: number
+  readonly logs: readonly EthLog[]
+}
+
+/** The transaction an Ethereum signature is asked for: every field the Crypto would otherwise fill in, filled in here and bounded. */
+export interface EthTransaction {
+  readonly from: string
+  readonly to: string
+  /** Hex quantity; absent for a transaction that sends no Ether. */
+  readonly value?: string
+  readonly data?: Uint8Array
+  readonly nonce: number
+  readonly gas: number
+  readonly maxFeePerGas: string
+  readonly maxPriorityFeePerGas: string
+  readonly chainId: number
+}
+
+export interface EthPort {
+  /** The chain the wallet's Ethereum reads answer on. */
+  chainId: (signal: AbortSignal) => Promise<number>
+  /** The address the wallet pays from for this payer. */
+  address: (payer: Payer, signal: AbortSignal) => Promise<string>
+  fees: (signal: AbortSignal) => Promise<EthFees | null>
+  balance: (address: string, signal: AbortSignal) => Promise<bigint>
+  tokenBalance: (token: string, address: string, signal: AbortSignal) => Promise<bigint>
+  transactionCount: (address: string, signal: AbortSignal) => Promise<number>
+  estimateGas: (call: { readonly from: string, readonly to: string, readonly data?: Uint8Array, readonly value?: bigint }, signal: AbortSignal) => Promise<number>
+  /** Sends signed bytes once to one server and returns the transaction id; never fails over. */
+  send: (raw: Uint8Array, signal: AbortSignal) => Promise<string>
+  isKnown: (txid: string, signal: AbortSignal) => Promise<boolean>
+  /** The receipt of a transaction on the chain, and whether the built-in light client checked it; null while it is not mined. */
+  receipt: (txid: string, chainId: number, signal: AbortSignal) => Promise<{ readonly receipt: EthReceipt, readonly verified: boolean } | null>
+}
+
+export interface Coin {
+  readonly txid: string
+  readonly index: number
+  readonly sats: number
+  readonly address: string
+}
+
+export interface BtcPort {
+  address: (payer: Payer, signal: AbortSignal) => Promise<string>
+  coins: (address: string, signal: AbortSignal) => Promise<readonly Coin[]>
+  /** Satoshis per virtual byte for the next block or two. */
+  feeRate: (signal: AbortSignal) => Promise<number | null>
+  /** The PSBT the wallet builds from `coins` for `outputs` at `feeRate`, and the address its change goes to, if it has any. */
+  build: (outputs: readonly { readonly address: string, readonly amountSats: number }[], feeRate: number, coins: readonly Coin[], payer: Payer, signal: AbortSignal) => Promise<{ readonly psbt: Uint8Array, readonly changeAddress: string | null }>
+  /** Broadcasts the finished transaction once and returns its id. */
+  send: (raw: Uint8Array, signal: AbortSignal) => Promise<string>
+  /** Confirmations of a transaction, or null while the node does not know it. */
+  confirmations: (txid: string, signal: AbortSignal) => Promise<number | null>
+}
+
+export interface SignPort {
+  /** The signed bytes of an Ethereum transaction, after the person confirmed it on the payer's tab. */
+  ethereum: (transaction: EthTransaction, payer: Payer, signal: AbortSignal) => Promise<Uint8Array>
+  /** The finished transaction of a PSBT, after the person confirmed it on the payer's tab. */
+  bitcoin: (psbt: Uint8Array, payer: Payer, signal: AbortSignal) => Promise<Uint8Array>
+}

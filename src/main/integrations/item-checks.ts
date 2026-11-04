@@ -4,11 +4,12 @@
 import type { Integration } from '../../contracts/index.js'
 import type { ConformanceReport } from '../../standards/conformance.js'
 import type { StandardModule } from '../../standards/module-format.js'
-import { providesOf } from '../../integrations/dependency-graph.js'
+import { isWalletDeclaration, providesOf } from '../../integrations/dependency-graph.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { checkNode, checkProvides, checkStandard } from './conformance-at-install.js'
 import type { ConformanceDeps } from './conformance-at-install.js'
 import { checkCatalogueFeed, checkScoreProvider, checkSearchTemplate } from './provider-checks.js'
+import { checkWalletCode } from './wallet-code-checks.js'
 import type { CheckResult, ProviderCheckDeps } from './provider-checks.js'
 import type { RunRefusal } from './run-refusals.js'
 
@@ -19,6 +20,8 @@ export type ItemCheck =
     readonly module: StandardModule | undefined
     /** The tests that ran, or undefined when none did. */
     readonly conformance: ConformanceReport | undefined
+    /** For an Address list: how each of its codes described itself, pinned in the grant record. */
+    readonly lists?: Readonly<Record<string, string>>
   }
   | { readonly ok: false, readonly refusal: RunRefusal }
 
@@ -51,13 +54,20 @@ export async function checkItem (declaration: Integration, deps: ItemCheckDeps):
       const checked = await checkStandard(declaration, deps.conformance)
       return checked.ok ? { ok: true, module: checked.module, conformance: checked.conformance } : checked
     }
-    case 'network-node': case 'data-gathering': {
+    case 'network-node': case 'data-gathering': case 'account': {
       const hosting = effectiveHosting(declaration)
       // A source that asks a server runs no page: the browser's own gatherer answers for it, so there is nothing to test.
       const throughHost = declaration.type === 'network-node' ? hosting === 'page' || hosting === 'component' : hosting === 'page' && providesOf(declaration).length > 0
       if (!throughHost) break
       const tested = await checkNode(declaration, deps.conformance)
       return 'refusal' in tested ? { ok: false, refusal: tested.refusal } : { ok: true, module: undefined, conformance: tested.report }
+    }
+    case 'crypto': case 'address-list': {
+      // The wallet asks them through an interface of its own, so their coin's vectors run through the wallet's proxy and not directly.
+      // One for a coin the wallet does not run is only let in by a test build's install seam, and its codes are tested as any module's.
+      if (!isWalletDeclaration(declaration)) break
+      const tested = await checkWalletCode(declaration, deps.conformance)
+      return 'refusal' in tested ? { ok: false, refusal: tested.refusal } : { ok: true, module: undefined, conformance: tested.report, ...(tested.lists === undefined ? {} : { lists: tested.lists }) }
     }
     default:
       break

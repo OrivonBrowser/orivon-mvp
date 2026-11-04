@@ -9,13 +9,13 @@ dragged. `types.ts` says what a view, an integration's section and a sidebar lin
 generic list of a type (`type-list.ts`), the Scores list with its mixing switch above it (`scores-header.ts`), its row (`row.ts`), 'Add from a site...', the two presses a removal and a way
 back ask for, and the page of one integration (`entry.ts`, with one file for each of its sections in `sections/`, among them the Node runner section of a network node's page, `sections/runner.ts`, which asks main whether the node has one and opens its sheet), the
 Health view (`health.ts`) and the Loading view (`loading.ts`). The Extensions type's views (the list of installed extensions, an extension's details and the keyboard shortcuts) are in [`types/extensions/`](types/extensions/README.md), mounted by one `TYPE_VIEWS` line; its address has places under it (`/type/extension/details?id=`, `/type/extension/shortcuts`), which `router.ts` reads through that folder's router. The words the page puts around what main sends are in
-`entry-words.ts`. Libraries, a type with no integrations of its own to switch, has its list in `views/libraries.ts` (a row for each shared copy, with the sites that use it and a Remove that takes two presses) and its words in `library-words.ts`. The main side is
+`entry-words.ts`. The wallet's three types are the generic list with rows of their own (`views/accounts.ts`, `views/crypto.ts`, `views/address-lists.ts`, each a `typeList` with the `RowParts` it needs); `wallet-words.ts` holds their words and the place `orivon://wallet` shows each built-in Account. The Payments list (`views/payments.ts`) draws the payment type's facilitators in the person's order and, under them, the rules for each payment type (`views/payment-rules.ts`, with the DOM-free part in `payment-rules.ts`). An installed Account that declares a panel has one more button, 'Set up' while it lists no account and 'Open' after, on its row and on its own page (`views/account-setup.ts`, `views/sections/setup.ts`); main says whether this window offers it and how many accounts the Account lists, and `openSetup` shows the Account's panel in a sheet over the page. Libraries, a type with no integrations of its own to switch, has its list in `views/libraries.ts` (a row for each shared copy, with the sites that use it and a Remove that takes two presses) and its words in `library-words.ts`. The main side is
 [`../../../main/integrations/`](../../../main/integrations/)'s `integrations-domain.ts`.
 
 **Tied to Electron, entirely.** A sandboxed page; it reaches main only through the internal bridge.
 
 **What it depends on.** [`../shared/`](../shared/) (the DOM helpers, the vertical drag engine, the row menu, the letter
-tile, the load order table and the kit styles) and the list of integration types in [`../../../contracts/integrations.ts`](../../../contracts/integrations.ts).
+tile, the load order table and the kit styles) the list of integration types in [`../../../contracts/integrations.ts`](../../../contracts/integrations.ts), and the rule and payment-type types of [`src/payments/`](../../../payments/) (`rules.ts`, `types.ts`), types only.
 The row and group types in `types.ts` are a copy of the ones in main's `page-rows.ts`, because a page imports types, never
 values, from main; a change to one is made in both.
 
@@ -30,9 +30,16 @@ section on an integration's page and a view for Health or Loading are each one e
 need more than a name, a state and a switch (Accounts, Crypto, Address lists) gets a `TYPE_VIEWS` line and keeps the
 domain's commands; the types the page hides are the ones `TYPES` leaves out.
 
+**Accounts, Crypto and Address lists are the generic list with rows of their own.** Each is `typeList` with the `RowParts` it needs. An Account
+row says where its keys live ahead of where it came from and, for an Account `orivon://wallet` holds, offers 'Manage in Wallet'; a Crypto row
+reads Default, or Idle beside Make default; an Address list row says its path ahead of where it came from and keeps the Default badge and the
+switch. Main states those words (`note`): an installed Account's come from its descriptors, a built-in's from its source. A private window that was
+not told to run the built-in Account holds no row of it, so the Accounts list draws one in its place that says it is not available there and
+where to turn it on.
+
 **Every request is answered in main.** A page asks for a thing by name (`context`, `list`, `move`, `setState`,
 `makeDefault`, `backToBuiltIn`, `remove`, `installFrom`, `findOne`, `findSource`, `setScoreMix`, `setScoreFilter`, and for one integration's page `entry`, `override`,
-`setGrant`, `setPrivateWindows`, `restart`, `runner`, `openRunner`) and main validates each field again and answers
+`setGrant`, `setPrivateWindows`, `restart`, `runner`, `openRunner`, `setup`, `openSetup`, and for the Payments list `paymentRules` and `setPaymentRule`) and main validates each field again and answers
 `{ ok: true }` or a reason; the page decides nothing about what an integration may do. A refusal is put in words by
 `refusalWords`, never shown as a code.
 
@@ -93,3 +100,9 @@ not a source, so it has a grip and no mode, and it moves like any other: the pla
 `listIndexFor` turns it into the registry's own count, which also holds the places of types a source gathers now and the table
 does not draw. Its 'Find one' sends `findSource` when this build has the sheet (`canFindSource`), and a source for the type that is
 installed takes the row's place.
+
+**The Payments list draws an unordered group as an ordered one.** The registry keeps the payment type's rows as an additive group, because a payment uses every
+facilitator that is on; the person's order only ranks the routes they offer. The list therefore draws the group with a grip, a place number and Alt+Up /
+Alt+Down, and the registry's `move` renumbers it as it does any other. Its rules are not rows: the page asks main for them (`paymentRules`), sends one
+change at a time (`setPaymentRule`, a rule or `null` to clear it) and draws what main kept, so a rule main refused turns its switch back. A fee limit being
+typed is kept by the view across a redraw. A private window runs no payment, so the registry lists no facilitator there: the list says payments are not available and draws neither facilitators nor rules.

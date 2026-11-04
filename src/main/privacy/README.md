@@ -1,7 +1,7 @@
 # `src/main/privacy/`: what the browser keeps, and what it lets out
 
 **What lives here.** Two jobs. Forgetting: `clear-data.ts` does "Clear browsing data": history back as far as
-chosen, the cookies and storage of ordinary websites (the shared session, each profile session a website with a tunnel entry runs in, and a profile's in-memory session when this run has made one), the cache, the saved zoom levels, the answers given per site together with the websites' approved devices, the standard-code grants of every site (an integration's stay) and the choices of the integrations sites run for themselves (with site settings; their hosts end with the cookies and site data), and (only when asked for
+chosen, the cookies and storage of ordinary websites (the shared session, each profile session a website with a tunnel entry runs in, and a profile's in-memory session when this run has made one), the cache, the saved zoom levels, the answers given per site together with the websites' approved devices, the standard-code grants of every site (an integration's stay), the choices of the integrations sites run for themselves (with site settings; their hosts end with the cookies and site data), the versions of a site's integrations the person turned down (with site settings and with all history), and (only when asked for
 by name) the browser storage of every cache-served app that holds permissions; `privacy-domain.ts` is what the
 Settings page may ask: how much is kept, and to clear. `local-files-domain.ts` is what Settings may ask about local files: the recorded files, deleting one's data, and clearing what the others share. Letting out: the network privacy controls, all on the
 default session's one web-request owner. `net-handlers.ts` holds the three handlers (the `DNT` header,
@@ -97,8 +97,8 @@ stamp, which runs last) is *provisional*: whether an extension's request rule co
 depends on it, and the answer comes with those rules.
 
 **HTTPS-only upgrades main-frame navigations only.** Mixed content is Chromium's own rule. What is left alone:
-loopback, private and link-local addresses, single-label names and a network's own suffixes (`.local`, `.lan`,
-`.internal`, `.home.arpa`, and the never-delegated `.home`, `.corp`, `.intranet`, `.private`), `.localhost`, `.onion` names (an onion service serves plain http and Tor encrypts the connection end to end), the
+loopback, private and link-local addresses, single-label names and a network's own suffixes (`.local`, `.localdomain`, `.lan`,
+`.internal`, `.home.arpa`, and the never-delegated `.home`, `.corp`, `.intranet`, `.private`, the list the reserved names and the check that a server could be on the internet read as well), `.localhost`, `.onion` names (an onion service serves plain http and Tor encrypts the connection end to end), the
 names a protocol routes to the verifier (which includes the developer `.eth` names), a named host with an explicit
 port (port 443 is usually another service there), and a host the person chose to continue to, until Orivon exits.
 An IP address is upgraded with its own port. A load of the
