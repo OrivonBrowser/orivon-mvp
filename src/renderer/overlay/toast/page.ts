@@ -1,5 +1,5 @@
-// The toast: an icon for what happened, one line, and, for one message, a link that does the next
-// sensible thing. Main sends the whole view on every show, so a second message replaces the first.
+// The toast: an icon for what happened, one line, and, for some messages, a link that does the next
+// sensible thing (save as PDF, show in folder, report a failure). Main sends the whole view on every show, so a second message replaces the first.
 import type { ToastView } from '../../../main/page-tools/toast.js'
 import { h } from '../../pages/shared/dom.js'
 import { checkIcon, closeIcon, infoIcon, warningIcon } from '../../pages/shared/icons.js'
@@ -33,7 +33,7 @@ export const toastPage: OverlayPage = {
         const name = payload.name
         toast.replaceChildren(
           h('span', { className: 'toast-mark' }, mark(payload)),
-          h('span', { className: 'toast-text' }, payload.text),
+          h('span', { className: 'toast-text', title: payload.text }, payload.text),
           ...(name === undefined ? [] : [h('span', { className: 'toast-name', title: name }, name)]),
           ...(payload.action === undefined
             ? []

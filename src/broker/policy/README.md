@@ -89,6 +89,8 @@ rejects. An unrecognised scheme denies. Why `http:` stays: the comment on the co
 `isolationKeyFromUrl` and `callerKeyFromSenderFrame`, so a caller that derives a web origin denies a local file.
 `isPersistableOrigin` accepts that key, so its grants persist like a website's, keyed to the exact path.
 
+`isSecurePageOrigin` accepts https, a local file key, and http to a loopback host or a localhost name (the browser's secure-context line), and `orivon.pay` refuses any other origin.
+
 **[`update.ts`](update.ts)'s re-consent rule is a subset check over the granted pattern set,
 never a comparison of capability kinds** (T19,
 [`ADR-0005`](../../../docs/decisions/ADR-0005-apps-are-url-addressed-not-bundled.md)).

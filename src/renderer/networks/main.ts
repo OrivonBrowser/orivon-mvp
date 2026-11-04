@@ -3,13 +3,15 @@ import { closeOnEscape } from '../pages/shared/escape-closes.js'
 import { createNetworkCards } from './cards.js'
 import { createIntegrationCards } from './integration-cards.js'
 
-// The Available networks popup's whole job: ask for the cards once, draw them, move a switch on a press, and draw
-// again whenever main pushes (on every change of a node, and every two seconds for the figures). The popup is built
-// fresh on every open (src/main/networks/networks-panel.ts), so nothing here outlives one open.
+// The Available networks popup's whole job: ask for the cards once, draw them, move a switch on a press, ask main for a
+// report about a card that failed on a press of its link, and draw again whenever main pushes (on every change of a
+// node, and every two seconds for the figures). The popup is built fresh on every open
+// (src/main/networks/networks-panel.ts), so nothing here outlives one open.
 
 interface OrivonNetworks {
   view: () => Promise<NetworksView | null>
   setSwitch: (id: string, on: boolean) => Promise<boolean>
+  reportProblem: (id: string) => void
   onChange: (listener: (view: NetworksView) => void) => void
   reportHeight: (height: number) => void
   openIntegrations: () => void
@@ -60,7 +62,7 @@ function show (view: NetworksView): void {
 /** A switch is read back at once, so one main refused goes back to where it was without waiting for the next push. */
 const cards = createNetworkCards(container, (id, on) => {
   void networks.setSwitch(id, on).then(async () => await networks.view()).then((view) => { if (view !== null) show(view) })
-})
+}, (id) => { networks.reportProblem(id) })
 
 const integrations = createIntegrationCards(integrationGroup, integrationList, () => { networks.openIntegrations() }, (id, action) => { networks.integrationAction(id, action) })
 

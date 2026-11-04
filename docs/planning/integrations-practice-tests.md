@@ -4615,6 +4615,22 @@ PT-S5-18-2  A Level 4 site the person switched off asks again at its next visit,
   Evidence:  A screenshot of the card before and after, of the question in step 3, and the console of the site's page
   Status:    open
 ````
+
+### FX-71 Later legs and deadlines: a later leg prepared for less than the payee is owed stops, a parked leg is checked again before it is signed, and a request's deadline is kept by the sheet and the runner
+
+````
+PT-FX-71-1  The payment sheet offers no route that would end after the request's deadline, and refuses Pay once the deadline has passed, on Windows and macOS
+  Added:     2026-11-04, FX-71, branch wip/int-FX-71
+  Check:     A page that calls orivon.pay with a deadline two minutes ahead gets a sheet whose rows all finish before it; a deadline ten seconds ahead gets a sheet with no row and the words that say why; and Pay pressed after the deadline of the first sheet draws the sheet again with no row to pay and starts nothing
+  Why here:  The end-to-end spec proves the rows and the words under a headless Linux window with a deadline far from the routes' times; the pass of a real clock past the deadline while a sheet stays open, and how the redrawn sheet reads to a person on each system, are only seen on a real run of each
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on a Windows and a macOS computer, started by hand with ORIVON_TEST_WALLET_MNEMONIC set to a recovery phrase of the tester's own and ORIVON_TEST_PAYMENTS_POLL_MS=2000, so the fake facilitators answer. A page of any origin whose button calls orivon.pay for 25.00 USD with an accept of USDC on Ethereum and a deadline given as an ISO 8601 time in UTC, as test/integrations/e2e-pay-sheet.test.ts shows
+  Steps:     1. Press the page's button with a deadline two minutes ahead (allow the site to ask the first time) and read the rows and the Pay by line. 2. Leave the sheet open until two minutes have passed, then press Pay (twice if the sheet asks for two presses). 3. Read the sheet. 4. Press Cancel. 5. Press the page's button again with a deadline ten seconds ahead and read the sheet. 6. Press Cancel
+  Expected:  Step 1: at least one numbered row, each taking under two minutes, and a Pay by line with the deadline in UTC. Step 2 and 3: the sheet is drawn again with no row and the notice 'The deadline the site set for this payment has passed. Nothing was sent.'; the page is not paid and no signature sheet opens. Step 4: the page is answered denied. Step 5: no row, the notice 'No route can finish before the deadline the site set.', and the accepting button is dimmed. Step 6: the page is answered denied
+  Failure:   A signature sheet after step 2: Pay was taken after the deadline. A row in step 5 that takes longer than ten seconds: the deadline is not read against the route's time. A notice that says the price changed or that nothing can pay: the sheet does not say why. A sheet at step 3 that still lists a row
+  Evidence:  A screenshot of the sheet at steps 1, 3 and 5 on each system, and the page's answer after steps 4 and 6
+  Status:    open
+````
+
 ### FX-65 Wallet signing and what the sheet reads: a PSBT signs only its request's own index, Nostr logins name their relay or URL, an NFT transfer reads as one, THORChain's vault and memo are shown, an unrated token lends no operation score
 
 ````
@@ -4710,6 +4726,31 @@ PT-FX-64-3  A hidden integration page that calls window.print() raises no print 
   Status:    open
 ````
 
+### FX-72 Payment checks: orivon.pay is refused to a plain-http page, and the sheet for Ether left in Uniswap's router is severe whatever a one-wei transfer says
+
+````
+PT-FX-72-1  A page served over plain http from another computer on the network cannot ask for a payment, on Windows and macOS
+  Added:     2026-11-04, FX-72, branch wip/int-FX-72
+  Check:     A click on a page served over plain http from another computer of the local network is answered unavailable by orivon.pay with no question and no sheet, while the same page served over https, and one served from this computer, ask the person.
+  Why here:  The unit tests and the end-to-end spec name the plain-http page with a host-resolver rule on loopback; only a real page served from another computer shows that the address the browser sees is judged as the network sees it, on each system.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a second computer on the same network serving one static page over plain http, with a button that calls orivon.pay for 25 USD in USDC and prints how the call ended; the same page served over https with a certificate the person's browser trusts, and from this computer on localhost.
+  Steps:     1. Open the page from the other computer by its address, press the button, and watch for a question or a notice for ten seconds. 2. Open the https copy and press the button. 3. Open the localhost copy and press the button.
+  Expected:  Step 1: the page prints unavailable at once and no question, notice or sheet appears. Steps 2 and 3: the question for the right to ask for payments is drawn, and Not now ends the call as denied.
+  Failure:   A question or a notice in step 1: the secure-page check judges the address wrongly or is skipped for this route. No question in step 2 or 3: the check refuses a page it should accept.
+  Evidence:  The printed result of each step and a screenshot of the question in steps 2 and 3
+  Status:    open
+
+PT-FX-72-2  The confirmation of a call to Uniswap's router that leaves almost all its Ether behind reads severe, on Windows and macOS
+  Added:     2026-11-04, FX-72, branch wip/int-FX-72
+  Check:     A page that sends 10 ETH to the Universal Router with a wrap of 0.51 ETH, an exact-output swap for 1,500 USDC, an unwrap and a transfer of one wei of Ether to the signer gets the black-on-red confirmation with the warning that the rest of the Ether stays in the router where anyone can take it.
+  Why here:  The unit tests read the decoder's text; only the real confirmation shows that the sheet is drawn in the severe style and needs the two presses, on each system's window.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and an Account; a local page that calls eth_sendTransaction on window.ethereum with the pinned Universal Router as the recipient, value 10 ETH and the four commands above.
+  Steps:     1. Open the page, connect the Account when asked, and press the button that sends the transaction. 2. Read the facts and the warnings on the confirmation. 3. Press Reject.
+  Expected:  Step 2: the sheet is the severe one, the headline says the swap and then the one-wei transfer, a warning reads that 9.489999999999999999 ETH stays in the router where anyone can take it, and the Sends row reads 10 ETH. Step 3: the page's call ends rejected and nothing is signed.
+  Failure:   A sheet of the ordinary high style, or no warning about the Ether left: the one-wei transfer was counted as paying the Ether out.
+  Evidence:  A screenshot of the confirmation on each system
+  Status:    open
+````
 ### FX-70 An Ether payout from THORChain is not read as paid when the router took it back, and a THORChain leg in progress keeps its swap across a relaunch
 
 ````

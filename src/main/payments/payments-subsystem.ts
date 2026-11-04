@@ -129,11 +129,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     now: options.now,
     nonces,
     receiptsProvable: options.receiptsProvable,
-    portsFor: (origin: string): UniswapPorts => {
-      const callInternal = options.callInternal()
-      if (callInternal === undefined) throw fail('unavailable', 'the standards have not started')
-      return { ...portsFor(origin), call: createCallPort(callInternal, origin) }
-    }
+    portsFor: (origin: string): UniswapPorts => ({ ...portsFor(origin), call: createCallPort(options.provenRead() ?? noProvenRead, origin) })
   }
   const channel = createChannelFacilitators({ entries: options.entries, callInternal: options.callInternal, strike: options.strike ?? (() => undefined), now: options.now })
   const registry = createFacilitatorRegistry({

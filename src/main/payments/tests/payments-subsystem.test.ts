@@ -5,8 +5,11 @@ import { BOLTZ_FACILITATOR_ID } from '../../../payments/facilitators/boltz.js'
 import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
 import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
 import { UNISWAP_ID } from '../../../payments/facilitators/uniswap.js'
+import { node, single } from '../../../payments/facilitators/tests/uniswap-node.js'
+import { amountInMaxOf } from '../../../payments/facilitators/uniswap-swap.js'
 import { MULTICALL3 } from '../../../wallet/eth/eth-token-calls.js'
 import { emptyTriageState } from '../../../wallet/address-groups.js'
+import { PINNED_TOKENS } from '../../../wallet/eth/tokens.js'
 import { describeBuiltins } from '../../integrations/builtins/index.js'
 import { PAYMENT_KEY } from '../facilitator-registry.js'
 import { createPaymentsServices, storedRules } from '../payments-subsystem.js'
@@ -75,17 +78,14 @@ describe('the payments services', () => {
     expect(services({ privateSession: true }).services.executorFor(BOLTZ_FACILITATOR_ID)).toBeUndefined()
   })
 
-  it('offers Uniswap after the direct transfer, whose quote is one batched read of the person\'s node as the payments principal for the paying site', async () => {
-    const reads: Array<{ principal: string, code: string, fn: string, args: readonly unknown[], onBehalfOf?: string }> = []
+  it('offers Uniswap after the direct transfer, whose quote is one batched read through the light client as the payments principal for the paying site', async () => {
+    const reads: Array<{ fn: string, args: readonly unknown[], options: { caller: string, onBehalfOf?: string } }> = []
     const r = services({
       entries: () => [direct, uniswap],
-      callInternal: () => (async (principal: string, code: string, fn: string, args: readonly unknown[], callOptions: { onBehalfOf?: string }) => {
-        reads.push({ principal, code, fn, args, ...(callOptions.onBehalfOf === undefined ? {} : { onBehalfOf: callOptions.onBehalfOf }) })
-        if (fn === 'chainId') return 1
-        if (fn === 'gasPrice') return '0x77359400'
-        if (fn === 'maxPriorityFeePerGas') return '0x3b9aca00'
+      provenRead: () => async (fn, args, options) => {
+        reads.push({ fn, args, options })
         throw fail('unavailable', 'no')
-      }) as never
+      }
     })
     const facilitators = r.services.facilitators(SITE)
     expect(facilitators.map((facilitator) => facilitator.id)).toEqual([DIRECT_TRANSFER_ID, UNISWAP_ID])
@@ -93,11 +93,64 @@ describe('the payments services', () => {
     await expect(facilitators[1]?.quote({ from: eth, to: { code: 'ETH_0_1', asset: 'USDC' }, amount: 1_500_000_000n })).resolves.toEqual([])
     const call = reads.filter((read) => read.fn === 'call')
     expect(call).toHaveLength(1)
-    expect(call[0]).toMatchObject({ principal: 'internal:payments', code: 'ETH_NET_0_1_READONLY', onBehalfOf: SITE })
+    expect(call[0]?.options).toMatchObject({ caller: 'internal:payments', onBehalfOf: SITE })
     expect((call[0]?.args[0] as { to: string }).to).toBe(MULTICALL3)
+    expect(r.asked.filter((read) => read.fn === 'call')).toEqual([])
     expect(r.services.supportedAssets().map((entry) => entry.asset.asset)).toEqual(['ETH', 'USDC', 'USDT', 'DAI', 'WETH', 'BTC'])
     expect(r.services.executorFor(UNISWAP_ID)?.id).toBe('uniswap')
     expect(r.services.executorFor(DIRECT_TRANSFER_ID)?.id).toBe('direct-transfer')
+  })
+
+  describe('the quote of Uniswap, which sets the cap of the swap', () => {
+    const ETH = { code: 'ETH_0_1', asset: 'ETH' }
+    const USDC = { code: 'ETH_0_1', asset: 'USDC' }
+    const weth = PINNED_TOKENS.find((entry) => entry.chainId === 1 && entry.symbol === 'WETH')?.contract ?? ''
+    const usdc = PINNED_TOKENS.find((entry) => entry.chainId === 1 && entry.symbol === 'USDC')?.contract ?? ''
+    const quoter = node((key) => key === single(weth, usdc, 500) ? 5n * 10n ** 17n : undefined)
+
+    /** A person whose first node answers every read with a good QuoterV2 answer, and whose light client answers as `proven` says. */
+    function world (proven: boolean | undefined) {
+      const nodeReads: string[] = []
+      const lightReads: string[] = []
+      const r = services({
+        entries: () => [direct, uniswap],
+        callInternal: () => (async (_principal: string, _code: string, fn: string, args: readonly unknown[]) => {
+          nodeReads.push(fn)
+          if (fn === 'chainId') return 1
+          if (fn === 'gasPrice') return '0x77359400'
+          if (fn === 'maxPriorityFeePerGas') return '0x3b9aca00'
+          if (fn === 'call') {
+            const { to, data } = args[0] as { to: string, data: Uint8Array }
+            return { data: await quoter(to, data), revert: null, offchainLookup: null }
+          }
+          throw fail('unavailable', 'no')
+        }) as never,
+        provenRead: () => proven === undefined ? undefined : async (fn, args) => {
+          lightReads.push(fn)
+          const { to, data } = args[0] as { to: string, data: Uint8Array }
+          return { value: { data: await quoter(to, data), revert: null, offchainLookup: null }, proven }
+        }
+      })
+      return { facilitator: r.services.facilitators(SITE)[1], nodeReads, lightReads }
+    }
+
+    it('is read through the light client\'s proven read, never from the node first in the person\'s order', async () => {
+      const w = world(true)
+      const quoted = await w.facilitator?.quote({ from: ETH, to: USDC, amount: 1_500_000_000n })
+      expect(quoted).toHaveLength(1)
+      expect(quoted?.[0]?.input).toBe(amountInMaxOf(5n * 10n ** 17n))
+      expect(w.lightReads).toEqual(['call'])
+      expect(w.nodeReads).not.toContain('call')
+    })
+
+    it('gives no quote for an answer the light client did not prove, and none while the light client is not wired', async () => {
+      const unproven = world(false)
+      await expect(unproven.facilitator?.quote({ from: ETH, to: USDC, amount: 1_500_000_000n })).resolves.toEqual([])
+      expect(unproven.nodeReads).not.toContain('call')
+      const unwired = world(undefined)
+      await expect(unwired.facilitator?.quote({ from: ETH, to: USDC, amount: 1_500_000_000n })).resolves.toEqual([])
+      expect(unwired.nodeReads).not.toContain('call')
+    })
   })
 
   it('offers Uniswap alone, with the coin and the tokens it swaps and no wrapped coin or Bitcoin, when the direct transfer is off', () => {
