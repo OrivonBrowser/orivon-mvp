@@ -233,6 +233,8 @@ it('[app:integration-on-the-fly-account] asks "Account (specific)" the first tim
         await waitFor(async () => await questionGone(running))
         check('and no Account (specific) question was put to the person', !bare.title.includes('its own coin'))
         await openSite(running, chrome, URL_OF_SITE)
+        const back = await useCode(running, URL_OF_SITE, false)
+        check(`the site's own next visit is given the handle at once (${JSON.stringify(back?.handles)})`, back?.handles?.[0]?.code === CODE && await questionGone(running))
       })
       await step('5. any path with the grant, and an official coin\'s request is refused', async () => {
         // 5. With the grant the support asks no more for a key, at any path; a request only Orivon's own coins may make is refused with no sheet.
