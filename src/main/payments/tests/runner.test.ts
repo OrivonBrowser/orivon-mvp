@@ -4,13 +4,14 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { NO_RULES } from '../../../payments/rules.js'
 import type { PaymentRules } from '../../../payments/rules.js'
+import { LegError } from '../executors/executor.js'
 import { IN_PROGRESS_FILE } from '../in-progress-store.js'
 import { createPaymentRunner } from '../runner.js'
 import type { RunnerDeps } from '../runner.js'
 import { closes, fakeExecutor, fakeFacilitator, legOf, NOW, planOf, rejects, SITE } from './payments-fixture.js'
 import type { Fake } from './payments-fixture.js'
 
-function rig (options: { dir?: string, executors?: Fake[], rules?: PaymentRules, live?: () => boolean, privateSession?: boolean, facilitator?: ReturnType<typeof fakeFacilitator>, facilitatorOff?: boolean } = {}) {
+function rig (options: { dir?: string, executors?: Fake[], rules?: PaymentRules, live?: () => boolean, privateSession?: boolean, facilitator?: ReturnType<typeof fakeFacilitator>, facilitatorOff?: boolean, after?: RunnerDeps['after'] } = {}) {
   const dir = options.dir ?? mkdtempSync(join(tmpdir(), 'orivon-payments-'))
   const executors = options.executors ?? [fakeExecutor()]
   const facilitator = options.facilitator ?? fakeFacilitator()
@@ -29,6 +30,7 @@ function rig (options: { dir?: string, executors?: Fake[], rules?: PaymentRules,
     tabIsLive: () => live(),
     now: () => clock.at,
     delay: async () => { await Promise.resolve() },
+    ...(options.after === undefined ? {} : { after: options.after }),
     log: () => {}
   }
   const runner = createPaymentRunner(deps)
@@ -328,6 +330,24 @@ describe('the deadline the site set', () => {
     expect(ctx.runner.view().items[0]).toMatchObject({ status: 'stopped', now: 'It stopped: the deadline the site set for this payment passed.', ifItStops: 'What the earlier steps delivered is in your own wallet.' })
   })
 
+  it('ends a leg whose sheet is still open when the deadline passes, so it is never signed', async () => {
+    const fires: (() => void)[] = []
+    const executor = fakeExecutor('fake', {
+      start: async (_input, call, signal) => {
+        if (call === 1) return
+        const closed = new Promise<void>((_resolve, reject) => { signal.addEventListener('abort', () => { reject(new LegError('cancelled', 'sheet closed')) }) })
+        ctx.clock.at = DEADLINE
+        fires.forEach((fire) => { fire() })
+        await closed
+      }
+    })
+    const ctx = rig({ executors: [executor], after: (_ms, fire) => { fires.push(fire); return () => {} } })
+    const begun = ctx.runner.begin(planOf(TWO, { deadlineAt: DEADLINE }))
+    await ctx.runner.settled()
+    expect(begun.ok && await begun.outcome).toBe('failed')
+    expect(ctx.runner.problems()).toMatchObject([{ reason: 'deadline-passed' }])
+  })
+
   it('pays a payment whose last leg is signed before the deadline', async () => {
     const ctx = rig()
     const begun = ctx.runner.begin(planOf(TWO, { deadlineAt: DEADLINE }))
@@ -356,6 +376,20 @@ describe('the deadline the site set', () => {
     await ctx.runner.settled()
     expect(executor.started).toHaveLength(2)
     expect(ctx.runner.problems()).toMatchObject([{ reason: 'deadline-passed' }])
+  })
+
+  it('asks a parked Lightning leg whose quote ended without preparing it again', async () => {
+    const executor = fakeExecutor('fake', { start: (_input, call) => { if (call === 2) closes() } })
+    const ctx = rig({ executors: [executor] })
+    ctx.runner.begin(planOf([legOf(false), legOf(true, 'fake', { mechanism: 'lightning' })]))
+    await ctx.runner.settled()
+    expect(ctx.facilitator.prepared).toHaveLength(1)
+    executor.script = {}
+    ctx.clock.at = NOW + 7_200_000
+    expect(ctx.runner.askAgain(ctx.runner.view().items[0]?.id as string)).toBe(true)
+    await ctx.runner.settled()
+    expect(ctx.facilitator.prepared).toHaveLength(1)
+    expect(executor.started).toHaveLength(3)
   })
 
   it('keeps the deadline in the file, so a relaunch after it asks nothing', async () => {

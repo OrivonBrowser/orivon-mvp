@@ -76,6 +76,8 @@ export interface RunnerDeps {
   readonly now: () => number
   readonly delay: (ms: number, signal: AbortSignal) => Promise<void>
   readonly pollMs?: number
+  /** Calls `fire` after `ms` and returns what cancels it; left out, a timer. */
+  readonly after?: (ms: number, fire: () => void) => () => void
   readonly log?: (message: string) => void
 }
 
@@ -98,6 +100,11 @@ type Move = 'next' | 'poll' | 'retry' | 'parked'
 const MAX_TRIES = 5
 const NOTABLE: readonly StopReason[] = ['check-failed', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor']
 const SLOW_GRACE_MS = 600_000
+
+const afterMs = (ms: number, fire: () => void): (() => void) => {
+  const timer = setTimeout(fire, ms)
+  return () => { clearTimeout(timer) }
+}
 
 const isEnded = (payment: StoredPayment): boolean => payment.legs.some((leg) => leg.state === 'failed') || payment.legs.every((leg) => isFinishedState(leg.state))
 const isPaid = (payment: StoredPayment): boolean => payment.legs.every((leg) => leg.state === 'done')
@@ -207,7 +214,9 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     if (pastDeadline(waiting)) return end(waiting, at, 'deadline-passed')
     if (at > 0) {
       // A leg that waited for its signature, over a closed sheet or a relaunch, meets the checks it met on the way out of `quoted` before it is asked.
-      if ((waiting.legs[at] as StoredLeg).leg.expiresAt <= deps.now()) {
+      // A Lightning leg is never prepared twice (its swap and invoice are kept): its executor judges the kept swap.
+      const kept = (waiting.legs[at] as StoredLeg).leg
+      if (kept.expiresAt <= deps.now() && kept.mechanism !== 'lightning') {
         const again = await prepareLater(deps, waiting, at, signal)
         if (!again.ok) {
           if (signal.aborted) return 'parked'
@@ -227,7 +236,12 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     // The first signature is asked on the tab that paid; with that tab gone, nothing has moved and the payment ends.
     if (at === 0 && !where.live) return end(payment, at, 'interrupted', 'broke')
     const { prepared } = stored
-    const attempt = async (payer: Payer): Promise<LegState> => await executor.start(confirmedLeg({ leg: stored.leg, prepared, destination: stored.destination, payer }), signal)
+    // A sheet still open when the deadline passes is closed, so a leg is never signed after it.
+    const limit = new AbortController()
+    const stopRun = (): void => { limit.abort() }
+    signal.addEventListener('abort', stopRun, { once: true })
+    const cancelTimer = payment.deadlineAt === undefined ? undefined : (deps.after ?? afterMs)(Math.max(0, payment.deadlineAt - deps.now()), stopRun)
+    const attempt = async (payer: Payer): Promise<LegState> => await executor.start(confirmedLeg({ leg: stored.leg, prepared, destination: stored.destination, payer }), limit.signal)
     let held: LegState
     try {
       try {
@@ -238,6 +252,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
         else throw error
       }
     } catch (error) {
+      if (pastDeadline(payment)) return end(payment, at, 'deadline-passed')
       if (signal.aborted) return 'parked'
       switch (error instanceof LegError ? error.kind : 'unavailable') {
         case 'declined': return end(payment, at, 'rejected', 'rejected')
@@ -245,6 +260,9 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
         case 'cancelled': return at === 0 ? end(payment, at, 'interrupted') : park(payment.id, 'waiting-signature')
         case 'unavailable': return tries < MAX_TRIES ? 'retry' : at === 0 ? end(payment, at, 'network-failed') : park(payment.id, 'waiting-signature')
       }
+    } finally {
+      cancelTimer?.()
+      signal.removeEventListener('abort', stopRun)
     }
     if (eventForPhase('awaiting-signature', held.phase) !== 'signed') return end(payment, at, 'check-failed')
     const next = move(payment, at, 'signed', { held })

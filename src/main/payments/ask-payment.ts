@@ -221,12 +221,15 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
   /** The row pressed, read again if its quote is about to run out, prepared for the payee and handed to the runner; or why the sheet must be drawn again. */
   async function pay (services: PlanServices, input: PaymentSheetInput, session: Session, sender: number): Promise<PayOutcome> {
     const { origin, offer, ask, signal } = input
-    if (offer.deadlineAt !== undefined && services.now() >= offer.deadlineAt) {
-      session.ranked = rankedRows(services, input, session)
-      selectRow(session, undefined)
-      return { kind: 'reshow', notice: DEADLINE_PASSED_WORDS }
-    }
     const shown = session.ranked.find((entry) => entry.route.id === session.chosen)
+    if (offer.deadlineAt !== undefined) {
+      const passed = services.now() >= offer.deadlineAt
+      if (passed || (shown !== undefined && !finishesBefore(shown.route, offer.deadlineAt, services.now()))) {
+        session.ranked = rankedRows(services, input, session)
+        selectRow(session, undefined)
+        return { kind: 'reshow', notice: passed ? DEADLINE_PASSED_WORDS : TOO_LATE_WORDS }
+      }
+    }
     if (shown === undefined) return { kind: 'reshow', notice: PRICE_CHANGED_WORDS }
     let route = shown.route
     if (route.expiresAt - services.now() < REFRESH_MARGIN_MS) {

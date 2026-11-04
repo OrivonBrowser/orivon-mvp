@@ -464,6 +464,19 @@ describe('the deadline the site set', () => {
     expect(open.begun[0] as ConfirmedPayment).not.toHaveProperty('deadlineAt')
   })
 
+  it('refuses Pay for a row that is now expected to finish after the deadline, though the deadline has not passed, and starts nothing', async () => {
+    const made = setup({ deadlineIn: 120_000 })
+    const { result, pay } = await asked(made)
+    made.clock.at = NOW + 70_000
+    ;(made.opens[0] as Opened).payment.pay(pay)
+    made.opens[0]?.answer('confirm')
+    await made.until(() => made.opens.length > 1)
+    expect(made.begun).toEqual([])
+    expect(made.opens[1]?.payment.frame().body.notice).toBe(TOO_LATE_WORDS)
+    made.opens[1]?.answer('reject')
+    await result
+  })
+
   it('pays nothing once it has passed: Pay draws the sheet again with no row to pay, and starts nothing', async () => {
     const made = setup({ deadlineIn: 120_000 })
     const { result, pay } = await asked(made)
