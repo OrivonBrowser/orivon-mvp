@@ -1,11 +1,12 @@
-// exposeOrdinaryTabSurface's install order: the children bridge, window.ethereum, the Bitcoin provider and window.webln read the internal-net slot
-// exposeOrivon() creates, and exposeFetchRoute() releases that slot, so all four go between.
+// exposeOrdinaryTabSurface's install order: the children bridge, window.ethereum, window.nostr, the Bitcoin provider and window.webln read the
+// internal-net slot exposeOrivon() creates, and exposeFetchRoute() releases that slot, so all five go between.
 import { expect, it, vi } from 'vitest'
 
 const order = vi.hoisted(() => [] as string[])
 vi.mock('../surface/orivon.js', () => ({ exposeOrivon: () => { order.push('orivon') } }))
 vi.mock('../expose-child-host-connect.js', () => ({ exposeChildHostConnect: () => { order.push('children') } }))
 vi.mock('../expose-ethereum.js', () => ({ exposeEthereum: () => { order.push('ethereum') } }))
+vi.mock('../expose-nostr.js', () => ({ exposeNostr: () => { order.push('nostr') } }))
 vi.mock('../expose-bitcoin.js', () => ({ exposeBitcoinProvider: () => { order.push('bitcoin') } }))
 vi.mock('../expose-webln.js', () => ({ exposeWebln: () => { order.push('webln') } }))
 vi.mock('../expose-fetch-route.js', () => ({ exposeFetchRoute: () => { order.push('fetch-route') } }))
@@ -36,6 +37,11 @@ it('installs the children bridge after window.orivon and before the routed insta
 it('installs window.ethereum between window.orivon and the release of the slot it reads its page-caller check from', () => {
   expect(order.indexOf('ethereum')).toBeGreaterThan(order.indexOf('orivon'))
   expect(order.indexOf('ethereum')).toBeLessThan(order.indexOf('fetch-route'))
+})
+
+it('installs window.nostr between window.orivon and the release of the slot it reads its page-caller check from', () => {
+  expect(order.indexOf('nostr')).toBeGreaterThan(order.indexOf('orivon'))
+  expect(order.indexOf('nostr')).toBeLessThan(order.indexOf('fetch-route'))
 })
 
 it('installs the Bitcoin provider between window.orivon and the release of the slot it reads its page-caller check from', () => {

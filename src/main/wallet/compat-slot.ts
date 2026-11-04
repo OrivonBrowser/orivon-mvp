@@ -1,6 +1,6 @@
 // The one place the wallet compatibility shims are put together and published (`ctx.compat`, `../registry-compat.ts`). A shim
 // is one handler per control method, built over this window's wallet; the page-facing installer is in `src/preload/`, the mapping of
-// each request in `src/wallet/compat/`. Another shim adds its entry to `createCompatHost` and nothing in `registry.ts`.
+// each request in `src/wallet/compat/` (`window.ethereum`) and `src/nostr/` (`window.nostr`). Another shim adds its entry to `createCompatHost` and nothing in `registry.ts`.
 import type { CompatHost, WeblnHandler } from '../../broker/transport/control-ctx.js'
 import { askCaller } from '../consent/ask-caller.js'
 import { publishCompat } from '../registry.js'
@@ -9,6 +9,8 @@ import { createBitcoinCompat } from './compat-bitcoin.js'
 import type { BitcoinCompatDeps } from './compat-bitcoin.js'
 import { createEthereumCompat, createEthereumEvents } from './compat-ethereum.js'
 import type { EthereumCompatDeps } from './compat-ethereum.js'
+import { createNostrCompat } from './compat-nostr.js'
+import type { NostrCompatDeps } from './compat-nostr.js'
 import type { ConnectNotes } from './connect-notes.js'
 import { createCompatEvents } from './compat-events.js'
 import type { CompatEvents } from './compat-events.js'
@@ -21,6 +23,7 @@ import type { WalletUnavailable } from './wallet-notice.js'
 
 export interface CompatHostDeps {
   readonly ethereum: EthereumCompatDeps
+  readonly nostr: NostrCompatDeps
   /** `window.webln`, answered by the payments (`../payments/compat-webln.ts`): left out, a page's `compat.webln` is `unavailable`. */
   readonly webln?: WeblnHandler | undefined
   /** Left out, the host has no Bitcoin provider and a request for one is answered `unavailable`. */
@@ -36,6 +39,7 @@ export function createCompatHost (deps: CompatHostDeps): CompatHost {
     ethereum: createEthereumCompat({ ...deps.ethereum, ...(events === undefined ? {} : { events }) }),
     ...(events === undefined ? {} : { ethereumEvents: createEthereumEvents({ events, provided: deps.ethereum.provided }) }),
     ...(deps.bitcoin === undefined ? {} : { bitcoin: createBitcoinCompat(deps.bitcoin) }),
+    nostr: createNostrCompat(deps.nostr),
     ...(deps.webln === undefined ? {} : { webln: deps.webln })
   }
 }
@@ -74,6 +78,11 @@ export function installCompat (ctx: SubsystemContext, wallet: { readonly connect
       whyUnavailable: () => whyUnavailable(ctx),
       notice,
       disconnected: (origin) => { for (const group of ['addresses', 'sign']) wallet.connections.switchOff(origin, 'ETH_0_1', group) }
+    },
+    nostr: {
+      provided: (origin) => standards.useRouter.hasProvider('NOSTR_0_1', origin),
+      whyUnavailable: () => whyUnavailable(ctx),
+      notice
     },
     ...(bitcoin === undefined
       ? {}

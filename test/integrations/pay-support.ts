@@ -1,5 +1,5 @@
 // What the specs of `orivon.pay` share: a button on the page whose real click starts the payments, what the page recorded of each, and the
-// notice that stands where the payment sheet will be. Every `orivon.*` call here is made from a script the page loaded itself.
+// notice a private window shows in place of the sheet. Every `orivon.*` call here is made from a script the page loaded itself.
 import { expect } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
@@ -11,7 +11,6 @@ import { waitFor } from '../support/smoke-helpers.mjs'
 export const ETH_TO = '0x52908400098527886E0F7030069857D2E4169EE7'
 export const REQUEST = { amount: { value: '25.00', unit: 'USD' }, accepts: [{ code: 'ETH_0_1', asset: 'USDC', to: ETH_TO }] }
 export const DENIED_MESSAGE = 'orivon.pay: the payment was not made'
-export const NO_SHEET_WORDS = 'This version of Orivon cannot show a payment sheet yet, so nothing was sent.'
 
 /** What the page recorded of one call to `orivon.pay`: how the call itself ended, then how the payment did. */
 export interface PaySeen {
@@ -73,7 +72,7 @@ export async function settled (site: AppServer, view: Page, index: number): Prom
   return last
 }
 
-/** The panel once it shows the notice that stands where the sheet will be, never the question that came before it. */
+/** The panel once it shows a payment notice, never the question that came before it. */
 export async function waitNotice (app: ElectronApplication): Promise<{ panel: Page, said: QuestionText }> {
   let found: { panel: Page, said: QuestionText } | undefined
   const ok = await waitFor(async () => {

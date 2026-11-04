@@ -4,7 +4,7 @@
 
 import { rowTypeOf } from './load-order.js'
 import type { InstalledRows, LoadMode, LoadRow } from './load-order.js'
-import { unprovenNodeOf } from './records.js'
+import { unprovenSourceOf } from './records.js'
 import type { ContentPointer, NameRecord, RecordType } from './records.js'
 
 /** The row-level type of a record: what decides the rows that may load it. A contenthash takes the type of what it points at; undefined when no row could, because this build does not know the codec. */
@@ -39,20 +39,20 @@ export function pointerKey (pointer: ContentPointer): string {
 }
 
 export type WalkStep =
-  /** `checked`: the source can check what it serves against what the name says. An `https` or `http` row can lack that, and so is any row's record that an Ethereum node said without proving it (`unprovenBy`, the node's name). */
+  /** `checked`: the source can check what it serves against what the name says. An `https` or `http` row can lack that, and so is any row's record that an Ethereum node or an installed name resolver said without proving it (`unprovenBy`, its name). */
   | { readonly kind: 'try', readonly row: string, readonly record: NameRecord, readonly checked: boolean, readonly unprovenBy?: string }
   /** The row is set to Ask: the walk stops here, and the person is offered the row. */
   | { readonly kind: 'ask', readonly row: string, readonly records: readonly NameRecord[] }
 
 /**
  * The transports a load nothing can check arrives over, in the order the shell stamps them: a hold on sources nothing can check, and a
- * person's confirmation to keep a grant, are each for one of them. `node` is a load whose first pointer an Ethereum node said without
- * proving it, over whatever row, for the node chose what the files are checked against.
+ * person's confirmation to keep a grant, are each for one of them. `node` is a load whose first pointer an Ethereum node or an installed name
+ * resolver said without proving it, over whatever row, for it chose what the files are checked against.
  */
 export const HELD_TRANSPORTS = ['https', 'http', 'node'] as const
 export type HeldTransport = typeof HELD_TRANSPORTS[number]
 
-/** The transport an unchecked `step` arrives over: the node that chose it when one did, else the web server's scheme; none for a row that is neither. */
+/** The transport an unchecked `step` arrives over: the node or resolver that chose it when one did, else the web server's scheme; none for a row that is neither. */
 export const heldTransportOf = (step: Extract<WalkStep, { kind: 'try' }>): HeldTransport | undefined =>
   step.checked ? undefined : step.unprovenBy !== undefined ? 'node' : step.row === 'https' || step.row === 'http' ? step.row : undefined
 
@@ -71,15 +71,15 @@ export const isDataStep = (step: Extract<WalkStep, { kind: 'try' }>, keepsData: 
 
 /**
  * Whether the files a row of record type `type` serves can be checked against what the name says. A web server's cannot unless the name
- * has a DDOC record. Nothing can when an Ethereum node that does not prove its answers is what said where `record` points: it chose
+ * has a DDOC record. Nothing can when an Ethereum node or an installed name resolver, neither of which proves its answers, is what said where `record` points: it chose
  * the content, so its hash or its DDOC record proves nothing about the name.
  */
 export const isCheckedSource = (type: RecordType | undefined, hasDdoc: boolean, record?: NameRecord): boolean =>
-  (record === undefined || unprovenNodeOf(record.provenance) === undefined) && ((type !== 'https' && type !== 'http') || hasDdoc)
+  (record === undefined || unprovenSourceOf(record.provenance) === undefined) && ((type !== 'https' && type !== 'http') || hasDdoc)
 
 /** The step that loads `record` through the row `row` of record type `type`, `hasDdoc` saying whether the name has a DDOC record. */
 export function tryStep (row: string, type: RecordType | undefined, record: NameRecord, hasDdoc: boolean): Extract<WalkStep, { kind: 'try' }> {
-  const unprovenBy = unprovenNodeOf(record.provenance)
+  const unprovenBy = unprovenSourceOf(record.provenance)
   return { kind: 'try', row, record, checked: isCheckedSource(type, hasDdoc, record), ...(unprovenBy !== undefined && { unprovenBy }) }
 }
 

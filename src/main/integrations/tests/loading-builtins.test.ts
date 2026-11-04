@@ -155,6 +155,13 @@ describe('the sources that run as pages', () => {
     expect(gatherSourcesOf(service().entries())).toEqual([])
   })
 
+  it('lists no page-run source for IPFS or Swarm, whose blocks the host checks itself and a page would only claim to have checked', () => {
+    const made = withPage()
+    made.install(installed({ type: 'data-gathering', id: 'page-ipfs', name: 'Page IPFS', records: ['ipfs'], entry: 'source.html' }, 'ipfs', 'https://source.example'))
+    made.install(installed({ type: 'data-gathering', id: 'page-bee', name: 'Page Swarm', records: ['bzz'], entry: 'source.html' }, 'bzz', 'https://source.example'))
+    expect(gatherSourcesOf(made.entries())).toEqual([{ row: PAGE_ID, record: 'arw', name: 'Page source' }])
+  })
+
   it('lists a source in any mode, so one set Off is in place when the person turns it On', () => {
     const made = withPage()
     expect(made.change(applyLoadOrder(setMode(loadOrderOf(made.entries()), PAGE_ID, 'off'))).ok).toBe(true)

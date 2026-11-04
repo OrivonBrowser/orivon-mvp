@@ -62,11 +62,13 @@ function serverOf (records: readonly NameRecord[]): string | undefined {
   return undefined
 }
 
-/** The hold at `step`, a source nothing can check reached by a site that holds permissions the person has not confirmed for one. A load an unproven Ethereum node pointed at is held whatever the row, and the question names the node. */
+/** The hold at `step`, a source nothing can check reached by a site that holds permissions the person has not confirmed for one. A load an unproven Ethereum node or an installed name resolver pointed at is held whatever the row, and the question names it. */
 function heldAt (name: string, step: Extract<WalkStep, { kind: 'try' }>): SourceHeld {
   const server = serverOf([step.record])
   if (step.unprovenBy !== undefined) {
-    return new SourceHeld(step.row, `${name} holds permissions it was given while its files were checked, and the Ethereum node ${step.unprovenBy}, which said where it points, does not prove its answers, so its content is held back until the person answers`, server, step.unprovenBy)
+    const resolver = step.record.provenance.via === 'integration'
+    const who = resolver ? `the name resolver ${step.unprovenBy}` : `the Ethereum node ${step.unprovenBy}`
+    return new SourceHeld(step.row, `${name} holds permissions it was given while its files were checked, and ${who}, which said where it points, does not prove its answers, so its content is held back until the person answers`, server, step.unprovenBy, resolver ? true : undefined)
   }
   return new SourceHeld(step.row, `${name} holds permissions it was given while its files were checked, so a source Orivon cannot check is held back until the person answers`, server)
 }
@@ -100,10 +102,16 @@ export interface WalkedSite {
   readonly candidates: WalkPlan['candidates']
 }
 
-/** An identity a source reported is verified once the core has checked it against the record: it is the identity the record names, so the source's own check of its bytes is against the name's. */
+/** The record types whose content the host hashes itself, so a source's word that it checked the bytes is never the check. */
+const HASHED_BY_HOST: ReadonlySet<RecordType> = new Set(['ipfs', 'bzz'])
+
+/**
+ * An identity a source reported is verified once the core has checked it against the record: it is the identity the record names, so the source's own check of its bytes is
+ * against the name's. Not for IPFS or Swarm content, whose blocks the host's own gatherers hash: a source's report of an identity says nothing of bytes the host did not check.
+ */
 function checksOf (root: ContentRoot | ContentIdentity | undefined, record: RecordType, report: ReportCheck): SourceChecks {
   if (root === undefined) return record === 'http' ? 'unprotected' : 'unchecked'
-  if ('identity' in root) return report.ok && report.fixed ? 'verified' : 'unchecked'
+  if ('identity' in root) return report.ok && report.fixed && !HASHED_BY_HOST.has(record) ? 'verified' : 'unchecked'
   return root.kind === 'ddoc' ? 'ddoc' : 'verified'
 }
 

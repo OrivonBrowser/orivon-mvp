@@ -1,6 +1,7 @@
 import { BOLTZ_FACILITATOR_ID } from '../../../payments/facilitators/boltz.js'
 import { describe, expect, it } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import { checkQuotedLeg } from '../../../payments/check-quote.js'
 import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
 import { UNISWAP_ID } from '../../../payments/facilitators/uniswap.js'
 import { emptyTriageState } from '../../../wallet/address-groups.js'
@@ -70,6 +71,19 @@ describe('THORChain among the payment facilitators', () => {
     for (const call of reads.filter((entry) => entry.fn === 'quote')) {
       expect(Object.keys(call.args[0] as object).sort()).toEqual(['amount', 'fromAsset', 'toAsset'])
     }
+  })
+
+  it('reads the code of an Ether payout\'s destination through the light client as the paying site, and refuses a contract', async () => {
+    const reads: Array<{ fn: string, args: readonly unknown[], onBehalfOf: string | undefined }> = []
+    const r = services({ provenRead: () => async (fn, args, options) => { reads.push({ fn, args, onBehalfOf: options.onBehalfOf }); return { value: Uint8Array.of(0x60, 0x80), proven: true } } })
+    const [facilitator] = r.services.facilitators(SITE)
+    const request = { from: BTC, to: ETH, amount: 10n ** 17n }
+    const [quoted] = (await facilitator?.quote(request)) ?? []
+    const checked = quoted === undefined || facilitator === undefined ? undefined : checkQuotedLeg(quoted, request, facilitator, 1_800_000_000_000, { maxQuoteLifetimeMs: 1_200_000 })
+    if (checked === undefined || !('leg' in checked)) throw new Error('the quote was dropped')
+    const payee = '0x2222222222222222222222222222222222222222'
+    await expect(facilitator?.prepare(checked.leg, { destination: payee })).rejects.toMatchObject({ reason: 'destination' })
+    expect(reads).toEqual([{ fn: 'getCode', args: [payee, 'latest'], onBehalfOf: SITE }])
   })
 
   it('offers Bitcoin, Ether and USDC to start from, and an executor for its legs', () => {

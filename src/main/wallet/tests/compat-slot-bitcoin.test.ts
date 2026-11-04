@@ -10,7 +10,8 @@ const bitcoin = { site: { service: {} as never, triage: {} as never }, notes: cr
 
 describe('the Bitcoin provider main serves', () => {
   it('is not there when the host was given no Bitcoin deps, and the Ethereum one is', () => {
-    const host = createCompatHost({ ethereum: { provided: () => true, whyUnavailable: () => 'no-account', notice: async () => {} } })
+    const deps = { provided: () => true, whyUnavailable: () => 'no-account' as const, notice: async () => {} }
+    const host = createCompatHost({ ethereum: deps, nostr: deps })
     expect(host.bitcoin).toBeUndefined()
     expect(typeof host.ethereum).toBe('function')
   })
