@@ -23,6 +23,8 @@ export interface ChannelFacilitatorsDeps {
   /** Counts a malformed answer against the integration behind `principal`. */
   readonly strike: (principal: string, reason: string) => void
   readonly now: () => number
+  /** Whether the browser can check a receipt: a route whose delivery it could never confirm is not offered, as the built-in ones are not. */
+  readonly receiptsProvable: () => boolean
 }
 
 export interface ChannelFacilitators extends InstalledFacilitators {
@@ -59,6 +61,7 @@ export function createChannelFacilitators (deps: ChannelFacilitatorsDeps): Chann
 
   return {
     create (entry, origin): Facilitator | undefined {
+      if (!deps.receiptsProvable()) return undefined
       const read = readDeclaredLegs(entry.declaration?.type === 'payment' ? entry.declaration.legs : [])
       if (!read.ok || read.legs.length === 0 || entry.origin === undefined || entry.principal === undefined) return undefined
       const { principal } = entry
@@ -70,7 +73,7 @@ export function createChannelFacilitators (deps: ChannelFacilitatorsDeps): Chann
         strike: (reason) => { deps.strike(principal, reason) }
       })
     },
-    assets: startingAssets,
+    assets: (entry) => deps.receiptsProvable() ? startingAssets(entry) : [],
     stepsOf: (facilitator, leg, destination) => memory.steps(stepsKey(legKey(facilitator, leg), destination)),
     async statusOf (facilitator, origin, transaction, signal) {
       const entry = rowOf(deps.entries(), facilitator)

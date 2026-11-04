@@ -42,7 +42,7 @@ executors of the direct transfer, of the Boltz swap, of THORChain and of Uniswap
 | `pay-link.ts` | `createLinkPayer`: a payment that main builds for a `bitcoin:` link, shown in the same sheet as a page's `orivon.pay`, with no page waiting on the answer |
 | `install-pay.ts` | `installPay`: wires the gate to the shell's tabs, the pop-up blocker's record of the person's input and the question panel, and publishes `ctx.payHost` |
 | `leg-scores.ts` | `createLegScores`: each leg's Web3 Score from the contracts its signatures are for, and the route's weakest-leg score; `legSubject`, `legSubjects` |
-| `channel-facilitators.ts` | `createChannelFacilitators`: a facilitator for each installed payment row (never a built-in one), the assets a row can start a route from, and the steps and status the executor asks for |
+| `channel-facilitators.ts` | `createChannelFacilitators`: a facilitator for each installed payment row (never a built-in one) while the browser can check a receipt, the assets a row can start a route from, and the steps and status the executor asks for |
 | `facilitator-channel.ts` | `createChannelFacilitator`: the quote carries a pair and an amount, `prepare` the destination and refund address, and every answer is read as untrusted; a refused answer strikes the integration with fixed words |
 | `executors/facilitator-channel.ts` | `createChannelExecutor`: re-reads the steps against the quote, signs them through the Account, broadcasts itself, and ends the leg only on a verified receipt of the output token to the destination |
 | `executors/executor.ts` | `LegExecutor` (`start`, `advance`, `adopt`, `refund`), `LegState`, `ConfirmedLeg`, `LegError` |

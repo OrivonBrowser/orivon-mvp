@@ -49,7 +49,7 @@ import { createCallPort } from './executors/uniswap-ports.js'
 import { createChannelFacilitators } from './channel-facilitators.js'
 import { createFacilitatorRegistry } from './facilitator-registry.js'
 import { createHoldings, firstHoldingsAccount } from './holdings.js'
-import { devPaymentsSeam } from './dev-fake-executor.js'
+import { devPaymentsSeam, devReceiptsProvable } from './dev-fake-executor.js'
 import type { StoredPayment } from './in-progress-model.js'
 import { createPaymentRunner } from './runner.js'
 import type { PaymentRunner } from './runner.js'
@@ -131,7 +131,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     receiptsProvable: options.receiptsProvable,
     portsFor: (origin: string): UniswapPorts => ({ ...portsFor(origin), call: createCallPort(options.provenRead() ?? noProvenRead, origin) })
   }
-  const channel = createChannelFacilitators({ entries: options.entries, callInternal: options.callInternal, strike: options.strike ?? (() => undefined), now: options.now })
+  const channel = createChannelFacilitators({ entries: options.entries, callInternal: options.callInternal, strike: options.strike ?? (() => undefined), now: options.now, receiptsProvable: options.receiptsProvable })
   const registry = createFacilitatorRegistry({
     entries: options.entries,
     installed: channel,
@@ -255,7 +255,7 @@ export const paymentsSubsystem: Subsystem = {
       readers: walletReaders,
       triage: () => walletServices()?.triage.state() ?? emptyTriageState(),
       testNetworks: () => environment?.testNetworks() ?? false,
-      receiptsProvable: () => environment?.receiptsProvable() ?? false,
+      receiptsProvable: () => devReceiptsProvable() || (environment?.receiptsProvable() ?? false),
       now: Date.now,
       strike: (principal, reason) => { ctx.integrationHost?.lifetime.strike(principal, 'malformed', reason) },
       rules: createPaymentRulesStore({ path: ctx.privateSession ? null : paymentRulesPath(ctx.app.getPath('userData')) }),

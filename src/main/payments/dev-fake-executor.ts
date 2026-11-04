@@ -20,6 +20,9 @@ import type { PaymentRunner, Problem } from './runner.js'
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true
 
+/** In a test build, `ORIVON_TEST_PAYMENTS_RECEIPTS=provable` counts receipts as provable although the light client is off, so a payment reaches its signature with no mainnet to prove a receipt against. */
+export const devReceiptsProvable = (): boolean => SEAM_ENABLED && process.env['ORIVON_TEST_PAYMENTS_RECEIPTS'] === 'provable'
+
 export const FAKE_ID = 'dev-fake'
 /** The same executor, whose last leg locks its funds and ends in `refund-pending` once confirmed. */
 export const FAKE_LOCK_ID = 'dev-fake-lock'

@@ -47,7 +47,7 @@ export async function launchSwapRig (rpcUrl: string, options: { readonly names?:
       names: options.names ?? { 'testswap.eth': 'testswap', [BADLEG_SITE]: 'badleg', [KEYS_SITE]: 'keyuse' },
       ...(options.reuse === undefined ? {} : { reuse: options.reuse }),
       ...(options.args === undefined ? {} : { args: [...options.args] }),
-      env: { ...env, ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE }
+      env: { ...env, ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_PAYMENTS_RECEIPTS: 'provable' }
     })
     for (const [origin, id] of [['https://testswap.eth', 'testswap'], [BADLEG_ORIGIN, 'badleg'], [KEYS_ORIGIN, 'keyuse']] as const) {
       await devGrant(app, grantRequest(origin, manifestOf(`app.orivon.integrations.pay.${id}`, `Payments ${id}`)))

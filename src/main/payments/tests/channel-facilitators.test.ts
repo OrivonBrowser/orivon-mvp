@@ -6,14 +6,15 @@ import { ROW } from '../executors/tests/channel-rig.js'
 
 const NOW = 1_800_000_000_000
 
-function made (entries: readonly IntegrationEntry[] = [ROW]) {
+function made (entries: readonly IntegrationEntry[] = [ROW], provable = true) {
   const calls: Array<{ principal: string, code: string, fn: string, args: readonly unknown[], options: Record<string, unknown> }> = []
   const strikes: Array<[string, string]> = []
   const channel = createChannelFacilitators({
     entries: () => entries,
     callInternal: () => async (principal, code, fn, args, options) => { calls.push({ principal, code, fn, args, options: { ...options } }); return [] },
     strike: (principal, reason) => { strikes.push([principal, reason]) },
-    now: () => NOW
+    now: () => NOW,
+    receiptsProvable: () => provable
   })
   return { channel, calls, strikes }
 }
@@ -39,6 +40,13 @@ describe('the installed payment integrations', () => {
     expect(channel.create({ ...ROW, declaration: { id: 'x', name: 'X', type: 'payment', legs: [] } }, 'https://shop.eth')).toBeUndefined()
     const { principal: _principal, ...unnamed } = ROW
     expect(channel.create(unnamed, 'https://shop.eth')).toBeUndefined()
+  })
+
+  it('offers no route while the browser cannot check a receipt, as the built-in swaps are not offered', () => {
+    const { channel } = made([ROW], false)
+    expect(channel.create(ROW, 'https://shop.eth')).toBeUndefined()
+    expect(channel.assets(ROW)).toEqual([])
+    expect(made().channel.assets(ROW).length).toBeGreaterThan(0)
   })
 
   it('knows its rows by id, whatever their state, and nothing else', () => {
