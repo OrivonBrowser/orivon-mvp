@@ -8,6 +8,7 @@
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extension-site-carried.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
+import { formatOriginForDisplay } from '../../src/main/consent/grant-prompt-origin.js'
 import { readRegistry } from '../../src/main/extensions/registry-runner.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { waitFor } from '../support/smoke-helpers.mjs'
@@ -23,6 +24,7 @@ import { buildManifestCrx, makeRsaKeyPair } from './store-crx-support.js'
 
 const SITE = 'carrier.eth'
 const ORIGIN = `https://${SITE}`
+const SHOWN = formatOriginForDisplay(ORIGIN)
 const NAME = 'Carried blocker'
 const ALICE = `0x${'a1'.repeat(20)}`
 const BOB = `0x${'b2'.repeat(20)}`
@@ -118,9 +120,9 @@ it('[app:integration-extension-pinned-by-hash] [app:integration-extension-follow
       const page = await waitQuestion(app, 120_000)
       await page.waitForSelector('.q:not(.arming)')
       const asked = await readQuestion(page)
-      check(`the question is the extension's own (${asked.title})`, asked.title === `Add “${NAME}” from ${ORIGIN}?` && asked.buttons.join() === `Cancel,${ADD}`)
+      check(`the question is the extension's own (${asked.title})`, asked.title === `Add “${NAME}” from ${SHOWN}?` && asked.buttons.join() === `Cancel,${ADD}`)
       check(`it names the one site it reaches, and no double press (${JSON.stringify(asked.choices)})`, asked.choices.length === 1 && asked.choices[0]?.includes('a.example') === true && !asked.warning && asked.doubleNote === '')
-      check(`and says whose copy it is, and that the store did not publish it, though it is not judged (${JSON.stringify(asked.facts)})`, JSON.stringify(asked.facts) === JSON.stringify([`Carried by: ${ORIGIN}, not from the Chrome Web Store`, `Web3 Score: not judged, for the copy ${ORIGIN} carries`]))
+      check(`and says whose copy it is, and that the store did not publish it, though it is not judged (${JSON.stringify(asked.facts)})`, JSON.stringify(asked.facts) === JSON.stringify([`Carried by: ${SHOWN}, not from the Chrome Web Store`, `Web3 Score: not judged, for the copy ${SHOWN} carries`]))
       await answerQuestion(app, ADD)
       check('the extension is added', await waitFor(async () => carried(userData).length === 1, 120_000))
       const [first] = carried(userData)
@@ -163,7 +165,7 @@ it('[app:integration-extension-pinned-by-hash] [app:integration-extension-follow
       const wide = await waitQuestion(app, 120_000)
       await wide.waitForSelector('.q:not(.arming)')
       const wider = await readQuestion(wide)
-      check(`the question is asked again and says every site is a red row (${wider.title}, ${JSON.stringify(wider.risks)})`, wider.title === `Add “${NAME}” from ${ORIGIN}?` && wider.warning && wider.risks[0] === 'High')
+      check(`the question is asked again and says every site is a red row (${wider.title}, ${JSON.stringify(wider.risks)})`, wider.title === `Add “${NAME}” from ${SHOWN}?` && wider.warning && wider.risks[0] === 'High')
       check(`the agree button needs two presses (${wider.doubleNote})`, wider.doubleNote.startsWith(`Press ${ADD} twice`))
       await answerQuestion(app, 'Cancel')
       check('declining is an outcome of kept', (await last(app, 'updated', 1)).outcome === 'kept')
@@ -181,7 +183,7 @@ it('[app:integration-extension-pinned-by-hash] [app:integration-extension-follow
       userData = profileOf(app)
       await call(app, 'update', ORIGIN)
       const again = await readQuestion(await waitQuestion(app, 120_000))
-      check(`a new file is asked about (${again.title})`, again.title === `Add “${NAME}” from ${ORIGIN}?` && again.warning)
+      check(`a new file is asked about (${again.title})`, again.title === `Add “${NAME}” from ${SHOWN}?` && again.warning)
       await answerQuestion(app, ADD)
       const taken = await last(app, 'updated', 1)
       check(`agreeing installs it (${JSON.stringify(taken)})`, taken.outcome === 'updated')
