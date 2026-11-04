@@ -2,4 +2,4 @@
 import type { WebContents } from 'electron'
 import { DocumentLoads } from './document-loads.js'
 
-export const documentLoads = new DocumentLoads<WebContents>()
+export const documentLoads = new DocumentLoads<WebContents>((tab) => tab.session)

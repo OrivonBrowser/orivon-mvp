@@ -58,10 +58,10 @@ export interface WindowPanels {
   readonly siteInfoController: SiteInfoController
 }
 
-/** How the files of the document the tab shows were served, as the verifier said on its page load. */
-function documentLoadedUnder (id: number): ReturnType<typeof documentLoads.shown> {
+/** Whether the tab `id` shows a document of `origin` that an unprotected mount served, or another tab of its session does. */
+function documentServedUnprotected (id: number, origin: string): boolean {
   const tab = webContents.fromId(id)
-  return tab === undefined || tab.isDestroyed() ? undefined : documentLoads.shown(tab)
+  return tab !== undefined && !tab.isDestroyed() && documentLoads.uncheckedHttpIn(tab, origin)
 }
 
 export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirname }: WindowPanelsDeps): WindowPanels {
@@ -73,7 +73,7 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
   // `scoreLevelOverrideFor`/`deliveryLevelOverrideFor` (`../dev/score-levels.ts`)
   // and `localDdocHashFor` (`../dev/local-ddoc.ts`) are developer-only: no-ops
   // outside developer mode.
-  const siteInfoController = createSiteInfoController(ctx, { isOriginServedFromCacheSync, isOriginPinnedSync, pinCoverageFor, nameEvidenceFor: verifierNameEvidence, levelOverrideFor: scoreLevelOverrideFor, softeningFor: softeningFromContext(ctx, scoreLevelOverrideFor), deliveryOverrideFor: deliveryLevelOverrideFor, localDdocHashFor, providerVerdictFor: services.scoreProvider.verdictFor, loadChoices: { get: (origin) => loadChoices().get(origin), setFrom: (origin, row) => loadChoices().setFrom(origin, row), setCrossCheck: (origin, on) => loadChoices().setCrossCheck(origin, on), order: loadOrderInUse, installedRows: installedSources.rows, workersDropped: siteWorkersDropped }, sourceLevelFor: sourceLevelOf(ctx), documentLoadedUnder: documentLoadedUnder },
+  const siteInfoController = createSiteInfoController(ctx, { isOriginServedFromCacheSync, isOriginPinnedSync, pinCoverageFor, nameEvidenceFor: verifierNameEvidence, levelOverrideFor: scoreLevelOverrideFor, softeningFor: softeningFromContext(ctx, scoreLevelOverrideFor), deliveryOverrideFor: deliveryLevelOverrideFor, localDdocHashFor, providerVerdictFor: services.scoreProvider.verdictFor, loadChoices: { get: (origin) => loadChoices().get(origin), setFrom: (origin, row) => loadChoices().setFrom(origin, row), setCrossCheck: (origin, on) => loadChoices().setCrossCheck(origin, on), order: loadOrderInUse, installedRows: installedSources.rows, workersDropped: siteWorkersDropped }, sourceLevelFor: sourceLevelOf(ctx), documentServedUnprotected },
     async (key) => await deleteLocalFileData({ broker: ctx.broker, userDataPath: app.getPath('userData'), clearPartition: async (partition) => { await session.fromPartition(partition).clearData() } }, key),
     // The first visit is built after the windows, so it is read at the moment of use.
     { notLetIn: (origin) => firstVisitNow()?.notLetIn(origin), declaredBy: (origin) => firstVisitNow()?.declaredBy(origin), askAgain: async (origin) => await firstVisitNow()?.askAgain(origin) ?? false, changed: announceEntryChange },

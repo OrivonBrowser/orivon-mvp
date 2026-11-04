@@ -1,13 +1,12 @@
 // What this browser concludes about the page at an address: the observed trust (`../browsing/site-trust.ts`, pure) built from the loader's pin,
 // the name's evidence and the developer overrides, then completed with the Web3 Score providers' verdict. `servedUnprotectedFor` stops at the
-// observed trust, because a payment must not wait on a provider, and reads how the files of the document the asking tab shows were served before it
-// reads the mount the site holds. Tied to Electron through the loader it is given.
+// observed trust, because a payment must not wait on a provider. When the tab that asked shows a document an unprotected mount served, the trust says so
+// whatever the mount the site holds says by now, since that mount is made again as other tabs and pages ask. Tied to Electron through the loader it is given.
 
 import { originFromUrl } from '../../broker/policy/origin.js'
 import type { PinRecord } from '../../broker/policy/pin.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import type { Loader } from '../../loader/index.js'
-import type { LoadedUnder } from '../../protocols/resolution/loaded-under.js'
 import type { DeliveryLevel, PinCoverageEvidence } from '../../trust/delivery-ladder.js'
 import type { MixedVerdict } from '../../trust/score-mix.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
@@ -17,7 +16,7 @@ import { shownAt } from '../browsing/shown-name.js'
 import { buildSiteTrust, providerIdFor, servedUnprotected, sourceCapOf, withProviderVerdict } from '../browsing/site-trust.js'
 import type { SiteTrust, SourceLevelFor } from '../browsing/site-trust.js'
 import type { SofteningFor } from '../consent/score-softening.js'
-import type { NameEvidence } from '../verifier/name-evidence.js'
+import type { EvidenceRow, NameEvidence } from '../verifier/name-evidence.js'
 import type { LoadChoiceAccess } from './load-choice-access.js'
 
 /** The loader-adjacent facts `../browsing/site-trust.js` needs but does not
@@ -48,8 +47,11 @@ export interface SiteTrustSources {
   readonly loadChoices?: LoadChoiceAccess
   /** The level of a source an installed integration brought, as the Web3 Score providers rate it; without it such a source counts as unrated. */
   readonly sourceLevelFor?: SourceLevelFor
-  /** How the files of the document the tab `webContentsId` shows were served, as the verifier said on the answer to its page load (`../verifier/document-loads.ts`); undefined when nothing is known of it. Without it no document is known. */
-  readonly documentLoadedUnder?: (webContentsId: number) => { readonly origin: string, readonly under: LoadedUnder } | undefined
+  /**
+   * Whether the document the tab `webContentsId` shows at `origin`, or the document of another tab of its session at that origin, was served by a plain HTTP mount nothing
+   * checked, as the verifier said on its answers (`../verifier/document-loads.ts`). Without it no document is known to have been.
+   */
+  readonly documentServedUnprotected?: (webContentsId: number, origin: string) => boolean
 }
 
 /** How long the popover and shield wait on a provider before showing the lookup as under way. */
@@ -65,43 +67,58 @@ interface ObservedTrust {
   readonly trust: SiteTrust
 }
 
+/** What the shield and the popover say of a server the mount no longer names. */
+const UNNAMED_SERVER = 'the server that sent this page'
+
+/** The evidence of a page whose document an unprotected mount served, for a mount the site holds that says otherwise: the server it names, if it names one, and the mount's own rows after. */
+function servedOverPlainHttp (name: NameEvidence | undefined): NameEvidence {
+  if (name?.content !== undefined && 'server' in name.content && !name.content.protected) return name
+  const host = name?.content !== undefined && 'server' in name.content ? name.content.server : UNNAMED_SERVER
+  const said: EvidenceRow = { term: 'This page was served', value: 'over plain HTTP by a server nothing checked, and the site loads another way now' }
+  return {
+    content: { source: 'live', server: host, protected: false },
+    loadedFrom: name?.loadedFrom,
+    plainHttp: true,
+    nameProven: name?.nameProven ?? false,
+    line: name?.line ?? 'This page was served over plain HTTP by a server nothing checked.',
+    rows: [said, ...(name?.rows ?? [])]
+  }
+}
+
 export interface SiteTrustReader {
-  readonly trustFor: (url: string) => Promise<SiteTrust | null>
+  /** `webContentsId` is the tab the trust is shown for, whose document decides whether the Unprotected mark shows. */
+  readonly trustFor: (url: string, webContentsId?: number) => Promise<SiteTrust | null>
   readonly servedUnprotectedFor: (url: string, webContentsId?: number) => Promise<boolean>
 }
 
 export function createSiteTrustReader (loaderOf: () => Loader | undefined, trustSources: SiteTrustSources): SiteTrustReader {
-  /** What this browser observed of the page at `url`, before any Web3 Score provider is asked: the part of the trust that costs no waiting. Null for an address that has no origin or while the loader is not up. */
-  async function observedTrust (url: string, webContentsId?: number): Promise<ObservedTrust | null> {
+  /**
+   * What this browser observed of the page at `url`, before any Web3 Score provider is asked: the part of the trust that costs no waiting. Null for an address that has no origin
+   * or while the loader is not up. `webContentsId` names the tab whose document is shown; `ownRoute` makes the name's evidence follow that tab's own tunnel choice, which a payment
+   * asks for and the shield does not.
+   */
+  async function observedTrust (url: string, webContentsId: number | undefined, ownRoute: boolean): Promise<ObservedTrust | null> {
     const loader = loaderOf()
     const origin = originFromUrl(url)
     if (loader === undefined || origin === null) return null
     const [pin, published] = await Promise.all([loader.pinFor(origin), loader.ddocFor(origin)])
     const servedFromCache = (trustSources.isOriginPinnedSync ?? trustSources.isOriginServedFromCacheSync)(origin)
     const [name, localDevHash] = await Promise.all([
-      trustSources.nameEvidenceFor(origin, pin, servedFromCache, webContentsId),
+      ownRoute ? trustSources.nameEvidenceFor(origin, pin, servedFromCache, webContentsId) : trustSources.nameEvidenceFor(origin, pin, servedFromCache),
       pin === null ? trustSources.localDdocHashFor(origin) : undefined
     ])
+    // The mount the site holds is made again as other tabs and pages ask, so it can say the files were checked about a document an unprotected mount served.
+    const unprotectedDocument = webContentsId !== undefined && servedByVerifier(origin) && trustSources.documentServedUnprotected?.(webContentsId, origin) === true
     const trust = buildSiteTrust(
-      origin, pin, servedFromCache, trustSources.pinCoverageFor(origin), published, Date.now(), name,
+      origin, pin, servedFromCache, trustSources.pinCoverageFor(origin), published, Date.now(), unprotectedDocument ? servedOverPlainHttp(name) : name,
       trustSources.levelOverrideFor(origin), trustSources.deliveryOverrideFor(origin), localDevHash
     )
     return { loader, origin, pin, name, localDevHash, trust }
   }
 
-  /**
-   * Whether the document the tab shows may have been served by a plain HTTP server: it came over plain HTTP, or nothing is recorded of it. An app served from its
-   * pin has no answer of the verifier to record, and its files are the pin's.
-   */
-  function documentUnprotected (origin: string, webContentsId: number | undefined): boolean {
-    const document = webContentsId === undefined ? undefined : trustSources.documentLoadedUnder?.(webContentsId)
-    if (document?.origin === origin) return document.under === 'unchecked-http'
-    return !(trustSources.isOriginPinnedSync ?? trustSources.isOriginServedFromCacheSync)(origin)
-  }
-
   return {
-    async trustFor (url) {
-      const observed = await observedTrust(url)
+    async trustFor (url, webContentsId) {
+      const observed = await observedTrust(url, webContentsId, false)
       if (observed === null) return null
       const { loader, origin, pin, name, localDevHash, trust } = observed
       const choices = trustSources.loadChoices
@@ -115,9 +132,7 @@ export function createSiteTrustReader (loaderOf: () => Loader | undefined, trust
 
     async servedUnprotectedFor (url, webContentsId) {
       const origin = originFromUrl(url)
-      // The mount the site holds is made again as other tabs and pages ask, so it can say the files were checked about a document an unprotected mount served.
-      if (origin !== null && servedByVerifier(origin) && documentUnprotected(origin, webContentsId)) return true
-      const observed = await observedTrust(url, webContentsId)
+      const observed = await observedTrust(url, webContentsId, true)
       // Where the verifier serves the files and nothing is known of them, no one has checked them.
       if (origin !== null && servedByVerifier(origin) && observed?.name?.content === undefined) return true
       return servedUnprotected(observed?.trust ?? null)

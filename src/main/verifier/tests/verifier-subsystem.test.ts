@@ -512,14 +512,14 @@ describe('the verifier subsystem', () => {
     expect(remove).not.toHaveBeenCalled()
   })
 
-  it('listens, first among a session\'s handlers, to the verifier\'s answers to a tab\'s main frame on each session a website can load in', async () => {
+  it('listens, first among a session\'s handlers, to every answer the verifier gives a tab, a file as well as a page, on each session a website can load in', async () => {
     await launch()
     const { announceWebsiteSession } = await import('../../sessions/website-sessions.js')
     announceWebsiteSession({} as never, 'nym')
     expect(registered.headersReceived).toHaveLength(2)
     for (const { order, filter } of registered.headersReceived) {
       expect(order).toBe(0)
-      expect(filter.types).toEqual(['mainFrame'])
+      expect(filter.types, 'a file of an unprotected mount is heard as well as a page').toBeUndefined()
       expect(filter.urls.every((url) => url.startsWith('https://*.'))).toBe(true)
     }
   })

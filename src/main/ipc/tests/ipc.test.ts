@@ -269,20 +269,23 @@ describe('registerShellIpc -- web3ScoreFor', () => {
         levelOverride: 4, judged: { status: 'off' }, mix: NO_MIX, judgedShown: false, nameBinding: undefined, binding: 'not-applicable', homeDomain: undefined, judgedElsewhere: false, homePending: false, displayedLevel: 4, deliveryOverride: undefined, displayedDelivery: 1
       } as never))
     })
-    registerShellIpc(chromeWebContents, CHROME_URL, {} as TabManager, {} as BookmarkStore, siteInfo, actions())
+    const tabs = { activeWebContents: () => ({ id: 12 }) } as unknown as TabManager
+    registerShellIpc(chromeWebContents, CHROME_URL, tabs, {} as BookmarkStore, siteInfo, actions())
 
     const result = await dispatch({ type: 'web3ScoreFor', url: 'https://app.example/page' })
 
-    expect(siteInfo.siteTrustFor).toHaveBeenCalledWith('https://app.example/page')
+    expect(siteInfo.siteTrustFor).toHaveBeenCalledWith('https://app.example/page', 12)
     expect(result).toEqual({ level: 4, overridden: true, judgedBy: undefined, disagreeing: [], warnings: [], pending: false, asking: false, delivery: 1, deliveryOverridden: false, localDev: false, unscored: false, noProvider: true, unreachable: false, unprotected: false, server: undefined })
   })
 
-  it('is null when siteTrustFor has nothing to report', async () => {
-    registerShellIpc(chromeWebContents, CHROME_URL, {} as TabManager, {} as BookmarkStore, fakeSiteInfo(), actions())
+  it('is null when siteTrustFor has nothing to report, and asks for no tab when none is in front', async () => {
+    const siteInfo = fakeSiteInfo()
+    registerShellIpc(chromeWebContents, CHROME_URL, { activeWebContents: () => undefined } as unknown as TabManager, {} as BookmarkStore, siteInfo, actions())
 
     const result = await dispatch({ type: 'web3ScoreFor', url: 'https://app.example/page' })
 
     expect(result).toBeNull()
+    expect(siteInfo.siteTrustFor).toHaveBeenCalledWith('https://app.example/page', undefined)
   })
 
   it('refuses web3ScoreFor from a frame that is not the chrome view\'s own', async () => {

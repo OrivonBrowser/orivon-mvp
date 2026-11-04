@@ -15,9 +15,10 @@ export const FAILURE_HEADER = 'x-orivon-failure'
 export const HELD_FAILURE = 'held'
 
 /**
- * Set by the verifier on its answer to a tab's page load, and on no other: how the files of the document were served (`checked`, `unchecked-https` or `unchecked-http`,
- * as `../../protocols/resolution/loaded-under.ts` reads a load). The shell reads it from the main frame's answer alone, so it names the document that tab shows
- * and not the mount the site holds by the time a page asks. It is the verifier's own word, never copied from a source's answer.
+ * Set by the verifier on every answer that serves a file: how the files of the document were served (`checked`, `unchecked-https` or `unchecked-http`,
+ * as `../../protocols/resolution/loaded-under.ts` reads a load). The shell takes the main frame's answer as the word of the document that tab shows, and not the
+ * mount the site holds by the time a page asks, and a later answer for the same origin that says `unchecked-http` as proof that document ran an unchecked file.
+ * It is the verifier's own word, never copied from a source's answer.
  */
 export const LOADED_UNDER_HEADER = 'x-orivon-loaded-under'
 

@@ -249,14 +249,23 @@ describe('registerSiteInfoIpc -- get / trust', () => {
     expect(controller.siteInfoFor).toHaveBeenCalledWith(ORIGIN)
   })
 
-  it('trust calls siteTrustFor with the fixed origin and returns what it resolves', async () => {
+  it('trust calls siteTrustFor with the fixed origin and the tab in front, and returns what it resolves', async () => {
     const controller = fakeController({ siteTrustFor: vi.fn(async () => null) })
-    register(controller)
+    register(controller, { activeWebContents: () => ({ id: 31 }) as unknown as import('electron').WebContents })
 
     const result = await dispatch({ type: 'trust' })
 
-    expect(controller.siteTrustFor).toHaveBeenCalledWith(ORIGIN)
+    expect(controller.siteTrustFor).toHaveBeenCalledWith(ORIGIN, 31)
     expect(result).toBeNull()
+  })
+
+  it('trust is read for no tab when none is in front', async () => {
+    const controller = fakeController({ siteTrustFor: vi.fn(async () => null) })
+    register(controller)
+
+    await dispatch({ type: 'trust' })
+
+    expect(controller.siteTrustFor).toHaveBeenCalledWith(ORIGIN, undefined)
   })
 
   it('refuses every command from a frame that is not the popup\'s own', async () => {

@@ -77,11 +77,12 @@ export function installFileFailureWatch (target: Session): void {
 }
 
 /**
- * Notes, for each tab, how the verifier said the files of its page were served (`document-loads.ts`), from the answer to the tab's main frame.
- * First among the handlers of a session and read from the answer as the network delivered it, so no handler after it can say it for the verifier.
+ * Notes, for each tab, how the verifier said the files of its page were served (`document-loads.ts`): from the answer to the tab's main frame, and from any
+ * later answer of an unprotected mount for the same origin, so no `types` narrows the filter. First among the handlers of a session and read from the answer
+ * as the network delivered it, so no handler after it can say it for the verifier.
  */
 export function installDocumentLoadWatch (target: Session): void {
-  webRequestOwnerFor(target).onHeadersReceived(0, { ...verifiedHostFilter(), types: ['mainFrame'] }, targetsVerifiedHost, (details, current) => {
+  webRequestOwnerFor(target).onHeadersReceived(0, verifiedHostFilter(), targetsVerifiedHost, (details, current) => {
     noteDocumentAnswer(documentLoads, details, (id) => { const found = webContents.fromId(id); return found === undefined || found.isDestroyed() ? undefined : found })
     return current
   })

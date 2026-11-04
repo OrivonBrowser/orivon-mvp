@@ -9,6 +9,7 @@ import type { NameEvidence } from '../../verifier/name-evidence.js'
 import { createSiteInfoController } from '../site-info-controller.js'
 import type { SiteTrustSources } from '../site-info-controller.js'
 import { mixedVerdict } from '../../../trust/score-mix.js'
+import { web3Score } from '../../browsing/site-trust.js'
 
 const SITE = 'https://pick.eth'
 
@@ -99,7 +100,7 @@ describe('the site-info controller and where a site loads from', () => {
   it('says whether a plain-HTTP server alone stood behind the page, without asking a Web3 Score provider', async () => {
     const server = (protectedLink: boolean): NameEvidence => ({ ...TWO_RECORDS, content: { source: 'live', server: 'bisq.org', protected: protectedLink }, candidates: [] })
     const asked: Array<string | undefined> = []
-    const counted = (evidence: NameEvidence | undefined): SiteTrustSources => ({ ...sources(new LoadChoicesStore(null), evidence), documentLoadedUnder: () => ({ origin: SITE, under: 'checked' }), providerVerdictFor: async (id) => { asked.push(id); return mixedVerdict([{ status: 'off' }], true) } })
+    const counted = (evidence: NameEvidence | undefined): SiteTrustSources => ({ ...sources(new LoadChoicesStore(null), evidence), documentServedUnprotected: () => false, providerVerdictFor: async (id) => { asked.push(id); return mixedVerdict([{ status: 'off' }], true) } })
     expect(await createSiteInfoController(ctx, counted(server(false))).servedUnprotectedFor(`${SITE}/`, 7)).toBe(true)
     expect(await createSiteInfoController(ctx, counted(server(true))).servedUnprotectedFor(`${SITE}/`, 7)).toBe(false)
     expect(await createSiteInfoController(ctx, counted(TWO_RECORDS)).servedUnprotectedFor(`${SITE}/`, 7)).toBe(false)
@@ -112,49 +113,74 @@ describe('the site-info controller and where a site loads from', () => {
 
   it('counts a name the verifier serves with nothing known of its files as unprotected, and asks the evidence on behalf of the tab that asked', async () => {
     const seen: Array<number | undefined> = []
-    const base = { ...sources(new LoadChoicesStore(null), undefined), documentLoadedUnder: () => ({ origin: SITE, under: 'checked' as const }) }
+    const base = { ...sources(new LoadChoicesStore(null), undefined), documentServedUnprotected: () => false }
     const unanswered = createSiteInfoController(ctx, { ...base, nameEvidenceFor: async (_o, _p, _c, id) => { seen.push(id); return undefined } })
     expect(await unanswered.servedUnprotectedFor(`${SITE}/`, 7)).toBe(true)
     expect(seen).toEqual([7])
   })
 
   describe('the document the asking tab shows, and the mount the site holds by the time it asks', () => {
-    const loadedUnder = (record: ReturnType<NonNullable<SiteTrustSources['documentLoadedUnder']>>, evidence: NameEvidence | undefined): SiteTrustSources => ({ ...sources(new LoadChoicesStore(null), evidence), documentLoadedUnder: () => record })
+    const served = (unprotected: SiteTrustSources['documentServedUnprotected'], evidence: NameEvidence | undefined): SiteTrustSources => ({ ...sources(new LoadChoicesStore(null), evidence), ...(unprotected === undefined ? {} : { documentServedUnprotected: unprotected }) })
     const node: NameEvidence = TWO_RECORDS
-    const plainServer: NameEvidence = { ...TWO_RECORDS, content: { source: 'live', server: 'bisq.org', protected: false }, candidates: [] }
+    const plainServer: NameEvidence = { ...TWO_RECORDS, content: { source: 'live', server: 'bisq.org', protected: false }, plainHttp: true, candidates: [] }
     const unreadAsked = async (sourcesOf: SiteTrustSources, id: number | null = 7): Promise<boolean> => await createSiteInfoController(ctx, sourcesOf).servedUnprotectedFor(`${SITE}/`, id ?? undefined)
 
     it('counts a document an unprotected mount served as unprotected though the site\'s mount is now a CID', async () => {
-      expect(await unreadAsked(loadedUnder({ origin: SITE, under: 'unchecked-http' }, node))).toBe(true)
+      expect(await unreadAsked(served(() => true, node))).toBe(true)
+      expect(await unreadAsked(served(() => true, undefined)), 'and when the mount says nothing of its files').toBe(true)
     })
 
-    it('lets a document a checked mount served through while the mount still says so, and refuses one the mount now says a plain server served', async () => {
-      expect(await unreadAsked(loadedUnder({ origin: SITE, under: 'checked' }, node))).toBe(false)
-      expect(await unreadAsked(loadedUnder({ origin: SITE, under: 'unchecked-https' }, node))).toBe(false)
-      expect(await unreadAsked(loadedUnder({ origin: SITE, under: 'checked' }, plainServer))).toBe(true)
+    it('goes by the mount the site holds when nothing says the document was served unprotected, as it does for a tab with no record at all', async () => {
+      expect(await unreadAsked(served(() => false, node))).toBe(false)
+      expect(await unreadAsked(served(() => false, plainServer))).toBe(true)
+      expect(await unreadAsked(served(undefined, node)), 'no record kept at all').toBe(false)
+      expect(await unreadAsked(served(() => true, node), null), 'a read for no tab').toBe(false)
+      expect(await unreadAsked(served(() => true, plainServer), null), 'a read for no tab, of a mount that says a plain server served it').toBe(true)
     })
 
-    it('counts a page the verifier serves with no record of its document as unprotected, whatever the mount says', async () => {
-      expect(await unreadAsked(loadedUnder(undefined, node))).toBe(true)
-      expect(await unreadAsked(loadedUnder({ origin: 'https://other.eth', under: 'checked' }, node)), 'the document of another origin').toBe(true)
-      expect(await unreadAsked(loadedUnder({ origin: SITE, under: 'checked' }, node), null), 'a read for no tab').toBe(true)
-      const { documentLoadedUnder: _none, ...unrecorded } = loadedUnder({ origin: SITE, under: 'checked' }, node)
-      expect(await unreadAsked(unrecorded), 'no record kept at all').toBe(true)
+    it('does not let a record decide a page the mount says is an app served from its pin', async () => {
+      const pinned = { ...served(() => false, node), isOriginServedFromCacheSync: () => true }
+      expect(await unreadAsked(pinned)).toBe(false)
     })
 
-    it('leaves an app served from its pin to the trust, which has no answer of the verifier to record for it', async () => {
-      const pinned = (record: ReturnType<NonNullable<SiteTrustSources['documentLoadedUnder']>>): SiteTrustSources => ({ ...loadedUnder(record, node), isOriginServedFromCacheSync: () => true })
-      expect(await unreadAsked(pinned(undefined))).toBe(false)
-      expect(await unreadAsked({ ...pinned(undefined), isOriginPinnedSync: () => false }), 'served from the verifier before its pin landed').toBe(true)
-      expect(await unreadAsked(pinned({ origin: SITE, under: 'unchecked-http' })), 'a document that did come over plain HTTP').toBe(true)
-    })
-
-    it('asks the record about the tab that asked, and about no page the verifier does not serve', async () => {
-      const asked: number[] = []
-      const watching: SiteTrustSources = { ...sources(new LoadChoicesStore(null), node), documentLoadedUnder: (id) => { asked.push(id); return { origin: SITE, under: 'checked' } } }
+    it('asks the record about the tab that asked and the origin it asked about, and about no page the verifier does not serve', async () => {
+      const asked: Array<[number, string]> = []
+      const watching = served((id, origin) => { asked.push([id, origin]); return false }, node)
       expect(await unreadAsked(watching, 41)).toBe(false)
       expect(await createSiteInfoController(ctx, watching).servedUnprotectedFor('https://example.com/', 41)).toBe(false)
-      expect(asked).toEqual([41])
+      expect(asked).toEqual([[41, SITE]])
+    })
+
+    it('shows the Unprotected mark for the tab whose document an unprotected mount served, though the site\'s mount is a CID now', async () => {
+      const controller = createSiteInfoController(ctx, served((id) => id === 7, node))
+      const mark = web3Score(await controller.siteTrustFor(`${SITE}/`, 7))
+      expect(mark).toMatchObject({ level: 1, unprotected: true })
+      expect(mark?.server, 'the mount no longer names the server').toEqual(expect.any(String))
+      expect(web3Score(await controller.siteTrustFor(`${SITE}/`, 8)), 'a tab whose document was checked').toMatchObject({ unprotected: false })
+      expect(web3Score(await controller.siteTrustFor(`${SITE}/`)), 'a read for no tab').toMatchObject({ unprotected: false })
+    })
+
+    it('names the server the mount names, and keeps where the site loads from as the mount has it', async () => {
+      const controller = createSiteInfoController(ctx, served(() => true, { ...plainServer, candidates: [{ row: 'ipfs-node', record: 'ipfs' }] }))
+      const trust = await controller.siteTrustFor(`${SITE}/`, 7)
+      expect(trust).toMatchObject({ server: { host: 'bisq.org', protected: false }, connection: 'insecure' })
+      expect(trust?.loading?.candidates).toHaveLength(2)
+      expect(trust?.name?.rows, 'a mount that already names the plain server needs nothing said twice').toEqual(plainServer.rows)
+      const rewritten = await createSiteInfoController(ctx, served(() => true, node)).siteTrustFor(`${SITE}/`, 7)
+      expect(rewritten).toMatchObject({ server: { protected: false }, connection: 'insecure' })
+      expect(rewritten?.name?.rows.map((row) => row.term), 'what the page loaded under is said before the mount\'s own rows').toEqual(['This page was served', ...TWO_RECORDS.rows.map((row) => row.term)])
+      expect(rewritten?.loading?.candidates.length, 'where the site loads from is the mount\'s').toBe(3)
+    })
+
+    it('shows a name with no evidence the same mark, and no loading', async () => {
+      const trust = await createSiteInfoController(ctx, served(() => true, undefined)).siteTrustFor(`${SITE}/`, 7)
+      expect(web3Score(trust)).toMatchObject({ level: 1, unprotected: true })
+      expect(trust?.loading).toBeUndefined()
+    })
+
+    it('leaves the mark off a page the verifier does not serve', async () => {
+      const trust = await createSiteInfoController(ctx, served(() => true, node)).siteTrustFor('https://example.com/', 7)
+      expect(web3Score(trust)?.unprotected).toBe(false)
     })
   })
 

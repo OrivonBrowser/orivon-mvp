@@ -19,7 +19,7 @@ const mount = (over: Partial<MountedSite>): MountedSite => ({
   gatherer: 'stub',
   root: { kind: 'ipfs', cid: ROOT },
   pointers: [],
-  open: async (path) => ({ servedPath: path === '/' ? '/index.html' : path, size: PAGE.length, body: (async function * () { yield PAGE })() }),
+  open: async (path, range) => ({ servedPath: path === '/' ? '/index.html' : path, size: PAGE.length, body: (async function * () { yield range === undefined ? PAGE : PAGE.subarray(range.start, range.end + 1) })() }),
   ddoc: () => ({ status: 'met', refusals: [] }),
   ...over
 })
@@ -49,9 +49,9 @@ beforeAll(async () => {
 })
 afterAll(() => { server.close() })
 
-async function get (host: string, headers: Record<string, string> = {}, path = '/'): Promise<{ status: number, headers: Record<string, string | string[] | undefined> }> {
+async function get (host: string, headers: Record<string, string> = {}, path = '/', method = 'GET'): Promise<{ status: number, headers: Record<string, string | string[] | undefined> }> {
   return await new Promise((resolve, reject) => {
-    const req = request({ host: '127.0.0.1', port, path, servername: host, rejectUnauthorized: false, headers: { host, ...headers } }, (res) => {
+    const req = request({ host: '127.0.0.1', port, path, method, servername: host, rejectUnauthorized: false, headers: { host, ...headers } }, (res) => {
       res.resume()
       res.on('end', () => { resolve({ status: res.statusCode ?? 0, headers: res.headers }) })
     })
@@ -62,7 +62,7 @@ async function get (host: string, headers: Record<string, string> = {}, path = '
 
 const DOCUMENT = { 'sec-fetch-site': 'none', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
 
-describe('how the files of a tab\'s page were served, said on the answer to the page load', () => {
+describe('how the files of a tab\'s page were served, said on the answers the verifier gives', () => {
   it('names the document\'s load by what checked it: its node, a plain HTTP server, another server', async () => {
     expect((await get('checked.eth', DOCUMENT)).headers[LOADED_UNDER_HEADER]).toBe('checked')
     expect((await get('plain.eth', DOCUMENT)).headers[LOADED_UNDER_HEADER]).toBe('unchecked-http')
@@ -75,15 +75,29 @@ describe('how the files of a tab\'s page were served, said on the answer to the 
     expect(reply.headers[LOADED_UNDER_HEADER]).toBe('checked')
   })
 
-  it('says it on no answer to a file, a frame or a page load the browser makes ahead of time', async () => {
+  it('says it on the answer to a file, a frame or a page load made ahead of time, since a document that runs files an unprotected mount served is not a checked one', async () => {
     const asked: Array<Record<string, string>> = [
       {},
       { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'script' },
       { ...DOCUMENT, 'sec-fetch-dest': 'iframe' },
       { ...DOCUMENT, 'sec-purpose': 'prefetch' }
     ]
-    for (const headers of asked) expect((await get('plain.eth', headers, '/app.js')).headers[LOADED_UNDER_HEADER], JSON.stringify(headers)).toBeUndefined()
-    for (const headers of asked) expect((await get('plain.eth', headers)).headers[LOADED_UNDER_HEADER], JSON.stringify(headers)).toBeUndefined()
+    for (const headers of asked) expect((await get('plain.eth', headers, '/app.js')).headers[LOADED_UNDER_HEADER], JSON.stringify(headers)).toBe('unchecked-http')
+    for (const headers of asked) expect((await get('checked.eth', headers)).headers[LOADED_UNDER_HEADER], JSON.stringify(headers)).toBe('checked')
+  })
+
+  it('says it on a ranged answer, an unsatisfiable range, a revalidated file and a HEAD', async () => {
+    const file = { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'script' }
+    const ranged = await get('plain.eth', { ...file, range: 'bytes=0-3' }, '/app.js')
+    expect(ranged.status).toBe(206)
+    expect(ranged.headers[LOADED_UNDER_HEADER]).toBe('unchecked-http')
+    const beyond = await get('plain.eth', { ...file, range: 'bytes=9999-' }, '/app.js')
+    expect(beyond.status).toBe(416)
+    expect(beyond.headers[LOADED_UNDER_HEADER]).toBe('unchecked-http')
+    const current = await get('checked.eth', { ...file, 'if-none-match': `"${ROOT}"` }, '/app.js')
+    expect(current.status).toBe(304)
+    expect(current.headers[LOADED_UNDER_HEADER]).toBe('checked')
+    expect((await get('plain.eth', file, '/app.js', 'HEAD')).headers[LOADED_UNDER_HEADER]).toBe('unchecked-http')
   })
 
   it('takes the value from the load and never from the request', async () => {

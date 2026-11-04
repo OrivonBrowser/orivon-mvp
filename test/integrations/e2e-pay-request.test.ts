@@ -30,6 +30,9 @@ import type { AppServer } from './use-support.js'
 /** How long a question that must not appear is given to appear. */
 const ABSENCE_SETTLE_MS = 600
 
+/** A link to an address on the chain, with the amount it states. */
+const BITCOIN_LINK = 'bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?amount=0.001'
+
 /** How long a page named by a record is given to load. */
 const LOAD_TIMEOUT_MS = 60_000
 
@@ -60,7 +63,7 @@ beforeAll(async () => {
     args: [NAMED_HOST_RULES, `--ignore-certificate-errors-spki-list=${tls.spki}`],
     seedProfile: async (profile: string) => { await writeFile(join(profile, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.loadOrder': order } })) },
     env: {
-      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'unprotected.eth': { 'content.http': plainRecord.url }, 'protected.eth': { 'content.https': tlsRecord.url }, 'checked.eth': { 'content.http': checkedRecord.url, 'content.ddoc': checked.bundleHash } }),
+      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'unprotected.eth': { 'content.http': plainRecord.url }, 'protected.eth': { 'content.https': tlsRecord.url }, 'checked.eth': { 'content.http': checkedRecord.url, 'content.ddoc': checked.bundleHash }, 'linked.eth': { 'content.http': checkedRecord.url, 'content.ddoc': checked.bundleHash } }),
       ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1'
     }
   })
@@ -244,4 +247,36 @@ it('[app:pay-needs-a-secure-page] asks as usual when the same plain-HTTP transpo
   await answerQuestion(app, 'Allow on this site')
   await pressReject(await waitConfirm(app))
   expect((await settled(checked.site, checked.view, 0)).ended).toEqual({ error: 'denied', message: DENIED_MESSAGE })
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:pay-needs-a-secure-page] opens the payment sheet for a bitcoin: link a checked .eth page holds, and asks as usual for a payment the page then asks for', async () => {
+  const linked = await openName('linked.eth', 'checked record', checkedRecord, true)
+  expect((await readShield(chrome)).mark).not.toBe('Unprotected')
+  // The link starts a navigation that commits nothing: the tab goes on showing the document that was checked, so neither the link nor a call after it is turned away.
+  await linked.view.evaluate((href: string) => {
+    const link = document.createElement('a')
+    link.id = 'bitcoin'
+    link.href = href
+    link.textContent = 'Pay'
+    link.style.cssText = 'position:fixed;left:20px;top:100px;width:200px;height:60px;display:block'
+    document.body.appendChild(link)
+  }, BITCOIN_LINK)
+  await linked.view.click('#bitcoin')
+  const sheet = await waitConfirm(app)
+  const said = await readConfirm(sheet)
+  expect(said.asks).toBe('asks you to pay 0.001 BTC')
+  expect(said.asker).toContain('linked.eth')
+  await pressReject(sheet)
+  expect(await confirmGone(app)).toBe(true)
+  expect(await noNativeDialogs(app)).toEqual([])
+
+  await armButton(linked.site, linked.view)
+  await click(linked.view)
+  await waitFor(async () => (await seen(linked.site, linked.view))[0]?.error !== undefined || (await questionGone(app)) === false)
+  const answered = (await seen(linked.site, linked.view))[0]
+  expect(answered?.error, `how the page was answered: ${answered?.message ?? ''}`).toBeUndefined()
+  await waitQuestion(app)
+  await answerQuestion(app, 'Allow on this site')
+  await pressReject(await waitConfirm(app))
+  expect((await settled(linked.site, linked.view, 0)).ended).toEqual({ error: 'denied', message: DENIED_MESSAGE })
 }, QA_TEST_TIMEOUT_MS)

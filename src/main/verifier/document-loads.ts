@@ -1,16 +1,18 @@
-// How the files of the document each tab shows were served, as the verifier said on the answer to that page load. The mount a site holds is made
-// again as other tabs and pages ask, so it says nothing of a document already running; this does. Kept per tab, and forgotten when the tab starts to
-// load another document. No `electron` import: a tab is used only through `on`.
+// How the files of the document each tab shows were served, as the verifier said on the answers it gave. The mount a site holds is made again as
+// other tabs and pages ask, so it says nothing of a document already running; this does. Kept per tab: a main-frame commit replaces it with the word
+// of the answer that commit came with, and a later answer of an unprotected mount for the same origin makes it an unprotected document. A navigation that
+// starts and does not commit leaves it as it was. No `electron` import: a tab is used only through `on`.
 
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { LOADED_UNDER_HEADER } from '../../loader/fetch/content-root.js'
 import { parseLoadedUnder } from '../../protocols/resolution/loaded-under.js'
 import type { LoadedUnder } from '../../protocols/resolution/loaded-under.js'
 
-/** The two events of a tab's webContents this reads, typed as Electron emits them. */
+/** The three events of a tab's webContents this reads, typed as Electron emits them. */
 export interface LoadingTab {
   on (event: 'did-start-navigation', listener: (details: { readonly isMainFrame: boolean, readonly isSameDocument: boolean }) => void): unknown
   on (event: 'did-navigate', listener: (event: unknown, url: string) => void): unknown
+  on (event: 'destroyed', listener: () => void): unknown
 }
 
 /** The document a tab shows: the origin it committed at, and how its files were served. */
@@ -28,6 +30,8 @@ interface TabLoads {
   /** The latest answer to a main-frame request of the navigation under way. */
   pending: Answer | undefined
   shown: ShownDocument | undefined
+  /** The session the tab belongs to, which the count of unprotected documents is kept under. */
+  readonly session: object
 }
 
 /** An address without its fragment, which the request for a page never carries. */
@@ -35,10 +39,21 @@ const withoutFragment = (url: string): string => url.split('#', 1)[0] as string
 
 export class DocumentLoads<T extends LoadingTab & object> {
   private readonly tabs = new WeakMap<T, TabLoads>()
+  /** For each session, how many of its tabs show a document of each origin that an unprotected mount served. */
+  private readonly unprotected = new WeakMap<object, Map<string, number>>()
+
+  /** `sessionOf` names the session a tab belongs to: tabs of one session share the storage and the grants of an origin. */
+  constructor (private readonly sessionOf: (tab: T) => object) {}
 
   /** A main-frame answer of the verifier for `url`, with the word its header gave (none, when it gave none). It describes the tab's document only once that navigation commits. */
   received (tab: T, url: string, under: LoadedUnder | undefined): void {
     this.recordOf(tab).pending = { url: withoutFragment(url), under }
+  }
+
+  /** A file of `origin` that an unprotected mount answered for `tab`: the document the tab shows at that origin was not wholly checked, whatever its own answer said. */
+  tainted (tab: T, origin: string): void {
+    const own = this.tabs.get(tab)
+    if (own?.shown?.origin === origin && own.shown.under !== 'unchecked-http') this.show(own, { origin, under: 'unchecked-http' })
   }
 
   /** How the files of the document `tab` shows were served, or undefined when nothing the verifier said is known of it. */
@@ -46,24 +61,42 @@ export class DocumentLoads<T extends LoadingTab & object> {
     return this.tabs.get(tab)?.shown
   }
 
+  /** Whether any live tab of `tab`'s session shows a document of `origin` that an unprotected mount served. */
+  uncheckedHttpIn (tab: T, origin: string): boolean {
+    return (this.unprotected.get(this.sessionOf(tab))?.get(origin) ?? 0) > 0
+  }
+
+  private show (own: TabLoads, next: ShownDocument | undefined): void {
+    if (own.shown?.under === 'unchecked-http') this.count(own.session, own.shown.origin, -1)
+    own.shown = next
+    if (next?.under === 'unchecked-http') this.count(own.session, next.origin, 1)
+  }
+
+  private count (session: object, origin: string, by: number): void {
+    const origins = this.unprotected.get(session) ?? new Map<string, number>()
+    const total = (origins.get(origin) ?? 0) + by
+    if (total > 0) origins.set(origin, total)
+    else origins.delete(origin)
+    this.unprotected.set(session, origins)
+  }
+
   private recordOf (tab: T): TabLoads {
     const known = this.tabs.get(tab)
     if (known !== undefined) return known
-    const own: TabLoads = { pending: undefined, shown: undefined }
+    const own: TabLoads = { pending: undefined, shown: undefined, session: this.sessionOf(tab) }
     this.tabs.set(tab, own)
-    // Cleared at the start of every navigation to another document, so what is shown is never taken for the page that replaces it, and a page that is
-    // leaving reads as unknown: the answer of a navigation that is stopped before it commits is dropped by the next start.
+    // Only the answers of the navigation under way can be the next document's, so a navigation to another document drops what a stopped one left. What is shown
+    // stays until a commit replaces it: a link to another scheme, a download, an empty answer or a held load starts a navigation and never commits one.
     tab.on('did-start-navigation', (details) => {
-      if (!details.isMainFrame || details.isSameDocument) return
-      own.pending = undefined
-      own.shown = undefined
+      if (details.isMainFrame && !details.isSameDocument) own.pending = undefined
     })
     tab.on('did-navigate', (_event, url) => {
       const answer = own.pending
       own.pending = undefined
       const origin = originFromUrl(url)
-      own.shown = answer?.under !== undefined && origin !== null && answer.url === withoutFragment(url) ? { origin, under: answer.under } : undefined
+      this.show(own, answer?.under !== undefined && origin !== null && answer.url === withoutFragment(url) ? { origin, under: answer.under } : undefined)
     })
+    tab.on('destroyed', () => { this.show(own, undefined) })
     return own
   }
 }
@@ -83,9 +116,19 @@ function wordOf (headers: AnsweredDocument['responseHeaders']): LoadedUnder | un
   return values.length === 1 ? parseLoadedUnder(values[0]) : undefined
 }
 
-/** Notes, in `loads`, the answer the verifier gave to a tab's main frame; the answer to a frame's or a file's request says nothing of the document. */
+/**
+ * Notes, in `loads`, an answer the verifier gave to a tab. The answer to the main frame is the word of the document that navigation commits. The answer to any
+ * other request of the tab (a frame, a script, a fetch) says nothing of which document it is, but one an unprotected mount gave for the origin the tab shows means
+ * that document runs files nothing checked.
+ */
 export function noteDocumentAnswer<T extends LoadingTab & object> (loads: DocumentLoads<T>, details: AnsweredDocument, tabOf: (id: number) => T | undefined): void {
-  if (details.resourceType !== 'mainFrame' || details.webContentsId === undefined) return
+  if (details.webContentsId === undefined) return
   const tab = tabOf(details.webContentsId)
-  if (tab !== undefined) loads.received(tab, details.url, wordOf(details.responseHeaders))
+  if (tab === undefined) return
+  const under = wordOf(details.responseHeaders)
+  if (details.resourceType === 'mainFrame') loads.received(tab, details.url, under)
+  else if (under === 'unchecked-http') {
+    const origin = originFromUrl(details.url)
+    if (origin !== null) loads.tainted(tab, origin)
+  }
 }

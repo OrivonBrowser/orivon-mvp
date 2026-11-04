@@ -70,10 +70,10 @@ executor, and it never reads `symbol()` or `decimals()` from a chain.
 ## Design notes
 
 **A page's payment passes one gate, in this order** (`pay-request.ts`). The person's input is read and spent the moment the call arrives, before anything is awaited, so
-a pop-up in the window of the trust read cannot take the same click; a call that is then refused has used its click. The sender is a normal tab showing a secure page
+a pop-up in the window of the trust read cannot take the same click; a call refused before any sheet is shown, unless the person turned it down, gives the click back, so a page that falls back to opening a window on it may. The sender is a normal tab showing a secure page
 (an app's hidden child host is not a tab, a plain-`http:` page is not secure, and the files of an `https:` name that an unprotected mount served, a `.eth` name loaded
-through its `content.http` record, were open to anyone on the path: each is answered `unavailable` with no question and no sheet). The last is read from the document the
-tab shows, whose load the verifier labelled on its answer (`../verifier/document-loads.ts`), and so cannot be undone by the site's mount being made again, then from the trust of that tab,
+through its `content.http` record, were open to anyone on the path: each is answered `unavailable` with no question and no sheet). The last is read from the record the tab keeps of the
+document it shows, and the records of the other tabs of its session at that origin, which the verifier's own word on its answers fills (`../verifier/document-loads.ts`), so the site's mount being made again cannot undo it; a tab with no record goes by the mount, through the trust of that tab,
 `servedUnprotected` in [`../browsing/site-trust.ts`](../browsing/site-trust.ts); a trust that cannot be read counts as unprotected. Then the request reads, the tab has no sheet open
 (`limit`), the browser saw a click or key press in that tab (`denied`: one input, one sheet), and the site holds its right to ask. The trust is read again once the person has
 answered, and the call is checked to be still wanted and the tab still on the page after each wait, so a page that was loaded from an unprotected source or has left meanwhile is

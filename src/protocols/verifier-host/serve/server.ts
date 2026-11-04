@@ -227,8 +227,9 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     if (site.root !== undefined && 'identity' in site.root && !IDENTITY_TEXT.test(site.root.identity)) throw new ResolutionError('unverifiable', 'the source named its content in a way a score provider cannot file it', true)
     root = site.root === undefined ? undefined : rootId(site.root)
     servedByNode = site.servedFrom?.source === 'ipfs-node'
-    // On the answer to a tab's page load alone, so the shell can tell how the document it shows was served after the site's mount has been made again.
-    const loadedUnder: Record<string, string> = isDocumentLoad(req) ? { [LOADED_UNDER_HEADER]: loadedUnderOf(site) } : {}
+    // On every answer that serves a file, so the shell can tell how the document it shows was served after the site's mount has been made again, and learn
+    // when a file of that document came from a mount nothing checked.
+    const loadedUnder: Record<string, string> = { [LOADED_UNDER_HEADER]: loadedUnderOf(site) }
     // A worker outlives the load that registered it and answers later loads, checked ones included: only bytes a check covered may become one.
     const checks = site.servedFrom?.checks
     if (req.headers['service-worker'] === 'script' && (checks === 'unchecked' || checks === 'unprotected')) {
