@@ -202,8 +202,8 @@ export function readThorchainRouterCall (contract: string, chainId: bigint, data
   if (deposit === null) return null
   const id = Number(chainId)
   const token = deposit.asset === null ? undefined : knownToken(chainId, deposit.asset)
-  // The router hands the deposit to the vault the call names, and nothing here can tell a THORChain vault from an address the page chose.
-  const warnings: string[] = [`The coins go to ${shortAddress(deposit.vault)}; the browser cannot check this is a THORChain vault`]
+  // The router hands the deposit to the vault the call names, and nothing in the request tells a THORChain vault from an address the page chose.
+  const warnings: string[] = [`The coins go to ${shortAddress(deposit.vault)}; nothing in this request shows it is a THORChain vault`]
   const deposited = deposit.asset === null ? value : deposit.amount
   if (deposit.asset === null && value !== deposit.amount) warnings.push(`The call writes ${deposit.amount.toString()} wei but sends ${value.toString()}: the router deposits what is sent`)
   if (deposit.asset !== null && value > 0n) warnings.push('The call also sends Ether, which the router refuses')

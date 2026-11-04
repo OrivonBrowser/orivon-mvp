@@ -51,7 +51,8 @@ describe('an Ethereum transaction', () => {
 
   it('rates an unlimited approval and a grant over a whole collection severe, and names the address that gains power', () => {
     const unlimited = eth(call(USDC, '095ea7b3', addressWord(SPENDER), word(MAX)), 'eth-transaction')
-    expect(unlimited).toMatchObject({ risk: 'severe', contract: { chainId: 1, address: USDC }, power: { chainId: 1, address: SPENDER } })
+    expect(unlimited).toMatchObject({ risk: 'severe', power: { chainId: 1, address: SPENDER } })
+    expect(unlimited).not.toHaveProperty('contract')
     const forAll = eth(call(NFT, 'a22cb465', addressWord(SPENDER), word(1n)), 'eth-transaction')
     expect(forAll).toMatchObject({ risk: 'severe', contract: { address: NFT }, power: { address: SPENDER } })
   })
@@ -87,9 +88,10 @@ describe('an Ethereum transaction', () => {
 })
 
 describe('Ethereum typed data', () => {
-  it('rates an unlimited permit severe, with the token or Permit2 as the contract and the spender as the power', () => {
+  it('rates an unlimited permit severe, with the spender as the power and a pinned token not lent to the rating', () => {
     const screening = eth(typed(permit(USDC, MAX.toString())), 'eth-typed-data')
-    expect(screening).toMatchObject({ risk: 'severe', contract: { chainId: 1, address: USDC }, power: { chainId: 1, address: SPENDER } })
+    expect(screening).toMatchObject({ risk: 'severe', power: { chainId: 1, address: SPENDER } })
+    expect(screening).not.toHaveProperty('contract')
   })
 
   it('rates a limited permit high and any other typed data high', () => {

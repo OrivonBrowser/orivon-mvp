@@ -72,8 +72,8 @@ describe('what the page writes in a memo', () => {
 })
 
 describe('the vault a deposit goes to', () => {
-  it('is warned about on every deposit, a swap or another memo, because the browser cannot check it is a THORChain vault', () => {
-    const warning = 'Warning: The coins go to 0x1111...1111; the browser cannot check this is a THORChain vault'
+  it('is warned about on every deposit, a swap or another memo, because nothing in the request shows it is a THORChain vault', () => {
+    const warning = 'Warning: The coins go to 0x1111...1111; nothing in this request shows it is a THORChain vault'
     expect(facts(depositCall(ZERO, 10n ** 18n, `=:BTC.BTC:${BTC_DESTINATION}:100`), 10n ** 18n)).toContain(warning)
     expect(facts(depositCall(ZERO, 10n ** 18n, '+:ETH.ETH'), 10n ** 18n)).toContain(warning)
     expect(facts(depositCall(USDC, 25_000_000n, `=:ETH.ETH:${ETH_DESTINATION}:1`))).toContain(warning)
@@ -132,7 +132,8 @@ describe('a deposit to the router', () => {
     expect(line).toContain(`Vault: ${VAULT}`)
     expect(line).toContain('Valid until: 2030-01-01 00:00 UTC')
     expect(line).toContain('Network: Ethereum (1)')
-    expect(line).not.toContain('Warning: An')
+    expect(line.match(/Warning: /g)).toHaveLength(1)
+    expect(line).toContain('Warning: The coins go to 0x1111...1111; nothing in this request shows it is a THORChain vault')
     expect(line).not.toContain('Also sends')
   })
 

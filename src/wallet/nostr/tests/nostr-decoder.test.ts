@@ -59,18 +59,22 @@ describe('the facts of an event', () => {
   })
 
   it('name the relay a relay login is for, before the tags', () => {
-    expect(facts(event(22_242, '', [['relay', 'wss://paid-relay.example'], ['challenge', 'c']]))).toBe('Sign a relay login (kind 22242). It proves to a relay that this key is yours. Relay: "wss://paid-relay.example". Tags: relay x1, challeng x1.')
-    expect(facts(event(22_242, '', [['relay', 'wss://a.example/\n\u202eLow risk'], ['challenge', 'c']]))).toContain('Relay: "wss://a.example/ Low risk".')
+    expect(facts(event(22_242, '', [['relay', 'wss://paid-relay.example'], ['challenge', 'c']]))).toBe('Sign a relay login (kind 22242). It proves to a relay that this key is yours. Relay: "paid-relay.example" ("wss://paid-relay.example"). Tags: relay x1, challeng x1.')
+    expect(facts(event(22_242, '', [['relay', 'wss://a.example/\n\u202eLow risk'], ['challenge', 'c']]))).toContain('Relay: "a.example" ("wss://a.example/ Low risk").')
   })
 
   it('name an HTTP login by its kind, its method and its address', () => {
-    expect(facts(event(27_235, '', [['u', 'https://files.example/upload'], ['method', 'POST']]))).toBe('Sign an HTTP login (kind 27235). It lets whoever receives it act as this key for the web request named next. For: "POST" "https://files.example/upload". Tags: u x1, method x1.')
-    expect(facts(event(27_235, '', [['u', 'https://files.example/x'], ['method', 'GET https://good.example/']]))).toContain('For: "GET https://..." "https://files.example/x".')
+    expect(facts(event(27_235, '', [['u', 'https://files.example/upload'], ['method', 'POST']]))).toBe('Sign an HTTP login (kind 27235). It lets whoever receives it act as this key for the web request named next. For: "POST" "files.example" ("https://files.example/upload"). Tags: u x1, method x1.')
+    expect(facts(event(27_235, '', [['u', 'https://files.example/x'], ['method', 'GET https://good.example/']]))).toContain('For: "GET https://..." "files.example" ("https://files.example/x").')
+  })
+
+  it('show the host first when the address is long', () => {
+    expect(facts(event(22_242, '', [['relay', `wss://paid-relay.example/${'a'.repeat(120)}`], ['challenge', 'c']]))).toContain('Relay: "paid-relay.example" ("wss://paid-relay.example/')
   })
 
   it('cut a long address so the line stays inside what the decoder allows', () => {
     const line = facts(event(27_235, 'x'.repeat(300), [['u', `https://files.example/${'a'.repeat(300)}`], ['method', 'GET'], ['delegation', 'a', 'b', 'c']]))
-    expect(line).toContain('For: "GET" "https://files.example/')
+    expect(line).toContain('For: "GET" "files.example" ("https://files.example/')
     expect(line.length).toBeLessThanOrEqual(500)
   })
 
@@ -83,6 +87,11 @@ describe('the facts of an event', () => {
     unreadable(22_242, [['relay', ''], ['challenge', 'c']])
     unreadable(22_242, [['relay'], ['challenge', 'c']])
     unreadable(22_242, [['relay', 'wss://a.example'], ['relay', 'wss://b.example']])
+    unreadable(22_242, [['relay', 'wss://site-relay.example@paid-relay.example'], ['challenge', 'c']])
+    unreadable(22_242, [['relay', 'https://a.example'], ['challenge', 'c']])
+    unreadable(22_242, [['relay', 'not a url'], ['challenge', 'c']])
+    unreadable(27_235, [['u', 'https://user:pw@a.example/'], ['method', 'GET']])
+    unreadable(27_235, [['u', 'wss://a.example/'], ['method', 'GET']])
     unreadable(27_235, [['method', 'GET']])
     unreadable(27_235, [['u', 'https://a.example/']])
     unreadable(27_235, [['u', 'https://a.example/'], ['u', 'https://b.example/'], ['method', 'GET']])

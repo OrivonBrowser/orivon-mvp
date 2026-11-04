@@ -108,8 +108,8 @@ describe('the facts of a transaction', () => {
     const drain = call(unknown, '23b872dd', addressWord(OWNER), addressWord(SPENDER), word(1234n))
     expect(readEthPayload(drain)).toMatchObject({ kind: 'token-transfer', severe: true })
     const facts = line(drain)
-    expect(facts).toContain('Warning: If this contract is an NFT collection, this sends token number 1234')
-    expect(facts).toContain('not one the browser knows')
+    expect(facts).toContain('Warning: This token is not one the browser knows: the amount is in its smallest unit, or, if it is an NFT collection, the number of the token it sends')
+    expect(drain && readEthPayload(drain)?.warnings).toHaveLength(1)
     const known = readEthPayload(call(USDC, '23b872dd', addressWord(OWNER), addressWord(SPENDER), word(5_000_000n)))
     expect(known).not.toHaveProperty('severe')
     expect(known?.warnings).toEqual([])
@@ -117,10 +117,15 @@ describe('the facts of a transaction', () => {
     expect(line(call(unknown, 'a9059cbb', addressWord(SPENDER), word(1234n)))).not.toContain('NFT')
   })
 
+  it('keeps the recipient on the line for an NFT transfer with a very large token number', () => {
+    const huge = call('0x4444444444444444444444444444444444444444', '23b872dd', addressWord(OWNER), addressWord(SPENDER), word(2n ** 255n))
+    expect(line(huge)).toContain(`To: ${SPENDER}`)
+  })
+
   it('warns that an approve of an amount at a contract it does not know may hand over an NFT', () => {
     const unknown = '0x4444444444444444444444444444444444444444'
     const facts = line(call(unknown, '095ea7b3', addressWord(SPENDER), word(1234n)))
-    expect(facts).toContain('Warning: If this contract is an NFT collection, this hands 0x1111...1111 token number 1234')
+    expect(facts).toContain('if it is an NFT collection, the number of the token it hands over')
     expect(line(call(USDC, '095ea7b3', addressWord(SPENDER), word(1234n)))).not.toContain('NFT')
     expect(line(call(unknown, '39509351', addressWord(SPENDER), word(1234n)))).not.toContain('NFT')
   })
