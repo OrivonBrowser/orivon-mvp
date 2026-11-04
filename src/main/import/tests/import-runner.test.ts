@@ -121,6 +121,20 @@ describe('runImport, Chromium family', () => {
     expect(await runImport(source, { bookmarks: true, history: true }, deps)).toMatchObject({ bookmarks: 2, error: 'unreadable' })
   })
 
+  it('tells of what was thrown only for an unreadable profile, never for a locked or a not-a-bookmarks-file', async () => {
+    const source = await chromeProfile()
+    await writeFile(join(source.dir, 'History'), 'not a database '.repeat(200))
+    const unreadable = vi.fn()
+    const { deps } = depsWith({ unreadable })
+    await runImport(source, { bookmarks: true, history: true }, deps)
+    expect(unreadable).toHaveBeenCalledTimes(1)
+    expect(unreadable.mock.calls[0]?.[0]).toMatchObject({ reason: 'unreadable' })
+
+    const quiet = vi.fn()
+    expect(runHtmlImport('<html><p>hi</p></html>', depsWith({ unreadable: quiet }).deps)).toMatchObject({ error: 'format' })
+    expect(quiet).not.toHaveBeenCalled()
+  })
+
   it('leaves the source files untouched', async () => {
     const source = await chromeProfile()
     const { readFile } = await import('node:fs/promises')

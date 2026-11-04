@@ -1,0 +1,182 @@
+// The words of a payment sheet's rows: a ranked route as the person reads it, in Orivon's own voice. What a facilitator wrote (the sentence it
+// gives for a leg that fails) is carried apart as `providerSays`; everything else is composed here from the fields the browser checked.
+import { formatUnits } from '../../payments/units.js'
+import { totalFee } from '../../payments/rules.js'
+import type { PaymentRules, Rule, RuleContext, RuleKind, RuleVerdict } from '../../payments/rules.js'
+import { rulesOf } from '../../payments/rules.js'
+import type { AssetRef, Custody, Leg, LegFee, Mechanism, PaymentType, Route, Stopper } from '../../payments/types.js'
+import { sameAsset } from '../../payments/types.js'
+import { ratingOf } from '../../payments/weakest-leg.js'
+import type { PaymentLegView, PaymentRouteView } from '../shell/confirm-sheet/payment-body.js'
+import { shortAddress } from '../wallet/wallet-popover-view.js'
+
+export interface RouteWords {
+  readonly facilitatorName: (facilitatorId: string) => string
+  /** The decimals of an asset the planner knows, to write a fee in its own coin. */
+  readonly decimalsOf: (asset: AssetRef) => number | undefined
+  readonly rule: RuleContext
+  readonly account: string | undefined
+}
+
+const NETWORK_WORDS: Readonly<Record<string, string>> = { ETH_0_1: 'Ethereum', BTC_0_1: 'Bitcoin', LN_0_1: 'Lightning' }
+
+const TYPE_WORDS: Readonly<Record<PaymentType, string>> = { ethereum: 'Ethereum payments', 'bitcoin-onchain': 'Bitcoin payments', lightning: 'Lightning payments' }
+
+const MECHANISM_WORDS: Readonly<Record<Mechanism, string>> = {
+  transfer: 'transfer',
+  swap: 'swap',
+  'atomic-swap': 'atomic swap',
+  bridge: 'bridge',
+  lightning: 'Lightning payment',
+  shield: 'shield',
+  unshield: 'unshield'
+}
+
+const CUSTODY_WORDS: Readonly<Record<Custody, string>> = {
+  none: 'Nobody holds your funds while it runs',
+  'time-locked': 'Your funds are locked by a time limit while it runs',
+  network: 'A network of validators holds your funds while it runs',
+  custodial: 'The provider holds your funds while it runs'
+}
+
+const STOPPER_WORDS: Readonly<Record<Stopper, string>> = { nobody: 'nobody', you: 'you', provider: 'the provider', network: 'the network' }
+
+/** `USDC (Ethereum)`: the coin, and the network it is on. A test network's coin carries its network (`USDC@sepolia`). */
+export function assetWords (asset: AssetRef): string {
+  const [symbol, named] = asset.asset.split('@')
+  const network = NETWORK_WORDS[asset.code] ?? asset.code
+  const where = named === undefined ? network : `${network} ${named.charAt(0).toUpperCase()}${named.slice(1)}`
+  return `${symbol ?? asset.asset} (${where})`
+}
+
+/** Units with their zeros dropped, kept to at least two places for a currency (`0.40`) and to what the coin has otherwise. */
+function amountOf (units: bigint, decimals: number): string {
+  const plain = formatUnits(units, decimals)
+  const [whole = '0', fraction = ''] = plain.split('.')
+  const places = Math.min(decimals, 2)
+  return fraction.length >= places ? plain : `${whole}.${fraction.padEnd(places, '0')}`
+}
+
+/** What the sheet says a payment is for: `25.00 USD`. */
+export const priceWords = (value: string, unit: string): string => `${value} ${unit}`
+
+function feeWords (route: Route, words: RouteWords): string {
+  const priced = totalFee(route, words.rule.priceFee)
+  if (priced !== undefined) return priced === 0n ? 'fee none' : `fee ${amountOf(priced, words.rule.unit.decimals)} ${words.rule.unit.symbol}`
+  const owed = new Map<string, { readonly fee: LegFee, total: bigint }>()
+  for (const leg of route.legs) {
+    if (leg.fee.amount === 0n) continue
+    const key = `${leg.fee.asset.code}:${leg.fee.asset.asset}`
+    const entry = owed.get(key)
+    if (entry === undefined) owed.set(key, { fee: leg.fee, total: leg.fee.amount })
+    else entry.total += leg.fee.amount
+  }
+  const parts = [...owed.values()].map(({ fee, total }) => {
+    const decimals = words.decimalsOf(fee.asset)
+    return decimals === undefined ? undefined : `${formatUnits(total, decimals)} ${fee.asset.asset.split('@')[0] ?? fee.asset.asset}`
+  })
+  return parts.length === 0 || parts.includes(undefined) ? 'fee not priced' : `fee ${parts.join(' + ')}`
+}
+
+export function timeWords (seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return 'time unknown'
+  if (seconds < 45) return 'under 1 min'
+  if (seconds < 5400) return `about ${String(Math.round(seconds / 60))} min`
+  if (seconds < 48 * 3600) return `about ${String(Math.round(seconds / 3600))} h`
+  return `about ${String(Math.round(seconds / 86400))} days`
+}
+
+export function scoreWords (score: unknown): string {
+  const rated = ratingOf(score)
+  return rated === 'not-rated' ? 'not rated' : `L${String(rated)}`
+}
+
+function ruleWords (rule: Rule, names: (id: string) => string): string {
+  switch (rule.kind) {
+    case 'never-custodial': return 'never custodial'
+    case 'max-fee': return `fee at most ${rule.limit}${rule.unit === undefined ? '' : ` ${rule.unit}`}`
+    case 'prefer-lightning': return 'prefer Lightning'
+    case 'only-facilitators': return `only ${rule.ids.map(names).join(', ')}`
+    case 'always-shield-through': return `always shield through ${rule.protocol}`
+  }
+}
+
+/** `never custodial, fee at most 2.00`: the rules of the kinds `kinds` for a payment type, as the person set them. */
+function kindsWords (rules: PaymentRules, type: PaymentType, kinds: readonly RuleKind[], names: (id: string) => string): string {
+  return rulesOf(rules, type).filter((rule) => kinds.includes(rule.kind)).map((rule) => ruleWords(rule, names)).join(', ')
+}
+
+/** The line over the rows: the rules of the kinds of funds the rows spend, or none when the person set none. */
+export function ruleLine (rules: PaymentRules, routes: readonly Route[], names: (id: string) => string): string | undefined {
+  const types = [...new Set(routes.map((route) => route.paymentType))]
+  const parts = types.flatMap((type) => {
+    const set = rulesOf(rules, type)
+    return set.length === 0 ? [] : [`${TYPE_WORDS[type]} ${set.map((rule) => ruleWords(rule, names)).join(', ')}`]
+  })
+  return parts.length === 0 ? undefined : `${parts.length === 1 ? 'Your rule' : 'Your rules'}: ${parts.join('; ')}`
+}
+
+/** `breaks your rule: never custodial`, for the rules a route breaks and the person has not set aside. */
+export function brokenWords (rules: PaymentRules, route: Route, verdict: RuleVerdict, names: (id: string) => string): string | undefined {
+  if (verdict.broken.length === 0) return undefined
+  const words = kindsWords(rules, route.paymentType, verdict.broken, names)
+  return `breaks your rule: ${words === '' ? verdict.broken.join(', ') : words}`
+}
+
+function ifItStops (leg: Leg): string {
+  const blocks = leg.inputs.timelockBlocks
+  if (blocks !== null && blocks > 0) return `If it stops: your funds can be taken back after ${String(blocks)} blocks`
+  if (leg.custody === 'custodial' || leg.custody === 'network') return 'If it stops: your funds stay with the provider or the network until it finishes or returns them'
+  if (leg.mechanism === 'transfer') return 'If it stops: the transaction stays on the network and needs nothing from you'
+  return 'If it stops: nothing more is sent, and what was not moved stays in your wallet'
+}
+
+function stopperWords (leg: Leg): string {
+  const who = leg.inputs.whoCanStop.filter((stopper) => stopper !== 'nobody')
+  return who.length === 0 ? 'Nobody can stop it once it is sent' : `Can be stopped by ${who.map((stopper) => STOPPER_WORDS[stopper]).join(', ')}`
+}
+
+export function legView (leg: Leg, words: RouteWords): PaymentLegView {
+  const blocks = leg.inputs.timelockBlocks
+  return {
+    what: `${MECHANISM_WORDS[leg.mechanism]} via ${words.facilitatorName(leg.facilitator)}`,
+    score: scoreWords(leg.score),
+    custody: CUSTODY_WORDS[leg.custody],
+    lock: blocks !== null && blocks > 0 ? `Time lock: ${String(blocks)} blocks` : undefined,
+    stoppers: stopperWords(leg),
+    ifItStops: ifItStops(leg),
+    providerSays: leg.ifItFails === '' ? undefined : leg.ifItFails
+  }
+}
+
+export interface RouteDestination {
+  /** An address in the form of the chain, or an invoice. */
+  readonly address: string
+}
+
+/** The route's row: where it starts, each step that changes what the person holds, and where the last step pays. */
+export function routeView (route: Route, verdict: RuleVerdict, at: number, sheetId: string, destination: RouteDestination, rules: PaymentRules, words: RouteWords): PaymentRouteView {
+  const first = route.legs[0] as Leg
+  const steps = route.legs.filter((leg) => leg.mechanism !== 'transfer' || !sameAsset(leg.from, leg.to)).map((leg) => `${leg.to.asset.split('@')[0] ?? leg.to.asset} (${words.facilitatorName(leg.facilitator)})`)
+  return {
+    id: sheetId,
+    number: at + 1,
+    account: words.account,
+    path: [assetWords(first.from), ...steps].join(' -> '),
+    to: shortAddress(destination.address),
+    toFull: destination.address,
+    score: scoreWords(route.score),
+    fee: feeWords(route, words),
+    time: timeWords(route.duration.expected),
+    broken: brokenWords(rules, route, verdict, words.facilitatorName),
+    legs: route.legs.map((leg) => legView(leg, words))
+  }
+}
+
+/** The words over a signature of a payment that has several: `Step 1 of 2: sign the swap`. */
+export function stepWords (legs: readonly Pick<Leg, 'mechanism'>[], at: number): string | undefined {
+  const leg = legs[at]
+  if (legs.length < 2 || leg === undefined) return undefined
+  const what = leg.mechanism === 'transfer' ? 'payment' : MECHANISM_WORDS[leg.mechanism]
+  return `Step ${String(at + 1)} of ${String(legs.length)}: sign the ${what}`
+}

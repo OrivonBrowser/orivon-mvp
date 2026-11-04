@@ -12,9 +12,11 @@ import { openConfirmationForContents } from '../shell/confirm-sheet/confirm-for-
 import { askConfirmationAnchored } from '../shell/confirm-sheet/confirm-anchor.js'
 import { balancesOverStandards } from './balances-source.js'
 import { createBitcoinLinks } from './bitcoin-link.js'
+import type { LinkPayer } from './bitcoin-link-plan.js'
 import { MNEMONIC_ACCOUNT_ID } from './builtins.js'
 import { createWalletProviders } from './code-providers.js'
-import { installCompat } from './compat-slot.js'
+import { installCompat, whyUnavailable } from './compat-slot.js'
+import { createWalletNotice } from './wallet-notice.js'
 import { createConnectNotes } from './connect-notes.js'
 import { createNetReads } from './net-reads.js'
 import type { SignFlowDeps } from './sign-flow.js'
@@ -24,6 +26,13 @@ import { createCryptoReplace } from './crypto-replace.js'
 import { seatCryptoReplace } from './crypto-replace-seat.js'
 import { installedCryptosOf } from './installed-cryptos.js'
 import { createWalletDecoder } from './wallet-decode.js'
+import { seatAccountDoor } from './account-door-seat.js'
+import { createAccountSpecificSeat } from './account-specific-wiring.js'
+import { createAccountSpecificPrompt } from '../consent/account-specific-prompt.js'
+import { askCaller } from '../consent/ask-caller.js'
+import { softeningLookupFromContext } from '../consent/score-softening.js'
+import { scoreLevelOverrideFor } from '../dev/score-levels.js'
+import { loadedUnderOrigin } from '../verifier/loaded-under-origin.js'
 import { publishWallet } from './connect-hook.js'
 import { createWalletSite } from './site-wallet.js'
 import { createWalletConnect } from './wallet-connect.js'
@@ -38,6 +47,8 @@ export interface WalletCodesDeps extends ShellPlaces {
   /** What the wallet subsystem started (`walletServices()`). */
   readonly wallet: WalletServices
   readonly scores: Pick<MixedScoreClient, 'operationFor'>
+  /** Opens the payment sheet for a `bitcoin:` link. Read when a link is clicked, because the payments start after the wallet does. */
+  readonly payLink: LinkPayer
   readonly now?: () => number
   /** The host request the balance reads make of the built-in light client. Left out, that client answers no read and the balances come from the person's other nodes. */
   readonly verifier?: Pick<BuiltinVerifier, 'verifierEthRpc'>
@@ -88,7 +99,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   }
   const reads = createNetReads({ callInternal: (...call) => standards.router.callInternal(...call), now, routedApp: (origin) => ctx.routes?.hub.isApp(origin) === true && ctx.routes.hub.isRouted(origin) })
   const providers = createWalletProviders({ service, partiesOf: (context) => standards.router.partiesOf(context), reads, flow, cryptos })
-  const bitcoinLinks = createBitcoinLinks({ service, reads, flow, tell: deps.tell, privateSession: ctx.privateSession, now })
+  const bitcoinLinks = createBitcoinLinks({ tell: deps.tell, pay: deps.payLink, stillOn: deps.places.stillOnContents, privateSession: ctx.privateSession, now })
 
   publishWalletReaders({ service, balances: balancesOverStandards(standards, deps.verifier, now) })
 
@@ -114,6 +125,21 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   events.onChange(refresh)
   refresh()
   seatWalletService(service)
+  const walletNotice = createWalletNotice({ ask: askCaller, openTab: (url, caller) => { ctx.openTabs?.open(url, caller?.contents?.()) } })
+  seatAccountDoor(createAccountSpecificSeat({
+    grants: wallet.accountSpecific,
+    running: (principal) => ctx.onTheFly?.runningOf(principal as never),
+    service,
+    flow,
+    prompt: createAccountSpecificPrompt({ softeningFor: softeningLookupFromContext(ctx, scoreLevelOverrideFor) }),
+    notice: async (ask) => { await walletNotice(whyUnavailable(ctx), ask.origin, ask.caller, ask.signal) },
+    loadedUnder: loadedUnderOrigin,
+    strike: (principal, reason) => {
+      const lifetime = ctx.integrationHost?.lifetime
+      if (lifetime === undefined) console.warn(`[integration-host] ${principal}: ${reason}`)
+      else lifetime.strike(principal as never, 'malformed', reason)
+    }
+  }))
   seatCryptoReplace(createCryptoReplace({
     service: integrations,
     turnedOff: (entry) => integrations.revocationOf(entry) !== undefined,

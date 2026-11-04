@@ -4,7 +4,7 @@
 // light client, and main maps a handle back only for the list it last sent (`code-call-answerer.ts`).
 
 import { createHash } from 'node:crypto'
-import { MAX_NODE_NAME } from '../../protocols/resolution/records.js'
+import { installedNodeName } from '../../protocols/resolution/records.js'
 import { MAX_ETH_PROVIDERS } from '../../protocols/verifier-host/protocol.js'
 import type { EthNodeState, EthProviderEntry } from '../../protocols/verifier-host/protocol.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
@@ -13,7 +13,6 @@ import { ETH_NET_PROVIDER_ID } from '../standards/builtin-providers/eth-net.js'
 import type { CodeProvider, ProviderTable } from '../standards/standard-router.js'
 
 const MODULE_CODE = 'ETH_NET_0_1'
-const UNSHOWABLE = /[\p{Cc}\p{Cf}]/gu
 
 export interface EthereumNodesDeps {
   /** The standards' provider table and the groups the read-only code keeps; undefined until the standards exist. */
@@ -41,11 +40,6 @@ export function ethNodeStateFrom (row: IntegrationEntry | undefined, health: Pic
 }
 
 const handleOf = (id: string): string => `n${createHash('sha256').update(id).digest('hex').slice(0, 12)}`
-
-function nameOf (provider: CodeProvider): string {
-  const shown = provider.name.replace(UNSHOWABLE, '').trim().slice(0, MAX_NODE_NAME).trim()
-  return shown === '' ? 'Ethereum node' : shown
-}
 
 /** Whether `provider` answers every group the read-only code keeps: a node declared for a profile answers only the groups of it. */
 function answersReads (provider: CodeProvider, groups: readonly string[]): boolean {
@@ -83,7 +77,7 @@ export function createEthereumNodes (deps: EthereumNodesDeps): EthereumNodes {
       }
       map.set(handle, provider.id)
       const state = deps.stateOf?.(provider.id)
-      list.push({ kind: 'node', handle, name: nameOf(provider), ...(state !== undefined && { state }) })
+      list.push({ kind: 'node', handle, name: installedNodeName(provider.name), ...(state !== undefined && { state }) })
     }
     return { list, map }
   }

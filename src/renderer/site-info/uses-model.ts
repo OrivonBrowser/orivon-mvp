@@ -14,6 +14,12 @@ export const ADD_LABEL = 'Add to browser'
 export const NOT_IN_PRIVATE = 'Not available in a private window'
 export const ON_THE_FLY_WORDS = 'runs only on this site'
 
+/** What a row of "Brings its own" says of the account the site let its integration use. */
+export const accountWords = (label: string): string => `uses ${label}`
+
+/** What the switch of that account is called to a screen reader. */
+export const accountSwitchLabel = (name: string, label: string): string => `${name} uses ${label}: switch off`
+
 /** How many rows are on: the rows the person switched off in this popup stay listed and do not count. */
 export function usesOn (rows: readonly CodeUseRow[]): number {
   return rows.filter((row) => row.on).length

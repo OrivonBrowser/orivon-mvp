@@ -2,17 +2,19 @@
 // request it was asked for and the keys of its own seed; nothing here reads the Crypto's words about the payload.
 import { hex } from '@scure/base'
 import { SigHash } from '@scure/btc-signer'
-import { compressedPublicKey } from '../keys/secp256k1.js'
+import { compressedPublicKey, signSchnorr } from '../keys/secp256k1.js'
 import { decodeAddress, hash160, scriptKind, scriptOfKey, xOnlyOf } from '../btc/btc-address.js'
 import { signSimple } from '../btc/bip322.js'
 import { readMessagePayload } from '../btc/message-frame.js'
 import { btcPath, coinOf, ECDSA_SCHEME, KIND_OF_PURPOSE, parseBtcPath, sameAccount, SCHNORR_SCHEME, type BtcPath } from '../btc/btc-paths.js'
 import { derivationsOf, readPsbt, viewInputs, type Derivation, type InputView } from '../btc/psbt-inspect.js'
+import { BTC_SWAP_REFUND, finishRefund, inspectSwapRefund, parseSwapRefundPath, refundDigest } from '../btc/swap-refund.js'
 import type { SignRequest } from '../account.js'
 
 export const BTC_PSBT = 'btc-psbt'
 export const BTC_BIP322 = 'btc-bip322'
-export const BTC_PAYLOAD_TYPES: readonly string[] = [BTC_PSBT, BTC_BIP322]
+export { BTC_SWAP_REFUND }
+export const BTC_PAYLOAD_TYPES: readonly string[] = [BTC_PSBT, BTC_BIP322, BTC_SWAP_REFUND]
 
 export { ECDSA_SCHEME, SCHNORR_SCHEME }
 
@@ -68,13 +70,14 @@ function sighashAllowed (kind: 'p2wpkh' | 'p2tr', type: number | undefined): boo
 
 /**
  * Whether `entry` names a key of this seed that controls the input: its fingerprint is this seed's or zero (a filter),
- * its path is a Bitcoin path of the request's account, and the key derived at that path is the key the entry names and
- * pays to the input's own script. Returns the private key to sign with, or null.
+ * its path is the receive or change key of the request's own index (the two scripts the sheet counts as the person's),
+ * and the key derived at that path is the key the entry names and pays to the input's own script. Returns the private
+ * key to sign with, or null.
  */
 function ownKey (entry: Derivation, view: InputView, kind: 'p2wpkh' | 'p2tr', request: BtcPath, signer: BtcSigner): Uint8Array | null {
   if (entry.fingerprint !== 0 && entry.fingerprint !== signer.fingerprint) return null
   const parts = parseBtcPath(entry.path)
-  if (parts === null || !sameAccount(parts, request) || view.script === null) return null
+  if (parts === null || !sameAccount(parts, request) || parts.index !== request.index || view.script === null) return null
   const key = signer.privateKeyAt(btcPath(parts))
   if (key === null) return null
   const publicKey = compressedPublicKey(key)
@@ -91,6 +94,8 @@ function signPsbt (request: SignRequest, signer: BtcSigner): BtcSignResult {
   if (requested === null || !SCHEMES.has(request.scheme)) return refuse('path')
   const kind = KIND_OF_PURPOSE[requested.purpose]
   if (tx === null) return refuse('unreadable')
+  // A script-path spend is the swap refund's alone: the keys of the Account's addresses sign by the key path, whatever leaf a PSBT carries.
+  if (Array.from({ length: tx.inputsLength }, (_, index) => tx.getInput(index)).some((input) => input.tapLeafScript !== undefined && input.tapLeafScript.length > 0)) return refuse('unsupported')
   const views = viewInputs(tx)
   if (views.some((view) => view.contradictory)) return refuse('unproven')
   // A taproot signature commits to the amount and script of every input, so each must be there to be committed to.
@@ -131,11 +136,29 @@ function signPsbt (request: SignRequest, signer: BtcSigner): BtcSignResult {
   }
 }
 
+/**
+ * The refund of a swap: the key is the one at a swap-refund path and signs the leaf that names it, in a PSBT of one input and one output,
+ * and nothing else. The payee is the Crypto's to judge: it knows the address the call was made for.
+ */
+function signRefund (request: SignRequest, signer: BtcSigner): BtcSignResult {
+  if (!SCHEMES.has(request.scheme) || parseSwapRefundPath(request.path) === null) return refuse('path')
+  const key = signer.privateKeyAt(request.path)
+  if (key === null) return refuse('path')
+  try {
+    const read = inspectSwapRefund(request.payload, compressedPublicKey(key))
+    if (!read.ok) return refuse(read.reason === 'unreadable' ? 'unreadable' : 'failed')
+    return { ok: true, signature: finishRefund(read, signSchnorr(refundDigest(read), key, signer.auxRand)) }
+  } finally {
+    key.fill(0)
+  }
+}
+
 /** Signs a Bitcoin payload with the signer's keys; the Account has already checked that `request.path` is one it serves. */
 export function signBtcPayload (request: SignRequest, signer: BtcSigner): BtcSignResult {
   switch (request.payloadType) {
     case BTC_PSBT: return signPsbt(request, signer)
     case BTC_BIP322: return signMessage(request, signer)
+    case BTC_SWAP_REFUND: return signRefund(request, signer)
     default: return refuse('unsupported')
   }
 }

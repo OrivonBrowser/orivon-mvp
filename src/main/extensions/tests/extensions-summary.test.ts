@@ -45,6 +45,7 @@ describe('the access chip', () => {
   it('is red for every site, amber for a list of sites, and green for none, by the colours of the one risk table', () => {
     expect(accessChip(factsOf(['<all_urls>']), ALL)).toEqual({ label: 'All sites', tone: 'red' })
     expect(accessChip(factsOf(['*://*/*']), ALL)).toEqual({ label: 'All sites', tone: 'red' })
+    expect(accessChip(factsOf(['*://*.com/*', '*://*.org/*', '*://*.net/*', '*://*.eth/*']), ALL)).toEqual({ label: 'All sites', tone: 'red' })
     expect(accessChip(factsOf(['https://a.example/*', 'https://b.example/*', 'https://*.c.example/*']), ALL)).toEqual({ label: '3 sites', tone: 'amber' })
     expect(accessChip(factsOf(['https://a.example/*', 'https://a.example/other/*']), ALL)).toEqual({ label: '1 site', tone: 'amber' })
     expect(accessChip(factsOf([]), ALL)).toEqual({ label: 'No sites', tone: 'green' })
@@ -85,7 +86,7 @@ describe('the summary of an extension', () => {
       access: { label: 'All sites', tone: 'red' },
       score: { label: 'Not judged', tone: 'plain' }
     })
-    expect(summarizeExtension({ ...ENTRY, enabled: false }, factsOf([]), { siteAccess: ALL, judgement: { level: 4, by: 'Attila' } })).toMatchObject({
+    expect(summarizeExtension({ ...ENTRY, enabled: false, judgement: { level: 4, by: 'Attila' } }, factsOf([]), { siteAccess: ALL })).toMatchObject({
       enabled: false, access: { label: 'No sites' }, score: { label: 'L4 (Attila)' }
     })
   })
@@ -97,5 +98,15 @@ describe('the summary of an extension', () => {
     expect(summaryPart(ENTRY, factsOf(['<all_urls>']), deps)).toEqual({
       chips: { source: { label: 'From a file', tone: 'plain' }, access: { label: '1 site', tone: 'amber' }, score: { label: 'Not judged', tone: 'plain' } }
     })
+  })
+
+  it('reads the judgement the install question showed from the extension\'s entry, and says not judged only when the install had none', () => {
+    const prefs = createExtensionPrefsStore(null)
+    const deps = { prefs } as unknown as ExtensionsDomainDeps
+    const carried: InstalledExtension = { ...ENTRY, source: { kind: 'site', origin: 'https://carrier.example', declarationId: 'ext', crxPath: 'ext.crx', hash: 'a'.repeat(64) }, updater: { kind: 'site' } }
+    const scoreOf = (entry: InstalledExtension): unknown => (summaryPart(entry, factsOf([]), deps) as { chips: { score: unknown } }).chips.score
+    expect(scoreOf({ ...carried, judgement: { level: 3, by: 'Attila' } })).toEqual({ label: 'L3 (Attila)', tone: 'plain' })
+    expect(scoreOf(carried)).toEqual({ label: 'Not judged', tone: 'plain' })
+    expect(scoreOf(ENTRY)).toEqual({ label: 'Not judged', tone: 'plain' })
   })
 })

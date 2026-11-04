@@ -48,6 +48,11 @@ import { createExtensionCodeGrants } from './extension-code-grants.js'
 import { createExtensionEntries } from './extension-entries.js'
 import { codeFactsOf } from '../consent/code-grant-facts.js'
 import { forgetCodeFiles } from '../verifier/verifier-subsystem.js'
+import { indexRevocations } from '../../integrations/revocations.js'
+import { bundledRevocations } from '../integrations/bundled-revocations.js'
+import { revocationsInForce } from '../integrations/revocation-store.js'
+import { revocationOfExtension, turnOffRevokedExtensions } from './revoked-extensions.js'
+import type { ReasonFor } from './revoked-extensions.js'
 
 export interface ExtensionsApi {
   readonly installFromFolder: (dir: string, where?: InstallWhere) => Promise<InstallOutcome>
@@ -84,6 +89,10 @@ export interface ExtensionsApi {
   /** Rewrites the extension's loaded manifest from its base and `prefs`, then reloads it:
    * at once for 'now', once no page of it is open for 'quiet'. */
   readonly applyManifest: (id: string, mode: ApplyMode) => Promise<ApplyResult>
+  /** Switches off every enabled extension a Web3site carries that the revocation list now names; answers their ids. Run when a newer list is taken. */
+  readonly turnOffRevoked: () => Promise<readonly string[]>
+  /** Why Orivon turned this extension off, or undefined when the revocation list does not name it. Turning it on is refused while it does. */
+  readonly revocationOf: (extension: InstalledExtension) => string | undefined
 }
 
 /**
@@ -92,11 +101,13 @@ export interface ExtensionsApi {
  * (registry.ts's own header), so this replays the whole registry at every
  * boot. A single entry's load failure marks nothing, logs the error, and
  * the rest still load -- one damaged install must not strand every other
- * extension unloaded.
+ * extension unloaded. An extension the revocation list names is left out.
  */
-async function loadEnabledExtensions (userDataPath: string): Promise<void> {
+async function loadEnabledExtensions (userDataPath: string, reasonFor: ReasonFor): Promise<void> {
   for (const entry of readRegistry(userDataPath)) {
     if (!entry.enabled) continue
+    // One the revocation list names never runs, not even until the pass that switches it off.
+    if (revocationOfExtension(reasonFor, entry) !== undefined) continue
     try {
       // Never allowFileAccess: true -- extensions never get file:// access
       // (README.md's Design notes).
@@ -200,11 +211,16 @@ export const extensionsSubsystem: Subsystem = {
     // Decided at boot, before any file of the profile was opened: an existing profile keeps what it has.
     const seeds = !ctx.privateSession && startsFromDefaultProfile()
 
+    // The revocation list in force at the start: the registry of integrations is published after the extensions start, and answers from then on.
+    const startList = indexRevocations(revocationsInForce(userDataPath, bundledRevocations(), (message) => { console.warn(message) }))
+    const reasonFor: ReasonFor = (subject) => ctx.integrations === undefined ? startList.reasonFor(subject) : ctx.integrations.revocationFor(subject)
     // A private runtime loads the registry it was given, which holds only the extensions the person allowed in private
     // windows; every install route refuses there, and the store page's hook still starts (below).
-    await loadEnabledExtensions(userDataPath)
+    await loadEnabledExtensions(userDataPath, reasonFor)
 
     const install: InstallContext = { userDataPath, session: session.defaultSession, prompt: createExtensionInstallPrompt(), prefs, privateSession: ctx.privateSession, pinInstalled: () => shellServices()?.settings.get('extensions.pinInstalled') === true, clearExtensionStorage: async (id, target) => { await clearChromeStorage(target ?? session.defaultSession, id) }, profileSessions: profileExtensionSessions, closeSidePanels, codeGrants: createExtensionCodeGrants(() => ctx.broker, () => ctx.standards === undefined ? undefined : codeFactsOf(ctx.standards), undefined, forgetCodeFiles), entries: createExtensionEntries(() => ctx.integrations) }
+    const turnOffRevoked = async (): Promise<readonly string[]> => await turnOffRevokedExtensions({ list: () => readRegistry(userDataPath), reasonFor, turnOff: async (id) => { await setEnabled(install, id, false) } })
+    await turnOffRevoked()
     if (seeds) await seedBundledExtensions(install, currentDefaultProfileDir())
     const preloadPath = join(import.meta.dirname, '../preload/web-store.js')
     // Started in every runtime: a store tab in a private window must never reach the native
@@ -216,7 +232,13 @@ export const extensionsSubsystem: Subsystem = {
       installFromFolder: async (dir, where) => await installFromFolder(install, dir, where),
       installFromFile: async (filePath, where) => await installFromFile(install, filePath, where),
       uninstall: async (id) => { if (ctx.privateSession) throw new Error(PRIVATE_CHANGE_REASON); await uninstall(install, id) },
-      setEnabled: async (id, enabled) => { if (ctx.privateSession) throw new Error(PRIVATE_CHANGE_REASON); await setEnabled(install, id, enabled) },
+      setEnabled: async (id, enabled) => {
+        if (ctx.privateSession) throw new Error(PRIVATE_CHANGE_REASON)
+        const named = enabled ? readRegistry(userDataPath).find((entry) => entry.id === id) : undefined
+        const reason = named === undefined ? undefined : revocationOfExtension(reasonFor, named)
+        if (reason !== undefined) throw new Error(`Orivon turned this extension off: ${reason}`)
+        await setEnabled(install, id, enabled)
+      },
       list: () => readRegistry(userDataPath),
       installFromStore: store.installFromStore,
       checkForUpdates: store.checkForUpdates,
@@ -227,7 +249,9 @@ export const extensionsSubsystem: Subsystem = {
       restoreBundled: async (id) => await restoreBundledExtension(install, currentDefaultProfileDir(), id),
       prefs,
       commandKeys,
-      applyManifest: manifests.applyManifest
+      applyManifest: manifests.applyManifest,
+      turnOffRevoked,
+      revocationOf: (extension) => revocationOfExtension(reasonFor, extension)
     }
     installExtensionsInstallTestHook(extensionsApi)
     publishExtensions(ctx, extensionsApi)

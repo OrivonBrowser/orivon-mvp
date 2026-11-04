@@ -16,7 +16,7 @@ import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.j
 import { openInProgressStore } from './in-progress-store.js'
 import { eventForPhase, isFinishedState, step } from './leg-states.js'
 import type { RunEvent, RunState } from './leg-states.js'
-import { prepareLater } from './prepare-later.js'
+import { prepareLater, stopOfWaitingLeg } from './prepare-later.js'
 import { paymentsViewOf } from './payments-view.js'
 import type { ProblemReason } from './payments-view.js'
 import type { PaymentsView } from '../wallet/wallet-popover-view.js'
@@ -35,17 +35,22 @@ export interface PaymentPlan {
   readonly unit: { readonly symbol: string, readonly decimals: number }
   readonly amount: string
   readonly waived: readonly RuleKind[]
+  /** When the site stops accepting the payment: no leg is asked for its signature at or after it. */
+  readonly deadlineAt?: number
 }
 
 export interface ConfirmedPayment extends PaymentPlan { readonly [CONFIRMED]: true }
 
 /** Called by the code that holds the person's confirmation of a route, and by nothing that reads a message or a file. */
-export const confirmedPayment = (plan: PaymentPlan): ConfirmedPayment => ({ ...plan, [CONFIRMED]: true })
+export const confirmedPayment = (plan: PaymentPlan): ConfirmedPayment => ({ ...plan, details: plan.details.map((detail) => ({ ...detail, destination: UPPER_INVOICE.test(detail.destination) ? detail.destination.toLowerCase() : detail.destination })), [CONFIRMED]: true })
+
+/** A BOLT 11 invoice in the all-capitals form a QR code carries; it is kept in the lower case the stored file reads. */
+const UPPER_INVOICE = /^LN[A-Z0-9]{1,4090}$/
 
 export const isConfirmedPayment = (value: unknown): value is ConfirmedPayment => typeof value === 'object' && value !== null && (value as Record<symbol, unknown>)[CONFIRMED] === true
 
 export type BeginResult =
-  | { readonly ok: true, readonly id: string, readonly outcome: Promise<'paid' | 'failed'> }
+  | { readonly ok: true, readonly id: string, readonly outcome: Promise<'paid' | 'failed'>, /** The transaction id of the last leg once the payment ended, for the receipt a page reads; undefined when it did not end paid. */ readonly txid: Promise<string | undefined> }
   | { readonly ok: false, readonly reason: 'private' | 'busy' | 'not-confirmed' | 'invalid' | 'no-executor' | 'unwritable' }
 
 /** A payment that cannot go on without the person or a fix, as the Health view and the panel tell it. */
@@ -71,6 +76,8 @@ export interface RunnerDeps {
   readonly now: () => number
   readonly delay: (ms: number, signal: AbortSignal) => Promise<void>
   readonly pollMs?: number
+  /** Calls `fire` after `ms` and returns what cancels it; left out, a timer. */
+  readonly after?: (ms: number, fire: () => void) => () => void
   readonly log?: (message: string) => void
 }
 
@@ -91,8 +98,13 @@ export interface PaymentRunner {
 type Move = 'next' | 'poll' | 'retry' | 'parked'
 
 const MAX_TRIES = 5
-const NOTABLE: readonly StopReason[] = ['check-failed', 'rule-broken', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor']
+const NOTABLE: readonly StopReason[] = ['check-failed', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor']
 const SLOW_GRACE_MS = 600_000
+
+const afterMs = (ms: number, fire: () => void): (() => void) => {
+  const timer = setTimeout(fire, ms)
+  return () => { clearTimeout(timer) }
+}
 
 const isEnded = (payment: StoredPayment): boolean => payment.legs.some((leg) => leg.state === 'failed') || payment.legs.every((leg) => isFinishedState(leg.state))
 const isPaid = (payment: StoredPayment): boolean => payment.legs.every((leg) => leg.state === 'done')
@@ -110,6 +122,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   const tabs = new Map<string, number>()
   const drivers = new Map<string, Promise<void>>()
   const outcomes = new Map<string, (outcome: 'paid' | 'failed') => void>()
+  const finals = new Map<string, (txid: string | undefined) => void>()
   const listeners = new Set<() => void>()
   const aborter = new AbortController()
 
@@ -158,6 +171,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   }
 
   function settle (payment: StoredPayment): void {
+    finals.get(payment.id)?.(isPaid(payment) ? payment.legs[payment.legs.length - 1]?.held?.txid : undefined)
+    finals.delete(payment.id)
     outcomes.get(payment.id)?.(isPaid(payment) ? 'paid' : 'failed')
     outcomes.delete(payment.id)
     tabs.delete(payment.id)
@@ -175,7 +190,11 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     return live ? { payer: { origin: payment.payer, sender }, live } : { payer: { origin: payment.payer, background: true }, live }
   }
 
+  /** Funds that already moved stay in the person's wallet: a payment the site no longer accepts is ended, never signed late. */
+  const pastDeadline = (payment: StoredPayment): boolean => payment.deadlineAt !== undefined && deps.now() >= payment.deadlineAt
+
   async function ready (payment: StoredPayment, at: number, signal: AbortSignal, tries: number): Promise<Move> {
+    if (pastDeadline(payment)) return end(payment, at, 'deadline-passed')
     if (at > 0) {
       const prepared = await prepareLater(deps, payment, at, signal)
       if (!prepared.ok) {
@@ -190,7 +209,26 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     return 'next'
   }
 
-  async function ask (payment: StoredPayment, at: number, signal: AbortSignal, tries: number): Promise<Move> {
+  async function ask (waiting: StoredPayment, at: number, signal: AbortSignal, tries: number): Promise<Move> {
+    let payment = waiting
+    if (pastDeadline(waiting)) return end(waiting, at, 'deadline-passed')
+    if (at > 0) {
+      // A leg that waited for its signature, over a closed sheet or a relaunch, meets the checks it met on the way out of `quoted` before it is asked.
+      // A Lightning leg is never prepared twice (its swap and invoice are kept): its executor judges the kept swap.
+      const kept = (waiting.legs[at] as StoredLeg).leg
+      if (kept.expiresAt <= deps.now() && kept.mechanism !== 'lightning') {
+        const again = await prepareLater(deps, waiting, at, signal)
+        if (!again.ok) {
+          if (signal.aborted) return 'parked'
+          return again.retry && tries < MAX_TRIES ? 'retry' : end(waiting, at, again.reason)
+        }
+        payment = withLeg(waiting, at, { leg: again.leg, prepared: again.prepared })
+        commit(payment)
+      } else {
+        const stopped = stopOfWaitingLeg(deps, waiting, at)
+        if (stopped !== undefined) return end(waiting, at, stopped)
+      }
+    }
     const stored = payment.legs[at] as StoredLeg
     const executor = deps.executorFor(stored.leg.facilitator)
     if (executor === undefined || stored.prepared === undefined) return end(payment, at, 'no-executor')
@@ -198,7 +236,12 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     // The first signature is asked on the tab that paid; with that tab gone, nothing has moved and the payment ends.
     if (at === 0 && !where.live) return end(payment, at, 'interrupted', 'broke')
     const { prepared } = stored
-    const attempt = async (payer: Payer): Promise<LegState> => await executor.start(confirmedLeg({ leg: stored.leg, prepared, destination: stored.destination, payer }), signal)
+    // A sheet still open when the deadline passes is closed, so a leg is never signed after it.
+    const limit = new AbortController()
+    const stopRun = (): void => { limit.abort() }
+    signal.addEventListener('abort', stopRun, { once: true })
+    const cancelTimer = payment.deadlineAt === undefined ? undefined : (deps.after ?? afterMs)(Math.max(0, payment.deadlineAt - deps.now()), stopRun)
+    const attempt = async (payer: Payer): Promise<LegState> => await executor.start(confirmedLeg({ leg: stored.leg, prepared, destination: stored.destination, payer }), limit.signal)
     let held: LegState
     try {
       try {
@@ -209,6 +252,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
         else throw error
       }
     } catch (error) {
+      if (pastDeadline(payment)) return end(payment, at, 'deadline-passed')
       if (signal.aborted) return 'parked'
       switch (error instanceof LegError ? error.kind : 'unavailable') {
         case 'declined': return end(payment, at, 'rejected', 'rejected')
@@ -216,6 +260,9 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
         case 'cancelled': return at === 0 ? end(payment, at, 'interrupted') : park(payment.id, 'waiting-signature')
         case 'unavailable': return tries < MAX_TRIES ? 'retry' : at === 0 ? end(payment, at, 'network-failed') : park(payment.id, 'waiting-signature')
       }
+    } finally {
+      cancelTimer?.()
+      signal.removeEventListener('abort', stopRun)
     }
     if (eventForPhase('awaiting-signature', held.phase) !== 'signed') return end(payment, at, 'check-failed')
     const next = move(payment, at, 'signed', { held })
@@ -257,10 +304,17 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       next = await executor.refund(stored.held as LegState, payerOf(payment).payer, signal)
     } catch (error) {
       if (signal.aborted) return 'parked'
+      // Signed bytes are held: what is left is sending them again, which is no question to the person and goes on being tried.
+      if ((stored.held as LegState).refundHex !== undefined && error instanceof LegError && error.kind === 'unavailable') return 'poll'
       // A refund the person answered no, or closed, stays due: it is asked again at the next launch or from the panel, never in a loop here.
       return park(payment.id, error instanceof LegError && error.kind === 'refused' ? 'check-failed' : 'waiting-refund')
     }
     const event = eventForPhase(stored.state, next.phase)
+    if (event === undefined && next.phase === 'refund-pending' && next.refundHex !== undefined) {
+      // Signed and sent, not yet in a block: kept as it is, so that a restart sends the same bytes and asks nothing.
+      if (JSON.stringify(next) !== JSON.stringify(stored.held)) commit(withLeg(payment, at, { held: next }))
+      return 'poll'
+    }
     if (event === undefined) return park(payment.id, 'waiting-refund')
     commit(move(payment, at, event, { held: next }))
     return 'next'
@@ -317,6 +371,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       amount: input.amount,
       waived: input.waived,
       createdAt: now,
+      ...(input.deadlineAt === undefined ? {} : { deadlineAt: input.deadlineAt }),
       legs: legs.map((leg, at): StoredLeg => ({ leg, destination: (details[at] as { destination: string }).destination, ...(details[at]?.refund === undefined ? {} : { refund: details[at]?.refund as string }), ...(at === 0 ? { prepared: first } : {}), state: 'quoted', since: now }))
     }
     // A plan the next launch could not read is refused now, while the person is still at the sheet.
@@ -328,9 +383,10 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     }
     tabs.set(id, payer.sender)
     const outcome = new Promise<'paid' | 'failed'>((resolve) => { outcomes.set(id, resolve) })
+    const txid = new Promise<string | undefined>((resolve) => { finals.set(id, resolve) })
     changed()
     start(id)
-    return { ok: true, id, outcome }
+    return { ok: true, id, outcome, txid }
   }
 
   function resume (): void {

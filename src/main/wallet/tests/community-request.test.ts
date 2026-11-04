@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest'
+import { communityRequestRefusal } from '../integration-crypto.js'
+
+const OWN = "m/44'/9999'/0'/0/0"
+
+describe('what a coin a site defined may ask an Account to sign', () => {
+  it('lets a digest be signed at a path no coin of Orivon\'s uses', () => {
+    expect(communityRequestRefusal({ payloadType: 'digest-ecdsa', path: OWN })).toBeUndefined()
+    expect(communityRequestRefusal({ payloadType: 'digest-schnorr', path: "m/44'/9999'/7'/1/3" })).toBeUndefined()
+  })
+
+  it.each([
+    ['eth-transaction'],
+    ['eth-personal-message'],
+    ['eth-typed-data'],
+    ['btc-psbt'],
+    ['btc-bip322'],
+    ['nostr-event']
+  ])('refuses %s, which only the coin\'s own Crypto in Orivon builds', (payloadType) => {
+    const words = communityRequestRefusal({ payloadType, path: OWN })
+    expect(words).toContain(payloadType)
+    expect(words).toMatch(/^A coin a site defines cannot/)
+  })
+
+  it('refuses a payload type Orivon has no handler for', () => {
+    expect(communityRequestRefusal({ payloadType: 'made-up', path: OWN })).toMatch(/made-up/)
+  })
+
+  it('refuses the digest of an official address, so the transaction hash of the main address cannot be signed as a digest', () => {
+    const words = communityRequestRefusal({ payloadType: 'digest-ecdsa', path: "m/44'/60'/0'/0/0" })
+    expect(words).toContain("m/44'/60'/0'/0/0")
+  })
+
+  it.each([
+    ["m/44'/60'/0'/0/0", 'MetaMask'],
+    ["m/44'/60'/0'/0/41", 'MetaMask'],
+    ["m/44'/60'/3'/0/0", 'Ledger Live'],
+    ["m/44'/60'/0'/9", 'legacy'],
+    ["m/84'/0'/0'/0/5", 'BIP-84'],
+    ["m/84'/1'/0'/0/0", 'BIP-84 testnet'],
+    ["m/84'/0'/0'/2/1", 'swap refunds'],
+    ["m/86'/0'/0'/0/2", 'BIP-86'],
+    ["m/44'/1237'/0'/0/0", 'NIP-06'],
+    ["m/44'/1237'/12'/0/0", 'NIP-06']
+  ])('refuses %s (%s) with any digest type', (path) => {
+    expect(communityRequestRefusal({ payloadType: 'digest-ecdsa', path })).toContain(path)
+    expect(communityRequestRefusal({ payloadType: 'digest-schnorr', path })).toContain(path)
+  })
+
+  it('refuses a path that is not a path, and the root', () => {
+    for (const path of ['', 'm', 'x/1', "m/44'/60'/0'/0/0/", "m/4294967296", 'm/1/{*}']) {
+      expect(communityRequestRefusal({ payloadType: 'digest-ecdsa', path })).toBeDefined()
+    }
+  })
+})

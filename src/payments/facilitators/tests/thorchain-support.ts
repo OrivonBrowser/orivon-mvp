@@ -98,5 +98,5 @@ export function createNode (): Node {
 }
 
 export function deps (node: Node, over: Partial<ThorchainDeps> = {}): ThorchainDeps {
-  return { now: () => NOW, receiptsProvable: () => true, ethereumChain: async () => 1, bitcoinNetwork: 'mainnet', thornode: node.reads, ...over }
+  return { now: () => NOW, receiptsProvable: () => true, ethereumChain: async () => 1, bitcoinNetwork: 'mainnet', thornode: node.reads, code: async () => new Uint8Array(), ...over }
 }

@@ -7,7 +7,8 @@ import {
 } from './extension-manifest.js'
 import type { ExtensionManifestFacts, ExtensionReach } from './extension-manifest.js'
 
-export type ExtensionInstallSource = 'unpacked' | 'file' | 'store'
+/** Where the package came from: `site` is a copy a Web3site carries, which is neither a file the person picked nor the store's. */
+export type ExtensionInstallSource = 'unpacked' | 'file' | 'store' | 'site'
 
 /** One standard code the extension asks for, as a row of "Uses from your browser": main words it from the standards it holds, so this file stays free of the registry. */
 export interface ExtensionUseRow {
@@ -33,6 +34,8 @@ export interface ExtensionInstallScore {
 export interface ExtensionInstallExtras {
   readonly uses?: readonly ExtensionUseRow[]
   readonly score?: ExtensionInstallScore
+  /** The name of the site that carries the copy, for a `site` source: the question says whose it is whether or not the copy was judged. */
+  readonly carrier?: string
   /** The name to show when the manifest's own is a reference the extension's pages resolve (`__MSG_name__`). */
   readonly name?: string
   /** The description to show when the manifest's own is such a reference. */
@@ -47,6 +50,8 @@ export interface ExtensionInstallRows {
   /** One line per API permission that has words. */
   readonly permissions: readonly string[]
   readonly uses: readonly ExtensionUseRow[]
+  /** "Carried by: ..." for a copy a Web3site carries, which the store did not publish; absent for any other source. */
+  readonly carried?: string
   /** "Web3 Score: ..." for the copy being installed. */
   readonly score: string
 }
@@ -68,16 +73,19 @@ const MAX_LISTED_OPTIONAL = 6
 /** The name in the typographic quotes a title wears. */
 const quoted = (name: string): string => `\u201c${name}\u201d`
 
-const TITLE_BY_SOURCE: Record<ExtensionInstallSource, (name: string) => string> = {
+const TITLE_BY_SOURCE: Record<ExtensionInstallSource, (name: string, carrier: string) => string> = {
   unpacked: (name) => `Load ${quoted(name)}?`,
   file: (name) => `Install ${quoted(name)}?`,
-  store: (name) => `Add ${quoted(name)} to Orivon?`
+  store: (name) => `Add ${quoted(name)} to Orivon?`,
+  site: (name, carrier) => `Add ${quoted(name)} from ${carrier}?`
 }
 
 const NOT_JUDGED = 'Web3 Score: not judged'
+const UNNAMED_CARRIER = 'a site'
 
-function scoreLineOf (score: ExtensionInstallScore | undefined): string {
-  return score === undefined ? NOT_JUDGED : `Web3 Score: L${String(score.level)} (${score.by}), for the copy ${score.carrier} carries`
+function scoreLineOf (score: ExtensionInstallScore | undefined, carrier: string | undefined): string {
+  if (score !== undefined) return `Web3 Score: L${String(score.level)} (${score.by}), for the copy ${score.carrier} carries`
+  return carrier === undefined ? NOT_JUDGED : `${NOT_JUDGED}, for the copy ${carrier} carries`
 }
 
 /** What `describeExtensionInstall` answers: a description that always has its rows. */
@@ -95,6 +103,7 @@ export interface ExtensionInstallWithRows extends ExtensionInstallDescription {
  */
 export function describeExtensionInstall (facts: ExtensionManifestFacts, source: ExtensionInstallSource, extras: ExtensionInstallExtras = {}): ExtensionInstallWithRows {
   const name = extras.name ?? facts.name
+  const carrier = source === 'site' ? extras.carrier ?? extras.score?.carrier : undefined
   const reach = hostReach(facts)
   const host = describeHostAccess(facts)
 
@@ -111,11 +120,18 @@ export function describeExtensionInstall (facts: ExtensionManifestFacts, source:
   }
 
   return {
-    title: TITLE_BY_SOURCE[source](name),
+    title: TITLE_BY_SOURCE[source](name, carrier ?? UNNAMED_CARRIER),
     message: extras.description ?? facts.description ?? name,
     detail: lines.join('\n'),
     warning: reach === 'all-sites',
-    rows: { reach, ...(host === undefined ? {} : { host }), permissions, uses: extras.uses ?? [], score: scoreLineOf(extras.score) }
+    rows: {
+      reach,
+      ...(host === undefined ? {} : { host }),
+      permissions,
+      uses: extras.uses ?? [],
+      ...(source === 'site' ? { carried: `Carried by: ${carrier ?? UNNAMED_CARRIER}, not from the Chrome Web Store` } : {}),
+      score: scoreLineOf(extras.score, carrier)
+    }
   }
 }
 

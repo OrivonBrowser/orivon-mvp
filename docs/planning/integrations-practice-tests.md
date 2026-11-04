@@ -2368,12 +2368,12 @@ PT-S5-03-1  The first start with the system keyring creates Main account without
 ````
 PT-S5-03-2  On a Linux computer with no keyring there is no wallet, a card says so, and nothing is written, until a phrase is imported and kept in memory
   Added:     2026-10-30, S5-03, branch wip/int-S5-03
-  Check:     With no secret service on the session bus (or with --password-store=basic), the first start makes no account and no wallet folder, the Available networks popup and the Health view show Main account (this computer) with Needs setup: no OS keyring and a button that opens Integrations, the toolbar dot is amber, and the card is still there after a restart
+  Check:     With no secret service on the session bus (or with --password-store=basic), the first start makes no account and no wallet folder, the Available networks popup and the Health view show Main account (this computer) with Needs setup: no OS keyring and two buttons, Open in Integrations and Import a recovery phrase, the toolbar dot is amber, and the card is still there after a restart; an account imported there lasts until Orivon is closed and writes nothing
   Why here:  The end-to-end test starts every browser with --password-store=basic and checks the card; whether the backends a real computer reports with no keyring (basic_text, and unknown before the app is ready) both read as none, and how the card reads beside the other cards in the person's window, is only seen on the computer
   Setup:     A Linux desktop session with no running secret service (a minimal window manager, or a container with a display), or the browser started with --password-store=basic. A test build of this branch with the test phrase off
-  Steps:     1. Start the browser on a fresh profile. 2. Open the Available networks popup. 3. Press Open in Integrations. 4. Look for a wallet folder in the profile. 5. Quit and start again
-  Expected:  The card names Main account (this computer), says Account, and reads Needs setup: no OS keyring; the button opens the Health view with the same card; the dot is amber; there is no wallet folder; after the restart the card is the same
-  Failure:   A wallet folder or a keystore file: something was written with no keyring. No card: the person has no wallet and no way to know why. A card on a computer with a working keyring: the backend was read before the app was ready
+  Steps:     1. Start the browser on a fresh profile. 2. Open the Available networks popup. 3. Press Open in Integrations. 4. Press Import a recovery phrase on the card, import a throwaway phrase on the page it opens, and read the card and the wallet popover again. 5. Look for a wallet folder in the profile. 6. Quit and start again
+  Expected:  The card names Main account (this computer), says Account, and reads Needs setup: no OS keyring; Open in Integrations opens the Health view with the same card; Import a recovery phrase opens orivon://wallet/import; the dot is amber; there is no wallet folder. After step 4 the page says the account is imported until Orivon is closed, its card in orivon://wallet reads Lasts until you close Orivon, and the account's addresses are in the wallet popover; there is still no wallet folder. After the restart the account is gone and the card is back
+  Failure:   A wallet folder or a keystore file: something was written with no keyring. No card: the person has no wallet and no way to know why. A card on a computer with a working keyring: the backend was read before the app was ready. An imported account still there after the restart: the phrase was written without the keyring
   Evidence:  The popup and the Health view as screenshots, the profile folder's listing, and the output of the secret-service check used for the setup
   Status:    open
 ````
@@ -2381,12 +2381,12 @@ PT-S5-03-2  On a Linux computer with no keyring there is no wallet, a card says 
 ````
 PT-S5-03-3  A private window never makes, shows or lists an account, whether it is opened from a running window or started as a private process, on Linux, Windows and macOS
   Added:     2026-10-30, S5-03, branch wip/int-S5-03
-  Check:     From a window that has the built-in account and a working keyring, a new private window has no wallet folder in its own temporary profile, no Account card in its popup or Health view, no account in its list, and no row for the built-in Account unless the person turned on Allow in private windows for it; turning that switch on in a normal window lists the row in the next private window and still makes and shows no account there
+  Check:     From a window that has the built-in account and a working keyring, a new private window has no wallet folder in its own temporary profile, no Account card in its popup or Health view, no account in its list, and no row for the built-in Account unless the person turned on Allow in private windows for it; turning that switch on in a normal window lists the row in the next private window, which then lists the opening profile's accounts read-only and still makes, imports, reveals and copies none
   Why here:  The tests start a private process with the keyring and a test phrase in its environment, which is how a private window is opened from a running one; only a person's own session shows that the real keyring, the real profile and a window opened from the menu do the same, on every system, and how the page reads in a private window
   Setup:     A test build of this branch (fake keyring and test phrase off) on each system with a profile that has made Main account; the first practice test done first. The Integrations page open in a normal window to reach Allow in private windows
-  Steps:     1. Open a private window from the menu. 2. In it, open the Available networks popup, the Health view and the Accounts list in the Integrations page if present. 3. Look for a wallet folder in the private window's temporary profile while it is open (the folder named in its process arguments). 4. Close it. In a normal window open the page of the built-in Account and turn on Allow in private windows. 5. Open a new private window and repeat 2 and 3. 6. Turn the switch off again
-  Expected:  Step 2 and 3: no card, no account, no wallet folder, no row for the built-in Account. Step 5: the row is listed, with no account, no card and no wallet folder. The normal window's keystore is byte for byte the same throughout. After step 6 the next private window lists no row
-  Failure:   A wallet folder in a private profile: an account or a keystore was made or copied there. A card in a private window on a computer with no keyring: the card was drawn from the keyring and not from the process. The switch on and an account made in the private window: creating there is not refused
+  Steps:     1. Open a private window from the menu. 2. In it, open the Available networks popup, the Health view and the Accounts list in the Integrations page if present. 3. Look for a wallet folder in the private window's temporary profile while it is open (the folder named in its process arguments). 4. Close it. In a normal window open the page of the built-in Account and turn on Allow in private windows. 5. Open a new private window and repeat 2 and 3; then try to create an account and to import a phrase there. 6. Turn the switch off again
+  Expected:  Step 2 and 3: no card, no account, no wallet folder, no row for the built-in Account. Step 5: the row is listed with Manage in Wallet and the profile's accounts are listed as its own, with no card and no wallet folder; creating and importing are refused. The normal window's keystore is byte for byte the same throughout. After step 6 the next private window lists no row
+  Failure:   A wallet folder in a private profile: an account or a keystore was made or copied there. A card in a private window on a computer with no keyring: the card was drawn from the keyring and not from the process. The switch on and an account made or imported in the private window: creating there is not refused
   Evidence:  The private window's popup and Health view, the listing of its temporary profile, and the normal window's keystore before and after
   Status:    open
 ````
@@ -2425,9 +2425,9 @@ PT-S5-04-3  A private window opened from a profile signs with the opening profil
   Check:     With Allow in private windows turned on for the built-in Account, a private window opened from a profile that has made Main account lists that account as ready and answers the public key of the opening profile; with the switch off it lists none
   Why here:  Every unit and end-to-end test uses a fake keyring or a keyring that does not rotate. Whether the operating system's keyring opens, in a process with a fresh data folder, a seal made by another process is the operating system's own behaviour: on Windows the key that wraps safeStorage's secret lives in the data folder's Local State file, which a private window does not have, so every account may read as locked there; on Linux the backend is chosen by a switch the private window must be told
   Setup:     An ordinary build of this branch on Windows, on macOS and on Linux with a working keyring (a Linux desktop started with and without --password-store), a profile with Main account made, and Allow in private windows turned on for the built-in Account in a normal window
-  Steps:     1. Open a private window from the profile's menu. 2. Open the wallet list in the private window (the Available networks popup or the Health view) and note the state of Main account. 3. Ask the Account for the public key at m/44'/60'/0'/0/0 from the private window, with the __orivonDevWallet hook of a test build or a page that asks for one. 4. Compare it with the key the profile's own window gets. 5. Turn the switch off and open another private window
-  Expected:  Step 2: Main account is ready on every system. Step 3 and 4: the same 33-byte key. Step 5: no account is listed. The profile's keystore file is unchanged and the private window's folder holds no wallet folder
-  Failure:   Main account reads locked in the private window on Windows or macOS: the keyring cannot open the opener's seal from a fresh data folder. The fix needs the opener's keyring block copied into the private folder, which is key material, so it waits for the owner's decision; do not copy it on your own. A locked account on Linux with a non-default backend: the switch was not passed on
+  Steps:     1. Open a private window from the profile's menu. 2. Open orivon://integrations, Accounts in the private window, and the Available networks popup and the Health view, and note the health of Main account. 3. Ask the Account for the public key at m/44'/60'/0'/0/0 from the private window, with the __orivonDevWallet hook of a test build or a page that asks for one. 4. Compare it with the key the profile's own window gets. 5. Turn the switch off and open another private window
+  Expected:  Step 2: Main account is listed with a health dot that is not failing, and no card names it, on every system. Step 3 and 4: the same 33-byte key. Step 5: no account is listed. The profile's keystore file is unchanged and the private window's folder holds no wallet folder
+  Failure:   A card Needs setup: the OS keyring is locked on Windows or macOS: the keyring cannot open the opener's seal from a fresh data folder. The fix would copy the opener's keyring block into the private folder, which is key material the owner has not allowed: write down the system, the keyring and the card's words for the owner, and do not copy it on your own. A locked account on Linux with a non-default backend: the switch was not passed on
   Evidence:  A screenshot of the list and the key, on each system, and the command line of the private window
   Status:    open
 ````
@@ -2452,7 +2452,7 @@ PT-S5-05-2  What the built-in Ethereum wallet signs is accepted by an independen
   Added:     2026-10-30, S5-05, branch wip/int-S5-05
   Check:     A message, a piece of typed data and a transaction signed through ETH_0_1 verify with a tool that shares no code with the browser, the transaction is accepted by Sepolia, and the confirmation sheet names an unlimited token approval before it is signed
   Why here:  The unit tests compare the signatures with published values and with two other implementations of the same specifications; only a node of the real network shows that what is signed is a transaction the chain accepts, and only the finished sheet shows how the one-line facts are drawn, cut and escaped
-  Setup:     A build that has the wallet service and the confirmation sheet, run through the headless launcher with a fresh profile and the built-in Account, with the developer setting that makes Sepolia the browser's network, and an Ethereum node on Sepolia the build reaches. Foundry's `cast` installed. The built-in Account's first address funded with test ETH and with a test ERC-20 token. A test page that asks for ETH_0_1 and calls its functions with the values below
+  Setup:     A build that has the wallet service and the confirmation sheet, run through the headless launcher with a fresh profile and the built-in Account, with the light client off and a node of the person's own on Sepolia first in the Ethereum order of Integrations (a transaction is prepared against the chain the first node of that order answers; no setting names a network for a page). Foundry's `cast` installed. The built-in Account's first address funded with test ETH and with a test ERC-20 token. A test page that asks for ETH_0_1 and calls its functions with the values below
   Steps:     1. Call signMessage with the bytes of "Hello World", read the sheet, and confirm. Run `cast wallet verify --address <the address> "Hello World" <the signature>`. 2. Call signTypedData with the Mail request of EIP-712 and confirm; check the signature with `cast wallet verify --data` on the same JSON. 3. Call signTransaction for approve(<a second address>, 2^256-1) on the test token with chainId 11155111 and leave the nonce, gas and fees out; read the sheet, then confirm. Decode the result with `cast decode-tx` and send it with `cast publish --rpc-url <the node>`. 4. Call signTransaction with chainId 1 and read the answer. 5. Call signMessage with a text of 5 000 characters made of letters, new lines and the character U+202E, and read the sheet
   Expected:  Step 1 and step 2 print "Validation succeeded". Step 3's sheet reads "Let <spender> spend all your <token>, with no limit" with a warning that the approval is unlimited, and shows the network as Sepolia; the decoded transaction has the nonce, gas limit and fees the sheet showed, `cast publish` returns a hash, and the receipt has status 1. Step 4 rejects with invalid and no sheet appears. Step 5's sheet shows one line of at most 500 characters in which the new lines and U+202E are written as \u{a} and \u{202e}, and no row or warning other than the browser's own
   Failure:   A signature that does not verify: the payload the Account hashed is not the one the tool hashed; compare the digest in the signing log with `cast hash-message`. A transaction the node refuses with "nonce too low" or "intrinsic gas too low": prepare filled the field from a stale read. A sheet that reads "Contract call (unknown function ...)" for step 3: the facts decoder did not read the data the Account signed. A sheet in step 5 that shows a second line or a right-to-left row: text from the request reached the screen unescaped
@@ -2483,7 +2483,7 @@ PT-S5-07-1  The Nostr key a recovery phrase gives in Orivon is the key an indepe
   Check:     The public key (hex and npub) that a page gets from getPublicKey for the Account's first Nostr address equals the one a separate NIP-06 implementation derives from the same recovery phrase at m/44'/1237'/0'/0/0
   Why here:  The vectors in the unit tests are two published rows run by Orivon's own code and by an independent checker on the machine that runs the tests; only a second program on the real computer, fed the phrase a person would type, shows the whole path from the phrase to the npub agrees on each system
   Setup:     A test build of this branch with the wallet, a site connection and a window.nostr page on a Windows and a macOS computer, each with a fresh profile and the throwaway phrase "leader monkey parrot ring guide accident before fence cannon height naive bean" imported as the Account (published NIP-06 test phrase, no value on it). A second NIP-06 tool that does not share Orivon's code, for example a browser-based key tool run offline or another Nostr client with its own import. A fixture page that calls window.nostr.getPublicKey() and prints the answer
-  Steps:     1. Open the fixture page in a tab and answer the connection question with a separate address for this site off. 2. Read the key the page prints. 3. In the independent tool, import the same phrase and read the key at account index 0. 4. Compare the two npubs and the two hex keys
+  Steps:     1. Open the fixture page in a tab and answer the connection question with Use a separate address for this site off (a separate address would give another key). 2. Read the key the page prints. 3. In the independent tool, import the same phrase and read the key at account index 0. 4. Compare the two npubs and the two hex keys
   Expected:  Both tools show 17162c921dc4d2518f9a101db33695df1afb56ab82f5ff3e5da6eec3ca5cd917 as the hex key and the npub that encodes it, and the page prints the same pair. The connection question names the Nostr address, not a hex string alone
   Failure:   A different key from the same phrase: the derivation path or the x-only conversion differs from the standard, and every client that reads a note signed here sees another author. An npub that does not match its hex key: the bech32 encoding is wrong
   Evidence:  The page's printed pair, the independent tool's pair, and the phrase used
@@ -2496,23 +2496,23 @@ PT-S5-07-2  A private message written by a real Nostr client is read in Orivon, 
   Check:     A NIP-44 message that a real client encrypts to Orivon's Nostr key decrypts in Orivon to the same text, and one that Orivon encrypts to that client's key decrypts in the client, with an accented letter and an emoji in the text
   Why here:  The unit tests check the published NIP-44 vectors and Orivon's own round trips; whether another maintained implementation, with its own handling of padding and of the version byte, accepts what Orivon writes and the reverse, is only seen against a real client
   Setup:     The build and profile of the first practice test on a Windows and a macOS computer. A real Nostr client or library that offers NIP-44 version 2 (not NIP-04) with a key of its own, and a fixture page that calls window.nostr.nip44.encrypt(peer, text) and window.nostr.nip44.decrypt(peer, payload) with the client's public key as peer
-  Steps:     1. In the real client, encrypt "grüße 🌍 from the client" to Orivon's Nostr public key and copy the payload. 2. On the fixture page decrypt that payload with the client's key as peer; the question appears: read it before answering and answer Allow. 3. On the page encrypt "grüße 🌍 from Orivon" to the client's key; read the question, answer Allow, copy the payload. 4. Decrypt that payload in the real client. 5. Cancel the question on one more decrypt call
-  Expected:  Step 2 prints the client's text exactly and the question named a private message from the client's npub without showing its text. Step 3's question shows the text to be encrypted and the recipient's npub. Step 4 prints the Orivon text exactly. Step 5 gives the page an error and no text
-  Failure:   A refusal of the client's payload in step 2: a difference in padding or in the version byte from the standard. A client that cannot read step 3's payload while Orivon can read its own: the same difference on the writing side. A question that shows the hidden text of a message to be read: the facts leak what the person has not chosen to read
-  Evidence:  Both payloads, the texts read at each end, and the two questions
+  Steps:     1. In the real client, encrypt "grüße 🌍 from the client" to Orivon's Nostr public key and copy the payload. 2. On the fixture page decrypt that payload with the client's key as peer; the question for the right to encrypt appears first: answer Allow on this site, then read the sheet before pressing Read. 3. On the page encrypt "grüße 🌍 from Orivon" to the client's key; read the sheet and press Encrypt, then copy the payload. 4. Decrypt that payload in the real client. 5. Press Reject on the sheet of one more decrypt call
+  Expected:  Step 2 prints the client's text exactly and the sheet named a private message from the client's npub without showing its text. Step 3's sheet shows the text to be encrypted and the recipient's npub. Step 4 prints the Orivon text exactly. Step 5 gives the page an error and no text
+  Failure:   A refusal of the client's payload in step 2: a difference in padding or in the version byte from the standard. A client that cannot read step 3's payload while Orivon can read its own: the same difference on the writing side. A sheet that shows the hidden text of a message to be read: the facts leak what the person has not chosen to read
+  Evidence:  Both payloads, the texts read at each end, and the two sheets
   Status:    open
 ````
 
 ````
 PT-S5-07-3  Signing a Nostr event asks every time and shows what the event is, whatever its kind, on Windows and macOS
   Added:     2026-10-30, S5-07, branch wip/int-S5-07
-  Check:     A page that signs a note (kind 1), a profile (kind 0), a follow list (kind 3) and a deletion (kind 5) is asked before each signature, the question names the kind and its effect with the text or tag counts, and the strongest kinds read as warnings; the signed event a real client verifies is the one that was shown
-  Why here:  The unit tests decode the facts from the payload bytes and check the tone for each kind; how the question reads in the real window, in both systems' fonts and with a long text, and that a real client accepts the signature, is only judged on the finished build
+  Check:     A page that signs a note (kind 1), a profile (kind 0), a follow list (kind 3) and a deletion (kind 5) draws the confirmation sheet before each signature, the sheet names the kind and its effect with the text or tag counts, and the strongest kinds read as warnings; the signed event a real client verifies is the one that was shown
+  Why here:  The unit tests decode the facts from the payload bytes and check the tone for each kind; how the sheet reads in the real window, in both systems' fonts and with a long text, and that a real client accepts the signature, is only judged on the finished build
   Setup:     The build and profile of the first practice test on a Windows and a macOS computer, with the fixture page of the second. A real Nostr client or a relay tool that verifies an event's id and signature. The page signs, one after the other, a note of 2000 characters with a newline, an empty profile object, a follow list of 3 people, and a deletion of one event
-  Steps:     1. Run the four calls one at a time from the page; for each read the question before answering and note its wording and tone. 2. Answer Allow to each and copy the event the page gets. 3. Verify each event in the real client or relay tool. 4. Run the note call again and answer Deny. 5. Open the signing log in the wallet page
-  Expected:  Four separate questions appear, one per call, none skipped after the first Allow. The note is the quietest and names a short note with the start of its text; the profile, the follow list and the deletion each say in a sentence what they change and read louder. Every event verifies (id and signature) in the real tool. Step 4 gives the page an error and no event. The log lists the site, the account, the operation and the time of each call and none of the texts
+  Steps:     1. Run the four calls one at a time from the page, answering the question for the right to sign with Allow on this site at the first; for each read the sheet before pressing its button and note its wording and tone. 2. Press Sign on each (a profile, a follow list and a deletion take two presses) and copy the event the page gets. 3. Verify each event in the real client or relay tool. 4. Run the note call again and press Reject. 5. Open the signing log (Activity) in the wallet page
+  Expected:  Four separate sheets appear, one per call, none skipped after the first Allow. The note is the quietest and names a short note with the start of its text; the profile, the follow list and the deletion each say in a sentence what they change and read louder. Every event verifies (id and signature) in the real tool. Step 4 gives the page an error and no event. The log lists the site, the account, the operation and the time of each call and none of the texts
   Failure:   A call that signs with no question after the first Allow: the per-call confirmation of the account section was bypassed. A question that shows nothing of the event: the facts were not decoded from the signed bytes. An event the real tool refuses: the id or the serialization differs from NIP-01. A text in the log: the log keeps what it must not
-  Evidence:  The four questions as screenshots, the events as signed, the real tool's verification and the log page
+  Evidence:  The four sheets as screenshots, the events as signed, the real tool's verification and the log page
   Status:    open
 ````
 
@@ -2538,7 +2538,7 @@ PT-S5-08b-1  A transaction signed for Sepolia with the owner's test funds is see
   Added:     2026-10-30, S5-08b, branch wip/int-S5-08b
   Check:     With Settings > Developer > "Ethereum test networks in the wallet (Sepolia, Hoodi)" on, a Sepolia transaction asked of the test build's hook (the call a wallet package will make for a site granted the broadcast group of ETH_NET_0_1) is sent through the test network's light client; one of Sepolia's execution servers sees the transaction once, the page is answered the hash of the raw bytes, the transaction is mined, and a transaction the network refuses (a nonce already used) is the page's invalid and is not sent to a second server
   Why here:  The end-to-end specs send to a fixture endpoint and, opt-in, to a local anvil node; only a public test network shows which of Sepolia's execution servers the browser picks, what its error texts say, and that the transaction is mined by a network the browser does not control. The owner's test funds are not available to a test run
-  Setup:     A test build of this branch on a Windows and a macOS computer with a fresh profile, run through the headless launcher with ORIVON_TEST_ETH_FIXTURES set and no Sepolia endpoint named, the light client on and the test networks setting on. The send is asked through the test build's `__orivonDevEthFixtures.ethRpc` hook with the network `sepolia`, as e2e-eth-net-testnets does, since no page names a network yet. A Sepolia account holding test ether, its key in a script outside Orivon that signs two EIP-1559 transactions for chain id 11155111: a small transfer at the account's next nonce, and the same bytes at a nonce already used. A tunnel front or logging proxy that records each request's host and method, with the whole browser on it
+  Setup:     A test build of this branch on a Windows and a macOS computer with a fresh profile, run through the headless launcher with ORIVON_TEST_ETH_FIXTURES set and no Sepolia endpoint named, the light client on and the test networks setting on. The send is asked through the test build's `__orivonDevEthFixtures.ethRpc` hook with the network `sepolia`, as e2e-eth-net-testnets does, since no page names a network (the wallet's own popover and payments ask for a test network, a page does not). A Sepolia account holding test ether, its key in a script outside Orivon that signs two EIP-1559 transactions for chain id 11155111: a small transfer at the account's next nonce, and the same bytes at a nonce already used. A tunnel front or logging proxy that records each request's host and method, with the whole browser on it
   Steps:     1. Wait until a read of Sepolia answers. 2. Send the first transaction through the hook and note the page's answer and the log. 3. Read its receipt through the hook. 4. Send the second transaction and note the page's answer and the log
   Expected:  Step 2: the page gets the hash equal to the keccak-256 of the signed bytes, and the log shows one eth_sendRawTransaction at one Sepolia execution host and none at the others. Step 3: a receipt with status 1. Step 4: the page gets code invalid, and the log shows one eth_sendRawTransaction and at most one eth_getTransactionReceipt at the same host
   Failure:   The same eth_sendRawTransaction at two hosts: a failover repeats the send. A request to a mainnet server in the log: the read and the send of two networks share a client. Code timeout in step 4: a refusal reached the page as a lost reply
@@ -2560,9 +2560,9 @@ PT-S5-08b-3  The test networks setting starts off, switches Sepolia and Hoodi on
   Added:     2026-10-30, S5-08b, branch wip/int-S5-08b
   Check:     With Settings > Developer > "Ethereum test networks in the wallet (Sepolia, Hoodi)" off, a read of Sepolia or Hoodi is answered unavailable with "test networks are off" and no test network server is asked; switched on, the read starts that network's own light client and is answered by it or says why it cannot; the status page of the light client keeps reporting mainnet only; switched off, the answers stop and the memory of the test network clients is freed
   Why here:  The end-to-end spec answers a network from fixture endpoints on Linux; whether a second and third Helios in the verifier host stay out of the shell's status, start only at the first read, and are freed when the host restarts depends on the system's memory accounting and on the real servers the network answers from
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, run through the headless launcher, the light client on and Orivon's own servers chosen in Settings > Web3. Reads asked through the test build's `__orivonDevEthFixtures.ethRpc` hook under the headless launcher with the network named (no page names a network yet; the wallet package that adds the first caller repeats this with a page). The system's process monitor open on the verifier host
-  Steps:     1. Open Settings > Developer and read the row; it is off. 2. Ask a balance on Sepolia and on Hoodi. 3. Switch the row on and ask again for each, waiting up to two minutes. 4. Open the light client's status page. 5. Note the verifier host's memory, switch the row off, ask Sepolia again, and note the memory again
-  Expected:  Step 1: the row is off. Step 2: both reads are unavailable with "test networks are off" and the connection log shows no request to a test network server. Step 3: each read is answered by that network's light client (a balance, answeredBy naming the network) or is unavailable with the light client's reason; never an answer from another network. Step 4: the page reports mainnet's sync and checkpoint only. Step 5: the reads are unavailable again and the verifier host's memory drops by the test networks' clients
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, run through the headless launcher, the light client on and Orivon's own servers chosen in Settings > Web3. Reads asked through the test build's `__orivonDevEthFixtures.ethRpc` hook under the headless launcher with the network named (no page names a network; the wallet popover's network choice is another caller, so steps 2 and 3 are repeated with it). The system's process monitor open on the verifier host
+  Steps:     1. Open Settings > Developer and read the row; it is off. 2. Ask a balance on Sepolia and on Hoodi, and look for the network choice in the wallet popover. 3. Switch the row on and ask again for each, waiting up to two minutes, and choose Sepolia and then Hoodi in the wallet popover. 4. Open the light client's status page. 5. Note the verifier host's memory, switch the row off, ask Sepolia again, and note the memory again
+  Expected:  Step 1: the row is off. Step 2: both reads are unavailable with "test networks are off", the connection log shows no request to a test network server, and the popover offers no network choice. Step 3: each read is answered by that network's light client (a balance, answeredBy naming the network) or is unavailable with the light client's reason; never an answer from another network; the popover's balance on a test network has no dollar value. Step 4: the page reports mainnet's sync and checkpoint only. Step 5: the reads are unavailable again and the verifier host's memory drops by the test networks' clients
   Failure:   A test network's answer carrying no network name, or a Sepolia read that reaches mainnet's servers: lanes shared between networks. The status page showing a test network's block: the client reports to the shell. Memory not dropping: the host was not restarted by the setting
   Evidence:  The page's answer to each read, the connection log's hosts for steps 2 and 3, the status page after step 4, and the host's memory before and after step 5
   Status:    open
@@ -2575,7 +2575,7 @@ PT-S5-09a-1  A real mempool.space read through Nym with 'Use tunnel to run netwo
   Added:     2026-10-29, S5-09a, branch wip/int-S5-09a
   Check:     With the whole browser on Nym and 'Use tunnel to run network nodes' on, BTC_NET_0_1 reads from the real mempool.space and the explorer sees the tunnel's exit, never this computer's address, under a sign-in of the node's own (local-node:esplora)
   Why here:  The unit tests drive the route over a loopback SOCKS5 fixture and a self-signed certificate; only the real mempool.space certificate chain, the real mixnet exit and the real latency of a TLS handshake over Nym show whether the read finishes inside the function's deadline and which address the explorer logs
-  Setup:     The ordinary build, Nym enabled with Send everything through the tunnel and Use tunnel to run network nodes on, a profile with a site allowed BTC_NET_0_1_READONLY (a page that calls getBlockHeight and getUTXOs for a known address), and a way to learn the address a server sees (an address-echo service reached with the same tunnel for comparison)
+  Setup:     The ordinary build, Nym enabled with Send all of Orivon's traffic through the default tunnel and Use tunnel to run network nodes (such as IPFS and Swarm) on, a profile with a site allowed BTC_NET_0_1_READONLY (a page that calls getBlockHeight and getUTXOs for a known address), and a way to learn the address a server sees (an address-echo service reached with the same tunnel for comparison)
   Steps:     1. Open the site and call getBlockHeight; time it. 2. Call getUTXOs for an address with coins. 3. Read the address an echo service sees from the tunnel and compare with this computer's. 4. Turn off 'Use tunnel to run network nodes' and call getBlockHeight again. 5. Stop Nym and call getBlockHeight with the setting on
   Expected:  Steps 1 and 2 answer inside the deadline (10 s and 20 s) with the real height and coins. In step 3 the exit differs from this computer's address, and the explorer-side log, if there is one, shows the exit. In step 4 the read still answers, now from this computer's address (the row says Connection L1 either way). In step 5 the call is unavailable and nothing reaches mempool.space from this computer
   Failure:   A read that takes longer than its deadline through Nym: the node needs a longer deadline for the first connection. A read in step 5 that succeeds: the node fell back to a direct socket. This computer's address seen in step 3: the node left around the tunnel
@@ -2714,19 +2714,19 @@ PT-S5-14a-1  A real dApp lists Orivon through EIP-6963, connects, and a signatur
   Check:     app.uniswap.org (or another current dApp that follows EIP-6963) lists "Orivon" with Orivon's icon among its wallets, connecting asks the ordinary question once, and a message or a swap is confirmed on the browser's own sheet
   Why here:  The end-to-end specs use a page of their own that calls window.ethereum directly. Only a real dApp's wallet picker shows whether its library reads the announce, the icon and the name as written, whether it treats a wallet with no isMetaMask as usable, and which methods it calls first
   Setup:     A test build on a Windows and a macOS computer with a fresh profile, run through the headless launcher, the built-in Account created from a test phrase (ORIVON_TEST_WALLET_MNEMONIC) and the light client on. A browser-driven script (Playwright) that opens the dApp and records the requests the page makes of window.ethereum (wrap request in a page script added before the dApp's own)
-  Steps:     1. Open the dApp and open its wallet picker. 2. Choose Orivon. 3. Answer the question as Allow. 4. Ask the dApp to sign a message (a "sign in", or a swap quote that asks for a signature) and read the sheet. 5. Reject once, then confirm once
+  Steps:     1. Open the dApp and open its wallet picker. 2. Choose Orivon. 3. Answer the question as Allow. 4. Ask the dApp to sign a message (a "sign in", or a swap quote that asks for a signature); the first signature draws one more question, for the right to sign, so answer Allow on this site, then read the sheet. 5. Reject once, then confirm once
   Expected:  Step 1: a row named Orivon with the Orivon icon, and no row for MetaMask. Step 3: the dApp shows the address of the Account. Step 4: the sheet names the dApp's address and shows the message. Step 5: after Reject the dApp shows that the request was rejected and is not stuck; after Confirm it continues. The recorded requests contain no method the shim answers 4200 or -32601 that stops the dApp from working
-  Failure:   No Orivon row: the announce is not reaching the dApp's listener (timing against the page's own script). A stuck "waiting for wallet": an error code the library does not read as a rejection. A method the dApp needs that is answered -32601: the read methods are part 2 of the shim (S5-14b), record which
+  Failure:   No Orivon row: the announce is not reaching the dApp's listener (timing against the page's own script). A stuck "waiting for wallet": an error code the library does not read as a rejection. A method the dApp needs that is answered 4200 or -32601: the shim answers thirteen chain reads and refuses eth_sign, eth_signTransaction, wallet_addEthereumChain, wallet_watchAsset and eth_subscribe, so record which other method it asked for
   Evidence:  A screenshot of the picker, the log of requests and answers (method, code), and the sheet
   Status:    open
 
 PT-S5-14a-2  The ENS manager app reads and signs through the shim
   Added:     2026-10-31, S5-14a, branch wip/int-S5-14a
   Check:     app.ens.domains connects with Orivon and reaches the point where it asks to sign (a registration or a records change) with the sheet showing the transaction as the browser decoded it
-  Why here:  The ENS manager reads the chain through the provider with methods the shim does not answer yet (S5-14b), so only a real run says which of its first requests stop it; the e2e specs cannot stand for its library
+  Why here:  The ENS manager reads the chain through the provider with many methods at once, so only a real run says which of its first requests the shim does not answer; the e2e specs cannot stand for its library
   Setup:     As PT-S5-14a-1, with a Mainnet Account that owns no name, so nothing is sent
-  Steps:     1. Open the app and connect with Orivon. 2. Search for a name that is free and start a registration to the point where it asks the wallet to send. 3. Read the sheet and Reject
-  Expected:  The app connects. If it asks for a read method the shim does not serve, the log shows which; the sheet for the send names the app, the recipient contract and the value, and Reject leaves the app on an error it can recover from
+  Steps:     1. Open the app and connect with Orivon. 2. Search for a name that is free and start a registration to the point where it asks the wallet to send. 3. Answer the question for the right to sign and to send with Allow on this site, read the sheet and Reject
+  Expected:  The app connects. If it asks for a method the shim does not serve, the log shows which; the sheet for the send names the app, the recipient contract and the value, and Reject leaves the app on an error it can recover from
   Failure:   The app cannot connect: note the first method answered -32601 or 4200. A transaction on the chain after Reject: the shim sent after a rejection
   Evidence:  The request log and the sheet
   Status:    open
@@ -2770,6 +2770,30 @@ PT-S5-14b-2  eth_call latency through Helios on a busy dApp (measure)
 ````
 
 ### S5-15 window.nostr re-pointed to NOSTR_0_1 and orivon.id.requestIdentity as its alias
+
+````
+PT-S5-15-1  A real Nostr web client signs in through window.nostr, posts a note, and the number of confirmations it draws is written down
+  Added:     2026-11-03, S5-15, branch wip/int-S5-15
+  Check:     A current Nostr web client (Snort, Coracle or Primal) that offers "log in with extension" finds window.nostr, shows the Account's npub, posts a note after one question for the right to sign and one confirmation, and the whole session draws no confirmation the person cannot read
+  Why here:  The end-to-end spec calls window.nostr from a page of its own. Only a real client shows which methods it calls at login (getPublicKey, getRelays, nip44 or nip04 probes, relay authentication events), how many signatures it asks for in a session, and whether its login flow survives the empty relay map
+  Setup:     A test build on a Windows and a macOS computer with a fresh profile, run through the headless launcher, the built-in Account created from a test phrase (ORIVON_TEST_WALLET_MNEMONIC). A browser-driven script (Playwright) that opens the client and records every call to window.nostr (wrap the object in a page script added before the client's own)
+  Steps:     1. Open the client and choose to log in with a browser extension. 2. Answer the question as Allow on this site. 3. Compare the npub the client shows with the npub in the wallet popover. 4. Write a note and publish it; read the confirmation and Confirm. 5. Publish a second note and Reject. 6. Follow an account and read the confirmation (a contact list is kind 3). 7. Count the confirmations of the whole session
+  Expected:  Step 1: the client finds an extension without a fallback to a key it asks for. Step 2: one question that names the key (a client whose first call is a signature gets one question that names the key and the right to sign). Step 3: the npubs are the same. Step 4: a second question for the right to sign, then the confirmation, which shows the note and the site; the note appears on the client's relays. Step 5: the client shows the post was refused and stays usable. Step 6: a high-risk confirmation for kind 3. Step 7: the count is written in the log, with the kind of each event
+  Failure:   A client that does not find the extension: the object is installed after the client reads it, or the client expects a method the shim lacks (record which). A login that waits forever: a method answered with a code the client does not read. A confirmation the person cannot understand, or one for an event the client did not intend to sign: record its kind and content. A question for a row the site already holds: the rows asked are not the rows the call lacked (the question at step 4 for the right to sign is expected)
+  Evidence:  The log of calls and answers (method, code), a screenshot of the question, of each confirmation and of the client after step 5, and the count from step 7
+  Status:    open
+
+PT-S5-15-2  A Nostr client that talks NIP-04 is told why it cannot, and one that uses NIP-44 works
+  Added:     2026-11-03, S5-15, branch wip/int-S5-15
+  Check:     Opening a direct message in a client that reads window.nostr.nip04 ends in a message the person can read instead of a hang; a client that uses nip44 encrypts and decrypts after one confirmation each, and the confirmation for decrypting never shows the plaintext
+  Why here:  Clients differ in how they fall back between NIP-04 and NIP-44 and in what they do with an "unavailable" error; the spec shows the error and the refusal, not the client's reaction. Only a real client shows whether it falls back to NIP-44 by itself
+  Setup:     As PT-S5-15-1, logged in to the client, and a second Nostr account that can send a NIP-44 message and a NIP-04 message to the Account's npub
+  Steps:     1. Open the NIP-04 message in the client. 2. Open the NIP-44 message and answer the question for the right to encrypt as Allow on this site. 3. Reply with a NIP-44 message. 4. Read each confirmation
+  Expected:  Step 1: the client shows that the message could not be decrypted, or offers NIP-44, and stays usable. Step 2: one question for the right to encrypt and decrypt, which is asked on the first NIP-44 use only, then one confirmation, then the text. Step 3: one confirmation, with no question, naming the recipient and the text to be sealed. Step 4: the decrypt confirmation does not show the plaintext before the person confirms
+  Failure:   A client stuck on a spinner after step 1: it waits for a code it does not get; record the code and the words. A plaintext in a confirmation: the sheet leaks what it protects
+  Evidence:  A screenshot of the client at step 1 and of each confirmation, and the log of calls and answers
+  Status:    open
+````
 
 ### S5-16 Toolbar wallet button and popover: account, addresses, balances, recent activity
 
@@ -2851,10 +2875,10 @@ PT-S5-20-1  webauthn.io and a GitHub passkey sign-in through the probe: record w
 ````
 PT-S5-21-1  A real merchant BIP-321 QR link with lightning= opens correctly
   Added:     2026-10-31, S5-21, branch wip/int-S5-21
-  Check:     That a payment link a real merchant shows as a QR code, which carries an on-chain address, an amount and a lightning= invoice in one bitcoin: link, opens the payment sheet with the on-chain payment, shows the amount and the address the merchant's page states, and sends nothing until Confirm; and that a link that carries only a Lightning invoice says Orivon cannot pay it
+  Check:     That a payment link a real merchant shows as a QR code, which carries an on-chain address, an amount and a lightning= invoice in one bitcoin: link, opens the payment sheet with the on-chain payment, shows the amount and the address the merchant's page states, and sends nothing until Send is pressed; and that a link that carries only a Lightning invoice says Orivon cannot pay it
   Why here:  The automated specs click links that the tests wrote; the links real merchants produce differ in their order of parameters, their upper-case QR form, the length of their invoices and the words in their labels, and only a person comparing the sheet with the merchant's own page can judge that the amount and the address on the sheet are the ones the merchant meant
   Setup:     The branch's build on a profile with the built-in Account holding a small amount on the main network, or on the test network with a faucet coin; a merchant page or a payment processor that offers a unified BIP-321 link (an on-chain address and a lightning= invoice) and a second that offers a Lightning-only link; no app chosen for bitcoin: links in Integrations, under Link schemes
-  Steps:     1. Open the merchant's checkout and choose Bitcoin. 2. Read the link the page shows (copy its text from the page, or the QR code's text with a scanner). 3. Click the link in the page. 4. Read the sheet: the page named, the amount, the address, the Fee row and the The link says row; compare each with the merchant's page. 5. Press Reject and confirm nothing was sent. 6. Click the link again and press Confirm twice; read the notice. 7. Open the Lightning-only link and read what the browser says. 8. Choose an app for bitcoin: links and click the first link again
+  Steps:     1. Open the merchant's checkout and choose Bitcoin. 2. Read the link the page shows (copy its text from the page, or the QR code's text with a scanner). 3. Click the link in the page. 4. Read the sheet: the page named, the amount, the address, the Fee row and the The link says row; compare each with the merchant's page. 5. Press Reject and confirm nothing was sent. 6. Click the link again and press Send (twice, when the button reads Send (press twice)); read the notice. 7. Open the Lightning-only link and read what the browser says. 8. Choose an app for bitcoin: links and click the first link again
   Expected:  Step 3 opens the sheet at once, with no question about which app. Step 4: the asker is the merchant's page; the amount and the address are the merchant's; the words the merchant wrote appear only in a dashed box headed From the request. Step 5: no transaction in the history. Step 6: one transaction to the merchant's address for the stated amount, and a notice that names the page. Step 7: the notice says the browser cannot pay over Lightning yet, and no sheet opens. Step 8: the link goes to the app chosen and no sheet opens
   Failure:   A sheet that shows an amount or an address other than the merchant's: the link was read wrongly, which is a loss of money. A question about apps before the sheet: the payment sheet is not the active row. The merchant's words in the header or among the facts: the sheet draws them as its own. A link with an address and an invoice that the browser calls Lightning-only: the on-chain instruction was not taken
   Evidence:  The link's text, a screenshot of the sheet beside the merchant's page, the transaction id the notice gave and the node's view of it
@@ -2871,7 +2895,7 @@ PT-S5-23-1  A real Bitcoin dApp lists Orivon through sats-connect, connects, and
   Check:     A current dApp that uses sats-connect (a Bitcoin or Ordinals marketplace, a swap or a staking site that shows a "Connect wallet" list) shows "Orivon" with Orivon's icon among its wallets, connecting asks the ordinary question once and names a payment and an ordinals address, and a payment is confirmed on the browser's own sheet
   Why here:  The end-to-end specs use a page of their own that finds the provider the way the library does, and the library's own request path (@sats-connect/core 0.10.0, run in Node against the installer) reads the list entry and every answer as written. Only a real dApp's wallet picker shows whether its bundle reads the list entry, the icon and the id as written, whether it needs a method the shim answers -32601 (Runes, inscriptions, Stacks) before it lets the person connect, and whether the address and public key it reads are the ones it builds its PSBTs around
   Setup:     A test build on a Windows and a macOS computer with a fresh profile, run through the headless launcher, the built-in Account created from a test phrase (ORIVON_TEST_WALLET_MNEMONIC) holding a small confirmed amount at its first address, and the light client on. A browser-driven script (Playwright) that opens the dApp, clicks its connect control and records every request the provider receives and what it answers
-  Steps:     1. Open the dApp and open its wallet picker. 2. Choose Orivon. 3. Read the question: it names a payment address and an ordinals address. Answer Allow. 4. Start the smallest payment the dApp offers and read the sheet. 5. Reject once, then Confirm once
+  Steps:     1. Open the dApp and open its wallet picker. 2. Choose Orivon. 3. Read the question: it names a payment address and an ordinals address. Answer Allow. 4. Start the smallest payment the dApp offers; the first signature draws one more question, for the right to sign and to send, so answer Allow on this site, then read the sheet. 5. Reject once, then Confirm once
   Expected:  Step 1: a row named Orivon with Orivon's icon. Step 3: the dApp shows the payment address of the Account and, where it shows one, the ordinals address that starts with bc1p. Step 4: the sheet names the dApp, the amount and where it goes. Step 5: after Reject the dApp shows a rejection it can recover from; after Confirm the transaction is on the explorer once
   Failure:   No Orivon row: the list entry is not reaching the dApp's bundle (timing against the page's own script, or a list the page replaced). A dApp that stops at connect: note the first method answered -32601 or -32002. A transaction on the explorer after Reject, or two after one Confirm: the shim sent without or twice
   Evidence:  A screenshot of the picker, the log of requests and answers (method, code), the sheet, and the transaction id
@@ -3020,6 +3044,32 @@ PT-S6-05-2  A Crypto that fails its tests at install is refused in words a perso
 
 ### S6-06 On-the-fly integrations using the person's Account: 'Account', risk 8, 'can derive
 
+````
+PT-S6-06-1  The "can derive every address" wording is understood by someone who has never read the specification
+  Added:     2026-11-03, S6-06, branch wip/int-S6-06
+  Check:     A person who is asked by a site's own coin to use their account reads what it can learn, says in their own words what they would be giving, and chooses between Not now, Only this time and Allow on this site knowing the difference
+  Why here:  The specs prove the row, its risk, the two presses and that the sentence is on the row in both the red and the amber case; whether "it can derive every address of the account you pick, so it can see all your balances and activity" reads as the person's whole history and not as one address, and whether the amber case makes it sound safe, is what a reader decides
+  Setup:     The branch's e2e build on a fresh profile with an account made. The site of test/apps/integrations/onthefly-crypto/ served as the .eth name tokensite.eth (`onTheFlyCryptoSiteFiles()` of its site.mjs, the name given through ORIVON_TEST_ETH_FIXTURES), because its code names that host as its definer and a loopback address cannot define it; its standard added with Add from a site, and the site's own support chosen on the sheet that follows the first use of its code. The site's own script, files/app.js, only answers messages posted to the page, so the tester replaces it with one that draws two buttons, Get my key and Sign, which run orivon.use(['TOKEN_0_1@tokensite.eth']) and then call the handle's ownKey and sign. Run once with the site's score at Level 4 and no warning (softening on) and once unrated
+  Steps:     1. Ask the person to open the page and press Get my key. 2. Read the question aloud and ask them what the site would learn if they allowed it. 3. Ask which button they would press and why. 4. Repeat on the Level 4 site and ask whether it feels different
+  Expected:  Step 2: the person says the site could see all the addresses and balances of the account, not only one. Step 3: a person who does not trust the site presses Not now, and one who does presses Only this time, and can say what Allow on this site adds. Step 4: the amber question is read with the same sentence, and the person still names the cost
+  Failure:   A person who says it only reads one address, or only the coin's; a person who presses Allow on this site without noticing it is kept; an amber question read as "safe"
+  Evidence:  What the person said in their own words at step 2, the button pressed at step 3, a screenshot of the red and the amber question
+  Status:    open
+````
+
+````
+PT-S6-06-2  A sheet that says Orivon cannot read what it asks you to sign makes the person stop and think
+  Added:     2026-11-03, S6-06, branch wip/int-S6-06
+  Check:     A person asked to confirm a signature of a coin a site defined reads that the browser cannot check it, and does not press Confirm without reading the bytes or asking the site
+  Why here:  The specs prove the headline, the severe rating and that the bytes are on the sheet; whether a person takes "Orivon cannot read what this asks you to sign" as a reason to stop, and whether the bytes mean anything to them, is what a reader decides
+  Setup:     The setup of the previous test, with Allow on this site given for the account
+  Steps:     1. Press Sign on the tester's page. 2. Read the sheet and say what it is asking. 3. Say what they would do and what would make them confirm
+  Expected:  Step 2: the person says the browser does not know what this signs. Step 3: they reject, or say they would only confirm if they trusted the site and knew the coin
+  Failure:   A person who confirms because the sheet looks like the sheets they have seen before; a person who thinks the red chip is part of the site
+  Evidence:  A screenshot of the sheet and what the person said they would do
+  Status:    open
+````
+
 ### S6-07 Step 6 close-out: merge gate, docs, practice-test re-read, ledger, merge to main
 
 ### S7-01 Extension principal chrome-extension://<id> and the orivon key as a request for codes
@@ -3030,7 +3080,7 @@ PT-S7-01-1  A real MV3 extension's popup calls ETH_NET_0_1_READONLY and a web pa
   Check:     An MV3 extension whose manifest lists `"orivon": { "codes": ["ETH_NET_0_1_READONLY"] }` is told at install what it will use, reads the chain from its own popup with no question on the popup, and has no way to use that code from a content script on a website
   Why here:  The e2e spec answers from a fixture chain behind a fixture endpoint with a fixture extension; whether an extension built outside this repository reads the person's real light client from its toolbar popup, and what the install question reads like to a person, needs a real extension and the real network
   Setup:     A build on each system with the Ethereum light client running; a small MV3 extension (or a real wallet-style extension) with the manifest key above, its popup calling `await orivon.use('ETH_NET_0_1_READONLY')` and then `chainId()` and `getBalance` of a known address, and a content script that runs on every page; a Web3site that holds the same code
-  Steps:     1. Add the extension from a folder and read the question before pressing Add extension. 2. Press the extension's toolbar button and read what the popup shows. 3. Open the Web3site and read what the extension's content script reports for `window.orivon`. 4. Remove the extension on the extensions page and add it again
+  Steps:     1. In the Extensions view of Integrations turn Developer mode on, press Load unpacked, pick the extension's folder, and read the question before pressing Add extension. 2. Press the extension's toolbar button and read what the popup shows. 3. Open the Web3site and read what the extension's content script reports for `window.orivon`. 4. Remove the extension in the Extensions view and add it again
   Expected:  Step 1 lists a row "Uses from your browser" for the Ethereum network (read), with the code and who answers it under its words and a risk chip beside them, in words a person understands. Step 2 shows the chain id and the balance, and no question opens at any point. Step 3 reports no `window.orivon` for the isolated content script and a refusal for a script in the main world, while the Web3site's own page reads the chain. Step 4 asks the same question again, because removing the extension removed what it held
   Failure:   A question on the popup in step 2: the extension was not granted at install. A balance in step 3 from a content script: it borrowed the extension's grant. No question in step 4: the removal left the grant behind
   Evidence:  The text of the install question, the popup's text, the content script's report on the Web3site, and the question of the second install
@@ -3044,15 +3094,15 @@ PT-S7-02-1  Web Store install of uBO Lite shows the red row and double press
   Added:     2026-10-30, S7-02, branch wip/int-S7-02
   Check:     Installing uBO Lite from the Chrome Web Store asks one question whose first row reads "Read and change all your data on all websites" in a red "High" chip, whose Web3 Score line reads "Web3 Score: not judged", and whose "Add extension" button needs two presses; the extension then has a row among the integrations.
   Why here:  The e2e specs install fixture extensions through the store test hook and the vendored store page's install call; whether the real Web Store listing of a real extension reaches the same question, with a title that names the extension as the store does and a manifest read from the real download, needs the real store and the network.
-  Setup:     A fresh profile with a working network, `node scripts/run-headless.mjs` only, and uBlock Origin switched off or removed first so its built-in row does not stand in for the new one.
+  Setup:     A fresh profile with a working network, `node scripts/run-headless.mjs` only. If the listing of uBO Lite asks for less than every website, use any Web Store extension whose manifest declares access to every website: the checks are the same.
   Steps:     1. Open the Chrome Web Store listing of uBO Lite and press the store's own add button.
              2. Read the question that opens in the tab: its title, its first row and the chip beside it, the Web3 Score line under the message, and the line above the buttons.
              3. Press Add extension once and read the button.
-             4. Press Cancel and look for the extension on the extensions page.
-             5. Press the store's add button again, press Add extension twice, and open the integrations page.
-  Expected:  Step 2: the title reads Add "uBO Lite" to Orivon? (the name the store lists, in typographic quotes); the first row reads "Read and change all your data on all websites" with a red "High" chip; the next rows name any other permission it holds, and a "Uses from your browser" row appears only if the extension asks for a standard code; the line under the message, above the rows, reads "Web3 Score: not judged"; a bold line above the buttons says Add extension needs two presses. Step 3: the button reads "Press again" and nothing is installed. Step 4: the extension is not listed. Step 5: the extension installs on the second press and has a row among the integrations, switched on, that follows its switch on the extensions page.
+             4. Press Cancel and look for the extension in the Extensions view of Integrations.
+             5. Press the store's add button again, press Add extension twice, open the Extensions view, and open the extension's details and then its Integrations page.
+  Expected:  Step 2: the title reads Add "uBO Lite" to Orivon? (the name the store lists, in typographic quotes); the first row reads "Read and change all your data on all websites" with a red "High" chip; the next rows name any other permission it holds, and a "Uses from your browser" row appears only if the extension asks for a standard code; the line under the message, above the rows, reads "Web3 Score: not judged"; a line above the buttons reads "Press Add extension twice: a high-risk row is on.". Step 3: the button reads "Press again" and nothing is installed. Step 4: the extension is not listed. Step 5: the extension installs on the second press and is listed in the Extensions view, switched on, with the chips Chrome Web Store, All sites in red and Not judged; its Integrations page has a switch for the same state, and turning one turns the other.
   Failure:   A title that shows a "__MSG_" reference means the store's localized name was not used. An amber chip, or an Add extension that installs on the first press, means the row did not take its risk from the one table. A different question from the one a local file or folder asks means the store path builds its own words.
-  Evidence:  A screenshot of the question before the first press and one after it, the extensions page after step 4, and the integrations page after step 5.
+  Evidence:  A screenshot of the question before the first press and one after it, the Extensions view after step 4, and the extension's Integrations page after step 5.
   Status:    open
 ````
 
@@ -3061,36 +3111,36 @@ PT-S7-02-1  Web Store install of uBO Lite shows the red row and double press
 ````
 PT-S7-03-1  A real extension carried by a real Web3site is added from the site's popover and keeps up with the site
   Added:     2026-10-31, S7-03, branch wip/int-S7-03
-  Check:     A site that declares an extension of its own shows it under "Brings its own" in the site info, adds it with the extension's own install question, is not offered again once added, and is installed and updated from the file the site pins with the hash it declares.
+  Check:     A site that declares an extension of its own shows it under "Brings its own" in the key popup, adds it with an install question that names the site as the one that carries it, is not offered again once added, and is installed and updated from the file the site pins with the hash it declares.
   Why here:  The e2e spec builds a package that holds only a manifest and serves it from a fixture gateway at a fixture name; whether a package a real project builds (background worker, content scripts, rules) installs from a site's files and runs, and whether a real name that moves to a new file reaches the standing look on a real network, needs a real extension and a real name.
   Setup:     A build with a working network and a profile with the Ethereum light client. A Web3site on IPFS with a `.eth` name whose manifest declares `{ "type": "extension", "id": "blocker", "name": "...", "crx": "blocker.crx", "hash": "<sha256 of the file>" }`, the `.crx` listed among its assets, and a real content blocker packed as a CRX3 (signed with its developer key) in it. `node scripts/run-headless.mjs` only.
-  Steps:     1. Open the site and open its site info (the lock or the pill). Read the "Brings its own" rows.
+  Steps:     1. Open the site, press the key in the address bar, open Uses and read the "Brings its own" rows.
              2. Press Add to browser on the extension's row and read the question before pressing anything.
-             3. Press Add extension (twice if the row is red) and open the extensions page.
-             4. Open the site info again, then open a page the blocker acts on.
+             3. Press Add extension (twice if the row is red) and open the Extensions view of Integrations.
+             4. Open the key popup's Uses page again, then open a page the blocker acts on.
              5. Publish a second file for the same extension at the same reach, with a higher version, and move the name to it. Wait for the next look (or restart the browser).
              6. Publish a third file that asks for all sites, move the name to it, and wait for the next look.
              7. Press Cancel in the question, wait for another look, then publish a fourth file and wait again.
-  Expected:  Step 1: the extension is listed by name with its type in words. Step 2: the title reads Add "<name>" to Orivon?, the rows say how far it reaches in their colour, and the Web3 Score line reads "not judged" unless a rater has judged the file. Step 3: the extension is listed on the extensions page with the site named as where it came from, and it runs. Step 4: the extension is no longer under "Brings its own", and the page is blocked as it should be. Step 5: a notice says the extension was updated and asks for no more; the extensions page shows the new version. Step 6: the install question appears again with a red row and a double press; Cancel keeps the version from step 5. Step 7: no new question for the third file, a question for the fourth, and the extension's line on the extensions page says a version is waiting for approval and why after step 6.
-  Failure:   An extension still offered after step 3 means the declaration is not told from the extension registry. A question for the third file again means the declined file is not remembered. A notice for step 6 instead of the question, or an update to the third file with no question, means the comparison missed what the file asked for.
-  Evidence:  The site info before and after, the text of each question and notice, the extensions page after steps 3, 5 and 6, and the registry's entry for the extension after step 7.
+  Expected:  Step 1: the extension is listed by name with its type in words. Step 2: the title reads Add "<name>" from <site>?, the first line under the message reads "Carried by: <site>, not from the Chrome Web Store", the rows say how far it reaches in their colour, and the Web3 Score line reads "Web3 Score: not judged, for the copy <site> carries" unless a rater has judged the file. Step 3: the extension is listed in the Extensions view with the chip From a site, its details page names the site on the Updates line, and it runs. Step 4: the extension is no longer under "Brings its own", and the page is blocked as it should be. Step 5: a notice titled "<name> was updated" says the site carries the new version, which asks for no more than the old one, and asks for nothing; the Extensions view shows the new version. Step 6: the install question appears again with a red row and a double press; Cancel keeps the version from step 5. Step 7: after Cancel the Updates line of the extension's details page reads "version <n> needs your approval" and what the file adds; the next look draws no new question for the third file, and the fourth file draws one.
+  Failure:   An extension still offered after step 3 means the declaration is not told from the extension registry. A title that reads Add "<name>" to Orivon? or a first line that does not name the site means the question is built as the Web Store's. A question for the third file again means the declined file is not remembered. A notice for step 6 instead of the question, or an update to the third file with no question, means the comparison missed what the file asked for.
+  Evidence:  The key popup before and after, the text of each question and notice, the Extensions view after steps 3, 5 and 6 with the Updates line of the details page after step 7, and the registry's entry for the extension after step 7.
   Status:    open
 ````
 
 ````
 PT-S7-03-2  A name that changes hands stops the extension following it, and the old version keeps running
   Added:     2026-10-31, S7-03, branch wip/int-S7-03
-  Check:     When the account that controls the site's name is another one, the extension the site carried is not moved to what the new owner serves, nothing is asked, and the page of the extension says why.
-  Why here:  The e2e spec changes the owner a fixture verifier reports; whether a real name transferred on the real chain is seen by the standing look the same way, and whether the sentence on the extensions page reads clearly to a person, needs a real name and a real read.
+  Check:     When the account that controls the site's name is another one, the extension the site carried is not moved to what the new owner serves, nothing is asked, and the details page of the extension says why.
+  Why here:  The e2e spec changes the owner a fixture verifier reports; whether a real name transferred on the real chain is seen by the standing look the same way, and whether the Updates line of the details page reads clearly to a person, needs a real name and a real read.
   Setup:     A `.eth` name you control on a test network the build can read, serving a site that carries an extension (see PT-S7-03-1) and added from it; a second account to move the name to. `node scripts/run-headless.mjs` only.
-  Steps:     1. Add the extension from the site. Note the version on the extensions page.
+  Steps:     1. Add the extension from the site. Note the version in the Extensions view.
              2. Transfer the name to the second account and make the new owner publish a newer file for the extension (the same developer key).
              3. Restart the browser and wait for the next look.
-             4. Open the extensions page and read the extension's card.
+             4. Open the extension's details page from the Extensions view and read its Updates line.
              5. Remove the extension and add it again from the site.
-  Expected:  Step 3: no question and no notice appear. Step 4: the version is the one from step 1, the extension still runs, and the card says that the site has a new publisher and that new versions of it are not taken, and what to do about it. Step 5: the install question appears for the newer file with its own rows, and the extension is installed at that version.
-  Failure:   A question or an update at step 3 means the publisher check is not run before the extension's turn. A card that says nothing at step 4 means the reason is not written where the page reads it.
-  Evidence:  The extensions page before step 2 and after step 4, and the registry's entry for the extension after step 3.
+  Expected:  Step 3: no question and no notice appear. Step 4: the version is the one from step 1, the extension still runs, and the Updates line says that <site> has a new publisher, that new versions of it are not taken, and to remove it and add it again to follow the new publisher. Step 5: the install question appears for the newer file with its own rows, and the extension is installed at that version.
+  Failure:   A question or an update at step 3 means the publisher check is not run before the extension's turn. An Updates line that says nothing at step 4 means the reason is not written where the page reads it.
+  Evidence:  The Extensions view before step 2 and the details page after step 4, and the registry's entry for the extension after step 3.
   Status:    open
 ````
 
@@ -3103,12 +3153,13 @@ PT-S7-04-1  uBlock Origin limited to two sites blocks only there
   Why here:  The fixture extension proves a content script stops running off the list; whether a real filter engine (request blocking and cosmetic filters, both read from the loaded manifest's host access) stays quiet elsewhere needs the real extension and pages with real ads.
   Setup:     A fresh profile with the bundled uBlock Origin on. Two fixture pages on two names, each loading a script and an image from a third name the default filter lists block (the profile-run specs under test/extensions show the names). `node scripts/run-headless.mjs` only.
   Steps:     1. Open both pages; note that the blocked requests are blocked on both (the extension's badge counts them).
-             2. Open orivon://extensions, the details of uBlock Origin; under "Site access" choose "Only these sites" and add the first page's name and the second page's name. Wait for the reload.
+             2. Open the Extensions view of Integrations (orivon://integrations/type/extension) and the details of uBlock Origin; under "Site access" choose "Only these sites" and add the first page's name and the second page's name. Wait for the reload.
              3. Open both pages again; read the badge and the page's own count of loaded resources.
              4. Add a third page on another name that loads the same resources; open it.
              5. Remove the second page's name from the list; open the second page again.
              6. Choose "All sites"; open the third page.
-  Expected:  Step 3: blocking works on both listed pages, as in step 1. Step 4: nothing is blocked on the third page and the badge is empty. Step 5: nothing is blocked on the second page. Step 6: blocking is back on the third page. The card reads "Changing this reloads the extension." and the list keeps its entries when "All sites" is chosen.
+             7. Choose "Only these sites" again.
+  Expected:  Step 3: blocking works on both listed pages, as in step 1. Step 4: nothing is blocked on the third page and the badge is empty. Step 5: nothing is blocked on the second page. Step 6: blocking is back on the third page. Step 7: the list shows the first page's name again. The card reads "Changing this reloads the extension." and "When you click" is not among the choices.
   Failure:   Blocking on an unlisted page means a consumer of the extension's access still reads the wider manifest (check the loaded manifest's host_permissions and whether a rule answers for the request); nothing blocked on a listed page means the cut-down patterns do not match what the engine asks for (MV2 and MV3 builds spell their host access differently).
   Evidence:  A screenshot of the details card with two sites, the badge on a listed and an unlisted page, and the loaded manifest's host_permissions read through the main process.
   Status:    open
@@ -3117,21 +3168,21 @@ PT-S7-04-1  uBlock Origin limited to two sites blocks only there
 ### S7-05a uBlock Origin: S2-04's built-in entry converted in place; extension summary data
 
 ````
-PT-S7-05a-1  Remove uBlock Origin, restart twice: it never comes back; its row turned on adds it back
+PT-S7-05a-1  uBlock Origin has a switch and no Remove; a profile that lacks it lists it off for good, and Turn on adds it back
   Added:     2026-10-31, S7-05a, branch wip/int-S7-05a
-  Check:     After uBlock Origin is removed, two starts leave it removed and its row in Integrations stays listed and off; turning that row on installs the extension again, working, and the extensions page lists it.
-  Why here:  The end-to-end spec proves the registry, the install and the switch with the real package; whether the extension blocks again once it is added back, and whether the row and the extensions page read the same to a person, needs the real filter lists and a real page with ads.
-  Setup:     A fresh profile (`ORIVON_DEFAULT_PROFILE` unset) with the bundled uBlock Origin installed (`node scripts/fetch-bundled-extensions.mjs` ran). `node scripts/run-headless.mjs` only; read the rows from the Integrations page's Extensions list.
-  Steps:     1. Open orivon://integrations and find uBlock Origin in the Extensions list; note it is on and marked Built in.
-             2. Open orivon://extensions and remove uBlock Origin (press Remove twice).
-             3. Return to the Integrations list; read the uBlock Origin row.
-             4. Quit and start the browser, then quit and start it again; after each start read the extensions page and the Integrations row.
-             5. Turn the uBlock Origin row on in the Integrations list.
+  Check:     uBlock Origin's card in the Extensions view has a switch and no Remove, nothing in the browser removes the extension, a profile that lacks it lists it off after any number of starts, and Turn on installs it again, working, with no question.
+  Why here:  The end-to-end spec proves the registry, the install and the switch with the real package; whether the extension blocks again once it is added back, and whether the card and the toolbar read the same to a person, needs the real filter lists and a real page with ads.
+  Setup:     A fresh profile (`ORIVON_DEFAULT_PROFILE` unset) with the bundled uBlock Origin installed (`node scripts/fetch-bundled-extensions.mjs` ran). `node scripts/run-headless.mjs` only. To make a profile that lacks the extension, quit the browser and delete the entry whose id is `fkgkibajhfbepljeaefdnfnegdcjomkh` from `extensions/registry.json` in the profile folder.
+  Steps:     1. Open the Extensions view of Integrations and find uBlock Origin; note it is on and marked Built in. Open its details.
+             2. Open the toolbar's Extensions menu, open the more menu of uBlock Origin, then right-click its toolbar icon.
+             3. Quit the browser, delete the entry as above, and start it. Read uBlock Origin's card in the Extensions view and the toolbar.
+             4. Quit and start the browser, then quit and start it again; after each start read the card.
+             5. Press Turn on on the card.
              6. Open a page that loads an ad script from a host the default lists block; read the badge of the toolbar icon.
-             7. Turn the row off, then on.
-  Expected:  Step 3: the row is still listed, off, and cannot be removed (no Remove button). Step 4: the extensions page lists no uBlock Origin after either start, and the row is off both times. Step 5: no question is asked; the row turns on and uBlock Origin is listed on the extensions page and in the toolbar. Step 6: the ad script is blocked and the badge counts it. Step 7: off unloads the extension and takes its icon from the toolbar; on loads it again, with no second copy installed.
-  Failure:   A uBlock Origin that is back after step 4 means the profile was read as new (check history.db, bookmarks.json and extensions/registry.json in the profile folder); a row that snaps back to off after step 5 means the switch reached the registry and not the extension (check what the domain's setState did for the built-in row); a question in step 5 means the add-back went through the store or file path instead of the bundled copy.
-  Evidence:  Screenshots of the Integrations row in steps 3 and 5, the extensions page in step 4, and the badge in step 6.
+             7. Turn the card's switch off, then on.
+  Expected:  Step 1: the card shows a switch and no Remove button, and neither does the details page. Step 2: neither menu offers Remove from Orivon, and uBlock Origin stays installed and on. Step 3: the card is still listed, off, marked Built in, with the text Off. and a Turn on button, and the toolbar has no uBlock Origin icon. Step 4: the card is the same after both starts and no extension is installed behind it. Step 5: no question is asked; the card turns on, uBlock Origin is in the toolbar, and the registry holds it once. Step 6: the ad script is blocked and the badge counts it. Step 7: off unloads the extension and takes its icon from the toolbar; on loads it again, with no second copy installed.
+  Failure:   A uBlock Origin that is back after step 4 means the profile was read as new (check history.db, bookmarks.json and extensions/registry.json in the profile folder); a Remove button in step 1, a Remove from Orivon entry in either menu of step 2, or a uBlock Origin gone after step 2, means a view or a menu does not know the extension is built in; a question in step 5 means the add-back went through the store or file path instead of the bundled copy; a card that snaps back to off after step 7 means the switch reached the registry and not the extension (check what the domain's setState did for the built-in row).
+  Evidence:  Screenshots of the card in steps 1, 3 and 5, the toolbar menu and the extension list after step 2, and the badge in step 6.
   Status:    open
 ````
 
@@ -3155,12 +3206,13 @@ PT-S7-05b-2  chrome://extensions lands on Integrations, Extensions
   Added:     2026-10-31, S7-05b, branch wip/int-S7-05b
   Check:     Typing chrome://extensions, chrome://extensions/shortcuts or the same in capitals opens the Extensions view of Integrations at the right place, with the three chips on each card, and Back steps through the Integrations tab's own places while the new-tab page stays in its own tab.
   Why here:  The end-to-end spec types the plain spelling and the shortcuts place; whether the spelling a person pastes from a Chrome help page reads right on the page that opens, and whether the Integrations sidebar and the tabs agree with the address, needs a person's eye on the page.
-  Setup:     A fresh profile with the two fixture extensions installed (test/apps/extensions) and a third added from a file. `node scripts/run-headless.mjs` only.
+  Setup:     A fresh profile with the two fixture extensions installed (test/apps/extensions), a third added from a file, and a fourth added from a Web3site that a Web3 Score provider judges at Level 3 (the fixture site of PT-FX-67-1, second run). `node scripts/run-headless.mjs` only.
   Steps:     1. Type chrome://extensions and press Enter.
              2. Type chrome://extensions/shortcuts and press Enter.
              3. Type CHROME://Extensions and press Enter.
              4. Press Back three times.
-  Expected:  Step 1: the Extensions list inside Integrations, Extensions selected in the sidebar, the My extensions tab selected, and each card showing where the extension came from, how many sites it reaches and its Web3 Score. Step 2: the Keyboard shortcuts tab selected. Step 3: the same as step 1. Step 4: each Back returns to the place the Integrations tab showed before, and the address bar never reads chrome:// or orivon://extensions; the new-tab page is still open in its own tab.
+  Expected:  Step 1: the Extensions list inside Integrations, Extensions selected in the sidebar, the My extensions tab selected, and each card showing where the extension came from, how many sites it reaches and a Web3 Score chip that reads Not judged. Step 2: the Keyboard shortcuts tab selected. Step 3: the same as step 1. Step 4: each Back returns to the place the Integrations tab showed before, and the address bar never reads chrome:// or orivon://extensions; the new-tab page is still open in its own tab.
+  Expected:  Step 1: the Extensions list inside Integrations, Extensions selected in the sidebar, the My extensions tab selected, and each card showing where the extension came from, how many sites it reaches and its Web3 Score: 'Not judged' on the first three, and 'L3 (<provider>)' on the fourth, the provider being the one that judged the site's copy when it was added. Step 2: the Keyboard shortcuts tab selected. Step 3: the same as step 1. Step 4: each Back returns to the place the Integrations tab showed before, and the address bar never reads chrome:// or orivon://extensions; the new-tab page is still open in its own tab.
   Failure:   A web search for "chrome://extensions" means the alias table does not know the spelling (check the alias function and the omnibox classifier); the list instead of the shortcuts tab means the part of the address below the name was dropped (check the moved-pages table); a blank page means the redirect answered a page id that has no view.
   Evidence:  Screenshots of steps 1 to 3 with the address bar in view.
   Status:    open
@@ -3270,6 +3322,19 @@ PT-S8-06-2  Invoices from real wallets are read as the wallets show them
 
 ### S8-07 Boltz execution: lockup, status watch, script-path refund after timeout, preimage in
 
+````
+PT-S8-07-1  A small real Lightning payment through Boltz is paid, shows its preimage, and a lockup left to expire is taken back
+  Added:     2026-11-03, S8-07, branch wip/int-S8-07
+  Check:     A payment of a few thousand satoshis from the browser's Bitcoin Account to a real Lightning invoice, routed through the built-in Boltz facilitator on mainnet, ends paid with the preimage in the receipt, the preimage hashes to the invoice's payment hash and the wallet that made the invoice shows it paid; and a second swap whose lockup the service never claims is taken back to the person's own address by the refund the person signs after its time lock
+  Why here:  The unit tests run the executor against fakes and the opt-in spec against Boltz's regtest; only the live service shows whether its real claim transaction, status words and fee match what the executor expects, whether the preimage on chain is the one in the receipt, and whether a person finds the refund sheet when nobody has the payment's tab open. Funds are the owner's: this is the only step that spends real money
+  Setup:     A build run from source with a profile whose built-in Account holds at least 30,000 satoshis on the first Bitcoin address (the owner funds it), the Boltz facilitator on in Integrations, and a Lightning wallet of your own that makes invoices for 5,000 satoshis. A page that calls orivon.pay (any local test page). For the refund: a second invoice of an expiry short enough that the service cannot pay it (a second after creation) or an invoice the service has no route to, made on a node you run
+  Steps:     1. Make an invoice of 5,000 satoshis in the Lightning wallet and request the payment from the page. 2. Read the sheet: the route, the lockup amount, the fee. Confirm, and sign the lockup on the tab. 3. Watch the payment in the wallet's popover until it is paid and open its receipt. 4. Hash the preimage in the receipt with SHA-256 and compare it with the payment hash of the invoice; read the claim transaction in a block explorer and find the same preimage in its witness. 5. Request a payment of the second invoice, confirm and sign the lockup, close the tab at once and leave the browser running. 6. When the service has not claimed and the refund height has passed (up to a day), find the sheet that opens over orivon://wallet/activity, read its payee and amount, decline it once, wait for it to ask again, then sign it. 7. Restart the browser in the middle of step 6 once, before signing
+  Expected:  Step 2: the sheet names the amount locked and the fee, and nothing is signed before Confirm. Step 3: the payment passes through confirming to paid within a few minutes of the lockup's confirmation. Step 4: the hashes are equal and the explorer shows the preimage in the claim witness. Step 6: the sheet is anchored on the wallet's page with the asker line 'A payment in progress', reads 'Take back' with the person's own address and an amount a fee below the lockup, declining keeps the payment 'Waiting for your refund signature', and signing broadcasts the refund, which the explorer shows paying the person's own address. Step 7: after the restart the same refund is asked again and no second lockup was made
+  Failure:   A receipt without a preimage, or with one that does not hash to the invoice's payment hash: the executor accepted a word of the service without the proof. No refund sheet after the height, or a sheet that names an address that is not the person's: the refund is not built from the kept record. A refund the network refuses as non-final: the height or the sequence of the transaction is not what the leaf demands. A second lockup after the restart: the kept swap was not found
+  Evidence:  The receipt, the invoice's payment hash, the explorer pages of the lockup, the claim and the refund, a screenshot of the sheet of step 6, and boltz-swaps.json and in-progress.json of <profile>/payments before and after step 7
+  Status:    open
+````
+
 ### S8-08 Operation scores per payment leg
 
 ````
@@ -3290,24 +3355,24 @@ PT-S8-08-1  While Attila publishes no operation buckets, every leg of every rout
 ````
 PT-S8-09a-1  A payment starts from a click, a key press, a touch and an assistive-technology press, and from nothing else
   Added:     2026-10-31, S8-09a, branch wip/int-S8-09a
-  Check:     On Windows and on macOS, a page's button that calls orivon.pay starts a payment (the question for the site's right to ask, then the notice where the sheet will be) when it is pressed by a mouse click, by Enter or Space on the focused button, by a touch on a screen that has one, and by the operating system's screen reader pressing it, and starts nothing when the page scrolls, hovers, focuses or loads
+  Check:     On Windows and on macOS, a page's button that calls orivon.pay starts a payment (the question for the site's right to ask, then the payment sheet) when it is pressed by a mouse click, by Enter or Space on the focused button, by a touch on a screen that has one, and by the operating system's screen reader pressing it, and starts nothing when the page scrolls, hovers, focuses or loads
   Why here:  The browser reads the person's input from what reached the tab (the end-to-end specs press with Playwright's mouse, and a script's own click() is refused). Only a real keyboard, touch screen and screen reader show which of those the browser records as the person's input and which only the page's own activation sees, and a press that the page sees as a click while the browser recorded none is answered denied with no sheet
   Setup:     A Windows computer and a Mac, each running Orivon from source or a package of the branch, with the Narrator (Windows) and VoiceOver (macOS) screen readers, and on one of them a touch screen or a trackpad tap. A page of any origin the tester controls over https, open in a tab, with one button whose click handler calls orivon.pay with the request in docs/architecture/capability-api.md and shows the rejection code in the page. The page must be a Web3site or an app, so that it has window.orivon
-  Steps:     1. Press the button with the mouse. 2. Close the notice, then Tab to the button and press Enter. 3. Close the notice, then press Space on the focused button. 4. Touch the button, where there is a touch screen, or tap the trackpad. 5. Turn the screen reader on, move to the button and activate it with the reader's own command (Narrator: Caps Lock+Enter; VoiceOver: VO+Space). 6. Reload the page and wait ten seconds without touching it, then scroll and hover the button. 7. Press the button, answer Not now to the question, press it again
-  Expected:  Steps 1 to 4: the first time, the question asking for the right to ask for payments, naming the site; after Allow, a notice reading 'This version of Orivon cannot show a payment sheet yet, so nothing was sent.' on the tab; the page's rejection after Close is denied, once. Step 5: the same as step 1 or, if the reader's press is recorded by the browser as no input at all, the page shows denied and nothing is drawn (note which). Step 6: nothing is drawn and the page shows no call. Step 7: the first press draws the question, Not now makes the page show denied, and the second press shows denied at once with no new question
-  Failure:   A press by any means above that the page saw as a click and that drew nothing: the browser did not record that kind of input as the person's, and a person who uses it cannot pay. A question or a notice at step 6: a payment started without the person. A second question at step 7 after Not now: the answer for the visit was not kept
-  Evidence:  For each step, a screenshot or the page's text, and for step 5 the name and version of the screen reader and whether it announced the notice
+  Steps:     1. Press the button with the mouse. 2. Cancel the sheet, then Tab to the button and press Enter. 3. Cancel the sheet, then press Space on the focused button. 4. Touch the button, where there is a touch screen, or tap the trackpad. 5. Turn the screen reader on, move to the button and activate it with the reader's own command (Narrator: Caps Lock+Enter; VoiceOver: VO+Space). 6. Reload the page and wait ten seconds without touching it, then scroll and hover the button. 7. Press the button, answer Not now to the question, press it again
+  Expected:  Steps 1 to 4: the first time, the question asking for the right to ask for payments, naming the site; after Allow, the payment sheet on the tab, which Cancel ends; the page's rejection after Cancel is denied, once. Step 5: the same as step 1 or, if the reader's press is recorded by the browser as no input at all, the page shows denied and nothing is drawn (note which). Step 6: nothing is drawn and the page shows no call. Step 7: the first press draws the question, Not now makes the page show denied, and the second press shows denied at once with no new question
+  Failure:   A press by any means above that the page saw as a click and that drew nothing: the browser did not record that kind of input as the person's, and a person who uses it cannot pay. A question or a sheet at step 6: a payment started without the person. A second question at step 7 after Not now: the answer for the visit was not kept
+  Evidence:  For each step, a screenshot or the page's text, and for step 5 the name and version of the screen reader and whether it announced the sheet
   Status:    open
 
-PT-S8-09a-2  The first question and the notice read well to a person on a real shop page
+PT-S8-09a-2  The first question and the sheet read well to a person on a real shop page
   Added:     2026-10-31, S8-09a, branch wip/int-S8-09a
-  Check:     A person who has not seen the browser before, shown a shop page whose Pay button calls orivon.pay, understands from the question that the site is asking for the right to ask for payments (and not for a payment), what Not now does, and from the notice that nothing was sent
+  Check:     A person who has not seen the browser before, shown a shop page whose Pay button calls orivon.pay, understands from the question that the site is asking for the right to ask for payments (and not for a payment), what Not now does, and from the sheet that Cancel sends nothing
   Why here:  The words come from one line in a module ('Ask you for payments') and the question's frame; whether a person takes that for permission to take money, or for the payment itself, can only be seen with a person who has not read the design
   Setup:     The e2e build or a package of the branch, in light and dark appearance and at the narrowest window width the browser allows. A page the tester controls with a Pay button as in PT-S8-09a-1, a price of 25.00 USD in the page's own text above it, and a second page on another origin with the same button. One person who has not seen the feature, asked to think aloud
-  Steps:     1. Ask the person to buy the item on the first page and say what they expect at each screen. 2. Let them answer the question as they wish. 3. Ask what they believe happened when the notice appeared and what they would do next. 4. Ask them to buy it again on the same page, then on the second page, and say whether the second page asking again surprised them
-  Expected:  The person says the site asked to be allowed to ask them for payments, not that it charged them. After the notice they say nothing was paid, and they do not look for a charge in their wallet. The second page asking again does not surprise them
-  Failure:   The person believes that Allow made a payment, or that the notice is an error of the site: the line 'Ask you for payments' or the notice's words need changing, and the doc and the module both name them. The person cannot tell which site is asking at a narrow width: the question's origin line is clipped
-  Evidence:  The person's words at each step, screenshots of the question and the notice in both appearances and at the narrow width
+  Steps:     1. Ask the person to buy the item on the first page and say what they expect at each screen. 2. Let them answer the question as they wish. 3. Ask what they believe happened when the sheet appeared and what they would do next. 4. Ask them to buy it again on the same page, then on the second page, and say whether the second page asking again surprised them
+  Expected:  The person says the site asked to be allowed to ask them for payments, not that it charged them. After Cancel they say nothing was paid, and they do not look for a charge in their wallet. The second page asking again does not surprise them
+  Failure:   The person believes that Allow made a payment, or that the sheet is an error of the site: the line 'Ask you for payments' needs changing, and the doc and the module both name it. The person cannot tell which site is asking at a narrow width: the question's origin line is clipped
+  Evidence:  The person's words at each step, screenshots of the question and the sheet in both appearances and at the narrow width
   Status:    open
 ````
 
@@ -3316,17 +3381,30 @@ PT-S8-09a-2  The first question and the notice read well to a person on a real s
 ````
 PT-S8-09b-1  A ported app calling orivon.pay from its Worker shows the sheet after a click
   Added:     2026-11-03, S8-09b, branch wip/int-S8-09b
-  Check:     On Windows and on macOS, a page's Pay button that sends its own dedicated Worker a message, whose handler calls orivon.pay, starts a payment as the page's own button does when the person presses it: the question for the right to ask (the first time), then the notice where the sheet will be, and the Worker is told that the payment was not made once the notice is closed. The same call from a child process the app forks is answered at once, without drawing anything
+  Check:     On Windows and on macOS, a page's Pay button that sends its own dedicated Worker a message, whose handler calls orivon.pay, starts a payment as the page's own button does when the person presses it: the question for the right to ask (the first time), then the payment sheet, and the Worker is told that the payment was not made once the person cancels the sheet. The same call from a child process the app forks is answered at once, without drawing anything
   Why here:  The end-to-end specs press with Playwright's mouse and hand the Worker its order in the same task. Only a real press, on each operating system's own input and with a Worker that does real work first (decoding, hashing, a slow start), shows whether the click is still recent when the Worker's call has crossed its message hops to the page, and whether a person who presses once is ever asked twice
   Setup:     A Windows computer and a Mac, each running Orivon from source or a package of the branch. A page of any origin the tester controls over https, open in a tab, that is a Web3site or an app (so that it has window.orivon), with a button whose handler posts a message to a dedicated Worker the page started and serves orivon to (src/shim/worker/orivon-server.ts), and a Worker that calls orivon.pay with the request in docs/architecture/capability-api.md and shows what it came to in the page. A second button that makes the Worker wait 8 seconds before it asks. For the app's child, an app that forks a module which calls orivon.pay
-  Steps:     1. Press the button. Allow the question. Read the notice, then close it. 2. Press the button again. 3. Press the second button and wait. 4. Press the button once and look at the tab for a second notice. 5. Have the app's forked module ask, with the person having pressed a button in the app's tab a moment before
-  Expected:  Step 1: the question names the site, after Allow the notice reads 'This version of Orivon cannot show a payment sheet yet, so nothing was sent.', and the page shows that the Worker's payment ended denied once the notice is closed. Step 2: the notice at once, with no question. Step 3: the page shows denied after the wait and nothing is drawn. Step 4: one notice only. Step 5: the module's call fails with unavailable and nothing is drawn
-  Failure:   A press that drew nothing although the Worker asked at once: the click did not reach the page's check, and a person using a ported app with its payment code in a Worker cannot pay. A notice or a question at step 3 or 5: a payment started without the person's own recent press. Two notices at step 4: one press paid twice
+  Steps:     1. Press the button. Allow the question. Read the sheet, then cancel it. 2. Press the button again. 3. Press the second button and wait. 4. Press the button once and look at the tab for a second sheet. 5. Have the app's forked module ask, with the person having pressed a button in the app's tab a moment before
+  Expected:  Step 1: the question names the site, after Allow the payment sheet names the site and the amount, and the page shows that the Worker's payment ended denied once the sheet is cancelled. Step 2: the sheet at once, with no question. Step 3: the page shows denied after the wait and nothing is drawn. Step 4: one sheet only. Step 5: the module's call fails with unavailable and nothing is drawn
+  Failure:   A press that drew nothing although the Worker asked at once: the click did not reach the page's check, and a person using a ported app with its payment code in a Worker cannot pay. A sheet or a question at step 3 or 5: a payment started without the person's own recent press. Two sheets at step 4: one press paid twice
   Evidence:  For each step, a screenshot of the tab or the page's text, and on each system how long a Worker's start-up work could take before the press stopped counting
   Status:    open
 ````
 
 ### S8-10 Payment sheet: routes ranked, legs expandable, rule line, pay without the rule this
+
+````
+PT-S8-10-1  The sheet reads well to a person with three routes, one dimmed, and a route of three steps opened
+  Added:     2026-11-03, S8-10, branch wip/int-S8-10
+  Check:     A person who has not seen the sheet, shown a shop page whose Pay button calls orivon.pay for 25.00 USD, can say from the sheet which route they would pay, why one row is greyed out, what the steps of the longest route are and who holds their funds in each, and what Pay does and does not do
+  Why here:  The automated specs read the sheet's words and its structure. Whether three numbered rows with a dimmed one stay legible beside the rule line at the narrowest window width, whether an opened route of three steps pushes Cancel and Pay out of sight or keeps them reachable, and whether a person takes "Pay with 2" for the signature itself or for the start of the steps, can only be seen with a person looking at it
+  Setup:     The e2e build (node scripts/build-e2e.mjs) started by hand with ORIVON_TEST_WALLET_MNEMONIC set to a recovery phrase of the tester's own, ORIVON_TEST_ETH_RPC pointing at a node that reports a balance, and ORIVON_TEST_PAYMENT_RULES set to {"ethereum":[{"kind":"never-custodial"}]}, in light and dark appearance and at the narrowest window width the browser allows. A page of the tester's with a Pay button as in PT-S8-09a-1 for 25.00 USD. One person who has not seen the feature, asked to think aloud
+  Steps:     1. Ask the person to pay and to say, before they press anything, which route they would take and why. 2. Ask what the greyed row means and whether they can pick it. 3. Open the steps of the longest route and ask who holds their funds at each step and who can stop it. 4. Open Details and ask where the money goes. 5. Scroll the rows with the steps open and say whether Cancel and Pay are still reachable. 6. Press Pay with the longest route and ask what they expect to happen next, then read each signature sheet and ask which step of the payment it is
+  Expected:  The person names the route by its number or its fee and time, says the greyed row breaks the rule on the right and cannot be picked, reads the custody of each step from the opened route, finds the whole address under Details, and keeps Cancel and Pay in reach at the narrowest width. After Pay they expect to be asked for each signature, and they say "step 1 of 2" or "step 2 of 2" of the sheets that follow
+  Failure:   A person who takes Pay for the payment itself and is surprised by the signature sheets: the words over Pay or the note under the rows need changing. A greyed row the person tries to pick for long or believes is an error: the words under the row need changing. Cancel or Pay out of reach with three steps open: the body of the sheet needs to scroll inside the bands. Rows or the rule line clipped at the narrow width
+  Evidence:  The person's words at each step, and screenshots of the sheet in both appearances at the narrow width with the steps closed and open
+  Status:    open
+````
 
 ### S8-11 Payments in progress: background task store, leg state machine, anchored signing when
 
@@ -4557,3 +4635,361 @@ PT-S5-18-2  A Level 4 site the person switched off asks again at its next visit,
   Evidence:  A screenshot of the card before and after, of the question in step 3, and the console of the site's page
   Status:    open
 ````
+
+### FX-68 A private window gives back no list grant the person took away, and a widget follows the tunnel of the tab it is in
+
+````
+PT-FX-68-1  A dashboard whose list grant the person took back opens Orivon's new tab in a private window, on Windows and macOS
+  Added:     2026-11-03, FX-68, branch wip/int-FX-68
+  Check:     That a dashboard chosen with its list grant, allowed in private windows, and then stripped of that grant in its site's info, is not the page a private window opens, and that the same dashboard with the grant is
+  Why here:  The unit specs read the grant from a profile folder made in a test; only a real profile on each system shows that the site-info switch takes the stored grant away, that a private window copies what the profile holds when it opens, and that the new tab the person sees is Orivon's
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. A site at a local name that offers a dashboard (test/apps/integrations/dashboard-fixture/), added and chosen in orivon://integrations with both presses, then allowed in private windows from its row
+  Steps:     1. Open a private window and a new tab in it. 2. Close it. 3. In a normal window open the dashboard site, then its site info, Uses, and switch 'See every integration you installed' off. 4. Open a private window and a new tab in it. 5. In the normal window open a new tab. 6. Switch the grant on again from the same place and open a private window and a new tab
+  Expected:  Step 1: the dashboard's page, listing the integrations with no question. Step 4: Orivon's own new tab, with no page of the site. Step 5: the dashboard's page, which cannot draw its list and says so. Step 6: the dashboard's page lists the integrations again
+  Failure:   The dashboard's page listing the integrations in step 4: the private window gave the grant back. Orivon's own new tab in step 6: the grant was read from the wrong place
+  Evidence:  A screenshot of the new tab in steps 1, 4 and 6
+  Status:    open
+
+PT-FX-68-2  A widget on a new tab that is sent through a tunnel reaches its site only through that tunnel, on Windows and macOS
+  Added:     2026-11-03, FX-68, branch wip/int-FX-68
+  Check:     That a widget Orivon's new tab shows, in a tab whose tunnel button is set to a tunnel, makes its requests through that tunnel and not from this computer's address, and goes back to the ordinary route when the tab's choice is taken away
+  Why here:  The unit spec reads which session the widget is made in, and a widget's site in every end-to-end run is a loopback address, which no tunnel carries; only a SOCKS5 server that logs destinations, or a Nym client, shows on each system that the widget's own requests left by the tunnel
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and Settings, Tunnels set to a SOCKS5 server on 127.0.0.1 that logs every destination. A site offering a widget (test/apps/integrations/widget-fixture/) served at a name that is only reachable through that server; the widget added from the site's info
+  Steps:     1. Open a new tab and read the proxy's log. 2. Set the tab's tunnel button to the proxy and read the log. 3. Take the choice away and read the log. 4. Open a new tab, set its button to the proxy before the page settles, and read the log
+  Expected:  Step 1: the widget's site is requested directly, outside the proxy. Step 2: the widget is drawn again and the log shows the widget's site and its files requested through the proxy. Step 3: the widget is drawn again and the log shows no new request through the proxy. Step 4: the widget's site appears in the proxy's log
+  Failure:   A request for the widget's site in the proxy's log missing in step 2 or 4: the widget did not follow its tab's tunnel. A request through the proxy in step 3: the choice was kept
+  Evidence:  The proxy's destination log after each step, and a screenshot of the new tab with the widget
+  Status:    open
+````
+### FX-66 A private window, a lent keystore, an account signer's crash dump and a connect notice answer as the person's own choices do
+
+````
+PT-FX-66-1  A site in a private window is never given the address another site holds in the normal window, on a real computer
+  Added:     2026-11-03, FX-66, branch wip/int-FX-66
+  Check:     That with the built-in Account allowed in private windows, the address a site is given with 'Use a separate address for this site' in a private window differs from every address a normal window gave a site, and that the main address is the same in both
+  Why here:  The unit specs compare indexes; only a real window pair on each system shows the addresses a person would see on a second wallet, and that a private window did not hand a site an address a normal window's site already holds
+  Setup:     A test build of this branch on Windows and macOS, each with a fresh profile and a throwaway account. orivon://integrations, Accounts, the Main account's page: Allow in private windows on. Two test pages that ask for an Ethereum address and print the one they are given, one.example and two.example
+  Steps:     1. In a normal window connect one.example and choose 'Use a separate address for this site'; read the address the page prints and the one orivon://wallet/connections lists for it, and note the main address in the wallet popover. 2. Open a private window, connect two.example, choose 'Use a separate address for this site' and read the address the page prints. 3. In the same private window connect three.example with 'Use a separate address for this site' left off and read the address the page prints. 4. Compare the three addresses with the main address in the normal window
+  Expected:  Step 2: an address that is not the one of step 1 and is on no row of orivon://wallet/addresses or Connections in the normal window. Step 3: equals the main address of the normal window
+  Failure:   The address of step 2 equals the one of step 1: two sites hold one address and can read each other's history
+  Evidence:  The three addresses beside the normal window's table
+  Status:    open
+
+PT-FX-66-2  An account removed in a normal window stops signing in a private window that was already open, on a real keyring
+  Added:     2026-11-03, FX-66, branch wip/int-FX-66
+  Check:     That after the person removes an account in a normal window, a private window that was open before the removal no longer gives a site that account's address and cannot sign with it
+  Why here:  The unit specs use a stand-in keyring and a file in a temporary folder; only the real keyring, and a real second window process that was lent the file, show that the removal reaches a private window which is already running
+  Setup:     A test build of this branch on Windows and macOS, each with a fresh profile and two throwaway accounts, Old account and Main account. orivon://integrations, Accounts, the Main account's page: Allow in private windows on. A test page that asks for an Ethereum address, prints it, and signs a message
+  Steps:     1. Open a private window, open the test page, connect, choose Old account in the question's account list and read the address the page prints. 2. In a normal window open orivon://wallet, press Remove... on Old account's card and then Remove account (twice, while the account is not backed up). 3. Without closing the private window, press Sign message on the test page, then reload it and connect again. 4. Read the address the page is given and whether the sheet names Old account
+  Expected:  Step 3: the signature is not made with Old account's key, and the connect is offered Main account's address or none, never Old account's
+  Failure:   The private window signs with, or shows the address of, the removed account
+  Evidence:  The addresses before and after, and the sheet's account name
+  Status:    open
+
+PT-FX-66-3  The crash of the account signer leaves a record on the report page and no dump, on each system's real crash handler
+  Added:     2026-11-03, FX-66, branch wip/int-FX-66
+  Check:     That when the account signer process crashes natively, orivon://report lists the crash and offers no dump for it, and that no .dmp file made by it remains in the profile's Crashpad folder after the record is written
+  Why here:  The unit specs write the dump by hand; only a real native crash shows where the system's crash handler puts the dump, how soon it is written, and that the deletion finds it on Windows (reports) and on macOS and Linux (pending)
+  Setup:     A test build of this branch on Windows, macOS and Linux with a fresh profile, the built-in Account with its first account, and a way to end the signer process with a fatal signal (kill -SEGV on its process id on macOS and Linux; on Windows a debugger break on the process)
+  Steps:     1. Make a signature on a test page so the signer starts, and read its process id in the task manager. 2. Crash the process with a fatal signal. 3. Open orivon://report and read the crash list. 4. List the Crashpad folder of the profile (pending, completed and reports). 5. At least two minutes after step 2, crash the page's tab process the same way and read the list again
+  Expected:  Step 3: a row for the account signer's end, with no dump size and no box to attach one. Step 4: no .dmp file written at the time of step 2. Step 5: the tab's row offers its dump, which is still on disk (a dump written within a minute of the signer's crash is taken for the signer's and deleted with it)
+  Failure:   A dump size next to the signer's row, or a .dmp file at the time of step 2 in any of the three folders
+  Evidence:  A screenshot of the report page, and the listing of the three folders
+  Status:    open
+
+PT-FX-66-4  A connect in a window with no Account cannot be told from a declined question by a repeat or by waiting, on each system
+  Added:     2026-11-03, FX-66, branch wip/int-FX-66
+  Check:     That in a private window with the Account switch off, a page that calls window.ethereum.request eth_requestAccounts gets the same answers at the same moments as in a normal window with an Account when the person answers Not now: 4001 after the person closes the notice, 4001 at once for a repeat, and 4001 (never -32603) after about 130 seconds when nobody answers; and that window.nostr getPublicKey (denied) and the Bitcoin provider getAddresses (-32000) behave the same way
+  Why here:  The unit specs use fake clocks; only a real window pair shows the notice and the question drawn the same way, and that no timing of a page's calls tells which is which
+  Setup:     A test build of this branch on Windows and macOS with a fresh profile and a test page that logs the time and the error code of each eth_requestAccounts. One private window with the Account switch off, one normal window with the Account
+  Steps:     1. In the private window press Connect and close the notice; press Connect again at once. 2. In the normal window press Connect, answer Not now; press Connect again at once. 3. In a fresh private window press Connect and leave the notice open for three minutes. 4. In a fresh normal window press Connect and leave the question open for three minutes. 5. Close every tab of the test page in the private window, open it again and press Connect. 6. Repeat steps 1 to 4 with the page's window.nostr.getPublicKey button and with its Bitcoin getAddresses button
+  Expected:  Steps 1 and 2: the second call answers 4001 within a second, with nothing drawn. Steps 3 and 4: both answer 4001 at about 130 seconds and close what was drawn. Step 5: a notice is drawn again, because the visit has ended. Step 6: the same moments, with denied for Nostr and -32000 for Bitcoin
+  Failure:   A second call that draws again, waits, or answers late in step 1 but not in step 2; -32603 after four minutes in step 3
+  Evidence:  The page's log of times and codes for the four runs
+  Status:    open
+````
+
+### FX-74 A built-in extension shows no Remove in the toolbar's menus, an extension's card shows the Web3 Score its install question showed, and the Libraries words say what removing a copy costs
+
+````
+PT-FX-74-1  uBlock Origin has no Remove in the Extensions menu or in the right-click menu of its icon, on Windows and macOS
+  Added:     2026-11-04, FX-74, branch wip/int-FX-74
+  Check:     That a person who opens the toolbar's Extensions menu and the right-click menu of an icon finds a Remove for an extension they added and none for uBlock Origin, in a normal window and in a private one
+  Why here:  The specs read the menu's entries as text and replace the native menu's popup; only a person on each system sees whether the right-click menu that opens is the one without Remove, and whether the More list of the Extensions menu reads as complete without it
+  Setup:     A normal build of this branch on a Windows and a macOS computer, each with a fresh profile (which holds uBlock Origin) and one extension with an options page added from a file, with Allow in private windows on in its details, both on the toolbar. `node scripts/run-headless.mjs` is not used: this is a person's run
+  Steps:     1. Open the Extensions menu from the puzzle button, press the three dots on the added extension and read its lines. 2. Press Escape, press the three dots on uBlock Origin and read its lines. 3. Close the menu, right-click the added extension's icon and read the menu. 4. Right-click uBlock Origin's icon and read the menu. 5. Open a private window and repeat steps 1 and 2
+  Expected:  Step 1: Options, Unpin from toolbar, Manage extension and Remove from Orivon. Step 2: the same without Remove from Orivon. Step 3: the name, Options, Unpin from Toolbar, Manage Extension and Remove from Orivon. Step 4: the same without Remove from Orivon. Step 5: no Remove for either extension
+  Failure:   A Remove on uBlock Origin in either menu, in either window kind; a Remove missing on the added extension in a normal window; a menu that opens empty or cut short
+  Evidence:  A screenshot of each menu on each system
+  Status:    open
+
+PT-FX-74-2  An extension's card reads the Web3 Score its install question showed, and the card of any other install reads Not judged
+  Added:     2026-11-04, FX-74, branch wip/int-FX-74
+  Check:     That the card of an extension a Web3site carried shows the level and the provider the install question showed, still shows them after a restart and after an update, and that the card of a store or file install says Not judged
+  Why here:  The specs read the chip text of a seeded entry and the registry file; whether a person reads L3 (provider) as the score they were shown at the add, and whether the chip's wording is cut on a narrow card on each system, needs a person's eye
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; the fixture Web3site of PT-FX-67-1 judged Level 3 by a provider, declaring a packed extension, and a second version of that file declared later with the provider now saying Level 4; an extension added from a file
+  Steps:     1. Open the fixture site, press Add to browser and read the question's Web3 Score line, then add the extension. 2. Open Extensions in orivon://integrations and read the card. 3. Quit and start the browser, read the card again. 4. Let the site declare the second version, accept the update and read the card. 5. Read the card of the extension added from a file
+  Expected:  Step 1: the line reads L3 (provider) for the copy of the site. Step 2: the card's third chip reads L3 (provider), the same level and name as the question. Step 3: the same. Step 4: the chip reads L4 (provider). Step 5: the chip reads Not judged
+  Failure:   Not judged on the carried extension's card; the old level after the update; a level on the card of the file install
+  Evidence:  A screenshot of the question and of each card on each system
+  Status:    open
+
+PT-FX-74-3  The Libraries page says what removing a copy does, and a kept site loads as before afterwards
+  Added:     2026-11-04, FX-74, branch wip/int-FX-74
+  Check:     That a person who reads the Libraries page before pressing Remove understands that a Web3site they keep offline loses nothing, and that the page was right once they pressed it
+  Why here:  The unit test pins the words; whether a person takes them to mean what happens, whether the longer line under the title and the armed button read well in both colour schemes and at a narrow width, and whether a kept site really loads offline after its linked copy is removed, needs a person on each system
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, one Web3site that declares a library kept offline (the fixture sites of test/apps/integrations/library-a), and one that is visited and not kept
+  Steps:     1. Open orivon://integrations, Libraries, and read the line under the title. 2. Press Remove on the copy once and read the button. 3. Press it again. 4. Disconnect from the network and open the kept site. 5. Reconnect and open the kept site again, then look at the Libraries page. 6. Open the site that is not kept
+  Expected:  Step 1: the line says a kept site shares its file with the copy so removing it takes nothing from that site, that the copy is kept again at a kept site's next load, and that a site that is not kept downloads the library again. Step 2: the button reads Press again: a kept site keeps its file, and is not cut off. Step 3: the copy leaves the list. Step 4: the kept site loads. Step 5: the copy is listed again. Step 6: the site loads, downloading the library
+  Failure:   A kept site that does not load offline after the removal; the copy not listed again after the visit; a line or a button that is cut off, or unreadable in one colour scheme
+  Evidence:  A screenshot of the page and of the armed button in each colour scheme on each system, and the log lines of the run
+  Status:    open
+````
+### FX-71 Later legs and deadlines: a later leg prepared for less than the payee is owed stops, a parked leg is checked again before it is signed, and a request's deadline is kept by the sheet and the runner
+
+````
+PT-FX-71-1  The payment sheet offers no route that would end after the request's deadline, and refuses Pay once the deadline has passed, on Windows and macOS
+  Added:     2026-11-04, FX-71, branch wip/int-FX-71
+  Check:     A page that calls orivon.pay with a deadline two minutes ahead gets a sheet whose rows all finish before it; a deadline ten seconds ahead gets a sheet with no row and the words that say why; and Pay pressed after the deadline of the first sheet draws the sheet again with no row to pay and starts nothing
+  Why here:  The end-to-end spec proves the rows and the words under a headless Linux window with a deadline far from the routes' times; the pass of a real clock past the deadline while a sheet stays open, and how the redrawn sheet reads to a person on each system, are only seen on a real run of each
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on a Windows and a macOS computer, started by hand with ORIVON_TEST_WALLET_MNEMONIC set to a recovery phrase of the tester's own and ORIVON_TEST_PAYMENTS_POLL_MS=2000, so the fake facilitators answer. A page of any origin whose button calls orivon.pay for 25.00 USD with an accept of USDC on Ethereum and a deadline given as an ISO 8601 time in UTC, as test/integrations/e2e-pay-sheet.test.ts shows
+  Steps:     1. Press the page's button with a deadline two minutes ahead (allow the site to ask the first time) and read the rows and the Pay by line. 2. Leave the sheet open until two minutes have passed, then press Pay (twice if the sheet asks for two presses). 3. Read the sheet. 4. Press Cancel. 5. Press the page's button again with a deadline ten seconds ahead and read the sheet. 6. Press Cancel
+  Expected:  Step 1: at least one numbered row, each taking under two minutes, and a Pay by line with the deadline in UTC. Step 2 and 3: the sheet is drawn again with no row and the notice 'The deadline the site set for this payment has passed. Nothing was sent.'; the page is not paid and no signature sheet opens. Step 4: the page is answered denied. Step 5: no row, the notice 'No route can finish before the deadline the site set.', and the accepting button is dimmed. Step 6: the page is answered denied
+  Failure:   A signature sheet after step 2: Pay was taken after the deadline. A row in step 5 that takes longer than ten seconds: the deadline is not read against the route's time. A notice that says the price changed or that nothing can pay: the sheet does not say why. A sheet at step 3 that still lists a row
+  Evidence:  A screenshot of the sheet at steps 1, 3 and 5 on each system, and the page's answer after steps 4 and 6
+  Status:    open
+````
+
+### FX-65 Wallet signing and what the sheet reads: a PSBT signs only its request's own index, Nostr logins name their relay or URL, an NFT transfer reads as one, THORChain's vault and memo are shown, an unrated token lends no operation score
+
+````
+PT-FX-65-1  A site with an address of its own cannot have the main address's coins spent through a PSBT it hands to the wallet
+  Added:     2026-11-03, FX-65, branch wip/int-FX-65
+  Check:     That a Bitcoin page given "a separate address" which hands BTC_0_1.signTransaction a PSBT spending a coin of the main address (its public key and path in the input's key origin) gets no signature, and that the same PSBT is signed for the main group's own page
+  Why here:  The unit specs build the PSBT from the published test phrase; only a real wallet with two sites on two indexes of one account and a coin the chain really holds shows that the refusal reaches the page as an error and that nothing is broadcast
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a throwaway recovery phrase on Bitcoin regtest (never a phrase that holds money). Two test pages that ask for a Bitcoin address, one let in with an address of its own. A regtest coin sent to the main address
+  Steps:     1. Open both pages and read the address each is given. 2. From the page with the address of its own, ask the wallet to sign a PSBT that spends the main address's coin and pays to the page's own address (the page learns the main key from the coin's earlier spend). 3. Press Confirm on the sheet and read the page's answer. 4. From the main page, sign the same PSBT. 5. Read the sheet in step 4 before pressing Confirm
+  Expected:  Step 3: the sheet says the account could not complete the request once Confirm is pressed, and the page's call fails as unavailable; no signature is returned. Step 4: the main page is asked and the signature is returned
+  Failure:   A signature returned to the page with the address of its own: another address's coins were spent under its request
+  Evidence:  The two pages' console output and a screenshot of the sheet in step 4
+  Status:    open
+
+PT-FX-65-2  A Nostr relay login and an HTTP login say where they work, on a real relay and a real HTTP service
+  Added:     2026-11-03, FX-65, branch wip/int-FX-65
+  Check:     That the sheet for a kind 22242 event names its relay and the sheet for a kind 27235 event names its method and address, that a login event without them reads as unreadable, and that a relay and a file service that require the login accept the signature when the person confirms
+  Why here:  The unit specs read the event bytes; only a real NIP-42 relay and a NIP-98 service show that what the sheet names is what the service takes the login for
+  Setup:     A normal window on a throwaway profile with a Nostr identity; a test page that calls NOSTR_0_1.signEvent; a NIP-42 relay the tester runs and a NIP-98 file service the tester runs, each on a name the tester controls
+  Steps:     1. From the page, request a kind 22242 event for the relay's challenge and read the sheet. 2. Confirm and let the page authenticate. 3. Request a kind 27235 event for a POST to the service and read the sheet. 4. Confirm and let the page upload a file. 5. Request a kind 22242 event with no relay tag, another with two relay tags and another whose relay address carries a user name (wss://name@host), and read each sheet
+  Expected:  Step 1: the sheet names the relay, its host first and then its address, and the tone is high. Step 3: the sheet reads an HTTP login with the method, and the host first and then the address. Steps 2 and 4: the services accept the login. Step 5: all three sheets read as unreadable and severe
+  Failure:   A login sheet that does not name its relay or its address: the person cannot tell which service the key logs into
+  Evidence:  A screenshot of each sheet and the services' logs of the accepted logins
+  Status:    open
+
+PT-FX-65-3  A transferFrom or an approve at an NFT collection the browser does not know says it may move an NFT, on a real collection
+  Added:     2026-11-03, FX-65, branch wip/int-FX-65
+  Check:     That the sheet for a transferFrom or an approve at a real ERC-721 collection the browser does not know warns that it may move or hand over a token number, and rates a transferFrom severe
+  Why here:  The unit specs use made-up addresses; only a real collection on a test network shows that the wording matches what the call does to the token
+  Setup:     A test build of this branch on Windows and macOS with a throwaway Ethereum account on a test network that has an ERC-721 collection the tester owns a token of; a test page that calls ETH_0_1.signTransaction with calldata the tester gives it
+  Steps:     1. Send transferFrom(owner, other, id) at the collection and read the sheet. 2. Send approve(other, id) and read the sheet. 3. Reject each sheet
+  Expected:  Step 1: a warning that the token is not one the browser knows and that the amount is in its smallest unit or, if the contract is an NFT collection, the number of the token it sends; the sheet is severe. Step 2: the same warning ending 'the number of the token it hands over'; the sheet reads High risk
+  Failure:   A sheet that reads the token number as an amount only
+  Evidence:  A screenshot of each sheet
+  Status:    open
+
+PT-FX-65-4  A deposit to THORChain's router whose vault and memo a page chose shows the vault with a warning and the memo's destination as the page's text, on the real router
+  Added:     2026-11-03, FX-65, branch wip/int-FX-65
+  Check:     That the sheet for a depositWithExpiry call to the router pinned for Ethereum names the vault with a warning, shows the memo's destination quoted under a label that is not To, does not repeat it in the headline, and reads "not rated" for the operation when the vault is one nobody judged
+  Why here:  The unit specs use a made-up vault; only the real router address and the real score provider show that the sheet reads as intended and that a vault the provider has no score for leaves the operation unrated
+  Setup:     A test build of this branch on Windows and macOS with a throwaway Ethereum account; a test page that calls ETH_0_1.signTransaction with calldata the tester gives it; the mainnet router address as the call's target (the sheet is rejected, nothing is sent)
+  Steps:     1. Send depositWithExpiry to the router with the tester's own address as the vault and the memo "=:BTC.BTC:your wallet:0" and read the sheet. 2. Reject it
+  Expected:  Step 1: the headline does not repeat "your wallet", the memo destination is a quoted row, the vault has a warning, and the operation score reads not rated
+  Failure:   A row labelled To that holds the memo's text, or a level on the operation for a vault nobody judged
+  Evidence:  A screenshot of the sheet
+  Status:    open
+
+PT-FX-65-5  An approval at a contract nobody rated shows no score even when the spender is a well-rated one, with a real score provider
+  Added:     2026-11-03, FX-65, branch wip/int-FX-65
+  Check:     That the sheet for approve(spender, amount) called at an unrated contract, with a spender the person's Web3 Score provider rates, reads "not rated" for the operation, and that the same call at a rated token shows the lower of the two levels
+  Why here:  The unit specs use made-up scores; only the real provider shows which contracts and spenders it rates, and that the operation score on the sheet is the one it gave
+  Setup:     A normal window with the default Web3 Score provider; a test page that calls ETH_0_1.signTransaction with calldata the tester gives it; one contract the provider has no score for and one it rates that is not a token the browser pins (not USDC, for one); a spender it rates
+  Steps:     1. Call approve at the unrated contract with the rated spender and read the sheet. 2. Call it at the rated token and read the sheet. 3. Reject each
+  Expected:  Step 1: the operation reads not rated. Step 2: the operation shows the lower of the two levels and the provider that gave it. Calling approve at a token the browser pins shows the spender's level alone
+  Failure:   A level shown in step 1: the spender lent its score to a contract nobody judged
+  Evidence:  A screenshot of each sheet
+  Status:    open
+````
+### FX-64 Host lifecycle: no host starts again during its removal, a revoked on-the-fly integration ends while its site is open, a hidden host cannot open a print dialog
+
+````
+PT-FX-64-1  Pressing Remove on a tunnel integration that is carrying new connections leaves no host process behind, on Windows and macOS, and a reinstall reads nothing the old one stored
+  Added:     2026-11-03, FX-64, branch wip/int-FX-64
+  Check:     Removing an installed tunnel integration while the browser keeps opening connections through it starts no new host process after the press, closes the integration's SOCKS5 server, and leaves its session empty for a reinstall of the same declaration.
+  Why here:  The unit tests hold the principal's spec at none during a removal and show a waiting start refused; whether any host renderer is left in the operating system's process list, and whether its data folder is empty, is only seen on each system with real traffic arriving every few milliseconds.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a tunnel integration installed through the real flow and chosen as the browser's tunnel, whose page writes a value to its local storage at every stream; a script that opens a new connection through the browser every 20 ms.
+  Steps:     1. Start the script and note the host's process in the system's process list. 2. In orivon://integrations press Remove on the tunnel and confirm. 3. Look at the process list at once and again after ten seconds, and keep the script running. 4. Install the same tunnel again from its site and read what its page finds in local storage.
+  Expected:  Step 3: the host's process is gone at once and no new one appears while the script runs; the script's connections fail instead of being carried. Step 4: the page finds no value from before.
+  Failure:   A host process listed after step 3, or one that appears after the press: a stream started a host in the session that was just cleared. A value found in step 4: what the removed host wrote survived the removal.
+  Evidence:  The process list after steps 1 and 3, and the page's storage read in step 4
+  Status:    open
+
+PT-FX-64-2  A site's own integration that Orivon's list turns off stops while the site is still open, on Windows and macOS
+  Added:     2026-11-03, FX-64, branch wip/int-FX-64
+  Check:     A host the person chose to run for a site on the fly ends within seconds of a revocation list naming its declaration, though a tab of the site is open and calling it, and the next call is answered as unavailable.
+  Why here:  The unit tests show the check run again on every call and at every change of the list; whether the host's renderer really leaves the process list of each system, with the site's tab open and calling, needs a real list and a real window.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a site that declares an on-the-fly integration answering a price code and calls it every second from its page; a revocation list served on that computer that can be made to name the declaration's hash.
+  Steps:     1. Open the site, answer the sheet with the site's own integration and note the host's process. 2. Serve a list that names the declaration and wait for the browser to take it. 3. Watch the site's page and the process list for ten seconds. 4. Serve the list without it, and reload the site.
+  Expected:  Step 3: the host's process is gone, the page's next calls fail as unavailable and no host process comes back while the tab stays open. Step 4: the site's calls are answered by its own integration again, with no sheet, and its host process is listed again.
+  Failure:   The process still listed or listed again after step 3: the revocation was read for installed integrations only. Calls still answered after step 3: the running host was trusted for what was true when it started. A sheet asks again after step 4, or the calls still fail: the choice was dropped or the host was not restarted.
+  Evidence:  The process list after steps 1 and 3, and the page's log of what its calls came to
+  Status:    open
+
+PT-FX-64-3  A hidden integration page that calls window.print() raises no print dialog, on Windows and macOS
+  Added:     2026-11-03, FX-64, branch wip/int-FX-64
+  Check:     No operating-system print dialog or panel appears for the page of an installed integration when its script calls window.print() on load and every second.
+  Why here:  The end-to-end spec reads the engine's own note that it ignored the call, on the system the suite runs on, and does not ask a page without the sandbox, because that would raise the system's dialog. Whether a dialog would have appeared, and that none does, is only seen on a real desktop of each system.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a site whose integration page calls window.print() on load and again every second, installed through the real flow, then used once.
+  Steps:     1. Install the integration and use it so that its host starts. 2. Watch the whole screen for thirty seconds while the browser is used as usual. 3. Quit the browser and look for a print job in the system's print queue.
+  Expected:  Step 2: no print dialog, panel or window appears anywhere, and the browser stays responsive. Step 3: the print queue holds nothing from the browser.
+  Failure:   A print dialog or panel on screen: the sandbox was not applied to the host's document. A browser that stops answering until the dialog is closed: the page's call blocks its renderer.
+  Evidence:  A screen recording of step 2 and the print queue after step 3
+  Status:    open
+````
+
+### FX-69 Hardware and third-party Accounts: pinned keys, USB with no network, serial-less devices, private copies, confusable names
+
+````
+PT-FX-69-1  A real hardware wallet reports a serial number to WebHID on each system, so the strip still offers it
+  Added:     2026-11-04, FX-69, branch wip/int-FX-69
+  Check:     That a real Ledger device (a Nano S Plus or a Nano X) reports a non-empty serialNumber through navigator.hid on Windows, macOS and Linux, so the strip of an Account's sheet offers it, and that the same device unplugged and plugged into another port is still approved
+  Why here:  The unit tests and the virtual device use a serial number the test chose. A device that reports none on some system would, since this change, never appear in the strip, and only a real device on each system's HID stack shows whether Ledger's answers survive it
+  Setup:     A test build of this branch on a Windows, a macOS and a Linux computer, each with a fresh profile; a real Ledger device with the Ethereum app open; the Ledger Account fixture installed with its USB row on
+  Steps:     1. Open the Account's sheet and let its panel ask for a device. 2. Read the strip's second line. 3. Press Connect. 4. Unplug the device, plug it into another port and let the panel ask again
+  Expected:  Step 2: the strip names the device and shows a serial number after "serial number". Step 3: the panel is given the device. Step 4: the device is listed with no new strip
+  Failure:   A sheet whose panel is told there is no device while the device is plugged in and its Ethereum app is open on a system: that system reports no serial number for the device, and the approval needs another identity there
+  Evidence:  A screenshot of the strip on each system
+  Status:    open
+
+PT-FX-69-2  An installed Account that answers another key after a restart is refused, and a reinstall starts afresh, on each system
+  Added:     2026-11-04, FX-69, branch wip/int-FX-69
+  Check:     That an installed Account which gave one public key for a path and, after the browser is restarted, gives another one for the same path is refused and counted against, that the site's address does not move, and that removing the Account and installing it again lets it give a new key
+  Why here:  The unit tests restart the pin store over a folder in one process; only a real profile on each system shows the file kept by the first run is read by the second, written atomically on Windows, and dropped by a real removal
+  Setup:     A test build of this branch on Windows, macOS and Linux with a fresh profile; the test Account of the fixture site, switched to answer a second key for the same path on a flag file; a test page connected to the wallet code ETH_0_1 that shows its address
+  Steps:     1. Install the Account and connect the page; note the address. 2. Quit the browser, set the flag so the Account answers another key, start the browser, reopen the page and press Connect again. 3. Open orivon://integrations and read the Account's health. 4. Remove the Account and install it again with the flag set; connect the page
+  Expected:  Step 2: the page's address is the one noted in step 1, or no address when the Account is asked. Step 3: the Account shows a failure that says it answered a different key for an address it gave before and that the new key was refused. Step 4: the page is given an address from the second key
+  Failure:   The page is given an address from the second key in step 2: the first key was not kept across the restart. An address from the first key in step 4: removing the Account did not drop it
+  Evidence:  The addresses of the three steps and the Account's health text
+  Status:    open
+
+PT-FX-69-3  A private window that is already open loses an Account's USB device within seconds of the profile taking the row back, and when the Account is removed
+  Added:     2026-11-04, FX-69, branch wip/int-FX-69
+  Check:     That a private window opened while a hardware-wallet Account was allowed there stops listing and using the device, and its open connection closes, within a few seconds of the normal window switching the Account's USB row off, switching the Account off, or removing it
+  Why here:  The unit tests run the follower over two folders in one process; only two real browser processes show the private one reading the profile's files while both run, and a real device shows the connection closing
+  Setup:     A test build of this branch on Windows, macOS and Linux with a fresh profile; a real Ledger device (or the virtual device on Linux) with the Ethereum app open; the hardware-wallet fixture Account installed with its USB row on and Allow in private windows on
+  Steps:     1. Open a private window from the profile, open the Account's sheet in it and connect the device through the strip. 2. In the normal window open the Account's page in orivon://integrations and switch its USB row off. 3. Within five seconds, in the private window ask the Account to sign again. 4. Repeat steps 1 to 3 with the Account switched off in the profile, and again with it removed
+  Expected:  Step 3: the private window's panel finds no device, the sign request fails as without a device, and the device's connection is closed in the system's USB list. After the repeats: the Account is off in the private window in the second and third runs
+  Failure:   The private window still signs through the device after five seconds: the copy did not follow the profile
+  Evidence:  The private window's answer to the sign request after each run, and the USB list of the system after step 3
+  Status:    open
+````
+
+### FX-72 Payment checks: orivon.pay is refused to a plain-http page, and the sheet for Ether left in Uniswap's router is severe whatever a one-wei transfer says
+
+````
+PT-FX-72-1  A page served over plain http from another computer on the network cannot ask for a payment, on Windows and macOS
+  Added:     2026-11-04, FX-72, branch wip/int-FX-72
+  Check:     A click on a page served over plain http from another computer of the local network is answered unavailable by orivon.pay with no question and no sheet, while the same page served over https, and one served from this computer, ask the person.
+  Why here:  The unit tests and the end-to-end spec name the plain-http page with a host-resolver rule on loopback; only a real page served from another computer shows that the address the browser sees is judged as the network sees it, on each system.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a second computer on the same network serving one static page over plain http, with a button that calls orivon.pay for 25 USD in USDC and prints how the call ended; the same page served over https with a certificate the person's browser trusts, and from this computer on localhost.
+  Steps:     1. Open the page from the other computer by its address, press the button, and watch for a question or a notice for ten seconds. 2. Open the https copy and press the button. 3. Open the localhost copy and press the button.
+  Expected:  Step 1: the page prints unavailable at once and no question, notice or sheet appears. Steps 2 and 3: the question for the right to ask for payments is drawn, and Not now ends the call as denied.
+  Failure:   A question or a notice in step 1: the secure-page check judges the address wrongly or is skipped for this route. No question in step 2 or 3: the check refuses a page it should accept.
+  Evidence:  The printed result of each step and a screenshot of the question in steps 2 and 3
+  Status:    open
+
+PT-FX-72-2  The confirmation of a call to Uniswap's router that leaves almost all its Ether behind reads severe, on Windows and macOS
+  Added:     2026-11-04, FX-72, branch wip/int-FX-72
+  Check:     A page that sends 10 ETH to the Universal Router with a wrap of 0.51 ETH, an exact-output swap for 1,500 USDC, an unwrap and a transfer of one wei of Ether to the signer gets the black-on-red confirmation with the warning that the rest of the Ether stays in the router where anyone can take it.
+  Why here:  The unit tests read the decoder's text; only the real confirmation shows that the sheet is drawn in the severe style and needs the two presses, on each system's window.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and an Account; a local page that calls eth_sendTransaction on window.ethereum with the pinned Universal Router as the recipient, value 10 ETH and the four commands above.
+  Steps:     1. Open the page, connect the Account when asked, and press the button that sends the transaction. 2. Read the facts and the warnings on the confirmation. 3. Press Reject.
+  Expected:  Step 2: the sheet is the severe one, the headline says the swap and then the one-wei transfer, a warning reads that 9.489999999999999999 ETH stays in the router where anyone can take it, and the Sends row reads 10 ETH. Step 3: the page's call ends rejected and nothing is signed.
+  Failure:   A sheet of the ordinary high style, or no warning about the Ether left: the one-wei transfer was counted as paying the Ether out.
+  Evidence:  A screenshot of the confirmation on each system
+  Status:    open
+````
+### FX-70 An Ether payout from THORChain is not read as paid when the router took it back, and a THORChain leg in progress keeps its swap across a relaunch
+
+````
+PT-FX-70-1  The pinned THORChain router, on a fork of mainnet, hands the Ether of a payout to a proxy wallet back to the vault, and the browser refuses that payee
+  Added:     2026-11-04, FX-70, branch wip/int-FX-70
+  Check:     What the real router at the pinned address writes when its send of Ether to a contract with a fallback fails, and that the browser refuses to promise an Ether payout to that contract
+  Why here:  The unit tests use a router the test wrote: the event the real router writes for a bounced send (its name, fields and whether it exists in the pinned version) and the 2300-gas behaviour are only seen against the real bytecode at the pinned address
+  Setup:     ORIVON_DEVNETS=1 and Docker (test/support/devnets/README.md); anvil forking mainnet at a recent block with the vault account impersonated; a Safe proxy deployed at a fresh address, and a plain account
+  Steps:     1. From the impersonated vault call transferOut on the pinned router with the Ether value, the proxy as the payee and the memo OUT:<64 hex digits>. 2. Read the receipt's logs and the balances of the vault and the proxy before and after. 3. Repeat with the plain account as the payee. 4. In a build of this branch, confirm a Bitcoin to Ether payment whose receiving address is the proxy, and again the plain account
+  Expected:  Step 2: the proxy's balance is unchanged and the vault's too (the Ether came back), and the receipt carries a TransferOut for the proxy; note every other log the router wrote, and whether one has the first topic keccak256("TransferFailed(address,address,address,uint256,string)"). Step 3: the plain account's balance rose by the value. Step 4: the proxy is refused with a line about a contract and nothing is signed; the plain account goes on to the signature sheet.
+  Failure:   A proxy balance that rose: the router delivered, so the refusal is stricter than needed. No TransferFailed log in step 2: the router writes none, and only the refusal of step 4 protects the payee, which the tester reports so that the log check can be dropped or its signature corrected. A contract payee that reaches the signature sheet in step 4: the code was not read.
+  Evidence:  The receipt's logs and the four balances, and a screenshot of the refusal and of the sheet
+  Status:    open
+
+PT-FX-70-2  A Bitcoin to Ether payment is quit mid-swap and relaunched, on Windows and macOS, and still ends paid
+  Added:     2026-11-04, FX-70, branch wip/int-FX-70
+  Check:     A THORChain leg whose deposit is in and whose payout is awaited is taken up again at the next launch from the file, watched on the destination chain, and ends paid without a second payment
+  Why here:  The unit test writes and reads the file in one process and drives the executor with fakes; the real quit, the real file in the profile and the real executor ports after a relaunch are only seen on each system
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; the THORNode mock and a Bitcoin regtest node from test/support/devnets (ORIVON_DEVNETS=1) with a payee that is an account; a shop page that asks for Ether and is paid through Bitcoin
+  Steps:     1. Pay through the route with the THORChain leg and wait until the panel says the deposit is in and the payout is awaited. 2. Quit the browser. 3. Make the mock list the payout and the destination chain show it. 4. Start the browser again and open orivon://wallet. 5. Wait a minute without paying again.
+  Expected:  After step 4 the payment is listed as waiting for the payout, never as stopped by a check; after step 5 it is gone as paid, the shop is told it was paid, and the Bitcoin wallet shows one deposit only.
+  Failure:   A payment shown as stopped by a check before a step, or a record under Unreadable payments: the swap the leg waits on was lost across the restart. A second deposit: the leg was started again.
+  Evidence:  The payments panel after steps 1, 4 and 5, and the wallet's Bitcoin history
+  Status:    open
+````
+### FX-61 The verifier and names: a record an installed resolver chose is held and worded as a resolver's, and .localdomain is not an installed resolver's to claim
+
+````
+PT-FX-61-1  The question about a name an installed resolver pointed at says a resolver chose it, in a real window on Windows and macOS
+  Added:     2026-11-03, FX-61, branch wip/int-FX-61
+  Check:     That a site holding a broad grant, loaded under a name an installed name resolver answers, is held back with a question that names the resolver and says it does not prove its answers, with a button that says "Load what the resolver says", and that the page behind it says a name resolver you installed said where the name points
+  Why here:  The unit specs compare the words and the e2e specs press the real buttons in a stand-in window; only a person in each system's real window reads whether the question reads as the resolver's and not as the light client's or an Ethereum node's, and whether the double press is hard to take by accident
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a Web3site fixture that holds the Account grant, was just given it and has no confirmation yet, under a name in a namespace only the fixture resolver serves (no node override); a name resolver fixture integration installed through the real flow for that namespace, answering with a CID
+  Steps:     1. Reload the site. 2. Read the held page and the question without answering. 3. Press Not now. 4. Reload the site and press 'Load what the resolver says' once, then twice. 5. Open Site information
+  Expected:  Step 2: the page reads "A name resolver you installed said where this name points", and the question reads "<resolver> is a name resolver you installed, and it does not prove its answers", with buttons "Not now" and "Load what the resolver says" and nothing about an Ethereum node. Step 3: Not now leaves the held page. Step 4: the load button asks for a second press and then loads the CID. Step 5: names the resolver as the one that said so, not proven
+  Failure:   A question that says "Ethereum node" or "Helios": the resolver is worded as a node. The site running with no question: the resolver's word is counted as checked again
+  Evidence:  A screenshot of the held page, of the question, and of Site information on each system
+  Status:    open
+
+PT-FX-61-2  A name resolver cannot take .localdomain from a network that uses it, and the router's own name still opens
+  Added:     2026-11-03, FX-61, branch wip/int-FX-61
+  Check:     That an integration declaring a name resolver for `.localdomain` is refused at install as a reserved name, and that an address such as `http://router.localdomain/` on a network whose router answers it still reaches the router and is not sent to Orivon's own verifier
+  Why here:  The unit specs read the lists of reserved and home-network names; only a computer on a network that really names its machines under `.localdomain` shows that the name still reaches the router and that the install is refused before the launch map is built
+  Setup:     A Windows and a macOS computer on a network whose router or a machine answers a name under `.localdomain` (a router that does, or an entry in the system's hosts file for `router.localdomain` that points at a local web server), a test build of this branch with a fresh profile, and an integration fixture declaring a name resolver for `.localdomain`
+  Steps:     1. Try to install the fixture through the real flow and read the answer. 2. Quit and start Orivon again. 3. Open `http://router.localdomain/`
+  Expected:  Step 1: the install is refused, naming `.localdomain` as a name the internet or Orivon already uses. Step 3: the router's or the local server's own page opens, over plain HTTP with no certificate, and no page of the fixture appears
+  Failure:   The fixture installs: the name is not reserved. The router's name shows a page with a valid certificate and the resolver's content: the name was routed to the verifier
+  Evidence:  The refusal text of step 1 and a screenshot of step 3 on each system
+  Status:    open
+````
+### FX-67 A copy a Web3site carries is asked about as that site's, a wildcard over a top-level name reads as every site, and an extension the revocation list names stops running
+
+````
+PT-FX-67-1  A person adding an extension a Web3site carries can tell the question from a Chrome Web Store add, judged or not
+  Added:     2026-11-03, FX-67, branch wip/int-FX-67
+  Check:     That a person who reads the question for an extension a Web3site carries, with no Web3 Score for the site, says whose copy it is and that the Chrome Web Store did not publish it, before they press Add extension
+  Why here:  The specs read the title and the facts as text; only a person says whether 'Add "X" from <site>?' and the first line 'Carried by: <site>, not from the Chrome Web Store' are noticed, and whether a long site name or a long extension name pushes the site out of sight on each system's font
+  Setup:     A normal window on a fresh profile on Windows and on macOS; a fixture Web3site at a local name that declares a packed extension and is judged by no Web3 Score provider; a second run with a provider that judges it Level 3; the Chrome Web Store page of any extension open in another tab to compare
+  Steps:     1. Open the fixture site, open its site info and press Add to browser on the extension. 2. Without pressing anything, ask the person where the extension comes from. 3. Repeat on the second run. 4. Add an extension from the Chrome Web Store and compare the two questions. 5. Repeat step 1 with an extension whose name is 60 letters long
+  Expected:  Steps 1 to 3: the person names the site, and says it is not the store's. The title names the site, the first line under the message reads 'Carried by', and the score line reads 'not judged, for the copy <site> carries' or the level. Step 4: the two questions differ in the title and the first line. Step 5: the title may cut the site off, and the first line still names it
+  Failure:   A person who takes the extension for one of the store's, or who does not see the first line, or a first line that is cut so that the site is not named
+  Evidence:  A screenshot of each question on each system, and the person's own words for where the extension comes from
+  Status:    open
+
+PT-FX-67-2  An extension a Web3site carries that the revocation list names is not running after a restart, and cannot be switched back on, on Windows and macOS
+  Added:     2026-11-03, FX-67, branch wip/int-FX-67
+  Check:     After the revocation list names the file or the site of an extension a Web3site carries, the extension does nothing on any page, in a normal and a private window, after a restart of the browser, its row reads 'Turned off by Orivon', and its switch in Extensions and in the integrations list will not turn it on
+  Why here:  The specs swap the list between two fetches of a fixture and read the registry; only a real extension on a real page, on each system, shows that nothing of it still runs before the pass that switches it off, and that the private window starts without it
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the revocation list served from this computer (`ORIVON_TEST_REVOCATIONS_URL`); a fixture Web3site that carries an extension which writes its name on every page it runs on, added from the site; a page at another address, open in a tab
+  Steps:     1. With an empty list, open the other page and read the name the extension writes. 2. Serve a list that names the hash of the carried file, wait for the next fetch, and reload the page. 3. Open Extensions and orivon://integrations and try to switch the extension on. 4. Quit and start the browser, open the page and a private window on the page. 5. Serve a list that no longer names it, restart, switch the extension on, and reload the page. 6. Remove the extension
+  Expected:  Step 1: the name is on the page. Step 2: it is gone after the reload, and the row reads 'Turned off by Orivon: <reason>'. Step 3: the switch does not turn it on, in either place. Step 4: nothing is written, in the normal and in the private window. Step 5: switching it on works and the name is back. Step 6: removing it works at every point
+  Failure:   The name on the page after step 2 or 4: the extension still runs. A switch that turns it on while the list names it. An extension that is still off in step 5 with no way to turn it on
+  Evidence:  A screenshot of the page and of the row after steps 1, 2 and 4, and the log lines of the run
+  Status:    open
+````
+

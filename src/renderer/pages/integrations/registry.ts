@@ -1,6 +1,7 @@
 // The one place a feature plugs into the Integrations page: a line in the sidebar, a view for a type that needs more
 // than the generic list, a section on an integration's page, a view for the places that are not a type's list. Add a
 // line to the list that fits, in order; no other file changes.
+import { LIBRARIES_BLURB } from './library-words.js'
 import { countOf, needsAttention } from './model.js'
 import type { Place } from './router.js'
 import type { EntrySection, IntegrationType, PageView, SidebarItem, TypeInfo, TypeView } from './types.js'
@@ -46,7 +47,7 @@ export const TYPES: readonly TypeInfo[] = [
   { type: 'crypto', label: 'Crypto', blurb: 'One integration answers each coin\'s rules. The others stay idle.' },
   { type: 'address-list', label: 'Address lists', blurb: 'Which addresses sites see for each coin.' },
   { type: 'extension', label: 'Extensions', blurb: 'Extensions add features to the pages you visit. Every one that is on runs.' },
-  { type: 'library', label: 'Libraries', blurb: 'Libraries are code that Web3sites share, such as a hash or a database engine. Each is kept once, by its hash. A site that finds none brings its own copy, so removing one costs a download and nothing else.' }
+  { type: 'library', label: 'Libraries', blurb: LIBRARIES_BLURB }
 ]
 
 const typeLine = (type: IntegrationType): SidebarItem => {

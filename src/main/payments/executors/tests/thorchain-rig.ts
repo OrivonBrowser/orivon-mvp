@@ -13,10 +13,11 @@ import { decodeAddress } from '../../../../wallet/btc/btc-address.js'
 import { dataScriptOf } from '../../../../wallet/btc/btc-build.js'
 import { readPsbt, viewOutputs } from '../../../../wallet/btc/psbt-inspect.js'
 import { buildPsbt, funding } from '../../../../wallet/btc/tests/psbt-fixtures.js'
-import { depositLog, transferOutLog } from '../../../../wallet/eth/thorchain-calls.js'
+import { depositLog, transferFailedLog, transferOutLog } from '../../../../wallet/eth/thorchain-calls.js'
 import type { ConfirmedLeg, Payer } from '../executor.js'
 import { confirmedLeg, LegError } from '../executor.js'
 import type { EthReceipt } from '../ports.js'
+import { PortError } from '../ports.js'
 import type { NonceLedger } from '../nonce-ledger.js'
 import { createThorchainExecutor } from '../thorchain.js'
 import type { BitcoinTransaction, DepositOutput, ThorchainPorts } from '../thorchain-ports.js'
@@ -40,6 +41,12 @@ export interface Chain {
   /** Changes the outputs the wallet builds, to stand for a wallet that misbehaves. */
   tamper: (outputs: { script: Uint8Array, amount: bigint }[]) => { script: Uint8Array, amount: bigint }[]
   statusFor: string[]
+  /** The code the Ethereum chain shows at an address (lower case); an address with none is an account. */
+  code: Map<string, Uint8Array>
+  /** The addresses whose code was read, in order. */
+  codeReads: string[]
+  /** Makes the read of an address's code fail, as a node that does not answer. */
+  codeFails: boolean
 }
 
 export const status = (outTxs: OutTx[] = []): DepositStatus => ({ inboundObserved: true, inboundFinalised: true, swapPending: false, swapFinalised: true, outboundSigned: true, plannedOutTxs: [], outTxs })
@@ -51,7 +58,7 @@ export function thorRig () {
   const eth = ethWorld()
   const btc = btcWorld()
   btc.world.coins = [{ txid: COIN_TXID, index: 0, sats: Number(BTC_FUNDS), address: BTC_ADDRESS }]
-  const chain: Chain = { status: null, bitcoin: new Map(), asked: [], tamper: (outputs) => outputs, statusFor: [] }
+  const chain: Chain = { status: null, bitcoin: new Map(), asked: [], tamper: (outputs) => outputs, statusFor: [], code: new Map(), codeReads: [], codeFails: false }
   const settings = { receiptsProvable: true }
   /** The time the executors read; a test moves it to let a quote or a deposit lapse. */
   const clock = { now: NOW }
@@ -87,9 +94,14 @@ export function thorRig () {
       const built = buildPsbt([{ script: own.script, amount: BTC_FUNDS, proof: true }], chain.tamper([...wanted, { script: own.script, amount: BTC_FUNDS - paid - btc.world.feeSats }]))
       return { psbt: built.bytes, changeAddress: btc.world.changeAddress }
     },
-    bitcoinTransaction: async (txid) => chain.bitcoin.get(txid) ?? null
+    bitcoinTransaction: async (txid) => chain.bitcoin.get(txid) ?? null,
+    async code (address) {
+      chain.codeReads.push(address)
+      if (chain.codeFails) throw new PortError('unavailable')
+      return chain.code.get(address.toLowerCase()) ?? new Uint8Array()
+    }
   }
-  const facilitator = createThorchainFacilitator(deps(node, { thornode: node.reads }))
+  const facilitator = createThorchainFacilitator(deps(node, { thornode: node.reads, code: async (address, stop) => await ports.code(address, stop ?? new AbortController().signal) }))
   const executor = (nonces?: NonceLedger): ReturnType<typeof createThorchainExecutor> => createThorchainExecutor({ now: () => clock.now, receiptsProvable: () => settings.receiptsProvable, portsFor: () => ports, ...(nonces === undefined ? {} : { nonces }) })
   return {
     node, eth, btc, chain, settings, clock, ports, facilitator, executor, signal: new AbortController().signal,
@@ -110,6 +122,10 @@ export function routerReceipt (txid: string, logs: readonly { address: string, t
 
 export const payoutLog = (router: string, over: Partial<Parameters<typeof transferOutLog>[0]> = {}): { address: string, topics: readonly string[], data: Uint8Array } =>
   ({ address: router, ...transferOutLog({ vault: '0x4444444444444444444444444444444444444444', to: '0x2222222222222222222222222222222222222222', asset: null, amount: 10n ** 18n, memo: 'OUT:0', ...over }) })
+
+/** A bounced payout of the router, as a router that writes it shows it. */
+export const failedLog = (router: string, over: Partial<Parameters<typeof transferFailedLog>[0]> = {}): { address: string, topics: readonly string[], data: Uint8Array } =>
+  ({ address: router, ...transferFailedLog({ vault: '0x4444444444444444444444444444444444444444', to: '0x2222222222222222222222222222222222222222', asset: null, amount: 10n ** 18n, memo: 'OUT:0', ...over }) })
 
 export const takenLog = (router: string, over: Partial<Parameters<typeof depositLog>[0]> = {}): { address: string, topics: readonly string[], data: Uint8Array } =>
   ({ address: router, ...depositLog({ vault: '0x4444444444444444444444444444444444444444', asset: null, amount: 1n, memo: '=:BTC.BTC:x', ...over }) })

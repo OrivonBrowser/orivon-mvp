@@ -8,11 +8,20 @@ import { stopIcon } from '../../pages/shared/icons.js'
 import { paintShield, web3Shield } from '../../web3-shield.js'
 import type { ConfirmPhase, ConfirmRow, ConfirmView } from '../../../main/shell/confirm-sheet/confirm-spec.js'
 import type { Overlay, OverlayPage } from '../kit.js'
+import { paymentBody, paymentFoot } from './payment-view.js'
+import type { PaymentActions, PaymentPageState } from './payment-view.js'
 import { againButtonText, askerScoreText, asStrip, confirmButtonText, isConfirmView, operationScoreText, shownByParts, shownByText, stripLine } from './view.js'
 import type { StripView } from './view.js'
 import './confirm-sheet.css'
 
+/** The sheet drawn again for the payment it already showed (its rows are named the same), as when the price changed. */
+function samePayment (before: ConfirmView | undefined, after: ConfirmView): boolean {
+  if (before === undefined || before.body.kind !== 'payment' || after.body.kind !== 'payment') return false
+  return before.asker.kind === 'site' && after.asker.kind === 'site' && before.asker.origin === after.asker.origin && before.body.amount === after.body.amount
+}
+
 const NOTE = 'Only Reject and Confirm here answer'
+const PAYMENT_NOTE = 'Pay does not sign: each step asks for its own signature.'
 
 /** The words under the asker: what is being asked, in the shell's voice. */
 const asksLine = (view: ConfirmView): string => `asks you to ${view.verb}`
@@ -32,9 +41,11 @@ function asker (view: ConfirmView): HTMLElement {
 
 /** Who asks and what is asked, the first band of a signature. */
 function signatureHead (view: ConfirmView): HTMLElement {
+  const rule = view.body.kind === 'payment' ? view.body.rule : undefined
   return h('header', { className: 'cs-head' },
-    h('div', { className: 'cs-head-main' }, asker(view), h('p', { className: 'cs-asks' }, asksLine(view)), view.onBehalfOf === undefined ? null : h('p', { className: 'cs-onbehalf' }, `for ${view.onBehalfOf}`)),
-    h('p', { className: 'cs-op' }, operationScoreText(view.operationScore)))
+    h('div', { className: 'cs-head-main' }, asker(view), h('p', { className: 'cs-asks' }, asksLine(view)), view.onBehalfOf === undefined ? null : h('p', { className: 'cs-onbehalf' }, `for ${view.onBehalfOf}`),
+      view.step === undefined ? null : h('p', { className: 'cs-step' }, view.step)),
+    h('div', { className: 'cs-head-side' }, rule === undefined ? null : h('p', { className: 'cs-rule' }, rule), h('p', { className: 'cs-op' }, operationScoreText(view.operationScore))))
 }
 
 /** The title of a setup: the Account's name and the word setup, in the shell's voice. */
@@ -108,6 +119,7 @@ export const confirmSheetPage: OverlayPage = {
     let stripEl: HTMLElement | undefined
     let stripTimer: ReturnType<typeof setTimeout> | undefined
     let slotObserver: ResizeObserver | undefined
+    const payState: PaymentPageState = { expanded: new Set(), detailsOpen: false }
 
     /** The buttons look not ready for the guard's length from now; main holds the real guard and counts from its own clock. */
     function arm (): void {
@@ -178,9 +190,18 @@ export const confirmSheetPage: OverlayPage = {
       button.textContent = confirmButtonText(showing)
     }
 
-    function press (id: string, button: 'confirm' | 'reject'): void {
+    function press (id: string, button: 'confirm' | 'reject', route?: string): void {
       if (root.classList.contains('arming')) return
-      void overlay.request({ type: 'press', id, button })
+      void overlay.request(route === undefined ? { type: 'press', id, button } : { type: 'press', id, button, route })
+    }
+
+    /** What a payment sheet's buttons do: a row or the rule is named to main, which draws the sheet again; opening a row or Details is the page's own. */
+    const paymentActions: PaymentActions = {
+      select: (route) => { if (showing !== undefined) void overlay.request({ type: 'select', id: showing.id, route }) },
+      waive: () => { if (showing !== undefined) void overlay.request({ type: 'waive', id: showing.id }) },
+      redraw: () => { if (showing !== undefined) paint(showing) },
+      reject: () => { if (showing !== undefined) press(showing.id, 'reject') },
+      pay: (route) => { if (showing !== undefined) press(showing.id, 'confirm', route) }
     }
 
     function footer (view: ConfirmView, phase: ConfirmPhase, failure: string | undefined): HTMLElement {
@@ -189,12 +210,13 @@ export const confirmSheetPage: OverlayPage = {
         return h('div', { className: 'cs-foot' }, h('p', { className: 'cs-note' }, SETUP_NOTE), h('div', { className: 'btn-row' }, close))
       }
       if (phase === 'waiting') {
-        return h('div', { className: 'cs-foot cs-waiting', role: 'status' }, h('span', { className: 'cs-spinner', ariaHidden: 'true' }), h('span', null, 'Waiting for your account...'))
+        return h('div', { className: 'cs-foot cs-waiting', role: 'status' }, h('span', { className: 'cs-spinner', ariaHidden: 'true' }), h('span', null, view.body.kind === 'payment' ? 'Getting your payment ready...' : 'Waiting for your account...'))
       }
       if (phase === 'failed') {
         const close = h('button', { type: 'button', className: 'btn primary cs-close', onclick: () => { void overlay.request({ type: 'close', id: view.id }) } }, 'Close')
         return h('div', { className: 'cs-foot cs-failed', role: 'alert' }, h('p', { className: 'cs-failure' }, `Your account could not sign: ${failure ?? 'it gave no reason'}`), h('div', { className: 'btn-row' }, close))
       }
+      if (view.body.kind === 'payment') return paymentFoot(view, view.body, payState, paymentActions, PAYMENT_NOTE)
       const reject = h('button', { type: 'button', className: 'btn cs-reject', onclick: () => { press(view.id, 'reject') } }, 'Reject')
       const confirm = h('button', { type: 'button', className: `btn primary cs-confirm${view.risk === 'severe' || view.risk === 'high' ? ' risky' : ''}`, onclick: () => { press(view.id, 'confirm') } }, confirmButtonText(view))
       return h('div', { className: 'cs-foot' }, h('p', { className: 'cs-note' }, NOTE), h('div', { className: 'btn-row' }, reject, confirm))
@@ -208,7 +230,9 @@ export const confirmSheetPage: OverlayPage = {
     }
     window.addEventListener('resize', reportFrame)
 
-    function draw (view: ConfirmView): void {
+    /** Draws the sheet for the person; the report that it is on screen and the focus are `draw`'s. */
+    function paint (view: ConfirmView): void {
+      const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset['key'] : undefined
       showing = view
       clearTimeout(againTimer)
       slotObserver?.disconnect()
@@ -225,7 +249,9 @@ export const confirmSheetPage: OverlayPage = {
       const setup = view.setup === true
       /** What stands over the body: the title of a setup, or the asker and the facts of a signature. */
       const top = (): HTMLElement[] => setup ? [setupHead(view)] : [signatureHead(view), factsStrip(view)]
-      if (setup && panel === undefined) {
+      if (view.body.kind === 'payment') {
+        replaceChildren(root, ...top(), paymentBody(view, view.body, payState, paymentActions), footer(view, view.phase, view.failure))
+      } else if (setup && panel === undefined) {
         // The panel has no room or went away: the title and Close stay, and the words say so.
         replaceChildren(root, ...top(), h('section', { className: 'cs-body', ariaLabel: 'Setup' }, h('p', { className: 'cs-setup-gone' }, view.noRoom === true ? SETUP_NO_ROOM : SETUP_GONE)), footer(view, view.phase, view.failure))
       } else if (panel === undefined || view.body.kind !== 'integration') {
@@ -249,8 +275,19 @@ export const confirmSheetPage: OverlayPage = {
         slotObserver = new ResizeObserver(reportFrame)
         slotObserver.observe(slot)
       }
+      const again = focused === undefined ? null : root.querySelector<HTMLElement>(`[data-key="${CSS.escape(focused)}"]`)
+      if (again === null) root.focus()
+      else again.focus()
+    }
+
+    /** A sheet main sent: what the page remembers of the last one goes unless it is the same payment drawn again. */
+    function draw (view: ConfirmView): void {
+      if (showing?.id !== view.id && !samePayment(showing, view)) {
+        payState.expanded.clear()
+        payState.detailsOpen = false
+      }
+      paint(view)
       reportDrawn(view.id)
-      root.focus()
     }
 
     overlay.onEvent((event) => {
@@ -281,6 +318,10 @@ export const confirmSheetPage: OverlayPage = {
       if (type === 'strip-end') {
         const { id } = event as { id?: unknown }
         if (id === showing.id) clearStrip()
+      }
+      if (type === 'view') {
+        const { view } = event as { view?: unknown }
+        if (isConfirmView(view) && view.id === showing.id) draw(view)
       }
       if (type === 'phase') {
         const { phase, failure } = event as { phase?: unknown, failure?: unknown }

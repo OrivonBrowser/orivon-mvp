@@ -3,6 +3,7 @@ import { encodeFunctionData, parseAbi, serializeTransaction } from 'viem'
 import type { TransactionSerializable } from 'viem'
 import { describe, expect, it } from 'vitest'
 import { ethPayload } from '../../../sign-payloads/eth.js'
+import { SHELL_LABELS } from '../../../../main/shell/confirm-sheet/confirm-spec.js'
 import { decodeEth, readEthPayload } from '../../eth-decoder.js'
 import { MAX_FACTS_LINE } from '../../eth-facts.js'
 import { isPinnedRouter, normalAsset, parseMemo, pinnedRouter, THORCHAIN_ROUTERS } from '../thorchain-router.js'
@@ -39,14 +40,49 @@ function facts (data: `0x${string}`, value = 0n, to = ROUTER, chainId = 1): stri
 }
 
 describe('a memo with a refund address', () => {
-  it('shows the destination alone in the headline, and the refund address in a row of its own', () => {
+  it('shows the destination and the refund address in rows of their own, quoted, and neither in the headline', () => {
     const honest = facts(depositCall(ZERO, 10n ** 18n, `=:ETH.USDC-EB48:${ETH_DESTINATION}/${BTC_DESTINATION}:100000000`), 10n ** 18n)
     const hostile = facts(depositCall(ZERO, 10n ** 18n, `=:ETH.USDC-EB48:${ETH_DESTINATION}/0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef:100000000`), 10n ** 18n)
-    expect(honest).toContain('for USDC to 0x2222...2222')
-    expect(hostile).toContain('for USDC to 0x2222...2222')
-    expect(hostile).not.toContain('to 0x2222...beef')
-    expect(honest).toContain(`Refund to: ${BTC_DESTINATION}`)
-    expect(honest).toContain(`To: ${ETH_DESTINATION}`)
+    const headline = (line: string): string => line.split(' | ')[0] ?? ''
+    expect(headline(honest)).toBe(headline(hostile))
+    expect(headline(hostile)).toBe('Deposit 1 ETH to THORChain for USDC to the destination in the memo')
+    expect(honest).toContain(`Refund to: "${BTC_DESTINATION}"`)
+    expect(honest).toContain(`Memo destination: "${ETH_DESTINATION}"`)
+  })
+})
+
+describe('what the page writes in a memo', () => {
+  it('is never drawn as a row or a headline the shell would write itself', () => {
+    const line = facts(depositCall(ZERO, 10n ** 18n, '=:BTC.BTC:your wallet:0'), 10n ** 18n)
+    expect(line.split(' | ')[0]).toBe('Deposit 1 ETH to THORChain for BTC to the destination in the memo')
+    expect(line).not.toContain('your wallet to')
+    expect(line).not.toMatch(/\| To: /)
+    expect(line).toContain('Memo destination: "your wallet"')
+    const reading = readEthPayload(payload(ROUTER, depositCall(ZERO, 10n ** 18n, '=:BTC.BTC:your wallet:0'), 10n ** 18n))
+    for (const row of reading?.rows ?? []) {
+      if (['Memo destination', 'Refund to', 'Affiliate', 'Memo', 'Vault'].includes(row.label)) expect(SHELL_LABELS.has(row.label), row.label).toBe(false)
+    }
+    expect(reading?.rows.filter((row) => row.label === 'To')).toEqual([])
+  })
+
+  it('cannot close the quotes around the destination to fake a row', () => {
+    const line = facts(depositCall(ZERO, 10n ** 18n, '=:BTC.BTC:a" | To = mine:0'), 10n ** 18n)
+    expect(line).toContain('Memo destination: "a\\" \\| To = mine"')
+  })
+})
+
+describe('the vault a deposit goes to', () => {
+  it('is warned about on every deposit, a swap or another memo, because nothing in the request shows it is a THORChain vault', () => {
+    const warning = 'Warning: The coins go to 0x1111...1111; nothing in this request shows it is a THORChain vault'
+    expect(facts(depositCall(ZERO, 10n ** 18n, `=:BTC.BTC:${BTC_DESTINATION}:100`), 10n ** 18n)).toContain(warning)
+    expect(facts(depositCall(ZERO, 10n ** 18n, '+:ETH.ETH'), 10n ** 18n)).toContain(warning)
+    expect(facts(depositCall(USDC, 25_000_000n, `=:ETH.ETH:${ETH_DESTINATION}:1`))).toContain(warning)
+  })
+
+  it('is named as the address that gains power over the deposit, so it is rated and a vault nobody judged reads as not rated', () => {
+    for (const memo of [`=:BTC.BTC:${BTC_DESTINATION}:100`, '+:ETH.ETH']) {
+      expect(readEthPayload(payload(ROUTER, depositCall(ZERO, 10n ** 18n, memo), 10n ** 18n))).toMatchObject({ kind: 'contract-call', contract: ROUTER, spender: VAULT })
+    }
   })
 })
 
@@ -90,22 +126,23 @@ describe('a memo', () => {
 describe('a deposit to the router', () => {
   it('reads Ether for Bitcoin to the destination, the limit, the vault and the expiry', () => {
     const line = facts(depositCall(ZERO, 5n * 10n ** 17n, `=:BTC.BTC:${BTC_DESTINATION}:4500000`), 5n * 10n ** 17n)
-    expect(line).toContain('Deposit 0.5 ETH to THORChain for BTC to bc1qw5...f3t4')
-    expect(line).toContain(`To: ${BTC_DESTINATION}`)
+    expect(line).toContain('Deposit 0.5 ETH to THORChain for BTC to the destination in the memo')
+    expect(line).toContain(`Memo destination: "${BTC_DESTINATION}"`)
     expect(line).toContain('Price limit: at least 0.045 BTC')
     expect(line).toContain(`Vault: ${VAULT}`)
     expect(line).toContain('Valid until: 2030-01-01 00:00 UTC')
     expect(line).toContain('Network: Ethereum (1)')
-    expect(line).not.toContain('Warning')
+    expect(line.match(/Warning: /g)).toHaveLength(1)
+    expect(line).toContain('Warning: The coins go to 0x1111...1111; nothing in this request shows it is a THORChain vault')
     expect(line).not.toContain('Also sends')
   })
 
   it('reads a pinned token and its amount in its own decimals, for an asset written in the short form', () => {
     const line = facts(depositCall(USDC, 25_000_000n, `=:ETH.ETH:${ETH_DESTINATION}:1`))
-    expect(line).toContain('Deposit 25 USDC to THORChain for ETH to 0x2222...2222')
+    expect(line).toContain('Deposit 25 USDC to THORChain for ETH to the destination in the memo')
     expect(line).toContain('Token: USDC (0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48)')
     const toToken = facts(depositCall(ZERO, 10n ** 18n, `=:ETH.USDC-EB48:${ETH_DESTINATION}:100000000`), 10n ** 18n)
-    expect(toToken).toContain('for USDC to 0x2222...2222')
+    expect(toToken).toContain('for USDC to the destination in the memo')
     expect(toToken).toContain('Price limit: at least 1 USDC')
   })
 

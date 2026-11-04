@@ -1,19 +1,20 @@
 // `orivon.pay` from a real page in the real shell: a request is taken only from a page whose script the person's own click started, the
 // site's right to ask for payments is asked once through the question every standard code draws, and a payment that the person did not
-// confirm ends one way, `denied`, whatever the reason. The payment sheet itself is not built in this version, so what the person sees
-// where it will be is a notice that says nothing was sent.
+// confirm ends one way, `denied`, whatever the reason. Where the sheet is drawn and what it shows is `e2e-pay-sheet.test.ts`'s. A page
+// that is not secure (plain http to a name that is not this computer) is answered `unavailable` before any of that.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-pay-request.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
+import { confirmGone, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
-import { armButton, click, DENIED_MESSAGE, forgeUserActivation, NO_SHEET_WORDS, payOutcome, seen, settled, statusOf, waitNotice } from './pay-support.js'
+import { armButton, click, DENIED_MESSAGE, forgeUserActivation, payOutcome, seen, settled, statusOf } from './pay-support.js'
 import type { PaySeen } from './pay-support.js'
-import { readRows, registerBareSite, startAppServer } from './use-support.js'
+import { NAMED_HOST_RULES, readRows, registerBareSite, startAppServer, underName } from './use-support.js'
 import type { AppServer } from './use-support.js'
 
 /** How long a question that must not appear is given to appear. */
@@ -24,7 +25,7 @@ let chrome: Page
 const servers: AppServer[] = []
 
 beforeAll(async () => {
-  const launched = await launchShell()
+  const launched = await launchShell({ args: [NAMED_HOST_RULES] })
   app = launched.app
   chrome = launched.chrome
   await stubNativeDialogs(app)
@@ -85,10 +86,11 @@ it('[app:pay-asks-the-pay-grant-once] asks the site\'s right to ask for payments
   expect((await seen(site, view))[0]).toMatchObject({ closed: false })
   await answerQuestion(app, 'Allow on this site')
 
-  // Where the sheet will be, the person is told there is none, and no sheet follows the Allow asking for a provider of a code the browser answers itself.
-  const { said } = await waitNotice(app)
-  expect(said.message).toBe(NO_SHEET_WORDS)
-  expect(said.buttons).toEqual(['Close'])
+  // The sheet is drawn on the tab that asked, with what it is asked for; nothing here can pay it, and the sheet says so.
+  const sheet = await waitConfirm(app)
+  const said = await readConfirm(sheet)
+  expect(said.asks).toBe('asks you to pay 25.00 USD')
+  expect(said.asker).toContain(new URL(site.origin).host)
   expect(await waitFor(async () => (await seen(site, view))[0]?.id !== undefined)).toBe(true)
   const during = (await seen(site, view))[0] as PaySeen
   expect(during.id).toMatch(/^pay_[0-9a-f]{32}$/)
@@ -96,7 +98,7 @@ it('[app:pay-asks-the-pay-grant-once] asks the site\'s right to ask for payments
   expect(during.ended).toBeUndefined()
   expect(await statusOf(site, view)).toBe('asking')
 
-  await answerQuestion(app, 'Close')
+  await pressReject(sheet)
   const ended = await settled(site, view, 0)
   expect(ended.ended).toEqual({ error: 'denied', message: DENIED_MESSAGE })
   expect(await waitFor(async () => (await seen(site, view))[0]?.closed === true)).toBe(true)
@@ -106,11 +108,10 @@ it('[app:pay-asks-the-pay-grant-once] asks the site\'s right to ask for payments
   // The right is held now: the next click goes straight to the sheet, and ends the same way.
   await armButton(site, view)
   await click(view)
-  const again = await waitNotice(app)
-  expect(again.said.message).toBe(NO_SHEET_WORDS)
-  await answerQuestion(app, 'Close')
+  await pressReject(await waitConfirm(app))
   expect((await settled(site, view, 0)).ended).toEqual({ error: 'denied', message: DENIED_MESSAGE })
   expect(await questionGone(app)).toBe(true)
+  expect(await confirmGone(app)).toBe(true)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
@@ -124,4 +125,29 @@ it('[app:pay-asks-the-pay-grant-once] answers a site the person turned away deni
   await delay(ABSENCE_SETTLE_MS)
   expect(await questionGone(app)).toBe(true)
   expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:pay-needs-a-secure-page] answers unavailable, with no question and no sheet, to a call the person\'s click started on a plain-http page that is not on this computer', async () => {
+  const served = await startAppServer()
+  servers.push(served)
+  const site = underName(served)
+  expect(new URL(site.origin).protocol).toBe('http:')
+  await registerBareSite(app, site.origin, 'pay-plain-http')
+  const view = await visit(app, chrome, `${site.origin}/`)
+  await armButton(site, view)
+  await click(view)
+  expect(await settled(site, view, 0)).toMatchObject({ error: 'unavailable' })
+  await delay(ABSENCE_SETTLE_MS)
+  expect(await questionGone(app)).toBe(true)
+  expect(await noNativeDialogs(app)).toEqual([])
+
+  // The same server under the name of this computer is a secure page, and the same click asks the person.
+  const here = served
+  await registerBareSite(app, here.origin, 'pay-loopback')
+  const local = await visit(app, chrome, `${here.origin}/`)
+  await armButton(here, local)
+  await click(local)
+  await waitQuestion(app)
+  await answerQuestion(app, 'Not now')
+  expect(await settled(here, local, 0)).toMatchObject({ error: 'denied' })
 }, QA_TEST_TIMEOUT_MS)

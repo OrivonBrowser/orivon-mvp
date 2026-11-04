@@ -67,6 +67,12 @@ window.runSealProbe = async function (config) {
   return report
 }
 
+/** Asks for the print dialog. Only the sealed host is asked: in a page that is not sandboxed this raises the system's own dialog. */
+window.tryPrint = function () {
+  window.print()
+  return 'called'
+}
+
 /** Writes `token` into every store this page reaches. */
 window.fillStores = async function (token) {
   const report = {}

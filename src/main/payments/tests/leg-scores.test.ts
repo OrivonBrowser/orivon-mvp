@@ -12,12 +12,16 @@ import type { ScoreSource } from '../../../trust/score-mix.js'
 import { createMixedScoreClient } from '../../browsing/mixed-score-client.js'
 import type { FetchedJson } from '../../browsing/score-provider-client.js'
 import { createOperationScore } from '../../browsing/operation-score.js'
-import { createLegScores, legSubject, MAX_LOOKUPS } from '../leg-scores.js'
+import { PERMIT2 } from '../../../wallet/eth/eth-known.js'
+import { UNISWAP_DEPLOYMENTS } from '../../../wallet/eth/uniswap-contracts.js'
+import { createLegScores, legSubject, legSubjects, MAX_LOOKUPS } from '../leg-scores.js'
 
 const SITE = 'https://shop.eth'
 const USDC_CONTRACT = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
 const ROUTER = '0x3fC91A3afd70395Cd496C647d5a6CC9D4B2b7FAD'
 const OTHER_ROUTER = '0xE592427A0AEce92De3Edee1F18E0157C05861564'
+const UNISWAP_ROUTER = UNISWAP_DEPLOYMENTS[0]?.router ?? ''
+const DAI = ethereumAsset('mainnet', 'DAI')
 const ETH = ethereumAsset('mainnet', 'ETH')
 const USDC = ethereumAsset('mainnet', 'USDC')
 
@@ -91,6 +95,24 @@ describe('the subject of a leg', () => {
   })
 })
 
+describe('every contract a leg signs for', () => {
+  it('is the router alone for a swap of Ether, which gives no allowance', () => {
+    expect(legSubjects(leg({ from: ETH, to: USDC, target: UNISWAP_ROUTER })).map((subject) => subject.id)).toEqual([`eip155:1:${UNISWAP_ROUTER.toLowerCase()}`])
+  })
+
+  it('is the router and Permit2 for a swap of a token through Uniswap, whose signatures give Permit2 an allowance that outlives the swap', () => {
+    const subjects = legSubjects(leg({ from: DAI, to: USDC, target: UNISWAP_ROUTER }))
+    expect(subjects.map((subject) => subject.id)).toEqual([`eip155:1:${UNISWAP_ROUTER.toLowerCase()}`, `eip155:1:${PERMIT2.toLowerCase()}`])
+    expect(subjects[1]?.target).toEqual({ chainId: 1, address: PERMIT2 })
+  })
+
+  it('is the contract of the quote alone for a leg that is not a swap through the Uniswap router, and nothing for a leg with no subject', () => {
+    expect(legSubjects(leg({ from: DAI, to: USDC, target: OTHER_ROUTER })).map((subject) => subject.target.address)).toEqual([OTHER_ROUTER])
+    expect(legSubjects(leg({ from: USDC, to: USDC, mechanism: 'transfer', target: USDC_CONTRACT })).map((subject) => subject.target.address)).toEqual([USDC_CONTRACT])
+    expect(legSubjects(leg({ from: BITCOIN_ASSET, target: UNISWAP_ROUTER }))).toEqual([])
+  })
+})
+
 describe('rating routes', () => {
   it('fills each leg from the providers, and the route with its weakest leg', async () => {
     const providers = lookup({ [USDC_CONTRACT.toLowerCase()]: mix(4), [ROUTER.toLowerCase()]: mix(2) })
@@ -153,6 +175,32 @@ describe('rating routes', () => {
     expect(providers.asked).toHaveLength(MAX_LOOKUPS)
     expect(rated.filter((one) => one.score === 3)).toHaveLength(MAX_LOOKUPS)
     expect(rated.filter((one) => one.score === 'not-rated')).toHaveLength(5)
+  })
+
+  it('rates a swap of a token by the lower of the router and Permit2, and leaves it not rated while either is unrated', async () => {
+    const swap = leg({ from: DAI, to: USDC, target: UNISWAP_ROUTER })
+    const both = lookup({ [UNISWAP_ROUTER.toLowerCase()]: mix(4), [PERMIT2.toLowerCase()]: mix(2) })
+    const [lower] = await createLegScores({ scoreOf: both.scoreOf }).rate([route([swap])], SITE)
+    expect(lower?.legs[0]?.score).toBe(2)
+    expect(lower?.score).toBe(2)
+    expect(both.asked.map((ask) => ask.target.address.toLowerCase()).sort()).toEqual([PERMIT2.toLowerCase(), UNISWAP_ROUTER.toLowerCase()].sort())
+
+    const routerOnly = lookup({ [UNISWAP_ROUTER.toLowerCase()]: mix(4) })
+    const [unrated] = await createLegScores({ scoreOf: routerOnly.scoreOf }).rate([route([swap])], SITE)
+    expect(unrated?.legs[0]?.score).toBe('not-rated')
+    expect(unrated?.score).toBe('not-rated')
+  })
+
+  it('asks about Permit2 once however many legs sign for it, and counts it against the most one call looks up', async () => {
+    const providers = lookup({ [UNISWAP_ROUTER.toLowerCase()]: mix(3), [PERMIT2.toLowerCase()]: mix(3) })
+    await createLegScores({ scoreOf: providers.scoreOf }).rate([route([leg({ from: DAI, to: USDC, target: UNISWAP_ROUTER })], 'a'), route([leg({ from: ethereumAsset('mainnet', 'USDT'), to: USDC, target: UNISWAP_ROUTER })], 'b')], SITE)
+    expect(providers.asked).toHaveLength(2)
+
+    const crowd = lookup({})
+    const legs = Array.from({ length: MAX_LOOKUPS }, (_, index) => leg({ from: ETH, target: `0x${index.toString(16).padStart(40, '0')}` }))
+    const rated = await createLegScores({ scoreOf: crowd.scoreOf }).rate([...legs.map((one, index) => route([one], String(index))), route([leg({ from: DAI, to: USDC, target: UNISWAP_ROUTER })], 'swap')], SITE)
+    expect(crowd.asked).toHaveLength(MAX_LOOKUPS)
+    expect(rated.at(-1)?.score).toBe('not-rated')
   })
 
   it('keeps everything else of the route as it was', async () => {

@@ -19,7 +19,7 @@ const { syncSadTab, watchActivations } = await import('../../sad-tab/sad-tab-con
 const { troubleOf } = await import('../../sad-tab/sad-tab-state.js')
 
 interface Rig {
-  wc: EventEmitter & { isDestroyed: () => boolean }
+  wc: EventEmitter & { isDestroyed: () => boolean, getURL: () => string }
   record: TabRecord
   view: { setBackgroundColor: ReturnType<typeof vi.fn>, webContents: Rig['wc'] }
   emitState: ReturnType<typeof vi.fn>
@@ -29,6 +29,7 @@ interface Rig {
 function rig (options: { shown?: boolean, isDashboardTab?: boolean, internalPage?: string | null, services?: boolean } = {}): Rig {
   const wc = new EventEmitter() as Rig['wc']
   wc.isDestroyed = () => false
+  wc.getURL = () => 'https://page.example/'
   const owner = {}
   const emitState = vi.fn()
   const view = { setBackgroundColor: vi.fn(), webContents: wc }
@@ -42,7 +43,11 @@ function rig (options: { shown?: boolean, isDashboardTab?: boolean, internalPage
   return { wc, record, view, emitState, owner }
 }
 
-beforeEach(() => { vi.mocked(syncSadTab).mockClear() })
+beforeEach(() => {
+  vi.mocked(syncSadTab).mockClear()
+  // The signal logs a hang; the lines are checked in one test below and are noise in the others.
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+})
 
 describe('the crashed signal -- a page blocked on its own dialog', () => {
   const blockOnDialog = (wc: Rig['wc']): void => {
@@ -195,5 +200,21 @@ describe('the crashed signal', () => {
     wc.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 9 })
     expect(record.crashed).toBe('crashed')
     expect(syncSadTab).not.toHaveBeenCalled()
+  })
+})
+
+describe('the crashed signal -- the log of a hang', () => {
+  it('writes the hang and the recovery to main\'s log, for a tab in the background as well', () => {
+    const warn = vi.mocked(console.warn)
+    warn.mockClear()
+    const { wc } = rig({ shown: false })
+
+    wc.emit('unresponsive')
+    wc.emit('responsive')
+
+    expect(warn.mock.calls.map((call) => String(call[0]))).toEqual([
+      expect.stringContaining('the page on https://page.example stopped responding'),
+      expect.stringContaining('the page on https://page.example responded again after')
+    ])
   })
 })

@@ -6,6 +6,7 @@ import type { WebsiteScore } from '../../contracts/index.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { topLevel } from '../../standards/call-context.js'
 import { createIntegrationListProvider } from '../dashboard/integration-list-provider.js'
+import { isDashboardSessionFor } from '../dashboard/dashboard-sessions.js'
 import { exposeRoutingForTests } from '../dev/dev-integrations.js'
 import { defaultHealth } from '../integrations/page-rows.js'
 import { connectionIdOf } from '../../trust/score-provider.js'
@@ -75,8 +76,15 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   }
   // The code of the cryptocurrencies this browser supports is answered by the browser and by no provider an integration adds.
   standards.providers.add(createCryptoAccessProvider(() => cryptoCodesOn(ctx, (code) => standards.view.isBrowserOnly(code))), { core: true })
-  // The list of what is installed is answered by the browser too; the health is read at each call, as it is published after the standards.
-  standards.providers.add(createIntegrationListProvider({ entries: () => ctx.integrations?.entries() ?? [], healthOf: (row) => ctx.integrationHealth?.healthOf(row) ?? defaultHealth(row) }), { core: true })
+  // The list of what is installed is answered by the browser too; the health is read at each call, as it is published after the standards, and without the payments in progress, which no site is told of.
+  standards.providers.add(createIntegrationListProvider({ entries: () => ctx.integrations?.entries() ?? [], healthOf: (row) => ctx.integrationHealth?.listedHealthOf(row) ?? defaultHealth(row) }, {
+    partiesOf: env.partiesOf,
+    isDashboardPage: (contents, origin) => {
+      const pick = ctx.dashboard?.pick()
+      const session = (contents as { readonly session?: unknown } | null)?.session
+      return pick?.kind === 'integration' && pick.origin === origin && typeof session === 'object' && session !== null && isDashboardSessionFor(session, origin)
+    }
+  }), { core: true })
   // Content a page fetches by its address is read by the browser through the person's rows for its type, never by a provider an integration adds.
   standards.providers.add(createDataFetchProvider(verifier, env), { core: true })
   rateBuiltins(standards.connectionLevels)
