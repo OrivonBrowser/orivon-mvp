@@ -364,7 +364,7 @@ orivon.id.requestIdentity({ kind })  // => Promise<IdentityHandle | null>; the o
 // IdentityHandle.publicKey() : the Account's Nostr key for this origin, the one window.nostr answers: shared across sites given the shared key, another on a site given its own
 // IdentityHandle.signEvent(obj): STRUCTURED, never raw bytes — the Account serialises it, computes
 //   the id and signs. EVERY signature asks the person, kinds 1/6/7 included; the kind only sets
-//   how loud the question is (0, 3, 5, 10002, 22242 and any delegation are the loudest).
+//   how loud the question is (0, 3, 5, 10002, 22242, 27235 and any delegation are the loudest).
 
 // --- secrets: one origin-bound, keyring-backed secret (ADR-0033) ---
 orivon.secrets.available()           // => Promise<boolean>  false if ungranted, or the seed is session-only
@@ -725,7 +725,7 @@ result }` or `{ jsonrpc, id, error: { code, message } }` and never rejects.
 |---|---|
 | `getRelays` | An empty map, with no question |
 | `getPublicKey` | The ordinary code question for `NOSTR_0_1` `public-key`; the origin's Nostr key in hexadecimal; a decline is `denied` |
-| `signEvent` | One question for `public-key` and `sign` at the first call; an event with a field NIP-01 does not know, or a `pubkey` other than the key the origin was given, is `invalid` before anything is shown; the confirmation sheet draws on every call; the event comes back with `id`, `pubkey` and `sig`, held against the event asked about and its NIP-01 hash |
+| `signEvent` | At the first call, one question for the rows not held yet (`public-key` and `sign`); an event with a field NIP-01 does not know is `invalid` before any question, and a `pubkey` other than the key the origin was given is `invalid` before the confirmation sheet is drawn; the confirmation sheet draws on every call; the event comes back with `id`, `pubkey` and `sig`, held against the event asked about and its NIP-01 hash |
 | `nip44.encrypt`, `nip44.decrypt` | A question for `encrypt` apart from signing; a confirmation on every call |
 | `nip04.encrypt`, `nip04.decrypt` | `unavailable`, with words that name NIP-44: NIP-04 messages are not authenticated |
 
@@ -875,8 +875,8 @@ Score Level 4 (trustless); on any other site a one-click or broker grant is aske
 signature that moves money, a send) always prompts, on every site.
 
 `window.nostr` semantics: injected in an ordinary tab's top frame; first `getPublicKey()` per site connects under the rule above and
-answers the site's own Nostr key (`NOSTR_0_1`, the NIP-06 list of the Account); the first `signEvent` asks for that key and the right
-to sign in one question, and `nip44` needs the right to encrypt apart from signing. `getRelays` answers an empty map, and `nip04`
+answers the site's own Nostr key (`NOSTR_0_1`, the NIP-06 list of the Account); the first `signEvent` asks, in one question, for whichever of
+that key and the right to sign the site does not hold yet, and `nip44` needs the right to encrypt apart from signing. `getRelays` answers an empty map, and `nip04`
 answers `unavailable` because its messages are not authenticated. `orivon.id.requestIdentity({ kind: 'nostr' })` asks for the same
 rows, so a site connected through one is connected through the other and one switch on its Uses page ends both. After connecting, every `signEvent` and
 every NIP-44 encryption or decryption still asks the person, kinds 1, 6 and 7 included, because the `account` section
