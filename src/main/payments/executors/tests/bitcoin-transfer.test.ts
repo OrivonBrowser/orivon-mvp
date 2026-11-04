@@ -52,7 +52,7 @@ describe('a Bitcoin transfer', () => {
     r.btc.world.confirmations.set(state.txid, 0)
     expect((await executor.advance(state, r.signal)).phase).toBe('confirming')
     r.btc.world.confirmations.set(state.txid, 1)
-    expect((await executor.advance(state, r.signal)).phase).toBe('done')
+    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'done', delivered: AMOUNT.toString() })
     expect(r.btc.world.signs).toBe(1)
   })
 

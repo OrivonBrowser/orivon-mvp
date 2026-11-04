@@ -100,7 +100,7 @@ describe('a swap of Ether for a token', () => {
     let state = await executor.start(await r.confirm(ask('ETH', 'USDC', USD_1500), PAYEE), r.signal)
     r.eth.world.receipts.set(state.txid, { receipt: receiptOf(state.txid, 1, { token: USDC, to: '0x2222222222222222222222222222222222222222', amount: USD_1500 }), verified: true })
     state = await executor.advance(state, r.signal)
-    expect(state.phase).toBe('done')
+    expect(state).toMatchObject({ phase: 'done', delivered: USD_1500.toString() })
     expect(r.eth.world.signs).toBe(1)
     expect(r.eth.world.sent).toHaveLength(1)
     expect(bytesToHex(r.eth.world.sent[0] as Uint8Array).slice(2)).toBe(state.signedHex)

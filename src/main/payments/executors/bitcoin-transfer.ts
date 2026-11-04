@@ -119,5 +119,5 @@ export async function advanceBitcoin (deps: BitcoinDeps, state: LegState, signal
     if (!sent) await deps.btc.send(raw, signal).catch(() => undefined)
     return current
   }
-  return confirmations >= BITCOIN_CONFIRMATIONS ? { ...current, phase: 'done' } : { ...current, phase: 'confirming' }
+  return confirmations >= BITCOIN_CONFIRMATIONS ? { ...current, phase: 'done', delivered: current.expected.amount } : { ...current, phase: 'confirming' }
 }

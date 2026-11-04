@@ -22,7 +22,7 @@ import { advanceBitcoin, BITCOIN_CONFIRMATIONS, signPayment } from './bitcoin-tr
 import type { BitcoinDeps } from './bitcoin-transfer.js'
 import type { BoltzPorts } from './boltz-ports.js'
 import type { ConfirmedLeg, LegExecutor, LegState, Payer } from './executor.js'
-import { failed, isAbsorbing, LegError, refuse } from './executor.js'
+import { failed, isAbsorbing, LegError, refuse, undelivered } from './executor.js'
 
 export const BOLTZ_EXECUTOR_ID = 'boltz-swap'
 
@@ -208,7 +208,7 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
       const stepped = await advanceBitcoin(bitcoinOf(ports), current, signal)
       if (stepped.phase === 'failed') return stepped
       locked = stepped.phase === 'done'
-      current = locked ? { ...stepped, phase: 'confirming' } : stepped
+      current = locked ? { ...undelivered(stepped), phase: 'confirming' } : stepped
       if (!locked) return current
     }
 

@@ -148,6 +148,8 @@ describe('watching the swap', () => {
     expect(waiting.phase).toBe('confirming')
     expect(r.w.historyCalls).toBe(0)
     expect(waiting.preimage).toBeUndefined()
+    // The lockup being mined delivered nothing to the invoice yet.
+    expect(waiting.delivered).toBeUndefined()
   })
 
   it('ends only when Boltz says the invoice is paid and the claim on chain shows a preimage whose sha256 is the payment hash', async () => {

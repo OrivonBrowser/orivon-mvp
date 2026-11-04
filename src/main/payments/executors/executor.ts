@@ -115,6 +115,12 @@ export const refuse = (reason: string): never => { throw new LegError('refused',
 
 export const failed = (state: LegState, failure: string): LegState => ({ ...state, phase: 'failed', failure })
 
+/** A state with no `delivered`: a deposit that is done delivered nothing to the leg's destination, and what it carried is the coins paid in. */
+export function undelivered<T extends LegState> (state: T): T {
+  const { delivered: _paidIn, ...rest } = state
+  return rest as T
+}
+
 /** How long a refusal of bytes the explorer does not know yet is waited out: the node may say "already known" before the explorer has indexed the transaction. */
 export const REFUSAL_GRACE_MS = 600_000
 
