@@ -17,6 +17,10 @@ describe('the status line of the node runner', () => {
     expect(runnerStatusWords({ state: 'failed', condition: { status: 'failing', reason: 'did not answer 3 times', since: 1, strikes: 3 }, background: true })).toBe('Failing: did not answer 3 times')
     expect(runnerStatusWords({ state: 'idle', condition: { status: 'needs-setup', reason: 'too many integrations run' }, background: false })).toBe('Needs setup: too many integrations run')
   })
+
+  it('says only why for a host Orivon could not start, since that is no setup the person owes', () => {
+    expect(runnerStatusWords({ state: 'idle', condition: { status: 'needs-setup', reason: 'Could not start in the background', startFailed: true }, background: true })).toBe('Could not start in the background')
+  })
 })
 
 describe('the words for a host that did not start', () => {

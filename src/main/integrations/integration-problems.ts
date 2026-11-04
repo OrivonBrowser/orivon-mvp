@@ -52,7 +52,7 @@ interface Held {
 /**
  * The note made for each integration that is failing, keyed by the row's id. A failure that goes on is noted again once a
  * minute and not on every look, so the note's count says how long it lasted; an integration that no longer fails is
- * forgotten, so a report is never opened about what works. Only the oldest `REMEMBERED_NOTES` are kept.
+ * forgotten, so a report is never opened about what works. Only the latest `REMEMBERED_NOTES` are kept.
  */
 export class IntegrationNotes {
   private readonly held = new Map<string, Held>()
