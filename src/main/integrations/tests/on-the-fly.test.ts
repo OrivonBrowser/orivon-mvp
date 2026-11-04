@@ -484,6 +484,14 @@ describe('forgetting', () => {
     expect(r.otf.hostSpecOf(NODE)).toBeNull()
     expect(r.calls).toContain(`end ${NODE}`)
   })
+
+  it('an integration installed while its host is not running still loses the Account use its site gave it', async () => {
+    const dropped: string[] = []
+    const r = rig({ accountUseOf: () => [NODE, 'integration:other.example#x' as never], dropAccountUse: (principal) => { dropped.push(principal) } })
+    r.site.installed.add(NODE)
+    await r.otf.reconcile()
+    expect(dropped).toEqual([NODE])
+  })
 })
 
 describe('a running host whose declaration the checks refuse after it started', () => {

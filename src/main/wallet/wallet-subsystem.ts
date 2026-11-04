@@ -8,6 +8,9 @@ import { devPasswordStorage } from '../passwords/dev-password-storage.js'
 import type { SafeStorageLike } from '../keyring/seed-store.js'
 import type { Subsystem, SubsystemContext } from '../registry.js'
 import { createFirstLaunch } from './first-launch-account.js'
+import { createAccountSpecificGrants } from './account-specific-grant.js'
+import { publishAccountSpecific } from './account-specific-hook.js'
+import type { AccountSpecificGrants } from './account-specific-grant.js'
 import { createConnections } from './connections.js'
 import type { Connections } from './connections.js'
 import { Keystore } from './keystore.js'
@@ -33,6 +36,8 @@ export interface WalletServices {
   readonly triage: TriageStore
   /** How each caller came to be connected, and the codes the person switched off (`connections.ts`); memory only in a private runtime. */
   readonly connections: Connections
+  /** What the integrations sites run for themselves may use of an Account (`account-specific-grant.ts`); remembered ones in a file, memory only in a private runtime. */
+  readonly accountSpecific: AccountSpecificGrants
 }
 
 let started: WalletServices | undefined
@@ -67,7 +72,8 @@ export function createWalletSubsystem (options: WalletSubsystemOptions = {}): Su
         allowedInPrivate: () => ctx.integrations?.entries().some((entry) => entry.id === MNEMONIC_ACCOUNT_ID) ?? false
       })
       const triage = createTriageStore(ctx.privateSession ? { separateFrom: privateSeparateStart() } : { dir })
-      started = { keystore, account, signer, signingLog: new SigningLog(ctx.privateSession ? {} : { dir }), triage, connections: createConnections({ ...(ctx.privateSession ? {} : { dir }), triage }) }
+      started = { keystore, account, signer, signingLog: new SigningLog(ctx.privateSession ? {} : { dir }), triage, connections: createConnections({ ...(ctx.privateSession ? {} : { dir }), triage }), accountSpecific: createAccountSpecificGrants(ctx.privateSession ? null : join(ctx.app.getPath('userData'), 'integrations', 'account-specific.json')) }
+      publishAccountSpecific(started.accountSpecific)
       const first = createFirstLaunch({ keystore, privateSession: ctx.privateSession, testPhrase: options.testPhrase ?? testWalletPhrase })
       walletHealth.publish(() => ({ outcome: first.outcome(), accounts: keystore.list() }))
       keystore.onChange(walletHealth.changed)

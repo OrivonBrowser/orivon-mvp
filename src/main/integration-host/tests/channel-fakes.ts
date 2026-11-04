@@ -8,6 +8,7 @@ import type { StandardModule } from '../../../standards/module-format.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { moduleJson } from '../../../standards/tests/module-fixture.js'
+import { ACCOUNT_CODE } from '../../../integrations/dependency-graph.js'
 import type { ToIntegration } from '../../../integrations/host-protocol.js'
 import { createStandardRouter } from '../../standards/standard-router.js'
 import type { CodeProvider, ProviderContext, StandardRouter } from '../../standards/standard-router.js'
@@ -52,6 +53,8 @@ export interface RigOptions {
   readonly provide?: boolean
   /** Also defines, grants and lets the integration use the official ETH_NET_0_1, which the double provider answers as well. */
   readonly eth?: boolean
+  /** The Account's door for a site's own integration; the integration then declares the Account among what it uses, and the Account's module is defined. */
+  readonly account?: ChannelDeps['account']
 }
 
 export function rig (options: RigOptions = {}): Rig {
@@ -59,7 +62,8 @@ export function rig (options: RigOptions = {}): Rig {
   const ledger = new CodeGrantLedger({ now: () => Date.now() })
   const codes = options.eth === true ? [NET, ETH] : [NET]
   const eth = OFFICIAL_MODULES.find((module) => module.code === ETH)
-  const registry = createStandardRegistry([moduleJson() as StandardModule, ...(options.eth === true && eth !== undefined ? [eth] : [])])
+  const accountModule = OFFICIAL_MODULES.find((module) => module.code === ACCOUNT_CODE)
+  const registry = createStandardRegistry([moduleJson() as StandardModule, ...(options.eth === true && eth !== undefined ? [eth] : []), ...(options.account !== undefined && accountModule !== undefined ? [accountModule] : [])])
   const view = registry.asView()
   const use = createUseCapability({ ledger, standards: view, now: () => Date.now(), canonical })
   if (options.granted !== false) use.grantPrincipal(principal, use.plan(SITE, codes), { decision: 'remembered', groups: codes.map((code) => ({ code, groups: ['read'] })) })
@@ -86,13 +90,14 @@ export function rig (options: RigOptions = {}): Rig {
       authorize: (code, fn, args, chainRoot) => use.authorizePrincipal(principal, code, fn, args, chainRoot),
       checkResult: (code, fn, value) => use.checkResult(code, fn, value)
     },
-    declared: options.declared ?? { provides: [NET], uses: codes },
+    declared: options.declared ?? { provides: [NET], uses: options.account === undefined ? codes : [...codes, ACCOUNT_CODE] },
     functionsOf: (code) => view.functionsFor(code),
     moduleOf: moduleCodeOf,
     strike: (reason) => { strikes.push(reason) },
     backgroundEnded: (failure) => { backgroundEnds.push(failure) },
     ...(options.provideWaitMs === undefined ? {} : { provideWaitMs: options.provideWaitMs }),
-    ...(options.connected === undefined ? {} : { connected: options.connected })
+    ...(options.connected === undefined ? {} : { connected: options.connected }),
+    ...(options.account === undefined ? {} : { account: options.account })
   })
   if (options.provide !== false) channel.receive({ type: 'ready', provides: [NET] })
   return { channel, router, sent, strikes, backgroundEnds, seen, use, ledger, answerWith: (next) => { answer = next } }
