@@ -3,6 +3,7 @@
 // confirmed is the headline the sheet drew.
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { SigningLogEntry } from '../../wallet/signing-log-entry.js'
+import { accountName } from './address-views.js'
 import type { SigningLog } from './signing-log.js'
 import type { WalletService } from './wallet-service.js'
 
@@ -51,6 +52,8 @@ function whatWords (entry: SigningLogEntry): string {
   return entry.headline ?? `Signed ${entry.operation}`
 }
 
+const accountOf = (summary: Parameters<typeof accountName>[0] | undefined): string => summary === undefined ? 'An account that is not available' : accountName(summary)
+
 export async function readLog (deps: LogDeps, options: { readonly before?: number, readonly principal?: string }): Promise<LogReading> {
   const read = await deps.service.sources()
   const page = deps.log.page({ limit: LOG_PAGE, ...(options.before === undefined ? {} : { before: options.before }), ...(options.principal === undefined ? {} : { principal: options.principal }) })
@@ -59,7 +62,7 @@ export async function readLog (deps: LogDeps, options: { readonly before?: numbe
     at: entry.at,
     site: callerWords(entry.principal, deps.display),
     principal: entry.principal,
-    account: read.accounts.find((offer) => offer.entryId === entry.accountEntryId && offer.summary.id === entry.accountId)?.summary.label ?? 'An account that is not available',
+    account: accountOf(read.accounts.find((offer) => offer.entryId === entry.accountEntryId && offer.summary.id === entry.accountId)?.summary),
     what: whatWords(entry),
     result: RESULTS[entry.outcome]
   }))

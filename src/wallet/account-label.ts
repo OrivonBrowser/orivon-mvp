@@ -37,7 +37,7 @@ const LOOKALIKES: Readonly<Record<string, string>> = Object.fromEntries(Object.e
 }).flatMap(([latin, others]) => [...others].map((other) => [other, latin] as const)))
 
 /** The text with spaces and case taken out and look-alike letters read as the Latin ones, as a reserved name is compared. */
-const folded = (text: string): string => [...stripped(text).toLowerCase().replace(/[\s\p{P}\p{S}]/gu, '')].map((letter) => LOOKALIKES[letter] ?? letter).join('')
+const folded = (text: string): string => [...stripped(text).toLowerCase().normalize('NFD').replace(/[\s\p{P}\p{S}\p{M}]/gu, '')].map((letter) => LOOKALIKES[letter] ?? letter).join('')
 
 const RESERVED = [folded('this computer'), folded(BUILT_IN_LABEL)]
 

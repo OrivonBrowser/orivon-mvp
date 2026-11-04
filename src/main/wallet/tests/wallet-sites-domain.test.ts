@@ -527,6 +527,12 @@ describe('an installed Account\'s account is named with the site it comes from w
     expect(panel.account).toBe('Savings from keys.example')
   })
 
+  it('names it in the signing log too', async () => {
+    const r = await rig({ installedAccount: hostile })
+    r.log.append({ at: 1, principal: site('a'), accountEntryId: 'builtin:orivon-mnemonic', accountId: r.accountId, kind: 'sign', operation: 'eth-personal-message', scheme: 'secp256k1-ecdsa', path: 'm/44\'/60\'/0\'/0/0', outcome: 'signed', headline: 'Sign a message' })
+    expect((await r.send({ type: 'log.read' })).rows[0].account).toBe('Savings from keys.example')
+  })
+
   it('leaves the built-in Account\'s name as it is', async () => {
     const r = await rig()
     await r.join(site('a'), [ETH])

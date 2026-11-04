@@ -98,6 +98,17 @@ describe('a private session following the profile it was copied from', () => {
     }
   })
 
+  it('ends the copy\'s USB grant when an accepted update dropped the filters and the source holds no USB row at all', () => {
+    open()
+    const follow = followProfile({ userData: into, integrations: session, log: quiet })
+    follow?.check()
+    expect(usbOn()).toBe(true)
+    profile.grants.put(grantFor(ledger, ORIGIN, { grants: [{ id: 'account', risk: 10, optional: false, on: true }] }))
+    follow?.check()
+    expect(usbOn()).toBe(false)
+    expect(hidGrantEnded(session, principal)).toBe(true)
+  })
+
   it('reads the source at the first look, in case it changed between the copy and the start', () => {
     open()
     profile.grants.put(record(false))

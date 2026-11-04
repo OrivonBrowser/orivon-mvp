@@ -168,6 +168,17 @@ describe('the public key of an installed Account', () => {
     expect((await provider.accountGetKey('one', { scheme: ECDSA, path: 'm/9\'/0\'/0\'/0/1' })).ok).toBe(true)
   })
 
+  it('records that the Account changed a key when it answers another one for a path it answered before', async () => {
+    const pins = createAccountKeyPins({ log: () => {} })
+    const principal = `integration:${ORIGIN}#acct`
+    const first = setup({}, entry(), scopedPins(pins, principal))
+    await first.provider.accountGetKey('one', { scheme: 'secp256k1-ecdsa', path: PATH })
+    expect(pins.changed(principal)).toBe(false)
+    const later = setup({ key: OTHER }, entry(), scopedPins(pins, principal))
+    await later.provider.accountGetKey('one', { scheme: 'secp256k1-ecdsa', path: PATH })
+    expect(pins.changed(principal)).toBe(true)
+  })
+
   it('is held to the first key across a new provider over the same pins: a restart, a switch off and on, an update of the declaration', async () => {
     const pins = scopedPins(createAccountKeyPins({ log: () => {} }), `integration:${ORIGIN}#acct`)
     const first = setup({}, entry(), pins)

@@ -92,10 +92,7 @@ describe('the keys an installed Account first answered', () => {
   it.each([
     'not json',
     '{"version":2,"pins":{}}',
-    '{"version":1,"pins":[]}',
-    `{"version":1,"pins":{"${A}":{"${NAME.replace(/\n/g, '\\n')}":"zz"}}}`,
-    `{"version":1,"pins":{"${A}":{"${NAME.replace(/\n/g, '\\n')}":"${'ab'.repeat(40)}"}}}`,
-    `{"version":1,"pins":{"not a principal":{"x":"${'ab'.repeat(33)}"}}}`
+    '{"version":1,"pins":[]}'
   ])('sets aside a file it cannot trust and starts with none: %s', (text) => {
     const dir = folder()
     writeFileSync(join(dir, ACCOUNT_KEYS_FILE), text)
@@ -163,5 +160,47 @@ describe('the store of a process', () => {
     expect(pins.get(A, NAME)).toEqual(K1)
     pins.put(A, 'x\nsecp256k1-ecdsa\nm/1', K2)
     expect(readFileSync(join(userData, 'wallet', ACCOUNT_KEYS_FILE), 'utf8')).toBe(before)
+  })
+})
+
+describe('the keys held for an Account and the changes it made', () => {
+  it('keeps a changed key flagged across a restart and drops the flag with the Account', () => {
+    const dir = folder()
+    const pins = createAccountKeyPins({ dir, log: () => {} })
+    pins.put(A, NAME, K1)
+    expect(pins.changed(A)).toBe(false)
+    pins.markChanged(A)
+    expect(createAccountKeyPins({ dir, log: () => {} }).changed(A)).toBe(true)
+    expect(createAccountKeyPins({ dir, log: () => {} }).changed(B)).toBe(false)
+    pins.keepOnly(new Set([B]))
+    expect(createAccountKeyPins({ dir, log: () => {} }).changed(A)).toBe(false)
+  })
+
+  it('refuses a pin that would make the file larger than it is read up to, and the file loads with every earlier pin', () => {
+    const dir = folder()
+    const pins = createAccountKeyPins({ dir, maxFileChars: 600, log: () => {} })
+    let held = 0
+    for (let at = 0; at < 20; at += 1) {
+      const name = `n${String(at)}\nsecp256k1-ecdsa\nm/${String(at)}`
+      if (pins.put(A, name, K1)) held += 1
+    }
+    expect(held).toBeGreaterThan(0)
+    expect(held).toBeLessThan(20)
+    expect(pins.put(B, NAME, K1)).toBe(false)
+    expect(readFileSync(join(dir, ACCOUNT_KEYS_FILE), 'utf8').length).toBeLessThanOrEqual(601)
+    const again = createAccountKeyPins({ dir, maxFileChars: 600, log: () => {} })
+    for (let at = 0; at < held; at += 1) expect(again.get(A, `n${String(at)}\nsecp256k1-ecdsa\nm/${String(at)}`)).toEqual(K1)
+    expect(again.get(A, `n${String(held)}\nsecp256k1-ecdsa\nm/${String(held)}`)).toBeUndefined()
+  })
+
+  it('leaves out only a principal that is not as this version writes it, and holds the others', () => {
+    const dir = folder()
+    createAccountKeyPins({ dir, log: () => {} }).put(A, NAME, K1)
+    const written = JSON.parse(readFileSync(join(dir, ACCOUNT_KEYS_FILE), 'utf8')) as { pins: Record<string, unknown> }
+    written.pins[B] = { [NAME]: 'not hex' }
+    writeFileSync(join(dir, ACCOUNT_KEYS_FILE), JSON.stringify(written))
+    const again = createAccountKeyPins({ dir, log: () => {} })
+    expect(again.get(A, NAME)).toEqual(K1)
+    expect(again.get(B, NAME)).toBeUndefined()
   })
 })

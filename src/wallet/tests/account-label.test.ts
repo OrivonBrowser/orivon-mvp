@@ -34,7 +34,7 @@ describe('the label of an account an Account holds', () => {
     expect(cleanAccountLabel(label)).toBe(FALLBACK_LABEL)
   })
 
-  it.each(['M\u0430in account', 'Main \u0430ccount', 'Main ac\u0441ount', '\u041Cain account', 'Th\u0456s computer', 'this c\u043Emputer', 'this computer'.replace('o', '\u03BF'), 'Main acc0unt', 'this c0mputer', 'Ma\u0131n account', '\u1D0D\u1D00\u026A\u0274 account'])('never reads as the browser\'s own name through a letter of another script that draws like a Latin one: %s', (label) => {
+  it.each(['M\u0430in account', 'Main \u0430ccount', 'Main ac\u0441ount', '\u041Cain account', 'Th\u0456s computer', 'this c\u043Emputer', 'this computer'.replace('o', '\u03BF'), 'Main acc0unt', 'this c0mputer', 'Ma\u0131n account', '\u1D0D\u1D00\u026A\u0274 account', 'Ma\u00EDn account', 'Ma\u00EFn account', 'Main\u0332 account', 'Ma\u0131\u0308n account'])('never reads as the browser\'s own name through a letter of another script that draws like a Latin one: %s', (label) => {
     expect(isReservedLabel(label)).toBe(true)
     expect(cleanAccountLabel(label)).toBe(FALLBACK_LABEL)
   })

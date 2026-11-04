@@ -92,12 +92,13 @@ export function followProfile (options: PrivateFollowOptions): PrivateFollow | u
         const source = readInstalledFileIfPresent(from)
         if (source === undefined) return
         seen = stamp
-        const records = readStoredGrantsIfPresent(from) ?? []
+        const records = readStoredGrantsIfPresent(from)
         const copies = integrations.entries().filter((entry) => !entry.builtIn && entry.principal !== undefined)
         for (const principal of new Set(copies.map((entry) => entry.principal as string))) {
           const rows = source.entries.filter((entry) => entry.principal === principal)
           const gone = rows.every((entry) => entry.state === 'off' || !allowedInPrivateWindows(entry))
-          const usbOff = records.some((record) => record.principal === principal && record.grants.some((item) => item.id === HID_GRANT_ID && !item.on))
+          // A source that no longer holds the grant on has ended it, whether the row is off or an update dropped the row with the filters.
+          const usbOff = records !== undefined && !records.some((record) => record.principal === principal && record.grants.some((item) => item.id === HID_GRANT_ID && item.on))
           if (gone) switchOff(copies.filter((entry) => entry.principal === principal))
           if (gone || usbOff) endUsb(principal)
         }

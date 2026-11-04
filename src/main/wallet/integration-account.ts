@@ -110,6 +110,7 @@ export function createIntegrationAccount (deps: IntegrationAccountDeps): Account
     const name = `${accountId}\n${scheme}\n${path}`
     const held = keys.get(name)
     if (held !== undefined && !sameBytes(held, publicKey)) {
+      keys.changed?.()
       deps.strike('answered another public key for a path it answered before')
       return refused('failed')
     }
