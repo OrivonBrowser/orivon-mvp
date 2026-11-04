@@ -30,7 +30,7 @@ const SECOND_MARGIN_BPS = 150n
 const IF_IT_FAILS = 'THORChain sends a swap it cannot finish back to the address your deposit came from, less its fees. A deposit under its minimum may not come back at all. Nothing leaves your wallet until you confirm each signature.'
 const FALLBACK_SECONDS = { BTC: 3600, ETH: 900 }
 
-export type ThorchainRefusalReason = 'leg' | 'destination' | 'amount' | 'halted' | 'quote' | 'memo'
+export type ThorchainRefusalReason = 'leg' | 'destination' | 'amount' | 'halted' | 'quote' | 'memo' | 'unchecked'
 
 /** A leg that is not prepared. The message is for the person's log. */
 export class ThorchainRefusal extends Error {
@@ -112,11 +112,14 @@ export function createThorchainFacilitator (deps: ThorchainDeps): Facilitator {
   }
 
   /** Why the payout of `to` cannot go to `destination`, or undefined: not an address of that chain, one that could not give the funds back, or a contract for an Ether payout. */
-  async function destinationProblem (to: ThorAsset, destination: string, signal: AbortSignal | undefined): Promise<string | undefined> {
+  async function destinationProblem (to: ThorAsset, destination: string, signal: AbortSignal | undefined): Promise<{ readonly reason: 'destination' | 'unchecked', readonly text: string } | undefined> {
     const unusable = destinationRefusal(to, destination, deps.bitcoinNetwork)
-    if (unusable !== undefined || to.kind !== 'ether') return unusable
+    if (unusable !== undefined) return { reason: 'destination', text: unusable }
+    if (to.kind !== 'ether') return undefined
     const code = await deps.code(destination, signal).catch(() => null)
-    return code === null ? 'the destination could not be checked for a contract' : contractRefusal(to, code)
+    if (code === null) return { reason: 'unchecked', text: 'the destination could not be checked for a contract' }
+    const held = contractRefusal(to, code)
+    return held === undefined ? undefined : { reason: 'destination', text: held }
   }
 
   return {
@@ -138,7 +141,7 @@ export function createThorchainFacilitator (deps: ThorchainDeps): Facilitator {
 
     async checkDestination (leg: Leg, destination: string, signal): Promise<string | undefined> {
       const pair = leg.facilitator === THORCHAIN_ID && leg.mechanism === 'swap' ? thorPairOf(leg.from, leg.to) : undefined
-      return pair === undefined ? 'not a leg of this facilitator' : await destinationProblem(pair.to, destination, signal)
+      return pair === undefined ? 'not a leg of this facilitator' : (await destinationProblem(pair.to, destination, signal))?.text
     },
 
     async prepare (leg: Leg, details: PrepareDetails, signal): Promise<PreparedLeg> {
@@ -146,7 +149,7 @@ export function createThorchainFacilitator (deps: ThorchainDeps): Facilitator {
       if (pair === undefined) throw new ThorchainRefusal('leg', 'not a leg of this facilitator')
       const { from, to } = pair
       const unusable = await destinationProblem(to, details.destination, signal)
-      if (unusable !== undefined) throw new ThorchainRefusal('destination', unusable)
+      if (unusable !== undefined) throw new ThorchainRefusal(unusable.reason, unusable.text)
       const amount = toThorUnits(from, leg.input)
       if (amount <= 0n || fromThorUnits(from, amount) !== leg.input) throw new ThorchainRefusal('amount', 'THORChain counts eight decimals and this amount has more')
       const read = vaultsFor(await deps.thornode.inboundAddresses(signal).catch(() => []), pair, deps.bitcoinNetwork)

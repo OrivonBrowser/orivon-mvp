@@ -169,6 +169,8 @@ export async function advanceEthereum (deps: EthereumDeps, state: LegState, sign
 /** A leg signed and never sent: given up, its nonce handed back, when the network does not know the bytes; as it is when it does; undefined when that cannot be read. */
 export async function abandonEthereum (deps: EthereumDeps, state: LegState, signal: AbortSignal): Promise<LegState | undefined> {
   if (state.phase !== 'signed') return state
+  // A send that timed out or a restart between a send and its save leaves the leg signed while the network may still be about to show it: inside the grace it waits.
+  if (deps.now() - (state.broadcastAt ?? state.signedAt) <= REFUSAL_GRACE_MS) return undefined
   const known = await deps.eth.isKnown(state.txid, signal).catch(() => undefined)
   if (known === undefined) return undefined
   return known ? state : dropped(deps, state, NOT_SENT_FAILURE)

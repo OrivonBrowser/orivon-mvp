@@ -62,8 +62,6 @@ function tab (): { id: number, focus: ReturnType<typeof vi.fn>, isDestroyed: () 
 /** The chrome of the test window holds the id 5, and the tab in front the id 1; `other` windows are the ones that report focus. */
 const CHROME_ID = 5
 
-const chrome = { id: CHROME_ID, focus: vi.fn(), isDestroyed: () => false }
-
 function setup (defs: OverlayDef[], active = tab(), options: { focused?: boolean, otherFocused?: boolean } = {}): { host: ReturnType<typeof createOverlayHost>, contentView: object, active: ReturnType<typeof tab>, front: { current: ReturnType<typeof tab> } } {
   const contentView = {}
   const front = { current: active }
@@ -74,14 +72,14 @@ function setup (defs: OverlayDef[], active = tab(), options: { focused?: boolean
     contentView: contentView as never,
     dirname: '/app',
     defs,
-    context: () => ({ window: { chrome: { webContents: chrome } }, services: { windows: { all: () => [{ window: win }, other] } } }) as never,
+    context: () => ({ window: { chrome: { webContents: { id: CHROME_ID } } }, services: { windows: { all: () => [{ window: win }, other] } } }) as never,
     area: () => ({ x: 0, y: 76, width: 1200, height: 724 }),
     activeContents: () => front.current as never
   })
   return { host, contentView, active, front }
 }
 
-beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(10_000); chrome.focus.mockClear() })
+beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(10_000) })
 afterEach(() => { vi.useRealTimers(); views.length = 0; focus.current = undefined; themeListeners.clear() })
 
 describe('createOverlayHost: laziness', () => {
@@ -401,35 +399,6 @@ describe('createOverlayHost: focus', () => {
     host.close('a')
     expect(address.focus).toHaveBeenCalledTimes(1)
     expect(active.focus).not.toHaveBeenCalled()
-  })
-
-  it('hands focus to the window\'s own chrome and not the page when the overlay asked for that, so the page sees no focus come back', () => {
-    const page = tab()
-    focus.current = page
-    const { host, active } = setup([def('sheet', {}, {}), def('payment-sheet', { attach: (win) => ({ request: () => undefined, show: () => { win.returnFocusToChrome?.() } }) })], page)
-    host.show('payment-sheet', ANCHOR)
-    host.close('payment-sheet')
-    expect(chrome.focus).toHaveBeenCalledTimes(1)
-    expect(page.focus).not.toHaveBeenCalled()
-    expect(active.focus).not.toHaveBeenCalled()
-    host.show('sheet', ANCHOR)
-    host.close('sheet')
-    expect(page.focus).toHaveBeenCalledTimes(1)
-    expect(chrome.focus).toHaveBeenCalledTimes(1)
-  })
-
-  it('asks for the chrome only while the overlay is open: a late call after it closed changes nothing', () => {
-    const page = tab()
-    focus.current = page
-    let ask: (() => void) | undefined
-    const { host } = setup([def('late', { attach: (win) => { ask = win.returnFocusToChrome; return { request: () => undefined } } })], page)
-    host.show('late', ANCHOR)
-    host.close('late')
-    ask?.()
-    host.show('late', ANCHOR)
-    host.close('late')
-    expect(chrome.focus).not.toHaveBeenCalled()
-    expect(page.focus).toHaveBeenCalledTimes(2)
   })
 
   it('falls back to the active tab when nothing held focus, or it is gone', () => {

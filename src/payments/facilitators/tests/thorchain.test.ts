@@ -255,7 +255,7 @@ describe('prepare', () => {
     expect(reads).toEqual([ETH_DESTINATION])
     expect(await facilitator.prepare(toEther, { destination: '0x7777777777777777777777777777777777777777' })).toMatchObject({ target: BTC_VAULT })
     const broken = setup({ code: async () => { throw new Error('no node') } })
-    await expect(broken.facilitator.prepare(await legOf(broken.facilitator, request(BITCOIN_ASSET, ETH, 10n ** 16n)), { destination: ETH_DESTINATION })).rejects.toMatchObject({ reason: 'destination' })
+    await expect(broken.facilitator.prepare(await legOf(broken.facilitator, request(BITCOIN_ASSET, ETH, 10n ** 16n)), { destination: ETH_DESTINATION })).rejects.toMatchObject({ reason: 'unchecked' })
   })
 
   it('says before any funds move why a later leg\'s payee is refused, with the checks prepare makes and no word to the node', async () => {

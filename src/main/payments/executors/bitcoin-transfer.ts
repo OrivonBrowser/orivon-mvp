@@ -125,6 +125,8 @@ export async function advanceBitcoin (deps: BitcoinDeps, state: LegState, signal
 /** A leg signed and never sent: given up when the node does not know the bytes; as it is when it does; undefined when that cannot be read. */
 export async function abandonBitcoin (deps: BitcoinDeps, state: LegState, signal: AbortSignal): Promise<LegState | undefined> {
   if (state.phase !== 'signed') return state
+  // A send that timed out or a restart between a send and its save leaves the leg signed while the network may still be about to show it: inside the grace it waits.
+  if (deps.now() - (state.broadcastAt ?? state.signedAt) <= REFUSAL_GRACE_MS) return undefined
   const seen = await deps.btc.confirmations(state.txid, signal).then((count) => ({ count }), () => undefined)
   if (seen === undefined) return undefined
   return seen.count === null ? failed(state, NOT_SENT_FAILURE) : state

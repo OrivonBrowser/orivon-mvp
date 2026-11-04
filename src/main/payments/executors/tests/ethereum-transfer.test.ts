@@ -175,7 +175,7 @@ describe('an Ether transfer', () => {
     const r = rig()
     const executor = r.executor()
     const state = await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)
-    const gone = await executor.abandon?.(state, r.signal)
+    const gone = await executor.abandon?.({ ...state, signedAt: NOW - REFUSAL_GRACE_MS - 1 }, r.signal)
     expect(gone).toMatchObject({ phase: 'failed', txid: state.txid })
     expect(gone?.failure).toMatch(/before it was sent/)
     expect(r.eth.world.sent).toHaveLength(0)
@@ -186,14 +186,23 @@ describe('an Ether transfer', () => {
     const r = rig()
     const executor = r.executor()
     const state = await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)
+    const late = { ...state, signedAt: NOW - REFUSAL_GRACE_MS - 1 }
     r.eth.world.known.add(state.txid)
-    expect(await executor.abandon?.(state, r.signal)).toEqual(state)
+    expect(await executor.abandon?.(late, r.signal)).toEqual(late)
     r.eth.world.known.delete(state.txid)
     const sent = await executor.advance(state, r.signal)
     expect(sent.phase).toBe('broadcast')
     expect(await executor.abandon?.(sent, r.signal)).toEqual(sent)
     r.eth.port.isKnown = async () => { throw new PortError('unavailable') }
-    expect(await executor.abandon?.(state, r.signal)).toBeUndefined()
+    expect(await executor.abandon?.(late, r.signal)).toBeUndefined()
+  })
+
+  it('waits inside the grace for a leg the network does not know yet: a send that timed out may still show, and its nonce stays taken', async () => {
+    const r = rig()
+    const executor = r.executor()
+    const state = await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)
+    expect(await executor.abandon?.({ ...state, signedAt: NOW - REFUSAL_GRACE_MS }, r.signal)).toBeUndefined()
+    expect(await executor.abandon?.({ ...state, signedAt: NOW - REFUSAL_GRACE_MS - 1 }, r.signal)).toMatchObject({ phase: 'failed' })
   })
 
   it('gives nonces out one at a time to payments started together, and keeps them across a restart', async () => {
