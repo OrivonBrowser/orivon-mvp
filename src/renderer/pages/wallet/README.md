@@ -1,12 +1,15 @@
 # `src/renderer/pages/wallet/`: the `orivon://wallet` page
 
 **What lives here.** The page's renderer side: a sidebar of places and the view the address names. `main.ts` draws the
-heading, the sidebar and the current view, `router.ts` turns an address (`/`, `/accounts`, `/accounts/<id>`, `/import`)
-into a place and back, `state.ts` holds what main last sent and sends a request, and `types.ts` says what a view and a
+heading, the sidebar and the current view, `router.ts` turns an address (`/`, `/accounts`, `/accounts/<id>`, `/import`,
+`/addresses`, `/connections`, `/activity`) into a place and back, `state.ts` holds what main last sent and sends a request, and `types.ts` says what a view and a
 sidebar line are. `registry.ts` lists them, one line each: `SIDEBAR` and `WALLET_VIEWS`. `views/` holds the accounts list
 (`accounts.ts`, one `card.ts` for each account and the Saved passwords card), one account selected (`account-detail.ts`),
 the two flows a card starts, create (`create.ts`) and import (`import.ts`), and the panel that shows a recovery phrase
-(`reveal.ts`). `words.ts` is every sentence the page puts around what main sends, among them the reason a request was
+(`reveal.ts`). The addresses sites are given have three more: the Addresses view (`addresses.ts`, with the address groups in
+`groups.ts`), the Connections view (`connections.ts`) and the Activity view (`activity.ts`, the address a confirmation with no
+tab is asked over); `loaded.ts` keeps what a view fetched until main announces a change, and `copy-text.ts` puts an address on the
+clipboard. `words.ts` is every sentence the page puts around what main sends, among them the reason a request was
 refused. The main side is [`../../../main/wallet/`](../../../main/wallet/)'s `wallet-domain.ts`.
 
 **Tied to Electron, entirely.** A sandboxed page; it reaches main only through the internal bridge.
@@ -22,6 +25,11 @@ refused. The main side is [`../../../main/wallet/`](../../../main/wallet/)'s `wa
 
 **A feature adds a line, not a branch.** A later view adds its place to `router.ts`, a line to `SIDEBAR` and a line to
 `WALLET_VIEWS`; nothing else changes.
+
+**A view of the sites' addresses keeps nothing of its own.** Addresses, connections and the log are main's reading each time, held
+only until main says something under the page changed or the view is left; a switch on a connection sends its change and draws again
+from what main answers. In a private window these views draw one notice and send nothing, because main refuses them there. An
+icon is the `data:` URL main sends or a letter, never an address the page fetches.
 
 **An address only shows.** Nothing in the query or the hash of an address is read, so a link can neither fill a form in
 nor start a flow: a recovery phrase is shown after the person pressed twice on a question main asks, and a new phrase is

@@ -284,6 +284,13 @@ describe('the refusals on an item', () => {
       expect(await codes(gatherer({ hosting: 'page', endpoint: 'https://store.example' }))).toEqual([])
     })
 
+    it('refuses a page that gathers IPFS or Swarm content, which the host could not check, and lets a server or an arw page through', async () => {
+      expect(await codes(gatherer({ id: 'ipfs', records: ['ipfs'], entry: 'source.html' }))).toEqual(['not-runnable'])
+      expect(await codes(gatherer({ id: 'both', records: ['arw', 'bzz'], entry: 'source.html' }))).toEqual(['not-runnable'])
+      expect(await codes(gatherer({ id: 'ipfs', records: ['ipfs'], hosting: 'page', endpoint: 'https://store.example' }))).toEqual([])
+      expect(await codes(gatherer({ entry: 'source.html' }))).toEqual([])
+    })
+
     it('still refuses one that runs as a component, with the words every unrunnable hosting has', async () => {
       const plan = await planOf([gatherer({ hosting: 'component', module: 'source.wasm', hash: SHA })])
       expect(plan.items[0]?.refusals.map((refusal) => refusal.code)).toEqual(['not-runnable'])
@@ -318,7 +325,7 @@ describe('a name resolver', () => {
     expect(await codesOf({ ...resolverDeclaration('r', ['.sol']), hosting: 'data' })).toEqual(['not-runnable'])
   })
 
-  it.each(['.com', '.org', '.onion', '.localhost', '.orivon', '.local', '.arpa', '.lan', '.home', '.corp', '.mail', '.intranet', '.private'])('is refused the namespace %s, which the internet or Orivon already uses', async (namespace) => {
+  it.each(['.com', '.org', '.onion', '.localhost', '.orivon', '.local', '.localdomain', '.arpa', '.lan', '.home', '.corp', '.mail', '.intranet', '.private'])('is refused the namespace %s, which the internet or Orivon already uses', async (namespace) => {
     expect(await codesOf(resolverDeclaration('r', [namespace]))).toEqual(['reserved-namespace'])
   })
 
@@ -439,5 +446,42 @@ describe('an Account', () => {
     const item = (await planOf([account([keys('here')])])).items[0]
     expect(item?.grants).toEqual([{ id: 'account', ...integrationGrantRow('account'), optional: false, detail: 'Orivon cannot stop an Account from signing without asking.' }])
     expect(item?.grants[0]?.risk).toBe(10)
+  })
+})
+
+describe('a Crypto and an Address list', () => {
+  const crypto = (codes: readonly string[] = ['NOSTR_0_1'], extra: Record<string, unknown> = {}): Integration => ({ type: 'crypto', id: 'test-nostr', name: 'Test Nostr', codes, entry: 'crypto.html', ...extra } as Integration)
+  const list = (codes: readonly string[] = ['ETH_0_1']): Integration => ({ type: 'address-list', id: 'my-list', name: 'My accounts', codes, entry: 'list.html' } as Integration)
+  const pageless = (declaration: Integration, extra: Record<string, unknown> = {}): Integration => {
+    const { entry: _entry, ...rest } = declaration as Integration & { entry?: string }
+    return { ...rest, ...extra } as unknown as Integration
+  }
+  const itemOf = async (declaration: Integration): Promise<InstallPlan['items'][number]> => {
+    const item = (await planOf([declaration])).items[0]
+    if (item === undefined) throw new Error('no item')
+    return item
+  }
+
+  it('are runnable as a page, which stays refused as a component or as data', async () => {
+    expect((await itemOf(crypto())).refusals).toEqual([])
+    expect((await itemOf(list())).refusals).toEqual([])
+    expect((await itemOf(pageless(crypto(), { hosting: 'component', module: 'c.wasm', hash: SHA }))).refusals.map((refusal) => refusal.code)).toContain('not-runnable')
+    expect((await itemOf(pageless(list(), { hosting: 'data' }))).refusals.map((refusal) => refusal.code)).toContain('not-runnable')
+  })
+
+  it('name the page they run when they name none', async () => {
+    expect((await itemOf(pageless(crypto()))).refusals.map((refusal) => refusal.code)).toEqual(['no-page'])
+    expect((await itemOf(pageless(list()))).refusals.map((refusal) => refusal.code)).toEqual(['no-page'])
+  })
+
+  it('refuse a coin the build cannot hold them to', async () => {
+    expect((await itemOf(crypto(['BTC_0_1']))).refusals.map((refusal) => refusal.code)).toEqual(['wallet-coin'])
+    expect((await itemOf(list(['XMR_0_1']))).refusals.map((refusal) => refusal.code)).toEqual(['wallet-coin'])
+  })
+
+  it('ask a Crypto for what it answers for every site, at the Crypto\'s own level, and a list for the addresses it chooses', async () => {
+    const item = await itemOf(crypto(['ETH_0_1', 'NOSTR_0_1']))
+    expect(item.grants).toEqual([{ id: 'crypto', risk: BROAD_RISK, words: 'Answers ETH_0_1 and NOSTR_0_1 for every site: builds what your account signs', optional: false, own: true }])
+    expect((await itemOf(list())).grants).toEqual([{ id: 'address-list', ...integrationGrantRow('address-list'), optional: false }])
   })
 })

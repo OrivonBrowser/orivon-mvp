@@ -9,6 +9,7 @@ import type { Built, Selection, WalletSummary } from './wallet-summary.js'
 import { isNetwork, parseRef, refOf } from './wallet-summary.js'
 import { FAILED_MS } from './balances.js'
 import type { PopoverChain, PopoverView, WalletTarget } from './wallet-popover-view.js'
+import type { PaymentsFeedDoor } from './payments-feed.js'
 
 export type WalletPopoverCommand =
   | { type: 'summary' }
@@ -21,6 +22,12 @@ export type WalletPopoverCommand =
   | { type: 'switchAccount', account: string }
   | { type: 'setNetwork', network: string }
   | { type: 'contentHeight', height: number }
+  /** The payments in progress, and back to the wallet. */
+  | { type: 'payments' }
+  | { type: 'back' }
+  /** A button of one payment of the view last sent, named by the id that view gave it. */
+  | { type: 'askAgain', payment: string }
+  | { type: 'dismiss', payment: string }
   | { type: 'close' }
 
 const CHAINS: readonly unknown[] = ['ethereum', 'bitcoin', 'nostr']
@@ -29,6 +36,7 @@ const TARGETS: readonly unknown[] = ['wallet', 'backup', 'import']
 /** What main does for the popover; each is the window's own, never something the page names. */
 export interface WalletPopoverActions {
   readonly summary: Pick<WalletSummary, 'addressOf' | 'build'>
+  readonly payments: Pick<PaymentsFeedDoor, 'view' | 'askAgain' | 'dismiss' | 'onChange'>
   /** Calls `listener` when a balance lands. Returns the removal. */
   readonly onBalances: (listener: () => void) => () => void
   readonly copy: (text: string) => void
@@ -48,6 +56,16 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
   let last: Built | undefined
   let generation = 0
 
+  let page: 'wallet' | 'payments' = 'wallet'
+  const paymentsView = (): PopoverView => ({ state: 'payments', payments: actions.payments.view() })
+  /** The wallet's view with the line that leads to the payments, when there are any to show. */
+  function walletView (view: PopoverView): PopoverView {
+    const count = view.state === 'ready' ? actions.payments.view().items.length : 0
+    return view.state === 'ready' && count > 0 ? { ...view, payments: { count } } : view
+  }
+  const walletBuilt = (built: Built | undefined): PopoverView | undefined => built === undefined ? undefined : walletView(built.view)
+  const shownView = (built: Built): PopoverView => page === 'payments' ? paymentsView() : walletView(built.view)
+
   let retry: ReturnType<typeof setTimeout> | undefined
   let closed = false
   const waiting = (built: Built): boolean => built.view.state === 'ready' && built.view.rows.some((row) => row.balance?.state === 'loading')
@@ -66,7 +84,7 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
 
   function refresh (reads: boolean): void {
     rebuild(reads)
-      .then((built) => { if (built !== undefined && !panel.isDestroyed()) panel.send(WALLET_POPOVER_CHANGED_CHANNEL, built.view satisfies PopoverView) })
+      .then((built) => { if (built !== undefined && !panel.isDestroyed()) panel.send(WALLET_POPOVER_CHANGED_CHANNEL, shownView(built) satisfies PopoverView) })
       .catch((error: unknown) => { console.error('[wallet] the popover could not be updated:', error) })
   }
 
@@ -95,11 +113,37 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
     })
   })
 
+  const stopPayments = actions.payments.onChange(() => {
+    if (closed) return
+    if (page === 'payments') { if (!panel.isDestroyed()) panel.send(WALLET_POPOVER_CHANGED_CHANNEL, paymentsView()) } else refresh(false)
+  })
+
+  /** A button of a payment is honoured only for the payment and the action the view last sent offered. */
+  function paymentAction (id: unknown, action: 'ask-again' | 'dismiss'): boolean {
+    if (typeof id !== 'string') return false
+    const offered = actions.payments.view().items.find((item) => item.id === id)?.actions.includes(action) === true
+    return offered && (action === 'ask-again' ? actions.payments.askAgain(id) : actions.payments.dismiss(id))
+  }
+
   panel.ipc.handle(WALLET_POPOVER_COMMAND_CHANNEL, async (event: IpcMainInvokeEvent, command: WalletPopoverCommand): Promise<PopoverView | boolean | undefined> => {
     if (!isFromWalletPopover(event, panel, panelUrl)) return undefined
     switch (command.type) {
-      case 'summary':
-        return (await rebuild(true))?.view
+      case 'summary': {
+        const built = await rebuild(true)
+        return built === undefined ? undefined : shownView(built)
+      }
+      case 'payments':
+        page = 'payments'
+        return paymentsView()
+      case 'back': {
+        page = 'wallet'
+        const built = await rebuild(true)
+        return built === undefined ? undefined : shownView(built)
+      }
+      case 'askAgain':
+      case 'dismiss':
+        paymentAction(command.payment, command.type === 'askAgain' ? 'ask-again' : 'dismiss')
+        return paymentsView()
       case 'copyAddress': {
         const shown = last?.shown
         const ref = parseRef(command.account)
@@ -118,12 +162,14 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
       case 'switchAccount': {
         if (typeof command.account !== 'string' || last?.shown?.accounts.includes(command.account) !== true) return undefined
         selection = { ...selection, account: command.account }
-        return (await rebuild(true))?.view
+        page = 'wallet'
+        return walletBuilt(await rebuild(true))
       }
       case 'setNetwork': {
         if (!isNetwork(command.network) || last?.shown?.networks.includes(command.network) !== true) return undefined
         selection = { ...selection, network: command.network }
-        return (await rebuild(true))?.view
+        page = 'wallet'
+        return walletBuilt(await rebuild(true))
       }
       case 'contentHeight':
         if (Number.isFinite(command.height)) onContentHeight(command.height)
@@ -135,5 +181,5 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
     }
     return undefined
   })
-  return () => { closed = true; clearTimeout(retry); stopListening(); generation += 1 }
+  return () => { closed = true; clearTimeout(retry); stopListening(); stopPayments(); generation += 1 }
 }

@@ -63,14 +63,16 @@ broker, which answers the request `'closed'`. A `signal` in the payload of eithe
 
 ### `compat.*` ([`dispatch/compat.ts`](dispatch/compat.ts), [`compat-validation.ts`](compat-validation.ts))
 
-**A shim has no authority of its own.** `compat.ethereum` carries `{ method, params? }` (the method at most 64 characters, the
-params an object or array of at most 256 KiB) and nothing else: an origin, a caller or a deadline in the payload makes it
-`invalid`. The handler is main's (`ctx.compat.ethereum`, read live like the rest of `ControlCtx`), and it is handed tools that act
+**A shim has no authority of its own.** `compat.ethereum`, `compat.bitcoin` and `compat.nostr` carry `{ method, params? }` (the method at most 64
+characters, the params an object or array of at most 256 KiB, and for `compat.bitcoin` 360 KB, the room a base64 PSBT of the largest
+size the wallet reads needs) and nothing else: an origin, a caller or a deadline in the payload makes it `invalid`. Each handler is
+main's (`ctx.compat.ethereum`, `ctx.compat.bitcoin`, `ctx.compat.nostr`, read live like the rest of `ControlCtx`; a method with no handler is
+`unavailable`, and one shim's handler never answers another's method), and it is handed tools that act
 only as the origin of the sending frame: the ordinary code question (`use.request`), one call of a granted code (`use.call`), and a
 revoke, plus a hold on the frame's question place for a notice the shim shows instead of a question. A grant, a decline, a per-frame
 question lock and a deadline therefore mean what they mean for `orivon.use`, and the question is cut at `COMPAT_ASK_MS` on its own clock. The reply
-carries the shim's own error code inside a successful control result, because the control error codes are a closed set. The budget
-the page's side gives the call exceeds `COMPAT_ASK_MS`, the sign deadline and the broadcast together, and `abandoned` is checked by the
+carries the shim's own error code inside a successful control result, because the control error codes are a closed set (a number for `window.ethereum`, one of the browser's code words for `window.nostr`). The budget
+the page's side gives the call exceeds `COMPAT_ASK_MS`, the sign deadline and the broadcast together, and twice `COMPAT_ASK_MS` and the sign deadline for a `window.nostr` request that joined an open question, and `abandoned` is checked by the
 handler before it sends.
 
 **`compat.awaitEvent` is a long poll that main ends itself.** It takes no payload and answers the events owed to the sending page, or

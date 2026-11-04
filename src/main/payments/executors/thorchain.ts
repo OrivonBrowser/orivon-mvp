@@ -3,7 +3,7 @@
 // node's own is only compared with it. A deposit is signed once, and the held bytes are what a restart sends again.
 
 import { thorPairOf, toThorUnits, fromThorUnits } from '../../../payments/facilitators/thorchain-assets.js'
-import { destinationRefusal, ethereumRouter, quoteRefusal, vaultsFor } from '../../../payments/facilitators/thorchain-checks.js'
+import { contractRefusal, destinationRefusal, ethereumRouter, quoteRefusal, vaultsFor } from '../../../payments/facilitators/thorchain-checks.js'
 import { limitOf, swapMemo } from '../../../payments/facilitators/thorchain-memo.js'
 import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
 import type { SwapQuoteRequest } from '../../../payments/clients/thornode.js'
@@ -58,6 +58,9 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
     if (limit <= 0n) return refuse('the least the swap pays out cannot be told')
 
     const ports = deps.portsFor(payer.origin)
+    // A destination that took code since the leg was prepared is read again, for the router hands back the Ether a contract refuses.
+    const held = to.kind === 'ether' ? contractRefusal(to, await ports.code(destination, signal)) : undefined
+    if (held !== undefined) return refuse(`the payout cannot go there: ${held}`)
     // The vaults are read again and never kept: the one the quote named may have been retired since.
     const vaults = vaultsFor(await ports.thornode.inboundAddresses(signal), pair, network)
     if ('refusal' in vaults) return refuse(vaults.refusal)

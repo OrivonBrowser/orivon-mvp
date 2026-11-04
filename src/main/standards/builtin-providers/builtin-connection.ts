@@ -33,6 +33,13 @@ export const BUILTIN_ROW_PROVIDERS: Readonly<Record<string, string>> = {
   [NOSTR_CRYPTO_ID]: NOSTR_WALLET_PROVIDER_ID
 }
 
+/** The wallet's provider of each crypto code: it answers a site for the active Crypto of the code, the build's or an installed one. */
+export const WALLET_PROVIDER_BY_CODE: Readonly<Record<string, string>> = {
+  ETH_0_1: ETH_WALLET_PROVIDER_ID,
+  BTC_0_1: BTC_WALLET_PROVIDER_ID,
+  NOSTR_0_1: NOSTR_WALLET_PROVIDER_ID
+}
+
 export function rateBuiltins (levels: ConnectionLevels): void {
   for (const [id, level] of Object.entries(BUILTIN_CONNECTION)) levels.rate(id, { level, by: RATER })
 }

@@ -29,6 +29,8 @@ export interface PanelBands {
   readonly height: number
 }
 
+/** The band of a setup sheet's title, which has no asker or facts. */
+export const SETUP_TOP_PX = 56
 /** The tallest the band of the asker and the facts may be. */
 export const MAX_TOP_PX = PANEL_SHEET_HEIGHT - LABEL_PX - FOOT_PX - MIN_BODY_PX
 
@@ -59,6 +61,7 @@ const rowsHeight = (rows: ReadonlyArray<{ readonly label: string, readonly value
 
 /** How tall the asker and the facts are, from the spec alone: a count of lines at fixed line heights, capped at what leaves the panel its room. */
 export function topBand (spec: ConfirmSpec): number {
+  if (spec.setup === true) return SETUP_TOP_PX
   const who = spec.asker.kind === 'site' ? spec.asker.origin : spec.asker.label
   const head = HEAD_PAD + linesOf(who, ORIGIN_CHARS) * ORIGIN_LINE + linesOf(`asks you to ${spec.verb}`, ASKS_CHARS) * ASKS_LINE +
     (spec.onBehalfOf === undefined ? 0 : linesOf(`for ${spec.onBehalfOf}`, ASKS_CHARS) * ONBEHALF_LINE)

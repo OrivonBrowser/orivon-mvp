@@ -43,6 +43,8 @@ export interface HealthSources {
   readonly hosted?: (principal: Principal) => HostedCondition | undefined
   /** Why a node of the main process is failing, when it is (`nodeConditions.failingOf`). */
   readonly nodeCondition?: (rowId: string) => { readonly reason: string, readonly since: number, readonly strikes: number } | undefined
+  /** A payment that cannot go on, told by the facilitator whose leg it is stuck at (`paymentsFeed.stuckOf`). */
+  readonly paymentCondition?: (rowId: string) => { readonly reason: string, readonly since: number } | undefined
   /** Called whenever any of the above may have changed. Returns the removal. */
   readonly onChange: (listener: () => void) => () => void
   readonly now?: () => number
@@ -131,6 +133,9 @@ function ipfsEnabled (sources: HealthSources): boolean {
 
 /** The row's own condition, before what it uses. */
 function ownHealth (entry: IntegrationEntry, sources: HealthSources): Own {
+  // A payment stuck at one of this facilitator's legs is its card; the row's own switch and node come first for every other row.
+  const stuck = entry.type === 'payment' ? sources.paymentCondition?.(entry.id) : undefined
+  if (stuck !== undefined) return { status: 'failing', reason: stuck.reason, since: stuck.since, strikes: 1 }
   switch (entry.id) {
     case IPFS_NODE_ID: return nodeHealth(ipfsEnabled(sources), sources.ipfs.state(), IPFS_TURNED_OFF)
     case SWARM_NODE_ID: return nodeHealth(sources.settings.get('web3.swarmNode') === true, sources.swarm.state())

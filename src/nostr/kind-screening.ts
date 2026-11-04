@@ -5,15 +5,11 @@
 // pattern -- the failure direction that matters is getting it backwards: an
 // unscreened kind must default to the louder tone, never the quieter one.
 //
-// NOT THE ENFORCEMENT BOUNDARY. IdentityHandle.signEvent(event: object) is
-// documented (capability-api.ts) as serialising and screening `kind` itself,
-// broker-side -- because the broker must never trust a renderer's claim about
-// its own event, the same reason signEvent takes a structured object instead
-// of raw bytes to sign. This table's result travels with a signEvent call as
-// a HINT only (see nip07.ts's NostrSigner), so a UI can show the right
-// affordance before the signing call resolves; it carries no authority.
+// NOT THE ENFORCEMENT BOUNDARY, and not whether the question is asked: the Account confirms every signature, kinds 1, 6 and 7
+// included, and `src/wallet/nostr/nostr-decoder.ts`'s `nostrTone` reads this table for how loud the confirmation is. A kind the
+// table lets through ('silent') is the lowest tone and nothing more.
 
-/** What this module asks a signer to do. Not a promise about what happens -- see the header. */
+/** The tone of the question: 'silent' is the lowest, 'prompt' the louder. Never a promise that nothing is asked -- see the header. */
 export type SignPrompt = 'silent' | 'prompt'
 
 /**

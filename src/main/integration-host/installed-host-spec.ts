@@ -5,7 +5,7 @@ import type { Principal } from '../../broker/policy/principal.js'
 import type { Integration } from '../../contracts/index.js'
 import type { LoaderStorage } from '../../loader/index.js'
 import { gluePathOf, outputFolderOf } from '../../integrations/component-files.js'
-import { providesOf } from '../../integrations/dependency-graph.js'
+import { hostCodesOf } from '../../integrations/dependency-graph.js'
 import { declaredIdOf, libraryRefOf } from '../../libraries/library-ref.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
@@ -38,7 +38,7 @@ export function functionsAnsweredBy (registry: ProvidesRegistry): FunctionsOf {
  */
 export function hostProvides (declaration: Integration, functionsOf: FunctionsOf): Readonly<Record<string, readonly string[]>> {
   const named: Record<string, readonly string[]> = {}
-  for (const code of providesOf(declaration)) {
+  for (const code of hostCodesOf(declaration)) {
     const names = functionsOf(code)
     if (names.length > 0) named[code] = names
   }
@@ -79,7 +79,7 @@ export const addedLibraries = (integrations: Pick<IntegrationsService, 'entries'
  */
 function componentLaunch (origin: string, modulePath: string, declaration: Integration, functionsOf: FunctionsOf, egress: boolean, background: boolean, libraries: LibraryLinks['launch']): ComponentLaunch | null {
   const codes: Record<string, readonly string[]> = {}
-  for (const code of providesOf(declaration)) {
+  for (const code of hostCodesOf(declaration)) {
     const names = functionsOf(code)
     if (names.length === 0) return null
     codes[code] = names

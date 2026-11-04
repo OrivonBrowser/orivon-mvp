@@ -1,6 +1,6 @@
 // The Ledger Account fixture against a Nano X in software: Speculos running Ledger's Ethereum app 1.22.5 behind a virtual USB device with
 // Ledger's ids (test/support/speculos/). The Account is installed from a site, the device is connected to it in its panel (the strip in the
-// sheet is the approval), the site's add page is run in the panel, which shares the host's session, to add an account, and the wallet's own requests are answered by the real app: a personal
+// sheet is the approval), the Account is set up from its page in orivon://integrations (the panel in the sheet shares the host's session) to add an account, and the wallet's own requests are answered by the real app: a personal
 // message and an EIP-1559 transaction are signed with the buttons pressed on the emulated screen, the signatures recover to the address the
 // seed gives, and a rejection on the device reaches the wallet as a refusal. The Ethereum app is built the first time (a few minutes).
 // Opt-in: the spec skips, with the reason on the console, where Docker or /dev/uhid is missing; ORIVON_REQUIRE_SPECULOS=1 turns that into a failure.
@@ -9,9 +9,10 @@
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ledger-account.test.ts
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { recoverAddress, serializeTransaction } from 'viem'
-import type { ElectronApplication } from 'playwright'
+import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { finishConfirm } from '../support/confirm-support.js'
+import { confirmGone, finishConfirm, waitConfirm } from '../support/confirm-support.js'
+import { openIntegrations } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
@@ -20,7 +21,8 @@ import { SEED_ADDRESS, plugEmulatedNanoX, review, speculosAvailable } from '../s
 import type { EmulatedNanoX } from '../support/speculos/speculos.ts'
 import { ethDigest, ethPayload } from '../../src/wallet/sign-payloads/eth.js'
 import { seam } from './channel-support.js'
-import { LEDGER_ORIGIN, LEDGER_PRINCIPAL, launchLedgerSite, openLedgerSheet } from './ledger-account-support.js'
+import { LEDGER_PANEL_URL, LEDGER_PRINCIPAL, launchLedgerSite, openLedgerSheet } from './ledger-account-support.js'
+import { pageAt, windowViews } from './panel-support.js'
 import type { PanelRun } from './panel-support.js'
 
 const availability = await speculosAvailable()
@@ -30,7 +32,6 @@ const suite = availability === true ? describe : describe.skip
 
 const PATH = 'm/44\'/60\'/0\'/0/0'
 const SCHEME = 'secp256k1-ecdsa'
-const ADD_PAGE = `${LEDGER_ORIGIN}/add-account.html`
 const CONNECT_WORDS = 'Connect your Ledger with its USB cable.'
 /** The first build of the app, and the pull of the image, come before the first test. */
 const FIRST_RUN_MS = 20 * 60_000
@@ -106,24 +107,29 @@ suite(availability === true ? 'a Ledger Account over an emulated Nano X' : `skip
     await finishConfirm(app, n)
   }, QA_TEST_TIMEOUT_MS)
 
-  it('adds the account at the first address with the add page\'s own code, run in the panel where the host\'s session and the USB grant are', async () => {
-    const { sheet, panel, n } = await openLedgerSheet(app)
-    await panel.goto(ADD_PAGE)
+  it('adds the account at the first address from the Account\'s setup in orivon://integrations, where the host\'s session and the USB grant are', async () => {
+    const page = await openIntegrations(app, run.chrome, '/type/account')
+    await page.locator('.irow', { hasText: 'Ledger' }).getByRole('button', { name: 'Set up: Ledger' }).click()
+    const sheet = await waitConfirm(app, false)
+    expect(await waitFor(async () => (await windowViews(app, LEDGER_PANEL_URL)).panel?.visible === true, 30_000)).toBe(true)
+    const panel = pageAt(app, LEDGER_PANEL_URL) as Page
     await panel.waitForLoadState('load')
-    await panel.click('#connect', { noWaitAfter: true })
+    await panel.waitForSelector('#setup:not([hidden])', { timeout: 30_000 })
+    await panel.click('#setup-connect', { noWaitAfter: true })
     // The device was approved for the Account already; asking for one again is the strip once more.
     if (await waitFor(async () => (await sheet.locator('.cs-strip').count()) > 0, 10_000)) {
       await sheet.waitForSelector('.cs-strip:not(.arming)', { timeout: 30_000 })
       await sheet.locator('.cs-strip-connect').click({ timeout: 10_000 })
     }
-    await panel.waitForSelector('#addresses:not([hidden])', { timeout: 60_000 })
+    await panel.waitForSelector('#addresses label', { timeout: 60_000 })
     const addresses = await panel.locator('#addresses .address').allTextContents()
     expect(addresses).toHaveLength(5)
     expect(addresses[0]).toBe(SEED_ADDRESS)
     await panel.locator('#addresses input[type=radio]').first().check()
     await panel.click('#add')
-    expect(await panel.locator('#status').textContent()).toBe('Added Ledger 0xDad7...6D8D.')
-    await finishConfirm(app, n)
+    expect(await waitFor(async () => (await panel.locator('#setup-status').textContent()) === 'Added Ledger 0xDad7...6D8D.', 30_000)).toBe(true)
+    await sheet.getByRole('button', { name: 'Close' }).click()
+    expect(await waitFor(async () => await confirmGone(app), 30_000)).toBe(true)
     expect(await waitFor(async () => (await accounts()).length === 1, 30_000)).toBe(true)
     expect(await accounts()).toEqual([expect.objectContaining({ label: 'Ledger 0xDad7...6D8D', state: 'ready' })])
     expect(await noNativeDialogs(app)).toEqual([])

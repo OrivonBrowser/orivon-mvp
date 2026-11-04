@@ -1,0 +1,141 @@
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { fileText, MAX_FILE_BYTES, MAX_PAYMENTS, MAX_UNREADABLE, readFile, readHeld } from '../in-progress-model.js'
+import { IN_PROGRESS_ASIDE_PREFIX, IN_PROGRESS_FILE, openInProgressStore } from '../in-progress-store.js'
+import { heldOf, legOf, NOW, paymentOf, storedLeg } from './payments-fixture.js'
+
+const KNOWN = new Set(['fake'])
+const dirOf = (): string => mkdtempSync(join(tmpdir(), 'orivon-in-progress-'))
+const broadcast = paymentOf({ legs: [storedLeg({ state: 'broadcast', held: heldOf() }), storedLeg({ leg: legOf(true) })] })
+
+describe('the file of payments in progress', () => {
+  it('reads back what it wrote, amounts and all', () => {
+    const read = readFile(fileText([broadcast], []), KNOWN)
+    expect(read).toEqual({ payments: [broadcast], unreadable: [], whole: false })
+  })
+
+  it('keeps a record it cannot read as text, with the rest of the file intact', () => {
+    const text = JSON.parse(fileText([broadcast], []))
+    text.payments.push({ id: 'not-hex', legs: [] })
+    const read = readFile(JSON.stringify(text), KNOWN)
+    expect(read.payments).toEqual([broadcast])
+    expect(read.unreadable).toEqual([JSON.stringify({ id: 'not-hex', legs: [] })])
+    expect(JSON.parse(fileText(read.payments, read.unreadable)).unreadable).toEqual(read.unreadable)
+  })
+
+  it.each([
+    ['text that is not JSON', '{'],
+    ['a version this one does not write', JSON.stringify({ version: 2, payments: [] })],
+    ['a list instead of an object', '[]'],
+    ['payments that are not a list', JSON.stringify({ version: 1, payments: {} })],
+    ['a file past the size bound', ' '.repeat(MAX_FILE_BYTES + 1)]
+  ])('treats %s as a file that cannot be read as a whole', (_name, text) => {
+    expect(readFile(text, KNOWN)).toEqual({ payments: [], unreadable: [], whole: true })
+  })
+
+  it('refuses a leg that names an executor this build does not have', () => {
+    const read = readFile(fileText([broadcast], []), new Set(['other']))
+    expect(read.payments).toEqual([])
+    expect(read.unreadable).toHaveLength(1)
+  })
+
+  it.each([
+    ['an id that is not 16 hex digits', (p: Record<string, any>) => { p.id = 'A1B2C3D4E5F60718' }],
+    ['a payer that is not a site', (p: Record<string, any>) => { p.payer = 'internal:payments' }],
+    ['an amount with a sign', (p: Record<string, any>) => { p.amount = '-25.00' }],
+    ['no legs', (p: Record<string, any>) => { p.legs = [] }],
+    ['four legs', (p: Record<string, any>) => { p.legs = [p.legs[0], p.legs[0], p.legs[0], p.legs[0]] }],
+    ['a waived rule that does not exist', (p: Record<string, any>) => { p.waived = ['anything-goes'] }],
+    ['a leg state that does not exist', (p: Record<string, any>) => { p.legs[0].state = 'signed' }],
+    ['a signed leg with no bytes', (p: Record<string, any>) => { delete p.legs[0].held }],
+    ['bytes on a leg that was never signed', (p: Record<string, any>) => { p.legs[1].state = 'awaiting-signature'; p.legs[1].held = p.legs[0].held }],
+    ['a leg that is asked for its signature without its prepared amounts', (p: Record<string, any>) => { p.legs[1].state = 'awaiting-signature'; delete p.legs[1].prepared }],
+    ['bytes that are not hex', (p: Record<string, any>) => { p.legs[0].held.signedHex = 'zz' }],
+    ['a transaction id of the wrong length', (p: Record<string, any>) => { p.legs[0].held.txid = '0xab' }],
+    ['a stop reason that does not exist', (p: Record<string, any>) => { p.legs[0].stop = 'because' }],
+    ['an input that is a number, not decimal text', (p: Record<string, any>) => { p.legs[0].leg.input = 5 }],
+    ['an input of zero', (p: Record<string, any>) => { p.legs[0].leg.input = '0' }],
+    ['a mechanism that does not exist', (p: Record<string, any>) => { p.legs[0].leg.mechanism = 'teleport' }],
+    ['a confirmation count that is not a count', (p: Record<string, any>) => { p.legs[0].held.confirmations = { have: -1, need: 3 } }]
+  ])('does not read %s', (_name, damage) => {
+    const file = JSON.parse(fileText([broadcast], []))
+    damage(file.payments[0])
+    const read = readFile(JSON.stringify(file), KNOWN)
+    expect(read.payments).toEqual([])
+    expect(read.unreadable).toHaveLength(1)
+  })
+
+  it('reads nothing twice, and never past the bounds on payments and kept text', () => {
+    const duplicate = JSON.parse(fileText([broadcast, broadcast], []))
+    expect(readFile(JSON.stringify(duplicate), KNOWN).payments).toHaveLength(1)
+    const many = Array.from({ length: MAX_PAYMENTS + 3 }, (_, at) => paymentOf({ id: at.toString(16).padStart(16, '0') }))
+    const read = readFile(fileText(many, []), KNOWN)
+    expect(read.payments).toHaveLength(MAX_PAYMENTS)
+    expect(read.unreadable).toHaveLength(3)
+    const junk = JSON.stringify({ version: 1, payments: Array.from({ length: MAX_UNREADABLE + 4 }, () => 5), unreadable: [] })
+    expect(readFile(junk, KNOWN).unreadable).toHaveLength(MAX_UNREADABLE)
+  })
+
+  it('drops a field of the executor state this version does not know', () => {
+    const held = readHeld({ ...heldOf(), secret: 'x' }, KNOWN)
+    expect(held).toEqual(heldOf())
+  })
+
+  it('reads a leg whose destination is a Lightning invoice, and not a text that merely starts like one', () => {
+    const invoice = `lnbc1${'q'.repeat(300)}`
+    const lightning = paymentOf({ legs: [storedLeg({ destination: invoice })] })
+    expect(readFile(fileText([lightning], []), KNOWN).payments).toEqual([lightning])
+    for (const bad of [`LNBC1${'Q'.repeat(300)}`, `ln${'q'.repeat(4091)}`, 'ln bc1', `lnbc1${'q'.repeat(300)}\n`]) {
+      expect(readFile(fileText([paymentOf({ legs: [storedLeg({ destination: bad })] })], []), KNOWN).payments).toEqual([])
+    }
+  })
+
+  it('keeps the preimage of a paid invoice when it is 32 bytes of hex, and reads nothing else in its place', () => {
+    const preimage = 'cd'.repeat(32)
+    expect(readHeld({ ...heldOf(), preimage }, KNOWN)).toEqual(heldOf({ preimage }))
+    for (const bad of ['cd', 'CD'.repeat(32), 5, null]) expect(readHeld({ ...heldOf(), preimage: bad }, KNOWN)).toBeUndefined()
+  })
+})
+
+describe('the store', () => {
+  it('writes the file atomically with the person\'s permissions only, and a second open reads it', () => {
+    const dir = join(dirOf(), 'payments')
+    const store = openInProgressStore({ dir, knownExecutors: KNOWN, log: () => {} })
+    expect(store.loaded.payments).toEqual([])
+    expect(store.write([broadcast], ['kept'])).toBe(true)
+    expect(readdirSync(dir)).toEqual([IN_PROGRESS_FILE])
+    if (process.platform !== 'win32') {
+      expect(statSync(join(dir, IN_PROGRESS_FILE)).mode & 0o777).toBe(0o600)
+      expect(statSync(dir).mode & 0o777).toBe(0o700)
+    }
+    const again = openInProgressStore({ dir, knownExecutors: KNOWN, log: () => {} })
+    expect(again.loaded).toEqual({ payments: [broadcast], unreadable: ['kept'], whole: false })
+  })
+
+  it('sets a file it cannot read as a whole aside and starts with none', () => {
+    const dir = dirOf()
+    writeFileSync(join(dir, IN_PROGRESS_FILE), 'not json')
+    const logged: string[] = []
+    const store = openInProgressStore({ dir, knownExecutors: KNOWN, now: () => NOW, log: (message) => logged.push(message) })
+    expect(store.loaded.whole).toBe(true)
+    expect(existsSync(join(dir, IN_PROGRESS_FILE))).toBe(false)
+    expect(readFileSync(join(dir, `${IN_PROGRESS_ASIDE_PREFIX}${String(NOW)}`), 'utf8')).toBe('not json')
+    expect(logged).toHaveLength(1)
+  })
+
+  it('writes nothing when it was given no folder', () => {
+    const store = openInProgressStore({ knownExecutors: KNOWN, log: () => {} })
+    expect(store.write([broadcast], [])).toBe(true)
+    expect(store.loaded.payments).toEqual([])
+  })
+
+  it('says so when the file could not be written, so the caller does not send what it was about to', () => {
+    if (process.platform === 'win32' || process.getuid?.() === 0) return
+    const dir = dirOf()
+    const store = openInProgressStore({ dir, knownExecutors: KNOWN, log: () => {} })
+    chmodSync(dir, 0o500)
+    try { expect(store.write([broadcast], [])).toBe(false) } finally { chmodSync(dir, 0o700) }
+  })
+})

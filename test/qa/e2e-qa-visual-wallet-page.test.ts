@@ -1,12 +1,17 @@
 // Visual QA of orivon://wallet: the accounts (the launch's own account with its amber "Not backed up", an imported one, and
-// Saved passwords with no phrase to handle) and a recovery phrase on screen after the double press, and of the wallet's
+// Saved passwords with no phrase to handle) and a recovery phrase on screen after the double press, the views of the
+// addresses sites are given (the table of addresses with its groups, the connected sites, the signing log), and the wallet's
 // three types in orivon://integrations (Accounts, Crypto, Address lists), each in light and in dark, audited, compared
 // with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
+import { grantCode } from '../integrations/code-support.js'
+import { registerBareSite, startAppServer } from '../integrations/use-support.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
@@ -34,15 +39,23 @@ async function state (check: Check, app: ElectronApplication, name: string, spec
   checkState(check, await captureState(app, name, spec))
 }
 
+/** The tables of a view fit their pane: nothing is hidden behind a sideways scroll at the window's width. */
+async function tablesFit (check: Check, page: Page, name: string): Promise<void> {
+  const wide = await page.locator('.table-wrap').evaluateAll((wraps) => wraps.filter((wrap) => wrap.scrollWidth > wrap.clientWidth).length)
+  check(`${name}: every table fits its pane with no sideways scroll`, wide === 0)
+}
+
 const ask = async (page: Page, command: object): Promise<unknown> =>
   await page.evaluate(async (sent) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('wallet', sent), command)
 
-async function openWallet (app: ElectronApplication, chrome: Page): Promise<Page> {
-  await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('wallet') })
-  expect(await waitFor(() => app.windows().some((window) => window.url().startsWith('orivon://wallet') && !window.isClosed()))).toBe(true)
-  const page = app.windows().find((window) => window.url().startsWith('orivon://wallet') && !window.isClosed()) as Page
+async function openWallet (app: ElectronApplication, chrome: Page, path = '/'): Promise<Page> {
+  await chrome.evaluate((at) => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('wallet', at) }, path)
+  const wanted = path === '/' ? 'orivon://wallet' : `orivon://wallet${path}`
+  expect(await waitFor(() => app.windows().some((window) => window.url().startsWith(wanted) && !window.isClosed()))).toBe(true)
+  const page = app.windows().find((window) => window.url().startsWith(wanted) && !window.isClosed()) as Page
   await page.waitForLoadState('load')
-  await page.waitForSelector('.acard')
+  if (path === '/') await page.waitForSelector('.acard')
+  else await page.locator('.view h2').waitFor()
   return page
 }
 
@@ -77,6 +90,91 @@ for (const scheme of SCHEMES) {
       await closeElectron(app)
     }
   }, QA_TEST_TIMEOUT_MS * 2)
+}
+
+// The fixture sites are named by their origin, whose port is different on every run: each rectangle covers the text that holds one.
+const LABEL_OF_THE_SEPARATE_SITE: Rect = { x: 930, y: 408, width: 190, height: 44 }
+const GROUP_OF_THE_SEPARATE_SITE: Rect[] = [{ x: 392, y: 656, width: 260, height: 26 }, { x: 392, y: 688, width: 240, height: 24 }]
+const SITE_NAMES_ON_THE_CARDS: Rect[] = [{ x: 420, y: 236, width: 190, height: 26 }, { x: 420, y: 440, width: 190, height: 26 }]
+const SITE_COLUMN_OF_THE_LOG: Rect = { x: 508, y: 282, width: 130, height: 172 }
+
+const ETH = 'ETH_0_1'
+const LEDGER_LIVE = 'builtin:eth-ledger-live'
+const BASE_LINE = { scheme: 'secp256k1-ecdsa', path: 'm/44\'/60\'/0\'/0/0', kind: 'sign', operation: 'eth-personal-message' }
+
+/** A site that holds the Ethereum addresses group, as an Allow would leave it. */
+async function connectedSite (app: ElectronApplication, id: string): Promise<string> {
+  const site = await startAppServer()
+  await registerBareSite(app, site.origin, id)
+  await grantCode(app, site.origin, ETH, ['addresses'])
+  servers.push(site)
+  return site.origin
+}
+
+const servers: Array<{ close: () => Promise<void> }> = []
+afterAll(async () => { await Promise.all(servers.map(async (server) => { await server.close() })) })
+
+for (const scheme of SCHEMES) {
+  it(`orivon://wallet shows the addresses, the connected sites and the signing log (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme, env: { ORIVON_TEST_PASSWORD_KEYRING: '1' } })
+    try {
+      await runPhase('visual states of the addresses views', async (check) => {
+        // Sites with no record of how they connected are listed by name, and a port is different on every run: the one listed first is the one given the Bitcoin address.
+        const [first, second] = [await connectedSite(app, 'visual-a'), await connectedSite(app, 'visual-b')].sort((a, b) => a.localeCompare(b)) as [string, string]
+        await grantCode(app, first, 'BTC_0_1', ['addresses'])
+        const page = await openWallet(app, chrome)
+        check('the first site was given an address of its own', (await ask(page, { type: 'connections.setSeparate', origin: first, separate: true }) as { ok?: boolean }).ok === true)
+        check('the second site takes the Ledger Live path', (await ask(page, { type: 'connections.setList', origin: second, code: ETH, listId: LEDGER_LIVE }) as { ok?: boolean }).ok === true)
+
+        const wallet = await openWallet(app, chrome, '/addresses')
+        await wallet.locator('section.crypto tbody tr').nth(4).waitFor()
+        await wallet.evaluate(() => { window.scrollTo(0, 0) })
+        await tablesFit(check, wallet, `wallet-addresses-${scheme}`)
+        await state(check, app, `wallet-addresses-${scheme}`, {
+          expected: 'orivon://wallet at /addresses: the heading "Wallet", the left column with four lines "Accounts", "Addresses" (selected), "Connections" and "Activity", and on the right the heading "Addresses". Under it a framed section "Ethereum" with a drop-down that reads "Ethereum (MetaMask path), default" beside the words "Addresses from", a grey line "From Main account (this computer). A site that was not given a path of its own gets the default one.", and a table with the columns Index, Address, Path and Label and five rows: 0 with 0x9858Ef...aEda94 written in full in a monospace face with a small "Copy" button, the path m/44\'/60\'/0\'/0/0 and the label "Main"; 1 with another address and the label "Separate for" the first site; then 2, 3 and 4 with an empty label, and under the table a button "Show 5 more". The next framed section starts below the table with its own heading. Every address is whole and no text is cut or overlaps another.',
+          action: 'Connected two sites to the wallet, gave the first an address of its own and the second the Ledger Live path, and opened orivon://wallet/addresses.',
+          ignore: [LABEL_OF_THE_SEPARATE_SITE]
+        })
+
+        await wallet.evaluate(() => { document.querySelector('.groups-section')?.scrollIntoView({ block: 'center' }) })
+        await state(check, app, `wallet-address-groups-${scheme}`, {
+          expected: 'orivon://wallet at /addresses scrolled until the section "Address groups" is in the middle of the window. It is a framed section with a heading, one grey sentence about sites sharing a group, and two framed rows one under the other: "Main" with the grey line "Every site that has not been given an address of its own." and a "Rename" button at the right, and "Separate for" the first site with the grey line "Used by" the first site and a "Rename" button. The words are whole, the buttons are inside their rows and the section ends inside the window.',
+          action: 'Scrolled the Addresses view to the address groups.',
+          ignore: GROUP_OF_THE_SEPARATE_SITE
+        })
+
+        const connections = await openWallet(app, chrome, '/connections')
+        await connections.locator('li.site').nth(1).waitFor()
+        await connections.evaluate(() => { window.scrollTo(0, 0) })
+        await state(check, app, `wallet-connections-${scheme}`, {
+          expected: 'orivon://wallet at /connections: the left column with "Connections" selected and, on the right, the heading "Connections" over two framed cards one under the other, each with a round letter tile at the left of the site\'s address in bold, and a grey line naming its Cryptos ("Ethereum, Bitcoin" on the first, "Ethereum" on the second). Under it a row for each Crypto with its name in grey, a short address in monospace and a drop-down "Addresses from" (the second card\'s reads "Ledger Live path"; the first card\'s Bitcoin row reads the Bitcoin default path or has an empty address when the site has no index yet). At the bottom of each card two switches with their words: "Connected", on, and "Separate address for this site", on in the first card and off in the second. The cards share the same left and right edges, no word is cut and nothing overlaps.',
+          action: 'Opened orivon://wallet/connections with the two sites connected.',
+          ignore: SITE_NAMES_ON_THE_CARDS
+        })
+
+        const account = (await app.evaluate(() => (globalThis as unknown as { __orivonDevWallet?: { accounts: () => Array<{ id: string }> } }).__orivonDevWallet?.accounts()[0]?.id)) ?? ''
+        const userData = await app.evaluate(({ app: electron }) => electron.getPath('userData'))
+        await mkdir(join(userData, 'wallet'), { recursive: true })
+        const lines = [
+          { at: Date.UTC(2026, 9, 30, 9, 41), principal: first, outcome: 'signed', headline: 'Sign a message' },
+          { at: Date.UTC(2026, 9, 30, 10, 2), principal: second, outcome: 'rejected', headline: 'Send 0.1 ETH to 0x9858EfFD232B4033E47d90003D41EC34EcaEda94' },
+          { at: Date.UTC(2026, 9, 31, 8, 15), principal: first, outcome: 'failed', headline: 'Sign a message' }
+        ].map((line) => JSON.stringify({ ...BASE_LINE, ...line, accountEntryId: 'builtin:orivon-mnemonic', accountId: account }))
+        await writeFile(join(userData, 'wallet', 'signing-log.jsonl'), `${lines.join('\n')}\n`)
+        const activity = await openWallet(app, chrome, '/activity')
+        await activity.locator('.atable.log tbody tr').nth(2).waitFor()
+        await activity.evaluate(() => { window.scrollTo(0, 0) })
+        await tablesFit(check, activity, `wallet-activity-${scheme}`)
+        await state(check, app, `wallet-activity-${scheme}`, {
+          expected: 'orivon://wallet at /activity: the left column with "Activity" selected and, on the right, the heading "Activity" with a drop-down "Show" reading "All sites" at its right, a grey sentence saying what the list holds, and a table with the columns Time, Site, Account, What and Result and three rows, newest first: "Sign a message" with a pill "Failed" (orange), "Send 0.1 ETH to 0x9858..." with a grey pill "Rejected", and "Sign a message" with a green pill "Signed". The Account column reads "Main account" in each row, the Site column the address of a site, and the Time column a date and a time. No text is cut and the table fits inside the pane.',
+          action: 'Wrote three lines to the signing log and opened orivon://wallet/activity.',
+          ignore: [SITE_COLUMN_OF_THE_LOG]
+        })
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS * 3)
 }
 
 for (const scheme of SCHEMES) {

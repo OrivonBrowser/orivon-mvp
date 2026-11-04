@@ -19,7 +19,8 @@ import type { EthNetEntry } from '../eth-net-selection.js'
 const universalResolverAbi = parseAbi([
   'function resolveWithGateways(bytes name, bytes data, string[] gateways) view returns (bytes result, address resolver)',
   'error OffchainLookup(address sender, string[] urls, bytes callData, bytes4 callbackFunction, bytes extraData)',
-  'error HttpError(uint16 status, string message)'
+  'error HttpError(uint16 status, string message)',
+  'error ResolverNotFound(bytes name)'
 ])
 const profileAbi = parseAbi([
   'function contenthash(bytes32 node) view returns (bytes)',
@@ -199,5 +200,49 @@ describe('the ENS resolver, reading through a node that follows offchain lookups
     expect(names.every((records) => records[0]?.type === 'contenthash')).toBe(true)
     expect(most).toBeLessThanOrEqual(USE_LIMITS.inFlightPerCode)
     expect(most).toBeGreaterThan(4)
+  })
+})
+
+describe('the ENS resolver, saying whose word an answer of no records is', () => {
+  /** The answer of a node for a name whose resolver holds no record: every item is empty. */
+  function emptyAnswers (inner: Hex): Hex {
+    const decoded = decodeFunctionData({ abi: profileAbi, data: inner })
+    if (decoded.functionName !== 'multicall') throw new Error('an onchain name is read in one call')
+    const empty = (each: Hex): Hex => decodeFunctionData({ abi: profileAbi, data: each }).functionName === 'contenthash'
+      ? encodeFunctionResult({ abi: profileAbi, functionName: 'contenthash', result: '0x' })
+      : encodeFunctionResult({ abi: profileAbi, functionName: 'text', result: '' })
+    return wrap(encodeFunctionResult({ abi: profileAbi, functionName: 'multicall', result: (decoded.args[0] as readonly Hex[]).map(empty) }))
+  }
+  const noResolver = (): never => { throw revert(encodeErrorResult({ abi: universalResolverAbi, errorName: 'ResolverNotFound', args: [toHex(new Uint8Array([0]))] })) }
+
+  it('names an installed node for an empty list and for a name it found no resolver for, which are its word alone', async () => {
+    const empty = createEnsResolver({ ethNet: () => [installed(node(emptyAnswers))], ccipRequest: noCcip })
+    const records = await empty.resolve('empty.eth')
+    expect(records).toEqual([])
+    expect(empty.unprovenAnswerBy?.(records)).toBe('dRPC')
+    const missing = createEnsResolver({ ethNet: () => [installed(node(noResolver))], ccipRequest: noCcip })
+    const error = await missing.resolve('missing.eth').catch((caught: unknown) => caught)
+    expect(error).toMatchObject({ failure: 'not-found' })
+    expect(missing.unprovenAnswerBy?.(error as ResolutionError)).toBe('dRPC')
+  })
+
+  it('names nobody for what the light client proved, for a list another node filled, and for a list it did not make', async () => {
+    const proven = createEnsResolver({ ethNet: () => [heliosEntry(node(emptyAnswers))], ccipRequest: noCcip })
+    const records = await proven.resolve('empty.eth')
+    expect(records).toEqual([])
+    expect(proven.unprovenAnswerBy?.(records)).toBeUndefined()
+    const missing = createEnsResolver({ ethNet: () => [heliosEntry(node(noResolver))], ccipRequest: noCcip })
+    const error = await missing.resolve('missing.eth').catch((caught: unknown) => caught)
+    expect(missing.unprovenAnswerBy?.(error as ResolutionError)).toBeUndefined()
+    const filled = createEnsResolver({ ethNet: () => [installed(node(onchainAnswers))], ccipRequest: noCcip })
+    expect(filled.unprovenAnswerBy?.(await filled.resolve('plain.eth'))).toBeUndefined()
+    expect(filled.unprovenAnswerBy?.([])).toBeUndefined()
+  })
+
+  it('names nobody when the light client answered after a node that could not', async () => {
+    const down = node(() => { throw new ResolutionError('unavailable', 'your Ethereum node, dRPC, could not answer') })
+    const resolver = createEnsResolver({ ethNet: () => [installed(down), heliosEntry(node(emptyAnswers))], ccipRequest: noCcip })
+    const records = await resolver.resolve('empty.eth')
+    expect(resolver.unprovenAnswerBy?.(records)).toBeUndefined()
   })
 })

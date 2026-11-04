@@ -151,3 +151,58 @@ describe('cleanPanelName', () => {
     expect(cleanPanelName(42)).toBe('')
   })
 })
+
+describe('the body of a payment sheet', () => {
+  const leg = { what: 'swap via dex-a', score: 'L4', custody: 'Nobody holds your funds while it runs', lock: undefined, stoppers: 'Can be stopped by you', ifItStops: 'If it stops: nothing more is sent', providerSays: undefined }
+  const route = (id: string, over: Record<string, unknown> = {}) => ({ id, number: 9, account: 'Main account', path: 'ETH (Ethereum) -> USDC (dex-a)', to: '0x22..22', toFull: '0x2222222222222222222222222222222222222222', score: 'L4', fee: 'fee 0.40 USD', time: 'about 1 min', broken: undefined, legs: [leg], ...over })
+  const payment = (over: Record<string, unknown> = {}): ConfirmSpec => ({
+    ...SPEC,
+    body: { kind: 'payment', amount: '25.00 USD', rule: undefined, routes: [route('r1'), route('r2')], selected: 'r1', notice: undefined, canWaive: false, waived: false, ...over } as never
+  })
+  const bodyOf = (spec: ConfirmSpec): Extract<ConfirmSpec['body'], { kind: 'payment' }> => cleanConfirmSpec(spec).body as never
+
+  it('keeps the rows, numbers them by their place, and keeps the selected row when it is listed', () => {
+    const body = bodyOf(payment())
+    expect(body.routes.map((row) => row.number)).toEqual([1, 2])
+    expect(body.routes.map((row) => row.id)).toEqual(['r1', 'r2'])
+    expect(body.selected).toBe('r1')
+  })
+
+  it('selects nothing the rows do not list', () => {
+    expect(bodyOf(payment({ selected: 'r9' })).selected).toBeUndefined()
+    expect(bodyOf(payment({ selected: undefined })).selected).toBeUndefined()
+  })
+
+  it('cleans every line of text a facilitator or a page chose, like the facts', () => {
+    const body = bodyOf(payment({
+      routes: [route('r1', { path: 'ETH‮ -> USDC\nLow risk', broken: 'breaks​ your rule', to: `0x22${'a'.repeat(300)}`, legs: [{ ...leg, providerSays: `Trust me${'!'.repeat(400)}` }] })],
+      notice: '  No route\nmeets your rules.  ',
+      rule: 'Your rule: never custodial'
+    }))
+    expect(body.routes[0]?.path).toBe('ETH -> USDC Low risk')
+    expect(body.routes[0]?.broken).toBe('breaks your rule')
+    expect(body.routes[0]?.to.length).toBeLessThanOrEqual(128)
+    expect(body.routes[0]?.legs[0]?.providerSays?.length).toBeLessThanOrEqual(160)
+    expect(body.notice).toBe('No route meets your rules.')
+    expect(body.rule).toBe('Your rule: never custodial')
+  })
+
+  it('shows no more routes than the planner makes and no more steps than a route has', () => {
+    const many = Array.from({ length: 30 }, (_, at) => route(`r${String(at + 1)}`, { legs: [leg, leg, leg, leg, leg] }))
+    const body = bodyOf(payment({ routes: many }))
+    expect(body.routes).toHaveLength(20)
+    expect(body.routes.every((row) => row.legs.length === 3)).toBe(true)
+  })
+
+  it('takes the offer to set a rule aside and the mark that it is set aside only when they are exactly true', () => {
+    const body = bodyOf(payment({ canWaive: 'yes', waived: 1 }))
+    expect(body.canWaive).toBe(false)
+    expect(body.waived).toBe(false)
+  })
+
+  it('carries the step of a payment\'s signature into the view, cleaned and cut', () => {
+    expect(viewOf('id', cleanConfirmSpec({ ...SPEC, step: 'Step 1 of 2:\nsign the swap' }), 'ask', undefined).step).toBe('Step 1 of 2: sign the swap')
+    expect(viewOf('id', cleanConfirmSpec({ ...SPEC, step: 'x'.repeat(200) }), 'ask', undefined).step?.length).toBeLessThanOrEqual(80)
+    expect(viewOf('id', cleanConfirmSpec(SPEC), 'ask', undefined).step).toBeUndefined()
+  })
+})

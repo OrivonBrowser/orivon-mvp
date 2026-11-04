@@ -64,9 +64,13 @@ import { installStandards } from './standards/install-standards.js'
 import { installPasswordsCode } from './passwords/install-passwords-code.js'
 import { walletSite } from './wallet/connect-hook.js'
 import { installWalletCodes } from './wallet/install-wallet-codes.js'
-import { providePaymentsEnvironment } from './payments/payments-subsystem.js'
+import { providePaymentsEnvironment, resumePayments } from './payments/payments-subsystem.js'
 import { shellPlaces } from './wallet/shell-places.js'
 import { installPay } from './payments/install-pay.js'
+import { createShellPaymentSheet } from './payments/install-payment-sheet.js'
+import { createLinkPayer } from './payments/pay-link.js'
+import type { LinkPayer } from './wallet/bitcoin-link-plan.js'
+import { createOperationScore } from './browsing/operation-score.js'
 import { walletServices } from './wallet/wallet-subsystem.js'
 import { startBuiltins } from './networks/builtins-runner.js'
 import { endpointSourcesOf, gatherSourceFacts, gatherSourcesOf, installedRowsOf, loadOrderOf, unrevoked, watchLoadOrder } from './integrations/builtins/loading.js'
@@ -270,9 +274,17 @@ export function boot (runtime: Runtime): void {
     installPasswordsCode(ctx, shell.passwords)
     // The built-in Cryptos answer ETH_0_1, BTC_0_1 and NOSTR_0_1 over the wallet's Account, a signature only after the person confirms it on the asking tab.
     const wallet = walletServices()
-    const walletInstall = wallet === undefined ? undefined : installWalletCodes(ctx, { wallet, scores: shell.scoreProvider, verifier: { verifierEthRpc }, ...shellPlaces(shell.windows) })
+    // A bitcoin: link opens the payment sheet, which is made below with the payments gate it needs.
+    let payLink: LinkPayer | undefined
+    const walletInstall = wallet === undefined ? undefined : installWalletCodes(ctx, { wallet, scores: shell.scoreProvider, verifier: { verifierEthRpc }, payLink: async (from, request) => payLink === undefined ? { kind: 'refused', why: 'failed' } : await payLink(from, request), ...shellPlaces(shell.windows) })
     // A payment reads the receipt of its transaction through the built-in light client and offers test networks only while the person has them on.
-    providePaymentsEnvironment({ testNetworks: () => shell.settings.get('developer.ethTestnets'), receiptsProvable: () => !lightClientSwitchedOff(), verifier: { verifierEthRpc } })
+    const paying = shellPlaces(shell.windows).places
+    providePaymentsEnvironment({
+      tabIsLive: (sender, origin) => { const contents = paying.contentsById(sender); return typeof contents === 'object' && contents !== null && paying.stillOnContents(contents, origin) },
+      testNetworks: () => shell.settings.get('developer.ethTestnets'),
+      receiptsProvable: () => !lightClientSwitchedOff(),
+      verifier: { verifierEthRpc }
+    })
     // The verifier host reads names through the Ethereum nodes and the installed name resolvers in the person's order, so it follows every change of the registry that can move one.
     ctx.integrations?.onChange(ethereumNodesChanged)
     ctx.integrationHealth?.onChange(ethereumNodesChanged)
@@ -280,7 +292,9 @@ export function boot (runtime: Runtime): void {
     // A link of a scheme an app declares can open in that app, once the windows that show it exist.
     installSchemeRouting(ctx, shell, { paymentSheet: walletInstall?.bitcoinLinks })
     // A page asks for a payment with orivon.pay: a click in the tab, the site's right to ask, then the payment sheet on that tab.
-    installPay(ctx, shell, shellPlaces(shell.windows).tell)
+    const places = shellPlaces(shell.windows)
+    const payRequests = installPay(ctx, shell, places.tell, createShellPaymentSheet({ ctx, shell, places, operationScore: createOperationScore({ scores: shell.scoreProvider }) }))
+    payLink = createLinkPayer({ requests: payRequests, now: Date.now, stillOn: places.places.stillOnContents })
     // A refusal the person should read, drawn in the window they are using.
     publishShowNotice(ctx, ({ title, message }) => { void askQuestion({}, { kind: 'notice', title, message, buttons: ['OK'], cancelId: 0 }).catch((error: unknown) => { console.error('[main] showing a notice failed:', error) }) })
     // Before the first window, so it opens in the chosen theme with the chosen
@@ -425,6 +439,8 @@ export function boot (runtime: Runtime): void {
       }
       // The rest of a restored session, once the first window exists and a second launch may be answered.
       try { afterFirst?.() } catch (error) { console.error('[orivon] restoring the other windows failed:', error) }
+      // What a previous run left in flight: a signature that is due is asked over the wallet's page in this window.
+      resumePayments()
       app.on('activate', () => {
         if (BaseWindow.getAllWindows().length === 0) createShellWindow(ctx, shell)
       })

@@ -26,6 +26,7 @@ export type RefusalCode =
   | 'reserved-namespace'
   | 'unroutable-namespace'
   | 'account-reach'
+  | 'wallet-coin'
   | 'dropped-integration'
   | 'not-proven'
 
@@ -88,6 +89,9 @@ export const notRunnable = (type: IntegrationType): Refusal =>
 export const noPage = (name: string): Refusal =>
   refusal('no-page', `${name} names no page to run, so it cannot be added.`)
 
+export const pageHostedContentRecords = (name: string): Refusal =>
+  refusal('not-runnable', `${name} gathers IPFS or Swarm content from a page, and Orivon checks that content itself: it can add only a source that serves it from an address, or one that gathers Arweave or magnet records.`)
+
 export const onlyDatagrams = (): Refusal =>
   refusal('not-runnable', 'This version of Orivon cannot run a tunnel integration that carries only datagrams yet: it opens TCP connections through a tunnel.')
 
@@ -142,6 +146,10 @@ export const reservedNamespace = (namespace: string): Refusal =>
 
 export const unroutableNamespace = (namespace: string): Refusal =>
   refusal('unroutable-namespace', `${namespace} is not a name Orivon can route. It starts with a letter, holds only letters, digits and hyphens, and does not end in a hyphen.`)
+
+/** `shipped` are the codes the build runs an installed integration of the type for, `codes` the ones the declaration lists that are not among them. */
+export const walletCoin = (type: 'crypto' | 'address-list', shipped: readonly string[], codes: readonly string[]): Refusal =>
+  refusal('wallet-coin', `This version of Orivon can run ${subject(type).toLowerCase()} only for ${shipped.join(' and ')}, not for ${codes.join(', ')}.`)
 
 export const accountKept = (): Refusal =>
   refusal('account-reach', 'An Account that keeps its keys on this computer or on a device reaches no network and uses no code.')

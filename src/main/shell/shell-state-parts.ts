@@ -16,6 +16,7 @@ import { homeStatePart } from './state/home.js'
 import { integrationWaitStatePart } from './state/integration-wait.js'
 import { loginsStatePart } from '../passwords/logins-state.js'
 import { networksStatePart } from './state/networks.js'
+import { paymentsStatePart } from './state/payments.js'
 import { popupsBlockedStatePart } from './state/popups-blocked.js'
 import { sharingStatePart } from './state/sharing.js'
 import { shortcutsStatePart } from './state/shortcuts.js'
@@ -49,6 +50,7 @@ export const SHELL_STATE_PARTS: readonly ShellStatePart[] = [
   integrationWaitStatePart,
   loginsStatePart,
   networksStatePart,
+  paymentsStatePart,
   popupsBlockedStatePart,
   sharingStatePart,
   shortcutsStatePart,

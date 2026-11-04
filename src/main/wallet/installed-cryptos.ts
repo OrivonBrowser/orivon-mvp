@@ -1,0 +1,251 @@
+// The Cryptos and Address lists the person installed, as the wallet reads them. The registry says which Crypto of a code is active; this
+// gives the wallet what it needs of an installed one: the offer the triage matches to the row, the Crypto that answers a call, and the
+// Address lists described through their channel, held against the lists already offered. A Crypto that Orivon turned off, or that keeps
+// failing, is handed back to the built-in beside it for the wallet exactly as the registry's table hands it back for a site. Every
+// read is of the registry at the time of use, so an install, a Replace and a private window change it with no event of their own.
+import { fail } from '../../broker/errors.js'
+import type { StandardCode } from '../../contracts/index.js'
+import { activeFor } from '../../integrations/registry-model.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { pinOfList } from '../../wallet/address-list.js'
+import type { AddressListInfo } from '../../wallet/address-list.js'
+import type { CryptoProvider } from '../../wallet/crypto.js'
+import { parseTemplate, templatesCollide } from '../../wallet/key-list.js'
+import type { CryptoOffer } from '../../wallet/triage.js'
+import { nested, topLevel } from '../../standards/call-context.js'
+import type { CallContext } from '../../standards/call-context.js'
+import type { SubsystemContext } from '../registry.js'
+import { hostedChannelsOf } from '../standards/hosted-providers.js'
+import type { ProviderContext } from '../standards/standard-router.js'
+import { rootOf } from './asking-place.js'
+import { CRYPTO_REQUIRES, WALLET_LISTS } from './builtins.js'
+import { ADDRESS_LIST_CODE, createIntegrationAddressList } from './integration-address-list.js'
+import { CRYPTO_RULES_CODE, createIntegrationCrypto } from './integration-crypto.js'
+import { WALLET_PRINCIPAL } from './net-reads.js'
+
+/** A list's description is read again after this long; a change inside it is seen at the next read. */
+export const DESCRIBE_TTL_MS = 60_000
+/** A list that gave no description is asked again after this long. */
+export const DESCRIBE_RETRY_MS = 3_000
+/** The longest the wallet waits for a list's first description. */
+export const DESCRIBE_WAIT_MS = 1_500
+const MAX_CHECKED = 1_024
+
+/** One call of `code` to the host of `principal`; `serving` is the site call it is made inside, absent for one the wallet makes on its own. */
+export type RulesCall = (principal: string, code: string) => (fn: string, args: readonly unknown[], serving: ProviderContext | undefined) => Promise<unknown>
+
+export interface InstalledCryptosDeps {
+  readonly entries: () => readonly IntegrationEntry[]
+  /** Why Orivon turned the row off, if it did. */
+  readonly revocationOf: (entry: IntegrationEntry) => string | undefined
+  /** Whether the integration behind a principal is passed over now because it keeps failing. */
+  readonly skipped: (principal: string) => boolean
+  readonly call: RulesCall
+  readonly strike: (principal: string, reason: string) => void
+  /** How the list of `principal` described `code` when it was added or last updated, or undefined when nothing was pinned. */
+  readonly pinnedList: (principal: string, code: string) => string | undefined
+  readonly now?: () => number
+}
+
+export interface InstalledCryptos {
+  /** The registry's rows as the wallet reads them: an installed Crypto that cannot answer now is idle, and the built-in beside it is on. */
+  readonly effective: (entries: readonly IntegrationEntry[]) => readonly IntegrationEntry[]
+  /** The offers of the installed Cryptos and the installed Address lists the triage matches to their rows. */
+  readonly offers: () => Promise<{ readonly cryptos: readonly CryptoOffer[], readonly lists: readonly AddressListInfo[] }>
+  /** The installed Crypto that answers `code` for the call `serving`, or undefined when the built-in answers. */
+  readonly cryptoFor: (code: StandardCode, builtin: Pick<CryptoProvider, 'addressFromKey'>, serving: ProviderContext) => CryptoProvider | undefined
+  /** The Crypto of an installed row that is not the active one yet, answering on the wallet's own behalf: what Replace holds it to before it asks. */
+  readonly candidate: (row: IntegrationEntry, builtin: Pick<CryptoProvider, 'addressFromKey'>) => CryptoProvider | undefined
+  /** Calls `listener` when a list's description changes after the wallet read it. Returns the removal. */
+  readonly onChange: (listener: () => void) => () => void
+}
+
+interface Described {
+  readonly hash: string | undefined
+  value: AddressListInfo | undefined
+  at: number
+  pending: Promise<void> | undefined
+}
+
+const isInstalled = (entry: IntegrationEntry, type: 'crypto' | 'address-list'): boolean => !entry.builtIn && entry.type === type && entry.principal !== undefined
+
+export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCryptos {
+  const now = deps.now ?? Date.now
+  const described = new Map<string, Described>()
+  const checked = new Map<string, Set<string>>()
+  const listeners = new Set<() => void>()
+  const changed = (): void => { for (const listener of [...listeners]) listener() }
+
+  /** Whether the row, an installed Crypto, may answer now. */
+  const usable = (row: IntegrationEntry): boolean => row.state !== 'off' && row.principal !== undefined && deps.revocationOf(row) === undefined && !deps.skipped(row.principal)
+
+  function effective (entries: readonly IntegrationEntry[]): readonly IntegrationEntry[] {
+    const handedBack = new Map<string, IntegrationEntry>()
+    for (const code of Object.keys(CRYPTO_REQUIRES)) {
+      const active = activeFor(entries, 'crypto', code)
+      if (active === undefined || active.builtIn || usable(active)) continue
+      const beside = entries.find((row) => row.builtIn && row.type === 'crypto' && row.key === code && row.state !== 'off')
+      if (beside === undefined) continue
+      handedBack.set(`${active.id}\n${active.key}`, { ...active, state: 'idle' })
+      handedBack.set(`${beside.id}\n${beside.key}`, { ...beside, state: 'on' })
+    }
+    return handedBack.size === 0 ? entries : entries.map((row) => handedBack.get(`${row.id}\n${row.key}`) ?? row)
+  }
+
+  function describedBy (row: IntegrationEntry): Promise<AddressListInfo | undefined> {
+    const code = row.key
+    const { principal } = row
+    if (principal === undefined || !Object.hasOwn(CRYPTO_REQUIRES, code)) return Promise.resolve(undefined)
+    const key = `${row.id}\n${code}`
+    const held = described.get(key)
+    const state: Described = held !== undefined && held.hash === row.declarationHash ? held : { hash: row.declarationHash, value: undefined, at: Number.NEGATIVE_INFINITY, pending: undefined }
+    described.set(key, state)
+    const list = createIntegrationAddressList({
+      id: row.id,
+      code,
+      label: row.name,
+      formats: WALLET_LISTS.filter((own) => own.code === code).flatMap((own) => own.format ?? []),
+      call: async (fn, args) => await deps.call(principal, ADDRESS_LIST_CODE)(fn, args, undefined),
+      strike: (reason) => { deps.strike(principal, reason) }
+    })
+    const read = (): Promise<void> => {
+      state.pending ??= list.describe().then(
+        (answer) => {
+          // The list the person added is the one that described itself so then; a new description comes through an update, which tests it again.
+          const pinned = deps.pinnedList(principal, code)
+          const value = answer !== undefined && pinned !== pinOfList(answer) ? undefined : answer
+          if (answer !== undefined && value === undefined) deps.strike(principal, 'described a template other than the one it was added with')
+          const before = JSON.stringify(state.value)
+          state.value = value
+          state.at = now()
+          if (JSON.stringify(value) !== before) changed()
+        },
+        () => { state.at = now() }
+      ).finally(() => { state.pending = undefined })
+      return state.pending
+    }
+    const age = now() - state.at
+    if (state.at === Number.NEGATIVE_INFINITY) {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const late = new Promise<void>((resolve) => {
+        timer = setTimeout(() => { state.at = now(); resolve() }, DESCRIBE_WAIT_MS)
+        timer.unref()
+      })
+      return Promise.race([read(), late]).finally(() => { clearTimeout(timer) }).then(() => state.value)
+    }
+    if (age >= (state.value === undefined ? DESCRIBE_RETRY_MS : DESCRIBE_TTL_MS)) void read() // orivon:floating-ok -- read handles both outcomes of the call
+    return Promise.resolve(state.value)
+  }
+
+  /** The lists of the installed rows that are on, in the registry's order, without one whose addresses could collide with a list already offered. */
+  async function listsOf (entries: readonly IntegrationEntry[]): Promise<AddressListInfo[]> {
+    const rows = entries.filter((row) => isInstalled(row, 'address-list') && row.state === 'on' && deps.revocationOf(row) === undefined && row.principal !== undefined && !deps.skipped(row.principal))
+    const found = await Promise.all(rows.map(async (row) => await describedBy(row)))
+    const offered = WALLET_LISTS.filter((own) => entries.find((row) => row.id === own.id)?.state === 'on')
+    const accepted: AddressListInfo[] = []
+    for (const list of found) {
+      if (list === undefined) continue
+      const template = list.kind === 'derivation' ? parseTemplate(list.pathTemplate) : null
+      const clash = template !== null && [...offered, ...accepted].some((other) => {
+        const otherTemplate = other.code === list.code && other.kind === 'derivation' ? parseTemplate(other.pathTemplate) : null
+        return otherTemplate !== null && templatesCollide(template, otherTemplate)
+      })
+      if (clash) continue
+      accepted.push(list)
+    }
+    return accepted
+  }
+
+  return {
+    effective,
+    async offers () {
+      const entries = effective(deps.entries())
+      const cryptos = entries.flatMap((row): CryptoOffer[] => isInstalled(row, 'crypto') && row.state !== 'off' && Object.hasOwn(CRYPTO_REQUIRES, row.key)
+        ? [{ id: row.id, code: row.key, requires: CRYPTO_REQUIRES[row.key] as CryptoOffer['requires'] }]
+        : [])
+      return { cryptos, lists: await listsOf(entries) }
+    },
+    cryptoFor (code, builtin, serving) {
+      const entries = effective(deps.entries())
+      const row = activeFor(entries, 'crypto', code)
+      if (row === undefined || row.builtIn || row.principal === undefined || !Object.hasOwn(CRYPTO_REQUIRES, code)) return undefined
+      const { principal } = row
+      const call = deps.call(principal, CRYPTO_RULES_CODE)
+      const kept = `${principal}\n${row.declarationHash ?? ''}`
+      const verified = checked.get(kept) ?? new Set<string>()
+      if (!checked.has(kept)) {
+        if (checked.size >= MAX_CHECKED) checked.delete(checked.keys().next().value as string)
+        checked.set(kept, verified)
+      }
+      return createIntegrationCrypto({
+        code,
+        requires: CRYPTO_REQUIRES[code] as CryptoOffer['requires'],
+        builtin,
+        verified,
+        call: async (fn, args) => await call(fn, args, serving),
+        strike: (reason) => { deps.strike(principal, reason) }
+      })
+    },
+    candidate (row, builtin) {
+      const { principal } = row
+      if (!isInstalled(row, 'crypto') || principal === undefined || !Object.hasOwn(CRYPTO_REQUIRES, row.key)) return undefined
+      const code = row.key
+      const call = deps.call(principal, CRYPTO_RULES_CODE)
+      return createIntegrationCrypto({ code, requires: CRYPTO_REQUIRES[code] as CryptoOffer['requires'], builtin, call: async (fn, args) => await call(fn, args, undefined), strike: (reason) => { deps.strike(principal, reason) } })
+    },
+    onChange (listener) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    }
+  }
+}
+
+/** One call of `code` to the host of `principal`, through the channel of its host: the answer is held to the module's shape, and a call made inside a site's call serves that site. */
+async function callHost (ctx: SubsystemContext, principal: string, code: string, fn: string, args: readonly unknown[], serving: ProviderContext | undefined): Promise<unknown> {
+  const { standards } = ctx
+  const channels = standards === undefined ? undefined : hostedChannelsOf(standards)
+  const spec = standards?.view.lookup(code)?.functions[fn]
+  if (standards === undefined || channels === undefined || spec === undefined) throw fail('unavailable', 'no provider can answer this call now')
+  const started = Date.now()
+  let serves: CallContext
+  let signal: AbortSignal
+  if (serving === undefined) {
+    serves = topLevel(WALLET_PRINCIPAL, started, spec.deadlineMs)
+    signal = new AbortController().signal
+  } else {
+    const parties = standards.router.partiesOf(serving)
+    if (parties === undefined) throw fail('unavailable', 'the call is not one the browser made')
+    const parent: CallContext = { caller: parties.caller, onBehalfOf: rootOf(parties), ...(parties.sender === undefined ? {} : { sender: parties.sender }), depth: serving.depth, deadlineAt: serving.deadlineAt }
+    const next = nested(parent, WALLET_PRINCIPAL, started)
+    if (!next.ok) throw fail(next.code, 'the call cannot be made inside this one')
+    serves = { ...next.context, deadlineAt: Math.min(next.context.deadlineAt, started + spec.deadlineMs) }
+    signal = serving.signal
+  }
+  const channel = await channels.channelFor(principal)
+  const value = await channel.call({ code, fn, args, depth: serves.depth, deadlineAt: serves.deadlineAt, signal, serves })
+  if (!standards.view.checkResult(code, fn, value).ok) {
+    ctx.integrationHost?.lifetime.strike(principal, 'malformed', `${fn} answered something that is not the shape the standard defines`)
+    throw fail('unavailable', 'the answer did not have the shape the standard defines')
+  }
+  return value
+}
+
+const made = new WeakMap<object, InstalledCryptos>()
+
+/** The one set of installed Cryptos and Address lists of this process, made the first time the wallet asks. Throws when the standards have not started. */
+export function installedCryptosOf (ctx: SubsystemContext): InstalledCryptos {
+  const have = made.get(ctx)
+  if (have !== undefined) return have
+  const { standards, integrations } = ctx
+  if (standards === undefined || integrations === undefined) throw new Error('the standards have not started')
+  const cryptos = createInstalledCryptos({
+    entries: () => integrations.entries(),
+    revocationOf: (entry) => integrations.revocationOf(entry),
+    skipped: (principal) => ctx.integrationHost?.lifetime.skipped(principal) === true,
+    call: (principal, code) => async (fn, args, serving) => await callHost(ctx, principal, code, fn, args, serving),
+    strike: (principal, reason) => { ctx.integrationHost?.lifetime.strike(principal, 'malformed', reason) },
+    pinnedList: (principal, code) => integrations.grants.get(principal)?.listPins?.[code]
+  })
+  made.set(ctx, cryptos)
+  return cryptos
+}

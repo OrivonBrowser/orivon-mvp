@@ -169,6 +169,32 @@ export function keyListCovers (keyList: readonly string[], inner: KeyPattern): b
   })
 }
 
+/**
+ * Whether two templates can hand different indexes one path: some `i` and `j`, not equal, with the first template at `i`
+ * the same path as the second at `j`. A single counter per code gives every group its own index, so two lists that meet
+ * only where their indexes are equal never give two groups one address, and two that meet anywhere else do.
+ */
+export function templatesCollide (a: PathTemplate, b: PathTemplate): boolean {
+  const left = a.pattern.fixed
+  const right = b.pattern.fixed
+  if (left.length !== right.length) return false
+  let first: number | undefined
+  let second: number | undefined
+  for (let at = 0; at < left.length; at++) {
+    const x = left[at] as PatternSegment
+    const y = right[at] as PatternSegment
+    if (x.hardened !== y.hardened) return false
+    const xSlot = at === a.slot
+    const ySlot = at === b.slot
+    if (xSlot && ySlot) continue
+    if (xSlot) first = y.lo
+    else if (ySlot) second = x.lo
+    else if (x.lo !== y.lo) return false
+  }
+  // Slots in the same place read the same index on both; slots apart each name the other's literal.
+  return first !== undefined && second !== undefined && first !== second
+}
+
 function patternsOverlap (a: KeyPattern, b: KeyPattern): boolean {
   const sameLength = a.open
     ? b.open || b.fixed.length > a.fixed.length
