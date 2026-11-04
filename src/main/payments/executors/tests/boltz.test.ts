@@ -7,6 +7,7 @@ import { readSpendingTransaction } from '../../../../wallet/btc/swap-spend.js'
 import { readPsbt } from '../../../../wallet/btc/psbt-inspect.js'
 import { decodeAddress } from '../../../../wallet/btc/btc-address.js'
 import { validInvoice } from '../../../../payments/lightning/tests/invoice-builder.js'
+import type { BoltzPorts } from '../boltz-ports.js'
 import { createBoltzExecutor, PAID_WORDS, STATUS_BACKOFF_MS } from '../boltz.js'
 import type { LegState } from '../executor.js'
 import { LegError } from '../executor.js'
@@ -51,6 +52,15 @@ function claim (r: Rig, state: LegState, preimage = PREIMAGE): string {
   r.w.raws.set(id, raw)
   r.w.utxos = []
   return id
+}
+
+const HOUR = 3_600_000
+const unreadable = async (): Promise<never> => { throw new PortError('unavailable') }
+
+/** An executor over the rig's world whose chain answers `over` instead: reads that fail, as a crowded swap address makes them. */
+function withChain (r: Rig, over: Partial<BoltzPorts['chain']>): ReturnType<Rig['executor']> {
+  const base = r.deps.portsFor(PAYER.origin)
+  return createBoltzExecutor({ ...r.deps, portsFor: () => ({ ...base, chain: { ...base.chain, ...over } }) })
 }
 
 describe('the lockup of a swap', () => {
@@ -133,6 +143,67 @@ describe('a lockup held until it is sent', () => {
     r.w.confirmations.set(started.txid, 0)
     r.w.tip = TIMEOUT - 10
     expect((await createBoltzExecutor({ ...r.deps, now: () => NOW + 86_400_000 }).advance(started, r.signal)).phase).not.toBe('failed')
+  })
+})
+
+describe('a lockup that may be locked is never ended by a missed read of the chain', () => {
+  it('stays when the node answers nothing for a mined lockup after the mempool give-up time, and goes on to its refund at the height', async () => {
+    const r = rig()
+    const { state } = await sent(r)
+    mine(r, state)
+    r.w.confirmations.delete(state.txid)
+    const later = createBoltzExecutor({ ...r.deps, now: () => NOW + 73 * HOUR })
+    expect((await later.advance(state, r.signal)).phase).toBe('confirming')
+    r.w.tip = TIMEOUT
+    expect((await later.advance(state, r.signal)).phase).toBe('refund-pending')
+  })
+
+  it('goes on to its refund when the node answers nothing at the height for a lockup the swap address lists', async () => {
+    const r = rig()
+    const { state, executor } = await sent(r)
+    mine(r, state)
+    r.w.confirmations.delete(state.txid)
+    r.w.tip = TIMEOUT
+    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'refund-pending', refundAfterBlock: TIMEOUT })
+  })
+
+  it('fails a sent lockup that neither the node nor the swap address holds at the height, and sends no more bytes', async () => {
+    const r = rig()
+    const { state, executor } = await sent(r)
+    r.w.confirmations.delete(state.txid)
+    r.w.tip = TIMEOUT
+    expect((await executor.advance(state, r.signal)).phase).toBe('failed')
+    expect(r.w.sent).toHaveLength(1)
+  })
+
+  it('waits when the node answers nothing at the height and the swap address cannot be listed', async () => {
+    const r = rig()
+    const { state } = await sent(r)
+    mine(r, state)
+    r.w.confirmations.delete(state.txid)
+    r.w.tip = TIMEOUT
+    expect((await withChain(r, { history: unreadable }).advance(state, r.signal)).phase).toBe('confirming')
+  })
+
+  it.each<[string, (r: Rig) => (() => number) | undefined]>([
+    ['the invoice has lapsed', () => () => NOW + 86_400_000],
+    ['too few blocks remain before the refund height', (r) => { r.w.tip = TIMEOUT - 10; return undefined }]
+  ])('does not send a lockup the node forgot again once %s, and leaves it to the refund height', async (_name, change) => {
+    const r = rig()
+    const { state } = await sent(r)
+    r.w.confirmations.delete(state.txid)
+    const later = change(r)
+    const executor = later === undefined ? r.executor() : createBoltzExecutor({ ...r.deps, now: later })
+    expect((await executor.advance(state, r.signal)).phase).toBe('confirming')
+    expect(r.w.sent).toHaveLength(1)
+  })
+
+  it('sends a lockup the node forgot again while the swap can still be paid', async () => {
+    const r = rig()
+    const { state, executor } = await sent(r)
+    r.w.confirmations.delete(state.txid)
+    expect((await executor.advance(state, r.signal)).phase).toBe('confirming')
+    expect(r.w.sent.map((raw) => bytesToHex(raw))).toEqual([state.signedHex, state.signedHex])
   })
 })
 
@@ -234,21 +305,25 @@ describe('the refund height', () => {
     expect((await executor.advance(state, r.signal)).phase).toBe('done')
   })
 
-  it('stays on a chain read that failed at the height, and ends paid on the next one when Boltz had claimed', async () => {
+  it('goes on to its refund when the chain read failed at the height, and the refund ends it paid when Boltz had claimed', async () => {
     const r = rig()
-    const { state, executor } = await sent(r)
+    const { state } = await sent(r)
     mine(r, state)
     claim(r, state)
-    const listed = r.w.history
-    r.w.history = []
     r.w.tip = TIMEOUT
-    const failing = r.executor()
-    const ports = r.deps.portsFor('https://shop.eth')
-    const broken = createBoltzExecutor({ ...r.deps, portsFor: () => ({ ...ports, chain: { ...ports.chain, history: async () => { throw new PortError('unavailable') } } }) })
-    expect((await broken.advance(state, r.signal)).phase).toBe('confirming')
-    r.w.history = listed
-    expect((await failing.advance(state, r.signal)).phase).toBe('done')
-    expect(executor.id).toBe('boltz-swap')
+    const pending = await withChain(r, { history: unreadable }).advance(state, r.signal)
+    expect(pending.phase).toBe('refund-pending')
+    const ended = await r.executor().refund?.(pending, PAYER, r.signal)
+    expect(ended).toMatchObject({ phase: 'done', preimage: bytesToHex(PREIMAGE) })
+    expect(r.w.refundSigns).toBe(0)
+  })
+
+  it('goes on to its refund at the height when the swap address cannot be listed, a swap address crowded with transactions included', async () => {
+    const r = rig()
+    const { state } = await sent(r)
+    mine(r, state)
+    r.w.tip = TIMEOUT
+    expect((await withChain(r, { history: unreadable }).advance(state, r.signal)).phase).toBe('refund-pending')
   })
 
   it('finds the claim among payments to the public swap address', async () => {
@@ -348,13 +423,13 @@ describe('the refund', () => {
     expect(r.w.refundSigns).toBe(0)
   })
 
-  it('is not signed when the lockup is gone from the node\'s list, and says so when Boltz claimed it', async () => {
+  it('is not signed when the lockup is gone from the node\'s list, and ends paid when Boltz claimed it', async () => {
     const r = rig()
     const { state, executor } = await due(r)
     r.w.utxos = []
     expect((await refusal(executor.refund?.(state, PAYER, r.signal) ?? Promise.resolve())).kind).toBe('unavailable')
     claim(r, state)
-    expect((await refusal(executor.refund?.(state, PAYER, r.signal) ?? Promise.resolve())).kind).toBe('refused')
+    expect((await executor.refund?.(state, PAYER, r.signal))?.phase).toBe('done')
     expect(r.w.refundSigns).toBe(0)
   })
 
@@ -401,6 +476,72 @@ describe('the refund', () => {
     expect(r.w.refundSigns).toBe(1)
   })
 
+  it('is signed once when the coins of the swap address cannot be listed, a swap address crowded with coins included', async () => {
+    const r = rig()
+    const { state, executor } = await due(r)
+    const crowded = withChain(r, { unspent: unreadable })
+    expect((await crowded.refund?.(state, PAYER, r.signal))?.phase).toBe('refunded')
+    expect(r.w.refundSigns).toBe(1)
+    expect(executor.id).toBe('boltz-swap')
+  })
+
+  it('is signed once when neither the coins nor the history of the swap address can be read', async () => {
+    const r = rig()
+    const { state } = await due(r)
+    const crowded = withChain(r, { unspent: unreadable, history: unreadable })
+    expect((await crowded.refund?.(state, PAYER, r.signal))?.phase).toBe('refunded')
+    expect(r.w.refundSigns).toBe(1)
+  })
+
+  it('is not signed when the coins cannot be listed and the chain shows what spent the lockup', async () => {
+    const r = rig()
+    const { state } = await due(r)
+    claim(r, state)
+    expect(await withChain(r, { unspent: unreadable }).refund?.(state, PAYER, r.signal)).toMatchObject({ phase: 'done', preimage: bytesToHex(PREIMAGE) })
+    expect(r.w.refundSigns).toBe(0)
+  })
+
+  it('ends paid, with the preimage and no signature, when Boltz claims after the refund became due', async () => {
+    const r = rig()
+    const { state, executor } = await due(r)
+    claim(r, state)
+    const ended = await executor.refund?.(state, PAYER, r.signal)
+    expect(ended).toMatchObject({ phase: 'done', preimage: bytesToHex(PREIMAGE), delivered: String(r.w.record.invoiceSats) })
+    expect(ended?.refundHex).toBeUndefined()
+    expect(sha256(hexToBytes(ended?.preimage ?? ''))).toEqual(hexToBytes(r.w.record.paymentHash))
+    expect(r.w.refundSigns).toBe(0)
+    expect(r.w.settled).toEqual([r.w.record.id])
+  })
+
+  it('ends paid when Boltz claims after the refund was signed and sent, and drops the refund it held', async () => {
+    const r = rig()
+    const { state, executor } = await due(r)
+    r.w.refundConfirmations = 0
+    const held = await executor.refund?.(state, PAYER, r.signal)
+    expect(held?.refundHex).toBeDefined()
+    r.w.confirmations.delete(readSpendingTransaction(r.w.signedRefund ?? new Uint8Array())?.txid ?? '')
+    r.w.sendError = new PortError('unavailable')
+    claim(r, state)
+    const ended = await r.executor().refund?.(JSON.parse(JSON.stringify(held)) as LegState, PAYER, r.signal)
+    expect(ended).toMatchObject({ phase: 'done', preimage: bytesToHex(PREIMAGE) })
+    expect(ended?.refundHex).toBeUndefined()
+    expect(r.w.refundSigns).toBe(1)
+    expect(r.w.settled).toEqual([r.w.record.id])
+  })
+
+  it('is not signed when the main Bitcoin Account is not the one the swap was made with, and is when it is again', async () => {
+    const r = rig()
+    const { state, executor } = await due(r)
+    const swapsKey = r.w.walletKeyAt
+    r.w.walletKeyAt = () => new Uint8Array([2, ...new Uint8Array(32).fill(1)])
+    expect((await refusal(executor.refund?.(state, PAYER, r.signal) ?? Promise.resolve())).kind).toBe('unavailable')
+    expect(r.w.refundSigns).toBe(0)
+    expect(r.w.sent).toHaveLength(1)
+    r.w.walletKeyAt = swapsKey
+    expect((await executor.refund?.(state, PAYER, r.signal))?.phase).toBe('refunded')
+    expect(r.w.refundSigns).toBe(1)
+  })
+
   it('refuses a leg that is not waiting on a refund', async () => {
     const r = rig()
     const { state, executor } = await sent(r)
@@ -429,7 +570,7 @@ describe('the refund', () => {
     expect(r.w.refundSigns).toBe(1)
   })
 
-  it('does not send held bytes that are not its refund and signs a new one, and ends when a claim won the lockup', async () => {
+  it('does not send held bytes that are not its refund and signs a new one, and ends paid when a claim won the lockup', async () => {
     const r = rig()
     const { state, executor } = await due(r)
     r.w.refundConfirmations = 0
@@ -443,7 +584,7 @@ describe('the refund', () => {
     r.w.confirmations.delete(readSpendingTransaction(r.w.signedRefund ?? new Uint8Array())?.txid ?? '')
     r.w.sendError = new PortError('unavailable')
     claim(r, state)
-    expect((await refusal(r.executor().refund?.(pending as LegState, PAYER, r.signal) ?? Promise.resolve())).kind).toBe('refused')
+    expect((await r.executor().refund?.(pending as LegState, PAYER, r.signal))?.phase).toBe('done')
     expect(r.w.sent).toHaveLength(sentBefore)
   })
 

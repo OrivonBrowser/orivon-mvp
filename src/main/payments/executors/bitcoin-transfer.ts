@@ -92,7 +92,8 @@ export async function signPayment (deps: BitcoinDeps, request: { readonly payer:
   return { from, raw, txid: read.txid }
 }
 
-export async function advanceBitcoin (deps: BitcoinDeps, state: LegState, signal: AbortSignal): Promise<LegState> {
+/** `resend: false` leaves a transaction the node does not know unsent, for a leg that must not lock coins any more. */
+export async function advanceBitcoin (deps: BitcoinDeps, state: LegState, signal: AbortSignal, options: { readonly resend?: boolean } = {}): Promise<LegState> {
   if (isAbsorbing(state.phase)) return state
   const raw = hexToBytes(state.signedHex)
   let current = state
@@ -116,7 +117,7 @@ export async function advanceBitcoin (deps: BitcoinDeps, state: LegState, signal
   if (confirmations === null) {
     if (deps.now() - (current.broadcastAt ?? current.signedAt) > MEMPOOL_GIVE_UP_MS) return failed(current, 'the network dropped the payment')
     // The same bytes again: a node that forgot the transaction takes it back, and one that knows it says so.
-    if (!sent) await deps.btc.send(raw, signal).catch(() => undefined)
+    if (!sent && options.resend !== false) await deps.btc.send(raw, signal).catch(() => undefined)
     return current
   }
   return confirmations >= BITCOIN_CONFIRMATIONS ? { ...current, phase: 'done' } : { ...current, phase: 'confirming' }
