@@ -8,7 +8,7 @@ on a request that arrives from another process; `local-operand.ts` reads an oper
 right place and steps aside if that profile is already open; `profile-store.ts` is the profiles (one directory each, with a `profile.json`);
 `private-session.ts` makes, marks, removes and sweeps the directories of private sessions, and
 `private-extensions.ts` gives a new one the extensions its opener allows in private windows, with a copy of their data, and
-`private-integrations.ts` the installed integrations its opener allows there, with their records, code grants and the bundle each runs from;
+`private-integrations.ts` the installed integrations its opener allows there, with their records, code grants and the bundle each runs from, and with the first public key each Account answered (`wallet/account-keys.json`, copied when an Account is carried);
 `pid-liveness.ts` is the one check both it and `profile-store.ts` use to tell a marker's process from one
 the OS has since reused its pid for;
 `private-picture.ts` gives a new private session the new tab's picture of the profile that opened it, copied asynchronously because it can be 20 MB;
@@ -69,7 +69,7 @@ groups to their idle built-in (`../integrations/README.md`). The order and state
 in `SNAPSHOT_FILES`), with each built-in's own answer to the same switch. Every integration is copied on its own: one whose
 code grants cannot be copied is left out and logged, and when the files that list the rest cannot be written none is carried over;
 nothing stops the window from opening. The session reads those copies once and keeps every change in memory
-(`../integrations/README.md`). Opened from a private window, the copy is made from that window's folder in the same way.
+(`../integrations/README.md`). Opened from a private window, the copy is made from that window's folder in the same way. The copies do not stay as they were taken: the folder they came from is recorded in `integrations/private-source.json` (for a window opened from a private one, the profile the first copy came from), and the session looks at that folder every two seconds (`../integrations/private-follow.ts`), ending a copy whose original was removed, switched off or no longer allowed in private windows, and a copy's USB grant when the original's ended. It never gives anything back.
 
 **It runs before the data directory is read.** A store that had read the default directory could not be moved,
 so `start-launch.ts` is called before the subsystems' `beforeReady`. No module reads the directory when it is

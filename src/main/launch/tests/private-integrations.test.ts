@@ -19,6 +19,8 @@ import { readCachedRevocations, revocationsInForce, writeCachedRevocations } fro
 import { chooseHandler } from '../../integrations/link-scheme-rows.js'
 import { widgetRow } from '../../dashboard/tests/widget-fixtures.js'
 import { builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration } from '../../integrations/tests/support.js'
+import { ACCOUNT_KEYS_FILE, createAccountKeyPins } from '../../wallet/account-key-pins.js'
+import { readPrivateSource } from '../../integrations/private-follow.js'
 import { copyPrivateIntegrations } from '../private-integrations.js'
 
 const ORIGIN = 'https://site.example'
@@ -83,6 +85,48 @@ describe('the integrations a private session starts with', () => {
     expect(session.grants.list().map((record) => record.principal)).toEqual([principalOf(node)])
     expect(codeGrantStorageFor(into, true).read(principalOf(node))).toEqual([ROW])
     expect(messages).toEqual([])
+  })
+
+  it('record the folder they were copied from, and a window opened from a private one names the profile the first copy came from', () => {
+    install(node, 'IPFS_0_1', { allow: true })
+    copyPrivateIntegrations(from, into, { log })
+    expect(readPrivateSource(into)).toBe(from)
+    const grandchild = join(root, 'grandchild')
+    mkdirSync(grandchild, { recursive: true })
+    expect(copyPrivateIntegrations(into, grandchild, { log })).toEqual(['https://site.example#node'])
+    expect(readPrivateSource(grandchild)).toBe(from)
+  })
+
+  it('record no source when nothing was carried', () => {
+    install(node, 'IPFS_0_1', { allow: false })
+    copyPrivateIntegrations(from, into, { log })
+    expect(readPrivateSource(into)).toBeUndefined()
+  })
+
+  it('carry the keys an allowed Account answered first, so the private window holds it to them, and write none back', () => {
+    const descriptor = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
+    const ledger: AccountIntegration = { type: 'account', id: 'ledger', name: 'Ledger', descriptors: [descriptor] }
+    install(ledger, 'account', { allow: true, withCodes: false })
+    const name = 'one\nsecp256k1-ecdsa\nm/44\'/60\'/0\'/0/0'
+    const key = Uint8Array.from({ length: 33 }, (_unused, at) => at + 1)
+    createAccountKeyPins({ dir: join(from, 'wallet'), log }).put(principalOf(ledger), name, key)
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual(['https://site.example#ledger'])
+    const session = createAccountKeyPins({ dir: join(into, 'wallet'), writable: false, log })
+    expect(session.get(principalOf(ledger), name)).toEqual(key)
+    expect(messages).toEqual([])
+  })
+
+  it('carry no keys when no Account is carried, and go on without them when the file cannot be copied', () => {
+    install(node, 'IPFS_0_1', { allow: true })
+    createAccountKeyPins({ dir: join(from, 'wallet'), log }).put(principalOf(node), 'one\nsecp256k1-ecdsa\nm/1', Uint8Array.from({ length: 33 }, () => 2))
+    copyPrivateIntegrations(from, into, { log })
+    expect(existsSync(join(into, 'wallet', ACCOUNT_KEYS_FILE))).toBe(false)
+    const ledger: AccountIntegration = { type: 'account', id: 'ledger', name: 'Ledger', descriptors: [{ algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]] }
+    install(ledger, 'account', { allow: true, withCodes: false })
+    const copied = copyPrivateIntegrations(from, into, { log, copyFile: (source, target) => { if (target.endsWith(ACCOUNT_KEYS_FILE)) throw new Error('EBUSY'); copyFileSync(source, target) } })
+    expect(copied).toContain('https://site.example#ledger')
+    expect(existsSync(join(into, 'wallet', ACCOUNT_KEYS_FILE))).toBe(false)
+    expect(messages.some((message) => message.includes('keys installed Accounts answered first could not be copied'))).toBe(true)
   })
 
   it('keep the hid grant row of an allowed Account in its private copy', () => {

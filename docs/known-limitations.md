@@ -24,6 +24,11 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
   pages, and its owner sees the names again. Settings > Privacy picks another provider or turns it
   off. Sites you send through a tunnel are never looked up here, and `.eth` names are resolved
   apart from it.
+- **The wallet's balance and coin reads tell their servers your addresses.** The Bitcoin reads go to
+  mempool.space, then blockstream.info (twenty indexes of each chain of the main account, and every
+  transaction asked about), and the Ethereum reads to your Ethereum node, through the tunnel only while
+  "Use tunnel to run network nodes" is on. A Lightning-only link cannot be paid, and `window.ethereum`
+  serves mainnet only.
 - **No automatic port forwarding.** There is no UPnP, so behind NAT an app listening for peers is
   reachable only through a port you forward yourself.
 - **No local peer discovery.** The manifest grammar has no multicast bind.
