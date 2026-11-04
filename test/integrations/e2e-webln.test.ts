@@ -93,8 +93,8 @@ it('[app:webln-send-payment-opens-the-sheet] asks for the right to ask once, sho
   expect(said.asker).toContain(hostOf(site.origin))
   expect(said.asks).toBe('asks you to pay 2,100 sats (Lightning)')
   expect(said.shellRows).toContain('Amount: 0.00002100 BTC')
-  // The invoice's own description is the page's word, and the browser does not repeat it.
-  expect(said.payloadRows).toEqual([])
+  // The invoice's own description is the page's word, and the browser does not repeat it; the only page row is the time the invoice lapses.
+  expect(said.payloadRows).toEqual([expect.stringMatching(/^Pay by: \d{4}-\d\d-\d\dT/)])
   expect(await sheet.evaluate(() => document.body.innerText)).not.toContain(INVOICE_DESCRIPTION)
   const rows = await rowsOf(sheet)
   expect(rows.length).toBeGreaterThanOrEqual(1)
