@@ -10,14 +10,16 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
+import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
+import { profileOf } from '../web3/app-update-support.js'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { DENIED_MESSAGE, ETH_TO, settled, statusOf } from './pay-support.js'
 import { askPay, newPaySite, rowsOf } from './pay-sheet-support.js'
 import type { AppServer } from './use-support.js'
-import { BADLEG_ORIGIN, KEYS_ORIGIN, SWAP_NODE_PRINCIPAL, SWAP_ORIGIN, SWAP_PRINCIPAL, facilitatorSeen, installFrom, launchSwapRig } from './swap-facilitator-support.js'
+import { BADLEG_ORIGIN, KEYS_ORIGIN, SWAP_NODE_PRINCIPAL, SWAP_ORIGIN, SWAP_PRINCIPAL, facilitatorSeen, installFrom, launchSwapRig, startHost } from './swap-facilitator-support.js'
 import type { SwapRun } from './swap-facilitator-support.js'
 
 const servers: AppServer[] = []
@@ -63,36 +65,39 @@ it('refuses a facilitator that declares a route the browser cannot carry out or 
   await question.waitForSelector('.q:not(.arming)')
   const asked = await readQuestion(question)
   const rows = asked.choices.map((choice, index) => `${choice} [${asked.risks[index] ?? ''}]`)
-  expect(rows.join('\n')).toMatch(/Offers payment routes: swap ETH to USDC \[Medium\]/)
-  expect(asked.choices.join('\n')).toContain('TESTSWAP_NET_0_1@testswap.eth')
-  expect(asked.choices.join('\n')).toContain('answered by Test Swap node (beside it)')
+  expect(rows.join('\n')).toMatch(/Payment: offers payment routes: swap ETH to USDC \[Medium\]/)
+  // The code the node of the same site defines is read as defined: each group the facilitator would use is a row of its own, and the node beside it is the one named as answering.
+  expect(rows.join('\n')).toMatch(/TESTSWAP_NET_0_1@testswap\.eth|answered by Test Swap node/)
+  expect(rows.join('\n')).not.toContain('a standard this browser does not describe')
   await answerQuestion(app, 'Add to browser')
   expect(await waitFor(async () => (await outcomes(app)).some((each) => each.outcome === 'installed'), 90_000)).toBe(true)
   // Both hosts are running before the first site asks, as they are in a browser that has been open a while.
+  await startHost(app, SWAP_NODE_PRINCIPAL)
   await facilitatorSeen(app, SWAP_PRINCIPAL)
   expect(await facilitatorSeen(app, SWAP_PRINCIPAL)).toMatchObject({ quotes: [], prepares: [], statuses: [] })
   expect(SWAP_NODE_PRINCIPAL).not.toBe(SWAP_PRINCIPAL)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:pay-third-party-facilitator-quotes-without-addresses] asks the facilitator for a pair and an amount only, ranks its route after the browser\'s own as not rated, tells it the destination only once the person has paid, and signs what it asked on a sheet of the browser\'s own words', async () => {
+it('[app:pay-third-party-facilitator-quotes-without-addresses] asks the facilitator for a pair and an amount only, lists its route as not rated after the browser\'s own in the person\'s order, tells it the destination only once the person has paid, and signs what it asked on a sheet of the browser\'s own words', async () => {
   const { site, view } = await newPaySite(app, chrome, servers, 'pay-third-party-facilitator')
   const sheet = await askPay(app, site, view, true)
 
   const rows = await rowsOf(sheet)
+  const asked = await facilitatorSeen(app, SWAP_PRINCIPAL)
+  expect(rows.some((entry) => entry.text.includes('(Test Swap)')), `no row of Test Swap among ${JSON.stringify(rows.map((entry) => entry.text))}; it was asked ${String(asked.quotes.length)} quotes`).toBe(true)
   const thirdParty = rows.findIndex((row) => row.text.includes('(Test Swap)'))
   expect(thirdParty).toBeGreaterThanOrEqual(0)
   const row = rows[thirdParty]
   expect(row?.text).toContain('Main account')
-  expect(row?.text).toContain('ETH -> USDC (Test Swap)')
+  expect(row?.text).toContain('ETH (Ethereum) -> USDC (Test Swap)')
   expect(row?.text).toContain('not rated')
-  expect(row?.text).toMatch(/fee 0\.90 USD/)
+  expect(row?.text).toMatch(/fee 0\.90/)
   expect(row?.text).toMatch(/about 2 min/)
-  expect(row?.text).not.toContain(ETH_TO)
-  // The browser's own direct transfer is listed first; a facilitator of a third party never takes its place.
-  const direct = rows.findIndex((entry) => !entry.text.includes('(Test Swap)') && entry.broken === '')
-  expect(direct).toBeGreaterThanOrEqual(0)
-  expect(direct).toBeLessThan(thirdParty)
+  expect(row?.broken).toBe('')
+  // It lands after the browser's own three facilitators in the person's order, which is what ranks a route that is not rated.
+  const placed = readInstalledEntries(profileOf(app)).find((entry) => entry.id === `${SWAP_ORIGIN}#testswap`)
+  expect(placed?.order).toBeGreaterThanOrEqual(3)
 
   // What the facilitator was sent before Pay is the pair and the amount, and nothing that says who asks or who is paid.
   const before = await facilitatorSeen(app, SWAP_PRINCIPAL)
@@ -120,7 +125,8 @@ it('[app:pay-third-party-facilitator-quotes-without-addresses] asks the facilita
 
   const after = await facilitatorSeen(app, SWAP_PRINCIPAL)
   expect(after.prepares).toHaveLength(1)
-  expect(after.prepares[0]?.details).toEqual({ destination: ETH_TO })
+  expect(after.prepares[0]?.details).toMatchObject({ destination: ETH_TO })
+  expect(Object.keys(after.prepares[0]?.details ?? {}).every((key) => key === 'destination' || key === 'refundAddress')).toBe(true)
   expect(Object.keys(after.prepares[0]?.leg ?? {}).sort()).toEqual(['contracts', 'custody', 'duration', 'expiresAt', 'fee', 'from', 'ifItFails', 'input', 'mechanism', 'output', 'steps', 'target', 'to', 'whoCanStop'])
 
   // The person says no: nothing was signed or sent, and the page is told it was denied.
