@@ -1,9 +1,9 @@
 // The Libraries list: the shared copies of libraries this computer holds, drawn from the store rather than from the registry's
 // rows (a library is a cache keyed by its hash, with no state and no switch). Each reads its name and version, how many Web3sites
-// use it, its size and the start of its hash, and is removed with two presses: a site that finds none brings its own copy again.
+// use it, its size and the start of its hash, and is removed with two presses: a kept site keeps its linked file, and the copy is kept again at its next load.
 import { h, replaceChildren } from '../../shared/dom.js'
 import { letterTile } from '../../shared/letter-tile.js'
-import { libraryFacts } from '../library-words.js'
+import { libraryFacts, removeLibraryWords } from '../library-words.js'
 import type { LibraryRow } from '../library-words.js'
 import type { PageContext, Reply, Snapshot, TypeInfo, TypeView } from '../types.js'
 import { command } from './command.js'
@@ -18,7 +18,7 @@ function removeButton (row: LibraryRow, ctx: PageContext, removed: () => void): 
   const button = h('button', {
     className: armed ? 'btn danger small armed' : 'btn danger small',
     type: 'button',
-    textContent: armed ? 'Press again: sites bring their own copy again' : 'Remove',
+    textContent: removeLibraryWords(armed),
     onclick: () => { press(removeKey(row), () => { command(ctx, 'removeLibrary', { sha256: row.sha256 }, removed) }) }
   })
   button.setAttribute('aria-label', armed ? `Confirm removing ${row.name}` : `Remove ${row.name}`)

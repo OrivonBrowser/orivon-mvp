@@ -3205,12 +3205,12 @@ PT-S7-05b-2  chrome://extensions lands on Integrations, Extensions
   Added:     2026-10-31, S7-05b, branch wip/int-S7-05b
   Check:     Typing chrome://extensions, chrome://extensions/shortcuts or the same in capitals opens the Extensions view of Integrations at the right place, with the three chips on each card, and Back steps through the Integrations tab's own places while the new-tab page stays in its own tab.
   Why here:  The end-to-end spec types the plain spelling and the shortcuts place; whether the spelling a person pastes from a Chrome help page reads right on the page that opens, and whether the Integrations sidebar and the tabs agree with the address, needs a person's eye on the page.
-  Setup:     A fresh profile with the two fixture extensions installed (test/apps/extensions) and a third added from a file. `node scripts/run-headless.mjs` only.
+  Setup:     A fresh profile with the two fixture extensions installed (test/apps/extensions), a third added from a file, and a fourth added from a Web3site that a Web3 Score provider judges at Level 3 (the fixture site of PT-FX-67-1, second run). `node scripts/run-headless.mjs` only.
   Steps:     1. Type chrome://extensions and press Enter.
              2. Type chrome://extensions/shortcuts and press Enter.
              3. Type CHROME://Extensions and press Enter.
              4. Press Back three times.
-  Expected:  Step 1: the Extensions list inside Integrations, Extensions selected in the sidebar, the My extensions tab selected, and each card showing where the extension came from, how many sites it reaches and its Web3 Score. Step 2: the Keyboard shortcuts tab selected. Step 3: the same as step 1. Step 4: each Back returns to the place the Integrations tab showed before, and the address bar never reads chrome:// or orivon://extensions; the new-tab page is still open in its own tab.
+  Expected:  Step 1: the Extensions list inside Integrations, Extensions selected in the sidebar, the My extensions tab selected, and each card showing where the extension came from, how many sites it reaches and its Web3 Score: 'Not judged' on the first three, and 'L3 (<provider>)' on the fourth, the provider being the one that judged the site's copy when it was added. Step 2: the Keyboard shortcuts tab selected. Step 3: the same as step 1. Step 4: each Back returns to the place the Integrations tab showed before, and the address bar never reads chrome:// or orivon://extensions; the new-tab page is still open in its own tab.
   Failure:   A web search for "chrome://extensions" means the alias table does not know the spelling (check the alias function and the omnibox classifier); the list instead of the shortcuts tab means the part of the address below the name was dropped (check the moved-pages table); a blank page means the redirect answered a page id that has no view.
   Evidence:  Screenshots of steps 1 to 3 with the address bar in view.
   Status:    open
@@ -4673,6 +4673,43 @@ PT-FX-66-4  A connect in a window with no Account cannot be told from a declined
   Expected:  Steps 1 and 2: the second call answers 4001 within a second, with nothing drawn. Steps 3 and 4: both answer 4001 at about 130 seconds and close what was drawn. Step 5: a notice is drawn again, because the visit has ended. Step 6: the same moments, with denied for Nostr and -32000 for Bitcoin
   Failure:   A second call that draws again, waits, or answers late in step 1 but not in step 2; -32603 after four minutes in step 3
   Evidence:  The page's log of times and codes for the four runs
+  Status:    open
+````
+
+### FX-74 A built-in extension shows no Remove in the toolbar's menus, an extension's card shows the Web3 Score its install question showed, and the Libraries words say what removing a copy costs
+
+````
+PT-FX-74-1  uBlock Origin has no Remove in the Extensions menu or in the right-click menu of its icon, on Windows and macOS
+  Added:     2026-11-04, FX-74, branch wip/int-FX-74
+  Check:     That a person who opens the toolbar's Extensions menu and the right-click menu of an icon finds a Remove for an extension they added and none for uBlock Origin, in a normal window and in a private one
+  Why here:  The specs read the menu's entries as text and replace the native menu's popup; only a person on each system sees whether the right-click menu that opens is the one without Remove, and whether the More list of the Extensions menu reads as complete without it
+  Setup:     A normal build of this branch on a Windows and a macOS computer, each with a fresh profile (which holds uBlock Origin) and one extension with an options page added from a file, with Allow in private windows on in its details, both on the toolbar. `node scripts/run-headless.mjs` is not used: this is a person's run
+  Steps:     1. Open the Extensions menu from the puzzle button, press the three dots on the added extension and read its lines. 2. Press Escape, press the three dots on uBlock Origin and read its lines. 3. Close the menu, right-click the added extension's icon and read the menu. 4. Right-click uBlock Origin's icon and read the menu. 5. Open a private window and repeat steps 1 and 2
+  Expected:  Step 1: Options, Unpin from toolbar, Manage extension and Remove from Orivon. Step 2: the same without Remove from Orivon. Step 3: the name, Options, Unpin from Toolbar, Manage Extension and Remove from Orivon. Step 4: the same without Remove from Orivon. Step 5: no Remove for either extension
+  Failure:   A Remove on uBlock Origin in either menu, in either window kind; a Remove missing on the added extension in a normal window; a menu that opens empty or cut short
+  Evidence:  A screenshot of each menu on each system
+  Status:    open
+
+PT-FX-74-2  An extension's card reads the Web3 Score its install question showed, and the card of any other install reads Not judged
+  Added:     2026-11-04, FX-74, branch wip/int-FX-74
+  Check:     That the card of an extension a Web3site carried shows the level and the provider the install question showed, still shows them after a restart and after an update, and that the card of a store or file install says Not judged
+  Why here:  The specs read the chip text of a seeded entry and the registry file; whether a person reads L3 (provider) as the score they were shown at the add, and whether the chip's wording is cut on a narrow card on each system, needs a person's eye
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; the fixture Web3site of PT-FX-67-1 judged Level 3 by a provider, declaring a packed extension, and a second version of that file declared later with the provider now saying Level 4; an extension added from a file
+  Steps:     1. Open the fixture site, press Add to browser and read the question's Web3 Score line, then add the extension. 2. Open Extensions in orivon://integrations and read the card. 3. Quit and start the browser, read the card again. 4. Let the site declare the second version, accept the update and read the card. 5. Read the card of the extension added from a file
+  Expected:  Step 1: the line reads L3 (provider) for the copy of the site. Step 2: the card's third chip reads L3 (provider), the same level and name as the question. Step 3: the same. Step 4: the chip reads L4 (provider). Step 5: the chip reads Not judged
+  Failure:   Not judged on the carried extension's card; the old level after the update; a level on the card of the file install
+  Evidence:  A screenshot of the question and of each card on each system
+  Status:    open
+
+PT-FX-74-3  The Libraries page says what removing a copy does, and a kept site loads as before afterwards
+  Added:     2026-11-04, FX-74, branch wip/int-FX-74
+  Check:     That a person who reads the Libraries page before pressing Remove understands that a Web3site they keep offline loses nothing, and that the page was right once they pressed it
+  Why here:  The unit test pins the words; whether a person takes them to mean what happens, whether the longer line under the title and the armed button read well in both colour schemes and at a narrow width, and whether a kept site really loads offline after its linked copy is removed, needs a person on each system
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, one Web3site that declares a library kept offline (the fixture sites of test/apps/integrations/library-a), and one that is visited and not kept
+  Steps:     1. Open orivon://integrations, Libraries, and read the line under the title. 2. Press Remove on the copy once and read the button. 3. Press it again. 4. Disconnect from the network and open the kept site. 5. Reconnect and open the kept site again, then look at the Libraries page. 6. Open the site that is not kept
+  Expected:  Step 1: the line says a kept site shares its file with the copy so removing it takes nothing from that site, that the copy is kept again at a kept site's next load, and that a site that is not kept downloads the library again. Step 2: the button reads Press again: a kept site keeps its file, and is not cut off. Step 3: the copy leaves the list. Step 4: the kept site loads. Step 5: the copy is listed again. Step 6: the site loads, downloading the library
+  Failure:   A kept site that does not load offline after the removal; the copy not listed again after the visit; a line or a button that is cut off, or unreadable in one colour scheme
+  Evidence:  A screenshot of the page and of the armed button in each colour scheme on each system, and the log lines of the run
   Status:    open
 ````
 ### FX-71 Later legs and deadlines: a later leg prepared for less than the payee is owed stops, a parked leg is checked again before it is signed, and a request's deadline is kept by the sheet and the runner
