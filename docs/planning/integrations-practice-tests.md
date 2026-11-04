@@ -4736,6 +4736,8 @@ PT-FX-72-2  The confirmation of a call to Uniswap's router that leaves almost al
   Expected:  Step 2: the sheet is the severe one, the headline says the swap and then the one-wei transfer, a warning reads that 9.489999999999999999 ETH stays in the router where anyone can take it, and the Sends row reads 10 ETH. Step 3: the page's call ends rejected and nothing is signed.
   Failure:   A sheet of the ordinary high style, or no warning about the Ether left: the one-wei transfer was counted as paying the Ether out.
   Evidence:  A screenshot of the confirmation on each system
+  Status:    open
+````
 ### FX-70 An Ether payout from THORChain is not read as paid when the router took it back, and a THORChain leg in progress keeps its swap across a relaunch
 
 ````
