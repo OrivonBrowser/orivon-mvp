@@ -2,10 +2,10 @@
 // only the browser signs them, and only after each one is held to what the quote named: the signature goes through the Account like
 // any other, so the person reads Orivon's own decoding of it. Every transaction but the last is signed, sent and waited for here (an
 // allowance the last one needs); the last is held unsent for the runner, as every executor does. The leg is done only when the
-// person's own node shows the output token reach the destination, in the person's transaction or in the one the facilitator names as
-// its payout; what the facilitator says of its progress moves nothing but a wish to look.
+// person's own node shows the output token reach the destination, in the person's transaction or in one the facilitator names as its
+// payout and that carries the person's deposit; what the facilitator says of its progress moves nothing but a wish to look.
 
-import { bytesToHex } from '@noble/hashes/utils.js'
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { readDirectAsset } from '../../../payments/assets.js'
 import { readPayee } from '../../../payments/facilitators/uniswap.js'
 import { readSteps } from '../../../payments/facilitator-steps.js'
@@ -13,8 +13,8 @@ import type { SignStep } from '../../../payments/facilitator-steps.js'
 import { ethFeesInBounds } from '../../../payments/fees.js'
 import type { EthFees } from '../../../payments/fees.js'
 import type { Leg } from '../../../payments/types.js'
-import { TRANSFER_TOPIC } from '../../../wallet/eth/eth-token-calls.js'
 import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
+import { isPinnedContract } from '../../../wallet/eth/tokens.js'
 import type { StepsMemo } from '../facilitator-channel.js'
 import { readStatus } from '../facilitator-channel.js'
 import type { PaymentPorts } from './direct-transfer.js'
@@ -24,7 +24,8 @@ import type { ConfirmedLeg, LegExecutor, LegState, Payer } from './executor.js'
 import { failed, isAbsorbing, isConfirmedLeg, LegError, refuse } from './executor.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import { createNonceLedger } from './nonce-ledger.js'
-import type { EthLog } from './ports.js'
+import { containsBytes, logsCarry, transfersTo } from './facilitator-payout.js'
+import type { EthLog, EthPort, EthReceipt } from './ports.js'
 import { PortError } from './ports.js'
 
 /** The executor id every installed facilitator's legs are stored under. */
@@ -48,9 +49,9 @@ export interface ChannelExecutorDeps {
   readonly sleep?: (ms: number, signal: AbortSignal) => Promise<void>
   /** What the facilitator answered at `prepare` for this leg and destination, or undefined once it is forgotten. */
   readonly stepsOf: (facilitator: string, leg: Leg, destination: string) => StepsMemo | undefined
-  /** `status` of the facilitator for the person's transaction, on behalf of the paying site; rejects when it cannot be asked. */
   /** Payouts a facilitator named that already ended a leg (`<txid>:<position>`), shared by every facilitator's executor so one payout ends one leg. */
   readonly claims?: Set<string>
+  /** `status` of the facilitator for the person's transaction, on behalf of the paying site; rejects when it cannot be asked. */
   readonly statusOf: (facilitator: string, origin: string, transaction: string, signal: AbortSignal) => Promise<unknown>
 }
 
@@ -58,7 +59,6 @@ const hexOf = (value: bigint): string => `0x${value.toString(16)}`
 const sameAddress = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
 const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((byte, index) => byte === b[index])
 const asLegError = (error: unknown): LegError => error instanceof LegError ? error : new LegError('unavailable', 'a service the payment needs did not answer')
-const WORD = /^0x[0-9a-fA-F]{64}$/
 
 const wait = async (ms: number, signal: AbortSignal): Promise<void> => await new Promise<void>((resolve) => {
   const timer = setTimeout(done, ms)
@@ -69,22 +69,6 @@ const wait = async (ms: number, signal: AbortSignal): Promise<void> => await new
     resolve()
   }
 })
-
-/** The Transfer events of `token` to `to` in the logs, by their position; with `senders`, only those sent by one of them. */
-function transfersTo (logs: readonly EthLog[], token: string, to: string, senders?: readonly string[]): ReadonlyArray<{ readonly at: number, readonly amount: bigint }> {
-  const found: Array<{ readonly at: number, readonly amount: bigint }> = []
-  for (const [at, log] of logs.entries()) {
-    if (log.removed === true || !sameAddress(log.address, token) || log.topics.length !== 3 || log.data.length !== 32) continue
-    const [topic, sender, recipient] = log.topics
-    if (topic?.toLowerCase() !== TRANSFER_TOPIC || recipient === undefined || !WORD.test(recipient)) continue
-    if (recipient.slice(2, 26) !== '0'.repeat(24) || !sameAddress(`0x${recipient.slice(26)}`, to)) continue
-    if (senders !== undefined) {
-      if (sender === undefined || !WORD.test(sender) || sender.slice(2, 26) !== '0'.repeat(24) || !senders.some((named) => sameAddress(named, `0x${sender.slice(26)}`))) continue
-    }
-    found.push({ at, amount: BigInt(`0x${bytesToHex(log.data)}`) })
-  }
-  return found
-}
 
 /** What the logs show of `token` reaching `to`: the sum of its Transfer events to that address. */
 export function paidTo (logs: readonly EthLog[], token: string, to: string): bigint {
@@ -211,13 +195,26 @@ async function begin (deps: ChannelExecutorDeps, nonces: NonceLedger, facilitato
     nonce: signed.nonce,
     signedHex: bytesToHex(signed.raw),
     txid: signed.txid,
-    expected: { kind: 'token', to: payee.address, amount: leg.output.toString(), token: out.token.contract, senders: memo.contracts },
+    // A token the quote named (the one that goes in, for its approval) is never a contract whose Transfer pays out.
+    expected: { kind: 'token', to: payee.address, amount: leg.output.toString(), token: out.token.contract, senders: memo.contracts.filter((named) => !isPinnedContract(named)) },
     signedAt: deps.now()
   }
 }
 
 type Payout = { readonly outcome: 'paid', readonly amount: bigint, readonly ref?: string } | { readonly outcome: 'failed' } | { readonly outcome: 'waiting' }
 const WAITING: Payout = { outcome: 'waiting' }
+
+/**
+ * Whether the payout carries the id of the person's deposit: in a log a contract the quote named wrote, or in the input of the transaction,
+ * which is read through the light client like the receipt and counts only when it checked it. Another payer's transfer to the same payee
+ * carries neither, whichever contract sent it.
+ */
+async function carriesDeposit (eth: EthPort, chainId: number, named: EthReceipt, senders: readonly string[], deposit: string, signal: AbortSignal): Promise<boolean> {
+  const id = hexToBytes(deposit.slice(2))
+  if (logsCarry(named.logs, senders, id)) return true
+  const sent = await eth.input(named.transactionHash, chainId, signal).catch(() => null)
+  return sent !== null && sent.verified && sent.transactionHash.toLowerCase() === named.transactionHash.toLowerCase() && containsBytes(sent.input, id)
+}
 
 /** What the person's node shows of the payout once the person's own transaction is mined. */
 async function payout (deps: ChannelExecutorDeps, claims: Set<string>, facilitator: string, state: LegState, signal: AbortSignal): Promise<Payout> {
@@ -234,19 +231,17 @@ async function payout (deps: ChannelExecutorDeps, claims: Set<string>, facilitat
   if (said.state === 'failed') return { outcome: 'failed' }
   if (said.state !== 'sent') return WAITING
   // The transaction the facilitator names is read from the chain like any other. It counts only when it is another transaction than the
-  // person's, after it, and carries one Transfer of the output to this destination, at least the amount, sent by a contract the quote named
-  // and not already the payout that ended another leg: a busy payee receives other payers' payments of the same token.
+  // person's, after it, carries the person's deposit, and holds one Transfer of the output to this destination, at least the amount, sent by
+  // a contract the quote named and not already the payout that ended another leg: a busy payee receives other payers' payments of the same token.
   const senders = state.expected.senders
   if (senders === undefined || said.transaction === state.txid) return WAITING
   const named = await eth.receipt(said.transaction, state.chainId, signal).catch(() => null)
   if (named === null || !named.verified || named.receipt.status !== 1 || named.receipt.transactionHash.toLowerCase() !== said.transaction || named.receipt.blockNumber < own.receipt.blockNumber) return WAITING
-  for (const found of transfersTo(named.receipt.logs, token, to, senders)) {
-    const ref = `${said.transaction}:${String(found.at)}`
-    if (found.amount < least || claims.has(ref)) continue
-    claims.add(ref)
-    return { outcome: 'paid', amount: found.amount, ref }
-  }
-  return WAITING
+  const found = transfersTo(named.receipt.logs, token, to, senders).find((candidate) => candidate.amount >= least && !claims.has(`${said.transaction}:${String(candidate.at)}`))
+  if (found === undefined || !await carriesDeposit(eth, state.chainId, named.receipt, senders, state.txid, signal)) return WAITING
+  const ref = `${said.transaction}:${String(found.at)}`
+  claims.add(ref)
+  return { outcome: 'paid', amount: found.amount, ref }
 }
 
 /** The executor of one installed facilitator's legs. */

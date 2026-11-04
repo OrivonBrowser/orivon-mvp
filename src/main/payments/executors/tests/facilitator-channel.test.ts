@@ -6,22 +6,15 @@ import { encodeApprove } from '../../../../wallet/eth/thorchain-calls.js'
 import { LegError } from '../executor.js'
 import type { LegState } from '../executor.js'
 import { CHANNEL_EXECUTOR_ID, MIN_LEFT_MS, paidTo } from '../facilitator-channel.js'
-import { ATTACKER, channelRig, CONTRACT, DAI, DAI_INPUT, ETH_INPUT, OUTPUT, USDC } from './channel-rig.js'
+import { ATTACKER, channelRig, CONTRACT, DAI, DAI_INPUT, ETH_INPUT, OUTPUT, paidFor, PAYOUT, paying, USDC, word } from './channel-rig.js'
 import type { ChannelRig } from './channel-rig.js'
 import { ETH_ADDRESS, PAYEE, receiptOf } from './rig.js'
-
-const word = (value: string): string => `0x${value.replace(/^0x/, '').toLowerCase().padStart(64, '0')}`
-const PAYOUT = `0x${'ab'.repeat(32)}`
 
 const refusal = async (promise: Promise<unknown>): Promise<LegError> => {
   const error: unknown = await promise.then(() => undefined, (caught: unknown) => caught)
   expect(error).toBeInstanceOf(LegError)
   return error as LegError
 }
-
-/** A receipt in which `token` moves to `to` for `amount`, sent by `sender`, mined in `block`. */
-const paying = (txid: string, amount: bigint, block = 100, to = PAYEE, token = USDC, sender = CONTRACT) =>
-  ({ receipt: { transactionHash: txid, status: 1, blockNumber: block, logs: [{ address: token, topics: [TRANSFER_TOPIC, word(sender), word(to)], data: hexToBytes(amount.toString(16).padStart(64, '0')) }] }, verified: true })
 
 const asked = (r: ChannelRig): Array<{ to: string, value?: string, data?: Uint8Array, nonce: number, gas: number }> => {
   const list: Array<{ to: string, value?: string, data?: Uint8Array, nonce: number, gas: number }> = []
@@ -84,33 +77,33 @@ describe('a leg of an installed facilitator that is paid in Ether', () => {
     expect(done.expected).toEqual(state.expected)
   })
 
-  it('is done when the transaction the facilitator names paid the destination at least the amount, in a block after the person\'s', async () => {
+  it('is done when the transaction the facilitator names paid the destination at least the amount for the person\'s deposit, in a block after the person\'s', async () => {
     const r = channelRig()
     const executor = r.executor()
     const state = await executor.start(await r.confirm(), r.signal)
     const waiting = await mined(r, executor, state)
     expect(waiting.phase).toBe('confirming')
     r.world.status = () => ({ state: 'sent', transaction: PAYOUT })
-    r.eth.world.receipts.set(PAYOUT, paying(PAYOUT, OUTPUT, 101))
+    r.eth.world.receipts.set(PAYOUT, paying(PAYOUT, OUTPUT, 101, PAYEE, USDC, CONTRACT, state.txid))
     expect(await executor.advance(waiting, r.signal)).toMatchObject({ phase: 'done', delivered: OUTPUT.toString() })
   })
 
   it.each([
-    ['pays less than the quote', paying(PAYOUT, OUTPUT - 1n, 101)],
-    ['pays another address', paying(PAYOUT, OUTPUT, 101, ATTACKER)],
-    ['moves another token', paying(PAYOUT, OUTPUT, 101, PAYEE, DAI)],
-    ['is sent by a contract its quote did not name: another payer\'s payment to the same payee', paying(PAYOUT, OUTPUT, 101, PAYEE, USDC, ATTACKER)],
-    ['was mined before the person\'s transaction', paying(PAYOUT, OUTPUT, 99)],
-    ['was not checked by the light client', { ...paying(PAYOUT, OUTPUT, 101), verified: false }],
-    ['reverted', { receipt: { ...receiptOf(PAYOUT, 0, { token: USDC, to: PAYEE, amount: OUTPUT }), blockNumber: 101 }, verified: true }],
-    ['is another transaction than the one named', paying(`0x${'cd'.repeat(32)}`, OUTPUT, 101)]
-  ])('does not call the leg done for a payout that %s', async (_name, receipt) => {
+    ['pays less than the quote', (deposit: string) => paying(PAYOUT, OUTPUT - 1n, 101, PAYEE, USDC, CONTRACT, deposit)],
+    ['pays another address', (deposit: string) => paying(PAYOUT, OUTPUT, 101, ATTACKER, USDC, CONTRACT, deposit)],
+    ['moves another token', (deposit: string) => paying(PAYOUT, OUTPUT, 101, PAYEE, DAI, CONTRACT, deposit)],
+    ['is sent by a contract its quote did not name: another payer\'s payment to the same payee', (deposit: string) => paying(PAYOUT, OUTPUT, 101, PAYEE, USDC, ATTACKER, deposit)],
+    ['was mined before the person\'s transaction', (deposit: string) => paying(PAYOUT, OUTPUT, 99, PAYEE, USDC, CONTRACT, deposit)],
+    ['was not checked by the light client', (deposit: string) => ({ ...paying(PAYOUT, OUTPUT, 101, PAYEE, USDC, CONTRACT, deposit), verified: false })],
+    ['reverted', (deposit: string) => ({ receipt: { ...receiptOf(PAYOUT, 0, { token: USDC, to: PAYEE, amount: OUTPUT, sender: CONTRACT }), blockNumber: 101, logs: paying(PAYOUT, OUTPUT, 101, PAYEE, USDC, CONTRACT, deposit).receipt.logs }, verified: true })],
+    ['is another transaction than the one named', (deposit: string) => paying(`0x${'cd'.repeat(32)}`, OUTPUT, 101, PAYEE, USDC, CONTRACT, deposit)]
+  ])('does not call the leg done for a payout that %s', async (_name, receiptFor) => {
     const r = channelRig()
     const executor = r.executor()
     const state = await executor.start(await r.confirm(), r.signal)
     const waiting = await mined(r, executor, state)
     r.world.status = () => ({ state: 'sent', transaction: PAYOUT })
-    r.eth.world.receipts.set(PAYOUT, receipt)
+    r.eth.world.receipts.set(PAYOUT, receiptFor(state.txid))
     expect((await executor.advance(waiting, r.signal)).phase).toBe('confirming')
   })
 
@@ -120,7 +113,9 @@ describe('a leg of an installed facilitator that is paid in Ether', () => {
     const first = await mined(r, executor, await executor.start(await r.confirm(), r.signal))
     const second = await mined(r, executor, await executor.start(await r.confirm(), r.signal))
     r.world.status = () => ({ state: 'sent', transaction: PAYOUT })
-    r.eth.world.receipts.set(PAYOUT, paying(PAYOUT, OUTPUT, 101))
+    // One transfer that names both deposits: only the payment that claims it first is ended.
+    const both = paying(PAYOUT, OUTPUT, 101, PAYEE, USDC, CONTRACT, first.txid)
+    r.eth.world.receipts.set(PAYOUT, { ...both, receipt: { ...both.receipt, logs: [...both.receipt.logs, paidFor(second.txid)] } })
     const done = await executor.advance(first, r.signal)
     expect(done).toMatchObject({ phase: 'done', payout: `${PAYOUT}:0` })
     expect((await executor.advance(second, r.signal)).phase).toBe('confirming')
@@ -133,7 +128,7 @@ describe('a leg of an installed facilitator that is paid in Ether', () => {
     const restarted = r.executor()
     restarted.adopt({ ...waiting, phase: 'done', payout: `${PAYOUT}:0` })
     r.world.status = () => ({ state: 'sent', transaction: PAYOUT })
-    r.eth.world.receipts.set(PAYOUT, paying(PAYOUT, OUTPUT, 101))
+    r.eth.world.receipts.set(PAYOUT, paying(PAYOUT, OUTPUT, 101, PAYEE, USDC, CONTRACT, waiting.txid))
     expect((await restarted.advance(waiting, r.signal)).phase).toBe('confirming')
   })
 

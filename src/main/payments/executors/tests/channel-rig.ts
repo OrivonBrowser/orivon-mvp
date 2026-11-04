@@ -1,11 +1,12 @@
 // A world for the executor of an installed facilitator: the fakes of the direct transfer's rig for the chain and the wallet, and a facilitator
 // page that answers over the channel with whatever a test makes it say. Everything it answers goes through the same adapter the browser uses.
-import { bytesToHex } from '@noble/hashes/utils.js'
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import type { IntegrationEntry } from '../../../../integrations/registry-model.js'
 import { checkQuotedLeg } from '../../../../payments/check-quote.js'
 import { ethereumAsset } from '../../../../payments/assets.js'
 import type { Facilitator } from '../../../../payments/facilitator.js'
 import type { LegRequest } from '../../../../payments/types.js'
+import { TRANSFER_TOPIC } from '../../../../wallet/eth/eth-token-calls.js'
 import { readSignedTransaction } from '../../../../wallet/eth/eth-signed.js'
 import { encodeApprove } from '../../../../wallet/eth/thorchain-calls.js'
 import { PINNED_TOKENS } from '../../../../wallet/eth/tokens.js'
@@ -40,6 +41,26 @@ export const ROW: IntegrationEntry = {
   installedAt: 0,
   declaration: { id: 'testswap', name: 'Test Swap', type: 'payment', legs: ['swap:ETH>USDC', 'swap:DAI>USDC'] }
 }
+
+export const word = (value: string): string => `0x${value.replace(/^0x/, '').toLowerCase().padStart(64, '0')}`
+export const PAYOUT = `0x${'ab'.repeat(32)}`
+
+/** An event of `emitter` that names the deposit a payout is for, as a contract that pays by order writes one. */
+export const paidFor = (deposit: string, emitter = CONTRACT) => ({ address: emitter, topics: [word('0x70616964'), deposit], data: new Uint8Array() })
+
+/** A receipt in which `token` moves to `to` for `amount`, sent by `sender`, mined in `block`; with `deposit`, an event of the quoted contract names the deposit it is for. */
+export const paying = (txid: string, amount: bigint, block = 100, to = PAYEE, token = USDC, sender = CONTRACT, deposit?: string) => ({
+  receipt: {
+    transactionHash: txid,
+    status: 1,
+    blockNumber: block,
+    logs: [
+      { address: token, topics: [TRANSFER_TOPIC, word(sender), word(to)], data: hexToBytes(amount.toString(16).padStart(64, '0')) },
+      ...(deposit === undefined ? [] : [paidFor(deposit)])
+    ]
+  },
+  verified: true
+})
 
 export const wireAsset = (symbol: string): { standard: string, asset: string } => ({ standard: 'ETH_0_1', asset: symbol })
 

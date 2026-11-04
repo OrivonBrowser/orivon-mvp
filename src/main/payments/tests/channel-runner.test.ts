@@ -4,14 +4,13 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { NO_RULES } from '../../../payments/rules.js'
 import { CHANNEL_EXECUTOR_ID } from '../executors/facilitator-channel.js'
-import { channelRig, CONTRACT, OUTPUT, ROW, USDC } from '../executors/tests/channel-rig.js'
+import { channelRig, CONTRACT, OUTPUT, PAYOUT, paying, ROW, USDC } from '../executors/tests/channel-rig.js'
 import type { ChannelRig } from '../executors/tests/channel-rig.js'
-import { NOW, PAYEE, PAYER, receiptOf } from '../executors/tests/rig.js'
+import { NOW, PAYEE, PAYER } from '../executors/tests/rig.js'
 import { IN_PROGRESS_FILE } from '../in-progress-store.js'
 import { confirmedPayment, createPaymentRunner } from '../runner.js'
 import type { PaymentRunner } from '../runner.js'
 
-const PAYOUT = `0x${'ab'.repeat(32)}`
 const dirOf = (): string => mkdtempSync(join(tmpdir(), 'orivon-channel-run-'))
 const stored = (dir: string): { payments: Array<{ legs: Array<{ state: string }> }> } => JSON.parse(readFileSync(join(dir, IN_PROGRESS_FILE), 'utf8'))
 
@@ -42,8 +41,11 @@ describe('a leg of an installed facilitator carried by the runner', () => {
   it('signs and sends the one transaction the quote allowed, asks where the payout is, and ends paid on the receipt that shows it reach the destination', async () => {
     const r = channelRig()
     const dir = dirOf()
-    r.world.status = () => ({ state: 'sent', transaction: PAYOUT })
-    r.eth.world.receipts.set(PAYOUT, { receipt: { ...receiptOf(PAYOUT, 1, { token: USDC, to: PAYEE, amount: OUTPUT, sender: CONTRACT }), blockNumber: 101 }, verified: true })
+    // The deposit's id is what the facilitator is asked about; the payout it names is the one that carries it.
+    r.world.status = (deposit) => {
+      r.eth.world.receipts.set(PAYOUT, paying(PAYOUT, OUTPUT, 101, PAYEE, USDC, CONTRACT, deposit))
+      return { state: 'sent', transaction: PAYOUT }
+    }
     const runner = runnerOver(r, dir)
     const begun = runner.begin(await planOf(r))
     expect(begun.ok).toBe(true)

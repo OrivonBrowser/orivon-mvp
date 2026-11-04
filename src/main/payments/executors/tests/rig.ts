@@ -49,6 +49,8 @@ export interface EthWorld {
   signs: number
   known: Set<string>
   receipts: Map<string, { receipt: EthReceipt, verified: boolean }>
+  /** The input data of a mined transaction, by its id. */
+  inputs: Map<string, { input: Uint8Array, verified: boolean }>
   sendError: PortError | null
   declines: boolean
   tamper: (transaction: EthTransaction) => EthTransaction
@@ -56,7 +58,7 @@ export interface EthWorld {
 
 export function ethWorld (): { world: EthWorld, port: EthPort, sign: Pick<SignPort, 'ethereum'> } {
   const world: EthWorld = {
-    chain: 1, coin: 10n ** 18n, token: 100_000_000n, count: 5, fees: FEES, gas: null, sent: [], signs: 0, known: new Set(), receipts: new Map(),
+    chain: 1, coin: 10n ** 18n, token: 100_000_000n, count: 5, fees: FEES, gas: null, sent: [], signs: 0, known: new Set(), receipts: new Map(), inputs: new Map(),
     sendError: null, declines: false, tamper: (transaction) => transaction
   }
   const port: EthPort = {
@@ -73,7 +75,11 @@ export function ethWorld (): { world: EthWorld, port: EthPort, sign: Pick<SignPo
       return 'accepted'
     },
     isKnown: async (txid) => world.known.has(txid),
-    receipt: async (txid) => world.receipts.get(txid) ?? null
+    receipt: async (txid) => world.receipts.get(txid) ?? null,
+    input: async (txid) => {
+      const found = world.inputs.get(txid)
+      return found === undefined ? null : { transactionHash: txid, ...found }
+    }
   }
   const sign: Pick<SignPort, 'ethereum'> = {
     ethereum: async (asked) => {
