@@ -93,6 +93,21 @@ describe('the file of payments in progress', () => {
     const held = readHeld({ ...heldOf(), secret: 'x' }, KNOWN)
     expect(held).toEqual(heldOf())
   })
+
+  it('reads a leg whose destination is a Lightning invoice, and not a text that merely starts like one', () => {
+    const invoice = `lnbc1${'q'.repeat(300)}`
+    const lightning = paymentOf({ legs: [storedLeg({ destination: invoice })] })
+    expect(readFile(fileText([lightning], []), KNOWN).payments).toEqual([lightning])
+    for (const bad of [`LNBC1${'Q'.repeat(300)}`, `ln${'q'.repeat(4091)}`, 'ln bc1', `lnbc1${'q'.repeat(300)}\n`]) {
+      expect(readFile(fileText([paymentOf({ legs: [storedLeg({ destination: bad })] })], []), KNOWN).payments).toEqual([])
+    }
+  })
+
+  it('keeps the preimage of a paid invoice when it is 32 bytes of hex, and reads nothing else in its place', () => {
+    const preimage = 'cd'.repeat(32)
+    expect(readHeld({ ...heldOf(), preimage }, KNOWN)).toEqual(heldOf({ preimage }))
+    for (const bad of ['cd', 'CD'.repeat(32), 5, null]) expect(readHeld({ ...heldOf(), preimage: bad }, KNOWN)).toBeUndefined()
+  })
 })
 
 describe('the store', () => {

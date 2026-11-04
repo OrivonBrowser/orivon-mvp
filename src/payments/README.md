@@ -7,7 +7,7 @@ moment after Pay), the check on every answer a quoter gives (`check-quote.ts`), 
 (`rank.ts`), the decimal-to-base-unit arithmetic they share (`units.ts`), how an asset of the direct transfer is spelled and read (`assets.ts`), the fee bounds (`fees.ts`) and the clients of the services a facilitator's
 network node asks (`clients/`: `thornode.ts`, the THORNode API of THORChain, and `boltz.ts`, the Boltz API for swaps to Lightning, both
 over the size cap and time limit of `bounded-fetch.ts`), the Boltz facilitator (`facilitators/`: `boltz.ts` and `boltz-tree.ts`, which rebuilds a
-swap's scripts and address from the browser's own keys; `direct-transfer.ts`, the same coin or pinned token from the person to the payee with nothing between; `thorchain.ts` with `thorchain-assets.ts`, `thorchain-memo.ts` and `thorchain-checks.ts`, Bitcoin for Ether or USDC and back through THORChain's pools; `uniswap.ts` and `uniswap-swap.ts`, a swap between a coin or a pinned token and a pinned token on mainnet, paid exactly to the payee) and the BOLT 11 invoice reader (`lightning/`). The design is in
+swap's scripts and address from the browser's own keys, and `boltz-record.ts`, which rebuilds a kept swap from its stored record so a refund is built from what the browser itself derives; `direct-transfer.ts`, the same coin or pinned token from the person to the payee with nothing between; `thorchain.ts` with `thorchain-assets.ts`, `thorchain-memo.ts` and `thorchain-checks.ts`, Bitcoin for Ether or USDC and back through THORChain's pools; `uniswap.ts` and `uniswap-swap.ts`, a swap between a coin or a pinned token and a pinned token on mainnet, paid exactly to the payee) and the BOLT 11 invoice reader (`lightning/`). The design is in
 [`ADR-TBD-a-payment-route-is-as-trustworthy-as-its-weakest-leg-and-rules-are-allow-and-deny-lists`](../../docs/decisions/ADR-TBD-a-payment-route-is-as-trustworthy-as-its-weakest-leg-and-rules-are-allow-and-deny-lists.md).
 
 **What it depends on.** The pure modules of `src/wallet/`: the pinned token table (`src/wallet/eth/tokens.ts`, the only source of
@@ -57,7 +57,8 @@ key; `prepare`, after Pay, reads the invoice itself, reserves a fresh refund key
 both leaves of the tree from the browser's own payment hash, refund key and the key and height Boltz named, compares them byte for
 byte, and computes the address as a Taproot output whose internal key is the MuSig2 aggregate of Boltz's key and the person's, in that
 order, so an address Boltz could spend by key path is refused. The lockup amount and the refund height are then bounded by what the
-quote showed, and the whole swap is kept before the target is returned.
+quote showed, and the whole swap is kept before the target is returned. `boltz-record.ts` rebuilds the kept swap again before the executor locks coins
+and before it builds a refund, and compares every derived field and the address with the record, so a record that was altered on disk spends nothing.
 
 **The direct transfer names an asset by its symbol, and a token only by the pinned table.** `assets.ts` spells mainnet's `ETH` and `USDC` as themselves and
 a test network's as `USDC@sepolia`, so the same symbol on two networks is two assets. `readDirectAsset` finds a token by symbol and chain in
@@ -74,7 +75,7 @@ amount alone; `prepare` is the only place that sends a destination, and never a 
 **The memo is the browser's own and the node's answers are claims.** `thorchain-memo.ts` writes `=:ASSET:DESTINATION:LIMIT` from the pinned asset table, the destination the
 person gave and the limit above, with no affiliate; the memo the node returns with the final quote is compared with it (`memoMismatch`) and never used. `thorchain-checks.ts` refuses a
 vault that is not a usable address of the chain, a router that is not the one pinned for the chain, a chain or trading pause, a fee priced in another asset, a quote
-that has lapsed and an amount under the node's dust threshold or recommended minimum. A token is a row of the pinned table (USDC), spelled in its short memo form
+that has lapsed and an amount under the node's dust threshold or recommended minimum, and, for an Ether payout, a destination whose code (`ThorchainDeps.code`, read before the leg is prepared) is not empty, since the router sends Ether with a 2300-gas stipend and keeps what a contract refuses. A token is a row of the pinned table (USDC), spelled in its short memo form
 only when the table shows that form names that contract alone.
 
 **A Uniswap swap is priced for an exact amount out, and its quote never names the payee.** `uniswap.ts` asks the pinned QuoterV2 what each candidate route

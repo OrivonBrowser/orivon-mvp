@@ -41,6 +41,8 @@ export interface SealSeam {
   partitionOf: (id: string) => string | undefined
   /** The operating-system process of the host's renderer. */
   pidOf: (id: string) => number
+  /** What the page wrote to its console since it was opened: the engine says there when it ignores a call, such as print() in a sandbox with no modals. */
+  consoleOf: (id: string) => string[]
   /** Clears everything the session of the request's declaration holds, as removing the integration does. */
   clearStorage: (request: Pick<SealRequest, 'origin' | 'declarationId'>) => Promise<void>
   startNetLog: (id: string, path: string) => Promise<void>
@@ -59,6 +61,7 @@ interface Open {
   readonly close: () => void
   readonly host: HostView | undefined
   readonly partition: string | undefined
+  readonly console: string[]
 }
 
 const TYPES: Record<string, string> = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', json: 'application/json' }
@@ -93,8 +96,10 @@ async function openControl (request: SealRequest): Promise<Open> {
   const view = plainView(control)
   // A popup is allowed to open here, hidden, because the probe measures whether the request leaves.
   view.webContents.setWindowOpenHandler(() => ({ action: 'allow', overrideBrowserWindowOptions: { show: false } }))
+  const messages: string[] = []
+  view.webContents.on('console-message', (details) => { messages.push(details.message) })
   await view.webContents.loadURL(`${request.origin}/`)
-  return { session: control, webContents: view.webContents, close: () => { view.webContents.close() }, host: undefined, partition: undefined }
+  return { session: control, webContents: view.webContents, close: () => { view.webContents.close() }, host: undefined, partition: undefined, console: messages }
 }
 
 /** Answers every document of the session without a Content-Security-Policy, so the page has no policy of its own and only the session's belts are measured. A response from `protocol.handle` never reaches `onHeadersReceived`, so the handler is wrapped as it is registered. */
@@ -117,7 +122,9 @@ async function openHost (request: SealRequest, tunnelOf: TunnelOf): Promise<Open
   if (request.mode === 'belts') withoutPagePolicy(electronSession.fromPartition(partition, { cache: false }))
   const host = await openHostView({ origin: request.origin, declarationId: request.declarationId, entryUrl: `${request.origin}/`, source: { storage: nodeLoaderStorageIn(request.folder), bundleHash: request.bundleHash }, tunnelOf })
   if (request.dictionaryUrl !== undefined) host.session.setSpellCheckerDictionaryDownloadURL(request.dictionaryUrl)
-  return { session: host.session, webContents: host.webContents, close: host.close, host, partition }
+  const messages: string[] = []
+  host.webContents.on('console-message', (details) => { messages.push(details.message) })
+  return { session: host.session, webContents: host.webContents, close: host.close, host, partition, console: messages }
 }
 
 /** Installs the seam when this is a test build. */
@@ -151,6 +158,7 @@ export function installSealSeamGlobal (tunnelOf: TunnelOf): void {
     tunnelOf: (id) => { const { session } = find(id); return tunnelOf(session) },
     partitionOf: (id) => find(id).partition,
     pidOf: (id) => find(id).webContents.getOSProcessId(),
+    consoleOf: (id) => [...find(id).console],
     clearStorage: async (request) => {
       const partition = hostPartition(request.origin, request.declarationId)
       if (partition === null) throw new Error('not a declaration a host can be made for')

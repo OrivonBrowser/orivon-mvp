@@ -10,6 +10,8 @@ import type { Leg } from '../../payments/types.js'
 import { CUSTODIES, MECHANISMS } from '../../payments/types.js'
 import { isUnits, MAX_UNITS } from '../../payments/units.js'
 import type { Expected, LegPhase, LegState } from './executors/executor.js'
+import { THORCHAIN_EXECUTOR_ID } from './executors/thorchain-state.js'
+import type { SwapApproval, SwapChain, SwapDeposit, SwapPayout, SwapProgress, ThorchainState } from './executors/thorchain-state.js'
 import type { RunState } from './leg-states.js'
 import { RUN_STATES } from './leg-states.js'
 
@@ -56,10 +58,13 @@ const MAX_RAW_ENTRY = 16_384
 const ID = /^[0-9a-f]{16}$/
 const HEX = /^(?:[0-9a-f]{2})+$/
 const TXID = /^(?:0x)?[0-9a-f]{64}$/
+const PREIMAGE = /^[0-9a-f]{64}$/
 const DECIMAL = /^\d{1,60}$/
 const AMOUNT = /^\d{1,30}(?:\.\d{1,30})?$/
 const SYMBOL = /^[A-Z0-9]{1,12}$/
 const ADDRESS = /^[A-Za-z0-9._:-]{1,128}$/
+/** A BOLT 11 invoice, which is where a Lightning leg's output goes: far longer than an address, and in lower case. */
+const INVOICE = /^ln[a-z0-9]{1,4090}$/
 const MAX_SIGNED_HEX = 400_000
 const PHASES: readonly LegPhase[] = ['signed', 'broadcast', 'confirming', 'done', 'failed', 'refund-pending', 'refunded']
 
@@ -141,6 +146,50 @@ function readExpected (value: unknown): Expected | undefined {
   return { kind, to, amount, ...(token === undefined ? {} : { token }) }
 }
 
+const SWAP_CHAINS: readonly SwapChain[] = ['BTC', 'ETH']
+const MAX_REFUND_ADDRESSES = 8
+
+function readPayout (value: unknown): SwapPayout | undefined {
+  if (!isObject(value)) return undefined
+  const { chain, kind, destination, notation, token, minimum } = value
+  if (!SWAP_CHAINS.includes(chain as never) || typeof destination !== 'string' || !ADDRESS.test(destination) || typeof notation !== 'string' || !ADDRESS.test(notation)) return undefined
+  if (typeof minimum !== 'string' || !DECIMAL.test(minimum)) return undefined
+  // Bitcoin pays Bitcoin; Ethereum pays Ether or a token, and a token is named exactly when the payout is one.
+  if (chain === 'BTC' ? kind !== 'bitcoin' || token !== undefined : kind === 'token' ? typeof token !== 'string' || !ADDRESS.test(token) : kind !== 'ether' || token !== undefined) return undefined
+  return { chain: chain as SwapChain, kind: kind as SwapPayout['kind'], destination, notation, ...(token === undefined ? {} : { token: token as string }), minimum }
+}
+
+function readSwapDeposit (value: unknown): SwapDeposit | undefined {
+  if (!isObject(value)) return undefined
+  const { vault, asset, amount, router, expiration } = value
+  if (typeof vault !== 'string' || !ADDRESS.test(vault) || typeof router !== 'string' || !ADDRESS.test(router)) return undefined
+  if (asset !== null && (typeof asset !== 'string' || !ADDRESS.test(asset))) return undefined
+  if (typeof amount !== 'string' || !DECIMAL.test(amount) || typeof expiration !== 'string' || !DECIMAL.test(expiration)) return undefined
+  return { vault, asset, amount, router, expiration }
+}
+
+function readApproval (value: unknown): SwapApproval | undefined {
+  if (!isObject(value)) return undefined
+  const { signedHex, txid, nonce } = value
+  if (typeof signedHex !== 'string' || signedHex.length > MAX_SIGNED_HEX || !HEX.test(signedHex) || typeof txid !== 'string' || !TXID.test(txid) || !natural(nonce)) return undefined
+  return { signedHex, txid, nonce }
+}
+
+/** What a THORChain leg is waiting on, or undefined when it is not the shape that executor writes: the leg could not be resumed from it, so the record stays text. */
+function readSwap (value: unknown, network: LegState['network']): SwapProgress | undefined {
+  if (!isObject(value)) return undefined
+  const { stage, source, refundTo } = value
+  const payout = readPayout(value['payout'])
+  const deposit = value['deposit'] === undefined ? undefined : readSwapDeposit(value['deposit'])
+  const approval = value['approval'] === undefined ? undefined : readApproval(value['approval'])
+  if (stage !== 'deposit' && stage !== 'swapping') return undefined
+  if (payout === undefined || !SWAP_CHAINS.includes(source as never) || (value['deposit'] !== undefined && deposit === undefined) || (value['approval'] !== undefined && approval === undefined)) return undefined
+  // The chain it is deposited on is the chain of the held transaction, and the chain it pays out on is the other one; an Ethereum deposit names the router that took it.
+  if (network !== (source === 'BTC' ? 'bitcoin' : 'ethereum') || payout.chain === source || (source === 'ETH') !== (deposit !== undefined)) return undefined
+  if (!Array.isArray(refundTo) || refundTo.length > MAX_REFUND_ADDRESSES || !refundTo.every((address) => typeof address === 'string' && ADDRESS.test(address))) return undefined
+  return { stage, source: source as SwapChain, payout, refundTo: refundTo as string[], ...(deposit === undefined ? {} : { deposit }), ...(approval === undefined ? {} : { approval }) }
+}
+
 /** The executor's state, checked field by field against the shape the executors write. A field this version does not know is dropped, not kept. */
 export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): LegState | undefined {
   if (!isObject(value)) return undefined
@@ -153,16 +202,18 @@ export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): 
   if (typeof txid !== 'string' || !TXID.test(txid) || !natural(signedAt)) return undefined
   const expected = readExpected(value['expected'])
   if (expected === undefined) return undefined
-  const { chainId, nonce, broadcastAt, failure, delivered, confirmations, refundAfterBlock } = value
+  const { chainId, nonce, broadcastAt, failure, delivered, confirmations, refundAfterBlock, preimage, refundHex } = value
   if (chainId !== undefined && !natural(chainId)) return undefined
   if (nonce !== undefined && !natural(nonce)) return undefined
   if (broadcastAt !== undefined && !natural(broadcastAt)) return undefined
   if (failure !== undefined && readText(failure, 300) === undefined) return undefined
   if (delivered !== undefined && (typeof delivered !== 'string' || !DECIMAL.test(delivered))) return undefined
   if (refundAfterBlock !== undefined && !natural(refundAfterBlock)) return undefined
+  if (refundHex !== undefined && (typeof refundHex !== 'string' || refundHex.length > MAX_SIGNED_HEX || !HEX.test(refundHex))) return undefined
+  if (preimage !== undefined && (typeof preimage !== 'string' || !PREIMAGE.test(preimage))) return undefined
   const progress = isObject(confirmations) && natural(confirmations['have'], 1_000_000) && natural(confirmations['need'], 1_000_000) ? { have: confirmations['have'], need: confirmations['need'] } : undefined
   if (confirmations !== undefined && progress === undefined) return undefined
-  return {
+  const held: LegState = {
     executor,
     phase: phase as LegPhase,
     network,
@@ -178,8 +229,15 @@ export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): 
     ...(failure === undefined ? {} : { failure: failure as string }),
     ...(delivered === undefined ? {} : { delivered: delivered as string }),
     ...(progress === undefined ? {} : { confirmations: progress }),
-    ...(refundAfterBlock === undefined ? {} : { refundAfterBlock: refundAfterBlock as number })
+    ...(refundAfterBlock === undefined ? {} : { refundAfterBlock: refundAfterBlock as number }),
+    ...(refundHex === undefined ? {} : { refundHex: refundHex as string }),
+    ...(preimage === undefined ? {} : { preimage: preimage as string })
   }
+  if (executor !== THORCHAIN_EXECUTOR_ID) return held
+  const swap = readSwap(value['swap'], network)
+  if (swap === undefined) return undefined
+  const swapping: ThorchainState = { ...held, swap }
+  return swapping
 }
 
 function readStoredLeg (value: unknown, knownExecutors: ReadonlySet<string>): StoredLeg | undefined {
@@ -187,7 +245,7 @@ function readStoredLeg (value: unknown, knownExecutors: ReadonlySet<string>): St
   const leg = readLeg(value['leg'])
   const destination = value['destination']
   const state = value['state']
-  if (leg === undefined || typeof destination !== 'string' || !ADDRESS.test(destination) || !RUN_STATES.includes(state as never) || !natural(value['since'])) return undefined
+  if (leg === undefined || typeof destination !== 'string' || !(ADDRESS.test(destination) || INVOICE.test(destination)) || !RUN_STATES.includes(state as never) || !natural(value['since'])) return undefined
   const refund = value['refund']
   if (refund !== undefined && (typeof refund !== 'string' || !ADDRESS.test(refund))) return undefined
   const prepared = value['prepared'] === undefined ? undefined : readPrepared(value['prepared'])
