@@ -53,7 +53,7 @@ What the revocation list does to an extension a Web3site carries: `revoked-exten
 about, and the pass that switches off each enabled copy it names).
 
 What a card in the list says at a glance: `extensions-summary.ts` (three chips for each extension: its source, how far it reaches
-in the colours of the one risk table, and its Web3 Score; a row part, so the page reads them as `parts.chips`).
+in the colours of the one risk table, and its Web3 Score, which is the `judgement` its registry entry keeps; a row part, so the page reads them as `parts.chips`).
 
 **What it depends on.** `electron` (every file except `side-panel-api.ts`, `side-panel-behavior-file.ts`,
 `side-panel-driver.ts`, `side-panel-gesture.ts`, `side-panel-options.ts`, `side-panel-pages.ts` (types only), `action-pins-runner.ts`, `action-pins.ts`, `base-manifest-source.ts`, `crx.ts`, `crx3-format.ts`,
@@ -153,13 +153,17 @@ the extension needs two presses while a high or severe row is on. More than eigh
 keeps the highest risk among them, so a row that does not fit can still make the press a double one. The same question is asked for
 a folder, a file and the Web Store (`beforeInstall` and the store test hook), and an update shows what is new in the same words.
 `installFromFile` takes the judgement a site carries for its copy together with the SHA-256 of the file it was given for, and the
-line shows it only when the bytes installed hash to that value.
+line shows it only when the bytes installed hash to that value. What the line showed is kept with the extension: `finishInstall` writes
+the level and the provider as the registry entry's `judgement`, and the card's score chip reads `L<n> (<provider>)` from it. An install whose
+question showed none (a store, file or folder install, or a copy no provider judged) keeps none, the chip then reads 'Not judged', and an
+update, which writes the entry again from its own question, replaces the judgement with the new one or drops it.
 
 **The row an extension has in the registry of integrations is kept in memory and put back at each start.**
 `extension-entries.ts` adds it once an install has landed, switches it with the extension's own switch and removes it with the
 extension; `restoreExtensionEntries` puts every row back after a start from this directory's registry, which stays the record of what
 is installed. The row is the extension's own principal (`chrome-extension://<id>`) under the key `extension`, and is not written to
-the integrations files, so nothing can hold a row for an extension that is gone. uBlock Origin keeps its built-in row; the extension is never removed through the page or the toolbar menu, and the row is off while it is not installed. A refused
+the integrations files, so nothing can hold a row for an extension that is gone. uBlock Origin keeps its built-in row; the extension is never removed through the page, the Extensions menu or the right-click menu of its icon (the menu's row is marked `locked` by
+`extensions-menu-private.ts`, the icon's menu is built without Remove in `action-pins-runner.ts`, and main refuses the request whatever a page sends), and the row is off while it is not installed. A refused
 or failed change to the registry of integrations is logged and never undoes or blocks an install, a switch or a removal.
 
 **An id Orivon ships is held by Orivon's own copy alone.** A manifest `key` is public, so a `.zip` or a folder can carry the key of
