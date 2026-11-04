@@ -15,6 +15,7 @@ import { captureState, checkState, prepareWindow, type Check, type Rect, type St
 import { waitFor } from '../support/smoke-helpers.mjs'
 import type { ElectronApplication, Page } from 'playwright'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { accountSpecificQuestion } from '../../src/main/consent/account-specific-words.js'
 import { codeGrantQuestion } from '../../src/main/consent/code-grant-words.js'
 import type { CodeGrantContent, WalletAdditions } from '../../src/main/consent/code-grant-words.js'
 import { askUseTracked, closeSiteInfo, openSiteInfo, registerBareSite, startAppServer } from '../integrations/use-support.js'
@@ -221,4 +222,36 @@ for (const scheme of SCHEMES) {
       await served.close()
     }
   }, QA_TEST_TIMEOUT_MS * 3)
+
+  for (const [softening, label] of [[{ level: undefined, badge: undefined }, 'red'], [{ level: 4 as const, badge: { level: 4 as const, by: 'Attila' } }, 'amber']] as const) {
+    it(`the question a site's own coin puts before it may use an account is ${label} and says it can derive every address (${scheme})`, async () => {
+      const { app } = await launchShell({ scheme })
+      try {
+        await stubNativeDialogs(app)
+        await runPhase(`visual state of the Account (specific) question, ${label}`, async (check) => {
+          const accounts = [{ id: 'a0', label: 'Main account', where: 'this computer' }, { id: 'a1', label: 'Spare account', where: 'this computer' }]
+          await askDevQuestion(app, accountSpecificQuestion('shop.example', { code: 'TOKEN_0_1@shop.example', accounts }, softening))
+          const panel = await waitQuestion(app)
+          await panel.waitForSelector('.q:not(.arming)')
+          const said = await readQuestion(panel)
+          check('the row says what the site would learn, in both colours', (await panel.locator('.q-choice').first().innerText()).includes('it can derive every address of the account you pick, so it can see all your balances and activity.'))
+          check(`the accounts are the radios, the first selected (${JSON.stringify(said.options)})`, said.options.join('|') === 'Main account (default)|Spare account' && said.picked === 'Main account (default)')
+          check(`the granting buttons take ${label === 'red' ? 'two presses' : 'one press'} (${said.doubleNote})`, (said.doubleNote.length > 0) === (label === 'red'))
+          const fit = await panelFits(panel)
+          check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
+          await state(check, app, `account-specific-prompt-${label}-${scheme}`, {
+            expected: `A question panel floats under the address pill. Its heading reads "shop.example wants to use your account for its own coin" with the grey sentence "Every signature it asks for still comes to you first." One rounded row with a switch, on: "Use your account to sign for TOKEN_0_1@shop.example", the tag "Account (specific)" and a ${label === 'red' ? 'High (red)' : 'Medium (amber)'} chip, over the dim line "What it learns: it can derive every address of the account you pick, so it can see all your balances and activity." ${label === 'red' ? '' : 'A grey line says the risk is shown as Medium because Attila rates the site Level 4. '}Under it the small grey heading "Use this account" and two radio rows: "Main account (default)" lit with the dim line "this computer", and "Spare account". Not now, Only this time and Allow on this site sit at the bottom${label === 'red' ? '; the last two ask for a second press' : ''}. Nothing is cut or scrolled.`,
+            action: 'Asked the panel the question a site\'s own coin puts before it may use an account, through the test hook.',
+            pointer: 'keep',
+            ignore: [FIXTURE_ADDRESS]
+          })
+          await answerQuestion(app, 'Not now')
+          expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
+          check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+        })
+      } finally {
+        await closeElectron(app)
+      }
+    }, QA_TEST_TIMEOUT_MS)
+  }
 }

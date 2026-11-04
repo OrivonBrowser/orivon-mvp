@@ -1,7 +1,7 @@
 # `src/main/shell/signals/`: what a tab's page reports about itself
 
 **What lives here.** One `TabSignal` per thing a tab's `webContents` tells the shell: `audio.ts` (sound, the
-person's mute and the site's), `crashed.ts` (a dead or unresponsive page), `find.ts` (the find bar's events and Escape in the
+person's mute and the site's), `crashed.ts` (a dead or unresponsive page; `responsiveness-log.ts` is the pair of log lines for a hang and its end, which it wires), `find.ts` (the find bar's events and Escape in the
 page), `pending-address.ts` (the address and title shown while a sign-in waits for an answer), `sharing.ts` (whether the tab shares a screen, a window or a tab, or is the tab being shown) and `stop-key.ts` (Escape stops a load). Each is listed in `TAB_SIGNALS` in
 [`../tab-signals.ts`](../tab-signals.ts), which calls its `wire`, `apply` and `state` hooks for every tab.
 

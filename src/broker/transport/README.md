@@ -63,14 +63,16 @@ broker, which answers the request `'closed'`. A `signal` in the payload of eithe
 
 ### `compat.*` ([`dispatch/compat.ts`](dispatch/compat.ts), [`compat-validation.ts`](compat-validation.ts))
 
-**A shim has no authority of its own.** `compat.ethereum` carries `{ method, params? }` (the method at most 64 characters, the
-params an object or array of at most 256 KiB) and nothing else: an origin, a caller or a deadline in the payload makes it
-`invalid`. The handler is main's (`ctx.compat.ethereum`, read live like the rest of `ControlCtx`), and it is handed tools that act
+**A shim has no authority of its own.** `compat.ethereum`, `compat.bitcoin` and `compat.nostr` carry `{ method, params? }` (the method at most 64
+characters, the params an object or array of at most 256 KiB, and for `compat.bitcoin` 360 KB, the room a base64 PSBT of the largest
+size the wallet reads needs) and nothing else: an origin, a caller or a deadline in the payload makes it `invalid`. Each handler is
+main's (`ctx.compat.ethereum`, `ctx.compat.bitcoin`, `ctx.compat.nostr`, read live like the rest of `ControlCtx`; a method with no handler is
+`unavailable`, and one shim's handler never answers another's method), and it is handed tools that act
 only as the origin of the sending frame: the ordinary code question (`use.request`), one call of a granted code (`use.call`), and a
 revoke, plus a hold on the frame's question place for a notice the shim shows instead of a question. A grant, a decline, a per-frame
 question lock and a deadline therefore mean what they mean for `orivon.use`, and the question is cut at `COMPAT_ASK_MS` on its own clock. The reply
-carries the shim's own error code inside a successful control result, because the control error codes are a closed set. The budget
-the page's side gives the call exceeds `COMPAT_ASK_MS`, the sign deadline and the broadcast together, and `abandoned` is checked by the
+carries the shim's own error code inside a successful control result, because the control error codes are a closed set (a number for `window.ethereum`, one of the browser's code words for `window.nostr`). The budget
+the page's side gives the call exceeds `COMPAT_ASK_MS`, the sign deadline and the broadcast together, and twice `COMPAT_ASK_MS` and the sign deadline for a `window.nostr` request that joined an open question, and `abandoned` is checked by the
 handler before it sends.
 
 **`compat.awaitEvent` is a long poll that main ends itself.** It takes no payload and answers the events owed to the sending page, or
@@ -124,6 +126,11 @@ call it began, and the two kinds never reach each other.
 (`isPayRequestParams`: the request and nothing else, an amount, one to eight ways to be paid, every string within a bound), derives the
 origin from the frame, and hands the host the sending WebContents, a `stillOn` for the page that asked, and a `grant` it calls once it
 has decided to show a sheet. The payload holds no origin, tab or permission, and a key it does not name is `invalid`.
+
+**Only a secure page can ask.** A page whose origin is plain `http:` to a name that is not this computer is answered `unavailable` before the question is drawn
+(`isSecurePageOrigin` in [`../policy/origin.ts`](../policy/origin.ts): `https:`, a local file, or `http:` to `localhost` or a loopback address pass). Its script is
+written by whoever is on the way to it, and with the script the address a payment is made to; the browser's gate (`src/main/payments/pay-request.ts`) checks the
+same line again, so a payment main builds for a page is held to it too.
 
 **The site's right to ask is drawn here and held by the host.** `grant` asks the person through the question `use.request` draws (one
 question per frame at a time, an answer recorded only while the page is still on its origin) for the `request` group of `PAY_0_1`,

@@ -11,7 +11,9 @@ import type { Principal } from '../../broker/policy/principal.js'
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import { electronFetch } from '../../loader/electron/fetch.js'
 import { electronResolveHost } from '../../loader/electron/resolve.js'
+import { hostCodesOf, providesOf } from '../../integrations/dependency-graph.js'
 import { pageTracker } from '../children/children-subsystem.js'
+import { walletServices } from '../wallet/wallet-subsystem.js'
 import { functionsAnsweredBy, hostProvides } from '../integration-host/installed-host-spec.js'
 import { onTheFlySkipsHostingCheck } from '../dev/dev-on-the-fly.js'
 import { publishOnTheFly } from '../registry.js'
@@ -68,9 +70,14 @@ export const onTheFlySubsystem: Subsystem = {
       pages: pageTracker,
       bundles,
       endHost: async (principal) => { await ctx.integrationHost?.end(principal, 'on-the-fly') },
-      endVisit: (principal) => { broker.use.endIntegrationVisit(principal) },
+      endVisit: (principal) => {
+        broker.use.endIntegrationVisit(principal)
+        walletServices()?.accountSpecific.endVisit(principal)
+      },
       forgetGrants: (principal) => { broker.use.forgetPrincipal(principal) },
-      provides: (declaration) => hostProvides(declaration, functionsAnsweredBy(standards.view)),
+      dropAccountUse: (principal) => { walletServices()?.accountSpecific.dropPrincipal(principal) },
+      accountUseOf: () => (walletServices()?.accountSpecific.all() ?? []).map((grant) => grant.principal as Principal),
+      provides: (declaration) => hostProvides(declaration, functionsAnsweredBy(standards.view), declaration.type === 'crypto' ? providesOf(declaration) : hostCodesOf(declaration)),
       providerFor: (choice) => createIntegrationProvider({
         principal: integrationPrincipal(choice.origin, choice.declarationId) ?? '',
         name: choice.name,
@@ -99,6 +106,8 @@ export const onTheFlySubsystem: Subsystem = {
     ctx.integrationHost?.onTheFlyFrom(onTheFly.hostSpecOf)
     // An integration the person installs from the site ends the site's own copy: the installed one answers for the whole browser.
     integrations.onChange(() => { onTheFly.reconcile().catch((error: unknown) => { console.error('[integrations] a site\'s own integration could not be ended after an install:', error) }) })
+    // A declaration Orivon's list turns off, or that a check refuses for another reason, stops running with its site still open.
+    integrations.onChange(() => { onTheFly.recheck().catch((error: unknown) => { console.error('[integrations] a site\'s own integration the checks refuse could not be ended:', error) }) })
     publishOnTheFly(ctx, onTheFly)
   },
   // The pool shuts the hosts down; the files they ran from go with the process.

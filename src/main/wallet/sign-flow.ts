@@ -56,6 +56,8 @@ export interface SignJob extends Common {
   readonly style: FactsStyle
   /** What only the wallet knows about a Bitcoin payment. */
   readonly btc?: BtcDecoderContext
+  /** The facts shown when the code's decoder gives none, in place of the wallet's own: a code the wallet does not read at all words its own refusal to. */
+  readonly unreadable?: ConfirmFacts
   /** Words that came with the request and are no part of its bytes (a payment link's label), drawn after the facts as the request's own. */
   readonly notes?: readonly ConfirmRow[]
 }
@@ -96,8 +98,8 @@ interface Work<T> {
 async function confirmed<T> (deps: SignFlowDeps, work: Work<T>): Promise<T> {
   const { session, context, place } = work
   const sheet: Sheet = place.kind === 'tab'
-    ? deps.openForContents(place.contents, work.spec, { signal: context.signal })
-    : deps.askAnchored(work.spec, { kind: 'integration', principal: place.principal })
+    ? deps.openForContents(place.contents, work.spec, { signal: context.signal, ...(session.parties.caller === PAYMENTS_PRINCIPAL && session.parties.internal === true ? { ofPayment: true as const } : {}) })
+    : deps.askAnchored(work.spec, place.payment === true ? { kind: 'internal' } : { kind: 'integration', principal: place.principal })
   // An anchored sheet takes no signal: the call ending closes it.
   const end = (): void => { sheet.finish() }
   context.signal.addEventListener('abort', end, { once: true })
@@ -160,7 +162,7 @@ export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise
   const outcome = await deps.decode(job.code, request.payload, job.btc)
   mustBeWanted(context)
   const screening = screenPayload({ payloadType: request.payloadType, payload: request.payload, origin: originOf(session.principal), ...(job.btc === undefined ? {} : { btc: job.btc }) })
-  const read = outcome.ok ? withWarnings(factsFromLine(outcome.facts, job.style), screening.warnings) : UNREADABLE_FACTS
+  const read = outcome.ok ? withWarnings(factsFromLine(outcome.facts, job.style), screening.warnings) : job.unreadable ?? UNREADABLE_FACTS
   const facts = job.notes === undefined ? read : withNotes(read, job.notes)
   const operationScore = await rateOperation(screening, deps.scoreOf, originOf(session.root))
   const { spec, place } = await frame(deps, job, facts, outcome.ok ? screening.risk : 'severe', operationScore)

@@ -161,7 +161,7 @@ describe('extensionsDomain', () => {
   it('setEnabled refuses to switch on an extension Orivon turned off, lets it be switched off, and never calls through to turn it on', async () => {
     const { deps } = buildDeps({ extensions: { ...buildDeps().deps.extensions, revocationOf: (entry) => entry.id === UNPACKED.id ? 'It reads every page.' : undefined } })
     const { handle } = extensionsDomain(deps)
-    expect(await handle({ type: 'setEnabled', id: UNPACKED.id, enabled: true }, caller)).toBeUndefined()
+    expect(await handle({ type: 'setEnabled', id: UNPACKED.id, enabled: true }, caller)).toEqual({ ok: false, reason: 'turned-off' })
     expect(deps.extensions.setEnabled).not.toHaveBeenCalled()
     expect(await handle({ type: 'setEnabled', id: UNPACKED.id, enabled: false }, caller)).toEqual({ ok: true })
     expect(deps.extensions.setEnabled).toHaveBeenCalledWith(UNPACKED.id, false)

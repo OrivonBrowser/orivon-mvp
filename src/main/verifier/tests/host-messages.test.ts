@@ -34,7 +34,9 @@ describe('isFromHost source-held', () => {
   it.each([
     ['a held https row', held],
     ['a held http row, for a page load or a file', { ...held, row: 'http', navigation: false }],
-    ['no server named', { type: 'source-held', host: 'server.eth', row: 'https', navigation: true }]
+    ['no server named', { type: 'source-held', host: 'server.eth', row: 'https', navigation: true }],
+    ['a node named', { type: 'source-held', host: 'server.eth', row: 'ipfs-node', node: 'dRPC', navigation: true }],
+    ['an installed resolver named', { type: 'source-held', host: 'server.eth', row: 'ipfs-node', node: 'Fixture names', resolver: true, navigation: true }]
   ])('accepts %s', (_what, message) => {
     expect(isFromHost(message)).toBe(true)
   })
@@ -51,7 +53,10 @@ describe('isFromHost source-held', () => {
     ['a server longer than a host and port can be', { server: 'a'.repeat(300) }],
     ['a server that is not a string', { server: 5 }],
     ['no word on whether it was a page load', { navigation: undefined }],
-    ['a page-load flag that is not a boolean', { navigation: 'yes' }]
+    ['a page-load flag that is not a boolean', { navigation: 'yes' }],
+    ['a resolver with no name', { resolver: true }],
+    ['a resolver flag that is not true', { node: 'Fixture names', resolver: 'yes' }],
+    ['a resolver flag of false', { node: 'Fixture names', resolver: false }]
   ])('refuses %s', (_what, fields) => {
     expect(isFromHost({ ...held, ...fields })).toBe(false)
   })
@@ -101,6 +106,8 @@ describe('isFromHost gather-call', () => {
 
   it.each([
     ['a mount of a record type no source is asked for', { ...mount, recordType: 'https' }],
+    ['a mount of an IPFS record, whose blocks the host checks and a page would only claim to have', { ...mount, recordType: 'ipfs' }],
+    ['a mount of a Swarm record', { ...mount, recordType: 'bzz' }],
     ['a mount whose value is not text', { ...mount, value: 5 }],
     ['a mount whose value is empty', { ...mount, value: '' }],
     ['a mount whose value is past the longest a record holds', { ...mount, value: 'a'.repeat(2049) }],
@@ -535,6 +542,23 @@ describe('isNameRecord, for a record an installed resolver said', () => {
     ['with a bidi override in the name', { via: 'integration', provider: 'Fixture\u202e names', proven: false }]
   ])('refuses a provenance %s', (_what, provenance) => {
     expect(isNameRecord(said(provenance))).toBe(false)
+  })
+})
+
+describe('isNameRecord, for a record read from an Ethereum node', () => {
+  const read = (answeredBy: unknown): unknown => ({ type: 'contenthash', pointer: { kind: 'ipfs', cid: 'bafy' }, provenance: { via: 'chain', block: 5, offchain: false, answeredBy } })
+
+  it('accepts the light client under its own id and a node under its own name', () => {
+    expect(isNameRecord(read({ id: 'helios', provider: 'Helios', proven: true }))).toBe(true)
+    expect(isNameRecord(read({ id: 'n0123456789ab', provider: 'dRPC', proven: false }))).toBe(true)
+  })
+
+  it.each([
+    ['the light client', 'Helios'],
+    ['a spaced spelling of the light client', 'H e l i o s'],
+    ['Orivon', 'Orivon']
+  ])('refuses a node that does not prove its answers under the name of %s', (_what, provider) => {
+    expect(isNameRecord(read({ id: 'n0123456789ab', provider, proven: false }))).toBe(false)
   })
 })
 

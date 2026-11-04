@@ -57,6 +57,8 @@ export interface InternalCallOptions {
   readonly onBehalfOf?: string
   /** The web contents of the tab the work serves, when a tab caused it: a provider that asks the person asks on that tab. Ignored when a `parent` is given. */
   readonly sender?: number
+  /** Work no tab caused: a provider that asks the person asks over the wallet's own page. Used with `sender` absent; ignored when a `parent` is given. */
+  readonly background?: true
   /** Ask exactly this provider, with no fallback. */
   readonly provider?: string
   /**
@@ -77,6 +79,8 @@ export interface ServedParties {
   readonly page?: CallingPage
   /** The web contents of the page the chain serves, when a page started it. */
   readonly sender?: number
+  /** Set when main made the call for work no tab caused (`InternalCallOptions.background`). */
+  readonly background?: true
   /** Set when the call came through `callInternal`, which only main-process code can make: a caller's name alone never says so. */
   readonly internal?: true
 }
@@ -362,6 +366,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
             ...(served.onBehalfOf === undefined ? {} : { onBehalfOf: served.onBehalfOf }),
             ...(served.page === undefined ? {} : { page: served.page }),
             ...(served.sender === undefined ? {} : { sender: served.sender }),
+            ...(served.background === undefined ? {} : { background: served.background }),
             ...(internals.has(context) ? { internal: true as const } : {})
           }
     },
@@ -379,7 +384,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         if (!next.ok) throw fail(next.code, wordsFor(next.code))
         context = { ...next.context, deadlineAt: Math.min(next.context.deadlineAt, started + Math.min(found.deadlineMs, USE_LIMITS.maxCallMs)) }
       } else {
-        context = topLevel(principal, started, found.deadlineMs, options.onBehalfOf, options.sender)
+        context = topLevel(principal, started, found.deadlineMs, options.onBehalfOf, options.sender, options.sender === undefined ? options.background : undefined)
       }
       return await route(principal, code, fn, args, context, options.signal ?? new AbortController().signal, true, options.provider)
     }

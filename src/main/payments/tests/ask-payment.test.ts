@@ -1,0 +1,494 @@
+import { describe, expect, it } from 'vitest'
+import type { Facilitator } from '../../../payments/facilitator.js'
+import { NO_RULES } from '../../../payments/rules.js'
+import type { PaymentRules } from '../../../payments/rules.js'
+import type { Leg, QuotedLeg } from '../../../payments/types.js'
+import type { Confirmation, PaymentHold } from '../../shell/confirm-sheet/ask-confirmation.js'
+import type { ConfirmAnswer, ConfirmSpec } from '../../shell/confirm-sheet/confirm-spec.js'
+import type { PaymentBody, PaymentControl } from '../../shell/confirm-sheet/payment-body.js'
+import { AMOUNTS_CHANGED_WORDS, DEADLINE_PASSED_WORDS, NO_ROUTE_WORDS, NOT_PREPARED_WORDS, NOT_READY_WORDS, NOT_STARTED_WORDS, PRICE_CHANGED_WORDS, REFRESH_MARGIN_MS, TOO_LATE_WORDS, createPaymentSheet } from '../ask-payment.js'
+import type { AskPaymentDeps } from '../ask-payment.js'
+import { readOffer } from '../pay-offer.js'
+import type { PaymentSheetInput, PaymentSheetResult } from '../pay-sheet.js'
+import type { PlanServices } from '../payment-plan.js'
+import type { BeginResult, ConfirmedPayment, PaymentRunner } from '../runner.js'
+
+const NOW = 1_800_000_000_000
+const SITE = 'https://shop.eth'
+const PAYEE = '0x2222222222222222222222222222222222222222'
+const OWN = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
+const ETH = { code: 'ETH_0_1', asset: 'ETH' }
+const USDC = { code: 'ETH_0_1', asset: 'USDC' }
+const TAB = { id: 7 }
+
+interface Pair { readonly id: string, readonly custodial: boolean, fee: bigint, output?: bigint }
+
+/** A facilitator that swaps ETH to USDC at a fee, custodial or not, and prepares what it quoted unless told otherwise. */
+function swapper (pair: Pair, prepared: { current: ((leg: Leg) => { output?: bigint, fee?: bigint }) | undefined }): Facilitator {
+  return {
+    id: pair.id,
+    origin: `https://${pair.id}.example`,
+    mechanisms: ['swap'],
+    serves: (from, to) => from.asset === 'ETH' && to.asset === 'USDC',
+    quote: async (request) => [{
+      from: request.from, to: request.to, mechanism: 'swap', input: 1_000_000_000_000_000n, output: pair.output ?? 25_000_000n, fee: { asset: ETH, amount: pair.fee },
+      expiresAt: NOW + 3_600_000, duration: { expected: 60, worst: 600 }, custody: pair.custodial ? 'custodial' : 'none', whoCanStop: pair.custodial ? ['provider'] : ['you'], ifItFails: 'the provider returns your funds'
+    } satisfies QuotedLeg],
+    prepare: async (leg) => {
+      const change = prepared.current?.(leg) ?? {}
+      return { input: leg.input, output: change.output ?? leg.output, fee: { asset: leg.fee.asset, amount: change.fee ?? leg.fee.amount }, target: leg.target ?? '0xvault' }
+    }
+  }
+}
+
+interface Opened { readonly spec: ConfirmSpec, readonly payment: PaymentControl, readonly answer: (answer: ConfirmAnswer) => void, finished: boolean }
+
+function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, holdings?: bigint, gone?: boolean, noRunner?: boolean, deadlineIn?: number } = {}) {
+  const prepared: { current: ((leg: Leg) => { output?: bigint, fee?: bigint }) | undefined } = { current: undefined }
+  const pairs: Pair[] = [{ id: 'dex-a', custodial: false, fee: 400_000_000_000_000n }, { id: 'dex-b', custodial: true, fee: 100_000_000_000_000n }]
+  const clock = options.now ?? { at: NOW }
+  const rules: PaymentRules = { ...NO_RULES, ...options.rules }
+  const logs: string[] = []
+  const plan: PlanServices = {
+    facilitators: () => { if (state.facilitatorsDown) throw new Error('facilitator down'); return pairs.map((pair) => swapper(pair, prepared)) },
+    supportedAssets: () => [{ asset: ETH, decimals: 18 }, { asset: USDC, decimals: 6 }],
+    holdings: async () => [{ asset: ETH, balance: options.holdings ?? 10n ** 18n }],
+    rules: () => ({ rules: () => rules, ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount === 0n ? 0n : fee.amount / 10n ** 14n }) }),
+    scores: { rate: async (routes) => routes },
+    now: () => clock.at
+  }
+  const opens: Opened[] = []
+  const holds: Array<{ released: number }> = []
+  const begun: ConfirmedPayment[] = []
+  const changes: Array<() => void> = []
+  const state = { icon: 'asking' as string, status: 'running' as string, beginFails: false, facilitatorsDown: false, txid: '0xabc' as string | undefined, outcome: 'paid' as 'paid' | 'failed', ends: false, end: () => {} }
+  const ending = new Promise<void>((resolve) => { state.end = resolve })
+  const runner = {
+    begin: (payment: ConfirmedPayment): BeginResult => {
+      begun.push(payment)
+      return state.beginFails ? { ok: false, reason: 'busy' } : { ok: true, id: 'pay-1', outcome: state.ends ? ending.then(() => state.outcome) : Promise.resolve(state.outcome), txid: Promise.resolve(state.txid) }
+    },
+    view: () => ({ items: [{ id: 'pay-1', status: state.status, legs: [{ icon: state.icon }] }] }),
+    onChange: (listener: () => void) => { changes.push(listener); return () => { changes.splice(changes.indexOf(listener), 1) } }
+  } as unknown as PaymentRunner
+  const deps: AskPaymentDeps = {
+    plan: () => plan,
+    runner: () => options.noRunner === true ? undefined : runner,
+    shell: {
+      findTab: () => options.gone === true ? null : ({ window: {} as never, tabId: 'a', sender: 7 }),
+      open: (_window, _tab, spec, opened) => {
+        let resolve: (answer: ConfirmAnswer) => void = () => {}
+        const answer = new Promise<ConfirmAnswer>((done) => { resolve = done })
+        const entry: Opened = { spec, payment: opened.payment as PaymentControl, answer: (value) => { resolve(value) }, finished: false }
+        opens.push(entry)
+        const confirmation: Confirmation = { answer, failed: async () => {}, finish: () => { entry.finished = true } }
+        return confirmation
+      },
+      hold: () => { const hold = { released: 0 }; holds.push(hold); return { release: () => { hold.released += 1 } } satisfies PaymentHold },
+      stillOn: () => true
+    },
+    ownAddress: async () => OWN,
+    siteScore: async () => ({ level: 4 }),
+    facilitatorName: (id) => id,
+    account: async () => 'Main account',
+    log: (message) => { logs.push(message) }
+  }
+  const sheet = createPaymentSheet(deps)
+  const read = readOffer({ amount: { value: '25.00', unit: 'USD' }, accepts: [{ code: 'ETH_0_1', asset: 'USDC', to: PAYEE }], ...(options.deadlineIn === undefined ? {} : { deadline: new Date(NOW + options.deadlineIn).toISOString() }) }, NOW)
+  if (!read.ok) throw new Error(read.message)
+  const controller = new AbortController()
+  const input: PaymentSheetInput = { origin: SITE, tab: TAB, offer: read.offer, ask: read.ask, signal: controller.signal }
+  const shown = (): Promise<PaymentSheetResult> => sheet.show(input)
+  const until = async (done: () => boolean): Promise<void> => { for (let turn = 0; turn < 200 && !done(); turn += 1) await new Promise((resolve) => setTimeout(resolve, 2)) }
+  const bodyOf = (at = opens.length - 1): PaymentBody => (opens[at] as Opened).payment.frame().body
+  return { shown, until, opens, holds, begun, changes, state, prepared, pairs, logs, controller, bodyOf, clock, plan }
+}
+
+type Ready = ReturnType<typeof setup>
+
+const NEVER_CUSTODIAL: Partial<PaymentRules> = { ethereum: [{ kind: 'never-custodial' }] }
+
+/** The sheet is asked, and which row is which. */
+async function asked (made: Ready): Promise<{ result: Promise<PaymentSheetResult>, pay: string, dimmed: string | undefined }> {
+  const result = made.shown()
+  await made.until(() => made.opens.length > 0)
+  const rows = made.bodyOf().routes
+  return { result, pay: rows.find((row) => row.broken === undefined)?.id ?? '', dimmed: rows.find((row) => row.broken !== undefined)?.id }
+}
+
+describe('the rows of the sheet', () => {
+  it('lists the routes ranked, the first selected, with the rule line and the amount, and asks on the tab that held the page', async () => {
+    const made = setup({ rules: NEVER_CUSTODIAL })
+    const { result } = await asked(made)
+    const body = made.bodyOf()
+    expect(body.amount).toBe('25.00 USD')
+    expect(body.rule).toBe('Your rule: Ethereum payments never custodial')
+    expect(body.routes.map((row) => row.number)).toEqual([1, 2])
+    expect(body.routes[0]).toMatchObject({ account: 'Main account', path: 'ETH (Ethereum) -> USDC (dex-a)', to: '0x2222..2222', toFull: PAYEE, broken: undefined })
+    expect(body.routes[1]?.broken).toBe('breaks your rule: never custodial')
+    expect(body.selected).toBe(body.routes[0]?.id)
+    expect(body.canWaive).toBe(true)
+    expect(made.opens[0]?.spec).toMatchObject({ asker: { kind: 'site', origin: SITE, scoreLevel: 4 }, verb: 'pay 25.00 USD', code: 'PAY_0_1', confirmLabel: 'Pay with 1', risk: 'medium' })
+    made.opens[0]?.answer('reject')
+    await expect(result).resolves.toEqual({ kind: 'closed' })
+  })
+
+  it('describes every step of a route apart from what the provider says of it', async () => {
+    const made = setup()
+    const { result } = await asked(made)
+    expect(made.bodyOf().routes[0]?.legs[0]).toMatchObject({ what: 'swap via dex-a', providerSays: 'the provider returns your funds' })
+    made.opens[0]?.answer('reject')
+    await result
+  })
+
+  it('says no route meets the rules when every row is dimmed, offers to pay without the rule once, and pays nothing selected', async () => {
+    const made = setup({ rules: NEVER_CUSTODIAL })
+    made.pairs.splice(0, 1)
+    const { result, dimmed } = await asked(made)
+    const body = made.bodyOf()
+    expect(body.selected).toBeUndefined()
+    expect(body.notice).toBe(NO_ROUTE_WORDS)
+    expect(body.canWaive).toBe(true)
+    expect(made.opens[0]?.payment.frame().confirmLabel).toBe('Pay')
+    expect(made.opens[0]?.payment.payable(dimmed as string)).toBe(false)
+    made.opens[0]?.answer('reject')
+    await result
+  })
+
+  it('says nothing here can pay when the person holds nothing the page can be paid from', async () => {
+    const made = setup({ holdings: 0n })
+    const { result } = await asked(made)
+    expect(made.bodyOf().routes).toEqual([])
+    expect(made.bodyOf().notice).toBe('Nothing you hold can pay this right now.')
+    made.opens[0]?.answer('reject')
+    await result
+  })
+})
+
+describe('what an answer may name', () => {
+  it('pays only the row main selected: an id main never sent, and a row that is not selected, name nothing', async () => {
+    const made = setup()
+    const { result, pay } = await asked(made)
+    const control = (made.opens[0] as Opened).payment
+    const other = made.bodyOf().routes.find((row) => row.id !== pay)?.id as string
+    expect(control.payable('r99')).toBe(false)
+    expect(control.payable('')).toBe(false)
+    expect(control.payable('dex-a')).toBe(false)
+    expect(control.payable(other)).toBe(false)
+    expect(control.payable(pay)).toBe(true)
+    expect(control.select('r99')).toBe(false)
+    expect(control.select(pay)).toBe(false)
+    made.opens[0]?.answer('reject')
+    await result
+  })
+
+  it('refuses a dimmed row, selected or paid, until the rule is set aside once, and logs that before it ranks again', async () => {
+    const made = setup({ rules: NEVER_CUSTODIAL })
+    const { result, dimmed } = await asked(made)
+    const control = (made.opens[0] as Opened).payment
+    expect(control.select(dimmed as string)).toBe(false)
+    expect(control.payable(dimmed as string)).toBe(false)
+    control.pay(dimmed as string)
+    expect(made.logs).toEqual([])
+    expect(control.waive()).toBe(true)
+    expect(made.logs).toEqual([`[pay] ${SITE} is paid with a rule set aside once: never-custodial`])
+    const after = control.frame()
+    expect(after.risk).toBe('high')
+    expect(after.body.waived).toBe(true)
+    expect(after.body.canWaive).toBe(false)
+    expect(after.body.routes.every((row) => row.broken === undefined)).toBe(true)
+    expect(control.select(dimmed as string)).toBe(true)
+    expect(control.payable(dimmed as string)).toBe(true)
+    expect(control.waive()).toBe(false)
+    made.opens[0]?.answer('reject')
+    await result
+  })
+
+  it('does not change the person\'s rules when it sets one aside', async () => {
+    const rules = { ethereum: [{ kind: 'never-custodial' }] } as const
+    const made = setup({ rules })
+    const { result } = await asked(made)
+    ;(made.opens[0] as Opened).payment.waive()
+    expect(rules.ethereum).toEqual([{ kind: 'never-custodial' }])
+    made.opens[0]?.answer('reject')
+    await result
+  })
+
+  it('moves the selection to a payable row and says which in the button', async () => {
+    const made = setup()
+    const { result, pay } = await asked(made)
+    const control = (made.opens[0] as Opened).payment
+    const other = made.bodyOf().routes.find((row) => row.id !== pay)?.id as string
+    expect(control.select(other)).toBe(true)
+    expect(control.frame().body.selected).toBe(other)
+    expect(control.frame().confirmLabel).toBe('Pay with 2')
+    expect(control.payable(pay)).toBe(false)
+    made.opens[0]?.answer('reject')
+    await result
+  })
+})
+
+describe('Pay', () => {
+  it('is the row pressed: it is prepared for the payee, handed to the runner, and the receipt names the accept and the transaction', async () => {
+    const made = setup()
+    const { result, pay } = await asked(made)
+    const control = (made.opens[0] as Opened).payment
+    control.pay(pay)
+    made.opens[0]?.answer('confirm')
+    const shown = await result
+    expect(shown.kind).toBe('confirmed')
+    expect(made.begun).toHaveLength(1)
+    const begun = made.begun[0] as ConfirmedPayment
+    expect(begun.payer).toEqual({ origin: SITE, sender: 7 })
+    expect(begun.legs.map((leg) => leg.facilitator)).toEqual(['dex-a'])
+    expect(begun.details).toEqual([{ destination: PAYEE }])
+    expect(begun.amount).toBe('25.00')
+    expect(begun.waived).toEqual([])
+    if (shown.kind === 'confirmed') await expect(shown.completion).resolves.toEqual({ kind: 'paid', receipt: { accepted: 0, txid: '0xabc' } })
+  })
+
+  it('records the rules set aside with the payment, and the rest of the payment is as the person saw it', async () => {
+    const made = setup({ rules: NEVER_CUSTODIAL })
+    const { result, dimmed } = await asked(made)
+    const control = (made.opens[0] as Opened).payment
+    control.waive()
+    control.select(dimmed as string)
+    control.pay(dimmed as string)
+    made.opens[0]?.answer('confirm')
+    await result
+    expect((made.begun[0] as ConfirmedPayment).waived).toEqual(['never-custodial'])
+    expect((made.begun[0] as ConfirmedPayment).legs[0]?.facilitator).toBe('dex-b')
+  })
+
+  it('ends as a failed payment when the runner says it did not complete, and when the transaction is unknown', async () => {
+    for (const change of [{ outcome: 'failed' as const }, { txid: undefined }]) {
+      const made = setup()
+      Object.assign(made.state, change)
+      const { result, pay } = await asked(made)
+      ;(made.opens[0] as Opened).payment.pay(pay)
+      made.opens[0]?.answer('confirm')
+      const shown = await result
+      if (shown.kind === 'confirmed') await expect(shown.completion).resolves.toEqual({ kind: 'failed' })
+      else throw new Error('not confirmed')
+    }
+  })
+
+  it('draws the sheet again, and starts nothing, when the facilitator\'s prepared amounts differ from the quote', async () => {
+    const made = setup()
+    made.prepared.current = () => ({ fee: 500_000_000_000_000n })
+    const { result, pay } = await asked(made)
+    const quoted = made.bodyOf().routes[0]?.fee
+    ;(made.opens[0] as Opened).payment.pay(pay)
+    made.opens[0]?.answer('confirm')
+    await made.until(() => made.opens.length > 1)
+    expect(made.begun).toEqual([])
+    expect(made.opens[1]?.payment.frame().body.notice).toBe(AMOUNTS_CHANGED_WORDS)
+    expect(quoted).toBe('fee 0.04 USD')
+    expect(made.bodyOf(1).routes[0]?.fee).toBe('fee 0.05 USD')
+    // The new sheet is asked before the old one is closed, so the page is never left without one.
+    expect(made.opens[0]?.finished).toBe(true)
+    made.opens[1]?.answer('reject')
+    await expect(result).resolves.toEqual({ kind: 'closed' })
+  })
+
+  it('does not start the payment on a press that names no row', async () => {
+    const made = setup()
+    const { result } = await asked(made)
+    made.opens[0]?.answer('confirm')
+    await made.until(() => made.opens.length > 1)
+    expect(made.begun).toEqual([])
+    expect(made.opens[1]?.payment.frame().body.notice).toBe(PRICE_CHANGED_WORDS)
+    made.opens[1]?.answer('reject')
+    await result
+  })
+
+  it('reads a quote that runs out within the margin again, and draws the sheet again when it changed', async () => {
+    const made = setup()
+    const { result, pay } = await asked(made)
+    made.pairs[0]!.fee = 700_000_000_000_000n
+    made.clock.at = NOW + 3_600_000 - REFRESH_MARGIN_MS + 1
+    ;(made.opens[0] as Opened).payment.pay(pay)
+    made.opens[0]?.answer('confirm')
+    await made.until(() => made.opens.length > 1)
+    expect(made.begun).toEqual([])
+    expect(made.opens[1]?.payment.frame().body.notice).toBe(PRICE_CHANGED_WORDS)
+    made.opens[1]?.answer('reject')
+    await result
+  })
+
+  it('draws the sheet again with a notice, and starts nothing, when reading the quote again fails', async () => {
+    const made = setup()
+    const { result, pay } = await asked(made)
+    made.clock.at = NOW + 3_600_000 - REFRESH_MARGIN_MS + 1
+    made.state.facilitatorsDown = true
+    ;(made.opens[0] as Opened).payment.pay(pay)
+    made.opens[0]?.answer('confirm')
+    await made.until(() => made.opens.length > 1)
+    expect(made.begun).toEqual([])
+    expect(made.opens[1]?.payment.frame().body.notice).toBe(NOT_PREPARED_WORDS)
+    made.opens[1]?.answer('reject')
+    await result
+  })
+
+  it('goes on with a quote read again that is the same sheet', async () => {
+    const made = setup()
+    const { result, pay } = await asked(made)
+    made.clock.at = NOW + 3_600_000 - REFRESH_MARGIN_MS + 1
+    ;(made.opens[0] as Opened).payment.pay(pay)
+    made.opens[0]?.answer('confirm')
+    await result
+    expect(made.begun).toHaveLength(1)
+    expect(made.opens).toHaveLength(1)
+  })
+
+  it('draws the sheet again when the runner cannot start the payment', async () => {
+    const made = setup()
+    made.state.beginFails = true
+    const { result, pay } = await asked(made)
+    ;(made.opens[0] as Opened).payment.pay(pay)
+    made.opens[0]?.answer('confirm')
+    await made.until(() => made.opens.length > 1)
+    expect(made.opens[1]?.payment.frame().body.notice).toBe(NOT_STARTED_WORDS)
+    made.opens[1]?.answer('reject')
+    await result
+  })
+})
+
+describe('the tab\'s hold', () => {
+  it('is taken before anything is planned, and ends with the sheet when the person says no', async () => {
+    const made = setup()
+    const { result } = await asked(made)
+    expect(made.holds).toHaveLength(1)
+    expect(made.holds[0]?.released).toBe(0)
+    made.opens[0]?.answer('reject')
+    await result
+    expect(made.holds[0]?.released).toBe(1)
+  })
+
+  it('stays from Pay until the last leg has been asked for its signature, then ends', async () => {
+    const made = setup()
+    made.state.ends = true
+    const { result, pay } = await asked(made)
+    ;(made.opens[0] as Opened).payment.pay(pay)
+    made.opens[0]?.answer('confirm')
+    await result
+    expect(made.holds[0]?.released).toBe(0)
+    made.changes.forEach((listener) => { listener() })
+    expect(made.holds[0]?.released).toBe(0)
+    made.state.icon = 'sending'
+    made.changes.forEach((listener) => { listener() })
+    expect(made.holds[0]?.released).toBe(1)
+    expect(made.changes).toEqual([])
+  })
+
+  it('ends when the runner lets the payment go before its last signature', async () => {
+    const made = setup()
+    made.state.ends = true
+    const { result, pay } = await asked(made)
+    ;(made.opens[0] as Opened).payment.pay(pay)
+    made.opens[0]?.answer('confirm')
+    await result
+    made.state.status = 'stopped'
+    made.changes.forEach((listener) => { listener() })
+    expect(made.holds[0]?.released).toBe(1)
+  })
+
+  it('ends when the runner parks a leg, which is asked again only from the person\'s own Ask again', async () => {
+    const made = setup()
+    made.state.ends = true
+    const { result, pay } = await asked(made)
+    ;(made.opens[0] as Opened).payment.pay(pay)
+    made.opens[0]?.answer('confirm')
+    await result
+    made.state.status = 'waiting'
+    made.changes.forEach((listener) => { listener() })
+    expect(made.holds[0]?.released).toBe(1)
+  })
+
+  it('ends with an abort, and the sheet is closed', async () => {
+    const made = setup()
+    const { result } = await asked(made)
+    made.controller.abort()
+    made.opens[0]?.answer('cancelled')
+    await expect(result).resolves.toEqual({ kind: 'closed' })
+    expect(made.holds[0]?.released).toBe(1)
+  })
+
+  it('is never taken for a tab that is gone, and no sheet is shown', async () => {
+    const made = setup({ gone: true })
+    await expect(made.shown()).resolves.toEqual({ kind: 'closed' })
+    expect(made.holds).toEqual([])
+    expect(made.opens).toEqual([])
+  })
+
+  it('lists no row and says the payments are not ready when the runner has not started', async () => {
+    const made = setup({ noRunner: true })
+    const { result } = await asked(made)
+    expect(made.bodyOf().routes).toEqual([])
+    expect(made.bodyOf().notice).toBe(NOT_READY_WORDS)
+    made.opens[0]?.answer('reject')
+    await result
+  })
+})
+
+describe('the deadline the site set', () => {
+  it('offers the routes expected to finish before it, and none that would end after it', async () => {
+    const early = setup({ deadlineIn: 61_000 })
+    const shown = await asked(early)
+    expect(early.bodyOf().routes).toHaveLength(2)
+    early.opens[0]?.answer('reject')
+    await shown.result
+
+    const late = setup({ deadlineIn: 59_000 })
+    const none = await asked(late)
+    expect(late.bodyOf().routes).toEqual([])
+    expect(late.bodyOf().notice).toBe(TOO_LATE_WORDS)
+    expect(late.bodyOf().selected).toBeUndefined()
+    late.opens[0]?.answer('reject')
+    await none.result
+  })
+
+  it('hands the deadline to the runner with the payment, and none when the page set none', async () => {
+    const dated = setup({ deadlineIn: 600_000 })
+    const first = await asked(dated)
+    ;(dated.opens[0] as Opened).payment.pay(first.pay)
+    dated.opens[0]?.answer('confirm')
+    await first.result
+    expect((dated.begun[0] as ConfirmedPayment).deadlineAt).toBe(NOW + 600_000)
+
+    const open = setup()
+    const second = await asked(open)
+    ;(open.opens[0] as Opened).payment.pay(second.pay)
+    open.opens[0]?.answer('confirm')
+    await second.result
+    expect(open.begun[0] as ConfirmedPayment).not.toHaveProperty('deadlineAt')
+  })
+
+  it('refuses Pay for a row that is now expected to finish after the deadline, though the deadline has not passed, and starts nothing', async () => {
+    const made = setup({ deadlineIn: 120_000 })
+    const { result, pay } = await asked(made)
+    made.clock.at = NOW + 70_000
+    ;(made.opens[0] as Opened).payment.pay(pay)
+    made.opens[0]?.answer('confirm')
+    await made.until(() => made.opens.length > 1)
+    expect(made.begun).toEqual([])
+    expect(made.opens[1]?.payment.frame().body.notice).toBe(TOO_LATE_WORDS)
+    made.opens[1]?.answer('reject')
+    await result
+  })
+
+  it('pays nothing once it has passed: Pay draws the sheet again with no row to pay, and starts nothing', async () => {
+    const made = setup({ deadlineIn: 120_000 })
+    const { result, pay } = await asked(made)
+    made.clock.at = NOW + 120_000
+    ;(made.opens[0] as Opened).payment.pay(pay)
+    made.opens[0]?.answer('confirm')
+    await made.until(() => made.opens.length > 1)
+    expect(made.begun).toEqual([])
+    expect(made.opens[1]?.payment.frame().body.notice).toBe(DEADLINE_PASSED_WORDS)
+    expect(made.bodyOf(1).routes).toEqual([])
+    expect(made.bodyOf(1).selected).toBeUndefined()
+    made.opens[1]?.answer('reject')
+    await expect(result).resolves.toEqual({ kind: 'closed' })
+  })
+})

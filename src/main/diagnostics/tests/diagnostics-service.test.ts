@@ -1,9 +1,11 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DiagnosticsService, LOG_GONE_LINE } from '../diagnostics-service.js'
 import type { ServiceEnv } from '../diagnostics-service.js'
+import { captureConsole, LOG_RING_LINES } from '../log-ring.js'
+import { LOG_AGAIN_MS } from '../problem-notes.js'
 import { forgetSecrets, noteSecret } from '../secret-scrub.js'
 
 let root: string
@@ -230,6 +232,21 @@ describe('the log of an older crash', () => {
 })
 
 describe('the log', () => {
+  it('opens the file with the run\'s facts when it has them, and the previous log is still found by its run', () => {
+    const run = { version: '0.4.2', commit: 'abc', channel: 'source', platform: 'linux', arch: 'x64', osRelease: '6.8.0', electron: '44.7.0', chromium: '142', packaged: false, isPrivate: false, switches: ['ORIVON_PROFILE'] }
+    const first = new DiagnosticsService(env({ run }))
+    first.log('log', 'one')
+    first.end()
+    const header = readFileSync(join(root, 'diagnostics', 'logs', 'current.log'), 'utf8').split('\n')[0]
+    expect(header).toContain(`run ${first.sessionId} ---`)
+    expect(header).toContain('orivon 0.4.2 (build abc)')
+    expect(header).toContain('ORIVON_ switches ORIVON_PROFILE')
+
+    const second = new DiagnosticsService(env({ run }))
+    second.begin()
+    expect(second.logSourceOf({ sessionId: first.sessionId } as never)).toBe('previous')
+  })
+
   it('keeps lines in the ring and writes them to current.log on a flush', () => {
     const service = new DiagnosticsService(env())
     service.log('error', 'something broke')
@@ -258,5 +275,100 @@ describe('a key in an Ethereum server\'s address the person typed in Settings', 
     const record = service.record({ kind: 'main-error', process: 'main', reason: 'crashed', exitCode: null, message: `failed ${KEY}`, stack: `at ${KEY}`, page: `https://x/?k=${KEY}` })
     expect(JSON.stringify(record)).not.toContain(KEY)
     expect(readFileSync(join(root, 'diagnostics', 'crashes.json'), 'utf8')).not.toContain(KEY)
+  })
+})
+
+describe('a problem noted', () => {
+  const KEY = 'FAKE-KEY-0123456789abcdef'
+  let warned: string[]
+
+  beforeEach(() => {
+    warned = []
+    vi.spyOn(console, 'warn').mockImplementation((text: unknown) => { warned.push(String(text)) })
+  })
+  afterEach(() => { vi.restoreAllMocks() })
+
+  it('is kept as a note and written as one console line naming it', () => {
+    const service = new DiagnosticsService(env())
+    const note = service.noteProblem({ area: 'ipfs-node', summary: 'The IPFS node did not start.', code: 'exit-1' })
+    expect(note).toMatchObject({ area: 'ipfs-node', summary: 'The IPFS node did not start.', code: 'exit-1', count: 1, at: '2026-10-07T10:00:00Z' })
+    expect(service.problems()).toEqual([note])
+    expect(warned).toEqual([`[problem ${note?.id}] ipfs-node: The IPFS node did not start. (exit-1)`])
+  })
+
+  it('puts the detail in the line, a stack cut to its first frames, and never in the note', () => {
+    const service = new DiagnosticsService(env())
+    const stack = ['Error: spawn ENOENT', ...Array.from({ length: 8 }, (_, index) => `    at frame${index} (/x/y.js:${index}:1)`)].join('\n')
+    const note = service.noteProblem({ area: 'ipfs-node', summary: 'The IPFS node did not start.', detail: stack })
+    expect(warned).toHaveLength(1)
+    expect(warned[0]).not.toContain('\n')
+    expect(warned[0]).toContain(' -- Error: spawn ENOENT | at frame0 (/x/y.js:0:1)')
+    expect(warned[0]).toContain('at frame4')
+    expect(warned[0]).not.toContain('at frame5')
+    expect(JSON.stringify(note)).not.toContain('ENOENT')
+    expect(JSON.stringify(service.problems())).not.toContain('frame0')
+  })
+
+  it('reaches the ring and current.log as that one line, through the console wrapper', () => {
+    const service = new DiagnosticsService(env())
+    const restore = captureConsole(console, (level, text) => { service.log(level, text) })
+    const note = service.noteProblem({ area: 'update', summary: 'The update could not be checked.' })
+    restore()
+    service.end()
+    const lines = service.logLines().filter((line) => line.includes('[problem'))
+    expect(lines).toEqual([`2026-10-07T10:00:00.000Z WARN [problem ${note?.id}] update: The update could not be checked.`])
+    expect(readFileSync(join(root, 'diagnostics', 'logs', 'current.log'), 'utf8')).toContain(lines[0])
+  })
+
+  it('has a key the person typed in Settings scrubbed from the note and the line, detail included', () => {
+    noteSecret(KEY)
+    const service = new DiagnosticsService(env())
+    const note = service.noteProblem({ area: 'light-client', summary: `Could not reach https://mainnet.infura.io/v3/${KEY}`, code: KEY, detail: `answered 401 for ${KEY}` })
+    expect(JSON.stringify(note)).not.toContain(KEY)
+    expect(JSON.stringify(service.problems())).not.toContain(KEY)
+    expect(warned.join('\n')).not.toContain(KEY)
+    expect(warned[0]).toContain('answered 401 for ••••')
+  })
+
+  it('writes a repeat again only once a minute has passed since the last line, and keeps the note\'s id', () => {
+    const service = new DiagnosticsService(env())
+    const first = service.noteProblem({ area: 'load', summary: 'The page did not load.' })
+    clock += 30_000
+    const second = service.noteProblem({ area: 'load', summary: 'The page did not load.' })
+    expect(warned).toHaveLength(1)
+    clock += LOG_AGAIN_MS - 30_000 - 1
+    service.noteProblem({ area: 'load', summary: 'The page did not load.' })
+    expect(warned).toHaveLength(1)
+    clock += 1
+    const fourth = service.noteProblem({ area: 'load', summary: 'The page did not load.' })
+    expect(warned).toHaveLength(2)
+    expect(new Set([first?.id, second?.id, fourth?.id]).size).toBe(1)
+    expect(service.problems()).toEqual([{ ...first, lastAt: '2026-10-07T10:01:00Z', count: 4 }])
+  })
+
+  it('refuses an area that is not a tag, with no note and no line', () => {
+    const service = new DiagnosticsService(env())
+    expect(service.noteProblem({ area: 'The IPFS node', summary: 'It did not start.' })).toBeUndefined()
+    expect(service.problems()).toEqual([])
+    expect(warned).toEqual([])
+  })
+
+  it('keeps the line most recently written for a note, for a report to start its log with after the ring has lost it', () => {
+    const service = new DiagnosticsService(env())
+    const note = service.noteProblem({ area: 'load', summary: 'The page did not load.', detail: 'first' })
+    expect(service.problemLineOf(note?.id as string)).toBe(`2026-10-07T10:00:00.000Z WARN [problem ${note?.id}] load: The page did not load. -- first`)
+    clock += LOG_AGAIN_MS
+    service.noteProblem({ area: 'load', summary: 'The page did not load.', detail: 'second' })
+    expect(service.problemLineOf(note?.id as string)).toContain('-- second')
+    for (let index = 0; index < LOG_RING_LINES; index += 1) service.log('log', `line ${index}`)
+    expect(service.logLines().some((line) => line.includes('[problem'))).toBe(false)
+    expect(service.problemLineOf(note?.id as string)).toContain('[problem')
+  })
+
+  it('is kept in memory for this run: a new run starts with none', () => {
+    const first = new DiagnosticsService(env())
+    first.noteProblem({ area: 'load', summary: 'The page did not load.' })
+    first.end()
+    expect(new DiagnosticsService(env()).problems()).toEqual([])
   })
 })

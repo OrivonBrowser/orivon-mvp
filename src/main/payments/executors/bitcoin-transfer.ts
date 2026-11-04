@@ -7,7 +7,7 @@ import { btcRateInBounds, MAX_BTC_FEE_RATE } from '../../../payments/fees.js'
 import { decodeAddress } from '../../../wallet/btc/btc-address.js'
 import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
 import { estimateVSize, readPsbt, viewInputsForFee, viewOutputs } from '../../../wallet/btc/psbt-inspect.js'
-import type { ConfirmedLeg, LegState } from './executor.js'
+import type { ConfirmedLeg, LegState, Payer } from './executor.js'
 import { failed, isAbsorbing, LegError, refuse, REFUSAL_GRACE_MS } from './executor.js'
 import type { BtcPort, SignPort } from './ports.js'
 import { PortError } from './ports.js'
@@ -31,8 +31,37 @@ export async function startBitcoin (deps: BitcoinDeps, input: ConfirmedLeg, sign
   const { leg, prepared, payer, destination } = input
   const amount = leg.output
   if (leg.input !== amount || prepared.input !== amount || prepared.output !== amount) return refuse('the amounts of the leg do not match')
+  if (decodeAddress(destination) === null || prepared.target !== destination) return refuse('the prepared leg is not for this payee')
+  const signed = await signPayment(deps, { payer, destination, amount }, signal)
+  return {
+    executor: EXECUTOR_ID,
+    phase: 'signed',
+    network: 'bitcoin',
+    payer: payer.origin,
+    from: signed.from,
+    signedHex: bytesToHex(signed.raw),
+    txid: signed.txid,
+    expected: { kind: 'bitcoin', to: destination, amount: amount.toString() },
+    signedAt: deps.now()
+  }
+}
+
+/** The signed transaction of a payment, with the address it was paid from and its id. */
+export interface SignedPayment {
+  readonly from: string
+  readonly raw: Uint8Array
+  readonly txid: string
+}
+
+/**
+ * Builds the payment of exactly `amount` to `destination` from the paying address's coins, reads the wallet's PSBT back before anything is
+ * signed (one output pays the payee that amount, the only other output is the wallet's own change, the fee is what the inputs leave over),
+ * has it signed on the payer's tab, and reads the signed bytes back. The leg that calls it has checked what the amount and the payee are.
+ */
+export async function signPayment (deps: BitcoinDeps, request: { readonly payer: Payer, readonly destination: string, readonly amount: bigint }, signal: AbortSignal): Promise<SignedPayment> {
+  const { payer, destination, amount } = request
   const payee = decodeAddress(destination)
-  if (payee === null || prepared.target !== destination) return refuse('the prepared leg is not for this payee')
+  if (payee === null) return refuse('the prepared leg is not for this payee')
   if (amount <= 0n || amount > BigInt(Number.MAX_SAFE_INTEGER)) return refuse('the amount cannot be paid')
 
   const from = await deps.btc.address(payer, signal)
@@ -60,17 +89,7 @@ export async function startBitcoin (deps: BitcoinDeps, input: ConfirmedLeg, sign
   const read = readSignedBitcoinTransaction(raw)
   const same = read !== null && read.outputs.length === outputs.length && outputs.every((output) => read.outputs.some((made) => made.amount === output.amount && sameBytes(made.script, output.script)))
   if (read === null || !same) throw new LegError('refused', 'the signed transaction is not the payment that was confirmed')
-  return {
-    executor: EXECUTOR_ID,
-    phase: 'signed',
-    network: 'bitcoin',
-    payer: payer.origin,
-    from,
-    signedHex: bytesToHex(raw),
-    txid: read.txid,
-    expected: { kind: 'bitcoin', to: destination, amount: amount.toString() },
-    signedAt: deps.now()
-  }
+  return { from, raw, txid: read.txid }
 }
 
 export async function advanceBitcoin (deps: BitcoinDeps, state: LegState, signal: AbortSignal): Promise<LegState> {

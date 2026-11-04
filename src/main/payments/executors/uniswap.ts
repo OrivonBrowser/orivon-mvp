@@ -6,7 +6,7 @@
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { APPROVAL_GAS_ESTIMATE, APPROVAL_GAS_LIMIT, priceRoutes, readPayee, SWAP_GAS_ESTIMATE, SWAP_GAS_LIMIT, UNISWAP_ID } from '../../../payments/facilitators/uniswap.js'
 import type { PricedRoute } from '../../../payments/facilitators/uniswap.js'
-import { approvalsFor, readSwapPair, swapCall, tokenAllowanceCall } from '../../../payments/facilitators/uniswap-swap.js'
+import { amountInMaxOf, approvalsFor, readSwapPair, swapCall, tokenAllowanceCall } from '../../../payments/facilitators/uniswap-swap.js'
 import type { Approval, SwapPair } from '../../../payments/facilitators/uniswap-swap.js'
 import { ethFeesInBounds } from '../../../payments/fees.js'
 import type { EthFees } from '../../../payments/fees.js'
@@ -177,14 +177,16 @@ async function begin (deps: UniswapExecutorDeps, nonces: NonceLedger, input: Con
   if (priced === null) throw new LegError('unavailable', 'no pool prices the swap now')
   if (priced.amountIn > leg.input) return refuse('the price has moved past the limit that was confirmed')
 
+  // What the swap may spend is the confirmed limit or, when the price is lower now, that price and its margin: no wrap and no allowance is above the fresh quote.
+  const cap = amountInMaxOf(priced.amountIn) < leg.input ? amountInMaxOf(priced.amountIn) : leg.input
   const deadline = BigInt(Math.floor(leg.expiresAt / 1000))
-  const swap = swapCall({ pair, route: priced.route, amountOut: leg.output, amountInMax: leg.input, recipient: sameAddress(payee.address, from) ? MSG_SENDER : payee.address, deadline })
-  const approvals = await missingApprovals(run, pair, leg.input, deadline)
+  const swap = swapCall({ pair, route: priced.route, amountOut: leg.output, amountInMax: cap, recipient: sameAddress(payee.address, from) ? MSG_SENDER : payee.address, deadline })
+  const approvals = await missingApprovals(run, pair, cap, deadline)
   const [coin, held] = await Promise.all([ports.eth.balance(from, signal), pair.input.kind === 'token' ? ports.eth.tokenBalance(pair.input.token.contract, from, signal) : Promise.resolve(0n)])
   // A coin is paid inside the call, which can be simulated now; a token's call can only be simulated once its allowances are mined.
   const early = pair.input.kind === 'coin' ? await gasFor(run, swap, SWAP_GAS_LIMIT) : undefined
   const feeCap = ((early ?? SWAP_GAS_ESTIMATE) + APPROVAL_GAS_ESTIMATE * BigInt(approvals.length)) * fees.maxFeePerGas
-  if (pair.input.kind === 'coin' ? coin < swap.value + feeCap : held < leg.input || coin < feeCap) return refuse('the paying address does not hold enough for this payment')
+  if (pair.input.kind === 'coin' ? coin < swap.value + feeCap : held < cap || coin < feeCap) return refuse('the paying address does not hold enough for this payment')
 
   for (const approval of approvals) await approve(run, approval)
   checkTime(run)

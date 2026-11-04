@@ -63,6 +63,8 @@ interface Analysis {
   readonly unprovenInputs: number
   readonly contradictory: boolean
   readonly spendsMoreThanItHolds: boolean
+  /** An input is spent through a script, as the refund of a swap is: the coins are taken back by the time lock, not moved by the person's key alone. */
+  readonly scriptPath: boolean
   readonly risk: BtcRisk
 }
 
@@ -120,7 +122,8 @@ function analyse (tx: NonNullable<ReturnType<typeof readPsbt>>, context: BtcDeco
   const rate = feeKnown ? Number(fee) / vsize : null
   const expensive = (shareOfSent !== null && shareOfSent > HIGH_FEE_SHARE) || (rate !== null && rate > HIGH_FEE_RATE) || (feeKnown && base === 0n && fee > 0n)
   const risk: BtcRisk = unprovenInputs > 0 || contradictory || spendsMoreThanItHolds ? 'severe' : payments.length > 0 || burned > 0n || expensive ? 'high' : 'medium'
-  return { payments, toYou, notes, burned, fee, vsize, shareOfSent, rate, replaceable: signalsReplacement(views), lockTime: tx.lockTime, unprovenInputs, contradictory, spendsMoreThanItHolds, risk }
+  const scriptPath = views.some((view) => (tx.getInput(view.index).tapLeafScript?.length ?? 0) > 0)
+  return { payments, toYou, notes, burned, fee, vsize, shareOfSent, rate, replaceable: signalsReplacement(views), lockTime: tx.lockTime, unprovenInputs, contradictory, spendsMoreThanItHolds, scriptPath, risk }
 }
 
 function paymentText (payments: readonly Payment[], shown: number): string {
@@ -151,7 +154,7 @@ function factsOf (found: Analysis): string | null {
     if (found.burned > 0n) warnings.push(`Warning: ${formatBtc(found.burned)} BTC is destroyed by a data output`)
     const parts = [
       ...warnings,
-      found.payments.length > 0 ? paymentText(found.payments, shown) : found.toYou > 0n ? 'Move coins between your own addresses' : 'Nothing is sent and nothing comes back to you, so the coins go to the fee',
+      found.payments.length > 0 ? paymentText(found.payments, shown) : found.toYou > 0n && found.scriptPath ? `Take back ${formatBtc(found.toYou)} BTC that a swap holds for you, through its time lock` : found.toYou > 0n ? 'Move coins between your own addresses' : 'Nothing is sent and nothing comes back to you, so the coins go to the fee',
       ...(found.toYou > 0n && found.payments.length > 0 ? [`${formatBtc(found.toYou)} BTC comes back to you`] : []),
       ...(found.notes.length > 0 ? [`Includes ${found.notes.join(' and ')}`] : []),
       feeText(found),
