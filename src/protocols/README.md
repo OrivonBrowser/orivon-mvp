@@ -13,7 +13,7 @@ that runs a node of Orivon's own on this computer; [`swarm-node/`](swarm-node/) 
 process that runs Nym's mixnet client and offers it to the tunnel for apps as a SOCKS5 server. [`account-signer/`](account-signer/) loads no site: it is the process that holds the built-in Account's seeds and signs, with no network.
 
 Two top-level files are small shared facts: [`reserved-names.ts`](reserved-names.ts), the top-level domains no protocol
-or integration may claim (also read by [`src/integrations/reserved.ts`](../integrations/reserved.ts)), and
+or integration may claim and `HOME_NETWORK_SUFFIXES`, the home-network suffixes that the HTTPS-only upgrade ([`../main/privacy/https-only.ts`](../main/privacy/https-only.ts)) and the light client's server check ([`verifier-host/light-client/server-address.ts`](verifier-host/light-client/server-address.ts)) also read (also read by [`src/integrations/reserved.ts`](../integrations/reserved.ts)), and
 [`installed-names.ts`](installed-names.ts), `installedNamesDescriptor`, which turns the namespaces of installed
 name-resolution integrations into one protocol descriptor and drops each entry that is malformed or already declared, and `withInstalledNames`,
 which adds that protocol to the ones a verifier host makes its registry from. `address.ts`'s `learnNamespaces` takes the descriptor once, at launch.

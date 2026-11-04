@@ -11,7 +11,7 @@ const signal = new AbortController().signal
 
 interface Seen { principal: string, code: string, fn: string, args: readonly unknown[], options: { onBehalfOf?: string, sender?: number } }
 
-function rig (answer: (seen: Seen) => unknown) {
+function rig (answer: (seen: Seen) => unknown, proven: RouterPortsDeps['provenRead'] = async () => ({ value: null, proven: true })) {
   const seen: Seen[] = []
   const ports = createThorchainPorts({
     callInternal: (async (principal: string, code: string, fn: string, args: readonly unknown[], options: Seen['options']) => {
@@ -21,7 +21,7 @@ function rig (answer: (seen: Seen) => unknown) {
       if (result instanceof Error) throw result
       return result
     }) as RouterPortsDeps['callInternal'],
-    provenRead: async () => ({ value: null, proven: true }),
+    provenRead: proven,
     ownBitcoinAddresses: async (receive) => [receive]
   })(SITE)
   return { ports, seen }
@@ -35,6 +35,20 @@ const quoteAnswer = {
 const vaultAnswer = { chain: 'BTC', address: 'bc1qvault', router: null, halted: false, globalTradingPaused: false, chainTradingPaused: false, chainLpActionsPaused: false, gasRate: '5', gasRateUnits: 'satsperbyte', outboundFee: '1', dustThreshold: '10000' }
 
 describe('the THORNode and wallet ports', () => {
+  it('reads the code of an address through the light client for the paying site, and takes an answer it did not check for none', async () => {
+    const reads: Array<{ fn: string, args: readonly unknown[], options: unknown }> = []
+    const code = Uint8Array.of(0x60, 0x80)
+    const answer = (value: unknown, proven: boolean): RouterPortsDeps['provenRead'] => async (fn, args, options) => { reads.push({ fn, args, options }); return { value, proven } }
+    const r = rig(() => undefined, answer(code, true))
+    expect(await r.ports.code('0x2222222222222222222222222222222222222222', signal)).toEqual(code)
+    expect(reads).toMatchObject([{ fn: 'getCode', args: ['0x2222222222222222222222222222222222222222', 'latest'], options: { caller: PAYMENTS_PRINCIPAL, onBehalfOf: SITE } }])
+    expect(r.seen).toHaveLength(0)
+    expect(await rig(() => undefined, answer(new Uint8Array(), true)).ports.code('0x1', signal)).toEqual(new Uint8Array())
+    await expect(rig(() => undefined, answer(code, false)).ports.code('0x1', signal)).rejects.toBeInstanceOf(PortError)
+    await expect(rig(() => undefined, answer('0x6080', true)).ports.code('0x1', signal)).rejects.toBeInstanceOf(PortError)
+    await expect(rig(() => undefined, async () => { throw new Error('no node') }).ports.code('0x1', signal)).rejects.toBeInstanceOf(PortError)
+  })
+
   it('asks the node standard as the payments principal on behalf of the paying site and reads the answers back as bigints', async () => {
     const r = rig(({ fn }) => fn === 'quote' ? quoteAnswer : fn === 'inboundAddresses' ? [vaultAnswer] : fn === 'depositStatus' ? null : undefined)
     const quote = await r.ports.thornode.quote({ from: 'BTC.BTC', to: 'ETH.ETH', amount: 5n, destination: '0xabc' }, signal)

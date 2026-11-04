@@ -13,7 +13,7 @@ import type { FixtureServer } from '../support/qa-helpers.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { captureState, checkState, prepareWindow, type Rect } from '../support/qa-visual.js'
 import { popoverShown, waitFor } from '../support/smoke-helpers.mjs'
-import { LIGHTNING_WORDS, LINK_NOTICE_TITLE, noticeQuestion } from '../../src/main/wallet/bitcoin-link-plan.js'
+import { NO_ROUTE_WORDS, LINK_NOTICE_TITLE, noticeQuestion } from '../../src/main/wallet/bitcoin-link-plan.js'
 import { answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, panelFits, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { PANEL_SPEC, PANEL_URL, launchPanelSite, pageAt, windowViews } from '../integrations/panel-support.js'
 import { HID_PANEL_URL, askFromPanel, launchHidSite, openHidPanelSheet, plugKey } from '../integrations/hid-panel-support.js'
@@ -189,11 +189,11 @@ for (const scheme of SCHEMES) {
       await stubNativeDialogs(app)
       await visit(app, chrome, `${server.origin}/`)
       await runPhase('visual state of the notice for a Lightning-only bitcoin: link', async (check) => {
-        await askDevQuestion(app, noticeQuestion('https://shop.example', { title: LINK_NOTICE_TITLE, message: LIGHTNING_WORDS }))
+        await askDevQuestion(app, noticeQuestion('https://shop.example', { title: LINK_NOTICE_TITLE, message: NO_ROUTE_WORDS }))
         const panel = await waitQuestion(app)
         await panel.waitForSelector('.q:not(.arming)')
         const said = await readQuestion(panel)
-        check('the heading, the sentence and the page asking are shown, with a Close and nothing else to press', said.title === 'Bitcoin payment link' && said.message === LIGHTNING_WORDS && said.origin.includes('shop.example') && said.buttons.join('|') === 'Close' && !said.warning, JSON.stringify(said))
+        check('the heading, the sentence and the page asking are shown, with a Close and nothing else to press', said.title === 'Bitcoin payment link' && said.message === NO_ROUTE_WORDS && said.origin.includes('shop.example') && said.buttons.join('|') === 'Close' && !said.warning, JSON.stringify(said))
         const fit = await panelFits(panel)
         check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
         await prepareWindow(app)

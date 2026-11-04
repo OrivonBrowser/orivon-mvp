@@ -1,0 +1,186 @@
+// The swaps the browser made with a Lightning service, kept in `<userData>/payments/boltz-swaps.json` before any coins are locked to them,
+// and the next unused index of the refund keys. A swap's refund is built from its record alone, so a record is written whole and
+// atomically (`writeFileAtomic`) before `save` returns, and a refund index is written before `takeIndex` returns, so a restart can never
+// hand a key out twice. The file is untrusted input: every field is checked against the shape this version writes, a record that does not
+// fit stays in the file as text and is never acted on, and a file that is not this version's is set aside whole.
+import { mkdirSync, readFileSync, renameSync } from 'node:fs'
+import { join } from 'node:path'
+import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
+import type { BoltzNetwork, BoltzSwapRecord, SwapStore } from '../../payments/facilitators/boltz.js'
+
+export const SWAP_FILE = 'boltz-swaps.json'
+export const SWAP_ASIDE_PREFIX = `${SWAP_FILE}.unreadable-`
+/** Records the file holds. A refundable swap is never dropped to make room: only a settled one, oldest first. */
+export const MAX_SWAPS = 256
+export const MAX_FILE_BYTES = 2_097_152
+/** The largest file set aside that is still read for the keys it used. */
+const MAX_SALVAGE_BYTES = 33_554_432
+const MAX_UNREADABLE = 8
+const MAX_RAW_ENTRY = 16_384
+/** The highest index a hardened-free child key takes. */
+const MAX_INDEX = 0x7fffffff
+
+/** A swap record with the one field the store adds. */
+export type KeptSwap = BoltzSwapRecord & { readonly settledAt?: number }
+
+export interface BoltzSwapStore extends SwapStore {
+  /** The swap that locks to `address`, or undefined. */
+  find: (address: string) => KeptSwap | undefined
+  /** The next unused refund index; the index after it is on disk when this returns. Throws when it could not be written. */
+  takeIndex: () => number
+  /** Marks swap `id` as over (paid, or refunded), so its record may be dropped when the file is full. */
+  settle: (id: string) => void
+}
+
+export interface SwapStoreOptions {
+  /** `<userData>/payments`. Left out, nothing is read or written. */
+  readonly dir?: string
+  readonly now: () => number
+  readonly log?: (message: string) => void
+}
+
+type Json = Record<string, unknown>
+
+const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value)
+const natural = (value: unknown, max = Number.MAX_SAFE_INTEGER): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= max
+const hexOf = (value: unknown, bytes: number): value is string => typeof value === 'string' && new RegExp(`^[0-9a-f]{${String(bytes * 2)}}$`).test(value)
+const leafOf = (value: unknown): value is string => typeof value === 'string' && value.length <= 400 && /^(?:[0-9a-f]{2})+$/.test(value)
+
+const ID = /^[A-Za-z0-9]{6,32}$/
+const INVOICE = /^ln[a-z0-9]{1,4090}$/
+const KEY = /^0[23][0-9a-f]{64}$/
+const ADDRESS = /^[a-z0-9]{14,90}$/
+
+/** One record, checked field by field; a field this version does not know is dropped. */
+export function readSwap (value: unknown): KeptSwap | undefined {
+  if (!isObject(value)) return undefined
+  const { id, network, createdAt, invoice, paymentHash, invoiceSats, refundIndex, refundPublicKey, claimPublicKey, timeoutBlockHeight, expectedAmount, address, internalKey, merkleRoot, outputKey, claimLeaf, refundLeaf, settledAt } = value
+  if (typeof id !== 'string' || !ID.test(id) || (network !== 'mainnet' && network !== 'regtest') || !natural(createdAt)) return undefined
+  if (typeof invoice !== 'string' || !INVOICE.test(invoice) || !hexOf(paymentHash, 32) || !natural(invoiceSats) || invoiceSats < 1) return undefined
+  if (!natural(refundIndex, MAX_INDEX) || typeof refundPublicKey !== 'string' || !KEY.test(refundPublicKey) || typeof claimPublicKey !== 'string' || !KEY.test(claimPublicKey)) return undefined
+  if (!natural(timeoutBlockHeight, 2_000_000_000) || timeoutBlockHeight < 1 || !natural(expectedAmount) || expectedAmount < 1) return undefined
+  if (typeof address !== 'string' || !ADDRESS.test(address) || !hexOf(internalKey, 32) || !hexOf(merkleRoot, 32) || !hexOf(outputKey, 32) || !leafOf(claimLeaf) || !leafOf(refundLeaf)) return undefined
+  if (settledAt !== undefined && !natural(settledAt)) return undefined
+  return { id, network: network as BoltzNetwork, createdAt, invoice, paymentHash, invoiceSats, refundIndex, refundPublicKey, claimPublicKey, timeoutBlockHeight, expectedAmount, address, internalKey, merkleRoot, outputKey, claimLeaf, refundLeaf, ...(settledAt === undefined ? {} : { settledAt }) }
+}
+
+interface Loaded {
+  readonly swaps: readonly KeptSwap[]
+  readonly nextIndex: number
+  readonly unreadable: readonly string[]
+  readonly whole: boolean
+}
+
+/** The refund keys a file set aside has used: the counter and every index a record names, so the store that starts again never hands one out twice. */
+function usedIndexes (text: string): number {
+  if (text.length > MAX_SALVAGE_BYTES) return 0
+  let parsed: unknown
+  try { parsed = JSON.parse(text) } catch { return 0 }
+  if (!isObject(parsed)) return 0
+  let high = natural(parsed['nextIndex'], MAX_INDEX + 1) ? parsed['nextIndex'] as number : 0
+  const swaps = parsed['swaps']
+  if (Array.isArray(swaps)) for (const entry of swaps) if (isObject(entry) && natural(entry['refundIndex'], MAX_INDEX)) high = Math.max(high, (entry['refundIndex'] as number) + 1)
+  return high
+}
+
+function readFile (text: string): Loaded {
+  const bad: Loaded = { swaps: [], nextIndex: usedIndexes(text), unreadable: [], whole: true }
+  if (text.length > MAX_FILE_BYTES) return bad
+  let parsed: unknown
+  try { parsed = JSON.parse(text) } catch { return bad }
+  if (!isObject(parsed) || parsed['version'] !== 1 || !natural(parsed['nextIndex'], MAX_INDEX + 1) || !Array.isArray(parsed['swaps'])) return bad
+  const swaps: KeptSwap[] = []
+  const unreadable: string[] = []
+  const kept = parsed['unreadable']
+  if (Array.isArray(kept)) for (const raw of kept) if (typeof raw === 'string' && unreadable.length < MAX_UNREADABLE) unreadable.push(raw.slice(0, MAX_RAW_ENTRY))
+  for (const entry of parsed['swaps']) {
+    const swap = readSwap(entry)
+    if (swap !== undefined && swaps.length < MAX_SWAPS && !swaps.some((other) => other.id === swap.id || other.address === swap.address)) swaps.push(swap)
+    else if (unreadable.length < MAX_UNREADABLE) unreadable.push(JSON.stringify(entry ?? null).slice(0, MAX_RAW_ENTRY))
+  }
+  // An index a record uses is spent, whatever the counter says.
+  const used = swaps.reduce((high, swap) => Math.max(high, swap.refundIndex + 1), 0)
+  return { swaps, nextIndex: Math.max(parsed['nextIndex'] as number, used), unreadable, whole: false }
+}
+
+export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
+  const log = options.log ?? ((message: string) => { console.warn(message) })
+  const { dir } = options
+  let swaps: KeptSwap[] = []
+  let nextIndex = 0
+  let unreadable: readonly string[] = []
+  if (dir !== undefined) {
+    const path = join(dir, SWAP_FILE)
+    let text: string | undefined
+    try {
+      text = readFileSync(path, 'utf8')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') log(`[payments] the swaps file could not be read: ${(error as Error).message}`)
+    }
+    if (text !== undefined) {
+      const loaded = readFile(text)
+      if (loaded.whole) {
+        nextIndex = loaded.nextIndex
+        const aside = `${SWAP_ASIDE_PREFIX}${String(options.now())}`
+        try {
+          renameSync(path, join(dir, aside))
+          log(`[payments] the swaps file was not one this version wrote, and was kept as ${aside}`)
+        } catch (error) {
+          log(`[payments] the swaps file could not be set aside: ${(error as Error).message}`)
+        }
+      } else {
+        swaps = [...loaded.swaps]
+        nextIndex = loaded.nextIndex
+        unreadable = loaded.unreadable
+      }
+    }
+  }
+
+  /** Writes the file whole; throws when the disk refuses. */
+  function write (): void {
+    if (dir === undefined) return
+    mkdirSync(dir, { recursive: true, mode: 0o700 })
+    writeFileAtomic(join(dir, SWAP_FILE), `${JSON.stringify({ version: 1, nextIndex, swaps, unreadable })}\n`, 0o600)
+  }
+
+  return {
+    find: (address) => swaps.find((swap) => swap.address === address),
+    takeIndex () {
+      if (nextIndex > MAX_INDEX) throw new RangeError('the refund keys are used up')
+      const index = nextIndex
+      // The counter moves before the write is tried, so an index whose write failed is lost, never given out twice.
+      nextIndex += 1
+      write()
+      return index
+    },
+    save: async (record) => {
+      if (swaps.some((swap) => swap.id === record.id || swap.address === record.address)) throw new Error('a swap with this id or address is already kept')
+      let next = [...swaps]
+      if (next.length >= MAX_SWAPS) {
+        const oldest = next.filter((swap) => swap.settledAt !== undefined).sort((a, b) => (a.settledAt ?? 0) - (b.settledAt ?? 0))[0]
+        if (oldest === undefined) throw new Error('no room for another swap: every one kept can still be refunded')
+        next = next.filter((swap) => swap !== oldest)
+      }
+      const before = swaps
+      swaps = [...next, record]
+      try {
+        write()
+      } catch (error) {
+        swaps = before
+        throw error
+      }
+    },
+    settle (id) {
+      const kept = swaps.find((swap) => swap.id === id)
+      if (kept === undefined || kept.settledAt !== undefined) return
+      const before = swaps
+      swaps = swaps.map((swap) => swap === kept ? { ...swap, settledAt: options.now() } : swap)
+      try {
+        write()
+      } catch (error) {
+        swaps = before
+        log(`[payments] the swaps file could not be saved: ${(error as Error).message}`)
+      }
+    }
+  }
+}

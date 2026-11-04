@@ -104,8 +104,9 @@ export interface PinnedProbe {
 }
 
 /** Pins the probe site's files for `origin` in a loader store under `folder`, as an install would, and returns the hash of the bundle. */
-export async function pinSealProbe (folder: string, origin: string): Promise<PinnedProbe> {
-  const entries = Object.entries(sealProbeFiles()).map(([path, text]) => ({ path: `/${path}`, content: new TextEncoder().encode(text) }))
+export async function pinSealProbe (folder: string, origin: string, manifest: Record<string, unknown> = {}): Promise<PinnedProbe> {
+  const files = sealProbeFiles()
+  const entries = Object.entries({ ...files, '.well-known/orivon.json': JSON.stringify({ ...JSON.parse(files['.well-known/orivon.json']!), ...manifest }) }).map(([path, text]) => ({ path: `/${path}`, content: new TextEncoder().encode(text) }))
   const tree = await bundleTree(entries)
   const storage = nodeLoaderStorageIn(folder)
   for (const entry of entries) await storage.writeAsset(origin, entry.path, entry.content)

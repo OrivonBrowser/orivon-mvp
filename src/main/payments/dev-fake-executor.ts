@@ -5,12 +5,15 @@
 import { createHash } from 'node:crypto'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import type { Facilitator } from '../../payments/facilitator.js'
-import type { Leg } from '../../payments/types.js'
+import { NO_RULES } from '../../payments/rules.js'
+import type { PaymentRules } from '../../payments/rules.js'
+import { PAYMENT_TYPES, sameAsset } from '../../payments/types.js'
+import type { AssetRef, Leg, SupportedAsset } from '../../payments/types.js'
 import type { PaymentsView } from '../wallet/wallet-popover-view.js'
 import type { LegExecutor, LegState } from './executors/executor.js'
 import { LegError } from './executors/executor.js'
 import type { PaymentPorts } from './executors/direct-transfer.js'
-import type { PaymentsServices } from './payments-subsystem.js'
+import type { PaymentRulesSource, PaymentsServices } from './payments-subsystem.js'
 import { confirmedPayment } from './runner.js'
 import type { PaymentRunner, Problem } from './runner.js'
 
@@ -20,6 +23,8 @@ const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __OR
 export const FAKE_ID = 'dev-fake'
 /** The same executor, whose last leg locks its funds and ends in `refund-pending` once confirmed. */
 export const FAKE_LOCK_ID = 'dev-fake-lock'
+/** A facilitator whose swaps hold the person's funds: the rows it makes are the ones a rule against custody dims. */
+export const FAKE_CUSTODIAL_ID = 'dev-fake-custodial'
 const PAYEE = '0x2222222222222222222222222222222222222222'
 const CONFIRMATIONS = 2
 
@@ -52,13 +57,24 @@ export interface DevPaymentsSeam {
   readonly executorFor: (facilitatorId: string) => LegExecutor | undefined
   readonly executorIds: readonly string[]
   readonly facilitatorFor: (facilitatorId: string) => Facilitator | undefined
+  /** The fake facilitators a payment sheet is planned over, after the built-in ones. */
+  readonly quoters: readonly Facilitator[]
+  readonly assets: readonly SupportedAsset[]
+  /** The rules a spec sets through `ORIVON_TEST_PAYMENT_RULES`, if it does. */
+  readonly rules: PaymentRulesSource | undefined
   readonly pollMs: number | undefined
   readonly attach: (runner: PaymentRunner) => void
 }
 
 const ETH = { code: 'ETH_0_1', asset: 'ETH' } as const
 const USDC = { code: 'ETH_0_1', asset: 'USDC' } as const
+/** The coin a route of two steps passes through. */
+const DAI = { code: 'ETH_0_1', asset: 'DAI' } as const
 const FEE = { asset: ETH, amount: 0n } as const
+/** What a fake swap asks, so the rows differ in what they cost. */
+const SWAP_FEE = { asset: ETH, amount: 400_000_000_000_000n } as const
+const CUSTODIAL_FEE = { asset: ETH, amount: 100_000_000_000_000n } as const
+const isDevAsset = (asset: AssetRef): boolean => sameAsset(asset, ETH) || sameAsset(asset, USDC) || sameAsset(asset, DAI)
 
 function legOf (at: number, last: boolean, facilitator: string): Leg {
   const swap = !last
@@ -128,13 +144,27 @@ function executorOf (id: string, locks: boolean, portsFor: (origin: string) => P
 }
 
 function facilitatorOf (id: string): Facilitator {
+  const custodial = id === FAKE_CUSTODIAL_ID
   return {
     id,
     origin: 'https://dev-fake.invalid',
-    mechanisms: ['transfer', 'swap'],
-    quote: async (request) => [{ from: request.from, to: request.to, mechanism: request.from.asset === request.to.asset ? 'transfer' : 'swap', input: request.amount, output: request.amount, fee: FEE, expiresAt: Date.now() + 3_600_000, duration: { expected: 60, worst: 600 }, custody: 'none', whoCanStop: ['you'], ifItFails: 'nothing is lost' }],
+    mechanisms: custodial ? ['swap'] : ['transfer', 'swap'],
+    serves: (from, to) => isDevAsset(from) && isDevAsset(to) && !(custodial && sameAsset(from, to)),
+    quote: async (request) => {
+      const swap = !sameAsset(request.from, request.to)
+      return [{ from: request.from, to: request.to, mechanism: swap ? 'swap' : 'transfer', input: request.amount, output: request.amount, fee: swap ? (custodial ? CUSTODIAL_FEE : SWAP_FEE) : FEE, expiresAt: Date.now() + 3_600_000, duration: { expected: swap ? 60 : 30, worst: 600 }, custody: custodial ? 'custodial' : 'none', whoCanStop: custodial ? ['provider'] : ['you'], ifItFails: 'nothing is lost' }]
+    },
     prepare: async (leg, details) => ({ input: leg.input, output: leg.output, fee: leg.fee, target: details.destination })
   }
+}
+
+/** The rules a test sets: per kind of funds, the list `ORIVON_TEST_PAYMENT_RULES` names. Fees are priced only when they are zero, as with no price source. */
+function rulesFromEnv (): PaymentRulesSource | undefined {
+  const text = process.env['ORIVON_TEST_PAYMENT_RULES']
+  if (text === undefined || text === '') return undefined
+  const given = JSON.parse(text) as Partial<PaymentRules>
+  const rules = Object.fromEntries(PAYMENT_TYPES.map((type) => [type, given[type] ?? NO_RULES[type]])) as unknown as PaymentRules
+  return { rules: () => rules, ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount === 0n ? 0n : undefined }) }
 }
 
 /** The fake facilitators and executors and the hook that starts a payment over them, in a build that carries the seam; undefined in an ordinary build. */
@@ -142,11 +172,15 @@ export function devPaymentsSeam (services: Pick<PaymentsServices, 'portsFor'>): 
   if (!SEAM_ENABLED) return undefined
   const plain = executorOf(FAKE_ID, false, services.portsFor)
   const locking = executorOf(FAKE_LOCK_ID, true, services.portsFor)
+  const custodial = executorOf(FAKE_CUSTODIAL_ID, false, services.portsFor)
   const poll = Number(process.env['ORIVON_TEST_PAYMENTS_POLL_MS'])
   return {
-    executorFor: (id) => id === FAKE_ID ? plain : id === FAKE_LOCK_ID ? locking : undefined,
-    executorIds: [FAKE_ID, FAKE_LOCK_ID],
-    facilitatorFor: (id) => id === FAKE_ID || id === FAKE_LOCK_ID ? facilitatorOf(id) : undefined,
+    executorFor: (id) => id === FAKE_ID ? plain : id === FAKE_LOCK_ID ? locking : id === FAKE_CUSTODIAL_ID ? custodial : undefined,
+    executorIds: [FAKE_ID, FAKE_LOCK_ID, FAKE_CUSTODIAL_ID],
+    facilitatorFor: (id) => id === FAKE_ID || id === FAKE_LOCK_ID || id === FAKE_CUSTODIAL_ID ? facilitatorOf(id) : undefined,
+    quoters: [facilitatorOf(FAKE_ID), facilitatorOf(FAKE_CUSTODIAL_ID)],
+    assets: [{ asset: ETH, decimals: 18 }, { asset: USDC, decimals: 6 }, { asset: DAI, decimals: 18 }],
+    rules: rulesFromEnv(),
     pollMs: Number.isFinite(poll) && poll > 0 ? poll : undefined,
     attach: (runner) => {
       const outcomes: DevPayments['outcomes'] = []

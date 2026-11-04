@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ADDRESS_SUFFIX, describeProtocol, namespacesOf } from '../protocol.js'
 import { BUILTIN_PROTOCOLS } from '../builtin.js'
 import { INSTALLED_NAMES_ID, installedNamesDescriptor } from '../installed-names.js'
-import { RESERVED_TOP_LEVEL_DOMAINS } from '../reserved-names.js'
+import { HOME_NETWORK_SUFFIXES, RESERVED_TOP_LEVEL_DOMAINS } from '../reserved-names.js'
 
 describe('installedNamesDescriptor', () => {
   it('serves the namespaces installed resolvers claim as one protocol, frozen', () => {
@@ -44,7 +44,13 @@ describe('the special-use names', () => {
     expect(() => describeProtocol({ id: 'p', schemes: [], topLevelDomains: [ADDRESS_SUFFIX] })).toThrow(/reserved/)
   })
 
-  it.each(['alt', 'arpa', 'example', 'internal', 'invalid', 'local', 'localhost', 'onion', 'test', 'lan', 'home', 'corp', 'mail', 'intranet', 'private'])('refuses .%s to a protocol', (domain) => {
+  it.each(['alt', 'arpa', 'example', 'internal', 'invalid', 'local', 'localdomain', 'localhost', 'onion', 'test', 'lan', 'home', 'corp', 'mail', 'intranet', 'private'])('refuses .%s to a protocol', (domain) => {
     expect(() => describeProtocol({ id: 'p', schemes: [], topLevelDomains: [domain] })).toThrow(/reserved/)
+  })
+})
+
+describe('the names a home network uses for its own machines', () => {
+  it('are all reserved, so a name one of them ends in is never routed to the verifier', () => {
+    for (const suffix of HOME_NETWORK_SUFFIXES) expect(RESERVED_TOP_LEVEL_DOMAINS.has(suffix.split('.').at(-1) as string), suffix).toBe(true)
   })
 })

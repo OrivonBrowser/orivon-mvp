@@ -3,12 +3,13 @@
 // the adapter that asks for a call hands in the context the call serves, and the integration is sent its depth and deadline only.
 import { fail, isOrivonErrorLike } from '../../broker/errors.js'
 import type { Principal } from '../../broker/policy/principal.js'
-import { satisfiesCode } from '../../broker/policy/standard-code.js'
+import { moduleCodeOf, satisfiesCode } from '../../broker/policy/standard-code.js'
 import { untilEnded } from '../../broker/transport/dispatch/use.js'
 import { answerRuleBroken, measureClonedBytes } from '../../broker/transport/use-validation.js'
 import type { CodeHandleSpec, UseAuthorization, UseCall, UseRouter } from '../../broker/use-contracts.js'
 import { USE_LIMITS } from '../../contracts/index.js'
 import type { OrivonErrorCode } from '../../contracts/index.js'
+import { ACCOUNT_CODE } from '../../integrations/dependency-graph.js'
 import { parseFromIntegration } from '../../integrations/host-protocol.js'
 import type { FromIntegration, ToIntegration } from '../../integrations/host-protocol.js'
 import { nested, topLevel } from '../../standards/call-context.js'
@@ -26,6 +27,16 @@ export interface ChannelDoors {
   handleFor (code: string, options: { readonly provided: boolean, readonly groups?: readonly string[] }): CodeHandleSpec | null
   authorize (code: string, fn: string, args: readonly unknown[], chainRoot?: string): UseAuthorization
   checkResult (code: string, fn: string, value: unknown): boolean
+}
+
+/**
+ * The Account's door for an integration a site runs for itself (`../wallet/account-specific-door.ts`), bound to this host's principal. The Account
+ * is the browser's alone, so the broker never lets an integration use it; a host this door is given for is answered here instead, and only here.
+ */
+export interface ChannelAccountDoor {
+  /** The functions the host's `use('ACCOUNT_0_1')` is given, or null when this integration is not one a site runs for itself now. */
+  readonly offers: () => readonly string[] | null
+  readonly call: (call: { readonly fn: string, readonly args: readonly unknown[], readonly serves: CallContext | undefined, readonly signal: AbortSignal }) => Promise<unknown>
 }
 
 export interface ChannelDeps {
@@ -48,6 +59,7 @@ export interface ChannelDeps {
   readonly provideWaitMs?: number
   /** Settles when the port is connected to the document: the provide-wait window starts then, not when the channel is made. */
   readonly connected?: Promise<unknown>
+  readonly account?: ChannelAccountDoor
 }
 
 /** A call the browser asks the integration to answer. */
@@ -212,20 +224,51 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     held.finish({ ok: true, value: message.value })
   }
 
+  /** The functions the Account's door gives for `code`, or null when `code` is not the Account's or the door is not offered to this host. */
+  const accountFunctions = (code: string): readonly string[] | null => moduleCodeOf(code) === ACCOUNT_CODE ? deps.account?.offers() ?? null : null
+
   function onUse (message: Extract<FromIntegration, { type: 'use' }>): void {
     try {
       if (message.codes.some((code) => !declaresUse(code))) throw fail('denied', 'this code is not one the integration declares')
-      const specs = message.codes.map((code) => doors.handleFor(code, { provided: router.hasProvider(code, principal), ...(message.groups === undefined ? {} : { groups: message.groups }) }))
+      const specs = message.codes.map((code): CodeHandleSpec | null => {
+        const own = accountFunctions(code)
+        if (own !== null) return { code, functions: [...own] }
+        return doors.handleFor(code, { provided: router.hasProvider(code, principal), ...(message.groups === undefined ? {} : { groups: message.groups }) })
+      })
       answer(message.id, { ok: true, value: specs })
     } catch (error) {
       answer(message.id, { ok: false, code: codeOf(error) })
     }
   }
 
+  /** A call of the Account, answered by the door and by nothing else; what it serves is the chain of the call the host is answering, never the host's own say. */
+  async function callAccount (message: Extract<FromIntegration, { type: 'call-code' }>, door: ChannelAccountDoor): Promise<unknown> {
+    const parent = message.serving === undefined ? undefined : pending.get(message.serving)
+    const started = now()
+    let serves: CallContext | undefined
+    if (parent !== undefined) {
+      const next = nested(parent.serves, principal, started)
+      if (!next.ok) throw fail(next.code, 'the call cannot be made inside this one')
+      serves = { ...next.context, onBehalfOf: parent.serves.onBehalfOf ?? parent.serves.caller }
+    }
+    if (measureClonedBytes(message.args, USE_LIMITS.callPayloadBytes) === null) throw fail('invalid', 'the arguments are not plain data within the size a call may have')
+    if (!door.offers()?.includes(message.fn)) throw fail('invalid', 'not a function of this code')
+    const deadlineAt = serves?.deadlineAt ?? started + USE_LIMITS.maxCallMs
+    const value = await untilEnded(deadlineAt - started, [closing.signal, parent?.ended.signal], async (stop) => await door.call({ fn: message.fn, args: message.args, serves, signal: stop }))
+    if (!doors.checkResult(message.code, message.fn, value)) throw fail('unavailable', `${message.fn}: the answer did not have the shape the standard defines`)
+    if (answerRuleBroken(message.code, message.fn, value)) throw fail('invalid', `${message.fn}: the answer must set exactly one of its fields`)
+    return value
+  }
+
   async function onCallCode (message: Extract<FromIntegration, { type: 'call-code' }>): Promise<void> {
     let authorization: UseAuthorization | undefined
     try {
       if (!declaresUse(message.code)) throw fail('denied', 'this code is not one the integration declares')
+      const door = accountFunctions(message.code) === null ? undefined : deps.account
+      if (door !== undefined) {
+        answer(message.id, { ok: true, value: await callAccount(message, door) })
+        return
+      }
       // A request is nested only inside a call this host is answering now; a `serving` it was never sent is a call on its own behalf.
       const parent = message.serving === undefined ? undefined : pending.get(message.serving)
       const started = now()

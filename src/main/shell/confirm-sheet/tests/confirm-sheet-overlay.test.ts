@@ -221,3 +221,132 @@ describe('closing and disposing', () => {
     expect(answers).toEqual(['cancelled'])
   })
 })
+
+describe('a payment sheet: the rows are main\'s and a press names one', () => {
+  const row = (id: string, broken?: string) => ({ id, number: 1, account: undefined, path: 'ETH -> USDC', to: '0x22..22', toFull: '0x22', score: 'L4', fee: 'fee none', time: 'about 1 min', broken, legs: [] })
+
+  /** A control with two rows: r1 payable and selected, r2 dimmed until the rule is set aside. */
+  function paying () {
+    const state = { selected: 'r1', waived: false, pays: [] as string[], moves: [] as string[] }
+    const control = {
+      frame: () => ({
+        body: { kind: 'payment' as const, amount: '25.00 USD', rule: undefined, routes: [row('r1'), row('r2', state.waived ? undefined : 'breaks your rule: never custodial')], selected: state.selected, notice: undefined, canWaive: !state.waived, waived: state.waived },
+        confirmLabel: state.selected === 'r1' ? 'Pay with 1' : 'Pay with 2',
+        risk: state.waived ? 'high' as const : 'medium' as const,
+        operationScore: 'not rated' as const
+      }),
+      select: (route: string) => { if (route === state.selected || !['r1', 'r2'].includes(route) || (route === 'r2' && !state.waived)) return false; state.selected = route; state.moves.push(route); return true },
+      waive: () => { if (state.waived) return false; state.waived = true; return true },
+      payable: (route: string) => route === state.selected,
+      pay: (route: string) => { state.pays.push(route) }
+    }
+    const base = new EventEmitter()
+    const sent: unknown[] = []
+    const closes: number[] = []
+    const window = { window: base, overlays: { send: () => {} } }
+    const answers: string[] = []
+    const handler = createConfirmSheet(() => clock.at)({ window, services: {}, send: (event: unknown) => { sent.push(event) }, close: () => { closes.push(clock.at) } } as never)
+    const id = holdConfirmation(window as never, { ...SPEC, risk: 'medium', body: control.frame().body }, (answer) => { answers.push(answer) }, control)
+    const view = handler.show?.({ id }) as { body: { selected: string }, confirmLabel: string, doublePress: boolean }
+    handler.request({ type: 'drawn', id })
+    advance(GUARD_MS)
+    return { handler, id, view, sent, answers, state, closes }
+  }
+
+  it('draws the rows from main\'s frame: the selection, the label and the risk are the control\'s, not the spec the sheet was asked with', () => {
+    const { view } = paying()
+    expect(view.body.selected).toBe('r1')
+    expect(view.confirmLabel).toBe('Pay with 1')
+    expect(view.doublePress).toBe(false)
+  })
+
+  it('pays the row it names, after the guard, with one press for a payment whose rules are all kept', () => {
+    const { handler, id, answers, state, sent } = paying()
+    handler.request({ type: 'press', id, button: 'confirm', route: 'r1' })
+    expect(state.pays).toEqual(['r1'])
+    expect(answers).toEqual(['confirm'])
+    expect(sent).not.toContainEqual({ type: 'again', ms: DOUBLE_PRESS_MS })
+  })
+
+  it('ignores a press that names a row main did not select, a dimmed row, or an id it never sent', () => {
+    const { handler, id, answers, state } = paying()
+    for (const route of ['r2', 'r99', '', 'dex-a', '__proto__']) handler.request({ type: 'press', id, button: 'confirm', route })
+    expect(state.pays).toEqual([])
+    expect(answers).toEqual([])
+  })
+
+  it('ignores a plain press of the accepting button on a payment sheet, which pays no row', () => {
+    const { handler, id, answers } = paying()
+    handler.request({ type: 'press', id, button: 'confirm' })
+    expect(answers).toEqual([])
+  })
+
+  it('ignores a press that names a row on a sheet that is not a payment\'s', () => {
+    const { handler, id, answers } = ready({ ...SPEC, risk: 'medium' })
+    handler.request({ type: 'press', id, button: 'confirm', route: 'r1' })
+    expect(answers).toEqual([])
+  })
+
+  it('draws the sheet again when another row is selected, and the guard starts over', () => {
+    const { handler, id, answers, state, sent } = paying()
+    handler.request({ type: 'select', id, route: 'r2' })
+    expect(state.moves).toEqual([])
+    handler.request({ type: 'waive', id })
+    handler.request({ type: 'select', id, route: 'r2' })
+    expect(state.moves).toEqual(['r2'])
+    const views = sent.filter((event) => (event as { type?: string }).type === 'view') as Array<{ view: { confirmLabel: string, body: { selected: string }, doublePress: boolean } }>
+    expect(views.at(-1)?.view).toMatchObject({ confirmLabel: 'Pay with 2', body: { selected: 'r2' }, doublePress: true })
+    // The person pressed Pay on the row now drawn: the guard has not yet run, so the press does nothing.
+    handler.request({ type: 'press', id, button: 'confirm', route: 'r2' })
+    expect(answers).toEqual([])
+    handler.request({ type: 'drawn', id })
+    advance(GUARD_MS)
+    handler.request({ type: 'press', id, button: 'confirm', route: 'r2' })
+    expect(answers).toEqual([])
+    advance(MIN_SECOND_PRESS_MS)
+    handler.request({ type: 'press', id, button: 'confirm', route: 'r2' })
+    expect(answers).toEqual(['confirm'])
+    expect(state.pays).toEqual(['r2'])
+  })
+
+  it('makes a press that was on its way to the row before the selection moved wait out the guard again', () => {
+    const { handler, id, answers, state } = paying()
+    handler.request({ type: 'waive', id })
+    handler.request({ type: 'press', id, button: 'confirm', route: 'r1' })
+    expect(answers).toEqual([])
+    expect(state.pays).toEqual([])
+  })
+
+  it('takes a select or a waive only from the sheet on screen, in its first phase, from a payment sheet', () => {
+    const { handler, id, state } = paying()
+    handler.request({ type: 'select', id: 'someone-else', route: 'r2' })
+    handler.request({ type: 'waive', id: 'someone-else' })
+    expect(state.waived).toBe(false)
+    const other = ready()
+    other.handler.request({ type: 'waive', id: other.id })
+    other.handler.request({ type: 'select', id: other.id, route: 'r2' })
+    expect(other.sent).toEqual([])
+    handler.request({ type: 'press', id, button: 'confirm', route: 'r1' })
+    handler.request({ type: 'waive', id })
+    expect(state.waived).toBe(false)
+  })
+
+  it('reads only the commands of the exact shape', () => {
+    const { handler, id, state } = paying()
+    handler.request({ type: 'select', id, route: 'r2', extra: 1 })
+    handler.request({ type: 'select', id, route: 5 })
+    handler.request({ type: 'waive', id, route: 'r2' })
+    handler.request({ type: 'press', id, button: 'confirm', route: 'r1', more: true })
+    handler.request({ type: 'waive', id: 7 })
+    expect(state.waived).toBe(false)
+    expect(state.moves).toEqual([])
+    expect(state.pays).toEqual([])
+  })
+
+  it('does not pay before the wash behind the sheet is up', () => {
+    const { handler, id, state } = paying()
+    cover.up = false
+    handler.request({ type: 'press', id, button: 'confirm', route: 'r1' })
+    expect(state.pays).toEqual([])
+  })
+})

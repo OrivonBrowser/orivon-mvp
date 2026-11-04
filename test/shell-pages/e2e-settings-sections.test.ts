@@ -1,12 +1,14 @@
 // The Settings sections that report on and control what is particular to
 // Orivon: the apps that hold permissions and taking one back, the Ethereum light
 // client and its switch, usage statistics (off until chosen, the exact text
-// shown, the switch, Delete my data and the privacy notice), and looking for updates (off until turned on).
+// shown, the switch, Delete my data and the privacy notice), looking for updates (off until turned on), and the way to the
+// bug report form.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, launchElectron, mainOutput } from '../support/launch-electron.mjs'
+import { bindingOf, keyCapsOf } from '../support/e2e-helpers.js'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { openWeb3site } from '../support/web3sites-support.js'
@@ -307,6 +309,28 @@ it('looks for updates by default, and keeps it off once it is turned off', async
 
     await toggle.click()
     expect(await waitFor(() => { try { return (JSON.parse(readFileSync(join(userData, 'settings.json'), 'utf8')) as { values: Record<string, unknown> }).values['updates.check'] === false } catch { return false } })).toBe(true)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, TEST_TIMEOUT_MS)
+
+it('lists "Report a problem" after About, and its button opens the report form in a tab of its own', async () => {
+  const { app, chrome } = await launched()
+  try {
+    const page = await openSettings(app, chrome, '/report')
+    expect((await page.locator('.nav-item').allTextContents()).slice(-2)).toEqual(['About', 'Report a problem'])
+    expect(await page.locator('.nav-item.current').textContent()).toBe('Report a problem')
+    expect(await page.locator('#row-report-shortcut .value').textContent()).toBe(keyCapsOf(bindingOf('report.open')).join('+'))
+
+    const before = await chrome.locator('.tab').count()
+    await page.getByRole('button', { name: 'Open the report form' }).click()
+    expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://report') && !w.isClosed()))).toBe(true)
+    const form = app.windows().find((w) => w.url().startsWith('orivon://report') && !w.isClosed()) as Page
+    await form.waitForSelector('#report-what')
+    // The form is a tab of its own, and Settings stays in the tab it was in.
+    expect(await chrome.locator('.tab').count()).toBe(before + 1)
+    expect(app.windows().filter((w) => w.url().startsWith('orivon://settings') && !w.isClosed()).length).toBe(1)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

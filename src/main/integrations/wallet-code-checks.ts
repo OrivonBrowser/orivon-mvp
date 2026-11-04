@@ -2,7 +2,9 @@
 // list through `ADDRESS_LIST_0_1`, so the tests of the coin's own module (`ETH_0_1`, `NOSTR_0_1`) run through the proxy the wallet would use,
 // over a test Account that holds a published key and a test network that answers the chain only; the person's Account is never reached.
 // A list is asked what it describes and held to the coin's keys and to the lists the build offers. Nothing here writes.
-import type { AddressListIntegration, CryptoIntegration, StandardCode } from '../../contracts/index.js'
+import { parseStandardCode, moduleCodeOf } from '../../broker/policy/standard-code.js'
+import type { AddressListIntegration, CryptoIntegration, Integration, StandardCode } from '../../contracts/index.js'
+import { ACCOUNT_CODE, INSTALLABLE_CRYPTO_CODES, LISTABLE_CODES } from '../../integrations/dependency-graph.js'
 import type { ConformanceInvoke, ConformanceReport } from '../../standards/conformance.js'
 import { runConformance } from '../../standards/conformance.js'
 import { ethConformanceInvoke } from '../../wallet/eth/conformance.js'
@@ -18,8 +20,7 @@ import { createIntegrationAddressList, ADDRESS_LIST_CODE } from '../wallet/integ
 import { createIntegrationCrypto, CRYPTO_RULES_CODE } from '../wallet/integration-crypto.js'
 import { conformanceFailed, listUnusable, nodeNotStarted, nodeNotStopped, nodeUnchecked } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
-import { INSTALLABLE_CRYPTO_CODES, LISTABLE_CODES } from '../../integrations/dependency-graph.js'
-import { walletCoin } from './install-refusals.js'
+import { accountOnTheFly, ownCoinOnTheFly, walletCoin } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { ConformanceDeps } from './conformance-at-install.js'
 
@@ -29,6 +30,21 @@ export function walletCodeRefusals (declaration: { readonly type: string, readon
   const shipped = declaration.type === 'crypto' ? INSTALLABLE_CRYPTO_CODES : LISTABLE_CODES
   const wrong = (declaration.codes ?? []).filter((code) => !shipped.includes(code) || payloadTypesFor(code).length === 0)
   return wrong.length === 0 ? [] : [walletCoin(declaration.type, shipped, wrong)]
+}
+
+/**
+ * What a site's own integration is held to in place of `walletCodeRefusals`. Its crypto answers a coin that site itself defines (a code whose definer is the site's own host) to that site alone, never
+ * one the wallet asks an installed Crypto for, and the only integration of a site's own that may use the person's Account is such a crypto: a type
+ * that can reach a network would carry what the Account derives out.
+ */
+export function onTheFlyWalletRefusals (declaration: Integration, origin: string): readonly Refusal[] {
+  if (declaration.type === 'address-list') return walletCodeRefusals(declaration)
+  if (declaration.type !== 'crypto') {
+    return (declaration.uses ?? []).some((use) => moduleCodeOf(use.code) === ACCOUNT_CODE) ? [accountOnTheFly(declaration.type)] : []
+  }
+  const site = URL.canParse(origin) ? new URL(origin).hostname : undefined
+  const foreign = declaration.codes.filter((code) => site === undefined || parseStandardCode(code)?.definer !== site)
+  return foreign.length === 0 ? [] : [ownCoinOnTheFly(foreign)]
 }
 
 /** `lists` is how each code of an Address list described itself, pinned in the grant record. */

@@ -95,15 +95,28 @@ describe('signing the inputs of a PSBT that are the signer own', () => {
     expect(signBtcPayload(psbtRequest(built.bytes), signerWith())).toEqual({ ok: false, reason: 'nothing-to-sign' })
   })
 
-  it('stays inside the account of the request: another account, change chain keys of it are fine', () => {
+  it('stays inside the account of the request: another account is left unsigned, the change key of its own index is signed', () => {
     const other = `m/84'/0'/1'/0/0`
     const built = buildPsbt([{ script: ownScript(other, 'p2wpkh'), amount: 100_000n, proof: true, path: other, kind: 'p2wpkh' }], [{ script: destination, amount: 90_000n }])
     expect(signBtcPayload(psbtRequest(built.bytes), signerWith())).toEqual({ ok: false, reason: 'nothing-to-sign' })
     expect(signBtcPayload(psbtRequest(built.bytes, other), signerWith()).ok).toBe(true)
-    const change = buildPsbt([ownP2wpkh(0), { ...ownP2wpkh(3), path: BIP84(3, 1), script: ownScript(BIP84(3, 1), 'p2wpkh') }], [{ script: destination, amount: 150_000n }])
+    const change = buildPsbt([ownP2wpkh(0), { ...ownP2wpkh(0), path: BIP84(0, 1), script: ownScript(BIP84(0, 1), 'p2wpkh') }], [{ script: destination, amount: 150_000n }])
     const signed = resultOf(signBtcPayload(psbtRequest(change.bytes), signerWith()))
     expect(signed.getInput(0).finalScriptWitness).toBeDefined()
     expect(signed.getInput(1).finalScriptWitness).toBeDefined()
+  })
+
+  it('signs only the receive and change keys of the index it was asked for, never another address of the account', () => {
+    const elsewhere = ownP2wpkh(25)
+    const own = buildPsbt([elsewhere], [{ script: destination, amount: 90_000n }])
+    expect(signBtcPayload(psbtRequest(own.bytes), signerWith())).toEqual({ ok: false, reason: 'nothing-to-sign' })
+    expect(signBtcPayload(psbtRequest(own.bytes, BIP84(25)), signerWith()).ok).toBe(true)
+    const mixed = buildPsbt([ownP2wpkh(0), { ...ownP2wpkh(3), path: BIP84(3, 1), script: ownScript(BIP84(3, 1), 'p2wpkh') }, ownP2wpkh(25)], [{ script: destination, amount: 250_000n }])
+    const signed = resultOf(signBtcPayload(psbtRequest(mixed.bytes, BIP84(25)), signerWith()))
+    expect(signed.getInput(0).finalScriptWitness).toBeUndefined()
+    expect(signed.getInput(0).partialSig).toBeUndefined()
+    expect(signed.getInput(1).finalScriptWitness).toBeUndefined()
+    expect(signed.getInput(2).finalScriptWitness).toBeDefined()
   })
 
   it('zeroes every key it was handed, whether it signed or refused', () => {
@@ -185,7 +198,7 @@ describe('taproot inputs', () => {
   })
 
   it('does not touch a native segwit input when asked for taproot, nor the reverse', () => {
-    const mixed = buildPsbt([own(), ownP2wpkh(2)], [{ script: destination, amount: 190_000n }])
+    const mixed = buildPsbt([own(), ownP2wpkh(0)], [{ script: destination, amount: 190_000n }])
     const taproot = resultOf(signBtcPayload(psbtRequest(mixed.bytes, BIP86(0), SCHNORR_SCHEME), signerWith()))
     expect(taproot.getInput(0).finalScriptWitness).toBeDefined()
     expect(taproot.getInput(1).finalScriptWitness).toBeUndefined()
