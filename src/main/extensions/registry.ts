@@ -72,7 +72,7 @@ export interface InstalledExtension {
    * those APIs could be served from Orivon's own engine later, and so the
    * extensions page can say what Orivon does not yet run. */
   readonly stripped: StrippedRecord
-  /** The judgement the install question showed for this copy, replaced or dropped by the next install of the extension. Absent when the question had none: a store, file or folder install, or a copy no provider judged. */
+  /** The judgement the site's Web3 Score provider gave this copy when it was installed or last updated (shown in the install question when one was asked); replaced or dropped by the next install or update. Absent for a store, file or folder install, or a copy no provider judged. */
   readonly judgement?: ExtensionJudgement
 }
 

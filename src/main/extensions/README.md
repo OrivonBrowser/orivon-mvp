@@ -153,10 +153,10 @@ the extension needs two presses while a high or severe row is on. More than eigh
 keeps the highest risk among them, so a row that does not fit can still make the press a double one. The same question is asked for
 a folder, a file and the Web Store (`beforeInstall` and the store test hook), and an update shows what is new in the same words.
 `installFromFile` takes the judgement a site carries for its copy together with the SHA-256 of the file it was given for, and the
-line shows it only when the bytes installed hash to that value. What the line showed is kept with the extension: `finishInstall` writes
-the level and the provider as the registry entry's `judgement`, and the card's score chip reads `L<n> (<provider>)` from it. An install whose
-question showed none (a store, file or folder install, or a copy no provider judged) keeps none, the chip then reads 'Not judged', and an
-update, which writes the entry again from its own question, replaces the judgement with the new one or drops it.
+line shows it only when the bytes installed hash to that value. The judgement the site's provider gave the copy is kept with the extension, whether or not a question showed it (an update from a site that does not widen access asks none): `finishInstall` writes
+the level and the provider as the registry entry's `judgement`, and the card's score chip reads `L<n> (<provider>)` from it. An install with
+none (a store, file or folder install, or a copy no provider judged) keeps none, the chip then reads 'Not judged', and an
+update, which writes the entry again, replaces the judgement with the new one or drops it.
 
 **The row an extension has in the registry of integrations is kept in memory and put back at each start.**
 `extension-entries.ts` adds it once an install has landed, switches it with the extension's own switch and removes it with the

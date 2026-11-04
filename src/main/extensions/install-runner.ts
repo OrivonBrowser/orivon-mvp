@@ -298,7 +298,7 @@ export async function finishInstall (ctx: InstallContext, pending: PendingInstal
     updater: pending.updater,
     path: targetDir,
     stripped,
-    // What the question showed is what the card keeps; an update that arrives with another judgement, or none, replaces it.
+    // The card keeps the judgement given for this copy, even when an update asked no question; another judgement, or none, replaces it.
     ...(pending.score === undefined ? {} : { judgement: { level: pending.score.level, by: pending.score.by } })
   }
 
