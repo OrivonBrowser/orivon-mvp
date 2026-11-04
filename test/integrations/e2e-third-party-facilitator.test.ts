@@ -2,7 +2,8 @@
 // reaches its own service through, and refuses a route the browser cannot carry out and a facilitator that asks for the person's keys; the
 // quote it is asked for carries a pair of assets and an amount and nothing else; its route is ranked after the browser's own, shown as not rated;
 // the destination goes to it only once the person has paid; and the signature it asks for is asked of the Account like any other, on a sheet
-// whose facts are the browser's own decoding of the bytes and none of the facilitator's words.
+// whose facts are the browser's own decoding of the bytes and none of the facilitator's words. The Payments view lists it after the browser's own,
+// with its site and a switch that takes it out of the person's payments and back.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-facilitator.test.ts
 import type { ElectronApplication, Page } from 'playwright'
@@ -12,6 +13,7 @@ import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
+import { namesUnder, openIntegrations } from '../support/integrations-page-support.js'
 import { profileOf } from '../web3/app-update-support.js'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -137,4 +139,22 @@ it('[app:pay-third-party-facilitator-quotes-without-addresses] asks the facilita
   expect(await waitFor(async () => await confirmGone(app), 30_000)).toBe(true)
   expect(DENIED_MESSAGE.length).toBeGreaterThan(0)
   expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('lists the facilitator in the Payments view after the browser\'s own, and its switch takes it out of the person\'s payments and back', async () => {
+  const page = await openIntegrations(app, chrome, '/type/payment')
+  await page.waitForSelector('.irow .row-name')
+  const names = await namesUnder(page, 'Facilitators')
+  expect(names).toContain('Test Swap')
+  expect(names.indexOf('Test Swap')).toBeGreaterThan(0)
+  const row = page.locator('.irow', { hasText: 'Test Swap' })
+  expect(await row.locator('.row-origin').textContent()).toContain('testswap.eth')
+  expect(await row.locator('.switch input').getAttribute('aria-label')).toBe('Test Swap is on')
+  const stateOf = (): string | undefined => readInstalledEntries(profileOf(app)).find((entry) => entry.id === `${SWAP_ORIGIN}#testswap`)?.state
+  await row.locator('.switch').click()
+  expect(await waitFor(async () => (await row.locator('.switch input').getAttribute('aria-label')) === 'Test Swap is off')).toBe(true)
+  expect(await waitFor(() => stateOf() === 'off')).toBe(true)
+  await row.locator('.switch').click()
+  expect(await waitFor(async () => (await row.locator('.switch input').getAttribute('aria-label')) === 'Test Swap is on')).toBe(true)
+  expect(await waitFor(() => stateOf() === 'on')).toBe(true)
 }, QA_TEST_TIMEOUT_MS)

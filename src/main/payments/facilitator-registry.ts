@@ -55,6 +55,8 @@ interface Row {
   readonly entry: IntegrationEntry
   readonly create: (origin: string) => Facilitator | undefined
   readonly assets: () => readonly SupportedAsset[]
+  /** The protocols it shields through: none for an installed facilitator, which declares no protocol. */
+  readonly shielding: () => readonly string[]
 }
 
 export function createFacilitatorRegistry (options: FacilitatorRegistryOptions): FacilitatorRegistry {
@@ -63,9 +65,9 @@ export function createFacilitatorRegistry (options: FacilitatorRegistryOptions):
     return entriesOf(options.entries(), 'payment', PAYMENT_KEY).flatMap((entry): Row[] => {
       if (entry.state !== 'on') return []
       const source = options.sources.find((candidate) => candidate.rowId === entry.id)
-      if (source !== undefined) return [{ entry, create: source.create, assets: source.assets }]
+      if (source !== undefined) return [{ entry, create: source.create, assets: source.assets, shielding: source.shielding ?? (() => []) }]
       const { installed } = options
-      return entry.builtIn || installed === undefined ? [] : [{ entry, create: (origin) => installed.create(entry, origin), assets: () => installed.assets(entry) }]
+      return entry.builtIn || installed === undefined ? [] : [{ entry, create: (origin) => installed.create(entry, origin), assets: () => installed.assets(entry), shielding: () => [] }]
     })
   }
   const rowIds = (): readonly string[] => entriesOf(options.entries(), 'payment', PAYMENT_KEY).map((entry) => entry.id)
@@ -85,6 +87,6 @@ export function createFacilitatorRegistry (options: FacilitatorRegistryOptions):
     },
     priority: () => options.privateSession ? [] : rowIds(),
     rowIds,
-    shielding: () => [...new Set(rows().flatMap(({ source }) => source.shielding?.() ?? []))]
+    shielding: () => [...new Set(rows().flatMap(({ shielding }) => shielding()))]
   }
 }
