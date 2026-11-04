@@ -61,7 +61,7 @@ function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, 
   const holds: Array<{ released: number }> = []
   const begun: ConfirmedPayment[] = []
   const changes: Array<() => void> = []
-  const state = { icon: 'asking' as string, status: 'running' as string, beginFails: false, facilitatorsDown: false, txid: '0xabc' as string | undefined, outcome: 'paid' as 'paid' | 'failed', ends: false, end: () => {} }
+  const state = { present: true, icon: 'asking' as string, status: 'running' as string, beginFails: false, facilitatorsDown: false, txid: '0xabc' as string | undefined, outcome: 'paid' as 'paid' | 'failed', ends: false, end: () => {} }
   const ending = new Promise<void>((resolve) => { state.end = resolve })
   const runner = {
     begin: (payment: ConfirmedPayment): BeginResult => {
@@ -85,7 +85,7 @@ function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, 
         return confirmation
       },
       hold: () => { const hold = { released: 0 }; holds.push(hold); return { release: () => { hold.released += 1 } } satisfies PaymentHold },
-      stillOn: () => true
+      stillOn: () => state.present
     },
     ownAddress: async () => OWN,
     siteScore: async () => ({ level: 4 }),
@@ -131,6 +131,14 @@ describe('the rows of the sheet', () => {
     expect(made.opens[0]?.spec).toMatchObject({ asker: { kind: 'site', origin: SITE, scoreLevel: 4 }, verb: 'pay 25.00 USD', code: 'PAY_0_1', confirmLabel: 'Pay with 1', risk: 'medium' })
     made.opens[0]?.answer('reject')
     await expect(result).resolves.toEqual({ kind: 'closed' })
+  })
+
+  it('draws no sheet for a page that left while the routes were planned, and releases the hold', async () => {
+    const made = setup()
+    made.state.present = false
+    await expect(made.shown()).resolves.toEqual({ kind: 'closed' })
+    expect(made.opens).toEqual([])
+    expect(made.holds.map((hold) => hold.released)).toEqual([1])
   })
 
   it('describes every step of a route apart from what the provider says of it', async () => {

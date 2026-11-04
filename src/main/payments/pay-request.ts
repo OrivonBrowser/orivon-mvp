@@ -1,14 +1,15 @@
 // A page's `orivon.pay`, from the control channel to the sheet and back to what the page may read. The transport has checked the shape of the
 // message and asked the person for the site's right to ask; this decides the rest from the sending tab and never from the payload.
 //
-// The gate every payment passes, from a page or from main (`beginInternal`), in this order and before anything about the person is read:
+// The gate every payment passes, from a page or from main (`beginInternal`), in this order. The one thing read before it is the person's input,
+// which is read and spent the moment the call arrives (step 4), so nothing else, a pop-up say, can take the click while the trust is read:
 //   1. the sender is a normal tab showing a secure page (https, a file of this computer, or this machine) whose files no unprotected mount
 //      served, else `unavailable` (an app's hidden child host runs in the app's own session and origin, belongs to no tab, and is never shown
 //      a sheet nor lent a tab's click; a plain-http page's script can be written by anyone on the network, and so can the script of an https
 //      name whose files came over plain HTTP with nothing checking them, and the address either names with it);
 //   2. the request is read (`pay-offer.ts`), else `invalid`;
 //   3. the tab has no payment on screen, else `limit`;
-//   4. the browser saw the person's click or key press in that tab and spends it, else `denied`: one input, one sheet;
+//   4. the browser saw the person's click or key press in that tab, else `denied`: one input, one sheet;
 //   5. the site's right to ask, else `denied`; the call is still wanted (its budget has not ended) and the tab still shows a page that passed
 //      step 1, else nothing is shown.
 // The call then answers with the payment's id, and the sheet opens after it. Every payment that ends unpaid before the person confirmed a
@@ -71,8 +72,8 @@ export interface PayRequests extends PayHost {
   beginInternal (call: InternalBegin): Promise<{ readonly id: string }>
 }
 
-/** The tab a call came from, and what was true of its input at the moment the call arrived. */
-interface Arrived { readonly tab: object, readonly fresh: boolean, readonly spent: number }
+/** The tab a call came from, and whether the person's input was there, and is now spent, when the call arrived. */
+interface Arrived { readonly tab: object, readonly fresh: boolean }
 
 const receiptOk = (receipt: PaymentReceipt, accepts: number): boolean => {
   if (!Number.isSafeInteger(receipt.accepted) || receipt.accepted < 0 || receipt.accepted >= accepts) return false
@@ -123,8 +124,8 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
     else records.move(record, 'failed')
   }
 
-  /** How many times the gate has spent the input of each tab, so an input read when the call arrived is not spent twice by calls that waited on the trust together. */
-  const spends = new WeakMap<object, number>()
+  /** Whether nothing is wanted of the call any more: its budget ended, or the tab shows another page. */
+  const gone = (call: InternalBegin): boolean => call.abandoned.aborted || call.stillOn?.() === false
 
   async function start (call: InternalBegin & Arrived): Promise<{ readonly id: string }> {
     const { tab, origin } = call
@@ -134,13 +135,13 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
     let record: PayRecord
     try {
       // The input counted as the person's when the call arrived: the trust read in between can take longer than the window an input lasts.
-      if (!call.fresh || (spends.get(tab) ?? 0) !== call.spent) throw fail('denied', 'orivon.pay needs a click or key press in the page')
-      spends.set(tab, call.spent + 1)
-      deps.spendInput(tab)
+      if (!call.fresh) throw fail('denied', 'orivon.pay needs a click or key press in the page')
       grant = await call.grant()
-      if (call.abandoned.aborted || call.stillOn?.() === false) throw fail('closed', 'the page that asked has left')
+      if (gone(call)) throw fail('closed', 'the page that asked has left')
       // The question can take as long as the person likes, and the tab may have loaded the same name from another source meanwhile.
       if (await unprotected(tab, origin)) throw fail('unavailable', UNPROTECTED_WORDS)
+      // The read takes a round trip to the verifier, in which the page can have gone.
+      if (gone(call)) throw fail('closed', 'the page that asked has left')
       record = records.open(origin)
     } catch (error) {
       grant?.release()
@@ -171,10 +172,11 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
   async function tabOf (sender: unknown, origin: string): Promise<Arrived> {
     if (typeof sender !== 'object' || sender === null || !deps.isTab(sender)) throw fail('unavailable', 'payments are asked for from a page in a tab')
     if (!isSecurePageOrigin(origin)) throw fail('unavailable', 'payments are asked for from a secure page')
+    // Read and spent in one step, before the first wait: a pop-up's own read of the input during the trust read finds it spent.
     const fresh = deps.personInput(sender)
-    const spent = spends.get(sender) ?? 0
+    if (fresh) deps.spendInput(sender)
     if (await unprotected(sender, origin)) throw fail('unavailable', UNPROTECTED_WORDS)
-    return { tab: sender, fresh, spent }
+    return { tab: sender, fresh }
   }
 
   return {
