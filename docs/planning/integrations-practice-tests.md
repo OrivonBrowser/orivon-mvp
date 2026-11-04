@@ -5001,6 +5001,8 @@ PT-FX-75-1  A Lightning leg Boltz never pays is taken back by the refund the per
   Expected:  Step 2: the payment reads as paying, never as stopped. Step 3: the payment reads 'Now: your refund is waiting for your signature' and not before the height. Step 4: the sheet is anchored on the wallet's page with the asker line 'A payment in progress', reads the person's own address and an amount a fee below the lockup; declining keeps the payment waiting for the refund with Ask again offered, and signing sends it. Step 5 and 6: the payment reads that the funds came back to the wallet, and the explorer shows the refund paying the person's own address
   Failure:   A payment shown as stopped (the network did not carry a step) at step 2 or 3: a missed read ended a leg whose coins are locked. No refund sheet after the height: the leg did not become refund-pending. A refund the network refuses: the height, the sequence or the key is not the swap's
   Evidence:  A screenshot of the popover at steps 2, 3 and 6, the sheet of step 4, and the explorer's page of the refund
+  Status:    open
+````
 ### FX-76 The payment sheet keeps its tab held across a navigation the page starts, the page learns nothing from focus about a failed leg, a lowered first leg is not offered again, and a later leg's payee is checked before any funds move
 
 ````
