@@ -35,6 +35,8 @@ export interface PaymentPlan {
   readonly unit: { readonly symbol: string, readonly decimals: number }
   readonly amount: string
   readonly waived: readonly RuleKind[]
+  /** When the site stops accepting the payment: no leg is asked for its signature at or after it. */
+  readonly deadlineAt?: number
 }
 
 export interface ConfirmedPayment extends PaymentPlan { readonly [CONFIRMED]: true }
@@ -91,7 +93,7 @@ export interface PaymentRunner {
 type Move = 'next' | 'poll' | 'retry' | 'parked'
 
 const MAX_TRIES = 5
-const NOTABLE: readonly StopReason[] = ['check-failed', 'rule-broken', 'pays-less', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor']
+const NOTABLE: readonly StopReason[] = ['check-failed', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor']
 const SLOW_GRACE_MS = 600_000
 
 const isEnded = (payment: StoredPayment): boolean => payment.legs.some((leg) => leg.state === 'failed') || payment.legs.every((leg) => isFinishedState(leg.state))
@@ -178,7 +180,11 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     return live ? { payer: { origin: payment.payer, sender }, live } : { payer: { origin: payment.payer, background: true }, live }
   }
 
+  /** Funds that already moved stay in the person's wallet: a payment the site no longer accepts is ended, never signed late. */
+  const pastDeadline = (payment: StoredPayment): boolean => payment.deadlineAt !== undefined && deps.now() >= payment.deadlineAt
+
   async function ready (payment: StoredPayment, at: number, signal: AbortSignal, tries: number): Promise<Move> {
+    if (pastDeadline(payment)) return end(payment, at, 'deadline-passed')
     if (at > 0) {
       const prepared = await prepareLater(deps, payment, at, signal)
       if (!prepared.ok) {
@@ -195,6 +201,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
 
   async function ask (waiting: StoredPayment, at: number, signal: AbortSignal, tries: number): Promise<Move> {
     let payment = waiting
+    if (pastDeadline(waiting)) return end(waiting, at, 'deadline-passed')
     if (at > 0) {
       // A leg that waited for its signature, over a closed sheet or a relaunch, meets the checks it met on the way out of `quoted` before it is asked.
       if ((waiting.legs[at] as StoredLeg).leg.expiresAt <= deps.now()) {
@@ -336,6 +343,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       amount: input.amount,
       waived: input.waived,
       createdAt: now,
+      ...(input.deadlineAt === undefined ? {} : { deadlineAt: input.deadlineAt }),
       legs: legs.map((leg, at): StoredLeg => ({ leg, destination: (details[at] as { destination: string }).destination, ...(details[at]?.refund === undefined ? {} : { refund: details[at]?.refund as string }), ...(at === 0 ? { prepared: first } : {}), state: 'quoted', since: now }))
     }
     // A plan the next launch could not read is refused now, while the person is still at the sheet.

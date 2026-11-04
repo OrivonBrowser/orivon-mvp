@@ -312,6 +312,78 @@ describe('a later leg that waited for its signature', () => {
   })
 })
 
+describe('the deadline the site set', () => {
+  const DEADLINE = NOW + 1_000_000
+
+  it('ends a payment whose deadline passes after the first leg, asks no second signature and prepares nothing, and the funds stay in the wallet', async () => {
+    const executor = fakeExecutor('fake', { start: (_input, call) => { if (call === 1) ctx.clock.at = DEADLINE + 1 } })
+    const ctx = rig({ executors: [executor] })
+    const begun = ctx.runner.begin(planOf(TWO, { deadlineAt: DEADLINE }))
+    await ctx.runner.settled()
+    expect(begun.ok && await begun.outcome).toBe('failed')
+    expect(begun.ok && await begun.txid).toBeUndefined()
+    expect(executor.started).toHaveLength(1)
+    expect(ctx.facilitator.prepared).toEqual([])
+    expect(ctx.runner.problems()).toMatchObject([{ facilitator: 'fake', reason: 'deadline-passed' }])
+    expect(ctx.runner.view().items[0]).toMatchObject({ status: 'stopped', now: 'It stopped: the deadline the site set for this payment passed.', ifItStops: 'What the earlier steps delivered is in your own wallet.' })
+  })
+
+  it('pays a payment whose last leg is signed before the deadline', async () => {
+    const ctx = rig()
+    const begun = ctx.runner.begin(planOf(TWO, { deadlineAt: DEADLINE }))
+    await ctx.runner.settled()
+    expect(begun.ok && await begun.outcome).toBe('paid')
+  })
+
+  it('asks nothing of a payment whose deadline had passed when its first leg came up, and leaves no record', async () => {
+    const ctx = rig()
+    const begun = ctx.runner.begin(planOf(TWO, { deadlineAt: NOW }))
+    await ctx.runner.settled()
+    expect(begun.ok && await begun.outcome).toBe('failed')
+    expect(ctx.executors[0]?.started).toEqual([])
+    expect(ctx.runner.view().items).toEqual([])
+  })
+
+  it('ends a leg that waited for its signature when the deadline passed meanwhile, without asking it again', async () => {
+    const executor = fakeExecutor('fake', { start: (_input, call) => { if (call === 2) closes() } })
+    const ctx = rig({ executors: [executor] })
+    ctx.runner.begin(planOf(TWO, { deadlineAt: DEADLINE }))
+    await ctx.runner.settled()
+    expect(executor.started).toHaveLength(2)
+    executor.script = {}
+    ctx.clock.at = DEADLINE
+    expect(ctx.runner.askAgain(ctx.runner.view().items[0]?.id as string)).toBe(true)
+    await ctx.runner.settled()
+    expect(executor.started).toHaveLength(2)
+    expect(ctx.runner.problems()).toMatchObject([{ reason: 'deadline-passed' }])
+  })
+
+  it('keeps the deadline in the file, so a relaunch after it asks nothing', async () => {
+    const executor = fakeExecutor('fake', { start: (_input, call) => { if (call === 2) closes() } })
+    const first = rig({ executors: [executor] })
+    first.runner.begin(planOf(TWO, { deadlineAt: DEADLINE }))
+    await first.runner.settled()
+    expect(JSON.parse(first.file()).payments[0].deadlineAt).toBe(DEADLINE)
+    first.runner.stop()
+    const after = fakeExecutor()
+    const second = rig({ dir: first.dir, executors: [after] })
+    second.clock.at = DEADLINE + 1
+    second.runner.resume()
+    await second.runner.settled()
+    expect(after.started).toEqual([])
+    expect(second.runner.problems()).toMatchObject([{ reason: 'deadline-passed' }])
+  })
+
+  it('does not end a refund that is due after the deadline', async () => {
+    const locks = { advance: (state: import('../executors/executor.js').LegState) => state.phase === 'signed' ? { ...state, phase: 'broadcast' as const } : { ...state, phase: 'refund-pending' as const, refundAfterBlock: 870_123 } }
+    const executor = fakeExecutor('fake', { ...locks, start: () => { ctx.clock.at = DEADLINE + 1 } })
+    const ctx = rig({ executors: [executor] })
+    ctx.runner.begin(planOf([legOf(true)], { deadlineAt: DEADLINE }))
+    await ctx.runner.settled()
+    expect(executor.refunds).toHaveLength(1)
+  })
+})
+
 describe('a refund', () => {
   const locks = { advance: (state: import('../executors/executor.js').LegState) => state.phase === 'signed' ? { ...state, phase: 'broadcast' as const } : { ...state, phase: 'refund-pending' as const, refundAfterBlock: 870_123 } }
 
