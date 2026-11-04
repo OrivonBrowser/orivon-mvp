@@ -16,7 +16,7 @@ import type { RunState } from './leg-states.js'
 import { RUN_STATES } from './leg-states.js'
 
 /** Why a leg ended or waits, as a fixed code. Each has Orivon's own words (`payments-view.ts`); a service's error text is never kept. */
-export const STOP_REASONS = ['rejected', 'interrupted', 'check-failed', 'rule-broken', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund'] as const
+export const STOP_REASONS = ['rejected', 'interrupted', 'check-failed', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund'] as const
 export type StopReason = (typeof STOP_REASONS)[number]
 
 export interface StoredLeg {
@@ -44,6 +44,8 @@ export interface StoredPayment {
   /** Rule kinds the person set aside for this payment alone. */
   readonly waived: readonly RuleKind[]
   readonly createdAt: number
+  /** When the site stops accepting this payment, in milliseconds since the epoch: no leg is asked for its signature at or after it. */
+  readonly deadlineAt?: number
   readonly legs: readonly StoredLeg[]
 }
 
@@ -269,15 +271,16 @@ export interface ReadEntry {
 
 export function readPayment (value: unknown, knownExecutors: ReadonlySet<string>): StoredPayment | undefined {
   if (!isObject(value) || typeof value['id'] !== 'string' || !ID.test(value['id'])) return undefined
-  const { payer, unit, amount, waived, createdAt, legs } = value
+  const { payer, unit, amount, waived, createdAt, deadlineAt, legs } = value
   if (typeof payer !== 'string' || parsePrincipal(payer)?.kind !== 'site') return undefined
   if (!isObject(unit) || typeof unit['symbol'] !== 'string' || !SYMBOL.test(unit['symbol']) || !natural(unit['decimals'], 36)) return undefined
   if (typeof amount !== 'string' || !AMOUNT.test(amount) || !natural(createdAt)) return undefined
+  if (deadlineAt !== undefined && !natural(deadlineAt)) return undefined
   if (!Array.isArray(waived) || waived.length > RULE_KINDS.length || !waived.every((kind) => RULE_KINDS.includes(kind as never))) return undefined
   if (!Array.isArray(legs) || legs.length < 1 || legs.length > 3) return undefined
   const read = legs.map((entry) => readStoredLeg(entry, knownExecutors))
   if (read.some((entry) => entry === undefined)) return undefined
-  return { id: value['id'], payer, unit: { symbol: unit['symbol'], decimals: unit['decimals'] as number }, amount, waived: waived as RuleKind[], createdAt, legs: read as StoredLeg[] }
+  return { id: value['id'], payer, unit: { symbol: unit['symbol'], decimals: unit['decimals'] as number }, amount, waived: waived as RuleKind[], createdAt, ...(deadlineAt === undefined ? {} : { deadlineAt: deadlineAt as number }), legs: read as StoredLeg[] }
 }
 
 export interface ReadFile {

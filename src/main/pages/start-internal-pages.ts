@@ -46,6 +46,7 @@ import { forgetNameSchemes, forgetNodeData, lightClientForcedOff, loadChoices, o
 import { web3Domain } from '../verifier/web3-domain.js'
 import { appDomain } from './app-domain.js'
 import { telemetryDomain } from './telemetry-domain.js'
+import { problemReportPath } from '../diagnostics/problem-hook.js'
 import { reportDomainFor } from '../diagnostics/report-runner.js'
 import { defaultBrowserHost } from '../os/default-browser-runner.js'
 import { osDomain } from '../os/os-domain.js'
@@ -381,7 +382,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       (answer) => { services.internalPages.publish('updates.changed', answer, ['settings']) },
       (caller, url) => { services.windows.findOwner(caller.contents)?.tabs.createTab(url) },
       isStoreInstall(),
-      () => services.browserUpdate.offer()
+      () => services.browserUpdate.offer(),
+      (caller) => { services.windows.findOwner(caller.contents)?.tabs.openInternal('report', problemReportPath(services.browserUpdate.failedLook())) }
     ),
     report: reportDomainFor(services, ctx),
     about: aboutDomain()

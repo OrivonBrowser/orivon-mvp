@@ -1,7 +1,8 @@
 // The Available networks popup's "Ethereum light client" card, live: it says the
 // client is off, with its switch fixed, when a run switches it off; that the verifier is not running
 // when its process dies, and recovers once the shell restarts it; and, with
-// the client on but every beacon API unreachable, it says it failed and why.
+// the client on but every beacon API unreachable, it says it failed and why, and offers a report about the failure
+// that opens the report page at that problem.
 // The verifier host runs only once a .eth address is needed, so each run types one.
 // Hermetic: HERMETIC_RESOLVER makes every mainnet name unresolvable, which is
 // what forces the failure without contacting anything.
@@ -125,6 +126,36 @@ it('shows the light client failed, and why, when no beacon API can be reached', 
       const red = await waitFor(async () => (await findChrome(app).locator('#networks-btn .networks-dot').getAttribute('data-dot')) === 'red', 10_000)
       check('and the dot on the toolbar button turns red: a node the person switched on failed', red)
       expect([waiting, failed, red]).toEqual([true, true, true])
+    } finally {
+      await closeElectronApp(app, APP_CLOSE_RACE_MS)
+    }
+  })
+}, 120_000)
+
+it('offers a report of the failure on the card, and opens the report page at that problem', async () => {
+  await runPhase('light-client-report', async (check) => {
+    const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ORIVON_ETH_LIGHT_CLIENT: 'on' }, seedProfile: seedFreshCheckpoint })
+    try {
+      const panel = await openNetworks(app)
+      const quiet = await waitFor(async () => (await lightClient(panel)).state === 'Asleep', 15_000)
+      check('before it fails, no card offers a report', quiet && await panel.locator('.card-report:visible').count() === 0)
+      await typeEthAddress(app)
+      const opened = await openNetworks(app)
+      const failed = await waitFor(async () => (await lightClient(opened)).state === 'Not running' && /Failed: /.test((await lightClient(opened)).summary), 45_000)
+      const link = opened.locator('.card[data-id="light-client"] .card-report')
+      check('the failed card offers "Report this problem", and no other card does', failed && await link.isVisible() && await link.textContent() === 'Report this problem' && await opened.locator('.card-report:visible').count() === 1)
+      await link.click()
+      expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://report/problem/') && !w.isClosed()), 15_000)).toBe(true)
+      const report = app.windows().find((w) => w.url().startsWith('orivon://report/problem/') && !w.isClosed()) as Page
+      await report.waitForSelector('#report-what')
+      const noted = /^orivon:\/\/report\/problem\/([0-9a-f]{16})\/?$/.exec(report.url())?.[1]
+      check(`the report opens at a problem noted for it (${report.url()})`, noted !== undefined)
+      const chosen = await waitFor(async () => (await report.inputValue('#report-crash')) === noted, 10_000)
+      const label = await report.locator('#report-crash option:checked').textContent() ?? ''
+      check(`and that problem is the one chosen on the form (${label})`, chosen && label.startsWith('Ethereum light client: Not running.') && label.includes('(light-client,'))
+      const gone = await waitFor(() => !app.windows().some((w) => w.url().endsWith('/renderer/networks/index.html') && !w.isClosed()), 10_000)
+      check('the popup gives way to the report', gone)
+      expect([quiet, failed, chosen, gone]).toEqual([true, true, true, true])
     } finally {
       await closeElectronApp(app, APP_CLOSE_RACE_MS)
     }

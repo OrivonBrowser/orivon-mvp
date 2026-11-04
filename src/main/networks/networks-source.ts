@@ -1,6 +1,7 @@
 // The Available networks popup's one door: gathers what the four nodes say (the verifier host's light client, the IPFS
-// node, the Swarm node, the Nym tunnel), builds the view from it, and moves a card's switch by the setting Settings
-// uses for the same thing, so the two never disagree. Electron-free: every source comes in.
+// node, the Swarm node, the Nym tunnel), builds the view from it, notes a card that failed so a report can be about it,
+// and moves a card's switch by the setting Settings uses for the same thing, so the two never disagree. Electron-free:
+// every source comes in.
 
 import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
 import type { LoadRow } from '../../protocols/resolution/load-order.js'
@@ -10,8 +11,11 @@ import type { NymState } from '../route/nym-status.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { ProcessInfo } from '../verifier/process-supervisor.js'
 import type { LightClientView } from '../verifier/status-view.js'
+import { LOG_AGAIN_MS } from '../diagnostics/problem-notes.js'
+import { noteProblem, problemReportPath } from '../diagnostics/problem-hook.js'
+import { problemOf } from './networks-problems.js'
 import { buildNetworksView, dotOf } from './networks-view.js'
-import type { Dot, IntegrationFacts, NetworkFacts, NetworkId, NetworksView, NodeFacts, ProcessFacts } from './networks-view.js'
+import type { Dot, IntegrationFacts, NetworkCard, NetworkFacts, NetworkId, NetworksView, NodeFacts, ProcessFacts } from './networks-view.js'
 
 /** One process as `app.getAppMetrics()` reports it. */
 export interface ProcessMetric {
@@ -113,6 +117,10 @@ export interface NetworksSource {
   readonly view: () => NetworksView
   /** Only the toolbar dot: nothing is measured. */
   readonly dot: () => Dot
+  /** Where each node stands, for a bug report: the word on its card, its tone and its switch. Nothing is measured and no problem is noted. */
+  readonly states: () => ReadonlyArray<Pick<NetworkCard, 'id' | 'status' | 'tone' | 'on'>>
+  /** Where a report about a card's failure opens: the note main made when the view last said the card failed, never one the caller names. Undefined for something that is not a card. */
+  readonly reportPath: (id: unknown) => string | undefined
   /** Moves a card's switch. False when the card cannot be switched now, or the setting refused the value. */
   readonly setSwitch: (id: unknown, on: unknown) => boolean
   /** Called whenever what a card or the dot says may have changed; returns the unsubscribe. */
@@ -173,6 +181,27 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
     }
   }
 
+  /** The note made for each card that failed in the view last built, and the words and time it was made at. A press on "Report this problem" names only the card. */
+  const noted = new Map<NetworkId, { readonly id: string, readonly words: string, readonly at: number }>()
+
+  /**
+   * Notes every card that failed, and forgets the note of one that did not: only what the person is shown is noted. A failure
+   * that goes on is noted again once a minute, not on every draw, so the note's count says how long it lasted and not how
+   * often the popup was redrawn.
+   */
+  function noteFailures (read: NetworkFacts, view: NetworksView): void {
+    for (const card of view.cards) {
+      const problem = problemOf(card, read)
+      const earlier = noted.get(card.id)
+      if (problem === undefined) { noted.delete(card.id); continue }
+      const words = `${problem.area} ${problem.summary}`
+      if (earlier?.words === words && read.now - earlier.at < LOG_AGAIN_MS) continue
+      const id = noteProblem(problem)
+      if (id === undefined) noted.delete(card.id)
+      else noted.set(card.id, { id, words, at: read.now })
+    }
+  }
+
   /** What the last change left: the dot, until a node or a switch changes. A push of every window reads it, so it is never built from the nodes again meanwhile (the light client's view can read a file). */
   let dot: Dot | undefined
   let watching = false
@@ -192,7 +221,12 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
   }
 
   return {
-    view: () => buildNetworksView(facts(env.metrics())),
+    view: () => {
+      const read = facts(env.metrics())
+      const view = buildNetworksView(read)
+      noteFailures(read, view)
+      return view
+    },
     dot: () => {
       // Watching starts with the first read, once Nym and the rest are there to be watched, and then lasts.
       if (!watching) { watching = true; subscribe(() => { dot = undefined }) }
@@ -202,6 +236,8 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
       }
       return dot
     },
+    states: () => buildNetworksView(facts([])).cards.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
+    reportPath: (id) => isNetworkId(id) ? problemReportPath(noted.get(id)?.id) : undefined,
     setSwitch: (id, on) => {
       if (!isNetworkId(id) || typeof on !== 'boolean') return false
       const card = buildNetworksView(facts([])).cards.find((candidate) => candidate.id === id)

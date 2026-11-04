@@ -36,9 +36,9 @@ export async function newPaySite (app: ElectronApplication, chrome: Page, server
   return { site, view: await visit(app, chrome, `${site.origin}/`) }
 }
 
-/** The page asks to be paid; the first time, the person allows the site to ask. */
-export async function askPay (app: ElectronApplication, site: AppServer, view: Page, firstTime: boolean): Promise<Page> {
-  await armButton(site, view, 1, { amount: { value: '25.00', unit: 'USD' }, accepts: [{ code: 'ETH_0_1', asset: 'USDC', to: ETH_TO }], reference: 'order-1042' })
+/** The page asks to be paid, with what else `extra` adds to its request; the first time, the person allows the site to ask. */
+export async function askPay (app: ElectronApplication, site: AppServer, view: Page, firstTime: boolean, extra: Record<string, unknown> = {}): Promise<Page> {
+  await armButton(site, view, 1, { amount: { value: '25.00', unit: 'USD' }, accepts: [{ code: 'ETH_0_1', asset: 'USDC', to: ETH_TO }], reference: 'order-1042', ...extra })
   await click(view)
   if (firstTime) {
     const panel = await waitQuestion(app)
