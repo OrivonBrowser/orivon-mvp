@@ -4601,3 +4601,18 @@ PT-FX-64-3  A hidden integration page that calls window.print() raises no print 
   Evidence:  A screen recording of step 2 and the print queue after step 3
   Status:    open
 ````
+
+### FX-69 Hardware and third-party Accounts: pinned keys, USB with no network, serial-less devices, private copies, confusable names
+
+````
+PT-FX-69-1  A real hardware wallet reports a serial number to WebHID on each system, so the strip still offers it
+  Added:     2026-11-04, FX-69, branch wip/int-FX-69
+  Check:     That a real Ledger device (a Nano S Plus or a Nano X) reports a non-empty serialNumber through navigator.hid on Windows, macOS and Linux, so the strip of an Account's sheet offers it, and that the same device unplugged and plugged into another port is still approved
+  Why here:  The unit tests and the virtual device use a serial number the test chose. A device that reports none on some system would, since this change, never appear in the strip, and only a real device on each system's HID stack shows whether Ledger's answers survive it
+  Setup:     A test build of this branch on a Windows, a macOS and a Linux computer, each with a fresh profile; a real Ledger device with the Ethereum app open; the Ledger Account fixture installed with its USB row on
+  Steps:     1. Open the Account's sheet and let its panel ask for a device. 2. Read the strip's second line. 3. Press Connect. 4. Unplug the device, plug it into another port and let the panel ask again
+  Expected:  Step 2: the strip names the device and shows a serial number after "serial number". Step 3: the panel is given the device. Step 4: the device is listed with no new strip
+  Failure:   A sheet whose panel is told there is no device while the device is plugged in and its Ethereum app is open on a system: that system reports no serial number for the device, and the approval needs another identity there
+  Evidence:  A screenshot of the strip on each system
+  Status:    open
+````

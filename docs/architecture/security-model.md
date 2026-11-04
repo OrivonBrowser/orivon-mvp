@@ -294,7 +294,7 @@ open it. An ordinary website, with no manifest, gets WebHID through the same cho
 `getDevices()` time (`ADR-0068`). An installed Account that declares `hid` filters holds the same kind as a
 grant of its own, switched on its page: its approvals are filed under its principal and never under its origin,
 so a tab of its site is never given a device it was; its hidden host lists the approved devices and cannot ask for
-one; its panel's `requestDevice()` is a guarded strip the shell draws in the confirmation sheet; and switching the
+one (only a device that reports a serial number is offered or listed, and an approval names a vendor, a model and a serial number, so units that report one serial number are approved together); its panel's `requestDevice()` is a guarded strip the shell draws in the confirmation sheet; and switching the
 grant off, or removing the Account, forgets the devices and ends the connection (`ADR-TBD`). WebUSB and Web Serial stay denied for every page, and so does any
 device an app's filters do not match. `ADR-0040` keeps `subprocess` out: a
 ported app's native modules and child processes run as WebAssembly inside its own tab, where a

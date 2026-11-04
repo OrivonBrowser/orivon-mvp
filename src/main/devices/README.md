@@ -55,7 +55,7 @@ each embed partition each set `setDevicePermissionHandler(() => false)` next to 
 it a document there, at an origin a tab was given a device for, would be handed that device by `getDevices()`.
 
 **An installed Account is a third party to the gate, by its principal.** `hid-gate.ts` answers for `{ kind: 'integration', principal, patterns }` as it does for an app, with three differences: the
-decision is never `ask`, so an unapproved device is simply not listed; the approvals are filed under the principal in
+decision is never `ask`, so an unapproved device is simply not listed, and neither is a device with no serial number (it has no identity to approve); the approvals are filed under the principal in
 `hid-integration-devices.json` and keyed by vendor, model (the product id's high byte) and serial number, so a device that re-enumerates
 with another interface keeps its approval; and `requestDevice()` is answered only through the strip in the confirmation sheet, served by
 [`../integration-host/hid-panel-route.ts`](../integration-host/hid-panel-route.ts) for a panel that is placed and visible. The session's
