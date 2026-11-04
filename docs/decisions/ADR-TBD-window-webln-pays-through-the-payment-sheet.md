@@ -22,10 +22,12 @@ a private window), so the payment sheet and the Boltz leg do the rest. `enable()
   where a test build points Boltz at loopback), whose signature verifies, with a payment hash and an amount that is a whole number of
   satoshis, not expired, and good for longer than a Boltz lockup takes to confirm: an invoice that lapses first would be paid after
   it died, and the person's coins would wait for the swap timeout, hours away, because refunds are script-path only. The same line
-  is held again at Pay, by the Boltz leg. A string longer than any invoice is refused before it reaches a decoder. The words of a refusal
-  say what is wrong and carry nothing the invoice said.
-- **The sheet shows the browser's reading, never the page's.** The amount is the invoice's; the invoice's description is the page's
-  word and reaches neither the header nor the facts.
+  is held again at Pay, by the Boltz leg. The invoice's expiry is also the payment's deadline, so the sheet offers no route that would
+  end after it and the runner signs no leg past it, whichever facilitator carries the Lightning leg. A string longer than any invoice is
+  refused before it reaches a decoder. The words of a refusal say what is wrong and carry nothing the invoice said.
+- **The sheet shows the browser's reading, never the page's.** The amount is the invoice's, in satoshis and named Lightning
+  ("pay 2,100 sats (Lightning)"), and the invoice's expiry shows as the "Pay by" row; the invoice's description is the page's word and
+  reaches neither the header nor the facts.
 - **The answer is a preimage the browser checked.** The page is resolved `{ preimage }` only when the SHA-256 of the preimage the
   payment ended with is the invoice's payment hash.
 - **Two sets of words, whatever the cause.** A payment the person did not confirm (Cancel, Escape, no route, a private window)
