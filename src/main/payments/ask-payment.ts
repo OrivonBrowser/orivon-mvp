@@ -69,8 +69,8 @@ const CLOSED: PaymentSheetResult = { kind: 'closed' }
 /** Where a line goes when the sheet was given no log: the browser's own output, which orivon://report reads. */
 const warn = (message: string): void => { console.warn(message) }
 
-/** The icons of a last leg that has been asked, or that will not be asked on this tab: from here the tab is free. */
-const PAST_SIGNATURE: ReadonlySet<string> = new Set(['sending', 'confirming', 'done', 'failed', 'refund', 'refunded', 'asking-parked'])
+/** The icons of a last leg that has been asked, or that will not be asked for a signature again: from here the tab is free. */
+const PAST_SIGNATURE: ReadonlySet<string> = new Set(['sending', 'confirming', 'done', 'failed', 'refund', 'refunded'])
 
 /** The accept that pays a route: the one in the asset the last leg delivers, or the one with an invoice for a Lightning leg. */
 function acceptOf (route: Route, offer: PayOffer): OfferAccept | undefined {
@@ -340,7 +340,9 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
     stop = runner.onChange(() => {
       const item = runner.view().items.find((candidate) => candidate.id === id)
       const last = item?.legs[item.legs.length - 1]
-      if (item === undefined || item.status === 'stopped' || item.status === 'done' || item.status === 'waiting' || (last !== undefined && PAST_SIGNATURE.has(last.icon))) release()
+      // A payment parked for a forward signature keeps the tab: it is asked on this tab again, and a page that could free the tab by cancelling a sheet could ask its own request first.
+      const signatureDue = item?.legs.some((leg) => leg.icon === 'asking-parked') === true
+      if (item === undefined || item.status === 'stopped' || item.status === 'done' || (item.status === 'waiting' && !signatureDue) || (last !== undefined && PAST_SIGNATURE.has(last.icon))) release()
     })
     outcome.then(release, release)
   }
@@ -380,6 +382,8 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
         const account = await deps.account().catch(() => undefined)
         const site = await deps.siteScore(input.tab, origin).catch(() => ({ level: null as ScoreLevel | null }))
         for (;;) {
+          // The page that asked may have given way to another document of the tab, whose reply this sheet would be: it is not drawn over it.
+          if (hold.navigated() || !deps.shell.stillOn(input.tab, origin)) return CLOSED
           const control = createControl(deps, services, input, session, ids, account)
           const next = deps.shell.open(target.window, target.tabId, specOf(origin, site, offer, control.frame()), { signal, payment: control })
           // The new sheet is asked before the old one is closed, so the page behind them is never left without one.

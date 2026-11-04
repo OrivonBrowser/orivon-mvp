@@ -187,10 +187,13 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     else changed()
   }
 
+  /** The place a signature is asked when no tab is: the wallet's page, naming the site that is paid. */
+  const anchored = (payment: StoredPayment): Payer => ({ origin: payment.payer, background: true })
+
   const payerOf = (payment: StoredPayment): { readonly payer: Payer, readonly live: boolean } => {
     const sender = tabs.get(payment.id)
     const live = sender !== undefined && deps.tabIsLive(sender, payment.payer)
-    return live ? { payer: { origin: payment.payer, sender }, live } : { payer: { origin: payment.payer, background: true }, live }
+    return live ? { payer: { origin: payment.payer, sender }, live } : { payer: anchored(payment), live }
   }
 
   /** Funds that already moved stay in the person's wallet: a payment the site no longer accepts is ended, never signed late. */
@@ -265,8 +268,9 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       try {
         held = await attempt(where.payer)
       } catch (error) {
-        const second = payerOf(payment)
-        if (at > 0 && where.live && !second.live && error instanceof LegError && error.kind === 'cancelled') held = await attempt(second.payer)
+        // A later leg whose sheet on the tab closed with no answer (the page navigated, the tab left) is asked over the wallet's page at once: asked on the tab again, a page
+        // that cancels the sheet could ask its own request ahead of it, and the leg would wait for the person's Ask again instead.
+        if (at > 0 && where.live && !limit.signal.aborted && error instanceof LegError && error.kind === 'cancelled') held = await attempt(anchored(payment))
         else throw error
       }
     } catch (error) {

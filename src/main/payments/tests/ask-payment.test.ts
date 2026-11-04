@@ -76,10 +76,10 @@ function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, 
     now: () => clock.at
   }
   const opens: Opened[] = []
-  const holds: Array<{ released: number }> = []
+  const holds: Array<{ released: number, navigated: boolean }> = []
   const begun: ConfirmedPayment[] = []
   const changes: Array<() => void> = []
-  const state = { icon: 'asking' as string, status: 'running' as string, beginFails: false, facilitatorsDown: false, txid: '0xabc' as string | undefined, outcome: 'paid' as 'paid' | 'failed', ends: false, end: () => {} }
+  const state = { icon: 'asking' as string, status: 'running' as string, beginFails: false, facilitatorsDown: false, txid: '0xabc' as string | undefined, outcome: 'paid' as 'paid' | 'failed', ends: false, end: () => {}, stillOn: true }
   const ending = new Promise<void>((resolve) => { state.end = resolve })
   const runner = {
     begin: (payment: ConfirmedPayment): BeginResult => {
@@ -102,8 +102,8 @@ function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, 
         const confirmation: Confirmation = { answer, failed: async () => {}, finish: () => { entry.finished = true } }
         return confirmation
       },
-      hold: () => { const hold = { released: 0 }; holds.push(hold); return { release: () => { hold.released += 1 } } satisfies PaymentHold },
-      stillOn: () => true
+      hold: () => { const hold = { released: 0, navigated: false }; holds.push(hold); return { release: () => { hold.released += 1 }, navigated: () => hold.navigated } satisfies PaymentHold },
+      stillOn: () => state.stillOn
     },
     ownAddress: async () => OWN,
     siteScore: async () => ({ level: 4 }),
@@ -486,7 +486,7 @@ describe('the tab\'s hold', () => {
     expect(made.holds[0]?.released).toBe(1)
   })
 
-  it('ends when the runner parks a leg, which is asked again only from the person\'s own Ask again', async () => {
+  it('ends when the runner parks a refund, which is the person\'s to sign and asks nothing of the page', async () => {
     const made = setup()
     made.state.ends = true
     const { result, pay } = await asked(made)
@@ -494,8 +494,41 @@ describe('the tab\'s hold', () => {
     made.opens[0]?.answer('confirm')
     await result
     made.state.status = 'waiting'
+    made.state.icon = 'refund'
     made.changes.forEach((listener) => { listener() })
     expect(made.holds[0]?.released).toBe(1)
+  })
+
+  it('stays while the runner has a leg parked for its signature, which is asked on this tab again, so the page cannot take the place by cancelling the sheet', async () => {
+    const made = setup()
+    made.state.ends = true
+    const { result, pay } = await asked(made)
+    ;(made.opens[0] as Opened).payment.pay(pay)
+    made.opens[0]?.answer('confirm')
+    await result
+    made.state.status = 'waiting'
+    made.state.icon = 'asking-parked'
+    made.changes.forEach((listener) => { listener() })
+    expect(made.holds[0]?.released).toBe(0)
+    made.state.status = 'stopped'
+    made.changes.forEach((listener) => { listener() })
+    expect(made.holds[0]?.released).toBe(1)
+  })
+
+  it('draws no sheet again over a document that replaced the asking one, however the page came to it', async () => {
+    const reasons: Array<(made: Ready) => void> = [(made) => { (made.holds[0] as { navigated: boolean }).navigated = true }, (made) => { made.state.stillOn = false }]
+    for (const replace of reasons) {
+      const made = setup()
+      made.prepared.current = () => ({ fee: 500_000_000_000_000n })
+      const { result, pay } = await asked(made)
+      ;(made.opens[0] as Opened).payment.pay(pay)
+      replace(made)
+      made.opens[0]?.answer('confirm')
+      await expect(result).resolves.toEqual({ kind: 'closed' })
+      expect(made.opens).toHaveLength(1)
+      expect(made.begun).toEqual([])
+      expect(made.holds[0]?.released).toBe(1)
+    }
   })
 
   it('ends with an abort, and the sheet is closed', async () => {
