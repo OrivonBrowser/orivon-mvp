@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Facilitator } from '../../../payments/facilitator.js'
 import { NO_RULES } from '../../../payments/rules.js'
 import type { PaymentRules } from '../../../payments/rules.js'
@@ -19,6 +19,7 @@ const PAYEE = '0x2222222222222222222222222222222222222222'
 const OWN = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
 const ETH = { code: 'ETH_0_1', asset: 'ETH' }
 const USDC = { code: 'ETH_0_1', asset: 'USDC' }
+const DAI = { code: 'ETH_0_1', asset: 'DAI' }
 const TAB = { id: 7 }
 
 interface Pair { readonly id: string, readonly custodial: boolean, fee: bigint, output?: bigint }
@@ -41,17 +42,34 @@ function swapper (pair: Pair, prepared: { current: ((leg: Leg) => { output?: big
   }
 }
 
+/** A facilitator that swaps one named asset for another and quotes the durations it is given: two of them make a route of two legs. */
+function hop (id: string, from: string, to: string, duration: { expected: number, worst: number }): Facilitator {
+  return {
+    id,
+    origin: `https://${id}.example`,
+    mechanisms: ['swap'],
+    serves: (a, b) => a.asset === from && b.asset === to,
+    quote: async (request) => [{
+      from: request.from, to: request.to, mechanism: 'swap', input: request.amount, output: request.amount, fee: { asset: ETH, amount: 1_000_000_000_000n },
+      expiresAt: NOW + 3_600_000, duration, custody: 'none', whoCanStop: ['you'], ifItFails: 'the provider returns your funds'
+    } satisfies QuotedLeg],
+    prepare: async (leg) => ({ input: leg.input, output: leg.output, fee: leg.fee, target: leg.target ?? '0xvault' })
+  }
+}
+
+type PreparedRef = { current: ((leg: Leg) => { output?: bigint, fee?: bigint }) | undefined }
+
 interface Opened { readonly spec: ConfirmSpec, readonly payment: PaymentControl, readonly answer: (answer: ConfirmAnswer) => void, finished: boolean }
 
-function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, holdings?: bigint, gone?: boolean, noRunner?: boolean, deadlineIn?: number } = {}) {
-  const prepared: { current: ((leg: Leg) => { output?: bigint, fee?: bigint }) | undefined } = { current: undefined }
+function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, holdings?: bigint, gone?: boolean, noRunner?: boolean, deadlineIn?: number, noLog?: boolean, only?: (prepared: PreparedRef) => Facilitator[] } = {}) {
+  const prepared: PreparedRef = { current: undefined }
   const pairs: Pair[] = [{ id: 'dex-a', custodial: false, fee: 400_000_000_000_000n }, { id: 'dex-b', custodial: true, fee: 100_000_000_000_000n }]
   const clock = options.now ?? { at: NOW }
   const rules: PaymentRules = { ...NO_RULES, ...options.rules }
   const logs: string[] = []
   const plan: PlanServices = {
-    facilitators: () => { if (state.facilitatorsDown) throw new Error('facilitator down'); return pairs.map((pair) => swapper(pair, prepared)) },
-    supportedAssets: () => [{ asset: ETH, decimals: 18 }, { asset: USDC, decimals: 6 }],
+    facilitators: () => { if (state.facilitatorsDown) throw new Error('facilitator down'); return options.only !== undefined ? options.only(prepared) : pairs.map((pair) => swapper(pair, prepared)) },
+    supportedAssets: () => [{ asset: ETH, decimals: 18 }, { asset: USDC, decimals: 6 }, { asset: DAI, decimals: 18 }],
     holdings: async () => [{ asset: ETH, balance: options.holdings ?? 10n ** 18n }],
     rules: () => ({ rules: () => rules, ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount === 0n ? 0n : fee.amount / 10n ** 14n }) }),
     scores: { rate: async (routes) => routes },
@@ -91,7 +109,7 @@ function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, 
     siteScore: async () => ({ level: 4 }),
     facilitatorName: (id) => id,
     account: async () => 'Main account',
-    log: (message) => { logs.push(message) }
+    ...(options.noLog === true ? {} : { log: (message: string) => { logs.push(message) } })
   }
   const sheet = createPaymentSheet(deps)
   const read = readOffer({ amount: { value: '25.00', unit: 'USD' }, accepts: [{ code: 'ETH_0_1', asset: 'USDC', to: PAYEE }], ...(options.deadlineIn === undefined ? {} : { deadline: new Date(NOW + options.deadlineIn).toISOString() }) }, NOW)
@@ -202,6 +220,20 @@ describe('what an answer may name', () => {
     expect(control.waive()).toBe(false)
     made.opens[0]?.answer('reject')
     await result
+  })
+
+  it('writes the line about a rule set aside once to the console when the sheet was given no log, so a payment made so is on record', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const made = setup({ rules: NEVER_CUSTODIAL, noLog: true })
+      const { result } = await asked(made)
+      expect((made.opens[0] as Opened).payment.waive()).toBe(true)
+      expect(warn).toHaveBeenCalledWith(`[pay] ${SITE} is paid with a rule set aside once: never-custodial`)
+      made.opens[0]?.answer('reject')
+      await result
+    } finally {
+      warn.mockRestore()
+    }
   })
 
   it('does not change the person\'s rules when it sets one aside', async () => {
@@ -354,6 +386,27 @@ describe('Pay', () => {
   })
 })
 
+describe('Pay: a first leg the facilitator prepares for less than the payee is owed', () => {
+  it('is not offered again with the lower payout: the routes are read again, and a second Pay never reaches the runner', async () => {
+    const made = setup()
+    made.prepared.current = (leg) => ({ output: leg.output - 1n })
+    const { result, pay } = await asked(made)
+    ;(made.opens[0] as Opened).payment.pay(pay)
+    made.opens[0]?.answer('confirm')
+    await made.until(() => made.opens.length > 1)
+    expect(made.begun).toEqual([])
+    expect(made.opens[1]?.payment.frame().body.notice).toBe(PRICE_CHANGED_WORDS)
+    const again = made.bodyOf(1).routes.find((row) => row.broken === undefined)?.id as string
+    ;(made.opens[1] as Opened).payment.pay(again)
+    made.opens[1]?.answer('confirm')
+    await made.until(() => made.opens.length > 2)
+    expect(made.begun).toEqual([])
+    expect(made.opens[2]?.payment.frame().body.notice).toBe(PRICE_CHANGED_WORDS)
+    made.opens[2]?.answer('reject')
+    await expect(result).resolves.toEqual({ kind: 'closed' })
+  })
+})
+
 describe('the tab\'s hold', () => {
   it('is taken before anything is planned, and ends with the sheet when the person says no', async () => {
     const made = setup()
@@ -446,6 +499,28 @@ describe('the deadline the site set', () => {
     expect(late.bodyOf().selected).toBeUndefined()
     late.opens[0]?.answer('reject')
     await none.result
+  })
+
+  it('keeps a route of two legs to its worst case, since the second leg is refused once the deadline has passed and the first has moved the funds', async () => {
+    const hops = (): Facilitator[] => [hop('hop-a', 'ETH', 'DAI', { expected: 600, worst: 3600 }), hop('hop-b', 'DAI', 'USDC', { expected: 600, worst: 3600 })]
+    const open = setup({ only: hops })
+    const listed = await asked(open)
+    expect(open.bodyOf().routes).toHaveLength(1)
+    open.opens[0]?.answer('reject')
+    await listed.result
+
+    const tight = setup({ only: hops, deadlineIn: 1_500_000 })
+    const none = await asked(tight)
+    expect(tight.bodyOf().routes).toEqual([])
+    expect(tight.bodyOf().notice).toBe(TOO_LATE_WORDS)
+    tight.opens[0]?.answer('reject')
+    await none.result
+
+    const roomy = setup({ only: hops, deadlineIn: 7_300_000 })
+    const kept = await asked(roomy)
+    expect(roomy.bodyOf().routes).toHaveLength(1)
+    roomy.opens[0]?.answer('reject')
+    await kept.result
   })
 
   it('hands the deadline to the runner with the payment, and none when the page set none', async () => {
