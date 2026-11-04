@@ -92,8 +92,8 @@ export interface SiteInfoController {
   /** `info` with the tunnel of the whole browser, for the popup's Browser-wide panel. Left as it is while routes are not running. Apart from `siteInfoFor` because the toolbar asks that on every tab change and has no use for it. */
   withBrowserTunnel: (info: SiteInfo) => SiteInfo
   siteTrustFor: (url: string) => Promise<SiteTrust | null>
-  /** Whether the files of the page at `url` came from an unprotected mount (`../browsing/site-trust.ts`'s `servedUnprotected`), read without waiting for a Web3 Score provider. False when nothing is known of the address. */
-  servedUnprotectedFor: (url: string) => Promise<boolean>
+  /** Whether the files of the page at `url` came from an unprotected mount (`../browsing/site-trust.ts`'s `servedUnprotected`), read without waiting for a Web3 Score provider. False for an address the verifier does not serve and nothing is known of; true for one it serves whose files nothing is known of. `webContentsId` is the tab whose own route the read follows. */
+  servedUnprotectedFor: (url: string, webContentsId?: number) => Promise<boolean>
   /** What the manifest and the pin declare about storage -- the two facts
    * `../permissions/site-data-runner.js`'s disk measurements need but
    * cannot read themselves (that file stays broker/loader-free). `null`

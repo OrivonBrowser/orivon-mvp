@@ -105,8 +105,17 @@ describe('the site-info controller and where a site loads from', () => {
     expect(await createSiteInfoController(ctx, counted(TWO_RECORDS)).servedUnprotectedFor(`${SITE}/`)).toBe(false)
     expect(await createSiteInfoController(ctx, counted(undefined)).servedUnprotectedFor('https://example.com/')).toBe(false)
     expect(await createSiteInfoController(ctx, counted(server(false))).servedUnprotectedFor('not an address')).toBe(false)
-    expect(await createSiteInfoController({ ...ctx, loader: undefined } as unknown as SubsystemContext, counted(server(false))).servedUnprotectedFor(`${SITE}/`)).toBe(false)
+    expect(await createSiteInfoController({ ...ctx, loader: undefined } as unknown as SubsystemContext, counted(server(false))).servedUnprotectedFor(`${SITE}/`), 'a trust that cannot be read').toBe(true)
+    expect(await createSiteInfoController({ ...ctx, loader: undefined } as unknown as SubsystemContext, counted(undefined)).servedUnprotectedFor('https://example.com/'), 'not the verifier\'s').toBe(false)
     expect(asked).toEqual([])
+  })
+
+  it('counts a name the verifier serves with nothing known of its files as unprotected, and asks the evidence on behalf of the tab that asked', async () => {
+    const seen: Array<number | undefined> = []
+    const base = sources(new LoadChoicesStore(null), undefined)
+    const unanswered = createSiteInfoController(ctx, { ...base, nameEvidenceFor: async (_o, _p, _c, id) => { seen.push(id); return undefined } })
+    expect(await unanswered.servedUnprotectedFor(`${SITE}/`, 7)).toBe(true)
+    expect(seen).toEqual([7])
   })
 
   it('shows no loading for a page that has no name evidence', async () => {

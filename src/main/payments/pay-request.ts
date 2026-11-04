@@ -71,6 +71,9 @@ export interface PayRequests extends PayHost {
   beginInternal (call: InternalBegin): Promise<{ readonly id: string }>
 }
 
+/** The tab a call came from, and what was true of its input at the moment the call arrived. */
+interface Arrived { readonly tab: object, readonly fresh: boolean, readonly spent: number }
+
 const receiptOk = (receipt: PaymentReceipt, accepts: number): boolean => {
   if (!Number.isSafeInteger(receipt.accepted) || receipt.accepted < 0 || receipt.accepted >= accepts) return false
   const { txid, preimage } = receipt
@@ -120,14 +123,19 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
     else records.move(record, 'failed')
   }
 
-  async function start (call: InternalBegin & { readonly tab: object }): Promise<{ readonly id: string }> {
+  /** How many times the gate has spent the input of each tab, so an input read when the call arrived is not spent twice by calls that waited on the trust together. */
+  const spends = new WeakMap<object, number>()
+
+  async function start (call: InternalBegin & Arrived): Promise<{ readonly id: string }> {
     const { tab, origin } = call
     if (onScreen.has(tab)) throw fail('limit', 'this tab already has a payment on screen')
     onScreen.add(tab)
     let grant: PayGrant | undefined
     let record: PayRecord
     try {
-      if (!deps.personInput(tab)) throw fail('denied', 'orivon.pay needs a click or key press in the page')
+      // The input counted as the person's when the call arrived: the trust read in between can take longer than the window an input lasts.
+      if (!call.fresh || (spends.get(tab) ?? 0) !== call.spent) throw fail('denied', 'orivon.pay needs a click or key press in the page')
+      spends.set(tab, call.spent + 1)
       deps.spendInput(tab)
       grant = await call.grant()
       if (call.abandoned.aborted || call.stillOn?.() === false) throw fail('closed', 'the page that asked has left')
@@ -160,25 +168,27 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
     }
   }
 
-  async function tabOf (sender: unknown, origin: string): Promise<object> {
+  async function tabOf (sender: unknown, origin: string): Promise<Arrived> {
     if (typeof sender !== 'object' || sender === null || !deps.isTab(sender)) throw fail('unavailable', 'payments are asked for from a page in a tab')
     if (!isSecurePageOrigin(origin)) throw fail('unavailable', 'payments are asked for from a secure page')
+    const fresh = deps.personInput(sender)
+    const spent = spends.get(sender) ?? 0
     if (await unprotected(sender, origin)) throw fail('unavailable', UNPROTECTED_WORDS)
-    return sender
+    return { tab: sender, fresh, spent }
   }
 
   return {
     async begin (call: PayBegin) {
-      const tab = await tabOf(call.sender, call.origin)
+      const arrived = await tabOf(call.sender, call.origin)
       const read = readOffer(call.request, deps.now())
       if (!read.ok) {
         log(`[pay] ${call.origin} asked for a payment that cannot be read: ${read.message}`)
         throw fail('invalid', `orivon.pay: ${read.message}`)
       }
-      return await start({ origin: call.origin, sender: call.sender, tab, offer: read.offer, ask: read.ask, stillOn: call.stillOn, grant: call.grant, abandoned: call.abandoned })
+      return await start({ origin: call.origin, sender: call.sender, ...arrived, offer: read.offer, ask: read.ask, stillOn: call.stillOn, grant: call.grant, abandoned: call.abandoned })
     },
     async beginInternal (call) {
-      return await start({ ...call, tab: await tabOf(call.sender, call.origin) })
+      return await start({ ...call, ...await tabOf(call.sender, call.origin) })
     },
     async status (call: PayStatusCall) {
       const record = records.read(call.origin, call.id)

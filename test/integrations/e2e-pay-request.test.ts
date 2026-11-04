@@ -20,7 +20,7 @@ import { clickAddressBarRetrying, readShield } from '../support/e2e-helpers.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { selfSigned } from '../support/self-signed.js'
 import { delay, findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { startRecordServer } from '../web3/record-server-support.js'
+import { ddocSite, startRecordServer } from '../web3/record-server-support.js'
 import type { RecordServer } from '../web3/record-server-support.js'
 import { armButton, click, DENIED_MESSAGE, forgeUserActivation, payOutcome, seen, settled, statusOf } from './pay-support.js'
 import type { PaySeen } from './pay-support.js'
@@ -35,12 +35,17 @@ const LOAD_TIMEOUT_MS = 60_000
 
 const named = (title: string): string => `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}</body>`
 
+/** The one script a hash tree can name for the page's calls: it runs what the spec last left on the window, since a tree cannot serve a script written afterwards. */
+const CHECKED_PAGE_SCRIPT = '(0, eval)(window.__orivonNext)'
+
 let app: ElectronApplication
 let chrome: Page
 const servers: AppServer[] = []
 /** The web servers the two `.eth` names of the secure-page spec point at: plain HTTP (the HTTP row is on) and TLS. */
 let plainRecord: RecordServer
 let tlsRecord: RecordServer
+/** The plain-HTTP server of a name that also gives a DDOC hash tree: its files are checked, though the transport is not. */
+let checkedRecord: RecordServer
 let tlsDir: string
 
 beforeAll(async () => {
@@ -48,12 +53,14 @@ beforeAll(async () => {
   const tls = selfSigned(tlsDir, ['127.0.0.1'])
   plainRecord = await startRecordServer({ files: { '/': named('plain record') } })
   tlsRecord = await startRecordServer({ files: { '/': named('tls record') }, tls })
+  const checked = await ddocSite({ '/index.html': named('checked record'), '/__as-page-script.js': CHECKED_PAGE_SCRIPT })
+  checkedRecord = await startRecordServer({ files: { ...checked.files, '/': named('checked record') } })
   const order = encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'http', 'on'))
   const launched = await launchShell({
     args: [NAMED_HOST_RULES, `--ignore-certificate-errors-spki-list=${tls.spki}`],
     seedProfile: async (profile: string) => { await writeFile(join(profile, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.loadOrder': order } })) },
     env: {
-      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'unprotected.eth': { 'content.http': plainRecord.url }, 'protected.eth': { 'content.https': tlsRecord.url } }),
+      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'unprotected.eth': { 'content.http': plainRecord.url }, 'protected.eth': { 'content.https': tlsRecord.url }, 'checked.eth': { 'content.http': checkedRecord.url, 'content.ddoc': checked.bundleHash } }),
       ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1'
     }
   })
@@ -64,13 +71,13 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await app.close().catch(() => {})
-  await Promise.all([...servers.map(async (server) => { await server.close() }), plainRecord.close(), tlsRecord.close()])
+  await Promise.all([...servers.map(async (server) => { await server.close() }), plainRecord.close(), tlsRecord.close(), checkedRecord.close()])
   rmSync(tlsDir, { recursive: true, force: true })
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
 /** A `.eth` name whose record server serves the script the page's calls run in, as an app server does for a loopback site. */
-async function openName (name: string, title: string, record: RecordServer): Promise<{ site: AppServer, view: Page }> {
+async function openName (name: string, title: string, record: RecordServer, checked = false): Promise<{ site: AppServer, view: Page }> {
   const origin = `https://${name}`
   await registerBareSite(app, origin, `pay-${name.replace('.eth', '')}`)
   await clickAddressBarRetrying(chrome, name)
@@ -78,7 +85,11 @@ async function openName (name: string, title: string, record: RecordServer): Pro
   expect(await waitFor(() => findViewShowing(app, chrome, `${origin}/`) !== undefined)).toBe(true)
   const view = findViewShowing(app, chrome, `${origin}/`) as Page
   await view.waitForLoadState('load')
-  return { site: { origin, setAsPageScript: (js) => { record.set('/__as-page-script.js', { body: js, type: 'text/javascript' }) }, close: async () => {} }, view }
+  // A checked tree serves only the files it names, so the script goes to the page through the one it names.
+  const setAsPageScript = checked
+    ? (js: string): void => { void view.evaluate((code: string) => { (window as unknown as { __orivonNext: string }).__orivonNext = code }, js) }
+    : (js: string): void => { record.set('/__as-page-script.js', { body: js, type: 'text/javascript' }) }
+  return { site: { origin, setAsPageScript, close: async () => {} }, view }
 }
 
 /** A fresh site: its own origin, so the answer about its right to ask never reaches another test. */
@@ -217,4 +228,16 @@ it('[app:pay-needs-a-secure-page] answers unavailable, with no question and no s
   await answerQuestion(app, 'Allow on this site')
   await pressReject(await waitConfirm(app))
   expect((await settled(secure.site, secure.view, 0)).ended).toEqual({ error: 'denied', message: DENIED_MESSAGE })
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:pay-needs-a-secure-page] asks as usual when the same plain-HTTP transport carried a hash tree the name gave, since the files were checked', async () => {
+  const checked = await openName('checked.eth', 'checked record', checkedRecord, true)
+  expect(checkedRecord.requests.some((request) => request.method === 'GET' && request.path === '/')).toBe(true)
+  expect((await readShield(chrome)).mark).not.toBe('Unprotected')
+  await armButton(checked.site, checked.view)
+  await click(checked.view)
+  await waitQuestion(app)
+  await answerQuestion(app, 'Allow on this site')
+  await pressReject(await waitConfirm(app))
+  expect((await settled(checked.site, checked.view, 0)).ended).toEqual({ error: 'denied', message: DENIED_MESSAGE })
 }, QA_TEST_TIMEOUT_MS)

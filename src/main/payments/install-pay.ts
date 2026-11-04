@@ -24,7 +24,7 @@ export function installPay (ctx: SubsystemContext, shell: Pick<ShellServices, 'w
     // A tab that cannot be found, or a window that cannot say, is no proof that the files were checked.
     servedUnprotected: async (tab, origin) => {
       const owner = shell.windows.findTab(tab as WebContents)?.window
-      return owner?.servedUnprotected === undefined ? true : await owner.servedUnprotected(origin)
+      return owner?.servedUnprotected === undefined ? true : await owner.servedUnprotected(origin, (tab as WebContents).id)
     },
     sheet,
     notify: async (tab, origin, words) => { await tell(tab, origin, { title: NOTICE_TITLE, message: words }) },

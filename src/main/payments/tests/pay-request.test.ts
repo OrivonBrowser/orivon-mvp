@@ -39,11 +39,12 @@ function setup (over: { privateSession?: boolean, noSheet?: boolean } = {}) {
   }
   let counter = 0
   /** What the browser's trust for the page the tab shows says: whether an unprotected mount served it, and the reads made of it. */
-  const trust = { unprotected: false, unreadable: false, reads: [] as Array<{ tab: unknown, origin: string }> }
+  const trust = { unprotected: false, unreadable: false, during: () => {}, reads: [] as Array<{ tab: unknown, origin: string }> }
   const requests = createPayRequests({
     isTab: (sender) => sender === tab,
     servedUnprotected: async (read, origin) => {
       trust.reads.push({ tab: read, origin })
+      trust.during()
       if (trust.unreadable) throw new Error('the trust of the page could not be read')
       return trust.unprotected
     },
@@ -112,6 +113,22 @@ describe('the gate, in order', () => {
     await expect(w.begin()).rejects.toMatchObject({ code: 'unavailable' })
     expect(w.grant).not.toHaveBeenCalled()
     expect(w.input.spent).toBe(0)
+  })
+
+  it('counts the click that was there when the call arrived, though the trust read outlasts the window a click lasts', async () => {
+    const w = setup()
+    w.trust.during = () => { w.input.fresh = false }
+    await expect(w.begin()).resolves.toMatchObject({ id: 'pay_1' })
+    expect(w.grant).toHaveBeenCalledTimes(1)
+    expect(w.input.spent).toBe(1)
+  })
+
+  it('answers denied for a call that arrived with no click, whatever the input is by the time the trust is read', async () => {
+    const w = setup()
+    w.input.fresh = false
+    w.trust.during = () => { w.input.fresh = true }
+    await expect(w.begin()).rejects.toMatchObject({ code: 'denied' })
+    expect(w.grant).not.toHaveBeenCalled()
   })
 
   it('answers invalid for a request it cannot read, and spends no input and asks nothing', async () => {

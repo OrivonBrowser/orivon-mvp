@@ -217,7 +217,7 @@ export function createShellWindow (ctx: SubsystemContext, services: ShellService
   const entry: ShellWindow = {
     window: win, chrome, tabs, overlays, chromeHeight, shortcutsSuspended: () => fullscreen.tabId !== null, relayout: layoutAll,
     siteTrustFor: async (url) => await panels.siteInfoController.siteTrustFor(url),
-    servedUnprotected: async (url) => await panels.siteInfoController.servedUnprotectedFor(url)
+    servedUnprotected: async (url, webContentsId) => await panels.siteInfoController.servedUnprotectedFor(url, webContentsId)
   }
 
   const context: WindowContext = { window: entry, services }

@@ -4,6 +4,7 @@
 
 import { originFromUrl } from '../../broker/policy/origin.js'
 import type { PinRecord } from '../../broker/policy/pin.js'
+import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import type { Loader } from '../../loader/index.js'
 import type { DeliveryLevel, PinCoverageEvidence } from '../../trust/delivery-ladder.js'
 import type { MixedVerdict } from '../../trust/score-mix.js'
@@ -29,7 +30,8 @@ export interface SiteTrustSources {
   readonly isOriginPinnedSync?: (origin: string) => boolean
   readonly pinCoverageFor: (origin: string) => PinCoverageEvidence | undefined
   /** How a `.eth` name led to this origin's content; undefined for any other origin. */
-  readonly nameEvidenceFor: (origin: string, pin: PinRecord | null, servedFromCache: boolean) => Promise<NameEvidence | undefined>
+  /** `webContentsId` names the tab that asked, whose own tunnel choice the read follows; without it the first tab showing the origin does. */
+  readonly nameEvidenceFor: (origin: string, pin: PinRecord | null, servedFromCache: boolean, webContentsId?: number) => Promise<NameEvidence | undefined>
   /** A developer-only Website level override for this origin, or `undefined` (`../dev/score-levels.ts`). */
   readonly levelOverrideFor: (origin: string) => ScoreLevel | undefined
   /** Whether this origin's high-risk rows are shown softened (`../consent/score-softening.ts`); the developer override alone when absent. */
@@ -61,19 +63,19 @@ interface ObservedTrust {
 
 export interface SiteTrustReader {
   readonly trustFor: (url: string) => Promise<SiteTrust | null>
-  readonly servedUnprotectedFor: (url: string) => Promise<boolean>
+  readonly servedUnprotectedFor: (url: string, webContentsId?: number) => Promise<boolean>
 }
 
 export function createSiteTrustReader (loaderOf: () => Loader | undefined, trustSources: SiteTrustSources): SiteTrustReader {
   /** What this browser observed of the page at `url`, before any Web3 Score provider is asked: the part of the trust that costs no waiting. Null for an address that has no origin or while the loader is not up. */
-  async function observedTrust (url: string): Promise<ObservedTrust | null> {
+  async function observedTrust (url: string, webContentsId?: number): Promise<ObservedTrust | null> {
     const loader = loaderOf()
     const origin = originFromUrl(url)
     if (loader === undefined || origin === null) return null
     const [pin, published] = await Promise.all([loader.pinFor(origin), loader.ddocFor(origin)])
     const servedFromCache = (trustSources.isOriginPinnedSync ?? trustSources.isOriginServedFromCacheSync)(origin)
     const [name, localDevHash] = await Promise.all([
-      trustSources.nameEvidenceFor(origin, pin, servedFromCache),
+      trustSources.nameEvidenceFor(origin, pin, servedFromCache, webContentsId),
       pin === null ? trustSources.localDdocHashFor(origin) : undefined
     ])
     const trust = buildSiteTrust(
@@ -97,8 +99,12 @@ export function createSiteTrustReader (loaderOf: () => Loader | undefined, trust
       return withProviderVerdict(loading === undefined ? trust : { ...trust, loading }, verdict, await placementOf(loader, origin, pin, trust.level.assessable, verdict, at, PROVIDER_WAIT_MS), mix, cap)
     },
 
-    async servedUnprotectedFor (url) {
-      return servedUnprotected((await observedTrust(url))?.trust ?? null)
+    async servedUnprotectedFor (url, webContentsId) {
+      const origin = originFromUrl(url)
+      const observed = await observedTrust(url, webContentsId)
+      // Where the verifier serves the files and nothing is known of them, no one has checked them.
+      if (origin !== null && servedByVerifier(origin) && observed?.name?.content === undefined) return true
+      return servedUnprotected(observed?.trust ?? null)
     }
   }
 }
