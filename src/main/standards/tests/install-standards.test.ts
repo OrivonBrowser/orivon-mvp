@@ -8,7 +8,9 @@ import { move, setState } from '../../../integrations/registry-edit.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import { seedBuiltins } from '../../integrations/seed-builtins.js'
 import { ORIGIN, grantFor, installed, nodeDeclaration, profile, resolverDeclaration } from '../../integrations/tests/support.js'
-import { createSubsystemContext, publishIntegrations, publishRoutes, publishStandards, type SubsystemContext } from '../../registry.js'
+import { markDashboardSession } from '../../dashboard/dashboard-sessions.js'
+import type { DashboardService } from '../../dashboard/dashboard-service.js'
+import { createSubsystemContext, publishDashboard, publishIntegrationHealth, publishIntegrations, publishRoutes, publishStandards, type SubsystemContext } from '../../registry.js'
 import type { RouteService } from '../../route/route-service.js'
 import type { BuiltinVerifier } from '../builtin-providers/environment.js'
 import { installStandards } from '../install-standards.js'
@@ -210,6 +212,42 @@ describe('installing the standards', () => {
     expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual([...BUILT_IN_CRYPTOS, 'XMR_0_1'])
     integrations.change((entries) => setState(entries, { id: 'builtin:test-xmr', key: 'XMR_0_1' }, 'off'))
     expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual(BUILT_IN_CRYPTOS)
+  })
+
+  /** The person's dashboard is the integration at `origin`; the returned function chooses another. */
+  function chooseDashboard (ctx: SubsystemContext, origin: string): (origin: string) => void {
+    let chosen = origin
+    publishDashboard(ctx, { pick: () => ({ kind: 'integration', origin: chosen }) } as unknown as DashboardService)
+    return (next) => { chosen = next }
+  }
+
+  /** The list call of a page of `SITE` whose tab runs in `session`. */
+  const listFrom = (session: object) => ({ ...call('INTEGRATION_LIST_0_1', 'list'), page: { contents: () => ({ session }), stillOn: () => true } })
+
+  it('lists the integrations with the health they have for themselves, never the payment a facilitator is stuck on', async () => {
+    const { ctx, standards, integrations } = setup(undefined, undefined, true)
+    const stuck = { status: 'failing' as const, reason: 'a payment is stuck: it is waiting for your signature', since: 7, strikes: 1 }
+    publishIntegrationHealth(ctx, { healthOf: () => stuck, listedHealthOf: () => ({ status: 'working' }), onChange: () => () => {} })
+    chooseDashboard(ctx, SITE)
+    const session = {}
+    markDashboardSession(session, SITE)
+    const listed = await standards.useRouter.call(listFrom(session), never) as Array<{ id: string, type: string, health: string, healthReason: string | null }>
+    expect(listed.length).toBe(new Set(integrations.entries().filter((row) => row.widget === undefined).map((row) => row.id)).size)
+    expect(listed.some((row) => row.type === 'payment')).toBe(true)
+    for (const row of listed) expect(row, row.id).toMatchObject({ health: 'working', healthReason: null })
+  })
+
+  it('answers the list to the page of the dashboard in use alone, not to an ordinary tab of the same site, a call no page made, or a dashboard the person did not choose', async () => {
+    const { ctx, standards } = setup(undefined, undefined, true)
+    const code = async (promise: Promise<unknown>): Promise<string> => await promise.then(() => 'resolved', (error: { code?: string }) => error.code ?? 'other')
+    const choose = chooseDashboard(ctx, SITE)
+    const session = {}
+    markDashboardSession(session, SITE)
+    expect(await standards.useRouter.call(listFrom(session), never)).toBeInstanceOf(Array)
+    expect(await code(standards.useRouter.call(call('INTEGRATION_LIST_0_1', 'list'), never))).toBe('denied')
+    expect(await code(standards.useRouter.call(listFrom({}), never))).toBe('denied')
+    choose('https://other.eth')
+    expect(await code(standards.useRouter.call(listFrom(session), never))).toBe('denied')
   })
 
   it('does not list a browser-only code among the cryptocurrencies, though its row is on and no page can use it', async () => {

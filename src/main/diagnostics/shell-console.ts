@@ -1,8 +1,10 @@
 // Which console messages of a renderer belong in the log: those of Orivon's own pages (the window UI, the
-// overlays, `orivon://` pages), never those of a website or an app, whose messages are theirs; and what a report calls
-// each kind of process that died. Pure.
+// overlays, `orivon://` pages), never those of a website or an app, whose messages are theirs; what a report calls
+// each kind of process that died; and the log line for each death. Pure.
 import { INTERNAL_SCHEME } from '../pages/internal-pages.js'
 import { SHELL_HOST, SHELL_SCHEME } from '../shell/shell-session.js'
+import { originOnly } from '../shell/tab-log-lines.js'
+import { errorFacts } from './crash-records.js'
 
 /** The name of the shell page `url` is, or undefined when it is not one of Orivon's own. `devOrigin` is the renderer dev server's origin, when one is running. */
 export function shellPageName (url: string, devOrigin: string | undefined): string | undefined {
@@ -28,6 +30,16 @@ export function rendererLine (level: RendererLevel, page: string, message: strin
   return { level: level === 'error' ? 'error' : 'warn', text: `[renderer:${page}] ${message}${source}` }
 }
 
+/** How many lines of a failed preload's stack are written: the message and the first frames. */
+const PRELOAD_STACK_LINES = 5
+
+/** The line for a preload of one of Orivon's own pages that threw, so the page lacks what the preload gives it. */
+export function preloadLine (page: string, preloadPath: string, error: unknown): string {
+  const { message, stack } = errorFacts(error)
+  const where = preloadPath.split(/[\\/]/).slice(-2).join('/')
+  return `[renderer:${page}] its preload threw (${where}): ${(stack === '' ? message : stack).split('\n').slice(0, PRELOAD_STACK_LINES).join('\n')}`
+}
+
 export interface ProcessFacts {
   /** The id of the internal page this is, when it is one. */
   readonly internalPage: string | undefined
@@ -45,6 +57,12 @@ export function processName (facts: ProcessFacts): string {
   return shellPageName(facts.url, facts.devOrigin) === undefined ? 'tab' : 'shell'
 }
 
+/** The line for a page process that ended: what it was (`processName`), why, and, for a website's or an extension's page, only the origin it showed. */
+export function rendererGoneLine (name: string, reason: string, exitCode: number, url: string): string {
+  const shows = name === 'tab' || name === 'extension' || name === 'app-host'
+  return `[orivon][renderer] the ${name} process ended: ${reason} (exit code ${String(exitCode)})${shows && url !== '' ? ` on ${originOnly(url)}` : ''}`
+}
+
 export interface ChildFacts {
   readonly type: string
   readonly serviceName: string | undefined
@@ -56,6 +74,12 @@ export function childProcessName (child: ChildFacts): string {
   if (child.type !== 'Utility') return child.type
   const service = child.serviceName ?? child.name
   return service === undefined || service === '' ? 'Utility' : `Utility:${service}`
+}
+
+/** The line for a child process of the browser (GPU, utility, network service) that ended. */
+export function childGoneLine (child: ChildFacts & { readonly reason: string, readonly exitCode: number }): string {
+  const named = [`type ${child.type}`, ...(child.serviceName === undefined || child.serviceName === '' ? [] : [`service ${child.serviceName}`]), ...(child.name === undefined || child.name === '' ? [] : [`name ${child.name}`])]
+  return `[orivon][child] a process ended: ${named.join(', ')}, reason ${child.reason}, exit code ${String(child.exitCode)}`
 }
 
 /**

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { libraryFacts, sizeWords } from '../library-words.js'
+import { LIBRARIES_BLURB, libraryFacts, removeLibraryWords, sizeWords } from '../library-words.js'
 
 const HASH = 'ab12'.padEnd(64, '0')
 
@@ -12,5 +12,21 @@ describe('the words around a shared library', () => {
 
   it('words a size in bytes, kilobytes or megabytes', () => {
     expect([0, 999, 1_000, 52_400, 999_999, 1_000_000, 64_000_000].map(sizeWords)).toEqual(['0 B', '999 B', '1 kB', '52 kB', '1000 kB', '1.0 MB', '64.0 MB'])
+  })
+})
+
+describe('the words that say what removing a shared copy does', () => {
+  it('say a kept site keeps its own file, that the copy is kept again, and no longer that a removal costs a download and nothing else', () => {
+    expect(LIBRARIES_BLURB).toContain('A Web3site you keep offline shares its file with it, so removing a copy takes nothing from that site')
+    expect(LIBRARIES_BLURB).toContain('the space is freed once no kept site holds the file')
+    expect(LIBRARIES_BLURB).toContain('The copy is kept again the next time a kept site loads')
+    expect(LIBRARIES_BLURB).toContain('A site that is not kept downloads the library again')
+    expect(LIBRARIES_BLURB).not.toContain('costs a download and nothing else')
+  })
+
+  it('put the same on the armed button, in a line that fits a button', () => {
+    expect(removeLibraryWords(false)).toBe('Remove')
+    expect(removeLibraryWords(true)).toBe('Press again: a kept site keeps its file')
+    expect(removeLibraryWords(true).length).toBeLessThan(48)
   })
 })

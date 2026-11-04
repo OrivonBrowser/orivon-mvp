@@ -56,6 +56,8 @@ export interface SignJob extends Common {
   readonly style: FactsStyle
   /** What only the wallet knows about a Bitcoin payment. */
   readonly btc?: BtcDecoderContext
+  /** The facts shown when the code's decoder gives none, in place of the wallet's own: a code the wallet does not read at all words its own refusal to. */
+  readonly unreadable?: ConfirmFacts
   /** Words that came with the request and are no part of its bytes (a payment link's label), drawn after the facts as the request's own. */
   readonly notes?: readonly ConfirmRow[]
 }
@@ -160,7 +162,7 @@ export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise
   const outcome = await deps.decode(job.code, request.payload, job.btc)
   mustBeWanted(context)
   const screening = screenPayload({ payloadType: request.payloadType, payload: request.payload, origin: originOf(session.principal), ...(job.btc === undefined ? {} : { btc: job.btc }) })
-  const read = outcome.ok ? withWarnings(factsFromLine(outcome.facts, job.style), screening.warnings) : UNREADABLE_FACTS
+  const read = outcome.ok ? withWarnings(factsFromLine(outcome.facts, job.style), screening.warnings) : job.unreadable ?? UNREADABLE_FACTS
   const facts = job.notes === undefined ? read : withNotes(read, job.notes)
   const operationScore = await rateOperation(screening, deps.scoreOf, originOf(session.root))
   const { spec, place } = await frame(deps, job, facts, outcome.ok ? screening.risk : 'severe', operationScore)

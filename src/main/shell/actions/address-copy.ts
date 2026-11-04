@@ -1,4 +1,4 @@
-import { showToast } from '../../page-tools/toast.js'
+import { showFailure } from '../../page-tools/toast.js'
 import type { ChromeAction } from '../chrome-actions.js'
 import { MAX_PASTED_LENGTH } from '../paste-and-go.js'
 
@@ -14,7 +14,7 @@ export const addressCopy: ChromeAction = async (payload, { window, copyAddress }
     return true
   } catch (error) {
     console.error('[shell] could not copy the address', error)
-    showToast(window, 'linkCopyFailed')
+    showFailure(window, 'linkCopyFailed', error)
     return false
   }
 }

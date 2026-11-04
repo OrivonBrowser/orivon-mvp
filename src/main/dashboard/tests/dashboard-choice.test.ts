@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { IntegrationHealth } from '../../../integrations/health.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { chooseDashboard, dashboardPartition } from '../dashboard-choice.js'
+import { chooseDashboard, dashboardOriginLeft, dashboardPartition } from '../dashboard-choice.js'
 import type { DashboardInputs } from '../dashboard-choice.js'
 import { builtinRow, DASH_ID, installedRow, SITE } from './dashboard-fixtures.js'
 
@@ -56,5 +56,24 @@ describe('which dashboard a new tab opens', () => {
     expect(chooseDashboard(inputs(rows(false), { privateSession: true })).pick.kind).toBe('builtin')
     expect(chooseDashboard(inputs(rows(true), { privateSession: true })).pick.kind).toBe('integration')
     expect(chooseDashboard(inputs(rows(), { privateSession: false })).pick.kind).toBe('integration')
+  })
+})
+
+describe('the dashboard origin a registry change leaves', () => {
+  const OTHER = installedRow({ id: `${SITE}#other`, state: 'idle', order: 2 })
+
+  it('is the origin of the dashboard that stopped being the active row: replaced by Orivon\'s own, switched off, or removed', () => {
+    const before = [builtinRow({ state: 'idle' }), installedRow()]
+    expect(dashboardOriginLeft(before, [builtinRow(), installedRow({ state: 'idle' })])).toBe(SITE)
+    expect(dashboardOriginLeft(before, [builtinRow({ state: 'idle' }), installedRow({ state: 'off' })])).toBe(SITE)
+    expect(dashboardOriginLeft(before, [builtinRow()])).toBe(SITE)
+    expect(dashboardOriginLeft(before, [builtinRow({ state: 'idle' }), installedRow({ id: 'https://two.eth#home', origin: 'https://two.eth' })])).toBe(SITE)
+  })
+
+  it('is nothing while the origin still has an active dashboard, or none was active', () => {
+    const before = [builtinRow({ state: 'idle' }), installedRow(), OTHER]
+    expect(dashboardOriginLeft(before, before)).toBeUndefined()
+    expect(dashboardOriginLeft(before, [builtinRow({ state: 'idle' }), installedRow({ state: 'idle' }), { ...OTHER, state: 'on' }])).toBeUndefined()
+    expect(dashboardOriginLeft([builtinRow(), installedRow({ state: 'idle' })], [builtinRow({ state: 'idle' }), installedRow()])).toBeUndefined()
   })
 })

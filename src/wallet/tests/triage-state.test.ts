@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MAIN_GROUP_ID, MAX_ADDRESSES, TRIAGE_VERSION, allocateGroup, emptyTriageState, setSiteChoice } from '../address-groups.js'
 import type { TriageState } from '../address-groups.js'
-import { parseTriageState } from '../triage-state.js'
+import { parseTriageState, salvagedState } from '../triage-state.js'
 import type { ParseOptions, ParsedTriage } from '../triage-state.js'
 import { BTC, ETH } from './fixtures.js'
 
@@ -186,5 +186,51 @@ describe('parseTriageState', () => {
   it('is the version the writer writes', () => {
     expect(TRIAGE_VERSION).toBe(1)
     expect(emptyTriageState().version).toBe(TRIAGE_VERSION)
+  })
+})
+
+describe('salvagedState', () => {
+  const file = (over: Record<string, unknown> = {}): unknown => ({
+    version: 2,
+    groups: [
+      { id: 'main', label: 'Main', indexes: { [ETH]: 0, [BTC]: 0 }, colour: 'blue' },
+      { id: 'shop', label: 'Shop', indexes: { [ETH]: 20, [BTC]: 20 } },
+      { id: 'forum', label: 'Forum', indexes: { [ETH]: 21 } }
+    ],
+    choices: [{ principal: 'https://shop.example', code: ETH, groupId: 'shop' }],
+    next: { [ETH]: 22, [BTC]: 21 },
+    ...over
+  })
+
+  it('starts over with the main group where the file had it, and every counter above every index the file names', () => {
+    const state = salvagedState(file())
+    expect(state).toEqual({ version: 1, groups: [{ id: MAIN_GROUP_ID, label: 'Main', indexes: { [ETH]: 0, [BTC]: 0 } }], choices: [], next: { [ETH]: 22, [BTC]: 21 } })
+  })
+
+  it('raises a counter the file understates, and takes the index of a group a counter does not cover', () => {
+    const state = salvagedState(file({ next: { [ETH]: 3 } }))
+    expect(state.next).toEqual({ [ETH]: 22, [BTC]: 21 })
+    const grown = allocateGroup(state, { id: 'later', label: 'Later', codes: [ETH] })
+    expect(grown.ok && grown.group.indexes[ETH]).toBe(22)
+  })
+
+  it('keeps the counter of a code no group holds', () => {
+    const state = salvagedState({ version: 3, groups: [], next: { [ETH]: 30 } })
+    expect(state.next).toEqual({ [ETH]: 30 })
+    expect(state.groups).toEqual([{ id: MAIN_GROUP_ID, label: 'Main', indexes: {} }])
+  })
+
+  it('reads indexes and nothing else: a value that is not an index, a code that is not a code, or a shape that is not a file adds nothing', () => {
+    const hostile = JSON.parse(`{"version":2,"choices":[],"groups":[
+      {"id":"main","indexes":{"${ETH}":-1,"${BTC}":1.5,"__proto__":7,"NOT A CODE":4,"NOSTR_0_1":"x"}},
+      {"id":"shop","indexes":{"${ETH}":2147483648}}, "text", {"id":"odd","indexes":[1,2]}, null],
+      "next":{"${ETH}":-4,"${BTC}":"many","x y":9,"__proto__":3}}`) as unknown
+    expect(salvagedState(hostile)).toEqual(emptyTriageState())
+    for (const raw of [null, undefined, 7, 'text', [], { groups: 'no', next: 'no' }]) expect(salvagedState(raw)).toEqual(emptyTriageState())
+  })
+
+  it('is a state the parser accepts as it is', () => {
+    const state = salvagedState(file())
+    expect(parseTriageState(JSON.parse(JSON.stringify(state)), options)).toMatchObject({ ok: true, state })
   })
 })

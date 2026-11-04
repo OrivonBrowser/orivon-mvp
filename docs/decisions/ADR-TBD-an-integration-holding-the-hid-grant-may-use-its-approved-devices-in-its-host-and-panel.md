@@ -29,12 +29,17 @@ what the gate answers for:
 An approval is filed under the principal (`integration:<origin>#<declaration id>`), in a store of its own, and a tab of the
 Account's site never reads it. The key of an approved device is the vendor id, the high byte of the product id (the model, as a
 Ledger numbers its interfaces) and the serial number, so a device that re-enumerates with another interface keeps its approval.
+A device that reports no serial number has no identity of its own to key on, and an approval for it would stand for every device of
+that vendor and model: it is neither listed in the strip nor handed to the host, whatever an approval file says. Units that report
+one serial number (a Ledger Nano X reports `0001`) are one device to the key, so the person approves a model and a serial number,
+not a unit.
 
 The approval ends when the grant does: switching the row off, an update that drops the filters, or removing the Account forgets
 its devices, destroys its open panel and ends its host, which closes the connection the host held; the host starts again on
 the next call and is given no device. A private window follows the
 integration's "Allow in private windows" switch; the private copy keeps its USB row, and what it approves is kept in memory until
-the session ends.
+the session ends. A private window already open follows the profile in one direction: when the profile removes the Account, switches
+it off or takes back its USB row, the copy's USB row ends within seconds and the devices and the connection go with it.
 
 ## Context
 

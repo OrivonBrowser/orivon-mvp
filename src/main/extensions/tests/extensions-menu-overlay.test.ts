@@ -229,6 +229,12 @@ describe('options, manage, manage-all and remove', () => {
 })
 
 describe('a built-in extension', () => {
+  it('is marked locked, so the menu draws no Remove for it, and no other row is', async () => {
+    const r = rig({ enabled: [UBLOCK_EXTENSION_ID, A] })
+    const payload = await shown(r)
+    expect(payload.rows.map((row) => [row.id, row.parts])).toEqual(expect.arrayContaining([[UBLOCK_EXTENSION_ID, { locked: true }], [A, {}]]))
+  })
+
   it('is never removed from the menu', async () => {
     const r = rig({ enabled: [UBLOCK_EXTENSION_ID] })
     await expect(r.handler.request({ type: 'remove', id: UBLOCK_EXTENSION_ID })).resolves.toBeUndefined()

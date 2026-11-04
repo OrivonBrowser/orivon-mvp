@@ -6,7 +6,8 @@ import {
   indexRevocations, newestRevocations, parseRevocations, serializeRevocations, subjectOfDeclaration, subjectOfEntry
 } from '../revocations.js'
 import type { RevocationEntry, RevocationList } from '../revocations.js'
-import { ORIGIN, installed, seeded } from './fixtures.js'
+import { addExtension } from '../registry-edit.js'
+import { ORIGIN, accepted, installed, seeded } from './fixtures.js'
 
 const NOW = Date.parse('2026-10-28T12:00:00Z')
 const HASH = 'ab'.repeat(32)
@@ -159,5 +160,22 @@ describe('the subject of a declaration', () => {
     const rows = seeded(installed(search, 'search'), { builtIn: true, id: 'builtin:x', type: 'dashboard', key: 'dashboard', name: 'X', installedAt: 1 })
     expect(subjectOfEntry(rows[0] ?? ({} as never))?.origin).toBe(ORIGIN)
     expect(subjectOfEntry(rows[1] ?? ({} as never))).toBeUndefined()
+  })
+})
+
+describe('the subject of an extension a site carries', () => {
+  const ID = 'abcdefghijklmnopabcdefghijklmnop'
+  const row = (carrier?: { readonly origin: string, readonly hash: string }) => accepted(addExtension([], { id: ID, name: 'Blocker', uses: [], installedAt: 1, ...(carrier === undefined ? {} : { carrier }) }))[0]
+
+  it('is the site and the file hash the copy was added with, so a list that names either reaches the installed copy', () => {
+    const carried = row({ origin: ORIGIN, hash: HASH })
+    expect(carried === undefined ? undefined : subjectOfEntry(carried)).toEqual({ origin: ORIGIN, hashes: [HASH], codes: [] })
+    const index = indexRevocations({ issued: 1, entries: [{ kind: 'hash', value: HASH, reason: 'It leaks.' }] })
+    expect(carried === undefined ? undefined : index.reasonFor(subjectOfEntry(carried) ?? { hashes: [], codes: [] })).toBe('It leaks.')
+  })
+
+  it('is none for an extension nobody carries', () => {
+    const plain = row()
+    expect(plain === undefined ? 'no row' : subjectOfEntry(plain)).toBeUndefined()
   })
 })
