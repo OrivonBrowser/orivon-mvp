@@ -49,8 +49,8 @@ function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, 
   const clock = options.now ?? { at: NOW }
   const rules: PaymentRules = { ...NO_RULES, ...options.rules }
   const logs: string[] = []
-  const plan: { -readonly [K in keyof PlanServices]: PlanServices[K] } = {
-    facilitators: () => pairs.map((pair) => swapper(pair, prepared)),
+  const plan: PlanServices = {
+    facilitators: () => { if (state.facilitatorsDown) throw new Error('facilitator down'); return pairs.map((pair) => swapper(pair, prepared)) },
     supportedAssets: () => [{ asset: ETH, decimals: 18 }, { asset: USDC, decimals: 6 }],
     holdings: async () => [{ asset: ETH, balance: options.holdings ?? 10n ** 18n }],
     rules: () => ({ rules: () => rules, ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount === 0n ? 0n : fee.amount / 10n ** 14n }) }),
@@ -61,7 +61,7 @@ function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, 
   const holds: Array<{ released: number }> = []
   const begun: ConfirmedPayment[] = []
   const changes: Array<() => void> = []
-  const state = { icon: 'asking' as string, status: 'running' as string, beginFails: false, txid: '0xabc' as string | undefined, preimage: undefined as string | undefined, outcome: 'paid' as 'paid' | 'failed', ends: false, end: () => {} }
+  const state = { icon: 'asking' as string, status: 'running' as string, beginFails: false, facilitatorsDown: false, txid: '0xabc' as string | undefined, preimage: undefined as string | undefined, outcome: 'paid' as 'paid' | 'failed', ends: false, end: () => {} }
   const ending = new Promise<void>((resolve) => { state.end = resolve })
   const runner = {
     begin: (payment: ConfirmedPayment): BeginResult => {
@@ -320,7 +320,7 @@ describe('Pay', () => {
     const made = setup()
     const { result, pay } = await asked(made)
     made.clock.at = NOW + 3_600_000 - REFRESH_MARGIN_MS + 1
-    made.plan.facilitators = () => { throw new Error('facilitator down') }
+    made.state.facilitatorsDown = true
     ;(made.opens[0] as Opened).payment.pay(pay)
     made.opens[0]?.answer('confirm')
     await made.until(() => made.opens.length > 1)

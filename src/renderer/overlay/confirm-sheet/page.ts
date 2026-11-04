@@ -249,7 +249,9 @@ export const confirmSheetPage: OverlayPage = {
       const setup = view.setup === true
       /** What stands over the body: the title of a setup, or the asker and the facts of a signature. */
       const top = (): HTMLElement[] => setup ? [setupHead(view)] : [signatureHead(view), factsStrip(view)]
-      if (setup && panel === undefined) {
+      if (view.body.kind === 'payment') {
+        replaceChildren(root, ...top(), paymentBody(view, view.body, payState, paymentActions), footer(view, view.phase, view.failure))
+      } else if (setup && panel === undefined) {
         // The panel has no room or went away: the title and Close stay, and the words say so.
         replaceChildren(root, ...top(), h('section', { className: 'cs-body', ariaLabel: 'Setup' }, h('p', { className: 'cs-setup-gone' }, view.noRoom === true ? SETUP_NO_ROOM : SETUP_GONE)), footer(view, view.phase, view.failure))
       } else if (view.body.kind === 'payment') {
