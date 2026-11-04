@@ -71,6 +71,7 @@ function worldOf (options: WorldOptions = {}): World {
       return null
     },
     holdQuestion: () => { if (options.questionOpen === true) throw fail('limit', 'a question is already open for this page'); world.holds += 1; return () => { world.holds -= 1 } },
+    payGrant: async () => await Promise.reject(new Error('window.nostr asks for no payment')),
     revoke: () => false
   }
   return world
