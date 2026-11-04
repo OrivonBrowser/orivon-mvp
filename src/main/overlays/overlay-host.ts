@@ -124,6 +124,10 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
         const view = slot.view
         return view === null || view.isDestroyed() ? null : { bounds: view.getBounds(), zoom: view.zoomFactor() }
       },
+      returnFocusToChrome: () => {
+        const chrome = (deps.context().window.chrome as Partial<WebContentsView> | undefined)?.webContents
+        if (slot.open && chrome !== undefined) slot.returnTo = chrome
+      },
       takeFocus: () => {
         const view = slot.view
         if (!slot.open || view === null || slot.def.focus === 'take' || slot.focusTaken || inBackground()) return

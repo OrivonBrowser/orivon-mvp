@@ -2,7 +2,8 @@
 // Ledger's ids (test/support/speculos/). The Account is installed from a site, the device is connected to it in its panel (the strip in the
 // sheet is the approval), the Account is set up from its page in orivon://integrations (the panel in the sheet shares the host's session) to add an account, and the wallet's own requests are answered by the real app: a personal
 // message and an EIP-1559 transaction are signed with the buttons pressed on the emulated screen, the signatures recover to the address the
-// seed gives, and a rejection on the device reaches the wallet as a refusal. The Ethereum app is built the first time (a few minutes).
+// seed gives, and a rejection on the device reaches the wallet as a refusal and a dApp's `personal_sign` through window.ethereum as 4001.
+// The Ethereum app is built the first time (a few minutes).
 // Opt-in: the spec skips, with the reason on the console, where Docker or /dev/uhid is missing; ORIVON_REQUIRE_SPECULOS=1 turns that into a failure.
 // The seed's phrase is published with Speculos: nothing here is ever sent a coin.
 //
@@ -11,19 +12,23 @@ import { bytesToHex } from '@noble/hashes/utils.js'
 import { recoverAddress, serializeTransaction } from 'viem'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { confirmGone, finishConfirm, waitConfirm } from '../support/confirm-support.js'
+import { confirmGone, finishConfirm, pressConfirm, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
-import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
+import { QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
+import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { SEED_ADDRESS, plugEmulatedNanoX, review, speculosAvailable } from '../support/speculos/speculos.ts'
 import type { EmulatedNanoX } from '../support/speculos/speculos.ts'
 import { ethDigest, ethPayload } from '../../src/wallet/sign-payloads/eth.js'
 import { seam } from './channel-support.js'
+import { allowOnThisSite, refused, request } from './ethereum-support.js'
+import type { Dapp } from './ethereum-support.js'
 import { LEDGER_PANEL_URL, LEDGER_PRINCIPAL, launchLedgerSite, openLedgerSheet } from './ledger-account-support.js'
 import { pageAt, windowViews } from './panel-support.js'
 import type { PanelRun } from './panel-support.js'
+import { startAppServer } from './use-support.js'
+import type { AppServer } from './use-support.js'
 
 const availability = await speculosAvailable()
 if (availability !== true && process.env['ORIVON_REQUIRE_SPECULOS'] === '1') throw new Error(`Speculos is required but unavailable: ${availability}`)
@@ -43,6 +48,7 @@ interface Listed { readonly id: string, readonly label: string, readonly state: 
 let nano: EmulatedNanoX
 let run: PanelRun
 let app: ElectronApplication
+const servers: AppServer[] = []
 
 const hostCall = async <T>(name: string): Promise<T> => await seam<T>(app, 'call', LEDGER_PRINCIPAL, name)
 /** What the standards router answers when the wallet asks the Ledger Account for `fn`. */
@@ -82,6 +88,7 @@ suite(availability === true ? 'a Ledger Account over an emulated Nano X' : `skip
   }, FIRST_RUN_MS)
 
   afterAll(async () => {
+    await Promise.all(servers.map(async (server) => { await server.close() }))
     await run?.close().catch(() => {})
     await nano?.stop().catch(() => {})
     expect(await assertNoElectronSurvivors()).toEqual([])
@@ -169,4 +176,37 @@ suite(availability === true ? 'a Ledger Account over an emulated Nano X' : `skip
     expect(again.said.ok).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   }, QA_TEST_TIMEOUT_MS)
+
+  it('answers a dApp\'s personal_sign through window.ethereum with 4001 when the person rejects it on the device', async () => {
+    const server = await startAppServer()
+    servers.push(server)
+    const dapp: Dapp = { server, view: await visit(app, run.chrome, `${server.origin}/`) }
+
+    const connecting = request(dapp, 'eth_requestAccounts')
+    const question = await waitQuestion(app)
+    await question.waitForSelector('.q:not(.arming)')
+    // The Ledger is the Account that answers; a picker is drawn only when another Account could answer as well.
+    const options = question.locator('.q .q-option')
+    if (await options.count() > 1) await options.filter({ hasText: 'Ledger' }).first().click()
+    await answerQuestion(app, 'Allow on this site')
+    const connected = await connecting
+    if (!connected.ok) throw new Error(`the dApp was not connected: ${JSON.stringify(connected)}`)
+    const [address] = connected.result as string[]
+    expect(address?.toLowerCase()).toBe(SEED_ADDRESS.toLowerCase())
+
+    const message = 'Log in to the exchange'
+    const signing = request(dapp, 'personal_sign', [`0x${Buffer.from(message).toString('hex')}`, address])
+    await allowOnThisSite(app)
+    const sheet = await waitConfirm(app)
+    expect((await readConfirm(sheet)).headline).toBe('Sign a message')
+    await pressConfirm(sheet)
+    const screens = await review(nano.speculos, 'reject')
+    expect(screens.at(-1)).toEqual(['Reject message'])
+    // The sheet stays with what went wrong until the person closes it, and the dApp is answered then.
+    expect(await sheet.locator('.cs-failure').textContent({ timeout: 30_000 })).toContain('rejected')
+    await sheet.locator('.cs-close').click({ timeout: 10_000 })
+    expect(await signing).toEqual(refused(4001))
+    expect(await waitFor(async () => await confirmGone(app), 20_000)).toBe(true)
+    expect(await noNativeDialogs(app)).toEqual([])
+  }, QA_TEST_TIMEOUT_MS * 2)
 })

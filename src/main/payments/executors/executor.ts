@@ -92,6 +92,12 @@ export interface LegExecutor {
   /** Takes back the nonce of a held state at a restart, so a payment started before the next one is mined never shares it. */
   adopt: (state: LegState) => void
   /**
+   * Only on an executor that sends the bytes it holds without a time of its own after which it will not: for a leg `signed` and not yet sent, whether the
+   * network has the bytes. Returns the leg `failed`, what it reserved given back, when the network does not know them; the state as it is when the network
+   * does (or the bytes were sent); undefined when that cannot be read. The runner asks before the first send of a payment the site no longer accepts.
+   */
+  abandon?: (state: LegState, signal: AbortSignal) => Promise<LegState | undefined>
+  /**
    * Only on an executor whose leg can lock funds (a swap): the refund signature of a leg in `refund-pending`, asked of the person on `payer`.
    * Returns the leg `refunded`, or throws `LegError` `declined` or `cancelled`, which leaves it as it was. The runner calls it from
    * `refund-pending` and nowhere else; it never starts the leg's forward step again.
@@ -114,6 +120,9 @@ export class LegError extends Error {
 export const refuse = (reason: string): never => { throw new LegError('refused', reason) }
 
 export const failed = (state: LegState, failure: string): LegState => ({ ...state, phase: 'failed', failure })
+
+/** Why a leg is given up before its first send, for the leg's own record. */
+export const NOT_SENT_FAILURE = 'the site stopped accepting the payment before it was sent'
 
 /** How long a refusal of bytes the explorer does not know yet is waited out: the node may say "already known" before the explorer has indexed the transaction. */
 export const REFUSAL_GRACE_MS = 600_000
