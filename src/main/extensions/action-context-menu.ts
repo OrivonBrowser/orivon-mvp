@@ -14,7 +14,8 @@ export interface ActionMenuInput {
   readonly openOptions: () => void
   readonly togglePin: () => void
   readonly manage: () => void
-  readonly remove: () => void
+  /** Absent for an extension that cannot be removed (the one the build ships): the menu then has no Remove. */
+  readonly remove?: (() => void) | undefined
 }
 
 export function actionMenuTemplate (input: ActionMenuInput): Array<MenuItemConstructorOptions | MenuItem> {
@@ -23,7 +24,7 @@ export function actionMenuTemplate (input: ActionMenuInput): Array<MenuItemConst
     { label: 'Options', enabled: input.hasOptions, click: input.openOptions },
     { label: input.pinned ? 'Unpin from Toolbar' : 'Pin to Toolbar', click: input.togglePin },
     { label: 'Manage Extension', click: input.manage },
-    { label: 'Remove from Orivon…', click: input.remove }
+    ...(input.remove === undefined ? [] : [{ label: 'Remove from Orivon…', click: input.remove }])
   ]
   return [
     { label: input.name, enabled: false },

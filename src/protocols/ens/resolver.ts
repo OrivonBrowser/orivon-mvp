@@ -290,6 +290,12 @@ const RESOLUTION_BUDGET_MS = 45_000
 export function createEnsResolver (options: EnsResolverOptions): NameResolver {
   const universalResolver = options.universalResolver ?? UNIVERSAL_RESOLVER
   const log = options.log ?? (() => {})
+  /** The node, which proves nothing, whose word an empty list or a `not-found` this resolver gave is. */
+  const unprovenWord = new WeakMap<object, string>()
+  const unprovenFrom = <T extends object>(entry: EthNetEntry, outcome: T): T => {
+    if (!entry.proven) unprovenWord.set(outcome, entry.name)
+    return outcome
+  }
 
   /**
    * One resolution through one node: every read at the block it proves or reports. `budget` counts the offchain queries of the whole
@@ -359,6 +365,7 @@ export function createEnsResolver (options: EnsResolverOptions): NameResolver {
   return {
     id: 'ens',
     namespaces: ['.eth'],
+    unprovenAnswerBy: (outcome) => unprovenWord.get(outcome),
     async resolve (host, signal = new AbortController().signal) {
       const name = ensNameFromHost(host)
       const nodes = options.ethNet({ host })
@@ -373,12 +380,13 @@ export function createEnsResolver (options: EnsResolverOptions): NameResolver {
         const limited = share === undefined ? undefined : deadlineSignal(signal, share)
         try {
           const work = resolveVia(entry, name, limited?.signal ?? signal, budget, share === undefined ? deadlineAt : Date.now() + share)
-          return await (limited === undefined ? work : unlessAborted(work, limited.timeout))
+          const records = await (limited === undefined ? work : unlessAborted(work, limited.timeout))
+          return records.length === 0 ? unprovenFrom(entry, records) : records
         } catch (error) {
           const timedOut = limited?.timeout.aborted === true && !signal.aborted
           const failure = timedOut ? new ResolutionError('unavailable', `${entry.name} did not answer within ${String(Math.round((share ?? 0) / 100) / 10)} s`) : failureOf(error)
           // Nobody is waiting for another node's answer once the load was cancelled, and the answer about the name itself is final.
-          if (signal.aborted || !PASSES_TO_NEXT.has(failure.failure)) throw failure
+          if (signal.aborted || !PASSES_TO_NEXT.has(failure.failure)) throw unprovenFrom(entry, failure)
           log(`${entry.name} could not answer for ${name} (${failure.message}); asking the next Ethereum node`)
           failures.push(failure)
         } finally {

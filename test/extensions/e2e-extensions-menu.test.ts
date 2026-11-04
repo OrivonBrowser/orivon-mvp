@@ -1,7 +1,7 @@
 // The Extensions button and its menu end to end: the button shows by setting, the menu lists every enabled
 // extension, pinning moves an extension on and off the toolbar (and what chrome.action.getUserSettings
 // answers), a row runs the extension from the menu, the keyboard operates all of it, the right-click menu of
-// a toolbar icon is Orivon's, and the choice survives a restart.
+// a toolbar icon is Orivon's, the extension the build ships has no Remove in either menu, and the choice survives a restart.
 //
 // Set ORIVON_SHOTS_DIR to also write screenshots of each surface in both colour schemes.
 import { afterAll, expect, it } from 'vitest'
@@ -9,6 +9,7 @@ import { mkdirSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
+import { BUNDLED_UBLOCK_ORIGIN, seedPackedExtension } from '../support/extensions-fixtures.js'
 import { assertNoElectronSurvivors, closeElectron, launchElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { delay, evaluateRetrying, findChrome, HERMETIC_RESOLVER, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 import { closePopup, openExtensionPage, popupView, rpc, seedFixture, waitForExtensionsPage, waitRecovered } from './extensions-e2e-helpers.js'
@@ -17,6 +18,7 @@ const SHOTS = process.env['ORIVON_SHOTS_DIR']
 const TEST_TIMEOUT_MS = 240_000
 const POPUP_NAME = 'Orivon E2E Action Popup'
 const SWEEP_NAME = 'Orivon E2E API Sweep'
+const UBLOCK_ORIGIN_ID = 'fkgkibajhfbepljeaefdnfnegdcjomkh'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -188,6 +190,48 @@ it('lists the extensions, pins and unpins them, runs one from the menu, and keep
     expect(second.app.windows().some((w) => w.url().includes('overlay=extensions-menu'))).toBe(false)
   } finally {
     await closeElectron(second.app)
+  }
+}, TEST_TIMEOUT_MS)
+
+it('draws no Remove for the extension the build ships, in the menu or in the right-click menu of its icon, and keeps it for the others', async () => {
+  let popupId = ''
+  const { app, chrome } = await launched({ seed: (dir) => { popupId = seedFixture(dir, 'action-popup'); seedPackedExtension(dir, BUNDLED_UBLOCK_ORIGIN, 'ublock') } })
+  try {
+    expect(await waitFor(async () => (await app.evaluate(({ session }) => session.defaultSession.extensions.getAllExtensions().length)) === 2)).toBe(true)
+    expect(await waitFor(async () => (await toolbarIds(chrome)).length === 2)).toBe(true)
+
+    // The menu lists both; More has a Remove for the fixture and none for uBlock Origin, which keeps Manage.
+    const menu = await openMenu(app, chrome)
+    expect(await menu.locator('.em-row').count()).toBe(2)
+    await menu.click(`[data-key="more:${popupId}"]`)
+    expect(await menu.locator('.em-more-item .item-title').allTextContents()).toContain('Remove from Orivon')
+    await menu.keyboard.press('Escape')
+    await menu.click(`[data-key="more:${UBLOCK_ORIGIN_ID}"]`)
+    const kept = await menu.locator('.em-more-item .item-title').allTextContents()
+    expect(kept).toContain('Manage extension')
+    expect(kept).not.toContain('Remove from Orivon')
+    expect(await menu.locator('.em-more-item.danger').count()).toBe(0)
+    await shoot([menu], 'menu-more-built-in')
+    await chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('extensions.menu') })
+    expect(await waitFor(async () => !(await menuShown(app)))).toBe(true)
+
+    // The right-click menu of each icon is a native menu: its popup is replaced, never shown.
+    await app.evaluate(({ Menu }) => {
+      const g = globalThis as { __menus?: unknown[] }
+      g.__menus = []
+      Menu.prototype.popup = function (this: Electron.Menu) { g.__menus?.push(this) }
+    })
+    const labelsOfIcon = async (id: string, nth: number): Promise<string[]> => {
+      await chrome.click(`#${id}`, { button: 'right' })
+      expect(await waitFor(async () => await app.evaluate((_electron, count) => ((globalThis as { __menus?: unknown[] }).__menus ?? []).length > count, nth))).toBe(true)
+      return await app.evaluate((_electron, index) => ((globalThis as { __menus?: Array<{ items: Array<{ label: string, type: string }> }> }).__menus ?? [])[index]?.items.map((item) => (item.type === 'separator' ? '-' : item.label)) ?? [], nth)
+    }
+    expect(await labelsOfIcon(popupId, 0)).toContain('Remove from Orivon…')
+    const builtIn = await labelsOfIcon(UBLOCK_ORIGIN_ID, 1)
+    expect(builtIn).toContain('Manage Extension')
+    expect(builtIn).not.toContain('Remove from Orivon…')
+  } finally {
+    await closeElectron(app)
   }
 }, TEST_TIMEOUT_MS)
 

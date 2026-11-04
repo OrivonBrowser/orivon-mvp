@@ -1,206 +1,117 @@
-import { describe, expect, it, vi } from 'vitest'
-import type { IdentityHandle, Orivon } from '../../contracts/index.js'
+import { describe, expect, it } from 'vitest'
 import { computeEventId } from '../nip01.js'
-import type { NostrSigner } from '../nip07.js'
-import { createNostrProvider, orivonIdentitySigner } from '../nip07.js'
+import type { UnsignedNostrEvent } from '../nip01.js'
+import { DECLINED_WORDS, NIP04_WORDS, NostrRequestError, errorOfOrivon, keyOfAnswer, moduleEventOf, planNostrRequest, signedEventOf } from '../nip07.js'
 
-function notImplemented (name: string) {
-  return () => {
-    throw new Error(`unexpected call: ${name}`)
-  }
-}
+const KEY = '7e7e9c42a91bfef19fa929e5fda1b72e0ebc1a4c1141673e2794234d86addf4e'
+const OTHER_KEY = 'd41b22899549e1f3d335a31002cfd382174006e166d3e658e3a5eecdb6463573'
+const SIGNATURE = 'ab'.repeat(64)
+const EVENT: UnsignedNostrEvent = { created_at: 1_700_000_000, kind: 1, tags: [['t', 'orivon']], content: 'hello nostr' }
 
-/**
- * A fully-typed fake Orivon -- every branch not exercised by a given test
- * throws rather than silently resolving, so a test that accidentally reaches
- * an unstubbed capability fails loudly instead of passing by accident.
- */
-function fakeOrivon (requestIdentity: Orivon['id']['requestIdentity']): Orivon {
-  const app: Orivon['app'] = {
-    manifest: notImplemented('app.manifest'),
-    grants: notImplemented('app.grants'),
-    requestGrant: notImplemented('app.requestGrant'),
-    onOpenUrl: notImplemented('app.onOpenUrl'),
-    requestSchemeHandler: notImplemented('app.requestSchemeHandler'),
-    isSchemeHandler: notImplemented('app.isSchemeHandler')
-  }
-  return {
-    version: 0,
-    app,
-    site: app,
-    net: {
-      connect: notImplemented('net.connect'),
-      connectSecure: notImplemented('net.connectSecure'),
-      listen: notImplemented('net.listen'),
-      udpBind: notImplemented('net.udpBind'),
-      lookup: notImplemented('net.lookup')
-    },
-    fs: {
-      readFile: notImplemented('fs.readFile'),
-      writeFile: notImplemented('fs.writeFile'),
-      readFileSync: notImplemented('fs.readFileSync'),
-      open: notImplemented('fs.open'),
-      mkdir: notImplemented('fs.mkdir'),
-      readdir: notImplemented('fs.readdir'),
-      stat: notImplemented('fs.stat'),
-      rm: notImplemented('fs.rm'),
-      rename: notImplemented('fs.rename'),
-      userSelected: notImplemented('fs.userSelected')
-    },
-    id: {
-      publicKey: notImplemented('id.publicKey'),
-      sign: notImplemented('id.sign'),
-      requestIdentity
-    },
-    web: {
-      openContext: notImplemented('web.openContext'),
-      setEmbedScript: notImplemented('web.setEmbedScript')
-    },
-    secrets: {
-      available: notImplemented('secrets.available'),
-      encrypt: notImplemented('secrets.encrypt'),
-      decrypt: notImplemented('secrets.decrypt')
-    },
-    trust: {
-      websiteScore: notImplemented('trust.websiteScore')
-    },
-    use: notImplemented('use'),
-    pay: notImplemented('pay')
-  }
-}
+const refused = (code: string): unknown => expect.objectContaining({ code })
 
-const PUBKEY_BYTES = Uint8Array.from(
-  Buffer.from('7e7e9c42a91bfef19fa929e5fda1b72e0ebc1a4c1141673e2794234d86addf4e', 'hex')
-)
-const PUBKEY_HEX = '7e7e9c42a91bfef19fa929e5fda1b72e0ebc1a4c1141673e2794234d86addf4e'
-
-function fakeIdentityHandle (overrides: Partial<IdentityHandle> = {}): IdentityHandle {
-  return {
-    id: 'handle-1',
-    closed: new Promise(() => {}),
-    close: async () => {},
-    kind: 'nostr',
-    publicKey: async () => PUBKEY_BYTES,
-    signEvent: notImplemented('handle.signEvent'),
-    ...overrides
-  }
-}
-
-describe('createNostrProvider.getPublicKey', () => {
-  it('resolves the identity handle\'s public key as lowercase hex', async () => {
-    const orivon = fakeOrivon(async () => fakeIdentityHandle())
-    const provider = createNostrProvider(orivon, { sign: notImplemented('sign') as unknown as NostrSigner })
-
-    await expect(provider.getPublicKey()).resolves.toBe(PUBKEY_HEX)
+describe('planNostrRequest', () => {
+  it('plans getPublicKey, and answers getRelays with an empty map and no grant', () => {
+    expect(planNostrRequest('getPublicKey', undefined)).toEqual({ kind: 'public-key' })
+    expect(planNostrRequest('getPublicKey', [])).toEqual({ kind: 'public-key' })
+    expect(planNostrRequest('getRelays', undefined)).toEqual({ kind: 'value', value: {} })
   })
 
-  it('rejects with code "denied" when the user declines the connect prompt', async () => {
-    const orivon = fakeOrivon(async () => null)
-    const provider = createNostrProvider(orivon, { sign: notImplemented('sign') as unknown as NostrSigner })
-
-    await expect(provider.getPublicKey()).rejects.toMatchObject({ code: 'denied' })
+  it('plans signEvent with the four fields NIP-01 signs and no key of the page\'s', () => {
+    expect(planNostrRequest('signEvent', [EVENT])).toEqual({ kind: 'sign', event: EVENT, pubkey: undefined })
   })
 
-  it('requests the "nostr" identity kind specifically', async () => {
-    const requestIdentity = vi.fn(async () => fakeIdentityHandle())
-    const orivon = fakeOrivon(requestIdentity)
-    const provider = createNostrProvider(orivon, { sign: notImplemented('sign') as unknown as NostrSigner })
+  it('keeps the key the page wrote on the event, lower-cased, to be held against the origin\'s own, and ignores an id and a signature it brought', () => {
+    const named = planNostrRequest('signEvent', [{ ...EVENT, pubkey: KEY.toUpperCase(), id: 'whatever', sig: 'whatever' }])
+    expect(named).toEqual({ kind: 'sign', event: EVENT, pubkey: KEY })
+  })
 
-    await provider.getPublicKey()
+  it('copies the tags, so the plan is not the page\'s object', () => {
+    const tags = [['t', 'orivon']]
+    const plan = planNostrRequest('signEvent', [{ ...EVENT, tags }])
+    expect(plan.kind === 'sign' && plan.event.tags[0] !== tags[0]).toBe(true)
+  })
 
-    expect(requestIdentity).toHaveBeenCalledWith({ kind: 'nostr' })
+  it('refuses an event with a field NIP-01 does not know, a malformed event and a malformed key before anything is asked', () => {
+    const bad: unknown[] = [
+      [], [EVENT, EVENT], ['text'], [null], [[EVENT]],
+      [{ ...EVENT, extra: 1 }], [{ ...EVENT, created_at: -1 }], [{ ...EVENT, created_at: 1.5 }], [{ ...EVENT, kind: 70_000 }],
+      [{ ...EVENT, tags: [[1]] }], [{ ...EVENT, tags: 'x' }], [{ ...EVENT, content: 5 }],
+      [{ ...EVENT, pubkey: 'npub1xyz' }], [{ ...EVENT, pubkey: KEY.slice(1) }], [{ ...EVENT, pubkey: 7 }],
+      undefined, 'text', { 0: EVENT }
+    ]
+    for (const params of bad) expect(() => planNostrRequest('signEvent', params), JSON.stringify(params)?.slice(0, 50)).toThrow(refused('invalid') as Error)
+  })
+
+  it('plans the two NIP-44 calls with the other person\'s key lower-cased', () => {
+    expect(planNostrRequest('nip44.encrypt', [OTHER_KEY.toUpperCase(), 'a private message'])).toEqual({ kind: 'cipher', direction: 'encrypt', peer: OTHER_KEY, text: 'a private message' })
+    expect(planNostrRequest('nip44.decrypt', [OTHER_KEY, 'payload'])).toEqual({ kind: 'cipher', direction: 'decrypt', peer: OTHER_KEY, text: 'payload' })
+  })
+
+  it('refuses a NIP-44 call with a key that is not 64 hexadecimal characters, a missing text or one that is too long', () => {
+    for (const params of [[], [OTHER_KEY], ['npub1abc', 'x'], [OTHER_KEY, ''], [OTHER_KEY, 7], [OTHER_KEY, 'x'.repeat(100_001)], [OTHER_KEY, 'x', 'y'], 'x']) {
+      expect(() => planNostrRequest('nip44.encrypt', params), JSON.stringify(params).slice(0, 40)).toThrow(refused('invalid') as Error)
+      expect(() => planNostrRequest('nip44.decrypt', params), JSON.stringify(params).slice(0, 40)).toThrow(refused('invalid') as Error)
+    }
+  })
+
+  it('names NIP-04 and refuses it, and never plans it as NIP-44', () => {
+    for (const method of ['nip04.encrypt', 'nip04.decrypt']) {
+      expect(() => planNostrRequest(method, [OTHER_KEY, 'text'])).toThrow(expect.objectContaining({ code: 'unavailable', message: NIP04_WORDS }) as Error)
+    }
+  })
+
+  it('refuses a method it does not know, and the names an object literal would answer to', () => {
+    for (const method of ['sign', 'Nostr', 'constructor', 'toString', '__proto__', 'hasOwnProperty', 'getPublicKey ', '']) {
+      expect(() => planNostrRequest(method, undefined), method).toThrow(refused('invalid') as Error)
+    }
   })
 })
 
-describe('createNostrProvider.signEvent', () => {
-  async function signedEventFor (event: { created_at: number, kind: number, tags: string[][], content: string }) {
-    const id = await computeEventId({ ...event, pubkey: PUBKEY_HEX })
-    return { ...event, id, pubkey: PUBKEY_HEX, sig: 'fake-signature-bytes-as-hex' }
+describe('moduleEventOf', () => {
+  it('writes NIP-01\'s created_at as the module\'s createdAt and carries nothing else', () => {
+    expect(moduleEventOf(EVENT)).toEqual({ createdAt: 1_700_000_000, kind: 1, tags: [['t', 'orivon']], content: 'hello nostr' })
+  })
+})
+
+describe('keyOfAnswer', () => {
+  it('reads the hexadecimal key of the module\'s answer and refuses anything else', () => {
+    expect(keyOfAnswer({ hex: KEY, npub: 'npub1x' })).toBe(KEY)
+    for (const answer of [null, 'x', {}, { hex: KEY.toUpperCase() }, { hex: KEY.slice(1) }, { hex: 7 }]) expect(() => keyOfAnswer(answer)).toThrow(refused('internal') as Error)
+  })
+})
+
+describe('signedEventOf', () => {
+  async function answer (overrides: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
+    return { id: await computeEventId({ ...EVENT, pubkey: KEY }), pubkey: KEY, createdAt: EVENT.created_at, kind: EVENT.kind, tags: EVENT.tags, content: EVENT.content, sig: SIGNATURE, ...overrides }
   }
 
-  it('rejects malformed input before ever calling the injected signer (zero real crypto in this module)', async () => {
-    const sign = vi.fn()
-    const orivon = fakeOrivon(notImplemented('id.requestIdentity'))
-    const provider = createNostrProvider(orivon, { sign: sign as unknown as NostrSigner })
-
-    // @ts-expect-error -- deliberately malformed: content is missing
-    await expect(provider.signEvent({ created_at: 1, kind: 1, tags: [] })).rejects.toMatchObject({ code: 'invalid' })
-    expect(sign).not.toHaveBeenCalled()
+  it('writes the signed event as NIP-07 does, with created_at', async () => {
+    expect(await signedEventOf(EVENT, await answer(), KEY)).toEqual({ ...EVENT, id: await computeEventId({ ...EVENT, pubkey: KEY }), pubkey: KEY, sig: SIGNATURE })
   })
 
-  it('passes the "silent" hint for a screened-silent kind (1)', async () => {
-    const event = { created_at: 1700000000, kind: 1, tags: [], content: 'hi' }
-    const sign = vi.fn(async () => signedEventFor(event))
-    const orivon = fakeOrivon(notImplemented('id.requestIdentity'))
-    const provider = createNostrProvider(orivon, { sign })
-
-    await provider.signEvent(event)
-
-    expect(sign).toHaveBeenCalledWith(event, 'silent')
+  it('refuses an event signed under another key than the one this origin was given, even when its id is right for that key', async () => {
+    const other = await answer({ pubkey: OTHER_KEY, id: await computeEventId({ ...EVENT, pubkey: OTHER_KEY }) })
+    await expect(signedEventOf(EVENT, other, KEY)).rejects.toThrow(refused('internal') as Error)
   })
 
-  it('passes the "prompt" hint for a screened-prompt kind (0)', async () => {
-    const event = { created_at: 1700000000, kind: 0, tags: [], content: '{}' }
-    const sign = vi.fn(async () => signedEventFor(event))
-    const orivon = fakeOrivon(notImplemented('id.requestIdentity'))
-    const provider = createNostrProvider(orivon, { sign })
-
-    await provider.signEvent(event)
-
-    expect(sign).toHaveBeenCalledWith(event, 'prompt')
-  })
-
-  it('returns the signed event the injected signer produced', async () => {
-    const event = { created_at: 1700000000, kind: 1, tags: [], content: 'hi' }
-    const expected = await signedEventFor(event)
-    const sign = vi.fn(async () => expected)
-    const orivon = fakeOrivon(notImplemented('id.requestIdentity'))
-    const provider = createNostrProvider(orivon, { sign })
-
-    await expect(provider.signEvent(event)).resolves.toEqual(expected)
-  })
-
-  it('rejects with code "internal" when the signer returns an event whose id does not match its own fields', async () => {
-    const event = { created_at: 1700000000, kind: 1, tags: [], content: 'hi' }
-    const real = await signedEventFor(event)
-    const corrupted = { ...real, id: 'a'.repeat(64) }
-    const sign = vi.fn(async () => corrupted)
-    const orivon = fakeOrivon(notImplemented('id.requestIdentity'))
-    const provider = createNostrProvider(orivon, { sign })
-
-    await expect(provider.signEvent(event)).rejects.toMatchObject({ code: 'internal' })
+  it('refuses an id that is not the NIP-01 hash of the event, and every field that is not the one asked about', async () => {
+    const bad: Array<Record<string, unknown>> = [
+      { id: 'a'.repeat(64) }, { id: 5 }, { createdAt: EVENT.created_at + 1 }, { kind: 7 }, { content: 'another' }, { tags: [] }, { tags: [['t', 'other']] }, { sig: 'short' }, { sig: SIGNATURE.toUpperCase() }
+    ]
+    for (const overrides of bad) await expect(signedEventOf(EVENT, await answer(overrides), KEY), JSON.stringify(overrides)).rejects.toThrow(refused('internal') as Error)
+    for (const value of [null, undefined, 'x', 7]) await expect(signedEventOf(EVENT, value, KEY)).rejects.toThrow(refused('internal') as Error)
   })
 })
 
-describe('createNostrProvider.getRelays', () => {
-  it('resolves an empty relay map -- Orivon has no relay-list capability to report', async () => {
-    const orivon = fakeOrivon(notImplemented('id.requestIdentity'))
-    const provider = createNostrProvider(orivon, { sign: notImplemented('sign') as unknown as NostrSigner })
-
-    await expect(provider.getRelays()).resolves.toEqual({})
-  })
-})
-
-describe('orivonIdentitySigner -- the real, orivon.id-wired path', () => {
-  it('acquires the nostr identity and forwards the event to handle.signEvent unchanged', async () => {
-    const event = { created_at: 1700000000, kind: 1, tags: [], content: 'hi' }
-    const returned = { ...event, id: 'x'.repeat(64), pubkey: PUBKEY_HEX, sig: 'sig' }
-    const signEvent = vi.fn(async () => returned)
-    const handle = fakeIdentityHandle({ signEvent })
-    const orivon = fakeOrivon(async () => handle)
-
-    const sign = orivonIdentitySigner(orivon)
-    const result = await sign(event, 'silent')
-
-    expect(signEvent).toHaveBeenCalledWith(event)
-    expect(result).toEqual(returned)
-  })
-
-  it('rejects with code "denied" when the connect prompt is declined', async () => {
-    const orivon = fakeOrivon(async () => null)
-    const sign = orivonIdentitySigner(orivon)
-
-    await expect(sign({ created_at: 1, kind: 1, tags: [], content: '' }, 'silent'))
-      .rejects.toMatchObject({ code: 'denied' })
+describe('errorOfOrivon', () => {
+  it('turns a Reject, a decline, a closed question and a withdrawn grant into the one decline, and keeps no detail of the rest', () => {
+    for (const code of ['denied', 'closed', 'revoked']) expect(errorOfOrivon(code)).toMatchObject({ code: 'denied', message: DECLINED_WORDS })
+    expect(errorOfOrivon('invalid')).toMatchObject({ code: 'invalid' })
+    expect(errorOfOrivon('unavailable')).toMatchObject({ code: 'unavailable' })
+    expect(errorOfOrivon('limit')).toMatchObject({ code: 'limit' })
+    expect(errorOfOrivon('timeout')).toMatchObject({ code: 'timeout' })
+    expect(errorOfOrivon('platform-specific')).toMatchObject({ code: 'internal', message: 'Internal error' })
+    expect(errorOfOrivon('denied')).toBeInstanceOf(NostrRequestError)
   })
 })

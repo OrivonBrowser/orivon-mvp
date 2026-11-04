@@ -5,7 +5,7 @@
 definition), `control-call.ts` (the call and timeout machinery: `call` on `CONTROL_CHANNEL`, `callOn` on any channel, which the host of an integration uses for its own), `net.ts`, `socket-bridge-result.ts` (a socket's descriptor and port as the closures the main world gets, shared with an integration host),
 `web.ts`, `use.ts` and `pay.ts` (bridge closures), and `main-world-socket.ts`, the one function serialised into the
 main world, with its types in `main-world-bridges.ts`. `main-world-streams.ts` is the second function
-serialised into the main world: it builds the socket, server and datagram streams `main-world-socket.ts` hands the page.
+serialised into the main world: it builds the socket, server and datagram streams `main-world-socket.ts` hands the page, and the `IdentityHandle` of `id.requestIdentity`.
 `webauthn-probe.ts` is the third: a dev-only shim, compiled out of an ordinary build, that answers the page's `navigator.credentials` WebAuthn calls from a software authenticator in main (`../../main/dev/webauthn-probe-authenticator.ts`).
 
 **What it depends on.** `electron` (via `require`), [`../../contracts/`](../../contracts/) for
@@ -61,9 +61,9 @@ instead, frees about 65 lines; it is the plan only if that spec ever finds the s
 `../../broker/transport/ipc.ts`'s `handleControlRequest`; `fs.readFileSync`, and the page's synchronous
 path-based `fs` twin (`Symbol.for('orivon.synchronous')`, no `open`), go over
 `SYNC_CONTROL_CHANNEL`
-([ADR-0016](../../../docs/decisions/ADR-0016-synchronous-file-reads-are-permitted.md)). Left
-off under the parent README's rule, because the broker does not implement it: `id.requestIdentity`,
-which needs the connect-prompt UI.
+([ADR-0016](../../../docs/decisions/ADR-0016-synchronous-file-reads-are-permitted.md)). Nothing
+is left off. `id.requestIdentity` is built in the
+main world over `use.request` and `use.call`, below.
 
 **`orivon.use` builds its handles in the main world, from an answer it does not trust.** `use.ts` carries two round
 trips: `use.request`, which answers one `{ code, functions }` entry or null per code asked, and `use.call`, which sends a
@@ -81,6 +81,16 @@ functions. The filter cannot tell an inline script an extension writes into the 
 by the page's Content-Security-Policy, which forbids inline scripts only on an origin that holds a grant (T52). A page-side call that is abandoned sends `use.cancel` for its pending
 request (`control-call.ts` picks the cancel by the method's namespace); the contract gives a handle function no
 signal, so nothing abandons one from the page.
+
+**`orivon.id.requestIdentity` is `orivon.use('NOSTR_0_1')` with a handle of its own.** `main-world-socket.ts` asks and reads the answer; the handle is built by `main-world-streams.ts` from the helpers it is passed (the caller guard, the safe reads, the saved `Object.freeze` and `Array.isArray`, and the one call of the code), so it reads no global the page can replace. The kind `'nostr'` is the only one; any other
+resolves null before anything is asked. It makes one `use.request` for `public-key` and `sign` of `NOSTR_0_1`, so the rows it
+creates are the rows `window.nostr` and `orivon.use` read, and builds an `IdentityHandle` over `use.call`: `publicKey()` is
+`getPublicKey`, `signEvent` sends NIP-01's `created_at`, `kind`, `tags` and `content` and no other field (an event naming a key is
+`invalid` before the call), and `nip44` is not a member. The broker's `denied` is uniform, so a refused call leaves the handle open;
+only a call that was denied because the grant is gone ends it, and it tells a Reject from a withdrawn grant by asking
+`getPublicKey` once more, which draws no sheet and no question. A handle whose grant is gone rejects every call and `closed` with
+`revoked`; `close()` resolves `closed` and later calls reject `closed`. `exposeFallback` answers the same member with a denied
+rejection, so a page that was not given the surface gets the error the rest of `window.orivon` gives.
 
 **`orivon.site` is `orivon.app`.** `installOrivon` builds the frozen `app` object once and puts it on `api` under both
 names, so identity holds in a page and in a child host's install. `exposeFallback` builds the denied object once and

@@ -42,6 +42,10 @@ interface World {
   /** The question places held now (a notice open). */
   readonly holds: number
   readonly abandon: AbortController
+  /** Ends the notice as the question's own clock does (`noticeSignal`). */
+  readonly noticeEnds: AbortController
+  /** What the shim recorded as declined, as `tools.decline` was told. */
+  readonly declines: Array<{ codes: readonly string[], groups: readonly string[] }>
   readonly tools: CompatTools
 }
 
@@ -55,6 +59,8 @@ interface WorldOptions {
   readonly held?: readonly string[]
   readonly stillOn?: () => boolean
   readonly notes?: ReturnType<typeof createConnectNotes>
+  /** The visit was already declined (a Not now earlier, on this or another code). */
+  readonly declined?: boolean
 }
 
 const row = (code: string, group: string): string => `${code}/${group}`
@@ -82,9 +88,15 @@ function signed (psbt: Uint8Array): { psbt: Uint8Array, txHex: string | null } {
 function worldOf (options: WorldOptions = {}, noteOf: ReturnType<typeof createConnectNotes> = createConnectNotes()): World {
   const held = new Set<string>(options.held ?? [])
   const abandon = new AbortController()
-  const world: { -readonly [K in keyof World]: World[K] } = { held, asks: [], calls: [], revoked: [], holds: 0, abandon, tools: undefined as unknown as CompatTools }
+  const noticeEnds = new AbortController()
+  const noticeSignal = AbortSignal.any([abandon.signal, noticeEnds.signal])
+  let declined = options.declined === true
+  const world: { -readonly [K in keyof World]: World[K] } = { held, asks: [], calls: [], revoked: [], holds: 0, abandon, noticeEnds, declines: [], tools: undefined as unknown as CompatTools }
   world.tools = {
     abandoned: abandon.signal,
+    noticeSignal: () => noticeSignal,
+    declined: () => declined,
+    decline: (codes, groups) => { world.declines.push({ codes, groups }); declined = true },
     caller: { window: () => undefined, stillOn: options.stillOn ?? (() => true), id: options.tab ?? 'tab' },
     holds: (code, group) => held.has(row(code, group)),
     ask: async (codes, groups) => {
@@ -271,6 +283,99 @@ describe('connecting', () => {
     const world = worldOf({ questionOpen: true })
     expect(await handle(ORIGIN, { method: 'getAddresses', params: { purposes: ['payment'] } }, world.tools)).toEqual(refused(-32603))
     expect(noticed).toEqual([])
+  })
+
+  it('hands the notice the signal that ends it with the page and with the question\'s clock', async () => {
+    let seen: AbortSignal | undefined
+    const { handle } = handlerOf({ provided: () => false, notice: async (_reason, _origin, _caller, signal) => { seen = signal } })
+    const world = worldOf()
+    await handle(ORIGIN, { method: 'getAddresses', params: { purposes: ['payment'] } }, world.tools)
+    expect(seen).toBe(world.tools.noticeSignal())
+  })
+
+  it('leaves the marks of a declined question when the notice is closed: the repeat is rejected at once, with no notice', async () => {
+    const { handle, noticed } = handlerOf({ provided: () => false, whyUnavailable: () => 'private' })
+    const world = worldOf()
+    expect(await handle(ORIGIN, { method: 'getAddresses', params: { purposes: ['payment'] } }, world.tools)).toEqual(refused(-32000))
+    expect(noticed).toHaveLength(1)
+    expect(world.declines).toEqual([{ codes: ['BTC_0_1', 'BTC_NET_0_1_READONLY'], groups: ['addresses', 'read'] }])
+    expect(await handle(ORIGIN, { method: 'wallet_connect' }, world.tools)).toEqual(refused(-32000))
+    expect(noticed).toHaveLength(1)
+    expect(world.declines).toHaveLength(1)
+    expect(world.holds).toBe(0)
+  })
+
+  it('rejects at once, with no notice and no place taken, in a visit the person already declined', async () => {
+    const { handle, noticed } = handlerOf({ provided: () => false })
+    const world = worldOf({ declined: true, questionOpen: true })
+    expect(await handle(ORIGIN, { method: 'getAddresses', params: { purposes: ['payment'] } }, world.tools)).toEqual(refused(-32000))
+    expect(noticed).toEqual([])
+    expect(world.declines).toEqual([])
+  })
+
+  it('ends a notice left open with the question\'s clock and answers the rejection, never an internal error', async () => {
+    const { handle } = handlerOf({
+      provided: () => false,
+      notice: async (_reason, _origin, _caller, signal) => { await new Promise<void>((resolve) => { signal.addEventListener('abort', () => { resolve() }, { once: true }) }) }
+    })
+    const world = worldOf()
+    let answered: CompatReply | undefined
+    const pending = handle(ORIGIN, { method: 'getAddresses', params: { purposes: ['payment'] } }, world.tools).then((reply) => { answered = reply })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(answered).toBeUndefined()
+    expect(world.holds).toBe(1)
+    world.noticeEnds.abort()
+    await pending
+    expect(answered).toEqual(refused(-32000))
+    expect(world.declines).toEqual([])
+    expect(world.holds).toBe(0)
+  })
+
+  it('draws a fresh notice for a repeat after a notice was cut by the question\'s clock, as a cut question leaves no mark', async () => {
+    let shown = 0
+    const { handle } = handlerOf({
+      provided: () => false,
+      notice: async (_reason, _origin, _caller, signal) => { shown += 1; await new Promise<void>((resolve) => { signal.addEventListener('abort', () => { resolve() }, { once: true }) }) }
+    })
+    const world = worldOf()
+    const first = handle(ORIGIN, { method: 'getAddresses', params: { purposes: ['payment'] } }, world.tools)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    world.noticeEnds.abort()
+    expect(await first).toEqual(refused(-32000))
+    expect(world.declines).toEqual([])
+    // Each call to the real `noticeSignal` is a new clock; the world's own is one signal, already cut.
+    const clock = new AbortController()
+    const again: CompatTools = { ...world.tools, noticeSignal: () => AbortSignal.any([world.abandon.signal, clock.signal]) }
+    let answered: CompatReply | undefined
+    const second = handle(ORIGIN, { method: 'getAddresses', params: { purposes: ['payment'] } }, again).then((reply) => { answered = reply })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(shown).toBe(2)
+    expect(answered).toBeUndefined()
+    clock.abort()
+    await second
+    expect(answered).toEqual(refused(-32000))
+    expect(world.declines).toEqual([])
+  })
+
+  it('records one decline for the requests that joined the open notice, and none when the page stopped waiting', async () => {
+    let close: () => void = () => {}
+    const { handle } = handlerOf({ provided: () => false, notice: async () => { await new Promise<void>((resolve) => { close = resolve }) } })
+    const world = worldOf()
+    const params = { purposes: ['payment'] }
+    const first = handle(ORIGIN, { method: 'getAddresses', params }, world.tools)
+    const second = handle(ORIGIN, { method: 'getAddresses', params }, world.tools)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    close()
+    expect(await Promise.all([first, second])).toEqual([refused(-32000), refused(-32000)])
+    expect(world.declines).toHaveLength(1)
+
+    const left = worldOf()
+    const pending = handle(ORIGIN, { method: 'getAddresses', params }, left.tools)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    left.abandon.abort()
+    close()
+    await pending
+    expect(left.declines).toEqual([])
   })
 
   it('answers the rejection and gives nothing when the page stopped waiting during the question', async () => {

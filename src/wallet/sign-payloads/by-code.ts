@@ -19,3 +19,8 @@ export function payloadTypesFor (code: string): readonly string[] {
 export function payloadTypeFits (code: string, payloadType: string): boolean {
   return payloadTypesFor(code).includes(payloadType)
 }
+
+/** Whether some crypto code Orivon ships builds requests of this type. A coin a site defines may not ask for one: only the coin's own Crypto in Orivon builds them. */
+export function isOfficialPayloadType (payloadType: string): boolean {
+  return Object.values(BY_CODE).some((types) => types.includes(payloadType))
+}

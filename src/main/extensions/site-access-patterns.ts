@@ -2,6 +2,7 @@
 // becomes one pattern, and a pattern an extension declares is cut down to the part a listed site covers.
 // Pure: no electron, no I/O. The grammar is the one extension-host-patterns.ts matches with.
 import { matchesHostPattern } from '../../broker/policy/extension-host-patterns.js'
+import { isSuffixWildcard } from '../../broker/policy/extension-permission-words.js'
 import type { ExtensionPrefs } from './extension-prefs.js'
 
 /** How many sites one extension's list holds. */
@@ -115,7 +116,7 @@ export function limitPatterns (patterns: readonly string[], sites: readonly stri
 
 function validHost (host: string): boolean {
   const name = host.startsWith('*.') ? host.slice(2) : host
-  if (host.startsWith('*.') && !name.includes('.')) return false
+  if (isSuffixWildcard(host)) return false
   return name !== '' && name.length <= 253 && name.split('.').every((label) => label.length <= 63 && LABEL.test(label))
 }
 

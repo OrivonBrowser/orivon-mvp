@@ -1,8 +1,11 @@
-// What a `bitcoin:` link asks, decided from the link alone: pay a stated amount to an address on the chain, or say why the
-// browser cannot. The grammar is `../../protocols/links/bip321.ts`'s; nothing here reads a link again. Every sentence the
-// person is told is in this file, so the words of the payment sheet's notices are read in one place. Pure.
-import type { BitcoinNetwork, BitcoinUri } from '../../protocols/links/bip321.js'
-import { formatBtc } from '../../wallet/btc/btc-decoder.js'
+// What a `bitcoin:` link asks, decided from the link alone: a payment request for the payment sheet (the amount, the address on the chain
+// and, when the link carries one the sheet can pay, its Lightning invoice), or why the browser cannot. The grammar is
+// `../../protocols/links/bip321.ts`'s; nothing here reads a link again. Every sentence the person is told is in this file, so the words of
+// the notices are read in one place. Pure.
+import type { PaymentRequest } from '../../contracts/index.js'
+import { Bolt11Error, decodeBolt11 } from '../../payments/lightning/bolt11.js'
+import { formatUnits } from '../../payments/units.js'
+import type { BitcoinUri } from '../../protocols/links/bip321.js'
 import type { QuestionSpec } from '../shell/question/question-spec.js'
 
 /** The heading of every notice a link raises. */
@@ -20,41 +23,24 @@ export function noticeQuestion (origin: string, notice: LinkNotice): QuestionSpe
 }
 
 export const PRIVATE_WORDS = 'Payments are not available in a private window.'
-export const LIGHTNING_WORDS = 'This link asks for a Lightning payment. Orivon cannot pay over Lightning yet.'
 export const NO_ROUTE_WORDS = 'This link asks to be paid in a way Orivon cannot pay yet.'
 export const NO_AMOUNT_WORDS = 'This link does not say how much to send, and Orivon cannot ask for an amount yet.'
-export const NO_ACCOUNT_WORDS = 'Orivon could not reach your wallet account. Nothing was sent.'
-export const NO_FEES_WORDS = 'Orivon could not read the current Bitcoin fees. Nothing was sent.'
-export const NO_COINS_WORDS = 'Orivon could not read the coins at your address. Nothing was sent.'
-export const NOT_BUILT_WORDS = 'Orivon could not build this payment: the coins at your address may not cover the amount and the fee. Nothing was sent.'
-export const NOT_PREPARED_WORDS = 'Orivon could not prepare this payment from the coins at your address. Nothing was sent.'
+export const NOT_MAINNET_WORDS = 'This link is for a Bitcoin test network, and Orivon pays on the main Bitcoin network only. Nothing was sent.'
+export const UNREADABLE_WORDS = 'Orivon could not read this link as a payment. Nothing was sent.'
+export const NOT_STARTED_WORDS = 'Orivon could not start this payment. Nothing was sent.'
 export const FRAMED_WORDS = 'This link is in a frame from another site, so Orivon will not ask you to pay it here. Nothing was sent.'
-export const NOT_SENT_WORDS = 'The payment was signed, but Orivon could not confirm that the network took it. Look at your history before paying again.'
 
-/** Which words the link's own network gets: the three a payment address can be for. */
-const NETWORK_WORDS: Readonly<Record<BitcoinNetwork, string>> = {
-  mainnet: 'the main Bitcoin network',
-  testnet: 'the Bitcoin test network',
-  regtest: 'a local Bitcoin test network'
-}
+/** Why a payment sheet was not opened for a plan's request; the link tells the person in words for the ones they did not cause. */
+export type LinkRefusal = 'unreadable' | 'busy' | 'declined' | 'failed'
 
-export const wrongNetworkWords = (link: BitcoinNetwork, wallet: BitcoinNetwork): string =>
-  `This link is for ${NETWORK_WORDS[link]}, and your wallet is set up for ${NETWORK_WORDS[wallet]}. Nothing was sent.`
+/** What opening the sheet came to. The payment itself is the sheet's and the payments': a link is done once the sheet is up. */
+export type LinkPaid = { readonly kind: 'begun' } | { readonly kind: 'refused', readonly why: LinkRefusal }
 
-export const notEnoughWords = (sats: number): string =>
-  `Your wallet does not hold enough confirmed Bitcoin at its address to send ${formatBtc(BigInt(sats))} BTC and pay the fee. Nothing was sent.`
-
-export const sentWords = (sats: number, txid: string): string => `Sent ${formatBtc(BigInt(sats))} BTC. Transaction ${txid.slice(0, 16)}...`
+/** Opens the payment sheet on the tab that held the link for the request the link made. */
+export type LinkPayer = (from: { readonly tab: unknown, readonly origin: string }, request: PaymentRequest) => Promise<LinkPaid>
 
 export type LinkPlan =
-  | {
-    readonly kind: 'pay'
-    readonly address: string
-    readonly sats: number
-    readonly network: BitcoinNetwork
-    /** The link's label and message, joined: words the page chose, for a row that says so. */
-    readonly says: string | undefined
-  }
+  | { readonly kind: 'pay', readonly request: PaymentRequest }
   | { readonly kind: 'say', readonly words: string }
 
 /** The label and the message of a link as one line, or undefined when it has neither. */
@@ -71,10 +57,44 @@ function addressOf (link: BitcoinUri): string | undefined {
   return link.address ?? link.segwit[0]
 }
 
-export function planOf (link: BitcoinUri, privateSession: boolean): LinkPlan {
+/** What the sheet may pay of an invoice: the satoshis it asks, when the text reads as an invoice on the main network that has not expired and names a whole amount. */
+function payableSats (text: string, now: number): bigint | undefined {
+  try {
+    const invoice = decodeBolt11(text)
+    const sats = invoice.amountMsat === null || invoice.amountMsat % 1000n !== 0n ? 0n : invoice.amountMsat / 1000n
+    return invoice.network === 'bitcoin' && invoice.expiresAt * 1000 > now && sats > 0n ? sats : undefined
+  } catch (error) {
+    if (error instanceof Bolt11Error) return undefined
+    throw error
+  }
+}
+
+/** The longest reference a request may carry; the link's own words are cut to it, never in the middle of a character. */
+const MAX_SAYS = 120
+const cut = (text: string): string => /[\ud800-\udbff]$/.test(text.slice(0, MAX_SAYS)) ? text.slice(0, MAX_SAYS - 1) : text.slice(0, MAX_SAYS)
+
+/**
+ * The request a link makes. The Lightning invoice joins the on-chain instruction only when it reads as an invoice on the main network that
+ * has not expired, asks a whole amount and asks what the link's `amount=` says when it says one; otherwise it is dropped and the chain is
+ * kept. A BOLT 12 offer never joins: it asks for a payment no invoice states. Without an `amount=`, the amount is the invoice's.
+ */
+export function planOf (link: BitcoinUri, privateSession: boolean, now: number): LinkPlan {
   if (privateSession) return { kind: 'say', words: PRIVATE_WORDS }
   const address = addressOf(link)
-  if (address === undefined) return { kind: 'say', words: link.lightning !== undefined || link.lno !== undefined ? LIGHTNING_WORDS : NO_ROUTE_WORDS }
-  if (link.amountSats === undefined || link.amountSats <= 0) return { kind: 'say', words: NO_AMOUNT_WORDS }
-  return { kind: 'pay', address, sats: link.amountSats, network: link.network ?? 'mainnet', says: saysOf(link) }
+  if (address === undefined) return { kind: 'say', words: NO_ROUTE_WORDS }
+  if (link.network !== undefined && link.network !== 'mainnet') return { kind: 'say', words: NOT_MAINNET_WORDS }
+  const stated = link.amountSats !== undefined && link.amountSats > 0 ? BigInt(link.amountSats) : undefined
+  const asked = link.lightning === undefined ? undefined : payableSats(link.lightning, now)
+  const lightning = asked !== undefined && (stated === undefined || stated === asked) ? link.lightning : undefined
+  const value = stated === undefined ? lightning === undefined ? undefined : formatUnits(asked as bigint, 8) : link.amount
+  if (value === undefined) return { kind: 'say', words: NO_AMOUNT_WORDS }
+  const says = saysOf(link)
+  return {
+    kind: 'pay',
+    request: {
+      amount: { value, unit: 'BTC' },
+      accepts: [{ code: 'BTC_0_1', to: address, ...(lightning === undefined ? {} : { lightning }) }],
+      ...(says === undefined ? {} : { reference: cut(says) })
+    }
+  }
 }

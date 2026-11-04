@@ -21,10 +21,10 @@ import { inertContentType, servedContentType } from './record-source.js'
 import type { ByteBudget } from './record-source.js'
 import { BufferBudget, MAX_BUFFERED_BYTES } from './serve/buffer-budget.js'
 import {
-  GATHER_RECORD_TYPES, MAX_ENDPOINT_SOURCES, MAX_ENDPOINT_SOURCE_NAME, MAX_GATHER_HOPS, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_REFUSALS, MAX_GATHER_VALUE, MAX_MOUNT_ID,
+  MAX_ENDPOINT_SOURCES, MAX_ENDPOINT_SOURCE_NAME, MAX_GATHER_HOPS, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_REFUSALS, MAX_GATHER_VALUE, MAX_MOUNT_ID, PAGE_SOURCE_RECORD_TYPES,
   clipMessage
 } from './protocol.js'
-import type { GatherCall, GatherRecordType, GatherSource, HostConfig } from './protocol.js'
+import type { GatherCall, GatherSource, HostConfig, PageSourceRecordType } from './protocol.js'
 
 /** The most one file may weigh, whichever way it is read: 512 MiB is 512 chunks, which one load's bucket of internal calls (1024) holds with room for the calls around it. */
 export const MAX_GATHER_FILE_BYTES = 512 * 1024 * 1024
@@ -41,8 +41,6 @@ const READ_DEADLINE_MS = 30_000
 const REPORT_DEADLINE_MS = 10_000
 const MOUNT_ID = /^[\x21-\x7e]{1,64}$/
 const SHOWN_TEXT = /^[\x20-\x7e]{1,1024}$/
-const HOP_TEXT = /^[\x21-\x7e]{1,512}$/
-const DECIMAL = /^(?:0|[1-9]\d{0,19})$/
 const INDEX = 'index.html'
 
 /** What the person is told when a source that runs as a page would serve a site that has a tunnel on by itself. */
@@ -52,27 +50,10 @@ const unavailable = (message: string): ResolutionError => new ResolutionError('u
 const fault = (message: string): ResolutionError => new ResolutionError('unverifiable', clipMessage(message), true)
 
 /** The value of `pointer` in the one spelling the record type's identifiers use, which a source is mounted with; undefined when the type does not load this pointer. */
-export function gatherValueOf (type: GatherRecordType, pointer: ContentPointer): string | undefined {
+export function gatherValueOf (type: PageSourceRecordType, pointer: ContentPointer): string | undefined {
   switch (type) {
     case 'arw': return pointer.kind === 'arweave' ? pointer.id : undefined
     case 'magnet': return pointer.kind === 'magnet' ? (pointer.version === 2 ? `btmh:1220${pointer.infohash}` : `btih:${pointer.infohash}`) : undefined
-    case 'bzz': return pointer.kind === 'swarm' ? pointer.cid : undefined
-    case 'ipfs':
-      if (pointer.kind === 'ipfs') return pointer.cid
-      if (pointer.kind === 'ipns-key') return `/ipns/${pointer.key}`
-      return pointer.kind === 'dnslink' ? `/ipns/${pointer.domain}` : undefined
-  }
-}
-
-/**
- * The hops a source may say it followed from a record's pointer, which the core cannot see: only a pointer that is itself mutable leaves the content to the
- * source's word. A record that names content by its hash fixes the identity, and a hop reported for one is dropped, never kept as evidence.
- */
-function hopsAllowed (pointer: ContentPointer): ReadonlySet<string> {
-  switch (pointer.kind) {
-    case 'ipns-key': return new Set(['ipns-record'])
-    case 'dnslink': return new Set(['dnslink', 'ipns-record'])
-    default: return new Set()
   }
 }
 
@@ -103,7 +84,6 @@ function accountOf (value: unknown): SourceAccount {
 interface Mounted {
   readonly mountId: string
   readonly identity: string | undefined
-  readonly hops: readonly Shaped[]
   readonly account: SourceAccount
 }
 
@@ -113,7 +93,7 @@ function mountedOf (value: unknown): Mounted {
   if (typeof mountId !== 'string' || !MOUNT_ID.test(mountId) || mountId.length > MAX_MOUNT_ID) throw fault('it chose a mount id that is not a short word')
   if (identity !== null && (typeof identity !== 'string' || !IDENTITY_TEXT.test(identity))) throw fault('it reported an identity that is not text a score provider files content under')
   if (!Array.isArray(pointers) || pointers.length > MAX_GATHER_HOPS || !pointers.every(isObject)) throw fault('it reported hops in a shape that is not a short list')
-  return { mountId, identity: identity ?? undefined, hops: pointers, account: accountOf(ddoc) }
+  return { mountId, identity: identity ?? undefined, account: accountOf(ddoc) }
 }
 
 interface Chunk {
@@ -222,8 +202,8 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
       mountSignal?.throwIfAborted()
 
       const mounted = mountedOf(await ask({ fn: 'mount', recordType: source.record, value, partition: key }, party, key, MOUNT_DEADLINE_MS, mountSignal))
-      const allowed = hopsAllowed(named.pointer)
-      const pointers: PointerStep[] = [firstStep(name, named), ...hopsOf(mounted.hops, allowed, source.name)]
+      // A record of these types names its content by hash, which fixes the identity: a hop the source says it followed would only let it choose, and is dropped.
+      const pointers: PointerStep[] = [firstStep(name, named)]
 
       /** What the source says of its checks, lowered only: the host's own checks are the floor it never raises. */
       let account = mounted.account
@@ -400,20 +380,6 @@ function heldBody (part: Uint8Array, release: () => void): AsyncIterable<Uint8Ar
   })()
 }
 
-/** The hops of `reported` that the record's pointer allows, shaped, each one attributed to the source: it was not followed by the core. */
-function hopsOf (reported: readonly Shaped[], allowed: ReadonlySet<string>, by: string): PointerStep[] {
-  const steps: PointerStep[] = []
-  for (const hop of reported) {
-    const { step, subject, target, sequence } = hop
-    if (typeof step !== 'string' || !allowed.has(step)) continue
-    if (typeof subject !== 'string' || !HOP_TEXT.test(subject) || typeof target !== 'string' || !HOP_TEXT.test(target)) throw fault('it reported a hop in a shape that is not one')
-    if (sequence !== undefined && (typeof sequence !== 'string' || !DECIMAL.test(sequence))) throw fault('it reported a sequence that is not a number')
-    if (step === 'ipns-record') steps.push({ step, key: subject, sequence: BigInt(sequence ?? '0'), target, viaSource: by })
-    else steps.push({ step: 'dnslink', domain: subject, target, viaSource: by })
-  }
-  return steps
-}
-
 /** The tree a name's DDOC record anchors, when the source publishes one: the file a leaf is held against, checked to be the tree the record names. None when the name has no such record; a source that publishes none for a record that names one is at fault. */
 async function declaredLeaves (records: readonly NameRecord[], read: (path: string, offset: number, length: number, signal: AbortSignal | undefined) => Promise<Chunk>, signal: AbortSignal | undefined): Promise<{ leaves: Map<string, string>, bytes: Uint8Array } | undefined> {
   const anchor = records.find((candidate) => candidate.pointer.kind === 'ddoc-root')
@@ -467,7 +433,7 @@ export function acceptedGatherSources (sources: readonly GatherSource[] | undefi
     if (typeof entry !== 'object' || entry === null) continue
     const { row, record, name } = entry
     if (!isRowId(row) || (BUILTIN_ROW_IDS as readonly string[]).includes(row) || seen.has(row)) continue
-    if (!(GATHER_RECORD_TYPES as readonly unknown[]).includes(record)) continue
+    if (!(PAGE_SOURCE_RECORD_TYPES as readonly unknown[]).includes(record)) continue
     seen.add(row)
     accepted.push({ row, record, name: typeof name === 'string' && name.trim() !== '' ? name.trim().slice(0, MAX_ENDPOINT_SOURCE_NAME) : row })
   }

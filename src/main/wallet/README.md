@@ -27,7 +27,8 @@ main addresses, what they hold and the last things it signed, built by `wallet-s
 | `signer-supervisor.ts` | `SignerSupervisor`: forks the signer on the first need, one unlock or request at a time with a timer each, locks and ends it after ten idle minutes |
 | `signer-launch.ts` | the supervisor with Electron's `utilityProcess` and the service name `Orivon account signer`; the one file that forks |
 | `mnemonic-account.ts` | `createMnemonicAccount`: the Account provider of `builtin:orivon-mnemonic`; reads a phrase's entropy from the keystore, posts it to the signer and keeps nothing |
-| `integration-account.ts` | `createIntegrationAccount`: the Account provider that stands for an installed Account over the integration channel; reads its descriptors from the pinned declaration, holds the first key it answers for a path, checks every reply's shape and every signature before it is returned, and counts a lie against the integration |
+| `integration-account.ts` | `createIntegrationAccount`: the Account provider that stands for an installed Account over the integration channel; reads its descriptors from the pinned declaration, holds the first key it answers for a path (in `account-key-pins.ts`, so a new provider for the Account is held to it), checks every reply's shape and every signature before it is returned, and counts a lie against the integration |
+| `account-key-pins.ts` | `createAccountKeyPins`, `accountKeyPinsOf(ctx)`: the first public key each installed Account answered for an account, scheme and path, in `<userData>/wallet/account-keys.json` (written whole and atomically, a file it cannot trust set aside); never replaced and never evicted, with a flag when an Account answered another key (the Accounts page says so), dropped with the Account when the registry stops listing it, read as a copy and held in memory in a private session |
 | `installed-accounts.ts` | `installedAccountsOf(ctx)`: the Accounts the person installed that are on, each wrapped in a proxy and a short list cache that never waits long for a silent one; the wallet service and the password code both read it |
 | `signing-log.ts` | `SigningLog`: `<userData>/wallet/signing-log.jsonl`, append-only, the newest 10000 lines; read newest first, a page at a time (`page`, whose `seq` survives a cut-back of the file); `onChange` tells the wallet page of each line kept; memory only in a private session |
 | `integration-crypto.ts` | `createIntegrationCrypto`: the Crypto provider that stands for an installed Crypto over `CRYPTO_RULES_0_1`; it answers a request and a result only (no facts, no hints), holds the scheme and path of the request to the ones the wallet sent and the payload type to the coin's list, and refuses an address the browser's own copy of the coin does not spell |
@@ -42,13 +43,17 @@ main addresses, what they hold and the last things it signed, built by `wallet-s
 | `wallet-session.ts` | `openSession`, `mustBeWanted`, `holdsSameKey`: the call's parties, its signal, and the checks made again after Confirm. It answers `internal:payments` as it answers a site, with the main address, only for a call main made through the router's internal door; the sheet is asked on the tab the call names, or over the wallet's page for a `background` call (`asking-place.ts`), and then names the site that is paid |
 | `asking-place.ts` | `placeOf`, `askingFor`: which tab a call asks on, from the sender, and when it is anchored instead (an integration's own chain, or the payments' background work) |
 | `payments-feed.ts` | the door the popover, the wallet button and the Health view read the payments in progress through, provided by the payments once they start; the wallet never imports the payments |
+| `account-specific-door.ts` | `createAccountSpecificDoor`: the one way a site's own integration (the Crypto it runs on the fly for that site alone) uses an Account. Answers `accountGetKey` and `accountOperate` only for a running on-the-fly principal, reads the site at the root of the chain, asks "Account (specific)" on the first use (or shows the notice when no Account answers), refuses a payload type or a path an official coin uses, and has the person confirm every signature. No Electron |
+| `account-specific-grant.ts` | `createAccountSpecificGrants`: what the person let a site's own integration use of an Account, by (principal, scoped origin) with the declaration hash it was given for, in `integrations/account-specific.json` (only a remembered grant is written; memory only in a private session), and the visit's declines |
+| `account-specific-wiring.ts`, `account-door-seat.ts` | `createAccountSpecificSeat`: the door built from the wallet's Accounts, the question and notice drawn in the asking tab, and the sign flow with a request it cannot decode shown as severe; `seatAccountDoor` and `accountDoor` keep it for the integration host's channel, which the wallet starts after |
+| `account-specific-hook.ts`, `held-account-specific.ts` | what the site info reads of the grants (`uses <account>` and its switch), and the grants as a kind of the hold on a site that loads from a server nothing can check |
 | `wallet-service.ts` | `createWalletService`: which Accounts, lists and Cryptos serve a code, and the address handed to a site (`siteAddress`) |
 | `wallet-events.ts` | `createWalletEvents`: one change signal for the triage, the keystore and the registry |
-| `triage-store.ts` | `createTriageStore`: the address groups and counters in `<userData>/wallet/triage.json` (no loopback choice is written); memory only in a private session |
+| `triage-store.ts` | `createTriageStore`: the address groups and counters in `<userData>/wallet/triage.json` (no loopback choice is written); a file it cannot read is set aside and its indexes kept; memory only in a private session, whose separate groups count from a random point at or above 2^30 (`privateSeparateStart`) |
 | `net-reads.ts` | `createNetReads`: the Crypto's chain, transaction and Bitcoin reads under `internal:wallet`, bound to the read-only codes and capped per site; its `broadcast` sends a payment the person just confirmed |
 | `wallet-decode.ts` | `createWalletDecoder`: the module's decoder run per call, with the Bitcoin decoder bound to the caller's addresses |
 | `btc-context.ts` | `btcContextOf`: the scripts the person owns and the network, for the Bitcoin decoder |
-| `operation-rating.ts` | `rateOperation`: the operation score shown on a sheet |
+| `operation-rating.ts` | `rateOperation`: the operation score shown on a sheet; "not rated" unless both the contract and the address that gains power have a score |
 | `confirm-facts.ts` | `factsFromLine`: a decoder's line as the sheet's headline, rows and chips; `withNotes` adds words that came with a request as rows of its own box |
 | `connections.ts` | `createConnections`: `<userData>/wallet/connections.json`, one `{principal, code, connectedAt, how, switchedOff}` per grant, `switchedOff` naming the groups the person took back; `forget(origin)` (the record and the address choices of the site and its integrations) and `forgetAllSites()`; memory only in a private session, and no page whose grants are not written is written |
 | `address-views.ts` | `viewFor`: the address a caller has for a code, whose Account holds it, and the address each list would give, computed from the triage and the Account's public key |
@@ -56,16 +61,17 @@ main addresses, what they hold and the last things it signed, built by `wallet-s
 | `wallet-connect.ts` | `createWalletConnect`: `offer` for a question (the lines, the label, the lists, whether it is `silent`) and `settle` once answered; the decision is `../../wallet/policy/connect-policy.ts`'s |
 | `site-wallet.ts` | `createWalletSite`: the address rows of the site info, the change of an address, and the mark a switch leaves |
 | `connect-hook.ts` | `walletConnect`, `walletSite`: the two above, found when used, because the consent question is wired before the wallet exists |
-| `bitcoin-link.ts` | `createBitcoinLinks`: the handler of the payment sheet row for `bitcoin:`; reads the fees and the confirmed coins, builds the payment, asks on the tab that held the link, and sends after Confirm |
-| `bitcoin-link-plan.ts` | `planOf`: what a `bitcoin:` link asks, from the link alone, and every sentence the person is told when it cannot be paid |
+| `bitcoin-link.ts` | `createBitcoinLinks`: the handler of the payment sheet row for `bitcoin:`; turns the link into a payment request and hands it to the payer it is given, which shows the payment sheet on the tab that held the link |
+| `bitcoin-link-plan.ts` | `planOf`: what a `bitcoin:` link asks as a payment request (an on-chain way to be paid and, when its invoice checks out, a Lightning one), from the link alone, and every sentence the person is told when it cannot be paid |
 | `install-wallet-codes.ts` | `installWalletCodes`: builds the service and the flow, adds or removes each provider as an Account appears or goes, and gives the handler of `bitcoin:` links |
 | `compat-slot.ts` | `createCompatHost`, `installCompat`, `whyUnavailable`: puts the compatibility shims together and publishes them on the context (`ctx.compat`, `../registry-compat.ts`); another wallet global adds its entry here |
 | `compat-ethereum.ts` | `createEthereumCompat`: carries out an `eip1193.ts` plan as the page's own code calls (the ordinary question, `getAddresses`, the signatures, `sendRawTransaction`, the reads under `ETH_NET_0_1_READONLY`), holding no account or grant of its own; a connect in a window with no Account shows the notice. `createEthereumEvents`: the wait for a page's events, reading its accounts as its own calls |
 | `compat-events.ts` | `createCompatEvents`: what each tab's page is owed (`accountsChanged`, `chainChanged`, `connect`, `disconnect`), at most one of each name, measured against what the shim last told the page and dropped when the tab leaves its document; fed by the wallet's connections and the broker's code grants |
-| `compat-bitcoin.ts` | `createBitcoinCompat`: carries out a `sats-connect.ts` plan as the page's own code calls (the ordinary question for the payment and ordinals addresses, `getAddresses`, a BIP-322 signature, a PSBT screened to the named inputs, a transfer built from the confirmed coins, `broadcastTransaction`), holding no account or grant of its own |
+| `compat-nostr.ts` | `createNostrCompat`: carries out a `nip07.ts` plan as the page's own `NOSTR_0_1` calls (the ordinary question for `public-key`, `sign` and `encrypt`, `getPublicKey`, `signEvent`, `nip44Encrypt`, `nip44Decrypt`), one question at a time per tab and site, holding no key, account or grant of its own; a request that would ask in a window with no Account shows the notice, ends it as a question ends and remembers a close, never a cut by the clock, as a Not now; the signed event is held against the key the origin was given before it reaches the page |
+| `compat-bitcoin.ts` | `createBitcoinCompat`: carries out a `sats-connect.ts` plan as the page's own code calls (the ordinary question for the payment and ordinals addresses, `getAddresses`, a BIP-322 signature, a PSBT screened to the named inputs, a transfer built from the confirmed coins, `broadcastTransaction`), holding no account or grant of its own; a connect in a window with no Account shows the notice, ends it as a question ends and remembers a close, never a cut by the clock, as a Not now |
 | `bitcoin-site-addresses.ts` | `createSiteBitcoin`: the payment address of a site and the Taproot address at the same index beside it, with the public keys and where the wallet's keys are, for the principal the transport derived |
 | `connect-notes.ts` | `createConnectNotes`: what a shim adds to the question it asks for a page (the other purposes of a code), counted, so two tabs asking at once keep it until the last ends it; the question reads it, and it changes no grant |
-| `wallet-notice.ts` | `createWalletNotice`, `noticeSpec`: the one notice for a window with no Account to answer (private window, no OS keyring, no account), resolved only when the person closes it, with a repeat request from the tab joining it |
+| `wallet-notice.ts` | `createWalletNotice`, `noticeSpec`: the one notice for a window with no Account to answer (private window, no OS keyring, no account), resolved when the person closes it or when its signal ends (the page left, or the question's time ran out), with a repeat request from the tab joining it |
 | `shell-places.ts` | `shellPlaces`: finds a tab and checks its page against the asking origin, and tells the person a notice on a tab, through Electron |
 | `wallet-domain.ts` | `walletDomain`: the `orivon://wallet` page's requests, each checked; asks the person before a phrase is shown and re-reads it before a copy (pure over its services) |
 | `wallet-domain-runner.ts` | `walletDomainFor`, `watchWallet`: the clipboard, the question on the page's tab and the services for that domain, and the change signal the page redraws on |
@@ -132,7 +138,11 @@ on Allow in private windows for it in a normal window (a new Account row answers
 signer and lists no account. With it on, the process that opened the session names the profile's `keystore.json` on the
 command line (`--orivon-private-keystore=`, accepted only by a private process, an absolute path), and the keystore opens
 it as `borrowed`: it reads the file and opens phrases through the keyring, and never writes, re-seals, sets aside, creates
-or imports. A lent file that cannot be read is left where it is and lists nothing.
+or imports. A lent file that cannot be read is left where it is and lists nothing. The lent file is looked at on every list and every phrase
+(size, time and identity) and read again when it changed, so an account the person removes in a normal window stops being listed and
+signed with in an open private window at once; the private runtime holds only the accounts the file held when it opened, so an account
+made later in the profile is not lent to it. The seed of a removed account stays in the signer process until its idle lock, with no
+way to ask for it.
 
 **A phrase reaches a page only after the person pressed twice, from main, and never comes back from it.** The page asks to
 show an account's phrase; `wallet-domain.ts` asks the question itself, on the tab the page is in, with a double-press
@@ -204,12 +214,12 @@ answer with the node that gave it. 'verified' comes only from the built-in light
 when the popover asks for its view, are held to one flight per account and network, and are remembered for 30 seconds, which
 nothing the popover sends resets. A balance on a test network is never priced.
 
-**A `bitcoin:` link is paid from the same sheet a page's call asks on.** `bitcoin-link.ts` calls the Bitcoin Crypto's own build,
-prepare and finish, so the facts, the screening and the check after Confirm are the ones a page's `signTransaction` gets. The
-asker is the page that holds the link. The link's label and message reach the sheet only as a row of the request's own box,
-`The link says`; the address and the amount are read from the link and shown as facts of the bytes. Only confirmed coins of the
-receive and change address of the site's index are spent. The transaction is sent after Confirm and not before, through
-`NetReads.broadcast`, and a private window reads nothing and says payments are not available there.
+**A `bitcoin:` link is paid from the same sheet a page's call asks on.** `bitcoin-link-plan.ts` reads the link into a payment request: the
+on-chain address with the amount, and a Lightning way to be paid only when the link's invoice decodes, has not expired, is on mainnet,
+carries an amount and states the amount the link states (an offer in a link is never a way to be paid). The payer that `bitcoin-link.ts`
+is given shows the routes in the payment sheet, so the rules, the ranking and the signatures are the ones a page's `orivon.pay` gets,
+and the wallet imports nothing of the payments. The asker is the page that holds the link. The link's label and message reach the sheet
+only as the words of the request; a link with nothing the person can pay, a private window and a link on a test network get a notice.
 
 **An opened phrase is a string.** A JavaScript string cannot be zeroed. The signer's process boundary, not this folder, is what
 keeps the phrase from the rest of the browser; this folder keeps it from the disk.

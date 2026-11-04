@@ -9,7 +9,7 @@ import type { EthReading } from '../eth/eth-facts.js'
 import { knownToken, PERMIT2 } from '../eth/eth-known.js'
 import { parseSignIn } from '../eth/eth-siwe.js'
 import { nostrTonePayload } from '../nostr/nostr-decoder.js'
-import { BTC_BIP322, BTC_PSBT } from '../sign-payloads/btc.js'
+import { BTC_BIP322, BTC_PSBT, BTC_SWAP_REFUND } from '../sign-payloads/btc.js'
 import { ethBody, isEthPayloadType } from '../sign-payloads/eth.js'
 import { NOSTR_EVENT } from '../sign-payloads/nostr.js'
 
@@ -99,8 +99,11 @@ function screenEth (input: ScreeningInput): Screening {
   // Typed data nothing here can name (a witness transfer, a token's own authorisation) is rated by what it does, which is unknown: the level
   // of the Permit2 contract or of a well-known token must not stand for a spender nobody judged.
   const lends = reading.kind === 'typed-data' && reading.contract !== undefined && (reading.contract.toLowerCase() === PERMIT2.toLowerCase() || (reading.chainId !== undefined && knownToken(reading.chainId, reading.contract) !== undefined))
-  const contract = lends ? undefined : subjectOf(reading, reading.contract)
-  const power = POWER_KINDS.has(reading.kind) ? subjectOf(reading, reading.spender) : undefined
+  // A pinned token under an approval is likewise not the unjudged contract that rating guards against, so the spender alone is rated.
+  const pinnedTokenPower = POWER_KINDS.has(reading.kind) && reading.contract !== undefined && reading.chainId !== undefined && knownToken(reading.chainId, reading.contract) !== undefined
+  const contract = lends || pinnedTokenPower ? undefined : subjectOf(reading, reading.contract)
+  // A contract call that names an address (the vault of a THORChain deposit) gives that address the deposit, so it is rated as a spender is.
+  const power = POWER_KINDS.has(reading.kind) || reading.kind === 'contract-call' ? subjectOf(reading, reading.spender) : undefined
   const named = { ...(contract === undefined ? {} : { contract }), ...(power === undefined ? {} : { power }) }
   if (reading.kind === 'sign-in') {
     return signInIsForOrigin(body ?? new Uint8Array(), input.origin)
@@ -117,8 +120,9 @@ export function screenPayload (input: ScreeningInput): Screening {
   switch (input.payloadType) {
     // A payload whose type and bytes disagree is the one the signer refuses, so it is not rated as the other.
     case BTC_PSBT:
+    case BTC_SWAP_REFUND:
     case BTC_BIP322:
-      return hasPsbtMagic(input.payload) === (input.payloadType === BTC_PSBT) ? { risk: btcPayloadRiskWith(input.payload, input.btc ?? {}), warnings: [] } : UNREADABLE
+      return hasPsbtMagic(input.payload) === (input.payloadType !== BTC_BIP322) ? { risk: btcPayloadRiskWith(input.payload, input.btc ?? {}), warnings: [] } : UNREADABLE
     case NOSTR_EVENT: {
       const tone = nostrTonePayload(input.payload)
       return tone === null ? UNREADABLE : { risk: tone, warnings: [] }

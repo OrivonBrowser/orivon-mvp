@@ -2,6 +2,7 @@
 // stores an import writes to. The only file in this directory that imports `electron`.
 import { join } from 'node:path'
 import { app } from 'electron'
+import { problemReportPath } from '../diagnostics/problem-hook.js'
 import { commandById } from '../shortcuts/commands.js'
 import { pickOpenFile } from '../shell/file-dialogs.js'
 import type { ShellServices } from '../shell/shell-services.js'
@@ -43,15 +44,18 @@ export function importHost (services: ImportHostServices, publish: (phase: 'book
     detect: detectHere,
     historyOn: () => services.settings.get('history.remember'),
     managerAvailable: () => commandById('bookmarks.open')?.pending !== true,
-    run: async (source, what) => await runImport(source, what, deps()),
-    runFile: async (contents) => {
+    run: async (source, what, unreadable) => await runImport(source, what, { ...deps(), unreadable }),
+    runFile: async (contents, unreadable) => {
       const path = await pickOpenFile(services.windows.findOwner(contents)?.window, {
         title: 'Choose a bookmarks file',
         filters: [{ name: 'Bookmarks file', extensions: ['html', 'htm'] }]
       })
       if (path === undefined) return undefined
       // A file that is missing or too large reads as text that is no bookmarks file.
-      return runHtmlImport(await nodeImportFs.readText(path, MAX_IMPORT_BYTES) ?? '', deps())
+      return runHtmlImport(await nodeImportFs.readText(path, MAX_IMPORT_BYTES) ?? '', { ...deps(), unreadable })
+    },
+    openReport: (contents, problem) => {
+      services.windows.findOwner(contents)?.tabs.openInternal('report', problemReportPath(problem))
     },
     openManager: (contents) => {
       const window = services.windows.findOwner(contents)

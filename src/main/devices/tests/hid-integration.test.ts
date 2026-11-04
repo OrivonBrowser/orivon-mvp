@@ -42,6 +42,13 @@ describe('select (requestDevice in a panel)', () => {
     expect(strip).not.toHaveBeenCalled()
   })
 
+  it('draws nothing for a device with no serial number', async () => {
+    const strip = vi.fn(async () => '0')
+    const bare = { deviceId: 'dev-3', vendorId: 0x2c97, productId: 0x4011, serialNumber: '', productName: 'x', name: 'Nano X' }
+    expect(await setup().hid.select(LEDGER, [bare], strip)).toBe('')
+    expect(strip).not.toHaveBeenCalled()
+  })
+
   it('cancels while the grant is off, without drawing anything', async () => {
     const off = setup(null)
     const strip = vi.fn(async () => '0')

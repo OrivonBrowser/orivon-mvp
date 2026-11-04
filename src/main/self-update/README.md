@@ -9,7 +9,7 @@ answered or dismissed.
 answer; `update-check-runner.ts` is the real I/O (the state file, the GitHub fetch, `createBrowserUpdate`, which
 `shell/shell-services.ts` builds once per process); `install-update-notice.ts` is the shell installer that schedules
 the look and retries while a release waits for a window. `updates-domain.ts` is what Settings may ask: to look now,
-what is on offer, and to open the release page. `update-schedule.ts` runs the look at start, hourly, and when the
+what is on offer, to open the release page, and to open the report form about a look that failed. `update-schedule.ts` runs the look at start, hourly, and when the
 setting is switched on. `newest-release.ts` picks the newest release from the list GitHub answers, pre-releases
 included (every release here is one), skipping drafts and tags that are not versions. `github-release-version.ts`
 parses release tags, and must not merge with the broker's version comparator (its header says why). `release-url.ts`
@@ -24,7 +24,7 @@ services). The rest, `update-test-seam.ts` included, imports nothing from Electr
 `../shell/question/` (`askQuestion` and the question spec), `../shell/window-registry.ts`,
 `../shell/shell-installers.ts` (the installer type `install-update-notice.ts` fills), `../pages/internal-ipc.ts` (the
 domain type `updates-domain.ts` fills), `../os/install-default-browser-ask.ts` (`askPlace`, `RETRY_MS`),
-`../os/windows-store.ts`, `../route/own-requests.ts` and `../../broker/adapters/atomic-write.ts`. The shell depends on
+`../os/windows-store.ts`, `../route/own-requests.ts`, `../diagnostics/` (`problem-hook.ts`, and the type of a problem to note) and `../../broker/adapters/atomic-write.ts`. The shell depends on
 this directory in turn (`shell-services.ts` builds the notice, `shell-installers.ts` runs the installer), as `os/` and
 the shell do on each other.
 
@@ -53,6 +53,14 @@ last look found, while it is newer than the running version) and `lastNotifiedVe
 told is asked about at the next start, with no call to the network inside the same day. Each profile is its own
 process with its own file, so it is asked once in each profile. A look, "Check now" and an answered question can all
 write it at once, so `update-notice.ts` runs the writes one after another, each carrying the state as it is then.
+
+**A "Check now" that does not reach the release list is a problem a report can be about.** The look that fails
+(offline, a rate limit, a server error) is noted in area `update` with the words Settings shows and a short code
+(`ERR_NAME_NOT_RESOLVED`, `http-403`, `timeout`); the reason itself goes to the log. The answer carries `failed`, so
+Settings shows "Report this problem" beside the words, and the page asks main for the report without naming a note:
+`updates-domain.ts` opens the form at the note `failedLook()` holds, which a later look that reaches the list clears.
+A release list with nothing on it is not a failure, and the scheduled look notes nothing, because the person was
+shown nothing.
 
 **What a report says.** Every step logs a line starting `[self-update]` to the console log that `orivon://report`
 carries: a look that reached GitHub (newest tag, running version), one that did not (and why), a release found, a wait

@@ -1,5 +1,6 @@
 // The calls a swap through THORChain's router makes and the event its payout leaves: the deposit that starts the swap, the exact
-// allowance a token deposit needs, and the router's `TransferOut`, which names the deposit it pays out for in its memo.
+// allowance a token deposit needs, the router's `TransferOut`, which names the deposit it pays out for in its memo, and the
+// `TransferFailed` a router may write beside it (*provisional*, same reason) when the send bounced.
 // Pure functions over bytes; `viem` is used here for the ABI, as in `eth-token-calls.ts`.
 
 import { bytesToHex, decodeEventLog, encodeAbiParameters, encodeEventTopics, encodeFunctionData, hexToBytes, parseAbi, toEventSelector } from 'viem'
@@ -8,11 +9,13 @@ const abi = parseAbi([
   'function depositWithExpiry(address vault, address asset, uint256 amount, string memo, uint256 expiration) payable',
   'function approve(address spender, uint256 amount) returns (bool)',
   'event TransferOut(address indexed vault, address indexed to, address asset, uint256 amount, string memo)',
+  'event TransferFailed(address indexed vault, address indexed to, address asset, uint256 amount, string memo)',
   'event Deposit(address indexed to, address indexed asset, uint256 amount, string memo)'
 ])
 
 /** The first topic of each event: the decoder is handed an ABI of one event and does not compare it, so a log is told apart here. */
 export const TRANSFER_OUT_TOPIC = toEventSelector('TransferOut(address,address,address,uint256,string)')
+export const TRANSFER_FAILED_TOPIC = toEventSelector('TransferFailed(address,address,address,uint256,string)')
 export const DEPOSIT_TOPIC = toEventSelector('Deposit(address,address,uint256,string)')
 
 const ZERO = '0x0000000000000000000000000000000000000000'
@@ -40,7 +43,7 @@ export interface RouterLog {
   readonly data: Uint8Array
 }
 
-/** What the router wrote when it paid out: to whom, what, how much, and the memo that names the deposit it answers (`OUT:` and the deposit's id). */
+/** What the router wrote when it paid out, or when a payout bounced: to whom, what, how much, and the memo that names the deposit it answers (`OUT:` and the deposit's id). */
 export interface TransferOut {
   readonly vault: string
   readonly to: string
@@ -74,6 +77,17 @@ export function readTransferOut (log: RouterLog): TransferOut | null {
   }
 }
 
+/** The `TransferFailed` a log is, or null for any other log: the router could not send to `to`, so what it was to pay went back to the vault. */
+export function readTransferFailed (log: RouterLog): TransferOut | null {
+  try {
+    if (log.topics.length !== 3 || log.topics[0]?.toLowerCase() !== TRANSFER_FAILED_TOPIC) return null
+    const { args } = decodeEventLog({ abi, eventName: 'TransferFailed', data: bytesToHex(log.data), topics: topicsOf(log), strict: true })
+    return { vault: args.vault.toLowerCase(), to: args.to.toLowerCase(), asset: assetOf(args.asset), amount: args.amount, memo: args.memo }
+  } catch {
+    return null
+  }
+}
+
 /** The `Deposit` a log is, or null for any other log. */
 export function readDepositEvent (log: RouterLog): DepositEvent | null {
   try {
@@ -88,6 +102,12 @@ export function readDepositEvent (log: RouterLog): DepositEvent | null {
 /** The topics and data of the router's `TransferOut`, for a test that stands in for the router. */
 export function transferOutLog (out: TransferOut): { readonly topics: readonly string[], readonly data: Uint8Array } {
   const topics = encodeEventTopics({ abi, eventName: 'TransferOut', args: { vault: asHex(out.vault), to: asHex(out.to) } })
+  return { topics: wordsOf(topics), data: hexToBytes(encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }, { type: 'string' }], [asHex(out.asset ?? ZERO), out.amount, out.memo])) }
+}
+
+/** The topics and data of the router's `TransferFailed`, for a test that stands in for the router. */
+export function transferFailedLog (out: TransferOut): { readonly topics: readonly string[], readonly data: Uint8Array } {
+  const topics = encodeEventTopics({ abi, eventName: 'TransferFailed', args: { vault: asHex(out.vault), to: asHex(out.to) } })
   return { topics: wordsOf(topics), data: hexToBytes(encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }, { type: 'string' }], [asHex(out.asset ?? ZERO), out.amount, out.memo])) }
 }
 

@@ -1,11 +1,12 @@
-import { existsSync, readdirSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { App } from 'electron'
 import { describe, expect, it } from 'vitest'
 import { createSubsystemContext, runAfterReady } from '../../registry.js'
 import { createIntegrationsService } from '../integrations-service.js'
+import { writePrivateSource } from '../private-follow.js'
 import { createIntegrationsSubsystem, integrationsSubsystem } from '../integrations-subsystem.js'
-import { builtIn, installed, nodeDeclaration, profile } from './support.js'
+import { ORIGIN, builtIn, grantFor, installed, nodeDeclaration, profile } from './support.js'
 
 const appAt = (userData: string): App => ({ getPath: (name: string) => name === 'userData' ? userData : '' }) as unknown as App
 
@@ -38,6 +39,23 @@ describe('the integrations subsystem', () => {
     expect(ctx.integrations?.privateSession).toBe(true)
     ctx.integrations?.seedBuiltIns([builtIn('ipfs-node', 'network-node', 'IPFS_0_1')])
     expect(existsSync(join(userData, 'integrations'))).toBe(false)
+  })
+
+  it('ends, in a private session, what the profile it was copied from has ended since the copy, before anything else starts', async () => {
+    const from = profile()
+    const into = profile()
+    const node = nodeDeclaration('node', ['IPFS_0_1'])
+    const source = createIntegrationsService({ userData: from, privateSession: false, log: () => {} })
+    expect(source.install(installed(node, 'IPFS_0_1')).ok).toBe(true)
+    source.setPrivateWindows(`${ORIGIN}#node`, true)
+    source.grants.put(grantFor(node))
+    mkdirSync(join(into, 'integrations'), { recursive: true })
+    for (const name of ['installed.json', 'grants.json']) copyFileSync(join(from, 'integrations', name), join(into, 'integrations', name))
+    writePrivateSource(into, from)
+    source.uninstall(`${ORIGIN}#node`)
+    const ctx = createSubsystemContext(appAt(into), true)
+    expect(await runAfterReady([integrationsSubsystem], ctx)).toEqual([])
+    expect(ctx.integrations?.entries().filter((entry) => !entry.builtIn).map((entry) => entry.state)).toEqual(['off'])
   })
 
   it('cannot be published twice', async () => {

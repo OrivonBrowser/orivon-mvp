@@ -86,10 +86,12 @@ export function createUncheckedSource<Tab extends Reloadable> (deps: UncheckedSo
   }
 
   for (const app of broker.app.persistedAppsSync()) keep(app.origin, Object.entries(app.grants).map(([capability, grant]) => ({ capability, patterns: grant.patterns })))
+  const retain = (origin: string): void => { choices.retainConfirmedGrants(origin, [...(broad.get(origin) ?? []).map(({ key }) => key), ...keysOfOthers(origin)]) }
+  for (const kind of kinds) kind.onChange?.(retain)
   broker.onGrantsChanged((origin, scope) => {
     if (scope === 'code') {
       // A code grant given again, or taken back, ends its confirmation; the capability grants did not change.
-      if (kinds.length > 0) choices.retainConfirmedGrants(origin, [...(broad.get(origin) ?? []).map(({ key }) => key), ...keysOfOthers(origin)])
+      if (kinds.length > 0) retain(origin)
       return
     }
     refresh(origin).catch((error: unknown) => { console.error('[verifier] could not read the grants of a site:', error) })
@@ -137,7 +139,7 @@ export function createUncheckedSource<Tab extends Reloadable> (deps: UncheckedSo
       return
     }
     console.log(`[verifier] ${origin} holds permissions given while its files were checked, so ${notice.node === undefined ? `its ${notice.row} source` : `what ${notice.node} said`} is held back until the person answers`)
-    const facts: UncheckedSourceFacts = { origin, name: new URL(origin).host, server: notice.server ?? 'its server', scheme: transport === 'http' ? 'http' : 'https', ...(notice.node !== undefined && { node: notice.node }), grants, ...(others.length === 0 ? {} : { others: others.map(({ row }) => row) }) }
+    const facts: UncheckedSourceFacts = { origin, name: new URL(origin).host, server: notice.server ?? 'its server', scheme: transport === 'http' ? 'http' : 'https', ...(notice.node !== undefined && { node: notice.node }), ...(notice.resolver === true && { resolver: true as const }), grants, ...(others.length === 0 ? {} : { others: others.map(({ row }) => row) }) }
     const answer = await askAboutUncheckedSource(deps.callerFor(tab), facts, signal)
     if (!answer.load) {
       declined.add(origin)
