@@ -162,7 +162,7 @@ describe('an update of a site that no longer declares an integration', () => {
     const { made, up } = await installedWithTrade()
     made.serve({ version: '2.0.0', integrations: [searchDeclaration({ background: true })], files: { 'trade.json': newer } })
     expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'refused' })
-    expect(await removeIntegration({ integrations: made.integrations, bundles: made.bundles, registry: made.registry, use: made.use, endHost: async () => {}, forgetKept: async () => {} }, `${ORIGIN}#trade`)).toMatchObject({ ok: true })
+    expect(await removeIntegration({ integrations: made.integrations, bundles: made.bundles, registry: made.registry, use: made.use, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {} }, `${ORIGIN}#trade`)).toMatchObject({ ok: true })
     expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
   })
 

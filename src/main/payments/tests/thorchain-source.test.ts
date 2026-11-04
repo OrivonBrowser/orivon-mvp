@@ -1,3 +1,4 @@
+import { BOLTZ_FACILITATOR_ID } from '../../../payments/facilitators/boltz.js'
 import { describe, expect, it } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
@@ -52,8 +53,8 @@ function services (over: Partial<PaymentsOptions> = {}) {
 describe('THORChain among the payment facilitators', () => {
   it('is a built-in row of the payment type, after the direct transfer, on from the first start', () => {
     const rows = describeBuiltins({ modules: [] }).filter((row) => row.type === 'payment')
-    expect(rows.map((row) => row.id)).toEqual(['builtin:direct-transfer', THORCHAIN_ID, UNISWAP_ID])
-    expect(rows[1]).toEqual({ builtIn: true, id: THORCHAIN_ID, type: 'payment', key: 'payment', name: 'THORChain (built in)', installedAt: 0 })
+    expect(rows.map((row) => row.id)).toEqual(['builtin:direct-transfer', BOLTZ_FACILITATOR_ID, THORCHAIN_ID, UNISWAP_ID])
+    expect(rows[2]).toEqual({ builtIn: true, id: THORCHAIN_ID, type: 'payment', key: 'payment', name: 'THORChain (built in)', installedAt: 0 })
   })
 
   it('quotes by reading the node standard as the payments principal for the paying site, and sends it neither a destination nor a refund address', async () => {

@@ -6,7 +6,7 @@ const sent = vi.hoisted(() => ({ calls: [] as Array<{ method: string, payload: u
 
 vi.mock('electron', () => ({ contextBridge: {} }))
 vi.mock('../surface/control-call.js', () => ({
-  TIMEOUT_MS: { compat: 240_000, compatEvents: 30_000 },
+  TIMEOUT_MS: { compat: 340_000, compatEvents: 30_000 },
   call: async (method: string, payload: unknown, timeoutMs: number) => {
     sent.calls.push({ method, payload, timeoutMs })
     if (sent.failure !== undefined) throw sent.failure
@@ -28,8 +28,8 @@ describe('the request closure', () => {
     expect(await ethereumRequestBridge('eth_chainId', undefined)).toEqual({ ok: true, result: '0x1' })
     expect(await ethereumRequestBridge('personal_sign', ['0x01', '0x02'])).toEqual({ ok: true, result: '0x1' })
     expect(sent.calls).toEqual([
-      { method: 'compat.ethereum', payload: { method: 'eth_chainId' }, timeoutMs: 240_000 },
-      { method: 'compat.ethereum', payload: { method: 'personal_sign', params: ['0x01', '0x02'] }, timeoutMs: 240_000 }
+      { method: 'compat.ethereum', payload: { method: 'eth_chainId' }, timeoutMs: 340_000 },
+      { method: 'compat.ethereum', payload: { method: 'personal_sign', params: ['0x01', '0x02'] }, timeoutMs: 340_000 }
     ])
     expect(240_000).toBeGreaterThan(130_000 + 65_000 + 30_000)
   })

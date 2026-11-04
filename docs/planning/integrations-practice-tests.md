@@ -2771,6 +2771,30 @@ PT-S5-14b-2  eth_call latency through Helios on a busy dApp (measure)
 
 ### S5-15 window.nostr re-pointed to NOSTR_0_1 and orivon.id.requestIdentity as its alias
 
+````
+PT-S5-15-1  A real Nostr web client signs in through window.nostr, posts a note, and the number of confirmations it draws is written down
+  Added:     2026-11-03, S5-15, branch wip/int-S5-15
+  Check:     A current Nostr web client (Snort, Coracle or Primal) that offers "log in with extension" finds window.nostr, shows the Account's npub, posts a note after one confirmation, and the whole session draws no confirmation the person cannot read
+  Why here:  The end-to-end spec calls window.nostr from a page of its own. Only a real client shows which methods it calls at login (getPublicKey, getRelays, nip44 or nip04 probes, relay authentication events), how many signatures it asks for in a session, and whether its login flow survives the empty relay map
+  Setup:     A test build on a Windows and a macOS computer with a fresh profile, run through the headless launcher, the built-in Account created from a test phrase (ORIVON_TEST_WALLET_MNEMONIC). A browser-driven script (Playwright) that opens the client and records every call to window.nostr (wrap the object in a page script added before the client's own)
+  Steps:     1. Open the client and choose to log in with a browser extension. 2. Answer the question as Allow on this site. 3. Compare the npub the client shows with the npub in the wallet popover. 4. Write a note and publish it; read the confirmation and Confirm. 5. Publish a second note and Reject. 6. Follow an account and read the confirmation (a contact list is kind 3). 7. Count the confirmations of the whole session
+  Expected:  Step 1: the client finds an extension without a fallback to a key it asks for. Step 2: one question that names the key and the right to sign. Step 3: the npubs are the same. Step 4: the confirmation shows the note and the site, and the note appears on the client's relays. Step 5: the client shows the post was refused and stays usable. Step 6: a high-risk confirmation for kind 3. Step 7: the count is written in the log, with the kind of each event
+  Failure:   A client that does not find the extension: the object is installed after the client reads it, or the client expects a method the shim lacks (record which). A login that waits forever: a method answered with a code the client does not read. A confirmation the person cannot understand, or one for an event the client did not intend to sign: record its kind and content. A second question after step 2: the rows asked are not the rows the first call needed
+  Evidence:  The log of calls and answers (method, code), a screenshot of the question, of each confirmation and of the client after step 5, and the count from step 7
+  Status:    open
+
+PT-S5-15-2  A Nostr client that talks NIP-04 is told why it cannot, and one that uses NIP-44 works
+  Added:     2026-11-03, S5-15, branch wip/int-S5-15
+  Check:     Opening a direct message in a client that reads window.nostr.nip04 ends in a message the person can read instead of a hang; a client that uses nip44 encrypts and decrypts after one confirmation each, and the confirmation for decrypting never shows the plaintext
+  Why here:  Clients differ in how they fall back between NIP-04 and NIP-44 and in what they do with an "unavailable" error; the spec shows the error and the refusal, not the client's reaction. Only a real client shows whether it falls back to NIP-44 by itself
+  Setup:     As PT-S5-15-1, logged in to the client, and a second Nostr account that can send a NIP-44 message and a NIP-04 message to the Account's npub
+  Steps:     1. Open the NIP-04 message in the client. 2. Open the NIP-44 message. 3. Reply with a NIP-44 message. 4. Read each confirmation
+  Expected:  Step 1: the client shows that the message could not be decrypted, or offers NIP-44, and stays usable. Step 2: one confirmation, then the text. Step 3: one confirmation naming the recipient and the text to be sealed. Step 4: the decrypt confirmation does not show the plaintext before the person confirms
+  Failure:   A client stuck on a spinner after step 1: it waits for a code it does not get; record the code and the words. A plaintext in a confirmation: the sheet leaks what it protects
+  Evidence:  A screenshot of the client at step 1 and of each confirmation, and the log of calls and answers
+  Status:    open
+````
+
 ### S5-16 Toolbar wallet button and popover: account, addresses, balances, recent activity
 
 ````
@@ -3269,6 +3293,19 @@ PT-S8-06-2  Invoices from real wallets are read as the wallets show them
 ````
 
 ### S8-07 Boltz execution: lockup, status watch, script-path refund after timeout, preimage in
+
+````
+PT-S8-07-1  A small real Lightning payment through Boltz is paid, shows its preimage, and a lockup left to expire is taken back
+  Added:     2026-11-03, S8-07, branch wip/int-S8-07
+  Check:     A payment of a few thousand satoshis from the browser's Bitcoin Account to a real Lightning invoice, routed through the built-in Boltz facilitator on mainnet, ends paid with the preimage in the receipt, the preimage hashes to the invoice's payment hash and the wallet that made the invoice shows it paid; and a second swap whose lockup the service never claims is taken back to the person's own address by the refund the person signs after its time lock
+  Why here:  The unit tests run the executor against fakes and the opt-in spec against Boltz's regtest; only the live service shows whether its real claim transaction, status words and fee match what the executor expects, whether the preimage on chain is the one in the receipt, and whether a person finds the refund sheet when nobody has the payment's tab open. Funds are the owner's: this is the only step that spends real money
+  Setup:     A build run from source with a profile whose built-in Account holds at least 30,000 satoshis on the first Bitcoin address (the owner funds it), the Boltz facilitator on in Integrations, and a Lightning wallet of your own that makes invoices for 5,000 satoshis. A page that calls orivon.pay (any local test page). For the refund: a second invoice of an expiry short enough that the service cannot pay it (a second after creation) or an invoice the service has no route to, made on a node you run
+  Steps:     1. Make an invoice of 5,000 satoshis in the Lightning wallet and request the payment from the page. 2. Read the sheet: the route, the lockup amount, the fee. Confirm, and sign the lockup on the tab. 3. Watch the payment in the wallet's popover until it is paid and open its receipt. 4. Hash the preimage in the receipt with SHA-256 and compare it with the payment hash of the invoice; read the claim transaction in a block explorer and find the same preimage in its witness. 5. Request a payment of the second invoice, confirm and sign the lockup, close the tab at once and leave the browser running. 6. When the service has not claimed and the refund height has passed (up to a day), find the sheet that opens over orivon://wallet/activity, read its payee and amount, decline it once, wait for it to ask again, then sign it. 7. Restart the browser in the middle of step 6 once, before signing
+  Expected:  Step 2: the sheet names the amount locked and the fee, and nothing is signed before Confirm. Step 3: the payment passes through confirming to paid within a few minutes of the lockup's confirmation. Step 4: the hashes are equal and the explorer shows the preimage in the claim witness. Step 6: the sheet is anchored on the wallet's page with the asker line 'A payment in progress', reads 'Take back' with the person's own address and an amount a fee below the lockup, declining keeps the payment 'Waiting for your refund signature', and signing broadcasts the refund, which the explorer shows paying the person's own address. Step 7: after the restart the same refund is asked again and no second lockup was made
+  Failure:   A receipt without a preimage, or with one that does not hash to the invoice's payment hash: the executor accepted a word of the service without the proof. No refund sheet after the height, or a sheet that names an address that is not the person's: the refund is not built from the kept record. A refund the network refuses as non-final: the height or the sequence of the transaction is not what the leaf demands. A second lockup after the restart: the kept swap was not found
+  Evidence:  The receipt, the invoice's payment hash, the explorer pages of the lockup, the claim and the refund, a screenshot of the sheet of step 6, and boltz-swaps.json and in-progress.json of <profile>/payments before and after step 7
+  Status:    open
+````
 
 ### S8-08 Operation scores per payment leg
 
@@ -4563,5 +4600,41 @@ PT-S5-18-2  A Level 4 site the person switched off asks again at its next visit,
   Expected:  Step 1: the card says it connected without a question because its Web3 Score is Level 4. Step 2: the card goes and the open page's next call fails. Step 3 and 5: a question is drawn, naming the address the site would be given; nothing is answered by itself. Step 6: the card is back and no longer says it connected automatically. Step 7: connects without a question
   Failure:   A site that connects without a question after step 2 or step 5: the switch-off mark was lost or not read. A call that still works after step 2: the grant was not ended
   Evidence:  A screenshot of the card before and after, of the question in step 3, and the console of the site's page
+  Status:    open
+````
+### FX-64 Host lifecycle: no host starts again during its removal, a revoked on-the-fly integration ends while its site is open, a hidden host cannot open a print dialog
+
+````
+PT-FX-64-1  Pressing Remove on a tunnel integration that is carrying new connections leaves no host process behind, on Windows and macOS, and a reinstall reads nothing the old one stored
+  Added:     2026-11-03, FX-64, branch wip/int-FX-64
+  Check:     Removing an installed tunnel integration while the browser keeps opening connections through it starts no new host process after the press, closes the integration's SOCKS5 server, and leaves its session empty for a reinstall of the same declaration.
+  Why here:  The unit tests hold the principal's spec at none during a removal and show a waiting start refused; whether any host renderer is left in the operating system's process list, and whether its data folder is empty, is only seen on each system with real traffic arriving every few milliseconds.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a tunnel integration installed through the real flow and chosen as the browser's tunnel, whose page writes a value to its local storage at every stream; a script that opens a new connection through the browser every 20 ms.
+  Steps:     1. Start the script and note the host's process in the system's process list. 2. In orivon://integrations press Remove on the tunnel and confirm. 3. Look at the process list at once and again after ten seconds, and keep the script running. 4. Install the same tunnel again from its site and read what its page finds in local storage.
+  Expected:  Step 3: the host's process is gone at once and no new one appears while the script runs; the script's connections fail instead of being carried. Step 4: the page finds no value from before.
+  Failure:   A host process listed after step 3, or one that appears after the press: a stream started a host in the session that was just cleared. A value found in step 4: what the removed host wrote survived the removal.
+  Evidence:  The process list after steps 1 and 3, and the page's storage read in step 4
+  Status:    open
+
+PT-FX-64-2  A site's own integration that Orivon's list turns off stops while the site is still open, on Windows and macOS
+  Added:     2026-11-03, FX-64, branch wip/int-FX-64
+  Check:     A host the person chose to run for a site on the fly ends within seconds of a revocation list naming its declaration, though a tab of the site is open and calling it, and the next call is answered as unavailable.
+  Why here:  The unit tests show the check run again on every call and at every change of the list; whether the host's renderer really leaves the process list of each system, with the site's tab open and calling, needs a real list and a real window.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a site that declares an on-the-fly integration answering a price code and calls it every second from its page; a revocation list served on that computer that can be made to name the declaration's hash.
+  Steps:     1. Open the site, answer the sheet with the site's own integration and note the host's process. 2. Serve a list that names the declaration and wait for the browser to take it. 3. Watch the site's page and the process list for ten seconds. 4. Serve the list without it, and reload the site.
+  Expected:  Step 3: the host's process is gone, the page's next calls fail as unavailable and no host process comes back while the tab stays open. Step 4: the site's calls are answered by its own integration again, with no sheet, and its host process is listed again.
+  Failure:   The process still listed or listed again after step 3: the revocation was read for installed integrations only. Calls still answered after step 3: the running host was trusted for what was true when it started. A sheet asks again after step 4, or the calls still fail: the choice was dropped or the host was not restarted.
+  Evidence:  The process list after steps 1 and 3, and the page's log of what its calls came to
+  Status:    open
+
+PT-FX-64-3  A hidden integration page that calls window.print() raises no print dialog, on Windows and macOS
+  Added:     2026-11-03, FX-64, branch wip/int-FX-64
+  Check:     No operating-system print dialog or panel appears for the page of an installed integration when its script calls window.print() on load and every second.
+  Why here:  The end-to-end spec reads the engine's own note that it ignored the call, on the system the suite runs on, and does not ask a page without the sandbox, because that would raise the system's dialog. Whether a dialog would have appeared, and that none does, is only seen on a real desktop of each system.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a site whose integration page calls window.print() on load and again every second, installed through the real flow, then used once.
+  Steps:     1. Install the integration and use it so that its host starts. 2. Watch the whole screen for thirty seconds while the browser is used as usual. 3. Quit the browser and look for a print job in the system's print queue.
+  Expected:  Step 2: no print dialog, panel or window appears anywhere, and the browser stays responsive. Step 3: the print queue holds nothing from the browser.
+  Failure:   A print dialog or panel on screen: the sandbox was not applied to the host's document. A browser that stops answering until the dialog is closed: the page's call blocks its renderer.
+  Evidence:  A screen recording of step 2 and the print queue after step 3
   Status:    open
 ````

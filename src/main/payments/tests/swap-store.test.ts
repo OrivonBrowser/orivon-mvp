@@ -1,0 +1,165 @@
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import type { BoltzSwapRecord } from '../../../payments/facilitators/boltz.js'
+import { MAX_SWAPS, openSwapStore, SWAP_ASIDE_PREFIX, SWAP_FILE } from '../swap-store.js'
+
+const dirOf = (): string => mkdtempSync(join(tmpdir(), 'orivon-boltz-swaps-'))
+
+function record (n: number, extra: Partial<BoltzSwapRecord> = {}): BoltzSwapRecord {
+  const id = `swap${String(n).padStart(4, '0')}`
+  return {
+    id,
+    network: 'mainnet',
+    createdAt: 1_700_000_000_000 + n,
+    invoice: `lnbc1${'q'.repeat(40)}${String(n)}`,
+    paymentHash: n.toString(16).padStart(64, '0'),
+    invoiceSats: 50_000,
+    refundIndex: n,
+    refundPublicKey: `02${'ab'.repeat(32)}`,
+    claimPublicKey: `03${'cd'.repeat(32)}`,
+    timeoutBlockHeight: 870_000 + n,
+    expectedAmount: 50_300,
+    address: `bc1p${String(n).padStart(20, 'q')}`,
+    internalKey: 'ef'.repeat(32),
+    merkleRoot: '12'.repeat(32),
+    outputKey: '34'.repeat(32),
+    claimLeaf: '56'.repeat(40),
+    refundLeaf: '78'.repeat(36),
+    ...extra
+  }
+}
+
+const open = (dir: string | undefined, now = () => 1_800_000_000_000): ReturnType<typeof openSwapStore> => openSwapStore({ ...(dir === undefined ? {} : { dir }), now, log: () => {} })
+
+describe('the swaps kept for a refund', () => {
+  it('finds a swap by the address it locks to, after a restart', async () => {
+    const dir = dirOf()
+    await open(dir).save(record(1))
+    const again = open(dir)
+    expect(again.find(record(1).address)).toEqual(record(1))
+    expect(again.find(record(2).address)).toBeUndefined()
+  })
+
+  it('hands out each refund index once, in order, and has written the next one before it returns', () => {
+    const dir = dirOf()
+    const store = open(dir)
+    expect([store.takeIndex(), store.takeIndex(), store.takeIndex()]).toEqual([0, 1, 2])
+    expect(JSON.parse(readFileSync(join(dir, SWAP_FILE), 'utf8')).nextIndex).toBe(3)
+    expect(open(dir).takeIndex()).toBe(3)
+  })
+
+  it('writes the file for the person alone', async () => {
+    const dir = dirOf()
+    await open(dir).save(record(1))
+    expect(readdirSync(dir)).toEqual([SWAP_FILE])
+    expect(readFileSync(join(dir, SWAP_FILE), 'utf8')).toContain('swap0001')
+  })
+
+  it('keeps nothing and finds what it was given in memory when it has no folder', async () => {
+    const store = open(undefined)
+    expect(store.takeIndex()).toBe(0)
+    await store.save(record(1))
+    expect(store.find(record(1).address)?.id).toBe('swap0001')
+  })
+
+  it('refuses a second swap with the same id or the same address', async () => {
+    const store = open(dirOf())
+    await store.save(record(1))
+    await expect(store.save(record(1))).rejects.toThrow()
+    await expect(store.save(record(2, { address: record(1).address }))).rejects.toThrow()
+  })
+
+  it('fails the save when the disk refuses it, so no swap goes on without its record', async () => {
+    const dir = dirOf()
+    const store = open(dir)
+    chmodSync(dir, 0o500)
+    try {
+      await expect(store.save(record(1))).rejects.toThrow()
+      expect(() => store.takeIndex()).toThrow()
+    } finally {
+      chmodSync(dir, 0o700)
+    }
+  })
+
+  it('drops the oldest settled swap to make room, and refuses a new one when none is settled', async () => {
+    const store = open(dirOf())
+    for (let n = 0; n < MAX_SWAPS; n++) await store.save(record(n))
+    await expect(store.save(record(MAX_SWAPS))).rejects.toThrow()
+    store.settle('swap0003')
+    await store.save(record(MAX_SWAPS))
+    expect(store.find(record(3).address)).toBeUndefined()
+    expect(store.find(record(MAX_SWAPS).address)).toBeDefined()
+    expect(store.find(record(4).address)).toBeDefined()
+  })
+
+  it('does not forget a swap that is settled until the room is needed', async () => {
+    const dir = dirOf()
+    const store = open(dir)
+    await store.save(record(1))
+    store.settle('swap0001')
+    expect(open(dir).find(record(1).address)).toMatchObject({ id: 'swap0001', settledAt: 1_800_000_000_000 })
+  })
+})
+
+describe('a file that cannot be read', () => {
+  it('is set aside whole and the store starts empty, never acting on a part of it', () => {
+    const dir = dirOf()
+    writeFileSync(join(dir, SWAP_FILE), '{"version":9')
+    const store = open(dir)
+    expect(store.find(record(1).address)).toBeUndefined()
+    expect(readdirSync(dir).filter((name) => name.startsWith(SWAP_ASIDE_PREFIX))).toHaveLength(1)
+  })
+
+  it('does not give out a refund key a set-aside file had used', () => {
+    const dir = dirOf()
+    writeFileSync(join(dir, SWAP_FILE), JSON.stringify({ version: 2, nextIndex: 7, swaps: [{ refundIndex: 11 }] }))
+    expect(open(dir).takeIndex()).toBeGreaterThanOrEqual(12)
+    const broken = dirOf()
+    writeFileSync(join(broken, SWAP_FILE), JSON.stringify({ version: 2, nextIndex: 7, swaps: [] }))
+    expect(open(broken).takeIndex()).toBe(7)
+  })
+
+  it('keeps the readable swaps, and the record it cannot read as text, when one record has a field of the wrong shape', async () => {
+    const dir = dirOf()
+    const first = open(dir)
+    await first.save(record(1))
+    await first.save(record(2))
+    const text = JSON.parse(readFileSync(join(dir, SWAP_FILE), 'utf8'))
+    text.swaps[1].refundPublicKey = 'not a key'
+    writeFileSync(join(dir, SWAP_FILE), JSON.stringify(text))
+    const store = open(dir)
+    expect(store.find(record(1).address)?.id).toBe('swap0001')
+    expect(store.find(record(2).address)).toBeUndefined()
+    await store.save(record(3))
+    expect(JSON.parse(readFileSync(join(dir, SWAP_FILE), 'utf8')).unreadable).toHaveLength(1)
+  })
+
+  it.each([
+    ['a refund index above the range of a key', { refundIndex: 2 ** 31 }],
+    ['a network that does not exist', { network: 'testnet' }],
+    ['an invoice that is not one', { invoice: 'hello' }],
+    ['a payment hash of the wrong length', { paymentHash: 'ab' }],
+    ['a timeout of zero', { timeoutBlockHeight: 0 }],
+    ['an amount with a fraction', { expectedAmount: 1.5 }],
+    ['a leaf that is not hex', { claimLeaf: 'zz' }]
+  ])('does not read a record with %s', async (_name, change) => {
+    const dir = dirOf()
+    const first = open(dir)
+    await first.save(record(1))
+    const text = JSON.parse(readFileSync(join(dir, SWAP_FILE), 'utf8'))
+    Object.assign(text.swaps[0], change)
+    writeFileSync(join(dir, SWAP_FILE), JSON.stringify(text))
+    expect(open(dir).find(record(1).address)).toBeUndefined()
+  })
+
+  it('drops a field this version does not write', async () => {
+    const dir = dirOf()
+    await open(dir).save(record(1))
+    const text = JSON.parse(readFileSync(join(dir, SWAP_FILE), 'utf8'))
+    text.swaps[0].extra = 'x'
+    writeFileSync(join(dir, SWAP_FILE), JSON.stringify(text))
+    expect(open(dir).find(record(1).address)).toEqual(record(1))
+  })
+})

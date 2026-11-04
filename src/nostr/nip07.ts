@@ -1,135 +1,130 @@
-// The window.nostr surface (NIP-07), built against a STUBBED signer by
-// owner's explicit decision -- see docs/open-questions.md A44 for the
-// secp256k1/BIP-340 gap this defers.
+// The NIP-07 `window.nostr` mapping: one request of the page in, a plan out, and the check of what the Account signed. Pure: no I/O,
+// no key, no grant. `src/main/wallet/compat-nostr.ts` carries a plan out as the origin's own `NOSTR_0_1` code calls, and the page's
+// installer is `src/preload/surface/nostr.ts`. Nothing here signs: the module's own `signEvent` does that over the Account, and this
+// file only says what to ask it and whether the answer is the event that was asked about.
 //
-// SIGNER BOUNDARY. `sign` is injected, never implemented here: this file
-// contains no secp256k1 or Schnorr math, only structured calls to whatever
-// signing capability the caller provides. `orivonIdentitySigner` below is
-// the REAL wiring -- it still has zero crypto in it, because it only forwards
-// a structured event to IdentityHandle.signEvent, exactly the "no raw signing
-// oracle" design src/nostr/README.md requires (a raw bytes-in/bytes-out
-// signer would let ANY caller of `sign` extract a signature over
-// attacker-chosen bytes, which is precisely what the structured form exists
-// to prevent). A test supplies a third kind of `sign` -- a plain stub with
-// no orivon.id involved at all.
-//
-// EACH CALL RE-ACQUIRES THE IDENTITY (via orivon.id.requestIdentity), rather
-// than caching a handle across getPublicKey/signEvent calls. This assumes
-// the broker remembers a once-connected origin and resolves subsequent
-// requestIdentity calls for it without re-prompting -- consistent with
-// capability-api.ts's Design Rule 3 ("checked ONCE, at acquisition") and
-// with requestIdentity's own doc comment ("triggers the connect prompt",
-// not "always prompts"). Not re-verified against a running broker --
-// nothing wires window.nostr into a page yet -- worth confirming against
-// the real implementation once it exists.
+// Everything the page controls is checked here, before any question or call. A page's `pubkey` on an event is a claim, never an input:
+// the plan carries it to be held against the key this origin was given.
 
-import type { IdentityHandle, Orivon } from '../contracts/index.js'
-import { fail } from './errors.js'
-import { toLowercaseHex } from './hex.js'
-import { screenEvent, type SignPrompt } from './kind-screening.js'
-import { computeEventId, validateUnsignedEvent } from './nip01.js'
+import type { OrivonErrorCode } from '../contracts/index.js'
+import { validateUnsignedEvent, computeEventId } from './nip01.js'
 import type { SignedNostrEvent, UnsignedNostrEvent } from './nip01.js'
 
 export type { SignedNostrEvent, UnsignedNostrEvent } from './nip01.js'
-export type { SignPrompt } from './kind-screening.js'
 
-/** e.g. 'nostr' -- matches IdentityHandle.kind's own doc comment example exactly. */
-const NOSTR_IDENTITY_KIND = 'nostr'
-
-/**
- * The injected signing capability. `hint` is screenEvent's verdict, passed
- * along for a real implementation's own UI purposes ONLY -- see
- * kind-screening.ts's header for why it carries no authority and must not be
- * trusted as the actual prompt-or-not decision.
- */
-export type NostrSigner = (event: UnsignedNostrEvent, hint: SignPrompt) => Promise<SignedNostrEvent>
-
-export interface RelayPolicy {
-  readonly read: boolean
-  readonly write: boolean
-}
-
-/** The object injected into a page as `window.nostr`. */
-export interface WindowNostr {
-  getPublicKey(): Promise<string>
-  signEvent(event: UnsignedNostrEvent): Promise<SignedNostrEvent>
-  getRelays(): Promise<Record<string, RelayPolicy>>
-}
-
-async function requestNostrIdentity (orivon: Orivon): Promise<IdentityHandle> {
-  const handle = await orivon.id.requestIdentity({ kind: NOSTR_IDENTITY_KIND })
-  if (handle === null) {
-    throw fail('denied', 'the user declined to connect a Nostr identity to this origin')
-  }
-  return handle
-}
-
-/**
- * `sign` is the only injected dependency: getPublicKey reaches `orivon.id`
- * directly because reading a public key involves no signature, only
- * IdentityHandle.publicKey().
- */
-export function createNostrProvider (orivon: Orivon, deps: { sign: NostrSigner }): WindowNostr {
-  return {
-    async getPublicKey () {
-      const handle = await requestNostrIdentity(orivon)
-      return toLowercaseHex(await handle.publicKey())
-    },
-
-    async signEvent (event) {
-      // Runtime-validated even though the parameter is typed, because this
-      // method is reachable from an arbitrary web page's JS, where TypeScript
-      // types do not exist. Rejects BEFORE calling the signer -- an app
-      // should not be able to trigger a connect prompt or a signing attempt
-      // with a malformed event.
-      validateUnsignedEvent(event)
-      const hint = screenEvent(event)
-
-      const signed = await deps.sign(event, hint)
-
-      // Defense in depth, not the security boundary (that is the signer's
-      // job, ultimately the broker's): if the id the signer returned does
-      // not match the event's own fields, something in the chain is broken,
-      // and returning it to the calling app would hand out a signature over
-      // one event under an id that describes another.
-      const expectedId = await computeEventId({
-        pubkey: signed.pubkey,
-        created_at: signed.created_at,
-        kind: signed.kind,
-        tags: signed.tags,
-        content: signed.content
-      })
-      if (signed.id !== expectedId) {
-        throw fail('internal', 'signer returned an event whose id does not match its own fields')
-      }
-
-      return signed
-    },
-
-    async getRelays () {
-      // Orivon has no relay-list capability anywhere in capability-api.ts
-      // (CLAUDE.md Rule 4: nothing invented here to fill the gap). This
-      // implements the NIP-07 method surface honestly rather than silently
-      // omitting it -- an empty map is a valid, honest answer, not a stub
-      // masquerading as a real one.
-      return {}
-    }
+/** The error a page is thrown: the words are the page's to read, the code is one of the browser's own. */
+export class NostrRequestError extends Error {
+  readonly code: OrivonErrorCode
+  constructor (code: OrivonErrorCode, message: string) {
+    super(message)
+    this.name = 'NostrRequestError'
+    this.code = code
   }
 }
 
-/**
- * The real signing path, wired to orivon.id -- still zero crypto: it only
- * acquires the identity and forwards the structured event to
- * IdentityHandle.signEvent, which is where any real signature would come
- * from once the broker-side secp256k1/Schnorr gap this lane files is closed.
- */
-export function orivonIdentitySigner (orivon: Orivon): NostrSigner {
-  return async (event) => {
-    const handle = await requestNostrIdentity(orivon)
-    // IdentityHandle.signEvent is typed `(event: object) => Promise<object>`
-    // in src/contracts/ deliberately (capability-api.ts is generic across
-    // any named-identity protocol, not Nostr-specific) -- this cast is the
-    // one place that generic contract meets this module's concrete shape.
-    return (await handle.signEvent(event)) as SignedNostrEvent
+export const DECLINED_WORDS = 'User rejected the request.'
+export const NIP04_WORDS = 'NIP-04 is not supported: its messages are not authenticated. Use NIP-44.'
+
+export const declined = (): NostrRequestError => new NostrRequestError('denied', DECLINED_WORDS)
+const invalid = (words: string): NostrRequestError => new NostrRequestError('invalid', words)
+const mismatch = (): NostrRequestError => new NostrRequestError('internal', 'The Account answered an event that is not the one that was asked about.')
+
+/** What a refusal of the browser's own call is to a page: a Reject, a decline or a withdrawn grant is the decline; anything else keeps its code and loses its words. */
+export function errorOfOrivon (code: string): NostrRequestError {
+  switch (code) {
+    case 'denied': case 'closed': case 'revoked': return declined()
+    case 'invalid': return invalid('The request was refused: check its parameters.')
+    case 'unavailable': return new NostrRequestError('unavailable', 'The Orivon wallet cannot answer now.')
+    case 'limit': return new NostrRequestError('limit', 'Too many requests.')
+    case 'timeout': return new NostrRequestError('timeout', 'The request took too long.')
+    default: return new NostrRequestError('internal', 'Internal error')
   }
+}
+
+/** The event as `NOSTR_0_1` takes it: the module writes NIP-01's `created_at` as `createdAt`. */
+export interface ModuleEvent {
+  readonly createdAt: number
+  readonly kind: number
+  readonly tags: readonly (readonly string[])[]
+  readonly content: string
+}
+
+export const moduleEventOf = (event: UnsignedNostrEvent): ModuleEvent => ({ createdAt: event.created_at, kind: event.kind, tags: event.tags, content: event.content })
+
+/** The work a request asks for. A `value` plan is answered with no grant and no call. */
+export type NostrPlan =
+  | { readonly kind: 'value', readonly value: unknown }
+  | { readonly kind: 'public-key' }
+  /** `pubkey` is what the page wrote on the event, lower-cased, to be held against the key this origin was given before anything is signed. */
+  | { readonly kind: 'sign', readonly event: UnsignedNostrEvent, readonly pubkey: string | undefined }
+  | { readonly kind: 'cipher', readonly direction: 'encrypt' | 'decrypt', readonly peer: string, readonly text: string }
+
+const KEY = /^[0-9a-fA-F]{64}$/
+const SIGNED_KEY = /^[0-9a-f]{64}$/
+const SIGNATURE = /^[0-9a-f]{128}$/
+/** What a client may leave on the event it hands to be signed: the key it believes it signs as, and an id or signature it will not get to keep. */
+const EVENT_FIELDS: ReadonlySet<string | symbol> = new Set(['created_at', 'kind', 'tags', 'content', 'pubkey', 'id', 'sig'])
+const MAX_TEXT = 100_000
+
+function argumentsOf (params: unknown, count: number): readonly unknown[] {
+  if (!Array.isArray(params) || params.length !== count) throw invalid(`Expected ${String(count)} argument${count === 1 ? '' : 's'}.`)
+  return params
+}
+
+function eventOf (raw: unknown): { readonly event: UnsignedNostrEvent, readonly pubkey: string | undefined } {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw invalid('The event must be an object.')
+  for (const key of Reflect.ownKeys(raw)) {
+    if (!EVENT_FIELDS.has(key)) throw invalid('The event has a field NIP-01 does not know.')
+  }
+  try {
+    validateUnsignedEvent(raw)
+  } catch (error) {
+    throw invalid((error as Error).message)
+  }
+  const claimed = (raw as { pubkey?: unknown }).pubkey
+  if (claimed !== undefined && (typeof claimed !== 'string' || !KEY.test(claimed))) throw invalid('The pubkey of the event must be 64 hexadecimal characters.')
+  const { created_at: createdAt, kind, tags, content } = raw
+  return { event: { created_at: createdAt, kind, tags: tags.map((tag) => [...tag]), content }, pubkey: claimed?.toLowerCase() }
+}
+
+function cipherOf (direction: 'encrypt' | 'decrypt', params: unknown): NostrPlan {
+  const [peer, text] = argumentsOf(params, 2)
+  if (typeof peer !== 'string' || !KEY.test(peer)) throw invalid('The other person\'s key must be 64 hexadecimal characters.')
+  if (typeof text !== 'string' || text.length === 0 || text.length > MAX_TEXT) throw invalid('The text must be a string of 1 to 100000 characters.')
+  return { kind: 'cipher', direction, peer: peer.toLowerCase(), text }
+}
+
+/** What a request of `window.nostr` means. A method it does not know is refused; NIP-04 is named and refused, and is never answered with NIP-44. */
+export function planNostrRequest (method: string, params: unknown): NostrPlan {
+  switch (method) {
+    case 'getPublicKey': return { kind: 'public-key' }
+    case 'getRelays': return { kind: 'value', value: {} }
+    case 'signEvent': return { kind: 'sign', ...eventOf(argumentsOf(params, 1)[0]) }
+    case 'nip44.encrypt': return cipherOf('encrypt', params)
+    case 'nip44.decrypt': return cipherOf('decrypt', params)
+    case 'nip04.encrypt': case 'nip04.decrypt': throw new NostrRequestError('unavailable', NIP04_WORDS)
+    default: throw invalid('The method does not exist or is not available.')
+  }
+}
+
+/** The key out of `NOSTR_0_1.getPublicKey`'s answer, lower-case hexadecimal as NIP-07 writes it. */
+export function keyOfAnswer (answer: unknown): string {
+  const hex = typeof answer === 'object' && answer !== null ? (answer as { hex?: unknown }).hex : undefined
+  if (typeof hex !== 'string' || !SIGNED_KEY.test(hex)) throw mismatch()
+  return hex
+}
+
+/**
+ * What the Account answered, held against what was asked and against the key the origin was given, then written as NIP-07 writes it. The
+ * Account is trusted to sign; this is the page-facing check that the answer is the event asked about under the key the page saw:
+ * the fields equal, the id the NIP-01 hash of them under that key, a signature of the right shape.
+ */
+export async function signedEventOf (asked: UnsignedNostrEvent, answer: unknown, ownKey: string): Promise<SignedNostrEvent> {
+  if (typeof answer !== 'object' || answer === null) throw mismatch()
+  const { id, pubkey, createdAt, kind, tags, content, sig } = answer as Record<string, unknown>
+  if (typeof id !== 'string' || typeof sig !== 'string' || !SIGNATURE.test(sig)) throw mismatch()
+  if (pubkey !== ownKey) throw mismatch()
+  if (createdAt !== asked.created_at || kind !== asked.kind || content !== asked.content || JSON.stringify(tags) !== JSON.stringify(asked.tags)) throw mismatch()
+  if (id !== await computeEventId({ pubkey: ownKey, created_at: asked.created_at, kind: asked.kind, tags: asked.tags, content: asked.content })) throw mismatch()
+  return { id, pubkey: ownKey, created_at: asked.created_at, kind: asked.kind, tags: asked.tags, content: asked.content, sig }
 }
