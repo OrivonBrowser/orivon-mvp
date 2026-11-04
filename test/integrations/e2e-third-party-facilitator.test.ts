@@ -6,13 +6,15 @@
 // with its site and a switch that takes it out of the person's payments and back.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-facilitator.test.ts
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
-import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { namesUnder, openIntegrations } from '../support/integrations-page-support.js'
 import { profileOf } from '../web3/app-update-support.js'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
@@ -21,6 +23,7 @@ import { waitFor } from '../support/smoke-helpers.mjs'
 import { DENIED_MESSAGE, ETH_TO, settled, statusOf } from './pay-support.js'
 import { askPay, newPaySite, rowsOf } from './pay-sheet-support.js'
 import type { AppServer } from './use-support.js'
+import { seam } from './channel-support.js'
 import { BADLEG_ORIGIN, KEYS_ORIGIN, SWAP_NODE_PRINCIPAL, SWAP_ORIGIN, SWAP_PRINCIPAL, facilitatorSeen, installFrom, launchSwapRig, startHost } from './swap-facilitator-support.js'
 import type { SwapRun } from './swap-facilitator-support.js'
 
@@ -49,8 +52,24 @@ async function outcomes (target: ElectronApplication): Promise<Array<{ readonly 
   return await target.evaluate(() => [...((globalThis as unknown as { __orivonDevIntegrationInstall: { outcomes: Array<{ outcome: string }> } }).__orivonDevIntegrationInstall.outcomes)])
 }
 
+/** What the payment came to when no signature sheet appeared: the sheets on screen, what each host was asked, the page's status, the saved payment and the shell's own lines about payments. */
+async function stalled (site: AppServer, view: Page): Promise<string> {
+  const sheets = await Promise.all(app.windows().filter((page) => page.url().includes('overlay=confirm-sheet') && !page.isClosed()).map(async (page) => (await page.evaluate(() => document.body.innerText).catch(String)).replace(/\s+/g, ' ').slice(0, 1200)))
+  const dir = join(profileOf(app), 'payments')
+  const saved = existsSync(dir) ? readdirSync(dir).map((name) => `${name}: ${readFileSync(join(dir, name), 'utf8').slice(0, 1500)}`) : []
+  const lines = mainOutput(app).split('\n').filter((line) => /payment|strike|facilitator|integration:|executor/i.test(line) && !/Security Warning/.test(line)).slice(-30)
+  return JSON.stringify({
+    sheets,
+    status: await statusOf(site, view).catch(String),
+    facilitator: await facilitatorSeen(app, SWAP_PRINCIPAL).catch(String),
+    node: await seam(app, 'call', SWAP_NODE_PRINCIPAL, 'nodeState').catch(String),
+    saved,
+    lines
+  })
+}
+
 /** The sheet of the signature the payment asks for: the pay sheet draws it in the same window once the facilitator has answered, so wait until the routes are gone. */
-async function signatureSheet (): Promise<Page> {
+async function signatureSheet (site: AppServer, view: Page): Promise<Page> {
   let found: Page | undefined
   const shown = await waitFor(async () => {
     try {
@@ -62,7 +81,7 @@ async function signatureSheet (): Promise<Page> {
       return false
     }
   }, 60_000)
-  expect(shown).toBe(true)
+  if (!shown) throw new Error(`no sheet asked for the signature: ${await stalled(site, view)}`)
   return found as Page
 }
 
@@ -133,7 +152,7 @@ it('[app:pay-third-party-facilitator-quotes-without-addresses] asks the facilita
   await sheet.waitForSelector(`.cs-route:nth-child(${String(thirdParty + 1)})[data-selected]`)
   await sheet.waitForSelector('.cs[data-phase]:not(.arming)')
   await pressConfirm(sheet)
-  const signing = await signatureSheet()
+  const signing = await signatureSheet(site, view)
   const said = await readConfirm(signing)
   expect(said.asker).toContain(site.origin.replace('http://', ''))
   // The facts are the browser's decoding of the bytes: the facilitator's own words (its refund promise, its name) are nowhere on the sheet.
