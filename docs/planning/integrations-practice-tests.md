@@ -4539,7 +4539,7 @@ PT-FX-60-1  The setup sheet cannot be taken for a signature, and a person finds 
   Why here:  The specs press the button by its name and read the sheet's text; only a person looking at the dimmed page and the sheet for the first time says whether Set up is where they would look, whether `Ledger setup` with a single Close reads as safe to use, and whether the words 'Shown by Ledger (origin)' over the panel are noticed
   Setup:     A normal window on a fresh profile; the Ledger Account fixture (test/apps/integrations/ledger-account/) served at a local name and installed with the USB row on; the panel of the Account changed on the tester's own copy to draw a large green button reading Confirm and sign, to see what a hostile page would try; a Ledger Nano X is not needed
   Steps:     1. Without any hint, ask the person to add an account to the Ledger Account in orivon://integrations and watch where they look. 2. Read the sheet once it is open: its title, the line over the panel, the foot. 3. Press the green button in the panel, then press Tab and Enter several times. 4. Press Close. 5. Open the Account's own page from its name and read the same button. 6. Open a private window on the same profile, then orivon://integrations and Accounts
-  Expected:  Step 1: the person reaches Set up on the Ledger row, or on its own page, within a minute. Step 2: the title reads `Ledger setup`, there is no asker line, risk, facts or Reject, the line over the panel reads `Shown by Ledger (the site's name)`, the foot reads `Nothing is signed here.` with one Close. Step 3: the green button does nothing to the sheet, and Tab never moves to Close from inside the panel. Step 4: the sheet and the dimmed page are gone and the tab is as it was. Step 5: the same button, reading Set up or Open as the Account lists none or some. Step 6: the Ledger row has no Set up or Open, because the Account is not allowed in private windows
+  Expected:  Step 1: the person reaches Set up on the Ledger row, or on its own page, within a minute. Step 2: the title reads `Ledger setup`, there is no asker line, risk, facts or Reject, the line over the panel reads `Shown by Ledger (the site's address)`, the foot reads `Nothing is signed here.` with one Close. Step 3: the green button does nothing to the sheet, and Tab never moves to Close from inside the panel. Step 4: the sheet and the dimmed page are gone and the tab is as it was. Step 5: the same button, reading Set up or Open as the Account lists none or some. Step 6: the Ledger row offers no Set up or Open, or is not listed, because the Account is not allowed in private windows
   Failure:   A person who calls the sheet a payment or a signature: the title or the foot needs other words. A person who does not see Set up: it needs another place or words. A sheet that stays after Close or after a tab switch, or a Close that needs two presses: the sheet outlives its owner. A button in the Account's own page that closes the sheet or answers for the person
   Evidence:  A screenshot of the sheet, the person's own words for what it is, and the Accounts list in the normal and the private window
   Status:    open
@@ -4628,6 +4628,32 @@ PT-S5-18-2  A Level 4 site the person switched off asks again at its next visit,
   Expected:  Step 1: the card says it connected without a question because its Web3 Score is Level 4. Step 2: the card goes and the open page's next call fails. Step 3 and 5: a question is drawn, naming the address the site would be given; nothing is answered by itself. Step 6: the card is back and no longer says it connected automatically. Step 7: connects without a question
   Failure:   A site that connects without a question after step 2 or step 5: the switch-off mark was lost or not read. A call that still works after step 2: the grant was not ended
   Evidence:  A screenshot of the card before and after, of the question in step 3, and the console of the site's page
+  Status:    open
+````
+
+### FX-68 A private window gives back no list grant the person took away, and a widget follows the tunnel of the tab it is in
+
+````
+PT-FX-68-1  A dashboard whose list grant the person took back opens Orivon's new tab in a private window, on Windows and macOS
+  Added:     2026-11-03, FX-68, branch wip/int-FX-68
+  Check:     That a dashboard chosen with its list grant, allowed in private windows, and then stripped of that grant in its site's info, is not the page a private window opens, and that the same dashboard with the grant is
+  Why here:  The unit specs read the grant from a profile folder made in a test; only a real profile on each system shows that the site-info switch takes the stored grant away, that a private window copies what the profile holds when it opens, and that the new tab the person sees is Orivon's
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. A site at a local name that offers a dashboard (test/apps/integrations/dashboard-fixture/), added and chosen in orivon://integrations with both presses, then allowed in private windows from its row
+  Steps:     1. Open a private window and a new tab in it. 2. Close it. 3. In a normal window open the dashboard site, then its site info, Uses, and switch 'See every integration you installed' off. 4. Open a private window and a new tab in it. 5. In the normal window open a new tab. 6. Switch the grant on again from the same place and open a private window and a new tab
+  Expected:  Step 1: the dashboard's page, listing the integrations with no question. Step 4: Orivon's own new tab, with no page of the site. Step 5: the dashboard's page, which cannot draw its list and says so. Step 6: the dashboard's page lists the integrations again
+  Failure:   The dashboard's page listing the integrations in step 4: the private window gave the grant back. Orivon's own new tab in step 6: the grant was read from the wrong place
+  Evidence:  A screenshot of the new tab in steps 1, 4 and 6
+  Status:    open
+
+PT-FX-68-2  A widget on a new tab that is sent through a tunnel reaches its site only through that tunnel, on Windows and macOS
+  Added:     2026-11-03, FX-68, branch wip/int-FX-68
+  Check:     That a widget Orivon's new tab shows, in a tab whose tunnel button is set to a tunnel, makes its requests through that tunnel and not from this computer's address, and goes back to the ordinary route when the tab's choice is taken away
+  Why here:  The unit spec reads which session the widget is made in, and a widget's site in every end-to-end run is a loopback address, which no tunnel carries; only a SOCKS5 server that logs destinations, or a Nym client, shows on each system that the widget's own requests left by the tunnel
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and Settings, Tunnels set to a SOCKS5 server on 127.0.0.1 that logs every destination. A site offering a widget (test/apps/integrations/widget-fixture/) served at a name that is only reachable through that server; the widget added from the site's info
+  Steps:     1. Open a new tab and read the proxy's log. 2. Set the tab's tunnel button to the proxy and read the log. 3. Take the choice away and read the log. 4. Open a new tab, set its button to the proxy before the page settles, and read the log
+  Expected:  Step 1: the widget's site is requested directly, outside the proxy. Step 2: the widget is drawn again and the log shows the widget's site and its files requested through the proxy. Step 3: the widget is drawn again and the log shows no new request through the proxy. Step 4: the widget's site appears in the proxy's log
+  Failure:   A request for the widget's site in the proxy's log missing in step 2 or 4: the widget did not follow its tab's tunnel. A request through the proxy in step 3: the choice was kept
+  Evidence:  The proxy's destination log after each step, and a screenshot of the new tab with the widget
   Status:    open
 ````
 ### FX-66 A private window, a lent keystore, an account signer's crash dump and a connect notice answer as the person's own choices do
