@@ -88,6 +88,23 @@ describe('pay.request', () => {
     expect(await w.send('pay.request', { request })).toMatchObject({ ok: true })
   })
 
+  it('is unavailable from a page that is not secure, with nothing asked and the host never told: anyone on the way to a plain-http page could write its script', async () => {
+    const w = world()
+    for (const origin of ['http://shop.example', 'http://shop.example:8080', 'http://192.168.1.5', 'http://0.0.0.0:3000']) {
+      expect(await w.send('pay.request', { request: REQUEST }, frameFor(origin)), origin).toMatchObject({ ok: false, code: 'unavailable' })
+    }
+    expect(w.begun).toEqual([])
+    expect(w.calls).toEqual([])
+  })
+
+  it('goes on from an https page and from a page on this computer, which no one on the network can rewrite', async () => {
+    const w = world()
+    for (const origin of ['https://shop.example', 'http://127.0.0.1:3000', 'http://localhost:3000', 'http://[::1]:3000']) {
+      expect(await w.send('pay.request', { request: REQUEST }, frameFor(origin)), origin).toMatchObject({ ok: true })
+    }
+    expect(w.begun.map((call) => call.origin)).toEqual(['https://shop.example', 'http://127.0.0.1:3000', 'http://localhost:3000', 'http://[::1]:3000'])
+  })
+
   it('is unavailable where no host takes payments, and says nothing else', async () => {
     const w = world()
     const { payHost: _, ...without } = w.ctx

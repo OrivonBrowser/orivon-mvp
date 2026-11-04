@@ -290,6 +290,30 @@ describe('what the executor refuses before anything is signed', () => {
     await refused(r, leg, 'unavailable')
   })
 
+  it('caps what it wraps and approves at the fresh price, never above what the quote it priced again allows', async () => {
+    const coin = swapRig()
+    const coinLeg = await coin.confirm(ask('ETH', 'USDC', USD_1500), PAYEE)
+    coin.world.pools = (key) => key === single(WETH, USDC, 500) ? ETH_PRICE / 2n : undefined
+    const cheaper = amountInMaxOf(ETH_PRICE / 2n)
+    expect(cheaper).toBeLessThan(coinLeg.leg.input)
+    const state = await coin.executor().start(coinLeg, coin.signal)
+    expect(readSignedTransaction(hexToBytes(state.signedHex))?.value).toBe(cheaper)
+    const parsed = parseExecute(dataOf(state))
+    expect(parsed?.commands[0]).toMatchObject({ kind: 'wrap', amount: cheaper })
+    expect(parsed?.commands[1]).toMatchObject({ kind: 'swap', limit: cheaper })
+
+    const token = swapRig()
+    const asked = watchSigning(token)
+    const tokenLeg = await token.confirm(ask('DAI', 'USDC', USD_1500), PAYEE)
+    token.eth.world.token = DAI_CAP
+    token.world.pools = (key) => key === single(DAI, USDC, 500) ? DAI_PRICE / 2n : undefined
+    const lower = amountInMaxOf(DAI_PRICE / 2n)
+    await token.executor().start(tokenLeg, token.signal)
+    expect(decodeFunctionData({ abi: approvalAbi, data: bytesToHex(asked[0]?.data ?? new Uint8Array()) }).args).toEqual([PERMIT2, lower])
+    expect(decodeFunctionData({ abi: permit2Abi, data: bytesToHex(asked[1]?.data ?? new Uint8Array()) }).args[2]).toBe(lower)
+    expect(parseExecute(asked[2]?.data ?? new Uint8Array())?.commands[0]).toMatchObject({ kind: 'swap', limit: lower })
+  })
+
   it('refuses when the payer holds less Ether than the cap and the fee', async () => {
     const r = swapRig()
     const leg = await r.confirm(ask('ETH', 'USDC', USD_1500), PAYEE)

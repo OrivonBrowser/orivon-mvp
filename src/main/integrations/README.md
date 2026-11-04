@@ -27,7 +27,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `migrate-score-provider.ts` | brings the Web3 Score provider an older settings file held into the registry at each start, and says when the key may leave the file |
 | `migrate-load-order.ts` | brings the load order an older settings file held (`web3.loadOrder`, and `web3.ipfsSource` before it) into the registry's data-gathering rows at each start, and says when the key may leave the file |
 | `seed-builtins.ts` | registers the sources at each start, and keeps the rows that mirror a setting or an extension level with it; the default search row is level with Settings both ways |
-| `builtin-health.ts` | what each row reports about itself, from the switch in Settings, the node or tunnel, and the codes it uses |
+| `builtin-health.ts` | what each row reports about itself, from the switch in Settings, the node or tunnel, and the codes it uses; `listedHealthOf` is the same without the payments in progress, which is all a site that lists the integrations is told |
 | `install-plan.ts` | `buildInstallPlan` (what installing a site's integrations would do, and why a declaration is refused) and `checkDeclaration` (the checks of one declaration, which use on the fly runs too) |
 | `install-refusals.ts` | the words and the code of every refusal an install makes |
 | `account-checks.ts` | the install rules of an Account: keys held here or on a device mean no uses, keys held elsewhere mean exactly one network transport, the same for every descriptor, and nothing else; an Account that lists USB devices holds every key on the device and has no uses |
@@ -65,6 +65,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `on-the-fly-choices.ts` | `createOnTheFlyChoices`: the remembered choices, by (origin, declaration id, declaration hash), in `integrations/on-the-fly.json`, or in memory only when the path is `null` (a private session) |
 | `on-the-fly-sheet-source.ts` | The entry the missing-provider sheet lists first and selected, "Use the site's own <name>", and what choosing it does |
 | `on-the-fly-subsystem.ts` | Publishes `ctx.onTheFly` over the loader, the broker, the standards, the host pool and the page tracker, holds the site's files in `integrations/on-the-fly-bundles/` (emptied at each start and quit), and hands the pool the source of an on-the-fly host |
+| `wallet-code-checks.ts` (`onTheFlyWalletRefusals`), `on-the-fly.ts` (`runningOf`) | A Crypto may be marked `onTheFly` only for a coin its own standard defines and only if it uses the Account and nothing that reaches out; `runningOf` says which integration a site runs now and for which declaration, which the Account's door reads at every call |
 
 **Tied to Electron?** Only `integrations-subsystem.ts`, `catalogue-subsystem.ts` and `on-the-fly-subsystem.ts`, which publish into the subsystem context (the second also hands `net.fetch` to the feeds), and
 `revocation-subsystem.ts`, which starts the fetch and reads the list through `netFetchJson`, the route Orivon's own requests take.
@@ -235,6 +236,10 @@ whenever `setRevocations` takes a newer one, and `apply` refuses any change that
 registry and the router read `revocationOf`, so a row Orivon turned off is skipped even in the moment before a change reaches
 it. `setRevocations` takes only a list issued after the one in force, so an older list cannot lift a revocation, and a private
 session applies a later list in memory and writes nothing.
+
+**A newer list also reaches the extensions a site carries.** `revocation-subsystem.ts` calls `ctx.extensions.turnOffRevoked()` when the
+registry takes a list, as it takes the revoked standards out of the live registry: the rows are off in the service, and the
+extension itself is switched off in `../extensions/` (`revoked-extensions.ts`).
 
 **The test build asks fast, the ordinary build once a day.** `revocation-test-seam.ts` hands the feed a loopback address and a
 schedule of a second when `ORIVON_TEST_REVOCATIONS_URL` names one, and nothing when it names none, so a test run starts no

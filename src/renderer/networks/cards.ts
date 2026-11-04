@@ -1,5 +1,5 @@
 // Draws the Available networks cards from the view main sends, and nothing else. Each card is built once and
-// updated in place on every push (main sends one every two seconds for the figures), so a switch that has the
+// updated in place on every push (main sends one every two seconds for the figures), so a switch or a link that has the
 // keyboard keeps it and nothing flickers. Every text goes in through textContent, never markup.
 
 import type { NetworkCard, NetworksView } from '../../main/networks/networks-view.js'
@@ -10,6 +10,8 @@ interface Drawn {
   readonly status: HTMLElement
   readonly control: HTMLButtonElement
   readonly note: HTMLElement
+  /** Only on a card that failed: it asks main for a report about the failure. */
+  readonly report: HTMLButtonElement
   readonly metrics: HTMLElement
   /** What the metrics list holds now, so an unchanged list is not drawn again. */
   shown: string
@@ -26,7 +28,7 @@ export interface NetworkCards {
   update: (view: NetworksView) => void
 }
 
-export function createNetworkCards (container: HTMLElement, onSwitch: (id: string, on: boolean) => void): NetworkCards {
+export function createNetworkCards (container: HTMLElement, onSwitch: (id: string, on: boolean) => void, onReport: (id: string) => void): NetworkCards {
   const drawn = new Map<string, Drawn>()
 
   function build (card: NetworkCard): Drawn {
@@ -39,9 +41,13 @@ export function createNetworkCards (container: HTMLElement, onSwitch: (id: strin
     const head = element('div', 'card-head')
     head.append(element('h2', 'card-name', card.name), status, control)
     const note = element('p', 'card-note')
+    const report = element('button', 'card-report', 'Report this problem')
+    report.type = 'button'
+    report.hidden = true
+    report.addEventListener('click', () => { onReport(card.id) })
     const metrics = element('dl', 'metrics')
-    root.append(head, element('p', 'card-does', card.does), note, metrics)
-    return { root, status, control, note, metrics, shown: '' }
+    root.append(head, element('p', 'card-does', card.does), note, report, metrics)
+    return { root, status, control, note, report, metrics, shown: '' }
   }
 
   function fill (entry: Drawn, card: NetworkCard): void {
@@ -52,6 +58,7 @@ export function createNetworkCards (container: HTMLElement, onSwitch: (id: strin
     entry.control.classList.toggle('on', card.on)
     entry.note.hidden = card.note === undefined
     entry.note.textContent = card.note ?? ''
+    entry.report.hidden = card.tone !== 'bad'
     const key = JSON.stringify(card.metrics)
     if (key === entry.shown) return
     entry.shown = key

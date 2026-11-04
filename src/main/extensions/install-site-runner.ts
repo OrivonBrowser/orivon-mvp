@@ -8,6 +8,7 @@ import { compareVersions } from '../../broker/policy/update.js'
 import { readExtensionManifest, updateRequiresConsent } from '../../broker/policy/extension-manifest.js'
 import type { ExtensionInstallScore } from '../../broker/policy/extension-install-description.js'
 import type { Publisher } from '../../integrations/publisher.js'
+import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import { verifyCrx3 } from './crx.js'
 import type { VerifiedCrx3 } from './crx.js'
 import { readBaseManifestText } from './effective-manifest-runner.js'
@@ -95,6 +96,7 @@ function pendingOf (site: SiteCrx, read: Extract<Read, { ok: true }>, preApprove
     slot: read.crx.id,
     developerPublicKey: read.crx.developerPublicKey,
     preApproved,
+    carrier: formatOriginForDisplay(site.origin),
     ...(score === undefined ? {} : { score }),
     write: (targetDir, manifestJson) => {
       unpackZip(read.crx.archive, targetDir)

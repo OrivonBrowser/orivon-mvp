@@ -7,7 +7,7 @@ reads the binary's file-protocol fuse before the window exists (`planOpensLocalF
 (tabs, display-aware placement, taking reopened windows off the closed stack). `startup-domain.ts` answers the
 Settings page's two questions about the pages list. `restore-offer.ts` and `restore-overlay.ts` are the bar
 that offers the last session back after a run that did not end cleanly, and the report of that crash ("Report the problem", from `../diagnostics/crash-lookup.ts`), which it also offers when nothing is left to restore; `startup-overlays.ts` wires it to the
-real displays. `fetch-stack.ts` loads Node's `fetch`/`Response` implementation before any hook or window exists, so a debugger command cannot arrive in the middle of its lazy load.
+real displays. `start-failure.ts` words the dialog of a start that failed, which says the next start offers a report only when the bar will be there. `fetch-stack.ts` loads Node's `fetch`/`Response` implementation before any hook or window exists, so a debugger command cannot arrive in the middle of its lazy load.
 
 **Tied to Electron, partly.** Only `startup-overlays.ts` imports `electron`; the rest takes plain values and
 structural types, so it runs under plain vitest.

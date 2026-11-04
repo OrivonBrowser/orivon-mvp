@@ -1,6 +1,7 @@
 import { buildDiagnostics } from '../diagnostics-facts.js'
 import type { DiagnosticsFacts } from '../diagnostics-facts.js'
 import type { CrashRecord } from '../crash-records.js'
+import type { ProblemNote } from '../problem-notes.js'
 import type { ReportChoices, ReportSources } from '../report-payload.js'
 
 export const HOME = '/home/ann'
@@ -18,6 +19,18 @@ export const CRASH: CrashRecord = {
   page: 'https://example.org/path?q=1'
 }
 
+export const PROBLEM: ProblemNote = {
+  id: '89abcdef01234567',
+  area: 'ipfs-node',
+  summary: 'The IPFS node did not start.',
+  code: 'exit-1',
+  at: '2026-10-07T10:30:00Z',
+  lastAt: '2026-10-07T10:45:00Z',
+  count: 3
+}
+
+export const OTHER_PROBLEM: ProblemNote = { id: '1111222233334444', area: 'update', summary: 'The update could not be checked.', at: '2026-10-07T10:40:00Z', lastAt: '2026-10-07T10:40:00Z', count: 1 }
+
 export const FACTS: DiagnosticsFacts = {
   commit: 'abcdef012345',
   channel: 'source',
@@ -30,10 +43,12 @@ export const FACTS: DiagnosticsFacts = {
   displays: [{ width: 1920, height: 1080, scaleFactor: 1.25 }],
   processes: [{ type: 'Tab', workingSetKb: 2048 }, { type: 'Tab', workingSetKb: 1024 }, { type: 'GPU', workingSetKb: 512 }],
   browser: { windows: 1, tabs: 3, privateSession: false, tunnels: { tabs: { nym: 1, socks5: 0, direct: 0, integration: 0 } }, extensions: [{ id: 'abc', name: 'Ext', version: '1.0', enabled: true }], appSockets: [{ open: 5, inFlight: 2, allowance: 64 }], settings: { 'appearance.theme': 'system' } },
-  crashes: [CRASH]
+  networks: [{ id: 'light-client', status: 'Asleep', tone: 'idle', on: true }, { id: 'ipfs', status: 'Not running', tone: 'bad', on: true }, { id: 'swarm', status: 'Off', tone: 'idle', on: false }, { id: 'nym', status: 'Running', tone: 'ok', on: true }],
+  crashes: [CRASH],
+  problems: [PROBLEM, OTHER_PROBLEM]
 }
 
-export const CHOICES: ReportChoices = { crashId: CRASH.id, description: '  It crashed.  ', contact: ' ann@example.org ', diagnostics: true, log: true, page: true, dump: true }
+export const CHOICES: ReportChoices = { crashId: CRASH.id, problemId: null, description: '  It crashed.  ', contact: ' ann@example.org ', diagnostics: true, log: true, page: true, dump: true }
 
 export function sources (overrides: Partial<ReportSources> = {}): ReportSources {
   return {
@@ -43,6 +58,8 @@ export function sources (overrides: Partial<ReportSources> = {}): ReportSources 
     ignoreCase: false,
     choices: CHOICES,
     crash: CRASH,
+    problem: undefined,
+    problemLine: undefined,
     diagnostics: buildDiagnostics(FACTS),
     log: ['2026-10-07T11:00:00.000Z LOG hello /home/ann/x', '2026-10-07T11:00:01.000Z ERROR bad'],
     dump: { bytes: 4, base64: () => 'AAECAw==' },

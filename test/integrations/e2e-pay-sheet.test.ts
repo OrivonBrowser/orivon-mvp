@@ -209,6 +209,31 @@ it('[app:pay-shows-ranked-routes] says no route meets the rules when every row b
   }
 }, QA_TEST_TIMEOUT_MS)
 
+it('[app:pay-shows-ranked-routes] offers the routes that finish before the request\'s deadline and none that would end after it, and says why', async () => {
+  const { app, chrome } = await launchShell({ env: paymentsEnv(rpc.url) })
+  try {
+    await stubNativeDialogs(app)
+    const { site, view } = await newPaySite(app, chrome, servers, 'pay-sheet-deadline')
+    const deadline = (inMs: number): string => new Date(Date.now() + inMs).toISOString()
+
+    const roomy = deadline(600_000)
+    const open = await askPay(app, site, view, true, { deadline: roomy })
+    expect((await rowsOf(open)).length).toBeGreaterThanOrEqual(1)
+    expect((await readConfirm(open)).payloadRows).toContain(`Pay by: ${roomy}`)
+    await pressReject(open)
+    expect((await settled(site, view, 0)).ended).toEqual({ error: 'denied', message: DENIED_MESSAGE })
+
+    const tight = await askPay(app, site, view, false, { deadline: deadline(10_000) })
+    expect(await rowsOf(tight)).toEqual([])
+    expect(await textOf(tight, '.cs-notice')).toBe('No route can finish before the deadline the site set.')
+    expect(await tight.locator('.cs-confirm').isDisabled()).toBe(true)
+    await pressReject(tight)
+    expect((await settled(site, view, 0)).ended).toEqual({ error: 'denied', message: DENIED_MESSAGE })
+  } finally {
+    await closeElectron(app).catch(() => {})
+  }
+}, QA_TEST_TIMEOUT_MS)
+
 it('[app:pay-shows-ranked-routes] pays nothing in a private window: the person is told so, and the page is answered denied', async () => {
   const { app, chrome } = await launchShell({ args: ['--orivon-private'], env: paymentsEnv(rpc.url) })
   try {

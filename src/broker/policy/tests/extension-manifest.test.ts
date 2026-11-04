@@ -439,7 +439,10 @@ describe('describeExtensionInstall', () => {
     [['http://*/*']],
     [['https://*/*', 'http://*/*']],
     [['http://*/*', 'https://*/*', 'https://example.com/*']],
-    [['https://*/foo*']]
+    [['https://*/foo*']],
+    [['*://*.com/*', '*://*.org/*', '*://*.net/*', '*://*.eth/*']],
+    [['https://*.co.uk/*']],
+    [['https://example.com/*', '*://*.eth/*']]
   ])('words and flags %j as all websites, like <all_urls>', (hostPermissions) => {
     const facts = factsOf({ manifest_version: 3, name: 'Split', version: '1.0.0', host_permissions: hostPermissions })
     const description = describeExtensionInstall(facts, 'file')
@@ -486,7 +489,8 @@ describe('describeExtensionInstall', () => {
   it.each([
     ['unpacked', 'Load \u201cx\u201d?'],
     ['file', 'Install \u201cx\u201d?'],
-    ['store', 'Add \u201cx\u201d to Orivon?']
+    ['store', 'Add \u201cx\u201d to Orivon?'],
+    ['site', 'Add \u201cx\u201d from a site?']
   ] as const)('titles a %s install as %s', (source, title) => {
     const facts = factsOf({ manifest_version: 3, name: 'x', version: '1.0.0' })
     expect(describeExtensionInstall(facts, source).title).toBe(title)
@@ -503,6 +507,38 @@ describe('describeExtensionInstall', () => {
     const facts = factsOf({ manifest_version: 3, name: 'x', version: '1.0.0' })
     expect(describeExtensionInstall(facts, 'store').rows?.score).toBe('Web3 Score: not judged')
     expect(describeExtensionInstall(facts, 'store', { score: { level: 3, by: 'Attila', carrier: 'bisq.eth' } }).rows?.score).toBe('Web3 Score: L3 (Attila), for the copy bisq.eth carries')
+  })
+
+  describe('a copy a Web3site carries', () => {
+    const facts = factsOf({ manifest_version: 3, name: 'x', version: '1.0.0' })
+
+    it('is titled from the site that carries it, so it never reads as a Chrome Web Store add', () => {
+      const description = describeExtensionInstall(facts, 'site', { carrier: 'bisq.eth' })
+      expect(description.title).toBe('Add \u201cx\u201d from bisq.eth?')
+      expect(description.title).not.toContain('to Orivon')
+    })
+
+    it('says who carries it and that the store did not, judged or not', () => {
+      expect(describeExtensionInstall(facts, 'site', { carrier: 'bisq.eth' }).rows.carried).toBe('Carried by: bisq.eth, not from the Chrome Web Store')
+      expect(describeExtensionInstall(facts, 'site', { carrier: 'bisq.eth', score: { level: 3, by: 'Attila', carrier: 'bisq.eth' } }).rows.carried).toBe('Carried by: bisq.eth, not from the Chrome Web Store')
+    })
+
+    it('words the score of an unjudged copy as the copy that site carries', () => {
+      expect(describeExtensionInstall(facts, 'site', { carrier: 'bisq.eth' }).rows.score).toBe('Web3 Score: not judged, for the copy bisq.eth carries')
+    })
+
+    it('names a site even when the carrier was not given', () => {
+      const description = describeExtensionInstall(facts, 'site')
+      expect(description.rows.carried).toBe('Carried by: a site, not from the Chrome Web Store')
+      expect(description.rows.score).toBe('Web3 Score: not judged')
+    })
+
+    it('adds nothing of the kind to any other source', () => {
+      for (const source of ['unpacked', 'file', 'store'] as const) {
+        expect(describeExtensionInstall(facts, source, { carrier: 'bisq.eth' }).rows.carried).toBeUndefined()
+        expect(describeExtensionInstall(facts, source, { carrier: 'bisq.eth' }).rows.score).toBe('Web3 Score: not judged')
+      }
+    })
   })
 
   it('builds its Web3 line from the same clause describeHostAccess-adjacent callers reuse', () => {
@@ -538,6 +574,8 @@ describe('hostReach', () => {
     expect(hostReach(factsOf({ manifest_version: 3, name: 'x', version: '1.0.0', host_permissions: ['*://*/*'] }))).toBe('all-sites')
     expect(hostReach(factsOf({ manifest_version: 3, name: 'x', version: '1.0.0', host_permissions: ['https://a.example/*'] }))).toBe('listed-sites')
     expect(hostReach(factsOf({ manifest_version: 3, name: 'x', version: '1.0.0', content_scripts: [{ matches: ['<all_urls>'], js: ['c.js'] }] }))).toBe('all-sites')
+    expect(hostReach(factsOf({ manifest_version: 3, name: 'x', version: '1.0.0', content_scripts: [{ matches: ['*://*.com/*'], js: ['c.js'] }] }))).toBe('all-sites')
+    expect(hostReach(factsOf({ manifest_version: 3, name: 'x', version: '1.0.0', host_permissions: ['*://*.example.com/*'] }))).toBe('listed-sites')
   })
 })
 
