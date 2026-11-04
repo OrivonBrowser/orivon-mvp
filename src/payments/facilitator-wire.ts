@@ -1,13 +1,15 @@
 // What an installed facilitator answers, read into the values the planner works with. Everything on the wire is text or a plain number:
 // amounts are strings of base units, and a field this reader does not know (a `score` among them) is never read. A leg must be for the
 // pair that was asked, by a mechanism and between assets the integration declared at install, and its numbers must be inside the
-// bounds below; one that is not is dropped, with a fixed word for the reason. Pure.
+// bounds below, and the contracts it names must be its own, none that the browser's tables already know as someone else's; one that is not
+// is dropped, with a fixed word for the reason. Pure.
 
+import { readDirectAsset } from './assets.js'
 import { checkQuotedLeg, readAsset, readDuration, readFee, readStoppers, readText } from './check-quote.js'
 import type { DeclaredLeg } from './declared-legs.js'
 import { covers } from './declared-legs.js'
 import type { FacilitatorQuoter } from './facilitator.js'
-import { readContracts, checksumOf } from './facilitator-steps.js'
+import { checksumOf, namesKnownContract, readContracts } from './facilitator-steps.js'
 import type { AssetRef, Custody, LegFee, LegRequest, QuotedLeg } from './types.js'
 import { CUSTODIES, MECHANISMS, sameAsset } from './types.js'
 import { MAX_UNITS } from './units.js'
@@ -89,6 +91,8 @@ export function readQuotedLeg (raw: unknown, request: LegRequest, declared: read
   const target = answer['target'] === undefined ? undefined : checksumOf(answer['target'])
   const signs = answer['steps']
   if (contracts === undefined || target === undefined || !contracts.includes(target)) return drop('bad-contract')
+  const spent = readDirectAsset(from)
+  if (namesKnownContract(contracts, spent?.kind === 'token' ? spent.token.contract : undefined)) return drop('bad-contract')
   if (typeof signs !== 'number' || !Number.isSafeInteger(signs) || signs < 1 || signs > 4) return drop('malformed')
   const timelock = answer['timelockBlocks']
   const rate = answer['rate']

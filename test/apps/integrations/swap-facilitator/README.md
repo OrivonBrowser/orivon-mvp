@@ -8,7 +8,9 @@ paid, and asks the node where the order stands. It reaches its own service throu
 
 `window.facilitatorState()` tells exactly what the browser sent it (every quote request, prepare call and status poll), so a spec can see that a
 quote carries a pair and an amount and nothing else. `window.nodeState()` tells what the node was asked, and `window.nodeBehaviour({ paid })` names the transaction the node says paid, which `state` then
-answers.
+answers for the deposit it is asked about (`nodeState().payouts` lists each pair). That payout is the one the contract beside the node wrote for the
+deposit, so it carries the deposit's id in its input or in a log of the contract: the browser ends a leg on a payout only when it does, so a spec that
+makes the chain show the payout makes it carry that id.
 
 `site.mjs` returns the files as a map and the declarations (`swapIntegrations({ legs, uses })`) as a list.
 

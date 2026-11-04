@@ -1,9 +1,15 @@
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
+import { THORCHAIN_ROUTERS } from '../../../wallet/eth/decoders/thorchain-router.js'
+import { PERMIT2 } from '../../../wallet/eth/eth-known.js'
 import { encodeApprove } from '../../../wallet/eth/thorchain-calls.js'
-import { ATTACKER, channelRig, CONTRACT, DAI, DAI_INPUT, ETH_INPUT, OUTPUT, preparedFor, quoteFor, ROW, wireAsset } from '../executors/tests/channel-rig.js'
+import { UNISWAP_DEPLOYMENTS } from '../../../wallet/eth/uniswap-contracts.js'
+import { ATTACKER, channelRig, CONTRACT, DAI, DAI_INPUT, ETH_INPUT, OUTPUT, preparedFor, quoteFor, ROW, USDC, wireAsset } from '../executors/tests/channel-rig.js'
 import { ETH_ADDRESS, NOW, PAYEE } from '../executors/tests/rig.js'
 import { createChannelMemory, legKey, readStatus, stepsKey, stepWords } from '../facilitator-channel.js'
+
+const UNISWAP_ROUTER = UNISWAP_DEPLOYMENTS[0]?.router ?? ''
+const THORCHAIN_ROUTER = THORCHAIN_ROUTERS[0]?.contract ?? ''
 
 const sign = (to: string, value: bigint, data: string): Record<string, unknown> => ({ kind: 'sign', standard: 'ETH_0_1', request: { chainId: 1, to, value: value.toString(), data } })
 
@@ -54,6 +60,10 @@ describe('the facilitator an installed payment integration is', () => {
     ['a custody that is not one', { custody: 'trust-me' }],
     ['a contract that is not an address', { contracts: ['0x1234'], target: '0x1234' }],
     ['a target it did not name as a contract', { target: ATTACKER }],
+    ['Permit2 among its contracts', { contracts: [CONTRACT, PERMIT2] }],
+    ['the output token among its contracts', { contracts: [CONTRACT, USDC] }],
+    ['the Uniswap router among its contracts', { contracts: [CONTRACT, UNISWAP_ROUTER] }],
+    ['the THORChain router as its target', { contracts: [THORCHAIN_ROUTER], target: THORCHAIN_ROUTER }],
     ['more signatures than a payment may need', { steps: 5 }],
     ['no signatures', { steps: 0 }]
   ])('drops a leg with %s', async (_name, over) => {

@@ -5,9 +5,12 @@
 // typed data (a Permit) among them, is refused here and the Account is never asked. Pure.
 
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
-import { decodeApprove } from '../wallet/eth/thorchain-calls.js'
+import { THORCHAIN_ROUTERS } from '../wallet/eth/decoders/thorchain-router.js'
 import { PERMIT2 } from '../wallet/eth/eth-known.js'
+import { MULTICALL3 } from '../wallet/eth/eth-token-calls.js'
+import { decodeApprove } from '../wallet/eth/thorchain-calls.js'
 import { isPinnedContract } from '../wallet/eth/tokens.js'
+import { UNISWAP_DEPLOYMENTS } from '../wallet/eth/uniswap-contracts.js'
 import { parseAddress, toChecksumAddress } from '../wallet/sign-payloads/eth-address.js'
 import { readDirectAsset } from './assets.js'
 import type { AssetRef } from './types.js'
@@ -62,6 +65,22 @@ export function readContracts (raw: unknown): readonly string[] | undefined {
   const named = raw.map(checksumOf)
   if (named.some((address) => address === undefined)) return undefined
   return [...new Set(named as string[])]
+}
+
+/** The contracts Orivon's own tables and decoders know as someone else's: Permit2, the batcher it reads balances through, the routers and the quoter it pins. */
+const READ_AS_OTHERS: readonly string[] = [
+  PERMIT2, MULTICALL3,
+  ...UNISWAP_DEPLOYMENTS.flatMap((deployment) => [deployment.router, ...deployment.olderRouters, deployment.quoter]),
+  ...THORCHAIN_ROUTERS.map((router) => router.contract)
+]
+
+/**
+ * Whether a quote names, as a contract of its own, one the browser already knows as someone else's: a pinned token (the token that goes in
+ * is the exception, because the approval of it is a request to it), Permit2, or a router or batcher its decoders read. A facilitator that
+ * names a public contract could have the payments of other people to the payee counted for the person's, and it has no right to one.
+ */
+export function namesKnownContract (contracts: readonly string[], inToken: string | undefined): boolean {
+  return contracts.some((named) => (inToken === undefined || !sameAddress(named, inToken)) && (isPinnedContract(named) || READ_AS_OTHERS.some((known) => sameAddress(known, named))))
 }
 
 /**

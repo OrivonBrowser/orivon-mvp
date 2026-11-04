@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { THORCHAIN_ROUTERS } from '../../wallet/eth/decoders/thorchain-router.js'
+import { PERMIT2 } from '../../wallet/eth/eth-known.js'
+import { MULTICALL3 } from '../../wallet/eth/eth-token-calls.js'
+import { UNISWAP_DEPLOYMENTS } from '../../wallet/eth/uniswap-contracts.js'
 import { readDeclaredLegs } from '../declared-legs.js'
 import type { DeclaredLeg } from '../declared-legs.js'
 import { MAX_QUOTE_AHEAD_MS, readQuotedLeg, wireLeg, wireRequest } from '../facilitator-wire.js'
@@ -8,6 +12,8 @@ const NOW = 1_800_000_000_000
 const ETH = { code: 'ETH_0_1', asset: 'ETH' }
 const USDC = { code: 'ETH_0_1', asset: 'USDC' }
 const ROUTER = '0x1111111254EEB25477B68fb85Ed929f73A960582'
+const USDC_CONTRACT = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
+const DAI_CONTRACT = '0x6B175474E89094C44Da98b954EedeAC495271d0F'
 const request: LegRequest = { from: ETH, to: USDC, amount: 25_000_000n }
 const declared: readonly DeclaredLeg[] = (() => { const read = readDeclaredLegs(['swap:ETH>USDC']); if (!read.ok) throw new Error('declared'); return read.legs })()
 const quoter = { id: 'https://swap.eth#swap', origin: 'https://swap.eth', mechanisms: ['swap', 'atomic-swap', 'bridge'] as const }
@@ -106,6 +112,26 @@ describe('a quote an installed facilitator answers', () => {
     expect(dropped({ steps: 0 })).toBe('malformed')
     expect(dropped({ steps: 5 })).toBe('malformed')
     expect(dropped({ steps: 1.5 })).toBe('malformed')
+  })
+
+  it('drops a leg that names as a contract of its own one the browser already knows as someone else\'s: Permit2, a pinned token, a router or a batcher its decoders read', () => {
+    const [uniswap] = UNISWAP_DEPLOYMENTS
+    const [thorchain] = THORCHAIN_ROUTERS
+    const known = [PERMIT2, USDC_CONTRACT, MULTICALL3, uniswap?.router, uniswap?.olderRouters[0], uniswap?.quoter, thorchain?.contract] as string[]
+    expect(known.every((address) => typeof address === 'string')).toBe(true)
+    for (const address of known) {
+      expect(dropped({ contracts: [ROUTER, address] }), address).toBe('bad-contract')
+      expect(dropped({ contracts: [address.toLowerCase()], target: address }), address).toBe('bad-contract')
+    }
+  })
+
+  it('keeps a leg that names the token that goes in, which the approval of it is asked on, and still drops any other token', () => {
+    const token = readDeclaredLegs(['swap:DAI>USDC'])
+    if (!token.ok) throw new Error('declared')
+    const asked: LegRequest = { from: { code: 'ETH_0_1', asset: 'DAI' }, to: USDC, amount: 25_000_000n }
+    const quote = (over: Record<string, unknown>) => readQuotedLeg(wire({ from: { standard: 'ETH_0_1', asset: 'DAI' }, ...over }), asked, token.legs, quoter, NOW)
+    expect(quote({ contracts: [DAI_CONTRACT, ROUTER] }).ok).toBe(true)
+    expect(quote({ contracts: [DAI_CONTRACT, USDC_CONTRACT, ROUTER] })).toEqual({ ok: false, drop: 'bad-contract' })
   })
 
   it('drops what is not an object at all', () => {

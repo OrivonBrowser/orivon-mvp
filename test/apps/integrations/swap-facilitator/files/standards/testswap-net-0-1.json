@@ -88,5 +88,5 @@
       "effect": "network"
     }
   },
-  "behaviour": { "text": "price answers the Ether a swap into the amount of USDC asked takes, and the fee in USDC. open answers an order number. state answers waiting until the table names the transaction that paid.", "vectors": [] }
+  "behaviour": { "text": "price answers the Ether a swap into the amount of USDC asked takes, and the fee in USDC. open answers an order number. state is asked with the id of the person's deposit and answers waiting until the table names the transaction that paid, and then that payout, which carries the deposit's id.", "vectors": [] }
 }

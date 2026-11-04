@@ -1,6 +1,7 @@
 // The hidden host of the fixture payment facilitator `Test Swap`. It answers `FACILITATOR_0_1` for the browser's payments: it prices a swap of Ether
 // into USDC through the node beside it, opens an order at its own service once the person has paid, and asks the node where the order stands.
 // `window.facilitatorState()` tells exactly what the browser sent it, so a spec can see that a quote carries a pair and an amount and nothing else.
+// `status` is asked with the id of the person's deposit; the payout it answers is the one that carries that id, which is how the browser ties it to the deposit.
 const SWAP = 'TESTSWAP_NET_0_1@testswap.eth'
 const CONTRACT = '0x5555555555555555555555555555555555555555'
 const state = { quotes: [], prepares: [], statuses: [] }
