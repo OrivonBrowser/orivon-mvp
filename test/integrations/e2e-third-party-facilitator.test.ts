@@ -94,7 +94,7 @@ it('[app:pay-third-party-facilitator-quotes-without-addresses] asks the facilita
   expect(row?.text).toContain('Main account')
   expect(row?.text).toContain('ETH (Ethereum) -> USDC (Test Swap)')
   expect(row?.text).toContain('not rated')
-  expect(row?.text).toMatch(/fee 0\.90/)
+  expect(row?.text).toMatch(/fee 0\.9 USDC/)
   expect(row?.text).toMatch(/about 2 min/)
   expect(row?.broken).toBe('')
   // It lands after the browser's own three facilitators in the person's order, which is what ranks a route that is not rated.
@@ -123,7 +123,8 @@ it('[app:pay-third-party-facilitator-quotes-without-addresses] asks the facilita
   const everything = JSON.stringify(said)
   expect(everything).not.toContain('sends your Ether back')
   expect(everything).not.toContain('Test Swap')
-  expect(everything).toMatch(/0x5555\.\.5555/)
+  expect(everything).toContain('Contract call')
+  expect(everything).toContain('0x5555555555555555555555555555555555555555')
 
   const after = await facilitatorSeen(app, SWAP_PRINCIPAL)
   expect(after.prepares).toHaveLength(1)
