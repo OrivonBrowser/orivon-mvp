@@ -19,7 +19,7 @@ is failing, its page did not load, its session could not be made, it is not allo
 | `widget-placement.ts` | The rectangle arithmetic (`readRect`, `inWindow`, `clampToArea`, `meetsMinimum`, `showsEnough`), `samePage`, and `PlacementBook`, which holds each page's placements and the limit of eight. No Electron |
 | `widget-provider.ts` | `createWidgetsProvider`: the core provider that answers `WIDGETS_0_1`. `place`, `move` and `remove` need the tab behind the call and refuse a page that has left the origin holding the grant. No Electron |
 | `widget-pages.ts` | `markWidgetPage`, `isWidgetPage`: which web contents are a widget's page, which is no tab, so the places that draw a question refuse it. Plain TypeScript over a WeakSet |
-| `widget-host.ts` | `createWidgetHost`: a `WebContentsView` for each placement, in the session the placing tab's tunnel choice calls for, laid directly over the tab that placed it, cut to the area the tab fills, moved when the page reports a new position, shown only while the tab is in front and enough of it is in view, and closed with the placement. Covered by the end-to-end spec, not by plain vitest |
+| `widget-host.ts` | `createWidgetHost`: a `WebContentsView` for each placement, in the session the placing tab's tunnel choice calls for, laid directly over the tab that placed it, cut to the area the tab fills, moved when the page reports a new position, shown only while the tab is in front and enough of it is in view, and closed with the placement. Unit-tested over fakes of the window, tabs and views (`tests/widget-host.test.ts`) and end to end |
 | `newtab-widgets.ts` | `createNewTabWidgets`: what Orivon's own new tab asks about the widgets (`ctx.newTabWidgets`): the list in the person's order, `place`, `move` and `unplace` for the tab that asked, and moving or removing a widget. Checks every field the page sends. No Electron |
 | `install-widgets.ts` | The shell installer that makes the host, adds the provider and publishes `ctx.newTabWidgets` once the window registry exists |
 | `dashboard-subsystem.ts` | Publishes `ctx.dashboard`: the service over this process's registry, and the sealed session of the chosen dashboard made ready before a tab asks. In a private window it gives the dashboard in use its list grant in memory; in every window it takes the grant from an origin when its dashboard stops being the one in use |
@@ -31,7 +31,7 @@ for the site and nothing else, and reaches no network.
 **What it depends on.** [`../../integrations/`](../../integrations/) (the registry model and its edits), [`../integrations/`](../integrations/)
 (the service, health, the bundle folder), [`../integration-host/`](../integration-host/) (`openSealedSession`, the partition key),
 [`../../broker/`](../../broker/) (the use plan and grant), [`../../standards/`](../../standards/) (the provider book) and
-[`../shell/question/`](../shell/question/) (the question's type), and, for `widget-host.ts` alone, [`../shell/`](../shell/) (the tab view factory, the one way a view is attached, the window registry).
+[`../shell/question/`](../shell/question/) (the question's type), and, for `widget-host.ts` alone, [`../shell/`](../shell/) (the tab view factory, the one way a view is attached, the window registry, `tab-tunnel-facts.ts`'s `noteTabVisit`) and [`../route/tab-tunnel.ts`](../route/tab-tunnel.ts) (a type).
 
 **What it must never import.** [`../shell/`](../shell/) as a value outside `widget-host.ts` (the tab factory reads this directory, never the other way), `electron` as a
 value outside `dashboard-subsystem.ts` and `dashboard-sessions.ts`, [`../../renderer/`](../../renderer/).
@@ -84,7 +84,7 @@ neighbour the page shows, not past a row that is off, so one press always change
 
 **A widget is shown whole or enough of it.** A page may place a widget partly outside its area, which cuts the view to the part inside.
 The cut is shown only while it keeps at least the width and height the widget declared, in the page's own pixels, and at least 48
-window pixels (or the whole widget, when it asked for less): below that the view is taken out of the window until the page moves it
+window pixels whatever the page asked for: below that the view is taken out of the window until the page moves it
 back, so a page cannot leave a few pixels of another site's page under the pointer.
 
 **The view goes directly over its tab.** The question panel, the sheets and the popovers are put at the top of the window's children

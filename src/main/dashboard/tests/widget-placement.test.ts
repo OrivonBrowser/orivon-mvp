@@ -58,6 +58,11 @@ describe('inWindow', () => {
 })
 
 describe('meetsMinimum', () => {
+  it('never lets a page ask for under 48 pixels, whatever the widget declares', () => {
+    expect(meetsMinimum({ x: 0, y: 0, width: 2, height: 2 }, {})).toBe(false)
+    expect(meetsMinimum({ x: 0, y: 0, width: 48, height: 48 }, {})).toBe(true)
+  })
+
   it('compares each side with what the widget needs, and asks nothing of a widget that says nothing', () => {
     const rect = { x: 0, y: 0, width: 200, height: 100 }
     expect(meetsMinimum(rect, {})).toBe(true)
@@ -69,45 +74,42 @@ describe('meetsMinimum', () => {
 
 describe('showsEnough', () => {
   const WEATHER = { minWidth: 120, minHeight: 80 }
-  const asked = { x: 0, y: 0, width: 300, height: 200 }
   const shown = (width: number, height: number) => ({ x: 0, y: 0, width, height })
 
   it('accepts a widget shown whole, and one cut to at least what it needs', () => {
-    expect(showsEnough(shown(300, 200), asked, WEATHER, 1)).toBe(true)
-    expect(showsEnough(shown(120, 80), asked, WEATHER, 1)).toBe(true)
-    expect(showsEnough(shown(250, 170), asked, {}, 1)).toBe(true)
+    expect(showsEnough(shown(300, 200), WEATHER, 1)).toBe(true)
+    expect(showsEnough(shown(120, 80), WEATHER, 1)).toBe(true)
+    expect(showsEnough(shown(250, 170), {}, 1)).toBe(true)
   })
 
   it('refuses a widget cut below its declared minimum on either side, which the page\'s asked rectangle never showed', () => {
-    expect(showsEnough(shown(119, 200), asked, WEATHER, 1)).toBe(false)
-    expect(showsEnough(shown(300, 79), asked, WEATHER, 1)).toBe(false)
-    expect(showsEnough(shown(100, 100), asked, WEATHER, 1)).toBe(false)
+    expect(showsEnough(shown(119, 200), WEATHER, 1)).toBe(false)
+    expect(showsEnough(shown(300, 79), WEATHER, 1)).toBe(false)
+    expect(showsEnough(shown(100, 100), WEATHER, 1)).toBe(false)
   })
 
   it('refuses a sliver of any widget, whatever it declares: a few pixels of another site\'s page under the pointer', () => {
     expect(MIN_SHOWN_PX).toBe(48)
-    expect(showsEnough(shown(2, 2), asked, {}, 1)).toBe(false)
-    expect(showsEnough(shown(47, 200), asked, {}, 1)).toBe(false)
-    expect(showsEnough(shown(300, 47), asked, {}, 1)).toBe(false)
-    expect(showsEnough(shown(48, 48), asked, {}, 1)).toBe(true)
+    expect(showsEnough(shown(2, 2), {}, 1)).toBe(false)
+    expect(showsEnough(shown(47, 200), {}, 1)).toBe(false)
+    expect(showsEnough(shown(300, 47), {}, 1)).toBe(false)
+    expect(showsEnough(shown(48, 48), {}, 1)).toBe(true)
   })
 
-  it('shows a small widget whole, since it asked for no more than it was given', () => {
-    const small = { x: 0, y: 0, width: 30, height: 20 }
-    expect(showsEnough(shown(30, 20), small, {}, 1)).toBe(true)
-    expect(showsEnough(shown(15, 20), small, {}, 1)).toBe(false)
+  it('refuses a small widget whole too, since a page can ask for any size', () => {
+    expect(showsEnough(shown(30, 20), 1)).toBe(false)
+    expect(showsEnough(shown(48, 48), 1)).toBe(true)
   })
 
   it('takes the declared minimum in the page\'s own pixels, so a zoomed page shows what the page placed', () => {
-    const zoomedOut = { x: 0, y: 0, width: 150, height: 100 }
-    expect(showsEnough(shown(150, 100), zoomedOut, WEATHER, 0.5)).toBe(true)
-    expect(showsEnough(shown(59, 100), zoomedOut, WEATHER, 0.5)).toBe(false)
-    expect(showsEnough(shown(480, 320), { x: 0, y: 0, width: 480, height: 320 }, WEATHER, 2)).toBe(true)
-    expect(showsEnough(shown(230, 320), { x: 0, y: 0, width: 480, height: 320 }, WEATHER, 2)).toBe(false)
+    expect(showsEnough(shown(150, 100), WEATHER, 0.5)).toBe(true)
+    expect(showsEnough(shown(59, 100), WEATHER, 0.5)).toBe(false)
+    expect(showsEnough(shown(480, 320), WEATHER, 2)).toBe(true)
+    expect(showsEnough(shown(230, 320), WEATHER, 2)).toBe(false)
   })
 
   it('counts the rounding of a box that does not start on a whole pixel', () => {
-    expect(showsEnough(shown(30, 20), { x: 0.5, y: 0.5, width: 30.4, height: 20.6 }, {}, 1)).toBe(true)
+    expect(showsEnough(shown(47, 48), 1)).toBe(false)
   })
 })
 

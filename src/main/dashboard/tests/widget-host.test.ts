@@ -160,6 +160,11 @@ describe('a widget cut by the edge of its tab\'s area', () => {
     expect(inWindow()).toEqual([])
   })
 
+  it('never puts a widget that declares no minimum in the window at a few pixels', () => {
+    host.place(owner, added(CLOCK), { x: 10, y: 10, width: 2, height: 2 })
+    expect(inWindow()).toEqual([])
+  })
+
   it('leaves the window when only a sliver is in view, whatever it declares', () => {
     const handle = host.place(owner, added(CLOCK), { x: 878, y: 40, width: 300, height: 200 })
     expect(inWindow()).toEqual([])

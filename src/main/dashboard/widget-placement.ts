@@ -24,22 +24,21 @@ export function readRect (x: unknown, y: unknown, width: unknown, height: unknow
   return { x, y, width, height }
 }
 
-/** Whether the rectangle is at least as large as the widget says it needs. */
-export function meetsMinimum (rect: Rect, widget: Pick<AddedWidget['widget'], 'minWidth' | 'minHeight'>): boolean {
-  return rect.width >= (widget.minWidth ?? 0) && rect.height >= (widget.minHeight ?? 0)
-}
-
-/** The least of a widget that shows when a page cuts it at the edge of its area: under this much, in window pixels, is a sliver of another site's page, and nothing the person could be asked to read or press. */
+/** The least of a widget that shows, whatever it declares or the page asks: under this much, in window pixels, is a sliver of another site's page, and nothing the person could be asked to read or press. */
 export const MIN_SHOWN_PX = 48
+
+/** Whether the rectangle is at least as large as the widget says it needs, and never under `MIN_SHOWN_PX`. */
+export function meetsMinimum (rect: Rect, widget: Pick<AddedWidget['widget'], 'minWidth' | 'minHeight'>): boolean {
+  return rect.width >= Math.max(widget.minWidth ?? 0, MIN_SHOWN_PX) && rect.height >= Math.max(widget.minHeight ?? 0, MIN_SHOWN_PX)
+}
 
 /**
  * Whether the part of a widget that `shown` is (window pixels) is enough of it: at least what the widget declares it needs, in the
- * page's own pixels, and at least `MIN_SHOWN_PX` (a widget asked for something smaller than that is shown whole or not at all).
- * `asked` is what the page asked for, in window pixels; a page that places a widget mostly outside its area cannot keep a sliver.
+ * page's own pixels, and at least `MIN_SHOWN_PX` whatever the page asked for.
  */
-export function showsEnough (shown: Rect, asked: Rect, widget: Pick<AddedWidget['widget'], 'minWidth' | 'minHeight'>, zoom: number): boolean {
-  const wide = Math.max((widget.minWidth ?? 0) * zoom, Math.min(Math.floor(asked.width), MIN_SHOWN_PX))
-  const tall = Math.max((widget.minHeight ?? 0) * zoom, Math.min(Math.floor(asked.height), MIN_SHOWN_PX))
+export function showsEnough (shown: Rect, widget: Pick<AddedWidget['widget'], 'minWidth' | 'minHeight'>, zoom: number): boolean {
+  const wide = Math.max((widget.minWidth ?? 0) * zoom, MIN_SHOWN_PX)
+  const tall = Math.max((widget.minHeight ?? 0) * zoom, MIN_SHOWN_PX)
   return shown.width >= wide && shown.height >= tall
 }
 

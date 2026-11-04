@@ -132,7 +132,7 @@ export function createWidgetHost (deps: WidgetHostDeps): WidgetHost {
       const clipped = area === null || asked === null ? null : clampToArea(asked, area)
       const added = live.get(placement.widgetId)
       // A page that places a widget mostly outside its area would leave a sliver of another site's page under the pointer, below what the widget needs.
-      if (clipped === null || asked === null || (added !== undefined && !showsEnough(clipped, asked, added.widget, zoom))) {
+      if (clipped === null || asked === null || (added !== undefined && !showsEnough(clipped, added.widget, zoom))) {
         detach(view)
         continue
       }
