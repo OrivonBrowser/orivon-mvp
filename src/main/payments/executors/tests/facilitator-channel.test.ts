@@ -19,9 +19,9 @@ const refusal = async (promise: Promise<unknown>): Promise<LegError> => {
   return error as LegError
 }
 
-/** A receipt in which `token` moves to `to` for `amount`, mined in `block`. */
-const paying = (txid: string, amount: bigint, block = 100, to = PAYEE, token = USDC) =>
-  ({ receipt: { ...receiptOf(txid, 1, { token, to, amount }), blockNumber: block }, verified: true })
+/** A receipt in which `token` moves to `to` for `amount`, sent by `sender`, mined in `block`. */
+const paying = (txid: string, amount: bigint, block = 100, to = PAYEE, token = USDC, sender = CONTRACT) =>
+  ({ receipt: { transactionHash: txid, status: 1, blockNumber: block, logs: [{ address: token, topics: [TRANSFER_TOPIC, word(sender), word(to)], data: hexToBytes(amount.toString(16).padStart(64, '0')) }] }, verified: true })
 
 const asked = (r: ChannelRig): Array<{ to: string, value?: string, data?: Uint8Array, nonce: number, gas: number }> => {
   const list: Array<{ to: string, value?: string, data?: Uint8Array, nonce: number, gas: number }> = []
@@ -99,6 +99,7 @@ describe('a leg of an installed facilitator that is paid in Ether', () => {
     ['pays less than the quote', paying(PAYOUT, OUTPUT - 1n, 101)],
     ['pays another address', paying(PAYOUT, OUTPUT, 101, ATTACKER)],
     ['moves another token', paying(PAYOUT, OUTPUT, 101, PAYEE, DAI)],
+    ['is sent by a contract its quote did not name: another payer\'s payment to the same payee', paying(PAYOUT, OUTPUT, 101, PAYEE, USDC, ATTACKER)],
     ['was mined before the person\'s transaction', paying(PAYOUT, OUTPUT, 99)],
     ['was not checked by the light client', { ...paying(PAYOUT, OUTPUT, 101), verified: false }],
     ['reverted', { receipt: { ...receiptOf(PAYOUT, 0, { token: USDC, to: PAYEE, amount: OUTPUT }), blockNumber: 101 }, verified: true }],
@@ -110,6 +111,38 @@ describe('a leg of an installed facilitator that is paid in Ether', () => {
     const waiting = await mined(r, executor, state)
     r.world.status = () => ({ state: 'sent', transaction: PAYOUT })
     r.eth.world.receipts.set(PAYOUT, receipt)
+    expect((await executor.advance(waiting, r.signal)).phase).toBe('confirming')
+  })
+
+  it('counts a payout the facilitator names for one leg only: the same payout does not end a second payment', async () => {
+    const r = channelRig()
+    const executor = r.executor()
+    const first = await mined(r, executor, await executor.start(await r.confirm(), r.signal))
+    const second = await mined(r, executor, await executor.start(await r.confirm(), r.signal))
+    r.world.status = () => ({ state: 'sent', transaction: PAYOUT })
+    r.eth.world.receipts.set(PAYOUT, paying(PAYOUT, OUTPUT, 101))
+    const done = await executor.advance(first, r.signal)
+    expect(done).toMatchObject({ phase: 'done', payout: `${PAYOUT}:0` })
+    expect((await executor.advance(second, r.signal)).phase).toBe('confirming')
+  })
+
+  it('remembers a counted payout across a restart through the legs it adopts back', async () => {
+    const r = channelRig()
+    const executor = r.executor()
+    const waiting = await mined(r, executor, await executor.start(await r.confirm(), r.signal))
+    const restarted = r.executor()
+    restarted.adopt({ ...waiting, phase: 'done', payout: `${PAYOUT}:0` })
+    r.world.status = () => ({ state: 'sent', transaction: PAYOUT })
+    r.eth.world.receipts.set(PAYOUT, paying(PAYOUT, OUTPUT, 101))
+    expect((await restarted.advance(waiting, r.signal)).phase).toBe('confirming')
+  })
+
+  it('does not take the person\'s own transaction, named again as the payout, for a payout', async () => {
+    const r = channelRig()
+    const executor = r.executor()
+    const state = await executor.start(await r.confirm(), r.signal)
+    const waiting = await mined(r, executor, state)
+    r.world.status = () => ({ state: 'sent', transaction: state.txid })
     expect((await executor.advance(waiting, r.signal)).phase).toBe('confirming')
   })
 
@@ -268,8 +301,10 @@ describe('a leg that must not start', () => {
   it('refuses a prepared leg that is not the one that was confirmed, and a payee that could never give funds back', async () => {
     const r = channelRig()
     const leg = await r.confirm()
-    const changed = { ...leg, prepared: { ...leg.prepared, output: leg.prepared.output + 1n } }
+    const changed = { ...leg, prepared: { ...leg.prepared, output: leg.prepared.output - 1n } }
     expect((await refusal(r.executor().start(changed as typeof leg, r.signal))).reason).toMatch(/not the one that was confirmed/)
+    const more = { ...leg, prepared: { ...leg.prepared, output: leg.prepared.output + 1n } }
+    expect((await r.executor().start(more as typeof leg, r.signal)).phase).toBe('signed')
     const zero = await r.confirm('0x0000000000000000000000000000000000000000')
     expect((await refusal(r.executor().start(zero, r.signal))).reason).toMatch(/payee/)
     const token = await r.confirm(USDC)

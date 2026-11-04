@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { NO_RULES } from '../../../payments/rules.js'
 import { CHANNEL_EXECUTOR_ID } from '../executors/facilitator-channel.js'
-import { channelRig, OUTPUT, ROW, USDC } from '../executors/tests/channel-rig.js'
+import { channelRig, CONTRACT, OUTPUT, ROW, USDC } from '../executors/tests/channel-rig.js'
 import type { ChannelRig } from '../executors/tests/channel-rig.js'
 import { NOW, PAYEE, PAYER, receiptOf } from '../executors/tests/rig.js'
 import { IN_PROGRESS_FILE } from '../in-progress-store.js'
@@ -43,7 +43,7 @@ describe('a leg of an installed facilitator carried by the runner', () => {
     const r = channelRig()
     const dir = dirOf()
     r.world.status = () => ({ state: 'sent', transaction: PAYOUT })
-    r.eth.world.receipts.set(PAYOUT, { receipt: { ...receiptOf(PAYOUT, 1, { token: USDC, to: PAYEE, amount: OUTPUT }), blockNumber: 101 }, verified: true })
+    r.eth.world.receipts.set(PAYOUT, { receipt: { ...receiptOf(PAYOUT, 1, { token: USDC, to: PAYEE, amount: OUTPUT, sender: CONTRACT }), blockNumber: 101 }, verified: true })
     const runner = runnerOver(r, dir)
     const begun = runner.begin(await planOf(r))
     expect(begun.ok).toBe(true)

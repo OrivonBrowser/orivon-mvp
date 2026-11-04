@@ -2,6 +2,7 @@ import { bytesToHex } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
 import { encodeApprove, encodeDepositWithExpiry } from '../../wallet/eth/thorchain-calls.js'
 import { encodeTransfer } from '../../wallet/eth/eth-token-calls.js'
+import { PERMIT2 } from '../../wallet/eth/eth-known.js'
 import { readSteps } from '../facilitator-steps.js'
 import type { StepBounds } from '../facilitator-steps.js'
 
@@ -85,5 +86,14 @@ describe('the steps a facilitator may ask the Account to sign', () => {
 
   it('does not take a deposit-style call on the router for a token call', () => {
     expect(reason([sign(ROUTER, ONE_ETH, encodeDepositWithExpiry(ROUTER, null, ONE_ETH, '=:ETH.ETH:0xabc', 99n))], inEther)).toBe('ok')
+  })
+
+  it('refuses Permit2, and any call that hands out a right over a holding on a contract the browser does not pin', () => {
+    const withPermit2: StepBounds = { ...inEther, contracts: [ROUTER, PERMIT2, OTHER] }
+    const selector = (hex: string, tail = 64): Uint8Array => Uint8Array.from(Buffer.from(hex + '00'.repeat(tail), 'hex'))
+    expect(reason([sign(PERMIT2, 0n, selector('87517c45', 4 * 32))], withPermit2)).toBe('token-call')
+    expect(reason([sign(PERMIT2, 0n, new Uint8Array([1]))], withPermit2)).toBe('token-call')
+    for (const hex of ['095ea7b3', '39509351', 'a22cb465', 'a9059cbb', '23b872dd', 'd505accf', '87517c45']) expect(reason([sign(OTHER, 0n, selector(hex))], withPermit2)).toBe('token-call')
+    expect(reason([sign(USDC, 0n, encodeApprove(PERMIT2, 100n)), sign(ROUTER, 0n)], { ...inToken, contracts: [ROUTER, USDC, PERMIT2] })).toBe('approval-spender')
   })
 })

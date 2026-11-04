@@ -100,10 +100,10 @@ export function ethWorld (): { world: EthWorld, port: EthPort, sign: Pick<SignPo
 const word = (value: string): string => `0x${value.replace(/^0x/, '').toLowerCase().padStart(64, '0')}`
 
 /** A mined transaction's receipt; `moved` adds the Transfer log of a token. */
-export function receiptOf (txid: string, status: number | null, moved?: { token: string, to: string, amount: bigint }): EthReceipt {
+export function receiptOf (txid: string, status: number | null, moved?: { token: string, to: string, amount: bigint, sender?: string }): EthReceipt {
   const logs = moved === undefined
     ? []
-    : [{ address: moved.token, topics: [TRANSFER_TOPIC, word(ETH_ADDRESS), word(moved.to)], data: hexToBytes(moved.amount.toString(16).padStart(64, '0')) }]
+    : [{ address: moved.token, topics: [TRANSFER_TOPIC, word(moved.sender ?? ETH_ADDRESS), word(moved.to)], data: hexToBytes(moved.amount.toString(16).padStart(64, '0')) }]
   return { transactionHash: txid, status, blockNumber: 100, logs }
 }
 

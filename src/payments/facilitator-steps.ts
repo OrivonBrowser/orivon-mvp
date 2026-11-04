@@ -4,8 +4,9 @@
 // and an approval on the token that goes in is to a named spender for at most that amount. Anything else, a signature of a message or of
 // typed data (a Permit) among them, is refused here and the Account is never asked. Pure.
 
-import { hexToBytes } from '@noble/hashes/utils.js'
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { decodeApprove } from '../wallet/eth/thorchain-calls.js'
+import { PERMIT2 } from '../wallet/eth/eth-known.js'
 import { isPinnedContract } from '../wallet/eth/tokens.js'
 import { parseAddress, toChecksumAddress } from '../wallet/sign-payloads/eth-address.js'
 import { readDirectAsset } from './assets.js'
@@ -63,15 +64,32 @@ export function readContracts (raw: unknown): readonly string[] | undefined {
   return [...new Set(named as string[])]
 }
 
-/** Whether the request is a call on a token the browser pins, which only an approval of the token that goes in may be. */
+/**
+ * The calls that hand out a right over a holding (approvals, transfers, a permit), by their four-byte selector. Whatever contract they are
+ * sent to, they pass only as the one bounded approval of the token that goes in.
+ */
+const ALLOWANCE_SELECTORS: ReadonlySet<string> = new Set([
+  '095ea7b3', // approve
+  '39509351', // increaseAllowance
+  'a22cb465', // setApprovalForAll
+  'a9059cbb', // transfer
+  '23b872dd', // transferFrom
+  'd505accf', // permit
+  '87517c45' // Permit2 approve
+])
+
+const selectorOf = (data: Uint8Array): string => data.length < 4 ? '' : bytesToHex(data.subarray(0, 4))
+
+/** Whether the request is a call on a token the browser pins, on Permit2, or one that hands out a right over a holding: only the one approval of the token that goes in may be. */
 function tokenCallRefusal (to: string, data: Uint8Array, bounds: StepBounds, inToken: string | undefined): StepRefusal | undefined {
-  if (!isPinnedContract(to)) return undefined
+  if (sameAddress(to, PERMIT2)) return 'token-call'
+  if (!isPinnedContract(to) && !ALLOWANCE_SELECTORS.has(selectorOf(data))) return undefined
   if (inToken === undefined || !sameAddress(to, inToken)) return 'token-call'
   const approval = decodeApprove(data)
   if (approval === null) return 'token-call'
   if (approval.amount > bounds.input) return 'approval-too-high'
   const spender = checksumOf(approval.spender)
-  return spender === undefined || isPinnedContract(spender) || !bounds.contracts.some((named) => sameAddress(named, spender)) ? 'approval-spender' : undefined
+  return spender === undefined || sameAddress(spender, PERMIT2) || isPinnedContract(spender) || !bounds.contracts.some((named) => sameAddress(named, spender)) ? 'approval-spender' : undefined
 }
 
 /**

@@ -49,6 +49,8 @@ export interface ChannelExecutorDeps {
   /** What the facilitator answered at `prepare` for this leg and destination, or undefined once it is forgotten. */
   readonly stepsOf: (facilitator: string, leg: Leg, destination: string) => StepsMemo | undefined
   /** `status` of the facilitator for the person's transaction, on behalf of the paying site; rejects when it cannot be asked. */
+  /** Payouts a facilitator named that already ended a leg (`<txid>:<position>`), shared by every facilitator's executor so one payout ends one leg. */
+  readonly claims?: Set<string>
   readonly statusOf: (facilitator: string, origin: string, transaction: string, signal: AbortSignal) => Promise<unknown>
 }
 
@@ -68,17 +70,25 @@ const wait = async (ms: number, signal: AbortSignal): Promise<void> => await new
   }
 })
 
-/** What the logs show of `token` reaching `to`: the sum of its Transfer events to that address. */
-export function paidTo (logs: readonly EthLog[], token: string, to: string): bigint {
-  let total = 0n
-  for (const log of logs) {
+/** The Transfer events of `token` to `to` in the logs, by their position; with `senders`, only those sent by one of them. */
+function transfersTo (logs: readonly EthLog[], token: string, to: string, senders?: readonly string[]): ReadonlyArray<{ readonly at: number, readonly amount: bigint }> {
+  const found: Array<{ readonly at: number, readonly amount: bigint }> = []
+  for (const [at, log] of logs.entries()) {
     if (log.removed === true || !sameAddress(log.address, token) || log.topics.length !== 3 || log.data.length !== 32) continue
-    const [topic, , recipient] = log.topics
+    const [topic, sender, recipient] = log.topics
     if (topic?.toLowerCase() !== TRANSFER_TOPIC || recipient === undefined || !WORD.test(recipient)) continue
     if (recipient.slice(2, 26) !== '0'.repeat(24) || !sameAddress(`0x${recipient.slice(26)}`, to)) continue
-    total += BigInt(`0x${bytesToHex(log.data)}`)
+    if (senders !== undefined) {
+      if (sender === undefined || !WORD.test(sender) || sender.slice(2, 26) !== '0'.repeat(24) || !senders.some((named) => sameAddress(named, `0x${sender.slice(26)}`))) continue
+    }
+    found.push({ at, amount: BigInt(`0x${bytesToHex(log.data)}`) })
   }
-  return total
+  return found
+}
+
+/** What the logs show of `token` reaching `to`: the sum of its Transfer events to that address. */
+export function paidTo (logs: readonly EthLog[], token: string, to: string): bigint {
+  return transfersTo(logs, token, to).reduce((sum, found) => sum + found.amount, 0n)
 }
 
 interface Run {
@@ -165,7 +175,7 @@ async function begin (deps: ChannelExecutorDeps, nonces: NonceLedger, facilitato
   const out = readDirectAsset(leg.to)
   if (leg.facilitator !== facilitator) return refuse('not a leg of this facilitator')
   if (asset === undefined || asset.kind === 'bitcoin' || asset.test || out === undefined || out.kind !== 'token' || out.test || out.chainId !== asset.chainId) return refuse('the leg is not between assets of Ethereum that can be carried out here')
-  if (leg.input !== prepared.input || leg.output !== prepared.output) return refuse('the prepared leg is not the one that was confirmed')
+  if (leg.input !== prepared.input || prepared.output < leg.output) return refuse('the prepared leg is not the one that was confirmed')
   if (!deps.receiptsProvable()) return refuse('the payment could not be checked: the light client is off')
   const payee = readPayee(input.destination)
   if ('reason' in payee) return refuse(`the payee is not one that can be paid: ${payee.message}`)
@@ -201,16 +211,16 @@ async function begin (deps: ChannelExecutorDeps, nonces: NonceLedger, facilitato
     nonce: signed.nonce,
     signedHex: bytesToHex(signed.raw),
     txid: signed.txid,
-    expected: { kind: 'token', to: payee.address, amount: leg.output.toString(), token: out.token.contract },
+    expected: { kind: 'token', to: payee.address, amount: leg.output.toString(), token: out.token.contract, senders: memo.contracts },
     signedAt: deps.now()
   }
 }
 
-type Payout = { readonly outcome: 'paid', readonly amount: bigint } | { readonly outcome: 'failed' } | { readonly outcome: 'waiting' }
+type Payout = { readonly outcome: 'paid', readonly amount: bigint, readonly ref?: string } | { readonly outcome: 'failed' } | { readonly outcome: 'waiting' }
 const WAITING: Payout = { outcome: 'waiting' }
 
 /** What the person's node shows of the payout once the person's own transaction is mined. */
-async function payout (deps: ChannelExecutorDeps, facilitator: string, state: LegState, signal: AbortSignal): Promise<Payout> {
+async function payout (deps: ChannelExecutorDeps, claims: Set<string>, facilitator: string, state: LegState, signal: AbortSignal): Promise<Payout> {
   const { token, to, amount } = { token: state.expected.token, to: state.expected.to, amount: state.expected.amount }
   if (token === undefined || state.chainId === undefined) return WAITING
   const { eth } = deps.portsFor(state.payer)
@@ -223,16 +233,26 @@ async function payout (deps: ChannelExecutorDeps, facilitator: string, state: Le
   const said = readStatus(await deps.statusOf(facilitator, state.payer, state.txid, signal).catch(() => undefined))
   if (said.state === 'failed') return { outcome: 'failed' }
   if (said.state !== 'sent') return WAITING
-  // The transaction the facilitator names is read from the chain like any other: it counts only when it pays this destination, at least the amount, after the person's own.
+  // The transaction the facilitator names is read from the chain like any other. It counts only when it is another transaction than the
+  // person's, after it, and carries one Transfer of the output to this destination, at least the amount, sent by a contract the quote named
+  // and not already the payout that ended another leg: a busy payee receives other payers' payments of the same token.
+  const senders = state.expected.senders
+  if (senders === undefined || said.transaction === state.txid) return WAITING
   const named = await eth.receipt(said.transaction, state.chainId, signal).catch(() => null)
   if (named === null || !named.verified || named.receipt.status !== 1 || named.receipt.transactionHash.toLowerCase() !== said.transaction || named.receipt.blockNumber < own.receipt.blockNumber) return WAITING
-  const got = paidTo(named.receipt.logs, token, to)
-  return got >= least ? { outcome: 'paid', amount: got } : WAITING
+  for (const found of transfersTo(named.receipt.logs, token, to, senders)) {
+    const ref = `${said.transaction}:${String(found.at)}`
+    if (found.amount < least || claims.has(ref)) continue
+    claims.add(ref)
+    return { outcome: 'paid', amount: found.amount, ref }
+  }
+  return WAITING
 }
 
 /** The executor of one installed facilitator's legs. */
 export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: string): LegExecutor {
   const nonces = deps.nonces ?? createNonceLedger()
+  const claims = deps.claims ?? new Set<string>()
   const ethereumFor = (origin: string): EthereumDeps => {
     const { eth, sign } = deps.portsFor(origin)
     return { now: deps.now, testNetworks: () => false, receiptsProvable: deps.receiptsProvable, eth, sign, nonces }
@@ -255,8 +275,8 @@ export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: s
         const mined = await advanceEthereum(ethereumFor(state.payer), { ...state, expected: { kind: 'ether', to: state.expected.to, amount: '0' } }, signal)
         const next: LegState = { ...mined, expected: state.expected }
         if (next.phase !== 'done') return next
-        const paid = await payout(deps, facilitator, next, signal)
-        if (paid.outcome === 'paid') return { ...next, phase: 'done', delivered: paid.amount.toString() }
+        const paid = await payout(deps, claims, facilitator, next, signal)
+        if (paid.outcome === 'paid') return { ...next, phase: 'done', delivered: paid.amount.toString(), ...(paid.ref === undefined ? {} : { payout: paid.ref }) }
         if (paid.outcome === 'failed') return failed(next, 'the facilitator could not finish the payment')
         return { ...next, phase: 'confirming' }
       } catch (error) {
@@ -265,6 +285,9 @@ export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: s
         return state
       }
     },
-    adopt: (state) => { adoptEthereum(nonces, state) }
+    adopt: (state) => {
+      adoptEthereum(nonces, state)
+      if (state.payout !== undefined) claims.add(state.payout)
+    }
   }
 }

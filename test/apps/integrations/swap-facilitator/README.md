@@ -7,8 +7,7 @@ payments: it prices a swap of Ether into USDC through the node (3,000 USDC to th
 paid, and asks the node where the order stands. It reaches its own service through the node and through nothing else.
 
 `window.facilitatorState()` tells exactly what the browser sent it (every quote request, prepare call and status poll), so a spec can see that a
-quote carries a pair and an amount and nothing else. `window.facilitatorBehaviour({ score, foreignContract, unlimited })` makes it dishonest.
-`window.nodeState()` tells what the node was asked, and `window.nodeBehaviour({ paid })` names the transaction the node says paid, which `state` then
+quote carries a pair and an amount and nothing else. `window.nodeState()` tells what the node was asked, and `window.nodeBehaviour({ paid })` names the transaction the node says paid, which `state` then
 answers.
 
 `site.mjs` returns the files as a map and the declarations (`swapIntegrations({ legs, uses })`) as a list.

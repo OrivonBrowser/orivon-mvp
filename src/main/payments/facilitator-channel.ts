@@ -185,6 +185,14 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
       throw new Error('the facilitator asked for a signature its quote does not allow')
     }
     deps.memory.keep(stepsKey(key, details.destination), { ...memo, steps: answer.steps }, leg.expiresAt)
+    // The leg the person sees next carries the prepared amounts: a sheet shown again for them, and a later leg whose stored amounts were
+    // replaced by them, find the quote and the steps under the key of that leg.
+    const { input, output, fee, target } = answer.prepared
+    const changed = legKey(self.id, { ...leg, input, output, fee, ...(leg.target === undefined ? {} : { target }) })
+    if (changed !== key) {
+      deps.memory.remember(changed, { contracts: memo.contracts, signs: memo.signs }, leg.expiresAt)
+      deps.memory.keep(stepsKey(changed, details.destination), { ...memo, steps: answer.steps }, leg.expiresAt)
+    }
     return answer.prepared
   }
 

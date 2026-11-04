@@ -111,6 +111,20 @@ describe('what is asked of the facilitator after Pay', () => {
     await expect(changed.facilitator.prepare(leg, { destination: PAYEE })).rejects.toThrow(/no longer offers/)
   })
 
+  it('prepares again, without a second quote, a leg shown again with the amounts it was prepared at, and finds its steps for the executor', async () => {
+    const r = channelRig()
+    const leg = (await r.confirm()).leg
+    const other = { asset: wireAsset('USDC'), amount: '1100000' }
+    r.world.prepare = () => preparedFor('ETH', { fee: other })
+    const first = await r.facilitator.prepare(leg, { destination: PAYEE })
+    expect(first.fee.amount).toBe(1_100_000n)
+    const shown = { ...leg, fee: first.fee }
+    const quotes = r.world.calls.filter((entry) => entry.fn === 'quote').length
+    await expect(r.facilitator.prepare(shown, { destination: PAYEE })).resolves.toMatchObject({ fee: { amount: 1_100_000n } })
+    expect(r.world.calls.filter((entry) => entry.fn === 'quote')).toHaveLength(quotes)
+    expect(r.memory.steps(stepsKey(legKey(ROW.id, shown), PAYEE))).toBeDefined()
+  })
+
   it('refuses an answer for a contract the quote did not name, or one that is not well formed', async () => {
     const r = channelRig()
     const leg = (await r.confirm()).leg

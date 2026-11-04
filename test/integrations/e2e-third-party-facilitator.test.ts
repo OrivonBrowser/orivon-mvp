@@ -105,7 +105,8 @@ it('refuses a facilitator that declares a route the browser cannot carry out or 
   const rows = asked.choices.map((choice, index) => `${choice} [${asked.risks[index] ?? ''}]`)
   expect(rows.join('\n')).toMatch(/Payment: offers payment routes: swap ETH to USDC \[Medium\]/)
   // The code the node of the same site defines is read as defined: each group the facilitator would use is a row of its own, and the node beside it is the one named as answering.
-  expect(rows.join('\n')).toMatch(/TESTSWAP_NET_0_1@testswap\.eth|answered by Test Swap node/)
+  expect(rows.join('\n')).toMatch(/TESTSWAP_NET_0_1@testswap\.eth/)
+  expect(rows.join('\n')).toMatch(/answered by Test Swap node \(beside it\)/i)
   expect(rows.join('\n')).not.toContain('a standard this browser does not describe')
   await answerQuestion(app, 'Add to browser')
   expect(await waitFor(async () => (await outcomes(app)).some((each) => each.outcome === 'installed'), 90_000)).toBe(true)
@@ -125,7 +126,8 @@ it('[app:pay-third-party-facilitator-quotes-without-addresses] asks the facilita
   const asked = await facilitatorSeen(app, SWAP_PRINCIPAL)
   expect(rows.some((entry) => entry.text.includes('(Test Swap)')), `no row of Test Swap among ${JSON.stringify(rows.map((entry) => entry.text))}; it was asked ${String(asked.quotes.length)} quotes`).toBe(true)
   const thirdParty = rows.findIndex((row) => row.text.includes('(Test Swap)'))
-  expect(thirdParty).toBeGreaterThanOrEqual(0)
+  // The browser's own routes come first on the sheet: a route that is not rated is ranked after them.
+  expect(thirdParty).toBeGreaterThan(0)
   const row = rows[thirdParty]
   expect(row?.text).toContain('Main account')
   expect(row?.text).toContain('ETH (Ethereum) -> USDC (Test Swap)')

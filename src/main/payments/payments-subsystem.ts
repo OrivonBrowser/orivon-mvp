@@ -144,12 +144,13 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     [BOLTZ_FACILITATOR_ID, createBoltzExecutor({ now: options.now, network: boltz.network, swaps: boltzSwaps, portsFor: boltzPortsFor })],
     [THORCHAIN_ID, createThorchainExecutor({ now: options.now, receiptsProvable: options.receiptsProvable, portsFor, nonces })]
   ])
+  const payoutClaims = new Set<string>()
   const channelExecutors = new Map<string, LegExecutor>()
   const channelExecutorFor = (facilitatorId: string): LegExecutor | undefined => {
     if (!channel.isInstalled(facilitatorId)) return undefined
     const have = channelExecutors.get(facilitatorId)
     if (have !== undefined) return have
-    const made = createChannelExecutor({ now: options.now, receiptsProvable: options.receiptsProvable, portsFor, nonces, stepsOf: channel.stepsOf, statusOf: channel.statusOf }, facilitatorId)
+    const made = createChannelExecutor({ now: options.now, receiptsProvable: options.receiptsProvable, portsFor, nonces, claims: payoutClaims, stepsOf: channel.stepsOf, statusOf: channel.statusOf }, facilitatorId)
     channelExecutors.set(facilitatorId, made)
     return made
   }

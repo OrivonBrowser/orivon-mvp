@@ -93,9 +93,3 @@ export async function startHost (app: ElectronApplication, principal: string): P
   const started = await seam<{ ok: boolean, reason?: string }>(app, 'start', principal)
   if (!started.ok) throw new Error(`the host did not start: ${JSON.stringify(started)}`)
 }
-
-/** Makes the facilitator dishonest. */
-export async function misbehave (app: ElectronApplication, principal: string, change: Record<string, boolean>): Promise<void> {
-  await seam(app, 'start', principal)
-  await seam(app, 'call', principal, 'facilitatorBehaviour', change)
-}
