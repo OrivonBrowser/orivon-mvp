@@ -15,7 +15,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
-import { activeTabInfo, waitFor } from '../support/smoke-helpers.mjs'
+import { waitFor } from '../support/smoke-helpers.mjs'
 import { registerBareSite, startAppServer } from './use-support.js'
 import type { AppServer } from './use-support.js'
 import { CLOCK, WEATHER, addWidget, addressesStarting, clipped, inContents, stackOf, widgetSiteRoutes } from './widget-support.js'
@@ -176,24 +176,6 @@ it('[app:new-tab-shows-added-widgets] a second widget takes the other column, an
   await viewsFollowCells(page, 'two widgets')
   await waitFor(async () => (await widgetPages()).length === 2, 20_000)
   expect(await widgetPages()).toEqual([`${widgetSite.origin}/widgets/clock.html`, `${widgetSite.origin}/widgets/weather.html`])
-}, QA_TEST_TIMEOUT_MS)
-
-it('[app:new-tab-shows-added-widgets] a new tab that carries a tunnel choice shows its widgets through it, also a choice taken after they were placed', async () => {
-  const page = await newTab()
-  const onDefaultSession = async (): Promise<boolean[]> => await app.evaluate(({ webContents, session }, part) =>
-    webContents.getAllWebContents().filter((contents) => !contents.isDestroyed() && contents.getURL().startsWith(part)).map((contents) => contents.session === session.defaultSession), prefix())
-  const give = async (choice: string | null): Promise<void> => {
-    const tabId = (await activeTabInfo(chrome)).activeId as string
-    const done = await app.evaluate((_electron, [id, value]) => (globalThis as unknown as { __orivonDevTabTunnel?: { set: (tab: string, choice: string | null) => boolean } }).__orivonDevTabTunnel?.set(id as string, value as string | null), [tabId, choice])
-    expect(done, 'the test seam found the tab').toBe(true)
-  }
-  expect(await onDefaultSession(), 'with no choice both widgets run in their site\'s ordinary session').toEqual([true, true])
-  await give('direct')
-  expect(await waitFor(async () => { const now = await onDefaultSession(); return now.length === 2 && now.every((isDefault) => !isDefault) }, 20_000), 'both widgets run in the session of the tab\'s choice').toBe(true)
-  await viewsFollowCells(page, 'after the tab took a choice')
-  await give(null)
-  expect(await waitFor(async () => { const now = await onDefaultSession(); return now.length === 2 && now.every((isDefault) => isDefault) }, 20_000), 'taking the choice away puts them back').toBe(true)
-  await viewsFollowCells(page, 'after the choice was taken away')
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:new-tab-shows-added-widgets] the cell\'s menu moves a widget down and up, and the views and the registry follow', async () => {

@@ -275,7 +275,8 @@ it('[app:widget-view-stays-inside-the-placing-page] a widget follows the page as
   view = await visit(app, chrome, tabAt)
   expect(await waitFor(async () => await view.evaluate(() => document.body.dataset['ready'] === '1' || document.body.dataset['failed'] !== undefined), 30_000), 'the page placed its widget').toBe(true)
   expect(await view.evaluate(() => document.body.dataset['failed'] ?? null), 'the page placed its widget without an error').toBeNull()
-  await widgetSettlesAt(at(40, 400, 300, 200))
+  // At the top of the page the widget sits 74 pixels into the area, less of its height than the 80 it needs: no view over the window, and the placement lives on.
+  await widgetGone()
   await widgetPagesAre([`${widgetSite.origin}/widgets/weather.html`], 'only the page\'s own widget is left')
 
   const scrollTo = async (top: number): Promise<void> => { await view.evaluate((y) => { window.scrollTo(0, y) }, top) }
@@ -286,8 +287,10 @@ it('[app:widget-view-stays-inside-the-placing-page] a widget follows the page as
   expect((await widgetOverTab())?.widget.height, 'half of it is cut at the top').toBe(100)
   await scrollTo(800)
   await widgetGone()
+  await scrollTo(250)
+  await widgetSettlesAt(at(40, 150, 300, 200))
   await scrollTo(0)
-  await widgetSettlesAt(at(40, 400, 300, 200))
+  await widgetGone()
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:widget-view-stays-inside-the-placing-page] the placements end when the tab goes to another page', async () => {
