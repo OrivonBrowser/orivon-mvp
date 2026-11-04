@@ -1,0 +1,151 @@
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import type { AccountIntegration } from '../../../contracts/index.js'
+import type { IntegrationGrant } from '../../../integrations/grant-record.js'
+import { forgetIntegrationDevicesWhenGrantEnds } from '../../devices/hid-grant-watch.js'
+import { hidGrantEnded, hidPatternsOf } from '../hid-grant.js'
+import { createIntegrationsService } from '../integrations-service.js'
+import type { IntegrationsService } from '../integrations-service.js'
+import { followProfile, PRIVATE_SOURCE_FILE, readPrivateSource, writePrivateSource } from '../private-follow.js'
+import { GRANTS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR } from '../stored-file.js'
+import { ORIGIN, grantFor, installed } from './support.js'
+
+const DESCRIPTOR = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
+const ledger: AccountIntegration = { type: 'account', id: 'ledger', name: 'Ledger', descriptors: [DESCRIPTOR], hid: [{ vendorId: 0x2c97 }] }
+const ID = `${ORIGIN}#ledger`
+const principal = integrationPrincipal(ORIGIN, 'ledger') ?? ''
+const record = (hid: boolean): IntegrationGrant => grantFor(ledger, ORIGIN, { grants: [{ id: 'account', risk: 10, optional: false, on: true }, { id: 'hid', risk: 8, optional: true, on: hid }] })
+
+let root: string
+let from: string
+let into: string
+let profile: IntegrationsService
+let session: IntegrationsService
+const quiet = (): void => {}
+
+/** The profile has the Account installed, allowed in private windows, with its USB row on; the session is a copy of it, as `copyPrivateIntegrations` makes one. */
+function open (): void {
+  profile = createIntegrationsService({ userData: from, privateSession: false, log: quiet })
+  expect(profile.install(installed(ledger, 'account')).ok).toBe(true)
+  expect(profile.setPrivateWindows(ID, true).ok).toBe(true)
+  profile.grants.put(record(true))
+  mkdirSync(join(into, INTEGRATIONS_DIR), { recursive: true })
+  for (const name of [INSTALLED_FILE, GRANTS_FILE]) copyFileSync(join(from, INTEGRATIONS_DIR, name), join(into, INTEGRATIONS_DIR, name))
+  writePrivateSource(into, from)
+  session = createIntegrationsService({ userData: into, privateSession: true, log: quiet })
+}
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'orivon-private-follow-'))
+  from = join(root, 'profile')
+  into = join(root, 'private')
+  mkdirSync(from, { recursive: true })
+  mkdirSync(into, { recursive: true })
+})
+afterEach(() => { rmSync(root, { recursive: true, force: true }) })
+
+const usbOn = (): boolean => hidPatternsOf(session, principal) !== undefined
+const states = (): string[] => session.entries().filter((entry) => !entry.builtIn).map((entry) => entry.state)
+
+describe('a private session following the profile it was copied from', () => {
+  it('keeps a copy whose source has not changed, and a USB grant the profile still holds', () => {
+    open()
+    const follow = followProfile({ userData: into, integrations: session, log: quiet })
+    follow?.check()
+    follow?.check()
+    expect(usbOn()).toBe(true)
+    expect(states()).toEqual(['on'])
+  })
+
+  it('ends the copy\'s USB grant when the profile switches its USB row off, and the devices go with it', () => {
+    open()
+    const forgotten = vi.fn()
+    forgetIntegrationDevicesWhenGrantEnds(session, { origins: () => [principal], forgetOrigin: forgotten })
+    const follow = followProfile({ userData: into, integrations: session, log: quiet })
+    follow?.check()
+    expect(usbOn()).toBe(true)
+    profile.grants.put(record(false))
+    follow?.check()
+    expect(usbOn()).toBe(false)
+    expect(hidGrantEnded(session, principal)).toBe(true)
+    expect(forgotten).toHaveBeenCalledWith(principal)
+    // The Account itself goes on.
+    expect(states()).toEqual(['on'])
+  })
+
+  it('ends the copy when the profile removes the Account, switches it off, or stops allowing it in private windows', () => {
+    for (const change of [
+      (): void => { expect(profile.uninstall(ID).ok).toBe(true) },
+      (): void => { expect(profile.change((entries) => ({ ok: true, entries: entries.map((entry) => entry.id === ID ? { ...entry, state: 'off' as const } : entry) })).ok).toBe(true) },
+      (): void => { expect(profile.setPrivateWindows(ID, false).ok).toBe(true) }
+    ]) {
+      rmSync(from, { recursive: true, force: true })
+      rmSync(into, { recursive: true, force: true })
+      mkdirSync(from, { recursive: true })
+      mkdirSync(into, { recursive: true })
+      open()
+      const follow = followProfile({ userData: into, integrations: session, log: quiet })
+      follow?.check()
+      expect(usbOn()).toBe(true)
+      change()
+      follow?.check()
+      expect(states()).toEqual(['off'])
+      expect(usbOn()).toBe(false)
+      expect(hidGrantEnded(session, principal)).toBe(true)
+    }
+  })
+
+  it('reads the source at the first look, in case it changed between the copy and the start', () => {
+    open()
+    profile.grants.put(record(false))
+    followProfile({ userData: into, integrations: session, log: quiet })?.check()
+    expect(usbOn()).toBe(false)
+  })
+
+  it('never gives anything back: a source switched on again or granted again changes no copy', () => {
+    open()
+    const follow = followProfile({ userData: into, integrations: session, log: quiet })
+    profile.grants.put(record(false))
+    follow?.check()
+    profile.grants.put(record(true))
+    follow?.check()
+    expect(usbOn()).toBe(false)
+    profile.change((entries) => ({ ok: true, entries: entries.map((entry) => entry.id === ID ? { ...entry, state: 'off' as const } : entry) }))
+    follow?.check()
+    profile.change((entries) => ({ ok: true, entries: entries.map((entry) => entry.id === ID ? { ...entry, state: 'on' as const } : entry) }))
+    follow?.check()
+    expect(states()).toEqual(['off'])
+  })
+
+  it('says nothing about a source it cannot read: the window that opened this one may have closed and taken its folder', () => {
+    open()
+    const follow = followProfile({ userData: into, integrations: session, log: quiet })
+    follow?.check()
+    rmSync(from, { recursive: true, force: true })
+    follow?.check()
+    expect(usbOn()).toBe(true)
+    expect(states()).toEqual(['on'])
+  })
+
+  it('is nothing when the session names no source, or one that is not an absolute folder', () => {
+    open()
+    rmSync(join(into, INTEGRATIONS_DIR, PRIVATE_SOURCE_FILE))
+    expect(followProfile({ userData: into, integrations: session, log: quiet })).toBeUndefined()
+    writePrivateSource(into, 'relative/folder')
+    expect(readPrivateSource(into)).toBeUndefined()
+    writePrivateSource(into, from)
+    expect(readPrivateSource(into)).toBe(from)
+  })
+
+  it('leaves a built-in and an Account the profile does not know alone', () => {
+    open()
+    session.seedBuiltIns([{ builtIn: true, id: 'builtin:ipfs-node', type: 'network-node', key: 'IPFS_0_1', name: 'IPFS', installedAt: 1 }])
+    const follow = followProfile({ userData: into, integrations: session, log: quiet })
+    profile.grants.put(record(false))
+    follow?.check()
+    expect(session.entries().find((entry) => entry.builtIn)?.state).toBe('on')
+  })
+})

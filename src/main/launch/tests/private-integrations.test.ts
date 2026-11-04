@@ -20,6 +20,7 @@ import { chooseHandler } from '../../integrations/link-scheme-rows.js'
 import { widgetRow } from '../../dashboard/tests/widget-fixtures.js'
 import { builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration } from '../../integrations/tests/support.js'
 import { ACCOUNT_KEYS_FILE, createAccountKeyPins } from '../../wallet/account-key-pins.js'
+import { readPrivateSource } from '../../integrations/private-follow.js'
 import { copyPrivateIntegrations } from '../private-integrations.js'
 
 const ORIGIN = 'https://site.example'
@@ -84,6 +85,22 @@ describe('the integrations a private session starts with', () => {
     expect(session.grants.list().map((record) => record.principal)).toEqual([principalOf(node)])
     expect(codeGrantStorageFor(into, true).read(principalOf(node))).toEqual([ROW])
     expect(messages).toEqual([])
+  })
+
+  it('record the folder they were copied from, and a window opened from a private one names the profile the first copy came from', () => {
+    install(node, 'IPFS_0_1', { allow: true })
+    copyPrivateIntegrations(from, into, { log })
+    expect(readPrivateSource(into)).toBe(from)
+    const grandchild = join(root, 'grandchild')
+    mkdirSync(grandchild, { recursive: true })
+    expect(copyPrivateIntegrations(into, grandchild, { log })).toEqual(['https://site.example#node'])
+    expect(readPrivateSource(grandchild)).toBe(from)
+  })
+
+  it('record no source when nothing was carried', () => {
+    install(node, 'IPFS_0_1', { allow: false })
+    copyPrivateIntegrations(from, into, { log })
+    expect(readPrivateSource(into)).toBeUndefined()
   })
 
   it('carry the keys an allowed Account answered first, so the private window holds it to them, and write none back', () => {

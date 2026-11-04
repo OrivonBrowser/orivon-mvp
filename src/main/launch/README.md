@@ -69,7 +69,7 @@ groups to their idle built-in (`../integrations/README.md`). The order and state
 in `SNAPSHOT_FILES`), with each built-in's own answer to the same switch. Every integration is copied on its own: one whose
 code grants cannot be copied is left out and logged, and when the files that list the rest cannot be written none is carried over;
 nothing stops the window from opening. The session reads those copies once and keeps every change in memory
-(`../integrations/README.md`). Opened from a private window, the copy is made from that window's folder in the same way.
+(`../integrations/README.md`). Opened from a private window, the copy is made from that window's folder in the same way. The copies do not stay as they were taken: the folder they came from is recorded in `integrations/private-source.json` (for a window opened from a private one, the profile the first copy came from), and the session looks at that folder every two seconds (`../integrations/private-follow.ts`), ending a copy whose original was removed, switched off or no longer allowed in private windows, and a copy's USB grant when the original's ended. It never gives anything back.
 
 **It runs before the data directory is read.** A store that had read the default directory could not be moved,
 so `start-launch.ts` is called before the subsystems' `beforeReady`. No module reads the directory when it is

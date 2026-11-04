@@ -38,7 +38,8 @@ The approval ends when the grant does: switching the row off, an update that dro
 its devices, destroys its open panel and ends its host, which closes the connection the host held; the host starts again on
 the next call and is given no device. A private window follows the
 integration's "Allow in private windows" switch; the private copy keeps its USB row, and what it approves is kept in memory until
-the session ends.
+the session ends. A private window already open follows the profile in one direction: when the profile removes the Account, switches
+it off or takes back its USB row, the copy's USB row ends within seconds and the devices and the connection go with it.
 
 ## Context
 

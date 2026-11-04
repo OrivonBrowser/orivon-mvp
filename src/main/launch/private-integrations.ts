@@ -5,7 +5,9 @@
 // is copied on its own, because Windows may hold a file open in the profile's process: one that cannot be copied is left out
 // and logged, never raised (a private window must open whatever happens here). An Account that keeps its keys in its own storage takes
 // a copy of that storage along, so the same keys sign in the private window and are gone with the session; one whose storage cannot
-// be copied stays out. The first public key each Account answered travels too, so the window holds the Account to the same keys. The file that lists them also names each
+// be copied stays out. The first public key each Account answered travels too, so the window holds the Account to the same keys, and
+// the folder the copies were taken from is recorded, so the session can end a copy when the profile ends the original
+// (`../integrations/private-follow.ts`). The file that lists them also names each
 // exclusive group whose active installed row stayed behind, so the built-in beside it stands in there and nowhere else.
 import { copyFileSync, cpSync, lstatSync, mkdirSync, rmSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
@@ -18,6 +20,7 @@ import { bundleFolder } from '../integrations/bundle-folder.js'
 import { serializeInstalled } from '../integrations/entry-codec.js'
 import type { GroupRef } from '../integrations/entry-codec.js'
 import { readStoredGrants, serializeGrants } from '../integrations/grant-store.js'
+import { PRIVATE_SOURCE_FILE, readPrivateSource, writePrivateSource } from '../integrations/private-follow.js'
 import { readInstalledFile } from '../integrations/registry-store.js'
 import type { InstalledFile } from '../integrations/registry-store.js'
 import { ACCOUNT_KEYS_FILE, GRANTS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR, REVOCATIONS_FILE, WALLET_DIR } from '../integrations/stored-file.js'
@@ -205,8 +208,10 @@ export function copyPrivateIntegrations (from: string, into: string, options: Pr
       mkdirSync(join(into, INTEGRATIONS_DIR), { recursive: true, mode: 0o700 })
       if (records.length > 0) writeFileAtomic(join(into, INTEGRATIONS_DIR, GRANTS_FILE), serializeGrants(records))
       writeFileAtomic(join(into, INTEGRATIONS_DIR, INSTALLED_FILE), serializeInstalled([...[...kept.values()].flatMap((held) => held.rows), ...widgets], handBack))
+      // What the session follows is the profile these were first copied from: a private session writes none of its own changes to disk, so a window opened from it has nothing newer to follow there.
+      if (kept.size > 0) writePrivateSource(into, readPrivateSource(from) ?? from)
     } catch (error) {
-      for (const path of [...copiedCodes, ...copiedBundles, ...(copiedKeys === undefined ? [] : [copiedKeys]), join(into, INTEGRATIONS_DIR, GRANTS_FILE)]) rmSync(path, { recursive: true, force: true })
+      for (const path of [...copiedCodes, ...copiedBundles, ...(copiedKeys === undefined ? [] : [copiedKeys]), join(into, INTEGRATIONS_DIR, GRANTS_FILE), join(into, INTEGRATIONS_DIR, PRIVATE_SOURCE_FILE)]) rmSync(path, { recursive: true, force: true })
       log(`[private] the integrations could not be listed for this private window, so none runs in it: ${String(error)}`)
       return []
     }

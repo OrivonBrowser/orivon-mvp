@@ -4626,4 +4626,15 @@ PT-FX-69-2  An installed Account that answers another key after a restart is ref
   Failure:   The page is given an address from the second key in step 2: the first key was not kept across the restart. An address from the first key in step 4: removing the Account did not drop it
   Evidence:  The addresses of the three steps and the Account's health text
   Status:    open
+
+PT-FX-69-3  A private window that is already open loses an Account's USB device within seconds of the profile taking the row back, and when the Account is removed
+  Added:     2026-11-04, FX-69, branch wip/int-FX-69
+  Check:     That a private window opened while a hardware-wallet Account was allowed there stops listing and using the device, and its open connection closes, within a few seconds of the normal window switching the Account's USB row off, switching the Account off, or removing it
+  Why here:  The unit tests run the follower over two folders in one process; only two real browser processes show the private one reading the profile's files while both run, and a real device shows the connection closing
+  Setup:     A test build of this branch on Windows, macOS and Linux with a fresh profile; a real Ledger device (or the virtual device on Linux) with the Ethereum app open; the hardware-wallet fixture Account installed with its USB row on and Allow in private windows on
+  Steps:     1. Open a private window from the profile, open the Account's sheet in it and connect the device through the strip. 2. In the normal window open the Account's page in orivon://integrations and switch its USB row off. 3. Within five seconds, in the private window ask the Account to sign again. 4. Repeat steps 1 to 3 with the Account switched off in the profile, and again with it removed
+  Expected:  Step 3: the private window's panel finds no device, the sign request fails as without a device, and the device's connection is closed in the system's USB list. After the repeats: the Account is off in the private window in the second and third runs
+  Failure:   The private window still signs through the device after five seconds: the copy did not follow the profile
+  Evidence:  The private window's answer to the sign request after each run, and the USB list of the system after step 3
+  Status:    open
 ````
