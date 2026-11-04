@@ -97,8 +97,8 @@ describe('showsEnough', () => {
   })
 
   it('refuses a small widget whole too, since a page can ask for any size', () => {
-    expect(showsEnough(shown(30, 20), 1)).toBe(false)
-    expect(showsEnough(shown(48, 48), 1)).toBe(true)
+    expect(showsEnough(shown(30, 20), {}, 1)).toBe(false)
+    expect(showsEnough(shown(48, 48), {}, 1)).toBe(true)
   })
 
   it('takes the declared minimum in the page\'s own pixels, so a zoomed page shows what the page placed', () => {
@@ -109,7 +109,7 @@ describe('showsEnough', () => {
   })
 
   it('counts the rounding of a box that does not start on a whole pixel', () => {
-    expect(showsEnough(shown(47, 48), 1)).toBe(false)
+    expect(showsEnough(shown(47, 48), {}, 1)).toBe(false)
   })
 })
 
