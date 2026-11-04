@@ -69,15 +69,15 @@ executor, and it never reads `symbol()` or `decimals()` from a chain.
 
 ## Design notes
 
-**A page's payment passes one gate, in this order, before anything about the person is read** (`pay-request.ts`): the sender is a normal tab
-showing a secure page (an app's hidden child host is not a tab, a plain-`http:` page is not secure, and the files of an `https:` name that an
-unprotected mount served, a `.eth` name loaded through its `content.http` record, were open to anyone on the path: each is answered `unavailable`
-with no question and no sheet; the last is read from the trust of that tab, `servedUnprotected` in
-[`../browsing/site-trust.ts`](../browsing/site-trust.ts), and a trust that cannot be read counts as unprotected), the request reads, the tab has
-no sheet open (`limit`), the browser saw a click or key press in that tab and spends it (`denied`: one input, one sheet), and the site holds its
-right to ask. The trust is read again once the person has answered, so a page that was loaded from an unprotected source meanwhile is shown no
-sheet. The call then answers with the payment's id and the sheet opens after it, so a page whose call timed out cannot ask again unaware of the
-first sheet.
+**A page's payment passes one gate, in this order** (`pay-request.ts`). The person's input is read and spent the moment the call arrives, before anything is awaited, so
+a pop-up in the window of the trust read cannot take the same click; a call that is then refused has used its click. The sender is a normal tab showing a secure page
+(an app's hidden child host is not a tab, a plain-`http:` page is not secure, and the files of an `https:` name that an unprotected mount served, a `.eth` name loaded
+through its `content.http` record, were open to anyone on the path: each is answered `unavailable` with no question and no sheet). The last is read from the document the
+tab shows, whose load the verifier labelled on its answer (`../verifier/document-loads.ts`), and so cannot be undone by the site's mount being made again, then from the trust of that tab,
+`servedUnprotected` in [`../browsing/site-trust.ts`](../browsing/site-trust.ts); a trust that cannot be read counts as unprotected. Then the request reads, the tab has no sheet open
+(`limit`), the browser saw a click or key press in that tab (`denied`: one input, one sheet), and the site holds its right to ask. The trust is read again once the person has
+answered, and the call is checked to be still wanted and the tab still on the page after each wait, so a page that was loaded from an unprotected source or has left meanwhile is
+shown no sheet. The call then answers with the payment's id and the sheet opens after it, so a page whose call timed out cannot ask again unaware of the first sheet.
 The input is the browser's record of what reached the tab, never `navigator.userActivation`, which the page can rewrite in its own world.
 
 **Every payment that ends unpaid before the person confirmed a route ends `denied`**, whether they closed the sheet, nothing could pay it or

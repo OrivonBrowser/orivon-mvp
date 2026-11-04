@@ -1,0 +1,92 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { request } from 'node:https'
+import type { AddressInfo } from 'node:net'
+import type { Server } from 'node:https'
+import type { NameRecord } from '../../../resolution/records.js'
+import type { MountedSite, NameResolver } from '../../../resolution/providers.js'
+import { ProtocolRegistry } from '../../../registry.js'
+import { defineProtocol } from '../../../protocol.js'
+import { ENS } from '../../../ens/descriptor.js'
+import { LOADED_UNDER_HEADER } from '../../../../loader/fetch/content-root.js'
+import { createRunCertificate } from '../certificate.js'
+import { createVerifierServer } from '../server.js'
+import type { ServedSites, SiteRecord } from '../sites.js'
+
+const ROOT = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+const PAGE = Buffer.from('<h1>home</h1>')
+
+const mount = (over: Partial<MountedSite>): MountedSite => ({
+  gatherer: 'stub',
+  root: { kind: 'ipfs', cid: ROOT },
+  pointers: [],
+  open: async (path) => ({ servedPath: path === '/' ? '/index.html' : path, size: PAGE.length, body: (async function * () { yield PAGE })() }),
+  ddoc: () => ({ status: 'met', refusals: [] }),
+  ...over
+})
+const record = (site: MountedSite): SiteRecord => ({ site, resolver: 'stub', mountedAt: Date.now(), candidates: [], recordTypes: [] })
+
+/** By host: a site its node checked, a site a plain HTTP server served, and a site some other server served. */
+const mounted: Record<string, SiteRecord> = {
+  'checked.eth': record(mount({ servedFrom: { source: 'ipfs-node', checks: 'verified' } })),
+  'plain.eth': record(mount({ root: undefined, servedFrom: { source: 'http', checks: 'unprotected' }, ddoc: () => ({ status: 'unchecked', refusals: [] }) })),
+  'secure.eth': record(mount({ root: undefined, servedFrom: { source: 'https', checks: 'unchecked' }, ddoc: () => ({ status: 'unchecked', refusals: [] }) }))
+}
+const sites: ServedSites = {
+  get: async (host) => mounted[host] as SiteRecord,
+  latest: async (host) => mounted[host] as SiteRecord
+}
+
+const nameRecord: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: ROOT }, provenance: { via: 'fixture' } }
+const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [nameRecord] }
+const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [] })])
+let server: Server
+let port: number
+
+beforeAll(async () => {
+  server = createVerifierServer(registry, sites, createRunCertificate())
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  port = (server.address() as AddressInfo).port
+})
+afterAll(() => { server.close() })
+
+async function get (host: string, headers: Record<string, string> = {}, path = '/'): Promise<{ status: number, headers: Record<string, string | string[] | undefined> }> {
+  return await new Promise((resolve, reject) => {
+    const req = request({ host: '127.0.0.1', port, path, servername: host, rejectUnauthorized: false, headers: { host, ...headers } }, (res) => {
+      res.resume()
+      res.on('end', () => { resolve({ status: res.statusCode ?? 0, headers: res.headers }) })
+    })
+    req.on('error', reject)
+    req.end()
+  })
+}
+
+const DOCUMENT = { 'sec-fetch-site': 'none', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
+
+describe('how the files of a tab\'s page were served, said on the answer to the page load', () => {
+  it('names the document\'s load by what checked it: its node, a plain HTTP server, another server', async () => {
+    expect((await get('checked.eth', DOCUMENT)).headers[LOADED_UNDER_HEADER]).toBe('checked')
+    expect((await get('plain.eth', DOCUMENT)).headers[LOADED_UNDER_HEADER]).toBe('unchecked-http')
+    expect((await get('secure.eth', DOCUMENT)).headers[LOADED_UNDER_HEADER]).toBe('unchecked-https')
+  })
+
+  it('says it on the answer that tells the browser its copy is current, which is the page the tab then shows', async () => {
+    const reply = await get('checked.eth', { ...DOCUMENT, 'if-none-match': `"${ROOT}"` })
+    expect(reply.status).toBe(304)
+    expect(reply.headers[LOADED_UNDER_HEADER]).toBe('checked')
+  })
+
+  it('says it on no answer to a file, a frame or a page load the browser makes ahead of time', async () => {
+    const asked: Array<Record<string, string>> = [
+      {},
+      { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'script' },
+      { ...DOCUMENT, 'sec-fetch-dest': 'iframe' },
+      { ...DOCUMENT, 'sec-purpose': 'prefetch' }
+    ]
+    for (const headers of asked) expect((await get('plain.eth', headers, '/app.js')).headers[LOADED_UNDER_HEADER], JSON.stringify(headers)).toBeUndefined()
+    for (const headers of asked) expect((await get('plain.eth', headers)).headers[LOADED_UNDER_HEADER], JSON.stringify(headers)).toBeUndefined()
+  })
+
+  it('takes the value from the load and never from the request', async () => {
+    expect((await get('plain.eth', { ...DOCUMENT, [LOADED_UNDER_HEADER]: 'checked' })).headers[LOADED_UNDER_HEADER]).toBe('unchecked-http')
+  })
+})

@@ -14,6 +14,13 @@ export const FAILURE_HEADER = 'x-orivon-failure'
 /** `FAILURE_HEADER`'s value on the verifier's page for a site it holds back from a source it cannot check until the person has answered: an app shows that page as it came. */
 export const HELD_FAILURE = 'held'
 
+/**
+ * Set by the verifier on its answer to a tab's page load, and on no other: how the files of the document were served (`checked`, `unchecked-https` or `unchecked-http`,
+ * as `../../protocols/resolution/loaded-under.ts` reads a load). The shell reads it from the main frame's answer alone, so it names the document that tab shows
+ * and not the mount the site holds by the time a page asks. It is the verifier's own word, never copied from a source's answer.
+ */
+export const LOADED_UNDER_HEADER = 'x-orivon-loaded-under'
+
 /** Set by the loader on its request for a page the person asked to open (a navigation of a tab's main frame, as the shell saw it start), which the verifier cannot tell from a file the page asked for. */
 export const NAVIGATION_HEADER = 'x-orivon-navigation'
 
