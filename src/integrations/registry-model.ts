@@ -124,6 +124,8 @@ export interface IntegrationEntry {
   readonly placeholder?: true
   /** SHA-256 of the pinned declaration; an installed row only. */
   readonly declarationHash?: string
+  /** The site and the file's SHA-256 of an extension a Web3site carries, which the revocation list names it by; an extension row only. */
+  readonly carrier?: { readonly origin: string, readonly hash: string }
   readonly declaration?: Integration
   /** The widget a row of a widget key shows, as the site declared it when the person added it. Such a row has no declaration and no principal: the widget runs as its site. */
   readonly widget?: IntegrationWidget

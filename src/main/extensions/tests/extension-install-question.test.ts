@@ -8,10 +8,10 @@ import { liveDoublePress } from '../../shell/question/question-rows.js'
 import { MAX_CHOICES, normaliseSpec } from '../../shell/question/question-spec.js'
 import { extensionInstallQuestion } from '../extension-install-question.js'
 
-function described (extra: Record<string, unknown>, uses: readonly ExtensionUseRow[] = [], source: 'file' | 'store' = 'file'): ExtensionInstallDescription {
+function described (extra: Record<string, unknown>, uses: readonly ExtensionUseRow[] = [], source: 'file' | 'store' | 'site' = 'file'): ExtensionInstallDescription {
   const read = readExtensionManifest({ manifest_version: 3, name: 'Blocker', version: '1.0.0', ...extra })
   if (!read.ok) throw new Error(read.reason)
-  return describeExtensionInstall(read.facts, source, { uses })
+  return describeExtensionInstall(read.facts, source, { uses, ...(source === 'site' ? { carrier: 'bisq.eth' } : {}) })
 }
 
 const ETH: ExtensionUseRow = { code: 'ETH_NET_0_1_READONLY', words: 'Ethereum network (read)', detail: 'Read balances\nAnswered by Helios (verified)', risk: 2 }
@@ -30,6 +30,13 @@ describe('the risk of the host row', () => {
     expect(integrationGrantRisk('extension', 'listed-sites')).toBe(5)
     expect(spec.choices?.[0]).toMatchObject({ message: 'Read and change your data on 3 sites: a.com, b.com, c.org', risk: 'medium', fixed: true })
     expect(spec.warning).toBe(false)
+  })
+
+  it('is the table\'s for every site when the hosts are whole top-level names: high, one more press than a list', () => {
+    const spec = extensionInstallQuestion(described({ host_permissions: ['*://*.com/*', '*://*.org/*', '*://*.net/*', '*://*.eth/*'] }))
+    expect(spec.choices?.[0]).toMatchObject({ message: 'Read and change all your data on all websites', risk: 'high', fixed: true })
+    expect(spec.warning).toBe(true)
+    expect(liveDoublePress(normaliseSpec(spec), undefined)).toEqual([0])
   })
 
   it('reads the table at the time of the question, not a copy of its numbers', () => {
@@ -114,6 +121,18 @@ describe('the score line', () => {
     if (!read.ok) throw new Error(read.reason)
     const spec = extensionInstallQuestion(describeExtensionInstall(read.facts, 'file', { score: { level: 3, by: 'Attila', carrier: 'bisq.eth' } }))
     expect(spec.facts).toEqual(['Web3 Score: L3 (Attila), for the copy bisq.eth carries'])
+  })
+})
+
+describe('the question for a copy a Web3site carries', () => {
+  it('lays out who carries it before the score, and the title names the site', () => {
+    const spec = extensionInstallQuestion(described({}, [], 'site'))
+    expect(spec.title).toBe('Add “Blocker” from bisq.eth?')
+    expect(spec.facts).toEqual(['Carried by: bisq.eth, not from the Chrome Web Store', 'Web3 Score: not judged, for the copy bisq.eth carries'])
+  })
+
+  it('keeps every fact through the normalised question', () => {
+    expect(normaliseSpec(extensionInstallQuestion(described({}, [], 'site'))).facts).toHaveLength(2)
   })
 })
 
