@@ -7,6 +7,7 @@ import { LIGHTNING } from '../../../payments/facilitators/boltz.js'
 import { buildInvoice, descriptionField, expiryField, hashField, payeeField, paymentHashField, secretField, TEST_PAYEE, validInvoice } from '../../../payments/lightning/tests/invoice-builder.js'
 import { fail } from '../../../broker/errors.js'
 import { BUSY_WORDS, checkInvoice, createWeblnCompat, DENIED_WORDS, NOT_SUPPORTED_WORDS, UNREACHABLE_WORDS } from '../compat-webln.js'
+import { MAX_RECORDS_PER_ORIGIN } from '../pay-records.js'
 import { createPayRequests } from '../pay-request.js'
 import type { PayRequests } from '../pay-request.js'
 import type { PaymentSheetResult } from '../pay-sheet.js'
@@ -213,6 +214,43 @@ describe('the status of a payment', () => {
     await w.send(invoice())
     vi.mocked(w.requests.status).mockRejectedValueOnce(fail('limit', 'too many waits'))
     await expect(w.status('pay_1')).rejects.toMatchObject({ code: 'limit' })
+  })
+})
+
+describe('the payments kept to be read again', () => {
+  const OTHER = 'https://other.example'
+  const ended = { status: 'paid' as const, receipt: { accepted: 0, preimage: PREIMAGE_HEX } }
+  function counted (answers: PayStatusAnswer[] = []) {
+    let issued = 0
+    const w = setup({ begin: async () => ({ id: `pay_${String(++issued)}` }), answers })
+    const sendMany = async (count: number, origin: string, text = invoice()): Promise<void> => {
+      for (let i = 0; i < count; i++) await w.send(text, origin)
+    }
+    return { ...w, sendMany }
+  }
+
+  it('keeps one site\'s payment in flight however many another site starts and never reads', async () => {
+    const w = counted()
+    expect(await w.send(invoice(), SITE)).toEqual({ ok: true, result: { id: 'pay_1' } })
+    await w.sendMany(MAX_RECORDS_PER_ORIGIN * 5, OTHER)
+    expect(await w.status('pay_1', SITE)).toEqual({ ok: true, result: { status: 'asking' } })
+  })
+
+  it('makes room for a site\'s new payment by dropping its own payment already read to its end, not its oldest', async () => {
+    const w = counted([ended])
+    await w.sendMany(MAX_RECORDS_PER_ORIGIN, SITE)
+    await w.status('pay_2', SITE)
+    await w.send(invoice(), SITE)
+    expect(await w.status('pay_2', SITE)).toEqual({ ok: false, code: -32000, message: DENIED_WORDS })
+    expect(await w.status('pay_1', SITE)).toEqual({ ok: true, result: { status: 'asking' } })
+    expect(await w.status(`pay_${String(MAX_RECORDS_PER_ORIGIN + 1)}`, SITE)).toEqual({ ok: true, result: { status: 'asking' } })
+  })
+
+  it('drops a site\'s own oldest payment when none of its payments has been read to its end', async () => {
+    const w = counted()
+    await w.sendMany(MAX_RECORDS_PER_ORIGIN + 1, SITE)
+    expect(await w.status('pay_1', SITE)).toEqual({ ok: false, code: -32000, message: DENIED_WORDS })
+    expect(await w.status('pay_2', SITE)).toEqual({ ok: true, result: { status: 'asking' } })
   })
 })
 

@@ -13,6 +13,7 @@ import { LIGHTNING, LOCKUP_CONFIRMATION_SECONDS } from '../../payments/facilitat
 import type { BoltzNetwork } from '../../payments/facilitators/boltz.js'
 import type { PaymentAsk } from '../../payments/types.js'
 import type { PayOffer } from './pay-offer.js'
+import { MAX_RECORDS_PER_ORIGIN } from './pay-records.js'
 import type { PayRequests } from './pay-request.js'
 
 /** The code of every failure reply: `window.webln` has no codes of its own, and its page reads the words. */
@@ -27,8 +28,6 @@ export const NOT_SUPPORTED_WORDS = 'not supported'
 /** More bitcoin than will ever exist, in satoshis. */
 const MAX_SATS = 2_100_000_000_000_000n
 const SATS_PER_BTC = 100_000_000n
-/** Payments kept to be read again: the page reads each to its end, so this is a bound on a page that never does. */
-const MAX_KEPT = 256
 
 export type InvoiceCheck =
   | { readonly ok: true, readonly sats: bigint, readonly paymentHash: Uint8Array, readonly expiresAt: number }
@@ -77,18 +76,30 @@ export interface WeblnCompatDeps {
 
 const failure = (message: string): CompatReply => ({ ok: false, code: WEBLN_ERROR, message })
 
+interface KeptPayment { readonly hash: Uint8Array, read: boolean }
+
 export function createWeblnCompat (deps: WeblnCompatDeps): WeblnHandler {
   const log = deps.log ?? ((message: string) => { console.warn(message) })
-  /** The payment hash of each payment this page started, by origin and id: what its preimage is checked against. */
-  const kept = new Map<string, { readonly hash: Uint8Array, read: boolean }>()
-  const keyOf = (origin: string, id: string): string => `${origin}\n${id}`
+  /**
+   * The payment hash of each payment a page started, by origin and then id: what its preimage is checked against. A page reads each payment
+   * to its end, so the bound is on a page that never does: one origin keeps at most as many as the registry keeps records for it, and a
+   * site that overflows loses only its own entries, never another site's payment in flight.
+   */
+  const kept = new Map<string, Map<string, KeptPayment>>()
 
-  /** Makes room: a payment already read to its end goes first, and only then the oldest, so a retried read of an ended payment answers again. */
-  function evict (): void {
-    for (const [key, entry] of kept) {
-      if (entry.read) { kept.delete(key); return }
+  /** Makes room in one origin's payments: one already read to its end goes first, and only then its oldest, so a retried read of an ended payment answers again. */
+  function evict (own: Map<string, KeptPayment>): void {
+    for (const [id, entry] of own) {
+      if (entry.read) { own.delete(id); return }
     }
-    kept.delete(kept.keys().next().value as string)
+    own.delete(own.keys().next().value as string)
+  }
+
+  function keep (origin: string, id: string, hash: Uint8Array): void {
+    let own = kept.get(origin)
+    if (own === undefined) { own = new Map(); kept.set(origin, own) }
+    if (own.size >= MAX_RECORDS_PER_ORIGIN) evict(own)
+    own.set(id, { hash, read: false })
   }
 
   async function sendPayment (origin: string, invoice: string, tools: Parameters<WeblnHandler>[2]): Promise<CompatReply> {
@@ -107,8 +118,7 @@ export function createWeblnCompat (deps: WeblnCompatDeps): WeblnHandler {
         grant: tools.payGrant,
         abandoned: tools.abandoned
       })
-      if (kept.size >= MAX_KEPT) evict()
-      kept.set(keyOf(origin, begun.id), { hash: checked.paymentHash, read: false })
+      keep(origin, begun.id, checked.paymentHash)
       return { ok: true, result: { id: begun.id } }
     } catch (error) {
       const code = (error as { code?: unknown }).code
@@ -121,8 +131,7 @@ export function createWeblnCompat (deps: WeblnCompatDeps): WeblnHandler {
   }
 
   async function status (origin: string, id: string, since: 'asking' | 'paying' | undefined, tools: Parameters<WeblnHandler>[2]): Promise<CompatReply> {
-    const key = keyOf(origin, id)
-    const entry = kept.get(key)
+    const entry = kept.get(origin)?.get(id)
     // An id this page did not start, or another site's, reads as a payment that ended unpaid: one answer for all of them.
     if (entry === undefined) return failure(DENIED_WORDS)
     const hash = entry.hash
