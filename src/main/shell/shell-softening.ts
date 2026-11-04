@@ -11,8 +11,10 @@ import type { Mix } from '../../trust/score-mix.js'
 import type { QuestionBadge } from './question/question-rows.js'
 
 export interface ShellSofteningDeps {
-  /** The trust the shield would show for an origin, from any window; `undefined` when there is no window to ask. */
-  readonly siteTrustFor: (origin: string) => Promise<SiteTrust | null> | undefined
+  /** The trust the shield would show for an origin as the tab `tab` shows it, from any window; `undefined` when there is no window to ask. The tab's document decides, not the mount the site holds now. */
+  readonly siteTrustFor: (origin: string, tab: number) => Promise<SiteTrust | null> | undefined
+  /** The web contents id of the tab showing `origin` that the person sees first, which a prompt for the origin is about; undefined when no tab shows it. */
+  readonly tabOn: (origin: string) => number | undefined
   /** `consent.softenForLevel4`. */
   readonly enabled: () => boolean
   /** `wallet.connectAtLevel4`. */
@@ -50,7 +52,8 @@ export function createShellSoftening (deps: ShellSofteningDeps): SofteningLookup
     enabled: deps.enabled,
     ...(deps.connectAtLevel4 === undefined ? {} : { connectAtLevel4: deps.connectAtLevel4 }),
     shownScore: async (origin) => {
-      const trust = await deps.siteTrustFor(origin) ?? null
+      const tab = deps.tabOn(origin)
+      const trust = tab === undefined ? null : await deps.siteTrustFor(origin, tab) ?? null
       return shownScoreOf(web3Score(trust), trust?.mix)
     },
     ...(deps.waitMs === undefined ? {} : { waitMs: deps.waitMs })

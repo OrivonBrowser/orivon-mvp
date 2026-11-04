@@ -260,7 +260,7 @@ export function boot (runtime: Runtime): void {
     })
     publishScoreVerdictFor(ctx, shell.scoreProvider.verdictFor)
     // Asked by every consent surface, long after this line: whether a site's high-risk rows are shown softened.
-    publishScoreSofteningFor(ctx, createShellSoftening({ siteTrustFor: (origin) => shell.windows.liveTabsOn(origin).length === 0 ? undefined : shell.windows.focused()?.siteTrustFor?.(origin), enabled: () => shell.settings.get('consent.softenForLevel4'), connectAtLevel4: () => shell.settings.get('wallet.connectAtLevel4') }))
+    publishScoreSofteningFor(ctx, createShellSoftening({ tabOn: (origin) => shell.windows.liveTabsOn(origin)[0]?.id, siteTrustFor: (origin, tab) => shell.windows.focused()?.siteTrustFor?.(origin, tab), enabled: () => shell.settings.get('consent.softenForLevel4'), connectAtLevel4: () => shell.settings.get('wallet.connectAtLevel4') }))
     // Read lazily by the control channel, which was wired before the settings it reads existed (ADR-0058). Published by the standards, so a score is asked the same way by trust and by use.
     const websiteScore = createPageScoreLookup({
       sources: shell.scoreSources.list,
