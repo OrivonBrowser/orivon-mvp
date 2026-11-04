@@ -28,6 +28,9 @@ export type RefusalCode =
   | 'unroutable-namespace'
   | 'account-reach'
   | 'payment-route'
+  | 'wallet-coin'
+  | 'dropped-integration'
+  | 'not-proven'
 
 export interface Refusal {
   readonly code: RefusalCode
@@ -143,6 +146,10 @@ export const reservedNamespace = (namespace: string): Refusal =>
 export const unroutableNamespace = (namespace: string): Refusal =>
   refusal('unroutable-namespace', `${namespace} is not a name Orivon can route. It starts with a letter, holds only letters, digits and hyphens, and does not end in a hyphen.`)
 
+/** `shipped` are the codes the build runs an installed integration of the type for, `codes` the ones the declaration lists that are not among them. */
+export const walletCoin = (type: 'crypto' | 'address-list', shipped: readonly string[], codes: readonly string[]): Refusal =>
+  refusal('wallet-coin', `This version of Orivon can run ${subject(type).toLowerCase()} only for ${shipped.join(' and ')}, not for ${codes.join(', ')}.`)
+
 export const accountKept = (): Refusal =>
   refusal('account-reach', 'An Account that keeps its keys on this computer or on a device reaches no network and uses no code.')
 
@@ -168,3 +175,7 @@ const LEG_WORDS: Readonly<Record<LegRefusal, (text: string) => string>> = {
 
 export const paymentLeg = (text: string, reason: LegRefusal): Refusal =>
   refusal('payment-route', LEG_WORDS[reason](text))
+export const nameNotProven = (words: string): Refusal => refusal('not-proven', words)
+
+export const droppedIntegration = (name: string): Refusal =>
+  refusal('dropped-integration', `The site no longer declares ${name}, which runs from the site's files, so the files are not moved under it. Remove ${name} first.`)

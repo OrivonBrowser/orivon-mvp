@@ -143,14 +143,15 @@ export function createConfirmSheet (now: () => number = Date.now): (win: Overlay
         // Only the confirmation on screen that still waits for its answer can be asked a question, and only one at a time.
         return id === shownId && entry?.phase === 'ask' ? await strips.open(id, spec) : null
       },
-      gone: () => {
+      gone: (noRoom) => {
         if (shownId === null) return
-        send({ type: 'no-panel', id: shownId })
+        send({ type: 'no-panel', id: shownId, ...(noRoom ? { noRoom: true } : {}) })
         rearm()
       },
       reject: (id) => {
         const entry = held.get(id)
-        if (entry === undefined || id !== shownId || entry.phase !== 'ask') return
+        // A setup has no request to reject: only its Close ends it.
+        if (entry === undefined || id !== shownId || entry.phase !== 'ask' || entry.spec.setup === true) return
         entry.settle('reject')
         close()
       }
@@ -195,7 +196,7 @@ export function createConfirmSheet (now: () => number = Date.now): (win: Overlay
         gate.show()
         watchWindow()
         const planned = placement.begin(entry.id, spec)
-        return viewOf(entry.id, { ...spec, body: planned.body }, entry.phase, entry.failure, planned.panel)
+        return viewOf(entry.id, { ...spec, body: planned.body }, entry.phase, entry.failure, planned.panel, planned.noRoom)
       },
 
       request: (command) => {
@@ -208,7 +209,8 @@ export function createConfirmSheet (now: () => number = Date.now): (win: Overlay
         }
         const closing = closeId(command)
         if (closing !== undefined) {
-          if (closing === shownId && held.get(closing)?.phase === 'failed') close()
+          const closed = closing === shownId ? held.get(closing) : undefined
+          if (closed !== undefined && (closed.phase === 'failed' || closed.spec.setup === true)) close()
           return undefined
         }
         const moved = paymentCommandOf(command)
@@ -220,7 +222,8 @@ export function createConfirmSheet (now: () => number = Date.now): (win: Overlay
         const plain = asPress(command)
         const press = plain ?? (paid === undefined ? undefined : { id: paid.id, button: 'confirm' as const })
         const entry = press === undefined || press.id !== shownId ? undefined : held.get(press.id)
-        if (press === undefined || entry === undefined || gate === null || entry.phase !== 'ask') return undefined
+        // A setup is answered by Close alone: Reject and Confirm are not buttons of it, whatever the page names.
+        if (press === undefined || entry === undefined || gate === null || entry.phase !== 'ask' || entry.spec.setup === true) return undefined
         // Nothing answers before the wash behind the sheet has drawn: the page under it must be dimmed and inert first.
         if (!coverIsUp(window)) return undefined
         // A payment sheet is accepted only with the row it pays, and only for the row main selected and has not dimmed; a sheet of any other kind is not paid by a row.

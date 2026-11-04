@@ -66,7 +66,7 @@ function detailsBlock (view: ConfirmView, body: PaymentBody): HTMLElement {
   return h('dl', { className: 'cs-details' }, ...row('Asked by', who), ...row('Through', view.code), ...pays)
 }
 
-/** The rows of the payment, the notice that says why none can be paid, the offer to set the rule aside once, and Details when open. */
+/** The notice that says why none can be paid and the offer to set the rule aside once, over the rows of the payment, and Details when open. */
 export function paymentBody (view: ConfirmView, body: PaymentBody, state: PaymentPageState, actions: PaymentActions): HTMLElement {
   const waive = body.canWaive && view.phase === 'ask'
     ? h('button', { type: 'button', className: 'btn cs-waive', onclick: () => { actions.waive() } }, 'Pay without the rule this once')
@@ -74,14 +74,14 @@ export function paymentBody (view: ConfirmView, body: PaymentBody, state: Paymen
   if (waive !== null) waive.dataset['key'] = 'waive'
   return h('section', { className: 'cs-body cs-pay', ariaLabel: 'Ways to pay' },
     body.waived ? h('p', { className: 'cs-waived' }, 'Your rule is set aside for this payment only.') : null,
-    body.routes.length === 0 ? null : h('ol', { className: 'cs-routes' }, ...body.routes.map((route) => routeItem(route, body, view, state, actions))),
     body.notice === undefined ? null : h('p', { className: 'cs-notice', role: 'status' }, body.notice),
     waive,
+    body.routes.length === 0 ? null : h('ol', { className: 'cs-routes' }, ...body.routes.map((route) => routeItem(route, body, view, state, actions))),
     state.detailsOpen ? detailsBlock(view, body) : null)
 }
 
 /** Details on the left; Cancel and the accepting button on the right. The accepting button names the row it pays, and is not offered when none can be. */
-export function paymentFoot (view: ConfirmView, body: PaymentBody, state: PaymentPageState, actions: PaymentActions): HTMLElement {
+export function paymentFoot (view: ConfirmView, body: PaymentBody, state: PaymentPageState, actions: PaymentActions, note: string): HTMLElement {
   const details = h('button', { type: 'button', className: 'btn cs-details-toggle', ariaExpanded: String(state.detailsOpen), onclick: () => { state.detailsOpen = !state.detailsOpen; actions.redraw() } }, 'Details')
   details.dataset['key'] = 'details'
   const cancel = h('button', { type: 'button', className: 'btn cs-reject', onclick: () => { actions.reject() } }, 'Cancel')
@@ -92,5 +92,5 @@ export function paymentFoot (view: ConfirmView, body: PaymentBody, state: Paymen
     disabled: selected === undefined,
     onclick: () => { if (selected !== undefined) actions.pay(selected) }
   }, selected === undefined ? view.confirmLabel : confirmButtonText(view))
-  return h('div', { className: 'cs-foot cs-pay-foot' }, details, h('div', { className: 'btn-row' }, cancel, pay))
+  return h('div', { className: 'cs-foot cs-pay-foot' }, details, h('p', { className: 'cs-note' }, note), h('div', { className: 'btn-row' }, cancel, pay))
 }

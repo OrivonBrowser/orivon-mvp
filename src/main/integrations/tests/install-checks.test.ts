@@ -13,7 +13,7 @@ const CTX: DeclarationContext = { origin: ORIGIN, entries: [], standards: standa
 const codesOf = (declaration: Integration, context: Partial<DeclarationContext> = {}): RefusalCode[] =>
   checkDeclaration(declaration, { ...CTX, ...context }).map((refusal) => refusal.code)
 const score = (id = 'score'): Integration => ({ type: 'web3-score', id, name: id, address: 'ipfs://bafy' })
-const crypto = (id: string, ...uses: string[]): Integration => withUses({ type: 'crypto', id, name: id, codes: ['XMR_0_1'] }, ...uses)
+const crypto = (id: string, ...uses: string[]): Integration => withUses({ type: 'crypto', id, name: id, codes: ['NOSTR_0_1'], entry: 'crypto.html' }, ...uses)
 const standard = (code: string): Integration => ({ type: 'standard', id: 'std', name: 'Std', code, module: 'std.json', hash: SHA })
 
 describe('a site that cannot name a publisher', () => {
@@ -32,6 +32,8 @@ describe('the runnable gate', () => {
       { ...nodeDeclaration('n', ['BTC_NET_0_1']), entry: 'node.html' },
       { ...nodeDeclaration('n', ['BTC_NET_0_1']), hosting: 'component', module: 'n.wasm', hash: SHA },
       { type: 'account', id: 'a', name: 'A', descriptors: [] },
+      { type: 'crypto', id: 'c', name: 'C', codes: ['ETH_0_1', 'NOSTR_0_1'], entry: 'crypto.html' },
+      { type: 'address-list', id: 'l', name: 'L', codes: ['ETH_0_1', 'BTC_0_1'], entry: 'list.html' },
       { type: 'payment', id: 'p', name: 'P', legs: ['swap:ETH>USDC'] }
     ]
     for (const declaration of runnable) expect(checkDeclaration(declaration, CTX), declaration.type).toEqual([])
@@ -40,8 +42,6 @@ describe('the runnable gate', () => {
   it('refuses every other type with the words of a build that cannot run it yet', () => {
     const others: Integration[] = [
       { type: 'data-gathering', id: 'd', name: 'D', records: ['arw'] },
-      { type: 'crypto', id: 'c', name: 'C', codes: ['XMR_0_1'] },
-      { type: 'address-list', id: 'l', name: 'L', codes: ['XMR_0_1'] },
       { type: 'link-scheme', id: 'm', name: 'M', schemes: ['magnet'] }
     ]
     for (const declaration of others) {
@@ -49,6 +49,17 @@ describe('the runnable gate', () => {
     }
     expect(codesOf({ type: 'library', id: 'lib', name: 'Lib', library: 'lib.a@1.0.0', module: 'a.wasm', hash: SHA })).not.toContain('not-runnable')
     expect(checkDeclaration({ type: 'data-gathering', id: 'd', name: 'D', records: ['arw'], hosting: 'component', module: 'd.wasm', hash: SHA }, CTX)[0]?.words).toBe('This version of Orivon cannot run data gathering integrations yet.')
+  })
+
+  it('lets in a Crypto and an Address list only for the coins this build runs them for', () => {
+    expect(codesOf({ type: 'crypto', id: 'c', name: 'C', codes: ['XMR_0_1'], entry: 'crypto.html' })).toEqual(['wallet-coin'])
+    expect(codesOf({ type: 'crypto', id: 'c', name: 'C', codes: ['BTC_0_1'], entry: 'crypto.html' })).toEqual(['wallet-coin'])
+    expect(codesOf({ type: 'address-list', id: 'l', name: 'L', codes: ['XMR_0_1'], entry: 'list.html' })).toEqual(['wallet-coin'])
+    expect(codesOf({ type: 'crypto', id: 'c', name: 'C', codes: ['NOSTR_0_1', 'XMR_0_1'], entry: 'crypto.html' })).toEqual(['wallet-coin'])
+  })
+
+  it('leaves a coin the build does not run to a test build\'s install seam, which skips the gate of what the build can run', () => {
+    expect(codesOf({ type: 'crypto', id: 'c', name: 'C', codes: ['XMR_0_1'], entry: 'crypto.html' }, { skipRunnableGate: true })).toEqual([])
   })
 
   it('lets in an extension, which runs in the extension host from the .crx it names', () => {
@@ -201,11 +212,11 @@ describe('the module kind of a provided code', () => {
   })
 
   it('refuses a provided code the core answers itself, whatever its kind', () => {
-    expect(codesOf({ type: 'crypto', id: 'c', name: 'C', codes: ['CRYPTO_ACCESS_0_1'] })).toEqual(['not-runnable', 'core-answered'])
+    expect(codesOf({ type: 'crypto', id: 'c', name: 'C', codes: ['CRYPTO_ACCESS_0_1'], entry: 'crypto.html' }, { skipRunnableGate: true })).toEqual(['core-answered'])
   })
 
   it('refuses a provider of a browser-only code, whatever its kind', () => {
-    expect(codesOf({ type: 'crypto', id: 'c', name: 'C', codes: ['PASSWORD_0_1'] })).toEqual(['not-runnable', 'core-answered'])
+    expect(codesOf({ type: 'crypto', id: 'c', name: 'C', codes: ['PASSWORD_0_1'], entry: 'crypto.html' }, { skipRunnableGate: true })).toEqual(['core-answered'])
   })
 
   it('refuses a code whose every group the core answers, and keeps one whose groups it answers in part', () => {

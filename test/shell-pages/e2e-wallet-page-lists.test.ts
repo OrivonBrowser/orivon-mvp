@@ -30,6 +30,8 @@ const LEVEL_2 = 'sha256:' + '2b'.repeat(32)
 const ETH = 'ETH_0_1'
 const ETH_ADDRESS_0 = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
 const SETTLE_MS = 15_000
+/** A separate group's index starts above the twenty addresses the main group shows. The cases share one app, so the first separate group takes it and the next takes the one above. */
+const FIRST_SEPARATE = 20
 
 /** The address of the test phrase at a path the lists spell. */
 const at = (path: `m/44'/60'/${string}`): string => mnemonicToAccount(PHRASE, { path }).address.toLowerCase()
@@ -136,6 +138,14 @@ async function openWallet (path: string, heading: string): Promise<Page> {
 const crypto = (page: Page, title: string): Locator => page.locator('section.crypto', { has: page.locator('h3', { hasText: new RegExp(`^${title}$`) }) })
 const siteCard = (page: Page, origin: string): Locator => page.locator('li.site', { has: page.locator('.site-name', { hasText: origin.replace('http://', '') }) })
 
+/** Presses 'Show 5 more' until the table holds `rows` rows. */
+async function growTo (section: Locator, rows: number): Promise<void> {
+  for (let held = await section.locator('tbody tr').count(); held < rows; held += 5) {
+    await section.getByRole('button', { name: 'Show 5 more' }).click()
+    await section.locator('tbody tr').nth(held + 4).waitFor()
+  }
+}
+
 async function tableOf (section: Locator): Promise<Array<{ index: string, address: string, path: string, label: string }>> {
   return await section.locator('tbody tr').evaluateAll((rows) => rows.map((row) => ({
     index: row.children[0]?.textContent ?? '',
@@ -149,7 +159,7 @@ it('shows each list\'s addresses five at a time, labels them by group, copies on
   const shared = await siteAt('lists-shared', LEVEL_2)
   const own = await siteAt('lists-own', LEVEL_2)
   expect(same(await allow(shared), ETH_ADDRESS_0)).toBe(true)
-  expect(same(await allow(own, true), METAMASK(1))).toBe(true)
+  expect((await allow(own, true))?.toLowerCase()).toBe(METAMASK(FIRST_SEPARATE).toLowerCase())
 
   const page = await openWallet('/addresses', 'Addresses')
   expect(await page.locator('.side-item[aria-current="page"]').textContent()).toBe('Addresses')
@@ -160,12 +170,15 @@ it('shows each list\'s addresses five at a time, labels them by group, copies on
   expect(first.map((row) => row.path)).toEqual([0, 1, 2, 3, 4].map((index) => `m/44'/60'/0'/0/${String(index)}`))
   expect(first[0]).toMatchObject({ index: '0', address: ETH_ADDRESS_0, label: 'Main' })
   expect(first[1]?.address.toLowerCase()).toBe(METAMASK(1))
-  expect(first[1]?.label).toMatch(/^Separate for /)
-  expect(first[2]?.label).toBe('')
+  expect(first[1]?.label).toBe('')
 
-  await ethereum.getByRole('button', { name: 'Show 5 more' }).click()
-  await ethereum.locator('tbody tr').nth(9).waitFor()
-  expect((await tableOf(ethereum)).map((row) => row.index)).toEqual(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'])
+  // Each press derives five more; the index the second site was given lies above the twenty of the main group.
+  await growTo(ethereum, 25)
+  const grown = await tableOf(ethereum)
+  expect(grown.map((row) => row.index)).toEqual(Array.from({ length: 25 }, (_, index) => String(index)))
+  expect(grown[FIRST_SEPARATE]?.address.toLowerCase()).toBe(METAMASK(FIRST_SEPARATE))
+  expect(grown[FIRST_SEPARATE]?.label).toMatch(/^Separate for /)
+  expect(grown[FIRST_SEPARATE - 1]?.label).toBe('')
 
   // Another list shows its own paths, and the default stays the one it was.
   await ethereum.locator('select').selectOption({ label: 'Ledger Live path' })
@@ -188,7 +201,8 @@ it('shows each list\'s addresses five at a time, labels them by group, copies on
   await site.locator('input').fill('Bisq')
   await site.getByRole('button', { name: 'Save' }).click()
   await page.locator('.group-name', { hasText: 'Bisq' }).waitFor()
-  expect(await waitFor(async () => (await tableOf(ethereum))[1]?.label === 'Bisq')).toBe(true)
+  await growTo(ethereum, 25)
+  expect(await waitFor(async () => (await tableOf(ethereum))[FIRST_SEPARATE]?.label === 'Bisq')).toBe(true)
   await site.getByRole('button', { name: /^Rename/ }).click()
   await site.locator('input').fill('x'.repeat(61))
   await site.getByRole('button', { name: 'Save' }).click()
@@ -200,18 +214,18 @@ it('moves a site to the list the person picked for it only, and a change of the 
   const followed = await siteAt('lists-follows', LEVEL_2)
   const picked = await siteAt('lists-picks', LEVEL_2)
   expect(same(await allow(followed), ETH_ADDRESS_0)).toBe(true)
-  expect(same(await allow(picked, true), METAMASK(2))).toBe(true)
+  expect((await allow(picked, true))?.toLowerCase()).toBe(METAMASK(FIRST_SEPARATE + 1).toLowerCase())
 
   // The Connections view: the site takes the Ledger Live path; the other does not move.
   let page = await openWallet('/connections', 'Connections')
   const row = siteCard(page, picked.origin)
   await row.waitFor()
-  expect((await row.locator('.addr').textContent())?.toLowerCase()).toBe(shortAddress(METAMASK(2)))
+  expect((await row.locator('.addr').textContent())?.toLowerCase()).toBe(shortAddress(METAMASK(FIRST_SEPARATE + 1)))
   expect(await row.locator('input[type="checkbox"]').first().isChecked()).toBe(true)
   expect(await row.locator('input[type="checkbox"]').nth(1).isChecked()).toBe(true)
   await row.locator('select').selectOption({ label: 'Ledger Live path' })
-  expect(await waitFor(async () => (await row.locator('.addr').getAttribute('title'))?.toLowerCase() === LEDGER(2))).toBe(true)
-  expect(same(await addressOf(picked), LEDGER(2))).toBe(true)
+  expect(await waitFor(async () => (await row.locator('.addr').getAttribute('title'))?.toLowerCase() === LEDGER(FIRST_SEPARATE + 1))).toBe(true)
+  expect(same(await addressOf(picked), LEDGER(FIRST_SEPARATE + 1))).toBe(true)
   expect(same(await addressOf(followed), ETH_ADDRESS_0)).toBe(true)
 
   // The Addresses view: Legacy becomes the default after a question; the site that followed moves, the site that took a list does not.
@@ -229,7 +243,7 @@ it('moves a site to the list the person picked for it only, and a change of the 
   expect(await waitFor(async () => (await ethereum.locator('select option').first().textContent()) === 'Legacy path, default')).toBe(true)
   expect(await ethereum.getByRole('button', { name: 'Use for new sites' }).count()).toBe(0)
   expect(same(await addressOf(followed), LEGACY(0))).toBe(true)
-  expect(same(await addressOf(picked), LEDGER(2))).toBe(true)
+  expect(same(await addressOf(picked), LEDGER(FIRST_SEPARATE + 1))).toBe(true)
 
   // The switch for an address of its own, off: the site is on the main group again, still on the list it picked.
   page = await openWallet('/connections', 'Connections')
@@ -263,22 +277,23 @@ it('switches a site off: its handle fails, its next request is asked even at Lev
   expect(await waitFor(async () => (await activeTabId(chrome)) === opened.tabId)).toBe(true)
   expect(await callHeld(off.server, opened.view, 'getAddresses', [])).not.toBe('ok')
 
-  // Its next orivon.use is a question, not the rule again.
-  const asked = connect(off, opened.view)
+  // Its next orivon.use is a question, not the rule again, also for a group it did not hold when it was switched off. A Not now ends the asking for the visit, so each is asked in a visit of its own.
+  const other = connect(off, opened.view, ['sign'], 'signMessage', [bytesOf('after switch-off')])
+  const first = await waitQuestion(app)
+  await first.waitForSelector('.q:not(.arming)')
+  expect(other.settled(), 'the call waits for the person').toBe(false)
+  await answerQuestion(app, 'Not now')
+  await other.address
+  await closeSiteTab(app, chrome, opened.tabId, off.origin)
+
+  const again = await visitInNewTab(app, chrome, `${off.origin}/`)
+  const asked = connect(off, again.view)
   const question = await waitQuestion(app)
   await question.waitForSelector('.q:not(.arming)')
   expect(asked.settled(), 'the call waits for the person').toBe(false)
   await answerQuestion(app, 'Not now')
   expect(await asked.address).toBeUndefined()
-
-  // Nor does it come back through a group it did not hold when it was switched off.
-  const other = connect(off, opened.view, ['sign'], 'signMessage', [bytesOf('after switch-off')])
-  const second = await waitQuestion(app)
-  await second.waitForSelector('.q:not(.arming)')
-  expect(other.settled(), 'the call waits for the person').toBe(false)
-  await answerQuestion(app, 'Not now')
-  await other.address
-  await closeSiteTab(app, chrome, opened.tabId, off.origin)
+  await closeSiteTab(app, chrome, again.tabId, off.origin)
 
   // The other Level 4 site is still connected without one.
   expect(await addressOf(stays)).toBeDefined()
@@ -340,14 +355,18 @@ it('shows a signature made while the Activity view is open, with no reload', asy
   const site = await signer('lists-signs-live')
   await site.sign('before opening', 'confirm')
   const page = await openWallet('/activity', 'Activity')
-  await page.locator('.atable.log tbody tr').first().waitFor()
+  // The page may be the one an earlier case filtered to one site: show every site again.
+  if (await page.getByLabel('Site').count() > 0) await page.getByLabel('Site').selectOption('')
+  const host = site.origin.replace('http://', '')
+  expect(await waitFor(async () => ((await page.locator('.atable.log tbody').textContent()) ?? '').includes(host))).toBe(true)
   const held = await page.locator('.atable.log tbody tr').count()
   const walletTab = await activeTabId(chrome)
   await page.evaluate(() => { (window as unknown as { keptAcrossSigning: boolean }).keptAcrossSigning = true })
   await site.sign('while open', 'reject')
   await chrome.evaluate((id) => { document.querySelector<HTMLElement>(`.tab[data-id="${id}"]`)?.click() }, walletTab)
   expect(await waitFor(async () => (await activeTabId(chrome)) === walletTab)).toBe(true)
-  expect(await waitFor(async () => (await page.locator('.atable.log tbody tr').count()) === held + 1, 20_000)).toBe(true)
+  await waitFor(async () => (await page.locator('.atable.log tbody tr').count()) === held + 1, 20_000)
+  expect(await page.locator('.atable.log tbody tr').count()).toBe(held + 1)
   expect(await page.locator('.atable.log tbody tr td:nth-child(5)').first().textContent()).toBe('Rejected')
   expect(await page.evaluate(() => (window as unknown as { keptAcrossSigning?: boolean }).keptAcrossSigning), 'the page was not reloaded').toBe(true)
   expect(await noNativeDialogs(app)).toEqual([])

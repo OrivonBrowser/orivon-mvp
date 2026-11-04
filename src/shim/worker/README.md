@@ -18,6 +18,13 @@ what its page could, since it is the app's own code
 ([`ADR-0040`](../../../docs/decisions/ADR-0040-native-shaped-node-features-run-as-webassembly.md)).
 Durable: it uses Web Workers, `MessagePort` and JSPI, no Electron API.
 
+**`orivon.pay` and `orivon.use` are the calls made at the top of a Worker's `orivon`** (`orivon-client.ts`'s `TOP_LEVEL_CALLABLE`); every other member
+is a namespace. A handle the page returns with a Promise-valued property (a payment's `done`) is described to the Worker with that name listed as
+awaited and left out of its data. The client rebuilds it as one call that settles when the page's promise does, with a no-op catch on it, as `closed`
+has, so a rejection nobody reads is not the Worker's unhandled one. The server records those promises when it describes the handle and serves each
+once, never reading the live handle for a name a Worker sends, and a synchronous reply refuses a handle that holds one. A Worker's call reaches the
+page's own function when it arrives, so what the page checks of the person (a payment's click) is checked then, not when the Worker started.
+
 **`host.ts`/`host-protocol.ts`: the child host's own relay** (ADR-0046). A spawn or a fork runs in
 a Worker of the app's hidden host, never the page that started it; `host.ts` is what runs inside
 that host, one real Worker per child, relaying between the Worker's ordinary `./protocol.ts`
@@ -213,7 +220,7 @@ tried, and the document, holding no network for it, answers every request `denie
 and a write one request of at most 64 KiB: bytes travel as messages between the Worker and its document, never on the host's
 channel of calls, and the document tells the browser a byte was consumed only when a read hands it over, so the broker's credit
 window still bounds what is buffered. The Worker is untrusted, so the document checks every request, names a socket by a number
-of its own, and caps a session at `MAX_SOCKETS`. A listener and a datagram socket are refused at every scope, because a refused
+of its own, and caps a session at `MAX_SOCKETS`, the connections still opening counted with the open ones. A listener and a datagram socket are refused at every scope, because a refused
 network bind is retried on loopback (`../bind-scope.ts`) and a binding that served the retry would leave a port any local process
 can reach. A revoked grant is read as `WasiTerminated`, and the Worker reports itself failed so the document stops it and closes
 its sockets.

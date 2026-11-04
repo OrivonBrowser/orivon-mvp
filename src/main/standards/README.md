@@ -85,8 +85,19 @@ ship receives the context alone.
 **A routed app's reads of Ethereum, IPFS and Swarm are `unavailable`.** The verifier host carries no installed app's
 route, so it would answer them on the direct route and an offchain lookup or a peer would see the address the
 tunnel hides. `builtin-providers/environment.ts` (`servedForHost`) refuses them before the host is asked, as the loader
-pauses an app's update checks, and `install-standards.ts` says which origins are routed apps. A website in a tunnel's
+pauses an app's update checks, and `install-standards.ts` says which origins are routed apps. It looks at both parties of the
+call: a read an integration makes inside an app's call is refused as the app's own is. A website in a tunnel's
 profile is not refused: its reads travel its tunnel.
+
+**An installed node or resolver is asked only for a call its own route can carry.** `hosted-providers.ts` gives the provider of an installed
+row the check `network-nodes/serve-check.ts` applies to the browser's own nodes, before the host's channel is asked: a call that serves a
+routed app is `unavailable`, and so is one that serves a website on a tunnel of its own or in a tab with a tunnel choice unless the site that offered the integration leaves by that
+same tunnel (the route its requests take, `RouteHub.kindOf`). The router then walks on to the next provider, the light client or the tunnel's
+own client. A row whose type reaches no network and that calls no other code is not looked at, since it has no address to show.
+
+**A read follows the route of the party the chain serves.** The providers that ask the host tell it the origin `routeOriginOf` names: the
+party of the chain when there is one, else the caller. A resolver that reads IPFS inside a tunnelled site's call is therefore read through
+the site's tunnel, never through the route of the resolver's own site. The caller stays the principal whose space the work happens in.
 
 **A refusal of the host is the request's fault or the source's.** `builtin-providers/environment.ts` maps a
 refusal to `invalid` (except a log query over its range, which is `limit`, and `feeHistory`, which a light client

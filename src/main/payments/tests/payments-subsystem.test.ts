@@ -8,8 +8,8 @@ import { MULTICALL3 } from '../../../wallet/eth/eth-token-calls.js'
 import { emptyTriageState } from '../../../wallet/address-groups.js'
 import { describeBuiltins } from '../../integrations/builtins/index.js'
 import { PAYMENT_KEY } from '../facilitator-registry.js'
-import { createPaymentsServices } from '../payments-subsystem.js'
-import type { PaymentsOptions } from '../payments-subsystem.js'
+import { createPaymentsServices, storedRules } from '../payments-subsystem.js'
+import type { PaymentsOptions, PaymentsServices } from '../payments-subsystem.js'
 
 const SITE = 'https://shop.eth'
 const direct: IntegrationEntry = { id: DIRECT_TRANSFER_ID, type: 'payment', key: PAYMENT_KEY, builtIn: true, name: 'Direct transfer (built in)', scope: 'browser', state: 'on', order: 0, installedAt: 0 }
@@ -135,5 +135,24 @@ describe('the payments services', () => {
   it('has no route when the person turned the direct transfer off', () => {
     const r = services({ entries: () => [{ ...direct, state: 'off' }] })
     expect(r.services.facilitators(SITE)).toEqual([])
+  })
+})
+
+describe('the rules the runner judges by when none are provided', () => {
+  it('are the ones the person stored, read at each call, and none before the payments start', () => {
+    let started: PaymentsServices | undefined
+    const source = storedRules(() => started)
+    expect(source.rules().ethereum).toEqual([])
+    started = services().services
+    started.ruleSettings.set('ethereum', 'never-custodial', { kind: 'never-custodial' })
+    expect(source.rules().ethereum).toEqual([{ kind: 'never-custodial' }])
+    started.ruleSettings.set('ethereum', 'never-custodial', undefined)
+    expect(source.rules().ethereum).toEqual([])
+  })
+
+  it('price only a fee of nothing, so a max-fee rule is broken by a fee it cannot price', () => {
+    const context = storedRules(() => undefined).ruleContext({ symbol: 'ETH', decimals: 18 })
+    expect(context.priceFee({ amount: 0n } as never)).toBe(0n)
+    expect(context.priceFee({ amount: 21_000n } as never)).toBeUndefined()
   })
 })

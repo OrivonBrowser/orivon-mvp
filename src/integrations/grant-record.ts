@@ -44,6 +44,8 @@ export interface IntegrationGrant {
   /** The bundle of the offering site pinned for this integration. */
   readonly bundleHash?: string
   readonly conformance?: GrantConformance
+  /** For an Address list: how it described itself for each code when it was added or last updated (`pinOfList`), which a later description is held to. */
+  readonly listPins?: Readonly<Record<StandardCode, string>>
   /** Who published the site when the person accepted it, read at a proven block. Absent: none was recorded, which stops the integration at the next check. Every later read is compared with this and nothing else. */
   readonly publisher?: Publisher
   /** Present while the integration waits for the person to accept its publisher: its rows are off and its host is not started. */

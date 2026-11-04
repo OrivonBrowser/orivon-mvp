@@ -148,6 +148,8 @@ async function dispatch (
     case 'pay.status':
       return await dispatchPay(broker, origin, method, payload, requestGrantCtx, event, abandoned, windowForSender)
     case 'compat.ethereum':
+    case 'compat.bitcoin':
+    case 'compat.awaitEvent':
       return await dispatchCompat(broker, origin, method, payload, requestGrantCtx, event, abandoned, windowForSender)
     default: {
       // Exhaustiveness check: if ControlMethod (control-methods.ts) ever

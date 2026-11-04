@@ -26,6 +26,9 @@ export interface FixedListInfo extends ListBase {
 /** The plain data of a list, which is all the triage reads. */
 export type AddressListInfo = DerivationListInfo | FixedListInfo
 
+/** What an install pins of a list's description: a list that later describes itself differently is no longer the one the person added. */
+export const pinOfList = (list: AddressListInfo): string => JSON.stringify(list.kind === 'derivation' ? [list.kind, list.pathTemplate, list.format ?? null] : [list.kind])
+
 export interface AddressRange {
   readonly start: number
   readonly count: number

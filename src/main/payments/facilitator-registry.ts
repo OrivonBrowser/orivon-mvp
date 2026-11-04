@@ -19,6 +19,8 @@ export interface FacilitatorSource {
   readonly create: (origin: string) => Facilitator
   /** The assets it can start a route from, now. */
   readonly assets: () => readonly SupportedAsset[]
+  /** The privacy protocols (`railgun`) it can shield a payment through, now. A facilitator that shields nothing leaves it out. */
+  readonly shielding?: () => readonly string[]
 }
 
 /** The facilitators of the payment rows the person installed, which are reached over the integration channel. */
@@ -34,6 +36,12 @@ export interface FacilitatorRegistry {
   active: (origin: string) => readonly Facilitator[]
   /** What the planner may ask quotes for: the assets of the facilitators that are on, once each. */
   supportedAssets: () => readonly SupportedAsset[]
+  /** The ids of every facilitator that has a row, on or off, in the person's order: the priority a ranking reads. None in a private session. */
+  priority: () => readonly string[]
+  /** The ids of the rows of the payment type, whether or not a facilitator stands behind them. */
+  rowIds: () => readonly string[]
+  /** The protocols the facilitators that are on can shield through, once each. */
+  shielding: () => readonly string[]
 }
 
 export interface FacilitatorRegistryOptions {
@@ -60,6 +68,7 @@ export function createFacilitatorRegistry (options: FacilitatorRegistryOptions):
       return entry.builtIn || installed === undefined ? [] : [{ entry, create: (origin) => installed.create(entry, origin), assets: () => installed.assets(entry) }]
     })
   }
+  const rowIds = (): readonly string[] => entriesOf(options.entries(), 'payment', PAYMENT_KEY).map((entry) => entry.id)
   return {
     active: (origin) => rows().flatMap(({ entry, create }) => {
       const facilitator = create(origin)
@@ -73,6 +82,9 @@ export function createFacilitatorRegistry (options: FacilitatorRegistryOptions):
         seen.add(key)
         return true
       })
-    }
+    },
+    priority: () => options.privateSession ? [] : rowIds(),
+    rowIds,
+    shielding: () => [...new Set(rows().flatMap(({ source }) => source.shielding?.() ?? []))]
   }
 }
