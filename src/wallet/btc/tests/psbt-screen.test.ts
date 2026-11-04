@@ -21,6 +21,8 @@ const paying = (extra: Partial<SpendInput> = {}): SpendInput => ({ script: PAYME
 const foreignInput = (extra: Partial<SpendInput> = {}): SpendInput => ({ script: ownScript(BIP84(50), 'p2wpkh'), amount: 50_000n, proof: true, ...extra })
 /** An input of the person's, at the index nobody was given, that lists the person's key as a signer would find it. */
 const hiddenCoin = (): SpendInput => ({ script: ownScript(OTHER_PATH, 'p2wpkh'), amount: 80_000n, proof: true, path: OTHER_PATH, kind: 'p2wpkh', fingerprint: MASTER_FINGERPRINT })
+/** The change coin of the request's own index: its key is one the signer signs with, though no address was given for it. */
+const changeCoin = (): SpendInput => ({ script: ownScript(BIP84(0, 1), 'p2wpkh'), amount: 80_000n, proof: true, path: BIP84(0, 1), kind: 'p2wpkh', fingerprint: MASTER_FINGERPRINT })
 
 function signer (): BtcSigner {
   return { fingerprint: MASTER_FINGERPRINT, privateKeyAt: (path) => { const key = privateKeyAt(path); return key.length === 0 ? null : key } }
@@ -57,8 +59,8 @@ describe('screening the inputs a page asks to sign', () => {
   })
 
   it('takes the key origin off an input the page did not name, so a marketplace PSBT cannot spend a second coin of the person\'s', () => {
-    const built = buildPsbt([paying({ path: BIP84(0), kind: 'p2wpkh', fingerprint: MASTER_FINGERPRINT }), hiddenCoin()], [{ script: DESTINATION, amount: 170_000n }])
-    // Unscreened, the signer signs both: it signs every input that lists the person's key.
+    const built = buildPsbt([paying({ path: BIP84(0), kind: 'p2wpkh', fingerprint: MASTER_FINGERPRINT }), changeCoin()], [{ script: DESTINATION, amount: 170_000n }])
+    // Unscreened, the signer signs both: each lists a key of the request's own index.
     const unscreened = signBtcPayload(request(built.bytes), signer())
     expect(unscreened.ok && signedInputs(unscreened.signature)).toEqual([0, 1])
 

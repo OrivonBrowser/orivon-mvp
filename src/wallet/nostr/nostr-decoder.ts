@@ -27,11 +27,16 @@ const KINDS: ReadonlyMap<number, KindInfo> = new Map([
   [7, { name: 'a reaction', tone: 'low' }],
   [14, { name: 'a private chat message', tone: 'medium' }],
   [10_002, { name: 'a relay list', tone: 'high', effect: 'It replaces the relays others use to reach this key.' }],
-  [22_242, { name: 'a relay login', tone: 'high', effect: 'It proves to a relay that this key is yours.' }]
+  [22_242, { name: 'a relay login', tone: 'high', effect: 'It proves to a relay that this key is yours.' }],
+  [27_235, { name: 'an HTTP login', tone: 'high', effect: 'It lets whoever receives it act as this key for the web request named next.' }]
 ])
+
+const RELAY_LOGIN = 22_242
+const HTTP_LOGIN = 27_235
 
 const DELEGATION = 'It lets another key sign for this key.'
 const PREVIEW_CHARS = 80
+const METHOD_CHARS = 12
 const TAG_NAMES_SHOWN = 6
 const TAG_NAME_CHARS = 8
 const NIP04_PAYLOAD = /^[A-Za-z0-9+/]+={0,2}\?iv=[A-Za-z0-9+/]{22}==$/
@@ -52,10 +57,10 @@ export function nostrTonePayload (payload: Uint8Array): NostrTone | null {
 }
 
 /** The start of `text` on one line, quoted, with nothing in it that hides or reorders what follows. */
-function preview (text: string): string {
+function preview (text: string, max = PREVIEW_CHARS): string {
   const flat = text.replace(HIDDEN, ' ').replace(/\s+/g, ' ').trim()
   const letters = Array.from(flat)
-  return JSON.stringify(letters.length > PREVIEW_CHARS ? `${letters.slice(0, PREVIEW_CHARS).join('')}...` : flat)
+  return JSON.stringify(letters.length > max ? `${letters.slice(0, max).join('')}...` : flat)
 }
 
 function tagSummary (tags: NostrEventFields['tags']): string {
@@ -68,10 +73,52 @@ function tagSummary (tags: NostrEventFields['tags']): string {
   return `${shown.join(', ')}${counts.size > TAG_NAMES_SHOWN ? ', ...' : ''}`
 }
 
-function eventFacts (event: NostrEventFields): string {
+/** The value of the tag named `name` when the event has exactly one such tag and it says something, else null. */
+function singleTag (tags: NostrEventFields['tags'], name: string): string | null {
+  const found = tags.filter((tag) => tag[0] === name)
+  const value = found.length === 1 ? found[0]?.[1] : undefined
+  return value === undefined || value.trim() === '' ? null : value
+}
+
+/** The address a login names, or null when it is not a plain address of the given schemes or hides another host behind a user name. */
+function loginAddress (value: string, schemes: readonly string[]): URL | null {
+  try {
+    const url = new URL(value)
+    return schemes.includes(url.protocol) && url.username === '' && url.password === '' && url.host !== '' ? url : null
+  } catch {
+    return null
+  }
+}
+
+/** The host of a login's address first, then the address: a long address cannot push the host that really answers out of the preview. */
+const addressText = (url: URL, value: string): string => `${preview(url.host)} (${preview(value)})`
+
+/**
+ * The line that says where a login logs in: the relay of a relay login, the method and address of an HTTP login, '' for a
+ * kind that is no login, and null when a login does not name exactly one place, or names one that cannot be read as an address, because the person could not tell where it works.
+ */
+function loginTarget (event: NostrEventFields): string | null {
+  if (event.kind === RELAY_LOGIN) {
+    const relay = singleTag(event.tags, 'relay')
+    const url = relay === null ? null : loginAddress(relay, ['ws:', 'wss:'])
+    return relay === null || url === null ? null : `Relay: ${addressText(url, relay)}.`
+  }
+  if (event.kind === HTTP_LOGIN) {
+    const method = singleTag(event.tags, 'method')
+    const address = singleTag(event.tags, 'u')
+    const url = address === null ? null : loginAddress(address, ['http:', 'https:'])
+    return method === null || address === null || url === null ? null : `For: ${preview(method, METHOD_CHARS)} ${addressText(url, address)}.`
+  }
+  return ''
+}
+
+function eventFacts (event: NostrEventFields): string | null {
   const info = KINDS.get(event.kind)
+  const target = loginTarget(event)
+  if (target === null) return null
   const parts = [`Sign ${info?.name ?? 'an event'} (kind ${event.kind}).`]
   if (info?.effect !== undefined) parts.push(info.effect)
+  if (target !== '') parts.push(target)
   if (event.tags.some((tag) => tag[0] === 'delegation')) parts.push(DELEGATION)
   if (info?.sealed === true && NIP04_PAYLOAD.test(event.content)) parts.push('Its text is encrypted.')
   else if (event.content.length > 0) parts.push(`Text: ${preview(event.content)}.`)
