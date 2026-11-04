@@ -16,12 +16,15 @@ stands in the wallet where the built-in Account stands, so the triage, the addre
   outside them is refused before it is sent. Only an id, a scheme, a path, a payload type and bytes are sent: no caller, no origin,
   no word about whom the signature is for.
 - **The key is the one it first gave, and every signature is checked against it.** The first public key answered for an account,
-  scheme and path is held for as long as the Account stays as installed; another one later ends the call and counts against the
+  scheme and path is held for as long as the Account stays installed, in a file of the profile that outlives a run, a switch off and
+  on and an update of its declaration, and goes with the Account when it is removed; another one later ends the call and counts against the
   integration. A signature is verified against that key over the digest the browser computes from the payload it sent
   (`src/wallet/verify-signature.ts`), never one in the reply. A payload type the browser cannot recompute (a PSBT) is refused before
   the Account is asked, not passed through unverified. A mismatch fails the call with "Your account returned a signature that does
   not match its key." and counts as a strike. This stands in for a conformance badge: an Account is checked by what it does, call by call.
 - **What it may reach is fixed at install, for the whole declaration.** Keys held `here` or on a `device`: no uses and no network.
+  An Account that lists USB devices (`hid`) holds every key on the `device` and has no uses, so the key label it gives cannot join the
+  person's hardware to a network transport.
   Keys held `elsewhere`: every descriptor names the same one network-node transport, and that code is the Account's only use.
   Anything else is refused with "An Account may reach only the one transport its keys need (CODE)." The Account's own transport is
   exempt from the reach check that every other integration passes, because reaching it is what the declaration is for. The install
@@ -31,7 +34,8 @@ stands in the wallet where the built-in Account stands, so the triage, the addre
   them, the default by the person's order first and preselected, each with where it is kept (the host of the registry's origin, or
   `this computer`) and the address it would give. The label an Account gives its account is stripped of control, format and
   bidirectional characters and brackets, cut to 40 characters, and replaced by `Account` when it says or reads as `this computer` or
-  the built-in's name. The Account shown to the person is the Account kept for that site, even when it is the default.
+  the built-in's name (a letter of another script that draws like a Latin one reads as that letter). Wherever the account is drawn it is
+  named with the host it comes from, so a label alone is never what tells two accounts apart. The Account shown to the person is the Account kept for that site, even when it is the default.
 - **Installed vault Accounts feed the saved-passwords code.** An installed Account that declares a symmetric descriptor with
   `password-entry` is asked by `PASSWORD_0_1` beside the built-in vault, each alone.
 - **A silent Account cannot stall the wallet.** The first read of an Account's accounts is waited for less than the wallet's part of

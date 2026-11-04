@@ -157,6 +157,12 @@ export function readStoredGrants (userData: string, log: Log = () => {}): readon
   return read.kind === 'read' ? parseGrants(read.file.grants).grants : []
 }
 
+/** The records of the folder `userData`, or undefined when the file is not there or cannot be read as a file of this version: unlike `readStoredGrants`, what it does not say is not read as "no records". */
+export function readStoredGrantsIfPresent (userData: string, log: Log = () => {}): readonly IntegrationGrant[] | undefined {
+  const read = readStoredFile(join(userData, INTEGRATIONS_DIR, GRANTS_FILE), FILE_VERSION, log, { setAside: false })
+  return read.kind === 'read' ? parseGrants(read.file.grants).grants : undefined
+}
+
 export const serializeGrants = (grants: readonly IntegrationGrant[]): string => JSON.stringify({ version: FILE_VERSION, grants })
 
 /** The change could not be kept. */

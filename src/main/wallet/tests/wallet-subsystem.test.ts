@@ -155,7 +155,7 @@ describe('the wallet subsystem and the signer', () => {
 
     const session = profileDir()
     const borrower = createWalletSubsystem({ storage: () => fakeKeyring(), testPhrase: () => undefined, signer })
-    const allowed = { app: { getPath: () => session }, privateSession: true, privateKeystore: file, integrations: { entries: () => [{ id: 'builtin:orivon-mnemonic' }] } } as unknown as SubsystemContext
+    const allowed = { app: { getPath: () => session }, privateSession: true, privateKeystore: file, integrations: { entries: () => [{ id: 'builtin:orivon-mnemonic' }], onChange: () => () => undefined } } as unknown as SubsystemContext
     await borrower.afterReady?.(allowed)
     await settled()
     expect(await walletServices()?.account.accountList()).toMatchObject([{ id, type: 'mnemonic', state: 'ready', providerOrigin: 'builtin' }])
@@ -182,7 +182,7 @@ describe('the wallet subsystem and the signer', () => {
     try {
       expect(runtime?.launch.kind).toBe('private')
       const ctx = createSubsystemContext(app as never, runtime?.isPrivate === true, null, runtime?.launch.kind === 'private' ? runtime.launch.keystore : undefined)
-      const entries = { entries: () => [{ id: 'builtin:orivon-mnemonic' }] }
+      const entries = { entries: () => [{ id: 'builtin:orivon-mnemonic' }], onChange: () => () => undefined }
       const borrower = createWalletSubsystem({ storage: () => fakeKeyring(), testPhrase: () => undefined, signer })
       await borrower.afterReady?.(Object.create(ctx, { integrations: { value: entries } }) as SubsystemContext)
       await settled()

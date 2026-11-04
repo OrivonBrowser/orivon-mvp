@@ -4785,6 +4785,43 @@ PT-FX-64-3  A hidden integration page that calls window.print() raises no print 
   Status:    open
 ````
 
+### FX-69 Hardware and third-party Accounts: pinned keys, USB with no network, serial-less devices, private copies, confusable names
+
+````
+PT-FX-69-1  A real hardware wallet reports a serial number to WebHID on each system, so the strip still offers it
+  Added:     2026-11-04, FX-69, branch wip/int-FX-69
+  Check:     That a real Ledger device (a Nano S Plus or a Nano X) reports a non-empty serialNumber through navigator.hid on Windows, macOS and Linux, so the strip of an Account's sheet offers it, and that the same device unplugged and plugged into another port is still approved
+  Why here:  The unit tests and the virtual device use a serial number the test chose. A device that reports none on some system would, since this change, never appear in the strip, and only a real device on each system's HID stack shows whether Ledger's answers survive it
+  Setup:     A test build of this branch on a Windows, a macOS and a Linux computer, each with a fresh profile; a real Ledger device with the Ethereum app open; the Ledger Account fixture installed with its USB row on
+  Steps:     1. Open the Account's sheet and let its panel ask for a device. 2. Read the strip's second line. 3. Press Connect. 4. Unplug the device, plug it into another port and let the panel ask again
+  Expected:  Step 2: the strip names the device and shows a serial number after "serial number". Step 3: the panel is given the device. Step 4: the device is listed with no new strip
+  Failure:   A sheet whose panel is told there is no device while the device is plugged in and its Ethereum app is open on a system: that system reports no serial number for the device, and the approval needs another identity there
+  Evidence:  A screenshot of the strip on each system
+  Status:    open
+
+PT-FX-69-2  An installed Account that answers another key after a restart is refused, and a reinstall starts afresh, on each system
+  Added:     2026-11-04, FX-69, branch wip/int-FX-69
+  Check:     That an installed Account which gave one public key for a path and, after the browser is restarted, gives another one for the same path is refused and counted against, that the site's address does not move, and that removing the Account and installing it again lets it give a new key
+  Why here:  The unit tests restart the pin store over a folder in one process; only a real profile on each system shows the file kept by the first run is read by the second, written atomically on Windows, and dropped by a real removal
+  Setup:     A test build of this branch on Windows, macOS and Linux with a fresh profile; the test Account of the fixture site, switched to answer a second key for the same path on a flag file; a test page connected to the wallet code ETH_0_1 that shows its address
+  Steps:     1. Install the Account and connect the page; note the address. 2. Quit the browser, set the flag so the Account answers another key, start the browser, reopen the page and press Connect again. 3. Open orivon://integrations and read the Account's health. 4. Remove the Account and install it again with the flag set; connect the page
+  Expected:  Step 2: the page's address is the one noted in step 1, or no address when the Account is asked. Step 3: the Account shows a failure that says it answered a different key for an address it gave before and that the new key was refused. Step 4: the page is given an address from the second key
+  Failure:   The page is given an address from the second key in step 2: the first key was not kept across the restart. An address from the first key in step 4: removing the Account did not drop it
+  Evidence:  The addresses of the three steps and the Account's health text
+  Status:    open
+
+PT-FX-69-3  A private window that is already open loses an Account's USB device within seconds of the profile taking the row back, and when the Account is removed
+  Added:     2026-11-04, FX-69, branch wip/int-FX-69
+  Check:     That a private window opened while a hardware-wallet Account was allowed there stops listing and using the device, and its open connection closes, within a few seconds of the normal window switching the Account's USB row off, switching the Account off, or removing it
+  Why here:  The unit tests run the follower over two folders in one process; only two real browser processes show the private one reading the profile's files while both run, and a real device shows the connection closing
+  Setup:     A test build of this branch on Windows, macOS and Linux with a fresh profile; a real Ledger device (or the virtual device on Linux) with the Ethereum app open; the hardware-wallet fixture Account installed with its USB row on and Allow in private windows on
+  Steps:     1. Open a private window from the profile, open the Account's sheet in it and connect the device through the strip. 2. In the normal window open the Account's page in orivon://integrations and switch its USB row off. 3. Within five seconds, in the private window ask the Account to sign again. 4. Repeat steps 1 to 3 with the Account switched off in the profile, and again with it removed
+  Expected:  Step 3: the private window's panel finds no device, the sign request fails as without a device, and the device's connection is closed in the system's USB list. After the repeats: the Account is off in the private window in the second and third runs
+  Failure:   The private window still signs through the device after five seconds: the copy did not follow the profile
+  Evidence:  The private window's answer to the sign request after each run, and the USB list of the system after step 3
+  Status:    open
+````
+
 ### FX-72 Payment checks: orivon.pay is refused to a plain-http page, and the sheet for Ether left in Uniswap's router is severe whatever a one-wei transfer says
 
 ````
