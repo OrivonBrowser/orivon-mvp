@@ -15,6 +15,8 @@ export const DENIED_MESSAGE = 'orivon.pay: the payment was not made'
 /** What the page recorded of one call to `orivon.pay`: how the call itself ended, then how the payment did. */
 export interface PaySeen {
   readonly error?: string
+  /** The words the refusal of the call itself came with. */
+  readonly message?: string
   readonly id?: string
   readonly ended?: { readonly receipt?: unknown, readonly error?: string, readonly message?: string }
   readonly closed: boolean
@@ -45,7 +47,7 @@ export async function armButton (site: AppServer, view: Page, calls = 1, request
           record['handle'] = payment
           payment.done.then((receipt) => { record['ended'] = { receipt } }, (error: { code?: string, message?: string }) => { record['ended'] = { error: error.code, message: error.message } })
           payment.closed.then(() => { record['closed'] = true }, () => {})
-        }, (error: { code?: string }) => { record['error'] = error.code })
+        }, (error: { code?: string, message?: string }) => { record['error'] = error.code; record['message'] = error.message })
       }
     })
   }, request, calls)
@@ -57,7 +59,7 @@ export async function click (view: Page): Promise<void> {
 
 export async function seen (site: AppServer, view: Page): Promise<PaySeen[]> {
   return await pageCall(site, view, () => (window as unknown as { __pays: Array<Record<string, unknown>> }).__pays.map((record) => ({
-    error: record['error'], id: record['id'], ended: record['ended'], closed: record['closed'], frozen: record['frozen']
+    error: record['error'], message: record['message'], id: record['id'], ended: record['ended'], closed: record['closed'], frozen: record['frozen']
   })) as unknown[]) as PaySeen[]
 }
 
