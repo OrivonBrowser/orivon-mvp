@@ -70,13 +70,14 @@ function sighashAllowed (kind: 'p2wpkh' | 'p2tr', type: number | undefined): boo
 
 /**
  * Whether `entry` names a key of this seed that controls the input: its fingerprint is this seed's or zero (a filter),
- * its path is a Bitcoin path of the request's account, and the key derived at that path is the key the entry names and
- * pays to the input's own script. Returns the private key to sign with, or null.
+ * its path is the receive or change key of the request's own index (the two scripts the sheet counts as the person's),
+ * and the key derived at that path is the key the entry names and pays to the input's own script. Returns the private
+ * key to sign with, or null.
  */
 function ownKey (entry: Derivation, view: InputView, kind: 'p2wpkh' | 'p2tr', request: BtcPath, signer: BtcSigner): Uint8Array | null {
   if (entry.fingerprint !== 0 && entry.fingerprint !== signer.fingerprint) return null
   const parts = parseBtcPath(entry.path)
-  if (parts === null || !sameAccount(parts, request) || view.script === null) return null
+  if (parts === null || !sameAccount(parts, request) || parts.index !== request.index || view.script === null) return null
   const key = signer.privateKeyAt(btcPath(parts))
   if (key === null) return null
   const publicKey = compressedPublicKey(key)

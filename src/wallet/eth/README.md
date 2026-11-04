@@ -35,7 +35,7 @@ import nothing but the noble packages, because the main process loads it.
 describe the same bytes. The body is the unsigned transaction as EIP-155 or EIP-1559 serialises it, the raw message bytes, or
 the UTF-8 text of the typed-data request.
 
-**A router's memo is read, never believed.** `decoders/thorchain-router.ts` reads a call to the router pinned for the chain: the swap forms of the memo (`=`, `s`, `swap`) give the destination, the price limit, any affiliate and the expiry, and a limit of 0 is shown as no price protection. Any other memo shows its action and its quoted text and never reads as a swap to an address. The value of a deposit of the chain's own coin must equal its amount, and a token reads by the pinned table alone. A router not pinned for the chain is an unknown contract. The event reader in `thorchain-calls.ts` compares the first topic itself, because the ABI decoder is handed one event and does not.
+**A router's memo is read, never believed.** `decoders/thorchain-router.ts` reads a call to the router pinned for the chain: the swap forms of the memo (`=`, `s`, `swap`) give the destination, the price limit, any affiliate and the expiry, and a limit of 0 is shown as no price protection. The memo is the page's text: its destination is a quoted row labelled "Memo destination", outside the shell's own labels, and the headline never repeats it. The vault the call names receives the deposit and nothing here can tell it from an address the page chose, so every deposit carries a warning saying nothing in the request shows it is a THORChain vault, and the vault is the reading's `spender`, which makes the screening rate it as it rates an approved address ("not rated" for one nobody judged). Any other memo shows its action and its quoted text and never reads as a swap to an address. The value of a deposit of the chain's own coin must equal its amount, and a token reads by the pinned table alone. A router not pinned for the chain is an unknown contract. The event reader in `thorchain-calls.ts` compares the first topic itself, because the ABI decoder is handed one event and does not.
 
 **The facts are the payload's, never the Crypto's.** `prepare` returns `{ ok, request, carry }` and nothing more. The decoder
 runs over `request.payload` with the same readers the Account hashes with, so what the person is shown is what is signed:
@@ -64,7 +64,9 @@ A Permit2 allowance also has its own end date (`expiration`), shown apart from t
 
 **Unknown is said, not guessed.** A call is named only when its data is exactly the selector and one 32-byte word per
 argument of a function in the table, and an address word has no bits above 160. Any other data reads as "Contract call
-(unknown function 0x...)". A token the table does not know shows its amount in the smallest unit, with a warning.
+(unknown function 0x...)". A token the table does not know shows its amount in the smallest unit, with a warning. ERC-20 and
+ERC-721 share the selectors of `transferFrom` and `approve`, so at a contract the table does not know the one warning says
+the amount is in the smallest unit or, if it is an NFT collection, the number of the token the call moves or hands over (the number is not repeated, so the security rows stay on the line); a `transferFrom` there is rated severe. An approval of a pinned token is rated by its spender alone, as typed data is.
 
 **Text from a request is never shown raw.** A control or format character, a line or paragraph separator, a quote and a bar are
 spelled out or escaped (`\u{a}`, `\u{202e}`, `\"`, `\|`), and every value is cut to a length, so a message cannot fake a row, a
