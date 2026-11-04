@@ -4688,6 +4688,8 @@ PT-FX-74-3  The Libraries page says what removing a copy does, and a kept site l
   Expected:  Step 1: the line says a kept site shares its file with the copy so removing it takes nothing from that site, that the copy is kept again at a kept site's next load, and that a site that is not kept downloads the library again. Step 2: the button reads Press again: a kept site keeps its file, and is not cut off. Step 3: the copy leaves the list. Step 4: the kept site loads. Step 5: the copy is listed again. Step 6: the site loads, downloading the library
   Failure:   A kept site that does not load offline after the removal; the copy not listed again after the visit; a line or a button that is cut off, or unreadable in one colour scheme
   Evidence:  A screenshot of the page and of the armed button in each colour scheme on each system, and the log lines of the run
+  Status:    open
+````
 ### FX-71 Later legs and deadlines: a later leg prepared for less than the payee is owed stops, a parked leg is checked again before it is signed, and a request's deadline is kept by the sheet and the runner
 
 ````
