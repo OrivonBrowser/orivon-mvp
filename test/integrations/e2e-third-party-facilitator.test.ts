@@ -49,6 +49,23 @@ async function outcomes (target: ElectronApplication): Promise<Array<{ readonly 
   return await target.evaluate(() => [...((globalThis as unknown as { __orivonDevIntegrationInstall: { outcomes: Array<{ outcome: string }> } }).__orivonDevIntegrationInstall.outcomes)])
 }
 
+/** The sheet of the signature the payment asks for: the pay sheet draws it in the same window once the facilitator has answered, so wait until the routes are gone. */
+async function signatureSheet (): Promise<Page> {
+  let found: Page | undefined
+  const shown = await waitFor(async () => {
+    try {
+      const page = await waitConfirm(app, true, 3_000)
+      if ((await page.locator('.cs-route').count()) !== 0) return false
+      found = page
+      return true
+    } catch {
+      return false
+    }
+  }, 60_000)
+  expect(shown).toBe(true)
+  return found as Page
+}
+
 /** The amount the page asks for, 25.00 USD, in the units of the USDC the facilitator was asked about. */
 const ASKED = '25000000'
 
@@ -116,7 +133,7 @@ it('[app:pay-third-party-facilitator-quotes-without-addresses] asks the facilita
   await sheet.waitForSelector(`.cs-route:nth-child(${String(thirdParty + 1)})[data-selected]`)
   await sheet.waitForSelector('.cs[data-phase]:not(.arming)')
   await pressConfirm(sheet)
-  const signing = await waitConfirm(app, true, 60_000)
+  const signing = await signatureSheet()
   const said = await readConfirm(signing)
   expect(said.asker).toContain(site.origin.replace('http://', ''))
   // The facts are the browser's decoding of the bytes: the facilitator's own words (its refund promise, its name) are nowhere on the sheet.
