@@ -1,6 +1,6 @@
 // The failure of an integration, as a problem to note so a report can be about it, and the notes made of them. The Available
 // networks popup and the Integrations page's Health view both show a failing integration; they note it here, so one failure
-// has one note whichever of them is asked for a report. Pure: the clock comes in, and diagnostics is reached through the hook.
+// has one note whichever of them is asked for a report. Electron-free: the clock comes in, and diagnostics is reached through the hook.
 
 import type { IntegrationHealth } from '../../integrations/health.js'
 import { noteProblem, problemReportPath, REMEMBERED_NOTES } from '../diagnostics/problem-hook.js'
