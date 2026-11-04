@@ -299,7 +299,7 @@ function exposeFallback (): void {
       open: deniedRejection,
       userSelected: deniedRejection
     },
-    id: { publicKey: deniedRejection, sign: deniedRejection },
+    id: { publicKey: deniedRejection, sign: deniedRejection, requestIdentity: deniedRejection },
     secrets: { available: deniedRejection, encrypt: deniedRejection, decrypt: deniedRejection },
     trust: { websiteScore: deniedRejection },
     net: { lookup: deniedRejection },

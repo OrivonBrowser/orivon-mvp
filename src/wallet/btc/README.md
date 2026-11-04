@@ -39,9 +39,11 @@ amounts only: with a foreign input unproven it says the fee cannot be checked an
 check is skipped for a transaction with non-final inputs, which is why `attachProof` and `previousOutput` hash it themselves.
 
 **The handler signs an input only when the key is provably the person's.** A PSBT is the site's, so its key origins are claims.
-An input is signed when its derivation entry names a key whose path is `m/84'` or `m/86'` plus coin, account, chain and index, in
-the same account as the request's path, and the key the signer derives at that path is the key the entry names and the key the
-input's own script pays to. The entry's fingerprint must be the seed's or zero, and that is only a filter: a builder is not told
+An input is signed when its derivation entry names a key whose path is `m/84'` or `m/86'` plus coin, account, chain and index, with
+the request's own coin, account and index (chain 0 or 1: the receiving and the change key, the two scripts the sheet counts as
+the person's), and the key the signer derives at that path is the key the entry names and the key the input's own script pays to.
+Another address of the account, such as the main address when a site holds an address of its own, is left unsigned, so a site
+that learns another address's public key cannot have its coins spent under a sheet about its own. The entry's fingerprint must be the seed's or zero, and that is only a filter: a builder is not told
 the master fingerprint (the path `m` is outside the Crypto's key list), so a PSBT it builds writes zero, and the ownership proof
 is the public key, not the fingerprint. Anything else in the PSBT is left unsigned, and a request that leaves nothing to sign
 is refused. The sighash must be ALL (ECDSA) or DEFAULT or ALL (Taproot); `tapMerkleRoot` and a foreign `tapInternalKey` are
