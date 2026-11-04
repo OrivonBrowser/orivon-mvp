@@ -20,13 +20,14 @@ window.orivonIntegration.provide('FACILITATOR_0_1', {
   quote: async (context, request) => {
     state.quotes.push(request)
     const priced = await (await node(context)).price({ from: request.from.asset, to: request.to.asset, amount: request.amount })
+    // Each asset is its own object: the browser refuses a reply that reaches one value by two paths.
     return [{
-      from: request.from,
-      to: request.to,
+      from: { ...request.from },
+      to: { ...request.to },
       mechanism: 'swap',
       input: priced.input,
       output: request.amount,
-      fee: { asset: request.to, amount: priced.fee },
+      fee: { asset: { ...request.to }, amount: priced.fee },
       expiresAt: Date.now() + 120_000,
       duration: { expected: 120, worst: 900 },
       custody: 'custodial',
