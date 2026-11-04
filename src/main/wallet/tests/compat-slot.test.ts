@@ -29,11 +29,13 @@ describe('why a window has no Account', () => {
 })
 
 describe('the shims main serves', () => {
-  it('has the Ethereum one', () => {
-    const host = createCompatHost({ ethereum: { provided: () => true, whyUnavailable: () => 'no-account', notice: async () => {} } })
+  it('has the Ethereum one and the Nostr one, and the Ethereum events where they have a place to be kept', () => {
+    const deps = { provided: () => true, whyUnavailable: () => 'no-account' as const, notice: async () => {} }
+    const host = createCompatHost({ ethereum: deps, nostr: deps })
     expect(typeof host.ethereum).toBe('function')
+    expect(typeof host.nostr).toBe('function')
     expect(host.ethereumEvents, 'no events without a place to keep them').toBeUndefined()
-    expect(typeof createCompatHost({ ethereum: { provided: () => true, whyUnavailable: () => 'no-account', notice: async () => {} }, events: createCompatEvents() }).ethereumEvents).toBe('function')
+    expect(typeof createCompatHost({ ethereum: deps, nostr: deps, events: createCompatEvents() }).ethereumEvents).toBe('function')
   })
 
   it('are published on the context once, and refused before the standards have started', () => {
@@ -44,6 +46,7 @@ describe('the shims main serves', () => {
     expect(ctx.compat).toBeUndefined()
     installCompat(ctx, { connections })
     expect(typeof ctx.compat?.ethereum).toBe('function')
+    expect(typeof ctx.compat?.nostr).toBe('function')
     expect(() => { installCompat(ctx, { connections }) }).toThrow()
   })
 })

@@ -23,11 +23,13 @@ export interface NetworksPanel {
 export function createNetworksPanel (
   win: BaseWindow,
   contentView: View,
-  networks: Pick<NetworksSource, 'view' | 'setSwitch' | 'onChange'>,
+  networks: Pick<NetworksSource, 'view' | 'setSwitch' | 'onChange' | 'reportPath'>,
   dirname: string,
   activeContents: () => WebContents | undefined,
   openIntegrations: () => void = () => {},
-  integrationAction: (id: string, action: IntegrationAction) => void = () => {}
+  integrationAction: (id: string, action: IntegrationAction) => void = () => {},
+  /** Opens the report page at `path`, in a tab of the window. */
+  openReport: (path: string) => void = () => {}
 ): NetworksPanel {
   const popover = createPopoverView(win, contentView, {
     dirname,
@@ -38,7 +40,7 @@ export function createNetworksPanel (
     align: 'right',
     background: PANEL_POPOVER_BACKGROUND,
     activeContents,
-    registerIpc: (webContents, url, onContentHeight) => registerNetworksIpc(webContents, url, networks, onContentHeight, () => { popover.close() }, undefined, () => { popover.close(); openIntegrations() }, (id, action) => { if (action === 'import-phrase') popover.close(); integrationAction(id, action) })
+    registerIpc: (webContents, url, onContentHeight) => registerNetworksIpc(webContents, url, networks, onContentHeight, () => { popover.close() }, openReport, undefined, () => { popover.close(); openIntegrations() }, (id, action) => { if (action === 'import-phrase') popover.close(); integrationAction(id, action) })
   })
 
   return {

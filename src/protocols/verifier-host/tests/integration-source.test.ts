@@ -7,7 +7,6 @@ import { checkReport } from '../../../standards/record-identity.js'
 import type { GatheredFile, MountedSite } from '../../resolution/providers.js'
 import { ResolutionError } from '../../resolution/records.js'
 import type { NameRecord } from '../../resolution/records.js'
-import { pointerChainVerdict } from '../../resolution/pointer-chain.js'
 import { GatherCallFailed } from '../gather-asker.js'
 import type { GatherAsk, GatherAsker } from '../gather-asker.js'
 import { INTEGRATION_NOT_TUNNELLED, acceptedGatherSources, createIntegrationSource, gatherRows, gatherValueOf } from '../integration-source.js'
@@ -20,12 +19,11 @@ const ROW = 'https://arweave.example#arw-source'
 const SALT = 'aabbccdd'
 const ARW = 'a'.repeat(43)
 const SOURCE: GatherSource = { row: ROW, record: 'arw', name: 'Arweave example' }
-/** A source of IPFS records, whose pointer can be a mutable one. */
-const IPFS_SOURCE: GatherSource = { row: ROW, record: 'ipfs', name: 'Arweave example' }
 const TEXT = new TextEncoder()
 
-const arweave = (id = ARW): NameRecord => ({ type: 'arw', pointer: { kind: 'arweave', id }, provenance: { via: 'fixture' } })
+/** A record of a kind no source of Arweave or torrent records is mounted with. */
 const ipnsKey = (key = 'k51qzi5uqu5dexample'): NameRecord => ({ type: 'ipfs', pointer: { kind: 'ipns-key', key }, provenance: { via: 'fixture' } })
+const arweave = (id = ARW): NameRecord => ({ type: 'arw', pointer: { kind: 'arweave', id }, provenance: { via: 'fixture' } })
 const anchor = (bundleHash: string): NameRecord => ({ type: 'ddoc', pointer: { kind: 'ddoc-root', bundleHash }, provenance: { via: 'fixture' } })
 
 interface Call { readonly ask: GatherAsk }
@@ -119,10 +117,6 @@ describe('the value a source is mounted with', () => {
     expect(gatherValueOf('arw', { kind: 'arweave', id: ARW })).toBe(ARW)
     expect(gatherValueOf('magnet', { kind: 'magnet', infohash: 'ab'.repeat(20), version: 1 })).toBe(`btih:${'ab'.repeat(20)}`)
     expect(gatherValueOf('magnet', { kind: 'magnet', infohash: 'ab'.repeat(32), version: 2 })).toBe(`btmh:1220${'ab'.repeat(32)}`)
-    expect(gatherValueOf('ipfs', { kind: 'ipfs', cid: 'bafyexample' })).toBe('bafyexample')
-    expect(gatherValueOf('ipfs', { kind: 'ipns-key', key: 'k51abc' })).toBe('/ipns/k51abc')
-    expect(gatherValueOf('ipfs', { kind: 'dnslink', domain: 'example.com' })).toBe('/ipns/example.com')
-    expect(gatherValueOf('bzz', { kind: 'swarm', cid: 'bzzexample' })).toBe('bzzexample')
   })
 
   it('is none for a pointer of another kind, which the row then does not claim', () => {
@@ -180,23 +174,9 @@ describe('mounting', () => {
       expect(checkReport('arw', arweave(), { identity: `arw:${'b'.repeat(43)}` }, site.pointers)).toMatchObject({ ok: false })
     })
 
-    it('are kept for a mutable pointer, as the source\'s word, which the chain never counts as verified', async () => {
-      const { site } = await mounted({ files: {}, mount: { identity: 'cid:bafyexample', pointers: [{ step: 'ipns-record', subject: 'k51qzi5uqu5dexample', target: '/ipfs/bafyexample', sequence: '7' }] } },
-        undefined, [ipnsKey()], 'https://site.eth', IPFS_SOURCE)
-      expect(site.pointers).toHaveLength(2)
-      expect(site.pointers[1]).toEqual({ step: 'ipns-record', key: 'k51qzi5uqu5dexample', sequence: 7n, target: '/ipfs/bafyexample', viaSource: 'Arweave example' })
-      expect(pointerChainVerdict(site.pointers)).toMatchObject({ verified: false })
-    })
-
-    it('are at most four, in a shape, or the source has sent what no source may', async () => {
-      for (const pointers of [
-        Array.from({ length: 5 }, () => ({ step: 'ipns-record', subject: 'k', target: 't' })),
-        [{ step: 'ipns-record', subject: 'has a space', target: 't' }],
-        [{ step: 'ipns-record', subject: 'k', target: 't', sequence: '-1' }]
-      ]) {
-        const error = await failure(mounted({ files: {}, mount: { pointers } }, undefined, [ipnsKey()], 'https://site.eth', IPFS_SOURCE))
-        expect(error).toMatchObject({ failure: 'unverifiable', sourceFault: true })
-      }
+    it('are at most four, or the source has sent what no source may', async () => {
+      const pointers = Array.from({ length: 5 }, () => ({ step: 'ipns-record', subject: 'k', target: 't' }))
+      expect(await failure(mounted({ files: {}, mount: { pointers } }))).toMatchObject({ failure: 'unverifiable', sourceFault: true })
     })
   })
 
@@ -517,6 +497,12 @@ describe('the rows of the sources that run as pages', () => {
     expect(rows.map((row) => row.installed)).toEqual([{ type: 'arw', name: 'Arweave example' }, { type: 'magnet', name: 'A torrent source' }])
   })
 
+  it('are none for a source of IPFS or Swarm, whose blocks the host checks itself: a page\'s word that it did would be taken as the check', () => {
+    const sources = [{ ...SOURCE, record: 'ipfs' }, { ...SOURCE, row: 'https://arweave.example#bee', record: 'bzz' }] as unknown as GatherSource[]
+    expect(acceptedGatherSources(sources)).toEqual([])
+    expect(gatherRows({ gather: { sources, partitionSalt: SALT } }, rig(() => undefined).asker, { reserveWithin: async () => true, release: () => {} })).toEqual([])
+  })
+
   it('are none when the host was given none', () => {
     expect(gatherRows({}, rig(() => undefined).asker, { reserveWithin: async () => true, release: () => {} })).toEqual([])
   })
@@ -527,7 +513,7 @@ describe('the rows of the sources that run as pages', () => {
       SOURCE,
       { ...SOURCE, name: 'twice' },
       { row: 'https://arweave.example#web', record: 'https' as 'arw', name: 'web' },
-      { row: 'https://arweave.example#mirror', record: 'ipfs', name: 'mirror' }
+      { row: 'https://arweave.example#mirror', record: 'magnet', name: 'mirror' }
     ], new Set(['https://arweave.example#mirror']))
     expect(accepted.map((entry) => entry.row)).toEqual([ROW])
   })

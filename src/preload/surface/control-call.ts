@@ -97,11 +97,13 @@ export const TIMEOUT_MS = {
    */
   payStatus: 30_000,
   /**
-   * compat.ethereum: one request of a wallet shim, which can ask the person a question (`useAsk`), then a signature
-   * (`useCall`'s 60 s) and then the broadcast (30 s). Must exceed all three, so the main process's own answer reaches the
-   * page and a slow confirmation is never reported as a timeout that a dApp then retries into a second sheet.
+   * compat.*: one request of a wallet shim (`window.ethereum`, `window.nostr`), which can ask the person a question (`useAsk`),
+   * then a signature (`useCall`'s 60 s) and, for Ethereum, the broadcast (30 s). A `window.nostr` request that joins an open
+   * question can need two questions (the one it waited for, then its own) and a signature. Must exceed the larger sum, so the
+   * main process's own answer reaches the page and a slow confirmation is never reported as a timeout that a client then
+   * retries into a second sheet.
    */
-  compat: 240_000,
+  compat: 340_000,
   /**
    * compat.bitcoin: one request of the Bitcoin provider. The longest, sendTransfer, can ask the person a question (`useAsk`, 130 s), read
    * the person's coins (20 s) and the fee rates (10 s), build the payment (60 s), sign it (`useCall`'s 60 s) and broadcast it (30 s). Must exceed

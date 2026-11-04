@@ -10,11 +10,13 @@ import type { Leg } from '../../payments/types.js'
 import { CUSTODIES, MECHANISMS } from '../../payments/types.js'
 import { isUnits, MAX_UNITS } from '../../payments/units.js'
 import type { Expected, LegPhase, LegState } from './executors/executor.js'
+import { THORCHAIN_EXECUTOR_ID } from './executors/thorchain-state.js'
+import type { SwapApproval, SwapChain, SwapDeposit, SwapPayout, SwapProgress, ThorchainState } from './executors/thorchain-state.js'
 import type { RunState } from './leg-states.js'
 import { RUN_STATES } from './leg-states.js'
 
 /** Why a leg ended or waits, as a fixed code. Each has Orivon's own words (`payments-view.ts`); a service's error text is never kept. */
-export const STOP_REASONS = ['rejected', 'interrupted', 'check-failed', 'rule-broken', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund'] as const
+export const STOP_REASONS = ['rejected', 'interrupted', 'check-failed', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund'] as const
 export type StopReason = (typeof STOP_REASONS)[number]
 
 export interface StoredLeg {
@@ -42,6 +44,8 @@ export interface StoredPayment {
   /** Rule kinds the person set aside for this payment alone. */
   readonly waived: readonly RuleKind[]
   readonly createdAt: number
+  /** When the site stops accepting this payment, in milliseconds since the epoch: no leg is asked for its signature at or after it. */
+  readonly deadlineAt?: number
   readonly legs: readonly StoredLeg[]
 }
 
@@ -142,6 +146,50 @@ function readExpected (value: unknown): Expected | undefined {
   return { kind, to, amount, ...(token === undefined ? {} : { token }) }
 }
 
+const SWAP_CHAINS: readonly SwapChain[] = ['BTC', 'ETH']
+const MAX_REFUND_ADDRESSES = 8
+
+function readPayout (value: unknown): SwapPayout | undefined {
+  if (!isObject(value)) return undefined
+  const { chain, kind, destination, notation, token, minimum } = value
+  if (!SWAP_CHAINS.includes(chain as never) || typeof destination !== 'string' || !ADDRESS.test(destination) || typeof notation !== 'string' || !ADDRESS.test(notation)) return undefined
+  if (typeof minimum !== 'string' || !DECIMAL.test(minimum)) return undefined
+  // Bitcoin pays Bitcoin; Ethereum pays Ether or a token, and a token is named exactly when the payout is one.
+  if (chain === 'BTC' ? kind !== 'bitcoin' || token !== undefined : kind === 'token' ? typeof token !== 'string' || !ADDRESS.test(token) : kind !== 'ether' || token !== undefined) return undefined
+  return { chain: chain as SwapChain, kind: kind as SwapPayout['kind'], destination, notation, ...(token === undefined ? {} : { token: token as string }), minimum }
+}
+
+function readSwapDeposit (value: unknown): SwapDeposit | undefined {
+  if (!isObject(value)) return undefined
+  const { vault, asset, amount, router, expiration } = value
+  if (typeof vault !== 'string' || !ADDRESS.test(vault) || typeof router !== 'string' || !ADDRESS.test(router)) return undefined
+  if (asset !== null && (typeof asset !== 'string' || !ADDRESS.test(asset))) return undefined
+  if (typeof amount !== 'string' || !DECIMAL.test(amount) || typeof expiration !== 'string' || !DECIMAL.test(expiration)) return undefined
+  return { vault, asset, amount, router, expiration }
+}
+
+function readApproval (value: unknown): SwapApproval | undefined {
+  if (!isObject(value)) return undefined
+  const { signedHex, txid, nonce } = value
+  if (typeof signedHex !== 'string' || signedHex.length > MAX_SIGNED_HEX || !HEX.test(signedHex) || typeof txid !== 'string' || !TXID.test(txid) || !natural(nonce)) return undefined
+  return { signedHex, txid, nonce }
+}
+
+/** What a THORChain leg is waiting on, or undefined when it is not the shape that executor writes: the leg could not be resumed from it, so the record stays text. */
+function readSwap (value: unknown, network: LegState['network']): SwapProgress | undefined {
+  if (!isObject(value)) return undefined
+  const { stage, source, refundTo } = value
+  const payout = readPayout(value['payout'])
+  const deposit = value['deposit'] === undefined ? undefined : readSwapDeposit(value['deposit'])
+  const approval = value['approval'] === undefined ? undefined : readApproval(value['approval'])
+  if (stage !== 'deposit' && stage !== 'swapping') return undefined
+  if (payout === undefined || !SWAP_CHAINS.includes(source as never) || (value['deposit'] !== undefined && deposit === undefined) || (value['approval'] !== undefined && approval === undefined)) return undefined
+  // The chain it is deposited on is the chain of the held transaction, and the chain it pays out on is the other one; an Ethereum deposit names the router that took it.
+  if (network !== (source === 'BTC' ? 'bitcoin' : 'ethereum') || payout.chain === source || (source === 'ETH') !== (deposit !== undefined)) return undefined
+  if (!Array.isArray(refundTo) || refundTo.length > MAX_REFUND_ADDRESSES || !refundTo.every((address) => typeof address === 'string' && ADDRESS.test(address))) return undefined
+  return { stage, source: source as SwapChain, payout, refundTo: refundTo as string[], ...(deposit === undefined ? {} : { deposit }), ...(approval === undefined ? {} : { approval }) }
+}
+
 /** The executor's state, checked field by field against the shape the executors write. A field this version does not know is dropped, not kept. */
 export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): LegState | undefined {
   if (!isObject(value)) return undefined
@@ -165,7 +213,7 @@ export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): 
   if (preimage !== undefined && (typeof preimage !== 'string' || !PREIMAGE.test(preimage))) return undefined
   const progress = isObject(confirmations) && natural(confirmations['have'], 1_000_000) && natural(confirmations['need'], 1_000_000) ? { have: confirmations['have'], need: confirmations['need'] } : undefined
   if (confirmations !== undefined && progress === undefined) return undefined
-  return {
+  const held: LegState = {
     executor,
     phase: phase as LegPhase,
     network,
@@ -185,6 +233,11 @@ export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): 
     ...(refundHex === undefined ? {} : { refundHex: refundHex as string }),
     ...(preimage === undefined ? {} : { preimage: preimage as string })
   }
+  if (executor !== THORCHAIN_EXECUTOR_ID) return held
+  const swap = readSwap(value['swap'], network)
+  if (swap === undefined) return undefined
+  const swapping: ThorchainState = { ...held, swap }
+  return swapping
 }
 
 function readStoredLeg (value: unknown, knownExecutors: ReadonlySet<string>): StoredLeg | undefined {
@@ -218,15 +271,16 @@ export interface ReadEntry {
 
 export function readPayment (value: unknown, knownExecutors: ReadonlySet<string>): StoredPayment | undefined {
   if (!isObject(value) || typeof value['id'] !== 'string' || !ID.test(value['id'])) return undefined
-  const { payer, unit, amount, waived, createdAt, legs } = value
+  const { payer, unit, amount, waived, createdAt, deadlineAt, legs } = value
   if (typeof payer !== 'string' || parsePrincipal(payer)?.kind !== 'site') return undefined
   if (!isObject(unit) || typeof unit['symbol'] !== 'string' || !SYMBOL.test(unit['symbol']) || !natural(unit['decimals'], 36)) return undefined
   if (typeof amount !== 'string' || !AMOUNT.test(amount) || !natural(createdAt)) return undefined
+  if (deadlineAt !== undefined && !natural(deadlineAt)) return undefined
   if (!Array.isArray(waived) || waived.length > RULE_KINDS.length || !waived.every((kind) => RULE_KINDS.includes(kind as never))) return undefined
   if (!Array.isArray(legs) || legs.length < 1 || legs.length > 3) return undefined
   const read = legs.map((entry) => readStoredLeg(entry, knownExecutors))
   if (read.some((entry) => entry === undefined)) return undefined
-  return { id: value['id'], payer, unit: { symbol: unit['symbol'], decimals: unit['decimals'] as number }, amount, waived: waived as RuleKind[], createdAt, legs: read as StoredLeg[] }
+  return { id: value['id'], payer, unit: { symbol: unit['symbol'], decimals: unit['decimals'] as number }, amount, waived: waived as RuleKind[], createdAt, ...(deadlineAt === undefined ? {} : { deadlineAt: deadlineAt as number }), legs: read as StoredLeg[] }
 }
 
 export interface ReadFile {

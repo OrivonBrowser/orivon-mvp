@@ -30,6 +30,15 @@ describe('a payment signing through the wallet', () => {
     expect(await fixture.router.callInternal(PAYMENTS_PRINCIPAL, 'ETH_0_1', 'getAddresses', [], { onBehalfOf: SITE, sender: 4 })).toEqual([ETH_ADDRESS_0])
   })
 
+  it('marks the sheet as the payment\'s own, which a site\'s request is not', async () => {
+    const fixture = await walletFixture()
+    fixture.auto.answer = 'confirm'
+    fixture.newTab(4)
+    await sign(fixture, { sender: 4 })
+    await fixture.call('ETH_0_1', 'signTransaction', [payment], { tab: fixture.tabs.get(4) })
+    expect(fixture.sheets.map((sheet) => sheet.ofPayment)).toEqual([true, false])
+  })
+
   it('signs nothing without the person: Reject answers denied and the Account is not used', async () => {
     const fixture = await walletFixture()
     fixture.auto.answer = 'reject'

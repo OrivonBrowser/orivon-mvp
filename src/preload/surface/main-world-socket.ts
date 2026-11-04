@@ -128,7 +128,7 @@ export function installOrivon (
   // Refuses extension code at every page-callable method below, over every built-in the decision path calls -- decision rule, what it catches and why: README.md's Design notes.
   const RealError = Error
   const nativeCaptureStackTrace = RealError.captureStackTrace
-  const { defineProperty: defineOwn, getOwnPropertyDescriptor: ownDescriptor, apply: applyOwn, getPrototypeOf: getProtoOf, setPrototypeOf: setProtoOf } = Reflect
+  const { defineProperty: defineOwn, getOwnPropertyDescriptor: ownDescriptor, apply: applyOwn, getPrototypeOf: getProtoOf, setPrototypeOf: setProtoOf, ownKeys: ownKeysOf } = Reflect
   const someOwn = Array.prototype.some
   const { indexOf: indexOfOwn, startsWith: startsWithOwn } = String.prototype
   function hasSource (text: unknown, needles: readonly string[]): boolean {
@@ -302,6 +302,25 @@ export function installOrivon (
     return single ? handles[0] : freezeOwn(handles)
   }
 
+  // `orivon.id.requestIdentity`: an alias of NOSTR_0_1 over the two round trips of `orivon.use`, so its grant is the one behind `window.nostr`; the handle is built in ./main-world-streams.ts (README.md's Design notes).
+  const IDENTITY_CODE = 'NOSTR_0_1'
+  /** One `use.request` for the key and the right to sign, asked as `orivon.use` asks. Only the kind 'nostr' exists; any other answers null before anything is asked. */
+  async function requestIdentity (opts: unknown): Promise<object | null> {
+    if (field(opts, 'kind') !== 'nostr') return null
+    const spec = field(await callRevived(bridge.useRequest([IDENTITY_CODE], ['public-key', 'sign'])), 0)
+    const names = field(spec, 'functions')
+    if (field(spec, 'code') !== IDENTITY_CODE || !isArrayOwn(names)) return null
+    const granted = { getPublicKey: false, signEvent: false }
+    for (let i = 0, count = field(names, 'length') as number; i < count; i++) {
+      const name = field(names, i)
+      if (name === 'getPublicKey') granted.getPublicKey = true
+      else if (name === 'signEvent') granted.signEvent = true
+    }
+    if (!granted.getPublicKey && !granted.signEvent) return null
+    const helpers = { guarded, field, ownKeysOf, isArray: isArrayOwn, freeze: freezeOwn, charCodeAt: (text: string, index: number) => applyOwn(charCodeAtOwn, text, [index]) as number, callCode: async (fn: string, args: unknown[]) => await callRevived(bridge.useCall(IDENTITY_CODE, fn, args)) }
+    return streamsOrDenied().buildIdentity(granted, helpers)
+  }
+
   // `orivon.pay` (README.md's Design notes): the request is copied from own data properties only, each once, so no getter or toString runs and
   // only plain strings and the two lists cross (a Proxy's descriptor trap may run, and what it returns is what is copied); the receipt is read back field by field, as a code handle is. The count mirrors `PAY_LIMITS.accepts`.
   const MAX_PAY_ACCEPTS = 8
@@ -395,7 +414,8 @@ export function installOrivon (
     }),
     id: Object.freeze({
       publicKey: guarded(async (opts: { curve: string }) => await callRevived(bridge.idPublicKey(opts.curve))),
-      sign: guarded(async (opts: { curve: string, payload: Uint8Array }) => await callRevived(bridge.idSign(opts.curve, opts.payload)))
+      sign: guarded(async (opts: { curve: string, payload: Uint8Array }) => await callRevived(bridge.idSign(opts.curve, opts.payload))),
+      requestIdentity: guarded(requestIdentity)
     }),
     secrets: Object.freeze({
       available: guarded(async () => await callRevived(bridge.secretsAvailable())),

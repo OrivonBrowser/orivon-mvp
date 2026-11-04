@@ -1,6 +1,7 @@
 // THORChain's ports over the process's standards, beside the ones every payment has (`router-ports.ts`): THORNode's answers read back from
 // the node standard (amounts travel as text and come back as bigints), the wallet's builder asked for a deposit that carries a memo, and a
-// Bitcoin transaction read by id, whose id is computed from the bytes the node returned and never taken from the answer.
+// Bitcoin transaction read by id, whose id is computed from the bytes the node returned and never taken from the answer, and the code at an
+// Ethereum address, taken only from an answer the light client checked.
 
 import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import type { DepositStatus, InboundAddress, OutTx, PlannedOutTx, SwapQuote } from '../../../payments/clients/thornode.js'
@@ -13,6 +14,7 @@ import type { ThorchainPorts, ThornodePort } from './thorchain-ports.js'
 const THORNODE = 'THORNODE_NET_0_1'
 const BTC_READ = 'BTC_NET_0_1_READONLY'
 const BTC = 'BTC_0_1'
+const READ_MS = 15_000
 
 const unavailable = (): PortError => new PortError('unavailable')
 
@@ -140,6 +142,12 @@ export function createThorchainPorts (deps: RouterPortsDeps): (origin: string) =
         const changeAddress = built?.changeAddress
         if (!(built?.psbt instanceof Uint8Array) || (changeAddress !== null && typeof changeAddress !== 'string')) throw unavailable()
         return { psbt: built.psbt, changeAddress }
+      },
+      async code (address, signal) {
+        const answer = await deps.provenRead('getCode', [address, 'latest'], { caller: PAYMENTS_PRINCIPAL, onBehalfOf: origin, signal, deadlineMs: READ_MS }).catch(() => { throw unavailable() })
+        // Whether a payout can reach an address rests on this answer, so one the light client did not check is no answer.
+        if (!answer.proven || !(answer.value instanceof Uint8Array)) throw unavailable()
+        return answer.value
       },
       async bitcoinTransaction (txid, signal) {
         const found = await read(BTC_READ, 'getTransaction', [txid], signal) as { raw?: unknown, confirmations?: unknown } | null

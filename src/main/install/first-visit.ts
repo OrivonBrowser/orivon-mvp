@@ -14,6 +14,7 @@ import { applyInstallConsent, askInstallConsent } from '../consent/install-conse
 import type { InstallAsk } from '../consent/install-consent-ask.js'
 import type { InstallConsentPrompt } from '../consent/install-consent.js'
 import type { DialogCaller } from '../consent/request-grant.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
 import type { CapabilityPromptPrompt } from '../consent/update-outcomes.js'
 import type { DeclinedApps } from './declined-apps.js'
 import { judgeBundle, visitKind } from './first-visit-decisions.js'
@@ -213,12 +214,15 @@ async function letIn (deps: FirstVisitDeps, entry: Entry): Promise<FirstVisitRes
   const prepared = await keeper.exclusive(async (): Promise<FirstVisitResult | undefined> => {
     if (keeper.stopped()) return left()
     let served = false
+    let why = 'the loader would not serve it'
     try {
       served = await deps.loader.serveLive(read, entry.declaration, keeper.hooks)
     } catch (error) {
       console.error('[first-visit] the app could not be served before its pin', origin, error)
+      why = error instanceof Error ? error.message : String(error)
     }
     if (!served) {
+      noteProblem({ area: 'app-install', summary: 'An app could not be set up to be checked as it loads, so its site stays an ordinary page.', code: 'serve-failed', detail: `${origin} ${why}` })
       host.plain()
       return { outcome: 'failed', reason: `${name} could not be set up to be checked as it loads` }
     }
@@ -234,6 +238,7 @@ async function letIn (deps: FirstVisitDeps, entry: Entry): Promise<FirstVisitRes
       await applyInstallConsent(deps.broker, origin, read.manifest, entry.ask)
     } catch (error) {
       console.error('[first-visit] the app could not be granted what was accepted', origin, error)
+      noteProblem({ area: 'app-install', summary: 'An app could not be granted what was accepted, so its site stays an ordinary page.', code: 'grant-failed', detail: `${origin} ${error instanceof Error ? error.message : String(error)}` })
       await deps.broker.forgetOrigin(origin).catch(() => {})
       await deps.loader.endLive(origin).catch(() => {})
       host.plain()

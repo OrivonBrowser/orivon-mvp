@@ -75,7 +75,7 @@ amount alone; `prepare` is the only place that sends a destination, and never a 
 **The memo is the browser's own and the node's answers are claims.** `thorchain-memo.ts` writes `=:ASSET:DESTINATION:LIMIT` from the pinned asset table, the destination the
 person gave and the limit above, with no affiliate; the memo the node returns with the final quote is compared with it (`memoMismatch`) and never used. `thorchain-checks.ts` refuses a
 vault that is not a usable address of the chain, a router that is not the one pinned for the chain, a chain or trading pause, a fee priced in another asset, a quote
-that has lapsed and an amount under the node's dust threshold or recommended minimum. A token is a row of the pinned table (USDC), spelled in its short memo form
+that has lapsed and an amount under the node's dust threshold or recommended minimum, and, for an Ether payout, a destination whose code (`ThorchainDeps.code`, read before the leg is prepared) is not empty, since the router sends Ether with a 2300-gas stipend and keeps what a contract refuses. A token is a row of the pinned table (USDC), spelled in its short memo form
 only when the table shows that form names that contract alone.
 
 **A Uniswap swap is priced for an exact amount out, and its quote never names the payee.** `uniswap.ts` asks the pinned QuoterV2 what each candidate route

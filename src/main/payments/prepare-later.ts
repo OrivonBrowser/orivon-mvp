@@ -1,6 +1,6 @@
 // The checks that stand between a later leg and its signature. When the runner reaches leg 2 or 3 the quote may be hours old, so the leg
 // takes its input from what the earlier leg delivered and never from the quote, is quoted again when its quote ran out, is prepared
-// with the destination (the first time a facilitator learns it), and is judged against the rules the person has now.
+// with the destination (the first time a facilitator learns it), is held to what the payee is owed, and is judged against the rules the person has now.
 import { checkQuotedLeg } from '../../payments/check-quote.js'
 import { DEFAULT_LIMITS } from '../../payments/compose.js'
 import type { Facilitator, PreparedLeg } from '../../payments/facilitator.js'
@@ -37,6 +37,14 @@ const broken = (deps: PrepareDeps, payment: StoredPayment, index: number, leg: L
   return route === undefined || judgeRoute(route, deps.rules(), deps.ruleContext(payment.unit), payment.waived as readonly RuleKind[]).broken.length > 0
 }
 
+/** Why a leg that was prepared and then waited for its signature may no longer be asked: its facilitator is off, or a rule the person has now is broken. */
+export function stopOfWaitingLeg (deps: PrepareDeps, payment: StoredPayment, index: number): StopReason | undefined {
+  const stored = payment.legs[index]
+  if (stored === undefined) return 'check-failed'
+  if (deps.facilitatorFor(stored.leg.facilitator, payment.payer) === undefined) return 'no-executor'
+  return broken(deps, payment, index, stored.leg) ? 'rule-broken' : undefined
+}
+
 export async function prepareLater (deps: PrepareDeps, payment: StoredPayment, index: number, signal: AbortSignal): Promise<Prepared> {
   const stored = payment.legs[index]
   const delivered = payment.legs[index - 1]?.held?.delivered
@@ -57,6 +65,11 @@ export async function prepareLater (deps: PrepareDeps, payment: StoredPayment, i
   try {
     prepared = await facilitator.prepare(leg, { destination: stored.destination, ...(stored.refund === undefined ? {} : { refund: { kind: 'address' as const, address: stored.refund } }) }, signal)
   } catch { return stop('quote-unavailable', true) }
+  // A price that moved, or a facilitator that answers low, never lowers what the payee is paid: the last leg owes the output the person
+  // confirmed and any other the input the next leg was quoted to take in, and a leg that falls short ends here with the earlier legs' funds in the wallet.
+  const next = payment.legs[index + 1]
+  const owed = next === undefined ? stored.leg.output : next.leg.input
+  if (!(typeof prepared.output === 'bigint' && prepared.output >= owed)) return stop('pays-less')
   if (changesOnPrepare(leg, prepared).length > 0) {
     // The leg's own sheet shows what was prepared, and the rules are asked again of those amounts.
     leg = { ...leg, input: prepared.input, output: prepared.output, fee: prepared.fee, ...(leg.target === undefined ? {} : { target: prepared.target }) }

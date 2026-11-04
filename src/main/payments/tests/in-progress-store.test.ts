@@ -16,6 +16,13 @@ describe('the file of payments in progress', () => {
     expect(read).toEqual({ payments: [broadcast], unreadable: [], whole: false })
   })
 
+  it('reads back the deadline of a payment, and a payment with none', () => {
+    const late = paymentOf({ id: '0123456789abcdef', deadlineAt: NOW + 600_000, legs: broadcast.legs })
+    expect(readFile(fileText([late, broadcast], []), KNOWN).payments).toEqual([late, broadcast])
+    expect(readFile(fileText([late], []), KNOWN).payments[0]?.deadlineAt).toBe(NOW + 600_000)
+    expect(readFile(fileText([broadcast], []), KNOWN).payments[0]).not.toHaveProperty('deadlineAt')
+  })
+
   it('keeps a record it cannot read as text, with the rest of the file intact', () => {
     const text = JSON.parse(fileText([broadcast], []))
     text.payments.push({ id: 'not-hex', legs: [] })
@@ -58,6 +65,10 @@ describe('the file of payments in progress', () => {
     ['an input that is a number, not decimal text', (p: Record<string, any>) => { p.legs[0].leg.input = 5 }],
     ['an input of zero', (p: Record<string, any>) => { p.legs[0].leg.input = '0' }],
     ['a mechanism that does not exist', (p: Record<string, any>) => { p.legs[0].leg.mechanism = 'teleport' }],
+    ['a deadline that is text', (p: Record<string, any>) => { p.deadlineAt = '2026-10-18T20:00Z' }],
+    ['a deadline before the epoch', (p: Record<string, any>) => { p.deadlineAt = -1 }],
+    ['a deadline that is not a whole number of milliseconds', (p: Record<string, any>) => { p.deadlineAt = 1.5 }],
+    ['a deadline that is null', (p: Record<string, any>) => { p.deadlineAt = null }],
     ['a confirmation count that is not a count', (p: Record<string, any>) => { p.legs[0].held.confirmations = { have: -1, need: 3 } }]
   ])('does not read %s', (_name, damage) => {
     const file = JSON.parse(fileText([broadcast], []))

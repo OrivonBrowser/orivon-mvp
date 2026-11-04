@@ -292,20 +292,28 @@ export interface OrivonFs {
  * NAMED IDENTITIES -- requestIdentity -- are cross-origin BY DESIGN, behind an
  * explicit connect prompt per site. Nostr requires this: an npub must be the
  * SAME across every client, or follows, posts and identity fragment per
- * client. The original draft said `id` yields per-origin keys only, which
- * cannot support Nostr at all.
+ * client. The one kind is 'nostr', and it is an ALIAS of the wallet code
+ * NOSTR_0_1 asked under the calling origin: its key is the Account's Nostr
+ * key for that origin (NIP-06), never a key derived from the app keys' seed,
+ * and the grant behind it is the one behind `window.nostr` and
+ * `orivon.use('NOSTR_0_1')`, so switching the site off ends all three.
  *
  * The seed is never exposed and raw key export is not a capability at any
- * tier. Derive a distinct secret per (label, curve) with length-prefixed
- * HKDF -- one scalar reused across two schemes voids the security argument
- * for both.
+ * tier. App keys derive a distinct secret per (label, curve) with
+ * length-prefixed HKDF -- one scalar reused across two schemes voids the
+ * security argument for both.
  */
 export interface OrivonId {
   /** derive(seed, "app", origin). Silent, no prompt. A local file's origin is its `file:` URL: a moved or renamed file has other keys. */
   publicKey(opts: { curve: string }): Promise<Uint8Array>
   /** Signs `payload` with the same per-origin key `publicKey` returns for this `curve`. Silent, no prompt. */
   sign(opts: { curve: string, payload: Uint8Array }): Promise<Uint8Array>
-  /** derive(seed, "identity", identityId). Triggers the connect prompt. */
+  /**
+   * The named identity of `opts.kind`. Only 'nostr' exists, and any other kind (spelled exactly, so 'Nostr' is another kind)
+   * resolves null. It asks for NOSTR_0_1's 'public-key' and 'sign' groups in one question, as `orivon.use` asks, and
+   * resolves null when no Account answers or the person's earlier decline still holds; a fresh decline rejects 'denied'.
+   * Asking again once the person allowed it shows no question.
+   */
   requestIdentity(opts: { kind: string }): Promise<IdentityHandle | null>
 }
 

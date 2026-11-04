@@ -51,6 +51,16 @@ export function loadErrorText (code: number, onion = false): LoadErrorText {
   return BY_CODE.get(code) ?? DEFAULT_TEXT
 }
 
+/** Whether the table words this code; any other gets the sentence that says only that something went wrong. */
+export function isWorded (code: number): boolean {
+  return BY_CODE.has(code)
+}
+
+/** The failures the tunnel's own refusal causes: the page was not fetched at all, and Orivon's tunnel is why. */
+export function isTunnelRefusal (code: number): boolean {
+  return BY_CODE.get(code) === NOT_CARRIED
+}
+
 /** Chromium's short name for an error, as Electron reports it: shown on the sheet so a person can look it up. */
 export function isErrorName (value: unknown): value is string {
   return typeof value === 'string' && /^ERR_[A-Z0-9_]{1,60}$/.test(value)
