@@ -4988,3 +4988,17 @@ PT-FX-67-2  An extension a Web3site carries that the revocation list names is no
   Status:    open
 ````
 
+### FX-76 The payment sheet keeps its tab held across a navigation the page starts, the page learns nothing from focus about a failed leg, a lowered first leg is not offered again, and a later leg's payee is checked before any funds move
+
+````
+PT-FX-76-1  A page that navigates itself while the first leg's sheet is open cannot put a transaction sheet of its own ahead of the next leg, on Windows and macOS
+  Added:     2026-11-04, FX-76, branch wip/int-FX-76
+  Check:     That a two-leg payment keeps its tab to itself when the paying page starts a navigation the person did not ask for: the next leg's sheet is the payment's own with its step line, no sheet of the page opens before it, and the page learns only the fixed unreachable answer if the payment fails
+  Why here:  The unit specs drive the hold with a stand-in tab's events and a stand-in sheet; only a person in each system's real window reads which sheet came up next, whether it says "Step 2 of 2", and whether the dimmed page behind it was ever left live between the sheets
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a fixture page on a connected site that asks for a payment over the test build's two-leg fake facilitators, then navigates itself to a same-origin address that answers 204 while the first leg's sheet is open, and asks for a transaction through window.ethereum for a different amount at the same moment
+  Steps:     1. Press Pay in the route sheet and confirm Step 1 of 2 in its sheet. 2. Let the page start its navigation and read the sheet that comes up next without pressing anything. 3. Confirm that sheet. 4. Read the page's log of what it was answered, and whether any sheet of its own came up before the end of the route. 5. Repeat with the page reloading itself instead, and once more with the first leg's sheet cancelled by the page's navigation.
+  Expected:  Step 2: the sheet is the payment's second leg, headed "Step 2 of 2", and the page's own transaction has no sheet yet. Step 4: the page's own sheet is asked only after the route has ended, and the page was told nothing but the fixed unreachable answer or its receipt. Step 5: the same each time, and a leg whose tab sheet the page cancelled is asked again at once over the wallet's activity page, naming "A payment in progress" and the site.
+  Failure:   A sheet of the page's own ahead of the second leg, or a second-leg sheet without its step line: the page ended the hold. The page's window blur and focus events counted per sheet: the sheets gave focus back to the page.
+  Evidence:  A screenshot of the sheet after step 2 on each system, and the page's log of its events and answers
+  Status:    open
+````

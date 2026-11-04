@@ -133,6 +133,12 @@ export function createUniswapFacilitator (deps: UniswapDeps): Facilitator {
       }
     },
 
+    async checkDestination (leg: Leg, destination: string): Promise<string | undefined> {
+      if (readSwapPair(leg.from, leg.to) === undefined || leg.mechanism !== 'swap') return 'not a leg of this facilitator'
+      const payee = readPayee(destination)
+      return 'reason' in payee ? payee.message : undefined
+    },
+
     async prepare (leg: Leg, details: PrepareDetails): Promise<PreparedLeg> {
       const pair = readSwapPair(leg.from, leg.to)
       if (pair === undefined || leg.mechanism !== 'swap') throw new UniswapRefusal('leg', 'not a leg of this facilitator')

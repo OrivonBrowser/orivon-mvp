@@ -23,6 +23,8 @@ export interface ConfirmOptions {
 /** A tab kept for one payment, from the moment its sheet is planned until its last signature is asked. */
 export interface PaymentHold {
   readonly release: () => void
+  /** Whether the tab started a main-frame navigation to another document since the hold was taken: the page that asked may be gone from it, though the hold is not. */
+  readonly navigated: () => boolean
 }
 
 export interface PaymentHoldOptions {
@@ -34,6 +36,7 @@ interface HeldTab extends PaymentHoldOptions {
   /** The sheets that were asked while the tab was held, in the order they were asked: each starts when the payment ends, and is cancelled when the page leaves. */
   readonly waiting: Array<{ readonly begin: () => void, readonly cancel: () => void }>
   released: boolean
+  navigated: boolean
 }
 
 /** What a caller holds while a confirmation lives. */
@@ -68,7 +71,8 @@ interface TabHold {
 const MAX_HELD_BACK = 3
 
 const holds = new WeakMap<ShellWindow, Map<string, TabHold>>()
-const heldTabs = new WeakMap<ShellWindow, Map<string, HeldTab>>()
+/** By the tab's web contents, which are the tab wherever it is: a tab moved to another window is held still. */
+const heldTabs = new WeakMap<object, HeldTab>()
 
 const tabIsGone = (window: ShellWindow, tabId: string): boolean =>
   window.window.isDestroyed() || !window.tabs.getState().tabs.some((tab) => tab.id === tabId)
@@ -136,29 +140,42 @@ function leave (window: ShellWindow, tabId: string, hold: TabHold, sheet: Sheet)
 /**
  * Keeps the tab for a payment: from now until `release`, a sheet that is not the payment's own (its routes, or a signature it asks for) is not
  * queued but held back, and is asked when the hold ends. Without it the person who pressed Pay could be shown the page's own request next, and
- * confirm it as the next step of the route. A hold ends by itself when the tab navigates to another document or goes, and the sheets held back are then cancelled. Undefined when the
- * tab is gone or already held.
+ * confirm it as the next step of the route. Nothing the page does ends the hold: a navigation to another document cancels the sheets held back (the
+ * page that asked them is gone) and a request the page raises afterwards is held back in turn. It ends by itself only when the tab's contents are
+ * destroyed, and the sheets held back are then cancelled. Undefined when the tab is gone or already held.
  */
 export function holdTabForPayment (window: ShellWindow, tabId: string, options: PaymentHoldOptions): PaymentHold | undefined {
   if (tabIsGone(window, tabId)) return undefined
-  const byTab = heldTabs.get(window) ?? new Map<string, HeldTab>()
-  heldTabs.set(window, byTab)
-  if (byTab.has(tabId)) return undefined
-  const entry: HeldTab = { ...options, waiting: [], released: false }
-  let stopWatching: () => void = () => {}
+  const contents = window.tabs.liveWebContents(tabId)
+  if (contents === undefined || heldTabs.has(contents)) return undefined
+  const entry: HeldTab = { ...options, waiting: [], released: false, navigated: false }
+  heldTabs.set(contents, entry)
+  const cancelWaiting = (): void => {
+    for (const waiting of entry.waiting.splice(0)) {
+      try { waiting.cancel() } catch (error) { console.error('[confirm-sheet] ending a sheet that waited for a payment failed:', error) }
+    }
+  }
+  const onNavigation = (details: { isMainFrame: boolean, isSameDocument: boolean }): void => {
+    if (!details.isMainFrame || details.isSameDocument) return
+    entry.navigated = true
+    cancelWaiting()
+  }
   const end = (act: (waiting: { begin: () => void, cancel: () => void }) => void): void => {
     if (entry.released) return
     entry.released = true
-    stopWatching()
-    if (byTab.get(tabId) === entry) byTab.delete(tabId)
+    if (!contents.isDestroyed()) {
+      contents.removeListener('did-start-navigation', onNavigation)
+      contents.removeListener('destroyed', onDestroyed)
+    }
+    if (heldTabs.get(contents) === entry) heldTabs.delete(contents)
     for (const waiting of entry.waiting.splice(0)) {
       try { act(waiting) } catch (error) { console.error('[confirm-sheet] ending a sheet that waited for a payment failed:', error) }
     }
   }
-  byTab.set(tabId, entry)
-  // The page that asked the held-back sheets is gone when the tab navigates: they are cancelled, never asked of the new document.
-  stopWatching = watchNavigation(window, tabId, () => { end((waiting) => { waiting.cancel() }) })
-  return { release: () => { end((waiting) => { waiting.begin() }) } }
+  function onDestroyed (): void { end((waiting) => { waiting.cancel() }) }
+  contents.on('did-start-navigation', onNavigation)
+  contents.once('destroyed', onDestroyed)
+  return { release: () => { end((waiting) => { waiting.begin() }) }, navigated: () => entry.navigated }
 }
 
 const refused = (): Confirmation => ({ answer: Promise.resolve('cancelled'), failed: async () => {}, finish: () => {} })
@@ -168,7 +185,8 @@ const refused = (): Confirmation => ({ answer: Promise.resolve('cancelled'), fai
  * fired and a page that will not leave fullscreen all answer `cancelled`: nothing is signed without an answered sheet.
  */
 export function openConfirmation (window: ShellWindow, tabId: string, rawSpec: ConfirmSpec, options: ConfirmOptions = {}): Confirmation {
-  const heldTab = heldTabs.get(window)?.get(tabId)
+  const tabContents = window.tabs.liveWebContents(tabId)
+  const heldTab = tabContents === undefined ? undefined : heldTabs.get(tabContents)
   const ofPayment = options.ofPayment === true || options.payment !== undefined
   let spec: ConfirmSpec
   try {
@@ -224,7 +242,7 @@ export function openConfirmation (window: ShellWindow, tabId: string, rawSpec: C
     stopWaitWatch()
     hold = holdFor(window, tabId)
     hold.sheets.add(sheet)
-    id = holdConfirmation(window, spec, settle, options.payment)
+    id = holdConfirmation(window, spec, settle, options.payment, { focusToChrome: ofPayment && heldTab !== undefined })
     handle = requestSlot({
       window,
       tabId,
