@@ -92,28 +92,35 @@ export function createNostrCompat (deps: NostrCompatDeps): CompatHandler {
   // A notice is shown once per tab and site: requests that arrive while it is open join it and are answered when the person closes it.
   const noticing = new Map<unknown, Map<string, Promise<void>>>()
 
-  /** The notice, holding the place a question would take, so a page cannot tell this window from one with a wallet by what happens beside it. */
-  async function showNotice (origin: string, tools: CompatTools): Promise<void> {
+  /** The codes and groups of the question a request would put, which a notice in its place is remembered under. */
+  const askedBy = (rows: readonly Row[]): { codes: string[], groups: string[] } => ({ codes: [...new Set(rows.map(([code]) => code))], groups: [...new Set(rows.map(([, group]) => group))] })
+
+  /** The notice, holding the place a question would take and ending as a question does, and remembered as its Not now would be, so a page cannot tell this window from one with a wallet by what happens beside it or by how long it waits. */
+  async function showNotice (origin: string, tools: CompatTools, rows: readonly Row[]): Promise<void> {
     const release = tools.holdQuestion()
     try {
-      await deps.notice(deps.whyUnavailable(), origin, tools.caller, tools.abandoned)
+      await deps.notice(deps.whyUnavailable(), origin, tools.caller, tools.noticeSignal())
     } finally {
       release()
     }
+    const { codes, groups } = askedBy(rows)
+    if (!tools.abandoned.aborted) tools.decline(codes, groups)
   }
 
-  /** The notice a window with no Account shows, closed by the person; then the decline a page reads from a person who said no. */
-  async function available (origin: string, tools: CompatTools): Promise<void> {
+  /** The notice a window with no Account shows, closed by the person; then the decline a page reads from a person who said no, at once for a repeat. */
+  async function available (origin: string, tools: CompatTools, rows: readonly Row[]): Promise<void> {
     if (deps.provided(origin)) return
+    const asked = askedBy(rows)
+    if (tools.declined(asked.codes, asked.groups)) throw declined()
     const tab = tools.caller.id
     if (tab === undefined) {
-      await showNotice(origin, tools)
+      await showNotice(origin, tools, rows)
     } else {
       const byOrigin = noticing.get(tab) ?? new Map<string, Promise<void>>()
       noticing.set(tab, byOrigin)
       let open = byOrigin.get(origin)
       if (open === undefined) {
-        open = showNotice(origin, tools)
+        open = showNotice(origin, tools, rows)
         byOrigin.set(origin, open)
         const done = (): void => {
           byOrigin.delete(origin)
@@ -134,12 +141,12 @@ export function createNostrCompat (deps: NostrCompatDeps): CompatHandler {
     switch (plan.kind) {
       case 'value': return plan.value
       case 'public-key': {
-        await available(origin, tools)
+        await available(origin, tools, [PUBLIC_KEY])
         await needs(origin, tools, [PUBLIC_KEY])
         return await ownKey(tools)
       }
       case 'sign': {
-        await available(origin, tools)
+        await available(origin, tools, [PUBLIC_KEY, SIGN])
         // The key is asked with the right to sign: the signed event carries it back to the page, so the row discloses nothing the call does not, and the key is what
         // the page's own claim and the Account's answer are held against.
         await needs(origin, tools, [PUBLIC_KEY, SIGN])
@@ -150,7 +157,7 @@ export function createNostrCompat (deps: NostrCompatDeps): CompatHandler {
         return await signedEventOf(plan.event, await tools.call(CODE, 'signEvent', [moduleEventOf(plan.event)]), key)
       }
       case 'cipher': {
-        await available(origin, tools)
+        await available(origin, tools, [ENCRYPT])
         await needs(origin, tools, [ENCRYPT])
         if (tools.abandoned.aborted) throw declined()
         const text = await tools.call(CODE, plan.direction === 'encrypt' ? 'nip44Encrypt' : 'nip44Decrypt', [plan.peer, plan.text])

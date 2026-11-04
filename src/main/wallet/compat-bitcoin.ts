@@ -28,6 +28,9 @@ const SIGN: readonly Row[] = [[ACCOUNTS, 'sign']]
 const SEND: readonly Row[] = [[ACCOUNTS, 'sign'], [NETWORK, 'broadcast']]
 /** Every row this shim asks for, so a revoke leaves nothing behind. */
 const ALL: readonly Row[] = [...CONNECT, ...SEND]
+/** What a connect asks, as the codes and groups of its one question: a notice in its place is answered and remembered as that question would be. */
+const CONNECT_CODES = [...new Set(CONNECT.map(([code]) => code))]
+const CONNECT_GROUPS = [...new Set(CONNECT.map(([, group]) => group))]
 
 type Row = readonly [code: string, group: string]
 
@@ -102,13 +105,16 @@ export function createBitcoinCompat (deps: BitcoinCompatDeps): CompatHandler {
 
   async function connect (origin: string, tools: CompatTools): Promise<GivenBitcoin> {
     if (!deps.provided(origin)) {
-      // The notice takes the place a question would, so a page cannot tell this window from one with a wallet by what happens beside it.
+      // The notice takes the place a question would, and ends and is remembered as the question's Not now would be, so a page cannot tell
+      // this window from one with a wallet by what a repeat does or by how long the first call waits.
+      if (tools.declined(CONNECT_CODES, CONNECT_GROUPS)) throw userRejected()
       const release = tools.holdQuestion()
       try {
-        await deps.notice(deps.whyUnavailable(), origin, tools.caller, tools.abandoned)
+        await deps.notice(deps.whyUnavailable(), origin, tools.caller, tools.noticeSignal())
       } finally {
         release()
       }
+      if (!tools.abandoned.aborted) tools.decline(CONNECT_CODES, CONNECT_GROUPS)
       throw userRejected()
     }
     // Whatever the request asked for, every later request can read both addresses, so the question names both.

@@ -715,7 +715,8 @@ result }` or `{ jsonrpc, id, error: { code, message } }` and never rejects.
   shim signs exactly the inputs the page named and the origin was given the address of, writes the wallet's own key origin on them,
   and strips the origins of every other input. An input whose amount cannot be proven (a native SegWit input with no previous
   transaction) is refused, with the previous transaction read from the Bitcoin node when the page left it out.
-- **No Account.** As the Ethereum shim: a notice that says why, answered -32000 only when the person closes it.
+- **No Account.** As the Ethereum shim: a connecting request shows a notice that says why and is answered -32000 when the person closes it
+  or the question's time runs out; a repeat is then answered -32000 at once, with no notice.
 
 `window.nostr` (NIP-07) is the second such handler, behind `compat.nostr`, mapped onto `NOSTR_0_1` under the same rules as above:
 
@@ -728,7 +729,9 @@ result }` or `{ jsonrpc, id, error: { code, message } }` and never rejects.
 | `nip04.encrypt`, `nip04.decrypt` | `unavailable`, with words that name NIP-44: NIP-04 messages are not authenticated |
 
 A Reject, a decline, a closed question and a withdrawn grant are all `denied` ("User rejected the request."). Asks are serialised
-per tab and site, so a client that fires several requests at login is answered as one that waited.
+per tab and site, so a client that fires several requests at login is answered as one that waited. When no Account answers in the
+window, a request that would ask shows the notice that says why instead, is `denied` when the person closes it or the question's time
+runs out, and is remembered as a Not now would be: a repeat is `denied` at once, with no notice.
 
 ### `window.orivonIntegration`: the other side of `orivon.use`
 
