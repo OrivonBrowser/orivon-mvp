@@ -201,10 +201,12 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
       const seen = await ports.btc.confirmations(current.txid, signal).catch(() => undefined)
       if (seen === undefined) return current
       if (seen === null) {
-        // One read that found nothing is not proof of that: the swap address's own list is. A lockup it lists is locked; when it cannot be read, the leg waits.
+        // One read that found nothing is not proof of that: the swap address's own list is. A lockup it lists is locked; when it cannot be read, the lockup's own bytes from the node show it, and with neither the leg waits.
         const listed = await ports.chain.history(kept.record.address, signal).catch(() => undefined)
-        if (listed === undefined) return current
-        if (!listed.some((touch) => touch.txid === current.txid)) return failed(current, 'the swap timed out before the coins were locked')
+        if (listed === undefined) {
+          const held = await ports.chain.raw(current.txid, signal).catch(() => null)
+          if (held === null || readSpendingTransaction(held)?.txid !== current.txid) return current
+        } else if (!listed.some((touch) => touch.txid === current.txid)) return failed(current, 'the swap timed out before the coins were locked')
       }
       locked = true
       current = { ...current, phase: 'confirming' }
@@ -313,6 +315,19 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
       // Held bytes the node no longer knows: a claim that won the lockup ends the refund, anything else is sent again.
       const spend = await spendOf(ports, kept, lockup, signal).catch(() => undefined)
       if (spend?.kind === 'claim') return claimed(state, kept, spend.preimage)
+    }
+    if (confirmations === null) {
+      // Bytes signed while the lists were unreadable: an earlier refund of this wallet's under another id, mined, ends the leg.
+      const spend = await spendOf(ports, kept, lockup, signal).catch(() => undefined)
+      if (spend?.kind === 'refund' && spend.txid !== refundId) {
+        const mined = await ports.btc.confirmations(spend.txid, signal).catch(() => null)
+        if (mined !== null && mined >= BITCOIN_CONFIRMATIONS) {
+          signedRefunds.delete(lockup.txid)
+          deps.swaps.settle(record.id)
+          const { refundHex: _held, ...rest } = state
+          return { ...rest, phase: 'refunded' }
+        }
+      }
     }
     // A refund the network has not mined yet can still be dropped or replaced: the leg stays due, holding the signed bytes, and they are sent again until a block has them.
     return { ...state, refundHex: bytesToHex(raw) }

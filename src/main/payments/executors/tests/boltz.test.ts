@@ -176,11 +176,21 @@ describe('a lockup that may be locked is never ended by a missed read of the cha
     expect(r.w.sent).toHaveLength(1)
   })
 
-  it('waits when the node answers nothing at the height and the swap address cannot be listed', async () => {
+  it('goes on to its refund when the node answers nothing at the height and the swap address cannot be listed but the node holds the lockup bytes', async () => {
     const r = rig()
     const { state } = await sent(r)
     mine(r, state)
     r.w.confirmations.delete(state.txid)
+    r.w.tip = TIMEOUT
+    expect((await withChain(r, { history: unreadable }).advance(state, r.signal)).phase).toBe('refund-pending')
+  })
+
+  it('waits when the node answers nothing at the height, the swap address cannot be listed and the lockup bytes are unknown', async () => {
+    const r = rig()
+    const { state } = await sent(r)
+    mine(r, state)
+    r.w.confirmations.delete(state.txid)
+    r.w.raws.delete(state.txid)
     r.w.tip = TIMEOUT
     expect((await withChain(r, { history: unreadable }).advance(state, r.signal)).phase).toBe('confirming')
   })
@@ -568,6 +578,24 @@ describe('the refund', () => {
     expect(done?.refundHex).toBeUndefined()
     expect(r.w.settled).toEqual([r.w.record.id])
     expect(r.w.refundSigns).toBe(1)
+  })
+
+  it('ends refunded when held refund bytes are unknown to the node and a refund under another id is mined', async () => {
+    const r = rig()
+    const { state, executor } = await due(r)
+    r.w.refundConfirmations = 0
+    await executor.refund?.(state, PAYER, r.signal)
+    const earlier = r.w.signedRefund ?? new Uint8Array()
+    const earlierId = readSpendingTransaction(earlier)?.txid ?? ''
+    r.w.rate = r.w.rate + 5
+    const later = await r.executor().refund?.({ ...state, refundHex: undefined }, PAYER, r.signal) as LegState
+    expect(readSpendingTransaction(r.w.signedRefund ?? new Uint8Array())?.txid).not.toBe(earlierId)
+    r.w.confirmations.delete(readSpendingTransaction(r.w.signedRefund ?? new Uint8Array())?.txid ?? '')
+    r.w.sendError = new PortError('unavailable')
+    r.w.history = [state.txid, earlierId]
+    r.w.raws.set(earlierId, earlier)
+    r.w.confirmations.set(earlierId, 1)
+    expect((await r.executor().refund?.(later, PAYER, r.signal))?.phase).toBe('refunded')
   })
 
   it('does not send held bytes that are not its refund and signs a new one, and ends paid when a claim won the lockup', async () => {
