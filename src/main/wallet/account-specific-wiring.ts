@@ -43,7 +43,7 @@ export interface AccountSpecificWiringDeps {
   readonly prompt: AccountSpecificPrompt
   /** Shows the wallet's notice for a window with no Account in the asking tab, and resolves once the person closed it. */
   readonly notice: (ask: AccountSpecificNoticeAsk) => Promise<void>
-  readonly loadedUnder: (origin: string) => Promise<GrantedUnder | undefined>
+  readonly loadedUnder: (origin: string, tab?: number) => Promise<GrantedUnder | undefined>
   readonly strike: (principal: string, reason: string) => void
 }
 

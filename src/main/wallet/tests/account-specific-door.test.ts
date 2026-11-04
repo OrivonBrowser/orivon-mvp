@@ -14,7 +14,7 @@ const OWN_PATH = "m/44'/9999'/0'/0/0"
 const KEY = Uint8Array.of(2, 1, 2, 3)
 const SIGNATURE = Uint8Array.of(9, 9, 9)
 
-const served = (root: string, caller = root): CallContext => ({ caller, ...(caller === root ? {} : { onBehalfOf: root }), depth: 1, deadlineAt: Date.now() + 60_000 })
+const served = (root: string, caller = root, sender?: number): CallContext => ({ caller, ...(caller === root ? {} : { onBehalfOf: root }), ...(sender === undefined ? {} : { sender }), depth: 1, deadlineAt: Date.now() + 60_000 })
 
 function provider (): AccountProvider & { keys: Array<{ id: string, path: string }> } {
   const keys: Array<{ id: string, path: string }> = []
@@ -118,6 +118,14 @@ describe('the first use asks, once', () => {
     expect(grants.get(PRINCIPAL, SITE, HASH)).toMatchObject({ duration: 'remembered', givenUnder: 'checked', account: { accountId: 'main', label: 'Main account' } })
     await call('accountGetKey', getKey())
     expect(ask).toHaveBeenCalledTimes(1)
+  })
+
+  it('records the load of the page that made the call, read by the tab it came from, not by the mount the site holds', async () => {
+    const loadedUnder = vi.fn(async (_origin: string, tab?: number) => tab === 7 ? 'unchecked-http' as const : 'checked' as const)
+    const { call, grants } = setup({ loadedUnder })
+    await call('accountGetKey', getKey(), served(SITE, SITE, 7))
+    expect(loadedUnder).toHaveBeenCalledWith(SITE, 7)
+    expect(grants.get(PRINCIPAL, SITE, HASH)).toMatchObject({ givenUnder: 'unchecked-http' })
   })
 
   it('lets two first calls at once share one question', async () => {
