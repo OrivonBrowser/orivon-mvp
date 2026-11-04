@@ -1,5 +1,5 @@
 // What the THORChain executor reaches the world through, beyond the ports of any payment: THORNode, the wallet's builder for a Bitcoin
-// deposit that carries a memo, and a Bitcoin transaction read back by its id. The wiring over the router is `thorchain-router-ports.ts`.
+// deposit that carries a memo, a Bitcoin transaction read back by its id, and the code at an Ethereum address. The wiring over the router is `thorchain-router-ports.ts`.
 
 import type { DepositStatus, InboundAddress, SwapQuote, SwapQuoteRequest } from '../../../payments/clients/thornode.js'
 import type { PaymentPorts } from './direct-transfer.js'
@@ -30,4 +30,6 @@ export interface ThorchainPorts extends PaymentPorts {
   buildDeposit: (outputs: readonly DepositOutput[], feeRate: number, coins: readonly Coin[], payer: Payer, signal: AbortSignal) => Promise<{ readonly psbt: Uint8Array, readonly changeAddress: string | null }>
   /** The transaction with id `txid`, or null while the node does not know it. */
   bitcoinTransaction: (txid: string, signal: AbortSignal) => Promise<BitcoinTransaction | null>
+  /** The code at an Ethereum address, empty for an account; read through the light client, and a failure when it did not check the answer. */
+  code: (address: string, signal: AbortSignal) => Promise<Uint8Array>
 }

@@ -1,13 +1,14 @@
 // What makes a swap done, or refunded: the destination chain showing it. THORNode only names the outbound transactions it believes were
 // made; each one named is read from the chain it is on, and counts only when it carries the memo that ties it to this deposit
 // (`OUT:` or `REFUND:` and the deposit's id) and pays the address the person gave, or the address the deposit came from, at least the
-// least amount confirmed. An id the node invents, or a payment to anyone else, shows nothing here.
+// least amount confirmed. An id the node invents, or a payment to anyone else, shows nothing here, and neither does a payout the router
+// wrote and then took back because the send bounced.
 
 import { MAX_OUT_TXS } from '../../../payments/clients/thornode.js'
 import type { OutTx } from '../../../payments/clients/thornode.js'
 import { decodeAddress } from '../../../wallet/btc/btc-address.js'
 import { pinnedRouter } from '../../../wallet/eth/decoders/thorchain-router.js'
-import { readTransferOut } from '../../../wallet/eth/thorchain-calls.js'
+import { readTransferFailed, readTransferOut } from '../../../wallet/eth/thorchain-calls.js'
 import { MAINNET_CHAIN_ID } from '../../../wallet/eth/tokens.js'
 import { failed, isAbsorbing } from './executor.js'
 import { BITCOIN_CONFIRMATIONS } from './bitcoin-transfer.js'
@@ -64,11 +65,13 @@ async function ethereumSeen (ports: ThorchainPorts, id: string, state: Thorchain
   const router = pinnedRouter(MAINNET_CHAIN_ID)?.contract
   if (found === null || router === undefined || !found.verified || found.receipt.status !== 1 || found.receipt.transactionHash.toLowerCase() !== id) return undefined
   const { payout, refundTo, source, deposit } = state.swap
-  for (const log of found.receipt.logs) {
-    if (log.removed === true || !sameText(log.address, router)) continue
+  const ofRouter = found.receipt.logs.filter((log) => log.removed !== true && sameText(log.address, router))
+  // A router that could not send the Ether returns it to the vault and still writes the payout, so the payout stands only without this log.
+  const bounced = ofRouter.map(readTransferFailed).filter((failure) => failure !== null)
+  for (const log of ofRouter) {
     const out = readTransferOut(log)
     const seen = out === null ? undefined : kindOf(out.memo, state)
-    if (out === null || seen === undefined) continue
+    if (out === null || seen === undefined || bounced.some((failure) => failure.to === out.to && failure.memo === out.memo)) continue
     if (seen === 'paid' && payout.chain === 'ETH' && sameText(out.to, payout.destination) && out.asset === (payout.token?.toLowerCase() ?? null) && out.amount >= BigInt(payout.minimum)) return 'paid'
     if (seen === 'refunded' && source === 'ETH' && refundTo.some((address) => sameText(address, out.to)) && out.asset === (deposit?.asset?.toLowerCase() ?? null) && out.amount > 0n) return 'refunded'
   }
