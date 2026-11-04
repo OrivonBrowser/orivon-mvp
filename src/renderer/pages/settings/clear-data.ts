@@ -35,6 +35,7 @@ const FAILED_WORDS: Readonly<Record<string, string>> = {
   keptVersions: 'which new versions of a site\'s integrations you turned down',
   codeGrants: 'what sites may use from your browser',
   walletConnections: 'which sites are connected to your wallet and the addresses they were given',
+  accountSpecificGrants: 'what the integrations sites run for themselves may use of your account',
   appData: 'data of Web3sites kept offline'
 }
 

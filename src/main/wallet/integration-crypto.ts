@@ -7,8 +7,11 @@ import type { StandardCode } from '../../contracts/index.js'
 import { MAX_SIGN_PAYLOAD_BYTES } from '../../protocols/account-signer/protocol.js'
 import type { SignRequest } from '../../wallet/account.js'
 import type { CryptoProvider, CryptoRefusal, CryptoRequires, FinishResult, PlainValue, PrepareResult } from '../../wallet/crypto.js'
+import { keyListMatches, parsePath } from '../../wallet/key-list.js'
 import { decodePlain, encodePlain } from '../../wallet/plain-wire.js'
-import { payloadTypeFits } from '../../wallet/sign-payloads/by-code.js'
+import { isOfficialPayloadType, payloadTypeFits } from '../../wallet/sign-payloads/by-code.js'
+import { isPayloadType } from '../../wallet/sign-payloads/index.js'
+import { CRYPTO_REQUIRES } from './builtins.js'
 
 /** The code the wallet asks a Crypto through. */
 export { CRYPTO_RULES_CODE } from '../../integrations/dependency-graph.js'
@@ -55,6 +58,23 @@ function requestOf (value: unknown, code: string, from: { readonly path: string,
   if (asked === undefined || !onlyKeys(asked, CONTEXT_FIELDS) || Object.values(asked).some((word) => !isWord(word))) return undefined
   const context = { ...(asked['chain'] === undefined ? {} : { chain: asked['chain'] as string }), ...(asked['network'] === undefined ? {} : { network: asked['network'] as string }) }
   return { scheme: from.scheme, path: from.path, payloadType, payload: payload.slice(), context }
+}
+
+/** Every path under a coin of Orivon's own: the subtrees its Cryptos ask an Account for, which hold every address its Address lists derive and the keys of its swap refunds. */
+const OFFICIAL_KEY_LISTS: readonly string[] = Object.values(CRYPTO_REQUIRES).flatMap((requires) => requires.keyList)
+
+/**
+ * Why a request that a coin a site defines built may not go to an Account, in words the person can be shown, or undefined when it may. The site
+ * wrote the coin and the code that decodes what the person is shown, so it must not be able to ask for the one signature that moves an official
+ * coin: no payload type a coin of Orivon builds, and no key under a coin of Orivon's. What is left is a digest, which an Account signs without reading.
+ */
+export function communityRequestRefusal (request: { readonly payloadType: string, readonly path: string }): string | undefined {
+  const { payloadType, path } = request
+  if (!isPayloadType(payloadType)) return `A coin a site defines cannot ask for a ${payloadType} signature: Orivon has no way to sign it.`
+  if (isOfficialPayloadType(payloadType)) return `A coin a site defines cannot ask for a ${payloadType} signature: only Orivon's own support for that coin builds it.`
+  if (parsePath(path) === null || path === 'm') return `A coin a site defines cannot sign at ${path}: that is not a key path.`
+  if (keyListMatches(OFFICIAL_KEY_LISTS, path)) return `A coin a site defines cannot sign at ${path}: that key belongs to a coin Orivon supports itself.`
+  return undefined
 }
 
 export function createIntegrationCrypto (deps: IntegrationCryptoDeps): CryptoProvider {
