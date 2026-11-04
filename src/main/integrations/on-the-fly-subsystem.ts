@@ -76,6 +76,7 @@ export const onTheFlySubsystem: Subsystem = {
       },
       forgetGrants: (principal) => { broker.use.forgetPrincipal(principal) },
       dropAccountUse: (principal) => { walletServices()?.accountSpecific.dropPrincipal(principal) },
+      accountUseOf: () => (walletServices()?.accountSpecific.all() ?? []).map((grant) => grant.principal as Principal),
       provides: (declaration) => hostProvides(declaration, functionsAnsweredBy(standards.view), declaration.type === 'crypto' ? providesOf(declaration) : hostCodesOf(declaration)),
       providerFor: (choice) => createIntegrationProvider({
         principal: integrationPrincipal(choice.origin, choice.declarationId) ?? '',

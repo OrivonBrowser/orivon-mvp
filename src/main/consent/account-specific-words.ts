@@ -1,5 +1,5 @@
 // The words of the question "Account (specific)", apart from the code that draws and answers it so a visual check can compose the same question
-// without the shell: one row at the risk the one table gives it (`../../standards/risk-table.ts`'s `BROAD_RISK`), which decision 19 may show softened
+// without the shell: one row at the risk the one table gives it (`../../standards/risk-table.ts`'s `BROAD_RISK`), which the score softening (`./score-softening.ts`) may show softened
 // exactly as it softens any high row: amber with one press when the site's first-priority provider rates it Level 4 and none warns, red with two
 // presses otherwise. The fact that makes it risky is written on the row in both cases.
 import { BROAD_RISK } from '../../standards/risk-table.js'

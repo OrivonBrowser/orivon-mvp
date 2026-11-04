@@ -5,7 +5,6 @@ import type { CodeGrantCaller } from '../../broker/use-contracts.js'
 import type { StandardCode } from '../../contracts/index.js'
 import type { CallContext } from '../../standards/call-context.js'
 import type { AccountSpecificAsk, AccountSpecificPrompt } from '../consent/account-specific-prompt.js'
-import type { AccountSpecificNoticeAsk } from '../consent/account-specific-notice.js'
 import type { AccountDoorSeat } from '../integration-host/channel-hub.js'
 import type { ConfirmFacts } from '../shell/confirm-sheet/confirm-spec.js'
 import type { ProviderContext, ServedParties } from '../standards/standard-router.js'
@@ -25,6 +24,13 @@ export const UNREADABLE_COMMUNITY_FACTS: ConfirmFacts = {
   chips: [{ kind: 'danger', text: 'Nothing here can be checked' }]
 }
 
+export interface AccountSpecificNoticeAsk {
+  /** The site the integration runs for, as a canonical origin. */
+  readonly origin: string
+  readonly caller: CodeGrantCaller
+  readonly signal: AbortSignal
+}
+
 const SHOWN_HEX_CHARS = 400
 const SIGN_VERB = 'sign something with your account'
 
@@ -35,8 +41,8 @@ export interface AccountSpecificWiringDeps {
   readonly service: Pick<WalletService, 'sources' | 'accountOf'>
   readonly flow: SignFlowDeps
   readonly prompt: AccountSpecificPrompt
+  /** Shows the wallet's notice for a window with no Account in the asking tab, and resolves once the person closed it. */
   readonly notice: (ask: AccountSpecificNoticeAsk) => Promise<void>
-  readonly privateSession: boolean
   readonly loadedUnder: (origin: string) => Promise<GrantedUnder | undefined>
   readonly strike: (principal: string, reason: string) => void
 }
@@ -104,7 +110,7 @@ export function createAccountSpecificSeat (deps: AccountSpecificWiringDeps): Acc
       const asked: AccountSpecificAsk = { origin: ask.origin, code: ask.code, accounts: ask.accounts, caller: callerFor(ask.serves), signal: ask.signal }
       return await deps.prompt(asked)
     },
-    notice: async (origin, serves, signal) => { await deps.notice({ origin, privateSession: deps.privateSession, caller: callerFor(serves), signal }) },
+    notice: async (origin, serves, signal) => { await deps.notice({ origin, caller: callerFor(serves), signal }) },
     sign,
     loadedUnder: deps.loadedUnder,
     strike: deps.strike

@@ -22,7 +22,7 @@ const RUNNING: RunningOnTheFly = { origin: SITE, declarationHash: HASH, name: 'S
 const provider = (): AccountProvider & { accountGetKey: ReturnType<typeof vi.fn> } => ({ accountGetKey: vi.fn(async () => ({ ok: true, publicKey: KEY })) }) as never
 const serves = (extra: Partial<CallContext> = {}): CallContext => ({ caller: PRINCIPAL, onBehalfOf: SITE, sender: 7, depth: 2, deadlineAt: Date.now() + 60_000, ...extra })
 
-function seatWith (options: { accounts?: Array<{ entryId: string, id: string, label: string, origin: string }>, tabOn?: boolean, privateSession?: boolean } = {}) {
+function seatWith (options: { accounts?: Array<{ entryId: string, id: string, label: string, origin: string }>, tabOn?: boolean } = {}) {
   const providers: Record<string, ReturnType<typeof provider>> = { builtin: provider(), signer: provider() }
   const accounts = options.accounts ?? [{ entryId: 'builtin', id: 'main', label: 'Main account', origin: 'builtin' }, { entryId: 'signer', id: 'x', label: 'Signer account', origin: 'https://signer.example' }]
   const grants = createAccountSpecificGrants(null)
@@ -38,7 +38,6 @@ function seatWith (options: { accounts?: Array<{ entryId: string, id: string, la
     flow: { places: { contentsById: () => contents, stillOnContents: () => options.tabOn !== false } } as never,
     prompt,
     notice,
-    privateSession: options.privateSession === true,
     loadedUnder: async () => 'checked',
     strike: () => {}
   })
@@ -87,12 +86,12 @@ describe('the Account door built from the wallet\'s parts', () => {
     expect(prompt).not.toHaveBeenCalled()
   })
 
-  it('shows the notice, naming a private window, when the wallet has no account to ask about', async () => {
-    const { seat, notice, prompt } = seatWith({ accounts: [], privateSession: true })
+  it('shows the notice when the wallet has no account to ask about', async () => {
+    const { seat, notice, prompt } = seatWith({ accounts: [] })
     await expect(seat.call(keyCall(serves()))).rejects.toMatchObject({ code: 'denied' })
     expect(prompt).not.toHaveBeenCalled()
     expect(notice).toHaveBeenCalledTimes(1)
-    expect((notice.mock.calls[0] as unknown as [{ origin: string, privateSession: boolean }])[0]).toMatchObject({ origin: SITE, privateSession: true })
+    expect((notice.mock.calls[0] as unknown as [{ origin: string }])[0]).toMatchObject({ origin: SITE })
   })
 
   it('asks the person to confirm a signature as unreadable, with the bytes shown, and answers the signature they confirmed', async () => {

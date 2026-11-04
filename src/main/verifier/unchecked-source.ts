@@ -86,10 +86,12 @@ export function createUncheckedSource<Tab extends Reloadable> (deps: UncheckedSo
   }
 
   for (const app of broker.app.persistedAppsSync()) keep(app.origin, Object.entries(app.grants).map(([capability, grant]) => ({ capability, patterns: grant.patterns })))
+  const retain = (origin: string): void => { choices.retainConfirmedGrants(origin, [...(broad.get(origin) ?? []).map(({ key }) => key), ...keysOfOthers(origin)]) }
+  for (const kind of kinds) kind.onChange?.(retain)
   broker.onGrantsChanged((origin, scope) => {
     if (scope === 'code') {
       // A code grant given again, or taken back, ends its confirmation; the capability grants did not change.
-      if (kinds.length > 0) choices.retainConfirmedGrants(origin, [...(broad.get(origin) ?? []).map(({ key }) => key), ...keysOfOthers(origin)])
+      if (kinds.length > 0) retain(origin)
       return
     }
     refresh(origin).catch((error: unknown) => { console.error('[verifier] could not read the grants of a site:', error) })

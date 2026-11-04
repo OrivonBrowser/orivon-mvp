@@ -50,6 +50,7 @@ import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
 import { codeFactsOf } from './consent/code-grant-facts.js'
 import { heldCodeGrants } from './verifier/held-code-grants.js'
 import { heldAccountSpecific } from './wallet/held-account-specific.js'
+import { onAccountSpecificChanged } from './wallet/account-specific-hook.js'
 import { configureUncheckedSource, configureVerifier, ethereumNodesChanged, ethServersChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, nameResolversChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsGet, verifierIpfsPin, verifierIpfsPins, verifierNameRecords, verifierRecordFetch, verifierSwarmGet } from './verifier/verifier-subsystem.js'
 import { effectiveEthServers, noteEthSecrets } from './verifier/eth-servers.js'
 import { noteSecret } from './diagnostics/secret-scrub.js'
@@ -334,7 +335,7 @@ export function boot (runtime: Runtime): void {
         tabsOn: (origin) => shell.windows.liveTabsOn(origin),
         callerFor: (tab) => dialogCallerFor(tab, (sender) => ctx.windowForSender?.(sender as never)),
         // The code grants a site holds at a broad risk are asked about again beside its capabilities.
-        ...(standards === undefined ? {} : { heldKinds: [heldCodeGrants({ use: ctx.broker.use, view: standards.view, iconOf: (code) => factsOf?.(code)?.icon ?? 'code-network', onRevoked: (origin, code, group) => { walletSite.switched(origin, code, group, false) } }), heldAccountSpecific({ ofOrigin: (origin) => walletServices()?.accountSpecific.ofOrigin(origin) ?? [], revoke: (principal, origin) => walletServices()?.accountSpecific.revoke(principal, origin) ?? false })] })
+        ...(standards === undefined ? {} : { heldKinds: [heldCodeGrants({ use: ctx.broker.use, view: standards.view, iconOf: (code) => factsOf?.(code)?.icon ?? 'code-network', onRevoked: (origin, code, group) => { walletSite.switched(origin, code, group, false) } }), heldAccountSpecific({ ofOrigin: (origin) => walletServices()?.accountSpecific.ofOrigin(origin) ?? [], revoke: (principal, origin) => walletServices()?.accountSpecific.revoke(principal, origin) ?? false }, onAccountSpecificChanged)] })
       })
     }
     // Where IPFS is read from, and whether the light client runs, apply at once: the node and the verifier host start again from the new choice.

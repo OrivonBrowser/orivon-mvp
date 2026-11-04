@@ -177,17 +177,6 @@ it('[app:integration-on-the-fly-account] asks "Account (specific)" the first tim
       const installed = await seam<{ outcome: string }>(running, 'install', URL_OF_SITE, ['token-standard'])
       check(`the standard that defines the coin is installed (${JSON.stringify(installed)})`, installed.outcome === 'installed')
 
-      await step('1. another site is told nothing of the support', async () => {
-        // 1. Another site is told nothing of the support: no handle, and a sheet with nothing of the site's own.
-        await openSite(running, chrome, `${OTHER}/`)
-        const other = await useCode(running, `${OTHER}/`, true)
-        check(`another site is answered null (${JSON.stringify(other?.handles)})`, other?.handles?.[0] === null)
-        const bare = await readQuestion(await waitMissingProviderSheet(running))
-        check(`and its sheet offers nothing of the site's (${JSON.stringify(bare.options)})`, !bare.options.includes(OWN_ENTRY))
-        await answerQuestion(running, 'Cancel')
-        await waitFor(async () => await questionGone(running))
-
-      })
       await step('2. the site\'s own support is offered and chosen', async () => {
         // 2. The site that brings the support: its sheet offers it, and choosing it gives the next call a handle.
         await openSite(running, chrome, URL_OF_SITE, { firstVisit: true })
@@ -232,6 +221,18 @@ it('[app:integration-on-the-fly-account] asks "Account (specific)" the first tim
         check(`the support is given the account's public key at the coin's own path (${JSON.stringify(own?.result)})`, HEX_KEY.test(own?.result?.value ?? ''))
         check('and the grant is kept under the integration\'s principal for the site', await waitFor(() => grantsOf(userData).some((grant) => grant.principal === PRINCIPAL && grant.origin === ORIGIN), 20_000), JSON.stringify(grantsOf(userData)))
 
+      })
+      await step('4b. another site cannot reach the support or the grant', async () => {
+        // 4b. With the grant kept, another site is still told nothing of the support: no handle, a sheet with nothing of the site's own, and no Account (specific) question.
+        await openSite(running, chrome, `${OTHER}/`)
+        const other = await useCode(running, `${OTHER}/`, true)
+        check(`another site is answered null (${JSON.stringify(other?.handles)})`, other?.handles?.[0] === null)
+        const bare = await readQuestion(await waitMissingProviderSheet(running))
+        check(`and its sheet offers nothing of the site's (${JSON.stringify(bare.options)})`, !bare.options.includes(OWN_ENTRY))
+        await answerQuestion(running, 'Cancel')
+        await waitFor(async () => await questionGone(running))
+        check('and no Account (specific) question was put to the person', !bare.title.includes('its own coin'))
+        await openSite(running, chrome, URL_OF_SITE)
       })
       await step('5. any path with the grant, and an official coin\'s request is refused', async () => {
         // 5. With the grant the support asks no more for a key, at any path; a request only Orivon's own coins may make is refused with no sheet.
@@ -346,11 +347,11 @@ it('[app:integration-on-the-fly-account-private] shows the notice in place of th
       await callCode(running, URL_OF_SITE, 'ownKey')
       const panel = await waitQuestion(running, 60_000)
       const notice = await readQuestion(panel)
-      check(`the notice is shown where the question would be, and says no account is allowed here (${notice.title} / ${notice.message})`,
-        notice.title === ASKED_TITLE && notice.message.startsWith('No account is allowed in a private window.') && notice.buttons.join() === 'OK')
+      check(`the notice is shown where the question would be, and says the wallet is not available in a private window (${notice.title} / ${notice.message})`,
+        notice.message === 'The Orivon wallet is not available in a private window.' && notice.buttons.join() === 'Close')
       const early = await stateAt(running, URL_OF_SITE)
       check('the call waits for the person to close it', early?.result === null)
-      await answerQuestion(running, 'OK')
+      await answerQuestion(running, 'Close')
       const failed = await settled(running, URL_OF_SITE, 'result')
       check(`once it is closed the call fails as a Not now does (${JSON.stringify(failed?.result)})`, failed?.result?.value === 'error:denied')
       await callCode(running, URL_OF_SITE, 'ownKey')

@@ -114,7 +114,7 @@ function signRequestOf (args: readonly unknown[]): SignRequest {
   const request = args.length === 2 ? record(args[1]) : undefined
   if (request === undefined || !onlyKeys(request, ['scheme', 'path', 'payloadType', 'payload', 'context'])) throw fail('invalid', 'a sign request is a scheme, a path, a payload type and its payload')
   const { scheme, path, payloadType, payload } = request
-  if (typeof scheme !== 'string' || !WORD.test(scheme) || typeof path !== 'string' || typeof payloadType !== 'string' || !WORD.test(payloadType)) throw fail('invalid', 'a sign request is a scheme, a path, a payload type and its payload')
+  if (typeof scheme !== 'string' || !WORD.test(scheme) || typeof path !== 'string' || parsePath(path) === null || path === 'm' || typeof payloadType !== 'string' || !WORD.test(payloadType)) throw fail('invalid', 'a sign request is a scheme, a path, a payload type and its payload')
   if (!(payload instanceof Uint8Array) || payload.length === 0 || payload.length > MAX_SIGN_PAYLOAD_BYTES) throw fail('invalid', 'the payload is not bytes within the size a signature may cover')
   const asked = request['context'] === undefined ? {} : record(request['context'])
   if (asked === undefined || !onlyKeys(asked, ['chain', 'network']) || Object.values(asked).some((word) => typeof word !== 'string' || !WORD.test(word))) throw fail('invalid', 'the context is a chain and a network')

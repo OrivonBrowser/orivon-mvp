@@ -33,17 +33,18 @@ export function walletCodeRefusals (declaration: { readonly type: string, readon
 }
 
 /**
- * What a site's own integration is held to in place of `walletCodeRefusals`. Its crypto answers a coin the site defines to that site alone, never
+ * What a site's own integration is held to in place of `walletCodeRefusals`. Its crypto answers a coin that site itself defines (a code whose definer is the site's own host) to that site alone, never
  * one the wallet asks an installed Crypto for, and the only integration of a site's own that may use the person's Account is such a crypto: a type
  * that can reach a network would carry what the Account derives out.
  */
-export function onTheFlyWalletRefusals (declaration: Integration): readonly Refusal[] {
+export function onTheFlyWalletRefusals (declaration: Integration, origin: string): readonly Refusal[] {
   if (declaration.type === 'address-list') return walletCodeRefusals(declaration)
   if (declaration.type !== 'crypto') {
     return (declaration.uses ?? []).some((use) => moduleCodeOf(use.code) === ACCOUNT_CODE) ? [accountOnTheFly(declaration.type)] : []
   }
-  const own = declaration.codes.filter((code) => parseStandardCode(code)?.definer === undefined)
-  return own.length === 0 ? [] : [ownCoinOnTheFly(own)]
+  const site = URL.canParse(origin) ? new URL(origin).hostname : undefined
+  const foreign = declaration.codes.filter((code) => site === undefined || parseStandardCode(code)?.definer !== site)
+  return foreign.length === 0 ? [] : [ownCoinOnTheFly(foreign)]
 }
 
 /** `lists` is how each code of an Address list described itself, pinned in the grant record. */

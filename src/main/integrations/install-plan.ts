@@ -112,7 +112,7 @@ function checksOf (declaration: Integration, context: DeclarationContext, uses: 
     ...redefinitionRefusals(declaration, origin, entries, standards.view),
     ...namespaceRefusals(declaration),
     ...accountRefusals(declaration, standards.view, alongside),
-    ...(context.onTheFly === true ? onTheFlyWalletRefusals(declaration) : context.skipRunnableGate === true ? [] : walletCodeRefusals(declaration)),
+    ...(context.onTheFly === true ? onTheFlyWalletRefusals(declaration, origin) : context.skipRunnableGate === true ? [] : walletCodeRefusals(declaration)),
     ...reachRefusals(declaration, declaration.type === 'account' ? uses.filter((use) => use.code !== transportOf(declaration)) : uses),
     ...(cycle === null ? [] : [cycle])
   ]

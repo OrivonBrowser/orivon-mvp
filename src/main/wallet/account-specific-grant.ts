@@ -62,7 +62,8 @@ export interface AccountSpecificGrants {
   /** The person closed the notice that no Account is there to answer: later uses of the same visit fail at once. */
   decline: (principal: string, origin: string) => void
   declined: (principal: string, origin: string) => boolean
-  onChange: (listener: () => void) => () => void
+  /** Told of the site whose grants changed, by a grant given or taken back. */
+  onChange: (listener: (origin: string) => void) => () => void
   flush: () => Promise<void>
 }
 
@@ -99,11 +100,11 @@ export function createAccountSpecificGrants (filePath: string | null): AccountSp
   /** Insertion order is write order, so the first key is the grant written longest ago. */
   const held = new Map<string, AccountSpecificGrant>()
   const declines = new Set<string>()
-  const listeners = new Set<() => void>()
+  const listeners = new Set<(origin: string) => void>()
   let loaded = false
   const writer = filePath === null ? null : new DebouncedWriter(async () => { writeNow() })
 
-  const changed = (): void => { for (const listener of [...listeners]) listener() }
+  const changed = (origins: Iterable<string>): void => { for (const origin of new Set(origins)) for (const listener of [...listeners]) listener(origin) }
 
   function writeNow (): void {
     if (filePath === null) return
@@ -151,15 +152,17 @@ export function createAccountSpecificGrants (filePath: string | null): AccountSp
     load()
     let count = 0
     let wrote = false
+    const origins: string[] = []
     for (const [key, grant] of [...held]) {
       if (!drop(grant)) continue
       held.delete(key)
+      origins.push(grant.origin)
       count += 1
       if (grant.duration === 'remembered') wrote = true
     }
     if (count === 0) return 0
     if (wrote) writer?.schedule()
-    changed()
+    changed(origins)
     return count
   }
 
@@ -184,7 +187,7 @@ export function createAccountSpecificGrants (filePath: string | null): AccountSp
       declines.delete(keyOf(grant.principal, grant.origin))
       trim()
       if (grant.duration === 'remembered') writer?.schedule()
-      changed()
+      changed([grant.origin])
       return true
     },
 

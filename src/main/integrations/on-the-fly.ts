@@ -52,6 +52,8 @@ export interface OnTheFlyDeps {
   readonly forgetGrants: (principal: Principal) => void
   /** What the site let this integration use of an Account ends when the person installs it: the installed one answers every site, and the answer was given for this one. */
   readonly dropAccountUse?: (principal: Principal) => void
+  /** The integrations a site let use an Account now, running or not: an install made while the host was not running still ends the grant. */
+  readonly accountUseOf?: () => readonly Principal[]
   /** The provider that answers for a choice, over the channel of its host. */
   readonly providerFor: (choice: OnTheFlyChoice) => CodeProvider
   /** What the page of a declaration may provide: each code it declares with the functions the browser lets a page answer. The host fails closed without it. */
@@ -361,6 +363,7 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
     },
 
     async reconcile () {
+      for (const principal of deps.accountUseOf?.() ?? []) if (deps.isInstalled(principal)) deps.dropAccountUse?.(principal)
       for (const principal of [...running.keys()]) {
         if (!deps.isInstalled(principal)) continue
         const parsed = parsePrincipal(principal)

@@ -2,11 +2,21 @@
 // controller is wired. With none published the popover shows no account on a row and has nothing to switch off.
 import type { AccountSpecificGrants } from './account-specific-grant.js'
 
-let published: Pick<AccountSpecificGrants, 'ofOrigin' | 'revoke'> | undefined
+let published: Pick<AccountSpecificGrants, 'ofOrigin' | 'revoke' | 'onChange'> | undefined
+let unwatch: (() => void) | undefined
+const listeners = new Set<(origin: string) => void>()
 
 /** Set by the wallet subsystem; the one store of this process. */
-export function publishAccountSpecific (grants: Pick<AccountSpecificGrants, 'ofOrigin' | 'revoke'> | undefined): void {
+export function publishAccountSpecific (grants: Pick<AccountSpecificGrants, 'ofOrigin' | 'revoke' | 'onChange'> | undefined): void {
+  unwatch?.()
   published = grants
+  unwatch = grants?.onChange((origin) => { for (const listener of [...listeners]) listener(origin) })
+}
+
+/** Told of each site whose grants changed, whenever the store is made. */
+export function onAccountSpecificChanged (listener: (origin: string) => void): () => void {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
 }
 
 export const accountSpecificUses = {

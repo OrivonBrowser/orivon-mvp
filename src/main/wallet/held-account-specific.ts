@@ -8,8 +8,9 @@ import type { AccountSpecificGrants } from './account-specific-grant.js'
 
 const keyOf = (principal: string): string => `account-specific:${principal}`
 
-export function heldAccountSpecific (grants: Pick<AccountSpecificGrants, 'ofOrigin' | 'revoke'>): HeldGrantSource {
+export function heldAccountSpecific (grants: Pick<AccountSpecificGrants, 'ofOrigin' | 'revoke'>, onChange?: HeldGrantSource['onChange']): HeldGrantSource {
   return {
+    ...(onChange === undefined ? {} : { onChange }),
     held: (origin, transport) => grants.ofOrigin(origin)
       .filter((grant) => !seenUnchecked(grant.givenUnder, transport))
       .map((grant) => ({ key: keyOf(grant.principal), words: `Use ${grant.account.label} for its own coin`, detail: ACCOUNT_SPECIFIC_TAG, risk: BROAD_RISK, icon: 'code-network' })),
