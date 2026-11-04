@@ -3443,7 +3443,7 @@ none here: this package's entry is under its other heading, `S10-02 Widgets: pag
 none here: this package's entry is under its other heading, `S10-03 Widgets in Orivon's own new tab`, further down.
 
 ### S10-04 Step 10 close-out: merge gate, docs, practice-test re-read, ledger, merge to main
-none: it writes documents and changes no behaviour; each step 10 package has its own entry or its reason.
+none: it writes documents, and moves the new tab's per-cell decision into the pure cellStep with no change of behaviour; widgets-model.test.ts and e2e-dashboard-widgets prove it; each step 10 package has its own entry or its reason.
 
 ### FX-08a IPFS keep budgets are per site: a pin cap, a pin slot and code-read mount slots one site cannot take from the rest
 
