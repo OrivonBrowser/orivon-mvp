@@ -8,7 +8,6 @@
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extension-site-carried.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
-import { formatOriginForDisplay } from '../../src/main/consent/grant-prompt-origin.js'
 import { readRegistry } from '../../src/main/extensions/registry-runner.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { waitFor } from '../support/smoke-helpers.mjs'
@@ -24,7 +23,8 @@ import { buildManifestCrx, makeRsaKeyPair } from './store-crx-support.js'
 
 const SITE = 'carrier.eth'
 const ORIGIN = `https://${SITE}`
-const SHOWN = formatOriginForDisplay(ORIGIN)
+// The shell learns that a name is served over IPFS and shows it as the address a person types.
+const SHOWN = `ipfs://${SITE}`
 const NAME = 'Carried blocker'
 const ALICE = `0x${'a1'.repeat(20)}`
 const BOB = `0x${'b2'.repeat(20)}`
