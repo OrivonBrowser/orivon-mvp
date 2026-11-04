@@ -8,7 +8,7 @@ the person's order, into facilitators made for the paying site. `direct-transfer
 facilitator of [`../../payments/facilitators/direct-transfer.ts`](../../payments/facilitators/direct-transfer.ts) over that site's reads.
 `thorchain-source.ts` is the built-in THORChain: its row (`builtin:thorchain`, "THORChain (built in)") and the facilitator of [`../../payments/facilitators/thorchain.ts`](../../payments/facilitators/thorchain.ts) over the node standard and that site's Ethereum reads.
 `uniswap-source.ts` is the built-in Uniswap row (`builtin:uniswap`, "Uniswap (on-chain)"), appended the same way, and the facilitator of
-[`../../payments/facilitators/uniswap.ts`](../../payments/facilitators/uniswap.ts) over that site's reads, which include the one `eth_call` that prices a swap.
+[`../../payments/facilitators/uniswap.ts`](../../payments/facilitators/uniswap.ts) over that site's reads, which include the one `eth_call` that prices a swap, read through the light client's proven read.
 `holdings.ts` asks the wallet's one balance reader for the first Account's balances, the pinned tokens included. `leg-scores.ts` rates the legs of the routes the planner composed. `executors/` holds the
 executors of the direct transfer, of the Boltz swap, of THORChain and of Uniswap and the ports they reach the world through. `boltz-source.ts` is the Boltz facilitator's row and source, and `swap-store.ts` keeps the swaps it made, so a refund survives a restart.
 
@@ -44,7 +44,7 @@ executors of the direct transfer, of the Boltz swap, of THORChain and of Uniswap
 | `executors/boltz-ports.ts`, `executors/boltz-router-ports.ts` | the chain reads, the service's status and the refund signature the Boltz executor needs, and the ports over the router's internal door (`BTC_NET_0_1`, `BOLTZ_NET_0_1`, `BTC_0_1`) that fill them |
 | `executors/nonce-ledger.ts` | Ethereum nonces given out one at a time per paying address and chain |
 | `executors/uniswap.ts` | `createUniswapExecutor`: prices again, lets Permit2 take exactly the cap when the input is a token, and signs the router call |
-| `executors/uniswap-ports.ts` | `createCallPort`: `eth_call` through the router's internal door for the paying site |
+| `executors/uniswap-ports.ts` | `createCallPort`: `eth_call` through the light client's proven read for the paying site; an answer it did not prove is no answer |
 | `executors/ports.ts` | the ports an executor reaches the world through, so it runs under plain tests with fakes |
 | `executors/router-ports.ts` | the ports over the router's internal door and the light client's proven read |
 | `executors/thorchain.ts` | `createThorchainExecutor`: the checks after Pay, the deposit of either chain, and the wait for the payout |
@@ -102,7 +102,8 @@ call. A token first lets Permit2 take exactly the cap and Permit2 let the router
 waits for in turn (each is confirmed by the person and harmless to repeat, since one is made only when the chain shows the allowance short), so a nonce is
 never read before the previous transaction is mined. Only the router call is held unsent, so a restart cannot sign the value-moving transaction twice. The
 cap is not max: Permit2's allowance to the router ends with the quote, and what a swap leaves of the token's allowance to Permit2 stays until it is spent or revoked. The executor prices again before it signs and refuses a price
-above the cap the person confirmed. Both executors share one nonce ledger, so a payment of Uniswap and a direct transfer from one address never sign the same nonce.
+above the cap the person confirmed; when the price is lower now, the wrap, the allowances and the router call's limit are that price and its 0.5%, never the older cap. Both executors share one nonce ledger, so a payment of Uniswap and a direct transfer from one address never sign the same nonce.
+The quote and the allowances a swap is capped by are read through the light client's proven read and never through the router's order of nodes, so a node the person put above the light client cannot choose what the swap may spend: an answer the client did not check gives no quote.
 
 **Test networks.** A Sepolia asset gets a route only while the developer setting `developer.ethTestnets` is on, and only when the wallet's Ethereum
 reads answer on Sepolia, because the transaction is signed for the chain the wallet reads. A route on any other chain than the wallet's is not offered.
