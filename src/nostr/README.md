@@ -19,6 +19,6 @@ about, under the key the origin was given. `nip01.ts` holds the event rules and 
 
 **No raw signing oracle.** `signEvent` takes a structured object; the Account serialises it, computes the
 NIP-01 id and signs ([`src/wallet/nostr/`](../wallet/nostr/README.md)). Every signature asks the person, kinds 1/6/7
-included: the kind only sets the tone of the question (0, 3, 5, 10002, 22242 and any delegation high, 4 and 14 medium,
+included: the kind only sets the tone of the question (0, 3, 5, 10002, 22242, 27235 and any delegation high, 4 and 14 medium,
 1/6/7 low). Check the injection against real clients before relying on it
 ([`open-questions.md`](../../docs/open-questions.md) C4).
