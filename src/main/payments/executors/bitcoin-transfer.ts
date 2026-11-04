@@ -8,7 +8,7 @@ import { decodeAddress } from '../../../wallet/btc/btc-address.js'
 import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
 import { estimateVSize, readPsbt, viewInputsForFee, viewOutputs } from '../../../wallet/btc/psbt-inspect.js'
 import type { ConfirmedLeg, LegState, Payer } from './executor.js'
-import { failed, isAbsorbing, LegError, refuse, REFUSAL_GRACE_MS } from './executor.js'
+import { failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse, REFUSAL_GRACE_MS } from './executor.js'
 import type { BtcPort, SignPort } from './ports.js'
 import { PortError } from './ports.js'
 
@@ -120,4 +120,14 @@ export async function advanceBitcoin (deps: BitcoinDeps, state: LegState, signal
     return current
   }
   return confirmations >= BITCOIN_CONFIRMATIONS ? { ...current, phase: 'done' } : { ...current, phase: 'confirming' }
+}
+
+/** A leg signed and never sent: given up when the node does not know the bytes; as it is when it does; undefined when that cannot be read. */
+export async function abandonBitcoin (deps: BitcoinDeps, state: LegState, signal: AbortSignal): Promise<LegState | undefined> {
+  if (state.phase !== 'signed') return state
+  // A send that timed out or a restart between a send and its save leaves the leg signed while the network may still be about to show it: inside the grace it waits.
+  if (deps.now() - (state.broadcastAt ?? state.signedAt) <= REFUSAL_GRACE_MS) return undefined
+  const seen = await deps.btc.confirmations(state.txid, signal).then((count) => ({ count }), () => undefined)
+  if (seen === undefined) return undefined
+  return seen.count === null ? failed(state, NOT_SENT_FAILURE) : state
 }
