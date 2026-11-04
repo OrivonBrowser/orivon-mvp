@@ -3,6 +3,7 @@
 
 import type { Broker } from '../../broker-contracts.js'
 import { fail } from '../../errors.js'
+import { isSecurePageOrigin } from '../../policy/origin.js'
 import type { CodeGrantCaller, UseCtx } from '../../use-contracts.js'
 import type { ControlMethod } from '../ipc-validation.js'
 import type { PayCtx, PayGrant } from '../pay-host.js'
@@ -45,6 +46,8 @@ export async function dispatchPay (
     case 'pay.request': {
       if (!isPayRequestParams(payload)) throw fail('invalid', 'pay.request requires { request: { amount: { value, unit }, accepts: [...] } }')
       if (host === undefined) throw fail('unavailable', 'this browser cannot take a payment right now')
+      // Before any question: a page anyone on the network can rewrite could ask for a payment to an address of its own.
+      if (!isSecurePageOrigin(origin)) throw fail('unavailable', 'payments are asked for from a secure page')
       // Built once, from the sending WebContents: the sheet is drawn on this tab, and nothing is shown for a page that has left.
       const caller = senderCaller(event, windowForSender)
       return await host.begin({
