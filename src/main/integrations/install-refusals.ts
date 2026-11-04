@@ -27,6 +27,7 @@ export type RefusalCode =
   | 'unroutable-namespace'
   | 'account-reach'
   | 'wallet-coin'
+  | 'on-the-fly-coin'
   | 'dropped-integration'
   | 'not-proven'
 
@@ -151,11 +152,22 @@ export const unroutableNamespace = (namespace: string): Refusal =>
 export const walletCoin = (type: 'crypto' | 'address-list', shipped: readonly string[], codes: readonly string[]): Refusal =>
   refusal('wallet-coin', `This version of Orivon can run ${subject(type).toLowerCase()} only for ${shipped.join(' and ')}, not for ${codes.join(', ')}.`)
 
+/** A coin of Orivon's own named by a crypto its site runs for itself: an installed crypto answers those, and a site's own answers a coin the site defines. */
+export const ownCoinOnTheFly = (codes: readonly string[]): Refusal =>
+  refusal('on-the-fly-coin', `A crypto a site runs for itself can answer only a coin that site defines, not ${codes.join(', ')}.`)
+
+/** An integration of a type that can reach a network, among those a site runs for itself, that asks to use the person's Account. */
+export const accountOnTheFly = (type: IntegrationType): Refusal =>
+  refusal('account-reach', `${subject(type)} a site runs for itself cannot use your account. Only a crypto, which reaches no network, can.`)
+
 export const accountKept = (): Refusal =>
   refusal('account-reach', 'An Account that keeps its keys on this computer or on a device reaches no network and uses no code.')
 
 export const accountMixed = (): Refusal =>
   refusal('account-reach', 'An Account keeps all its keys in one place: here, on a device, or elsewhere through one transport.')
+
+export const accountDeviceReach = (): Refusal =>
+  refusal('account-reach', 'An Account that uses USB devices keeps every key on the device and reaches no network.')
 
 /** `codes` are the transports the Account's keys name, or the one a use went past. */
 export const accountReach = (codes: readonly StandardCode[]): Refusal =>

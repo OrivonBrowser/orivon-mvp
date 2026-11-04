@@ -67,8 +67,11 @@ export interface AskPaymentDeps {
 
 const CLOSED: PaymentSheetResult = { kind: 'closed' }
 
-/** The icons of a last leg that has been asked, or that will not be asked on this tab: from here the tab is free. */
-const PAST_SIGNATURE: ReadonlySet<string> = new Set(['sending', 'confirming', 'done', 'failed', 'refund', 'refunded', 'asking-parked'])
+/** Where a line goes when the sheet was given no log: the browser's own output, which orivon://report reads. */
+const warn = (message: string): void => { console.warn(message) }
+
+/** The icons of a last leg that has been asked, or that will not be asked for a signature again: from here the tab is free. */
+const PAST_SIGNATURE: ReadonlySet<string> = new Set(['sending', 'confirming', 'done', 'failed', 'refund', 'refunded'])
 
 /** The accept that pays a route: the one in the asset the last leg delivers, or the one with an invoice for a Lightning leg. */
 function acceptOf (route: Route, offer: PayOffer): OfferAccept | undefined {
@@ -78,8 +81,13 @@ function acceptOf (route: Route, offer: PayOffer): OfferAccept | undefined {
   return offer.accepts.find((accept) => sameAsset(accept.asset, last.to))
 }
 
-/** Whether the route is expected to finish before the site stops accepting the payment; a route that would end after it is never offered. */
-const finishesBefore = (route: Route, deadlineAt: number | undefined, now: number): boolean => deadlineAt === undefined || now + route.duration.expected * 1000 < deadlineAt
+/**
+ * Whether the route finishes before the site stops accepting the payment; a route that would end after it is never offered. A route of one
+ * leg is held to the time it is expected to take. A route with a later leg is held to its worst case, because the first leg has moved the
+ * funds by the time the next is refused for the deadline, and a node that understates the time would widen that for any deadline.
+ */
+const finishesBefore = (route: Route, deadlineAt: number | undefined, now: number): boolean =>
+  deadlineAt === undefined || now + (route.legs.length > 1 ? route.duration.worst : route.duration.expected) * 1000 < deadlineAt
 
 const destinationOf = (accept: OfferAccept, route: Route): string => route.legs[route.legs.length - 1]?.to.code === 'LN_0_1' ? accept.lightning ?? accept.to : accept.to
 
@@ -125,6 +133,7 @@ function selectRow (session: Session, prefer: string | undefined): void {
 /** One show of the sheet: the frame it is drawn from and the answers its page may give. */
 function createControl (deps: AskPaymentDeps, services: PlanServices, input: PaymentSheetInput, session: Session, ids: ReturnType<typeof createIds>, account: string | undefined): PaymentControl {
   const { origin, offer, ask } = input
+  const log = deps.log ?? warn
   const source = services.rules()
   const words = (): RouteWords => ({
     facilitatorName: deps.facilitatorName,
@@ -171,7 +180,7 @@ function createControl (deps: AskPaymentDeps, services: PlanServices, input: Pay
       const kinds = [...new Set(session.ranked.find((entry) => !payableRow(entry))?.verdict.broken ?? [])]
       if (kinds.length === 0) return false
       // The message is its own, and it is logged before the rows are ranked again. The person's rules themselves are never changed.
-      deps.log?.(`[pay] ${origin} is paid with a rule set aside once: ${kinds.join(', ')}`)
+      log(`[pay] ${origin} is paid with a rule set aside once: ${kinds.join(', ')}`)
       session.waived = kinds
       session.ranked = rankedRows(services, input, session)
       session.notice = undefined
@@ -221,7 +230,7 @@ function specOf (origin: string, site: { readonly level: ScoreLevel | null, read
 }
 
 export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
-  const log = deps.log ?? ((message: string) => { console.warn(message) })
+  const log = deps.log ?? warn
 
   async function replan (services: PlanServices, input: PaymentSheetInput, session: Session): Promise<void> {
     session.routes = await planRoutes(services, input.origin, input.ask, input.signal)
@@ -267,13 +276,44 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
       if (destination === undefined) return signal.aborted ? { kind: 'closed' } : { kind: 'reshow', notice: NOT_PREPARED_WORDS }
       destinations.push(destination)
     }
-    const facilitator = services.facilitators(origin).find((candidate) => candidate.id === first.facilitator)
+    const facilitators = services.facilitators(origin)
+    const facilitator = facilitators.find((candidate) => candidate.id === first.facilitator)
     if (facilitator === undefined) return { kind: 'reshow', notice: NOT_PREPARED_WORDS }
+    // A later leg's payee is checked here, before the first leg is prepared or signed: it would otherwise be met only after the funds had moved.
+    for (const [at, leg] of route.legs.entries()) {
+      if (at === 0) continue
+      const check = facilitators.find((candidate) => candidate.id === leg.facilitator)?.checkDestination
+      if (check === undefined) continue
+      let refused: string | undefined
+      try {
+        refused = await check(leg, destinations[at] as string, signal)
+      } catch (error) {
+        refused = `the payee could not be checked: ${error instanceof Error ? error.message : String(error)}`
+      }
+      if (signal.aborted) return { kind: 'closed' }
+      if (refused !== undefined) {
+        log(`[pay] the payee of ${origin} is refused for step ${String(at + 1)}: ${refused}`)
+        return { kind: 'reshow', notice: NOT_PREPARED_WORDS }
+      }
+    }
     let prepared: PreparedLeg
     try {
       prepared = await facilitator.prepare(first, { destination: destinations[0] as string }, signal)
     } catch {
       return signal.aborted ? { kind: 'closed' } : { kind: 'reshow', notice: NOT_PREPARED_WORDS }
+    }
+    // What the payee is owed is held at the first leg as it is at every other: a price that moved, or a facilitator that answers low, never lowers it.
+    // The last leg owes the output the person confirmed and any other the input the next leg was quoted to take in; a shortfall is not offered again.
+    const owed = route.legs[1]?.input ?? first.output
+    if (!(typeof prepared.output === 'bigint' && prepared.output >= owed)) {
+      try {
+        await replan(services, input, session)
+      } catch {
+        return signal.aborted ? { kind: 'closed' } : { kind: 'reshow', notice: NOT_PREPARED_WORDS }
+      }
+      if (signal.aborted) return { kind: 'closed' }
+      selectRow(session, undefined)
+      return { kind: 'reshow', notice: PRICE_CHANGED_WORDS }
     }
     if (changesOnPrepare(first, prepared).length > 0) {
       // The sheet the person pressed Pay on is not the payment that would be made: it is drawn again with the prepared amounts.
@@ -310,7 +350,9 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
     stop = runner.onChange(() => {
       const item = runner.view().items.find((candidate) => candidate.id === id)
       const last = item?.legs[item.legs.length - 1]
-      if (item === undefined || item.status === 'stopped' || item.status === 'done' || item.status === 'waiting' || (last !== undefined && PAST_SIGNATURE.has(last.icon))) release()
+      // A payment parked for a forward signature keeps the tab: it is asked on this tab again, and a page that could free the tab by cancelling a sheet could ask its own request first.
+      const signatureDue = item?.legs.some((leg) => leg.icon === 'asking-parked') === true
+      if (item === undefined || item.status === 'stopped' || item.status === 'done' || (item.status === 'waiting' && !signatureDue) || (last !== undefined && PAST_SIGNATURE.has(last.icon))) release()
     })
     outcome.then(release, release)
   }
@@ -350,6 +392,8 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
         const account = await deps.account().catch(() => undefined)
         const site = await deps.siteScore(input.tab, origin).catch(() => ({ level: null as ScoreLevel | null }))
         for (;;) {
+          // The page that asked may have given way to another document of the tab, whose reply this sheet would be: it is not drawn over it.
+          if (hold.navigated() || !deps.shell.stillOn(input.tab, origin)) return CLOSED
           const control = createControl(deps, services, input, session, ids, account)
           const next = deps.shell.open(target.window, target.tabId, specOf(origin, site, offer, control.frame()), { signal, payment: control })
           // The new sheet is asked before the old one is closed, so the page behind them is never left without one.

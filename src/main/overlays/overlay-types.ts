@@ -63,6 +63,8 @@ export interface OverlayWindow extends WindowContext {
   takeFocus?: () => void
   /** Gives the keyboard to this overlay's own page, whatever view holds it now: for a handler that placed a view of its own over it. Does nothing once it is closed. The host always supplies it; a test's fake window may leave it out. */
   focusView?: () => void
+  /** Makes the keyboard go to the window's own chrome, and not to whatever held it, when this overlay closes: for a handler whose sheet must not show the page behind it a focus event. Called while the overlay is open; does nothing once it is closed. The host always supplies it; a test's fake window may leave it out. */
+  returnFocusToChrome?: () => void
   /** Where this overlay's own view sits in the window, and its page's zoom factor; null when it has no view. For a handler that places a view of its own over it. The host always supplies it; a test's fake window may leave it out. */
   viewBounds?: () => { readonly bounds: { readonly x: number, readonly y: number, readonly width: number, readonly height: number }, readonly zoom: number } | null
 }

@@ -40,6 +40,12 @@ export interface PreparedLeg {
  */
 export interface FacilitatorPreparer {
   prepare(leg: Leg, details: PrepareDetails, signal?: AbortSignal): Promise<PreparedLeg>
+  /**
+   * Optional. Why `destination` is not somewhere this facilitator can safely pay the output of `leg`, in words for the person's log, or
+   * undefined. Main asks it at Pay for every leg after the first, whose `prepare` would otherwise meet the destination only after the
+   * earlier legs had moved the person's funds. It sends the destination to no service; reading the chain for it is the one exception.
+   */
+  checkDestination?(leg: Leg, destination: string, signal?: AbortSignal): Promise<string | undefined>
 }
 
 export type Facilitator = FacilitatorQuoter & FacilitatorPreparer

@@ -56,6 +56,11 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
       const result: unknown = await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'useSwitch', code, group, on } satisfies SiteInfoCommand)
       return (result ?? null) as UseSwitchResult | null
     },
+    /** Takes back what this site let its own integration `id` use of an account. Main refuses an id with no such grant and answers the info after. */
+    accountSwitch: async (id: string): Promise<UseSwitchResult | null> => {
+      const result: unknown = await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'accountSwitch', id } satisfies SiteInfoCommand)
+      return (result ?? null) as UseSwitchResult | null
+    },
     /** Moves the address a wallet code this site holds is answered with: its own or the main one, and the list it comes from. Names no group and no origin; main takes both and answers the info after. */
     walletChoice: async (code: string, mode?: 'main' | 'separate', listId?: string): Promise<WalletChoiceResult | null> => {
       const result: unknown = await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'walletChoice', code, ...(mode === undefined ? {} : { mode }), ...(listId === undefined ? {} : { listId }) } satisfies SiteInfoCommand)

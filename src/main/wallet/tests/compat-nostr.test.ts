@@ -23,6 +23,10 @@ interface World {
   /** The question places held now (a notice open). */
   readonly holds: number
   readonly abandon: AbortController
+  /** Ends the notice as the question's own clock does (`noticeSignal`). */
+  readonly noticeEnds: AbortController
+  /** What the shim recorded as declined, as `tools.decline` was told. */
+  readonly declines: Array<{ codes: readonly string[], groups: readonly string[] }>
   readonly tools: CompatTools
 }
 
@@ -34,6 +38,8 @@ interface WorldOptions {
   readonly key?: string
   /** Another question of the frame is open, so the notice cannot take its place. */
   readonly questionOpen?: boolean
+  /** The visit was already declined (a Not now earlier, on this or another code). */
+  readonly declined?: boolean
 }
 
 const row = (group: string): string => `NOSTR_0_1/${group}`
@@ -52,9 +58,15 @@ function worldOf (options: WorldOptions = {}): World {
   const held = new Set<string>(options.held ?? [])
   const key = options.key ?? KEY
   const abandon = new AbortController()
-  const world: { -readonly [K in keyof World]: World[K] } = { held, asks: [], calls: [], holds: 0, abandon, tools: undefined as unknown as CompatTools }
+  const noticeEnds = new AbortController()
+  const noticeSignal = AbortSignal.any([abandon.signal, noticeEnds.signal])
+  let declined = options.declined === true
+  const world: { -readonly [K in keyof World]: World[K] } = { held, asks: [], calls: [], holds: 0, abandon, noticeEnds, declines: [], tools: undefined as unknown as CompatTools }
   world.tools = {
     abandoned: abandon.signal,
+    noticeSignal: () => noticeSignal,
+    declined: () => declined,
+    decline: (codes, groups) => { world.declines.push({ codes, groups }); declined = true },
     caller: { window: () => undefined, stillOn: () => true, id: options.tab ?? 'tab' },
     holds: (code, group) => held.has(`${code}/${group}`),
     ask: async (codes, groups) => {
@@ -365,12 +377,96 @@ describe('a window with no Account', () => {
     expect(noticed).toEqual([])
   })
 
-  it('hands the notice the signal of the request, so a page that left withdraws it', async () => {
+  it('hands the notice the signal that ends it with the page and with the question\'s clock', async () => {
     let seen: AbortSignal | undefined
     const { handle } = handlerOf({ provided: () => false, notice: async (_reason, _origin, _caller, signal) => { seen = signal } })
     const world = worldOf()
     await handle(ORIGIN, { method: 'getPublicKey' }, world.tools)
-    expect(seen).toBe(world.tools.abandoned)
+    expect(seen).toBe(world.tools.noticeSignal())
+  })
+
+  it('leaves the marks of a declined question when the notice is closed: every repeat is denied at once, with no notice', async () => {
+    const { handle, noticed } = handlerOf({ provided: () => false, whyUnavailable: () => 'private' })
+    const world = worldOf()
+    expect(await handle(ORIGIN, { method: 'getPublicKey' }, world.tools)).toEqual(refused('denied'))
+    expect(noticed).toHaveLength(1)
+    expect(world.declines).toEqual([{ codes: ['NOSTR_0_1'], groups: ['public-key'] }])
+    for (const [method, rest] of asking) expect(await handle(ORIGIN, { method, ...rest }, world.tools), method).toEqual(refused('denied'))
+    expect(noticed).toHaveLength(1)
+    expect(world.declines).toHaveLength(1)
+    expect(world.holds).toBe(0)
+  })
+
+  it('denies at once, with no notice and no place taken, in a visit the person already declined', async () => {
+    const { handle, noticed } = handlerOf({ provided: () => false })
+    const world = worldOf({ declined: true, questionOpen: true })
+    expect(await handle(ORIGIN, { method: 'signEvent', params: [EVENT] }, world.tools)).toEqual(refused('denied'))
+    expect(noticed).toEqual([])
+    expect(world.declines).toEqual([])
+  })
+
+  it('ends a notice left open with the question\'s clock and answers denied, never an internal error', async () => {
+    const { handle } = handlerOf({
+      provided: () => false,
+      notice: async (_reason, _origin, _caller, signal) => { await new Promise<void>((resolve) => { signal.addEventListener('abort', () => { resolve() }, { once: true }) }) }
+    })
+    const world = worldOf()
+    let answered: CompatReply | undefined
+    const pending = handle(ORIGIN, { method: 'signEvent', params: [EVENT] }, world.tools).then((reply) => { answered = reply })
+    await settle()
+    expect(answered).toBeUndefined()
+    expect(world.holds).toBe(1)
+    world.noticeEnds.abort()
+    await pending
+    expect(answered).toEqual(refused('denied'))
+    expect(world.declines).toEqual([])
+    expect(world.holds).toBe(0)
+  })
+
+  it('draws a fresh notice for a repeat after a notice was cut by the question\'s clock, as a cut question leaves no mark', async () => {
+    let shown = 0
+    const { handle } = handlerOf({
+      provided: () => false,
+      notice: async (_reason, _origin, _caller, signal) => { shown += 1; await new Promise<void>((resolve) => { signal.addEventListener('abort', () => { resolve() }, { once: true }) }) }
+    })
+    const world = worldOf()
+    const first = handle(ORIGIN, { method: 'getPublicKey' }, world.tools)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    world.noticeEnds.abort()
+    expect(await first).toEqual(refused('denied'))
+    expect(world.declines).toEqual([])
+    // Each call to the real `noticeSignal` is a new clock; the world's own is one signal, already cut.
+    const clock = new AbortController()
+    const again: CompatTools = { ...world.tools, noticeSignal: () => AbortSignal.any([world.abandon.signal, clock.signal]) }
+    let answered: CompatReply | undefined
+    const second = handle(ORIGIN, { method: 'getPublicKey' }, again).then((reply) => { answered = reply })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(shown).toBe(2)
+    expect(answered).toBeUndefined()
+    clock.abort()
+    await second
+    expect(answered).toEqual(refused('denied'))
+    expect(world.declines).toEqual([])
+  })
+
+  it('records one decline for the requests that joined the open notice, and none when the page stopped waiting', async () => {
+    let close: () => void = () => {}
+    const { handle } = handlerOf({ provided: () => false, notice: async () => { await new Promise<void>((resolve) => { close = resolve }) } })
+    const world = worldOf()
+    const first = handle(ORIGIN, { method: 'getPublicKey' }, world.tools)
+    const second = handle(ORIGIN, { method: 'signEvent', params: [EVENT] }, world.tools)
+    await settle()
+    close()
+    expect(await Promise.all([first, second])).toEqual([refused('denied'), refused('denied')])
+    expect(world.declines).toHaveLength(1)
+
+    const left = worldOf()
+    const pending = handle(ORIGIN, { method: 'getPublicKey' }, left.tools)
+    await settle()
+    left.abandon.abort()
+    close()
+    await pending
+    expect(left.declines).toEqual([])
   })
 
   it('chooses the words from the window and the wallet and asks them only when no Account answers', async () => {

@@ -80,6 +80,8 @@ export interface Script {
   /** The state `advance` returns for the one it was given; the default walks signed, broadcast, confirming, done. */
   advance?: (state: LegState, call: number) => LegState
   refund?: (state: LegState, call: number) => LegState
+  /** Gives the executor an `abandon`, answering as the network would for the held bytes: the state given up (`failed`), as it was (known), or undefined (cannot say). */
+  abandon?: (state: LegState, call: number) => LegState | undefined
   delivered?: string
 }
 
@@ -88,6 +90,7 @@ export interface Fake extends LegExecutor {
   readonly advanced: LegState[]
   readonly refunds: LegState[]
   readonly adopted: LegState[]
+  readonly abandoned: LegState[]
   script: Script
 }
 
@@ -100,6 +103,7 @@ export function fakeExecutor (id = 'fake', script: Script = {}): Fake {
     advanced: [],
     refunds: [],
     adopted: [],
+    abandoned: [],
     script,
     async start (input, signal) {
       fake.started.push(input)
@@ -118,6 +122,12 @@ export function fakeExecutor (id = 'fake', script: Script = {}): Fake {
       return { ...state, phase: 'refunded' }
     },
     adopt: (state) => { fake.adopted.push(state) }
+  }
+  if (script.abandon !== undefined) {
+    fake.abandon = async (state) => {
+      fake.abandoned.push(state)
+      return fake.script.abandon?.(state, fake.abandoned.length)
+    }
   }
   return fake
 }

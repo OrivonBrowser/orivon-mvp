@@ -33,11 +33,17 @@ export interface HidGate {
   chooserDevices: (origin: string, listed: readonly HidDeviceInfo[]) => HidDeviceInfo[] | null
   /** The permission check for `hid` in an integration's own session: true only while its device grant is on. */
   integrationMayUse: (principal: string) => boolean
-  /** The device permission handler of an integration's session: true only for a device its declared filters match that the person approved for the principal. Never asks. */
+  /** The device permission handler of an integration's session: true only for a device with a serial number that its declared filters match and the person approved for the principal. Never asks. */
   integrationDevicePermission: (principal: string, device: HidDeviceInfo) => boolean
-  /** The devices the strip lists for an integration: those its declared filters match, or null while its grant is off. */
+  /** The devices the strip lists for an integration: those with a serial number that its declared filters match, or null while its grant is off. */
   integrationChooserDevices: (principal: string, listed: readonly HidDeviceInfo[]) => HidDeviceInfo[] | null
 }
+
+/**
+ * An Account's approval names a device by its vendor, model and serial number. A device with no serial number has no identity of its
+ * own, so approving one would approve every device of that model: it is never offered to an Account and never handed to one.
+ */
+const hasSerial = (device: HidDeviceInfo): boolean => (device.serialNumber ?? '') !== ''
 
 export function createHidGate (deps: HidGateDeps): HidGate {
   const declined = new Set<string>()
@@ -74,6 +80,7 @@ export function createHidGate (deps: HidGateDeps): HidGate {
     },
     integrationMayUse: (principal) => deps.integrations?.patterns(principal) !== undefined,
     integrationDevicePermission (principal, device) {
+      if (!hasSerial(device)) return false
       return decideHid({
         party: partyOfIntegration(principal),
         device,
@@ -85,7 +92,7 @@ export function createHidGate (deps: HidGateDeps): HidGate {
       const patterns = deps.integrations?.patterns(principal)
       if (patterns === undefined) return null
       const filters = filtersFromPatterns(patterns)
-      return listed.filter((device) => matchesAny(device, filters))
+      return listed.filter((device) => hasSerial(device) && matchesAny(device, filters))
     },
     chooserDevices (origin, listed) {
       const party = partyOf(origin)

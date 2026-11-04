@@ -23,3 +23,11 @@ export function libraryFacts (row: LibraryRow): string {
   const sites = row.sites === 1 ? 'used by 1 Web3site' : `used by ${row.sites} Web3sites`
   return `${sites} · ${sizeWords(row.bytes)} · sha256:${row.sha256.slice(0, 4)}..`
 }
+
+/** What the Libraries list says before its rows: what a copy is, and what removing one does to the Web3sites that use it. */
+export const LIBRARIES_BLURB = 'Libraries are code that Web3sites share, such as a hash or a database engine. Each is kept once, by its hash. ' +
+  'A Web3site you keep offline shares its file with it, so removing a copy takes nothing from that site; the space is freed once no kept site holds the file. ' +
+  'The copy is kept again the next time a kept site loads. A site that is not kept downloads the library again.'
+
+/** The label of a copy's Remove: the second press says what the press leaves to the sites that use it. */
+export const removeLibraryWords = (armed: boolean): string => armed ? 'Press again: a kept site keeps its file' : 'Remove'

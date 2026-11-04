@@ -112,7 +112,7 @@ the person accepted it, never from the site's current manifest.
 
 | Group | Rows | Types, by what they are keyed on |
 |---|---|---|
-| Exclusive | One row is active; a row added beside an active one is idle | `crypto` per code, `tunnel` per scope, `dashboard` (not its `widget:<id>` keys), `link-scheme` per scheme |
+| Exclusive | One row is active; a row added beside an active one is idle, and an installed `dashboard` is idle whatever else is active, since only choosing it, after its question, makes it the dashboard | `crypto` per code, `tunnel` per scope, `dashboard` (not its `widget:<id>` keys), `link-scheme` per scheme |
 | Ordered | Tried in the person's order; a new row lands below the last | `network-node` per code, `name-resolution` per namespace, `data-gathering` per record type, `web3-score` |
 | Additive | Every row that is on is available | `account`, `address-list` per code, `payment`, `extension`, `library`, `standard`, `catalogue`, `search`, and a `dashboard` widget (`widget:<id>`) |
 
@@ -458,6 +458,10 @@ What a list does, with no question to the person:
 - **At start and when a newer list arrives,** every installed row it names is `off`, and its health reads 'Turned off by
   Orivon: <reason>'. Its host, if one runs, leaves at once and the data it stored stays. A revoked active row of an exclusive
   group hands its place to the built-in beside it. A built-in is never named.
+- **An extension a Web3site carries is named by the file or the site it was added with.** A `hash` entry for the file its
+  declaration pinned, or an `origin` entry for the site, turns the extension off at start and when a newer list arrives, and
+  it is not loaded at the next start; turning it on is refused as for any revoked row, and removing it is allowed. An extension
+  from the store, a file or a folder has no site and no declaration, so the list names nothing of it.
 - **A revoked row is not switched on,** made the active one or added again. The router and the providers of the standards
   registry skip it. A standard whose code or module is named leaves the live registry at once.
 - **An install of a revoked integration is refused** with 'Orivon has turned this integration off: <reason>', before any

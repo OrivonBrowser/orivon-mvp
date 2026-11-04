@@ -63,6 +63,25 @@ test('an Account holding the USB grant lists approved devices in its host, asks 
 
     // Cancel gives nothing: the panel is handed no device and the host still lists nothing.
     expect(await askFromPanel(sheet, panel)).toBe(`Fixture USB Key wants to connect to a USB device: ${NAME}`)
+    // Five rows in the strip (the page draws them when several devices match) stay inside the 72px cap and scroll.
+    const rows = await sheet.evaluate(() => {
+      const strip = document.querySelector('.cs-strip')
+      const list = document.createElement('ul')
+      list.className = 'cs-strip-rows'
+      for (let i = 0; i < 5; i++) {
+        const item = document.createElement('li')
+        item.textContent = `Fixture device ${String(i)}`
+        item.style.height = '24px'
+        list.append(item)
+      }
+      strip?.querySelector('.cs-strip-line')?.after(list)
+      const box = list.getBoundingClientRect()
+      const measured = { height: box.height, scroll: list.scrollHeight, client: list.clientHeight }
+      list.remove()
+      return measured
+    })
+    expect(rows.height).toBeLessThanOrEqual(72)
+    expect(rows.scroll).toBeGreaterThan(rows.client)
     await sheet.locator('.cs-strip-cancel').click({ timeout: 10_000 })
     expect(await requestResult(panel)).toBe('devices:')
     await sheet.waitForSelector('.cs-strip', { state: 'detached' })
@@ -131,6 +150,27 @@ test('a tab of the Account\'s own site is given none of the devices the Account 
     })
     expect(seen).not.toContain(NAME)
     expect(await hostListing(app)).toHaveLength(1)
+    expect(await noNativeDialogs(app)).toEqual([])
+  } finally {
+    await run.close()
+  }
+}, QA_TEST_TIMEOUT_MS * 4)
+
+test('a device that reports no serial number is neither offered in the strip nor listed by the host, whatever its vendor and model', async () => {
+  // Without a serial number an approval would stand for every device of the model, so only the device that has one is a choice.
+  devices.push(await plugKey(0x0001, ''))
+  devices.push(await plugKey(0x0002, SERIAL))
+  const run = await launchHidSite()
+  const { app } = run
+  try {
+    await stubNativeDialogs(app)
+    await startHost(app)
+    const { sheet, panel } = await openHidPanelSheet(app)
+    expect(await askFromPanel(sheet, panel)).toBe(`Fixture USB Key wants to connect to a USB device: ${NAME}`)
+    await sheet.locator('.cs-strip-connect').click({ timeout: 10_000 })
+    expect(await requestResult(panel)).toBe(`devices:${NAME}`)
+    const listed = await hostListing(app)
+    expect(listed).toEqual([{ vendorId: 0x1209, productId: 0x0002, productName: NAME }])
     expect(await noNativeDialogs(app)).toEqual([])
   } finally {
     await run.close()

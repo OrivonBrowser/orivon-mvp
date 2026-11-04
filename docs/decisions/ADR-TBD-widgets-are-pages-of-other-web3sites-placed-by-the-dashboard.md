@@ -12,13 +12,13 @@ a page of that site, not an integration: the person adds one from the site's inf
 Widget), is asked one question at low risk, and the browser keeps a row of the dashboard type, keyed `widget:<id>`, in the group of
 its own that is additive. Adding a widget never changes which dashboard a new tab opens.
 
-- **A widget grants nothing.** It runs as its site, in the site's own session and with the ordinary preload, and holds whatever
+- **A widget grants nothing.** It runs as its site, in the session its site has under the placing tab's tunnel choice and with the ordinary preload, and holds whatever
   that site already holds. The row has no principal, no declaration and no files of its own; removing it is deleting the row.
 - **The dashboard places widgets.** `WIDGETS_0_1` is a standard the browser answers itself (`coreAnswered`): `list` tells a page the
   widgets the person added, and `place`, `move` and `remove` show one inside the page that asks, at a rectangle counted from the
   top left of that page's area. The two groups are asked in one question: see the widgets (risk 3), show them in the page (risk 4).
 - **A placement is a view laid over its tab.** The widget's page is a view of the window placed directly over the tab that asked,
-  kept inside the area the tab fills (the part outside is cut, one wholly outside is not shown), moved when the page reports a
+  kept inside the area the tab fills (the part outside is cut; one wholly outside, or cut to less than the widget's minimum or 48 pixels, is not shown), moved when the page reports a
   new position, shown only while that tab is in front, and ended with `remove`, with the tab's next page or with the tab. The
   browser's own panels and popovers stay above it. A page holds at most eight, and moves or removes only what it placed.
 - **The page is locked to its own address.** A widget cannot navigate to another page or site and cannot open a window.

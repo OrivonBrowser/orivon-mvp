@@ -97,7 +97,7 @@ export function accountCard (account: AccountRow, ctx: PageContext, selected = f
   const card = h('li', { className: `acard${selected ? ' selected' : ''}` },
     h('div', { className: 'acard-head' },
       nameLine(account, ctx, selected),
-      h('p', { className: 'acard-type', textContent: made === '' ? account.type : `${account.type} · created ${made}` }),
+      h('p', { className: 'acard-type' }, made === '' ? account.type : `${account.type} · created `, made === '' ? null : h('span', { className: 'acard-created', textContent: made })),
       chips(account).length === 0 ? null : h('div', { className: 'acard-chips' }, ...chips(account))),
     account.kind === 'vault' ? h('p', { className: 'muted', textContent: 'Your saved logins are kept here. They are shown and removed one by one in Settings.' }) : null,
     actionsOf(account, ctx),

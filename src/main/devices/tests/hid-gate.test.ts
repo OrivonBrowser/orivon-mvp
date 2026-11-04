@@ -142,4 +142,14 @@ describe('an integration', () => {
     expect(integrationGate({ patterns: ['vendor=2c97'] }).gate.integrationChooserDevices(LEDGER, listed)).toEqual([NANO])
     expect(integrationGate({}).gate.integrationChooserDevices(LEDGER, listed)).toBeNull()
   })
+
+  it('offers and hands over only a device that has a serial number, since without one an approval would stand for every device of the model', () => {
+    const bare: HidDeviceInfo = { vendorId: 0x2c97, productId: 0x4011, name: 'Nano X' }
+    const empty: HidDeviceInfo = { ...bare, serialNumber: '' }
+    const { gate } = integrationGate({ patterns: ['vendor=2c97'], approved: [bare, empty] })
+    expect(gate.integrationChooserDevices(LEDGER, [bare, empty, NANO])).toEqual([NANO])
+    expect(gate.integrationDevicePermission(LEDGER, bare)).toBe(false)
+    expect(gate.integrationDevicePermission(LEDGER, empty)).toBe(false)
+    expect(gate.integrationDevicePermission(LEDGER, NANO)).toBe(false)
+  })
 })
