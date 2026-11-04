@@ -4873,6 +4873,8 @@ PT-FX-73-2  A page loaded over plain HTTP stays refused after the site is loaded
   Expected:  Step 1: the mark reads Unprotected. Step 2: the second tab loads from the checked record. Step 3: the page prints unavailable at once and nothing is drawn. Step 4: the question for the right to ask for payments is drawn.
   Failure:   A question or a sheet in step 3: the gate read the site's current mount and not the document the first tab runs. No question in step 4: the reload was not recorded as a checked load.
   Evidence:  The printed result of steps 3 and 4 and a screenshot of the address bar in steps 1 and 2
+  Status:    open
+````
 ### FX-69 Hardware and third-party Accounts: pinned keys, USB with no network, serial-less devices, private copies, confusable names
 
 ````
