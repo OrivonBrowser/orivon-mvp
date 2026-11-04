@@ -4651,6 +4651,8 @@ PT-FX-67-2  An extension a Web3site carries that the revocation list names is no
   Expected:  Step 1: the name is on the page. Step 2: it is gone after the reload, and the row reads 'Turned off by Orivon: <reason>'. Step 3: the switch does not turn it on, in either place. Step 4: nothing is written, in the normal and in the private window. Step 5: switching it on works and the name is back. Step 6: removing it works at every point
   Failure:   The name on the page after step 2 or 4: the extension still runs. A switch that turns it on while the list names it. An extension that is still off in step 5 with no way to turn it on
   Evidence:  A screenshot of the page and of the row after steps 1, 2 and 4, and the log lines of the run
+  Status:    open
+````
 
 ### FX-71 Later legs and deadlines: a later leg prepared for less than the payee is owed stops, a parked leg is checked again before it is signed, and a request's deadline is kept by the sheet and the runner
 
