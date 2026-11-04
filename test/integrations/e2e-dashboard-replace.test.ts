@@ -14,7 +14,7 @@ import { codeGrantStorageFor } from '../../src/broker/grants/node-code-grant-sto
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { delay, findChrome, waitFor } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, evaluateInShowing, runPhase } from '../support/e2e-helpers.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, evaluateInShowing, runPhase } from '../support/e2e-helpers.js'
 import { runCommand } from '../support/auth-support.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { launchShell } from '../support/qa-helpers.js'
@@ -27,6 +27,7 @@ import { AWAY_ADDRESS, awaySiteFiles, dashboardSiteFiles } from '../apps/integra
 const SITE = 'dashsite.eth'
 const ORIGIN = `https://${SITE}`
 const PAGE = `${ORIGIN}/home.html`
+const PLAIN_PAGE = `${PAGE}?ordinary-tab`
 const AWAY_SITE = 'awaysite.eth'
 const LIST = 'INTEGRATION_LIST_0_1'
 const NEWTAB = '/newtab/'
@@ -73,11 +74,11 @@ interface Listed { id: string, type: string, name: string, origin: string | null
 interface Facts { orivon?: string, newTab?: string, list?: Listed[] | string, error?: string }
 
 /** What the dashboard's page wrote about itself, once it has an answer. */
-async function dashboardFacts (app: ElectronApplication, chrome: Page): Promise<Facts | undefined> {
+async function dashboardFacts (app: ElectronApplication, chrome: Page, address = PAGE): Promise<Facts | undefined> {
   const deadline = Date.now() + 60_000
   while (Date.now() < deadline) {
     try {
-      const text = await evaluateInShowing(app, chrome, PAGE, () => document.body.dataset['done'] === '1' ? document.getElementById('out')?.textContent ?? '' : null, 4_000)
+      const text = await evaluateInShowing(app, chrome, address, () => document.body.dataset['done'] === '1' ? document.getElementById('out')?.textContent ?? '' : null, 4_000)
       if (typeof text === 'string' && text !== '') return JSON.parse(text) as Facts
     } catch { /* the page is not up yet */ }
     await delay(200)
@@ -155,6 +156,13 @@ it('[app:dashboard-integration-gets-no-newtab-bridge] [app:integration-list-0-1-
       const list = Array.isArray(facts?.list) ? facts.list : []
       check(`it read both dashboards: Orivon's own and the site's (${JSON.stringify(list.map((each) => each.name))})`, list.some((each) => each.builtIn && each.type === 'dashboard') && list.some((each) => each.origin === ORIGIN && each.type === 'dashboard' && each.state === 'on'))
 
+      // The same page opened as an ordinary tab of the site: the site holds the grant, but this is not the dashboard, so the list is denied.
+      await runCommand(chrome, 'tab.new')
+      await clickAddressBarRetrying(chrome, PLAIN_PAGE)
+      const plain = await dashboardFacts(app, chrome, PLAIN_PAGE)
+      check(`an ordinary tab of the dashboard's site holds the grant and is still refused the list (${JSON.stringify(plain)})`, plain !== undefined && plain.list === undefined && plain.error === 'denied')
+      await runCommand(chrome, 'tab.close')
+
       // A link of the page to another site leaves the sealed session: the tab moves to the session of that site and loads it.
       const clicked = await evaluateInShowing(app, chrome, PAGE, () => { document.getElementById('away')?.click(); return true }, 4_000)
       check('the link was clicked', clicked === true)
@@ -209,6 +217,19 @@ it('[app:dashboard-integration-gets-no-newtab-bridge] [app:integration-list-0-1-
       } finally {
         await closeElectron(allowedWindow.app, { keepProfile: true })
       }
+      // The person took the list grant back from the site's info: an allowed dashboard comes back as Orivon's new tab, not with the grant given again.
+      const kept = codeGrantStorageFor(userData, false).read(ORIGIN) ?? []
+      codeGrantStorageFor(userData, false).write(ORIGIN, kept.filter((grant) => grant.code !== LIST))
+      const takenBack = await launchShell({ args: ['--orivon-private'], reuseProfile: userData })
+      try {
+        await runCommand(takenBack.chrome, 'tab.new')
+        check('an allowed dashboard whose list grant was taken back opens Orivon\'s new tab in a private window', await waitFor(() => showsNewTab(takenBack.app), 30_000))
+        await delay(1_000)
+        check('and never the dashboard\'s page', !(await showsPage(takenBack.app)))
+      } finally {
+        await closeElectron(takenBack.app, { keepProfile: true })
+      }
+      codeGrantStorageFor(userData, false).write(ORIGIN, kept)
       installed.entries = installed.entries.map((entry) => entry.id === `${ORIGIN}#home` ? { ...entry, privateWindows: false } : entry)
       writeFileSync(installedFile, JSON.stringify(installed))
 
@@ -222,6 +243,7 @@ it('[app:dashboard-integration-gets-no-newtab-bridge] [app:integration-list-0-1-
       await call(app, 'remove', `${ORIGIN}#home`)
       expect(await waitFor(async () => (await hookState(app!)).removals.length === 1, 30_000)).toBe(true)
       check('removing it succeeds', (await hookState(app)).removals[0]?.ok === true)
+      check('and the site loses the list grant it was chosen with', await waitFor(() => (codeGrantStorageFor(userData, false).read(ORIGIN) ?? []).every((grant) => grant.code !== LIST), 20_000))
       await runCommand(chrome, 'tab.new')
       check('a new tab is Orivon\'s own again', await waitFor(() => showsNewTab(app!), 20_000))
       check('and says nothing of a failure', (await bannerWords(app)) === null)

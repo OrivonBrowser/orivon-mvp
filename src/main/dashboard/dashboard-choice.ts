@@ -64,6 +64,16 @@ export function activeDashboardRow (entries: readonly IntegrationEntry[]): Integ
   return active === undefined || active.builtIn ? undefined : active
 }
 
+/**
+ * The origin of the integration dashboard that was in use in `before` and is not in `after`, or undefined: the dashboard went back to
+ * Orivon's new tab, was switched off or removed, or another origin's took its place. An origin that still has one of its
+ * dashboards in use has not been left.
+ */
+export function dashboardOriginLeft (before: readonly IntegrationEntry[], after: readonly IntegrationEntry[]): string | undefined {
+  const origin = activeDashboardRow(before)?.origin
+  return origin !== undefined && activeDashboardRow(after)?.origin !== origin ? origin : undefined
+}
+
 export function chooseDashboard (inputs: DashboardInputs): DashboardChoice {
   const row = activeDashboardRow(inputs.entries)
   if (row === undefined || row.origin === undefined || row.declaration === undefined) return BUILTIN
