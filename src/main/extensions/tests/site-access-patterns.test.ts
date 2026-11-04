@@ -89,7 +89,7 @@ describe('normalizeSite', () => {
   })
 
   it.each([
-    '', '   ', '*', '*.com', '*.localhost', '<all_urls>', '*://*/*', '*.', 'https://', 'ftp://example.com/*', 'file:///etc/passwd',
+    '', '   ', '*', '*.com', '*.eth', '*.co.uk', 'https://*.org/*', '*.localhost', '<all_urls>', '*://*/*', '*.', 'https://', 'ftp://example.com/*', 'file:///etc/passwd',
     'chrome-extension://abc/*', 'example.com:8080', 'https://example.com:8080/*', 'exa mple.com', 'a*b.example.com',
     '[::1]', 'https://[::1]/*', 'example.com/a b', '*.*.example.com', '..example.com', `${'a'.repeat(300)}.com`
   ])('refuses %j', (input) => {

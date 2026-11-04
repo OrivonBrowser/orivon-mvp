@@ -8,6 +8,8 @@ import { compressedPublicKey, xOnlyPublicKey } from '../../../wallet/keys/secp25
 import { cipher as nip44, conversationKey } from '../../../wallet/nostr/nip44.js'
 import { PAYLOAD_HANDLERS } from '../../../wallet/sign-payloads/handlers.js'
 import { ethPayload } from '../../../wallet/sign-payloads/eth.js'
+import { createAccountKeyPins, scopedPins } from '../account-key-pins.js'
+import type { KeyPins } from '../account-key-pins.js'
 import { createIntegrationAccount } from '../integration-account.js'
 import type { AccountCall } from '../integration-account.js'
 
@@ -71,10 +73,10 @@ function account (behaviour: Behaviour = {}): { call: AccountCall, calls: Array<
   return { call, calls }
 }
 
-function setup (behaviour: Behaviour = {}, row: IntegrationEntry | null = entry()) {
+function setup (behaviour: Behaviour = {}, row: IntegrationEntry | null = entry(), pins?: KeyPins) {
   const made = account(behaviour)
   const strike = vi.fn()
-  const provider = createIntegrationAccount({ entry: () => row ?? undefined, call: made.call, strike })
+  const provider = createIntegrationAccount({ entry: () => row ?? undefined, call: made.call, strike, ...(pins === undefined ? {} : { pins }) })
   return { provider, strike, calls: made.calls }
 }
 
@@ -164,6 +166,42 @@ describe('the public key of an installed Account', () => {
     expect(await provider.accountGetKey('one', { scheme: ECDSA, path: PATH })).toEqual({ ok: false, reason: 'failed' })
     expect(strike).toHaveBeenCalledOnce()
     expect((await provider.accountGetKey('one', { scheme: ECDSA, path: 'm/9\'/0\'/0\'/0/1' })).ok).toBe(true)
+  })
+
+  it('records that the Account changed a key when it answers another one for a path it answered before', async () => {
+    const pins = createAccountKeyPins({ log: () => {} })
+    const principal = `integration:${ORIGIN}#acct`
+    const first = setup({}, entry(), scopedPins(pins, principal))
+    await first.provider.accountGetKey('one', { scheme: 'secp256k1-ecdsa', path: PATH })
+    expect(pins.changed(principal)).toBe(false)
+    const later = setup({ key: OTHER }, entry(), scopedPins(pins, principal))
+    await later.provider.accountGetKey('one', { scheme: 'secp256k1-ecdsa', path: PATH })
+    expect(pins.changed(principal)).toBe(true)
+  })
+
+  it('is held to the first key across a new provider over the same pins: a restart, a switch off and on, an update of the declaration', async () => {
+    const pins = scopedPins(createAccountKeyPins({ log: () => {} }), `integration:${ORIGIN}#acct`)
+    const first = setup({}, entry(), pins)
+    const given = await first.provider.accountGetKey('one', { scheme: ECDSA, path: PATH })
+    expect(given.ok).toBe(true)
+    // The same Account, made again over what was held, now answering the attacker's key for the same path.
+    const later = setup({ key: OTHER }, entry({ declarationHash: 'a-new-hash' }), pins)
+    expect(await later.provider.accountGetKey('one', { scheme: ECDSA, path: PATH })).toEqual({ ok: false, reason: 'failed' })
+    expect(later.strike).toHaveBeenCalledWith('answered another public key for a path it answered before')
+    expect(await later.provider.accountOperate('one', sign())).toEqual({ ok: false, reason: 'failed' })
+    // The key it first gave is still the one it is held to.
+    const again = setup({}, entry(), pins)
+    expect(await again.provider.accountGetKey('one', { scheme: ECDSA, path: PATH })).toEqual(given)
+    expect(again.strike).not.toHaveBeenCalled()
+  })
+
+  it('does not believe a key it could not hold, and asks for no signature over it', async () => {
+    const refusing: KeyPins = { get: () => undefined, put: () => false }
+    const { provider, strike, calls } = setup({}, entry(), refusing)
+    expect(await provider.accountGetKey('one', { scheme: ECDSA, path: PATH })).toEqual({ ok: false, reason: 'failed' })
+    expect(await provider.accountOperate('one', sign())).toEqual({ ok: false, reason: 'failed' })
+    expect(calls.map((call) => call.fn)).toEqual(['accountGetKey', 'accountGetKey'])
+    expect(strike).not.toHaveBeenCalled()
   })
 
   it('passes the Account\'s own reasons on, and any other word as a failure', async () => {

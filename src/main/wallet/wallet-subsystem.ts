@@ -13,6 +13,7 @@ import { publishAccountSpecific } from './account-specific-hook.js'
 import type { AccountSpecificGrants } from './account-specific-grant.js'
 import { createConnections } from './connections.js'
 import type { Connections } from './connections.js'
+import { accountKeyPinsOf } from './account-key-pins.js'
 import { Keystore } from './keystore.js'
 import { MNEMONIC_ACCOUNT_ID } from './builtins.js'
 import { createMnemonicAccount } from './mnemonic-account.js'
@@ -57,6 +58,8 @@ export function createWalletSubsystem (options: WalletSubsystemOptions = {}): Su
     name: 'wallet',
     afterReady: (ctx: SubsystemContext) => {
       const dir = join(ctx.app.getPath('userData'), 'wallet')
+      // The keys installed Accounts answered first are dropped with the Account itself, whether or not the wallet asks one this run.
+      accountKeyPinsOf(ctx)
       const borrowedFrom = ctx.privateSession ? ctx.privateKeystore : undefined
       const keystore = new Keystore({
         dir,

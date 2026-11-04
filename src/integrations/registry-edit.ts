@@ -77,6 +77,10 @@ export interface NewExtensionRow {
   /** The codes its manifest asks for. */
   readonly uses: readonly EntryUse[]
   readonly installedAt: number
+  /** The site and the file hash of a copy a Web3site carries; absent for any other. */
+  readonly carrier?: { readonly origin: string, readonly hash: string }
+  /** The row is added switched off, as for an extension Orivon turned off; a row there already keeps its switch. */
+  readonly off?: boolean
 }
 
 /** `builtin:<name>`, or `builtin:std-<CODE>` for the module a standard code is defined by, whose codes are upper case. */
@@ -208,9 +212,12 @@ function identityOf (input: NewEntry, type: IntegrationType): Identity | Registr
   return { id: `${origin}#${declaration.id}`, name: declaration.name, builtIn: false, principal, origin, declarationHash: input.declarationHash, declaration }
 }
 
+/** An installed dashboard sees every integration the person installed, so it is never active because nothing else was: only choosing it, after its question, makes it so. */
+const startsIdle = (input: NewEntry, type: IntegrationType): boolean => !input.builtIn && type === 'dashboard'
+
 /**
  * Adds a row. An id is one integration of one type, so a row whose id another type already uses is refused. It lands below the last row of its key and never moves one above it, except that a built-in may name the place it starts in. An exclusive group's new row is
- * idle unless none is active, an ordered or additive group's is on, and the first row of a key that keeps a default
+ * idle unless none is active (an installed dashboard's always is), an ordered or additive group's is on, and the first row of a key that keeps a default
  * becomes it. An installed row's principal is built here, and the add is refused when the origin or the id cannot
  * make one, or when the key is not one the declaration lists.
  */
@@ -228,7 +235,7 @@ export function add (entries: readonly IntegrationEntry[], input: NewEntry): Reg
     type,
     key: input.key,
     scope: type === 'tunnel' ? scopeOfKey(input.key) : BROWSER_SCOPE,
-    state: started ?? (group === 'exclusive' && members.some((member) => member.state === 'on') ? 'idle' : 'on'),
+    state: started ?? (group === 'exclusive' && (startsIdle(input, type) || members.some((member) => member.state === 'on')) ? 'idle' : 'on'),
     order: members.reduce((next, member) => Math.max(next, member.order + 1), 0),
     installedAt: input.installedAt
   }
@@ -279,15 +286,15 @@ export function moveWidget (entries: readonly IntegrationEntry[], id: string, be
 const EXTENSION_KEY = 'extension'
 
 /**
- * Adds the row of an installed extension, or renames the one it already has and updates what it uses, leaving its place and
- * its switch where they are. The row's id is the extension's principal, so a row of a site's integration can never be taken
+ * Adds the row of an installed extension, or renames the one it already has and updates what it uses (and the copy a site
+ * carries), leaving its place and its switch where they are. The row's id is the extension's principal, so a row of a site's integration can never be taken
  * for it.
  */
 export function addExtension (entries: readonly IntegrationEntry[], input: NewExtensionRow): RegistryEdit {
   const principal = extensionPrincipal(input.id)
   if (principal === null || input.name.length === 0 || !Number.isFinite(input.installedAt)) return refuse('invalid-entry')
   const existing = findEntry(entries, { id: principal, key: EXTENSION_KEY })
-  if (existing !== undefined) return done(entries.map((entry) => entry === existing ? { ...entry, name: input.name, uses: input.uses } : entry))
+  if (existing !== undefined) return done(entries.map((entry) => entry === existing ? { ...entry, name: input.name, uses: input.uses, ...(input.carrier === undefined ? {} : { carrier: input.carrier }) } : entry))
   if (entries.some((entry) => entry.id === principal)) return refuse('duplicate')
   const members = entriesOf(entries, 'extension', EXTENSION_KEY)
   const row: IntegrationEntry = {
@@ -298,10 +305,11 @@ export function addExtension (entries: readonly IntegrationEntry[], input: NewEx
     builtIn: false,
     name: input.name,
     scope: BROWSER_SCOPE,
-    state: 'on',
+    state: input.off === true ? 'off' : 'on',
     order: members.reduce((next, member) => Math.max(next, member.order + 1), 0),
     uses: input.uses,
-    installedAt: input.installedAt
+    installedAt: input.installedAt,
+    ...(input.carrier === undefined ? {} : { carrier: input.carrier })
   }
   return done(commit(entries, 'extension', EXTENSION_KEY, [...members, row]))
 }

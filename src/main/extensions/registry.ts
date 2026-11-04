@@ -51,6 +51,12 @@ export type ExtensionUpdater =
     readonly publisher?: Publisher
   }
 
+/** What a Web3 Score provider judged of the copy of an extension a site carried, as the install question showed it: the level and who judged. */
+export interface ExtensionJudgement {
+  readonly level: 1 | 2 | 3 | 4
+  readonly by: string
+}
+
 export interface InstalledExtension {
   readonly id: string
   readonly name: string
@@ -66,6 +72,8 @@ export interface InstalledExtension {
    * those APIs could be served from Orivon's own engine later, and so the
    * extensions page can say what Orivon does not yet run. */
   readonly stripped: StrippedRecord
+  /** The judgement the site's Web3 Score provider gave this copy when it was installed or last updated (shown in the install question when one was asked); replaced or dropped by the next install or update. Absent for a store, file or folder install, or a copy no provider judged. */
+  readonly judgement?: ExtensionJudgement
 }
 
 /**
@@ -182,6 +190,16 @@ function parsePendingUpdate (raw: unknown): { readonly url: string, readonly ver
   return url === undefined || version === undefined ? undefined : { url, version }
 }
 
+const isLevel = (value: unknown): value is ExtensionJudgement['level'] => value === 1 || value === 2 || value === 3 || value === 4
+
+/** A level from 1 to 4 and the provider's name; anything else is read as no judgement, so a card never shows a level nobody gave. */
+function parseJudgement (raw: unknown): ExtensionJudgement | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined
+  const level = ownProperty(raw, 'level', isLevel)
+  const by = ownProperty(raw, 'by', isString)
+  return level === undefined || by === undefined || by === '' ? undefined : { level, by }
+}
+
 function parseStripped (raw: unknown): StrippedRecord | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined
   const permissions = ownProperty(raw, 'permissions', isArray)
@@ -211,12 +229,13 @@ function parseInstalledExtension (raw: unknown): InstalledExtension | undefined 
   const source = parseSource(ownProperty(raw, 'source', (v): v is object => typeof v === 'object' && v !== null))
   const updater = parseUpdater(ownProperty(raw, 'updater', (v): v is object => typeof v === 'object' && v !== null))
   const stripped = parseStripped(ownProperty(raw, 'stripped', (v): v is object => typeof v === 'object' && v !== null))
+  const judgement = parseJudgement(ownProperty(raw, 'judgement', (v): v is object => typeof v === 'object' && v !== null))
   if (id === undefined || name === undefined || version === undefined || enabled === undefined ||
     installedAt === undefined || updatedAt === undefined || path === undefined ||
     source === undefined || updater === undefined || stripped === undefined) {
     return undefined
   }
-  return { id, name, version, enabled, installedAt, updatedAt, source, updater, path, stripped }
+  return { id, name, version, enabled, installedAt, updatedAt, source, updater, path, stripped, ...(judgement === undefined ? {} : { judgement }) }
 }
 
 export interface ParsedRegistry {
