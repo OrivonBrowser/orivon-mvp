@@ -5,6 +5,7 @@ import { checkQuotedLeg } from '../../payments/check-quote.js'
 import { DEFAULT_LIMITS } from '../../payments/compose.js'
 import type { Facilitator, PreparedLeg } from '../../payments/facilitator.js'
 import { changesOnPrepare } from '../../payments/facilitator.js'
+import { ThorchainRefusal } from '../../payments/facilitators/thorchain.js'
 import type { PaymentRules, RuleContext, RuleKind } from '../../payments/rules.js'
 import { judgeRoute } from '../../payments/rules.js'
 import type { Leg, Route } from '../../payments/types.js'
@@ -64,7 +65,10 @@ export async function prepareLater (deps: PrepareDeps, payment: StoredPayment, i
   let prepared: PreparedLeg
   try {
     prepared = await facilitator.prepare(leg, { destination: stored.destination, ...(stored.refund === undefined ? {} : { refund: { kind: 'address' as const, address: stored.refund } }) }, signal)
-  } catch { return stop('quote-unavailable', true) }
+  } catch (error) {
+    // A refusal of the payee is the facilitator's answer to the address itself: another look cannot change it, so it ends the leg rather than being retried as a service that did not answer.
+    return error instanceof ThorchainRefusal && error.reason === 'destination' ? stop('check-failed') : stop('quote-unavailable', true)
+  }
   // A price that moved, or a facilitator that answers low, never lowers what the payee is paid: the last leg owes the output the person
   // confirmed and any other the input the next leg was quoted to take in, and a leg that falls short ends here with the earlier legs' funds in the wallet.
   const next = payment.legs[index + 1]

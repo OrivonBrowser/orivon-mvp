@@ -266,8 +266,26 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
       if (destination === undefined) return signal.aborted ? { kind: 'closed' } : { kind: 'reshow', notice: NOT_PREPARED_WORDS }
       destinations.push(destination)
     }
-    const facilitator = services.facilitators(origin).find((candidate) => candidate.id === first.facilitator)
+    const facilitators = services.facilitators(origin)
+    const facilitator = facilitators.find((candidate) => candidate.id === first.facilitator)
     if (facilitator === undefined) return { kind: 'reshow', notice: NOT_PREPARED_WORDS }
+    // A later leg's payee is checked here, before the first leg is prepared or signed: it would otherwise be met only after the funds had moved.
+    for (const [at, leg] of route.legs.entries()) {
+      if (at === 0) continue
+      const check = facilitators.find((candidate) => candidate.id === leg.facilitator)?.checkDestination
+      if (check === undefined) continue
+      let refused: string | undefined
+      try {
+        refused = await check(leg, destinations[at] as string, signal)
+      } catch (error) {
+        refused = `the payee could not be checked: ${error instanceof Error ? error.message : String(error)}`
+      }
+      if (signal.aborted) return { kind: 'closed' }
+      if (refused !== undefined) {
+        log(`[pay] the payee of ${origin} is refused for step ${String(at + 1)}: ${refused}`)
+        return { kind: 'reshow', notice: NOT_PREPARED_WORDS }
+      }
+    }
     let prepared: PreparedLeg
     try {
       prepared = await facilitator.prepare(first, { destination: destinations[0] as string }, signal)

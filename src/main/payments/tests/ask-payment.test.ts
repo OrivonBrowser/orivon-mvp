@@ -386,6 +386,46 @@ describe('Pay', () => {
   })
 })
 
+describe('Pay: the payee of a later leg', () => {
+  /** A route of two legs whose second facilitator answers for the payee before anything is signed, and counts what each is asked. */
+  function twoLegs (refusal: string | undefined) {
+    const asks: Array<{ leg: Leg, destination: string }> = []
+    const prepares: string[] = []
+    const first = hop('hop-a', 'ETH', 'DAI', { expected: 60, worst: 600 })
+    const second: Facilitator = { ...hop('hop-b', 'DAI', 'USDC', { expected: 60, worst: 600 }), checkDestination: async (leg, destination) => { asks.push({ leg, destination }); return refusal } }
+    const counting = (facilitator: Facilitator): Facilitator => ({ ...facilitator, prepare: async (leg, details) => { prepares.push(`${facilitator.id}:${details.destination}`); return await facilitator.prepare(leg, details) } })
+    return { asks, prepares, only: (): Facilitator[] => [counting(first), counting(second)] }
+  }
+
+  it('is refused at Pay when its facilitator refuses it, before the first leg is prepared or signed, and nothing reaches the runner', async () => {
+    const rig = twoLegs('funds sent there could not be taken back')
+    const made = setup({ only: rig.only })
+    const { result, pay } = await asked(made)
+    ;(made.opens[0] as Opened).payment.pay(pay)
+    made.opens[0]?.answer('confirm')
+    await made.until(() => made.opens.length > 1)
+    expect(rig.asks).toHaveLength(1)
+    expect(rig.asks[0]).toMatchObject({ destination: PAYEE, leg: { facilitator: 'hop-b' } })
+    expect(rig.prepares).toEqual([])
+    expect(made.begun).toEqual([])
+    expect(made.opens[1]?.payment.frame().body.notice).toBe(NOT_PREPARED_WORDS)
+    made.opens[1]?.answer('reject')
+    await expect(result).resolves.toEqual({ kind: 'closed' })
+  })
+
+  it('starts the payment when its facilitator has no objection, having been asked for the payee and not for the person\'s own address', async () => {
+    const rig = twoLegs(undefined)
+    const made = setup({ only: rig.only })
+    const { result, pay } = await asked(made)
+    ;(made.opens[0] as Opened).payment.pay(pay)
+    made.opens[0]?.answer('confirm')
+    await result
+    expect(rig.asks.map((asked) => asked.destination)).toEqual([PAYEE])
+    expect(rig.prepares).toEqual([`hop-a:${OWN}`])
+    expect(made.begun).toHaveLength(1)
+  })
+})
+
 describe('Pay: a first leg the facilitator prepares for less than the payee is owed', () => {
   it('is not offered again with the lower payout: the routes are read again, and a second Pay never reaches the runner', async () => {
     const made = setup()

@@ -111,6 +111,14 @@ export function createThorchainFacilitator (deps: ThorchainDeps): Facilitator {
     }
   }
 
+  /** Why the payout of `to` cannot go to `destination`, or undefined: not an address of that chain, one that could not give the funds back, or a contract for an Ether payout. */
+  async function destinationProblem (to: ThorAsset, destination: string, signal: AbortSignal | undefined): Promise<string | undefined> {
+    const unusable = destinationRefusal(to, destination, deps.bitcoinNetwork)
+    if (unusable !== undefined || to.kind !== 'ether') return unusable
+    const code = await deps.code(destination, signal).catch(() => null)
+    return code === null ? 'the destination could not be checked for a contract' : contractRefusal(to, code)
+  }
+
   return {
     id: THORCHAIN_ID,
     origin: THORCHAIN_ORIGIN,
@@ -128,17 +136,17 @@ export function createThorchainFacilitator (deps: ThorchainDeps): Facilitator {
       }
     },
 
+    async checkDestination (leg: Leg, destination: string, signal): Promise<string | undefined> {
+      const pair = leg.facilitator === THORCHAIN_ID && leg.mechanism === 'swap' ? thorPairOf(leg.from, leg.to) : undefined
+      return pair === undefined ? 'not a leg of this facilitator' : await destinationProblem(pair.to, destination, signal)
+    },
+
     async prepare (leg: Leg, details: PrepareDetails, signal): Promise<PreparedLeg> {
       const pair = leg.facilitator === THORCHAIN_ID && leg.mechanism === 'swap' ? await usable(leg.from, leg.to, signal) : undefined
       if (pair === undefined) throw new ThorchainRefusal('leg', 'not a leg of this facilitator')
       const { from, to } = pair
-      const unusable = destinationRefusal(to, details.destination, deps.bitcoinNetwork)
+      const unusable = await destinationProblem(to, details.destination, signal)
       if (unusable !== undefined) throw new ThorchainRefusal('destination', unusable)
-      if (to.kind === 'ether') {
-        const code = await deps.code(details.destination, signal).catch(() => null)
-        const held = code === null ? 'the destination could not be checked for a contract' : contractRefusal(to, code)
-        if (held !== undefined) throw new ThorchainRefusal('destination', held)
-      }
       const amount = toThorUnits(from, leg.input)
       if (amount <= 0n || fromThorUnits(from, amount) !== leg.input) throw new ThorchainRefusal('amount', 'THORChain counts eight decimals and this amount has more')
       const read = vaultsFor(await deps.thornode.inboundAddresses(signal).catch(() => []), pair, deps.bitcoinNetwork)
