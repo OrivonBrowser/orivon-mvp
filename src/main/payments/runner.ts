@@ -101,6 +101,9 @@ const MAX_TRIES = 5
 const NOTABLE: readonly StopReason[] = ['check-failed', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor']
 const SLOW_GRACE_MS = 600_000
 
+/** The longest delay a timer counts: a longer one is clamped to a millisecond and fires at once. */
+const MAX_TIMER_MS = 2_147_483_647
+
 const afterMs = (ms: number, fire: () => void): (() => void) => {
   const timer = setTimeout(fire, ms)
   return () => { clearTimeout(timer) }
@@ -193,6 +196,21 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   /** Funds that already moved stay in the person's wallet: a payment the site no longer accepts is ended, never signed late. */
   const pastDeadline = (payment: StoredPayment): boolean => payment.deadlineAt !== undefined && deps.now() >= payment.deadlineAt
 
+  /** Calls `fire` at `deadlineAt` by the clock, in turns a timer can count; a timer that wakes before then is armed again. Returns what cancels it. */
+  function fireAt (deadlineAt: number, fire: () => void): () => void {
+    let cancelled = false
+    let cancelTimer: () => void = () => {}
+    const arm = (): void => {
+      cancelTimer = (deps.after ?? afterMs)(Math.min(MAX_TIMER_MS, Math.max(0, deadlineAt - deps.now())), () => {
+        if (cancelled) return
+        if (deps.now() >= deadlineAt) fire()
+        else arm()
+      })
+    }
+    arm()
+    return () => { cancelled = true; cancelTimer() }
+  }
+
   async function ready (payment: StoredPayment, at: number, signal: AbortSignal, tries: number): Promise<Move> {
     if (pastDeadline(payment)) return end(payment, at, 'deadline-passed')
     if (at > 0) {
@@ -240,7 +258,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     const limit = new AbortController()
     const stopRun = (): void => { limit.abort() }
     signal.addEventListener('abort', stopRun, { once: true })
-    const cancelTimer = payment.deadlineAt === undefined ? undefined : (deps.after ?? afterMs)(Math.max(0, payment.deadlineAt - deps.now()), stopRun)
+    const cancelTimer = payment.deadlineAt === undefined ? undefined : fireAt(payment.deadlineAt, stopRun)
     const attempt = async (payer: Payer): Promise<LegState> => await executor.start(confirmedLeg({ leg: stored.leg, prepared, destination: stored.destination, payer }), limit.signal)
     let held: LegState
     try {

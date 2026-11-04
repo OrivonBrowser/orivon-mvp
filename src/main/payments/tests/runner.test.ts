@@ -348,6 +348,29 @@ describe('the deadline the site set', () => {
     expect(ctx.runner.problems()).toMatchObject([{ reason: 'deadline-passed' }])
   })
 
+  it('counts a deadline weeks away in turns its timer can hold, and wakes early without closing the sheet', async () => {
+    const LATE = NOW + 57 * 86_400_000
+    const delays: number[] = []
+    const fires: (() => void)[] = []
+    const open: boolean[] = []
+    const executor = fakeExecutor('fake', {
+      start: async (_input, _call, signal) => {
+        // The timer a runtime clamps to one millisecond wakes at once: the clock has not moved, so the sheet stays open.
+        fires.splice(0).forEach((fire) => { fire() })
+        open.push(!signal.aborted)
+        ctx.clock.at = LATE
+        fires.splice(0).forEach((fire) => { fire() })
+        open.push(!signal.aborted)
+      }
+    })
+    const ctx = rig({ executors: [executor], after: (ms, fire) => { delays.push(ms); fires.push(fire); return () => {} } })
+    ctx.runner.begin(planOf([legOf(true)], { deadlineAt: LATE }))
+    await ctx.runner.settled()
+    expect(Math.max(...delays)).toBeLessThanOrEqual(2_147_483_647)
+    expect(delays.length).toBeGreaterThan(1)
+    expect(open).toEqual([true, false])
+  })
+
   it('pays a payment whose last leg is signed before the deadline', async () => {
     const ctx = rig()
     const begun = ctx.runner.begin(planOf(TWO, { deadlineAt: DEADLINE }))
