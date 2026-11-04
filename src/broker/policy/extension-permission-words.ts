@@ -53,9 +53,9 @@ export function isAllSitesPattern (pattern: string): boolean {
   return host === '*' || isSuffixWildcard(host)
 }
 
-/** A pattern's host portion for display: everything between "://" and the
- * next "/". Falls back to the raw pattern when it does not parse in that
- * scheme-host-path shape; display only, never used for a security decision. */
+/** A pattern's host portion: everything between "://" and the next "/", or the
+ * raw pattern when it does not parse in that shape. `isAllSitesPattern` reads
+ * it to decide all-sites reach. */
 export function friendlyHost (pattern: string): string {
   const match = /^[a-zA-Z*][a-zA-Z0-9+.-]*:\/\/([^/]+)/.exec(pattern)
   return match?.[1] ?? pattern
