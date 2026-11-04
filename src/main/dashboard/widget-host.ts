@@ -1,5 +1,5 @@
-// The views that show the widgets a page places. Each placement is a `WebContentsView` of the widget's own site, in that site's
-// ordinary session and with the preload every website gets, laid over the tab that placed it: kept inside the tab's area, moved
+// The views that show the widgets a page places. Each placement is a `WebContentsView` of the widget's own site, in the session
+// that site has in the placing tab (its tunnel choice included) and with the preload every website gets, laid over that tab: kept inside the tab's area, moved
 // when the page reports a new position (it scrolls), and stacked directly above the tab's page, so the question panel and the
 // sheets, which sit above the pages, stay above it. A placement ends with the page that made it.
 import { join } from 'node:path'
