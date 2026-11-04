@@ -11,7 +11,7 @@ import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
 import { MAINNET_CHAIN_ID } from '../../../wallet/eth/tokens.js'
 import { decodeApprove, encodeApprove, encodeDepositWithExpiry, readDepositEvent } from '../../../wallet/eth/thorchain-calls.js'
 import type { ConfirmedLeg, LegState } from './executor.js'
-import { failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse, REFUSAL_GRACE_MS } from './executor.js'
+import { ALLOWANCE_SENT_FAILURE, failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse, REFUSAL_GRACE_MS } from './executor.js'
 import { advanceEthereum } from './ethereum-transfer.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import type { EthReceipt, EthTransaction } from './ports.js'
@@ -172,7 +172,7 @@ export async function abandonEthereumDeposit (deps: EthereumDepositDeps, state: 
   const approval = state.swap.approval
   const approvalHeld = approval === undefined ? false : await eth.isKnown(approval.txid, signal).catch(() => undefined)
   if (approvalHeld === undefined) return undefined
-  return giveUp(deps, state, NOT_SENT_FAILURE, { approvalHeld })
+  return giveUp(deps, state, approvalHeld ? ALLOWANCE_SENT_FAILURE : NOT_SENT_FAILURE, { approvalHeld })
 }
 
 /** One step of the deposit: the allowance first, then the deposit's own steps, and `swapping` once the router has taken it. */

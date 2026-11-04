@@ -133,6 +133,9 @@ export const failed = (state: LegState, failure: string): LegState => ({ ...stat
 /** Why a leg is given up before its first send, for the leg's own record. */
 export const NOT_SENT_FAILURE = 'the site stopped accepting the payment before it was sent'
 
+/** Why a deposit is given up before it was sent when the allowance ahead of it is already in the network's hands: that transaction was sent. */
+export const ALLOWANCE_SENT_FAILURE = 'the site stopped accepting the payment before the deposit was sent; its allowance was sent'
+
 /** How long a refusal of bytes the explorer does not know yet is waited out: the node may say "already known" before the explorer has indexed the transaction. */
 export const REFUSAL_GRACE_MS = 600_000
 

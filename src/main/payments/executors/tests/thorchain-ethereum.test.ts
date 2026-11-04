@@ -6,7 +6,7 @@ import { readRouterDeposit } from '../../../../wallet/eth/decoders/thorchain-rou
 import { readSignedTransaction } from '../../../../wallet/eth/eth-signed.js'
 import { decodeApprove } from '../../../../wallet/eth/thorchain-calls.js'
 import { createDirectTransferExecutor } from '../direct-transfer.js'
-import { confirmedLeg, LegError, REFUSAL_GRACE_MS } from '../executor.js'
+import { ALLOWANCE_SENT_FAILURE, confirmedLeg, LegError, REFUSAL_GRACE_MS } from '../executor.js'
 import { createNonceLedger } from '../nonce-ledger.js'
 import { PortError } from '../ports.js'
 import type { ThorchainState } from '../thorchain-state.js'
@@ -251,7 +251,9 @@ describe('a deposit given up when the site stops accepting the payment', () => {
   it('keeps the nonce of an allowance the network already holds, so the next payment does not take it', async () => {
     const { r, executor, state, nonces, late } = await held()
     r.eth.world.known.add(state.swap.approval?.txid ?? '')
-    expect((await executor.abandon?.(late, r.signal))?.phase).toBe('failed')
+    const gone = await executor.abandon?.(late, r.signal)
+    expect(gone?.phase).toBe('failed')
+    expect(gone?.failure).toBe(ALLOWANCE_SENT_FAILURE)
     expect(await nonces.exclusive('1:' + ETH_ADDRESS.toLowerCase(), async (floor) => floor)).toBe(state.nonce)
   })
 

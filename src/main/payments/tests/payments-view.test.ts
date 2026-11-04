@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NOT_SENT_FAILURE } from '../executors/executor.js'
+import { ALLOWANCE_SENT_FAILURE, NOT_SENT_FAILURE } from '../executors/executor.js'
 import { ifItStopsWords, nowWords, paymentsViewOf, reasonWords } from '../payments-view.js'
 import type { StopReason } from '../in-progress-model.js'
 import { heldOf, legOf, paymentOf, storedLeg } from './payments-fixture.js'
@@ -47,6 +47,8 @@ describe('the words of a payment in progress', () => {
     expect(paymentsViewOf([nothing], none).items[0]?.ifItStops).toBe('Nothing was sent.')
     const given = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'deadline-passed', held: heldOf({ phase: 'failed', failure: NOT_SENT_FAILURE }) }), storedLeg({ leg: legOf(true) })] })
     expect(paymentsViewOf([given], none).items[0]?.ifItStops).toBe('Nothing was sent.')
+    const allowance = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'deadline-passed', held: heldOf({ phase: 'failed', failure: ALLOWANCE_SENT_FAILURE }) }), storedLeg({ leg: legOf(true) })] })
+    expect(paymentsViewOf([allowance], none).items[0]?.ifItStops).toBe('A transaction was sent: its outcome is in your wallet\'s activity.')
     const dropped = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'network-failed', held: heldOf({ phase: 'failed', failure: 'the network dropped the payment' }) }), storedLeg({ leg: legOf(true) })] })
     expect(paymentsViewOf([dropped], none).items[0]?.ifItStops).toBe('A transaction was sent: its outcome is in your wallet\'s activity.')
   })
