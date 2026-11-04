@@ -42,7 +42,7 @@ executors of the direct transfer, of the Boltz swap, of THORChain and of Uniswap
 | `pay-link.ts` | `createLinkPayer`: a payment that main builds for a `bitcoin:` link, shown in the same sheet as a page's `orivon.pay`, with no page waiting on the answer |
 | `install-pay.ts` | `installPay`: wires the gate to the shell's tabs, the pop-up blocker's record of the person's input and the question panel, and publishes `ctx.payHost` |
 | `leg-scores.ts` | `createLegScores`: each leg's Web3 Score from the contracts its signatures are for, and the route's weakest-leg score; `legSubject`, `legSubjects` |
-| `executors/executor.ts` | `LegExecutor` (`start`, `advance`, `adopt`, `refund`), `LegState`, `ConfirmedLeg`, `LegError` |
+| `executors/executor.ts` | `LegExecutor` (`start`, `advance`, `adopt`, `refund`), `LegState` (its `delivered` is what the leg put in the payee's or the next leg's hands, set by the executor when the leg is done), `ConfirmedLeg`, `LegError` |
 | `executors/direct-transfer.ts` | `createDirectTransferExecutor`: dispatches a leg to the Ethereum or the Bitcoin half |
 | `executors/ethereum-transfer.ts`, `executors/bitcoin-transfer.ts` | the two halves: the checks before a signature, the signature, the held bytes, and what done means |
 | `executors/boltz.ts` | `createBoltzExecutor`: checks the kept swap against the leg, locks the exact amount to the swap address, watches the service's word and the chain, ends on the preimage, and takes the coins back through the refund leaf once the time lock has passed |
