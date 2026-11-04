@@ -4638,3 +4638,29 @@ PT-FX-64-3  A hidden integration page that calls window.print() raises no print 
   Evidence:  A screen recording of step 2 and the print queue after step 3
   Status:    open
 ````
+
+### FX-70 An Ether payout from THORChain is not read as paid when the router took it back, and a THORChain leg in progress keeps its swap across a relaunch
+
+````
+PT-FX-70-1  The pinned THORChain router, on a fork of mainnet, hands the Ether of a payout to a proxy wallet back to the vault, and the browser refuses that payee
+  Added:     2026-11-04, FX-70, branch wip/int-FX-70
+  Check:     What the real router at the pinned address writes when its send of Ether to a contract with a fallback fails, and that the browser refuses to promise an Ether payout to that contract
+  Why here:  The unit tests use a router the test wrote: the event the real router writes for a bounced send (its name, fields and whether it exists in the pinned version) and the 2300-gas behaviour are only seen against the real bytecode at the pinned address
+  Setup:     ORIVON_DEVNETS=1 and Docker (test/support/devnets/README.md); anvil forking mainnet at a recent block with the vault account impersonated; a Safe proxy deployed at a fresh address, and a plain account
+  Steps:     1. From the impersonated vault call transferOut on the pinned router with the Ether value, the proxy as the payee and the memo OUT:<64 hex digits>. 2. Read the receipt's logs and the balances of the vault and the proxy before and after. 3. Repeat with the plain account as the payee. 4. In a build of this branch, confirm a Bitcoin to Ether payment whose receiving address is the proxy, and again the plain account
+  Expected:  Step 2: the proxy's balance is unchanged and the vault's too (the Ether came back), and the receipt carries a TransferOut for the proxy; note every other log the router wrote, and whether one has the first topic keccak256("TransferFailed(address,address,address,uint256,string)"). Step 3: the plain account's balance rose by the value. Step 4: the proxy is refused with a line about a contract and nothing is signed; the plain account goes on to the signature sheet.
+  Failure:   A proxy balance that rose: the router delivered, so the refusal is stricter than needed. No TransferFailed log in step 2: the router writes none, and only the refusal of step 4 protects the payee, which the tester reports so that the log check can be dropped or its signature corrected. A contract payee that reaches the signature sheet in step 4: the code was not read.
+  Evidence:  The receipt's logs and the four balances, and a screenshot of the refusal and of the sheet
+  Status:    open
+
+PT-FX-70-2  A Bitcoin to Ether payment is quit mid-swap and relaunched, on Windows and macOS, and still ends paid
+  Added:     2026-11-04, FX-70, branch wip/int-FX-70
+  Check:     A THORChain leg whose deposit is in and whose payout is awaited is taken up again at the next launch from the file, watched on the destination chain, and ends paid without a second payment
+  Why here:  The unit test writes and reads the file in one process and drives the executor with fakes; the real quit, the real file in the profile and the real executor ports after a relaunch are only seen on each system
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; the THORNode mock and a Bitcoin regtest node from test/support/devnets (ORIVON_DEVNETS=1) with a payee that is an account; a shop page that asks for Ether and is paid through Bitcoin
+  Steps:     1. Pay through the route with the THORChain leg and wait until the panel says the deposit is in and the payout is awaited. 2. Quit the browser. 3. Make the mock list the payout and the destination chain show it. 4. Start the browser again and open orivon://wallet. 5. Wait a minute without paying again.
+  Expected:  After step 4 the payment is listed as waiting for the payout, never as stopped by a check; after step 5 it is gone as paid, the shop is told it was paid, and the Bitcoin wallet shows one deposit only.
+  Failure:   A payment shown as stopped by a check before a step, or a record under Unreadable payments: the swap the leg waits on was lost across the restart. A second deposit: the leg was started again.
+  Evidence:  The payments panel after steps 1, 4 and 5, and the wallet's Bitcoin history
+  Status:    open
+````

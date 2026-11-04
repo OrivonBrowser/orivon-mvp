@@ -246,6 +246,26 @@ describe('prepare', () => {
     }
   })
 
+  it('refuses an Ether payout to a contract, which the router sends to with 2300 gas and takes back when that fails, and one whose code cannot be read', async () => {
+    const reads: string[] = []
+    const holds = new Map<string, Uint8Array>([[ETH_DESTINATION, Uint8Array.of(0x60, 0x80)]])
+    const { facilitator } = setup({ code: async (address) => { reads.push(address); return holds.get(address) ?? new Uint8Array() } })
+    const toEther = await legOf(facilitator, request(BITCOIN_ASSET, ETH, 10n ** 16n))
+    await expect(facilitator.prepare(toEther, { destination: ETH_DESTINATION })).rejects.toMatchObject({ name: 'ThorchainRefusal', reason: 'destination', message: expect.stringMatching(/contract/) })
+    expect(reads).toEqual([ETH_DESTINATION])
+    expect(await facilitator.prepare(toEther, { destination: '0x7777777777777777777777777777777777777777' })).toMatchObject({ target: BTC_VAULT })
+    const broken = setup({ code: async () => { throw new Error('no node') } })
+    await expect(broken.facilitator.prepare(await legOf(broken.facilitator, request(BITCOIN_ASSET, ETH, 10n ** 16n)), { destination: ETH_DESTINATION })).rejects.toMatchObject({ reason: 'destination' })
+  })
+
+  it('does not read the code of a destination whose payout is not Ether', async () => {
+    const reads: string[] = []
+    const { facilitator } = setup({ code: async (address) => { reads.push(address); return Uint8Array.of(1) } })
+    await facilitator.prepare(await legOf(facilitator, request(ETH, BITCOIN_ASSET, 100_000n)), { destination: BTC_DESTINATION })
+    await facilitator.prepare(await legOf(facilitator, request(BITCOIN_ASSET, USDC, 10n ** 8n)), { destination: ETH_DESTINATION })
+    expect(reads).toEqual([])
+  })
+
   it('refuses a leg of another facilitator or another mechanism', async () => {
     const { facilitator } = setup()
     const leg = await legOf(facilitator, request(BITCOIN_ASSET, ETH, 10n ** 16n))

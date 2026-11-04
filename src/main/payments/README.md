@@ -24,7 +24,7 @@ executors of the direct transfer, of the Boltz swap, of THORChain and of Uniswap
 | `holdings.ts` | `createHoldings`: balances read as `internal:payments` for the paying site; `firstHoldingsAccount` picks the Account the popover shows first |
 | `runner.ts` | `createPaymentRunner`: carries a confirmed payment out leg by leg while the browser runs and takes it up again at the next launch; `confirmedPayment` is the only way to make what `begin` accepts |
 | `leg-states.ts` | the states of a leg and the only moves between them (`step`), and `eventForPhase`, which turns an executor's phase into a move |
-| `in-progress-model.ts` | the stored payment and leg, and the strict reading of the file (untrusted input; a record that does not fit is kept as text) |
+| `in-progress-model.ts` | the stored payment and leg, and the strict reading of the file (untrusted input; a record that does not fit is kept as text, a THORChain leg's swap included) |
 | `in-progress-store.ts` | `<userData>/payments/in-progress.json`, written whole and atomically; no folder, no file |
 | `prepare-later.ts` | what stands between a later leg and its signature: the earlier leg's delivery, a new quote, the rules of now, the facilitator's `prepare` |
 | `payments-view.ts` | the panel as plain data, and Orivon's own words for every reason a payment stops |
@@ -54,7 +54,7 @@ executors of the direct transfer, of the Boltz swap, of THORChain and of Uniswap
 | `executors/router-ports.ts` | the ports over the router's internal door and the light client's proven read |
 | `executors/thorchain.ts` | `createThorchainExecutor`: the checks after Pay, the deposit of either chain, and the wait for the payout |
 | `executors/thorchain-bitcoin.ts`, `executors/thorchain-ethereum.ts` | the two deposits: the vault first and one data output with the memo for Bitcoin; `depositWithExpiry` on the pinned router, and for a token an exact allowance signed with it and sent first, for Ethereum |
-| `executors/thorchain-outbound.ts` | what makes a swap done or refunded: the destination chain showing the payout (or the refund), tied to the deposit by its memo |
+| `executors/thorchain-outbound.ts` | what makes a swap done or refunded: the destination chain showing the payout (or the refund), tied to the deposit by its memo, and not undone by a bounce the router wrote |
 | `executors/thorchain-state.ts`, `executors/thorchain-ports.ts`, `executors/thorchain-router-ports.ts` | the state a THORChain leg keeps, the ports it adds to a payment's, and their wiring over the node standard |
 
 **What it depends on.** `src/payments/` (the planner and the direct transfer), `src/wallet/` (the pinned tokens, the encoders, the readers of a
@@ -177,7 +177,9 @@ does. There is no facilitator, no holding and no executor; the sheet says why.
 chain it is on and counts only when it carries the memo that ties it to this deposit (`OUT:` or `REFUND:` and the deposit's id), pays the address the person gave (or, for a
 refund, the address the deposit came from) and, for a payout, at least the least amount the person confirmed. For Ethereum the evidence is a receipt the light client checked,
 with the pinned router's own `TransferOut` log; for Bitcoin, a transaction the person's node reports in a block, whose id is computed from its bytes. A deposit is taken when the
-pinned router logs its `Deposit` for this vault, this asset and this amount. A leg whose payout is not seen stays `confirming`: this build gives no time after which it is called
+pinned router logs its `Deposit` for this vault, this asset and this amount. The router sends Ether with a 2300-gas stipend and, when a contract refuses it, hands it back to the vault and still
+writes the payout, so an Ether payout to an address that holds code is refused at `prepare` and again before the deposit is signed (`ports.code`, read through the light client and taken only when it checked
+the answer), and a payout the same receipt shows the router took back is not one (*provisional*: whether the pinned router writes `TransferFailed` is settled by a mainnet-fork run). A leg whose payout is not seen stays `confirming`: this build gives no time after which it is called
 failed, because the funds may still be in flight; what to tell the page is the runner's. The payout threshold is the memo's limit, so a swap that pays out less is refunded
 rather than completed (*provisional*, until a real swap shows how the outbound fee counts against the limit).
 
