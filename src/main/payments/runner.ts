@@ -294,6 +294,17 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     const executor = deps.executorFor(stored.leg.facilitator)
     const held = stored.held as LegState
     if (executor === undefined) return park(payment.id, 'no-executor')
+    // Bytes signed and not yet sent are not sent once the site stopped accepting the payment: the executor says whether the network has them, and a leg it does not know is
+    // ended with nothing moved. When it cannot say the leg waits, sending nothing. An executor with a time of its own after which it will not send has no `abandon`.
+    if (held.phase === 'signed' && pastDeadline(payment) && executor.abandon !== undefined) {
+      const abandoned = await executor.abandon(held, signal).catch((): undefined => undefined)
+      if (signal.aborted) return 'parked'
+      if (abandoned === undefined) return 'poll'
+      if (abandoned.phase === 'failed') {
+        commit(move(payment, at, 'broke', { held: abandoned, stop: 'deadline-passed' }))
+        return 'next'
+      }
+    }
     let next: LegState
     try {
       next = await executor.advance(held, signal)

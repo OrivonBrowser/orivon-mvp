@@ -431,6 +431,65 @@ describe('the deadline the site set', () => {
     expect(second.runner.problems()).toMatchObject([{ reason: 'deadline-passed' }])
   })
 
+  describe('bytes signed and not yet sent', () => {
+    const gives = { abandon: (state: import('../executors/executor.js').LegState) => ({ ...state, phase: 'failed' as const, failure: 'the site stopped accepting the payment before it was sent' }) }
+
+    it('are not sent once the deadline has passed when the network does not know them: the leg ends with nothing sent, and the payee is not paid late', async () => {
+      const executor = fakeExecutor('fake', { ...gives, start: (_input, call) => { if (call === 1) ctx.clock.at = DEADLINE + 1 } })
+      const ctx = rig({ executors: [executor] })
+      const begun = ctx.runner.begin(planOf([legOf(true)], { deadlineAt: DEADLINE }))
+      await ctx.runner.settled()
+      expect(executor.abandoned).toHaveLength(1)
+      expect(executor.advanced).toEqual([])
+      expect(begun.ok && await begun.outcome).toBe('failed')
+      expect(begun.ok && await begun.txid).toBeUndefined()
+      expect(ctx.runner.problems()).toMatchObject([{ reason: 'deadline-passed' }])
+      expect(ctx.runner.view().items[0]).toMatchObject({ status: 'stopped', now: 'It stopped: the deadline the site set for this payment passed.' })
+    })
+
+    it('are not sent after a restart that crossed the deadline either', async () => {
+      const first = rig({ executors: [fakeExecutor('fake', { advance: (state) => { first.runner.stop(); return state } })] })
+      first.runner.begin(planOf([legOf(true)], { deadlineAt: DEADLINE }))
+      await first.runner.settled()
+      const after = fakeExecutor('fake', gives)
+      const second = rig({ dir: first.dir, executors: [after] })
+      second.clock.at = DEADLINE + 1
+      second.runner.resume()
+      await second.runner.settled()
+      expect(after.advanced).toEqual([])
+      expect(after.abandoned).toHaveLength(1)
+      expect(second.runner.problems()).toMatchObject([{ reason: 'deadline-passed' }])
+    })
+
+    it('go on as bytes the network holds when it already knows them', async () => {
+      const executor = fakeExecutor('fake', { abandon: (state) => state, start: (_input, call) => { if (call === 1) ctx.clock.at = DEADLINE + 1 } })
+      const ctx = rig({ executors: [executor] })
+      const begun = ctx.runner.begin(planOf([legOf(true)], { deadlineAt: DEADLINE }))
+      await ctx.runner.settled()
+      expect(begun.ok && await begun.outcome).toBe('paid')
+      expect(executor.advanced.length).toBeGreaterThan(0)
+    })
+
+    it('wait, sending nothing, while the network cannot say whether it holds them', async () => {
+      const executor = fakeExecutor('fake', { abandon: (state, call) => call < 3 ? undefined : gives.abandon(state), start: (_input, call) => { if (call === 1) ctx.clock.at = DEADLINE + 1 } })
+      const ctx = rig({ executors: [executor] })
+      ctx.runner.begin(planOf([legOf(true)], { deadlineAt: DEADLINE }))
+      await ctx.runner.settled()
+      expect(executor.abandoned).toHaveLength(3)
+      expect(executor.advanced).toEqual([])
+      expect(ctx.runner.problems()).toMatchObject([{ reason: 'deadline-passed' }])
+    })
+
+    it('are sent before the deadline as ever, and bytes already sent are not asked about', async () => {
+      const executor = fakeExecutor('fake', gives)
+      const ctx = rig({ executors: [executor] })
+      const begun = ctx.runner.begin(planOf([legOf(true)], { deadlineAt: DEADLINE }))
+      await ctx.runner.settled()
+      expect(begun.ok && await begun.outcome).toBe('paid')
+      expect(executor.abandoned).toEqual([])
+    })
+  })
+
   it('does not end a refund that is due after the deadline', async () => {
     const locks = { advance: (state: import('../executors/executor.js').LegState) => state.phase === 'signed' ? { ...state, phase: 'broadcast' as const } : { ...state, phase: 'refund-pending' as const, refundAfterBlock: 870_123 } }
     const executor = fakeExecutor('fake', { ...locks, start: () => { ctx.clock.at = DEADLINE + 1 } })

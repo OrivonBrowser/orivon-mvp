@@ -79,6 +79,31 @@ describe('a Bitcoin transfer', () => {
   })
 })
 
+describe('a Bitcoin leg signed and not yet sent when the site stops accepting the payment', () => {
+  it('is given up when the node does not know its bytes, with nothing sent', async () => {
+    const r = rig()
+    const executor = r.executor()
+    const state = await executor.start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal)
+    const gone = await executor.abandon?.(state, r.signal)
+    expect(gone).toMatchObject({ phase: 'failed', txid: state.txid })
+    expect(gone?.failure).toMatch(/before it was sent/)
+    expect(r.btc.world.sent).toHaveLength(0)
+  })
+
+  it('is left alone when the node already knows it, when it was sent, and when the node cannot say', async () => {
+    const r = rig()
+    const executor = r.executor()
+    const state = await executor.start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal)
+    r.btc.world.confirmations.set(state.txid, 0)
+    expect(await executor.abandon?.(state, r.signal)).toEqual(state)
+    r.btc.world.confirmations.delete(state.txid)
+    const sent = await executor.advance(state, r.signal)
+    expect(await executor.abandon?.(sent, r.signal)).toEqual(sent)
+    r.btc.port.confirmations = async () => { throw new PortError('unavailable') }
+    expect(await executor.abandon?.(state, r.signal)).toBeUndefined()
+  })
+})
+
 describe('what is checked before a Bitcoin payment is signed', () => {
   const unsigned = async (adjust: (r: ReturnType<typeof rig>) => void, reason?: string): Promise<void> => {
     const r = rig()
