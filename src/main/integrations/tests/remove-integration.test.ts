@@ -20,8 +20,8 @@ const TRADE_ID = `${ORIGIN}#trade`
 const principalOf = (id: string): string => integrationPrincipal(ORIGIN, id) ?? ''
 const bundleDirectory = (made: Rig): string => join(made.userData, 'integrations', 'bundles', appRootDirectoryName(ORIGIN))
 
-const depsOf = (made: Rig, endHost: RemoveDeps['endHost'] = async () => {}, forgetKept: RemoveDeps['forgetKept'] = async () => {}): RemoveDeps =>
-  ({ integrations: made.integrations, bundles: made.bundles, registry: made.registry, use: made.use, endHost, forgetKept })
+const depsOf = (made: Rig, endHost: RemoveDeps['endHost'] = async () => {}, forgetKept: RemoveDeps['forgetKept'] = async () => {}, starts: Pick<RemoveDeps, 'refuseStarts' | 'allowStarts'> = { refuseStarts: () => {}, allowStarts: () => {} }): RemoveDeps =>
+  ({ integrations: made.integrations, bundles: made.bundles, registry: made.registry, use: made.use, endHost, forgetKept, ...starts })
 
 async function installed (...kinds: ('search' | 'trade' | 'score')[]): Promise<Rig> {
   const file = tradeFile()
@@ -201,6 +201,57 @@ describe('the site\'s files held for its integrations', () => {
     expect(await removeIntegration(depsOf(made), SEARCH)).toEqual({ ok: true, bundleReleased: true })
     expect(existsSync(bundleDirectory(made))).toBe(false)
     expect(await made.bundles.pinnedHash(ORIGIN)).toBeUndefined()
+  })
+})
+
+describe('keeping the host from starting while the integration is removed', () => {
+  /** What the removal asked of the host, in order, with the rows and grants as they stood at each step. */
+  function startsOf (made: Rig, events: string[]): Pick<RemoveDeps, 'refuseStarts' | 'allowStarts'> {
+    const state = (): string => `rows ${String(made.integrations.entries().filter((entry) => !entry.builtIn).length)}, grants ${String(made.ledger.granted(principalOf('search')).length)}`
+    return {
+      refuseStarts: (principal) => { events.push(`refuse ${principal === principalOf('search') ? 'search' : principal}, ${state()}`) },
+      allowStarts: (principal) => { events.push(`allow ${principal === principalOf('search') ? 'search' : principal}, ${state()}`) }
+    }
+  }
+
+  it('refuses a start before the host is told to end, and allows it again only once the row and the grants are gone', async () => {
+    const made = await installed('search')
+    const events: string[] = []
+    const endHost = vi.fn(async () => { events.push('host ended') })
+    const forgetKept = vi.fn(async () => { events.push('kept forgotten') })
+    expect(await removeIntegration(depsOf(made, endHost, forgetKept, startsOf(made, events)), SEARCH)).toEqual({ ok: true, bundleReleased: true })
+    expect(events).toEqual(['refuse search, rows 1, grants 1', 'host ended', 'kept forgotten', 'allow search, rows 0, grants 0'])
+  })
+
+  it('allows it again when the host does not stop, because the integration stays', async () => {
+    const made = await installed('search')
+    const events: string[] = []
+    const result = await removeIntegration(depsOf(made, async () => { throw new Error('still running') }, undefined, startsOf(made, events)), SEARCH)
+    expect(result).toEqual({ ok: false, reason: 'host-running' })
+    expect(events).toEqual(['refuse search, rows 1, grants 1', 'allow search, rows 1, grants 1'])
+  })
+
+  it('allows it again when the grants cannot be removed, because the host is ended and the integration stays', async () => {
+    const made = await installed('search')
+    const events: string[] = []
+    const use = { ...made.use, forgetPrincipal: () => { throw new Error('EACCES') } }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const endHost = vi.fn(async () => { events.push('host ended') })
+    expect(await removeIntegration({ ...depsOf(made, endHost, undefined, startsOf(made, events)), use }, SEARCH)).toEqual({ ok: false, reason: 'not-saved' })
+    warn.mockRestore()
+    expect(events).toEqual(['refuse search, rows 1, grants 1', 'host ended', 'allow search, rows 1, grants 1'])
+  })
+
+  it('asks nothing of the host for a built-in, an unknown id, or a widget', async () => {
+    const made = await installed('search')
+    made.integrations.seedBuiltIns([builtIn('helios', 'web3-score', 'web3-score')])
+    expect(made.integrations.change((rows) => addWidget(rows, { origin: ORIGIN, widget: { id: 'weather', name: 'Weather', entry: 'weather.html' }, installedAt: 5 })).ok).toBe(true)
+    const events: string[] = []
+    const starts = startsOf(made, events)
+    await removeIntegration(depsOf(made, undefined, undefined, starts), 'builtin:helios')
+    await removeIntegration(depsOf(made, undefined, undefined, starts), `${ORIGIN}#nothing`)
+    await removeIntegration(depsOf(made, undefined, undefined, starts), `${ORIGIN}#widget:weather`)
+    expect(events).toEqual([])
   })
 })
 
