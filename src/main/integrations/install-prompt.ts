@@ -86,7 +86,7 @@ const BACKGROUND = 'background'
 /** A code longer than this does not fit beside a row's words, so the detail begins with it. */
 const TAG_FITS = 40
 const NOT_DESCRIBED = 'Nothing in this browser describes it yet.'
-const HID_DETAIL = 'Each device is asked about when it connects, and only a device you pick can be used.'
+const HID_DETAIL = 'You pick the device when the Account asks. Devices of one model that report the same serial number count as one.'
 
 const answeredLine = (use: PlannedUse): string => {
   if (use.answeredBy.length === 0) return 'No provider yet. You can choose one after adding.'

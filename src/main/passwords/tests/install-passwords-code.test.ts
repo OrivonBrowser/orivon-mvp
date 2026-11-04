@@ -1,3 +1,5 @@
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { SubsystemContext } from '../../registry.js'
 import { createStandardsService } from '../../standards/standards-service.js'
@@ -11,7 +13,7 @@ const never = new AbortController().signal
 function rig (state: string) {
   const standards = createStandardsService({ now: Date.now })
   const row = { id: VAULT_ENTRY_ID, state }
-  const ctx = { standards, integrations: { entries: () => [row] } } as unknown as SubsystemContext
+  const ctx = { app: { getPath: () => join(tmpdir(), 'orivon-no-profile') }, standards, integrations: { entries: () => [row], onChange: () => () => undefined } } as unknown as SubsystemContext
   const vault = memoryVault('ready')
   installPasswordsCode(ctx, vault)
   const call = async (fn: string, args: readonly unknown[]): Promise<unknown> => await standards.router.callInternal('internal:passwords', PASSWORDS_CODE, fn, args, { signal: never })
