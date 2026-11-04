@@ -6,9 +6,10 @@ import { wireBody } from '../report-payload.js'
 import { reportDomain } from '../report-domain.js'
 import type { ReportDeps, TestKind } from '../report-domain.js'
 import type { SentReport } from '../sent-reports.js'
-import { CRASH, FACTS } from './report-fixtures.js'
+import { CRASH, FACTS, OTHER_PROBLEM, PROBLEM } from './report-fixtures.js'
 
 const caller = (id = 5): { page: 'report', contents: WebContents } => ({ page: 'report', contents: { id } as WebContents })
+const PINNED = `2026-10-07T10:45:00.000Z WARN [problem ${PROBLEM.id}] ipfs-node: The IPFS node did not start. (exit-1)`
 const DUMP = { path: '/x/a.dmp', mtimeMs: Date.parse('2026-10-07T11:00:10Z'), bytes: 4 }
 
 interface Harness {
@@ -45,6 +46,7 @@ function setup (overrides: Partial<ReportDeps> = {}): Harness {
       remove: (reportId) => { harness.sent = harness.sent.filter((entry) => entry.reportId !== reportId) }
     },
     diagnostics: async () => buildDiagnostics(FACTS),
+    problemLine: (id) => id === PROBLEM.id ? PINNED : undefined,
     logSource: (crash) => crash === undefined ? 'current' : 'previous',
     logLines: (source) => source === 'current' ? ['line one'] : ['line one', 'crash log'],
     readDump: () => { harness.dumpReads += 1; return 'AAECAw==' },
@@ -66,7 +68,7 @@ function setup (overrides: Partial<ReportDeps> = {}): Harness {
   return harness
 }
 
-const CHOICES = { crashId: CRASH.id, description: 'It crashed', contact: '', diagnostics: true, log: true, page: false, dump: false }
+const CHOICES = { crashId: CRASH.id, problemId: null, description: 'It crashed', contact: '', diagnostics: true, log: true, page: false, dump: false }
 
 describe('the report domain', () => {
   it('is for the report page only', () => {
@@ -80,6 +82,14 @@ describe('the report domain', () => {
     expect(state).toMatchObject({ private: false, limits: { description: 10_000, contact: 254 } })
     expect(state['crashes']).toEqual([{ id: CRASH.id, kind: 'renderer', at: CRASH.at, process: 'tab', reason: 'crashed', hasPage: true, dumpBytes: 4, reported: false }])
     expect(state['sent']).toHaveLength(1)
+  })
+
+  it('lists the problems noted in this run, newest first, with the words shown and how often, and nothing else about them', async () => {
+    const state = await setup().handle({ type: 'state' })
+    expect(state['problems']).toEqual([
+      { id: PROBLEM.id, area: 'ipfs-node', summary: 'The IPFS node did not start.', at: PROBLEM.at, lastAt: PROBLEM.lastAt, count: 3 },
+      { id: OTHER_PROBLEM.id, area: 'update', summary: 'The update could not be checked.', at: OTHER_PROBLEM.at, lastAt: OTHER_PROBLEM.lastAt, count: 1 }
+    ])
   })
 
   it('previews the literal report, which is what is then sent', async () => {
@@ -298,5 +308,74 @@ describe('the logs of a page', () => {
     expect(reads).toBe(1)
     await h.handle({ type: 'preview', choices: CHOICES }, 2)
     expect(reads).toBe(2)
+  })
+})
+
+describe('a report about a problem', () => {
+  const ABOUT = { ...CHOICES, crashId: null, problemId: PROBLEM.id }
+  interface Previewed { crash: unknown, diagnostics: { problem?: unknown, problems: unknown[] } | null, log: string[] | null, page: unknown, dump: unknown }
+  const reportOf = async (h: Harness, choices: unknown): Promise<Previewed> => JSON.parse((await h.handle({ type: 'preview', choices }))['text'] as string) as Previewed
+
+  it('carries the problems of this run and the chosen one in the technical details, and no crash', async () => {
+    const h = setup()
+    await h.handle({ type: 'state' })
+    const report = await reportOf(h, ABOUT)
+    expect(report.crash).toBeNull()
+    expect(report.diagnostics?.problem).toEqual(PROBLEM)
+    expect(report.diagnostics?.problems).toEqual([PROBLEM, OTHER_PROBLEM])
+    expect(report.page).toBeNull()
+    expect(report.dump).toBeNull()
+  })
+
+  it('names the problem only when the technical details are ticked', async () => {
+    const h = setup()
+    await h.handle({ type: 'state' })
+    expect((await reportOf(h, { ...ABOUT, diagnostics: false })).diagnostics).toBeNull()
+  })
+
+  it('starts the log with the line of the problem when the log has lost it, and leaves the log alone when it holds it', async () => {
+    const h = setup()
+    await h.handle({ type: 'state' })
+    expect((await reportOf(h, ABOUT)).log).toEqual([PINNED, 'line one'])
+    const holding = setup({ logLines: () => ['line one', `2026-10-07T10:46:00.000Z WARN [problem ${PROBLEM.id}] ipfs-node: again`] })
+    await holding.handle({ type: 'state' })
+    expect((await reportOf(holding, ABOUT)).log).toEqual(['line one', `2026-10-07T10:46:00.000Z WARN [problem ${PROBLEM.id}] ipfs-node: again`])
+  })
+
+  it('ignores a problem id it was not told of, as it does a crash id', async () => {
+    const h = setup()
+    await h.handle({ type: 'state' })
+    const report = await reportOf(h, { ...ABOUT, problemId: 'ffffffffffffffff' })
+    expect(report.diagnostics).not.toHaveProperty('problem')
+    expect(report.log).toEqual(['line one'])
+    expect((await reportOf(h, { ...ABOUT, problemId: 7 })).diagnostics).not.toHaveProperty('problem')
+  })
+
+  it('is about the crash when both are named, and about no problem the page was not told of', async () => {
+    const h = setup()
+    await h.handle({ type: 'state' })
+    const report = await reportOf(h, { ...ABOUT, crashId: CRASH.id })
+    expect(report.crash).toMatchObject({ kind: 'renderer' })
+    expect(report.diagnostics).not.toHaveProperty('problem')
+  })
+
+  it('knows the problems of the moment the page asked, as it does the log', async () => {
+    let list = [PROBLEM]
+    const h = setup({ diagnostics: async () => buildDiagnostics({ ...FACTS, problems: list }) })
+    await h.handle({ type: 'state' })
+    list = [OTHER_PROBLEM, PROBLEM]
+    expect((await reportOf(h, { ...ABOUT, problemId: OTHER_PROBLEM.id })).diagnostics).not.toHaveProperty('problem')
+    expect((await h.handle({ type: 'state' }))['problems']).toHaveLength(2)
+    expect((await reportOf(h, { ...ABOUT, problemId: OTHER_PROBLEM.id })).diagnostics?.problem).toEqual(OTHER_PROBLEM)
+  })
+
+  it('is sent as previewed, and records no crash as reported', async () => {
+    const h = setup()
+    await h.handle({ type: 'state' })
+    const preview = await h.handle({ type: 'preview', choices: ABOUT })
+    expect((await h.handle({ type: 'send', choices: ABOUT }))['ok']).toBe(true)
+    expect(JSON.parse(h.posts[0]?.body ?? '')).toEqual(JSON.parse(preview['text'] as string))
+    expect(h.sent[0]).not.toHaveProperty('crashId')
+    expect(h.reported).toEqual([])
   })
 })

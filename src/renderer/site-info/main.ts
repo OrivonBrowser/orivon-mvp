@@ -34,6 +34,7 @@ interface OrivonSiteInfo {
   setSitePermission: (kind: string, value: string) => Promise<SitePermissionsView | null>
   revokePickedPath: (pickId: string) => Promise<SiteInfo | null>
   useSwitch: (code: string, group: string, on: boolean) => Promise<UseSwitchResult | null>
+  accountSwitch: (id: string) => Promise<UseSwitchResult | null>
   walletChoice: (code: string, mode?: 'main' | 'separate', listId?: string) => Promise<WalletChoiceResult | null>
   addIntegration: (id: string) => Promise<AddIntegrationResult | null>
   applyUpdate: (cid: string) => Promise<ApplyOutcome>
@@ -210,7 +211,8 @@ function renderCurrent (): void {
       onToggle: (row, next) => { void switchUse(row, next) },
       onChange: (target) => { tunnelsFromUses = true; page = target; renderCurrent() },
       onChangeAddress: (code) => { addressCode = code; addressOpened = true; page = 'address'; renderCurrent() },
-      onAdd: (row) => { void addIntegration(row) }
+      onAdd: (row) => { void addIntegration(row) },
+      onAccountOff: (row) => { void switchAccount(row) }
     }, addNotice ?? undefined)
   } else if (page === 'address' && info !== null) {
     renderAddressPage(addressSection, info.wallet?.find((row) => row.code === addressCode), {
@@ -285,6 +287,13 @@ async function chooseCrossCheck (on: boolean): Promise<void> {
 /** Moves one switch of the Uses page; main answers the info as it is after, which is drawn whether or not the switch moved. */
 async function switchUse (row: CodeUseRow, next: boolean): Promise<void> {
   const result = await bridge.useSwitch(row.code, row.group, next)
+  if (result !== null) info = result.info
+  renderCurrent()
+}
+
+/** Takes back the account a site let its own integration use. Main answers the info as it is after, which no longer names the account. */
+async function switchAccount (row: BringsRow): Promise<void> {
+  const result = await bridge.accountSwitch(row.id)
   if (result !== null) info = result.info
   renderCurrent()
 }

@@ -14,7 +14,7 @@ import type { Session } from 'electron'
 import { loadableManifest, readExtensionManifest } from '../../broker/policy/extension-manifest.js'
 import {
   describeExtensionInstall,
-  type ExtensionInstallDescription, type ExtensionInstallScore, type ExtensionInstallSource
+  type ExtensionInstallDescription, type ExtensionInstallScore
 } from '../../broker/policy/extension-install-description.js'
 import { isString, ownProperty } from '../../broker/policy/own-property.js'
 import { verifyCrx3 } from './crx.js'
@@ -35,6 +35,8 @@ import type { ExtensionEntries } from './extension-entries.js'
 import { readExtensionFacts } from './extensions-view-runner.js'
 import { takeEnabledRulesetOverride, writeEnabledRulesetOverride } from './dnr/dnr-runner.js'
 import { generateId } from '../../../vendor/electron-chrome-web-store/src/browser/id.js'
+import { isBuiltInExtension } from '../integrations/builtins/extensions.js'
+import { carrierOf } from './revoked-extensions.js'
 
 // resolveSlotKey moved to registry-runner.ts (key.pub is persisted
 // bookkeeping under <userData>/extensions/, the same concern registry.json
@@ -78,11 +80,6 @@ export const DECLINED_REASON = 'declined by the person'
 
 /** The reason an outcome carries when the question ended with no press, which a caller asks again at its next look. */
 export const DISMISSED_REASON = 'the question was closed before it was answered'
-
-/** The wording of the question for an install from `source`: a copy a site carries reads as an add, like the store's. */
-function promptSourceOf (source: ExtensionSource): ExtensionInstallSource {
-  return source.kind === 'site' ? 'store' : source.kind
-}
 
 function extensionsRoot (userDataPath: string): string {
   return join(userDataPath, 'extensions')
@@ -136,10 +133,14 @@ export interface PendingInstall {
   readonly preApproved?: boolean
   /** Pins (or not) a fresh install, in place of the `pinInstalled` setting: the choice of the one who bundled it. */
   readonly pin?: boolean
+  /** The file ships with Orivon: the only install that may hold the id of a built-in extension (`isBuiltInExtension`). */
+  readonly bundled?: boolean
   /** The name and description the person reads, when the manifest's own are message references: resolved from the package's catalogue. */
   readonly words?: { readonly name?: string, readonly description?: string }
   /** The judgement of the copy a site carries, bound to the site's name and the file's hash; absent, the question says the copy is not judged. */
   readonly score?: ExtensionInstallScore
+  /** The name of the site that carries the copy, as the question words it; the question names it whether or not the copy was judged. */
+  readonly carrier?: string
   /** Writes the loaded copy at `targetDir`, with `manifestJson` (already
    * carrying its resolved `key`) in place of `manifest.json` -- everything
    * install-runner.ts's caller-specific step (folder copy, or the
@@ -173,9 +174,10 @@ export async function finishInstall (ctx: InstallContext, pending: PendingInstal
   if (!manifestResult.ok) return { installed: false, reason: `manifest refused: ${manifestResult.reason}` }
   const { facts } = manifestResult
 
-  const description = describeExtensionInstall(facts, promptSourceOf(pending.source), {
+  const description = describeExtensionInstall(facts, pending.source.kind, {
     uses: ctx.codeGrants?.rowsFor(facts.requestedCodes) ?? [],
     ...(pending.score === undefined ? {} : { score: pending.score }),
+    ...(pending.carrier === undefined ? {} : { carrier: pending.carrier }),
     ...(pending.words?.name === undefined ? {} : { name: pending.words.name }),
     ...(pending.words?.description === undefined ? {} : { description: pending.words.description })
   })
@@ -190,6 +192,8 @@ export async function finishInstall (ctx: InstallContext, pending: PendingInstal
   const key = keyResult.key
   manifest.key = key
   const id = generateId(key)
+  // A manifest `key` is public, so a file can name the id of an extension Orivon ships; only Orivon's own copy holds it.
+  if (isBuiltInExtension(id) && pending.bundled !== true) return { installed: false, reason: 'install refused: this id belongs to an extension Orivon ships' }
 
   // Matched by SLOT, the directory the versions of one install live under
   // (README.md's Design notes); the key resolved above makes `id` stable
@@ -293,7 +297,9 @@ export async function finishInstall (ctx: InstallContext, pending: PendingInstal
     source: pending.source,
     updater: pending.updater,
     path: targetDir,
-    stripped
+    stripped,
+    // The card keeps the judgement given for this copy, even when an update asked no question; another judgement, or none, replaces it.
+    ...(pending.score === undefined ? {} : { judgement: { level: pending.score.level, by: pending.score.by } })
   }
 
   // A new version starts from the rulesets its manifest enables; the dynamic rules stay.
@@ -376,7 +382,8 @@ export async function finishInstall (ctx: InstallContext, pending: PendingInstal
   ctx.codeGrants?.record(id, facts.requestedCodes, { asked: pending.preApproved !== true || previousInSlot.length === 0 })
   if (ctx.entries !== undefined) {
     const { resolvedName } = await readExtensionFacts(entry)
-    ctx.entries.record({ id, name: resolvedName === '' ? facts.name : resolvedName, installedAt: entry.installedAt, codes: facts.requestedCodes })
+    const carrier = carrierOf(entry.source)
+    ctx.entries.record({ id, name: resolvedName === '' ? facts.name : resolvedName, installedAt: entry.installedAt, codes: facts.requestedCodes, ...(carrier === undefined ? {} : { carrier }) })
     if (!enabled) ctx.entries.setEnabled(id, false)
   }
   return { installed: true, entry }
@@ -421,10 +428,10 @@ export function scoreForFile (carried: CarriedScore | undefined, bytes: Uint8Arr
 /** Installs a packed extension that ships with Orivon, with no question: the person chose Orivon, not this extension,
  * so there is nobody to ask and the signed file is the whole of what is checked. `pinned` is whether its icon is in the toolbar. */
 export async function installBundled (ctx: InstallContext, filePath: string, options: { readonly pinned: boolean }): Promise<InstallOutcome> {
-  return await installPackedFile(ctx, filePath, undefined, { preApproved: true, pin: options.pinned })
+  return await installPackedFile(ctx, filePath, undefined, { preApproved: true, pin: options.pinned, bundled: true })
 }
 
-async function installPackedFile (ctx: InstallContext, filePath: string, where: InstallWhere | undefined, extra: Pick<PendingInstall, 'preApproved' | 'pin'>, carried?: CarriedScore): Promise<InstallOutcome> {
+async function installPackedFile (ctx: InstallContext, filePath: string, where: InstallWhere | undefined, extra: Pick<PendingInstall, 'preApproved' | 'pin' | 'bundled'>, carried?: CarriedScore): Promise<InstallOutcome> {
   const refused = refusePrivateInstall(ctx)
   if (refused !== undefined) return refused
   const bytes = Buffer.from(readFileSync(filePath))

@@ -494,24 +494,20 @@ interface FileHandle extends Handle {
 
 ## IdentityHandle
 
-> **No `IdentityHandle` is ever constructed**: `orivon.id.requestIdentity`, the only thing that
-> returns one, is unbuilt (A111), so `publicKey()`/`signEvent()` on this handle exist only as the
-> contract type. The per-origin identity is a different surface and is wired: `orivon.id.publicKey`
-> and `orivon.id.sign` reach the broker through `src/broker/transport/dispatch/id.ts`, over the
-> P-256 key math in `src/broker/policy/derive.ts` and `derive-p256.ts` (exercised by
-> `derive.test.ts`'s frozen golden vectors). secp256k1, Nostr's curve, has no point derivation or
-> signing code at all: `derivePublicKey` throws `'internal'` for any curve but `'P-256'`. `src/nostr/kind-
-> screening.ts`'s table is a real, tested policy module built one layer up, in
-> anticipation of this handle; it sets how loud the question is and never skips it, and its own
-> header calls it explicitly "NOT THE ENFORCEMENT BOUNDARY" (a UI hint only) and `src/nostr/nip07.ts`'s own header records it was built and
-> tested against a stubbed signer, not a running broker. All three wait on this section's build
-> step.
+`orivon.id.requestIdentity({ kind: 'nostr' })` is the only thing that returns one. It is an alias of the wallet code `NOSTR_0_1`
+asked under the calling origin: one ordinary question for the `public-key` and `sign` rows, the rows `window.nostr` and
+`orivon.use('NOSTR_0_1')` read, so the handle holds no key or grant of its own and a switch on the site's Uses page ends all three.
+The page-side handle is built over `use.request` and `use.call` (`src/preload/surface/main-world-socket.ts`); the Account, not the
+broker, serialises and signs (`src/wallet/nostr/`). The per-origin identity is a different surface: `orivon.id.publicKey` and
+`orivon.id.sign` reach the broker through `src/broker/transport/dispatch/id.ts`, over the P-256 key math in
+`src/broker/policy/derive.ts`. `src/nostr/kind-screening.ts`'s table sets how loud the question is and never skips it; it is a UI
+hint, not the enforcement boundary.
 
 ```ts
 interface IdentityHandle extends Handle {
   readonly kind: string                          // e.g. 'nostr'
-  publicKey(): Promise<Uint8Array>                // the SAME key on every origin the user connected to
-  signEvent(event: object): Promise<object>       // structured; broker serialises it, the kind sets the tone of the question
+  publicKey(): Promise<Uint8Array>                // the Account's Nostr key for this origin, the one window.nostr answers
+  signEvent(event: object): Promise<object>       // structured; the Account serialises it, the kind sets the tone of the question
 }
 ```
 
@@ -525,6 +521,13 @@ interface IdentityHandle extends Handle {
   compromised client sign literally anything under the user's identity.
 - Every signature asks the person. The kind only sets the tone of the question: kinds 0, 3, 5,
   10002, 22242 and any delegation event are high, 1/6/7 low.
+- `signEvent` takes NIP-01's `created_at`, `kind`, `tags` and `content` and no other field: an event that names a key is `invalid`
+  before anything is asked, so a page cannot choose the key it signs as. The answer carries `id`, `pubkey` and `sig`.
+- NIP-44 is not a member. It stays on the code, where `encrypt` is a right apart from signing.
+- A refused call leaves the handle open: the person's Reject, a function never given and a right taken back are all `denied`, and the
+  page cannot tell which. The handle ends only when its key is gone: `closed` then rejects `revoked` and later calls reject
+  `revoked`. It tells the two apart by asking for the key once more, which draws neither a sheet nor a question, so a Reject never
+  costs a person their handle. `close()` resolves `closed`, and later calls reject `closed`.
 - `close()` releases *this app's* reference to the handle. It does **not** disconnect the
   named identity from the origin, since disconnecting an identity is a user-initiated action in
   browser chrome, not something an app can trigger by closing its own handle. Without this

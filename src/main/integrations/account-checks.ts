@@ -1,9 +1,10 @@
 // What an install holds an Account to: keys kept on this computer or on a device reach no network and use no code; keys kept
-// elsewhere reach them through exactly one network code, the one every descriptor names, and nothing else. The rule is read from the
-// whole declaration, so a descriptor of one kind cannot lend its reach to another's keys. Pure.
+// elsewhere reach them through exactly one network code, the one every descriptor names, and nothing else; an Account that lists USB
+// devices keeps every key on the device, so it reaches no network. The rule is read from the whole declaration, so a descriptor of
+// one kind cannot lend its reach to another's keys. Pure.
 import type { Integration, StandardCode } from '../../contracts/index.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
-import { accountKept, accountMixed, accountReach, accountTransportUnknown } from './install-refusals.js'
+import { accountDeviceReach, accountKept, accountMixed, accountReach, accountTransportUnknown } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 
 /** The one transport an Account's keys are reached through, when it has keys kept elsewhere and they name a single code. */
@@ -24,6 +25,11 @@ export function accountRefusals (declaration: Integration, view: Pick<StandardRe
   const uses = (declaration.uses ?? []).map((use) => use.code)
   const held = new Set(declaration.descriptors.map((descriptor) => descriptor.key.held))
   const kept = held.has('here') || held.has('device')
+  // The USB grant lends the person's devices to the Account's page, so what it says about where its keys are cannot be what keeps a network from it.
+  if ((declaration.hid?.length ?? 0) > 0) {
+    if (!declaration.descriptors.every((descriptor) => descriptor.key.held === 'device')) return [accountDeviceReach()]
+    return uses.length === 0 ? [] : [accountKept()]
+  }
   if (kept && held.has('elsewhere')) return [accountMixed()]
   if (kept || !held.has('elsewhere')) return uses.length === 0 ? [] : [accountKept()]
   const transports = [...new Set(declaration.descriptors.flatMap((descriptor) => descriptor.key.transport === undefined ? [] : [descriptor.key.transport]))]

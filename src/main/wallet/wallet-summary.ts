@@ -12,6 +12,7 @@ import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { BalanceChain, BalanceSnapshot, ChainBalance, WalletBalances, WalletNetwork } from './balances.js'
 import { MNEMONIC_ACCOUNT_ID } from './builtins.js'
 import { WALLET_PRINCIPAL } from './net-reads.js'
+import { accountName } from './address-views.js'
 import { createDeriver, codesServedBy } from './wallet-addresses.js'
 import type { AccountRef, WalletCode } from './wallet-addresses.js'
 import { NO_KEYRING_WORDS } from './wallet-health.js'
@@ -79,6 +80,7 @@ export const isNetwork = (value: unknown): value is WalletNetwork => typeof valu
 const NOUNS: Readonly<Record<string, string>> = {
   'eth-transaction': 'a transaction',
   'btc-psbt': 'a transaction',
+  'btc-swap-refund': 'a transaction',
   'eth-personal-message': 'a message',
   'btc-bip322': 'a message',
   'eth-typed-data': 'typed data',
@@ -161,7 +163,7 @@ export function createWalletSummary (deps: SummaryDeps): WalletSummary {
     for (const code of ['ETH_0_1', 'BTC_0_1', 'NOSTR_0_1']) {
       for (const { offer } of compatibleAccounts(sources, code)) {
         const ref = { entryId: offer.entryId, accountId: offer.summary.id }
-        if (!offers.has(refOf(ref))) offers.set(refOf(ref), { ref, label: shown(offer.summary.label, 60), backedUp: offer.summary.backedUp })
+        if (!offers.has(refOf(ref))) offers.set(refOf(ref), { ref, label: shown(accountName(offer.summary), 60), backedUp: offer.summary.backedUp })
       }
     }
     const accounts = [...offers.values()]

@@ -7,10 +7,17 @@ import type { Principal } from '../../broker/policy/principal.js'
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import type { BrokerUseMethods, UseRouter } from '../../broker/use-contracts.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
+import type { CallContext } from '../../standards/call-context.js'
 import { createChannel } from './channel.js'
 import type { ChannelDeps, IntegrationChannel } from './channel.js'
 import type { AcquireResult, HostPool } from './host-pool.js'
 import type { HostProcessAdapter } from './host-process.js'
+
+/** The Account's door for the integrations their sites run for themselves, as the wallet gives it (`../wallet/account-specific-door.ts`). */
+export interface AccountDoorSeat {
+  readonly offers: (principal: Principal) => readonly string[] | null
+  readonly call: (call: { readonly principal: Principal, readonly fn: string, readonly args: readonly unknown[], readonly serves: CallContext | undefined, readonly signal: AbortSignal }) => Promise<unknown>
+}
 
 export interface ChannelHubDeps {
   /** Starts the host of an installed integration, or finds it live. */
@@ -27,6 +34,8 @@ export interface ChannelHubDeps {
   readonly strike: (principal: Principal, reason: string) => void
   /** The background instance of the component hosted for `principal` ended by itself. */
   readonly backgroundEnded?: (principal: Principal, failure: OrivonErrorCode | undefined) => void
+  /** The Account's door, read at every request: the wallet starts after the standards. */
+  readonly accountDoor?: () => AccountDoorSeat | undefined
 }
 
 export interface ChannelHub {
@@ -78,7 +87,16 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
       moduleOf: moduleCodeOf,
       strike: (reason) => { deps.strike(principal, reason) },
       backgroundEnded: (failure) => { deps.backgroundEnded?.(principal, failure) },
-      connected: adapter.opened
+      connected: adapter.opened,
+      account: {
+        offers: () => deps.accountDoor?.()?.offers(principal) ?? null,
+        call: async (call) => {
+          mustBeOn()
+          const door = deps.accountDoor?.()
+          if (door === undefined) throw fail('unavailable', 'the account is not available')
+          return await door.call({ principal, ...call })
+        }
+      }
     })
     channels.set(adapter, channel)
     adapter.on('message', (data) => { channel.receive(data) })

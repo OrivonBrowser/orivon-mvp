@@ -55,7 +55,7 @@ export function watchLoadErrors (contents: WebContents, deps: LoadErrorDeps): vo
       tabId: found.tabId,
       slot: 'center',
       overlay: LOAD_ERROR_OVERLAY,
-      payload: { code, name: isErrorName(name) ? name : '', ...(deps.onionRefused?.(contents.id, url) === true ? { onion: true } : {}) },
+      payload: { code, name: isErrorName(name) ? name : '', url, ...(deps.onionRefused?.(contents.id, url) === true ? { onion: true } : {}) },
       closed: () => { pending = undefined }
     })
   })

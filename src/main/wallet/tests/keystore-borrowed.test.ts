@@ -1,7 +1,7 @@
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { PHRASE_A, PHRASE_B, fakeKeyring, make, profileDir } from './keystore-support.js'
+import { PHRASE_24, PHRASE_A, PHRASE_B, fakeKeyring, make, profileDir } from './keystore-support.js'
 
 /** A profile whose keystore holds PHRASE_A and PHRASE_B, and the file of it a private session is lent. */
 async function lenderWithTwo () {
@@ -75,6 +75,87 @@ describe('a keystore borrowed by a private session', () => {
     expect(borrower.keystore.list()).toEqual([])
     expect(existsSync(join(dir, 'wallet'))).toBe(false)
     expect(existsSync(borrower.walletDir)).toBe(false)
+  })
+})
+
+describe('a keystore borrowed while the profile goes on changing its own', () => {
+  it('stops listing and signing for an account the profile removed after the private session opened', async () => {
+    const lender = await lenderWithTwo()
+    const [gone, kept] = lender.ids as [string, string]
+    const borrower = borrowing(lender.file, { keyring: lender.keyring })
+    await borrower.keystore.open()
+    expect(await borrower.keystore.phraseToSign(gone)).toEqual({ ok: true, phrase: PHRASE_A })
+    expect(await lender.keystore.remove(gone)).toEqual({ ok: true })
+    expect(borrower.keystore.list().map((account) => account.id)).toEqual([kept])
+    expect(await borrower.keystore.phraseToSign(gone)).toEqual({ ok: false, reason: 'unknown-account' })
+    expect(await borrower.keystore.phraseToSign(kept)).toEqual({ ok: true, phrase: PHRASE_B })
+  })
+
+  it('drops the account at the next signature, even when nothing listed the accounts in between', async () => {
+    const lender = await lenderWithTwo()
+    const borrower = borrowing(lender.file, { keyring: lender.keyring })
+    await borrower.keystore.open()
+    await lender.keystore.remove(lender.ids[0] ?? '')
+    expect(await borrower.keystore.phraseToSign(lender.ids[0] ?? '')).toEqual({ ok: false, reason: 'unknown-account' })
+  })
+
+  it('tells its listeners when an account goes, once', async () => {
+    const lender = await lenderWithTwo()
+    const borrower = borrowing(lender.file, { keyring: lender.keyring })
+    await borrower.keystore.open()
+    let heard = 0
+    borrower.keystore.onChange(() => { heard += 1 })
+    borrower.keystore.list()
+    expect(heard).toBe(0)
+    await lender.keystore.remove(lender.ids[0] ?? '')
+    borrower.keystore.list()
+    borrower.keystore.list()
+    expect(heard).toBe(1)
+  })
+
+  it('lists nothing while the lent file is missing or is not a keystore, and finds the accounts again when it is one', async () => {
+    const lender = await lenderWithTwo()
+    const borrower = borrowing(lender.file, { keyring: lender.keyring })
+    await borrower.keystore.open()
+    const text = readFileSync(lender.file, 'utf8')
+    rmSync(lender.file)
+    expect(borrower.keystore.list()).toEqual([])
+    expect(await borrower.keystore.phraseToSign(lender.ids[0] ?? '')).toEqual({ ok: false, reason: 'unknown-account' })
+    writeFileSync(lender.file, '{"version":9,"accounts":[]}')
+    expect(borrower.keystore.list()).toEqual([])
+    writeFileSync(lender.file, text)
+    expect(borrower.keystore.list().map((account) => account.id)).toEqual(lender.ids)
+  })
+
+  it('does not take an account the profile made after the session opened: it is lent what the profile held then', async () => {
+    const lender = await lenderWithTwo()
+    const borrower = borrowing(lender.file, { keyring: lender.keyring })
+    await borrower.keystore.open()
+    const added = await lender.keystore.importPhrase({ phrase: PHRASE_24, label: 'Later' })
+    if (!added.ok) throw new Error('the lender could not add an account')
+    expect(borrower.keystore.list().map((account) => account.id)).toEqual(lender.ids)
+    expect(await borrower.keystore.phraseToSign(added.account.id)).toEqual({ ok: false, reason: 'unknown-account' })
+  })
+
+  it('follows a rename the profile made, and still writes and renames nothing itself', async () => {
+    const lender = await lenderWithTwo()
+    const borrower = borrowing(lender.file, { keyring: lender.keyring })
+    await borrower.keystore.open()
+    await lender.keystore.rename(lender.ids[1] ?? '', 'Rainy day')
+    const before = readFileSync(lender.file, 'utf8')
+    expect(borrower.keystore.list().map((account) => account.label)).toEqual(['Main account', 'Rainy day'])
+    expect(readFileSync(lender.file, 'utf8')).toBe(before)
+    expect(readdirSync(lender.walletDir)).toEqual(['keystore.json'])
+  })
+
+  it('follows the file when the profile replaces it by a new one in place', async () => {
+    const lender = await lenderWithTwo()
+    const borrower = borrowing(lender.file, { keyring: lender.keyring })
+    await borrower.keystore.open()
+    const only = JSON.parse(readFileSync(lender.file, 'utf8')) as { accounts: Array<{ id: string }> }
+    writeFileSync(`${lender.file}.next`, JSON.stringify({ ...only, accounts: only.accounts.slice(1) }))
+    renameSync(`${lender.file}.next`, lender.file)
+    expect(borrower.keystore.list().map((account) => account.id)).toEqual([lender.ids[1]])
   })
 })
 

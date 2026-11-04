@@ -47,7 +47,9 @@ function buildDeps (overrides: Partial<ExtensionsDomainDeps> = {}): { deps: Exte
       restoreBundled: vi.fn(async (): Promise<InstallOutcome> => ({ installed: false, reason: 'not shipped' })),
       prefs: createExtensionPrefsStore(null),
       commandKeys: fakeCommandKeys(),
-      applyManifest: vi.fn(async () => 'unchanged' as const)
+      applyManifest: vi.fn(async () => 'unchanged' as const),
+      turnOffRevoked: vi.fn(async () => []),
+      revocationOf: () => undefined
     },
     prefs: createExtensionPrefsStore(null),
     host: () => undefined,
@@ -156,6 +158,16 @@ describe('extensionsDomain', () => {
     expect(deps.notify).toHaveBeenCalledTimes(1)
   })
 
+  it('setEnabled refuses to switch on an extension Orivon turned off, lets it be switched off, and never calls through to turn it on', async () => {
+    const { deps } = buildDeps({ extensions: { ...buildDeps().deps.extensions, revocationOf: (entry) => entry.id === UNPACKED.id ? 'It reads every page.' : undefined } })
+    const { handle } = extensionsDomain(deps)
+    expect(await handle({ type: 'setEnabled', id: UNPACKED.id, enabled: true }, caller)).toEqual({ ok: false, reason: 'turned-off' })
+    expect(deps.extensions.setEnabled).not.toHaveBeenCalled()
+    expect(await handle({ type: 'setEnabled', id: UNPACKED.id, enabled: false }, caller)).toEqual({ ok: true })
+    expect(deps.extensions.setEnabled).toHaveBeenCalledWith(UNPACKED.id, false)
+    expect(await handle({ type: 'setEnabled', id: FILE_ENTRY.id, enabled: true }, caller)).toEqual({ ok: true })
+  })
+
   it('remove refuses an unknown id', async () => {
     const { deps } = buildDeps()
     const { handle } = extensionsDomain(deps)
@@ -256,7 +268,9 @@ describe('extensionsDomain', () => {
         restoreBundled: vi.fn(async (): Promise<InstallOutcome> => ({ installed: false, reason: 'not shipped' })),
         prefs: createExtensionPrefsStore(null),
         commandKeys: fakeCommandKeys(),
-      applyManifest: vi.fn(async () => 'unchanged' as const)
+        applyManifest: vi.fn(async () => 'unchanged' as const),
+        turnOffRevoked: vi.fn(async () => []),
+        revocationOf: () => undefined
       }
     })
     const { handle } = extensionsDomain(deps)

@@ -3,7 +3,6 @@
 // facts come from the registry entry, the manifest and the person's choice of sites (`extension-prefs.ts`).
 import { hostReach } from '../../broker/policy/extension-manifest.js'
 import { friendlyHost } from '../../broker/policy/extension-permission-words.js'
-import type { ExtensionInstallScore } from '../../broker/policy/extension-install-description.js'
 import { integrationGrantRisk } from '../../standards/risk-table.js'
 import { riskLevelOf } from '../consent/risk-scale.js'
 import { isBuiltInExtension } from '../integrations/builtins/extensions.js'
@@ -11,7 +10,7 @@ import type { ExtensionPart } from './extensions-detail-parts.js'
 import type { ExtensionPrefs } from './extension-prefs.js'
 import { buildExtensionRow } from './extensions-view.js'
 import type { ExtensionFacts } from './extensions-view.js'
-import type { InstalledExtension } from './registry.js'
+import type { ExtensionJudgement, InstalledExtension } from './registry.js'
 import { limitPatterns, siteLimitOf } from './site-access-patterns.js'
 
 /** `plain` carries no verdict; the others are the colours of a low, medium and high risk. */
@@ -32,9 +31,6 @@ export interface ExtensionSummary {
   readonly access: Chip
   readonly score: Chip
 }
-
-/** What a provider judged of the extension's copy; only a copy a site carried has been. */
-export type ExtensionJudgement = Pick<ExtensionInstallScore, 'level' | 'by'>
 
 const plain = (label: string): Chip => ({ label, tone: 'plain' })
 
@@ -74,7 +70,7 @@ export function scoreChip (judgement: ExtensionJudgement | undefined): Chip {
 export function summarizeExtension (
   entry: InstalledExtension,
   facts: ExtensionFacts,
-  input: { readonly siteAccess: ExtensionPrefs['siteAccess'], readonly judgement?: ExtensionJudgement }
+  input: { readonly siteAccess: ExtensionPrefs['siteAccess'] }
 ): ExtensionSummary {
   const row = buildExtensionRow(entry, facts)
   return {
@@ -84,14 +80,11 @@ export function summarizeExtension (
     enabled: row.enabled,
     source: sourceChip(entry),
     access: accessChip(facts, input.siteAccess),
-    score: scoreChip(input.judgement)
+    score: scoreChip(entry.judgement)
   }
 }
 
-/**
- * The three chips a list card shows. No judgement is kept for an installed extension yet, so the score reads as not judged until
- * the copy a site carried leaves its judgement with the registry entry.
- */
+/** The three chips a list card shows. The score is the judgement the install question showed, kept with the entry: not judged when the install had none. */
 export const summaryPart: ExtensionPart = (entry, facts, deps) => {
   const { source, access, score } = summarizeExtension(entry, facts, { siteAccess: deps.prefs.get(entry.id).siteAccess })
   return { chips: { source, access, score } }

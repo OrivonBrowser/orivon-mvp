@@ -52,7 +52,11 @@ export interface BringsRow {
   /** True for a widget, which is a page of the site and not an integration: the main page counts it apart. */
   readonly widget?: true
   /** Present when the site lets the person run it for that site alone with no install: the first code it provides, which the row names. */
-  readonly onTheFly?: { readonly code: string }
+  readonly onTheFly?: {
+    readonly code: string
+    /** The label of the account the person let it use ("Account (specific)"), present while the grant stands. */
+    readonly account?: string
+  }
 }
 
 /** What the registry and the provider table say of one group of a code: undefined for a code or group no module describes. */
@@ -150,15 +154,17 @@ export function carriedIds (origin: string, sources: readonly ExtensionSource[])
  * registry's rows yet, once, in the order the manifest lists them. `installed` holds the registry ids (`<origin>#<id>`). A
  * declaration the browser cannot add yet is listed all the same; the install says why when the person presses Add to browser.
  * The widgets the manifest lists follow the integrations, each once, unless the registry holds it already (`<origin>#widget:<id>`).
+ * `accountOf` is the label of the account a declaration's integration was let use, when it was.
  */
-export function bringsRows (origin: string, declared: readonly Integration[] | undefined, installed: ReadonlySet<string>, addable: boolean, widgets?: readonly IntegrationWidget[]): readonly BringsRow[] {
+export function bringsRows (origin: string, declared: readonly Integration[] | undefined, installed: ReadonlySet<string>, addable: boolean, widgets?: readonly IntegrationWidget[], accountOf: (declarationId: string) => string | undefined = () => undefined): readonly BringsRow[] {
   const seen = new Set<string>()
   const rows: BringsRow[] = []
   for (const declaration of declared ?? []) {
     if (seen.has(declaration.id) || installed.has(registryIdOf(origin, declaration))) continue
     seen.add(declaration.id)
     const code = declaration.onTheFly === true ? providesOf(declaration)[0] : undefined
-    rows.push({ id: declaration.id, name: declaration.name, typeWords: typeWords(declaration.type), addable, ...(code === undefined ? {} : { onTheFly: { code } }) })
+    const account = code === undefined ? undefined : accountOf(declaration.id)
+    rows.push({ id: declaration.id, name: declaration.name, typeWords: typeWords(declaration.type), addable, ...(code === undefined ? {} : { onTheFly: { code, ...(account === undefined ? {} : { account }) } }) })
   }
   for (const widget of widgets ?? []) {
     const id = widgetKey(widget.id)

@@ -122,7 +122,7 @@ describe('the row for the USB devices of an Account', () => {
     const { question } = describeInstall(model([ledger]))
     const row = question.choices?.[1]
     expect(row).toMatchObject({ icon: 'devices.hid', message: 'Use USB devices that match: Ledger (vendor 2c97)', on: true })
-    expect(row?.detail).toContain('Each device is asked about')
+    expect(row?.detail).toContain('You pick the device when the Account asks')
   })
 
   it('is kept in the answer as a grant that is off when the person leaves its switch off, and the Account is still added', () => {

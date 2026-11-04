@@ -165,12 +165,14 @@ it('[app:eth-0-1-sign-transaction-shows-decoded-facts] shows a token approval as
   expect(unlimited.run.steps).toEqual([{ ok: false, code: 'denied' }])
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:eth-0-1-sign-shows-the-operation-score] shows the contract\'s level from the chosen provider, and not rated for an approval to a spender nobody has judged', async () => {
+it('[app:eth-0-1-sign-shows-the-operation-score] shows the contract\'s level from the chosen provider, and not rated for an approval to a spender, or at a contract, nobody has judged', async () => {
   const where = await site('eth-operation', 'ETH_0_1', ['addresses', 'sign'])
   const rated = await ask(where, 'ETH_0_1', [{ fn: 'signTransaction', args: [transaction(approve(RATED_SPENDER, 5n))] }], ['reject'])
   expect(rated.sheets[0]?.operation).toBe(`Operation L3 (${PROVIDER_NAME})`)
   const unrated = await ask(where, 'ETH_0_1', [{ fn: 'signTransaction', args: [transaction(approve(UNRATED_SPENDER, 5n))] }], ['reject'])
   expect(unrated.sheets[0]?.operation).toBe('Operation not rated')
+  const unratedContract = await ask(where, 'ETH_0_1', [{ fn: 'signTransaction', args: [transaction(approve(RATED_SPENDER, 5n), UNRATED_SPENDER)] }], ['reject'])
+  expect(unratedContract.sheets[0]?.operation).toBe('Operation not rated')
 }, QA_TEST_TIMEOUT_MS)
 
 const spend = { script: ownScript(BIP84(0), 'p2wpkh'), amount: 100_000n, path: BIP84(0), fingerprint: MASTER_FINGERPRINT }

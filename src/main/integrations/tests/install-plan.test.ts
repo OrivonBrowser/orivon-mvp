@@ -284,6 +284,13 @@ describe('the refusals on an item', () => {
       expect(await codes(gatherer({ hosting: 'page', endpoint: 'https://store.example' }))).toEqual([])
     })
 
+    it('refuses a page that gathers IPFS or Swarm content, which the host could not check, and lets a server or an arw page through', async () => {
+      expect(await codes(gatherer({ id: 'ipfs', records: ['ipfs'], entry: 'source.html' }))).toEqual(['not-runnable'])
+      expect(await codes(gatherer({ id: 'both', records: ['arw', 'bzz'], entry: 'source.html' }))).toEqual(['not-runnable'])
+      expect(await codes(gatherer({ id: 'ipfs', records: ['ipfs'], hosting: 'page', endpoint: 'https://store.example' }))).toEqual([])
+      expect(await codes(gatherer({ entry: 'source.html' }))).toEqual([])
+    })
+
     it('still refuses one that runs as a component, with the words every unrunnable hosting has', async () => {
       const plan = await planOf([gatherer({ hosting: 'component', module: 'source.wasm', hash: SHA })])
       expect(plan.items[0]?.refusals.map((refusal) => refusal.code)).toEqual(['not-runnable'])
@@ -318,7 +325,7 @@ describe('a name resolver', () => {
     expect(await codesOf({ ...resolverDeclaration('r', ['.sol']), hosting: 'data' })).toEqual(['not-runnable'])
   })
 
-  it.each(['.com', '.org', '.onion', '.localhost', '.orivon', '.local', '.arpa', '.lan', '.home', '.corp', '.mail', '.intranet', '.private'])('is refused the namespace %s, which the internet or Orivon already uses', async (namespace) => {
+  it.each(['.com', '.org', '.onion', '.localhost', '.orivon', '.local', '.localdomain', '.arpa', '.lan', '.home', '.corp', '.mail', '.intranet', '.private'])('is refused the namespace %s, which the internet or Orivon already uses', async (namespace) => {
     expect(await codesOf(resolverDeclaration('r', [namespace]))).toEqual(['reserved-namespace'])
   })
 
@@ -428,6 +435,22 @@ describe('an Account', () => {
   it('is refused descriptors that name two transports, and a transport that is not a network code', async () => {
     expect(await refusalsOf(account([keys('elsewhere', 'BTC_NET_0_1'), keys('elsewhere', 'ETH_NET_0_1')], ['BTC_NET_0_1']))).toContain('account-reach')
     expect(await wordsOf(account([keys('elsewhere', 'NAMES_0_1')], ['NAMES_0_1']))).toContain('NAMES_0_1, the transport this Account reaches its keys through, is not a network code this browser knows.')
+  })
+
+  it('is refused USB devices beside keys held anywhere but on the device, so no Account has both a device and a network', async () => {
+    const hid = [{ vendorId: 0x2c97 }]
+    const standardOf: Integration = { type: 'standard', id: 'std', name: 'Std', code: 'NOSTR_NET_0_1@site.example', module: 'std.json', hash: SHA }
+    const reaching = account([keys('elsewhere', 'NOSTR_NET_0_1@site.example')], ['NOSTR_NET_0_1@site.example'], { hid })
+    expect(await refusalsOf(reaching, [standardOf])).toContain('account-reach')
+    expect(await wordsOf(account([keys('elsewhere', 'BTC_NET_0_1')], ['BTC_NET_0_1'], { hid }))).toContain('An Account that uses USB devices keeps every key on the device and reaches no network.')
+    expect(await refusalsOf(account([keys('here')], [], { hid }))).toContain('account-reach')
+    expect(await refusalsOf(account([keys('device'), keys('elsewhere', 'BTC_NET_0_1')], ['BTC_NET_0_1'], { hid }))).toContain('account-reach')
+  })
+
+  it('is accepted with USB devices when every key is on the device and it uses no code, and refused any use of a code', async () => {
+    const hid = [{ vendorId: 0x2c97 }]
+    expect(await refusalsOf(account([keys('device')], [], { hid }))).toEqual([])
+    expect(await refusalsOf(account([keys('device')], ['BTC_NET_0_1'], { hid }))).toContain('account-reach')
   })
 
   it('may name a transport the same site installs beside it', async () => {

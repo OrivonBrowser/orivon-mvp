@@ -149,8 +149,13 @@ export function subjectOfDeclaration (declaration: Integration, origin: string |
   }
 }
 
-/** What an installed row is asked about, from the declaration pinned for it. A built-in is never revoked: it is switched off in Settings. */
+/**
+ * What an installed row is asked about: the declaration pinned for it, or for an extension a site carries the site and the file
+ * it was added with (the hash its declaration pinned). A built-in is never revoked: it is switched off in Settings.
+ */
 export function subjectOfEntry (entry: IntegrationEntry): RevocationSubject | undefined {
-  if (entry.builtIn || entry.declaration === undefined || entry.declarationHash === undefined) return undefined
+  if (entry.builtIn) return undefined
+  if (entry.carrier !== undefined) return { origin: entry.carrier.origin, hashes: [entry.carrier.hash], codes: [] }
+  if (entry.declaration === undefined || entry.declarationHash === undefined) return undefined
   return subjectOfDeclaration(entry.declaration, entry.origin, entry.declarationHash)
 }

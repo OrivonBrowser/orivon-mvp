@@ -28,6 +28,7 @@ function card (ext: ExtensionRow, ctx: PageContext, badges: readonly CardBadge[]
   })
   details.setAttribute('aria-label', `Details of ${ext.name}`)
   details.dataset['focus'] = `${ext.id}:details`
+  const off = ctx.turnedOff(`chrome-extension://${ext.id}`, 'extension')
   return h('section', { className: ext.enabled ? 'ext-card' : 'ext-card off' },
     h('div', { className: 'ext-row' },
       icon,
@@ -36,9 +37,11 @@ function card (ext: ExtensionRow, ctx: PageContext, badges: readonly CardBadge[]
           h('strong', { className: 'ext-name', textContent: ext.name }),
           h('span', { className: 'ext-version', textContent: ext.version }),
           ...badges.map((badge) => badge.render(ext, ctx))),
-        ext.description === '' ? null : h('p', { className: 'ext-desc', textContent: ext.description }),
+        off !== undefined
+          ? h('p', { className: 'ext-desc', textContent: `Turned off by Orivon: ${off}` })
+          : ext.description === '' ? null : h('p', { className: 'ext-desc', textContent: ext.description }),
         details),
-      ctx.isPrivate ? null : enabledSwitch(ext, ctx),
+      ctx.isPrivate ? null : enabledSwitch(ext, ctx, off !== undefined),
       ctx.isPrivate || ext.builtIn ? null : removeButton(ext, ctx, ctx.refresh)))
 }
 

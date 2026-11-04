@@ -367,6 +367,57 @@ it('offers the page of a newer release from Settings, in a tab of the same windo
   }
 }, TEST_TIMEOUT_MS)
 
+/** The report form's tab, opened at one noted problem, as its address and its choice say. */
+async function reportAboutProblem (app: App): Promise<{ form: Page, id: string }> {
+  const noted = /^orivon:\/\/report\/problem\/([0-9a-f]{16})$/
+  expect(await waitFor(() => app.windows().some((w) => !w.isClosed() && noted.test(w.url())))).toBe(true)
+  const form = app.windows().find((w) => !w.isClosed() && noted.test(w.url())) as Page
+  const id = noted.exec(form.url())?.[1] as string
+  await form.waitForSelector('#report-crash')
+  expect(await waitFor(async () => (await form.inputValue('#report-crash')) === id)).toBe(true)
+  return { form, id }
+}
+
+it('offers a report about a look for updates that failed, and the form opens with that problem chosen', async () => {
+  const { app, chrome } = await launched()
+  try {
+    await app.evaluate(({ net }) => {
+      net.fetch = (async () => { throw new TypeError('net::ERR_INTERNET_DISCONNECTED') }) as typeof net.fetch
+    })
+    const page = await openSettings(app, chrome, '/about')
+    expect(await page.locator('#row-updates-report').count()).toBe(0)
+    await page.locator('#row-updates-now').getByRole('button', { name: 'Check for an update' }).click()
+    await page.locator('#row-updates-result').waitFor({ timeout: 10_000 })
+    expect(await page.locator('#row-updates-result').innerText()).toContain('Could not reach the release list')
+
+    await page.locator('#row-updates-report').getByRole('button', { name: 'Report this problem' }).click()
+    const { form } = await reportAboutProblem(app)
+    expect(await form.locator('#report-crash option:checked').innerText()).toContain('Could not reach the release list')
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, TEST_TIMEOUT_MS)
+
+it('offers a report on the toast of a copy that failed, and the form opens with that problem chosen', async () => {
+  const { app, chrome } = await launched()
+  try {
+    await stubSystem(app)
+    await app.evaluate(({ clipboard }) => { clipboard.writeText = (async () => { throw new Error('clipboard unavailable') }) as typeof clipboard.writeText })
+    await visit(chrome, `${origin}/plain`)
+
+    await runCommand(chrome, 'share.copyLink')
+    expect(await waitForToast(app, 'Could not copy the link')).toBe(true)
+    const toast = toastPage(app) as Page
+    await toast.getByRole('button', { name: 'Report' }).click()
+    const { form } = await reportAboutProblem(app)
+    expect(await form.locator('#report-crash option:checked').innerText()).toContain('Could not copy the link')
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, TEST_TIMEOUT_MS)
+
 it('copies the address of the page in front and says so, and has nothing to copy on a page of Orivon\'s own', async () => {
   const { app, chrome } = await launched()
   try {

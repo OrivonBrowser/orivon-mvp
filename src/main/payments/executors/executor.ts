@@ -77,6 +77,10 @@ export interface LegState {
   readonly confirmations?: { readonly have: number, readonly need: number }
   /** The block after which the leg's lock can be taken back, when it has one. */
   readonly refundAfterBlock?: number
+  /** A swap's refund once the person signed it, hex, held until a block has it so that it is sent again and never signed twice. */
+  readonly refundHex?: string
+  /** The preimage of a Lightning payment, 64 hex digits, once the leg is `done`: the proof the invoice was paid, whose sha256 is the payment hash of the invoice. */
+  readonly preimage?: string
 }
 
 export interface LegExecutor {

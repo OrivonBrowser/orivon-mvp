@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { callerKeyFromSenderFrame, extensionPrincipalOf, isLocalFileKey, isLocalhostName, isLoopbackHost, isolationKeyFromUrl, isPersistableOrigin, isReservedPrincipalKey, localFileKey, originFromSenderFrame, originFromUrl, type SenderFrameLike } from '../origin.js'
+import { callerKeyFromSenderFrame, extensionPrincipalOf, isLocalFileKey, isLocalhostName, isLoopbackHost, isolationKeyFromUrl, isPersistableOrigin, isReservedPrincipalKey, isSecurePageOrigin, localFileKey, originFromSenderFrame, originFromUrl, type SenderFrameLike } from '../origin.js'
 
 // Origin derivation is the first of the six security-critical areas in
 // docs/development/testing.md, and it has the property that qualifies an area
@@ -689,5 +689,31 @@ describe('extensionPrincipalOf', () => {
 
   it('is never what callerKeyFromSenderFrame answers: a frame of an extension speaks for no site', () => {
     expect(callerKeyFromSenderFrame(popup)).toBeNull()
+  })
+})
+
+// A page nothing on the network can rewrite: the line orivon.pay draws, as a browser draws the line of a secure context.
+describe('isSecurePageOrigin', () => {
+  it.each([
+    'https://x.example', 'https://x.example:8443', 'https://93.184.216.34', 'https://127.0.0.1:8443',
+    'http://127.0.0.1:3000', 'http://127.1.2.3', 'http://[::1]:9000', 'http://localhost:3000', 'http://app.localhost', 'http://app.localhost.:80',
+    'file:///home/person/page.html'
+  ])('%s is secure', (origin) => {
+    const canonical = originFromUrl(origin) ?? localFileKey(origin)
+    expect(canonical).not.toBeNull()
+    expect(isSecurePageOrigin(canonical as string)).toBe(true)
+  })
+
+  it.each([
+    'http://shop.example', 'http://shop.example:8080', 'http://93.184.216.34', 'http://192.168.1.5', 'http://0.0.0.0:3000', 'http://[::]',
+    'http://localhost.example', 'http://mylocalhost', 'http://uses.test:4000'
+  ])('%s is not', (origin) => {
+    const canonical = originFromUrl(origin)
+    expect(canonical).not.toBeNull()
+    expect(isSecurePageOrigin(canonical as string)).toBe(false)
+  })
+
+  it('refuses a string that is no origin, and any other scheme', () => {
+    for (const origin of ['not a url', '', 'ftp://x.example', 'chrome-extension://abcdefghijklmnopabcdefghijklmnop', 'file://host/share/x.html', 'null']) expect(isSecurePageOrigin(origin), origin).toBe(false)
   })
 })

@@ -29,7 +29,7 @@ export type ControlMethod =
   | 'trust.websiteScore'
   | 'use.request' | 'use.call' | 'use.cancel'
   | 'pay.request' | 'pay.status'
-  | 'compat.ethereum' | 'compat.bitcoin' | 'compat.awaitEvent'
+  | 'compat.ethereum' | 'compat.awaitEvent' | 'compat.bitcoin' | 'compat.nostr'
 
 export function isControlMethod (method: string): method is ControlMethod {
   return method === 'app.manifest' || method === 'app.grants' || method === 'app.requestGrant' ||
@@ -54,5 +54,5 @@ export function isControlMethod (method: string): method is ControlMethod {
     method === 'trust.websiteScore' ||
     method === 'use.request' || method === 'use.call' || method === 'use.cancel' ||
     method === 'pay.request' || method === 'pay.status' ||
-    method === 'compat.ethereum' || method === 'compat.bitcoin' || method === 'compat.awaitEvent'
+    method === 'compat.ethereum' || method === 'compat.awaitEvent' || method === 'compat.bitcoin' || method === 'compat.nostr'
 }

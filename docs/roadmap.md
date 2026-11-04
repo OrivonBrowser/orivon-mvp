@@ -18,7 +18,7 @@ In progress: links from other programs that open in Orivon. An `orivon:open?u=..
 
 ## Expected next
 
-- Integrations. Sites use IPFS, Swarm, Ethereum, names and Web3 Score by standard code (`orivon.use`), the person chooses the providers in `orivon://integrations`, and a site can offer providers of its own, among them network nodes, name resolvers, tunnels and sources that load content Orivon has no code for, that the person adds with one question. Next are wallets and payments built on the same codes. A native wallet is on the way.
+- Integrations. Sites use IPFS, Swarm, Ethereum, names and Web3 Score by standard code (`orivon.use`), the person chooses the providers in `orivon://integrations`, and a site can offer providers of its own, among them network nodes, name resolvers, tunnels, extensions and sources that load content Orivon has no code for, that the person adds with one question. The built-in wallet is built on these codes; next are payments a site asks for, planned across coins and swaps (a `bitcoin:` link already pays on chain).
 - Signed self-update: the check runs by default, installing always waits for the person's
   "Yes, install", and a manual download path is always offered.
 - Orivon Explore as a directory of apps.
@@ -41,8 +41,7 @@ In progress: links from other programs that open in Orivon. An `orivon:open?u=..
 - DDOC anchored in DNS. A `DDOC=` record on a domain is read as the domain's anchor, and an `ipns://` page is not yet checked against it.
 - A reading list, address autofill, and a device chooser for WebUSB.
 - Identity export and backup.
-- Ideas, not scheduled: a BitTorrent streaming app ([`planning/torrent-app.md`](planning/torrent-app.md))
-  and Nostr identity as `window.nostr`.
+- Ideas, not scheduled: a BitTorrent streaming app ([`planning/torrent-app.md`](planning/torrent-app.md)).
 - Full nodes such as Bitcoin Core running as sites.
 
 ## Non-goals
