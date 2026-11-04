@@ -15,6 +15,7 @@ import { NO_RULES } from '../../payments/rules.js'
 import type { PaymentRules, RuleContext } from '../../payments/rules.js'
 import { THORCHAIN_ID } from '../../payments/facilitators/thorchain.js'
 import { UNISWAP_ID } from '../../payments/facilitators/uniswap.js'
+import { sameAsset } from '../../payments/types.js'
 import type { Holding, SupportedAsset } from '../../payments/types.js'
 import { emptyTriageState } from '../../wallet/address-groups.js'
 import type { TriageState } from '../../wallet/address-groups.js'
@@ -206,6 +207,9 @@ export function providePaymentRules (source: PaymentRulesSource): void {
   rulesSource = source
 }
 
+/** The rules of now and how a fee is priced, which a payment sheet judges its routes by. */
+export const currentPaymentRules = (): PaymentRulesSource => rulesSource
+
 /** The runner of the payments the person confirmed; undefined before the payments start. */
 export const paymentsRunner = (): PaymentRunner | undefined => runner
 
@@ -229,7 +233,7 @@ export const paymentsServices = (): PaymentsServices | undefined => started
 export const paymentsSubsystem: Subsystem = {
   name: 'payments',
   afterReady: (ctx) => {
-    started = createPaymentsServices({
+    const base = createPaymentsServices({
       privateSession: ctx.privateSession,
       entries: () => ctx.integrations?.entries() ?? [],
       callInternal: () => {
@@ -246,8 +250,11 @@ export const paymentsSubsystem: Subsystem = {
       ...(ctx.privateSession ? {} : { dir: join(ctx.app.getPath('userData'), 'payments') }),
       boltzNetwork: boltzTestUrl() === undefined ? 'mainnet' : 'regtest'
     })
-    const services = started
+    const services = base
     const dev = devPaymentsSeam(services)
+    if (dev?.rules !== undefined) providePaymentRules(dev.rules)
+    // A test build also plans over the fake facilitators, so a payment sheet has routes to rank with no network.
+    started = dev === undefined ? services : { ...services, facilitators: (origin) => [...services.facilitators(origin), ...dev.quoters], supportedAssets: () => { const known = services.supportedAssets(); return [...known, ...dev.assets.filter((extra) => !known.some((have) => sameAsset(have.asset, extra.asset)))] } }
     runner = createPaymentRunner({
       ...(ctx.privateSession ? {} : { dir: join(ctx.app.getPath('userData'), 'payments') }),
       privateSession: ctx.privateSession,
