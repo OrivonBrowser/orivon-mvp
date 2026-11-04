@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest'
+import type { PaymentRequest } from '../../../contracts/index.js'
+import { fail } from '../../../broker/errors.js'
+import { createLinkPayer } from '../pay-link.js'
+import type { InternalBegin } from '../pay-request.js'
+
+const MERCHANT = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4'
+const REQUEST: PaymentRequest = { amount: { value: '0.001', unit: 'BTC' }, accepts: [{ code: 'BTC_0_1', to: MERCHANT }], reference: 'Order: 1042' }
+const TAB = { id: 3 }
+
+function setup (begin: (call: InternalBegin) => Promise<{ id: string }> = async () => ({ id: 'pay_1' }), stillOn = true) {
+  const begun: InternalBegin[] = []
+  const pay = createLinkPayer({
+    requests: { beginInternal: async (call) => { begun.push(call); return await begin(call) } },
+    now: () => 1_800_000_000_000,
+    stillOn: () => stillOn,
+    log: () => {}
+  })
+  return { pay, begun }
+}
+
+describe('a link\'s request handed to the payment gate', () => {
+  it('reads the request as a page\'s would be and begins it for the tab and origin that held the link', async () => {
+    const { pay, begun } = setup()
+    await expect(pay({ tab: TAB, origin: 'https://shop.example' }, REQUEST)).resolves.toEqual({ kind: 'begun' })
+    expect(begun).toHaveLength(1)
+    expect(begun[0]).toMatchObject({ origin: 'https://shop.example', sender: TAB, offer: { amount: { value: '0.001', unit: 'BTC' }, reference: 'Order: 1042', accepts: [{ index: 0, to: MERCHANT }] } })
+    expect(begun[0]?.ask.accepts).toHaveLength(1)
+  })
+
+  it('holds a right that no one takes back, and never abandons the call', async () => {
+    const { pay, begun } = setup()
+    await pay({ tab: TAB, origin: 'https://shop.example' }, REQUEST)
+    const call = begun[0] as InternalBegin
+    const grant = await call.grant()
+    expect(grant.signal.aborted).toBe(false)
+    expect(call.abandoned.aborted).toBe(false)
+    expect(() => { grant.release(); grant.release() }).not.toThrow()
+  })
+
+  it('passes the tab\'s own check that the page is still the one that asked', async () => {
+    const left = setup(undefined, false)
+    await left.pay({ tab: TAB, origin: 'https://shop.example' }, REQUEST)
+    expect(left.begun[0]?.stillOn?.()).toBe(false)
+  })
+
+  it('refuses a request that does not read, without asking the gate', async () => {
+    const { pay, begun } = setup()
+    const bad: PaymentRequest = { amount: { value: '0.001', unit: 'BTC' }, accepts: [{ code: 'BTC_0_1', to: 'not an address' }] }
+    await expect(pay({ tab: TAB, origin: 'https://shop.example' }, bad)).resolves.toEqual({ kind: 'refused', why: 'unreadable' })
+    expect(begun).toEqual([])
+  })
+
+  it('names why the gate refused: a sheet already up is busy, a click not seen or a page gone is declined, anything else failed', async () => {
+    for (const [code, why] of [['limit', 'busy'], ['denied', 'declined'], ['closed', 'declined'], ['unavailable', 'failed']] as const) {
+      const { pay } = setup(async () => { throw fail(code, 'no') })
+      await expect(pay({ tab: TAB, origin: 'https://shop.example' }, REQUEST)).resolves.toEqual({ kind: 'refused', why })
+    }
+    const { pay } = setup(async () => { throw new Error('boom') })
+    await expect(pay({ tab: TAB, origin: 'https://shop.example' }, REQUEST)).resolves.toEqual({ kind: 'refused', why: 'failed' })
+  })
+})

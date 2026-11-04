@@ -40,8 +40,7 @@ In progress: links from other programs that open in Orivon. An `orivon:open?u=..
 - DDOC anchored in DNS. A `DDOC=` record on a domain is read as the domain's anchor, and an `ipns://` page is not yet checked against it.
 - A reading list, address autofill, and a device chooser for WebUSB.
 - Identity export and backup.
-- Ideas, not scheduled: a BitTorrent streaming app ([`planning/torrent-app.md`](planning/torrent-app.md))
-  and Nostr identity as `window.nostr`.
+- Ideas, not scheduled: a BitTorrent streaming app ([`planning/torrent-app.md`](planning/torrent-app.md)).
 - Full nodes such as Bitcoin Core running as sites.
 
 ## Non-goals

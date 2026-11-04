@@ -5,7 +5,7 @@ import { FakeContents, SPEC, fakeSlots, fakeWindow } from './confirm-support.js'
 const slots = fakeSlots()
 vi.mock('../../../overlays/tab-slots.js', () => ({ requestSlot: (ask: SlotAsk) => slots.request(ask), slotClosed: vi.fn() }))
 
-const { askConfirmation, openConfirmation } = await import('../ask-confirmation.js')
+const { askConfirmation, holdTabForPayment, openConfirmation } = await import('../ask-confirmation.js')
 const { heldConfirmation } = await import('../confirm-sheet-overlay.js')
 
 const covers = (): typeof slots.asks => slots.asks.filter((recorded) => recorded.ask.slot === 'cover')
@@ -275,5 +275,119 @@ describe('openConfirmation: after Confirm', () => {
     heldConfirmation(idOf(sheets()[0]))?.settle('confirm')
     await expect(result).resolves.toBe('confirm')
     expect(sheets()[0]?.done).toBe(true)
+  })
+})
+
+describe('holdTabForPayment: a tab kept for one payment', () => {
+  const stepWords = (): string | undefined => 'Step 1 of 2: sign the swap'
+
+  it('holds back a request queued mid-route until the route ends, and asks it then, in the order it came, under one wash', async () => {
+    const fake = fakeWindow()
+    const hold = holdTabForPayment(fake.window, 'a', { stepWords })
+    const first = openConfirmation(fake.window, 'a', SPEC)
+    const second = openConfirmation(fake.window, 'a', SPEC)
+    expect(sheets()).toHaveLength(0)
+    expect(covers()).toHaveLength(0)
+    hold?.release()
+    expect(sheets()).toHaveLength(2)
+    expect(covers()).toHaveLength(1)
+    heldConfirmation(idOf(sheets()[0]))?.settle('reject')
+    heldConfirmation(idOf(sheets()[1]))?.settle('reject')
+    await expect(first.answer).resolves.toBe('reject')
+    await expect(second.answer).resolves.toBe('reject')
+  })
+
+  it('lets the payment\'s own sheets through while it holds, and says which step each is', () => {
+    const fake = fakeWindow()
+    holdTabForPayment(fake.window, 'a', { stepWords })
+    void openConfirmation(fake.window, 'a', SPEC, { ofPayment: true })
+    expect(sheets()).toHaveLength(1)
+    const spec = heldConfirmation(idOf(sheets()[0]))?.spec
+    expect(spec?.step).toBe('Step 1 of 2: sign the swap')
+  })
+
+  it('puts no step on a request that is not the payment\'s, and none from a payment with one signature', async () => {
+    const fake = fakeWindow()
+    const hold = holdTabForPayment(fake.window, 'a', { stepWords: () => undefined })
+    void openConfirmation(fake.window, 'a', SPEC, { ofPayment: true })
+    expect(heldConfirmation(idOf(sheets()[0]))?.spec.step).toBeUndefined()
+    hold?.release()
+    const other = holdTabForPayment(fake.window, 'a', { stepWords })
+    void openConfirmation(fake.window, 'a', SPEC)
+    other?.release()
+    expect(heldConfirmation(idOf(sheets().at(-1)))?.spec.step).toBeUndefined()
+  })
+
+  it('does not put a payment\'s step on a request a page made, however the page words it', () => {
+    const fake = fakeWindow()
+    const hold = holdTabForPayment(fake.window, 'a', { stepWords })
+    void openConfirmation(fake.window, 'a', { ...SPEC, step: 'Step 1 of 2: sign the swap' })
+    hold?.release()
+    expect(heldConfirmation(idOf(sheets()[0]))?.spec.step).toBe('Step 1 of 2: sign the swap')
+  })
+
+  it('ends by itself when the tab navigates to another document, and the sheets held back are then cancelled, never asked of the new page', async () => {
+    const fake = fakeWindow()
+    holdTabForPayment(fake.window, 'a', { stepWords })
+    const held = openConfirmation(fake.window, 'a', SPEC)
+    expect(sheets()).toHaveLength(0)
+    navigate(fake.contents.get('a') as FakeContents)
+    await expect(held.answer).resolves.toBe('cancelled')
+    expect(sheets()).toHaveLength(0)
+  })
+
+  it('cancels the sheets held back when the tab\'s contents are destroyed', async () => {
+    const fake = fakeWindow()
+    holdTabForPayment(fake.window, 'a', { stepWords })
+    const held = openConfirmation(fake.window, 'a', SPEC)
+    ;(fake.contents.get('a') as FakeContents).emit('destroyed')
+    await expect(held.answer).resolves.toBe('cancelled')
+    expect(sheets()).toHaveLength(0)
+  })
+
+  it('keeps a hold through a navigation inside the document', () => {
+    const fake = fakeWindow()
+    holdTabForPayment(fake.window, 'a', { stepWords })
+    void openConfirmation(fake.window, 'a', SPEC)
+    navigate(fake.contents.get('a') as FakeContents, { isMainFrame: true, isSameDocument: true })
+    expect(sheets()).toHaveLength(0)
+  })
+
+  it('is taken once for a tab, and not for a tab that is gone', () => {
+    const fake = fakeWindow()
+    const first = holdTabForPayment(fake.window, 'a', { stepWords })
+    expect(first).toBeDefined()
+    expect(holdTabForPayment(fake.window, 'a', { stepWords })).toBeUndefined()
+    expect(holdTabForPayment(fake.window, 'missing', { stepWords })).toBeUndefined()
+    first?.release()
+    expect(holdTabForPayment(fake.window, 'a', { stepWords })).toBeDefined()
+  })
+
+  it('holds a tab and not the other tabs of the window', () => {
+    const fake = fakeWindow(['a', 'b'])
+    holdTabForPayment(fake.window, 'a', { stepWords })
+    void openConfirmation(fake.window, 'b', SPEC)
+    expect(sheets().map((recorded) => recorded.ask.tabId)).toEqual(['b'])
+  })
+
+  it('drops a request the hold had kept when its caller gives up first, and asks nothing for it', async () => {
+    const fake = fakeWindow()
+    const hold = holdTabForPayment(fake.window, 'a', { stepWords })
+    const controller = new AbortController()
+    const waiting = openConfirmation(fake.window, 'a', SPEC, { signal: controller.signal })
+    controller.abort()
+    await expect(waiting.answer).resolves.toBe('cancelled')
+    hold?.release()
+    expect(sheets()).toHaveLength(0)
+  })
+
+  it('keeps no more requests back than the tab\'s queue holds, and cancels the rest', async () => {
+    const fake = fakeWindow()
+    holdTabForPayment(fake.window, 'a', { stepWords })
+    const kept = [0, 1, 2].map(() => openConfirmation(fake.window, 'a', SPEC))
+    const over = openConfirmation(fake.window, 'a', SPEC)
+    await expect(over.answer).resolves.toBe('cancelled')
+    expect(kept).toHaveLength(3)
+    expect(sheets()).toHaveLength(0)
   })
 })

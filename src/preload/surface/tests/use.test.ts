@@ -80,6 +80,10 @@ describe('the timeouts of use', () => {
     expect(TIMEOUT_MS.compat).toBeGreaterThan(COMPAT_ASK_MS + USE_LIMITS.maxCallMs + BROADCAST_MS)
   })
 
+  it('size a joined Nostr request\'s budget above two questions and a signature', () => {
+    expect(TIMEOUT_MS.compat).toBeGreaterThan(2 * COMPAT_ASK_MS + TIMEOUT_MS.useCall)
+  })
+
   it('keep the question about a standard above the question about a capability', () => {
     expect(TIMEOUT_MS.useAsk).toBeGreaterThan(TIMEOUT_MS.grant)
   })

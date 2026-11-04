@@ -3,10 +3,10 @@
 **What lives here.** Everything `BTC_0_1` needs that is not the key layer. `btc-crypto.ts` is the Crypto (`createBtcCrypto`):
 it turns a public key into a native SegWit or Taproot address, a site's call into the request an Account signs, and the
 signature back into the answer. It holds no key. `btc-build.ts` builds a payment from the coins a site lists, `coin-select.ts`
-chooses the coins, `btc-address-lists.ts` is the six Address lists (BIP-84 and BIP-86, on mainnet, testnet and regtest), and
+chooses the coins, `btc-address-lists.ts` is the six Address lists (BIP-84 and BIP-86, on mainnet, testnet and regtest, and the Taproot list that sits beside each), and
 `btc-signed.ts` reads a finished transaction back (its id and outputs), so a payment can check what was signed against what was confirmed. `btc-address.ts` and `btc-paths.ts` read and write addresses and derivation paths without throwing. `psbt-inspect.ts` is the
-one reader of a PSBT in the wallet. `btc-decoder.ts` is the decoder of `BTC_0_1`: the facts of a payment or a message request.
-`bip322.ts` and `message-frame.ts` sign and verify BIP-322 simple message signatures and frame the request for the Account.
+one reader of a PSBT in the wallet, and `psbt-screen.ts` is what a page's PSBT is put through before it is signed for a page: it leaves the signer the inputs the page named and the site was given the address of, and takes the key origins off the rest. `btc-decoder.ts` is the decoder of `BTC_0_1`: the facts of a payment or a message request.
+`swap-refund.ts` builds, reads and finishes the one transaction that takes a Lightning swap's lockup back through its time-locked leaf, and `swap-spend.ts` reads how a transaction spent that lockup (the claim leaf, which shows the preimage, or the refund leaf). `bip322.ts` and `message-frame.ts` sign and verify BIP-322 simple message signatures and frame the request for the Account.
 `conformance.ts` presents the Crypto as the implementation the module's behaviour vectors run against. `btc-vectors.json` is the
 table of published values the code must reproduce; `scripts/vectors/btc-vectors.mjs` recomputes it with `node:crypto` alone.
 The handler that signs is [`../sign-payloads/btc.ts`](../sign-payloads/btc.ts), the module is
@@ -83,3 +83,11 @@ test that reproduces a published vector byte for byte.
 **A taproot amount is proven only by a taproot signature.** BIP-341 signs every input's amount, so beside only taproot inputs a
 witnessUtxo is enough. A segwit v0 signature commits to its own input's amount alone, so in a PSBT that holds any other kind of
 input a taproot amount counts only when a previous transaction proves it, and `prepare` reads one for it like any other input.
+
+**A swap's refund is signed by a key no address list reaches, and only in one shape.** The refund key of a swap is on chain 2 of the first
+BIP-84 account (`swapRefundPath`), so it is neither a receive nor a change address and a site can neither list nor sign with it. Only
+`signSwapRefund`, a function of the browser's own code, reaches it, with a `btc-swap-refund` payload: one input that names only the refund
+leaf of that key, `nLockTime` equal to the leaf's height, `nSequence` `0xfffffffd`, one output whose amount and fee are bounded. Where that output
+goes is for the person to judge: the sheet says "Take back" only when it is one of the person's own addresses, and otherwise states the
+payment. The handler refuses a `tapLeafScript` in any other PSBT, so a PSBT payload cannot be turned into the refund, and the refund
+payload cannot spend anything else. The signature commits to the leaf, so the key signs nothing but that leaf's script path.

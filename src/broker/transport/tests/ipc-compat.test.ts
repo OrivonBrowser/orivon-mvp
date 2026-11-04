@@ -21,13 +21,14 @@ function world () {
 
 const allow = (code: string, groups: string[]): CodeGrantAnswer => ({ decision: 'remembered', groups: [{ code, groups }] })
 const ethereum = (payload: unknown) => envelope('compat.ethereum', payload, 5_000)
+const nostr = (payload: unknown) => envelope('compat.nostr', payload, 5_000)
 
-function ctxWith (parts: Partial<ControlCtx> & { handler?: CompatHandler, waiter?: CompatWaiter, routed?: (call: UseCall) => unknown } = {}): ControlCtx {
-  const { handler, waiter, routed, ...rest } = parts
+function ctxWith (parts: Partial<ControlCtx> & { handler?: CompatHandler, nostrHandler?: CompatHandler, waiter?: CompatWaiter, routed?: (call: UseCall) => unknown } = {}): ControlCtx {
+  const { handler, nostrHandler, waiter, routed, ...rest } = parts
   return {
     requestGrant: undefined,
     ...rest,
-    ...(handler === undefined && waiter === undefined ? {} : { compat: { ...(handler === undefined ? {} : { ethereum: handler }), ...(waiter === undefined ? {} : { ethereumEvents: waiter }) } }),
+    ...(handler === undefined && nostrHandler === undefined && waiter === undefined ? {} : { compat: { ...(handler === undefined ? {} : { ethereum: handler }), ...(nostrHandler === undefined ? {} : { nostr: nostrHandler }), ...(waiter === undefined ? {} : { ethereumEvents: waiter }) } }),
     ...(routed === undefined ? {} : { standards: { useRouter: { hasProvider: () => true, call: async (call: UseCall) => routed(call) } } })
   }
 }
@@ -348,6 +349,67 @@ describe('the handler\'s reach', () => {
     expect(caller?.id).toBe(frame.sender)
     expect(caller?.stillOn(APP)).toBe(true)
     expect(caller?.stillOn(OTHER)).toBe(false)
+  })
+})
+
+describe('compat.nostr', () => {
+  it('refuses a payload that is not { method, params? } before the handler runs, and answers unavailable when main has installed no Nostr provider', async () => {
+    const w = world()
+    let ran = 0
+    const ctx = ctxWith({ nostrHandler: async () => { ran += 1; return { ok: true, result: null } } })
+    for (const payload of [undefined, null, 'getPublicKey', [], {}, { method: '' }, { method: 'getPublicKey', params: 'a' }, { method: 'getPublicKey', origin: 'https://evil.example' }, { method: 'signEvent', params: [{ content: 'x'.repeat(300_000) }] }]) {
+      expect(await handleControlRequest(w.broker, frameFor(APP), nostr(payload), w.transport, undefined, ctx), JSON.stringify(payload)?.slice(0, 60)).toMatchObject({ ok: false, code: 'invalid' })
+    }
+    expect(ran).toBe(0)
+    expect(await handleControlRequest(w.broker, frameFor(APP), nostr({ method: 'getPublicKey' }), w.transport, undefined, ctxWith())).toMatchObject({ ok: false, code: 'unavailable' })
+  })
+
+  it('refuses a frame with no authenticated origin before the handler, and is not reachable as an extension\'s own page', async () => {
+    const w = world()
+    let ran = 0
+    const ctx = ctxWith({ nostrHandler: async () => { ran += 1; return { ok: true, result: null } } })
+    expect(await handleControlRequest(w.broker, NO_FRAME, nostr({ method: 'getPublicKey' }), w.transport, undefined, ctx)).toMatchObject({ ok: false, code: 'denied' })
+    expect(await handleControlRequest(w.broker, NO_FRAME, nostr({ method: 'getPublicKey' }), w.transport, undefined, ctx, undefined, undefined, undefined, () => true)).toMatchObject({ ok: false, code: 'denied' })
+    expect(ran).toBe(0)
+  })
+
+  it('reaches the Nostr handler alone, with the origin of the sending frame, and hands its code words to the page as a result', async () => {
+    const w = world()
+    const seen: Array<{ origin: string, request: unknown }> = []
+    let ethereumRan = 0
+    const ctx = ctxWith({
+      handler: async () => { ethereumRan += 1; return { ok: true, result: null } },
+      nostrHandler: async (origin, request) => { seen.push({ origin, request }); return { ok: false, code: 'denied', message: 'User rejected the request.' } }
+    })
+
+    const response = await handleControlRequest(w.broker, frameFor(OTHER), nostr({ method: 'signEvent', params: [{ kind: 1 }] }), w.transport, undefined, ctx)
+
+    expect(response).toMatchObject({ ok: true, result: { ok: false, code: 'denied', message: 'User rejected the request.' } })
+    expect(seen).toEqual([{ origin: OTHER, request: { method: 'signEvent', params: [{ kind: 1 }] } }])
+    expect(ethereumRan).toBe(0)
+  })
+
+  it('does not let the Ethereum handler answer a Nostr request', async () => {
+    const w = world()
+    const ctx = ctxWith({ handler: async () => ({ ok: true, result: 'wrong' }) })
+    expect(await handleControlRequest(w.broker, frameFor(APP), nostr({ method: 'getPublicKey' }), w.transport, undefined, ctx)).toMatchObject({ ok: false, code: 'unavailable' })
+  })
+
+  it('asks for NOSTR_0_1 under the sending origin and records the groups the person gave', async () => {
+    const w = world()
+    const plans: Array<{ origin: string, groups: string[] }> = []
+    const ctx = ctxWith({
+      askCodeGrant: async (origin, plan) => { plans.push({ origin, groups: plan.codes.flatMap((row) => row.groups.map((group) => group.id)) }); return allow('NOSTR_0_1', ['public-key', 'sign']) },
+      nostrHandler: async (_origin, _request, tools) => {
+        await tools.ask(['NOSTR_0_1'], ['public-key', 'sign'])
+        return { ok: true, result: [tools.holds('NOSTR_0_1', 'public-key'), tools.holds('NOSTR_0_1', 'sign'), tools.holds('NOSTR_0_1', 'encrypt')] }
+      }
+    })
+
+    const response = await handleControlRequest(w.broker, frameFor(APP), nostr({ method: 'getPublicKey' }), w.transport, undefined, ctx)
+
+    expect(plans).toEqual([{ origin: APP, groups: ['public-key', 'sign'] }])
+    expect(response).toMatchObject({ result: { ok: true, result: [true, true, false] } })
   })
 })
 
