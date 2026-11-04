@@ -4658,6 +4658,8 @@ PT-FX-65-5  An approval at a contract nobody rated shows no score even when the 
   Expected:  Step 1: the operation reads not rated. Step 2: the operation shows the lower level and the provider that gave it
   Failure:   A level shown in step 1: the spender lent its score to a contract nobody judged
   Evidence:  A screenshot of each sheet
+  Status:    open
+````
 ### FX-64 Host lifecycle: no host starts again during its removal, a revoked on-the-fly integration ends while its site is open, a hidden host cannot open a print dialog
 
 ````
