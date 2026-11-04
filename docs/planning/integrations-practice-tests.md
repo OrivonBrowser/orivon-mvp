@@ -4628,29 +4628,51 @@ PT-S5-18-2  A Level 4 site the person switched off asks again at its next visit,
   Evidence:  A screenshot of the card before and after, of the question in step 3, and the console of the site's page
   Status:    open
 ````
-### FX-67 A copy a Web3site carries is asked about as that site's, a wildcard over a top-level name reads as every site, and an extension the revocation list names stops running
+### FX-66 A private window, a lent keystore, an account signer's crash dump and a connect notice answer as the person's own choices do
 
 ````
-PT-FX-67-1  A person adding an extension a Web3site carries can tell the question from a Chrome Web Store add, judged or not
-  Added:     2026-11-03, FX-67, branch wip/int-FX-67
-  Check:     That a person who reads the question for an extension a Web3site carries, with no Web3 Score for the site, says whose copy it is and that the Chrome Web Store did not publish it, before they press Add extension
-  Why here:  The specs read the title and the facts as text; only a person says whether 'Add "X" from <site>?' and the first line 'Carried by: <site>, not from the Chrome Web Store' are noticed, and whether a long site name or a long extension name pushes the site out of sight on each system's font
-  Setup:     A normal window on a fresh profile on Windows and on macOS; a fixture Web3site at a local name that declares a packed extension and is judged by no Web3 Score provider; a second run with a provider that judges it Level 3; the Chrome Web Store page of any extension open in another tab to compare
-  Steps:     1. Open the fixture site, open its site info and press Add to browser on the extension. 2. Without pressing anything, ask the person where the extension comes from. 3. Repeat on the second run. 4. Add an extension from the Chrome Web Store and compare the two questions. 5. Repeat step 1 with an extension whose name is 60 letters long
-  Expected:  Steps 1 to 3: the person names the site, and says it is not the store's. The title names the site, the first line under the message reads 'Carried by', and the score line reads 'not judged, for the copy <site> carries' or the level. Step 4: the two questions differ in the title and the first line. Step 5: the title may cut the site off, and the first line still names it
-  Failure:   A person who takes the extension for one of the store's, or who does not see the first line, or a first line that is cut so that the site is not named
-  Evidence:  A screenshot of each question on each system, and the person's own words for where the extension comes from
+PT-FX-66-1  A site in a private window is never given the address another site holds in the normal window, on a real computer
+  Added:     2026-11-03, FX-66, branch wip/int-FX-66
+  Check:     That with the built-in Account allowed in private windows, the address a site is given with 'Use a separate address for this site' in a private window differs from every address a normal window gave a site, and that the main address is the same in both
+  Why here:  The unit specs compare indexes; only a real window pair on each system shows the addresses a person would see on a second wallet, and that a private window did not hand a site an address a normal window's site already holds
+  Setup:     A test build of this branch on Windows and macOS, each with a fresh profile and a throwaway account. Settings, Accounts: Allow in private windows on for the built-in Account. Two test pages that ask for an Ethereum address, one.example and two.example
+  Steps:     1. In a normal window connect one.example and choose 'Use a separate address for this site'; read the address in the wallet popover and on orivon://wallet/addresses. 2. Open a private window, connect two.example, choose 'Use a separate address for this site' and read the address it was given. 3. In the same private window connect three.example with the main address and read it. 4. Compare the three addresses with the main address in the normal window
+  Expected:  Step 2: an address that is not the one of step 1 and appears on no row of the normal window's address table. Step 3: equals the main address of the normal window
+  Failure:   The address of step 2 equals the one of step 1: two sites hold one address and can read each other's history
+  Evidence:  The three addresses beside the normal window's table
   Status:    open
 
-PT-FX-67-2  An extension a Web3site carries that the revocation list names is not running after a restart, and cannot be switched back on, on Windows and macOS
-  Added:     2026-11-03, FX-67, branch wip/int-FX-67
-  Check:     After the revocation list names the file or the site of an extension a Web3site carries, the extension does nothing on any page, in a normal and a private window, after a restart of the browser, its row reads 'Turned off by Orivon', and its switch in Extensions and in the integrations list will not turn it on
-  Why here:  The specs swap the list between two fetches of a fixture and read the registry; only a real extension on a real page, on each system, shows that nothing of it still runs before the pass that switches it off, and that the private window starts without it
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the revocation list served from this computer (`ORIVON_TEST_REVOCATIONS_URL`); a fixture Web3site that carries an extension which writes its name on every page it runs on, added from the site; a page at another address, open in a tab
-  Steps:     1. With an empty list, open the other page and read the name the extension writes. 2. Serve a list that names the hash of the carried file, wait for the next fetch, and reload the page. 3. Open Extensions and orivon://integrations and try to switch the extension on. 4. Quit and start the browser, open the page and a private window on the page. 5. Serve a list that no longer names it, restart, switch the extension on, and reload the page. 6. Remove the extension
-  Expected:  Step 1: the name is on the page. Step 2: it is gone after the reload, and the row reads 'Turned off by Orivon: <reason>'. Step 3: the switch does not turn it on, in either place. Step 4: nothing is written, in the normal and in the private window. Step 5: switching it on works and the name is back. Step 6: removing it works at every point
-  Failure:   The name on the page after step 2 or 4: the extension still runs. A switch that turns it on while the list names it. An extension that is still off in step 5 with no way to turn it on
-  Evidence:  A screenshot of the page and of the row after steps 1, 2 and 4, and the log lines of the run
+PT-FX-66-2  An account removed in a normal window stops signing in a private window that was already open, on a real keyring
+  Added:     2026-11-03, FX-66, branch wip/int-FX-66
+  Check:     That after the person removes an account in a normal window, a private window that was open before the removal no longer gives a site that account's address and cannot sign with it
+  Why here:  The unit specs use a stand-in keyring and a file in a temporary folder; only the real keyring, and a real second window process that was lent the file, show that the removal reaches a private window which is already running
+  Setup:     A test build of this branch on Windows and macOS, each with a fresh profile and two throwaway accounts, Old account and Main account. Settings, Accounts: Allow in private windows on for the built-in Account. A test page that asks for an Ethereum address and signs a message
+  Steps:     1. Open a private window, open the test page, connect and read the address it was given. 2. In a normal window open orivon://wallet, remove Old account after the double press. 3. Without closing the private window, press Sign message on the test page, then reload it and connect again. 4. Read the address the page is given and whether the sheet names Old account
+  Expected:  Step 3: the signature is not made with Old account's key, and the connect is offered Main account's address or none, never Old account's
+  Failure:   The private window signs with, or shows the address of, the removed account
+  Evidence:  The addresses before and after, and the sheet's account name
+  Status:    open
+
+PT-FX-66-3  The crash of the account signer leaves a record on the report page and no dump, on each system's real crash handler
+  Added:     2026-11-03, FX-66, branch wip/int-FX-66
+  Check:     That when the account signer process crashes natively, orivon://report lists the crash and offers no dump for it, and that no .dmp file made by it remains in the profile's Crashpad folder after the record is written
+  Why here:  The unit specs write the dump by hand; only a real native crash shows where the system's crash handler puts the dump, how soon it is written, and that the deletion finds it on Windows (reports) and macOS (completed)
+  Setup:     A test build of this branch on Windows, macOS and Linux with a fresh profile, the built-in Account with its first account, and a way to end the signer process with a fatal signal (kill -SEGV on its process id on macOS and Linux; on Windows a debugger break on the process)
+  Steps:     1. Make a signature on a test page so the signer starts, and read its process id in the task manager. 2. Crash the process with a fatal signal. 3. Open orivon://report and read the crash list. 4. List the Crashpad folder of the profile (pending, completed and reports). 5. Crash the page's tab process the same way and read the list again
+  Expected:  Step 3: a row for the account signer's end, with no dump size and no box to attach one. Step 4: no .dmp file written at the time of step 2. Step 5: the tab's row offers its dump, which is still on disk
+  Failure:   A dump size next to the signer's row, or a .dmp file at the time of step 2 in any of the three folders
+  Evidence:  A screenshot of the report page, and the listing of the three folders
+  Status:    open
+
+PT-FX-66-4  A connect in a window with no Account cannot be told from a declined question by a repeat or by waiting, on each system
+  Added:     2026-11-03, FX-66, branch wip/int-FX-66
+  Check:     That in a private window with the Account switch off, a page that calls window.ethereum.request eth_requestAccounts gets the same answers at the same moments as in a normal window with an Account when the person answers Not now: 4001 after the person closes the notice, 4001 at once for a repeat, and 4001 (never -32603) after about 130 seconds when nobody answers; and that window.nostr getPublicKey (denied) and the Bitcoin provider getAddresses (-32000) behave the same way
+  Why here:  The unit specs use fake clocks; only a real window pair shows the notice and the question drawn the same way, and that no timing of a page's calls tells which is which
+  Setup:     A test build of this branch on Windows and macOS with a fresh profile and a test page that logs the time and the error code of each eth_requestAccounts. One private window with the Account switch off, one normal window with the Account
+  Steps:     1. In the private window press Connect and close the notice; press Connect again at once. 2. In the normal window press Connect, answer Not now; press Connect again at once. 3. In a fresh private window press Connect and leave the notice open for three minutes. 4. In a fresh normal window press Connect and leave the question open for three minutes. 5. Close every tab of the test page in the private window, open it again and press Connect. 6. Repeat steps 1 to 4 with the page's window.nostr.getPublicKey button and with its Bitcoin getAddresses button
+  Expected:  Steps 1 and 2: the second call answers 4001 within a second, with nothing drawn. Steps 3 and 4: both answer 4001 at about 130 seconds and close what was drawn. Step 5: a notice is drawn again, because the visit has ended. Step 6: the same moments, with denied for Nostr and -32000 for Bitcoin
+  Failure:   A second call that draws again, waits, or answers late in step 1 but not in step 2; -32603 after four minutes in step 3
+  Evidence:  The page's log of times and codes for the four runs
   Status:    open
 ````
 
@@ -4875,3 +4897,29 @@ PT-FX-61-2  A name resolver cannot take .localdomain from a network that uses it
   Evidence:  The refusal text of step 1 and a screenshot of step 3 on each system
   Status:    open
 ````
+### FX-67 A copy a Web3site carries is asked about as that site's, a wildcard over a top-level name reads as every site, and an extension the revocation list names stops running
+
+````
+PT-FX-67-1  A person adding an extension a Web3site carries can tell the question from a Chrome Web Store add, judged or not
+  Added:     2026-11-03, FX-67, branch wip/int-FX-67
+  Check:     That a person who reads the question for an extension a Web3site carries, with no Web3 Score for the site, says whose copy it is and that the Chrome Web Store did not publish it, before they press Add extension
+  Why here:  The specs read the title and the facts as text; only a person says whether 'Add "X" from <site>?' and the first line 'Carried by: <site>, not from the Chrome Web Store' are noticed, and whether a long site name or a long extension name pushes the site out of sight on each system's font
+  Setup:     A normal window on a fresh profile on Windows and on macOS; a fixture Web3site at a local name that declares a packed extension and is judged by no Web3 Score provider; a second run with a provider that judges it Level 3; the Chrome Web Store page of any extension open in another tab to compare
+  Steps:     1. Open the fixture site, open its site info and press Add to browser on the extension. 2. Without pressing anything, ask the person where the extension comes from. 3. Repeat on the second run. 4. Add an extension from the Chrome Web Store and compare the two questions. 5. Repeat step 1 with an extension whose name is 60 letters long
+  Expected:  Steps 1 to 3: the person names the site, and says it is not the store's. The title names the site, the first line under the message reads 'Carried by', and the score line reads 'not judged, for the copy <site> carries' or the level. Step 4: the two questions differ in the title and the first line. Step 5: the title may cut the site off, and the first line still names it
+  Failure:   A person who takes the extension for one of the store's, or who does not see the first line, or a first line that is cut so that the site is not named
+  Evidence:  A screenshot of each question on each system, and the person's own words for where the extension comes from
+  Status:    open
+
+PT-FX-67-2  An extension a Web3site carries that the revocation list names is not running after a restart, and cannot be switched back on, on Windows and macOS
+  Added:     2026-11-03, FX-67, branch wip/int-FX-67
+  Check:     After the revocation list names the file or the site of an extension a Web3site carries, the extension does nothing on any page, in a normal and a private window, after a restart of the browser, its row reads 'Turned off by Orivon', and its switch in Extensions and in the integrations list will not turn it on
+  Why here:  The specs swap the list between two fetches of a fixture and read the registry; only a real extension on a real page, on each system, shows that nothing of it still runs before the pass that switches it off, and that the private window starts without it
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the revocation list served from this computer (`ORIVON_TEST_REVOCATIONS_URL`); a fixture Web3site that carries an extension which writes its name on every page it runs on, added from the site; a page at another address, open in a tab
+  Steps:     1. With an empty list, open the other page and read the name the extension writes. 2. Serve a list that names the hash of the carried file, wait for the next fetch, and reload the page. 3. Open Extensions and orivon://integrations and try to switch the extension on. 4. Quit and start the browser, open the page and a private window on the page. 5. Serve a list that no longer names it, restart, switch the extension on, and reload the page. 6. Remove the extension
+  Expected:  Step 1: the name is on the page. Step 2: it is gone after the reload, and the row reads 'Turned off by Orivon: <reason>'. Step 3: the switch does not turn it on, in either place. Step 4: nothing is written, in the normal and in the private window. Step 5: switching it on works and the name is back. Step 6: removing it works at every point
+  Failure:   The name on the page after step 2 or 4: the extension still runs. A switch that turns it on while the list names it. An extension that is still off in step 5 with no way to turn it on
+  Evidence:  A screenshot of the page and of the row after steps 1, 2 and 4, and the log lines of the run
+  Status:    open
+````
+
