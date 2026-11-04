@@ -11,7 +11,7 @@ import type { SetupSheet } from '../install/first-visit.js'
 import type { ShellWindow } from '../shell/window-registry.js'
 import { awaitSheetAnswer, SETUP_SHEET_OVERLAY } from './setup-sheet-overlay.js'
 import type { SheetChoice } from './setup-sheet-overlay.js'
-import { coverFor, sheetView } from './setup-text.js'
+import { coverFor, sheetProblem, sheetView } from './setup-text.js'
 import type { CoverState } from './setup-text.js'
 
 export interface TabScreens {
@@ -198,7 +198,8 @@ export function createTabSetup (deps: TabSetupDeps): TabSetup {
             sheet?.cancel()
           })
           const mine = deps.ask({
-            window, tabId, slot: 'center', overlay: SETUP_SHEET_OVERLAY, payload: sheetView(shown, BUILTIN_ADDRESSES.displayUrl(address), token),
+            window, tabId, slot: 'center', overlay: SETUP_SHEET_OVERLAY,
+            payload: { ...sheetView(shown, BUILTIN_ADDRESSES.displayUrl(address), token), problem: sheetProblem(shown, visitOrigin ?? '') },
             closed: () => { if (sheet === mine) sheet = undefined; forgetAnswer?.(); settleSheet?.('leave') }
           })
           sheet = mine

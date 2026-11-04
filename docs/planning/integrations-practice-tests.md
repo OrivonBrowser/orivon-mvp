@@ -3044,6 +3044,31 @@ PT-S6-05-2  A Crypto that fails its tests at install is refused in words a perso
 
 ### S6-06 On-the-fly integrations using the person's Account: 'Account', risk 8, 'can derive
 
+````
+PT-S6-06-1  The "can derive every address" wording is understood by someone who has never read the specification
+  Added:     2026-11-03, S6-06, branch wip/int-S6-06
+  Check:     A person who is asked by a site's own coin to use their account reads what it can learn, says in their own words what they would be giving, and chooses between Not now, Only this time and Allow on this site knowing the difference
+  Why here:  The specs prove the row, its risk, the two presses and that the sentence is on the row in both the red and the amber case; whether "it can derive every address of the account you pick, so it can see all your balances and activity" reads as the person's whole history and not as one address, and whether the amber case makes it sound safe, is what a reader decides
+  Setup:     The branch's e2e build on a fresh profile with an account made. The site of test/apps/integrations/onthefly-crypto/ served as the .eth name tokensite.eth (`onTheFlyCryptoSiteFiles()` of its site.mjs, the name given through ORIVON_TEST_ETH_FIXTURES), because its code names that host as its definer and a loopback address cannot define it; its standard added with Add from a site, and the site's own support chosen on the sheet that follows the first use of its code. The site's own script, files/app.js, only answers messages posted to the page, so the tester replaces it with one that draws two buttons, Get my key and Sign, which run orivon.use(['TOKEN_0_1@tokensite.eth']) and then call the handle's ownKey and sign. Run once with the site's score at Level 4 and no warning (softening on) and once unrated
+  Steps:     1. Ask the person to open the page and press Get my key. 2. Read the question aloud and ask them what the site would learn if they allowed it. 3. Ask which button they would press and why. 4. Repeat on the Level 4 site and ask whether it feels different
+  Expected:  Step 2: the person says the site could see all the addresses and balances of the account, not only one. Step 3: a person who does not trust the site presses Not now, and one who does presses Only this time, and can say what Allow on this site adds. Step 4: the amber question is read with the same sentence, and the person still names the cost
+  Failure:   A person who says it only reads one address, or only the coin's; a person who presses Allow on this site without noticing it is kept; an amber question read as "safe"
+  Evidence:  What the person said in their own words at step 2, the button pressed at step 3, a screenshot of the red and the amber question
+  Status:    open
+````
+
+````
+PT-S6-06-2  A sheet that says Orivon cannot read what it asks you to sign makes the person stop and think
+  Added:     2026-11-03, S6-06, branch wip/int-S6-06
+  Check:     A person asked to confirm a signature of a coin a site defined reads that the browser cannot check it, and does not press Confirm without reading the bytes or asking the site
+  Why here:  The specs prove the headline, the severe rating and that the bytes are on the sheet; whether a person takes "Orivon cannot read what this asks you to sign" as a reason to stop, and whether the bytes mean anything to them, is what a reader decides
+  Setup:     The setup of the previous test, with Allow on this site given for the account
+  Steps:     1. Press Sign on the tester's page. 2. Read the sheet and say what it is asking. 3. Say what they would do and what would make them confirm
+  Expected:  Step 2: the person says the browser does not know what this signs. Step 3: they reject, or say they would only confirm if they trusted the site and knew the coin
+  Failure:   A person who confirms because the sheet looks like the sheets they have seen before; a person who thinks the red chip is part of the site
+  Evidence:  A screenshot of the sheet and what the person said they would do
+  Status:    open
+````
 
 ### S6-07 Step 6 close-out: merge gate, docs, practice-test re-read, ledger, merge to main
 
@@ -4603,6 +4628,126 @@ PT-S5-18-2  A Level 4 site the person switched off asks again at its next visit,
   Evidence:  A screenshot of the card before and after, of the question in step 3, and the console of the site's page
   Status:    open
 ````
+### FX-66 A private window, a lent keystore, an account signer's crash dump and a connect notice answer as the person's own choices do
+
+````
+PT-FX-66-1  A site in a private window is never given the address another site holds in the normal window, on a real computer
+  Added:     2026-11-03, FX-66, branch wip/int-FX-66
+  Check:     That with the built-in Account allowed in private windows, the address a site is given with 'Use a separate address for this site' in a private window differs from every address a normal window gave a site, and that the main address is the same in both
+  Why here:  The unit specs compare indexes; only a real window pair on each system shows the addresses a person would see on a second wallet, and that a private window did not hand a site an address a normal window's site already holds
+  Setup:     A test build of this branch on Windows and macOS, each with a fresh profile and a throwaway account. Settings, Accounts: Allow in private windows on for the built-in Account. Two test pages that ask for an Ethereum address, one.example and two.example
+  Steps:     1. In a normal window connect one.example and choose 'Use a separate address for this site'; read the address in the wallet popover and on orivon://wallet/addresses. 2. Open a private window, connect two.example, choose 'Use a separate address for this site' and read the address it was given. 3. In the same private window connect three.example with the main address and read it. 4. Compare the three addresses with the main address in the normal window
+  Expected:  Step 2: an address that is not the one of step 1 and appears on no row of the normal window's address table. Step 3: equals the main address of the normal window
+  Failure:   The address of step 2 equals the one of step 1: two sites hold one address and can read each other's history
+  Evidence:  The three addresses beside the normal window's table
+  Status:    open
+
+PT-FX-66-2  An account removed in a normal window stops signing in a private window that was already open, on a real keyring
+  Added:     2026-11-03, FX-66, branch wip/int-FX-66
+  Check:     That after the person removes an account in a normal window, a private window that was open before the removal no longer gives a site that account's address and cannot sign with it
+  Why here:  The unit specs use a stand-in keyring and a file in a temporary folder; only the real keyring, and a real second window process that was lent the file, show that the removal reaches a private window which is already running
+  Setup:     A test build of this branch on Windows and macOS, each with a fresh profile and two throwaway accounts, Old account and Main account. Settings, Accounts: Allow in private windows on for the built-in Account. A test page that asks for an Ethereum address and signs a message
+  Steps:     1. Open a private window, open the test page, connect and read the address it was given. 2. In a normal window open orivon://wallet, remove Old account after the double press. 3. Without closing the private window, press Sign message on the test page, then reload it and connect again. 4. Read the address the page is given and whether the sheet names Old account
+  Expected:  Step 3: the signature is not made with Old account's key, and the connect is offered Main account's address or none, never Old account's
+  Failure:   The private window signs with, or shows the address of, the removed account
+  Evidence:  The addresses before and after, and the sheet's account name
+  Status:    open
+
+PT-FX-66-3  The crash of the account signer leaves a record on the report page and no dump, on each system's real crash handler
+  Added:     2026-11-03, FX-66, branch wip/int-FX-66
+  Check:     That when the account signer process crashes natively, orivon://report lists the crash and offers no dump for it, and that no .dmp file made by it remains in the profile's Crashpad folder after the record is written
+  Why here:  The unit specs write the dump by hand; only a real native crash shows where the system's crash handler puts the dump, how soon it is written, and that the deletion finds it on Windows (reports) and macOS (completed)
+  Setup:     A test build of this branch on Windows, macOS and Linux with a fresh profile, the built-in Account with its first account, and a way to end the signer process with a fatal signal (kill -SEGV on its process id on macOS and Linux; on Windows a debugger break on the process)
+  Steps:     1. Make a signature on a test page so the signer starts, and read its process id in the task manager. 2. Crash the process with a fatal signal. 3. Open orivon://report and read the crash list. 4. List the Crashpad folder of the profile (pending, completed and reports). 5. Crash the page's tab process the same way and read the list again
+  Expected:  Step 3: a row for the account signer's end, with no dump size and no box to attach one. Step 4: no .dmp file written at the time of step 2. Step 5: the tab's row offers its dump, which is still on disk
+  Failure:   A dump size next to the signer's row, or a .dmp file at the time of step 2 in any of the three folders
+  Evidence:  A screenshot of the report page, and the listing of the three folders
+  Status:    open
+
+PT-FX-66-4  A connect in a window with no Account cannot be told from a declined question by a repeat or by waiting, on each system
+  Added:     2026-11-03, FX-66, branch wip/int-FX-66
+  Check:     That in a private window with the Account switch off, a page that calls window.ethereum.request eth_requestAccounts gets the same answers at the same moments as in a normal window with an Account when the person answers Not now: 4001 after the person closes the notice, 4001 at once for a repeat, and 4001 (never -32603) after about 130 seconds when nobody answers; and that window.nostr getPublicKey (denied) and the Bitcoin provider getAddresses (-32000) behave the same way
+  Why here:  The unit specs use fake clocks; only a real window pair shows the notice and the question drawn the same way, and that no timing of a page's calls tells which is which
+  Setup:     A test build of this branch on Windows and macOS with a fresh profile and a test page that logs the time and the error code of each eth_requestAccounts. One private window with the Account switch off, one normal window with the Account
+  Steps:     1. In the private window press Connect and close the notice; press Connect again at once. 2. In the normal window press Connect, answer Not now; press Connect again at once. 3. In a fresh private window press Connect and leave the notice open for three minutes. 4. In a fresh normal window press Connect and leave the question open for three minutes. 5. Close every tab of the test page in the private window, open it again and press Connect. 6. Repeat steps 1 to 4 with the page's window.nostr.getPublicKey button and with its Bitcoin getAddresses button
+  Expected:  Steps 1 and 2: the second call answers 4001 within a second, with nothing drawn. Steps 3 and 4: both answer 4001 at about 130 seconds and close what was drawn. Step 5: a notice is drawn again, because the visit has ended. Step 6: the same moments, with denied for Nostr and -32000 for Bitcoin
+  Failure:   A second call that draws again, waits, or answers late in step 1 but not in step 2; -32603 after four minutes in step 3
+  Evidence:  The page's log of times and codes for the four runs
+  Status:    open
+````
+### FX-71 Later legs and deadlines: a later leg prepared for less than the payee is owed stops, a parked leg is checked again before it is signed, and a request's deadline is kept by the sheet and the runner
+
+````
+PT-FX-71-1  The payment sheet offers no route that would end after the request's deadline, and refuses Pay once the deadline has passed, on Windows and macOS
+  Added:     2026-11-04, FX-71, branch wip/int-FX-71
+  Check:     A page that calls orivon.pay with a deadline two minutes ahead gets a sheet whose rows all finish before it; a deadline ten seconds ahead gets a sheet with no row and the words that say why; and Pay pressed after the deadline of the first sheet draws the sheet again with no row to pay and starts nothing
+  Why here:  The end-to-end spec proves the rows and the words under a headless Linux window with a deadline far from the routes' times; the pass of a real clock past the deadline while a sheet stays open, and how the redrawn sheet reads to a person on each system, are only seen on a real run of each
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on a Windows and a macOS computer, started by hand with ORIVON_TEST_WALLET_MNEMONIC set to a recovery phrase of the tester's own and ORIVON_TEST_PAYMENTS_POLL_MS=2000, so the fake facilitators answer. A page of any origin whose button calls orivon.pay for 25.00 USD with an accept of USDC on Ethereum and a deadline given as an ISO 8601 time in UTC, as test/integrations/e2e-pay-sheet.test.ts shows
+  Steps:     1. Press the page's button with a deadline two minutes ahead (allow the site to ask the first time) and read the rows and the Pay by line. 2. Leave the sheet open until two minutes have passed, then press Pay (twice if the sheet asks for two presses). 3. Read the sheet. 4. Press Cancel. 5. Press the page's button again with a deadline ten seconds ahead and read the sheet. 6. Press Cancel
+  Expected:  Step 1: at least one numbered row, each taking under two minutes, and a Pay by line with the deadline in UTC. Step 2 and 3: the sheet is drawn again with no row and the notice 'The deadline the site set for this payment has passed. Nothing was sent.'; the page is not paid and no signature sheet opens. Step 4: the page is answered denied. Step 5: no row, the notice 'No route can finish before the deadline the site set.', and the accepting button is dimmed. Step 6: the page is answered denied
+  Failure:   A signature sheet after step 2: Pay was taken after the deadline. A row in step 5 that takes longer than ten seconds: the deadline is not read against the route's time. A notice that says the price changed or that nothing can pay: the sheet does not say why. A sheet at step 3 that still lists a row
+  Evidence:  A screenshot of the sheet at steps 1, 3 and 5 on each system, and the page's answer after steps 4 and 6
+  Status:    open
+````
+
+### FX-65 Wallet signing and what the sheet reads: a PSBT signs only its request's own index, Nostr logins name their relay or URL, an NFT transfer reads as one, THORChain's vault and memo are shown, an unrated token lends no operation score
+
+````
+PT-FX-65-1  A site with an address of its own cannot have the main address's coins spent through a PSBT it hands to the wallet
+  Added:     2026-11-03, FX-65, branch wip/int-FX-65
+  Check:     That a Bitcoin page given "a separate address" which hands BTC_0_1.signTransaction a PSBT spending a coin of the main address (its public key and path in the input's key origin) gets no signature, and that the same PSBT is signed for the main group's own page
+  Why here:  The unit specs build the PSBT from the published test phrase; only a real wallet with two sites on two indexes of one account and a coin the chain really holds shows that the refusal reaches the page as an error and that nothing is broadcast
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a throwaway recovery phrase on Bitcoin regtest (never a phrase that holds money). Two test pages that ask for a Bitcoin address, one let in with an address of its own. A regtest coin sent to the main address
+  Steps:     1. Open both pages and read the address each is given. 2. From the page with the address of its own, ask the wallet to sign a PSBT that spends the main address's coin and pays to the page's own address (the page learns the main key from the coin's earlier spend). 3. Read the page's answer. 4. From the main page, sign the same PSBT. 5. Read the sheet in step 4 before pressing Confirm
+  Expected:  Step 3: the call fails with the wallet's could-not-sign answer, whether or not a sheet was drawn first, and nothing is signed. Step 4: the main page is asked and the signature is returned
+  Failure:   A signature returned to the page with the address of its own: another address's coins were spent under its request
+  Evidence:  The two pages' console output and a screenshot of the sheet in step 4
+  Status:    open
+
+PT-FX-65-2  A Nostr relay login and an HTTP login say where they work, on a real relay and a real HTTP service
+  Added:     2026-11-03, FX-65, branch wip/int-FX-65
+  Check:     That the sheet for a kind 22242 event names its relay and the sheet for a kind 27235 event names its method and address, that a login event without them reads as unreadable, and that a relay and a file service that require the login accept the signature when the person confirms
+  Why here:  The unit specs read the event bytes; only a real NIP-42 relay and a NIP-98 service show that what the sheet names is what the service takes the login for
+  Setup:     A normal window on a throwaway profile with a Nostr identity; a test page that calls NOSTR_0_1.signEvent; a NIP-42 relay the tester runs and a NIP-98 file service the tester runs, each on a name the tester controls
+  Steps:     1. From the page, request a kind 22242 event for the relay's challenge and read the sheet. 2. Confirm and let the page authenticate. 3. Request a kind 27235 event for a POST to the service and read the sheet. 4. Confirm and let the page upload a file. 5. Request a kind 22242 event with no relay tag and another with two relay tags, and read each sheet
+  Expected:  Step 1: the sheet names the relay and the tone is high. Step 3: the sheet reads an HTTP login with the method and the address. Steps 2 and 4: the services accept the login. Step 5: both sheets read as unreadable and severe
+  Failure:   A login sheet that does not name its relay or its address: the person cannot tell which service the key logs into
+  Evidence:  A screenshot of each sheet and the services' logs of the accepted logins
+  Status:    open
+
+PT-FX-65-3  A transferFrom or an approve at an NFT collection the browser does not know says it may move an NFT, on a real collection
+  Added:     2026-11-03, FX-65, branch wip/int-FX-65
+  Check:     That the sheet for a transferFrom or an approve at a real ERC-721 collection the browser does not know warns that it may move or hand over a token number, and rates a transferFrom severe
+  Why here:  The unit specs use made-up addresses; only a real collection on a test network shows that the wording matches what the call does to the token
+  Setup:     A test build of this branch on Windows and macOS with a throwaway Ethereum account on a test network that has an ERC-721 collection the tester owns a token of; a test page that calls ETH_0_1.signTransaction with calldata the tester gives it
+  Steps:     1. Send transferFrom(owner, other, id) at the collection and read the sheet. 2. Send approve(other, id) and read the sheet. 3. Reject each sheet
+  Expected:  Step 1: the sheet says that, if the contract is an NFT collection, the call sends token number id, and is severe. Step 2: it says the call hands the other address token number id
+  Failure:   A sheet that reads the token number as an amount only
+  Evidence:  A screenshot of each sheet
+  Status:    open
+
+PT-FX-65-4  A deposit to THORChain's router whose vault and memo a page chose shows the vault with a warning and the memo's destination as the page's text, on the real router
+  Added:     2026-11-03, FX-65, branch wip/int-FX-65
+  Check:     That the sheet for a depositWithExpiry call to the router pinned for Ethereum names the vault with a warning, shows the memo's destination quoted under a label that is not To, does not repeat it in the headline, and reads "not rated" for the operation when the vault is one nobody judged
+  Why here:  The unit specs use a made-up vault; only the real router address and the real score provider show that the sheet reads as intended and that a vault the provider has no score for leaves the operation unrated
+  Setup:     A test build of this branch on Windows and macOS with a throwaway Ethereum account; a test page that calls ETH_0_1.signTransaction with calldata the tester gives it; the mainnet router address as the call's target (the sheet is rejected, nothing is sent)
+  Steps:     1. Send depositWithExpiry to the router with the tester's own address as the vault and the memo "=:BTC.BTC:your wallet:0" and read the sheet. 2. Reject it
+  Expected:  Step 1: the headline does not repeat "your wallet", the memo destination is a quoted row, the vault has a warning, and the operation score reads not rated
+  Failure:   A row labelled To that holds the memo's text, or a level on the operation for a vault nobody judged
+  Evidence:  A screenshot of the sheet
+  Status:    open
+
+PT-FX-65-5  An approval at a contract nobody rated shows no score even when the spender is a well-rated one, with a real score provider
+  Added:     2026-11-03, FX-65, branch wip/int-FX-65
+  Check:     That the sheet for approve(spender, amount) called at an unrated contract, with a spender the person's Web3 Score provider rates, reads "not rated" for the operation, and that the same call at a rated token shows the lower of the two levels
+  Why here:  The unit specs use made-up scores; only the real provider shows which contracts and spenders it rates, and that the operation score on the sheet is the one it gave
+  Setup:     A normal window with the default Web3 Score provider; a test page that calls ETH_0_1.signTransaction with calldata the tester gives it; one contract the provider has no score for and one it rates; a spender it rates
+  Steps:     1. Call approve at the unrated contract with the rated spender and read the sheet. 2. Call it at the rated token and read the sheet. 3. Reject each
+  Expected:  Step 1: the operation reads not rated. Step 2: the operation shows the lower level and the provider that gave it
+  Failure:   A level shown in step 1: the spender lent its score to a contract nobody judged
+  Evidence:  A screenshot of each sheet
+  Status:    open
+````
 ### FX-64 Host lifecycle: no host starts again during its removal, a revoked on-the-fly integration ends while its site is open, a hidden host cannot open a print dialog
 
 ````
@@ -4640,6 +4785,68 @@ PT-FX-64-3  A hidden integration page that calls window.print() raises no print 
   Status:    open
 ````
 
+### FX-69 Hardware and third-party Accounts: pinned keys, USB with no network, serial-less devices, private copies, confusable names
+
+````
+PT-FX-69-1  A real hardware wallet reports a serial number to WebHID on each system, so the strip still offers it
+  Added:     2026-11-04, FX-69, branch wip/int-FX-69
+  Check:     That a real Ledger device (a Nano S Plus or a Nano X) reports a non-empty serialNumber through navigator.hid on Windows, macOS and Linux, so the strip of an Account's sheet offers it, and that the same device unplugged and plugged into another port is still approved
+  Why here:  The unit tests and the virtual device use a serial number the test chose. A device that reports none on some system would, since this change, never appear in the strip, and only a real device on each system's HID stack shows whether Ledger's answers survive it
+  Setup:     A test build of this branch on a Windows, a macOS and a Linux computer, each with a fresh profile; a real Ledger device with the Ethereum app open; the Ledger Account fixture installed with its USB row on
+  Steps:     1. Open the Account's sheet and let its panel ask for a device. 2. Read the strip's second line. 3. Press Connect. 4. Unplug the device, plug it into another port and let the panel ask again
+  Expected:  Step 2: the strip names the device and shows a serial number after "serial number". Step 3: the panel is given the device. Step 4: the device is listed with no new strip
+  Failure:   A sheet whose panel is told there is no device while the device is plugged in and its Ethereum app is open on a system: that system reports no serial number for the device, and the approval needs another identity there
+  Evidence:  A screenshot of the strip on each system
+  Status:    open
+
+PT-FX-69-2  An installed Account that answers another key after a restart is refused, and a reinstall starts afresh, on each system
+  Added:     2026-11-04, FX-69, branch wip/int-FX-69
+  Check:     That an installed Account which gave one public key for a path and, after the browser is restarted, gives another one for the same path is refused and counted against, that the site's address does not move, and that removing the Account and installing it again lets it give a new key
+  Why here:  The unit tests restart the pin store over a folder in one process; only a real profile on each system shows the file kept by the first run is read by the second, written atomically on Windows, and dropped by a real removal
+  Setup:     A test build of this branch on Windows, macOS and Linux with a fresh profile; the test Account of the fixture site, switched to answer a second key for the same path on a flag file; a test page connected to the wallet code ETH_0_1 that shows its address
+  Steps:     1. Install the Account and connect the page; note the address. 2. Quit the browser, set the flag so the Account answers another key, start the browser, reopen the page and press Connect again. 3. Open orivon://integrations and read the Account's health. 4. Remove the Account and install it again with the flag set; connect the page
+  Expected:  Step 2: the page's address is the one noted in step 1, or no address when the Account is asked. Step 3: the Account shows a failure that says it answered a different key for an address it gave before and that the new key was refused. Step 4: the page is given an address from the second key
+  Failure:   The page is given an address from the second key in step 2: the first key was not kept across the restart. An address from the first key in step 4: removing the Account did not drop it
+  Evidence:  The addresses of the three steps and the Account's health text
+  Status:    open
+
+PT-FX-69-3  A private window that is already open loses an Account's USB device within seconds of the profile taking the row back, and when the Account is removed
+  Added:     2026-11-04, FX-69, branch wip/int-FX-69
+  Check:     That a private window opened while a hardware-wallet Account was allowed there stops listing and using the device, and its open connection closes, within a few seconds of the normal window switching the Account's USB row off, switching the Account off, or removing it
+  Why here:  The unit tests run the follower over two folders in one process; only two real browser processes show the private one reading the profile's files while both run, and a real device shows the connection closing
+  Setup:     A test build of this branch on Windows, macOS and Linux with a fresh profile; a real Ledger device (or the virtual device on Linux) with the Ethereum app open; the hardware-wallet fixture Account installed with its USB row on and Allow in private windows on
+  Steps:     1. Open a private window from the profile, open the Account's sheet in it and connect the device through the strip. 2. In the normal window open the Account's page in orivon://integrations and switch its USB row off. 3. Within five seconds, in the private window ask the Account to sign again. 4. Repeat steps 1 to 3 with the Account switched off in the profile, and again with it removed
+  Expected:  Step 3: the private window's panel finds no device, the sign request fails as without a device, and the device's connection is closed in the system's USB list. After the repeats: the Account is off in the private window in the second and third runs
+  Failure:   The private window still signs through the device after five seconds: the copy did not follow the profile
+  Evidence:  The private window's answer to the sign request after each run, and the USB list of the system after step 3
+  Status:    open
+````
+
+### FX-72 Payment checks: orivon.pay is refused to a plain-http page, and the sheet for Ether left in Uniswap's router is severe whatever a one-wei transfer says
+
+````
+PT-FX-72-1  A page served over plain http from another computer on the network cannot ask for a payment, on Windows and macOS
+  Added:     2026-11-04, FX-72, branch wip/int-FX-72
+  Check:     A click on a page served over plain http from another computer of the local network is answered unavailable by orivon.pay with no question and no sheet, while the same page served over https, and one served from this computer, ask the person.
+  Why here:  The unit tests and the end-to-end spec name the plain-http page with a host-resolver rule on loopback; only a real page served from another computer shows that the address the browser sees is judged as the network sees it, on each system.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a second computer on the same network serving one static page over plain http, with a button that calls orivon.pay for 25 USD in USDC and prints how the call ended; the same page served over https with a certificate the person's browser trusts, and from this computer on localhost.
+  Steps:     1. Open the page from the other computer by its address, press the button, and watch for a question or a notice for ten seconds. 2. Open the https copy and press the button. 3. Open the localhost copy and press the button.
+  Expected:  Step 1: the page prints unavailable at once and no question, notice or sheet appears. Steps 2 and 3: the question for the right to ask for payments is drawn, and Not now ends the call as denied.
+  Failure:   A question or a notice in step 1: the secure-page check judges the address wrongly or is skipped for this route. No question in step 2 or 3: the check refuses a page it should accept.
+  Evidence:  The printed result of each step and a screenshot of the question in steps 2 and 3
+  Status:    open
+
+PT-FX-72-2  The confirmation of a call to Uniswap's router that leaves almost all its Ether behind reads severe, on Windows and macOS
+  Added:     2026-11-04, FX-72, branch wip/int-FX-72
+  Check:     A page that sends 10 ETH to the Universal Router with a wrap of 0.51 ETH, an exact-output swap for 1,500 USDC, an unwrap and a transfer of one wei of Ether to the signer gets the black-on-red confirmation with the warning that the rest of the Ether stays in the router where anyone can take it.
+  Why here:  The unit tests read the decoder's text; only the real confirmation shows that the sheet is drawn in the severe style and needs the two presses, on each system's window.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and an Account; a local page that calls eth_sendTransaction on window.ethereum with the pinned Universal Router as the recipient, value 10 ETH and the four commands above.
+  Steps:     1. Open the page, connect the Account when asked, and press the button that sends the transaction. 2. Read the facts and the warnings on the confirmation. 3. Press Reject.
+  Expected:  Step 2: the sheet is the severe one, the headline says the swap and then the one-wei transfer, a warning reads that 9.489999999999999999 ETH stays in the router where anyone can take it, and the Sends row reads 10 ETH. Step 3: the page's call ends rejected and nothing is signed.
+  Failure:   A sheet of the ordinary high style, or no warning about the Ether left: the one-wei transfer was counted as paying the Ether out.
+  Evidence:  A screenshot of the confirmation on each system
+  Status:    open
+````
 ### FX-70 An Ether payout from THORChain is not read as paid when the router took it back, and a THORChain leg in progress keeps its swap across a relaunch
 
 ````
@@ -4690,3 +4897,29 @@ PT-FX-61-2  A name resolver cannot take .localdomain from a network that uses it
   Evidence:  The refusal text of step 1 and a screenshot of step 3 on each system
   Status:    open
 ````
+### FX-67 A copy a Web3site carries is asked about as that site's, a wildcard over a top-level name reads as every site, and an extension the revocation list names stops running
+
+````
+PT-FX-67-1  A person adding an extension a Web3site carries can tell the question from a Chrome Web Store add, judged or not
+  Added:     2026-11-03, FX-67, branch wip/int-FX-67
+  Check:     That a person who reads the question for an extension a Web3site carries, with no Web3 Score for the site, says whose copy it is and that the Chrome Web Store did not publish it, before they press Add extension
+  Why here:  The specs read the title and the facts as text; only a person says whether 'Add "X" from <site>?' and the first line 'Carried by: <site>, not from the Chrome Web Store' are noticed, and whether a long site name or a long extension name pushes the site out of sight on each system's font
+  Setup:     A normal window on a fresh profile on Windows and on macOS; a fixture Web3site at a local name that declares a packed extension and is judged by no Web3 Score provider; a second run with a provider that judges it Level 3; the Chrome Web Store page of any extension open in another tab to compare
+  Steps:     1. Open the fixture site, open its site info and press Add to browser on the extension. 2. Without pressing anything, ask the person where the extension comes from. 3. Repeat on the second run. 4. Add an extension from the Chrome Web Store and compare the two questions. 5. Repeat step 1 with an extension whose name is 60 letters long
+  Expected:  Steps 1 to 3: the person names the site, and says it is not the store's. The title names the site, the first line under the message reads 'Carried by', and the score line reads 'not judged, for the copy <site> carries' or the level. Step 4: the two questions differ in the title and the first line. Step 5: the title may cut the site off, and the first line still names it
+  Failure:   A person who takes the extension for one of the store's, or who does not see the first line, or a first line that is cut so that the site is not named
+  Evidence:  A screenshot of each question on each system, and the person's own words for where the extension comes from
+  Status:    open
+
+PT-FX-67-2  An extension a Web3site carries that the revocation list names is not running after a restart, and cannot be switched back on, on Windows and macOS
+  Added:     2026-11-03, FX-67, branch wip/int-FX-67
+  Check:     After the revocation list names the file or the site of an extension a Web3site carries, the extension does nothing on any page, in a normal and a private window, after a restart of the browser, its row reads 'Turned off by Orivon', and its switch in Extensions and in the integrations list will not turn it on
+  Why here:  The specs swap the list between two fetches of a fixture and read the registry; only a real extension on a real page, on each system, shows that nothing of it still runs before the pass that switches it off, and that the private window starts without it
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the revocation list served from this computer (`ORIVON_TEST_REVOCATIONS_URL`); a fixture Web3site that carries an extension which writes its name on every page it runs on, added from the site; a page at another address, open in a tab
+  Steps:     1. With an empty list, open the other page and read the name the extension writes. 2. Serve a list that names the hash of the carried file, wait for the next fetch, and reload the page. 3. Open Extensions and orivon://integrations and try to switch the extension on. 4. Quit and start the browser, open the page and a private window on the page. 5. Serve a list that no longer names it, restart, switch the extension on, and reload the page. 6. Remove the extension
+  Expected:  Step 1: the name is on the page. Step 2: it is gone after the reload, and the row reads 'Turned off by Orivon: <reason>'. Step 3: the switch does not turn it on, in either place. Step 4: nothing is written, in the normal and in the private window. Step 5: switching it on works and the name is back. Step 6: removing it works at every point
+  Failure:   The name on the page after step 2 or 4: the extension still runs. A switch that turns it on while the list names it. An extension that is still off in step 5 with no way to turn it on
+  Evidence:  A screenshot of the page and of the row after steps 1, 2 and 4, and the log lines of the run
+  Status:    open
+````
+

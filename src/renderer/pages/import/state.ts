@@ -74,6 +74,11 @@ export class ImportState {
     return this.sources[this.selected]
   }
 
+  /** Whether the failure on screen is one worth a report: the files could not be read, which is neither a browser in use nor a file that is no bookmarks file. */
+  get canReport (): boolean {
+    return this.step === 'error' && this.error === 'unreadable'
+  }
+
   /** What would be imported: the file always, a profile when it has a box ticked. */
   get canImport (): boolean {
     if (this.step !== 'choosing') return false
@@ -175,6 +180,11 @@ export class ImportState {
     this.error = null
     this.step = 'choosing'
     this.changed()
+  }
+
+  /** Asks main to open the report form about the last import that could not read its files. Main holds which problem that was. */
+  async report (): Promise<void> {
+    await this.bridge.request('import', { type: 'report' })
   }
 
   async openManager (): Promise<void> {

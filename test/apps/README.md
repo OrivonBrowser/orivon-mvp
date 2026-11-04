@@ -16,8 +16,9 @@ and [`library-a/`](integrations/library-a/) and [`library-b/`](integrations/libr
 [`hid-fixture/`](integrations/hid-fixture/), an Account that asks for USB devices and has a panel that connects one,
 [`test-account/`](integrations/test-account/), an Account that keeps its keys in its own page and signs Nostr events,
 [`ledger-account/`](integrations/ledger-account/), an Account whose keys stay on a Ledger and that signs Ethereum payloads through its USB interface,
-[`crypto-fixture/`](integrations/crypto-fixture/), a Crypto that answers the rules of Nostr and holds no key, and
-[`list-fixture/`](integrations/list-fixture/), an Address list that names one Ethereum path template and holds no address.
+[`crypto-fixture/`](integrations/crypto-fixture/), a Crypto that answers the rules of Nostr and holds no key,
+[`list-fixture/`](integrations/list-fixture/), an Address list that names one Ethereum path template and holds no address, and
+[`onthefly-crypto/`](integrations/onthefly-crypto/), a site that brings the support of its own coin, which uses the person's account and runs for that site alone.
 
 **What it depends on.** `orivon.*` at runtime, and nothing else.
 

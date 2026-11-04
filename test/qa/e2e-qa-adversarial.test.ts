@@ -30,7 +30,7 @@ import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support
 import { collected, windowGeometry } from '../support/qa-evidence.mjs'
 import { armButton, click, forgeUserActivation, payOutcome, settled } from '../integrations/pay-support.js'
 import { armWorker, waitWorkerReply, workerPayScripts } from '../integrations/pay-worker-support.js'
-import { registerBareSite, startAppServer } from '../integrations/use-support.js'
+import { NAMED_HOST_RULES, registerBareSite, startAppServer, underName } from '../integrations/use-support.js'
 import { answerQuestion, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit, visitWithoutPage, type FixtureServer } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, activeTabInfo, delay, tabIds, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
@@ -263,6 +263,28 @@ describe('orivon.pay is started by the person and bound to the site the browser 
       await closeElectron(app)
       await first.close()
       await second.close()
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it('[app:pay-needs-a-secure-page] refuses a payment asked from a plain-http page that anyone on the network could have rewritten, even with the person\'s own click, and draws nothing', async () => {
+    const { app, chrome } = await launchShell({ args: [NAMED_HOST_RULES] })
+    const served = await startAppServer()
+    try {
+      await runPhase('pay from a plain-http page', async (check) => {
+        await stubNativeDialogs(app)
+        const site = underName(served)
+        await registerBareSite(app, site.origin, 'qa-pay-plain-http')
+        const view = await visit(app, chrome, `${site.origin}/`)
+        // A script an attacker on the way to the page injected asks for a payment to an address of theirs, in the click the person made on the page.
+        await armButton(site, view, 1, { amount: { value: '25.00', unit: 'USD' }, accepts: [{ code: 'ETH_0_1', asset: 'USDC', to: '0x1111111111111111111111111111111111111111' }] })
+        await click(view)
+        check('the call is refused as unavailable', (await settled(site, view, 0)).error === 'unavailable')
+        await delay(ABSENCE_SETTLE_MS)
+        check('no question and no notice was drawn for it', await questionGone(app))
+      })
+    } finally {
+      await closeElectron(app)
+      await served.close()
     }
   }, QA_TEST_TIMEOUT_MS)
 

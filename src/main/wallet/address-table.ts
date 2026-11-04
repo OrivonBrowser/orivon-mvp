@@ -9,7 +9,7 @@ import { pathForIndex } from '../../wallet/key-list.js'
 import { compatibleAccounts, listVerdicts, listsFor } from '../../wallet/triage.js'
 import type { SiteAddress } from '../../wallet/triage.js'
 import { WALLET_CONNECT_CODES } from '../../wallet/policy/connect-policy.js'
-import { addressText } from './address-views.js'
+import { accountName, addressText } from './address-views.js'
 import type { AddressDeps } from './address-views.js'
 
 /** The wallet codes in the order the page lists them: Ethereum, Bitcoin, Nostr. */
@@ -69,7 +69,7 @@ export async function cryptoPanels (deps: AddressDeps): Promise<readonly CryptoP
     panels.push({
       code,
       title: cryptoName(code),
-      account: account.offer.summary.label,
+      account: accountName(account.offer.summary),
       accountKey: `${account.offer.entryId}\n${account.offer.summary.id}`,
       lists: lists.map((list, at): ListChoice => ({ id: list.id, label: list.label, isDefault: at === 0 })),
       labels: labelsOf(deps.triage.state(), code)

@@ -7,7 +7,7 @@ import { choiceFor, MAIN_GROUP_ID } from '../../wallet/address-groups.js'
 import type { TriageState } from '../../wallet/address-groups.js'
 import { compatibleAccounts, listsFor, siteAddressFor } from '../../wallet/triage.js'
 import type { TriageSources } from '../../wallet/triage.js'
-import { addressText, shortAddress } from './address-views.js'
+import { accountName, addressText, shortAddress } from './address-views.js'
 import type { AddressDeps } from './address-views.js'
 import { WALLET_CODES, cryptoName } from './address-table.js'
 import type { ConnectionHow, Connections } from './connections.js'
@@ -78,7 +78,7 @@ async function codeOf (deps: ConnectionsDeps, read: TriageSources, state: Triage
     title: cryptoName(code),
     address: text === null ? null : shortAddress(text),
     full: text,
-    account: account?.offer.summary.label ?? 'Account',
+    account: account === undefined ? 'Account' : accountName(account.offer.summary),
     listId: found.ok ? found.address.listId : null,
     lists: account === undefined ? [] : listsFor(read, code, account).map((list) => ({ id: list.id, label: list.label }))
   }

@@ -66,6 +66,21 @@ describe('the helpers describeHostAccess shares', () => {
     }
     expect(friendlyHost('https://a.example/x')).toBe('a.example')
   })
+
+  it('knows a wildcard over a whole top-level or public-suffix name as every site, and one over a single registrable name as not', () => {
+    for (const pattern of ['*://*.com/*', '*://*.eth/*', 'https://*.co.uk/*', 'http://*.COM/*', '*://*.org/', '*://*.localhost/*']) {
+      expect(isAllSitesPattern(pattern), pattern).toBe(true)
+    }
+    for (const pattern of ['*://*.example.com/*', 'https://*.example.co.uk/*', '*://*.vitalik.eth/*', 'https://vitalik.eth/*', 'https://com/*', '*://*.sub.example.com/*']) {
+      expect(isAllSitesPattern(pattern), pattern).toBe(false)
+    }
+  })
+
+  it('words a wildcard over a top-level name as every website', () => {
+    expect(hostWords('*://*.com/*')).toBe('Read and change your data on every website')
+    expect(hostWords('*://*.eth/*')).toBe('Read and change your data on every website')
+    expect(hostWords('*://*.vitalik.eth/*')).toBe('Read and change your data on vitalik.eth and its subdomains')
+  })
 })
 
 describe('describeExtensionInstall reads PERMISSION_WORDS', () => {

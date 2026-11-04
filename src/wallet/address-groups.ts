@@ -8,7 +8,7 @@ import { HARDENED } from './key-list.js'
 export const MAIN_GROUP_ID = 'main'
 export const TRIAGE_VERSION = 1
 
-/** The most main addresses a wallet reads per chain. A separate group's indexes start at this value, so a burst over the main range never holds one. */
+/** The most main addresses a wallet reads per chain. A separate group's indexes start at this value, or at the state's `separateFrom`, so a burst over the main range never holds one. */
 export const MAX_ADDRESSES = 20
 export const MAX_GROUPS = 10_000
 export const MAX_CHOICES = 100_000
@@ -50,6 +50,12 @@ export interface TriageState {
   readonly groups: readonly AddressGroup[]
   readonly choices: readonly SiteChoice[]
   readonly next: Readonly<Record<string, number>>
+  /**
+   * Where a group other than the main one starts counting, in place of `MAX_ADDRESSES`. Left out, it starts there. A state that has
+   * no file of its own (a private session's) sets it to a range the profile's counters never reach, so none of its groups can
+   * hold an index the profile gave another site. Never written to a file or read from one.
+   */
+  readonly separateFrom?: number
 }
 
 export type TriageRefusal =
@@ -68,8 +74,8 @@ export type GroupAllocation = { readonly ok: true, readonly state: TriageState, 
 const refuse = (reason: TriageRefusal): { readonly ok: false, readonly reason: TriageRefusal } => ({ ok: false, reason })
 const done = (state: TriageState): TriageEdit => ({ ok: true, state })
 
-export function emptyTriageState (): TriageState {
-  return { version: TRIAGE_VERSION, groups: [{ id: MAIN_GROUP_ID, label: 'Main', indexes: {} }], choices: [], next: {} }
+export function emptyTriageState (separateFrom?: number): TriageState {
+  return { version: TRIAGE_VERSION, groups: [{ id: MAIN_GROUP_ID, label: 'Main', indexes: {} }], choices: [], next: {}, ...(separateFrom === undefined ? {} : { separateFrom }) }
 }
 
 /** A label the person reads: 1 to 60 characters, trimmed, with no control, bidirectional or separator characters. */
@@ -101,10 +107,10 @@ export function choiceFor (state: TriageState, principal: string, code: string):
 
 /**
  * Gives a group that lacks one the code's next index. The group must exist and must not hold the code yet. A group other than
- * the main one starts at `MAX_ADDRESSES`, so its address is never among the main range the wallet reads.
+ * the main one starts at `MAX_ADDRESSES` (the state's `separateFrom` when it has one), so its address is never among the main range the wallet reads.
  */
 function assign (state: TriageState, groupId: string, code: string): TriageEdit {
-  const index = groupId === MAIN_GROUP_ID ? counterOf(state, code) : Math.max(counterOf(state, code), MAX_ADDRESSES)
+  const index = groupId === MAIN_GROUP_ID ? counterOf(state, code) : Math.max(counterOf(state, code), state.separateFrom ?? MAX_ADDRESSES)
   if (index >= HARDENED) return refuse('exhausted')
   return done({
     ...state,

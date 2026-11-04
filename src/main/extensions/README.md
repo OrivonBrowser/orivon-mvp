@@ -49,6 +49,9 @@ intersection of two match patterns), `manifest-stage-site-access.ts` (the stage 
 `site-access-host-rule.ts` (the host-access rule that holds the list at once) and `details-site-access.ts` (the details
 page's "Site access" card and its `setSiteAccess` request).
 
+What the revocation list does to an extension a Web3site carries: `revoked-extensions.ts` (the site and file hash the list is asked
+about, and the pass that switches off each enabled copy it names).
+
 What a card in the list says at a glance: `extensions-summary.ts` (three chips for each extension: its source, how far it reaches
 in the colours of the one risk table, and its Web3 Score; a row part, so the page reads them as `parts.chips`).
 
@@ -66,7 +69,7 @@ in the colours of the one risk table, and its Web3 Score; a row part, so the pag
 `extensions-view-runner.ts`, `extensions-view.ts`, `granted-host-rule.ts`, `granted-reconcile.ts`,
 `install-lifecycle.ts`, `install-private.ts`, `install-site-runner.ts`, `install-store-runner.ts`,
 `manifest-stage-granted.ts`, `manifest-stage-site-access.ts`, `optional-permissions.ts`,
-`permission-nag-limit.ts`, `permission-prompt-overlay.ts`, `registry-runner.ts`, `registry.ts`, `request-frames.ts`,
+`permission-nag-limit.ts`, `permission-prompt-overlay.ts`, `registry-runner.ts`, `registry.ts`, `request-frames.ts`, `revoked-extensions.ts`,
 `shortcuts-page.ts`, `extensions-summary.ts`, `site-access-host-rule.ts`, `site-access-patterns.ts`, `site-reach-runner.ts`, `site-reach.ts`, `store-download-seam.ts`,
 `store-runner.ts`, `store-test-hook.ts` and `unpack-runner.ts`), `node:crypto`, `node:fs`, `node:path`,
 `adm-zip`, `pbf`,
@@ -86,7 +89,9 @@ words `extensions-view.ts` reuses for the page),
 [`../integrations/integrations-service.ts`](../integrations/integrations-service.ts)'s `IntegrationsService` type
 (`extension-entries.ts` keeps the row of each installed extension through them),
 [`../../integrations/publisher.ts`](../../integrations/publisher.ts)'s `Publisher` type (the baseline `install-site-runner.ts` keeps with an extension a site carries),
-[`../integrations/builtins/extensions.ts`](../integrations/builtins/extensions.ts)'s `builtInRowOf` and `isBuiltInExtension` (`extension-entries.ts` and `extensions-summary.ts` find the extension the build ships through them),
+[`../integrations/builtins/extensions.ts`](../integrations/builtins/extensions.ts)'s `builtInRowOf` and `isBuiltInExtension` (`extension-entries.ts` and `extensions-summary.ts` find the extension the build ships through them, and `install-runner.ts` keeps its id for Orivon's own copy),
+[`../../integrations/revocations.ts`](../../integrations/revocations.ts)'s `indexRevocations` and `RevocationSubject`, with [`../integrations/revocation-store.ts`](../integrations/revocation-store.ts)'s `revocationsInForce` and [`../integrations/bundled-revocations.ts`](../integrations/bundled-revocations.ts) (the list in force before the registry of integrations is published),
+[`../consent/grant-prompt-origin.ts`](../consent/grant-prompt-origin.ts)'s `formatOriginForDisplay` (`install-site-runner.ts` names the site that carries a copy as the question reads it),
 [`../shell/question/`](../shell/question/)'s `QuestionSpec` (the question `extension-install-question.ts` builds),
 [`../../broker/policy/extension-host-patterns.ts`](../../broker/policy/extension-host-patterns.ts)
 (durable: the Chrome match-pattern matcher `extension-host-access.ts` uses for chrome.cookies'
@@ -157,11 +162,30 @@ is installed. The row is the extension's own principal (`chrome-extension://<id>
 the integrations files, so nothing can hold a row for an extension that is gone. uBlock Origin keeps its built-in row; the extension is never removed through the page or the toolbar menu, and the row is off while it is not installed. A refused
 or failed change to the registry of integrations is logged and never undoes or blocks an install, a switch or a removal.
 
+**An id Orivon ships is held by Orivon's own copy alone.** A manifest `key` is public, so a `.zip` or a folder can carry the key of
+uBlock Origin and so its id. `finishInstall` refuses any install whose id is a built-in's unless `installBundled` made it
+(`PendingInstall.bundled`), which keeps `isBuiltInExtension` true only of the copy Orivon installed: what shows 'Built in', what
+has no Remove, and what the built-in row stands for.
+
+**The revocation list reaches an extension a Web3site carries by the site and the file it was added with.** The registry keeps
+both in `source`; the row in the registry of integrations keeps them as `carrier`, so a list that names the file's hash or the
+site turns the row off (`../../integrations/revoked-rows.ts`) and its health reads 'Turned off by Orivon: <reason>'. A copy from
+the store, a file or a folder has neither, and the list names nothing of it. `extensions-subsystem.ts` leaves a named copy out
+of the boot load (the list is read from the build and the profile before the registry of integrations exists, in a private
+runtime from the copy the profile kept), switches it off in the registry like the person's own switch does, so it stays off at
+the next start, and does the same when the revocation feed takes a newer list (`turnOffRevoked`). Turning it on is refused as long
+as the list names it, on the page (`extensions-domain.ts`) and in the subsystem; removing it is allowed. A row of a named copy
+is added off, because the registry of integrations refuses any change that leaves a named row running.
+
+**The question for a copy a site carries is not the store's.** `install-site-runner.ts` hands the question the name of the site;
+the title reads 'Add "X" from <site>?', the first fact says 'Carried by: <site>, not from the Chrome Web Store', and the score line
+says whose copy it judges, judged or not.
+
 ## The suffix rule, applied here
 
 | File | Layer |
 |---|---|
-| `crx.ts`, `crx3-format.ts`, `registry.ts`, `extensions-view.ts`, `extension-commands.ts`, `extension-action-anchor.ts`, `extension-pages-reload.ts`, `store-download-seam.ts`, `extension-prefs.ts`, `extension-media.ts`, `effective-manifest.ts`, `manifest-stage-granted.ts`, `manifest-stage-site-access.ts`, `extensions-detail-parts.ts`, `extensions-page-commands.ts`, `extension-permission-check.ts`, `install-private.ts`, `optional-permissions.ts`, `permission-nag-limit.ts`, `granted-host-rule.ts`, `granted-reconcile.ts`, `details-optional.ts`, `details-media.ts`, `details-private-windows.ts`, `request-frames.ts`, `extension-code-grants.ts`, `extension-install-question.ts`, `extension-entries.ts` | The decision -- no `electron`, unit-tested under plain vitest |
+| `crx.ts`, `crx3-format.ts`, `revoked-extensions.ts`, `registry.ts`, `extensions-view.ts`, `extension-commands.ts`, `extension-action-anchor.ts`, `extension-pages-reload.ts`, `store-download-seam.ts`, `extension-prefs.ts`, `extension-media.ts`, `effective-manifest.ts`, `manifest-stage-granted.ts`, `manifest-stage-site-access.ts`, `extensions-detail-parts.ts`, `extensions-page-commands.ts`, `extension-permission-check.ts`, `install-private.ts`, `optional-permissions.ts`, `permission-nag-limit.ts`, `granted-host-rule.ts`, `granted-reconcile.ts`, `details-optional.ts`, `details-media.ts`, `details-private-windows.ts`, `request-frames.ts`, `extension-code-grants.ts`, `extension-install-question.ts`, `extension-entries.ts` | The decision -- no `electron`, unit-tested under plain vitest |
 | `crx.ts`, `crx3-format.ts`, `registry.ts`, `extensions-view.ts`, `extension-commands.ts`, `extension-action-anchor.ts`, `extension-pages-reload.ts`, `store-download-seam.ts`, `extension-prefs.ts`, `extension-media.ts`, `effective-manifest.ts`, `manifest-stage-granted.ts`, `manifest-stage-site-access.ts`, `extensions-detail-parts.ts`, `extensions-page-commands.ts`, `extension-permission-check.ts`, `install-private.ts`, `optional-permissions.ts`, `permission-nag-limit.ts`, `granted-host-rule.ts`, `granted-reconcile.ts`, `details-optional.ts`, `details-media.ts`, `details-private-windows.ts`, `details-site-access.ts`, `extensions-summary.ts`, `site-access-host-rule.ts`, `site-access-patterns.ts`, `request-frames.ts` | The decision -- no `electron`, unit-tested under plain vitest |
 | `unpack-runner.ts`, `registry-runner.ts`, `install-runner.ts`, `install-store-runner.ts`, `install-site-runner.ts`, `install-lifecycle.ts`, `extension-data.ts`, `extension-storage-clear.ts`, `extensions-view-runner.ts`, `store-runner.ts`, `extension-prefs-runner.ts`, `effective-manifest-runner.ts`, `extension-page-open.ts` | The real I/O |
 | `extension-commands-runner.ts`, `install-extension-commands.ts`, `shortcuts-page.ts` | The keys of extension commands: the table and what a key runs (fakes for everything it reaches), the real session, registry and shell behind it, and what the shortcuts page may ask |

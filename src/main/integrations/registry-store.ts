@@ -52,6 +52,12 @@ export function readInstalledFile (userData: string, log: Log = () => {}): Insta
   return read.kind === 'read' ? { entries: parseInstalledEntries(read.file.entries).entries, handBack: parseHandBack(read.file.handBack) } : { entries: [], handBack: [] }
 }
 
+/** `installed.json` of the folder `userData`, or undefined when it is not there or cannot be read as a file of this version: unlike `readInstalledFile`, what it does not say is not read as "no rows". */
+export function readInstalledFileIfPresent (userData: string, log: Log = () => {}): InstalledFile | undefined {
+  const read = readStoredFile(join(userData, INTEGRATIONS_DIR, INSTALLED_FILE), FILE_VERSION, log, { setAside: false })
+  return read.kind === 'read' ? { entries: parseInstalledEntries(read.file.entries).entries, handBack: parseHandBack(read.file.handBack) } : undefined
+}
+
 /** The rows of the profile folder `userData`, read without a store. */
 export const readInstalledEntries = (userData: string, log: Log = () => {}): readonly IntegrationEntry[] => readInstalledFile(userData, log).entries
 

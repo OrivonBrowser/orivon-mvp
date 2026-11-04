@@ -5,8 +5,11 @@ about one. `log-ring.ts` and `log-file.ts` keep the main process's console outpu
 `logs/current.log` on disk), and with it every line Orivon's utility processes print: `host-output.ts` turns a host's
 piped output into console lines and `host-fork.ts` forks every host that way; `crash-records.ts` and `crash-store.ts` the crash records (`crashes.json`, newest 30,
 dropped after 30 days) and the run marker (`running.json`) that says whether the last run ended in an orderly quit;
-`dumps.ts` and `dump-files.ts` the native crash dumps Crashpad leaves; `diagnostics-service.ts` composes them for one
-run. The report: `diagnostics-facts.ts` shapes the `diagnostics` block, `report-payload.ts` builds the body and cuts
+`dumps.ts` and `dump-files.ts` the native crash dumps Crashpad leaves; `problem-notes.ts` the failures Orivon showed
+that are not crashes, kept in memory for the run, and `problem-hook.ts` the way another folder notes one and links to a
+report about it; `network-hook.ts` how a report reads where each node Orivon runs stands, which `../networks/` fills;
+`diagnostics-service.ts` composes them for one run. `shell-page-log.ts` writes the errors of Orivon's own pages to the log (with `minute-cap.ts`, which bounds a page's lines a minute),
+`shell-console.ts` is the text of those lines and of the lines for a process that ended, and `run-facts.ts` is the first line of a log file. The report: `diagnostics-facts.ts` shapes the `diagnostics` block, `report-payload.ts` builds the body and cuts
 every field to the length the server accepts, `report-text.ts` writes the Markdown for "Copy as text",
 `report-channel.ts` posts and reads the status, `sent-reports.ts` keeps the list of what was sent, and
 `report-domain.ts` is what [`orivon://report`](../../renderer/pages/report/) may ask. `diagnostics-runner.ts` and
@@ -17,9 +20,9 @@ session's copy is removed with its directory.
 is pure, or reads and writes plain files, and runs under plain vitest.
 
 **What it depends on.** `electron` (the runners); [`../pages/`](../pages/) (the internal-domain type, the page ids);
-[`../shell/`](../shell/) (the window registry and the shell scheme, types and one constant, and `tab-tunnel-facts.ts`'s counts of the tabs' tunnel choices, which reach `../route/` for the choice names); [`../settings/`](../settings/)
+[`../shell/`](../shell/) (the window registry and the shell scheme, types and one constant, `tab-tunnel-facts.ts`'s counts of the tabs' tunnel choices, which reach `../route/` for the choice names, and `tab-log-lines.ts`'s reduction of an address to its origin); [`../dev/dev-mode.ts`](../dev/dev-mode.ts) (whether developer mode is on, for the build's channel); [`../settings/`](../settings/)
 (the setting names, to pick which ones a report states); [`../../telemetry/mode.ts`](../../telemetry/mode.ts) (where
-reports go, and the test-build override); [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts) (the write that lands whole or not at all); [`../registry.ts`](../registry.ts) (the `Subsystem` type); [`../../protocols/verifier-host/light-client/endpoint-mask.ts`](../../protocols/verifier-host/light-client/endpoint-mask.ts) (`MASK`, the one mask every shown address and every scrubbed secret goes through, which `secret-scrub.ts` imports and nothing else of the host).
+reports go, and the test-build override); [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts) (the write that lands whole or not at all); [`../registry.ts`](../registry.ts) (the `Subsystem` type); [`../../protocols/verifier-host/light-client/endpoint-mask.ts`](../../protocols/verifier-host/light-client/endpoint-mask.ts) (`MASK`, the one mask every shown address and every scrubbed secret goes through, which `secret-scrub.ts` imports and nothing else of the host); [`../../protocols/account-signer/protocol.ts`](../../protocols/account-signer/protocol.ts) (`SIGNER_SERVICE_NAME`, the one constant, so `dumps.ts` knows the signer's crash by the name the record carries).
 
 **What it must never import.** [`../../renderer/`](../../renderer/), and anything that could reach the person's
 files, passwords or browsing: a report is built from the facts passed to it, never from a store read here.
@@ -74,6 +77,60 @@ the others and leaves them out, and one line a minute says how many came "from t
 host crashes carries no tag and is left out as well: the supervisor reports the exit and its code. This is a `HostLog` option, not
 Nym code here, so another host that runs a library can ask for it.
 
+**A failure that is not a crash is a note, and what else it said is a log line.** A node that does not start, a site's files
+that could not be checked or a page that could not be saved shows the person words and leaves no crash record, so a report
+could not be about it. The code that shows such a failure calls `noteProblem` from [`problem-hook.ts`](problem-hook.ts) with
+the area (`ipfs-node`, `light-client`, `app-setup`, `app-install`, `load`, `page-tools`, `update`, `import`, `startup`), the words it showed, a short reason code and, apart, the detail (`failureDetail` makes it from a caught error), and opens
+`orivon://report` at `problemReportPath(id)` when the person asks to report it: a sheet notes its failure as it is shown, and its
+Report this problem button, which names no note (only main knows which the sheet is about), opens the form there. The hook is filled when diagnostics starts and
+does nothing before and in a unit test, so a failure surface imports it and not the service, as the cards that report a
+crash import [`crash-lookup.ts`](crash-lookup.ts). A note holds the area, the words, the code, when it was first and last
+noted and how many times, and nothing else, because the report's `diagnostics` block promises no address, path or free text:
+what Orivon shows is its own fixed wording, so it can travel there, and a scheme-prefixed address in the words is replaced
+rather than sent. The detail (an error's message, the first five frames of its stack, a state the person did not see) goes
+into one `[problem <id>]` console line instead, which reaches the log with its own box and wording, the scrub and the `~`
+redaction. Noting the same area and words again keeps the note's id, so a card redrawn many times links to one note, and
+writes the line again only after a minute, so a failure that loops cannot fill the 1000-line ring. The notes are the
+newest 30 and live in memory for the run: a failure is worth reporting while the person is looking at it, and a file of
+them would outlive the build that explains them. When a report is about a note and the ring has since lost its line, the
+log starts with that line, kept with the note, so the detail is not gone before it is read.
+
+**A report states where each node stood, in words and a flag.** The `diagnostics` block lists the Ethereum light client, the IPFS node, the
+Swarm node and the Nym tunnel as the Available networks popup shows them: the status word on the card, how the card counts (its
+tone) and whether the person switched it on. Nothing else about a node goes in it, no address, port or message, and
+`buildDiagnostics` copies those four fields and no more, so a reader that knows more cannot widen it. `report-runner.ts` reads it at
+the moment the page asks, through `network-hook.ts`, so this folder does not import the networks folder; a report made before the
+popup's source is built, or in a unit test, lists none. When the block is over its size the group goes after the screens
+and before the problems of the run.
+
+**What else reaches the log, besides what main prints.** Each line below is written through `console`, so it passes the same `scrub`,
+ring, file and redaction as any other. A line about a tab names its page by its origin at most (an app tab's line adds the path):
+never a query, a fragment, a typed value or a website's own text.
+- *Orivon's own pages.* A warning or an error that the window UI, an overlay, the new tab or an `orivon://` page prints, and a preload
+of theirs that throws, is written as `[renderer:<page>] ...` (`shell-page-log.ts`). Whether a page is Orivon's own is read from its
+address when the event fires, so a tab that goes to `orivon://settings` and back is covered only while it shows that page. A website's
+output is never written, because it can carry what the person browses; an app tab's own failures are `[orivon][app <origin and path>]`
+lines of [`app-tab-watch.ts`](../shell/app-tab-watch.ts). A page may write 20 lines a minute, so one that fails in a loop cannot push the
+rest of the 1000-line ring out; the others are counted and one line says "N more messages in the last minute were left out". The 20 is
+*provisional*: a page's real failure rate is unmeasured, and a report in which a page's first 20 lines hid the cause would settle it.
+- *A process that ended.* `[orivon][renderer]` for a page process (what it was, why, its exit code, and for a website's or an
+extension's page the origin it showed) and `[orivon][child]` for the GPU, a utility or the network service (type, service, name, reason,
+exit code), each written together with the crash record. An end that is part of the course of things (`isOrdinaryEnd`) writes neither.
+- *A tab that failed to load, or stopped answering.* `[orivon][load]` for a main frame that failed (Chromium's error name and number, and
+the origin; a cancelled navigation is not one), and two `[orivon][tab]` lines for a page that stops responding and for its recovery with
+how long it lasted; a page waiting on its own alert is not hung. These are written in `../shell/` (`tab-log-lines.ts`).
+- *The start.* One `[orivon][startup]` line after the subsystems have started: how long their hooks took together and the three slowest
+by subsystem and phase (`../subsystem-timing.ts`). A subsystem that fails is a line of its own.
+- *An error that ends the process.* `start.ts` writes an uncaught exception and an unhandled rejection of main to the log, records them
+and exits.
+
+**The first line of a log file says what the run was.** `logs/current.log` and `previous.log` begin with `--- Orivon log of run <id> ---`
+and, after it on the same line, the Orivon version and build, the channel, the platform, architecture and system release, the Electron and
+Chromium versions, whether it was packaged, whether it was a private session, and the names (never the values) of the `ORIVON_*`
+environment switches that were set (`run-facts.ts`, read in `diagnostics-runner.ts`). The line is not in the ring, which holds only what
+the run printed: a report of the run still going carries the same facts in its `diagnostics` block, and a report of the previous run
+carries this line as the first line of its log.
+
 **A report leaves only when the person presses Send.** Nothing here sends on its own, and `ORIVON_TELEMETRY=off` and
 the telemetry consent do not govern it: it is the person's own act, with its own preview. The page never assembles
 what is sent. `report-domain.ts` builds the body from the choices on the form, shows that same body as the preview
@@ -94,10 +151,14 @@ empty). Its modification time is the moment of the crash. `dump-files.ts` also r
 macOS and Windows keep theirs, which has not been measured here. A dump belongs to the crash record written within
 60 seconds of its modification time; a main-process native crash leaves no record of its own, so the next start writes
 an `unclean-exit` record dated at the dump. The newest 10 dumps are kept and any older than 30 days are deleted at
-every start. A dump goes into a report only when the person ticks its box, at most 5 MiB.
+every start. A dump goes into a report only when the person ticks its box, at most 5 MiB. **The account signer's crash keeps its
+record and no dump:** a minidump holds the memory its threads point at, and the process holds up to 64 seeds, so the dump nearest a
+`child-process` record of `Utility:Orivon account signer` is deleted when the record is written, when a report asks for the crash's dump
+and at every start, and `dumpOf` answers none for it (the page then offers no box). A dump of another process written within a minute of the signer's record goes with it, because a dump's time cannot say which process wrote it.
 
 **An unclean exit and a fatal error are one event.** The marker is removed at `will-quit`, so `app.exit()` and a crash
-leave it behind. A fatal error (`start.ts` calls `recordFatal` before `app.exit(1)`) already wrote a record, and the
+leave it behind. A fatal error (`start.ts` calls `recordFatal` before `app.exit(1)`, and so does the start that stops on a
+critical subsystem's failure, before its dialog) already wrote a record, and the
 next start does not add an unclean-exit record for the same run. A renderer crash does not count: it says nothing
 about whether the browser itself ended well.
 

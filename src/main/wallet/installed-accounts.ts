@@ -9,6 +9,8 @@ import type { SubsystemContext } from '../registry.js'
 import type { ProviderContext } from '../standards/standard-router.js'
 import { isVaultDescriptor } from '../passwords/vault-account.js'
 import type { VaultAccountRef } from '../passwords/passwords-provider.js'
+import { accountKeyPinsOf, scopedPins } from './account-key-pins.js'
+import type { AccountKeyPins } from './account-key-pins.js'
 import { ACCOUNT_CODE, createIntegrationAccount } from './integration-account.js'
 import type { AccountCall } from './integration-account.js'
 import { WALLET_PRINCIPAL } from './net-reads.js'
@@ -26,6 +28,8 @@ export interface InstalledAccountsDeps {
   /** Makes a call of `ACCOUNT_0_1` to the integration behind `principal`. */
   readonly callFor: (principal: string) => AccountCall
   readonly strike: (principal: string, reason: string) => void
+  /** The first key each Account answered, held across a new provider for it and across runs. Without it each provider holds its own, in memory. */
+  readonly pins?: AccountKeyPins
   readonly now?: () => number
 }
 
@@ -110,7 +114,12 @@ export function createInstalledAccounts (deps: InstalledAccountsDeps): Installed
   function providerFor (row: IntegrationEntry, principal: string): AccountProvider {
     const held = kept.get(principal)
     if (held !== undefined && held.hash === row.declarationHash) return held.provider
-    const made = createIntegrationAccount({ entry: () => rowOf(row.id), call: deps.callFor(principal), strike: (reason) => { deps.strike(principal, reason) } })
+    const made = createIntegrationAccount({
+      entry: () => rowOf(row.id),
+      call: deps.callFor(principal),
+      strike: (reason) => { deps.strike(principal, reason) },
+      ...(deps.pins === undefined ? {} : { pins: scopedPins(deps.pins, principal) })
+    })
     const { list, refresh } = listed(made, now, changed)
     const provider: AccountProvider = { ...made, accountList: list }
     kept.set(principal, { hash: row.declarationHash, provider, refresh })
@@ -167,7 +176,8 @@ export function installedAccountsOf (ctx: SubsystemContext): InstalledAccounts {
       const parent = scope?.serving as ProviderContext | undefined
       return await standards.router.callInternal(WALLET_PRINCIPAL, ACCOUNT_CODE, fn, args, { provider: principal, ...(parent === undefined ? {} : { parent, signal: parent.signal }) })
     },
-    strike: (principal, reason) => { ctx.integrationHost?.lifetime.strike(principal, 'malformed', reason) }
+    strike: (principal, reason) => { ctx.integrationHost?.lifetime.strike(principal, 'malformed', reason) },
+    pins: accountKeyPinsOf(ctx)
   })
   made.set(ctx, accounts)
   return accounts

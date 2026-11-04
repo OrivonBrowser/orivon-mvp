@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { allocateGroup, groupOf, indexOf } from '../../../wallet/address-groups.js'
 import type { SubsystemContext } from '../../registry.js'
 import { PHRASE_A, fakeKeyring, profileDir } from './keystore-support.js'
 
@@ -71,6 +72,33 @@ describe('the wallet subsystem', () => {
   })
 })
 
+describe('the wallet subsystem and the addresses a site is given', () => {
+  const GROUP = { label: 'a site', codes: ['ETH_0_1', 'BTC_0_1', 'NOSTR_0_1'] }
+
+  it('never gives a private window\'s site the address the profile already gave another site', async () => {
+    const home = profileDir()
+    const normal = createWalletSubsystem({ storage: () => fakeKeyring(), testPhrase: () => undefined, signer })
+    await normal.afterReady?.(ctxFor(home, false))
+    const profile = walletServices()?.triage
+    expect(profile?.edit((state) => allocateGroup(state, { id: 'shop', ...GROUP })).ok).toBe(true)
+    const shop = indexOf(groupOf(profile?.state() as never, 'shop') as never, 'ETH_0_1')
+    expect(shop).toBe(20)
+
+    const privateRun = createWalletSubsystem({ storage: () => fakeKeyring(), testPhrase: () => undefined, signer })
+    await privateRun.afterReady?.(ctxFor(profileDir(), true))
+    const triage = walletServices()?.triage
+    for (const id of ['tracker', 'forum', 'news']) expect(triage?.edit((state) => allocateGroup(state, { id, ...GROUP })).ok).toBe(true)
+    const state = triage?.state()
+    for (const code of GROUP.codes) {
+      const indexes = ['tracker', 'forum', 'news'].map((id) => indexOf(groupOf(state as never, id) as never, code) ?? -1)
+      expect(Math.min(...indexes), code).toBeGreaterThanOrEqual(2 ** 30)
+      expect(new Set(indexes).size).toBe(3)
+      expect(indexes).not.toContain(shop)
+    }
+    expect(indexOf(groupOf(state as never, 'main') as never, 'ETH_0_1'), 'the main address is the profile\'s').toBe(0)
+  })
+})
+
 describe('the wallet subsystem and the signer', () => {
   const KEY_AT = { scheme: 'secp256k1-ecdsa', path: 'm/44\'/60\'/0\'/0/0' }
 
@@ -127,7 +155,7 @@ describe('the wallet subsystem and the signer', () => {
 
     const session = profileDir()
     const borrower = createWalletSubsystem({ storage: () => fakeKeyring(), testPhrase: () => undefined, signer })
-    const allowed = { app: { getPath: () => session }, privateSession: true, privateKeystore: file, integrations: { entries: () => [{ id: 'builtin:orivon-mnemonic' }] } } as unknown as SubsystemContext
+    const allowed = { app: { getPath: () => session }, privateSession: true, privateKeystore: file, integrations: { entries: () => [{ id: 'builtin:orivon-mnemonic' }], onChange: () => () => undefined } } as unknown as SubsystemContext
     await borrower.afterReady?.(allowed)
     await settled()
     expect(await walletServices()?.account.accountList()).toMatchObject([{ id, type: 'mnemonic', state: 'ready', providerOrigin: 'builtin' }])
@@ -154,7 +182,7 @@ describe('the wallet subsystem and the signer', () => {
     try {
       expect(runtime?.launch.kind).toBe('private')
       const ctx = createSubsystemContext(app as never, runtime?.isPrivate === true, null, runtime?.launch.kind === 'private' ? runtime.launch.keystore : undefined)
-      const entries = { entries: () => [{ id: 'builtin:orivon-mnemonic' }] }
+      const entries = { entries: () => [{ id: 'builtin:orivon-mnemonic' }], onChange: () => () => undefined }
       const borrower = createWalletSubsystem({ storage: () => fakeKeyring(), testPhrase: () => undefined, signer })
       await borrower.afterReady?.(Object.create(ctx, { integrations: { value: entries } }) as SubsystemContext)
       await settled()

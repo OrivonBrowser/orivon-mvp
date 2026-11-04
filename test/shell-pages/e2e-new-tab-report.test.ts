@@ -1,5 +1,5 @@
-// The new tab's "Report a bug" button: a small pill with a bug icon in the window's bottom right, which opens
-// orivon://report/ in a tab of its own.
+// The new tab's "Report a bug" button: a small pill with a bug icon in the page's top right, above the search box and the
+// tiles, which opens orivon://report/ in a tab of its own.
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { closeElectronApp } from '../support/e2e-helpers.js'
@@ -16,7 +16,7 @@ const dashboards = (app: ElectronApplication): Page[] => app.windows().filter((w
 const reportPages = (app: ElectronApplication): Page[] => app.windows().filter((w) => w.url().startsWith('orivon://report') && !w.isClosed())
 const tabCount = async (chrome: Page): Promise<number> => await chrome.locator('.tab').count()
 
-it('shows a small "Report a bug" button with a bug icon at the bottom right, and opens the bug report in a tab of its own', async () => {
+it('shows a small "Report a bug" button with a bug icon at the top right, clear of the brand and the search box, and opens the bug report in a tab of its own', async () => {
   const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
   try {
     expect(await waitFor(() => { try { findChrome(app); return true } catch { return false } })).toBe(true)
@@ -30,20 +30,29 @@ it('shows a small "Report a bug" button with a bug icon at the bottom right, and
     expect((await button.textContent())?.trim()).toBe('Report a bug')
     expect(await button.locator('svg').count()).toBe(1)
 
-    // It sits at the bottom of the page, which is the window's corner unless the window is too short for the rows.
-    await button.scrollIntoViewIfNeeded()
+    // It sits in the page's top right corner, on a row above the brand and the search box.
     const placed = await dashboard.evaluate(() => {
       const box = (document.querySelector('#report-bug') as HTMLElement).getBoundingClientRect()
-      const page = document.documentElement
-      return { right: page.clientWidth - box.right, bottom: page.scrollHeight - (box.bottom + window.scrollY), width: box.width, height: box.height }
+      const topOf = (selector: string): number => (document.querySelector(selector) as HTMLElement).getBoundingClientRect().top
+      return {
+        right: document.documentElement.clientWidth - box.right,
+        top: box.top,
+        bottom: box.bottom,
+        width: box.width,
+        height: box.height,
+        brandTop: topOf('.brand'),
+        searchTop: topOf('#search-form')
+      }
     })
-    // At the bottom right corner of the page, and small: a pill, not a banner.
+    // A pill, not a banner.
     expect(placed.right).toBeGreaterThanOrEqual(8)
     expect(placed.right).toBeLessThanOrEqual(24)
-    expect(placed.bottom).toBeGreaterThanOrEqual(8)
-    expect(placed.bottom).toBeLessThanOrEqual(24)
+    expect(placed.top).toBeGreaterThanOrEqual(8)
+    expect(placed.top).toBeLessThanOrEqual(24)
     expect(placed.height).toBeLessThanOrEqual(36)
     expect(placed.width).toBeLessThanOrEqual(160)
+    expect(placed.bottom).toBeLessThanOrEqual(placed.brandTop)
+    expect(placed.bottom).toBeLessThanOrEqual(placed.searchTop)
 
     const before = await tabCount(chrome)
     await button.click()

@@ -29,9 +29,11 @@ signing libraries anywhere in the wallet.
 
 **Every signature and every private message is confirmed.** The module puts `signEvent`, `nip44Encrypt` and
 `nip44Decrypt` in the `account` section, which asks on every call, so a kind never makes a signature silent. The kind
-only sets how the confirmation reads: `nostrTone` is high for a delegation and for kinds 0, 3, 5, 10002 and 22242
-(who a key is, who it follows, what it deletes, where it publishes, a login), medium for 4 and 14 and for a kind it does
-not know, and low for 1, 6 and 7. A test keeps the low kinds equal to the ones `src/nostr/kind-screening.ts` lets through.
+only sets how the confirmation reads: `nostrTone` is high for a delegation and for kinds 0, 3, 5, 10002, 22242 and 27235
+(who a key is, who it follows, what it deletes, where it publishes, a login to a relay, a login to a web address), medium for
+4 and 14 and for a kind it does not know, and low for 1, 6 and 7. A login names where it works: the facts of a kind 22242
+carry its relay and those of a kind 27235 its method and address, each as the host first and the whole address after it, quoted, and a login that does not name exactly one place,
+names a place that is no `ws:`/`wss:` (relay) or `http:`/`https:` (address) URL, or hides a host behind a user name, reads as unreadable, so the person is never asked to sign a login without being told what it logs into. A test keeps the low kinds equal to the ones `src/nostr/kind-screening.ts` lets through.
 `getPublicKey` is in the `addresses` section and is `local`, so reading the key asks nothing once the site holds the grant.
 
 **The module says `createdAt`.** A name in a module's type language is camelCase, so `created_at` cannot be a field of

@@ -15,7 +15,8 @@ Everything else runs under plain Node and would outlive a change of the engine.
 **What it depends on.** `node:sqlite` (Node's own: Rule 8), `node:fs/promises`;
 [`../browsing/`](../browsing/) (the bookmark tree's types and the address check);
 [`../history/`](../history/) (the import filter and the row shape); [`../pages/internal-ipc.ts`](../pages/internal-ipc.ts)
-(the shape of a page's domain); [`../shell/file-dialogs.ts`](../shell/file-dialogs.ts).
+(the shape of a page's domain); [`../shell/file-dialogs.ts`](../shell/file-dialogs.ts);
+[`../diagnostics/problem-hook.ts`](../diagnostics/problem-hook.ts) (noting a read that failed, and where a report about it opens).
 
 **What it must never import.** [`../shell/tabs.ts`](../shell/tabs.ts), and any renderer code. Nothing in this
 directory may write to another browser's files, or read a file other than the six it names.
@@ -50,3 +51,11 @@ bookmarks as they were when the person has none yet, and otherwise into one fold
 
 **A private window reads nothing.** `import-domain.ts` answers every request with `{ private: true }` before it
 looks at the request, and the page shows one message.
+
+**A profile or a file that cannot be read is a problem a report can be about; a browser in use is not.** An import ends
+`unreadable` when its files could not be read for no reason the person can act on (a database that is not one, a
+shape the reader does not know), `locked` when the other browser holds them, and `format` for a file that is no
+bookmarks file. Only the first is noted: `import-domain.ts` notes it in area `import`, with the words the page shows
+("This profile could not be read.", "This file could not be read."), the code `unreadable` and what was thrown as the
+detail, which reaches the log only. The page's "Report this problem" button asks main to open the form, and the domain
+opens it at the note it holds for the last import, never one the page names; an import that went through clears it.
