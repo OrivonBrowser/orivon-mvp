@@ -649,8 +649,7 @@ page is a secure one (`https:`, a local file or this computer: a call from a pla
   own Confirm and the words "Step n of m", asked for the facts of the bytes to sign. A price that changed between the sheet and Pay
   draws the sheet again.
 - **The routes** are the built-in facilitators and the ones the person installed. The built-in ones are the direct transfer (Ether, the
-  pinned tokens USDC, USDT, DAI and WETH on Ethereum, and Bitcoin on-chain), Uniswap (Ether or a pinned token other than WETH into the token the
-  payee wants), THORChain (Bitcoin for Ether or USDC, and either of them for Bitcoin) and Boltz (Bitcoin into a Lightning invoice, with the
+  pinned tokens USDC, USDT, DAI and WETH on Ethereum, and Bitcoin on-chain), Uniswap (Ether, USDC or DAI into USDC, USDT or DAI), THORChain (Bitcoin for Ether or USDC, and either of them for Bitcoin) and Boltz (Bitcoin into a Lightning invoice, with the
   refund the person signs if the service does not pay). A route of several steps is planned over these and carried out step by
   step: a later step is prepared when its turn comes, from what the step before it delivered, and is not signed if that is less than
   it was prepared for. An integration of the type payment can add facilitators: the browser asks it for quotes with the pair and

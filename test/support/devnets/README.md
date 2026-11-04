@@ -43,8 +43,7 @@ the spec's helpers sit beside it in `test/integrations/` (`pay-route-*.ts`), so 
 | Bitcoin into Ether through THORChain, then a direct transfer to the payee | `bitcoind-esplora` for the deposit, `anvil` (chain id 1) for the payout | `thorchain-mock` prices the swap and names the vault; the network's own part, the payout, is a stand-in contract at the router's pinned address that sends the Ether and logs `TransferOut` with the memo the real router writes |
 | Bitcoin into a Lightning invoice through Boltz | `bitcoind-esplora` | A model of Boltz in the process of the spec: it makes a swap with a real taproot lockup, and claims it with a real signature once it is confirmed (or sleeps, for the refund test, which mines to the swap's timeout and watches the refund confirm) |
 
-Boltz's own regtest cannot carry this route. The image that serves its API is not published (`ORIVON_BOLTZ_REGTEST_IMAGE` names
-one when there is one), and the image that is has the nodes and no explorer for the executors to read the lockup from. The model is
+Boltz's own regtest cannot carry this route. No public image that serves its API is known to this repository (`ORIVON_BOLTZ_REGTEST_IMAGE` names one when there is one), and the pinned `boltz/regtest` has the nodes and no explorer for the executors to read the lockup from. The model is
 honest about what Boltz does on chain; the Boltz API's own answers stay covered by
 [`e2e-pay-boltz-regtest.test.ts`](../../integrations/e2e-pay-boltz-regtest.test.ts), which runs against the real image when it is given.
 
