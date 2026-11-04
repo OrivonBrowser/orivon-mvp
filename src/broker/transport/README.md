@@ -127,6 +127,11 @@ call it began, and the two kinds never reach each other.
 origin from the frame, and hands the host the sending WebContents, a `stillOn` for the page that asked, and a `grant` it calls once it
 has decided to show a sheet. The payload holds no origin, tab or permission, and a key it does not name is `invalid`.
 
+**Only a secure page can ask.** A page whose origin is plain `http:` to a name that is not this computer is answered `unavailable` before the question is drawn
+(`isSecurePageOrigin` in [`../policy/origin.ts`](../policy/origin.ts): `https:`, a local file, or `http:` to `localhost` or a loopback address pass). Its script is
+written by whoever is on the way to it, and with the script the address a payment is made to; the browser's gate (`src/main/payments/pay-request.ts`) checks the
+same line again, so a payment main builds for a page is held to it too.
+
 **The site's right to ask is drawn here and held by the host.** `grant` asks the person through the question `use.request` draws (one
 question per frame at a time, an answer recorded only while the page is still on its origin) for the `request` group of `PAY_0_1`,
 then checks it as a call of the module's one function, so a refusal, a Not now and a taken-back right all read `denied`. What it

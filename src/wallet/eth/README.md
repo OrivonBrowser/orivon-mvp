@@ -83,7 +83,9 @@ allow-revert flag and is shown) and names every address that is paid, so a swap 
 someone the sheet did not name. A recipient that is not the signer is written into the headline. The parser takes only the canonical encoding (offsets,
 zero padding and length exact), because a lax reader and the contract would otherwise read two different calls from one set of bytes. A call to a pinned
 router that has no steps, an unknown command, a reserved bit, more than twelve commands or an encoding the parser will not read is rated severe (the
-black-on-red sheet) whatever its kind, as is an unlimited approval; a router that is not pinned is no router and reads as an unknown contract call. The
+black-on-red sheet) whatever its kind, as is an unlimited approval, and so is Ether sent with the call that no step that cannot be skipped wraps or pays out (a sweep, a
+whole-balance transfer or a payout of every share empties the router; a partial transfer, however small, takes only its own amount), because what stays in the router
+is there for anyone to sweep; a router that is not pinned is no router and reads as an unknown contract call. The
 slippage a swap allows is not in the calldata and is not claimed: it is the input amount the sheet shows ("up to"), which the router enforces.
 
 **The vectors are frozen and say where each came from.** A row that names a specification, documentation page or test file
