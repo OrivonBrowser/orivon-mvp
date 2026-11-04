@@ -26,7 +26,7 @@ export interface KeyPins {
   /** Holds `key`; false when it could not be held (the limit, or the file would not be written), and the key is then not believed. A name already held keeps its key. */
   put: (name: string, key: Uint8Array) => boolean
   /** Records that the Account answered another key for a name already held. */
-  changed: () => void
+  changed?: () => void
 }
 
 export interface AccountKeyPins {
