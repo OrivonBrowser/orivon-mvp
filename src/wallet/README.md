@@ -49,7 +49,11 @@ only. A site that changes list or account keeps its group's index, and an index 
 not after a site is forgotten, a list is removed and installed again, or an account is removed and imported again.
 Counters are never lowered, and `parseTriageState` raises one that is not above every index a group holds. The main
 group takes a code's first index before any other group does. The cost is that with several accounts or lists in use
-one account's used indexes have gaps, so another wallet restoring the phrase may need a gap limit above 20.
+one account's used indexes have gaps, so another wallet restoring the phrase may need a gap limit above 20. A state with no file of its own
+(a private session's) sets `separateFrom`: its separate groups count from there, a random point at or above 2^30 that the
+profile's counters cannot reach, so it never gives a site an index the profile gave another; the main group still takes the
+first index of the profile. A file that cannot be read is replaced by `salvagedState`, which keeps the main group's indexes
+and puts every counter above every index the file names, whatever its version.
 
 **Only derivation lists reach a site.** A fixed list names addresses the person holds no key for. It is shown, never
 made a default for a site and never offered; a fixed default is skipped for the first derivation list. A derivation

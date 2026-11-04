@@ -4,7 +4,7 @@
 
 import { parseStandardCode } from '../broker/policy/standard-code.js'
 import {
-  MAIN_GROUP_ID, MAX_CHOICES, MAX_GROUPS, TRIAGE_VERSION, isAddressGroupId, isChoiceNaming, isChoicePrincipal, isValidLabel
+  MAIN_GROUP_ID, MAX_CHOICES, MAX_GROUPS, TRIAGE_VERSION, emptyTriageState, isAddressGroupId, isChoiceNaming, isChoicePrincipal, isValidLabel
 } from './address-groups.js'
 import type { AddressGroup, SiteChoice, TriageState } from './address-groups.js'
 import { HARDENED } from './key-list.js'
@@ -113,4 +113,36 @@ export function parseTriageState (raw: unknown, options: ParseOptions): ParsedTr
     if (error instanceof Refusal) return { ok: false, reason: error.reason }
     throw error
   }
+}
+
+const isPlain = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/**
+ * The state to start over with in place of a file that could not be read (a newer version's, or one that is damaged): empty, except that
+ * it remembers the indexes the file handed out. The main group keeps the index it had for each code, so the person's main address stays,
+ * and every counter is above every index any group of the file holds, so no site is ever given an address another site was given.
+ * It reads indexes alone, in a file of any version, and trusts nothing else in it: a value that is not an index, or a code that is not
+ * a code, adds nothing.
+ */
+export function salvagedState (raw: unknown): TriageState {
+  const main: Record<string, number> = {}
+  const next: Record<string, number> = {}
+  const top = isPlain(raw) ? raw : {}
+  const count = (code: string, atLeast: number): void => {
+    if (Object.hasOwn(next, code) || Object.keys(next).length < MAX_CODES) next[code] = Math.max(next[code] ?? 0, atLeast)
+  }
+  const codesOf = (value: unknown): Array<[string, number]> => isPlain(value)
+    ? Object.entries(value).filter((entry): entry is [string, number] => parseStandardCode(entry[0]) !== null && typeof entry[1] === 'number' && Number.isInteger(entry[1]) && entry[1] >= 0)
+    : []
+  for (const group of Array.isArray(top.groups) ? top.groups.slice(0, MAX_GROUPS) : []) {
+    if (!isPlain(group)) continue
+    for (const [code, index] of codesOf(group.indexes)) {
+      if (index >= HARDENED) continue
+      count(code, index + 1)
+      if (group.id === MAIN_GROUP_ID && Object.hasOwn(next, code)) main[code] = index
+    }
+  }
+  for (const [code, counter] of codesOf(top.next)) if (counter <= HARDENED) count(code, counter)
+  const state = emptyTriageState()
+  return { ...state, groups: [{ id: MAIN_GROUP_ID, label: 'Main', indexes: main }], next }
 }

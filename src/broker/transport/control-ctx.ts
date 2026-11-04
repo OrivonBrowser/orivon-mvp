@@ -86,6 +86,12 @@ export interface CompatTools {
   readonly ask: (codes: readonly string[], groups: readonly string[]) => Promise<void>
   /** Takes the frame's one place for an open question, as `ask` does while it waits, for a notice the shim shows in its stead; `limit` while another question holds it. Returns the release. */
   readonly holdQuestion: () => () => void
+  /** The signal a notice shown in a question's stead ends on: the page no longer waits (`abandoned`), or the question's own clock (`COMPAT_ASK_MS`) ran out. */
+  readonly noticeSignal: () => AbortSignal
+  /** Whether asking for `codes` and `groups` would draw nothing because the person already answered Not now (for these codes or for the visit) and nothing is granted in full. */
+  readonly declined: (codes: readonly string[], groups: readonly string[]) => boolean
+  /** Records a Not now for `codes` and `groups` and for the rest of the visit, as the person's own would be, when the page that asked is still on the origin: the mark a notice leaves in a question's stead. */
+  readonly decline: (codes: readonly string[], groups: readonly string[]) => void
   /** One call of a function of a granted code, as the origin's own `use.call`. */
   readonly call: (code: string, fn: string, args: readonly unknown[]) => Promise<unknown>
   /** Takes one group of a code back from the origin. */
