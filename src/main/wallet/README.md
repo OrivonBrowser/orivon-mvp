@@ -48,7 +48,7 @@ main addresses, what they hold and the last things it signed, built by `wallet-s
 | `net-reads.ts` | `createNetReads`: the Crypto's chain, transaction and Bitcoin reads under `internal:wallet`, bound to the read-only codes and capped per site; its `broadcast` sends a payment the person just confirmed |
 | `wallet-decode.ts` | `createWalletDecoder`: the module's decoder run per call, with the Bitcoin decoder bound to the caller's addresses |
 | `btc-context.ts` | `btcContextOf`: the scripts the person owns and the network, for the Bitcoin decoder |
-| `operation-rating.ts` | `rateOperation`: the operation score shown on a sheet |
+| `operation-rating.ts` | `rateOperation`: the operation score shown on a sheet; "not rated" unless both the contract and the address that gains power have a score |
 | `confirm-facts.ts` | `factsFromLine`: a decoder's line as the sheet's headline, rows and chips; `withNotes` adds words that came with a request as rows of its own box |
 | `connections.ts` | `createConnections`: `<userData>/wallet/connections.json`, one `{principal, code, connectedAt, how, switchedOff}` per grant, `switchedOff` naming the groups the person took back; `forget(origin)` (the record and the address choices of the site and its integrations) and `forgetAllSites()`; memory only in a private session, and no page whose grants are not written is written |
 | `address-views.ts` | `viewFor`: the address a caller has for a code, whose Account holds it, and the address each list would give, computed from the triage and the Account's public key |

@@ -4648,6 +4648,77 @@ PT-FX-66-4  A connect in a window with no Account cannot be told from a declined
   Expected:  Steps 1 and 2: the second call answers 4001 within a second, with nothing drawn. Steps 3 and 4: both answer 4001 at about 130 seconds and close what was drawn. Step 5: a notice is drawn again, because the visit has ended. Step 6: the same moments, with denied for Nostr and -32000 for Bitcoin
   Failure:   A second call that draws again, waits, or answers late in step 1 but not in step 2; -32603 after four minutes in step 3
   Evidence:  The page's log of times and codes for the four runs
+### FX-71 Later legs and deadlines: a later leg prepared for less than the payee is owed stops, a parked leg is checked again before it is signed, and a request's deadline is kept by the sheet and the runner
+
+````
+PT-FX-71-1  The payment sheet offers no route that would end after the request's deadline, and refuses Pay once the deadline has passed, on Windows and macOS
+  Added:     2026-11-04, FX-71, branch wip/int-FX-71
+  Check:     A page that calls orivon.pay with a deadline two minutes ahead gets a sheet whose rows all finish before it; a deadline ten seconds ahead gets a sheet with no row and the words that say why; and Pay pressed after the deadline of the first sheet draws the sheet again with no row to pay and starts nothing
+  Why here:  The end-to-end spec proves the rows and the words under a headless Linux window with a deadline far from the routes' times; the pass of a real clock past the deadline while a sheet stays open, and how the redrawn sheet reads to a person on each system, are only seen on a real run of each
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on a Windows and a macOS computer, started by hand with ORIVON_TEST_WALLET_MNEMONIC set to a recovery phrase of the tester's own and ORIVON_TEST_PAYMENTS_POLL_MS=2000, so the fake facilitators answer. A page of any origin whose button calls orivon.pay for 25.00 USD with an accept of USDC on Ethereum and a deadline given as an ISO 8601 time in UTC, as test/integrations/e2e-pay-sheet.test.ts shows
+  Steps:     1. Press the page's button with a deadline two minutes ahead (allow the site to ask the first time) and read the rows and the Pay by line. 2. Leave the sheet open until two minutes have passed, then press Pay (twice if the sheet asks for two presses). 3. Read the sheet. 4. Press Cancel. 5. Press the page's button again with a deadline ten seconds ahead and read the sheet. 6. Press Cancel
+  Expected:  Step 1: at least one numbered row, each taking under two minutes, and a Pay by line with the deadline in UTC. Step 2 and 3: the sheet is drawn again with no row and the notice 'The deadline the site set for this payment has passed. Nothing was sent.'; the page is not paid and no signature sheet opens. Step 4: the page is answered denied. Step 5: no row, the notice 'No route can finish before the deadline the site set.', and the accepting button is dimmed. Step 6: the page is answered denied
+  Failure:   A signature sheet after step 2: Pay was taken after the deadline. A row in step 5 that takes longer than ten seconds: the deadline is not read against the route's time. A notice that says the price changed or that nothing can pay: the sheet does not say why. A sheet at step 3 that still lists a row
+  Evidence:  A screenshot of the sheet at steps 1, 3 and 5 on each system, and the page's answer after steps 4 and 6
+  Status:    open
+````
+
+### FX-65 Wallet signing and what the sheet reads: a PSBT signs only its request's own index, Nostr logins name their relay or URL, an NFT transfer reads as one, THORChain's vault and memo are shown, an unrated token lends no operation score
+
+````
+PT-FX-65-1  A site with an address of its own cannot have the main address's coins spent through a PSBT it hands to the wallet
+  Added:     2026-11-03, FX-65, branch wip/int-FX-65
+  Check:     That a Bitcoin page given "a separate address" which hands BTC_0_1.signTransaction a PSBT spending a coin of the main address (its public key and path in the input's key origin) gets no signature, and that the same PSBT is signed for the main group's own page
+  Why here:  The unit specs build the PSBT from the published test phrase; only a real wallet with two sites on two indexes of one account and a coin the chain really holds shows that the refusal reaches the page as an error and that nothing is broadcast
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a throwaway recovery phrase on Bitcoin regtest (never a phrase that holds money). Two test pages that ask for a Bitcoin address, one let in with an address of its own. A regtest coin sent to the main address
+  Steps:     1. Open both pages and read the address each is given. 2. From the page with the address of its own, ask the wallet to sign a PSBT that spends the main address's coin and pays to the page's own address (the page learns the main key from the coin's earlier spend). 3. Read the page's answer. 4. From the main page, sign the same PSBT. 5. Read the sheet in step 4 before pressing Confirm
+  Expected:  Step 3: the call fails with the wallet's could-not-sign answer, whether or not a sheet was drawn first, and nothing is signed. Step 4: the main page is asked and the signature is returned
+  Failure:   A signature returned to the page with the address of its own: another address's coins were spent under its request
+  Evidence:  The two pages' console output and a screenshot of the sheet in step 4
+  Status:    open
+
+PT-FX-65-2  A Nostr relay login and an HTTP login say where they work, on a real relay and a real HTTP service
+  Added:     2026-11-03, FX-65, branch wip/int-FX-65
+  Check:     That the sheet for a kind 22242 event names its relay and the sheet for a kind 27235 event names its method and address, that a login event without them reads as unreadable, and that a relay and a file service that require the login accept the signature when the person confirms
+  Why here:  The unit specs read the event bytes; only a real NIP-42 relay and a NIP-98 service show that what the sheet names is what the service takes the login for
+  Setup:     A normal window on a throwaway profile with a Nostr identity; a test page that calls NOSTR_0_1.signEvent; a NIP-42 relay the tester runs and a NIP-98 file service the tester runs, each on a name the tester controls
+  Steps:     1. From the page, request a kind 22242 event for the relay's challenge and read the sheet. 2. Confirm and let the page authenticate. 3. Request a kind 27235 event for a POST to the service and read the sheet. 4. Confirm and let the page upload a file. 5. Request a kind 22242 event with no relay tag and another with two relay tags, and read each sheet
+  Expected:  Step 1: the sheet names the relay and the tone is high. Step 3: the sheet reads an HTTP login with the method and the address. Steps 2 and 4: the services accept the login. Step 5: both sheets read as unreadable and severe
+  Failure:   A login sheet that does not name its relay or its address: the person cannot tell which service the key logs into
+  Evidence:  A screenshot of each sheet and the services' logs of the accepted logins
+  Status:    open
+
+PT-FX-65-3  A transferFrom or an approve at an NFT collection the browser does not know says it may move an NFT, on a real collection
+  Added:     2026-11-03, FX-65, branch wip/int-FX-65
+  Check:     That the sheet for a transferFrom or an approve at a real ERC-721 collection the browser does not know warns that it may move or hand over a token number, and rates a transferFrom severe
+  Why here:  The unit specs use made-up addresses; only a real collection on a test network shows that the wording matches what the call does to the token
+  Setup:     A test build of this branch on Windows and macOS with a throwaway Ethereum account on a test network that has an ERC-721 collection the tester owns a token of; a test page that calls ETH_0_1.signTransaction with calldata the tester gives it
+  Steps:     1. Send transferFrom(owner, other, id) at the collection and read the sheet. 2. Send approve(other, id) and read the sheet. 3. Reject each sheet
+  Expected:  Step 1: the sheet says that, if the contract is an NFT collection, the call sends token number id, and is severe. Step 2: it says the call hands the other address token number id
+  Failure:   A sheet that reads the token number as an amount only
+  Evidence:  A screenshot of each sheet
+  Status:    open
+
+PT-FX-65-4  A deposit to THORChain's router whose vault and memo a page chose shows the vault with a warning and the memo's destination as the page's text, on the real router
+  Added:     2026-11-03, FX-65, branch wip/int-FX-65
+  Check:     That the sheet for a depositWithExpiry call to the router pinned for Ethereum names the vault with a warning, shows the memo's destination quoted under a label that is not To, does not repeat it in the headline, and reads "not rated" for the operation when the vault is one nobody judged
+  Why here:  The unit specs use a made-up vault; only the real router address and the real score provider show that the sheet reads as intended and that a vault the provider has no score for leaves the operation unrated
+  Setup:     A test build of this branch on Windows and macOS with a throwaway Ethereum account; a test page that calls ETH_0_1.signTransaction with calldata the tester gives it; the mainnet router address as the call's target (the sheet is rejected, nothing is sent)
+  Steps:     1. Send depositWithExpiry to the router with the tester's own address as the vault and the memo "=:BTC.BTC:your wallet:0" and read the sheet. 2. Reject it
+  Expected:  Step 1: the headline does not repeat "your wallet", the memo destination is a quoted row, the vault has a warning, and the operation score reads not rated
+  Failure:   A row labelled To that holds the memo's text, or a level on the operation for a vault nobody judged
+  Evidence:  A screenshot of the sheet
+  Status:    open
+
+PT-FX-65-5  An approval at a contract nobody rated shows no score even when the spender is a well-rated one, with a real score provider
+  Added:     2026-11-03, FX-65, branch wip/int-FX-65
+  Check:     That the sheet for approve(spender, amount) called at an unrated contract, with a spender the person's Web3 Score provider rates, reads "not rated" for the operation, and that the same call at a rated token shows the lower of the two levels
+  Why here:  The unit specs use made-up scores; only the real provider shows which contracts and spenders it rates, and that the operation score on the sheet is the one it gave
+  Setup:     A normal window with the default Web3 Score provider; a test page that calls ETH_0_1.signTransaction with calldata the tester gives it; one contract the provider has no score for and one it rates; a spender it rates
+  Steps:     1. Call approve at the unrated contract with the rated spender and read the sheet. 2. Call it at the rated token and read the sheet. 3. Reject each
+  Expected:  Step 1: the operation reads not rated. Step 2: the operation shows the lower level and the provider that gave it
+  Failure:   A level shown in step 1: the spender lent its score to a contract nobody judged
+  Evidence:  A screenshot of each sheet
   Status:    open
 ````
 ### FX-64 Host lifecycle: no host starts again during its removal, a revoked on-the-fly integration ends while its site is open, a hidden host cannot open a print dialog
@@ -4684,5 +4755,56 @@ PT-FX-64-3  A hidden integration page that calls window.print() raises no print 
   Expected:  Step 2: no print dialog, panel or window appears anywhere, and the browser stays responsive. Step 3: the print queue holds nothing from the browser.
   Failure:   A print dialog or panel on screen: the sandbox was not applied to the host's document. A browser that stops answering until the dialog is closed: the page's call blocks its renderer.
   Evidence:  A screen recording of step 2 and the print queue after step 3
+  Status:    open
+````
+
+### FX-70 An Ether payout from THORChain is not read as paid when the router took it back, and a THORChain leg in progress keeps its swap across a relaunch
+
+````
+PT-FX-70-1  The pinned THORChain router, on a fork of mainnet, hands the Ether of a payout to a proxy wallet back to the vault, and the browser refuses that payee
+  Added:     2026-11-04, FX-70, branch wip/int-FX-70
+  Check:     What the real router at the pinned address writes when its send of Ether to a contract with a fallback fails, and that the browser refuses to promise an Ether payout to that contract
+  Why here:  The unit tests use a router the test wrote: the event the real router writes for a bounced send (its name, fields and whether it exists in the pinned version) and the 2300-gas behaviour are only seen against the real bytecode at the pinned address
+  Setup:     ORIVON_DEVNETS=1 and Docker (test/support/devnets/README.md); anvil forking mainnet at a recent block with the vault account impersonated; a Safe proxy deployed at a fresh address, and a plain account
+  Steps:     1. From the impersonated vault call transferOut on the pinned router with the Ether value, the proxy as the payee and the memo OUT:<64 hex digits>. 2. Read the receipt's logs and the balances of the vault and the proxy before and after. 3. Repeat with the plain account as the payee. 4. In a build of this branch, confirm a Bitcoin to Ether payment whose receiving address is the proxy, and again the plain account
+  Expected:  Step 2: the proxy's balance is unchanged and the vault's too (the Ether came back), and the receipt carries a TransferOut for the proxy; note every other log the router wrote, and whether one has the first topic keccak256("TransferFailed(address,address,address,uint256,string)"). Step 3: the plain account's balance rose by the value. Step 4: the proxy is refused with a line about a contract and nothing is signed; the plain account goes on to the signature sheet.
+  Failure:   A proxy balance that rose: the router delivered, so the refusal is stricter than needed. No TransferFailed log in step 2: the router writes none, and only the refusal of step 4 protects the payee, which the tester reports so that the log check can be dropped or its signature corrected. A contract payee that reaches the signature sheet in step 4: the code was not read.
+  Evidence:  The receipt's logs and the four balances, and a screenshot of the refusal and of the sheet
+  Status:    open
+
+PT-FX-70-2  A Bitcoin to Ether payment is quit mid-swap and relaunched, on Windows and macOS, and still ends paid
+  Added:     2026-11-04, FX-70, branch wip/int-FX-70
+  Check:     A THORChain leg whose deposit is in and whose payout is awaited is taken up again at the next launch from the file, watched on the destination chain, and ends paid without a second payment
+  Why here:  The unit test writes and reads the file in one process and drives the executor with fakes; the real quit, the real file in the profile and the real executor ports after a relaunch are only seen on each system
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; the THORNode mock and a Bitcoin regtest node from test/support/devnets (ORIVON_DEVNETS=1) with a payee that is an account; a shop page that asks for Ether and is paid through Bitcoin
+  Steps:     1. Pay through the route with the THORChain leg and wait until the panel says the deposit is in and the payout is awaited. 2. Quit the browser. 3. Make the mock list the payout and the destination chain show it. 4. Start the browser again and open orivon://wallet. 5. Wait a minute without paying again.
+  Expected:  After step 4 the payment is listed as waiting for the payout, never as stopped by a check; after step 5 it is gone as paid, the shop is told it was paid, and the Bitcoin wallet shows one deposit only.
+  Failure:   A payment shown as stopped by a check before a step, or a record under Unreadable payments: the swap the leg waits on was lost across the restart. A second deposit: the leg was started again.
+  Evidence:  The payments panel after steps 1, 4 and 5, and the wallet's Bitcoin history
+  Status:    open
+````
+### FX-61 The verifier and names: a record an installed resolver chose is held and worded as a resolver's, and .localdomain is not an installed resolver's to claim
+
+````
+PT-FX-61-1  The question about a name an installed resolver pointed at says a resolver chose it, in a real window on Windows and macOS
+  Added:     2026-11-03, FX-61, branch wip/int-FX-61
+  Check:     That a site holding a broad grant, loaded under a name an installed name resolver answers, is held back with a question that names the resolver and says it does not prove its answers, with a button that says "Load what the resolver says", and that the page behind it says a name resolver you installed said where the name points
+  Why here:  The unit specs compare the words and the e2e specs press the real buttons in a stand-in window; only a person in each system's real window reads whether the question reads as the resolver's and not as the light client's or an Ethereum node's, and whether the double press is hard to take by accident
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a Web3site fixture that holds the Account grant, was just given it and has no confirmation yet, under a name in a namespace only the fixture resolver serves (no node override); a name resolver fixture integration installed through the real flow for that namespace, answering with a CID
+  Steps:     1. Reload the site. 2. Read the held page and the question without answering. 3. Press Not now. 4. Reload the site and press 'Load what the resolver says' once, then twice. 5. Open Site information
+  Expected:  Step 2: the page reads "A name resolver you installed said where this name points", and the question reads "<resolver> is a name resolver you installed, and it does not prove its answers", with buttons "Not now" and "Load what the resolver says" and nothing about an Ethereum node. Step 3: Not now leaves the held page. Step 4: the load button asks for a second press and then loads the CID. Step 5: names the resolver as the one that said so, not proven
+  Failure:   A question that says "Ethereum node" or "Helios": the resolver is worded as a node. The site running with no question: the resolver's word is counted as checked again
+  Evidence:  A screenshot of the held page, of the question, and of Site information on each system
+  Status:    open
+
+PT-FX-61-2  A name resolver cannot take .localdomain from a network that uses it, and the router's own name still opens
+  Added:     2026-11-03, FX-61, branch wip/int-FX-61
+  Check:     That an integration declaring a name resolver for `.localdomain` is refused at install as a reserved name, and that an address such as `http://router.localdomain/` on a network whose router answers it still reaches the router and is not sent to Orivon's own verifier
+  Why here:  The unit specs read the lists of reserved and home-network names; only a computer on a network that really names its machines under `.localdomain` shows that the name still reaches the router and that the install is refused before the launch map is built
+  Setup:     A Windows and a macOS computer on a network whose router or a machine answers a name under `.localdomain` (a router that does, or an entry in the system's hosts file for `router.localdomain` that points at a local web server), a test build of this branch with a fresh profile, and an integration fixture declaring a name resolver for `.localdomain`
+  Steps:     1. Try to install the fixture through the real flow and read the answer. 2. Quit and start Orivon again. 3. Open `http://router.localdomain/`
+  Expected:  Step 1: the install is refused, naming `.localdomain` as a name the internet or Orivon already uses. Step 3: the router's or the local server's own page opens, over plain HTTP with no certificate, and no page of the fixture appears
+  Failure:   The fixture installs: the name is not reserved. The router's name shows a page with a valid certificate and the resolver's content: the name was routed to the verifier
+  Evidence:  The refusal text of step 1 and a screenshot of step 3 on each system
   Status:    open
 ````

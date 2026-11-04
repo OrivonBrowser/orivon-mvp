@@ -62,6 +62,21 @@ describe('a source that reports an identity the record does not name', () => {
   })
 })
 
+describe('a source that vouches for IPFS or Swarm content by an identity alone', () => {
+  const claimed = (identity: string) => registryOf({ 'ipfs-node': reports({ identity }) })
+  const ipfsRecord = typed('ipfs', { kind: 'ipfs', cid: CID })
+
+  it('is never verified, for the host hashes these blocks itself and a claim that someone did is not that check', async () => {
+    const walked = await walk(claimed(`cid:${CID}`), [ipfsRecord], DEFAULT_LOAD_ORDER)
+    expect(walked.site.servedFrom).toMatchObject({ source: 'ipfs-node', checks: 'unchecked' })
+  })
+
+  it('is refused for a page, which is answered only with content that was checked', async () => {
+    const error = await claimed(`cid:${CID}`).walk('a.eth', [ipfsRecord], { order: DEFAULT_LOAD_ORDER, signal: new AbortController().signal, deadlineAt: Date.now() + 10_000, checkedOnly: true }).catch((e: unknown) => e)
+    expect(error).toMatchObject({ failure: 'unavailable', message: expect.stringContaining('vouched for no identity') })
+  })
+})
+
 describe('an installed source that reports an identity of its own kind', () => {
   const order: LoadRow[] = [{ id: 'owner', mode: 'on' }, { id: 'ipfs-node', mode: 'off' }, { id: 'ipfs-gateways', mode: 'off' }, { id: MIRROR, mode: 'on' }, { id: 'https', mode: 'on' }, { id: 'http', mode: 'off' }]
   const installed = { [MIRROR]: { type: 'arw', name: 'Arweave mirror' } } as const

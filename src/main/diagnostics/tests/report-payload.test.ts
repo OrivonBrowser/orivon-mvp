@@ -2,11 +2,15 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { buildDiagnostics } from '../diagnostics-facts.js'
 import { buildPayload, cut, fitDiagnostics, isSendable, LIMITS, previewText, wireBody, wireVersion } from '../report-payload.js'
 import { forgetSecrets, noteSecret } from '../secret-scrub.js'
-import { CHOICES, CRASH, FACTS, HOME, sources } from './report-fixtures.js'
+import { CHOICES, CRASH, FACTS, HOME, OTHER_PROBLEM, PROBLEM, sources } from './report-fixtures.js'
 
 const TOP_LEVEL = ['schema', 'reportId', 'description', 'contact', 'version', 'crash', 'diagnostics', 'log', 'page', 'dump']
 
 const { page: _page, ...withoutPage } = CRASH
+
+const PINNED = `2026-10-07T10:45:00.000Z WARN [problem ${PROBLEM.id}] ipfs-node: The IPFS node did not start. (exit-1) -- spawn /home/ann/bin/ipfs`
+const ABOUT = { ...CHOICES, crashId: null, problemId: PROBLEM.id }
+const aboutProblem = (extra: Partial<ReturnType<typeof sources>> = {}): ReturnType<typeof sources> => sources({ choices: ABOUT, crash: undefined, problem: PROBLEM, problemLine: PINNED, ...extra })
 
 describe('buildPayload', () => {
   it('has exactly the wire format\'s top-level keys, schema 1, in every case', () => {
@@ -41,6 +45,11 @@ describe('buildPayload', () => {
     let read = 0
     buildPayload(sources({ choices: { ...CHOICES, dump: false }, dump: { bytes: 4, base64: () => { read += 1; return '' } } }))
     expect(read).toBe(0)
+  })
+
+  it('carries where each node stood in the diagnostics, and leaves it out with them', () => {
+    expect(buildPayload(sources()).diagnostics?.networks).toEqual(FACTS.networks)
+    expect(buildPayload(sources({ choices: { ...CHOICES, diagnostics: false } })).diagnostics).toBeNull()
   })
 
   it('redacts the home directory in the log and in every string of the diagnostics', () => {
@@ -108,6 +117,70 @@ describe('buildPayload', () => {
   })
 })
 
+describe('a report about a problem', () => {
+  it('lists the problems of this run in the technical details and marks the chosen one, with its id', () => {
+    const payload = buildPayload(aboutProblem())
+    expect(payload.crash).toBeNull()
+    expect(payload.diagnostics?.problems).toEqual([PROBLEM, OTHER_PROBLEM])
+    expect(payload.diagnostics?.problem).toEqual(PROBLEM)
+    expect(payload.diagnostics?.problem?.id).toBe(PROBLEM.id)
+    expect(Object.keys(payload.diagnostics ?? {}).slice(-2)).toEqual(['problems', 'problem'])
+  })
+
+  it('names no problem unless the technical details are ticked, and none that was not chosen', () => {
+    expect(buildPayload(aboutProblem({ choices: { ...ABOUT, diagnostics: false } })).diagnostics).toBeNull()
+    const unchosen = buildPayload(sources())
+    expect(unchosen.diagnostics).not.toHaveProperty('problem')
+    expect(unchosen.diagnostics?.problems).toEqual([PROBLEM, OTHER_PROBLEM])
+  })
+
+  it('has the home directory out of what the problems say, as out of every string', () => {
+    const noted = { ...PROBLEM, summary: 'Could not read /home/ann/files.' }
+    const payload = buildPayload(aboutProblem({ problem: noted, diagnostics: buildDiagnostics({ ...FACTS, problems: [noted] }) }))
+    expect(payload.diagnostics?.problem?.summary).toBe('Could not read ~/files.')
+    expect(payload.diagnostics?.problems[0]?.summary).toBe('Could not read ~/files.')
+    expect(JSON.stringify(payload.diagnostics)).not.toContain(HOME)
+  })
+
+  it('has a noted key out of what the problems say', () => {
+    noteSecret('FAKE-KEY-0123456789abcdef')
+    try {
+      const noted = { ...PROBLEM, summary: 'Rejected FAKE-KEY-0123456789abcdef.' }
+      const payload = buildPayload(aboutProblem({ problem: noted, diagnostics: buildDiagnostics({ ...FACTS, problems: [noted] }) }))
+      expect(JSON.stringify(payload)).not.toContain('FAKE-KEY')
+    } finally {
+      forgetSecrets()
+    }
+  })
+
+  describe('the log', () => {
+    it('starts with the problem\'s own line when the lines sent no longer hold one, in place of the oldest', () => {
+      const lines = Array.from({ length: 1200 }, (_, index) => `line ${index}`)
+      const log = buildPayload(aboutProblem({ log: lines })).log ?? []
+      expect(log).toHaveLength(LIMITS.logLines)
+      expect(log[0]).toBe(PINNED.replace('/home/ann', '~'))
+      expect(log[1]).toBe('line 201')
+      expect(log.at(-1)).toBe('line 1199')
+    })
+
+    it('adds it to a short log as one more line', () => {
+      expect(buildPayload(aboutProblem({ log: ['a', 'b'] })).log).toEqual([PINNED.replace('/home/ann', '~'), 'a', 'b'])
+    })
+
+    it('leaves the log as it is when a line of the problem is still in it', () => {
+      const log = ['a', `2026-10-07T10:50:00.000Z WARN [problem ${PROBLEM.id}] ipfs-node: The IPFS node did not start.`, 'b']
+      expect(buildPayload(aboutProblem({ log })).log).toEqual(log)
+    })
+
+    it('is the plain log for another problem\'s line, for a problem with no line kept, for no problem and when the log is not ticked', () => {
+      const lines = ['a', `2026-10-07T10:50:00.000Z WARN [problem ${OTHER_PROBLEM.id}] update: x`]
+      expect(buildPayload(aboutProblem({ log: ['a'], problemLine: undefined })).log).toEqual(['a'])
+      expect(buildPayload(sources({ log: lines })).log).toEqual(lines)
+      expect(buildPayload(aboutProblem({ choices: { ...ABOUT, log: false } })).log).toBeNull()
+    })
+  })
+})
+
 describe('wireVersion', () => {
   it('keeps what the server accepts and falls back to 0', () => {
     expect(wireVersion('0.1.0-beta+3')).toBe('0.1.0-beta+3')
@@ -136,6 +209,50 @@ describe('the diagnostics limits', () => {
     expect(Buffer.byteLength(JSON.stringify(fitted))).toBeLessThanOrEqual(LIMITS.diagnosticsBytes)
     expect(fitted.browser.extensions).toEqual([])
     expect(fitted.app).toEqual(base.app)
+  })
+
+  it('drops the problems of the run last, and never the problem the report is about', () => {
+    const base = buildDiagnostics(FACTS)
+    const noted = Array.from({ length: 1500 }, (_, index) => ({ ...PROBLEM, id: index.toString(16).padStart(16, '0'), summary: 's'.repeat(100) }))
+    const fitted = fitDiagnostics({ ...base, problems: noted, problem: PROBLEM })
+    expect(Buffer.byteLength(JSON.stringify(fitted))).toBeLessThanOrEqual(LIMITS.diagnosticsBytes)
+    expect(fitted.problems).toEqual([])
+    expect(fitted.problem).toEqual(PROBLEM)
+    expect(fitted.recentCrashes).toEqual([])
+    expect(fitted.displays).toEqual([])
+    const roomy = fitDiagnostics({ ...base, problems: noted.slice(0, 40), problem: PROBLEM })
+    expect(roomy.problems).toHaveLength(40)
+  })
+
+  it('drops the nodes\' state after the screens and before the problems of the run: a block one byte over its size loses only the nodes\' state', () => {
+    const base = buildDiagnostics(FACTS)
+    const lean = { ...base, recentCrashes: [], processes: [], displays: [], gpu: { ...base.gpu, features: {} }, browser: { ...base.browser, extensions: [] } }
+    const size = (diagnostics: typeof base): number => Buffer.byteLength(JSON.stringify(diagnostics))
+    const make = (count: number, tail: number): typeof base => ({ ...lean, problems: [...Array.from({ length: count }, (_, index) => ({ ...PROBLEM, id: index.toString(16).padStart(16, '0'), summary: 's'.repeat(100) })), { ...PROBLEM, id: 'f'.repeat(16), summary: 's'.repeat(tail) }] })
+    let count = 0
+    while (size(make(count + 1, 1)) <= LIMITS.diagnosticsBytes) count += 1
+    let tail = 1
+    while (size(make(count, tail + 1)) <= LIMITS.diagnosticsBytes) tail += 1
+    expect(fitDiagnostics(make(count, tail)).networks).toEqual(base.networks)
+    const over = make(count, tail + 1)
+    expect(size(over)).toBe(LIMITS.diagnosticsBytes + 1)
+    const fitted = fitDiagnostics(over)
+    expect(fitted.networks).toEqual([])
+    expect(fitted.problems).toEqual(over.problems)
+  })
+
+  it('keeps the nodes\' state while the groups dropped before it are enough', () => {
+    const base = buildDiagnostics(FACTS)
+    const big = { ...base, browser: { ...base.browser, extensions: Array.from({ length: 2000 }, (_, index) => ({ id: `e${index}`, name: 'n'.repeat(40), version: '1', enabled: true })) } }
+    expect(fitDiagnostics(big).networks).toEqual(base.networks)
+  })
+
+  it('keeps the problems while the groups dropped before them are enough', () => {
+    const base = buildDiagnostics(FACTS)
+    const big = { ...base, problem: PROBLEM, browser: { ...base.browser, extensions: Array.from({ length: 2000 }, (_, index) => ({ id: `e${index}`, name: 'n'.repeat(40), version: '1', enabled: true })) } }
+    const fitted = fitDiagnostics(big)
+    expect(fitted.problems).toEqual(base.problems)
+    expect(fitted.problem).toEqual(PROBLEM)
   })
 
   it('leaves a block that fits as it is', () => {

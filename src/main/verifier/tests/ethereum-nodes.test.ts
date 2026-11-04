@@ -63,6 +63,13 @@ describe('the Ethereum nodes the host is told of', () => {
     expect(names).toEqual(['dRPC', 'n'.repeat(64), 'Ethereum node'])
   })
 
+  it('qualifies a node whose name would read as one of Orivon\'s own sources, within the length the host carries', () => {
+    const { nodes } = setup([provider('a', 'Helios'), provider('b', ' H e l i o s '), provider('c', `Helios${'!'.repeat(58)}`), provider('d', 'ENS'), HELIOS])
+    const names = nodes.entries()?.flatMap((entry) => entry.kind === 'node' ? [entry.name] : []) ?? []
+    expect(names).toEqual(['Helios (installed node)', 'H e l i o s (installed node)', `Helios${'!'.repeat(41)} (installed node)`, 'ENS (installed node)'])
+    for (const name of names) expect(name.length).toBeLessThanOrEqual(64)
+  })
+
   it('is not told of a node twice, and holds at most sixteen', () => {
     const many = Array.from({ length: 20 }, (_, i) => provider(`node-${String(i)}`, `Node ${String(i)}`))
     const { nodes } = setup([many[0]!, many[0]!, ...many.slice(1), HELIOS])
