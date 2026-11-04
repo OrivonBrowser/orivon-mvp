@@ -1,7 +1,7 @@
 // `orivon.pay` from a real page in the real shell: a request is taken only from a page whose script the person's own click started, the
 // site's right to ask for payments is asked once through the question every standard code draws, and a payment that the person did not
-// confirm ends one way, `denied`, whatever the reason. Where the sheet is drawn and what it shows is `e2e-pay-sheet.test.ts`'s.
-// A page that is not secure (plain http to a name that is not this computer) is answered `unavailable` before any of that.
+// confirm ends one way, `denied`, whatever the reason. Where the sheet is drawn and what it shows is `e2e-pay-sheet.test.ts`'s. A page
+// that is not secure (plain http to a name that is not this computer) is answered `unavailable` before any of that.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-pay-request.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
