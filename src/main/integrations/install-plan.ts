@@ -21,7 +21,7 @@ import { SHARE_GROUP } from '../../standards/floors.js'
 import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, codeGroupRisk, hidAccessRow, integrationGrantRow, paymentRoutesRow } from '../../standards/risk-table.js'
 import type { SofteningAnswer, SofteningLookup } from '../consent/score-softening.js'
 import { accountRefusals, transportOf } from './account-checks.js'
-import { walletCodeRefusals } from './wallet-code-checks.js'
+import { onTheFlyWalletRefusals, walletCodeRefusals } from './wallet-code-checks.js'
 import { governanceRefusals, redefinitionRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
 import { libraryNeedsKeptSite, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin } from './install-refusals.js'
@@ -68,6 +68,8 @@ export interface DeclarationContext {
   readonly alongside?: readonly Integration[]
   /** Leaves out the checks that this build can run the declaration's hosting, and a Crypto's or an Address list's coins. Only a test build's install seam sets it. */
   readonly skipRunnableGate?: boolean
+  /** The declaration is to run for its site alone, with no install: what a Crypto and the person's Account may be used for differs from an install's. */
+  readonly onTheFly?: true
   /** Why Orivon has turned off what the subject names, if it has (`IntegrationsService.revocationFor`). */
   readonly revocationFor: (subject: RevocationSubject) => string | undefined
 }
@@ -121,7 +123,7 @@ function checksOf (declaration: Integration, context: DeclarationContext, uses: 
     ...namespaceRefusals(declaration),
     ...accountRefusals(declaration, standards.view, alongside),
     ...paymentRefusals(declaration, uses, standards.view, alongside),
-    ...(context.skipRunnableGate === true ? [] : walletCodeRefusals(declaration)),
+    ...(context.onTheFly === true ? onTheFlyWalletRefusals(declaration, origin) : context.skipRunnableGate === true ? [] : walletCodeRefusals(declaration)),
     ...reachRefusals(declaration, declaration.type === 'account' ? uses.filter((use) => use.code !== transportOf(declaration)) : uses),
     ...(cycle === null ? [] : [cycle])
   ]

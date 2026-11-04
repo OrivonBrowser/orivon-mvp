@@ -1,6 +1,7 @@
 import type { App } from 'electron'
 import { describe, expect, it, vi } from 'vitest'
-import { createSubsystemContext, runAfterReady, runBeforeQuit } from '../../registry.js'
+import { createSubsystemContext, publishExtensions, runAfterReady, runBeforeQuit } from '../../registry.js'
+import type { ExtensionsApi } from '../../extensions/extensions-subsystem.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import { REVOCATION_ADDRESS } from '../revocation-feed.js'
 import type { RevocationFeed, RevocationFeedDeps } from '../revocation-feed.js'
@@ -30,6 +31,14 @@ describe('the revocation subsystem', () => {
     expect(starts[0]?.address).toBe(REVOCATION_ADDRESS)
     expect(starts[0]?.userData).toBe(userData)
     expect(starts[0]?.integrations).toBe(ctx.integrations)
+  })
+
+  it('has the extensions it turned off switched off at once, as it does the standards', async () => {
+    const { ctx, starts } = await started(false)
+    const turnOffRevoked = vi.fn(async () => ['abcdefghijklmnopabcdefghijklmnop'])
+    publishExtensions(ctx, { turnOffRevoked } as unknown as ExtensionsApi)
+    starts[0]?.onTaken?.({ issued: 1, entries: [] })
+    expect(turnOffRevoked).toHaveBeenCalledTimes(1)
   })
 
   it('starts nothing in a private session, and so fetches nothing', async () => {

@@ -23,6 +23,8 @@ import { buildManifestCrx, makeRsaKeyPair } from './store-crx-support.js'
 
 const SITE = 'carrier.eth'
 const ORIGIN = `https://${SITE}`
+// The shell learns that a name is served over IPFS and shows it as the address a person types.
+const SHOWN = `ipfs://${SITE}`
 const NAME = 'Carried blocker'
 const ALICE = `0x${'a1'.repeat(20)}`
 const BOB = `0x${'b2'.repeat(20)}`
@@ -118,9 +120,9 @@ it('[app:integration-extension-pinned-by-hash] [app:integration-extension-follow
       const page = await waitQuestion(app, 120_000)
       await page.waitForSelector('.q:not(.arming)')
       const asked = await readQuestion(page)
-      check(`the question is the extension's own (${asked.title})`, asked.title === `Add “${NAME}” to Orivon?` && asked.buttons.join() === `Cancel,${ADD}`)
+      check(`the question is the extension's own (${asked.title})`, asked.title === `Add “${NAME}” from ${SHOWN}?` && asked.buttons.join() === `Cancel,${ADD}`)
       check(`it names the one site it reaches, and no double press (${JSON.stringify(asked.choices)})`, asked.choices.length === 1 && asked.choices[0]?.includes('a.example') === true && !asked.warning && asked.doubleNote === '')
-      check(`and the copy is not judged (${JSON.stringify(asked.facts)})`, asked.facts.join() === 'Web3 Score: not judged')
+      check(`and says whose copy it is, and that the store did not publish it, though it is not judged (${JSON.stringify(asked.facts)})`, JSON.stringify(asked.facts) === JSON.stringify([`Carried by: ${SHOWN}, not from the Chrome Web Store`, `Web3 Score: not judged, for the copy ${SHOWN} carries`]))
       await answerQuestion(app, ADD)
       check('the extension is added', await waitFor(async () => carried(userData).length === 1, 120_000))
       const [first] = carried(userData)
@@ -163,7 +165,7 @@ it('[app:integration-extension-pinned-by-hash] [app:integration-extension-follow
       const wide = await waitQuestion(app, 120_000)
       await wide.waitForSelector('.q:not(.arming)')
       const wider = await readQuestion(wide)
-      check(`the question is asked again and says every site is a red row (${wider.title}, ${JSON.stringify(wider.risks)})`, wider.title === `Add “${NAME}” to Orivon?` && wider.warning && wider.risks[0] === 'High')
+      check(`the question is asked again and says every site is a red row (${wider.title}, ${JSON.stringify(wider.risks)})`, wider.title === `Add “${NAME}” from ${SHOWN}?` && wider.warning && wider.risks[0] === 'High')
       check(`the agree button needs two presses (${wider.doubleNote})`, wider.doubleNote.startsWith(`Press ${ADD} twice`))
       await answerQuestion(app, 'Cancel')
       check('declining is an outcome of kept', (await last(app, 'updated', 1)).outcome === 'kept')
@@ -181,7 +183,7 @@ it('[app:integration-extension-pinned-by-hash] [app:integration-extension-follow
       userData = profileOf(app)
       await call(app, 'update', ORIGIN)
       const again = await readQuestion(await waitQuestion(app, 120_000))
-      check(`a new file is asked about (${again.title})`, again.title === `Add “${NAME}” to Orivon?` && again.warning)
+      check(`a new file is asked about (${again.title})`, again.title === `Add “${NAME}” from ${SHOWN}?` && again.warning)
       await answerQuestion(app, ADD)
       const taken = await last(app, 'updated', 1)
       check(`agreeing installs it (${JSON.stringify(taken)})`, taken.outcome === 'updated')

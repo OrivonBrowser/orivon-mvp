@@ -2,6 +2,8 @@
 // leaves. The wallet is read through `../wallet/connect-hook.ts`, which finds the running one at each use; none, or one that is slow
 // or fails, leaves the popover without an address row and never without the rest of the page.
 import { isWalletConnectCode } from '../../wallet/policy/connect-policy.js'
+import { integrationPrincipal } from '../../broker/policy/principal.js'
+import { accountSpecificUses } from '../wallet/account-specific-hook.js'
 import { walletSite } from '../wallet/connect-hook.js'
 import type { WalletUseRow } from '../wallet/site-wallet.js'
 import type { AddressPick } from '../wallet/site-choice.js'
@@ -39,4 +41,16 @@ export function walletSwitched (origin: string, code: string, group: string, on:
 /** Moves the site's address for one wallet code, for the origin the popover was built for. */
 export async function chooseWalletAddress (origin: string, display: string, code: string, pick: AddressPick): Promise<'ok' | 'refused'> {
   return await walletSite.choose(origin, display, code, pick)
+}
+
+/** The account the site let its integration `declarationId` use, by its label, or undefined when it let it use none. */
+export function accountLabelOf (origin: string, declarationId: string): string | undefined {
+  const principal = integrationPrincipal(origin, declarationId)
+  return principal === null ? undefined : accountSpecificUses.labelOf(principal, origin)
+}
+
+/** Takes back what the site let its integration `declarationId` use of an account. Whether there was a grant. */
+export function revokeAccountSpecific (origin: string, declarationId: string): boolean {
+  const principal = integrationPrincipal(origin, declarationId)
+  return principal !== null && accountSpecificUses.revoke(principal, origin)
 }

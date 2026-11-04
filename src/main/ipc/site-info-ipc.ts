@@ -100,6 +100,8 @@ export type SiteInfoCommand =
   | { type: 'revokePickedPath'; pickId: string }
   /** One switch of the Uses page: a group of a standard code the site holds, taken back (off) or given back (on). On is accepted only for a row the person switched off in this popup. */
   | { type: 'useSwitch'; code: string; group: string; on: boolean }
+  /** The switch of a row under "Brings its own" that runs for the site on an account: takes what the site let it use back. `id` is the declaration's id; main refuses one with no grant. */
+  | { type: 'accountSwitch'; id: string }
   /** The address a wallet code the site holds is answered with: `mode` its own address or the main one, `listId` the list it comes from. Names no group and no origin: main takes both. Refused for a code the site does not hold and a list that is not on for the code. */
   | { type: 'walletChoice'; code: string; mode?: 'main' | 'separate'; listId?: string }
   /** Adds the integration `id` this popup's site brings (a row of `SiteInfo.brings`), asking the person in the tab that is in front. Main refuses an id the site's manifest does not list as not yet added. */
@@ -284,6 +286,10 @@ export function registerSiteInfoIpc (
         const ok = allowed && controller.useSwitch(origin, code, group, on) === 'ok'
         if (ok && on) switchedOff.on(code, group)
         else if (ok && row !== undefined) switchedOff.off(row)
+        return { ok, info: withRoute(await controller.siteInfoFor(origin)) } satisfies UseSwitchResult
+      }
+      case 'accountSwitch': {
+        const ok = typeof command.id === 'string' && controller.revokeAccountSpecific(origin, command.id)
         return { ok, info: withRoute(await controller.siteInfoFor(origin)) } satisfies UseSwitchResult
       }
       case 'walletChoice': {

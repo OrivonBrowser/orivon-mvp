@@ -459,6 +459,10 @@ What a list does, with no question to the person:
 - **At start and when a newer list arrives,** every installed row it names is `off`, and its health reads 'Turned off by
   Orivon: <reason>'. Its host, if one runs, leaves at once and the data it stored stays. A revoked active row of an exclusive
   group hands its place to the built-in beside it. A built-in is never named.
+- **An extension a Web3site carries is named by the file or the site it was added with.** A `hash` entry for the file its
+  declaration pinned, or an `origin` entry for the site, turns the extension off at start and when a newer list arrives, and
+  it is not loaded at the next start; turning it on is refused as for any revoked row, and removing it is allowed. An extension
+  from the store, a file or a folder has no site and no declaration, so the list names nothing of it.
 - **A revoked row is not switched on,** made the active one or added again. The router and the providers of the standards
   registry skip it. A standard whose code or module is named leaves the live registry at once.
 - **An install of a revoked integration is refused** with 'Orivon has turned this integration off: <reason>', before any
