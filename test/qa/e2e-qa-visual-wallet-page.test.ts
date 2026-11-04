@@ -15,6 +15,7 @@ import { registerBareSite, startAppServer } from '../integrations/use-support.js
 import { runPhase } from '../support/e2e-helpers.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
+import { windowGeometry } from '../support/qa-evidence.mjs'
 import { answerQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
@@ -29,14 +30,34 @@ if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-/** The day an account was made, at the end of its grey line: it is today's date, so it changes with the day the state is drawn. */
-const createdOn = (y: number): Rect => ({ x: 650, y, width: 92, height: 20 })
-
 const SAVINGS_PHRASE = 'legal winner thank year wave sausage worth useful legal winner thank yellow'
 
-async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec): Promise<void> {
+/**
+ * Where the day each account card was made sits in the window picture, read from the page as it is drawn: that date is today's,
+ * so it changes with the day the state is drawn and with its width ("4 Nov 2026", "28 Sep 2026"). A rectangle runs from the
+ * start of the date to the end of its line, which holds nothing after it, so a date of another width stays covered.
+ */
+async function createdDates (app: ElectronApplication, page: Page): Promise<Rect[]> {
+  const view = (await windowGeometry(app))[0]?.views.find((v) => v.visible && v.url === page.url())
+  if (view === undefined) return []
+  const boxes = await page.evaluate(() => [...document.querySelectorAll('.acard-created')].flatMap((date) => {
+    const lineEnd = (date.parentElement as HTMLElement).getBoundingClientRect().right
+    return [...date.getClientRects()].map((r) => ({ left: r.left, top: r.top, right: lineEnd, bottom: r.bottom }))
+  }).filter((box) => box.bottom > 0 && box.top < window.innerHeight))
+  return boxes.map((box) => ({
+    x: Math.floor(view.bounds.x + box.left) - 1,
+    y: Math.floor(view.bounds.y + box.top) - 1,
+    width: Math.ceil(box.right - box.left) + 2,
+    height: Math.ceil(box.bottom - box.top) + 2
+  }))
+}
+
+/** `dates` is the wallet page whose cards show the day their account was made: those dates are left out of the comparison. */
+async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec, dates?: Page): Promise<void> {
   await prepareWindow(app)
-  checkState(check, await captureState(app, name, spec))
+  const made = dates === undefined ? [] : await createdDates(app, dates)
+  if (dates !== undefined) check(`${name}: the day each card shown was made is masked`, made.length > 0)
+  checkState(check, await captureState(app, name, { ...spec, ignore: [...(spec.ignore ?? []), ...made] }))
 }
 
 /** The tables of a view fit their pane: nothing is hidden behind a sideways scroll at the window's width. */
@@ -70,10 +91,9 @@ for (const scheme of SCHEMES) {
         await page.evaluate(() => { window.scrollTo(0, 0) })
         await page.mouse.move(1270, 20)
         await state(check, app, `wallet-accounts-${scheme}`, {
-          expected: 'orivon://wallet is open: the heading "Wallet" with a grey line under it, a left column with one line "Accounts" selected, and on the right the heading "Accounts" with two buttons at its right, a filled "Create account" and a plain "Import recovery phrase". Under it three framed cards one under another with the same width. "Main account" has the grey line "Recovery phrase on this computer", an amber pill "Not backed up" and a grey pill "Lasts until you close Orivon", and the buttons "Back up" (filled), "Rename" and a red-outlined "Remove...". "Savings" has the same grey line and no pill, and the buttons "Show recovery phrase", "Rename" and "Remove...". "Saved passwords (this computer)" has the grey line "Saved passwords", a sentence about where the saved logins are kept, and one button "Open Saved passwords", and no Rename or Remove. The cards share the same left and right edges, the words are whole and nothing overlaps or is cut.',
-          action: 'Opened orivon://wallet in a profile with the launch\'s own account in memory, imported a second recovery phrase under the name Savings, and waited for its card.',
-          ignore: [createdOn(272), createdOn(430)]
-        })
+          expected: 'orivon://wallet is open: the heading "Wallet" with a grey line under it, a left column with four lines "Accounts" (selected), "Addresses", "Connections" and "Activity", and on the right the heading "Accounts" with two buttons at its right, a filled "Create account" and a plain "Import recovery phrase". Under it three framed cards one under another with the same width. "Main account" has the grey line "Recovery phrase on this computer · created" and a date (the day it ran, left out of the comparison), an amber pill "Not backed up" and a grey pill "Lasts until you close Orivon", and the buttons "Back up" (filled), "Rename" and a red-outlined "Remove...". "Savings" has the same grey line and no pill, and the buttons "Show recovery phrase", "Rename" and "Remove...". "Saved passwords (this computer)" has the grey line "Saved passwords", a sentence about where the saved logins are kept, and one button "Open Saved passwords", and no Rename or Remove. The cards share the same left and right edges, the words are whole and nothing overlaps or is cut.',
+          action: 'Opened orivon://wallet in a profile with the launch\'s own account in memory, imported a second recovery phrase under the name Savings, and waited for its card.'
+        }, page)
 
         await page.locator('.acard', { has: page.locator('.acard-name', { hasText: /^Savings$/ }) }).getByRole('button', { name: 'Show recovery phrase' }).click()
         await answerQuestion(app, 'Show phrase (press twice)')
@@ -82,9 +102,8 @@ for (const scheme of SCHEMES) {
         await page.mouse.move(1270, 20)
         await state(check, app, `wallet-reveal-${scheme}`, {
           expected: 'orivon://wallet scrolled until the whole recovery phrase panel is in the middle of the window. The "Savings" card shows its name, its grey line and its buttons "Show recovery phrase", "Rename" and "Remove...", and under them a framed panel holding one sentence ("Anyone who sees these words can take what this account holds. They hide again by themselves."), a grid of twelve numbered words in three columns and four rows, from "1 legal" to "12 yellow", each in its own small box with the number in grey and the word in bold monospace, and under them two buttons, "Copy" and "Hide". The panel and the card end inside the window with their bottom borders visible, no word is cut or overlaps its box, and the panel stays inside the card.',
-          action: 'Pressed "Show recovery phrase" on the Savings card, answered the question about showing the recovery phrase with its double press, and waited for the words.',
-          ignore: [createdOn(200)]
-        })
+          action: 'Pressed "Show recovery phrase" on the Savings card, answered the question about showing the recovery phrase with its double press, and waited for the words.'
+        }, page)
       })
     } finally {
       await closeElectron(app)
