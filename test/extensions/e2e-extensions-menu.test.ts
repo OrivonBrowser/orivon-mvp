@@ -223,8 +223,8 @@ it('draws no Remove for the extension the build ships, in the menu or in the rig
     })
     const labelsOfIcon = async (id: string, nth: number): Promise<string[]> => {
       await chrome.click(`#${id}`, { button: 'right' })
-      expect(await waitFor(async () => await app.evaluate(() => ((globalThis as { __menus?: unknown[] }).__menus ?? []).length > nth))).toBe(true)
-      return await app.evaluate((index) => ((globalThis as { __menus?: Array<{ items: Array<{ label: string, type: string }> }> }).__menus ?? [])[index]?.items.map((item) => (item.type === 'separator' ? '-' : item.label)) ?? [], nth)
+      expect(await waitFor(async () => await app.evaluate((_electron, count) => ((globalThis as { __menus?: unknown[] }).__menus ?? []).length > count, nth))).toBe(true)
+      return await app.evaluate((_electron, index) => ((globalThis as { __menus?: Array<{ items: Array<{ label: string, type: string }> }> }).__menus ?? [])[index]?.items.map((item) => (item.type === 'separator' ? '-' : item.label)) ?? [], nth)
     }
     expect(await labelsOfIcon(popupId, 0)).toContain('Remove from Orivon…')
     const builtIn = await labelsOfIcon(UBLOCK_ORIGIN_ID, 1)
