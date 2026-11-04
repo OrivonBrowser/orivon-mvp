@@ -1,17 +1,27 @@
 // `orivon.pay` from a real page in the real shell: a request is taken only from a page whose script the person's own click started, the
 // site's right to ask for payments is asked once through the question every standard code draws, and a payment that the person did not
 // confirm ends one way, `denied`, whatever the reason. Where the sheet is drawn and what it shows is `e2e-pay-sheet.test.ts`'s. A page
-// that is not secure (plain http to a name that is not this computer) is answered `unavailable` before any of that.
+// that is not secure (plain http to a name that is not this computer, or an https name whose files an unprotected mount served: a `.eth`
+// name loaded through its `content.http` record) is answered `unavailable` before any of that.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-pay-request.test.ts
+import { mkdtempSync, rmSync } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
+import { DEFAULT_LOAD_ORDER, encodeLoadOrder, setMode } from '../../src/protocols/resolution/load-order.js'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
 import { confirmGone, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { clickAddressBarRetrying, readShield } from '../support/e2e-helpers.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
-import { delay, waitFor } from '../support/smoke-helpers.mjs'
+import { selfSigned } from '../support/self-signed.js'
+import { delay, findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { startRecordServer } from '../web3/record-server-support.js'
+import type { RecordServer } from '../web3/record-server-support.js'
 import { armButton, click, DENIED_MESSAGE, forgeUserActivation, payOutcome, seen, settled, statusOf } from './pay-support.js'
 import type { PaySeen } from './pay-support.js'
 import { NAMED_HOST_RULES, readRows, registerBareSite, startAppServer, underName } from './use-support.js'
@@ -20,12 +30,33 @@ import type { AppServer } from './use-support.js'
 /** How long a question that must not appear is given to appear. */
 const ABSENCE_SETTLE_MS = 600
 
+/** How long a page named by a record is given to load. */
+const LOAD_TIMEOUT_MS = 60_000
+
+const named = (title: string): string => `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}</body>`
+
 let app: ElectronApplication
 let chrome: Page
 const servers: AppServer[] = []
+/** The web servers the two `.eth` names of the secure-page spec point at: plain HTTP (the HTTP row is on) and TLS. */
+let plainRecord: RecordServer
+let tlsRecord: RecordServer
+let tlsDir: string
 
 beforeAll(async () => {
-  const launched = await launchShell({ args: [NAMED_HOST_RULES] })
+  tlsDir = mkdtempSync(join(tmpdir(), 'orivon-pay-tls-'))
+  const tls = selfSigned(tlsDir, ['127.0.0.1'])
+  plainRecord = await startRecordServer({ files: { '/': named('plain record') } })
+  tlsRecord = await startRecordServer({ files: { '/': named('tls record') }, tls })
+  const order = encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'http', 'on'))
+  const launched = await launchShell({
+    args: [NAMED_HOST_RULES, `--ignore-certificate-errors-spki-list=${tls.spki}`],
+    seedProfile: async (profile: string) => { await writeFile(join(profile, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.loadOrder': order } })) },
+    env: {
+      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'unprotected.eth': { 'content.http': plainRecord.url }, 'protected.eth': { 'content.https': tlsRecord.url } }),
+      ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1'
+    }
+  })
   app = launched.app
   chrome = launched.chrome
   await stubNativeDialogs(app)
@@ -33,9 +64,22 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await app.close().catch(() => {})
-  await Promise.all(servers.map(async (server) => { await server.close() }))
+  await Promise.all([...servers.map(async (server) => { await server.close() }), plainRecord.close(), tlsRecord.close()])
+  rmSync(tlsDir, { recursive: true, force: true })
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
+
+/** A `.eth` name whose record server serves the script the page's calls run in, as an app server does for a loopback site. */
+async function openName (name: string, title: string, record: RecordServer): Promise<{ site: AppServer, view: Page }> {
+  const origin = `https://${name}`
+  await registerBareSite(app, origin, `pay-${name.replace('.eth', '')}`)
+  await clickAddressBarRetrying(chrome, name)
+  expect((await waitForTab(chrome, { title }, LOAD_TIMEOUT_MS)).ok).toBe(true)
+  expect(await waitFor(() => findViewShowing(app, chrome, `${origin}/`) !== undefined)).toBe(true)
+  const view = findViewShowing(app, chrome, `${origin}/`) as Page
+  await view.waitForLoadState('load')
+  return { site: { origin, setAsPageScript: (js) => { record.set('/__as-page-script.js', { body: js, type: 'text/javascript' }) }, close: async () => {} }, view }
+}
 
 /** A fresh site: its own origin, so the answer about its right to ask never reaches another test. */
 async function newSite (id: string): Promise<{ site: AppServer, view: Page }> {
@@ -150,4 +194,27 @@ it('[app:pay-needs-a-secure-page] answers unavailable, with no question and no s
   await waitQuestion(app)
   await answerQuestion(app, 'Not now')
   expect(await settled(here, local, 0)).toMatchObject({ error: 'denied' })
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:pay-needs-a-secure-page] answers unavailable, with no question and no sheet, to a call the person\'s click started on an https name whose files an unprotected mount served, and asks as usual when the server was reached over https', async () => {
+  const plain = await openName('unprotected.eth', 'plain record', plainRecord)
+  expect(plainRecord.requests.some((request) => request.method === 'GET' && request.path === '/')).toBe(true)
+  expect((await readShield(chrome)).mark).toBe('Unprotected')
+  await armButton(plain.site, plain.view)
+  await click(plain.view)
+  expect(await settled(plain.site, plain.view, 0)).toMatchObject({ error: 'unavailable' })
+  await delay(ABSENCE_SETTLE_MS)
+  expect(await questionGone(app)).toBe(true)
+  expect(await confirmGone(app)).toBe(true)
+  expect(await noNativeDialogs(app)).toEqual([])
+
+  // The same kind of name loaded from a server over https is unchecked too, and the network cannot alter it: the same click asks the person.
+  const secure = await openName('protected.eth', 'tls record', tlsRecord)
+  expect((await readShield(chrome)).mark).toBe('Web2')
+  await armButton(secure.site, secure.view)
+  await click(secure.view)
+  await waitQuestion(app)
+  await answerQuestion(app, 'Allow on this site')
+  await pressReject(await waitConfirm(app))
+  expect((await settled(secure.site, secure.view, 0)).ended).toEqual({ error: 'denied', message: DENIED_MESSAGE })
 }, QA_TEST_TIMEOUT_MS)
