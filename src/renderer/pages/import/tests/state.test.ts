@@ -152,4 +152,29 @@ describe('ImportState', () => {
     await state.openManager()
     expect(request).toHaveBeenCalledWith('import', { type: 'open', target: 'bookmarks' })
   })
+
+  it('offers a report only when the files could not be read, and asks main for it naming no problem', async () => {
+    const unreadable = setup({ detect: DETECTED, run: { result: { ...RESULT, error: 'unreadable' } }, report: { ok: true } })
+    await unreadable.state.detect()
+    expect(unreadable.state.canReport).toBe(false)
+    await unreadable.state.start()
+    expect(unreadable.state.step).toBe('error')
+    expect(unreadable.state.canReport).toBe(true)
+    await unreadable.state.report()
+    expect(unreadable.request).toHaveBeenLastCalledWith('import', { type: 'report' })
+    unreadable.state.again()
+    expect(unreadable.state.canReport).toBe(false)
+
+    for (const result of [{ ...RESULT, error: 'locked' }, { ...RESULT, error: 'format' }]) {
+      const other = setup({ detect: DETECTED, run: { result } })
+      await other.state.detect()
+      await other.state.start()
+      expect(other.state.step).toBe('error')
+      expect(other.state.canReport).toBe(false)
+    }
+    const busy = setup({ detect: DETECTED, run: { busy: true } })
+    await busy.state.detect()
+    await busy.state.start()
+    expect(busy.state.canReport).toBe(false)
+  })
 })

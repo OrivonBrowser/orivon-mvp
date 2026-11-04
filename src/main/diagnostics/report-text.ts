@@ -22,6 +22,11 @@ export function reportMarkdown (payload: ReportPayload): string {
     if (crash.message !== '') parts.push(fenced(crash.message))
     if (crash.stack !== '') parts.push(details('Stack', fenced(crash.stack)))
   }
+  const problem = payload.diagnostics?.problem
+  if (problem !== undefined) {
+    const times = problem.count === 1 ? 'once' : `${problem.count} times`
+    parts.push('## Problem', `${problem.area}: ${problem.summary}${problem.code === undefined ? '' : ` (${problem.code})`}\n\nNoted ${times}, first at ${problem.at}, last at ${problem.lastAt}. Its log line begins \`[problem ${problem.id}]\`.`)
+  }
   if (payload.page !== null) parts.push(`Page: ${payload.page}`)
   if (payload.diagnostics !== null) parts.push(details('Technical details', fenced(JSON.stringify(payload.diagnostics, null, 2), 'json')))
   if (payload.log !== null) parts.push(details(`Recent log (${payload.log.length} lines)`, fenced(payload.log.join('\n'))))

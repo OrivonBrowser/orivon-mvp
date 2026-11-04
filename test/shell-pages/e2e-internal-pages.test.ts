@@ -78,7 +78,8 @@ it('opens Settings at its first section, applies a change at once and keeps it, 
       'Performance',
       'Keyboard shortcuts',
       'Developer',
-      'About'
+      'About',
+      'Report a problem'
     ])
 
     // A change takes effect in the browser at once, and is written to disk.
