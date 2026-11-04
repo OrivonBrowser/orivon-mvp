@@ -68,11 +68,14 @@ describe('the triage store', () => {
 
   it('keeps a file it cannot read aside instead of writing over it', () => {
     const dir = folder()
-    writeFileSync(join(dir, TRIAGE_FILE), '{"version":1,"groups":"no"}')
+    const original = '{"version":1,"groups":"no"}'
+    writeFileSync(join(dir, TRIAGE_FILE), original)
     const log = vi.fn()
     const store = createTriageStore({ dir, log, now: () => 7 })
     expect(store.state().next).toEqual({})
-    expect(readdirSync(dir)).toEqual([`${TRIAGE_ASIDE_PREFIX}7`])
+    expect(readdirSync(dir).sort()).toEqual([`${TRIAGE_ASIDE_PREFIX}7`, TRIAGE_FILE].sort())
+    expect(readFileSync(join(dir, `${TRIAGE_ASIDE_PREFIX}7`), 'utf8')).toBe(original)
+    expect(readFileSync(join(dir, TRIAGE_FILE), 'utf8')).not.toBe(original)
     expect(log).toHaveBeenCalled()
   })
 

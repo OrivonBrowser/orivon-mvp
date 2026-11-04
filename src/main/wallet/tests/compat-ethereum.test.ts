@@ -328,11 +328,18 @@ describe('a window with no Account', () => {
     world.noticeEnds.abort()
     expect(await first).toEqual(refused(4001))
     expect(world.declines).toEqual([])
-    const second = handle(ORIGIN, { method: 'eth_requestAccounts' }, world.tools)
+    // Each call to the real `noticeSignal` is a new clock; the world's own is one signal, already cut.
+    const clock = new AbortController()
+    const again: CompatTools = { ...world.tools, noticeSignal: () => AbortSignal.any([world.abandon.signal, clock.signal]) }
+    let answered: CompatReply | undefined
+    const second = handle(ORIGIN, { method: 'eth_requestAccounts' }, again).then((reply) => { answered = reply })
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(shown).toBe(2)
-    world.abandon.abort()
+    expect(answered).toBeUndefined()
+    clock.abort()
     await second
+    expect(answered).toEqual(refused(4001))
+    expect(world.declines).toEqual([])
   })
 
   it('records one decline for the requests that joined the open notice, and none when the page stopped waiting', async () => {
