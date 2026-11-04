@@ -14,6 +14,7 @@ import { integrationNotOff } from '../integration-host/integration-off.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import { REACH_CLASS_BY_TYPE } from '../integrations/reach-tables.js'
 import type { SubsystemContext } from '../registry.js'
+import { accountDoor } from '../wallet/account-door-seat.js'
 import { checkServed } from '../network-nodes/serve-check.js'
 import type { ServeCheckDeps } from '../network-nodes/serve-check.js'
 import { createIntegrationProvider } from './integration-provider.js'
@@ -99,6 +100,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
     mayRun: (principal) => integrationNotOff(ctx.integrations?.entries() ?? [], principal),
     strike: (principal, reason) => { strike(principal, reason) },
     backgroundEnded: (principal, failure) => { ctx.integrationHost?.lifetime.backgroundEnded(principal, failure) },
+    accountDoor,
     log
   })
   hubs.set(standards, hub)

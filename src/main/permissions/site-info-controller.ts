@@ -22,7 +22,7 @@ import { createBrowserTunnelController } from './site-info-browser-controller.js
 import type { TabTunnels } from './site-info-tab.js'
 import { turnOffCapability, turnOnCapability } from './site-switches.js'
 import { bringsRows, carriedIds, chosenRowsFor, codeUseRows, useFactsOf } from './site-uses.js'
-import { chooseWalletAddress, walletRowsFor, walletSwitched } from './site-wallet-access.js'
+import { accountLabelOf, chooseWalletAddress, revokeAccountSpecific, walletRowsFor, walletSwitched } from './site-wallet-access.js'
 import type { AddressPick } from '../wallet/site-choice.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import type { CodeUseRow } from './site-uses.js'
@@ -132,6 +132,8 @@ export interface SiteInfoController {
    * to answer the question, so no other is asked; refused for a code or group the browser does not describe, or when the grant could not be kept.
    */
   useSwitch: (origin: string, code: string, group: string, on: boolean) => 'ok' | 'refused'
+  /** The switch of an integration the site brings and runs for itself, on the account it was let use: takes the grant back. Whether there was one. */
+  revokeAccountSpecific: (origin: string, declarationId: string) => boolean
   /** Moves the origin's address for a wallet code: its own group or the main one, and the list it comes from. Refused for a list that is not on for the code. */
   chooseAddress: (origin: string, code: string, pick: AddressPick) => Promise<'ok' | 'refused'>
   turnOn: (origin: string, capability: CapabilityKind, shownPatterns: readonly Pattern[]) => Promise<TurnOnResult>
@@ -256,7 +258,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     const integrations = ctx.integrations
     if (integrations === undefined || (manifest.integrations === undefined && manifest.widgets === undefined)) return info
     const held = new Set([...integrations.entries().filter((entry) => !entry.builtIn).map((entry) => entry.id), ...carriedIds(info.origin, ctx.extensions?.list().map((entry) => entry.source) ?? [])])
-    const brings = bringsRows(info.origin, manifest.integrations, held, !integrations.privateSession, manifest.widgets)
+    const brings = bringsRows(info.origin, manifest.integrations, held, !integrations.privateSession, manifest.widgets, (id) => accountLabelOf(info.origin, id))
     return brings.length === 0 ? info : { ...info, brings }
   }
 
@@ -380,6 +382,8 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
         return 'refused'
       }
     },
+
+    revokeAccountSpecific: (origin, declarationId) => revokeAccountSpecific(origin, declarationId),
 
     async chooseAddress (origin, code, pick) {
       return await chooseWalletAddress(origin, formatOriginForDisplay(origin), code, pick)

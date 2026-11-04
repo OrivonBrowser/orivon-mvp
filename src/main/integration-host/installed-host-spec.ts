@@ -33,12 +33,13 @@ export function functionsAnsweredBy (registry: ProvidesRegistry): FunctionsOf {
 }
 
 /**
- * Each code the declaration provides with the functions the official module defines for the groups its page answers. A code the browser
- * knows no function of is left out, so a host whose page may provide nothing fails closed.
+ * Each code the declaration provides with the functions the module defines for the groups its page answers. A code the browser
+ * knows no function of is left out, so a host whose page may provide nothing fails closed. `codes` are the ones the host answers when they are
+ * not the ones `hostCodesOf` names: a Crypto a site runs for itself answers the coin it defines to that site, where an installed one answers the wallet.
  */
-export function hostProvides (declaration: Integration, functionsOf: FunctionsOf): Readonly<Record<string, readonly string[]>> {
+export function hostProvides (declaration: Integration, functionsOf: FunctionsOf, codes: readonly string[] = hostCodesOf(declaration)): Readonly<Record<string, readonly string[]>> {
   const named: Record<string, readonly string[]> = {}
-  for (const code of hostCodesOf(declaration)) {
+  for (const code of codes) {
     const names = functionsOf(code)
     if (names.length > 0) named[code] = names
   }

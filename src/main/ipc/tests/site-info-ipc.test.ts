@@ -76,6 +76,7 @@ function fakeController (overrides: Partial<SiteInfoController> = {}): SiteInfoC
     afterLoadChoice: vi.fn(async () => {}),
     usesFor: vi.fn(() => []),
     useSwitch: vi.fn(() => 'ok' as const),
+    revokeAccountSpecific: vi.fn(() => true),
     chooseAddress: vi.fn(async () => 'ok' as const),
     ...overrides
   }
@@ -151,6 +152,30 @@ describe('registerSiteInfoIpc -- the switch only a tab\'s popup has', () => {
     register(controller)
     expect(await dispatch({ type: 'setSiteAlways', on: true, shownOrigin: ORIGIN })).toBeUndefined()
     expect(controller.setTunnel).not.toHaveBeenCalled()
+  })
+})
+
+describe('registerSiteInfoIpc -- the account a site let its own integration use', () => {
+  it('takes the grant back for the popup\'s own origin and the declaration the row names, then answers the info after', async () => {
+    const controller = fakeController()
+    register(controller)
+    expect(await dispatch({ type: 'accountSwitch', id: 'token' })).toEqual({ ok: true, info: EMPTY_INFO })
+    expect(controller.revokeAccountSpecific).toHaveBeenCalledExactlyOnceWith(ORIGIN, 'token')
+  })
+
+  it('answers that nothing was switched when the site had let it use no account, and refuses an id that is not text', async () => {
+    const controller = fakeController({ revokeAccountSpecific: vi.fn(() => false) })
+    register(controller)
+    expect(await dispatch({ type: 'accountSwitch', id: 'token' })).toMatchObject({ ok: false })
+    expect(await dispatch({ type: 'accountSwitch', id: 7 })).toMatchObject({ ok: false })
+    expect(controller.revokeAccountSpecific).toHaveBeenCalledTimes(1)
+  })
+
+  it('is refused from a frame that is not the popup\'s own', async () => {
+    const controller = fakeController()
+    register(controller)
+    expect(await dispatch({ type: 'accountSwitch', id: 'token' }, OTHER_FRAME_URL)).toBeUndefined()
+    expect(controller.revokeAccountSpecific).not.toHaveBeenCalled()
   })
 })
 

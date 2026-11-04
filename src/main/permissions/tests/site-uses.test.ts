@@ -131,6 +131,16 @@ describe('bringsRows', () => {
     ])
   })
 
+  it('names the account the site let its own integration use, only on a row that runs for the site alone', () => {
+    const token = { type: 'crypto', id: 'token', name: 'TOKEN support', codes: ['TOKEN_0_1@bisq.eth'], entry: 'token.html', onTheFly: true } as const
+    const plain = { ...token, id: 'plain', onTheFly: false } as const
+    const accountOf = (id: string): string | undefined => id === 'token' || id === 'plain' ? 'Main account' : undefined
+    expect(bringsRows(ORIGIN, [token, plain], new Set(), true, undefined, accountOf)).toEqual([
+      { id: 'token', name: 'TOKEN support', typeWords: 'crypto', addable: true, onTheFly: { code: 'TOKEN_0_1@bisq.eth', account: 'Main account' } },
+      { id: 'plain', name: 'TOKEN support', typeWords: 'crypto', addable: true }
+    ])
+  })
+
   it('leaves out what is installed from this site already, and not what another site installed under the same id', () => {
     expect(bringsRows(ORIGIN, [score, search], new Set([`${ORIGIN}#score`]), true).map((row) => row.id)).toEqual(['search'])
     expect(bringsRows(ORIGIN, [score], new Set(['https://other.example#score']), true).map((row) => row.id)).toEqual(['score'])
