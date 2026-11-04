@@ -91,7 +91,7 @@ it('[app:webln-send-payment-opens-the-sheet] asks for the right to ask once, sho
   await settledSheet(sheet)
   const said = await readConfirm(sheet)
   expect(said.asker).toContain(hostOf(site.origin))
-  expect(said.asks).toBe('asks you to pay 0.00002100 BTC')
+  expect(said.asks).toBe('asks you to pay 2,100 sats (Lightning)')
   expect(said.shellRows).toContain('Amount: 0.00002100 BTC')
   // The invoice's own description is the page's word, and the browser does not repeat it.
   expect(said.payloadRows).toEqual([])
@@ -112,7 +112,7 @@ it('[app:webln-send-payment-opens-the-sheet] asks for the right to ask once, sho
 
   // The right to ask is asked once per site: the next payment goes straight to its sheet.
   const again = await askToPay(site, view, invoiceOf({ sats: 3000 }), false)
-  expect((await readConfirm(again)).asks).toBe('asks you to pay 0.00003000 BTC')
+  expect((await readConfirm(again)).asks).toBe('asks you to pay 3,000 sats (Lightning)')
   await pressReject(again)
   expect(await weblnSettled(site, view)).toEqual({ error: DENIED_WORDS })
 }, QA_TEST_TIMEOUT_MS)

@@ -191,6 +191,15 @@ type PayOutcome =
   | { readonly kind: 'closed' }
   | { readonly kind: 'started', readonly begun: Extract<BeginResult, { ok: true }>, readonly legs: readonly Leg[], readonly accept: OfferAccept }
 
+const lightningOnly = (offer: PayOffer): boolean => offer.amount.unit === 'BTC' && offer.accepts.length > 0 && offer.accepts.every((accept) => sameAsset(accept.asset, LIGHTNING))
+
+/** A BTC amount written as whole satoshis in groups of three: `0.00002100` is `2,100`. */
+function groupedSats (value: string): string {
+  const [whole = '0', fraction = ''] = value.split('.')
+  const sats = BigInt(whole) * 100_000_000n + BigInt(fraction.padEnd(8, '0').slice(0, 8))
+  return sats.toString().replace(/\B(?=(\d{3})+$)/g, ',')
+}
+
 /** The spec the sheet is asked with: who asks and for how much (read by the browser, not by the page), and the frame of the rows. */
 function specOf (origin: string, site: { readonly level: ScoreLevel | null, readonly provider?: string }, offer: PayOffer, frame: PaymentFrame): ConfirmSpec {
   const amount = priceWords(offer.amount.value, offer.amount.unit)
@@ -201,7 +210,7 @@ function specOf (origin: string, site: { readonly level: ScoreLevel | null, read
   ]
   return {
     asker: { kind: 'site', origin, scoreLevel: site.level, ...(site.provider === undefined ? {} : { provider: site.provider }) },
-    verb: `pay ${amount}`,
+    verb: lightningOnly(offer) ? `pay ${groupedSats(offer.amount.value)} sats (Lightning)` : `pay ${amount}`,
     code: 'PAY_0_1',
     facts: { headline: `Pay ${amount}`, rows, chips: [] },
     operationScore: frame.operationScore,

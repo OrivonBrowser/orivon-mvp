@@ -84,7 +84,7 @@ are for the origin of the sending frame alone.
 
 `compat.webln` carries `{ method: 'sendPayment', params: { invoice } }` (the invoice 1 to 4096 characters, the same cap the BOLT 11
 decoder holds) or `{ method: 'status', params: { id, since? } }` (`since` is `asking` or `paying`), exact keys and nothing else. Its handler
-(`ctx.compat.webln`) is handed one more tool than the Ethereum one: `payGrant`, the site's right to ask for a payment, acquired through
+(`ctx.compat.webln`) carries `payGrant` in its tools (every shim's tools do; only this handler uses it), the site's right to ask for a payment, acquired through
 the same path as `orivon.pay`'s (`acquirePayGrant`), so the question is asked once per site and the shim holds no grant of its own. The
 payment itself enters the payment gate through its internal entry (`src/main/payments/compat-webln.ts`).
 

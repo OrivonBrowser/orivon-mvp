@@ -31,7 +31,7 @@ const SATS_PER_BTC = 100_000_000n
 const MAX_KEPT = 256
 
 export type InvoiceCheck =
-  | { readonly ok: true, readonly sats: bigint, readonly paymentHash: Uint8Array }
+  | { readonly ok: true, readonly sats: bigint, readonly paymentHash: Uint8Array, readonly expiresAt: number }
   | { readonly ok: false, readonly message: string }
 
 const REASON_WORDS: Readonly<Partial<Record<Bolt11Failure, string>>> = {
@@ -64,7 +64,7 @@ export function checkInvoice (text: string, now: number, network: BoltzNetwork):
   if (sats > MAX_SATS) return refuse('This invoice asks for more bitcoin than exists.')
   if (invoice.expiresAt * 1000 <= now) return refuse('This invoice has expired.')
   if (invoice.expiresAt * 1000 <= now + LOCKUP_CONFIRMATION_SECONDS * 1000) return refuse(`This invoice lapses in less than ${String(LOCKUP_CONFIRMATION_SECONDS / 60)} minutes, before a Bitcoin payment through Boltz could confirm.`)
-  return { ok: true, sats, paymentHash: invoice.paymentHash }
+  return { ok: true, sats, paymentHash: invoice.paymentHash, expiresAt: invoice.expiresAt }
 }
 
 export interface WeblnCompatDeps {
@@ -80,14 +80,22 @@ const failure = (message: string): CompatReply => ({ ok: false, code: WEBLN_ERRO
 export function createWeblnCompat (deps: WeblnCompatDeps): WeblnHandler {
   const log = deps.log ?? ((message: string) => { console.warn(message) })
   /** The payment hash of each payment this page started, by origin and id: what its preimage is checked against. */
-  const kept = new Map<string, Uint8Array>()
+  const kept = new Map<string, { readonly hash: Uint8Array, read: boolean }>()
   const keyOf = (origin: string, id: string): string => `${origin}\n${id}`
+
+  /** Makes room: a payment already read to its end goes first, and only then the oldest, so a retried read of an ended payment answers again. */
+  function evict (): void {
+    for (const [key, entry] of kept) {
+      if (entry.read) { kept.delete(key); return }
+    }
+    kept.delete(kept.keys().next().value as string)
+  }
 
   async function sendPayment (origin: string, invoice: string, tools: Parameters<WeblnHandler>[2]): Promise<CompatReply> {
     const checked = checkInvoice(invoice, deps.now(), deps.network)
     if (!checked.ok) return failure(checked.message)
     const value = btcOf(checked.sats)
-    const offer: PayOffer = { amount: { value, unit: 'BTC', decimals: 8 }, accepts: [{ index: 0, asset: LIGHTNING, to: invoice, lightning: invoice }] }
+    const offer: PayOffer = { amount: { value, unit: 'BTC', decimals: 8 }, accepts: [{ index: 0, asset: LIGHTNING, to: invoice, lightning: invoice }], deadlineAt: checked.expiresAt * 1000 }
     const ask: PaymentAsk = { unit: { symbol: 'BTC', decimals: 8 }, accepts: [{ asset: LIGHTNING, amount: value }] }
     try {
       const begun = await deps.requests.beginInternal({
@@ -99,8 +107,8 @@ export function createWeblnCompat (deps: WeblnCompatDeps): WeblnHandler {
         grant: tools.payGrant,
         abandoned: tools.abandoned
       })
-      if (kept.size >= MAX_KEPT) kept.delete(kept.keys().next().value as string)
-      kept.set(keyOf(origin, begun.id), checked.paymentHash)
+      if (kept.size >= MAX_KEPT) evict()
+      kept.set(keyOf(origin, begun.id), { hash: checked.paymentHash, read: false })
       return { ok: true, result: { id: begun.id } }
     } catch (error) {
       const code = (error as { code?: unknown }).code
@@ -114,12 +122,13 @@ export function createWeblnCompat (deps: WeblnCompatDeps): WeblnHandler {
 
   async function status (origin: string, id: string, since: 'asking' | 'paying' | undefined, tools: Parameters<WeblnHandler>[2]): Promise<CompatReply> {
     const key = keyOf(origin, id)
-    const hash = kept.get(key)
-    // An id this page did not start, another site's, or one already read to its end reads as a payment that ended unpaid: one answer for all of them.
-    if (hash === undefined) return failure(DENIED_WORDS)
+    const entry = kept.get(key)
+    // An id this page did not start, or another site's, reads as a payment that ended unpaid: one answer for all of them.
+    if (entry === undefined) return failure(DENIED_WORDS)
+    const hash = entry.hash
     const answer = await deps.requests.status({ origin, id, ...(since === undefined ? {} : { since }), abandoned: tools.abandoned })
     if (answer.status === 'asking' || answer.status === 'paying') return { ok: true, result: { status: answer.status } }
-    kept.delete(key)
+    entry.read = true
     if (answer.status === 'denied') return failure(DENIED_WORDS)
     const preimage = answer.status === 'paid' ? answer.receipt?.preimage : undefined
     if (preimage === undefined || !/^[0-9a-f]{64}$/.test(preimage) || bytesToHex(sha256(hexToBytes(preimage))) !== bytesToHex(hash)) {
@@ -135,7 +144,8 @@ export function createWeblnCompat (deps: WeblnCompatDeps): WeblnHandler {
         ? await sendPayment(origin, request.params.invoice, tools)
         : await status(origin, request.params.id, request.params.since, tools)
     } catch (error) {
-      if (tools.abandoned.aborted) throw error
+      // A limit on waiting polls is main's, not the payment's end: the page asks again.
+      if (tools.abandoned.aborted || (error as { code?: unknown }).code === 'limit') throw error
       log(`[pay] a WebLN request for ${origin} failed: ${error instanceof Error ? error.message : String(error)}`)
       return failure(UNREACHABLE_WORDS)
     }

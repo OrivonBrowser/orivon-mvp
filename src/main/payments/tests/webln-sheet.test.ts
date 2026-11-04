@@ -107,7 +107,7 @@ describe('the sheet for a WebLN payment', () => {
     const result = made.sheet.show({ origin: SITE, tab: TAB, offer, ask, signal: new AbortController().signal })
     await made.until(() => made.opens.length > 0)
     const body = made.bodyOf()
-    expect(made.opens[0]?.spec).toMatchObject({ asker: { kind: 'site', origin: SITE }, verb: 'pay 0.00002100 BTC', code: 'PAY_0_1' })
+    expect(made.opens[0]?.spec).toMatchObject({ asker: { kind: 'site', origin: SITE }, verb: 'pay 2,100 sats (Lightning)', code: 'PAY_0_1' })
     expect(body.amount).toBe('0.00002100 BTC')
     expect(body.routes).toHaveLength(1)
     expect(body.routes[0]).toMatchObject({ account: 'Main account', toFull: INVOICE, broken: undefined })
@@ -143,6 +143,17 @@ describe('the sheet for a WebLN payment', () => {
     const shown = await result
     if (shown.kind !== 'confirmed') throw new Error('not confirmed')
     await expect(shown.completion).resolves.toEqual({ kind: 'failed' })
+  })
+
+  it('carries the invoice\'s own expiry as the offer\'s deadline, and lists no way to pay one that lapses inside a route\'s expected duration', async () => {
+    const { offer, ask } = await askOf()
+    expect(offer.deadlineAt).toBe(NOW + 3_600_000)
+    const made = setup()
+    const result = made.sheet.show({ origin: SITE, tab: TAB, offer: { ...offer, deadlineAt: NOW + 60_000 }, ask, signal: new AbortController().signal })
+    await made.until(() => made.opens.length > 0)
+    expect(made.bodyOf().routes).toEqual([])
+    made.opens[0]?.answer('reject')
+    await result
   })
 
   it('has no row when the person holds no bitcoin', async () => {

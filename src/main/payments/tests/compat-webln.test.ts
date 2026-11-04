@@ -113,7 +113,7 @@ describe('sendPayment', () => {
     expect(call.origin).toBe(SITE)
     expect(call.sender).toBe(w.tab)
     expect(call.ask).toEqual({ unit: { symbol: 'BTC', decimals: 8 }, accepts: [{ asset: LIGHTNING, amount: '0.00002100' }] })
-    expect(call.offer).toEqual({ amount: { value: '0.00002100', unit: 'BTC', decimals: 8 }, accepts: [{ index: 0, asset: LIGHTNING, to: text, lightning: text }] })
+    expect(call.offer).toEqual({ amount: { value: '0.00002100', unit: 'BTC', decimals: 8 }, accepts: [{ index: 0, asset: LIGHTNING, to: text, lightning: text }], deadlineAt: NOW + 3_600_000 })
     // The grant is taken by the gate, when it gets that far; the handler only hands over the way to take it.
     expect(w.payGrant).not.toHaveBeenCalled()
     await call.grant()
@@ -200,11 +200,19 @@ describe('the status of a payment', () => {
     expect(w.requests.status).not.toHaveBeenCalled()
   })
 
-  it('forgets a payment once it has ended, so the same id reads as one that ended unpaid', async () => {
-    const w = setup({ answers: [{ status: 'paid', receipt: { accepted: 0, preimage: PREIMAGE_HEX } }] })
+  it('reads an ended payment again, so a retried read after a lost reply gets the same answer', async () => {
+    const paid = { status: 'paid' as const, receipt: { accepted: 0, preimage: PREIMAGE_HEX } }
+    const w = setup({ answers: [paid, paid] })
     await w.send(invoice())
-    expect(await w.status('pay_1')).toMatchObject({ ok: true })
-    expect(await w.status('pay_1')).toEqual({ ok: false, code: -32000, message: DENIED_WORDS })
+    expect(await w.status('pay_1')).toEqual({ ok: true, result: { preimage: PREIMAGE_HEX } })
+    expect(await w.status('pay_1')).toEqual({ ok: true, result: { preimage: PREIMAGE_HEX } })
+  })
+
+  it('lets main\'s limit on waiting status reads through as a limit, not as the end of the payment', async () => {
+    const w = setup()
+    await w.send(invoice())
+    vi.mocked(w.requests.status).mockRejectedValueOnce(fail('limit', 'too many waits'))
+    await expect(w.status('pay_1')).rejects.toMatchObject({ code: 'limit' })
   })
 })
 
