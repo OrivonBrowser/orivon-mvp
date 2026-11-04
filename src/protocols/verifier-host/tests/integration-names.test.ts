@@ -177,6 +177,30 @@ describe('an installed resolver of a namespace a built-in resolver serves, in th
     expect(found.records).toMatchObject({ failure, message: expect.stringContaining('built-in said so') })
   })
 
+  describe('when the built-in resolver found nothing by the word of an Ethereum node that proves nothing', () => {
+    const word = new WeakSet<object>()
+    const unprovenAnswerBy = (outcome: readonly NameRecord[] | ResolutionError): string | undefined => word.has(outcome) ? 'dRPC' : undefined
+    const said = (): NameRecord[] => { const records: NameRecord[] = []; word.add(records); return records }
+    const refused = (failure: 'not-found' | 'unavailable'): ResolutionError => { const error = new ResolutionError(failure, 'dRPC found no resolver'); word.add(error); return error }
+
+    it('is not asked, and the name reads as having no records', async () => {
+      const found = await resolveWith({ ...resolverOf(async () => said()), unprovenAnswerBy })
+      expect(found.asked).toBe(0)
+      expect(found.records).toMatchObject({ failure: 'not-found' })
+    })
+
+    it('is not asked, and the not-found is what is read', async () => {
+      const found = await resolveWith({ ...resolverOf(async () => { throw refused('not-found') }), unprovenAnswerBy })
+      expect(found.asked).toBe(0)
+      expect(found.records).toMatchObject({ failure: 'not-found' })
+    })
+
+    it('is asked when the light client found nothing, or when no one could say', async () => {
+      expect((await resolveWith({ ...resolverOf(async () => []), unprovenAnswerBy })).asked).toBe(1)
+      expect((await resolveWith({ ...resolverOf(async () => { throw new ResolutionError('not-found', 'no such name') }), unprovenAnswerBy })).asked).toBe(1)
+    })
+  })
+
   it('is asked when no built-in resolver is available to be asked', async () => {
     const found = await resolveWith(resolverOf(async () => { throw new Error('never called') }, () => false))
     expect(found.asked).toBe(1)

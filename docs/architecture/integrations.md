@@ -208,19 +208,20 @@ can be added there.
 ### A data source that runs as a page
 
 A data-gathering integration with an `entry` and no `endpoint` is a page the browser hosts, and it provides the gather group
-of `DATA_GATHERING_0_1` (`src/standards/official/data-gathering-0-1.json`) for the record types it declares. The group is
+of `DATA_GATHERING_0_1` (`src/standards/official/data-gathering-0-1.json`) for the record types it declares, which are the ones the
+host has no hash to check: Arweave and torrent. IPFS and Swarm content is hashed by the host, so a source of either is an
+endpoint source, and a declaration that runs as a page for one is listed as a row that is never asked. The group is
 browser-only: no site reaches it.
 
 | Call | What the source answers |
 |---|---|
-| `mount(recordType, value, partition)` | The record's value (an Arweave transaction id, a magnet info-hash, a content identifier) is opened. The answer is a mount id, the identity it says it loaded (`arw:<id>`), up to four hops it followed through a mutable pointer, and what it checked of the site's declared files |
+| `mount(recordType, value, partition)` | The record's value (an Arweave transaction id, a magnet info-hash) is opened. The answer is a mount id, the identity it says it loaded (`arw:<id>`), a list of hops that is read for its shape and never kept, and what it checked of the site's declared files |
 | `read(mountId, path, offset, length)` | One range, at most 1 MiB, of one file, with the size of the file and the path it was served under |
 | `report(mountId)` | What it has checked of the site's declared files so far, asked again after each body |
 
 The verifier host is the party that asks and does not believe the answer. It builds the first step of the pointer chain itself
-from the record, so the source never names where a load started; it keeps only the hops a record of that type allows (a record
-that names its content by hash allows none, because the hash already fixes the identity) and files each as the source's word,
-which the chain never counts as verified; it takes the source's identity as a claim and runs the identity check of the record
+from the record, so the source never names where a load started; it keeps no hop the source says it followed (a record of these
+types names its content by hash, which already fixes the identity); it takes the source's identity as a claim and runs the identity check of the record
 type on it, so a source that says it loaded another site's content is refused with a source fault; and it checks the files
 against the declared tree itself when a site anchors one, so the source's report can lower the result and never raise it.
 Chunks come back checked for bounds, for the path they were served under, and for size and progress between reads.
@@ -381,7 +382,7 @@ under them. Chromium maps the names a protocol serves to the verifier once, when
 
 **What a resolver may claim.** The install checks refuse each namespace that is reserved: the special-use names (`.localhost`,
 `.local`, `.test`, `.onion` and the rest of RFC 6761, 6762, 7686 and 8375), the names networks use inside themselves (`.lan`,
-`.home`, `.corp`, `.mail`, `.intranet`, `.private`), every top-level domain ICANN delegates (`.com`) and `.orivon`. They also
+`.localdomain`, `.home`, `.corp`, `.mail`, `.intranet`, `.private`), every top-level domain ICANN delegates (`.com`) and `.orivon`. They also
 refuse each namespace Orivon cannot route: the label starts with a letter, holds letters, digits and hyphens, and does not end in
 a hyphen, so `.123` is refused, since a host such as `10.0.0.123` would then be a routed name and fail the certificate check. A
 namespace a built-in serves (`.eth`) may be claimed; the resolver's row lands below the built-in's in the person's order. The
