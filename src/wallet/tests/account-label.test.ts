@@ -34,6 +34,17 @@ describe('the label of an account an Account holds', () => {
     expect(cleanAccountLabel(label)).toBe(FALLBACK_LABEL)
   })
 
+  it.each(['M\u0430in account', 'Main \u0430ccount', 'Main ac\u0441ount', '\u041Cain account', 'Th\u0456s computer', 'this c\u043Emputer', 'this computer'.replace('o', '\u03BF'), 'Main acc0unt', 'this c0mputer', 'Ma\u0131n account', '\u1D0D\u1D00\u026A\u0274 account'])('never reads as the browser\'s own name through a letter of another script that draws like a Latin one: %s', (label) => {
+    expect(isReservedLabel(label)).toBe(true)
+    expect(cleanAccountLabel(label)).toBe(FALLBACK_LABEL)
+  })
+
+  it('leaves a name of another script that has no look-alike of a reserved name in it', () => {
+    expect(cleanAccountLabel('\u041A\u043E\u0448\u0435\u043B\u0451\u043A')).toBe('\u041A\u043E\u0448\u0435\u043B\u0451\u043A')
+    expect(cleanAccountLabel('\u039A\u03BF\u03C5\u03B6\u03AF\u03BD\u03B1')).toBe('\u039A\u03BF\u03C5\u03B6\u03AF\u03BD\u03B1')
+    expect(cleanAccountLabel('Account 10')).toBe('Account 10')
+  })
+
   it('leaves a name that only resembles one', () => {
     expect(isReservedLabel('Mainnet account')).toBe(false)
     expect(isReservedLabel('Computer room')).toBe(false)

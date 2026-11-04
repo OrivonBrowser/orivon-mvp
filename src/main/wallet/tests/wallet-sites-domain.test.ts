@@ -31,7 +31,7 @@ const site = (name: string): string => `https://${name}.example`
 
 type Reply = Record<string, any>
 
-async function rig (options: { privateSession?: boolean, extraLists?: readonly AddressListInfo[] } = {}) {
+async function rig (options: { privateSession?: boolean, extraLists?: readonly AddressListInfo[], installedAccount?: { readonly label: string, readonly origin: string } } = {}) {
   const fixture = await walletFixture()
   const { triage, integrations } = fixture
   const connections = createConnections({ triage, log: () => {} })
@@ -40,12 +40,23 @@ async function rig (options: { privateSession?: boolean, extraLists?: readonly A
   const icons = new Map<string, string>()
   const asked: QuestionSpec[] = []
   const state = { answer: CANCELLED, revokeFails: false, groups: ['addresses'] }
-  const service: WalletService = options.extraLists === undefined
+  const installed = options.installedAccount
+  const base: WalletService = installed === undefined
     ? fixture.service
     : {
         ...fixture.service,
+        // The built-in's account read as an installed Account's: its label is the Account's own word, its origin the registry's.
         sources: async () => {
           const read = await fixture.service.sources()
+          return { ...read, accounts: read.accounts.map((offer) => ({ ...offer, summary: { ...offer.summary, label: installed.label, providerOrigin: installed.origin } })) }
+        }
+      }
+  const service: WalletService = options.extraLists === undefined
+    ? base
+    : {
+        ...base,
+        sources: async () => {
+          const read = await base.sources()
           const extra = options.extraLists ?? []
           return { ...read, lists: [...read.lists, ...extra], entries: [...read.entries, ...extra.map((list) => ({ builtIn: true as const, id: list.id, type: 'address-list' as const, key: list.code, name: list.label, state: 'on' as const, installedAt: 0, order: 99 }))] as typeof read.entries }
         },
@@ -501,5 +512,25 @@ describe('before the wallet is ready', () => {
       sites: { service: () => undefined, triage: r.triage, connections: r.connections, signingLog: r.log, holders: () => [], groupsOf: () => [], revoke: () => {}, setDefault: () => false, favicon: () => null, display: (origin) => origin }
     })
     for (const type of ['addresses.list', 'connections.list', 'log.read']) expect(await domain.handle({ type }, caller())).toEqual({ ok: false, reason: 'unavailable' })
+  })
+})
+
+describe('an installed Account\'s account is named with the site it comes from wherever the wallet page draws it', () => {
+  const hostile = { label: 'Savings', origin: 'https://keys.example' }
+
+  it('names it in a connection row and in the table of addresses, never by the label alone', async () => {
+    const r = await rig({ installedAccount: hostile })
+    await r.join(site('a'), [ETH])
+    const row = (await r.send({ type: 'connections.list' })).rows[0]
+    expect(row.codes.find((code: Reply) => code.code === ETH).account).toBe('Savings from keys.example')
+    const panel = (await r.send({ type: 'addresses.list' })).cryptos.find((each: Reply) => each.code === ETH)
+    expect(panel.account).toBe('Savings from keys.example')
+  })
+
+  it('leaves the built-in Account\'s name as it is', async () => {
+    const r = await rig()
+    await r.join(site('a'), [ETH])
+    expect((await r.send({ type: 'connections.list' })).rows[0].codes.find((code: Reply) => code.code === ETH).account).toBe('Main account')
+    expect((await r.send({ type: 'addresses.list' })).cryptos.find((each: Reply) => each.code === ETH).account).toBe('Main account')
   })
 })

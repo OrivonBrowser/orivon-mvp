@@ -33,7 +33,8 @@ stands in the wallet where the built-in Account stands, so the triage, the addre
   them, the default by the person's order first and preselected, each with where it is kept (the host of the registry's origin, or
   `this computer`) and the address it would give. The label an Account gives its account is stripped of control, format and
   bidirectional characters and brackets, cut to 40 characters, and replaced by `Account` when it says or reads as `this computer` or
-  the built-in's name. The Account shown to the person is the Account kept for that site, even when it is the default.
+  the built-in's name (a letter of another script that draws like a Latin one reads as that letter). Wherever the account is drawn it is
+  named with the host it comes from, so a label alone is never what tells two accounts apart. The Account shown to the person is the Account kept for that site, even when it is the default.
 - **Installed vault Accounts feed the saved-passwords code.** An installed Account that declares a symmetric descriptor with
   `password-entry` is asked by `PASSWORD_0_1` beside the built-in vault, each alone.
 - **A silent Account cannot stall the wallet.** The first read of an Account's accounts is waited for less than the wallet's part of
