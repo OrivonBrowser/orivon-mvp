@@ -26,6 +26,8 @@ export interface ImportDeps {
   readonly progress: (phase: 'bookmarks' | 'history') => void
   /** Where a database is copied to be read; the operating system's temporary directory when absent. */
   readonly tempDir?: string
+  /** Told, with what was thrown, when the files could not be read for a reason that is neither a browser in use nor a file that is not bookmarks: the `unreadable` an import ends with. */
+  readonly unreadable?: (error: unknown) => void
 }
 
 export interface ImportWhat {
@@ -61,6 +63,13 @@ async function readSourceHistory (source: ImportSource, deps: ImportDeps): Promi
 
 const reasonOf = (error: unknown): 'locked' | 'unreadable' | 'format' => error instanceof ImportError ? error.reason : 'unreadable'
 
+/** `reasonOf` an error, after telling `deps` of one that is `unreadable`. */
+function failedWith (error: unknown, deps: Pick<ImportDeps, 'unreadable'>): 'locked' | 'unreadable' | 'format' {
+  const reason = reasonOf(error)
+  if (reason === 'unreadable') deps.unreadable?.(error)
+  return reason
+}
+
 function resultOf (placement: Placement | undefined, pages: number, error?: 'locked' | 'unreadable' | 'format'): ImportResult {
   const imported = placement?.imported ?? 0
   return {
@@ -84,7 +93,7 @@ export async function runImport (source: ImportSource, what: ImportWhat, deps: I
       placement = placeBookmarks(deps.bookmarks, await readSourceBookmarks(source, deps), `Imported from ${BROWSER_NAMES[source.browser]}`)
     }
   } catch (error) {
-    return resultOf(undefined, 0, reasonOf(error))
+    return resultOf(undefined, 0, failedWith(error, deps))
   }
   try {
     if (what.history) {
@@ -92,17 +101,17 @@ export async function runImport (source: ImportSource, what: ImportWhat, deps: I
       pages = deps.history.importPages(await readSourceHistory(source, deps))
     }
   } catch (error) {
-    return resultOf(placement, 0, reasonOf(error))
+    return resultOf(placement, 0, failedWith(error, deps))
   }
   return resultOf(placement, pages)
 }
 
 /** Imports a bookmarks HTML file's text. */
-export function runHtmlImport (text: string, deps: Pick<ImportDeps, 'bookmarks' | 'progress'>): ImportResult {
+export function runHtmlImport (text: string, deps: Pick<ImportDeps, 'bookmarks' | 'progress' | 'unreadable'>): ImportResult {
   try {
     deps.progress('bookmarks')
     return resultOf(placeBookmarks(deps.bookmarks, parseBookmarksHtml(text), 'Imported from HTML file'), 0)
   } catch (error) {
-    return resultOf(undefined, 0, reasonOf(error))
+    return resultOf(undefined, 0, failedWith(error, deps))
   }
 }

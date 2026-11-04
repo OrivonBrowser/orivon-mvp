@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest'
+import { isOrivonAddress, loadErrorProblem, mayBeOrivonsFailure } from '../load-error-report.js'
+import { isTunnelRefusal, isWorded, loadErrorText } from '../load-error-text.js'
+
+const fails = (code: number, url: string, onion = false): boolean => mayBeOrivonsFailure({ code, url, onion })
+
+describe('which load failures may be Orivon\'s', () => {
+  it('leaves an ordinary unreachable web site to the site, for every code the sheet has words for', () => {
+    for (const code of [-6, -7, -10, -20, -21, -100, -101, -102, -104, -105, -106, -107, -109, -113, -118, -137, -300, -310, -320, -324]) {
+      expect(isWorded(code), String(code)).toBe(true)
+      expect(fails(code, 'https://news.example/story?id=1'), String(code)).toBe(false)
+      expect(fails(code, 'http://127.0.0.1:8080/'), String(code)).toBe(false)
+    }
+  })
+
+  it('offers the report for a code the table has no words for, so the sheet says only that something went wrong', () => {
+    expect(isWorded(-999)).toBe(false)
+    expect(loadErrorText(-999).title).toBe('This page couldn\'t be loaded')
+    expect(fails(-999, 'https://news.example/')).toBe(true)
+    expect(fails(-2, 'https://news.example/')).toBe(true)
+  })
+
+  it('offers the report when the tunnel did not carry the page, whatever the site', () => {
+    for (const code of [-111, -130]) {
+      expect(isTunnelRefusal(code), String(code)).toBe(true)
+      expect(fails(code, 'https://news.example/'), String(code)).toBe(true)
+    }
+    expect(isTunnelRefusal(-105)).toBe(false)
+  })
+
+  it('offers the report for an address Orivon resolves itself, even for a code that is a site\'s usual', () => {
+    for (const url of ['https://vitalik.eth/', 'http://vitalik.eth/path?q=1', 'https://abc.ipfs.orivon/', 'https://sub.name.eth/', 'ipfs://abc/', 'ipns://name/', 'bzz://abc/', 'orivon://settings', 'orivon://nothing-here']) {
+      expect(fails(-105, url), url).toBe(true)
+    }
+  })
+
+  it('leaves alone an address that only looks like one of Orivon\'s', () => {
+    for (const url of ['https://eth.example/', 'https://ethereum.org/', 'https://notorivon.example/', 'https://ipfs.example/', 'http://x.eth.limo/', 'file:///home/u/a.html', 'ftp://files.example/', 'magnet:?xt=urn:btih:abc', 'not a url', '']) {
+      expect(fails(-105, url), url).toBe(false)
+    }
+  })
+
+  it('stays out of a load cancelled for being an onion address, which the sheet explains as a tunnel setting', () => {
+    expect(fails(-20, 'http://abc.onion/', true)).toBe(false)
+    expect(fails(-999, 'https://abc.eth/', true)).toBe(false)
+  })
+
+  it('tells an address of Orivon\'s from a web site\'s', () => {
+    expect(isOrivonAddress('https://vitalik.eth/')).toBe(true)
+    expect(isOrivonAddress('https://example.com/')).toBe(false)
+  })
+})
+
+describe('the failure noted for a load error', () => {
+  const text = loadErrorText(-105)
+
+  it('carries the sheet\'s words, the error\'s name as the code, and only the origin and the error in the detail', () => {
+    expect(loadErrorProblem(text, { code: -105, name: 'ERR_NAME_NOT_RESOLVED', url: 'https://a.ipfs.orivon/deep/path?secret=1#x' })).toEqual({
+      area: 'load',
+      summary: 'This site can\'t be reached: No server answers to this name. Check the address for a typing mistake.',
+      code: 'ERR_NAME_NOT_RESOLVED',
+      detail: 'https://a.ipfs.orivon ERR_NAME_NOT_RESOLVED (-105)'
+    })
+  })
+
+  it('has the code of the number when Chromium named nothing, and a bare scheme and host for an address that is no web origin', () => {
+    expect(loadErrorProblem(text, { code: -999, name: '', url: 'ipfs://abc/deep/path?x=1' })).toMatchObject({ code: 'net:-999', detail: 'ipfs://abc error (-999)' })
+    expect(loadErrorProblem(text, { code: -105, name: '', url: 'orivon://settings/privacy' }).detail).toBe('orivon://settings error (-105)')
+  })
+
+  it('names no site in the summary: the words are the table\'s, never the address', () => {
+    const { summary } = loadErrorProblem(loadErrorText(-999), { code: -999, name: 'ERR_UNEXPECTED', url: 'https://secret-site.example/' })
+    expect(summary).toBe('This page couldn\'t be loaded: Something went wrong while loading it. Trying again may help.')
+  })
+})

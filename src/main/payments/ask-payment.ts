@@ -39,6 +39,8 @@ export const PRICE_CHANGED_WORDS = 'The price changed while you decided. Check t
 export const AMOUNTS_CHANGED_WORDS = 'The amounts changed when the payment was prepared. Check the row, then pay.'
 export const NOT_PREPARED_WORDS = 'Orivon could not prepare this payment. Nothing was sent.'
 export const NOT_STARTED_WORDS = 'Orivon could not start this payment. Nothing was sent.'
+export const TOO_LATE_WORDS = 'No route can finish before the deadline the site set.'
+export const DEADLINE_PASSED_WORDS = 'The deadline the site set for this payment has passed. Nothing was sent.'
 
 /** What the sheet reaches of the shell: the tab a page is in, the sheets, the hold on the tab and whether the page is still there. */
 export interface PaymentShell {
@@ -76,6 +78,9 @@ function acceptOf (route: Route, offer: PayOffer): OfferAccept | undefined {
   return offer.accepts.find((accept) => sameAsset(accept.asset, last.to))
 }
 
+/** Whether the route is expected to finish before the site stops accepting the payment; a route that would end after it is never offered. */
+const finishesBefore = (route: Route, deadlineAt: number | undefined, now: number): boolean => deadlineAt === undefined || now + route.duration.expected * 1000 < deadlineAt
+
 const destinationOf = (accept: OfferAccept, route: Route): string => route.legs[route.legs.length - 1]?.to.code === 'LN_0_1' ? accept.lightning ?? accept.to : accept.to
 
 /** What the sheet is drawn from. `selected` and `chosen` are planner ids; the page only ever sees `ids`. */
@@ -105,9 +110,10 @@ function createIds (): { readonly of: (plannerId: string) => string, readonly na
 
 const payableRow = (entry: RankedRoute): boolean => entry.verdict.broken.length === 0
 
-/** The rows the sheet lists: the routes the planner kept that an accept of the page can be paid by. */
+/** The rows the sheet lists: the routes the planner kept that an accept of the page can be paid by and that finish before its deadline. */
 function rankedRows (services: PlanServices, input: PaymentSheetInput, session: Session): readonly RankedRoute[] {
-  return rankPlanned(services, input.origin, input.ask, session.routes, session.waived).filter((entry) => acceptOf(entry.route, input.offer) !== undefined)
+  const now = services.now()
+  return rankPlanned(services, input.origin, input.ask, session.routes, session.waived).filter((entry) => acceptOf(entry.route, input.offer) !== undefined && finishesBefore(entry.route, input.offer.deadlineAt, now))
 }
 
 /** The row the accepting button pays: the one named, when it can still be paid, else the first that can. */
@@ -138,7 +144,7 @@ function createControl (deps: AskPaymentDeps, services: PlanServices, input: Pay
       rule: ruleLine(rules, session.ranked.map((entry) => entry.route), deps.facilitatorName),
       routes: session.ranked.map((entry, at) => routeView(entry.route, entry.verdict, at, ids.of(entry.route.id), { address: destinationOf(acceptOf(entry.route, offer) as OfferAccept, entry.route) }, rules, words())),
       selected: session.selected === undefined ? undefined : ids.of(session.selected),
-      notice: session.notice ?? (session.ranked.length === 0 ? NOTHING_TO_PAY_WORDS : session.selected === undefined ? NO_ROUTE_WORDS : undefined),
+      notice: session.notice ?? (session.ranked.length === 0 ? (session.routes.some((route) => !finishesBefore(route, offer.deadlineAt, services.now())) ? TOO_LATE_WORDS : NOTHING_TO_PAY_WORDS) : session.selected === undefined ? NO_ROUTE_WORDS : undefined),
       canWaive: session.waived.length === 0 && session.ranked.some((entry) => !payableRow(entry)),
       waived: session.waived.length > 0
     }
@@ -217,6 +223,14 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
   async function pay (services: PlanServices, input: PaymentSheetInput, session: Session, sender: number): Promise<PayOutcome> {
     const { origin, offer, ask, signal } = input
     const shown = session.ranked.find((entry) => entry.route.id === session.chosen)
+    if (offer.deadlineAt !== undefined) {
+      const passed = services.now() >= offer.deadlineAt
+      if (passed || (shown !== undefined && !finishesBefore(shown.route, offer.deadlineAt, services.now()))) {
+        session.ranked = rankedRows(services, input, session)
+        selectRow(session, undefined)
+        return { kind: 'reshow', notice: passed ? DEADLINE_PASSED_WORDS : TOO_LATE_WORDS }
+      }
+    }
     if (shown === undefined) return { kind: 'reshow', notice: PRICE_CHANGED_WORDS }
     let route = shown.route
     if (route.expiresAt - services.now() < REFRESH_MARGIN_MS) {
@@ -270,7 +284,8 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
       first: prepared,
       unit: ask.unit,
       amount: offer.amount.value,
-      waived: session.waived
+      waived: session.waived,
+      ...(offer.deadlineAt === undefined ? {} : { deadlineAt: offer.deadlineAt })
     }))
     if (!begun.ok) {
       log(`[pay] the payment for ${origin} was not started: ${begun.reason}`)

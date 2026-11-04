@@ -6,7 +6,7 @@ import type { Leg, QuotedLeg } from '../../../payments/types.js'
 import type { Confirmation, PaymentHold } from '../../shell/confirm-sheet/ask-confirmation.js'
 import type { ConfirmAnswer, ConfirmSpec } from '../../shell/confirm-sheet/confirm-spec.js'
 import type { PaymentBody, PaymentControl } from '../../shell/confirm-sheet/payment-body.js'
-import { AMOUNTS_CHANGED_WORDS, NO_ROUTE_WORDS, NOT_PREPARED_WORDS, NOT_READY_WORDS, NOT_STARTED_WORDS, PRICE_CHANGED_WORDS, REFRESH_MARGIN_MS, createPaymentSheet } from '../ask-payment.js'
+import { AMOUNTS_CHANGED_WORDS, DEADLINE_PASSED_WORDS, NO_ROUTE_WORDS, NOT_PREPARED_WORDS, NOT_READY_WORDS, NOT_STARTED_WORDS, PRICE_CHANGED_WORDS, REFRESH_MARGIN_MS, TOO_LATE_WORDS, createPaymentSheet } from '../ask-payment.js'
 import type { AskPaymentDeps } from '../ask-payment.js'
 import { readOffer } from '../pay-offer.js'
 import type { PaymentSheetInput, PaymentSheetResult } from '../pay-sheet.js'
@@ -43,7 +43,7 @@ function swapper (pair: Pair, prepared: { current: ((leg: Leg) => { output?: big
 
 interface Opened { readonly spec: ConfirmSpec, readonly payment: PaymentControl, readonly answer: (answer: ConfirmAnswer) => void, finished: boolean }
 
-function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, holdings?: bigint, gone?: boolean, noRunner?: boolean } = {}) {
+function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, holdings?: bigint, gone?: boolean, noRunner?: boolean, deadlineIn?: number } = {}) {
   const prepared: { current: ((leg: Leg) => { output?: bigint, fee?: bigint }) | undefined } = { current: undefined }
   const pairs: Pair[] = [{ id: 'dex-a', custodial: false, fee: 400_000_000_000_000n }, { id: 'dex-b', custodial: true, fee: 100_000_000_000_000n }]
   const clock = options.now ?? { at: NOW }
@@ -94,7 +94,7 @@ function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, 
     log: (message) => { logs.push(message) }
   }
   const sheet = createPaymentSheet(deps)
-  const read = readOffer({ amount: { value: '25.00', unit: 'USD' }, accepts: [{ code: 'ETH_0_1', asset: 'USDC', to: PAYEE }] }, NOW)
+  const read = readOffer({ amount: { value: '25.00', unit: 'USD' }, accepts: [{ code: 'ETH_0_1', asset: 'USDC', to: PAYEE }], ...(options.deadlineIn === undefined ? {} : { deadline: new Date(NOW + options.deadlineIn).toISOString() }) }, NOW)
   if (!read.ok) throw new Error(read.message)
   const controller = new AbortController()
   const input: PaymentSheetInput = { origin: SITE, tab: TAB, offer: read.offer, ask: read.ask, signal: controller.signal }
@@ -428,5 +428,67 @@ describe('the tab\'s hold', () => {
     expect(made.bodyOf().notice).toBe(NOT_READY_WORDS)
     made.opens[0]?.answer('reject')
     await result
+  })
+})
+
+describe('the deadline the site set', () => {
+  it('offers the routes expected to finish before it, and none that would end after it', async () => {
+    const early = setup({ deadlineIn: 61_000 })
+    const shown = await asked(early)
+    expect(early.bodyOf().routes).toHaveLength(2)
+    early.opens[0]?.answer('reject')
+    await shown.result
+
+    const late = setup({ deadlineIn: 59_000 })
+    const none = await asked(late)
+    expect(late.bodyOf().routes).toEqual([])
+    expect(late.bodyOf().notice).toBe(TOO_LATE_WORDS)
+    expect(late.bodyOf().selected).toBeUndefined()
+    late.opens[0]?.answer('reject')
+    await none.result
+  })
+
+  it('hands the deadline to the runner with the payment, and none when the page set none', async () => {
+    const dated = setup({ deadlineIn: 600_000 })
+    const first = await asked(dated)
+    ;(dated.opens[0] as Opened).payment.pay(first.pay)
+    dated.opens[0]?.answer('confirm')
+    await first.result
+    expect((dated.begun[0] as ConfirmedPayment).deadlineAt).toBe(NOW + 600_000)
+
+    const open = setup()
+    const second = await asked(open)
+    ;(open.opens[0] as Opened).payment.pay(second.pay)
+    open.opens[0]?.answer('confirm')
+    await second.result
+    expect(open.begun[0] as ConfirmedPayment).not.toHaveProperty('deadlineAt')
+  })
+
+  it('refuses Pay for a row that is now expected to finish after the deadline, though the deadline has not passed, and starts nothing', async () => {
+    const made = setup({ deadlineIn: 120_000 })
+    const { result, pay } = await asked(made)
+    made.clock.at = NOW + 70_000
+    ;(made.opens[0] as Opened).payment.pay(pay)
+    made.opens[0]?.answer('confirm')
+    await made.until(() => made.opens.length > 1)
+    expect(made.begun).toEqual([])
+    expect(made.opens[1]?.payment.frame().body.notice).toBe(TOO_LATE_WORDS)
+    made.opens[1]?.answer('reject')
+    await result
+  })
+
+  it('pays nothing once it has passed: Pay draws the sheet again with no row to pay, and starts nothing', async () => {
+    const made = setup({ deadlineIn: 120_000 })
+    const { result, pay } = await asked(made)
+    made.clock.at = NOW + 120_000
+    ;(made.opens[0] as Opened).payment.pay(pay)
+    made.opens[0]?.answer('confirm')
+    await made.until(() => made.opens.length > 1)
+    expect(made.begun).toEqual([])
+    expect(made.opens[1]?.payment.frame().body.notice).toBe(DEADLINE_PASSED_WORDS)
+    expect(made.bodyOf(1).routes).toEqual([])
+    expect(made.bodyOf(1).selected).toBeUndefined()
+    made.opens[1]?.answer('reject')
+    await expect(result).resolves.toEqual({ kind: 'closed' })
   })
 })
