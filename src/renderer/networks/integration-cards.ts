@@ -1,5 +1,6 @@
-// Draws the installed integrations that do not work, under the node cards: a name, what it is, why it does not work, and a button
-// into the Integrations page; an integration that waits for the person to accept its publisher has Review and Remove instead.
+// Draws the installed integrations that do not work, under the node cards: a name, what it is, why it does not work, a link to
+// report the failure when one was noted, and a button into the Integrations page; an integration that waits for the person to
+// accept its publisher has Review and Remove instead.
 // Cards are updated in place on every push and dropped when the integration works again; the whole group is hidden while none
 // shows. Every text goes in through textContent, never markup.
 
@@ -10,6 +11,7 @@ interface Drawn {
   readonly name: HTMLElement
   readonly type: HTMLElement
   readonly state: HTMLElement
+  readonly report: HTMLElement
   readonly open: HTMLElement
   readonly importPhrase: HTMLElement
   readonly stopActions: HTMLElement
@@ -26,8 +28,8 @@ export interface IntegrationCards {
   update: (cards: readonly IntegrationCard[]) => void
 }
 
-/** `group` is the whole section, shown only while a card is; `list` holds the cards. `onAction` hears of Review, Remove and Import a recovery phrase with the card's id. */
-export function createIntegrationCards (group: HTMLElement, list: HTMLElement, onOpen: () => void, onAction: (id: string, action: 'review' | 'remove' | 'import-phrase') => void): IntegrationCards {
+/** `group` is the whole section, shown only while a card is; `list` holds the cards. `onAction` hears of Review, Remove and Import a recovery phrase with the card's id, and `onReport` of Report this problem. */
+export function createIntegrationCards (group: HTMLElement, list: HTMLElement, onOpen: () => void, onAction: (id: string, action: 'review' | 'remove' | 'import-phrase') => void, onReport: (id: string) => void): IntegrationCards {
   const drawn = new Map<string, Drawn>()
 
   function build (card: IntegrationCard): Drawn {
@@ -39,6 +41,10 @@ export function createIntegrationCards (group: HTMLElement, list: HTMLElement, o
     const head = element('div', 'card-head')
     head.append(name, type)
     const state = element('p', 'card-state')
+    const report = element('button', 'card-report', 'Report this problem')
+    report.type = 'button'
+    report.hidden = true
+    report.addEventListener('click', () => { onReport(card.id) })
     const open = element('button', 'open-integrations', 'Open in Integrations')
     open.type = 'button'
     open.addEventListener('click', onOpen)
@@ -55,8 +61,8 @@ export function createIntegrationCards (group: HTMLElement, list: HTMLElement, o
     const stopActions = element('div', 'stop-actions')
     stopActions.append(review, remove)
     stopActions.hidden = true
-    root.append(head, state, open, importPhrase, stopActions)
-    return { root, name, type, state, open, importPhrase, stopActions }
+    root.append(head, state, report, open, importPhrase, stopActions)
+    return { root, name, type, state, report, open, importPhrase, stopActions }
   }
 
   return {
@@ -77,6 +83,7 @@ export function createIntegrationCards (group: HTMLElement, list: HTMLElement, o
         entry.type.textContent = card.typeWords
         entry.state.textContent = card.state
         entry.state.dataset['tone'] = card.tone
+        entry.report.hidden = card.canReport !== true
         entry.open.hidden = card.needsOk === true
         entry.importPhrase.hidden = card.importPhrase !== true
         entry.stopActions.hidden = card.needsOk !== true

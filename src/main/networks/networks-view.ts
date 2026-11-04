@@ -44,14 +44,16 @@ export interface IntegrationCard {
   readonly name: string
   /** What it is, in the words the install question uses: `Ethereum node`, `tunnel`. */
   readonly typeWords: string
-  /** `Failing: did not answer 3 times` or `Needs setup: no Bitcoin node`. */
+  /** `Failing: did not answer 3 times`, `Needs setup: no Bitcoin node`, or, for one Orivon could not start, the reason alone. */
   readonly state: string
-  /** `bad` for a failing integration, `busy` for one that waits for the person. */
+  /** `bad` for a failing integration and one Orivon could not start, `busy` for one that waits for the person. */
   readonly tone: 'bad' | 'busy'
   /** Set while the integration is stopped until the person accepts its publisher: the card then offers Review and Remove in place of the button into the Integrations page. */
   readonly needsOk?: true
   /** Set on the built-in Account while it needs setup: the card then also offers Import a recovery phrase, which opens the wallet page's import view. */
   readonly importPhrase?: true
+  /** Set by the source once a report about this failure was noted: the card then offers Report this problem. */
+  readonly canReport?: true
 }
 
 export interface NetworksView {
@@ -275,13 +277,14 @@ export function integrationCards (facts: readonly IntegrationFacts[]): Integrati
     const { health } = fact
     if (health.status !== 'failing' && health.status !== 'needs-setup' && health.status !== 'needs-ok') return []
     seen.add(fact.id)
-    const state = health.status === 'failing' ? `Failing: ${health.reason}` : health.status === 'needs-ok' ? `Needs your OK: ${health.reason}` : `Needs setup: ${health.reason}`
+    const orivonFailed = health.status === 'needs-setup' && health.startFailed === true
+    const state = health.status === 'failing' ? `Failing: ${health.reason}` : health.status === 'needs-ok' ? `Needs your OK: ${health.reason}` : orivonFailed ? health.reason : `Needs setup: ${health.reason}`
     return [{
       id: fact.id,
       name: fact.name,
       typeWords: fact.typeWords,
       state,
-      tone: health.status === 'failing' ? 'bad' : 'busy',
+      tone: health.status === 'failing' || orivonFailed ? 'bad' : 'busy',
       ...(health.status === 'needs-ok' ? { needsOk: true as const } : {}),
       ...(health.status === 'needs-setup' && fact.id === MNEMONIC_ACCOUNT_ID ? { importPhrase: true as const } : {})
     }]
