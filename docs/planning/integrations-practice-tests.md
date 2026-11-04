@@ -4615,4 +4615,15 @@ PT-FX-69-1  A real hardware wallet reports a serial number to WebHID on each sys
   Failure:   A sheet whose panel is told there is no device while the device is plugged in and its Ethereum app is open on a system: that system reports no serial number for the device, and the approval needs another identity there
   Evidence:  A screenshot of the strip on each system
   Status:    open
+
+PT-FX-69-2  An installed Account that answers another key after a restart is refused, and a reinstall starts afresh, on each system
+  Added:     2026-11-04, FX-69, branch wip/int-FX-69
+  Check:     That an installed Account which gave one public key for a path and, after the browser is restarted, gives another one for the same path is refused and counted against, that the site's address does not move, and that removing the Account and installing it again lets it give a new key
+  Why here:  The unit tests restart the pin store over a folder in one process; only a real profile on each system shows the file kept by the first run is read by the second, written atomically on Windows, and dropped by a real removal
+  Setup:     A test build of this branch on Windows, macOS and Linux with a fresh profile; the test Account of the fixture site, switched to answer a second key for the same path on a flag file; a test page connected to the wallet code ETH_0_1 that shows its address
+  Steps:     1. Install the Account and connect the page; note the address. 2. Quit the browser, set the flag so the Account answers another key, start the browser, reopen the page and press Connect again. 3. Open orivon://integrations and read the Account's health. 4. Remove the Account and install it again with the flag set; connect the page
+  Expected:  Step 2: the page's address is the one noted in step 1, or no address when the Account is asked. Step 3: the Account shows a failure that says it answered another key for a path it answered before. Step 4: the page is given an address from the second key
+  Failure:   The page is given an address from the second key in step 2: the first key was not kept across the restart. An address from the first key in step 4: removing the Account did not drop it
+  Evidence:  The addresses of the three steps and the Account's health text
+  Status:    open
 ````

@@ -16,7 +16,8 @@ stands in the wallet where the built-in Account stands, so the triage, the addre
   outside them is refused before it is sent. Only an id, a scheme, a path, a payload type and bytes are sent: no caller, no origin,
   no word about whom the signature is for.
 - **The key is the one it first gave, and every signature is checked against it.** The first public key answered for an account,
-  scheme and path is held for as long as the Account stays as installed; another one later ends the call and counts against the
+  scheme and path is held for as long as the Account stays installed, in a file of the profile that outlives a run, a switch off and
+  on and an update of its declaration, and goes with the Account when it is removed; another one later ends the call and counts against the
   integration. A signature is verified against that key over the digest the browser computes from the payload it sent
   (`src/wallet/verify-signature.ts`), never one in the reply. A payload type the browser cannot recompute (a PSBT) is refused before
   the Account is asked, not passed through unverified. A mismatch fails the call with "Your account returned a signature that does
