@@ -236,6 +236,9 @@ it('[app:pay-needs-a-secure-page] asks as usual when the same plain-HTTP transpo
   expect((await readShield(chrome)).mark).not.toBe('Unprotected')
   await armButton(checked.site, checked.view)
   await click(checked.view)
+  // A call the gate refused is told apart from a question that is slow to come: the page's own record of the call shows it.
+  await waitFor(async () => (await seen(checked.site, checked.view))[0]?.error !== undefined || (await questionGone(app)) === false)
+  expect((await seen(checked.site, checked.view))[0]?.error, 'how the page was answered').toBeUndefined()
   await waitQuestion(app)
   await answerQuestion(app, 'Allow on this site')
   await pressReject(await waitConfirm(app))
