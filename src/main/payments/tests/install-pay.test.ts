@@ -54,13 +54,13 @@ describe('installPay: the input the browser saw', () => {
 })
 
 describe('installPay: the trust the window reads', () => {
-  it('refuses a page its window says an unprotected mount served, and the click it arrived with is spent', async () => {
+  it('refuses a page its window says an unprotected mount served, and gives the click back', async () => {
     const { tab, begin, grant, unprotectedOrigins } = rig()
     tab.input()
     unprotectedOrigins.add(SITE)
     await expect(begin()).rejects.toMatchObject({ code: 'unavailable' })
     expect(grant).not.toHaveBeenCalled()
-    expect(sitePopups.personInput(tab as never)).toBe(false)
+    expect(sitePopups.personInput(tab as never), 'a call turned away before any sheet gives the click back').toBe(true)
     unprotectedOrigins.clear()
     tab.input()
     await expect(begin()).resolves.toMatchObject({ id: expect.stringMatching(/^pay_/) })

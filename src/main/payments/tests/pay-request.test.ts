@@ -24,7 +24,7 @@ const tick = async (): Promise<void> => { await new Promise((resolve) => setImme
 
 function setup (over: { privateSession?: boolean, noSheet?: boolean } = {}) {
   const tab = { name: 'tab' }
-  const input = { fresh: true, spent: 0 }
+  const input = { fresh: true, spent: 0, given: 0 }
   const notices: string[] = []
   const noticesOpen: Array<() => void> = []
   const shown: Array<{ signal: AbortSignal, tab: unknown, origin: string }> = []
@@ -49,7 +49,7 @@ function setup (over: { privateSession?: boolean, noSheet?: boolean } = {}) {
       return trust.unprotected
     },
     personInput: () => input.fresh,
-    spendInput: () => { input.spent += 1; input.fresh = false },
+    spendInput: () => { input.spent += 1; input.fresh = false; return () => { input.given += 1; input.fresh = true } },
     ...(over.noSheet === true ? {} : { sheet }),
     notify: async (_tab, _origin, words) => { notices.push(words); await new Promise<void>((resolve) => { noticesOpen.push(resolve) }) },
     privateSession: over.privateSession === true,
@@ -97,7 +97,8 @@ describe('the gate, in order', () => {
     await expect(w.begin()).rejects.toMatchObject({ code: 'unavailable' })
     expect(w.trust.reads).toEqual([{ tab: w.tab, origin: SITE }])
     expect(w.grant).not.toHaveBeenCalled()
-    expect(w.input.spent, 'the click the call arrived with is its own, whatever the call is answered').toBe(1)
+    expect(w.input.spent, 'the click the call arrived with is its own while the trust is read').toBe(1)
+    expect(w.input.given, 'and is given back, since nothing was shown for it').toBe(1)
     expect(w.sheet.show).not.toHaveBeenCalled()
     expect(w.notices).toEqual([])
     w.trust.unprotected = false
@@ -114,6 +115,7 @@ describe('the gate, in order', () => {
     await expect(w.begin()).rejects.toMatchObject({ code: 'unavailable' })
     expect(w.grant).not.toHaveBeenCalled()
     expect(w.input.spent).toBe(1)
+    expect(w.input.given).toBe(1)
   })
 
   it('counts the click that was there when the call arrived, though the trust read outlasts the window a click lasts', async () => {
@@ -122,6 +124,7 @@ describe('the gate, in order', () => {
     await expect(w.begin()).resolves.toMatchObject({ id: 'pay_1' })
     expect(w.grant).toHaveBeenCalledTimes(1)
     expect(w.input.spent).toBe(1)
+    expect(w.input.given, 'a click that led to a sheet stays spent').toBe(0)
   })
 
   it('answers denied for a call that arrived with no click, whatever the input is by the time the trust is read', async () => {
@@ -132,11 +135,13 @@ describe('the gate, in order', () => {
     expect(w.grant).not.toHaveBeenCalled()
   })
 
-  it('answers invalid for a request it cannot read and asks nothing; the click it arrived with is spent', async () => {
+  it('answers invalid for a request it cannot read and asks nothing; the click it arrived with is given back', async () => {
     const w = setup()
     await expect(w.begin({ request: { ...REQUEST, amount: { value: '25', unit: 'GBP' } } })).rejects.toMatchObject({ code: 'invalid' })
     expect(w.grant).not.toHaveBeenCalled()
     expect(w.input.spent).toBe(1)
+    expect(w.input.given).toBe(1)
+    expect(w.input.fresh, 'so a window the same click opens as a fallback is the person\'s').toBe(true)
   })
 
   it('spends the click when the call arrives, so a pop-up in the window of the trust read cannot take the same one', async () => {
@@ -181,7 +186,7 @@ describe('the gate, in order', () => {
     await tick()
     expect(w.sheet.show).not.toHaveBeenCalled()
     expect(w.granted.release).toHaveBeenCalledTimes(1)
-    w.input.fresh = true
+    expect(w.input.given, 'no sheet was shown for the click').toBe(1)
     await expect(w.begin()).resolves.toBeDefined()
   })
 
@@ -194,8 +199,8 @@ describe('the gate, in order', () => {
     expect(w.sheet.show).not.toHaveBeenCalled()
     expect(w.notices).toEqual([])
     expect(w.granted.release).toHaveBeenCalledTimes(1)
+    expect(w.input.given).toBe(1)
     w.trust.unprotected = false
-    w.input.fresh = true
     await expect(w.begin()).resolves.toBeDefined()
   })
 
@@ -236,6 +241,7 @@ describe('the gate, in order', () => {
     w.input.fresh = true
     await expect(w.begin()).rejects.toMatchObject({ code: 'limit' })
     expect(w.input.spent, 'one click for one attempt').toBe(2)
+    expect(w.input.given, 'the attempt turned away gives its click back, the payment on screen keeps its own').toBe(1)
     w.close()
     await tick()
     w.input.fresh = true
@@ -459,6 +465,7 @@ describe('an offer main built itself passes the same gate', () => {
     await expect(w.requests.beginInternal(internal(w))).rejects.toMatchObject({ code: 'unavailable' })
     expect(w.grant).not.toHaveBeenCalled()
     expect(w.input.spent).toBe(1)
+    expect(w.input.given).toBe(1)
   })
 
   it('is refused when the site\'s right is not held, with no sheet', async () => {
@@ -467,5 +474,6 @@ describe('an offer main built itself passes the same gate', () => {
     await expect(w.requests.beginInternal(internal(w))).rejects.toMatchObject({ code: 'denied' })
     await tick()
     expect(w.sheet.show).not.toHaveBeenCalled()
+    expect(w.input.given, 'the person answered a question on that click').toBe(0)
   })
 })

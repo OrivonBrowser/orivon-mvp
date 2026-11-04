@@ -2,7 +2,8 @@
 // message and asked the person for the site's right to ask; this decides the rest from the sending tab and never from the payload.
 //
 // The gate every payment passes, from a page or from main (`beginInternal`), in this order. The one thing read before it is the person's input,
-// which is read and spent the moment the call arrives (step 4), so nothing else, a pop-up say, can take the click while the trust is read:
+// which is read and spent the moment the call arrives (step 4), so nothing else, a pop-up say, can take the click while the trust is read. A call that
+// ends with no sheet shown, unless the person turned it down, gives the click back, so a page that falls back to opening a window on it may:
 //   1. the sender is a normal tab showing a secure page (https, a file of this computer, or this machine) whose files no unprotected mount
 //      served, else `unavailable` (an app's hidden child host runs in the app's own session and origin, belongs to no tab, and is never shown
 //      a sheet nor lent a tab's click; a plain-http page's script can be written by anyone on the network, and so can the script of an https
@@ -37,8 +38,8 @@ export interface PayRequestDeps {
   readonly isTab: (sender: object) => boolean
   /** Whether the browser itself saw a click or key press in the tab that is recent and unspent. */
   readonly personInput: (tab: object) => boolean
-  /** Marks that input spent. */
-  readonly spendInput: (tab: object) => void
+  /** Marks that input spent, and returns what gives it back, for a call that ends before any sheet was shown. */
+  readonly spendInput: (tab: object) => () => void
   /**
    * Whether the files of the page `origin` that `tab` shows came from an unprotected mount: a web server over plain HTTP with nothing checking
    * them, which anyone on the path could have rewritten whatever its name. Read at each call and again before a sheet opens, never remembered.
@@ -72,8 +73,8 @@ export interface PayRequests extends PayHost {
   beginInternal (call: InternalBegin): Promise<{ readonly id: string }>
 }
 
-/** The tab a call came from, and whether the person's input was there, and is now spent, when the call arrived. */
-interface Arrived { readonly tab: object, readonly fresh: boolean }
+/** The tab a call came from, whether the person's input was there, and is now spent, when the call arrived, and what gives that input back. */
+interface Arrived { readonly tab: object, readonly fresh: boolean, readonly giveBack: () => void }
 
 const receiptOk = (receipt: PaymentReceipt, accepts: number): boolean => {
   if (!Number.isSafeInteger(receipt.accepted) || receipt.accepted < 0 || receipt.accepted >= accepts) return false
@@ -81,6 +82,8 @@ const receiptOk = (receipt: PaymentReceipt, accepts: number): boolean => {
   if (txid !== undefined) return preimage === undefined && typeof txid === 'string' && txid.length >= 1 && txid.length <= 128
   return typeof preimage === 'string' && /^[0-9a-f]{64}$/.test(preimage)
 }
+
+const NOTHING = (): void => {}
 
 const answerOf = (record: PayRecord): PayStatusAnswer => record.receipt === undefined ? { status: record.status } : { status: record.status, receipt: record.receipt }
 
@@ -129,7 +132,10 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
 
   async function start (call: InternalBegin & Arrived): Promise<{ readonly id: string }> {
     const { tab, origin } = call
-    if (onScreen.has(tab)) throw fail('limit', 'this tab already has a payment on screen')
+    if (onScreen.has(tab)) {
+      call.giveBack()
+      throw fail('limit', 'this tab already has a payment on screen')
+    }
     onScreen.add(tab)
     let grant: PayGrant | undefined
     let record: PayRecord
@@ -146,6 +152,8 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
     } catch (error) {
       grant?.release()
       onScreen.delete(tab)
+      // Nothing was shown, so the click is the page's to use again, unless the person answered a question on it.
+      if ((error as { code?: unknown }).code !== 'denied') call.giveBack()
       throw error
     }
     const held = grant
@@ -174,9 +182,12 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
     if (!isSecurePageOrigin(origin)) throw fail('unavailable', 'payments are asked for from a secure page')
     // Read and spent in one step, before the first wait: a pop-up's own read of the input during the trust read finds it spent.
     const fresh = deps.personInput(sender)
-    if (fresh) deps.spendInput(sender)
-    if (await unprotected(sender, origin)) throw fail('unavailable', UNPROTECTED_WORDS)
-    return { tab: sender, fresh }
+    const giveBack = fresh ? deps.spendInput(sender) : NOTHING
+    if (await unprotected(sender, origin)) {
+      giveBack()
+      throw fail('unavailable', UNPROTECTED_WORDS)
+    }
+    return { tab: sender, fresh, giveBack }
   }
 
   return {
@@ -185,6 +196,7 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
       const read = readOffer(call.request, deps.now())
       if (!read.ok) {
         log(`[pay] ${call.origin} asked for a payment that cannot be read: ${read.message}`)
+        arrived.giveBack()
         throw fail('invalid', `orivon.pay: ${read.message}`)
       }
       return await start({ origin: call.origin, sender: call.sender, ...arrived, offer: read.offer, ask: read.ask, stillOn: call.stillOn, grant: call.grant, abandoned: call.abandoned })

@@ -20,7 +20,7 @@ export function installPay (ctx: SubsystemContext, shell: Pick<ShellServices, 'w
   const requests = createPayRequests({
     isTab: (sender) => shell.windows.findTab(sender as WebContents) !== null,
     personInput: (tab) => sitePopups.personInput(tab as WebContents),
-    spendInput: (tab) => { sitePopups.spendInput(tab as WebContents) },
+    spendInput: (tab) => sitePopups.spendInput(tab as WebContents),
     // A tab that cannot be found, or a window that cannot say, is no proof that the files were checked.
     servedUnprotected: async (tab, origin) => {
       const owner = shell.windows.findTab(tab as WebContents)?.window
