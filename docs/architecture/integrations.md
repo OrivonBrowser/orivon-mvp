@@ -112,7 +112,7 @@ the person accepted it, never from the site's current manifest.
 
 | Group | Rows | Types, by what they are keyed on |
 |---|---|---|
-| Exclusive | One row is active; a row added beside an active one is idle | `crypto` per code, `tunnel` per scope, `dashboard` (not its `widget:<id>` keys), `link-scheme` per scheme |
+| Exclusive | One row is active; a row added beside an active one is idle, and an installed `dashboard` is idle whatever else is active, since only choosing it, after its question, makes it the dashboard | `crypto` per code, `tunnel` per scope, `dashboard` (not its `widget:<id>` keys), `link-scheme` per scheme |
 | Ordered | Tried in the person's order; a new row lands below the last | `network-node` per code, `name-resolution` per namespace, `data-gathering` per record type, `web3-score` |
 | Additive | Every row that is on is available | `account`, `address-list` per code, `payment`, `extension`, `library`, `standard`, `catalogue`, `search`, and a `dashboard` widget (`widget:<id>`) |
 

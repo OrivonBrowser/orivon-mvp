@@ -297,7 +297,9 @@ export async function finishInstall (ctx: InstallContext, pending: PendingInstal
     source: pending.source,
     updater: pending.updater,
     path: targetDir,
-    stripped
+    stripped,
+    // The card keeps the judgement given for this copy, even when an update asked no question; another judgement, or none, replaces it.
+    ...(pending.score === undefined ? {} : { judgement: { level: pending.score.level, by: pending.score.by } })
   }
 
   // A new version starts from the rulesets its manifest enables; the dynamic rules stay.

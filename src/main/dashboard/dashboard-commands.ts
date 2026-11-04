@@ -12,9 +12,9 @@ import type { InternalCaller } from '../pages/internal-ipc.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
 import type { DashboardService } from './dashboard-service.js'
+import { INTEGRATION_LIST_CODE, LIST_GROUP } from './list-grant.js'
 
-export const INTEGRATION_LIST_CODE = 'INTEGRATION_LIST_0_1'
-const READ_GROUP = 'read'
+export { INTEGRATION_LIST_CODE }
 
 const NOT_NOW = 0
 const USE_IT = 1
@@ -56,7 +56,7 @@ function alreadyAllowed (plan: CodeGrantPlan): boolean {
 /** Grants the code's one group to `origin`, remembered; false when the browser describes no such code. */
 function grantList (broker: Pick<Broker, 'use'>, origin: string, plan: CodeGrantPlan): boolean {
   if (!plan.codes.some((each) => each.code === INTEGRATION_LIST_CODE && each.known)) return false
-  broker.use.grant(origin, plan, { decision: 'remembered', groups: [{ code: INTEGRATION_LIST_CODE, groups: [READ_GROUP] }] })
+  broker.use.grant(origin, plan, { decision: 'remembered', groups: [{ code: INTEGRATION_LIST_CODE, groups: [LIST_GROUP] }] })
   return true
 }
 

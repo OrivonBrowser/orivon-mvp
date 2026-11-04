@@ -9,8 +9,18 @@ const widgetPage = (title) => `<!doctype html>
 <script src="widget.js"></script>
 </body>`
 
-// Marks whether the widget's page holds the bridge any Web3site gets.
-const WIDGET_SCRIPT = 'document.body.dataset.orivon = typeof window.orivon\n'
+// Marks whether the widget's page holds the bridge any Web3site gets, and lets a spec make the page ask the person for a grant: the
+// browser must refuse that question, as the widget is in no tab to be asked in.
+const WIDGET_SCRIPT = `document.body.dataset.orivon = typeof window.orivon
+window.askForGrant = async () => {
+  try {
+    await window.orivon.use(['BTC_NET_0_1'])
+    return 'asked'
+  } catch (error) {
+    return error && error.code ? error.code : String(error)
+  }
+}
+`
 
 const LONG_PAGE = `<!doctype html>
 <meta charset="utf-8">

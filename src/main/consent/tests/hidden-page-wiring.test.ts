@@ -7,6 +7,7 @@ vi.mock('../../shell/navigation-hold.js', () => ({ holdNavigation: vi.fn() }))
 
 const { inSiteTabOf } = await import('../hidden-page-wiring.js')
 const { createSubsystemContext, publishOpenTabs, publishWindowForSender } = await import('../../registry.js')
+const { markWidgetPage } = await import('../../dashboard/widget-pages.js')
 
 import type { App, BaseWindow, WebContents } from 'electron'
 
@@ -44,5 +45,13 @@ describe('inSiteTabOf', () => {
     expect(inSiteTabOf(ctxWith([frontTab]))(ORIGIN, page)).toBe(page)
     const otherSitesChild = callerOf({ forOrigin: 'https://other.eth' })
     expect(inSiteTabOf(ctxWith([frontTab]))(ORIGIN, otherSitesChild)).toBe(otherSitesChild)
+  })
+
+  it('refuses a widget\'s page, which is no tab, even when its site has one open: the question would be drawn over a tab that is not its own', () => {
+    const widget = { forOrigin: undefined, isDestroyed: () => false }
+    markWidgetPage(widget)
+    expect(inSiteTabOf(ctxWith([frontTab]))(ORIGIN, callerOf(widget))).toBeUndefined()
+    expect(inSiteTabOf(ctxWith(undefined))(ORIGIN, callerOf(widget))).toBeUndefined()
+    expect(inSiteTabOf(ctxWith([frontTab]))(ORIGIN, callerOf(frontTab))?.contents?.()).toBe(frontTab)
   })
 })

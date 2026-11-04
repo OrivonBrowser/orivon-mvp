@@ -24,9 +24,22 @@ export function readRect (x: unknown, y: unknown, width: unknown, height: unknow
   return { x, y, width, height }
 }
 
-/** Whether the rectangle is at least as large as the widget says it needs. */
+/** The least of a widget that shows, whatever it declares or the page asks: under this much, in window pixels, is a sliver of another site's page, and nothing the person could be asked to read or press. */
+export const MIN_SHOWN_PX = 48
+
+/** Whether the rectangle is at least as large as the widget says it needs, and never under `MIN_SHOWN_PX`. */
 export function meetsMinimum (rect: Rect, widget: Pick<AddedWidget['widget'], 'minWidth' | 'minHeight'>): boolean {
-  return rect.width >= (widget.minWidth ?? 0) && rect.height >= (widget.minHeight ?? 0)
+  return rect.width >= Math.max(widget.minWidth ?? 0, MIN_SHOWN_PX) && rect.height >= Math.max(widget.minHeight ?? 0, MIN_SHOWN_PX)
+}
+
+/**
+ * Whether the part of a widget that `shown` is (window pixels) is enough of it: at least what the widget declares it needs, in the
+ * page's own pixels, and at least `MIN_SHOWN_PX` whatever the page asked for.
+ */
+export function showsEnough (shown: Rect, widget: Pick<AddedWidget['widget'], 'minWidth' | 'minHeight'>, zoom: number): boolean {
+  const wide = Math.max((widget.minWidth ?? 0) * zoom, MIN_SHOWN_PX)
+  const tall = Math.max((widget.minHeight ?? 0) * zoom, MIN_SHOWN_PX)
+  return shown.width >= wide && shown.height >= tall
 }
 
 /** The rectangle in window pixels: scaled by the page's zoom and moved to the corner of the area the page fills. */
