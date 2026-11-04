@@ -165,18 +165,18 @@ describe('the account signer\'s crash', () => {
     expect(second.crashes()).toHaveLength(1)
   })
 
-  it('leaves the dump of another process alone, even one written seconds from the signer\'s', () => {
+  it('never offers the signer\'s dump on another crash\'s row, even one written after that record', () => {
     const service = new DiagnosticsService(env())
     service.begin()
     clock += 60_000
     dump('tab.dmp', clock)
     const tab = service.record({ kind: 'renderer', process: 'tab', reason: 'crashed', exitCode: 1, message: '', stack: '' })
+    const record = signerCrash(service)
     clock += 15_000
     dump('signer.dmp', clock)
-    const record = signerCrash(service)
+    expect(service.dumpOf(tab)).toBeUndefined()
     expect(present('signer.dmp')).toBe(false)
-    expect(present('tab.dmp')).toBe(true)
-    expect(service.dumpOf(tab)?.path.endsWith('tab.dmp')).toBe(true)
+    expect(present('tab.dmp')).toBe(false)
     expect(service.dumpOf(record)).toBeUndefined()
   })
 

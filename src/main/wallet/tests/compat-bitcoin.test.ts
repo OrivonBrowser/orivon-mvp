@@ -327,8 +327,27 @@ describe('connecting', () => {
     world.noticeEnds.abort()
     await pending
     expect(answered).toEqual(refused(-32000))
-    expect(world.declines).toHaveLength(1)
+    expect(world.declines).toEqual([])
     expect(world.holds).toBe(0)
+  })
+
+  it('draws a fresh notice for a repeat after a notice was cut by the question\'s clock, as a cut question leaves no mark', async () => {
+    let shown = 0
+    const { handle } = handlerOf({
+      provided: () => false,
+      notice: async (_reason, _origin, _caller, signal) => { shown += 1; await new Promise<void>((resolve) => { signal.addEventListener('abort', () => { resolve() }, { once: true }) }) }
+    })
+    const world = worldOf()
+    const first = handle(ORIGIN, { method: 'getAddresses', params: { purposes: ['payment'] } }, world.tools)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    world.noticeEnds.abort()
+    expect(await first).toEqual(refused(-32000))
+    expect(world.declines).toEqual([])
+    const second = handle(ORIGIN, { method: 'getAddresses', params: { purposes: ['payment'] } }, world.tools)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(shown).toBe(2)
+    world.abandon.abort()
+    await second
   })
 
   it('records one decline for the requests that joined the open notice, and none when the page stopped waiting', async () => {

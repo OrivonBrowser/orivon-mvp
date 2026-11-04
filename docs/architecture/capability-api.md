@@ -683,9 +683,9 @@ key, grant or chain of its own, and gives a page nothing `orivon.use` would not.
 - **Errors.** A call that fails for the browser's own reason maps to the nearest EIP-1193 error: a Reject, a decline or a closed
   question is 4001, too many calls in flight is -32005, a provider that has gone is 4900, and anything else is -32603 with no detail.
 - **No Account.** When no Account answers in the window, `eth_requestAccounts` shows a notice that says why (a private window, no
-  OS keyring, no account) and answers 4001 when the person closes it, or when the time a question is given runs out. It is then
+  OS keyring, no account) and answers 4001 when the person closes it, or when the time a question is given runs out. A close is
   remembered as a Not now would be: a repeated request, and any other ask of the visit, is answered at once with no notice, as in a
-  window with an Account. A repeated request while the notice is open joins it.
+  window with an Account. A notice cut by the clock leaves no mark, as a question cut by it leaves none, so a repeat draws a fresh one. A repeated request while the notice is open joins it.
 - **Another wallet global** is a handler behind another `compat.*` control method, published in the same slot, and is mapped onto
   the codes of its own wallet the same way. The Bitcoin one is below.
 
@@ -716,7 +716,8 @@ result }` or `{ jsonrpc, id, error: { code, message } }` and never rejects.
   and strips the origins of every other input. An input whose amount cannot be proven (a native SegWit input with no previous
   transaction) is refused, with the previous transaction read from the Bitcoin node when the page left it out.
 - **No Account.** As the Ethereum shim: a connecting request shows a notice that says why and is answered -32000 when the person closes it
-  or the question's time runs out; a repeat is then answered -32000 at once, with no notice.
+  or the question's time runs out; after a close a repeat is answered -32000 at once, with no notice, and after a cut by the clock it
+  draws a fresh notice.
 
 `window.nostr` (NIP-07) is the second such handler, behind `compat.nostr`, mapped onto `NOSTR_0_1` under the same rules as above:
 
@@ -731,7 +732,8 @@ result }` or `{ jsonrpc, id, error: { code, message } }` and never rejects.
 A Reject, a decline, a closed question and a withdrawn grant are all `denied` ("User rejected the request."). Asks are serialised
 per tab and site, so a client that fires several requests at login is answered as one that waited. When no Account answers in the
 window, a request that would ask shows the notice that says why instead, is `denied` when the person closes it or the question's time
-runs out, and is remembered as a Not now would be: a repeat is `denied` at once, with no notice.
+runs out, and a close is remembered as a Not now would be: a repeat is `denied` at once, with no notice. A cut by the clock leaves no
+mark, so a repeat draws a fresh notice.
 
 ### `window.orivonIntegration`: the other side of `orivon.use`
 

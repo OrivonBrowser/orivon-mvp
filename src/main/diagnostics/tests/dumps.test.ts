@@ -121,13 +121,13 @@ describe('the account signer\'s dumps', () => {
     expect(isSignerCrash(record(SIGNER, NOW, 'renderer'))).toBe(false)
   })
 
-  it('names the dumps whose nearest record is the signer\'s: a dump nearer another record is that record\'s', () => {
+  it('names every dump within the match window of a signer record, whichever record is nearer', () => {
     const signer = record(SIGNER, NOW)
     const tab = record('tab', NOW + 20_000, 'renderer')
     const mine = dump('mine', 2_000)
     const theirs = dump('theirs', -19_000)
     const far = dump('far', DUMP_MATCH_MS + 1_000)
-    expect(signerDumps([signer, tab], [mine, theirs, far]).map((each) => each.path)).toEqual(['mine'])
+    expect(signerDumps([signer, tab], [mine, theirs, far]).map((each) => each.path)).toEqual(['mine', 'theirs'])
     expect(signerDumps([signer], [mine, theirs, far]).map((each) => each.path)).toEqual(['mine', 'theirs'])
     expect(signerDumps([tab], [mine, theirs, far])).toEqual([])
     expect(signerDumps([], [mine])).toEqual([])

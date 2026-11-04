@@ -80,7 +80,14 @@ function load (dir: string, now: () => number, log: (message: string) => void): 
     log(`[wallet] the address groups file could not be set aside: ${(error as Error).message}`)
   }
   // What the file handed out stays handed out: starting from nothing would give the next site an address an earlier one holds.
-  return salvagedState(json)
+  const salvaged = salvagedState(json)
+  // Written at once: kept only in memory, a restart before the next edit would find no file and start the counters from nothing.
+  try {
+    writeFileAtomic(path, `${JSON.stringify(persistable(salvaged))}\n`, 0o600)
+  } catch (error) {
+    log(`[wallet] the address groups could not be saved: ${(error as Error).message}`)
+  }
+  return salvaged
 }
 
 export function createTriageStore (options: TriageStoreOptions = {}): TriageStore {

@@ -98,13 +98,14 @@ export function createNostrCompat (deps: NostrCompatDeps): CompatHandler {
   /** The notice, holding the place a question would take and ending as a question does, and remembered as its Not now would be, so a page cannot tell this window from one with a wallet by what happens beside it or by how long it waits. */
   async function showNotice (origin: string, tools: CompatTools, rows: readonly Row[]): Promise<void> {
     const release = tools.holdQuestion()
+    const ends = tools.noticeSignal()
     try {
-      await deps.notice(deps.whyUnavailable(), origin, tools.caller, tools.noticeSignal())
+      await deps.notice(deps.whyUnavailable(), origin, tools.caller, ends)
     } finally {
       release()
     }
     const { codes, groups } = askedBy(rows)
-    if (!tools.abandoned.aborted) tools.decline(codes, groups)
+    if (!ends.aborted) tools.decline(codes, groups)
   }
 
   /** The notice a window with no Account shows, closed by the person; then the decline a page reads from a person who said no, at once for a repeat. */

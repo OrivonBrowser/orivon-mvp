@@ -38,20 +38,10 @@ const SIGNER_PROCESS = childProcessName({ type: 'Utility', serviceName: SIGNER_S
 /** Whether a record is the end of the process that holds the built-in Account's seeds. Its dump is never kept or offered: a minidump holds the memory its threads point at, which may be a seed. */
 export const isSignerCrash = (record: CrashRecord): boolean => record.kind === 'child-process' && record.process === SIGNER_PROCESS
 
-/** The dumps whose nearest record, within `DUMP_MATCH_MS`, is the signer's: a dump nearer another record is that record's. */
+/** The dumps within `DUMP_MATCH_MS` of a signer record. Which crash wrote one cannot be told from its time, so a dump of another process written that close is lost with it: no signer dump may be offered on another row. */
 export function signerDumps (records: readonly CrashRecord[], dumps: readonly DumpFile[]): DumpFile[] {
-  return dumps.filter((dump) => {
-    let nearest: CrashRecord | undefined
-    let best = DUMP_MATCH_MS + 1
-    for (const record of records) {
-      const distance = Math.abs(dump.mtimeMs - stampMs(record.at))
-      if (distance < best) {
-        nearest = record
-        best = distance
-      }
-    }
-    return nearest !== undefined && isSignerCrash(nearest)
-  })
+  const signerAt = records.filter(isSignerCrash).map((record) => stampMs(record.at))
+  return dumps.filter((dump) => signerAt.some((at) => Math.abs(dump.mtimeMs - at) <= DUMP_MATCH_MS))
 }
 
 /** When the newest dump this run wrote and no other record of the run owns, which is the one a run that ended without an orderly quit may call its own. */

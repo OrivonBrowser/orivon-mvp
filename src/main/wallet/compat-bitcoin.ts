@@ -109,12 +109,13 @@ export function createBitcoinCompat (deps: BitcoinCompatDeps): CompatHandler {
       // this window from one with a wallet by what a repeat does or by how long the first call waits.
       if (tools.declined(CONNECT_CODES, CONNECT_GROUPS)) throw userRejected()
       const release = tools.holdQuestion()
+      const ends = tools.noticeSignal()
       try {
-        await deps.notice(deps.whyUnavailable(), origin, tools.caller, tools.noticeSignal())
+        await deps.notice(deps.whyUnavailable(), origin, tools.caller, ends)
       } finally {
         release()
       }
-      if (!tools.abandoned.aborted) tools.decline(CONNECT_CODES, CONNECT_GROUPS)
+      if (!ends.aborted) tools.decline(CONNECT_CODES, CONNECT_GROUPS)
       throw userRejected()
     }
     // Whatever the request asked for, every later request can read both addresses, so the question names both.

@@ -165,10 +165,8 @@ export class DiagnosticsService {
 
   /** The dump written within a minute of this crash, when Crashpad left one. A run that ended without one starts at its `at`, so nothing earlier is its. */
   dumpOf (record: CrashRecord): ReturnType<typeof dumpFor> {
-    if (isSignerCrash(record)) {
-      this.dropSignerDumps()
-      return undefined
-    }
+    this.dropSignerDumps()
+    if (isSignerCrash(record)) return undefined
     const at = Date.parse(record.at)
     return dumpFor(at, listDumps(this.env.crashDumpsDir), record.kind === 'unclean-exit' ? at : undefined)
   }

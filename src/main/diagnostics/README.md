@@ -97,7 +97,7 @@ an `unclean-exit` record dated at the dump. The newest 10 dumps are kept and any
 every start. A dump goes into a report only when the person ticks its box, at most 5 MiB. **The account signer's crash keeps its
 record and no dump:** a minidump holds the memory its threads point at, and the process holds up to 64 seeds, so the dump nearest a
 `child-process` record of `Utility:Orivon account signer` is deleted when the record is written, when a report asks for the crash's dump
-and at every start, and `dumpOf` answers none for it (the page then offers no box). A dump nearer another record is that record's.
+and at every start, and `dumpOf` answers none for it (the page then offers no box). A dump of another process written within a minute of the signer's record goes with it, because a dump's time cannot say which process wrote it.
 
 **An unclean exit and a fatal error are one event.** The marker is removed at `will-quit`, so `app.exit()` and a crash
 leave it behind. A fatal error (`start.ts` calls `recordFatal` before `app.exit(1)`) already wrote a record, and the

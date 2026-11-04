@@ -97,7 +97,7 @@ describe('a file this version cannot read', () => {
     const dir = folder()
     writeFileSync(join(dir, TRIAGE_FILE), JSON.stringify(NEWER))
     const store = createTriageStore({ dir, now: () => 9, ...quiet })
-    expect(readdirSync(dir)).toEqual([`${TRIAGE_ASIDE_PREFIX}9`])
+    expect(readdirSync(dir).sort()).toEqual([`${TRIAGE_ASIDE_PREFIX}9`, TRIAGE_FILE].sort())
     expect(store.state().choices).toEqual([])
     expect(counterOf(store.state(), 'ETH_0_1')).toBe(22)
     expect(store.edit((state) => allocateGroup(state, { id: 'tracker', label: 'Tracker', codes: ['ETH_0_1', 'NOSTR_0_1'] })).ok).toBe(true)
@@ -105,6 +105,15 @@ describe('a file this version cannot read', () => {
     expect(indexOf(groupOf(state, 'main') as never, 'ETH_0_1')).toBe(0)
     expect(indexOf(groupOf(state, 'tracker') as never, 'ETH_0_1')).toBe(22)
     expect(indexOf(groupOf(state, 'tracker') as never, 'NOSTR_0_1')).toBe(MAX_ADDRESSES)
+  })
+
+  it('keeps the counters across a second start, so a restart before any edit does not hand out an index again', () => {
+    const dir = folder()
+    writeFileSync(join(dir, TRIAGE_FILE), JSON.stringify(NEWER))
+    createTriageStore({ dir, now: () => 9, ...quiet })
+    const second = createTriageStore({ dir, now: () => 10, ...quiet })
+    expect(counterOf(second.state(), 'ETH_0_1')).toBe(22)
+    expect(readdirSync(dir).filter((name) => name.startsWith(TRIAGE_ASIDE_PREFIX))).toEqual([`${TRIAGE_ASIDE_PREFIX}9`])
   })
 
   it('leaves a file that is not JSON to start from nothing, as before', () => {
