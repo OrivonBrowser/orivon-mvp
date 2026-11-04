@@ -4648,6 +4648,8 @@ PT-FX-66-4  A connect in a window with no Account cannot be told from a declined
   Expected:  Steps 1 and 2: the second call answers 4001 within a second, with nothing drawn. Steps 3 and 4: both answer 4001 at about 130 seconds and close what was drawn. Step 5: a notice is drawn again, because the visit has ended. Step 6: the same moments, with denied for Nostr and -32000 for Bitcoin
   Failure:   A second call that draws again, waits, or answers late in step 1 but not in step 2; -32603 after four minutes in step 3
   Evidence:  The page's log of times and codes for the four runs
+  Status:    open
+````
 ### FX-71 Later legs and deadlines: a later leg prepared for less than the payee is owed stops, a parked leg is checked again before it is signed, and a request's deadline is kept by the sheet and the runner
 
 ````
