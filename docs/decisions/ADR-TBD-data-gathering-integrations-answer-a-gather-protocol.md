@@ -13,10 +13,14 @@ answers the **gather group** of the official code `DATA_GATHERING_0_1`: `mount`,
 type it loads. The group is browser-only: only the verifier host asks it, and no site reaches it. The verifier host loads a
 name's record through the source by calling it over main, and trusts nothing the source answers beyond what it checks.
 
+- **A page gathers only what the host cannot hash.** The record types a source that runs as a page may declare are Arweave
+  (`arw`) and torrent (`magnet`). The host hashes IPFS and Swarm content itself, block by block and chunk by chunk, so a page's
+  word that it checked those bytes would be taken in place of the check: a source of either is an endpoint source, whose
+  blocks and chunks the host's own gatherer checks. Whatever a page reports for an IPFS or Swarm record, the registry never
+  counts it as verified.
 - **The host builds, the source reports.** The first step of the pointer chain is built by the host from the record, never
-  taken from the source. The source's hops are kept only for a record of a type that allows them (a pointer record: an IPNS key or a
-  DNSLink; a record that names its content by hash allows none, because the hash already fixes the identity), are attributed to the
-  source by name, and are never counted as verified. The identity the source says it loaded is a claim on which the core's
+  taken from the source. A hop the source says it followed is dropped, because the record of each type it gathers names its
+  content by hash, which already fixes the identity, and a hop would only let the source choose. The identity the source says it loaded is a claim on which the core's
   existing check (`checkReport`) decides. A source's root is always an identity, never a content root, because a content root
   would count as proved.
 - **A report only lowers.** When a site anchors a DDOC tree, the host checks each file against it itself; what the source

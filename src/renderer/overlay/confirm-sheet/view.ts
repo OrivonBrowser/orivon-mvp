@@ -25,8 +25,25 @@ function isFacts (value: unknown): boolean {
     Array.isArray(chips) && chips.every((chip) => isRecord(chip) && (chip['kind'] === 'danger' || chip['kind'] === 'caution') && typeof chip['text'] === 'string')
 }
 
+function isLegView (value: unknown): boolean {
+  return isRecord(value) && ['what', 'score', 'custody', 'stoppers', 'ifItStops'].every((key) => typeof value[key] === 'string') && optionalString(value['lock']) && optionalString(value['providerSays'])
+}
+
+function isRouteView (value: unknown): boolean {
+  return isRecord(value) && ['id', 'path', 'to', 'toFull', 'score', 'fee', 'time'].every((key) => typeof value[key] === 'string') && typeof value['number'] === 'number' &&
+    optionalString(value['account']) && optionalString(value['broken']) && Array.isArray(value['legs']) && value['legs'].every(isLegView)
+}
+
+/** The body of a payment sheet as main sends it. */
+function isPaymentBody (value: Record<string, unknown>): boolean {
+  const { routes } = value
+  return typeof value['amount'] === 'string' && optionalString(value['rule']) && Array.isArray(routes) && routes.every(isRouteView) && optionalString(value['selected']) &&
+    optionalString(value['notice']) && typeof value['canWaive'] === 'boolean' && typeof value['waived'] === 'boolean'
+}
+
 function isBody (value: unknown): boolean {
   if (!isRecord(value)) return false
+  if (value['kind'] === 'payment') return isPaymentBody(value)
   return value['kind'] === 'shell' || (value['kind'] === 'integration' && typeof value['origin'] === 'string' && typeof value['path'] === 'string')
 }
 
@@ -40,7 +57,7 @@ export function isConfirmView (value: unknown): value is ConfirmView {
     typeof value['code'] === 'string' && isFacts(value['facts']) && isOperationScore(value['operationScore']) && RISKS.includes(value['risk']) &&
     typeof value['riskWord'] === 'string' && isBody(value['body']) && typeof value['confirmLabel'] === 'string' && typeof value['doublePress'] === 'boolean' &&
     typeof value['guardMs'] === 'number' && typeof value['doublePressMs'] === 'number' && typeof value['minSecondPressMs'] === 'number' &&
-    PHASES.includes(value['phase']) && optionalString(value['failure']) && (value['panel'] === undefined || isPanelFrame(value['panel'])) && (value['setup'] === undefined || value['setup'] === true)
+    PHASES.includes(value['phase']) && optionalString(value['failure']) && optionalString(value['step']) && (value['panel'] === undefined || isPanelFrame(value['panel'])) && (value['setup'] === undefined || value['setup'] === true)
 }
 
 /** The line over an Account's panel, so the person knows whose words they are reading. The origin is the part the browser vouches for. */

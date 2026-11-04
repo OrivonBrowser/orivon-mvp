@@ -13,7 +13,9 @@ import type { AssetRef, Leg, LegRequest, QuotedLeg } from '../types.js'
 import { sameAsset } from '../types.js'
 import { SwapRefused, verifySwap } from './boltz-tree.js'
 
-export const BOLTZ_FACILITATOR_ID = 'builtin:boltz'
+/** The id of the facilitator and of its row. The Boltz node of the network-node type keeps `builtin:boltz`, and a row's id is one in the registry. */
+export const BOLTZ_FACILITATOR_ID = 'builtin:boltz-swap'
+export const BOLTZ_NAME = 'Boltz (built in)'
 export const BOLTZ_ORIGIN = 'https://api.boltz.exchange'
 
 export const BITCOIN: AssetRef = { code: 'BTC_0_1', asset: 'BTC' }

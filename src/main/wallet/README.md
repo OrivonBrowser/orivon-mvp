@@ -56,12 +56,13 @@ main addresses, what they hold and the last things it signed, built by `wallet-s
 | `wallet-connect.ts` | `createWalletConnect`: `offer` for a question (the lines, the label, the lists, whether it is `silent`) and `settle` once answered; the decision is `../../wallet/policy/connect-policy.ts`'s |
 | `site-wallet.ts` | `createWalletSite`: the address rows of the site info, the change of an address, and the mark a switch leaves |
 | `connect-hook.ts` | `walletConnect`, `walletSite`: the two above, found when used, because the consent question is wired before the wallet exists |
-| `bitcoin-link.ts` | `createBitcoinLinks`: the handler of the payment sheet row for `bitcoin:`; reads the fees and the confirmed coins, builds the payment, asks on the tab that held the link, and sends after Confirm |
-| `bitcoin-link-plan.ts` | `planOf`: what a `bitcoin:` link asks, from the link alone, and every sentence the person is told when it cannot be paid |
+| `bitcoin-link.ts` | `createBitcoinLinks`: the handler of the payment sheet row for `bitcoin:`; turns the link into a payment request and hands it to the payer it is given, which shows the payment sheet on the tab that held the link |
+| `bitcoin-link-plan.ts` | `planOf`: what a `bitcoin:` link asks as a payment request (an on-chain way to be paid and, when its invoice checks out, a Lightning one), from the link alone, and every sentence the person is told when it cannot be paid |
 | `install-wallet-codes.ts` | `installWalletCodes`: builds the service and the flow, adds or removes each provider as an Account appears or goes, and gives the handler of `bitcoin:` links |
 | `compat-slot.ts` | `createCompatHost`, `installCompat`, `whyUnavailable`: puts the compatibility shims together and publishes them on the context (`ctx.compat`, `../registry-compat.ts`); another wallet global adds its entry here |
 | `compat-ethereum.ts` | `createEthereumCompat`: carries out an `eip1193.ts` plan as the page's own code calls (the ordinary question, `getAddresses`, the signatures, `sendRawTransaction`, the reads under `ETH_NET_0_1_READONLY`), holding no account or grant of its own; a connect in a window with no Account shows the notice. `createEthereumEvents`: the wait for a page's events, reading its accounts as its own calls |
 | `compat-events.ts` | `createCompatEvents`: what each tab's page is owed (`accountsChanged`, `chainChanged`, `connect`, `disconnect`), at most one of each name, measured against what the shim last told the page and dropped when the tab leaves its document; fed by the wallet's connections and the broker's code grants |
+| `compat-nostr.ts` | `createNostrCompat`: carries out a `nip07.ts` plan as the page's own `NOSTR_0_1` calls (the ordinary question for `public-key`, `sign` and `encrypt`, `getPublicKey`, `signEvent`, `nip44Encrypt`, `nip44Decrypt`), one question at a time per tab and site, holding no key, account or grant of its own; the signed event is held against the key the origin was given before it reaches the page |
 | `compat-bitcoin.ts` | `createBitcoinCompat`: carries out a `sats-connect.ts` plan as the page's own code calls (the ordinary question for the payment and ordinals addresses, `getAddresses`, a BIP-322 signature, a PSBT screened to the named inputs, a transfer built from the confirmed coins, `broadcastTransaction`), holding no account or grant of its own |
 | `bitcoin-site-addresses.ts` | `createSiteBitcoin`: the payment address of a site and the Taproot address at the same index beside it, with the public keys and where the wallet's keys are, for the principal the transport derived |
 | `connect-notes.ts` | `createConnectNotes`: what a shim adds to the question it asks for a page (the other purposes of a code), counted, so two tabs asking at once keep it until the last ends it; the question reads it, and it changes no grant |
@@ -204,12 +205,12 @@ answer with the node that gave it. 'verified' comes only from the built-in light
 when the popover asks for its view, are held to one flight per account and network, and are remembered for 30 seconds, which
 nothing the popover sends resets. A balance on a test network is never priced.
 
-**A `bitcoin:` link is paid from the same sheet a page's call asks on.** `bitcoin-link.ts` calls the Bitcoin Crypto's own build,
-prepare and finish, so the facts, the screening and the check after Confirm are the ones a page's `signTransaction` gets. The
-asker is the page that holds the link. The link's label and message reach the sheet only as a row of the request's own box,
-`The link says`; the address and the amount are read from the link and shown as facts of the bytes. Only confirmed coins of the
-receive and change address of the site's index are spent. The transaction is sent after Confirm and not before, through
-`NetReads.broadcast`, and a private window reads nothing and says payments are not available there.
+**A `bitcoin:` link is paid from the same sheet a page's call asks on.** `bitcoin-link-plan.ts` reads the link into a payment request: the
+on-chain address with the amount, and a Lightning way to be paid only when the link's invoice decodes, has not expired, is on mainnet,
+carries an amount and states the amount the link states (an offer in a link is never a way to be paid). The payer that `bitcoin-link.ts`
+is given shows the routes in the payment sheet, so the rules, the ranking and the signatures are the ones a page's `orivon.pay` gets,
+and the wallet imports nothing of the payments. The asker is the page that holds the link. The link's label and message reach the sheet
+only as the words of the request; a link with nothing the person can pay, a private window and a link on a test network get a notice.
 
 **An opened phrase is a string.** A JavaScript string cannot be zeroed. The signer's process boundary, not this folder, is what
 keeps the phrase from the rest of the browser; this folder keeps it from the disk.

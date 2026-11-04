@@ -74,6 +74,18 @@ export function integrationSourceName (name: string): string {
   return isBuiltinSourceName(base) ? `${base} (installed resolver)` : base
 }
 
+const NODE_QUALIFIER = ' (installed node)'
+
+/**
+ * The name an installed Ethereum node's answers are said to come from: the name its row gives it, cleaned and cut to a length the verifier host may
+ * carry, and qualified when it would read as one of Orivon's own sources, so a node called "Helios" is never shown as the light client.
+ */
+export function installedNodeName (name: string): string {
+  const shown = name.replace(UNSHOWABLE_TEXT, '').trim().slice(0, MAX_NODE_NAME).trim()
+  if (shown === '') return 'Ethereum node'
+  return isBuiltinSourceName(shown) ? `${shown.slice(0, MAX_NODE_NAME - NODE_QUALIFIER.length).trim()}${NODE_QUALIFIER}` : shown
+}
+
 /** How a record reached this machine. */
 export type Provenance =
   /** Read from Ethereum at `block` by `answeredBy`: proven only when that node proves. `offchain`: a CCIP-Read answer took part, checked inside the call. */
@@ -87,8 +99,12 @@ export type Provenance =
   /** Said by an installed name resolver, which proves nothing: `provider` is the name its registry row gives it, never a word of its reply. */
   | { readonly via: 'integration', readonly provider: string, readonly proven: false }
 
-/** The name of the Ethereum node that said where a record points without proving it, when it came from one. A record read from DNS, taken from the address, or read by the light client has none. */
-export const unprovenNodeOf = (provenance: Provenance): string | undefined => provenance.via === 'chain' && !provenance.answeredBy.proven ? provenance.answeredBy.provider : undefined
+/**
+ * The name of the Ethereum node or the installed name resolver that said where a record points without proving it, when it came from one. A record read from DNS,
+ * taken from the address, or read by the light client has none.
+ */
+export const unprovenSourceOf = (provenance: Provenance): string | undefined =>
+  provenance.via === 'chain' && !provenance.answeredBy.proven ? provenance.answeredBy.provider : provenance.via === 'integration' ? provenance.provider : undefined
 
 /**
  * What a record is, which decides the rows that may load it. `contenthash` is the Site Owner Default: the one record a name's owner
@@ -211,10 +227,11 @@ export class SourceOffered extends ResolutionError {
  * The walk reached a source nothing can check (the row `row`, the web server `server`) for a site the shell holds back from one while it
  * holds permissions the person has not confirmed for it: nothing was fetched, and the page says the person is being asked. Never a
  * `SourceOffered`, whose link would put an offer of that very source on the page. `node`: the source is held because the Ethereum node
- * of that name said where the name points without proving it, whatever the row and whatever its files can be checked against.
+ * of that name said where the name points without proving it, whatever the row and whatever its files can be checked against; with
+ * `resolver`, an installed name resolver of that name said it.
  */
 export class SourceHeld extends ResolutionError {
-  constructor (readonly row: string, message: string, readonly server?: string, readonly node?: string) {
+  constructor (readonly row: string, message: string, readonly server?: string, readonly node?: string, readonly resolver?: true) {
     super('unavailable', message)
   }
 }
