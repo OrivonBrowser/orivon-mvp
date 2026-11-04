@@ -20,6 +20,8 @@ export interface ShellWindow {
   readonly shortcutsSuspended: () => boolean
   /** What this window's trust indicator concludes about an address: the Website level it would show. */
   readonly siteTrustFor?: (url: string) => Promise<SiteTrust | null>
+  /** Whether the files of the page at an address came from an unprotected mount: a web server over plain HTTP with nothing checking them. */
+  readonly servedUnprotected?: (url: string) => Promise<boolean>
   /** Lays the chrome, the tabs and the overlays out again: what a feature that changes the page area calls. */
   readonly relayout: () => void
 }

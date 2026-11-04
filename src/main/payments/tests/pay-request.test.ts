@@ -38,8 +38,15 @@ function setup (over: { privateSession?: boolean, noSheet?: boolean } = {}) {
     })
   }
   let counter = 0
+  /** What the browser's trust for the page the tab shows says: whether an unprotected mount served it, and the reads made of it. */
+  const trust = { unprotected: false, unreadable: false, reads: [] as Array<{ tab: unknown, origin: string }> }
   const requests = createPayRequests({
     isTab: (sender) => sender === tab,
+    servedUnprotected: async (read, origin) => {
+      trust.reads.push({ tab: read, origin })
+      if (trust.unreadable) throw new Error('the trust of the page could not be read')
+      return trust.unprotected
+    },
     personInput: () => input.fresh,
     spendInput: () => { input.spent += 1; input.fresh = false },
     ...(over.noSheet === true ? {} : { sheet }),
@@ -55,7 +62,7 @@ function setup (over: { privateSession?: boolean, noSheet?: boolean } = {}) {
   const begin = (over: Partial<PayBegin> = {}) => requests.begin({ origin: SITE, request: REQUEST, sender: tab, stillOn: () => true, grant, abandoned: aborted.signal, ...over })
   const close = (index = 0, result: PaymentSheetResult = { kind: 'closed' }): void => { next[index]?.resolve(result); for (const done of noticesOpen.splice(0)) done() }
   const reset = (): void => { next = [] }
-  return { tab, input, notices, shown, sheet, requests, grant, granted, begin, close, reset, aborted }
+  return { tab, input, trust, notices, shown, sheet, requests, grant, granted, begin, close, reset, aborted }
 }
 
 const status = async (w: ReturnType<typeof setup>, id: string, origin = SITE) => await w.requests.status({ origin, id, abandoned: new AbortController().signal })
@@ -81,6 +88,30 @@ describe('the gate, in order', () => {
     expect(w.notices).toEqual([])
     const here = await w.begin({ origin: 'http://127.0.0.1:3000' })
     expect(here.id).toBe('pay_1')
+  })
+
+  it('answers unavailable for a page an unprotected mount served, though its origin is https, before anything about the person is read', async () => {
+    const w = setup()
+    w.trust.unprotected = true
+    await expect(w.begin()).rejects.toMatchObject({ code: 'unavailable' })
+    expect(w.trust.reads).toEqual([{ tab: w.tab, origin: SITE }])
+    expect(w.grant).not.toHaveBeenCalled()
+    expect(w.input.spent).toBe(0)
+    expect(w.sheet.show).not.toHaveBeenCalled()
+    expect(w.notices).toEqual([])
+    w.trust.unprotected = false
+    await expect(w.begin()).resolves.toMatchObject({ id: 'pay_1' })
+  })
+
+  it('reads the trust of the page only for a tab that shows a secure page, and answers an unreadable one as an unprotected one', async () => {
+    const w = setup()
+    await expect(w.begin({ sender: { name: 'a hidden child host' } })).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(w.begin({ origin: 'http://shop.example' })).rejects.toMatchObject({ code: 'unavailable' })
+    expect(w.trust.reads).toEqual([])
+    w.trust.unreadable = true
+    await expect(w.begin()).rejects.toMatchObject({ code: 'unavailable' })
+    expect(w.grant).not.toHaveBeenCalled()
+    expect(w.input.spent).toBe(0)
   })
 
   it('answers invalid for a request it cannot read, and spends no input and asks nothing', async () => {
@@ -123,6 +154,20 @@ describe('the gate, in order', () => {
     await tick()
     expect(w.sheet.show).not.toHaveBeenCalled()
     expect(w.granted.release).toHaveBeenCalledTimes(1)
+    w.input.fresh = true
+    await expect(w.begin()).resolves.toBeDefined()
+  })
+
+  it('shows nothing when an unprotected mount served the page while the question was open, and releases the right and the tab', async () => {
+    const w = setup()
+    w.grant.mockImplementationOnce(async () => { w.trust.unprotected = true; return w.granted })
+    await expect(w.begin()).rejects.toMatchObject({ code: 'unavailable' })
+    await tick()
+    expect(w.trust.reads).toHaveLength(2)
+    expect(w.sheet.show).not.toHaveBeenCalled()
+    expect(w.notices).toEqual([])
+    expect(w.granted.release).toHaveBeenCalledTimes(1)
+    w.trust.unprotected = false
     w.input.fresh = true
     await expect(w.begin()).resolves.toBeDefined()
   })
@@ -352,6 +397,14 @@ describe('an offer main built itself passes the same gate', () => {
   it('is refused for a page that is not secure, as a page\'s own request is', async () => {
     const w = setup()
     await expect(w.requests.beginInternal(internal(w, { origin: 'http://shop.example' }))).rejects.toMatchObject({ code: 'unavailable' })
+    expect(w.grant).not.toHaveBeenCalled()
+    expect(w.input.spent).toBe(0)
+  })
+
+  it('is refused for a page an unprotected mount served, as a page\'s own request is', async () => {
+    const w = setup()
+    w.trust.unprotected = true
+    await expect(w.requests.beginInternal(internal(w))).rejects.toMatchObject({ code: 'unavailable' })
     expect(w.grant).not.toHaveBeenCalled()
     expect(w.input.spent).toBe(0)
   })

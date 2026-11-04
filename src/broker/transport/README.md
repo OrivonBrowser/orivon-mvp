@@ -130,7 +130,9 @@ has decided to show a sheet. The payload holds no origin, tab or permission, and
 **Only a secure page can ask.** A page whose origin is plain `http:` to a name that is not this computer is answered `unavailable` before the question is drawn
 (`isSecurePageOrigin` in [`../policy/origin.ts`](../policy/origin.ts): `https:`, a local file, or `http:` to `localhost` or a loopback address pass). Its script is
 written by whoever is on the way to it, and with the script the address a payment is made to; the browser's gate (`src/main/payments/pay-request.ts`) checks the
-same line again, so a payment main builds for a page is held to it too.
+same line again, so a payment main builds for a page is held to it too. The gate draws one more line the transport cannot: a page under an `https:` name whose files
+came over plain HTTP with nothing checking them (a `.eth` name loaded through its `content.http` record) is answered `unavailable` as well, read from the browser's own
+trust for that tab at the call and again after the question, so a page that turned unprotected meanwhile is shown no sheet.
 
 **The site's right to ask is drawn here and held by the host.** `grant` asks the person through the question `use.request` draws (one
 question per frame at a time, an answer recorded only while the page is still on its origin) for the `request` group of `PAY_0_1`,

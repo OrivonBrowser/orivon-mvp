@@ -38,6 +38,7 @@ function fakeSiteInfo (overrides: Partial<SiteInfoController> = {}): SiteInfoCon
     inSession: vi.fn((info) => info),
     withBrowserTunnel: vi.fn((info) => info),
     siteTrustFor: vi.fn(async () => null),
+    servedUnprotectedFor: vi.fn(async () => false),
     storageDeclarationFor: vi.fn(async () => null),
     tabInfoFor: vi.fn(async () => undefined),
     setTabTunnel: vi.fn(async () => false),

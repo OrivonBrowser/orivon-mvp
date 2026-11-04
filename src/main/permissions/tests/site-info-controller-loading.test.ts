@@ -96,6 +96,19 @@ describe('the site-info controller and where a site loads from', () => {
     expect((await controller.siteTrustFor(SITE))?.loading).toBeUndefined()
   })
 
+  it('says whether a plain-HTTP server alone stood behind the page, without asking a Web3 Score provider', async () => {
+    const server = (protectedLink: boolean): NameEvidence => ({ ...TWO_RECORDS, content: { source: 'live', server: 'bisq.org', protected: protectedLink }, candidates: [] })
+    const asked: Array<string | undefined> = []
+    const counted = (evidence: NameEvidence | undefined): SiteTrustSources => ({ ...sources(new LoadChoicesStore(null), evidence), providerVerdictFor: async (id) => { asked.push(id); return mixedVerdict([{ status: 'off' }], true) } })
+    expect(await createSiteInfoController(ctx, counted(server(false))).servedUnprotectedFor(`${SITE}/`)).toBe(true)
+    expect(await createSiteInfoController(ctx, counted(server(true))).servedUnprotectedFor(`${SITE}/`)).toBe(false)
+    expect(await createSiteInfoController(ctx, counted(TWO_RECORDS)).servedUnprotectedFor(`${SITE}/`)).toBe(false)
+    expect(await createSiteInfoController(ctx, counted(undefined)).servedUnprotectedFor('https://example.com/')).toBe(false)
+    expect(await createSiteInfoController(ctx, counted(server(false))).servedUnprotectedFor('not an address')).toBe(false)
+    expect(await createSiteInfoController({ ...ctx, loader: undefined } as unknown as SubsystemContext, counted(server(false))).servedUnprotectedFor(`${SITE}/`)).toBe(false)
+    expect(asked).toEqual([])
+  })
+
   it('shows no loading for a page that has no name evidence', async () => {
     const trust = await createSiteInfoController(ctx, sources(new LoadChoicesStore(null), undefined)).siteTrustFor('https://example.com/')
     expect(trust).not.toBeNull()

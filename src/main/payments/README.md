@@ -40,7 +40,7 @@ executors of the direct transfer, of the Boltz swap, of THORChain and of Uniswap
 | `payment-routes.ts` | the words of a row: the path of the coins, fee, time, grade, the rule line, what a rule a route breaks says, and each leg's custody and "if it stops" lines |
 | `install-payment-sheet.ts` | `createShellPaymentSheet`: the shell's window, the tab's slot and the confirmation sheet behind `PaymentSheet` |
 | `pay-link.ts` | `createLinkPayer`: a payment that main builds for a `bitcoin:` link, shown in the same sheet as a page's `orivon.pay`, with no page waiting on the answer |
-| `install-pay.ts` | `installPay`: wires the gate to the shell's tabs, the pop-up blocker's record of the person's input and the question panel, and publishes `ctx.payHost` |
+| `install-pay.ts` | `installPay`: wires the gate to the shell's tabs, the pop-up blocker's record of the person's input, the trust the tab's window reads and the question panel, and publishes `ctx.payHost` |
 | `leg-scores.ts` | `createLegScores`: each leg's Web3 Score from the contracts its signatures are for, and the route's weakest-leg score; `legSubject`, `legSubjects` |
 | `executors/executor.ts` | `LegExecutor` (`start`, `advance`, `adopt`, `refund`), `LegState`, `ConfirmedLeg`, `LegError` |
 | `executors/direct-transfer.ts` | `createDirectTransferExecutor`: dispatches a leg to the Ethereum or the Bitcoin half |
@@ -70,9 +70,14 @@ executor, and it never reads `symbol()` or `decimals()` from a chain.
 ## Design notes
 
 **A page's payment passes one gate, in this order, before anything about the person is read** (`pay-request.ts`): the sender is a normal tab
-(an app's hidden child host is not, and is answered `unavailable` with no sheet), the request reads, the tab has no sheet open (`limit`), the
-browser saw a click or key press in that tab and spends it (`denied`: one input, one sheet), and the site holds its right to ask. The call
-then answers with the payment's id and the sheet opens after it, so a page whose call timed out cannot ask again unaware of the first sheet.
+showing a secure page (an app's hidden child host is not a tab, a plain-`http:` page is not secure, and the files of an `https:` name that an
+unprotected mount served, a `.eth` name loaded through its `content.http` record, were open to anyone on the path: each is answered `unavailable`
+with no question and no sheet; the last is read from the trust of that tab, `servedUnprotected` in
+[`../browsing/site-trust.ts`](../browsing/site-trust.ts), and a trust that cannot be read counts as unprotected), the request reads, the tab has
+no sheet open (`limit`), the browser saw a click or key press in that tab and spends it (`denied`: one input, one sheet), and the site holds its
+right to ask. The trust is read again once the person has answered, so a page that was loaded from an unprotected source meanwhile is shown no
+sheet. The call then answers with the payment's id and the sheet opens after it, so a page whose call timed out cannot ask again unaware of the
+first sheet.
 The input is the browser's record of what reached the tab, never `navigator.userActivation`, which the page can rewrite in its own world.
 
 **Every payment that ends unpaid before the person confirmed a route ends `denied`**, whether they closed the sheet, nothing could pay it or
