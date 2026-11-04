@@ -39,8 +39,9 @@ main addresses, what they hold and the last things it signed, built by `wallet-s
 | `test-wallet-seam.ts` | `ORIVON_TEST_WALLET_MNEMONIC` and `__orivonDevWallet`, compiled out of an ordinary build |
 | `code-providers.ts` | `createWalletProviders`: the `ETH_0_1`, `BTC_0_1` and `NOSTR_0_1` providers, one Crypto per call; maps a Crypto's refusal to `invalid` or `unavailable` |
 | `sign-flow.ts` | `confirmAndSign`, `confirmAndCipher`: prepare, decode, screen, rate, ask, and on Confirm check the call is still wanted, then sign and log |
-| `wallet-session.ts` | `openSession`, `mustBeWanted`, `holdsSameKey`: the call's parties, its signal, and the checks made again after Confirm. It answers `internal:payments` as it answers a site, with the main address, only for a call main made through the router's internal door and that names the tab it serves; the sheet then names the site that is paid |
-| `asking-place.ts` | `placeOf`, `askingFor`: which tab a call asks on, from the sender, and when it is anchored instead |
+| `wallet-session.ts` | `openSession`, `mustBeWanted`, `holdsSameKey`: the call's parties, its signal, and the checks made again after Confirm. It answers `internal:payments` as it answers a site, with the main address, only for a call main made through the router's internal door; the sheet is asked on the tab the call names, or over the wallet's page for a `background` call (`asking-place.ts`), and then names the site that is paid |
+| `asking-place.ts` | `placeOf`, `askingFor`: which tab a call asks on, from the sender, and when it is anchored instead (an integration's own chain, or the payments' background work) |
+| `payments-feed.ts` | the door the popover, the wallet button and the Health view read the payments in progress through, provided by the payments once they start; the wallet never imports the payments |
 | `wallet-service.ts` | `createWalletService`: which Accounts, lists and Cryptos serve a code, and the address handed to a site (`siteAddress`) |
 | `wallet-events.ts` | `createWalletEvents`: one change signal for the triage, the keystore and the registry |
 | `triage-store.ts` | `createTriageStore`: the address groups and counters in `<userData>/wallet/triage.json` (no loopback choice is written); memory only in a private session |
@@ -55,12 +56,16 @@ main addresses, what they hold and the last things it signed, built by `wallet-s
 | `wallet-connect.ts` | `createWalletConnect`: `offer` for a question (the lines, the label, the lists, whether it is `silent`) and `settle` once answered; the decision is `../../wallet/policy/connect-policy.ts`'s |
 | `site-wallet.ts` | `createWalletSite`: the address rows of the site info, the change of an address, and the mark a switch leaves |
 | `connect-hook.ts` | `walletConnect`, `walletSite`: the two above, found when used, because the consent question is wired before the wallet exists |
-| `bitcoin-link.ts` | `createBitcoinLinks`: the handler of the payment sheet row for `bitcoin:`; reads the fees and the confirmed coins, builds the payment, asks on the tab that held the link, and sends after Confirm |
-| `bitcoin-link-plan.ts` | `planOf`: what a `bitcoin:` link asks, from the link alone, and every sentence the person is told when it cannot be paid |
+| `bitcoin-link.ts` | `createBitcoinLinks`: the handler of the payment sheet row for `bitcoin:`; turns the link into a payment request and hands it to the payer it is given, which shows the payment sheet on the tab that held the link |
+| `bitcoin-link-plan.ts` | `planOf`: what a `bitcoin:` link asks as a payment request (an on-chain way to be paid and, when its invoice checks out, a Lightning one), from the link alone, and every sentence the person is told when it cannot be paid |
 | `install-wallet-codes.ts` | `installWalletCodes`: builds the service and the flow, adds or removes each provider as an Account appears or goes, and gives the handler of `bitcoin:` links |
 | `compat-slot.ts` | `createCompatHost`, `installCompat`, `whyUnavailable`: puts the compatibility shims together and publishes them on the context (`ctx.compat`, `../registry-compat.ts`); another wallet global adds its entry here |
 | `compat-ethereum.ts` | `createEthereumCompat`: carries out an `eip1193.ts` plan as the page's own code calls (the ordinary question, `getAddresses`, the signatures, `sendRawTransaction`, the reads under `ETH_NET_0_1_READONLY`), holding no account or grant of its own; a connect in a window with no Account shows the notice. `createEthereumEvents`: the wait for a page's events, reading its accounts as its own calls |
 | `compat-events.ts` | `createCompatEvents`: what each tab's page is owed (`accountsChanged`, `chainChanged`, `connect`, `disconnect`), at most one of each name, measured against what the shim last told the page and dropped when the tab leaves its document; fed by the wallet's connections and the broker's code grants |
+| `compat-nostr.ts` | `createNostrCompat`: carries out a `nip07.ts` plan as the page's own `NOSTR_0_1` calls (the ordinary question for `public-key`, `sign` and `encrypt`, `getPublicKey`, `signEvent`, `nip44Encrypt`, `nip44Decrypt`), one question at a time per tab and site, holding no key, account or grant of its own; the signed event is held against the key the origin was given before it reaches the page |
+| `compat-bitcoin.ts` | `createBitcoinCompat`: carries out a `sats-connect.ts` plan as the page's own code calls (the ordinary question for the payment and ordinals addresses, `getAddresses`, a BIP-322 signature, a PSBT screened to the named inputs, a transfer built from the confirmed coins, `broadcastTransaction`), holding no account or grant of its own |
+| `bitcoin-site-addresses.ts` | `createSiteBitcoin`: the payment address of a site and the Taproot address at the same index beside it, with the public keys and where the wallet's keys are, for the principal the transport derived |
+| `connect-notes.ts` | `createConnectNotes`: what a shim adds to the question it asks for a page (the other purposes of a code), counted, so two tabs asking at once keep it until the last ends it; the question reads it, and it changes no grant |
 | `wallet-notice.ts` | `createWalletNotice`, `noticeSpec`: the one notice for a window with no Account to answer (private window, no OS keyring, no account), resolved only when the person closes it, with a repeat request from the tab joining it |
 | `shell-places.ts` | `shellPlaces`: finds a tab and checks its page against the asking origin, and tells the person a notice on a tab, through Electron |
 | `wallet-domain.ts` | `walletDomain`: the `orivon://wallet` page's requests, each checked; asks the person before a phrase is shown and re-reads it before a copy (pure over its services) |
@@ -174,7 +179,8 @@ the payload type, the size and the context itself before asking, and logs a refu
 it `asking-place.ts` finds the tab that holds the page, and the sheet opens there only while that page is still on the origin
 that asked, checked again after Confirm. A call nested under a site asks on that site's tab; a tab that is gone ends the call
 cancelled and the sheet is never moved. Only a chain with no site at its root, an integration's own, is anchored. An internal
-caller is refused.
+caller is refused, except the payments' runner: a call it makes for a payment's later leg carries `background` (the router sets it
+only when no tab caused the call), and that sheet is anchored, with the asker line "A payment in progress (the site)".
 
 **Nothing is signed for a call nobody waits for.** After Confirm `sign-flow.ts` checks the call's signal and the tab again, and
 that the Account still holds the key the sheet showed, before the key is used; a deadline, a cancel or a page that left signs
@@ -199,12 +205,12 @@ answer with the node that gave it. 'verified' comes only from the built-in light
 when the popover asks for its view, are held to one flight per account and network, and are remembered for 30 seconds, which
 nothing the popover sends resets. A balance on a test network is never priced.
 
-**A `bitcoin:` link is paid from the same sheet a page's call asks on.** `bitcoin-link.ts` calls the Bitcoin Crypto's own build,
-prepare and finish, so the facts, the screening and the check after Confirm are the ones a page's `signTransaction` gets. The
-asker is the page that holds the link. The link's label and message reach the sheet only as a row of the request's own box,
-`The link says`; the address and the amount are read from the link and shown as facts of the bytes. Only confirmed coins of the
-receive and change address of the site's index are spent. The transaction is sent after Confirm and not before, through
-`NetReads.broadcast`, and a private window reads nothing and says payments are not available there.
+**A `bitcoin:` link is paid from the same sheet a page's call asks on.** `bitcoin-link-plan.ts` reads the link into a payment request: the
+on-chain address with the amount, and a Lightning way to be paid only when the link's invoice decodes, has not expired, is on mainnet,
+carries an amount and states the amount the link states (an offer in a link is never a way to be paid). The payer that `bitcoin-link.ts`
+is given shows the routes in the payment sheet, so the rules, the ranking and the signatures are the ones a page's `orivon.pay` gets,
+and the wallet imports nothing of the payments. The asker is the page that holds the link. The link's label and message reach the sheet
+only as the words of the request; a link with nothing the person can pay, a private window and a link on a test network get a notice.
 
 **An opened phrase is a string.** A JavaScript string cannot be zeroed. The signer's process boundary, not this folder, is what
 keeps the phrase from the rest of the browser; this folder keeps it from the disk.

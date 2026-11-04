@@ -79,6 +79,7 @@ export const isNetwork = (value: unknown): value is WalletNetwork => typeof valu
 const NOUNS: Readonly<Record<string, string>> = {
   'eth-transaction': 'a transaction',
   'btc-psbt': 'a transaction',
+  'btc-swap-refund': 'a transaction',
   'eth-personal-message': 'a message',
   'btc-bip322': 'a message',
   'eth-typed-data': 'typed data',

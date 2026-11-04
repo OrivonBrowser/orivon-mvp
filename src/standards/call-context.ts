@@ -23,6 +23,8 @@ export interface CallContext {
   readonly onBehalfOf?: string
   /** The web contents of the page that started the chain, when a page did: the tab whose tunnel choice the chain's reads follow. */
   readonly sender?: number
+  /** Set by main for work no tab caused and the person is asked about on the wallet's own page: a payment leg that runs after its tab closed. Never inherited by a nested call. */
+  readonly background?: true
   /** 1 for a call a page made, one more for each call made inside it. */
   readonly depth: number
   /** Milliseconds since the epoch at which the call must have answered. */
@@ -36,9 +38,9 @@ export type NestedCall =
   | { readonly ok: false, readonly code: 'limit' | 'timeout' }
 
 /** The context of a call a page made at `now`, with `deadlineMs` (never above `USE_LIMITS.maxCallMs`) to answer. */
-export function topLevel (caller: Principal, now: number, deadlineMs: number, onBehalfOf?: string, sender?: number): CallContext {
+export function topLevel (caller: Principal, now: number, deadlineMs: number, onBehalfOf?: string, sender?: number, background?: true): CallContext {
   const allowed = Math.min(deadlineMs, USE_LIMITS.maxCallMs)
-  return { caller, ...(onBehalfOf === undefined ? {} : { onBehalfOf }), ...(sender === undefined ? {} : { sender }), depth: 1, deadlineAt: now + allowed }
+  return { caller, ...(onBehalfOf === undefined ? {} : { onBehalfOf }), ...(sender === undefined ? {} : { sender }), ...(background === undefined ? {} : { background }), depth: 1, deadlineAt: now + allowed }
 }
 
 /**

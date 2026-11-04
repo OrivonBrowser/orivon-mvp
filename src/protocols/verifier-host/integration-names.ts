@@ -60,7 +60,8 @@ function failureOf (error: unknown): ResolutionError {
  * The built-in resolvers of a namespace and then the installed one, as one resolver. The installed resolver is asked only when every built-in one
  * found nothing for the name (`not-found`, or an empty list): a failed proof (`unverifiable`), a light client that is off or not synced yet, and
  * an answer about the name itself (`invalid-name`, `unsupported`) are final, because a resolver nothing proves would otherwise answer in place
- * of one that detected a lie or could not be asked. The registry alone would pass to it after any failure.
+ * of one that detected a lie or could not be asked. So is the nothing an Ethereum node that does not prove its answers found: its word is no more than
+ * the installed resolver's, and the two together would take a name the light client never saw. The registry alone would pass to it after any failure.
  */
 function afterBuiltIn (builtIn: readonly NameResolver[], installed: NameResolver): NameResolver {
   const answered = new WeakMap<object, string>()
@@ -73,6 +74,7 @@ function afterBuiltIn (builtIn: readonly NameResolver[], installed: NameResolver
     available: () => installed.available?.() !== false || builtIn.some((resolver) => resolver.available?.() !== false),
     async resolve (name, signal = new AbortController().signal) {
       const failures: ResolutionError[] = []
+      let unproven = false
       for (const resolver of builtIn) {
         if (resolver.available?.() === false) continue
         try {
@@ -81,12 +83,15 @@ function afterBuiltIn (builtIn: readonly NameResolver[], installed: NameResolver
             answered.set(records, resolver.id)
             return records
           }
+          unproven ||= resolver.unprovenAnswerBy?.(records) !== undefined
         } catch (error) {
           signal.throwIfAborted()
-          failures.push(failureOf(error))
+          const failure = failureOf(error)
+          unproven ||= resolver.unprovenAnswerBy?.(failure) !== undefined
+          failures.push(failure)
         }
       }
-      if (failures.every((failure) => failure.failure === 'not-found') && installed.available?.() !== false) return await installed.resolve(name, signal)
+      if (!unproven && failures.every((failure) => failure.failure === 'not-found') && installed.available?.() !== false) return await installed.resolve(name, signal)
       const [first] = failures
       if (first === undefined) return []
       if (failures.length === 1) throw first

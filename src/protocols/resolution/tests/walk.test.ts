@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_LOAD_ORDER, setMode, withIpfsSource } from '../load-order.js'
 import type { LoadRow } from '../load-order.js'
-import { unprovenNodeOf } from '../records.js'
+import { unprovenSourceOf } from '../records.js'
 import type { ContentPointer, NameRecord, Provenance, RecordType } from '../records.js'
 import { HELD_TRANSPORTS, heldTransportOf, isCheckedSource, isHeldStep, planWalk, pointerKey, recordTypeOf, subDeadlineMs } from '../walk.js'
 import type { WalkOptions } from '../walk.js'
@@ -281,8 +281,15 @@ describe('what no check can vouch for: a record an Ethereum node said without pr
   }
 
   it('names the node a record came from only when that node did not prove its answer', () => {
-    expect(unprovenNodeOf(NODE)).toBe('dRPC')
-    for (const proved of [CHAIN, { via: 'address' } as Provenance, { via: 'dns', domain: 'example.com' } as Provenance, { via: 'fixture' } as Provenance]) expect(unprovenNodeOf(proved)).toBeUndefined()
+    expect(unprovenSourceOf(NODE)).toBe('dRPC')
+    for (const proved of [CHAIN, { via: 'address' } as Provenance, { via: 'dns', domain: 'example.com' } as Provenance, { via: 'fixture' } as Provenance]) expect(unprovenSourceOf(proved)).toBeUndefined()
+  })
+
+  it('names the installed resolver a record came from, for its word proves nothing', () => {
+    const SAID: Provenance = { via: 'integration', provider: 'Fixture names', proven: false }
+    expect(unprovenSourceOf(SAID)).toBe('Fixture names')
+    expect(step([contenthash(ipfs(), SAID)])).toMatchObject({ row: 'ipfs-node', checked: false, unprovenBy: 'Fixture names' })
+    expect(heldTransportOf(step([contenthash(ipfs(), SAID)]))).toBe('node')
   })
 
   it('makes the step unchecked, whatever the row and whatever else the name has, and keeps the node on it', () => {

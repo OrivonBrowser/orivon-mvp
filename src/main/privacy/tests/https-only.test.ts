@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { HOME_NETWORK_SUFFIXES } from '../../../protocols/reserved-names.js'
 import { isLocalOrPrivateHost, upgradeTarget } from '../https-only.js'
 
 const none = (): boolean => false
@@ -46,6 +47,10 @@ describe('upgradeTarget', () => {
     for (const url of ['http://router/', 'http://printer.local/', 'http://nas.lan/', 'http://wiki.internal/', 'http://gateway.home.arpa/', 'http://host.localdomain/']) {
       expect(upgradeTarget(url, none)).toBeNull()
     }
+  })
+
+  it('exempts every name a home network uses for its own machines', () => {
+    for (const suffix of HOME_NETWORK_SUFFIXES) expect(upgradeTarget(`http://router.${suffix}/`, none), suffix).toBeNull()
   })
 
   it('exempts the names a protocol routes to the verifier', () => {

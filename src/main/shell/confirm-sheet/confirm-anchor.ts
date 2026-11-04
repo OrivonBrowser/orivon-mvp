@@ -76,12 +76,23 @@ export function createAskAnchored (deps: AnchorDeps): AskAnchored {
 
 const OPEN_TIMEOUT_MS = 15_000
 
-/** The real opener: an existing tab of the anchor page is brought to the front, else a new one is opened, and the page is waited for. */
+/**
+ * The real opener: an existing tab of the anchor page is brought to the front, else the shell's own call opens the page (`createTab` refuses an
+ * `orivon:` address and leaves a blank tab), and the page is waited for. A window too full to open it leaves another page in front, which is no place
+ * to ask.
+ */
 export async function openAnchorTab (window: ShellWindow): Promise<string | undefined> {
   const { tabs } = window
-  const existing = tabs.getState().tabs.find((tab) => tab.displayUrl === ANCHOR_URL || tab.url === ANCHOR_URL)
-  const tabId = existing?.id ?? tabs.createTab(ANCHOR_URL, true)
+  const before = tabs.getState().tabs
+  const existing = before.find((tab) => tab.displayUrl === ANCHOR_URL || tab.url === ANCHOR_URL)
   if (existing !== undefined) tabs.activateTab(existing.id)
+  else tabs.openInternal('wallet', '/activity')
+  const now = tabs.getState()
+  const shown = now.tabs.find((tab) => tab.id === now.activeTabId)
+  if (shown === undefined) return undefined
+  const was = before.find((tab) => tab.id === shown.id)
+  if (existing === undefined && was !== undefined && !was.displayUrl.startsWith('orivon://wallet/')) return undefined
+  const tabId = shown.id
   const contents = tabs.liveWebContents(tabId)
   if (contents === undefined) return undefined
   if (contents.isLoading()) {

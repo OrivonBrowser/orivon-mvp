@@ -103,7 +103,7 @@ function thornodeOver (swaps: Readonly<Record<string, string>>, asked: Readonly<
 const REAL_NODE = (vault: string): Readonly<Record<string, string>> => ({ [MOCK_BTC_VAULT]: vault, [MOCK_ROUTER]: PINNED_ROUTER })
 
 const facilitatorOver = (thornode: ThornodePort, network: 'mainnet' | 'regtest' = 'mainnet'): ReturnType<typeof createThorchainFacilitator> =>
-  createThorchainFacilitator({ now: Date.now, receiptsProvable: () => true, ethereumChain: async () => 1, bitcoinNetwork: network, thornode })
+  createThorchainFacilitator({ now: Date.now, receiptsProvable: () => true, ethereumChain: async () => 1, bitcoinNetwork: network, code: async () => new Uint8Array(), thornode })
 
 async function confirm (facilitator: ReturnType<typeof createThorchainFacilitator>, request: LegRequest, destination: string, refund: string): Promise<ConfirmedLeg> {
   const [quoted] = await facilitator.quote(request)
@@ -182,7 +182,8 @@ it('[app:pay-thorchain-leg-shows-network-custody] a THORChain leg is shown as a 
     sign: { ethereum: async (transaction) => { signs.count += 1; return await signEth(transaction) }, bitcoin: async () => { throw new Error('no Bitcoin here') } },
     thornode: node,
     buildDeposit: async () => { throw new Error('no Bitcoin here') },
-    bitcoinTransaction: async () => null
+    bitcoinTransaction: async () => null,
+    code: async () => new Uint8Array()
   }
   const run = createThorchainExecutor({ now: Date.now, receiptsProvable: () => true, portsFor: () => ports })
   const paid = mock.requests.length
@@ -214,7 +215,7 @@ it('refuses to sign a deposit when the node swaps the vault or the router since 
   const quoting = facilitatorOver(thornodeOver(REAL_NODE(MAINNET_VAULT)))
   const leg = await confirm(quoting, { from: ETH, to: BITCOIN_ASSET, amount: 2_000_000n }, MAINNET_PAYEE, account.address)
   const eth = memoryEth()
-  const ports = (thornode: ThornodePort): ThorchainPorts => ({ eth: eth.port, btc: {} as BtcPort, sign: { ethereum: async () => { throw new Error('signed') }, bitcoin: async () => { throw new Error('signed') } }, thornode, buildDeposit: async () => { throw new Error('built') }, bitcoinTransaction: async () => null })
+  const ports = (thornode: ThornodePort): ThorchainPorts => ({ eth: eth.port, btc: {} as BtcPort, sign: { ethereum: async () => { throw new Error('signed') }, bitcoin: async () => { throw new Error('signed') } }, thornode, buildDeposit: async () => { throw new Error('built') }, bitcoinTransaction: async () => null, code: async () => new Uint8Array() })
   // The mock's own router: a contract the browser does not trust.
   const run = createThorchainExecutor({ now: Date.now, receiptsProvable: () => true, portsFor: () => ports(thornodeOver({ [MOCK_BTC_VAULT]: MAINNET_VAULT })) })
   const error: unknown = await run.start(leg, signal).then(() => undefined, (caught: unknown) => caught)
@@ -277,6 +278,7 @@ const regtestPorts = (thornode: ThornodePort): ThorchainPorts => ({
   },
   thornode,
   buildDeposit: async (outputs) => await spend(ownAddress, own.script, outputs),
+  code: async () => new Uint8Array(),
   async bitcoinTransaction (txid) {
     const client = esplora as EsploraClient
     const raw = await client.txHex(txid)
@@ -414,7 +416,8 @@ const anvilPorts = (thornode: ThornodePort): ThorchainPorts => ({
   },
   thornode,
   buildDeposit: async () => { throw new Error('no Bitcoin here') },
-  bitcoinTransaction: async () => null
+  bitcoinTransaction: async () => null,
+  code: async (address) => hexToBytes(String(await rpc('eth_getCode', [address, 'latest'])).slice(2))
 })
 
 async function untilSwapping (run: ReturnType<typeof createThorchainExecutor>, from: LegState): Promise<ThorchainState> {
