@@ -193,6 +193,15 @@ describe('pageList', () => {
     expect(rows.find((row) => row.id === 'https://other.example#mynode')?.health).toEqual({ status: 'working' })
   })
 
+  it('tells the page that Orivon could not start a row, which a row that needs the person never says', () => {
+    const health = (entry: (typeof entries)[number]): IntegrationHealth => entry.id === 'builtin:ens'
+      ? { status: 'needs-setup', reason: 'Could not start in the background', startFailed: true }
+      : entry.id === 'builtin:ipfs-node' ? { status: 'needs-setup', reason: 'no Ethereum node' } : defaultHealth(entry)
+    const rows = pageList(entries, MODULES, health).rows
+    expect(rows.find((row) => row.id === 'builtin:ens')?.health).toEqual({ status: 'needs-setup', reason: 'Could not start in the background', startFailed: true })
+    expect(rows.find((row) => row.id === 'builtin:ipfs-node')?.health).toEqual({ status: 'needs-setup', reason: 'no Ethereum node' })
+  })
+
   it('carries the endpoint of a data-gathering row that names one, and of no other row', () => {
     const mirror = { type: 'data-gathering' as const, id: 'mirror', name: 'Example mirror', records: ['ipfs'], endpoint: 'https://gateway.example' }
     const plain = { type: 'data-gathering' as const, id: 'plain', name: 'Plain', records: ['arw'] }

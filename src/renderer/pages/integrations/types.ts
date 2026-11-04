@@ -17,6 +17,8 @@ export interface RowHealth {
   readonly code?: string
   /** When a failing row started to fail (milliseconds since the epoch). */
   readonly since?: number
+  /** Set on a row that needs setup because Orivon could not start it. */
+  readonly startFailed?: true
 }
 
 export interface IntegrationRow {

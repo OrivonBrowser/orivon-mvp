@@ -62,12 +62,12 @@ export const IPFS_TURNED_OFF = `Turned off in ${LOAD_ORDER_PLACE.words}`
 
 type Own =
   | { readonly status: 'working' | 'starting' }
-  | { readonly status: 'needs-setup', readonly reason: string }
+  | { readonly status: 'needs-setup', readonly reason: string, readonly startFailed?: true }
   | { readonly status: 'failing', readonly reason: string, readonly since?: number, readonly strikes?: number }
 
 const WORKING: Own = { status: 'working' }
 const STARTING: Own = { status: 'starting' }
-const needsSetup = (reason: string): Own => ({ status: 'needs-setup', reason })
+const needsSetup = (reason: string, startFailed?: true): Own => ({ status: 'needs-setup', reason, ...(startFailed === true ? { startFailed } : {}) })
 const failing = (reason: string): Own => ({ status: 'failing', reason })
 
 const NOUNS: Readonly<Record<string, string>> = {
@@ -158,7 +158,7 @@ function hostedHealth (entry: IntegrationEntry, sources: HealthSources): Own {
   const condition = entry.builtIn || entry.principal === undefined ? undefined : sources.hosted?.(entry.principal)
   if (condition === undefined) return WORKING
   if (condition.status === 'starting') return STARTING
-  if (condition.status === 'needs-setup') return needsSetup(condition.reason)
+  if (condition.status === 'needs-setup') return needsSetup(condition.reason, condition.startFailed)
   return { status: 'failing', reason: condition.reason, since: condition.since, strikes: condition.strikes }
 }
 

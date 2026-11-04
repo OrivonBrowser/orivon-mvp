@@ -17,7 +17,7 @@ export type LifetimeEvent = 'ask' | 'up' | 'sleep' | 'exit' | 'crash' | 'fail' |
 /** What a host's health is when it is not simply working. */
 export type HostedCondition =
   | { readonly status: 'starting' }
-  | { readonly status: 'needs-setup', readonly reason: string }
+  | { readonly status: 'needs-setup', readonly reason: string, readonly startFailed?: true }
   | { readonly status: 'failing', readonly reason: string, readonly since: number, readonly strikes: number }
 
 export function lifetimeStep (state: LifetimeState, event: LifetimeEvent): LifetimeState {
