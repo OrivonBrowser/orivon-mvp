@@ -136,16 +136,17 @@ function otherClause (reader: Reader, commands: readonly Command[], index: numbe
 /**
  * What of the coin sent with the call no step takes out of the router, as the most the steps are known to take: a step that can be skipped is
  * counted for nothing, a wrap or a transfer for its amount, and a sweep, a transfer of the whole balance, a wrap of it or a payout of every share
- * for all of it. What is left is what the page's next call can sweep.
+ * for all of it, each only when its recipient is outside the router. What is left is what the page's next call can sweep.
  */
-function coinLeft (value: bigint, commands: readonly Command[]): bigint {
+function coinLeft (chainId: bigint, value: bigint, commands: readonly Command[]): bigint {
+  const leaves = (to: string): boolean => to !== 'router' && !isUniswapRouter(chainId, to)
   let left = value
   for (const step of commands) {
     if (step.allowRevert) continue
     if (step.kind === 'wrap') left -= step.amount
-    else if (step.kind === 'transfer' && isZeroAddress(step.token)) left -= step.amount
-    else if (step.kind === 'sweep' && isZeroAddress(step.token)) return 0n
-    else if (step.kind === 'portion' && isZeroAddress(step.token) && step.bips === 10_000n) return 0n
+    else if (step.kind === 'transfer' && isZeroAddress(step.token) && leaves(step.recipient)) left -= step.amount
+    else if (step.kind === 'sweep' && isZeroAddress(step.token) && leaves(step.recipient)) return 0n
+    else if (step.kind === 'portion' && isZeroAddress(step.token) && step.bips === 10_000n && leaves(step.recipient)) return 0n
   }
   return left > 0n ? left : 0n
 }
@@ -166,7 +167,7 @@ function describeCommands (reader: Reader, commands: readonly Command[], deadlin
   }
   if (commands.length === 0) draft.severe = true
   const sent = reader.value > 0n
-  const stays = sent ? coinLeft(reader.value, commands) : 0n
+  const stays = sent ? coinLeft(reader.chainId, reader.value, commands) : 0n
   if (stays > 0n) {
     draft.severe = true
     draft.warnings.push(`${nativeText(reader, stays)} stays in the router, where anyone can take it`)

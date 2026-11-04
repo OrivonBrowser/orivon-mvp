@@ -253,6 +253,21 @@ describe('a call built to push the warnings off the sheet, or to leave Ether beh
     expect(rate(share)).toBe('severe')
   })
 
+  it('keeps the rating when the coin is paid out to the router itself, which moves nothing out of it', () => {
+    const swaps = ethToUsdc()
+    const coin = '0x0000000000000000000000000000000000000000'
+    for (const router of [ROUTER, OLD_ROUTER]) {
+      const swept = execute([...swaps.commands, COMMAND.SWEEP], [...swaps.inputs, addr(coin, THIS, 0n)], TEN, router)
+      expect(line(swept)).toContain('Warning: 9.49 ETH stays in the router, where anyone can take it')
+      expect(rate(swept)).toBe('severe')
+      const moved = execute([...swaps.commands, COMMAND.TRANSFER], [...swaps.inputs, addr(coin, THIS, 9_490_000_000_000_000_000n)], TEN, router)
+      expect(line(moved)).toContain('Warning: 9.49 ETH stays in the router, where anyone can take it')
+      expect(rate(moved)).toBe('severe')
+      const share = execute([...swaps.commands, COMMAND.PAY_PORTION], [...swaps.inputs, addr(coin, THIS, 10_000n)], TEN, router)
+      expect(rate(share)).toBe('severe')
+    }
+  })
+
   it('rates Ether sent to a call that wraps nothing at the top, whatever else it does', () => {
     const unwrap = execute([ROUTER_COMMAND.UNWRAP_WETH], [inputs.unwrapWeth(SENDER, 0n)], 5n * 10n ** 18n)
     expect(line(unwrap)).toContain('Warning: 5 ETH stays in the router, where anyone can take it')
