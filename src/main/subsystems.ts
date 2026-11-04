@@ -112,7 +112,7 @@ export const subsystems: Subsystem[] = [
   ownListenerMediaGateSubsystem, // ADR-0069: the loopback ports a listen-granted page may load media from -> src/main/sessions/. Reads ctx.broker -- must stay below brokerIpcSubsystem.
   appFilesByUrlSubsystem, // ADR-0070: an app's page shows its own files at /orivon/app/<path> -> src/main/sessions/. Reads ctx.broker -- must stay below brokerIpcSubsystem.
   // build step 7: trust     -> src/trust/
-  // nostr -> src/nostr/, parked: an idea, not a build step
+  // nostr -> src/nostr/: NIP-07 mapping only; window.nostr is answered by src/main/wallet/compat-nostr.ts through the compat slot
   telemetrySubsystem, // build step 8: telemetry -> src/telemetry/
   pagesSubsystem // the shell's own pages: their scheme and session -> src/main/pages/. Reads neither ctx.broker nor ctx.loader.
 ]
