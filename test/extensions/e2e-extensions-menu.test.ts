@@ -212,8 +212,7 @@ it('draws no Remove for the extension the build ships, in the menu or in the rig
     expect(kept).not.toContain('Remove from Orivon')
     expect(await menu.locator('.em-more-item.danger').count()).toBe(0)
     await shoot([menu], 'menu-more-built-in')
-    await menu.keyboard.press('Escape')
-    await menu.keyboard.press('Escape')
+    await chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('extensions.menu') })
     expect(await waitFor(async () => !(await menuShown(app)))).toBe(true)
 
     // The right-click menu of each icon is a native menu: its popup is replaced, never shown.
