@@ -47,6 +47,8 @@ export interface DetailFacts {
   readonly restarts: ReadonlyMap<string, () => Promise<void>>
   /** The names of the USB devices the person approved for an installed Account. */
   readonly approvedDevices?: (principal: Principal) => readonly string[]
+  /** Whether an installed Account answered another key for an address it gave before. */
+  readonly keyChanged?: (principal: Principal) => boolean
 }
 
 export interface DetailProvides {
@@ -266,12 +268,17 @@ function sitesUsing (provided: readonly StandardCode[], grants: readonly SiteCod
   return [...earliest].map(([origin, grantedAt]) => ({ site: siteOf(origin), grantedAt })).sort((a, b) => a.site < b.site ? -1 : a.site > b.site ? 1 : 0)
 }
 
+const KEY_CHANGED = 'This Account answered a different key for an address it gave before; the new key was refused.'
+
 const capitalised = (text: string): string => `${text.slice(0, 1).toUpperCase()}${text.slice(1)}`
 
 function healthOf (rows: readonly IntegrationEntry[], facts: DetailFacts): DetailHealth {
   const row = rows.find((each) => each.state !== 'off') ?? rows[0]
   if (row === undefined) return { status: 'off' }
   const health = facts.healthOf(row)
+  if (row.principal !== undefined && (health.status === 'working' || health.status === 'starting') && facts.keyChanged?.(row.principal) === true) {
+    return { status: 'failing', reason: KEY_CHANGED, since: Date.now() }
+  }
   return {
     status: health.status,
     ...('reason' in health && health.reason !== undefined ? { reason: health.reason } : {}),

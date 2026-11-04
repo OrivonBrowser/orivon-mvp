@@ -363,4 +363,24 @@ describe('the question', () => {
     await rig.source.held(NOTICE)
     expect(askAbout.mock.calls[1]?.[1].grants.map(({ key }) => key)).toEqual([SECRETS])
   })
+
+  it('ends the confirmation of a grant of another kind that was taken back and given again, which the broker was not told of', () => {
+    const rig = fakeBroker({ [ORIGIN]: [] })
+    const choices = new LoadChoicesStore(null)
+    let present = true
+    let told: (origin: string) => void = () => {}
+    const kind = {
+      held: () => present ? [{ key: 'account-specific:p', words: 'Use Main for its own coin', detail: 'Account (specific)', risk: 8, icon: 'code-network' }] : [],
+      revoke: () => {},
+      onChange: (listener: (origin: string) => void) => { told = listener; return () => {} }
+    }
+    createUncheckedSource({ broker: rig.broker, choices, tabsOn: () => [], callerFor: () => ({ id: 'tab' }) as unknown as DialogCaller, heldKinds: [kind] })
+    choices.confirmGrants(ORIGIN, ['account-specific:p'], 'https')
+    expect(choices.confirmedGrants(ORIGIN, 'https')).toEqual(['account-specific:p'])
+    present = false
+    told(ORIGIN)
+    present = true
+    told(ORIGIN)
+    expect(choices.confirmedGrants(ORIGIN, 'https')).toEqual([])
+  })
 })

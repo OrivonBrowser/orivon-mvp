@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../contracts/index.js'
 import { declarationHashOf } from '../../loader/manifest/integrations.js'
-import { replaceActive, setState } from '../registry-edit.js'
+import { addExtension, replaceActive, setState } from '../registry-edit.js'
 import type { IntegrationEntry } from '../registry-model.js'
 import { indexRevocations } from '../revocations.js'
 import type { RevocationEntry } from '../revocations.js'
@@ -88,5 +88,32 @@ describe('what the registry must refuse', () => {
 
   it('words the health of a revoked row', () => {
     expect(turnedOffWords('It leaks.')).toBe('Turned off by Orivon: It leaks.')
+  })
+})
+
+describe('an extension a site carries', () => {
+  const ID = 'abcdefghijklmnopabcdefghijklmnop'
+  const HASH = 'cd'.repeat(32)
+  const carried = (): readonly IntegrationEntry[] => accepted(addExtension(seeded(builtIn('home', 'dashboard', 'dashboard')), { id: ID, name: 'Blocker', uses: [], installedAt: 1, carrier: { origin: ORIGIN, hash: HASH } }))
+
+  it('is turned off when the list names the file, with the reason a health card shows', () => {
+    const index = listing({ kind: 'hash', value: HASH, reason: 'It reads every page.' })
+    const rows = carried()
+    expect(leavesRevokedRowRunning(rows, index)).toBe(true)
+    const after = turnOffRevoked(rows, index)
+    expect(stateOf(after, ID)).toBe('off')
+    expect(stateOf(after, 'builtin:home')).toBe('on')
+    expect(leavesRevokedRowRunning(after, index)).toBe(false)
+    const row = rows.find((entry) => entry.id.endsWith(ID))
+    expect(row === undefined ? undefined : revocationReasonOf(index, row)).toBe('It reads every page.')
+  })
+
+  it('is turned off when the list names the site that carries it', () => {
+    expect(stateOf(turnOffRevoked(carried(), listing({ kind: 'origin', value: ORIGIN, reason: 'A fake site.' })), ID)).toBe('off')
+  })
+
+  it('is left on when the list names another file or site', () => {
+    const rows = carried()
+    expect(turnOffRevoked(rows, listing({ kind: 'hash', value: 'ee'.repeat(32), reason: 'No.' }, { kind: 'origin', value: 'https://other.example', reason: 'No.' }))).toBe(rows)
   })
 })

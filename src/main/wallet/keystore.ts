@@ -59,7 +59,7 @@ export interface KeystoreOptions {
   readonly storage: SafeStorageLike
   /** A private runtime creates and imports nothing and copies no key material into its directory: it refuses every change. With no `borrowedFrom` it reads no file and reveals nothing. */
   readonly privateSession: boolean
-  /** A private runtime's way to sign: the opening profile's keystore file, handed over by the process that opened it. It is read and never written, set aside or sealed anew, and only a private runtime may be given one. */
+  /** A private runtime's way to sign: the opening profile's keystore file, handed over by the process that opened it. It is read and never written, set aside or sealed anew, and only a private runtime may be given one. It is read again whenever the profile changes it, and holds no account the profile no longer does. */
   readonly borrowedFrom?: string
   readonly platform?: NodeJS.Platform
   readonly log?: (message: string) => void
@@ -98,6 +98,9 @@ function parseKeystore (text: string): StoredAccount[] | undefined {
   return new Set(stored.map((account) => account.id)).size === stored.length ? stored : undefined
 }
 
+/** What a file looks like from outside, so that a rewrite of it (an atomic one included) is told from no change. */
+const stampOf = (info: { readonly size: number, readonly mtimeMs: number, readonly ino: number }): string => `${String(info.size)}:${String(info.mtimeMs)}:${String(info.ino)}`
+
 const validLabel = (label: unknown): label is string => typeof label === 'string' && label.trim() !== '' && label.length <= MAX_LABEL && !CONTROL_CHARACTERS.test(label)
 
 export class Keystore {
@@ -108,6 +111,9 @@ export class Keystore {
   readonly #locked = new Set<string>()
   #opening: Promise<KeystoreOpening> | undefined
   #held: readonly Held[] = []
+  /** A borrowed keystore: the ids the lent file held when it was read, which are all it will ever hold, and the look of the file then (`#follow`). */
+  #lent: ReadonlySet<string> = new Set()
+  #stamp: string | undefined
   /** Every change to the file or to the accounts goes through this chain, one after another. */
   #queue: Promise<unknown> = Promise.resolve()
 
@@ -124,6 +130,7 @@ export class Keystore {
   }
 
   list (): readonly KeystoreAccountInfo[] {
+    this.#follow()
     return this.#held.map((account) => ({
       id: account.id,
       label: account.label,
@@ -221,6 +228,7 @@ export class Keystore {
 
   async #phrase (id: string): Promise<PhraseResult> {
     await this.open()
+    this.#follow()
     const account = this.#held.find((each) => each.id === id)
     if (account === undefined) return { ok: false, reason: 'unknown-account' }
     if (account.sealed === undefined) return { ok: true, phrase: account.phrase ?? '' }
@@ -237,6 +245,9 @@ export class Keystore {
       this.#log('[wallet] an account opened to something that is not a recovery phrase')
       return this.#lock(id)
     }
+    // The profile may have removed the account while the keyring was opening it.
+    this.#follow()
+    if (this.#borrowed && !this.#held.some((each) => each.id === id)) return { ok: false, reason: 'unknown-account' }
     if (this.#locked.delete(id)) this.#announce()
     if (opened.shouldReEncrypt && !this.#borrowed) await this.#serialized(async () => { await this.#reseal(id, phrase) })
     return { ok: true, phrase }
@@ -329,7 +340,9 @@ export class Keystore {
     if (this.#options.privateSession && !this.#borrowed) return 'private'
     let text: string
     try {
-      if (statSync(this.#path).size > MAX_FILE_BYTES) return this.#setAside()
+      const info = statSync(this.#path)
+      if (this.#borrowed) this.#stamp = stampOf(info)
+      if (info.size > MAX_FILE_BYTES) return this.#setAside()
       text = readFileSync(this.#path, 'utf8')
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return this.#hasAside() ? 'set-aside' : 'first-start'
@@ -339,7 +352,36 @@ export class Keystore {
     const accounts = parseKeystore(text)
     if (accounts === undefined) return this.#setAside()
     this.#held = accounts
+    if (this.#borrowed) this.#lent = new Set(accounts.map((account) => account.id))
     return 'existing'
+  }
+
+  /**
+   * A borrowed keystore holds what the profile holds, never more than it was lent: the file is looked at (size, time, identity) on
+   * every list and every phrase, and read again when it changed, so an account the person removed in a normal window stops being
+   * listed and signed with here at once. A file that is missing or cannot be read lists nothing until it can be.
+   */
+  #follow (): void {
+    if (!this.#borrowed || this.#stamp === undefined) return
+    let accounts: StoredAccount[] | undefined
+    try {
+      const info = statSync(this.#path)
+      const stamp = stampOf(info)
+      if (stamp === this.#stamp) return
+      accounts = info.size > MAX_FILE_BYTES ? undefined : parseKeystore(readFileSync(this.#path, 'utf8'))
+      this.#stamp = stamp
+    } catch {
+      accounts = undefined
+    }
+    const next = (accounts ?? []).filter((account) => this.#lent.has(account.id))
+    const same = next.length === this.#held.length && next.every((account, at) => {
+      const held = this.#held[at]
+      return held?.id === account.id && held.label === account.label && held.backedUp === account.backedUp && held.sealed === account.sealed
+    })
+    if (same) return
+    this.#held = next
+    for (const id of [...this.#locked]) if (!next.some((account) => account.id === id)) this.#locked.delete(id)
+    this.#announce()
   }
 
   #hasAside (): boolean {

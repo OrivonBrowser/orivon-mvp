@@ -65,10 +65,11 @@ anything: they stay on this computer, so the site opens without its host. It rep
 and *pinned copy* in what a person reads.
 
 **Web3 Accounts**: the no-setup identity system. Silent per-origin app keys, plus named
-identities (wallet accounts, the Nostr identity, `orivon.id`) that are cross-origin. They connect
+identities (the built-in wallet's Ethereum, Bitcoin and Nostr keys, reached through `orivon.use`,
+`window.nostr` and `orivon.id.requestIdentity`) that are cross-origin. They connect
 automatically only on a Web3 Score Level 4 site; elsewhere the person grants them with one click
-or a broker prompt, and a value-bearing action always asks (`capability-api.md`). No wallet is
-built yet; a native wallet is on the way.
+or a broker prompt, and a value-bearing action always asks (`capability-api.md`). The built-in
+wallet is the *Account* below that a profile makes at its first start.
 
 **Web3 Green mark**: another name for the Web3 Score shield. It is not a
 separate feature.

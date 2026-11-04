@@ -1,6 +1,7 @@
 // The notice a page is shown instead of a connect when no Account can answer in its window, and the one function every wallet shim and
-// code call reaches for it, so the words are written once. It resolves only when the person closes it: a page that is declined at once
-// could tell a window with no wallet from a person who is slow to answer. A repeat request from the same tab joins the open notice.
+// code call reaches for it, so the words are written once. It resolves when the person closes it, or when its signal ends (the page left,
+// or the question's own time ran out): a page that is declined at once could tell a window with no wallet from a person who is slow to
+// answer. A repeat request from the same tab joins the open notice. The caller records the Not now that closing it stands for.
 import type { CodeGrantCaller } from '../../broker/use-contracts.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'

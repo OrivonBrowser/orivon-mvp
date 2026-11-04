@@ -73,6 +73,6 @@ export function extensionInstallQuestion (description: ExtensionInstallDescripti
     message: description.message,
     ...(description.detail === '' ? {} : { detail: description.detail }),
     ...(choices.length === 0 ? {} : { choices }),
-    ...(description.rows === undefined ? {} : { facts: [description.rows.score] })
+    ...(description.rows === undefined ? {} : { facts: [...(description.rows.carried === undefined ? [] : [description.rows.carried]), description.rows.score] })
   }
 }

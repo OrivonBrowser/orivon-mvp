@@ -132,6 +132,23 @@ describe('the account and its rows', () => {
     expect(unknown.account.label).toBe('Main account')
   })
 
+  it('names an installed Account\'s account with the site it comes from, so no label passes for the built-in\'s', async () => {
+    const fixture = await walletFixture()
+    const first = (await fixture.account.accountList())[0]
+    if (first === undefined) throw new Error('the fixture has an account')
+    const installed = { ...first, id: 'second', label: 'Main acc', providerOrigin: 'https://keys.example' }
+    const both: AccountProvider = {
+      ...fixture.account,
+      accountList: async () => [first, installed],
+      getAccountDescriptor: async () => await fixture.account.getAccountDescriptor(first.id),
+      accountGetKey: async (_id, request) => await fixture.account.accountGetKey(first.id, request)
+    }
+    const { summary } = await summaryOf(fixture, { accounts: [{ entryId: MNEMONIC_ACCOUNT_ID, provider: both }] })
+    const view = ready((await summary.build({ account: refOf({ entryId: MNEMONIC_ACCOUNT_ID, accountId: 'second' }) })).view)
+    expect(view.accounts.map((account) => account.label)).toEqual(['Main account', 'Main acc from keys.example'])
+    expect(view.account.label).toBe('Main acc from keys.example')
+  })
+
   it('never lists the vault of saved passwords as an account: no wallet code places it', async () => {
     const fixture = await walletFixture()
     const vaultKey: AccountDescriptor = { algorithm: { mode: 'symmetric', scheme: 'os-keyring', capabilities: ['password-entry'] }, key: { keyList: [], held: 'here' }, context: { maxPayloadSize: 1024 } }

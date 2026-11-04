@@ -7,12 +7,20 @@ export interface HiddenPages<Caller> {
   readonly isHidden: (contents: unknown, origin: string) => boolean
   /** The asker for a live tab of `origin`, the one in front first; undefined when the site has no tab open. */
   readonly tabCaller: (origin: string) => Caller | undefined
+  /** Whether `contents` is a page that is no tab and has none to ask in (a widget's): it may ask nothing, whatever tabs its site has open. */
+  readonly noTab?: (contents: unknown) => boolean
 }
 
 /**
  * Where a question from `caller` is drawn: `caller` itself, unless it is a hidden page of `origin`, then the site's own tab, so
  * the question waits for that tab and ends with its page. Undefined when the site has no tab: nothing is drawn over another site.
+ * A page that is no tab and has none to ask in (`noTab`) is refused whatever tabs its site has.
  */
-export function inSiteTab<Caller extends { readonly contents?: (() => unknown) | undefined }> ({ isHidden, tabCaller }: HiddenPages<Caller>): (origin: string, caller: Caller) => Caller | undefined {
-  return (origin, caller) => caller.contents !== undefined && isHidden(caller.contents(), origin) ? tabCaller(origin) : caller
+export function inSiteTab<Caller extends { readonly contents?: (() => unknown) | undefined }> ({ isHidden, tabCaller, noTab }: HiddenPages<Caller>): (origin: string, caller: Caller) => Caller | undefined {
+  return (origin, caller) => {
+    if (caller.contents === undefined) return caller
+    const contents = caller.contents()
+    if (noTab?.(contents) === true) return undefined
+    return isHidden(contents, origin) ? tabCaller(origin) : caller
+  }
 }

@@ -76,7 +76,7 @@ export function paymentOf (over: Partial<StoredPayment> = {}): StoredPayment {
 
 export interface Script {
   /** What a start does: answer, or throw (a `LegError` for a decision of the person). */
-  start?: (input: ConfirmedLeg, call: number) => void | Promise<void>
+  start?: (input: ConfirmedLeg, call: number, signal: AbortSignal) => void | Promise<void>
   /** The state `advance` returns for the one it was given; the default walks signed, broadcast, confirming, done. */
   advance?: (state: LegState, call: number) => LegState
   refund?: (state: LegState, call: number) => LegState
@@ -101,9 +101,9 @@ export function fakeExecutor (id = 'fake', script: Script = {}): Fake {
     refunds: [],
     adopted: [],
     script,
-    async start (input) {
+    async start (input, signal) {
       fake.started.push(input)
-      await fake.script.start?.(input, fake.started.length)
+      await fake.script.start?.(input, fake.started.length, signal)
       return heldOf({ executor: id, expected: { kind: 'ether', to: PAYEE, amount: input.leg.output.toString() } })
     },
     advance: async (state) => {
