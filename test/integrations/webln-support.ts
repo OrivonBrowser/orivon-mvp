@@ -15,7 +15,7 @@ export interface WeblnSeen {
   readonly error?: string
 }
 
-/** Puts a button on the page whose click calls `window.webln.sendPayment(invoice)` and records how the call came out. */
+/** Puts a button on the page whose click calls `window.webln.sendPayment(invoice)` and records how the call came out; each arming starts the record afresh. */
 export async function armWebln (site: AppServer, view: Page, invoice: string): Promise<void> {
   await pageCall(site, view, (asked: string) => {
     const w = window as unknown as { webln: { sendPayment: (invoice: string) => Promise<{ preimage?: string }> }, __weblns: unknown[] }

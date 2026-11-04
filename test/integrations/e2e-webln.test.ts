@@ -114,7 +114,7 @@ it('[app:webln-send-payment-opens-the-sheet] asks for the right to ask once, sho
   const again = await askToPay(site, view, invoiceOf({ sats: 3000 }), false)
   expect((await readConfirm(again)).asks).toBe('asks you to pay 0.00003000 BTC')
   await pressReject(again)
-  expect(await weblnSettled(site, view, 1)).toEqual({ error: DENIED_WORDS })
+  expect(await weblnSettled(site, view)).toEqual({ error: DENIED_WORDS })
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:webln-send-payment-opens-the-sheet] answers every unpaid end the same way: Cancel, and a preimage that is not the invoice\'s, read as the words of a payment that did not complete', async () => {
@@ -129,7 +129,7 @@ it('[app:webln-send-payment-opens-the-sheet] answers every unpaid end the same w
   await pressConfirm(other)
   const leg = await waitConfirm(app, true, 60_000)
   await pressConfirm(leg)
-  expect(await weblnSettled(site, view, 1)).toEqual({ error: UNREACHABLE_WORDS })
+  expect(await weblnSettled(site, view)).toEqual({ error: UNREACHABLE_WORDS })
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:webln-send-payment-opens-the-sheet] refuses an invoice it cannot pay before any question or sheet, in words that say why, and a site turned away is answered denied with no sheet', async () => {
