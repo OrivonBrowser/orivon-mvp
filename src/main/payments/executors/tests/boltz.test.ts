@@ -587,8 +587,8 @@ describe('the refund', () => {
     await executor.refund?.(state, PAYER, r.signal)
     const earlier = r.w.signedRefund ?? new Uint8Array()
     const earlierId = readSpendingTransaction(earlier)?.txid ?? ''
-    r.w.rate = r.w.rate + 5
-    const later = await r.executor().refund?.({ ...state, refundHex: undefined }, PAYER, r.signal) as LegState
+    r.w.rate = (r.w.rate ?? 1) + 5
+    const later = await r.executor().refund?.(state, PAYER, r.signal) as LegState
     expect(readSpendingTransaction(r.w.signedRefund ?? new Uint8Array())?.txid).not.toBe(earlierId)
     r.w.confirmations.delete(readSpendingTransaction(r.w.signedRefund ?? new Uint8Array())?.txid ?? '')
     r.w.sendError = new PortError('unavailable')
