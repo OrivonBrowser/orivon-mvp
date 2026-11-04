@@ -26,7 +26,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `migrate-score-provider.ts` | brings the Web3 Score provider an older settings file held into the registry at each start, and says when the key may leave the file |
 | `migrate-load-order.ts` | brings the load order an older settings file held (`web3.loadOrder`, and `web3.ipfsSource` before it) into the registry's data-gathering rows at each start, and says when the key may leave the file |
 | `seed-builtins.ts` | registers the sources at each start, and keeps the rows that mirror a setting or an extension level with it; the default search row is level with Settings both ways |
-| `builtin-health.ts` | what each row reports about itself, from the switch in Settings, the node or tunnel, and the codes it uses |
+| `builtin-health.ts` | what each row reports about itself, from the switch in Settings, the node or tunnel, and the codes it uses; `listedHealthOf` is the same without the payments in progress, which is all a site that lists the integrations is told |
 | `install-plan.ts` | `buildInstallPlan` (what installing a site's integrations would do, and why a declaration is refused) and `checkDeclaration` (the checks of one declaration, which use on the fly runs too) |
 | `install-refusals.ts` | the words and the code of every refusal an install makes |
 | `account-checks.ts` | the install rules of an Account: keys held here or on a device mean no uses, keys held elsewhere mean exactly one network transport, the same for every descriptor, and nothing else |

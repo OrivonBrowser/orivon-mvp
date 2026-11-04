@@ -2,8 +2,9 @@
 // message and asked the person for the site's right to ask; this decides the rest from the sending tab and never from the payload.
 //
 // The gate every payment passes, from a page or from main (`beginInternal`), in this order and before anything about the person is read:
-//   1. the sender is a normal tab, else `unavailable` (an app's hidden child host runs in the app's own session and origin, belongs to no tab,
-//      and is never shown a sheet nor lent a tab's click);
+//   1. the sender is a normal tab showing a secure page (https, a file of this computer, or this machine), else `unavailable` (an app's hidden
+//      child host runs in the app's own session and origin, belongs to no tab, and is never shown a sheet nor lent a tab's click; a plain-http
+//      page's script can be written by anyone on the network, and the address it names with it);
 //   2. the request is read (`pay-offer.ts`), else `invalid`;
 //   3. the tab has no payment on screen, else `limit`;
 //   4. the browser saw the person's click or key press in that tab and spends it, else `denied`: one input, one sheet;
@@ -13,6 +14,7 @@
 // person why.
 
 import { fail } from '../../broker/errors.js'
+import { isSecurePageOrigin } from '../../broker/policy/origin.js'
 import type { PayBegin, PayGrant, PayHost, PayStatusAnswer, PayStatusCall } from '../../broker/transport/pay-host.js'
 import type { PaymentReceipt } from '../../contracts/index.js'
 import type { PaymentAsk } from '../../payments/types.js'
@@ -137,14 +139,15 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
     return { id: record.id }
   }
 
-  function tabOf (sender: unknown): object {
+  function tabOf (sender: unknown, origin: string): object {
     if (typeof sender !== 'object' || sender === null || !deps.isTab(sender)) throw fail('unavailable', 'payments are asked for from a page in a tab')
+    if (!isSecurePageOrigin(origin)) throw fail('unavailable', 'payments are asked for from a secure page')
     return sender
   }
 
   return {
     async begin (call: PayBegin) {
-      const tab = tabOf(call.sender)
+      const tab = tabOf(call.sender, call.origin)
       const read = readOffer(call.request, deps.now())
       if (!read.ok) {
         log(`[pay] ${call.origin} asked for a payment that cannot be read: ${read.message}`)
@@ -153,7 +156,7 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
       return await start({ origin: call.origin, sender: call.sender, tab, offer: read.offer, ask: read.ask, stillOn: call.stillOn, grant: call.grant, abandoned: call.abandoned })
     },
     async beginInternal (call) {
-      return await start({ ...call, tab: tabOf(call.sender) })
+      return await start({ ...call, tab: tabOf(call.sender, call.origin) })
     },
     async status (call: PayStatusCall) {
       const record = records.read(call.origin, call.id)
