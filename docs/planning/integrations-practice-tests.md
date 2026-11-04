@@ -4731,6 +4731,9 @@ PT-FX-69-3  A private window that is already open loses an Account's USB device 
   Expected:  Step 3: the private window's panel finds no device, the sign request fails as without a device, and the device's connection is closed in the system's USB list. After the repeats: the Account is off in the private window in the second and third runs
   Failure:   The private window still signs through the device after five seconds: the copy did not follow the profile
   Evidence:  The private window's answer to the sign request after each run, and the USB list of the system after step 3
+  Status:    open
+````
+
 ### FX-70 An Ether payout from THORChain is not read as paid when the router took it back, and a THORChain leg in progress keeps its swap across a relaunch
 
 ````
