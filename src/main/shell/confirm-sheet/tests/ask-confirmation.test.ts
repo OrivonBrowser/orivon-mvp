@@ -306,6 +306,22 @@ describe('holdTabForPayment: a tab kept for one payment', () => {
     expect(spec?.step).toBe('Step 1 of 2: sign the swap')
   })
 
+  it('marks the payment\'s own sheets, and only those, to give focus to the chrome when they close, so the page sees no focus come back between its legs', async () => {
+    const fake = fakeWindow()
+    const hold = holdTabForPayment(fake.window, 'a', { stepWords })
+    void openConfirmation(fake.window, 'a', SPEC, { ofPayment: true })
+    void openConfirmation(fake.window, 'a', SPEC, { payment: { frame: () => ({}), select: () => false, waive: () => false, payable: () => false, pay: () => {} } as never })
+    hold?.release()
+    void openConfirmation(fake.window, 'a', SPEC)
+    expect(sheets().map((recorded) => heldConfirmation(idOf(recorded))?.focusToChrome === true)).toEqual([true, true, false])
+  })
+
+  it('does not mark a payment\'s sheet when its tab is not held', () => {
+    const fake = fakeWindow()
+    void openConfirmation(fake.window, 'a', SPEC, { ofPayment: true })
+    expect(heldConfirmation(idOf(sheets()[0]))?.focusToChrome).not.toBe(true)
+  })
+
   it('puts no step on a request that is not the payment\'s, and none from a payment with one signature', async () => {
     const fake = fakeWindow()
     const hold = holdTabForPayment(fake.window, 'a', { stepWords: () => undefined })

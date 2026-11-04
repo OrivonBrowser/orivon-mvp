@@ -242,7 +242,7 @@ export function openConfirmation (window: ShellWindow, tabId: string, rawSpec: C
     stopWaitWatch()
     hold = holdFor(window, tabId)
     hold.sheets.add(sheet)
-    id = holdConfirmation(window, spec, settle, options.payment)
+    id = holdConfirmation(window, spec, settle, options.payment, { focusToChrome: ofPayment && heldTab !== undefined })
     handle = requestSlot({
       window,
       tabId,
