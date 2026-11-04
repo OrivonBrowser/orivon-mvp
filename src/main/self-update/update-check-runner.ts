@@ -8,6 +8,7 @@ import type { App } from 'electron'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { writeFileAtomicAsync } from '../../broker/adapters/atomic-write.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
 import { ownFetch } from '../route/own-requests.js'
 import type { WindowRegistry } from '../shell/window-registry.js'
 import { pickNewestRelease } from './newest-release.js'
@@ -97,6 +98,7 @@ export function createBrowserUpdate (options: { app: App, windows: Pick<WindowRe
     fetchLatest: testUpdateFetch() ?? fetchLatestGithubRelease,
     place: () => updatePlace(windows, kiosk),
     ask: async (place, release) => await askInWindow(place, release, app.getVersion(), log),
-    log
+    log,
+    noteProblem
   })
 }

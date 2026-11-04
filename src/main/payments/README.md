@@ -26,7 +26,7 @@ executors of the direct transfer, of the Boltz swap, of THORChain and of Uniswap
 | `leg-states.ts` | the states of a leg and the only moves between them (`step`), and `eventForPhase`, which turns an executor's phase into a move |
 | `in-progress-model.ts` | the stored payment and leg, and the strict reading of the file (untrusted input; a record that does not fit is kept as text, a THORChain leg's swap included) |
 | `in-progress-store.ts` | `<userData>/payments/in-progress.json`, written whole and atomically; no folder, no file |
-| `prepare-later.ts` | what stands between a later leg and its signature: the earlier leg's delivery, a new quote, the rules of now, the facilitator's `prepare` |
+| `prepare-later.ts` | what stands between a later leg and its signature: the earlier leg's delivery, a new quote, the rules of now, the facilitator's `prepare` held to what the payee is owed, and the checks a leg that waited for its signature meets again |
 | `payments-view.ts` | the panel as plain data, and Orivon's own words for every reason a payment stops |
 | `dev-fake-executor.ts` | the test build's fake facilitators and executors and `__orivonDevPayments`, which starts a payment over them |
 | `swap-store.ts` | `openSwapStore`: `<userData>/payments/boltz-swaps.json`, the swaps a Lightning payment made and the next refund key index; a swap is written before the person is asked to lock coins, and the index is written before it is handed out |
@@ -35,7 +35,7 @@ executors of the direct transfer, of the Boltz swap, of THORChain and of Uniswap
 | `pay-offer.ts` | `readOffer`: a request read into what the sheet shows (each way to be paid with its checked address and invoice) and the `PaymentAsk` planning reads |
 | `pay-records.ts` | `createPayRecords`: the payments pages asked for, each readable by its origin alone, with the caps on records and long polls |
 | `pay-sheet.ts` | `PaymentSheet`, the one call that shows the routes and settles when the sheet is closed: types only |
-| `ask-payment.ts` | `createPaymentSheet`: plans the routes of an offer, keeps them ranked, answers the sheet's select, waive and pay, quotes again at Pay, prepares the first leg and hands the route to the runner, and holds the tab until the last leg's signature is asked |
+| `ask-payment.ts` | `createPaymentSheet`: plans the routes of an offer, keeps them ranked and drops those expected to end after the request's deadline, answers the sheet's select, waive and pay (refused once the deadline passed), quotes again at Pay, prepares the first leg and hands the route and the deadline to the runner, and holds the tab until the last leg's signature is asked |
 | `payment-plan.ts` | `planRoutes`, `rankPlanned` and `sameSheet`: the routes of an ask over the services, the rules applied or set aside once, and whether a new quote still shows what the person saw |
 | `payment-routes.ts` | the words of a row: the path of the coins, fee, time, grade, the rule line, what a rule a route breaks says, and each leg's custody and "if it stops" lines |
 | `install-payment-sheet.ts` | `createShellPaymentSheet`: the shell's window, the tab's slot and the confirmation sheet behind `PaymentSheet` |
@@ -140,7 +140,7 @@ a read that fails in that case leaves the leg as it was.
 
 **A payment in progress.** `runner.ts` keeps a payment's state in `in-progress.json` before the step the state describes, with the signed bytes
 of a leg in the same write that moves it to `broadcast`, so after a crash a leg is either sent again from the held bytes or asked for a signature
-nobody gave. A later leg is prepared when its turn comes, from what the earlier leg delivered. Its signature is asked on the paying tab while that
+nobody gave. A later leg is prepared when its turn comes, from what the earlier leg delivered, and goes on only if it pays the payee what was confirmed (`pays-less` otherwise); a leg that waited for its signature meets the facilitator, rule and quote checks again before it is asked. The request's deadline is kept with the payment: the runner asks no signature at or after it (`deadline-passed`). Its signature is asked on the paying tab while that
 tab is on the paying site; otherwise the call carries `background`, and the wallet asks over `orivon://wallet/activity`
 (`../wallet/asking-place.ts`). A no to a forward signature fails the payment; a closed sheet parks it until Ask again; a refund that is answered no
 stays `refund-pending` and is asked again at the next launch. `resumePayments()` takes the file up once the first window exists. The rules and the

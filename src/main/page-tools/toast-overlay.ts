@@ -1,12 +1,16 @@
 // The toast: one line over the top of the page that says what a page tool did. It never takes focus,
 // goes away by itself (later when it offers something to do, and not while the pointer is on it), and is
 // replaced, not stacked, by the next one.
+import { problemReportPath } from '../diagnostics/problem-hook.js'
 import { CLOSE_LIKE_BAR } from '../overlays/overlay-types.js'
 import type { OverlayDef } from '../overlays/overlay-types.js'
-import { isToastCode, toastAction, toastView, TOAST_ACTION_MS, TOAST_MS } from './toast.js'
+import { isFailureToast, isToastCode, toastAction, toastView, TOAST_ACTION_MS, TOAST_MS } from './toast.js'
 import type { ToastCode } from './toast.js'
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
+
+/** The form of a note's id (`problem-notes.ts`). */
+const NOTE_ID = /^[0-9a-f]{16}$/
 
 /** `reveal` shows a saved file in its folder. */
 export function toastOverlayFor (reveal: (path: string) => void): OverlayDef {
@@ -24,6 +28,8 @@ export function toastOverlayFor (reveal: (path: string) => void): OverlayDef {
       let timer: ReturnType<typeof setTimeout> | undefined
       let code: ToastCode | undefined
       let revealPath: string | undefined
+      /** The note main made when it showed a failure: the one thing the Report link opens. */
+      let problemId: string | undefined
       let lifetime: number | undefined
       const stop = (): void => { if (timer !== undefined) clearTimeout(timer); timer = undefined }
       const start = (): void => {
@@ -36,6 +42,7 @@ export function toastOverlayFor (reveal: (path: string) => void): OverlayDef {
           if (!isRecord(payload) || !isToastCode(payload['code'])) { close(); return undefined }
           const name = typeof payload['name'] === 'string' ? payload['name'] : undefined
           revealPath = typeof payload['revealPath'] === 'string' ? payload['revealPath'] : undefined
+          problemId = typeof payload['problemId'] === 'string' && NOTE_ID.test(payload['problemId']) ? payload['problemId'] : undefined
           code = payload['code']
           const view = toastView(code, name, revealPath !== undefined)
           lifetime = view.sticky ? undefined : view.action === undefined ? TOAST_MS : TOAST_ACTION_MS
@@ -54,6 +61,10 @@ export function toastOverlayFor (reveal: (path: string) => void): OverlayDef {
           if (run !== undefined) {
             close()
             services.commands.run(run, window)
+          } else if (isFailureToast(code)) {
+            const path = problemReportPath(problemId)
+            close()
+            window.tabs.openInternal('report', path)
           } else if (revealPath !== undefined) {
             const path = revealPath
             close()
@@ -61,7 +72,7 @@ export function toastOverlayFor (reveal: (path: string) => void): OverlayDef {
           }
           return undefined
         },
-        closed: () => { stop(); code = undefined; revealPath = undefined; lifetime = undefined }
+        closed: () => { stop(); code = undefined; revealPath = undefined; problemId = undefined; lifetime = undefined }
       }
     }
   }

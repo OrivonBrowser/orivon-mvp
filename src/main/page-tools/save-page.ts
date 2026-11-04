@@ -8,7 +8,7 @@ import type { ShellWindow } from '../shell/window-registry.js'
 import type { PageToolDeps } from './deps.js'
 import { baseName, downloadName, formatFor, isSavableDocument, safeFileName, withExtension } from './file-names.js'
 import type { SaveFormat } from './file-names.js'
-import { showToast } from './toast.js'
+import { showFailure, showToast } from './toast.js'
 import { TimedOut, withTimeout } from './with-timeout.js'
 
 interface DownloadItemLike {
@@ -96,7 +96,7 @@ async function downloadTo (wc: SaveContents, url: string, path: string): Promise
 export async function savePage (window: ShellWindow, page: { wc: SaveContents, title: string, url: string }, deps: PageToolDeps): Promise<void> {
   const { wc, url } = page
   if (!/^https?:/i.test(url)) { showToast(window, 'cannotSave'); return }
-  if (wc.isCrashed()) { showToast(window, 'saveFailed'); return }
+  if (wc.isCrashed()) { showFailure(window, 'saveFailed', 'the page had crashed'); return }
   const document = isSavableDocument(url, await contentTypeOf(wc))
   const start = (name: string): string => uniquePath(deps.downloadsDir(), name, deps.reservedPath ?? (() => false))
   const chosen = await deps.pickSave(window.window, document
@@ -108,9 +108,10 @@ export async function savePage (window: ShellWindow, page: { wc: SaveContents, t
     let saved = true
     if (document) await withTimeout(wc.savePage(path, formatFor(path)), SAVE_MS, 'the page')
     else saved = await downloadTo(wc, url, path)
-    showToast(window, saved ? 'saved' : 'saveFailed', saved ? baseName(path) : undefined, saved ? path : undefined)
+    if (saved) showToast(window, 'saved', baseName(path), path)
+    else showFailure(window, 'saveFailed', 'the download did not finish')
   } catch (error) {
     if (!(error instanceof TimedOut)) console.error('[page-tools] saving the page failed', error)
-    showToast(window, 'saveFailed')
+    showFailure(window, 'saveFailed', error)
   }
 }
