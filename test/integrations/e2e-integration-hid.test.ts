@@ -63,6 +63,25 @@ test('an Account holding the USB grant lists approved devices in its host, asks 
 
     // Cancel gives nothing: the panel is handed no device and the host still lists nothing.
     expect(await askFromPanel(sheet, panel)).toBe(`Fixture USB Key wants to connect to a USB device: ${NAME}`)
+    // Five rows in the strip (the page draws them when several devices match) stay inside the 72px cap and scroll.
+    const rows = await sheet.evaluate(() => {
+      const strip = document.querySelector('.cs-strip')
+      const list = document.createElement('ul')
+      list.className = 'cs-strip-rows'
+      for (let i = 0; i < 5; i++) {
+        const item = document.createElement('li')
+        item.textContent = `Fixture device ${String(i)}`
+        item.style.height = '24px'
+        list.append(item)
+      }
+      strip?.querySelector('.cs-strip-line')?.after(list)
+      const box = list.getBoundingClientRect()
+      const measured = { height: box.height, scroll: list.scrollHeight, client: list.clientHeight }
+      list.remove()
+      return measured
+    })
+    expect(rows.height).toBeLessThanOrEqual(72)
+    expect(rows.scroll).toBeGreaterThan(rows.client)
     await sheet.locator('.cs-strip-cancel').click({ timeout: 10_000 })
     expect(await requestResult(panel)).toBe('devices:')
     await sheet.waitForSelector('.cs-strip', { state: 'detached' })
