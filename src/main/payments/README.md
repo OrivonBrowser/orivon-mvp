@@ -36,7 +36,7 @@ executors of the direct transfer, of the Boltz swap, of THORChain and of Uniswap
 | `pay-records.ts` | `createPayRecords`: the payments pages asked for, each readable by its origin alone, with the caps on records and long polls |
 | `pay-sheet.ts` | `PaymentSheet`, the one call that shows the routes and settles when the sheet is closed: types only |
 | `install-pay.ts` | `installPay`: wires the gate to the shell's tabs, the pop-up blocker's record of the person's input and the question panel, and publishes `ctx.payHost` |
-| `leg-scores.ts` | `createLegScores`: each leg's Web3 Score from the contract its signature is for, and the route's weakest-leg score; `legSubject` |
+| `leg-scores.ts` | `createLegScores`: each leg's Web3 Score from the contracts its signatures are for, and the route's weakest-leg score; `legSubject`, `legSubjects` |
 | `executors/executor.ts` | `LegExecutor` (`start`, `advance`, `adopt`, `refund`), `LegState`, `ConfirmedLeg`, `LegError` |
 | `executors/direct-transfer.ts` | `createDirectTransferExecutor`: dispatches a leg to the Ethereum or the Bitcoin half |
 | `executors/ethereum-transfer.ts`, `executors/bitcoin-transfer.ts` | the two halves: the checks before a signature, the signature, the held bytes, and what done means |
@@ -142,10 +142,10 @@ fee pricing come from `providePaymentRules`; with none provided no rule is set. 
 paying address's own balance before it asks for a signature and refuses when it does not hold enough, so a person whose funds sit on other
 addresses is told so after Pay.
 
-**A leg is rated for the contract its quote names, and the word is the quoter's.** `leg-scores.ts` takes the contract from `Leg.target` and the chain
-from the asset the person spends, asks the person's providers for the operation score of that CAIP-10 account (the lookup a confirmation uses, with the same
+**A leg is rated for the contracts its signatures are for, and the word is the quoter's.** `leg-scores.ts` takes the contract from `Leg.target` and the chain
+from the asset the person spends, and for a token swapped through the Uniswap router adds Permit2, whose allowance to the router the leg signs and which outlives the swap; it asks the person's providers for the operation score of each contract's CAIP-10 account (the lookup a confirmation uses, with the same
 1.5 second wait and the same lowest-level-on-disagreement rule), and sets `Leg.score`; the route's score is its weakest leg's, so one leg nobody rated leaves
-the route "not rated". A Bitcoin or Lightning leg, a coin sent to an address and a target that is not a `0x` address have no subject and are never rated, and a
+the route "not rated". A leg is as good as the lowest of its contracts, and "not rated" when any of them is. A Bitcoin or Lightning leg, a coin sent to an address and a target that is not a `0x` address have no subject and are never rated, and a
 score a leg came with is dropped. A leg that changes assets is never rated by the token it spends, because the target check alone does not cover that. A built-in facilitator names a contract it pins (the token contract of a direct transfer), but a third-party facilitator's
 target is only its claim: the score ranks the route, and the confirmation of the signature rates the contract that is really called. A facilitator that runs a leg
 must therefore refuse a transaction for any other contract than the one its quote named, before the person is asked. One lookup is made for each distinct contract
