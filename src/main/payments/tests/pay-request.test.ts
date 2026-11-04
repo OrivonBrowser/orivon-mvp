@@ -71,6 +71,18 @@ describe('the gate, in order', () => {
     expect(w.notices).toEqual([])
   })
 
+  it('answers unavailable for a page that is not secure, before anything about the person is read', async () => {
+    const w = setup()
+    await expect(w.begin({ origin: 'http://shop.example' })).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(w.begin({ origin: 'http://192.168.1.5:8080' })).rejects.toMatchObject({ code: 'unavailable' })
+    expect(w.grant).not.toHaveBeenCalled()
+    expect(w.input.spent).toBe(0)
+    expect(w.sheet.show).not.toHaveBeenCalled()
+    expect(w.notices).toEqual([])
+    const here = await w.begin({ origin: 'http://127.0.0.1:3000' })
+    expect(here.id).toBe('pay_1')
+  })
+
   it('answers invalid for a request it cannot read, and spends no input and asks nothing', async () => {
     const w = setup()
     await expect(w.begin({ request: { ...REQUEST, amount: { value: '25', unit: 'GBP' } } })).rejects.toMatchObject({ code: 'invalid' })
@@ -335,6 +347,13 @@ describe('an offer main built itself passes the same gate', () => {
     w.close()
     await tick()
     await expect(status(w, started.id)).resolves.toEqual({ status: 'denied' })
+  })
+
+  it('is refused for a page that is not secure, as a page\'s own request is', async () => {
+    const w = setup()
+    await expect(w.requests.beginInternal(internal(w, { origin: 'http://shop.example' }))).rejects.toMatchObject({ code: 'unavailable' })
+    expect(w.grant).not.toHaveBeenCalled()
+    expect(w.input.spent).toBe(0)
   })
 
   it('is refused when the site\'s right is not held, with no sheet', async () => {

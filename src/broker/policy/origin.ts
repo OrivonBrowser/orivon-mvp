@@ -219,6 +219,26 @@ export function isPersistableOrigin (origin: string): boolean {
 }
 
 /**
+ * Whether a page at `origin` (already in `originFromUrl`'s or `localFileKey`'s shape) is one nothing on the network can rewrite: `https:`, a file
+ * of this computer, or `http:` to this machine, which never leaves it. This is the line a browser draws for a secure context. A plain-`http:` page
+ * to anywhere else is served in the clear, so whoever is on the way to it writes its script, and a feature that moves money or keys on its word
+ * does not take its requests.
+ */
+export function isSecurePageOrigin (origin: string): boolean {
+  let parsed: URL
+  try {
+    parsed = new URL(origin)
+  } catch {
+    return false
+  }
+  if (parsed.protocol === 'file:') return isLocalFileKey(origin)
+  if (parsed.protocol === 'https:') return canonicalHost(parsed.hostname) !== null
+  if (parsed.protocol !== 'http:') return false
+  const host = canonicalHost(parsed.hostname)
+  return host !== null && isLoopbackHost(host)
+}
+
+/**
  * The shape of Electron's `WebFrameMain` that origin derivation reads.
  * Structural on purpose: the broker passes the real frame, every test passes a
  * literal, and this file stays importable without electron.
