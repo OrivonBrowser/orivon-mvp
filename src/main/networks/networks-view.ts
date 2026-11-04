@@ -46,7 +46,7 @@ export interface IntegrationCard {
   readonly typeWords: string
   /** `Failing: did not answer 3 times`, `Needs setup: no Bitcoin node`, or, for one Orivon could not start, the reason alone. */
   readonly state: string
-  /** `bad` for a failing integration and one Orivon could not start, `busy` for one that waits for the person. */
+  /** `bad` for a failing integration, `busy` for one that waits for the person or that Orivon could not start. */
   readonly tone: 'bad' | 'busy'
   /** Set while the integration is stopped until the person accepts its publisher: the card then offers Review and Remove in place of the button into the Integrations page. */
   readonly needsOk?: true
@@ -284,7 +284,7 @@ export function integrationCards (facts: readonly IntegrationFacts[]): Integrati
       name: fact.name,
       typeWords: fact.typeWords,
       state,
-      tone: health.status === 'failing' || orivonFailed ? 'bad' : 'busy',
+      tone: health.status === 'failing' ? 'bad' : 'busy',
       ...(health.status === 'needs-ok' ? { needsOk: true as const } : {}),
       ...(health.status === 'needs-setup' && fact.id === MNEMONIC_ACCOUNT_ID ? { importPhrase: true as const } : {})
     }]

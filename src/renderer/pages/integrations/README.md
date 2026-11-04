@@ -86,8 +86,11 @@ draws no switch; Remove stays.
 for each however many keys it answers: one Orivon turned off (first), one that fails, and one that cannot answer until the
 person acts. A row the person switched off is not a problem. `healthCard` works out what a card offers, so `health.ts` only
 draws it: Details always; 'Use the built-in instead' for an installed integration whose group can go back; 'Find one' for the
-code a row lacks a provider of, when this build has the sheet that finds one; Remove, with the reason, for an installed
-integration Orivon turned off. A built-in has no way back and no Remove. The sidebar's amber dot is lit exactly when Health has a card.
+code a row lacks a provider of, when this build has the sheet that finds one; 'Report this problem' for a row that fails and for one
+Orivon could not start, when this build can open the report (a setup the person owes has none); Remove, with the reason, for an installed
+integration Orivon turned off. A built-in has no way back and no Remove. A row Orivon could not start is worded as its reason alone
+(`Could not start in the background`), not as a setup the person owes. The press sends the row's id, and main decides from the health it reads
+whether anything opens, so a row that has recovered opens nothing. The sidebar's amber dot is lit exactly when Health has a card.
 
 **Loading is the load order table, drawn as it is in the shared kit.** The table is the registry's data-gathering rows: it reads
 them from the page's snapshot (`registryTable`) and sends each change, a mode (`setState`), a place (`moveInList`) or a whole

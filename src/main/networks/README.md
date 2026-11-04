@@ -65,7 +65,7 @@ by the process id the supervisor holds, or by service name when it has none; CPU
 
 **An integration that does not work is a card, never a notice.** `integrationCards` keeps the installed rows that are on and whose health is
 failing or needs setup, one card for a declaration however many codes it answers, in words (`Failing: did not answer 3 times`, `Needs
-setup: no Bitcoin node`; for one Orivon could not start, the reason alone, drawn as a failure, since the person owes nothing). A built-in row is not here except the Account: the four cards above are the other built-ins that run. The card's button asks main to
+setup: no Bitcoin node`; for one Orivon could not start, the reason alone, since the person owes nothing). A built-in row is not here except the Account: the four cards above are the other built-ins that run. The card's button asks main to
 close the popup and open the Integrations page at its Health view; the popup says only that it was pressed, and the address is fixed in
 the main process. The dot goes amber while any card shows and stays red for a node that failed.
 

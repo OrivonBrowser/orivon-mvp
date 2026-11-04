@@ -9,6 +9,7 @@ interface ContextReply {
   readonly canAddFromSite: boolean
   readonly canFindOne: boolean
   readonly canFindSource: boolean
+  readonly canReportProblem: boolean
 }
 
 const EMPTY: Snapshot = { rows: [], groups: [], gaps: [] }
@@ -18,6 +19,7 @@ export class PageState {
   canAddFromSite = false
   canFindOne = false
   canFindSource = false
+  canReportProblem = false
   snapshot: Snapshot = EMPTY
   private readonly listeners = new Set<() => void>()
 
@@ -29,6 +31,7 @@ export class PageState {
     this.canAddFromSite = context?.canAddFromSite === true
     this.canFindOne = context?.canFindOne === true
     this.canFindSource = context?.canFindSource === true
+    this.canReportProblem = context?.canReportProblem === true
     await this.fetch()
     this.bridge.onEvent((topic) => { if (topic === 'integrations.changed') this.notify() })
   }
