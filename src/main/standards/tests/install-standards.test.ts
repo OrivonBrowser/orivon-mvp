@@ -8,7 +8,7 @@ import { move, setState } from '../../../integrations/registry-edit.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import { seedBuiltins } from '../../integrations/seed-builtins.js'
 import { ORIGIN, grantFor, installed, nodeDeclaration, profile, resolverDeclaration } from '../../integrations/tests/support.js'
-import { createSubsystemContext, publishIntegrations, publishRoutes, publishStandards, type SubsystemContext } from '../../registry.js'
+import { createSubsystemContext, publishIntegrationHealth, publishIntegrations, publishRoutes, publishStandards, type SubsystemContext } from '../../registry.js'
 import type { RouteService } from '../../route/route-service.js'
 import type { BuiltinVerifier } from '../builtin-providers/environment.js'
 import { installStandards } from '../install-standards.js'
@@ -210,6 +210,16 @@ describe('installing the standards', () => {
     expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual([...BUILT_IN_CRYPTOS, 'XMR_0_1'])
     integrations.change((entries) => setState(entries, { id: 'builtin:test-xmr', key: 'XMR_0_1' }, 'off'))
     expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual(BUILT_IN_CRYPTOS)
+  })
+
+  it('lists the integrations with the health they have for themselves, never the payment a facilitator is stuck on', async () => {
+    const { ctx, standards, integrations } = setup(undefined, undefined, true)
+    const stuck = { status: 'failing' as const, reason: 'a payment is stuck: it is waiting for your signature', since: 7, strikes: 1 }
+    publishIntegrationHealth(ctx, { healthOf: () => stuck, listedHealthOf: () => ({ status: 'working' }), onChange: () => () => {} })
+    const listed = await standards.useRouter.call(call('INTEGRATION_LIST_0_1', 'list'), never) as Array<{ id: string, type: string, health: string, healthReason: string | null }>
+    expect(listed.length).toBe(new Set(integrations.entries().filter((row) => row.widget === undefined).map((row) => row.id)).size)
+    expect(listed.some((row) => row.type === 'payment')).toBe(true)
+    for (const row of listed) expect(row, row.id).toMatchObject({ health: 'working', healthReason: null })
   })
 
   it('does not list a browser-only code among the cryptocurrencies, though its row is on and no page can use it', async () => {
