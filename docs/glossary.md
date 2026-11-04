@@ -66,7 +66,7 @@ and *pinned copy* in what a person reads.
 
 **Web3 Accounts**: the no-setup identity system. Silent per-origin app keys, plus named
 identities (the built-in wallet's Ethereum, Bitcoin and Nostr keys, reached through `orivon.use`,
-`window.nostr` and `orivon.id.requestIdentity`) that are cross-origin. They connect
+and `orivon.id`) that are cross-origin. They connect
 automatically only on a Web3 Score Level 4 site; elsewhere the person grants them with one click
 or a broker prompt, and a value-bearing action always asks (`capability-api.md`). The built-in
 wallet is the *Account* below that a profile makes at its first start.

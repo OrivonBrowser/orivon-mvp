@@ -298,7 +298,7 @@ broker and a Node.js layer · the app loader with hash-pinned apps · `.eth` nam
 a built-in wallet for Ethereum, Bitcoin and Nostr that confirms every signature on its own sheet ·
 packages for Linux, Windows and macOS.
 
-**Expected next, with no promise and no date:** payments from the built-in wallet · signed self-update ·
+**Expected next, with no promise and no date:** payments a site asks for, routed across coins and swaps · signed self-update ·
 Orivon Explore as a directory of apps · more ported apps.
 
 **Later:** mobile · cross-device sync · stronger sandboxing of untrusted apps · native desktop apps
