@@ -6,7 +6,7 @@ const invoke = vi.fn()
 vi.mock('electron', () => ({ ipcRenderer: { invoke: (...args: unknown[]) => invoke(...args) } }))
 
 import { COMPAT_ASK_MS } from '../../../broker/transport/dispatch/compat.js'
-const { useCallBridge, useRequestBridge } = await import('../use.js')
+const { useCallBridge, useRequestBridge, useStreamBridge } = await import('../use.js')
 const { TIMEOUT_MS } = await import('../control-call.js')
 
 type Sent = { id: string, method: string, payload: unknown, timeoutMs: number }
@@ -70,7 +70,60 @@ describe('useCallBridge', () => {
   })
 })
 
+describe('useStreamBridge', () => {
+  it('starts use.stream at once, with the code, the function and the arguments, and sends no read until one is asked for', async () => {
+    invoke.mockResolvedValue({ id: 'x', ok: true, result: undefined })
+
+    useStreamBridge('BTC_0_1', 'watch', [3])
+    await Promise.resolve()
+
+    expect(sent().map(({ method, payload }) => ({ method, payload }))).toEqual([{ method: 'use.stream', payload: { code: 'BTC_0_1', fn: 'watch', args: [3] } }])
+    expect(sent()[0]?.timeoutMs).toBe(TIMEOUT_MS.useStream)
+  })
+
+  it('reads with use.next naming the stream by the id of the request that opened it, after the stream opened', async () => {
+    invoke.mockResolvedValueOnce({ id: 'x', ok: true, result: undefined })
+    invoke.mockResolvedValueOnce({ id: 'x', ok: true, result: { done: false, value: 6 } })
+    const source = useStreamBridge('BTC_0_1', 'watch', [])
+
+    await expect(source.next()).resolves.toEqual({ done: false, value: 6 })
+
+    const [opened, read] = sent()
+    expect(read?.method).toBe('use.next')
+    expect(read?.payload).toEqual({ requestId: opened?.id })
+    expect(read?.timeoutMs).toBe(TIMEOUT_MS.useNext)
+  })
+
+  it('tells the first read why the stream did not open, with no read sent, and raises no unhandled rejection for one nobody reads', async () => {
+    invoke.mockResolvedValue({ id: 'x', ok: false, code: 'denied', message: 'not granted' })
+    const unread = useStreamBridge('BTC_0_1', 'watch', [])
+    const read = useStreamBridge('BTC_0_1', 'watch', [])
+
+    await expect(read.next()).rejects.toMatchObject({ name: 'OrivonError', code: 'denied' })
+    await new Promise<void>((resolve) => { setTimeout(resolve, 5) })
+
+    expect(sent().filter(({ method }) => method === 'use.next')).toEqual([])
+    expect(unread).toBeDefined()
+  })
+
+  it('sends use.cancel naming the request that opened the stream', async () => {
+    invoke.mockResolvedValue({ id: 'x', ok: true, result: undefined })
+    const source = useStreamBridge('BTC_0_1', 'watch', [])
+
+    source.cancel()
+
+    const [opened, cancelled] = sent()
+    expect(cancelled?.method).toBe('use.cancel')
+    expect(cancelled?.payload).toEqual({ requestId: opened?.id })
+  })
+})
+
 describe('the timeouts of use', () => {
+  it('put a stream\'s open and its reads above the longest wait for an item, so the broker\'s answer is the one the page sees', () => {
+    expect(TIMEOUT_MS.useStream).toBeGreaterThan(USE_LIMITS.streamIdleMs)
+    expect(TIMEOUT_MS.useNext).toBeGreaterThan(USE_LIMITS.streamIdleMs)
+  })
+
   it('put a handle call above the broker\'s deadline for it, so the broker\'s answer is the one the page sees', () => {
     expect(TIMEOUT_MS.useCall).toBeGreaterThan(USE_LIMITS.maxCallMs)
   })

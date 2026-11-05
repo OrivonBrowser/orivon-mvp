@@ -4,6 +4,7 @@
 
 import { USE_LIMITS } from '../../contracts/index.js'
 import { topLevel } from '../../standards/call-context.js'
+import { streamingFunctions } from '../../standards/module-format.js'
 import { fail } from '../errors.js'
 import type { CodeGrantLedger } from '../grants/code-grant-ledger.js'
 import { parseStandardCode } from '../policy/standard-code.js'
@@ -155,7 +156,10 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
     const granted = pageGroups(code, groups).filter((group) => ledger.has(principal, code, group))
     if (granted.length === 0) return null
     const functions = standards.functionsFor(code, granted)
-    return functions.length === 0 ? null : { code, functions }
+    if (functions.length === 0) return null
+    const module = standards.lookup(code)
+    const streams = module === null ? [] : streamingFunctions(module, granted).filter((name) => functions.includes(name))
+    return streams.length === 0 ? { code, functions } : { code, functions, streams }
   }
 
   function authorizeAs (principal: Principal, code: string, fn: string, args: readonly unknown[], chainRoot: string | undefined): UseAuthorization {
