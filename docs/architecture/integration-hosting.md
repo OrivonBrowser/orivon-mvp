@@ -238,7 +238,7 @@ is dropped and its ports are closed. The types and their validators are in
   nested call belongs to the integration and the root of the chain, as the router's meter does, so one site's flood of requests
   through a resolver leaves the slots and the calls another site's need.
 - **Every reply is checked before the router sees it.** A value that is not plain data within the size a result may have, breaks the
-  shape the module defines or sets other than exactly one field of `ETH_NET_0_1.call`'s answer becomes `'unavailable'` and a
+  shape the module defines or sets other than exactly one field of the answer of `ETH_NET_0_1.call` or `GNOSIS_NET_0_1.call` becomes `'unavailable'` and a
   strike, so a provider that answers wrongly cannot end the router's walk.
 - **A call to `ETH_NET_0_1.call` never asks for an off-chain lookup.** The channel sets `options.ccipRead` to `false` whatever the
   integration wrote: a lookup is an address the contract chose, and reading the chain is free for any consumer only while a node reaches

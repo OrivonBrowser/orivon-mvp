@@ -457,6 +457,7 @@ and the spec replaces the line.
 | `ETH_NET_0_1` | `eth-net-readonly-allowlist`, `eth-net-0-1-broadcast-sends-once`, `use-call-shape-checked` |
 | `ETH_PRICE_0_1` | `eth-price-0-1-reads-chainlink` |
 | `FACILITATOR_0_1` | `pay-third-party-facilitator-quotes-without-addresses` |
+| `GNOSIS_NET_0_1` | not covered: no provider answers it yet, so a page's ask for it finds none |
 | `INTEGRATION_LIST_0_1` | `integration-list-0-1-is-a-severe-grant` |
 | `IPFS_0_1` | `ipfs-code-get-verified`, `ipfs-code-add-pin-local`, `use-only-granted-groups` |
 | `NAMES_0_1` | `names-code-resolves`, `integration-name-resolver-answers-code` |
