@@ -8,7 +8,7 @@ import type { IntegrationSteps } from '../integration-steps.js'
 
 const named = (name: string): DeleteStep => ({ name, run: () => {} })
 
-const INTEGRATION = ['dashboardHeld', 'keptFiles', 'walletConnections', 'integrations', 'removedConnections', 'removedFiles', 'keptDashboard'] as const
+const INTEGRATION = ['dashboardHeld', 'keptFiles', 'walletConnections', 'integrations', 'released', 'removedConnections', 'removedFiles', 'keptDashboard'] as const
 const OTHERS = ['offlineDownload', 'offlineServing', 'permissions', 'sharedLibraries', 'choices', 'loadChoices', 'confirmedGrants', 'accountSpecific', 'onTheFly', 'extensions', 'browserStorage', 'files', 'list'] as const
 
 function parts (): DeleteParts {
@@ -24,7 +24,7 @@ const ORDER = [
   'choices', 'loadChoices', 'confirmedGrants',
   'walletConnections',
   'accountSpecific', 'onTheFly',
-  'integrations', 'removedConnections', 'removedFiles', 'keptDashboard',
+  'integrations', 'released', 'removedConnections', 'removedFiles', 'keptDashboard',
   'extensions', 'browserStorage', 'files', 'list'
 ]
 
@@ -40,9 +40,15 @@ describe('the steps of a Delete', () => {
     expect(names.indexOf('keptDashboard')).toBeLessThan(names.indexOf('browserStorage'))
   })
 
+  it('release what a site keeps only while it has an integration after every removal, and before the storage', () => {
+    const names = deleteStepsOf(parts()).map((step) => step.name)
+    expect(names.indexOf('released')).toBeGreaterThan(names.indexOf('integrations'))
+    expect(names.indexOf('released')).toBeLessThan(names.indexOf('browserStorage'))
+  })
+
   it('forget the connections of a removed integration after its removal, and the files it kept after that', () => {
     const names = deleteStepsOf(parts()).map((step) => step.name)
-    expect(names.indexOf('removedConnections')).toBe(names.indexOf('integrations') + 1)
+    expect(names.indexOf('removedConnections')).toBe(names.indexOf('released') + 1)
     expect(names.indexOf('removedFiles')).toBe(names.indexOf('removedConnections') + 1)
   })
 

@@ -8,8 +8,9 @@ import { holdsListGrant } from '../dashboard/list-grant.js'
 import { installedFrom, providedBy } from '../integrations/install-entry-points.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { Connections } from '../wallet/connections.js'
-import { dashboardHeldStep, integrationsStep, keptDashboardStep, keptFilesStep, removedConnectionsStep, removedFilesStep, walletConnectionsStep } from './delete-site-data.js'
-import type { DeleteStep, IntegrationRemoval, ProvidedIntegrationsDeps } from './delete-site-data.js'
+import { dashboardHeldStep, integrationsStep, keptDashboardStep, keptFilesStep, releasedStep, removedConnectionsStep, removedFilesStep, walletConnectionsStep } from './delete-site-data.js'
+import type { DeleteStep, IntegrationRemoval } from './delete-site-data.js'
+import type { Release } from '../integrations/remove-integration.js'
 
 export interface IntegrationStepsDeps {
   /** The ids of the integrations the person ticked to remove. */
@@ -25,7 +26,8 @@ export interface IntegrationStepsDeps {
   readonly broker: () => Pick<Broker, 'use'> | undefined
   /** The removal an install is taken back by. */
   readonly remove: (id: string) => Promise<IntegrationRemoval>
-  readonly releaseIfLast: ProvidedIntegrationsDeps['releaseIfLast']
+  /** Lets go of what a site keeps only while it has an integration here, once none is left. */
+  readonly releaseIfLast: (origin: string) => Promise<Release>
 }
 
 export interface IntegrationSteps {
@@ -37,6 +39,8 @@ export interface IntegrationSteps {
   readonly walletConnections: DeleteStep
   /** Removes the ticked integrations. */
   readonly integrations: DeleteStep
+  /** Lets go of the libraries, the files and the kept version of a site that has no integration left here. */
+  readonly released: DeleteStep
   /** Forgets the connections and address choices of the ticked integrations that went, which the wallet step spared while they were installed. */
   readonly removedConnections: DeleteStep
   /** Says so when the IPFS node did not let go of what a removed integration kept. */
@@ -76,12 +80,12 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
       providedBy: listed,
       chosen: deps.chosen,
       remove: deps.remove,
-      releaseIfLast: deps.releaseIfLast,
       removed: (origin, { principal }, result) => {
         if (principal !== undefined) gone.set(origin, [...gone.get(origin) ?? [], principal])
         if (result.keptFilesRemain === true) filesRemain.add(origin)
       }
     }),
+    released: releasedStep(deps.releaseIfLast),
     removedConnections: removedConnectionsStep((origin) => {
       const principals = gone.get(origin) ?? []
       gone.delete(origin)

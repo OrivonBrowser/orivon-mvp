@@ -235,9 +235,11 @@ a kind of link, whatever the window; `providedBy` lists those a site's Delete of
 goes when no other row of its site is left and is named by `libraryNamesOf`), with the principal each runs as, and `remove` takes away
 the ones the person ticked. A removal whose node would not let go of what the integration kept still removes it and answers
 `keptFilesRemain`. After any removal, a widget's included, `releaseIfLast` lets go of what a site keeps only while it has a row here once
-none is left: its libraries, the version the person kept the old one of, and the files it ran from. It answers `stays`, `released` or
-`stuck` (something could not be removed, so it can be asked again), and the Delete asks it directly, which also sweeps a site whose
-only install is a library. `extensionsCarriedFrom` (in `carried-extensions.ts`) does the same
+none is left: its libraries, the files it ran from and the version the person kept the old one of, none of it forgotten while something stayed.
+It answers `stays`, `released` or `stuck` (so it can be asked again), and the Delete asks it directly, which also sweeps a site whose only
+install is a library. The service answers a site that holds nothing here (no row but a built-in or a chosen-app row, no pinned bundle) at once,
+without taking a turn, since an install that is asking its question holds the turn. `releaseLeftovers` asks it at the start for every site
+that holds only libraries or pinned files, which only a Delete that could not finish leaves behind. `extensionsCarriedFrom` (in `carried-extensions.ts`) does the same
 for the extensions a site's declarations installed, which the extension registry knows by their install source.
 
 **A revoked row is off in the service, not only on the page.** `IntegrationsService` applies the list when it is created and

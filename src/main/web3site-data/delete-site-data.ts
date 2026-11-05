@@ -8,7 +8,16 @@ export interface DeleteStep {
   /** What a person is told when this step failed, in words that follow "could not delete everything:". */
   readonly name: string
   readonly run: (origin: string) => Promise<void> | void
+  /**
+   * Set on a step that a second Delete does not retry: a whole sentence, which says what stayed and what can be done about it, told instead of
+   * the name and without "Try again".
+   */
+  readonly later?: string
 }
+
+/** The step names that stand for what the IPFS node kept, in the site's own code and in the integrations it added. */
+const FILES_KEPT = 'files kept through IPFS'
+const FILES_KEPT_LATER = 'Orivon\'s IPFS node did not let go of files the site or an integration it added kept, and deleting again does not retry them. Clearing Cached files under Privacy removes them, along with everything else the node keeps for other sites and integrations.'
 
 /** The step that forgets where the person chose the site loads from; `forget` is the store's own. */
 export function loadChoicesStep (forget: (origin: string) => void): DeleteStep {
@@ -96,8 +105,6 @@ export interface ProvidedIntegrationsDeps {
   readonly chosen: readonly string[]
   /** `removeIntegration`, through the one queue installs share; a refusal comes back as a reason. */
   readonly remove: (id: string) => Promise<IntegrationRemoval>
-  /** After the ticked ones: lets go of what the site keeps only while it has an integration here (its libraries, the version the person kept the old one of, the files it ran from) once none is left. Rejects, or answers `stuck`, when something could not be removed. */
-  readonly releaseIfLast: (origin: string) => Promise<Release>
   /** Told of each integration that went, with its principal, so the steps after this one can forget what the plan spared while it was installed. */
   readonly removed?: (origin: string, gone: { readonly id: string, readonly principal?: string }, result: Extract<IntegrationRemoval, { ok: true }>) => void
 }
@@ -126,8 +133,24 @@ export function integrationsStep (deps: ProvidedIntegrationsDeps): DeleteStep {
         }
       }
       if (failures.length > 0) throw new Error(`could not remove ${failures.join(', ')}`)
-      // Also for a site that added nothing but a library, which no removal of an integration would sweep.
-      if (await deps.releaseIfLast(origin) === 'stuck') throw new Error('what the site left behind could not be removed')
+    }
+  }
+}
+
+/** What the sites that `releasedStep` could not clean are told: Orivon asks again when it starts. */
+const RELEASE_LATER = 'Orivon could not remove the libraries and files the integrations of the site left behind, and tries again the next time it starts.'
+
+/**
+ * The step that lets go of what the site kept only while it had an integration here (its libraries, the files it ran from, the version the person
+ * kept the old one of) once none is left. After the removals, so it also sweeps a site that added nothing but a library, which no removal of an
+ * integration would. A site that still has one, or holds nothing here, is left alone. `release` answers `stuck` or rejects when something stayed.
+ */
+export function releasedStep (release: (origin: string) => Promise<Release>): DeleteStep {
+  return {
+    name: 'libraries and files its integrations left',
+    later: RELEASE_LATER,
+    run: async (origin) => {
+      if (await release(origin) === 'stuck') throw new Error('what the integrations of the site left behind could not be removed')
     }
   }
 }
@@ -139,7 +162,8 @@ export function integrationsStep (deps: ProvidedIntegrationsDeps): DeleteStep {
  */
 export function removedFilesStep (remain: Set<string>): DeleteStep {
   return {
-    name: 'files kept through IPFS',
+    name: FILES_KEPT,
+    later: FILES_KEPT_LATER,
     run: (origin) => {
       if (remain.delete(origin)) throw new Error('the IPFS node did not let go of what a removed integration kept')
     }
@@ -237,7 +261,8 @@ export interface KeptFilesDeps {
  */
 export function keptFilesStep (deps: KeptFilesDeps): DeleteStep {
   return {
-    name: 'files kept through IPFS',
+    name: FILES_KEPT,
+    later: FILES_KEPT_LATER,
     run: async (origin) => {
       const failures: unknown[] = []
       for (const principal of deps.principalsOf(origin)) {
@@ -260,9 +285,10 @@ export interface DeletePlan {
   readonly steps: readonly DeleteStep[]
 }
 
+/** `failed` names the steps a second Delete can retry; `later` is what a person is told of the ones it does not (see `DeleteStep.later`). */
 export type DeleteReport =
   | { readonly ok: true, readonly failed: readonly [] }
-  | { readonly ok: false, readonly failed: readonly string[], readonly refused?: string }
+  | { readonly ok: false, readonly failed: readonly string[], readonly later?: readonly string[], readonly refused?: string }
 
 /** Runs the plan on `origin`: the first refusal stops everything, else every step runs in order. */
 export async function deleteSiteData (plan: DeletePlan, origin: string): Promise<DeleteReport> {
@@ -271,13 +297,16 @@ export async function deleteSiteData (plan: DeletePlan, origin: string): Promise
     if (reason !== null) return { ok: false, failed: [], refused: reason }
   }
   const failed: string[] = []
+  const later: string[] = []
   for (const step of plan.steps) {
     try {
       await step.run(origin)
     } catch (error) {
-      failed.push(step.name)
+      if (step.later === undefined) failed.push(step.name)
+      else later.push(step.later)
       console.error(`[web3site-data] could not delete a site's ${step.name}:`, error)
     }
   }
-  return failed.length === 0 ? { ok: true, failed: [] } : { ok: false, failed }
+  if (failed.length === 0 && later.length === 0) return { ok: true, failed: [] }
+  return { ok: false, failed, ...(later.length === 0 ? {} : { later: [...new Set(later)] }) }
 }

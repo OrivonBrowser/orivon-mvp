@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { providedBy } from '../../integrations/install-entry-points.js'
 import { extensionsCarriedFrom } from '../../integrations/carried-extensions.js'
 import type { HeldCarried } from '../../integrations/carried-extensions.js'
-import { deleteSiteData, extensionsStep, integrationsStep } from '../delete-site-data.js'
+import { deleteSiteData, extensionsStep, integrationsStep, releasedStep } from '../delete-site-data.js'
 import type { DeletePlan } from '../delete-site-data.js'
 
 // What the Delete of a site takes away of what it added to the browser is the person's choice, item by item, and each item
@@ -26,15 +26,15 @@ function browser () {
   const extensions = [held(BLOCKER, ORIGIN, 'Carried blocker'), held('zyxwvutsrqponmlkzyxwvutsrqponmlk', OTHER, 'Other blocker')]
   const removedIntegrations: string[] = []
   const removedExtensions: string[] = []
-  const plan = (chosen: { integrations?: readonly string[], extensions?: readonly string[] }, releaseIfLast: (origin: string) => Promise<'stays' | 'released' | 'stuck'> = async () => 'stays'): DeletePlan => ({
+  const plan = (chosen: { integrations?: readonly string[], extensions?: readonly string[] }, release: (origin: string) => Promise<'stays' | 'released' | 'stuck'> = async () => 'stays'): DeletePlan => ({
     refusals: [],
     steps: [
       integrationsStep({
         providedBy: (origin) => providedBy({ entries: () => integrations as never, privateSession: false }, origin),
         chosen: chosen.integrations ?? [],
-        remove: async (id) => { removedIntegrations.push(id); return { ok: true } },
-        releaseIfLast
+        remove: async (id) => { removedIntegrations.push(id); return { ok: true } }
       }),
+      releasedStep(release),
       extensionsStep({
         carriedBy: (origin) => extensionsCarriedFrom(extensions, origin),
         chosen: chosen.extensions ?? [],
@@ -95,7 +95,7 @@ describe('the Delete of a site that added an integration and carries an extensio
     const report = await deleteSiteData({
       refusals: [],
       steps: [
-        integrationsStep({ providedBy: (origin) => providedBy({ entries: () => integrations as never, privateSession: false }, origin), chosen: [SCORE], remove: async (id) => { removed.push(id); return { ok: true } }, releaseIfLast: async () => 'stays' }),
+        integrationsStep({ providedBy: (origin) => providedBy({ entries: () => integrations as never, privateSession: false }, origin), chosen: [SCORE], remove: async (id) => { removed.push(id); return { ok: true } } }),
         extensionsStep({ carriedBy: (origin) => extensionsCarriedFrom(extensions, origin), chosen: [BLOCKER], remove: async () => { throw new Error('in use') } })
       ]
     }, ORIGIN)
@@ -135,8 +135,7 @@ describe('a library of the site', () => {
     const step = integrationsStep({
       providedBy: (origin) => providedBy({ entries: () => entries as never, privateSession: false }, origin),
       chosen: [LIBRARY, SCORE],
-      remove: async (id) => { removed.push(id); return { ok: true } },
-      releaseIfLast: async () => 'stays'
+      remove: async (id) => { removed.push(id); return { ok: true } }
     })
     await step.run(ORIGIN)
     expect(removed).toEqual([SCORE])

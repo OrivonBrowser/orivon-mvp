@@ -157,7 +157,7 @@ describe('what a Delete says of the files a removed integration kept in the IPFS
   it('names them when the node did not let go, though the integration is gone', async () => {
     const error = quiet()
     const { plan, entries } = rig({ chosen: [SCORE], keptFilesRemain: [SCORE] })
-    expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: false, failed: ['files kept through IPFS'] })
+    expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: false, failed: [], later: [expect.stringContaining('deleting again does not retry them')] })
     error.mockRestore()
     expect(entries().some((entry) => entry.id === SCORE)).toBe(false)
   })
@@ -165,6 +165,21 @@ describe('what a Delete says of the files a removed integration kept in the IPFS
   it('says nothing when it did, and nothing of an integration that stays', async () => {
     const { plan } = rig({ chosen: [SCORE] })
     expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: true, failed: [] })
+  })
+})
+
+describe('what a Delete says when the libraries and files its integrations left could not be released', () => {
+  it('tells the person Orivon tries again, with the steps after it still run', async () => {
+    const error = quiet()
+    const { plan, grant } = rig({ chosen: [SCORE], release: 'stuck' })
+    expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: false, failed: [], later: [expect.stringContaining('next time it starts')] })
+    error.mockRestore()
+    expect(grant).toHaveBeenCalledTimes(1)
+  })
+
+  it('says nothing when the site stays or held nothing', async () => {
+    expect(await deleteSiteData(rig({ release: 'stays' }).plan, ORIGIN)).toEqual({ ok: true, failed: [] })
+    expect(await deleteSiteData(rig({ release: 'released' }).plan, ORIGIN)).toEqual({ ok: true, failed: [] })
   })
 })
 

@@ -45,6 +45,8 @@ export function deleteStepsOf (parts: DeleteParts): DeleteStep[] {
     parts.onTheFly,
     // Only what the person ticked, through the removal an install is taken back by, and before the storage: what goes never runs on over data that is gone.
     integration.integrations,
+    // Once the removals are over: what a site keeps only while it has an integration here goes with the last one.
+    integration.released,
     integration.removedConnections,
     integration.removedFiles,
     // After the removal: a dashboard that stays installed and in use is given back the list its site's grants held.

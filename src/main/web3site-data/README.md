@@ -180,8 +180,10 @@ and `Connections.forget(origin, keeping)` leaves the connection and choices, bec
 hand the integration the main address. A ticked integration whose removal is refused is still installed and keeps both, and the Delete
 reports *integrations*; one that went has its connection and choices forgotten after the removal (`forgetPrincipals`), and a removal
 that could not make the node let go of its pins still removes it and the Delete names *files kept through IPFS*, with no Try again,
-since a second Delete finds no principal that kept anything (clearing Cached files under Privacy lets go of them). The version of the
-site the person kept the old one of is forgotten only when no integration of the site stays (`releaseIfLast`, below).
+since the record of which partition each principal kept files in (`partitions.retire`) is retired even when the node refuses, and a
+second Delete finds no principal that kept anything. Clearing Cached files under Privacy lets go of them, and clears the whole IPFS store, other
+sites' and integrations' files included, and the Delete says so. The version of the site the person kept the old one of is forgotten only when no
+integration of the site stays (`releaseIfLast`, below).
 
 Two things a kept integration uses are filed under the site's origin and not its own, and the plan gives them back. The list a dashboard
 in use reads is a code grant of the site's origin, which `Broker.forgetOrigin` takes with the rest, so a dashboard that is still
@@ -191,10 +193,13 @@ app the person chose for a kind of link is forgotten with the site, but an insta
 and stays the active row (`SchemeChoices.choicesOf` names only the choices the browser remembers).
 
 A library is no item of the Delete: it can be neither kept nor removed on its own. It goes when no other row of its site is left
-here, a widget included, with the site's version the person kept the old one of and the files the site ran from: `integrationsStep` ends
-by asking `releaseIfLast` for exactly that, so it also sweeps a site whose only install is a library, and the step fails (*integrations*)
-when something of it could not be removed. The line after the Delete names the libraries (`libraries` in the status) because the sweep
-happens whenever no listed integration is kept. The exception to all of this is a widget: it runs as the
+here, a widget included and the row that remembers a chosen app not (a Delete lists neither that row nor a library), with the files the site ran from and
+the version the person kept the old one of. `releasedStep` (*libraries and files its integrations left*) asks `releaseIfLast` for exactly that,
+after the removals, so it also sweeps a site whose only install is a library; the files go first, so whichever step could not be made leaves the site
+where it is found again, by a library row or by its pin. A step carries `later` when a second Delete does not retry it: the report then
+holds the sentence in `later` and not the step in `failed`, which is how the page words *files kept through IPFS* and a release that could not
+finish (Orivon asks again for every site that holds only libraries or pinned files, at its next start: `releaseLeftovers`). The line after the
+Delete names the libraries (`libraries` in the status) because the sweep happens whenever no listed integration is kept. The exception to all of this is a widget: it runs as the
 site, with the site's permissions, storage and offline copy, which go with the site, so a kept widget starts over like the site's next
 visit. A site that added integrations but holds no permission and is not kept offline is not listed in Settings > Web3sites, so its
 integrations are removed in the Integrations page.
