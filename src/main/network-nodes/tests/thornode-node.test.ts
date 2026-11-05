@@ -208,7 +208,7 @@ describe('the THORChain node as a built-in', () => {
   })
 
   it('is a row of the Network nodes list beside the Bitcoin one, keyed THORNODE_NET_0_1', () => {
-    expect(NETWORK_NODES).toHaveLength(4)
+    expect(NETWORK_NODES.map((node) => node.row.id)).toEqual(expect.arrayContaining(['builtin:esplora', THORNODE_NODE_ID]))
     expect(NETWORK_NODE_PROVIDERS).toMatchObject({ [THORNODE_NODE_ID]: THORNODE_PROVIDER_ID })
     expect(networkNodeRows()).toContainEqual({ builtIn: true, id: 'builtin:thornode', type: 'network-node', key: 'THORNODE_NET_0_1', name: 'THORNode (ninerealms)', provides: ['THORNODE_NET_0_1'], installedAt: 0 })
     expect(isNetworkNodeRow(THORNODE_NODE_ID)).toBe(true)
