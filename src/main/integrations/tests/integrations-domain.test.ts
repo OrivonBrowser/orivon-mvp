@@ -23,7 +23,7 @@ import { createPaymentRulesSettings } from '../../payments/payment-rules-setting
 import { createPaymentRulesStore } from '../../payments/payment-rules-store.js'
 import { builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration, profile } from './support.js'
 
-const caller = { page: 'integrations' as const, contents: {} as WebContents }
+const caller = { page: 'settings' as const, contents: {} as WebContents }
 const MODULES: readonly ModuleFacts[] = [{ code: 'IPFS_0_1', title: 'IPFS', kind: 'network-node' }]
 const quiet = (): void => {}
 

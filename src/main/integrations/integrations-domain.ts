@@ -173,7 +173,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
   }
 
   return {
-    pages: ['integrations'],
+    pages: ['settings'],
     handle: async (command, caller) => {
       const request = (typeof command === 'object' && command !== null ? command : {}) as Request
       switch (request.type) {

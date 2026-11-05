@@ -39,7 +39,7 @@ import { firstVisitNow } from '../app-setup/tab-setup-ref.js'
 import { announceEntryChange } from '../app-setup/entry-changes.js'
 
 /** The Integrations page's Health view, where an integration that fails or waits for the person is explained. */
-const INTEGRATIONS_HEALTH_URL = 'orivon://integrations/health'
+const INTEGRATIONS_HEALTH_URL = 'orivon://settings/integrations/health'
 
 export interface WindowPanelsDeps {
   readonly ctx: SubsystemContext
@@ -128,7 +128,7 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
     // (`tabs.openInternal`), since the Extensions view of Integrations is a full page.
     () => {
       siteInfo.close()
-      tabs.openInternal('integrations', extensionsPath())
+      tabs.openInternal('settings', extensionsPath())
     },
     // The Certificate row: the popover gives way to the certificate viewer of the tab in front.
     () => {

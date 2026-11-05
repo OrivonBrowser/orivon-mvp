@@ -27,7 +27,7 @@ const FILE_ENTRY: InstalledExtension = { ...UNPACKED, id: 'file-entry', source: 
 
 const FACTS: ExtensionFacts = { resolvedName: 'Fixture', resolvedDescription: undefined, iconDataUrl: undefined, manifestFacts: undefined }
 
-const caller = { page: 'integrations' as const, contents: {} as WebContents }
+const caller = { page: 'settings' as const, contents: {} as WebContents }
 
 function buildDeps (overrides: Partial<ExtensionsDomainDeps> = {}): { deps: ExtensionsDomainDeps, entries: InstalledExtension[] } {
   const entries = [UNPACKED, FILE_ENTRY]
@@ -67,7 +67,7 @@ function buildDeps (overrides: Partial<ExtensionsDomainDeps> = {}): { deps: Exte
 
 describe('extensionsDomain', () => {
   it('is for the Integrations page and no other', () => {
-    expect(extensionsDomain(buildDeps().deps).pages).toEqual(['integrations'])
+    expect(extensionsDomain(buildDeps().deps).pages).toEqual(['settings'])
   })
 
   it('refuses a malformed or unknown command silently', async () => {

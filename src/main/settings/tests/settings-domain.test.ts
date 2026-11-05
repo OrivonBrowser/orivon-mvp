@@ -21,7 +21,7 @@ async function domain (): Promise<{ store: SettingsStore, ask: (command: unknown
 
 describe('settingsDomain', () => {
   it('is for the Settings and Integrations pages, and no other', async () => {
-    expect(settingsDomain(new SettingsStore(join(dir, 'x.json'))).pages).toEqual(['settings', 'integrations'])
+    expect(settingsDomain(new SettingsStore(join(dir, 'x.json'))).pages).toEqual(['settings'])
   })
 
   it('tells the page what every setting is, and what each is set to', async () => {
