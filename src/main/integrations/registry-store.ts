@@ -2,7 +2,7 @@
 // `integrations/installed.json`, the rows of the integrations they installed with the declaration each was accepted
 // under. Both are version 1, read once as untrusted text and written whole and atomically. A private session reads the
 // copies it was given and writes nothing. A row offered from a loopback or plain-http origin is never written (T13c):
-// it holds until the browser quits.
+// it holds until the browser quits. A row of `installed.json` this build cannot read is kept as the file has it (`unread-rows.ts`).
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
@@ -12,10 +12,12 @@ import { isReservedNamespace } from '../../integrations/reserved.js'
 import { indexRevocations, subjectOfEntry } from '../../integrations/revocations.js'
 import type { RevocationList } from '../../integrations/revocations.js'
 import { installedNamesDescriptor } from '../../protocols/installed-names.js'
-import { parseBuiltInChoices, parseHandBack, parseInstalledEntries, serializeBuiltInChoices, serializeInstalled } from './entry-codec.js'
+import { parseBuiltInChoices, parseHandBack, parseInstalledEntries, rowKey, serializeBuiltInChoices } from './entry-codec.js'
 import type { BuiltInChoice, GroupRef } from './entry-codec.js'
 import { BUILTINS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR, readStoredFile } from './stored-file.js'
 import type { Log, StoredFile } from './stored-file.js'
+import { MAX_UNREAD_BYTES, MAX_UNREAD_ROWS, NO_LAYOUT, composeInstalled, keepUnread } from './unread-rows.js'
+import type { InstalledLayout } from './unread-rows.js'
 
 const FILE_VERSION = 1
 
@@ -93,6 +95,9 @@ export class RegistryStore {
   /** Files that are there and could not be read or set aside: writing them would destroy what the person might mend. */
   readonly #blocked = new Set<string>()
   #whole = true
+  /** The rows of `installed.json` this build could not read, and where they stand among the ones it could. */
+  #layout: InstalledLayout = NO_LAYOUT
+  #unreadOrigins: ReadonlySet<string> = new Set()
 
   constructor (userData: string, options: RegistryStoreOptions) {
     this.#dir = join(userData, INTEGRATIONS_DIR)
@@ -101,23 +106,38 @@ export class RegistryStore {
   }
 
   /**
-   * Whether the last `load` found every installed row: the file was absent, or it was read, held a list of rows and none was left out. When it is
-   * false the rows held are not the whole of what the person installed, so nothing may be concluded from a row that is missing.
+   * Whether the last `load` found every installed row: the file was absent, or it was read, held a list of rows and none was left out or kept
+   * unread. When it is false the rows held are not the whole of what the person installed, so nothing may be concluded from a row that is missing.
    */
   get readWhole (): boolean {
     return this.#whole
   }
 
-  /** Reads both files. A row that does not hold is dropped and counted in the log, never the file. */
+  /**
+   * The sites that have a row in `installed.json` this build could not read. Such a row is kept and written back as the file had it, so the
+   * site holds something here whatever the rows that were read say; it is empty when the last `load` found none.
+   */
+  get unreadOrigins (): ReadonlySet<string> {
+    return this.#unreadOrigins
+  }
+
+  /**
+   * Reads both files. A row of `installed.json` that does not hold is kept as the file has it, up to a limit, and counted in the log; the file
+   * is only set aside when the file as a whole cannot be read.
+   */
   load (): StoredRegistry {
     const builtIns = this.#read(BUILTINS_FILE)
     const installed = this.#read(INSTALLED_FILE)
     const choices = builtIns.kind === 'read' ? parseBuiltInChoices(builtIns.file.entries) : []
-    const parsed = installed.kind === 'read' ? parseInstalledEntries(installed.file.entries) : { entries: [], dropped: 0 }
-    this.#whole = installed.kind === 'absent' || (installed.kind === 'read' && Array.isArray(installed.file.entries) && parsed.dropped === 0)
-    if (parsed.dropped > 0) this.#log(`[integrations] ${String(parsed.dropped)} installed rows did not hold and were left out`)
+    const list = installed.kind === 'read' && Array.isArray(installed.file.entries) ? installed.file.entries as unknown[] : undefined
+    const parsed = parseInstalledEntries(list)
+    const kept = installed.kind === 'read' && list !== undefined ? keepUnread(list, installed.text, parsed.unread) : { rows: [], past: 0 }
+    this.#whole = installed.kind === 'absent' || (list !== undefined && parsed.dropped === 0)
+    this.#layout = { unread: kept.rows, order: parsed.entries.map(rowKey) }
+    this.#unreadOrigins = new Set(kept.rows.flatMap((row) => row.origins))
+    this.#logLeftOut(parsed.dropped, kept.rows.length, kept.past)
     this.#held.set(BUILTINS_FILE, serializeBuiltInChoices(choices))
-    this.#held.set(INSTALLED_FILE, serializeInstalled(parsed.entries))
+    this.#held.set(INSTALLED_FILE, composeInstalled(parsed.entries, this.#layout).text)
     return { choices, installed: parsed.entries, handBack: installed.kind === 'read' ? parseHandBack(installed.file.handBack) : [] }
   }
 
@@ -130,7 +150,15 @@ export class RegistryStore {
   save (choices: readonly BuiltInChoice[], installed: readonly IntegrationEntry[]): void {
     if (!this.#writable) return
     this.#write(BUILTINS_FILE, serializeBuiltInChoices(choices))
-    this.#write(INSTALLED_FILE, serializeInstalled(installed.filter(isKept)))
+    const composed = composeInstalled(installed.filter(isKept), this.#layout)
+    this.#write(INSTALLED_FILE, composed.text)
+    this.#layout = composed.layout
+  }
+
+  #logLeftOut (dropped: number, kept: number, past: number): void {
+    if (kept > 0) this.#log(`[integrations] ${String(kept)} installed rows this build cannot read are kept as the file has them`)
+    if (past > 0) this.#log(`[integrations] ${String(past)} installed rows this build cannot read are past the ${String(MAX_UNREAD_ROWS)} rows or ${String(MAX_UNREAD_BYTES)} bytes kept and were left out`)
+    if (dropped - kept - past > 0) this.#log(`[integrations] ${String(dropped - kept - past)} installed rows did not hold and were left out`)
   }
 
   #read (name: string): StoredFile {

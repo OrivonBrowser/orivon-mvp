@@ -18,7 +18,7 @@ export type RemoveResult =
   | { readonly ok: false, readonly reason: RemoveRefusal }
 
 export interface RemoveDeps {
-  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'loadedWhole' | 'uninstall'>
+  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'loadedWhole' | 'holdsUnreadable' | 'uninstall'>
   readonly bundles: Pick<IntegrationBundles, 'release' | 'holdsFiles'>
   readonly registry: Pick<LiveRegistry, 'uninstall'>
   readonly use: Pick<BrokerUseMethods, 'forgetPrincipal' | 'forgetCodeEverywhere'>
@@ -112,11 +112,11 @@ export type Release = 'stays' | 'released' | 'stuck'
 const rowsOf = (entries: readonly IntegrationEntry[], origin: string): IntegrationEntry[] => entries.filter((entry) => !entry.builtIn && entry.origin === origin && !isChoiceRow(entry))
 
 /**
- * What a site leaves for `releaseIfLast` to look at: its library rows, or `stays` when it must be left alone: in a private window, and while
- * it has an integration (it then owes nothing).
+ * What a site leaves for `releaseIfLast` to look at: its library rows, or `stays` when it must be left alone: in a private window, while it
+ * holds a row this build could not read (which may be its own integration, so it owes nothing yet), and while it has an integration.
  */
 function leavings (deps: Pick<RemoveDeps, 'integrations' | 'owed'>, origin: string): IntegrationEntry[] | 'stays' {
-  if (deps.integrations.privateSession) return 'stays'
+  if (deps.integrations.privateSession || deps.integrations.holdsUnreadable(origin)) return 'stays'
   const left = rowsOf(deps.integrations.entries(), origin)
   if (left.some((entry) => entry.type !== 'library')) {
     deps.owed?.drop(origin)

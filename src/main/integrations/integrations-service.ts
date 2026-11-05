@@ -31,6 +31,8 @@ export interface IntegrationsService {
   readonly privateSession: boolean
   /** Whether every installed row was read at the start: false when the file could not be read or a row of it was left out. Nothing may be concluded from a row that is missing then. Fixed for the life of the process. */
   readonly loadedWhole: boolean
+  /** Whether a row this build could not read is kept for the site `origin`: the site holds something here whatever `entries` say. */
+  holdsUnreadable: (origin: string) => boolean
   /** What the person accepted for each installed integration. In a private session it changes in memory only. */
   readonly grants: GrantStore
   /** The rows as everything else reads them: a row of an integration that waits for the person to accept its publisher is off whatever state the person left it in, and is back in that state once they accept. */
@@ -148,6 +150,7 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
   return {
     privateSession,
     loadedWhole: store.readWhole,
+    holdsUnreadable: (origin) => store.unreadOrigins.has(origin),
     grants,
     entries: visible,
     providersFor: (type, key) => providersFor(visible(), type, key),

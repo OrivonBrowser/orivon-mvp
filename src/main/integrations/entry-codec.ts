@@ -61,7 +61,7 @@ export function parseBuiltInChoices (list: unknown): BuiltInChoice[] {
 }
 
 /** What an installed row writes: everything the row holds that the declaration does not already say. */
-function storedInstalled (entry: IntegrationEntry): Record<string, unknown> {
+export function storedInstalled (entry: IntegrationEntry): Record<string, unknown> {
   return {
     id: entry.id,
     principal: entry.principal,
@@ -193,17 +193,35 @@ export function installedEntryOf (item: unknown): IntegrationEntry | null {
   }
 }
 
-/** The installed rows a file lists, in file order; a row that does not hold, or repeats an earlier one, is dropped and counted. */
-export function parseInstalledEntries (list: unknown): { readonly entries: IntegrationEntry[], readonly dropped: number } {
-  if (!Array.isArray(list)) return { entries: [], dropped: 0 }
+/** What tells one installed row from another in a file: the ones that share it are repeats. */
+export const rowKey = (entry: IntegrationEntry): string => `${entry.id}\n${entry.key}`
+
+/** An item of the list that is an object and does not hold as a row, and how many readable rows stood before it. */
+export interface UnreadItem {
+  readonly index: number
+  readonly position: number
+}
+
+/**
+ * The installed rows a file lists, in file order. An item that does not hold, or repeats an earlier row, is dropped and counted; the ones
+ * that are objects and do not hold are also named in `unread`, for the store to keep as they are.
+ */
+export function parseInstalledEntries (list: unknown): { readonly entries: IntegrationEntry[], readonly dropped: number, readonly unread: UnreadItem[] } {
+  if (!Array.isArray(list)) return { entries: [], dropped: 0, unread: [] }
   const entries: IntegrationEntry[] = []
+  const unread: UnreadItem[] = []
   const seen = new Set<string>()
   let dropped = Math.max(0, list.length - MAX_ROWS)
-  for (const item of list.slice(0, MAX_ROWS) as unknown[]) {
+  for (const [index, item] of (list.slice(0, MAX_ROWS) as unknown[]).entries()) {
     const entry = installedEntryOf(item)
-    if (entry === null || seen.has(`${entry.id}\n${entry.key}`)) { dropped += 1; continue }
-    seen.add(`${entry.id}\n${entry.key}`)
+    if (entry === null) {
+      dropped += 1
+      if (isRecord(item)) unread.push({ index, position: entries.length })
+      continue
+    }
+    if (seen.has(rowKey(entry))) { dropped += 1; continue }
+    seen.add(rowKey(entry))
     entries.push(entry)
   }
-  return { entries, dropped }
+  return { entries, dropped, unread }
 }

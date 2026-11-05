@@ -24,7 +24,8 @@ export type StoredFile =
   | { readonly kind: 'absent' }
   /** There, but not a file of this version. `kept` says whether a copy was made beside it; without one the store must not write over it. */
   | { readonly kind: 'unreadable', readonly kept: boolean }
-  | { readonly kind: 'read', readonly file: Readonly<Record<string, unknown>> }
+  /** `text` is the file as it was read, for a store that must write back what it could not understand byte for byte. */
+  | { readonly kind: 'read', readonly file: Readonly<Record<string, unknown>>, readonly text: string }
 
 export function isRecord (value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -52,7 +53,7 @@ export function readStoredFile (path: string, version: number, log: Log, options
     return keep ? setAside(path, `is not usable: ${String(error)}`, log) : unkept(path, `is not usable: ${String(error)}`, log)
   }
   if (!isRecord(parsed) || parsed.version !== version) return keep ? setAside(path, 'is not a file of a version this build reads', log) : unkept(path, 'is not a file of a version this build reads', log)
-  return { kind: 'read', file: parsed }
+  return { kind: 'read', file: parsed, text }
 }
 
 function setAside (path: string, why: string, log: Log): StoredFile {
