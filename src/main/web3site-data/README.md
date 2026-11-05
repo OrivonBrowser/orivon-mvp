@@ -179,7 +179,7 @@ its listing of what the site added shows none): `keptFilesStep` leaves the pins 
 and `Connections.forget(origin, keeping)` leaves the connection and choices, because forgetting a choice while the grant stays would
 hand the integration the main address. A ticked integration whose removal is refused is still installed and keeps both, and the Delete
 reports *integrations*; one that went has its connection and choices forgotten after the removal (`forgetPrincipals`), and a removal
-that could not make the node let go of its pins still removes it and the Delete names *files kept through IPFS*, with no Try again,
+that could not make the node let go of its pins still removes it and the Delete's report carries the sentence about the files the node kept, with no Try again,
 since the record of which partition each principal kept files in (`partitions.retire`) is retired even when the node refuses, and a
 second Delete finds no principal that kept anything. Clearing Cached files under Privacy lets go of them, and clears the whole IPFS store, other
 sites' and integrations' files included, and the Delete says so. The version of the site the person kept the old one of is forgotten only when no
@@ -196,9 +196,11 @@ A library is no item of the Delete: it can be neither kept nor removed on its ow
 here, a widget included and the row that remembers a chosen app not (a Delete lists neither that row nor a library), with the files the site ran from and
 the version the person kept the old one of. `releasedStep` (*libraries and files its integrations left*) asks `releaseIfLast` for exactly that,
 after the removals, so it also sweeps a site whose only install is a library; the files go first, so whichever step could not be made leaves the site
-where it is found again, by a library row or by its pin. A step carries `later` when a second Delete does not retry it: the report then
-holds the sentence in `later` and not the step in `failed`, which is how the page words *files kept through IPFS* and a release that could not
-finish (Orivon asks again for every site that holds only libraries or pinned files, at its next start: `releaseLeftovers`). The line after the
+where it is found again, by a library row or by its pin. A step carries `later` when the report tells a sentence in place of the step's
+name and the page offers no Try again: the report then holds the sentence in `later` and not the step in `failed`. That is how the page words the
+files the IPFS node kept, which a second Delete cannot reach once the record of which partition each principal kept files in is retired, and a
+release that could not finish, which a second Delete of a site still listed does run again and which Orivon asks again at its next start for every
+site written down as owed one (`releaseLeftovers`, from `releases-owed.json`), never for a site that merely looks empty. The line after the
 Delete names the libraries (`libraries` in the status) because the sweep happens whenever no listed integration is kept. The exception to all of this is a widget: it runs as the
 site, with the site's permissions, storage and offline copy, which go with the site, so a kept widget starts over like the site's next
 visit. A site that added integrations but holds no permission and is not kept offline is not listed in Settings > Web3sites, so its

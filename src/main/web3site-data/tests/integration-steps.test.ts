@@ -157,7 +157,9 @@ describe('what a Delete says of the files a removed integration kept in the IPFS
   it('names them when the node did not let go, though the integration is gone', async () => {
     const error = quiet()
     const { plan, entries } = rig({ chosen: [SCORE], keptFilesRemain: [SCORE] })
-    expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: false, failed: [], later: [expect.stringContaining('deleting again does not retry them')] })
+    const report = await deleteSiteData(plan, ORIGIN)
+    expect(report).toEqual({ ok: false, failed: [], later: [expect.stringContaining('deleting again does not retry them')] })
+    expect(report.ok ? [] : report.later).toEqual([expect.stringContaining('along with everything else the node keeps for other sites and integrations')])
     error.mockRestore()
     expect(entries().some((entry) => entry.id === SCORE)).toBe(false)
   })

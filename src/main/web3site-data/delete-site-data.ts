@@ -9,8 +9,9 @@ export interface DeleteStep {
   readonly name: string
   readonly run: (origin: string) => Promise<void> | void
   /**
-   * Set on a step that a second Delete does not retry: a whole sentence, which says what stayed and what can be done about it, told instead of
-   * the name and without "Try again".
+   * Set on a step whose failure is told as a whole sentence instead of its name, without "Try again": what stayed and what happens about it, because
+   * a second Delete cannot make it good (the IPFS pins of a principal already retired) or Orivon asks again by itself (the release owed at the next start).
+   * A second Delete of a site that is still listed runs every step again all the same.
    */
   readonly later?: string
 }
@@ -285,7 +286,7 @@ export interface DeletePlan {
   readonly steps: readonly DeleteStep[]
 }
 
-/** `failed` names the steps a second Delete can retry; `later` is what a person is told of the ones it does not (see `DeleteStep.later`). */
+/** `failed` names the steps the page offers a second Delete for; `later` is what a person is told, as sentences, of the steps it is not offered for (see `DeleteStep.later`). */
 export type DeleteReport =
   | { readonly ok: true, readonly failed: readonly [] }
   | { readonly ok: false, readonly failed: readonly string[], readonly later?: readonly string[], readonly refused?: string }
