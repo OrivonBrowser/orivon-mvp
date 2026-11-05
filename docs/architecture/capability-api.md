@@ -546,7 +546,7 @@ if (net) {
   without reading the items sees it pending. The browser ends a stream, and tells the provider, when its page leaves or
   closes, when the person takes the use back (the next read is `'denied'`) and when it has run its longest. A read of a stream
   that is over is `'closed'`.
-- `orivon.use` works in a Worker exactly as in the page.
+- `orivon.use` works in a Worker as in the page, except that in this build a function that streams its result answers `'unavailable'` there.
 
 **Limits** (`USE_LIMITS`, `./standards.js`):
 
