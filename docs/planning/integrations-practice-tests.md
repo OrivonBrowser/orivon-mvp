@@ -5166,3 +5166,18 @@ PT-FX-79-2  The shield and the questions of a page a content.https server sent s
   Evidence:  A screenshot of both tabs' shields after step 2 and of the question in step 3 on each system
   Status:    open
 ````
+
+### FX-83 A failed Boltz swap is refunded to a fresh address from the person's own Bitcoin list, and the signer proves the address is theirs
+
+````
+PT-FX-83-1  A Lightning payment whose invoice never gets paid is refunded to a new address of the person's own Bitcoin list, not to the address that funded the lockup, on Windows and macOS
+  Added:     2026-11-05, FX-83, branch wip/int-FX-83
+  Check:     That the refund of a Boltz swap that never paid its invoice goes to a new address of the main Bitcoin Account's own list (an index no site or group of addresses holds), the sheet reads it as coins taken back, and the address that funded the lockup receives nothing
+  Why here:  The unit tests replay the signer with a seed of their own and a wallet that answers by hand. Only a real profile with a real Account, a regtest chain and the service's stand-in show that the address the swap kept is the next unused index, that the sealed signer proves it from the real seed, that the sheet reads it as the person's own, and where the coins land
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile whose built-in Account is funded on regtest (node scripts/build-e2e.mjs with ORIVON_DEVNETS=1, the bitcoind regtest with Esplora of test/support/devnets and the Boltz stand-in of test/integrations/e2e-pay-boltz-regtest.test.ts, made to take the swap and never pay the invoice); a local page that calls orivon.pay for a Lightning invoice of 100,000 satoshis
+  Steps:     1. Open the wallet's Addresses view and note the Bitcoin address and the next indexes. 2. Request the payment, confirm it and sign the lockup, and mine a block. 3. Mine to the swap's refund height and open the payment in the popover. 4. Press Ask again, read the sheet, and confirm it. 5. Mine one block and read the popover and the explorer's page of the funding address and of the Bitcoin address at the next unused index of the list. 6. Quit the browser between steps 2 and 4 on one run, start it again, and repeat steps 3 to 5
+  Expected:  Step 4: the sheet reads that coins are taken back to the person, naming an address that is not the one noted in step 1, and the payment is the person's own. Step 5: the popover reads that the funds came back; the explorer shows the refund on the address at the next unused index of the person's Bitcoin list and nothing new on the funding address. Step 6: the same address, after the restart
+  Failure:   The refund on the funding address: the swap did not keep a fresh address, or the signer was asked for the old one. A sheet that states a payment to the address instead of taking coins back: the address was not recognised as the person's own. The Addresses view giving that index to a site afterwards: the index was taken without being kept. A different address after the restart: the address was not kept with the swap
+  Evidence:  A screenshot of the sheet at step 4 and of the explorer's page of both addresses at step 5, on each system
+  Status:    open
+````
