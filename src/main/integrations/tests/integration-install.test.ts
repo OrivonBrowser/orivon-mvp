@@ -1,11 +1,17 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
+import { appRootDirectoryName } from '../../../loader/index.js'
 import { add } from '../../../integrations/registry-edit.js'
 import { keysOf } from '../../../integrations/registry-model.js'
 import { createIntegrationInstall } from '../integration-install.js'
+import { chooseHandler } from '../link-scheme-rows.js'
+import { createReleasesOwed } from '../releases-owed.js'
 import { createTurns } from '../turns.js'
 import { createUpdateKept } from '../update-kept.js'
-import { ORIGIN, createRig, scoreDeclaration, searchDeclaration, sha256 } from './install-rig.js'
+import { ORIGIN, createRig, scoreDeclaration, searchDeclaration, sha256, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 import { installed as installedRow } from './support.js'
 import { updatesRig } from './updates-rig.js'
@@ -66,9 +72,26 @@ describe('the install of a profile', () => {
   describe('a release of what a site keeps', () => {
     const wasm = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00])
     const library = { type: 'library', id: 'adder', name: 'Shared adder', library: 'lib.add@1.0.0', module: 'lib/add.wasm', hash: sha256(wasm) } as unknown as Integration
+    const KEPT = 'https://kept.example'
     const libraryRows = (made: Rig): string[] => made.integrations.entries().filter((entry) => entry.type === 'library').map((entry) => entry.id)
     const addLibrary = (made: Rig, origin = ORIGIN): void => { expect(made.integrations.change((rows) => add(rows, installedRow(library, keysOf(library)[0] ?? '', origin))).ok).toBe(true) }
     const lateIn = async <T>(run: Promise<T>): Promise<T | 'waited'> => await Promise.race([run, new Promise<'waited'>((resolve) => { setTimeout(() => { resolve('waited') }, 200) })])
+    const serviceOf = (made: Rig, over: Partial<Parameters<typeof createIntegrationInstall>[0]> = {}) => createIntegrationInstall({ ...made.deps, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, ...over })
+    const quiet = () => vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    /** A site whose only integration is gone and whose files are still pinned: what a removal that was cut short leaves. */
+    async function filesOnly () {
+      const file = tradeFile()
+      const made = createRig({ site: { integrations: [standardDeclaration(file)], files: { 'trade.json': file } } })
+      rigs.push(made)
+      const owed = createReleasesOwed({ userData: undefined })
+      const service = serviceOf(made, { owed })
+      expect((await service.install({ hintedUrl: ORIGIN })).outcome).toBe('installed')
+      const row = made.integrations.entries().find((entry) => !entry.builtIn && entry.origin === ORIGIN)
+      expect(made.integrations.uninstall(row?.id ?? '').ok).toBe(true)
+      expect(await made.bundles.holdsFiles(ORIGIN)).toBe(true)
+      return { made, service, owed }
+    }
 
     /** A service over a site with two integrations, and a removal of one that holds the turn at the end of its host until `open` is called. */
     async function removing () {
@@ -76,7 +99,7 @@ describe('the install of a profile', () => {
       rigs.push(made)
       let open: () => void = () => {}
       const gate = new Promise<void>((resolve) => { open = resolve })
-      const service = createIntegrationInstall({ ...made.deps, endHost: async () => { await gate }, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {} })
+      const service = serviceOf(made, { endHost: async () => { await gate } })
       expect((await service.install({ hintedUrl: ORIGIN })).outcome).toBe('installed')
       const removal = service.remove(`${ORIGIN}#search`)
       await new Promise<void>((resolve) => { setTimeout(resolve, 50) })
@@ -91,22 +114,157 @@ describe('the install of a profile', () => {
       expect(outcome).toBe('released')
     })
 
-    it('waits its turn when the site holds something here, so it never runs between the steps of a removal', async () => {
-      const { service, open, removal } = await removing()
-      expect(await lateIn(service.releaseIfLast(ORIGIN))).toBe('waited')
+    it('does not wait either when the site keeps an integration, which is what a Delete that ticked nothing finds', async () => {
+      const { made, service, open, removal } = await removing()
+      const outcome = await lateIn(service.releaseIfLast(ORIGIN))
+      open()
+      await removal
+      expect(outcome).toBe('stays')
+      expect(made.integrations.entries().some((entry) => entry.id === `${ORIGIN}#score`)).toBe(true)
+    })
+
+    it('does not count the row that remembers an app chosen for a kind of link: a site with nothing else is answered at once', async () => {
+      const made = createRig()
+      rigs.push(made)
+      expect(made.integrations.change((rows) => chooseHandler(rows, { scheme: 'magnet', origin: ORIGIN, name: 'site.example', now: 7 })).ok).toBe(true)
+      expect(await lateIn(serviceOf(made).releaseIfLast(ORIGIN))).toBe('released')
+    })
+
+    it('waits its turn when the site holds nothing but a library, so it never runs between the steps of a removal', async () => {
+      const { made, service, open, removal } = await removing()
+      addLibrary(made, KEPT)
+      expect(await lateIn(service.releaseIfLast(KEPT))).toBe('waited')
       open()
       await removal
     })
 
-    it('releases the sites a Delete left with nothing but a library, and none that still has another row', async () => {
+    it('waits its turn when the site holds nothing but the files it ran from, which an install asking its question may be about to use', async () => {
+      const { made, service } = await filesOnly()
+      let answer: () => void = () => {}
+      const waiting = new Promise<void>((resolve) => { answer = resolve })
+      const asking = made.deps.ask as unknown as { mockImplementationOnce: (run: () => Promise<unknown>) => void }
+      asking.mockImplementationOnce(async () => { await waiting; return { response: 0, checkboxChecked: false, clicked: true } })
+      const installing = service.install({ hintedUrl: ORIGIN })
+      await new Promise<void>((resolve) => { setTimeout(resolve, 50) })
+      expect(await lateIn(service.releaseIfLast(ORIGIN))).toBe('waited')
+      answer()
+      await installing
+    })
+
+    it('answers a site whose rows were not read whole as staying, with nothing removed', async () => {
       const made = createRig()
       rigs.push(made)
-      const service = createIntegrationInstall({ ...made.deps, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {} })
       addLibrary(made, ORIGIN)
-      addLibrary(made, 'https://kept.example')
-      expect(made.integrations.change((rows) => add(rows, installedRow(searchDeclaration(), 'search', 'https://kept.example'))).ok).toBe(true)
-      expect(await service.releaseLeftovers()).toEqual([ORIGIN])
-      expect(made.integrations.entries().filter((entry) => !entry.builtIn).map((entry) => entry.id)).toEqual(['https://kept.example#adder', 'https://kept.example#search'])
+      const service = serviceOf(made, { integrations: { ...made.integrations, loadedWhole: false } })
+      expect(await service.releaseIfLast(ORIGIN)).toBe('stays')
+      expect(libraryRows(made)).toEqual([`${ORIGIN}#adder`])
+    })
+
+    describe('at the start', () => {
+      it('keeps a library added alone from a site the person keeps offline: nothing owes it a release', async () => {
+        const made = createRig()
+        rigs.push(made)
+        addLibrary(made, ORIGIN)
+        expect(await serviceOf(made).releaseLeftovers()).toEqual([])
+        expect(libraryRows(made)).toEqual([`${ORIGIN}#adder`])
+      })
+
+      it('keeps the files of every site when the registry holds no row of it, since a registry that did not load looks empty', async () => {
+        const { made } = await filesOnly()
+        const nothingOwed = serviceOf(made, { owed: createReleasesOwed({ userData: undefined }) })
+        expect(await nothingOwed.releaseLeftovers()).toEqual([])
+        expect(await made.bundles.holdsFiles(ORIGIN)).toBe(true)
+      })
+
+      it('finds the files of an install cut short after its pin: the site was written down before the pin', async () => {
+        const { made, service, owed } = await filesOnly()
+        expect(owed.list()).toEqual([ORIGIN])
+        expect(await service.releaseLeftovers()).toEqual([ORIGIN])
+        expect(await made.bundles.holdsFiles(ORIGIN)).toBe(false)
+        expect(owed.list()).toEqual([])
+      })
+
+      it('drops a site from the list that its install completed, since it keeps an integration', async () => {
+        const file = tradeFile()
+        const made = createRig({ site: { integrations: [standardDeclaration(file)], files: { 'trade.json': file } } })
+        rigs.push(made)
+        const owed = createReleasesOwed({ userData: undefined })
+        const service = serviceOf(made, { owed })
+        expect((await service.install({ hintedUrl: ORIGIN })).outcome).toBe('installed')
+        expect(owed.list()).toEqual([ORIGIN])
+        expect(await service.releaseLeftovers()).toEqual([])
+        expect(owed.list()).toEqual([])
+        expect(await made.bundles.holdsFiles(ORIGIN)).toBe(true)
+      })
+
+      it('releases the sites a release is owed to, and drops each from the list; a site it does not owe stays untouched', async () => {
+        const made = createRig()
+        rigs.push(made)
+        const owed = createReleasesOwed({ userData: undefined })
+        addLibrary(made, ORIGIN)
+        addLibrary(made, KEPT)
+        owed.add(ORIGIN)
+        expect(await serviceOf(made, { owed }).releaseLeftovers()).toEqual([ORIGIN])
+        expect(libraryRows(made)).toEqual([`${KEPT}#adder`])
+        expect(owed.list()).toEqual([])
+      })
+
+      it('releases nothing, and keeps the list, while the rows were not read whole', async () => {
+        const made = createRig()
+        rigs.push(made)
+        const owed = createReleasesOwed({ userData: undefined })
+        addLibrary(made, ORIGIN)
+        owed.add(ORIGIN)
+        const service = serviceOf(made, { owed, integrations: { ...made.integrations, loadedWhole: false } })
+        expect(await service.releaseLeftovers()).toEqual([])
+        expect(libraryRows(made)).toEqual([`${ORIGIN}#adder`])
+        expect(owed.list()).toEqual([ORIGIN])
+      })
+
+      it('goes on to the other sites when one of them throws, and keeps that one on the list', async () => {
+        const warn = quiet()
+        const made = createRig()
+        rigs.push(made)
+        const owed = createReleasesOwed({ userData: undefined })
+        addLibrary(made, ORIGIN)
+        addLibrary(made, KEPT)
+        owed.add(ORIGIN)
+        owed.add(KEPT)
+        const uninstall = (id: string) => { if (id.startsWith(ORIGIN)) throw new Error('boom'); return made.integrations.uninstall(id) }
+        const service = serviceOf(made, { owed, integrations: { ...made.integrations, uninstall } })
+        expect(await service.releaseLeftovers()).toEqual([KEPT])
+        warn.mockRestore()
+        expect(owed.list()).toEqual([ORIGIN])
+      })
+
+      it('is owed again, across a restart, by a release that could not be made', async () => {
+        const warn = quiet()
+        const userData = mkdtempSync(join(tmpdir(), 'orivon-owed-'))
+        try {
+          const made = createRig()
+          rigs.push(made)
+          addLibrary(made, ORIGIN)
+          const failing = { ...made.deps.bundles, release: async () => { throw new Error('busy') } }
+          const first = serviceOf(made, { owed: createReleasesOwed({ userData, log: () => {} }), bundles: failing })
+          expect(await first.releaseIfLast(ORIGIN)).toBe('stuck')
+          warn.mockRestore()
+          const second = serviceOf(made, { owed: createReleasesOwed({ userData, log: () => {} }) })
+          expect(await second.releaseLeftovers()).toEqual([ORIGIN])
+          expect(libraryRows(made)).toEqual([])
+          expect(createReleasesOwed({ userData, log: () => {} }).list()).toEqual([])
+        } finally {
+          rmSync(userData, { recursive: true, force: true })
+        }
+      })
+
+      it('looks at the folder of the files, not only at a pin it can read, so a pin that cannot be read does not make a site look empty', async () => {
+        const { made, service } = await filesOnly()
+        const folder = join(made.userData, 'integrations', 'bundles', appRootDirectoryName(ORIGIN))
+        writeFileSync(join(folder, 'pin.json'), '{ not json')
+        expect(await made.bundles.pinnedHash(ORIGIN)).toBeUndefined()
+        expect(await service.releaseIfLast(ORIGIN)).toBe('released')
+        expect(existsSync(folder)).toBe(false)
+      })
     })
   })
 

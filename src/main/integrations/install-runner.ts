@@ -34,6 +34,7 @@ import type { PublisherReader } from './publisher-reader.js'
 import { alreadyAdded, bundleUnavailable, declaredDifferently, fileMissing, moduleInvalid, notSaved, otherBundle, tooLarge, tooMany } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 import { offerRestart } from './restart-offer.js'
+import type { ReleasesOwed } from './releases-owed.js'
 import type { RestartOffer } from './restart-offer.js'
 import { createTurns } from './turns.js'
 import { usesBesideStandards } from './uses-beside.js'
@@ -63,6 +64,8 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly publisher?: PublisherReader
   /** Adds and updates the extensions a site carries, which the extension subsystem installs. Absent, a site's extension is refused as one this build cannot run. */
   readonly siteExtensions?: SiteExtensions | undefined
+  /** Where the site is written down before its files are pinned, so an install cut short after the pin leaves a release owed, found at the next start. */
+  readonly owed?: Pick<ReleasesOwed, 'add'>
   /** Asks the update of the site's integrations that are installed already, when the files a new one needs are another version of the ones they run. */
   readonly updates?: { readonly beforeInstall: (hintedUrl: string, caller?: DialogCaller, signal?: AbortSignal, added?: PlanItem[]) => Promise<'updated' | 'kept' | 'cancelled' | 'none' | { readonly refused: Refusal }> }
 }
@@ -134,6 +137,7 @@ function pinEarly (deps: InstallRunDeps, plan: InstallPlan, bundle: FetchedBundl
   return {
     ensure: async () => await (pinning ??= (async () => {
       held = deps.integrations.grants.list().some((grant) => grant.origin === plan.origin && grant.bundleHash !== undefined)
+      deps.owed?.add(plan.origin)
       const pinned = await deps.bundles.pin(bundle)
       if (pinned.ok) hash = pinned.bundleHash
       return pinned
@@ -164,6 +168,7 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
     undo.push(async () => { await pin.takeBack() })
   } else if (bundle !== undefined && items.some((item) => item.declaration.type !== 'library')) {
     const had = await deps.bundles.pinnedHash(plan.origin) !== undefined
+    deps.owed?.add(plan.origin)
     const pinned = await deps.bundles.pin(bundle)
     if (!pinned.ok) {
       await bundle.discard()

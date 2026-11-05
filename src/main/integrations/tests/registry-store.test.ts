@@ -138,6 +138,32 @@ describe('the registry files', () => {
     expect(messages).toEqual(['[integrations] 1 installed rows did not hold and were left out'])
   })
 
+  it('say whether installed.json was read whole: only a file that is absent or whole and kept in full says so', () => {
+    const userData = profile()
+    const read = (): boolean => { const store = new RegistryStore(userData, { writable: true, log: quiet }); store.load(); return store.readWhole }
+    expect(read()).toBe(true)
+    const { entries, choices } = entriesFor()
+    new RegistryStore(userData, { writable: true, log: quiet }).save(choices, entries)
+    expect(read()).toBe(true)
+    const path = join(userData, 'integrations', 'installed.json')
+    const file = JSON.parse(readFileSync(path, 'utf8')) as { entries: unknown[] }
+    writeFileSync(path, JSON.stringify({ ...file, entries: [...file.entries, { id: 'nonsense' }] }))
+    expect(read()).toBe(false)
+    writeFileSync(path, '{ not json')
+    expect(read()).toBe(false)
+    writeFileSync(path, JSON.stringify({ version: 2, entries: [] }))
+    expect(read()).toBe(false)
+  })
+
+  it('say it was not read whole when the file is too large to read', () => {
+    const userData = profile()
+    mkdirSync(join(userData, 'integrations'), { recursive: true })
+    writeFileSync(join(userData, 'integrations', 'installed.json'), JSON.stringify({ version: 1, entries: [], padding: 'x'.repeat(8 * 1024 * 1024 + 1) }))
+    const store = new RegistryStore(userData, { writable: true, log: quiet })
+    store.load()
+    expect(store.readWhole).toBe(false)
+  })
+
   it('refuse a change, naming the store, when the disk refuses it', () => {
     const userData = profile()
     writeFileSync(join(userData, 'integrations'), 'a file where the folder goes')

@@ -92,11 +92,20 @@ export class RegistryStore {
   readonly #held = new Map<string, string>()
   /** Files that are there and could not be read or set aside: writing them would destroy what the person might mend. */
   readonly #blocked = new Set<string>()
+  #whole = true
 
   constructor (userData: string, options: RegistryStoreOptions) {
     this.#dir = join(userData, INTEGRATIONS_DIR)
     this.#writable = options.writable
     this.#log = options.log ?? ((message: string) => { console.warn(message) })
+  }
+
+  /**
+   * Whether the last `load` found every installed row: the file was absent, or it was read and no row of it was left out. When it is
+   * false the rows held are not the whole of what the person installed, so nothing may be concluded from a row that is missing.
+   */
+  get readWhole (): boolean {
+    return this.#whole
   }
 
   /** Reads both files. A row that does not hold is dropped and counted in the log, never the file. */
@@ -105,6 +114,7 @@ export class RegistryStore {
     const installed = this.#read(INSTALLED_FILE)
     const choices = builtIns.kind === 'read' ? parseBuiltInChoices(builtIns.file.entries) : []
     const parsed = installed.kind === 'read' ? parseInstalledEntries(installed.file.entries) : { entries: [], dropped: 0 }
+    this.#whole = installed.kind !== 'unreadable' && parsed.dropped === 0
     if (parsed.dropped > 0) this.#log(`[integrations] ${String(parsed.dropped)} installed rows did not hold and were left out`)
     this.#held.set(BUILTINS_FILE, serializeBuiltInChoices(choices))
     this.#held.set(INSTALLED_FILE, serializeInstalled(parsed.entries))

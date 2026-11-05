@@ -7,7 +7,7 @@ import { createInstallRunner } from './install-runner.js'
 import type { InstallRunDeps, InstallRunner } from './install-runner.js'
 import { createIntegrationUpdates } from './integration-updates.js'
 import type { IntegrationUpdates, UpdateExtras } from './integration-updates.js'
-import { holdsHere, leftoverOrigins, releaseIfLast, removeIntegration } from './remove-integration.js'
+import { releaseIfLast, releaseWithoutTurn, removeIntegration } from './remove-integration.js'
 import type { Release, RemoveDeps, RemoveResult } from './remove-integration.js'
 import { createTurns } from './turns.js'
 
@@ -18,10 +18,13 @@ export interface IntegrationInstall extends InstallEntryPoints {
   readonly remove: (id: string) => Promise<RemoveResult>
   /**
    * Lets go of what a site keeps only while it has an integration here (its libraries, the version the person kept the old one of, the files it ran from) once it has none. Safe to repeat.
-   * A site that holds nothing here is answered at once, without a turn: an install that is asking its question holds the turn, and a Delete of another site must not wait for it.
+   * A site that keeps an integration, or holds nothing here, is answered at once, without a turn: an install that is asking its question holds the turn, and a Delete of another site must not wait for it.
    */
   readonly releaseIfLast: (origin: string) => Promise<Release>
-  /** Releases every site that a Delete left with nothing but libraries or the files it ran from; the sites released. Run at the start, since nothing else asks again. */
+  /**
+   * Tries again the release of every site that is owed one (`releaseIfLast` answered `stuck`, or was cut short); the sites released. Run at the start, since nothing else asks again.
+   * Nothing is released by what the registry holds, and nothing at all when the rows were not read whole.
+   */
   readonly releaseLeftovers: () => Promise<string[]>
   /** The look at what the installed integrations came from: a new version, a new publisher. Absent when the build was not given what it needs. */
   readonly updates?: IntegrationUpdates
@@ -47,15 +50,11 @@ function withCarried (base: IntegrationUpdates, deps: InstallRunDeps, extras: Up
   }
 }
 
-export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps, 'endHost' | 'refuseStarts' | 'allowStarts' | 'forgetKept'> & Pick<InstallEntryDeps, 'widgets'> & { readonly updateExtras?: UpdateExtras }): IntegrationInstall {
+export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps, 'endHost' | 'refuseStarts' | 'allowStarts' | 'forgetKept' | 'owed'> & Pick<InstallEntryDeps, 'widgets'> & { readonly updateExtras?: UpdateExtras }): IntegrationInstall {
   const turns = createTurns()
   const extras = deps.updateExtras
   const removing = extras === undefined ? deps : { ...deps, updateKept: extras.kept }
-  const releaseIfLastTurn = async (origin: string): Promise<Release> => {
-    if (deps.integrations.privateSession) return 'stays'
-    if (!await holdsHere(deps, origin)) return 'released'
-    return await turns(async () => await releaseIfLast(removing, origin))
-  }
+  const releaseIfLastTurn = async (origin: string): Promise<Release> => await releaseWithoutTurn(deps, origin) ?? await turns(async () => await releaseIfLast(removing, origin))
   const base = extras === undefined ? undefined : createIntegrationUpdates({ ...deps, ...extras }, turns)
   const updates = base === undefined || extras === undefined ? undefined : withCarried(base, deps, extras)
   const { install } = createInstallRunner(updates === undefined ? deps : { ...deps, updates }, turns)
@@ -67,8 +66,15 @@ export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps
     releaseIfLast: releaseIfLastTurn,
     releaseLeftovers: async () => {
       const released: string[] = []
-      if (deps.integrations.privateSession) return released
-      for (const origin of leftoverOrigins(deps.integrations.entries(), await deps.bundles.pinnedOrigins())) if (await releaseIfLastTurn(origin) === 'released') released.push(origin)
+      const owed = deps.owed
+      if (owed === undefined || deps.integrations.privateSession || !deps.integrations.loadedWhole) return released
+      for (const origin of owed.list()) {
+        try {
+          if (await releaseIfLastTurn(origin) === 'released') released.push(origin)
+        } catch (error) {
+          console.warn(`[integrations] the release of ${origin} could not be finished: ${String(error)}`)
+        }
+      }
       return released
     }
   }

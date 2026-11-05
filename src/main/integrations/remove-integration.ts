@@ -8,6 +8,7 @@ import type { LiveRegistry } from '../standards/live-registry.js'
 import type { IntegrationBundles } from './integration-bundles.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { isChoiceRow } from './link-scheme-rows.js'
+import type { ReleasesOwed } from './releases-owed.js'
 import type { UpdateKept } from './update-kept.js'
 
 export type RemoveRefusal = 'unknown' | 'built-in' | 'private-session' | 'host-running' | 'not-saved'
@@ -17,7 +18,7 @@ export type RemoveResult =
   | { readonly ok: false, readonly reason: RemoveRefusal }
 
 export interface RemoveDeps {
-  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'uninstall'>
+  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'loadedWhole' | 'uninstall'>
   readonly bundles: Pick<IntegrationBundles, 'release'>
   readonly registry: Pick<LiveRegistry, 'uninstall'>
   readonly use: Pick<BrokerUseMethods, 'forgetPrincipal' | 'forgetCodeEverywhere'>
@@ -31,6 +32,8 @@ export interface RemoveDeps {
   readonly forgetKept: (principal: Principal) => Promise<void>
   /** The versions of a site the person kept the old one of: forgotten with the last integration of the site. Absent in a build that does not look for updates. */
   readonly updateKept?: Pick<UpdateKept, 'forget'>
+  /** The sites whose release may not have been finished, tried again at the next start. Absent in a build that does not keep the list. */
+  readonly owed?: ReleasesOwed
 }
 
 const refused = (reason: RemoveRefusal): RemoveResult => ({ ok: false, reason })
@@ -109,28 +112,45 @@ export type Release = 'stays' | 'released' | 'stuck'
 const rowsOf = (entries: readonly IntegrationEntry[], origin: string): IntegrationEntry[] => entries.filter((entry) => !entry.builtIn && entry.origin === origin && !isChoiceRow(entry))
 
 /**
- * Whether the site holds anything here that `releaseIfLast` could let go of: a row, or the files it ran from. Read without waiting for a
- * turn, so a Delete of a site that holds nothing never waits for an install that is asking its question.
+ * What a site leaves for `releaseIfLast` to look at: its library rows, or `stays` when it must be left alone. A site stays in a private
+ * window, when the rows were not read whole (a row that is missing may be the site's own, and the files go on the strength of its absence),
+ * and while it has an integration; having one, it owes nothing.
  */
-export async function holdsHere (deps: Pick<RemoveDeps, 'integrations'> & { readonly bundles: Pick<IntegrationBundles, 'pinnedHash'> }, origin: string): Promise<boolean> {
-  return rowsOf(deps.integrations.entries(), origin).length > 0 || await deps.bundles.pinnedHash(origin) !== undefined
+function leavings (deps: Pick<RemoveDeps, 'integrations' | 'owed'>, origin: string): IntegrationEntry[] | 'stays' {
+  if (deps.integrations.privateSession || !deps.integrations.loadedWhole) return 'stays'
+  const left = rowsOf(deps.integrations.entries(), origin)
+  if (left.some((entry) => entry.type !== 'library')) {
+    deps.owed?.drop(origin)
+    return 'stays'
+  }
+  return left
 }
 
-/** The sites that hold nothing here but libraries, or the files they ran from (`pinned` names the sites whose bundle is kept): what only a Delete that could not finish leaves behind. */
-export function leftoverOrigins (entries: readonly IntegrationEntry[], pinned: readonly string[] = []): string[] {
-  const origins = new Set([...pinned, ...entries.flatMap((entry) => entry.builtIn || entry.origin === undefined ? [] : [entry.origin])])
-  return [...origins].filter((origin) => rowsOf(entries, origin).every((entry) => entry.type === 'library'))
+/**
+ * The answer for a site that needs no turn: it keeps an integration (`stays`), or holds no row and no files here (`released`); undefined
+ * when only a release can tell. Read without waiting, so a Delete of a site that holds nothing, or keeps an integration, never waits for
+ * an install that is asking its question. A site that holds a library or the folder of its files waits its turn: an install of it in
+ * progress may be about to use them.
+ */
+export async function releaseWithoutTurn (deps: Pick<RemoveDeps, 'integrations' | 'owed'> & { readonly bundles: Pick<IntegrationBundles, 'holdsFiles'> }, origin: string): Promise<Release | undefined> {
+  const left = leavings(deps, origin)
+  if (left === 'stays') return 'stays'
+  if (left.length > 0 || await deps.bundles.holdsFiles(origin)) return undefined
+  deps.owed?.drop(origin)
+  return 'released'
 }
 
 /**
  * Lets go of what a site keeps only while it has an integration here, once its last one is gone: its libraries, the files it ran from and
  * the version the person turned down. A widget counts as an integration; the row that remembers an app chosen for a kind of link does not.
- * Nothing is forgotten while something could not be removed. Safe to repeat.
+ * Nothing is forgotten while something could not be removed, and the site is written down as owed a release until it has been made.
+ * Safe to repeat.
  */
-export async function releaseIfLast (deps: Pick<RemoveDeps, 'integrations' | 'bundles' | 'use' | 'updateKept'>, origin: string): Promise<Release> {
-  if (deps.integrations.privateSession) return 'stays'
-  const left = rowsOf(deps.integrations.entries(), origin)
-  if (left.some((entry) => entry.type !== 'library')) return 'stays'
+export async function releaseIfLast (deps: Pick<RemoveDeps, 'integrations' | 'bundles' | 'use' | 'updateKept' | 'owed'>, origin: string): Promise<Release> {
+  const left = leavings(deps, origin)
+  if (left === 'stays') return 'stays'
+  // Written down before anything is removed: a release that is cut short is then found again at the next start.
+  deps.owed?.add(origin)
   // The files first: a site whose library rows stay is found again by them, and one whose files stay is found by its pin, whichever step could not be made.
   try {
     await deps.bundles.release(origin)
@@ -150,5 +170,6 @@ export async function releaseIfLast (deps: Pick<RemoveDeps, 'integrations' | 'bu
   }
   // The site has nothing left here, so nothing remembers which version of it was turned down.
   deps.updateKept?.forget(origin)
+  deps.owed?.drop(origin)
   return 'released'
 }
