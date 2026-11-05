@@ -3451,7 +3451,44 @@ PT-S8-12-2  A rule changes the routes the payment sheet lists
 
 ### S8-14 Third-party payment facilitators over the integration channel, with a fixture
 
+````
+PT-S8-14-1  Moving the third-party facilitator first in Payments changes the sheet order
+  Added:     2026-11-03, S8-14, branch wip/int-S8-14
+  Check:     A person who has installed a site that offers payment routes can find its switch in the Payments view of orivon://integrations, move it above the browser's own route, and see the next payment sheet list its route first, still marked not rated and still asked for a signature the browser describes in its own words
+  Why here:  The automated specs install the fixture facilitator, read the sheet rows and stop at the signature; whether a person finds the facilitator's line among the built-in ones, understands that moving it first changes which route the sheet offers first and not which is trusted, and reads "not rated" as a caution and not as a fault, can only be seen with a person looking at it
+  Setup:     The e2e build (node scripts/build-e2e.mjs) started by hand with ORIVON_TEST_WALLET_MNEMONIC set to a recovery phrase of the tester's own, ORIVON_TEST_ETH_RPC pointing at a node that reports a balance, and ORIVON_TEST_ETH_FIXTURES serving test/apps/integrations/swap-facilitator (testswap.eth) beside the site the tester pays on, as test/integrations/e2e-third-party-facilitator.test.ts does. A page of the tester's with a Pay button as in PT-S8-09a-1 for 25.00 USD. One person who has not seen the feature, asked to think aloud
+  Steps:     1. Install the site testswap.eth and read the install sheet: say what it offers and what it reaches. 2. Open the Payments view and find the line ':: Test Swap (testswap.eth)' with its switch. 3. Press Pay on the page and read the rows; say which route is first and why. 4. Move Test Swap above the browser's own transfer in the Payments view and press Pay again; say what changed. 5. Choose the Test Swap row, press Pay and read the signature sheet: say what is being signed and whether anything on it was written by Test Swap. 6. Switch Test Swap off and press Pay again
+  Expected:  The person reads from the install sheet that the site offers payment routes (swap ETH to USDC) and uses a node beside it; finds the Test Swap line with its switch in Payments; at step 3 names the browser's own transfer as first; at step 4 sees the Test Swap row first and says the order is theirs to set; at step 5 reads a contract call with a decoded amount and no words of the facilitator, and the row's 'not rated'; at step 6 the Test Swap row is gone
+  Failure:   A person who takes 'not rated' for a fault, or the row's place for a rating: the words need changing. A signature sheet carrying a line the facilitator wrote (its name for the route, its promise of a refund): text from outside was shown as a fact. A Test Swap row still offered after step 6: the switch did not reach the registry the sheet reads
+  Evidence:  The person's words at each step, and a screenshot of the Payments view and of the sheet at steps 3, 4 and 5
+  Status:    open
+````
+
 ### S8-15 window.webln with sendPayment only, routed as a payment; other methods 'not supported'
+
+````
+PT-S8-15-1  A real WebLN site pays a small invoice through Boltz, on Windows and macOS (manual, the owner funds the wallet)
+  Added:     2026-11-03, S8-15, branch wip/int-S8-15
+  Check:     A site that offers WebLN takes a small Lightning invoice paid from the person's on-chain Bitcoin through the Boltz swap: the payment sheet shows the invoice's amount, the swap locks the coins, the site's button resolves with the preimage, and the site marks its invoice paid
+  Why here:  The unit and end-to-end specs end the payment with a fake Lightning leg that reveals a known preimage, and the Boltz leg's own spec runs against a regtest node; only a real site, the real Boltz service, the main Bitcoin network and a real wait for a block show that a site's own script accepts the page-side answer and that the preimage the browser returns settles the site's invoice
+  Setup:     A release-shaped build of this branch on a Windows and a macOS computer, each with a fresh profile and an Account holding about 60,000 sats on the Bitcoin main network at the address the wallet shows (the owner funds it). A WebLN site that accepts a small payment (a tipping page or a test shop that creates invoices of a few hundred sats), opened in an ordinary tab
+  Steps:     1. Open the site and choose its Lightning payment for 500 sats. 2. When the browser asks for the right to ask for payments, press Allow on this site. 3. Read the payment sheet: the amount, the Account, the Boltz row, the fee and the time. 4. Press Pay, and confirm the signature of the lockup in the sheet that follows. 5. Leave the tab open until the site says the invoice is paid, or an hour has passed. 6. Open orivon://wallet/activity and read the payment
+  Expected:  The sheet reads 0.00000500 BTC and one row through Boltz with a fee of about a hundred sats; the site's page resolves its payment within the swap's confirmation time (about ten to sixty minutes); the activity page shows the payment done; the site's invoice reads paid. Pressing Cancel on the sheet instead leaves the site showing that the payment was not made and moves no coins
+  Failure:   A site that stays waiting after the activity page shows the payment done: the answer the page reads is lost or never carries the preimage. A sheet that shows a description the site wrote in place of the browser's words. A coin that leaves the wallet with no row in the activity page
+  Evidence:  A screenshot of the sheet and of the activity page, the site's invoice and the preimage it received, the lockup and claim transaction ids
+  Status:    open
+
+PT-S8-15-2  Record which sites break because getInfo rejects `not supported`
+  Added:     2026-11-03, S8-15, branch wip/int-S8-15
+  Check:     Of ten sites that offer WebLN, the ones that call getInfo after enable and refuse to show a Lightning button when it rejects, so the owner can judge whether `not supported` is enough
+  Why here:  What a site does when a method rejects is that site's own script, and only a list of real sites shows how many give up
+  Setup:     A test build of this branch on any computer, with a fresh profile. Ten sites that offer WebLN: the owner's list, among them a tipping button, a paywall, a streaming-sats page and a Lightning shop
+  Steps:     1. Open each site in an ordinary tab. 2. Choose its WebLN payment. 3. Note whether the browser asked for the right to ask for payments, whether the payment sheet opened, and what the site did when it did not. 4. Open the tab's console and note any error that names getInfo, keysend, makeInvoice, signMessage or lnurl
+  Expected:  A table of ten rows (site, the sheet opened or not, the console error, what the site showed). A site that never opens the sheet and names getInfo in its error is one that needs getInfo
+  Failure:   More than three of ten sites that never open the sheet because of getInfo: `not supported` costs too many sites, and the owner decides whether getInfo should answer something
+  Evidence:  The table, with the console error of each failing site
+  Status:    open
+````
 
 ### S9-01 Library modules: content-addressed store, install, page load path, timing-uniform fetch
 
@@ -5013,6 +5050,21 @@ PT-FX-67-2  An extension a Web3site carries that the revocation list names is no
   Status:    open
 ````
 
+
+### FX-75 A Boltz leg whose coins are locked always reaches its refund or its end: one missed read never fails it, a crowded swap address never blocks the refund, a late claim ends it paid, the refund key is the swap's own, a lapsed invoice is never locked again
+
+````
+PT-FX-75-1  A Lightning leg Boltz never pays is taken back by the refund the person signs once the refund height is reached
+  Added:     2026-11-04, FX-75, branch wip/int-FX-75
+  Check:     That a payment whose lockup is mined and which Boltz never pays reaches its refund height, asks the person for the refund signature, sends a refund that confirms, and ends refunded, with the payment never shown as failed on the way
+  Why here:  The unit tests replay each missed read, a crowded swap address and a late claim against fakes of the node and of Boltz; only a regtest chain with a stand-in for Boltz shows that the refund the wallet signs is accepted at the height, that the sheet is found with no tab open, and that the panel reads as a person expects while the leg waits
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) with ORIVON_DEVNETS=1, the bitcoind regtest with Esplora of test/support/devnets, and the Boltz regtest stand-in of test/integrations/e2e-pay-boltz-regtest.test.ts made to take the swap and never pay the invoice; a profile whose built-in Account is funded on regtest; a local page that calls orivon.pay for a Lightning invoice of 5,000 satoshis
+  Steps:     1. Request the payment, confirm and sign the lockup, then close the page's tab. 2. Mine one block so the lockup confirms, and read the payment in the wallet's popover. 3. Mine to the swap's refund height. 4. Read the sheet that opens over orivon://wallet/activity (payee and amount), decline it once, read the payment in the popover, press Ask again, then sign it. 5. Mine one block. 6. Read the payment in the popover and the explorer's page of the refund
+  Expected:  Step 2: the payment reads as paying, never as stopped. Step 3: the payment reads 'Now: your refund is waiting for your signature' and not before the height. Step 4: the sheet is anchored on the wallet's page with the asker line 'A payment in progress', reads the person's own address and an amount a fee below the lockup; declining keeps the payment waiting for the refund with Ask again offered, and signing sends it. Step 5 and 6: the payment reads that the funds came back to the wallet, and the explorer shows the refund paying the person's own address
+  Failure:   A payment shown as stopped (the network did not carry a step) at step 2 or 3: a missed read ended a leg whose coins are locked. No refund sheet after the height: the leg did not become refund-pending. A refund the network refuses: the height, the sequence or the key is not the swap's
+  Evidence:  A screenshot of the popover at steps 2, 3 and 6, the sheet of step 4, and the explorer's page of the refund
+  Status:    open
+````
 ### FX-76 The payment sheet keeps its tab held across a navigation the page starts, the page learns nothing from focus about a failed leg, a lowered first leg is not offered again, and a later leg's payee is checked before any funds move
 
 ````
@@ -5040,6 +5092,29 @@ PT-FX-78-1  A question asked by a page that came over plain HTTP is not softened
   Expected:  Step 1: the mark reads Unprotected. Step 2: the second tab loads from the checked record and its mark reads the level the provider gave. Step 3: the question for the code is drawn. Step 4: its risk-8 row is red with the double press, with no softening, and Allow keeps the grant. Step 5: the page loads over plain HTTP with no question about the grant, because it was given on a page that was already served over plain HTTP.
   Failure:   An amber row with one press in step 4: the question was softened by the mount the second tab made. A question in step 5: the grant was recorded as one given while the files were checked.
   Evidence:  A screenshot of the address bar after step 1 and of the question in step 4 on each system
+### FX-77 A THORChain deposit, a Uniswap swap and a Boltz lockup are not sent after the request's deadline, and a refund that waits for another Account says which Account signs it
+
+````
+PT-FX-77-1  A Boltz lockup signed and not sent before the site's deadline passed is never sent afterwards, and the coins never leave
+  Added:     2026-11-04, FX-77, branch wip/int-FX-77
+  Check:     That a Lightning payment whose lockup was signed and held, and which the browser takes up again only after the request's deadline, ends past its deadline with nothing sent, the coins still in the wallet, and the panel saying so
+  Why here:  The unit tests replay the held lockup against fakes of the node and of Boltz; only a stopped and restarted browser over a regtest chain shows that the file really holds the signed bytes, that the relaunch sends none of them, and that the panel reads as a person expects
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) with ORIVON_DEVNETS=1, the bitcoind regtest with Esplora of test/support/devnets and the Boltz regtest stand-in of test/integrations/e2e-pay-boltz-regtest.test.ts; a profile whose built-in Account is funded on regtest; a local page that calls orivon.pay for a Lightning invoice of 5,000 satoshis with a deadline a few minutes away
+  Steps:     1. Request the payment, confirm and sign the lockup, and stop the browser at once (before it is sent). 2. Wait until the deadline has passed, and a further ten minutes. 3. Start the browser again and open the wallet's popover. 4. Read the funds of the Account on the explorer
+  Expected:  Step 3: the payment reads 'It stopped: the deadline the site set for this payment passed.' and 'Nothing was sent.', with Dismiss offered and no signature sheet asked. Step 4: the lockup is not on the chain or in its mempool and the Account holds what it held before the payment
+  Failure:   A lockup on the chain after the deadline: the held bytes were sent late. 'A transaction was sent' on the card: the panel does not know the leg was given up before its first send. A signature sheet at step 3: the browser asked for something it must not
+  Evidence:  A screenshot of the popover at step 3 and the explorer's page of the Account
+  Status:    open
+
+PT-FX-77-2  A refund that falls due while another Account is main says which Account signed the swap and to make it main, and is signed once it is
+  Added:     2026-11-04, FX-77, branch wip/int-FX-77
+  Check:     That a Boltz refund due while another Account is the main Account names the Account the swap was made with, says to make it the main Account, signs nothing, and is signed once that Account is main again
+  Why here:  The unit tests replay the refusal with a wallet that answers another key; only a profile with two Accounts shows the name the person knows the Account by, that nothing is asked while the other Account is main, and that Ask again then signs the refund the network accepts
+  Setup:     The setup of PT-FX-77-1, a profile with a second Account of the built-in wallet with its own name, and the Boltz stand-in made to take the swap and never pay the invoice
+  Steps:     1. With the first Account main, request the payment, sign the lockup and mine a block. 2. Make the second Account the main Account. 3. Mine to the swap's refund height and open the payment in the popover. 4. Press Ask again and read the popover. 5. Make the first Account the main Account again, press Ask again, and sign the refund. 6. Mine one block and read the popover
+  Expected:  Step 3 and 4: the card reads that the refund waits for the first Account, by the name it has in the wallet, and to make it the main Account to sign the refund; no refund sheet opens. Step 5: the sheet opens and the refund goes out. Step 6: the card reads that the funds came back to the wallet
+  Failure:   The card reading 'your refund is waiting for your signature' with no Account named: the refusal is shown as an ordinary wait. A sheet at step 3 or 4: a refund was asked of the wrong Account's key. No Account name at step 3 for a payment made after this change: the swap did not keep the Account it was made with
+  Evidence:  A screenshot of the popover at steps 3, 4 and 6, and the sheet of step 5
   Status:    open
 ````
 

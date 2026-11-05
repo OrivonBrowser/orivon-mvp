@@ -16,7 +16,7 @@ import type { RunState } from './leg-states.js'
 import { RUN_STATES } from './leg-states.js'
 
 /** Why a leg ended or waits, as a fixed code. Each has Orivon's own words (`payments-view.ts`); a service's error text is never kept. */
-export const STOP_REASONS = ['rejected', 'interrupted', 'check-failed', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund'] as const
+export const STOP_REASONS = ['rejected', 'interrupted', 'check-failed', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund', 'waiting-refund-account'] as const
 export type StopReason = (typeof STOP_REASONS)[number]
 
 export interface StoredLeg {
@@ -137,13 +137,16 @@ function readLeg (value: unknown): Leg | undefined {
   }
 }
 
+const PAYOUT = /^0x[0-9a-f]{64}:\d{1,5}$/
+
 function readExpected (value: unknown): Expected | undefined {
   if (!isObject(value)) return undefined
-  const { kind, to, amount, token } = value
+  const { kind, to, amount, token, senders } = value
+  if (senders !== undefined && (!Array.isArray(senders) || senders.length > 8 || senders.some((sender) => typeof sender !== 'string' || !ADDRESS.test(sender)))) return undefined
   if (kind !== 'ether' && kind !== 'token' && kind !== 'bitcoin') return undefined
   if (typeof to !== 'string' || !ADDRESS.test(to) || typeof amount !== 'string' || !DECIMAL.test(amount)) return undefined
   if (token !== undefined && (typeof token !== 'string' || !ADDRESS.test(token))) return undefined
-  return { kind, to, amount, ...(token === undefined ? {} : { token }) }
+  return { kind, to, amount, ...(token === undefined ? {} : { token }), ...(senders === undefined ? {} : { senders: senders as string[] }) }
 }
 
 const SWAP_CHAINS: readonly SwapChain[] = ['BTC', 'ETH']
@@ -202,7 +205,7 @@ export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): 
   if (typeof txid !== 'string' || !TXID.test(txid) || !natural(signedAt)) return undefined
   const expected = readExpected(value['expected'])
   if (expected === undefined) return undefined
-  const { chainId, nonce, broadcastAt, failure, delivered, confirmations, refundAfterBlock, preimage, refundHex } = value
+  const { chainId, nonce, broadcastAt, failure, delivered, confirmations, refundAfterBlock, preimage, refundHex, payout } = value
   if (chainId !== undefined && !natural(chainId)) return undefined
   if (nonce !== undefined && !natural(nonce)) return undefined
   if (broadcastAt !== undefined && !natural(broadcastAt)) return undefined
@@ -210,6 +213,7 @@ export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): 
   if (delivered !== undefined && (typeof delivered !== 'string' || !DECIMAL.test(delivered))) return undefined
   if (refundAfterBlock !== undefined && !natural(refundAfterBlock)) return undefined
   if (refundHex !== undefined && (typeof refundHex !== 'string' || refundHex.length > MAX_SIGNED_HEX || !HEX.test(refundHex))) return undefined
+  if (payout !== undefined && (typeof payout !== 'string' || !PAYOUT.test(payout))) return undefined
   if (preimage !== undefined && (typeof preimage !== 'string' || !PREIMAGE.test(preimage))) return undefined
   const progress = isObject(confirmations) && natural(confirmations['have'], 1_000_000) && natural(confirmations['need'], 1_000_000) ? { have: confirmations['have'], need: confirmations['need'] } : undefined
   if (confirmations !== undefined && progress === undefined) return undefined
@@ -231,7 +235,8 @@ export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): 
     ...(progress === undefined ? {} : { confirmations: progress }),
     ...(refundAfterBlock === undefined ? {} : { refundAfterBlock: refundAfterBlock as number }),
     ...(refundHex === undefined ? {} : { refundHex: refundHex as string }),
-    ...(preimage === undefined ? {} : { preimage: preimage as string })
+    ...(preimage === undefined ? {} : { preimage: preimage as string }),
+    ...(payout === undefined ? {} : { payout: payout as string })
   }
   if (executor !== THORCHAIN_EXECUTOR_ID) return held
   const swap = readSwap(value['swap'], network)

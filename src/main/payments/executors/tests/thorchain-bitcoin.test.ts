@@ -5,11 +5,12 @@ import { limitOf } from '../../../../payments/facilitators/thorchain-memo.js'
 import { BTC_VAULT, ETH_DESTINATION, vault } from '../../../../payments/facilitators/tests/thorchain-support.js'
 import { decodeAddress } from '../../../../wallet/btc/btc-address.js'
 import { readSignedBitcoinTransaction } from '../../../../wallet/btc/btc-signed.js'
-import { confirmedLeg, LegError } from '../executor.js'
+import { confirmedLeg, LegError, REFUSAL_GRACE_MS } from '../executor.js'
 import { dataOutputText } from '../thorchain-bitcoin.js'
 import type { ThorchainState } from '../thorchain-state.js'
+import { PortError } from '../ports.js'
 import { BTC_ADDRESS } from './rig.js'
-import { thorRig } from './thorchain-rig.js'
+import { NOW, thorRig } from './thorchain-rig.js'
 
 const ETH = ethereumAsset('mainnet', 'ETH')
 const USDC = ethereumAsset('mainnet', 'USDC')
@@ -207,5 +208,33 @@ describe('a Bitcoin deposit held before it is sent', () => {
     r.node.vaults = [vault('BTC', { address: 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq' }), vault('ETH')]
     r.btc.world.confirmations.set(state.txid, 1)
     expect((await executor.advance(state, r.signal)).phase).not.toBe('failed')
+  })
+})
+
+describe('a Bitcoin deposit given up when the site stops accepting the payment', () => {
+  async function held () {
+    const r = thorRig()
+    const executor = r.executor()
+    const state = await executor.start(await r.confirm({ from: BITCOIN_ASSET, to: ETH, amount: WEI }, ETH_DESTINATION), r.signal) as ThorchainState
+    return { r, executor, state, late: { ...state, signedAt: NOW - REFUSAL_GRACE_MS - 1 } }
+  }
+
+  it('is failed, with its swap kept and nothing sent, when the network does not know the bytes', async () => {
+    const { r, executor, late } = await held()
+    const gone = await executor.abandon?.(late, r.signal)
+    expect(gone).toMatchObject({ phase: 'failed', txid: late.txid, swap: late.swap })
+    expect(gone?.failure).toMatch(/before it was sent/)
+    expect(r.btc.world.sent).toHaveLength(0)
+  })
+
+  it('is left as it is when the network holds the bytes, waits inside the grace and when the node cannot say, and refuses a leg that is not its own', async () => {
+    const { r, executor, state, late } = await held()
+    expect(await executor.abandon?.({ ...state, signedAt: NOW - REFUSAL_GRACE_MS }, r.signal)).toBeUndefined()
+    r.btc.port.confirmations = async () => { throw new PortError('unavailable') }
+    expect(await executor.abandon?.(late, r.signal)).toBeUndefined()
+    r.btc.port.confirmations = async (txid) => r.btc.world.confirmations.get(txid) ?? null
+    r.btc.world.confirmations.set(state.txid, 0)
+    expect(await executor.abandon?.(late, r.signal)).toEqual(late)
+    await expect(executor.abandon?.({ ...late, executor: 'uniswap' }, r.signal)).rejects.toBeInstanceOf(LegError)
   })
 })

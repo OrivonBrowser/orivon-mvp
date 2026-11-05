@@ -65,6 +65,7 @@ function worldOf (options: WorldOptions = {}): World {
     decline: (codes, groups) => { world.declines.push({ codes, groups }); declined = true },
     caller: { window: () => undefined, stillOn: options.stillOn ?? (() => true), id: options.tab ?? 'tab' },
     holds: (code, group) => held.has(row(code, group)),
+    payGrant: async () => await Promise.reject(new Error('window.ethereum asks for no payment')),
     ask: async (codes, groups) => {
       world.asks.push({ codes, groups })
       await (options.ask ?? allowAll)(codes, groups, world)

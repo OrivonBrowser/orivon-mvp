@@ -30,7 +30,9 @@ import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support
 import { collected, windowGeometry } from '../support/qa-evidence.mjs'
 import { armButton, click, forgeUserActivation, payOutcome, settled } from '../integrations/pay-support.js'
 import { armWorker, waitWorkerReply, workerPayScripts } from '../integrations/pay-worker-support.js'
+import { invoiceOf } from '../integrations/boltz-mock-support.js'
 import { NAMED_HOST_RULES, registerBareSite, startAppServer, underName } from '../integrations/use-support.js'
+import { armWebln, clickWebln, DENIED_WORDS as WEBLN_DENIED, NO_CLICK_WORDS, weblnCall, weblnSettled } from '../integrations/webln-support.js'
 import { answerQuestion, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit, visitWithoutPage, type FixtureServer } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, activeTabInfo, delay, tabIds, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
@@ -486,4 +488,49 @@ describe('OrivonProviders.BitcoinProvider: a page speaks for its own origin and 
       await esplora.close()
     }
   }, QA_TEST_TIMEOUT_MS * 2)
+})
+
+describe('window.webln: a payment is started by the person and bound to the site the browser saw, and a frame has nothing of its parent', () => {
+  it('refuses a call that no click started, however the page dresses it up, answers a site turned away as a payment declined, and gives a frame no provider', async () => {
+    const { app, chrome } = await launchShell()
+    const framed = await startAppServer({ '/frame.html': { type: 'text/html; charset=utf-8', body: '<!doctype html><title>frame</title><body>frame</body>' } })
+    const site = await startAppServer({ '/': { type: 'text/html; charset=utf-8', body: `<!doctype html><title>webln</title><body><iframe id="child" src="${framed.origin}/frame.html"></iframe></body>` } })
+    try {
+      await runPhase('webln without a click', async (check) => {
+        await stubNativeDialogs(app)
+        await registerBareSite(app, site.origin, 'qa-webln-no-click')
+        const view = await visit(app, chrome, `${site.origin}/`)
+        const invoice = invoiceOf({ network: 'lnbc' })
+        // The script's own evaluation may count as activation to the page's check; the browser's record of real input is what refuses it then.
+        const refusal = (words: string): boolean => words === NO_CLICK_WORDS || words === WEBLN_DENIED
+        check('a call from a script is refused', refusal(await weblnCall(site, view, 'sendPayment', invoice)))
+        // The page owns the main world's `navigator`; the preload reads the click in its own world, and main keeps its own record of the input it saw.
+        await forgeUserActivation(site, view)
+        check('so is one from a page that makes its own user activation read active', refusal(await weblnCall(site, view, 'sendPayment', invoice)))
+        await delay(ABSENCE_SETTLE_MS)
+        check('no question and no sheet was drawn for either', (await questionGone(app)) && (await confirmGone(app)))
+
+        const frame = view.frames().find((candidate) => candidate.url().startsWith(framed.origin))
+        check('the frame below the page loaded', frame !== undefined)
+        const seen = await frame?.evaluate(() => {
+          let parentRead: string
+          try { parentRead = typeof (window.parent as unknown as { webln?: unknown }).webln } catch (error) { parentRead = (error as Error).name }
+          return { own: typeof (window as unknown as { webln?: unknown }).webln, parentRead }
+        })
+        check('it has no provider of its own and cannot reach its parent\'s', JSON.stringify(seen) === JSON.stringify({ own: 'undefined', parentRead: 'SecurityError' }), JSON.stringify(seen))
+
+        await armWebln(site, view, invoice)
+        await clickWebln(view)
+        const question = await readQuestion(await waitQuestion(app))
+        check('the question names the site that asked', question.origin.includes(new URL(site.origin).host), question.origin)
+        await answerQuestion(app, 'Not now')
+        check('a site turned away is answered like a payment declined', (await weblnSettled(site, view)).error === WEBLN_DENIED)
+        check('and no sheet was drawn', await confirmGone(app))
+      })
+    } finally {
+      await closeElectron(app)
+      await site.close()
+      await framed.close()
+    }
+  }, QA_TEST_TIMEOUT_MS)
 })

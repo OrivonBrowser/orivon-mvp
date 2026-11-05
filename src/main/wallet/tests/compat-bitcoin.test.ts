@@ -118,6 +118,7 @@ function worldOf (options: WorldOptions = {}, noteOf: ReturnType<typeof createCo
       return null
     },
     holdQuestion: () => { if (options.questionOpen === true) throw fail('limit', 'a question is already open for this page'); world.holds += 1; return () => { world.holds -= 1 } },
+    payGrant: async () => await Promise.reject(new Error('the Bitcoin provider asks for no payment')),
     revoke: (code, group) => { world.revoked.push(row(code, group)); return held.delete(row(code, group)) }
   }
   return world
