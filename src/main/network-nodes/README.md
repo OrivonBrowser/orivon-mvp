@@ -58,13 +58,14 @@ only the site or app it is made for is looked at.
 destination, the refund address and the memo go in only when the facilitator names them after the person has paid. What the node
 returns is a claim at Connection L1: the facilitator checks it. The vaults are the exception to taking one server's answer: every operator is asked and a chain has a vault only where all
 that answer name the same address and router, at least two answering (`agreedBy` says which); a disagreement or an operator that did not answer is logged, and with fewer than two
-operators the call is `unavailable`. A read of the vaults on which the operators differ on a chain this build pays (Bitcoin, Ether) is a strike of its own
+operators the call is `unavailable`. A read of the vaults on which the operators differ on a chain this build pays (Bitcoin, and Ether on Ethereum) is a strike of its own
 kind (`node-conditions.ts`: 'the operators differed on the vault'), which an answer to a quote or a status does not clear and an agreed read does; three
 inside ten minutes make the row failing. That Liquify's gateway answers without a key and is run by a party independent of Nine Realms is *provisional*:
 a practice test against the real operators settles it.
 
 **Health.** A node is failing after three failed calls inside ten minutes (no explorer could answer), and works again on its next
-answer (`node-conditions.ts`).
+answer (`node-conditions.ts`). The THORChain node's strikes for operators that differ on the vaults are the exception: they are kept apart from the failed calls, and
+only a read in which the operators agree clears them.
 
 **A price is a read through the person's Ethereum node.** `Chainlink prices` opens no connection: it asks `ETH_NET_0_1_READONLY` for one
 `latestRoundData()` of the coin's USD proxy, as a nested call of the browser's own principal made on behalf of whoever the call serves, so

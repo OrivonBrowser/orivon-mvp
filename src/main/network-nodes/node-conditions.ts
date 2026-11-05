@@ -1,5 +1,6 @@
 // How each node of the main process is doing, kept as the integrations' hosts are: three misses inside ten minutes make a node
-// failing, and an answer clears them. One record for the process, read when a row's health is asked.
+// failing, and an answer clears them. The exception is a read of the vaults on which the operators differ: its strikes are kept
+// apart, and only a read in which they agree clears them. One record for the process, read when a row's health is asked.
 
 import { createStrikes, failingWords } from '../../integrations/strikes.js'
 import type { Failing } from '../../integrations/strikes.js'

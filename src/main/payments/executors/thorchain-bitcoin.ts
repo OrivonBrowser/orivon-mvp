@@ -87,8 +87,8 @@ export function checkDeposit (built: { readonly psbt: Uint8Array, readonly chang
 /**
  * Whether a deposit still held, not yet known to the network, may be sent: the vault is read again from the operators, because one named long ago
  * may be retired since and funds sent to a retired vault are lost, and it is sent only while they still name it. `stop` says why not; `wait` is a
- * read that failed, operators that do not agree for now, or a stop inside the grace of a send that was tried (the bytes may be about to show), so
- * nothing is decided and nothing is sent. A transaction the network already knows is let through, which covers a crash between the send and the save.
+ * read that failed, operators that do not agree for now, or a stop inside the grace of a send that may have been made (the last one tried, or
+ * signing when none is recorded: the bytes may be about to show), so nothing is decided and nothing is sent. A transaction the network already knows is let through, which covers a crash between the send and the save.
  */
 export async function bitcoinDepositRefusal (deps: BitcoinDepositDeps, state: ThorchainState, signal: AbortSignal): Promise<{ readonly stop: string } | { readonly wait: true } | undefined> {
   if (state.phase !== 'signed') return undefined

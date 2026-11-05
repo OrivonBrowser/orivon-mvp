@@ -51,14 +51,24 @@ const hexOf = (value: bigint): string => `0x${value.toString(16)}`
 const sameAddress = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
 const keyOf = (from: string): string => `${String(MAINNET_CHAIN_ID)}:${from.toLowerCase()}`
 
-/** A deposit signed and not sent holds its address for as long as it can still be sent or waited on: its validity and the grace after the last send. */
-const holdUnsent = (nonces: NonceLedger, key: string, nonce: number, signedAt: number): void => { nonces.hold(key, nonce, signedAt + DEPOSIT_VALID_MS + REFUSAL_GRACE_MS) }
+/**
+ * A deposit signed and not sent holds its address for as long as it can still be sent or waited on: its validity, or the last send tried when that is
+ * later, and the grace after. Each step that tries a send moves the stamp, and the hold is given again with it.
+ */
+const holdUnsent = (nonces: NonceLedger, key: string, nonce: number, leg: Pick<LegState, 'signedAt' | 'broadcastAt'>): void => {
+  nonces.hold(key, nonce, Math.max(leg.signedAt + DEPOSIT_VALID_MS, leg.broadcastAt ?? 0) + REFUSAL_GRACE_MS)
+}
 
 /** Holds the address of a deposit that is signed and not yet sent, and lets it go once the deposit is sent or has ended. */
 export function settleHold (nonces: NonceLedger, state: ThorchainState): void {
   if (state.network !== 'ethereum' || state.nonce === undefined) return
-  if (state.phase === 'signed') holdUnsent(nonces, keyOf(state.from), state.nonce, state.signedAt)
+  if (state.phase === 'signed') holdUnsent(nonces, keyOf(state.from), state.nonce, state)
   else nonces.unhold(keyOf(state.from), state.nonce)
+}
+
+/** Lets go of the hold of a deposit that the runner ended with no step of this executor's, so the address is not held for a leg that will never be sent. */
+export function releaseHold (nonces: NonceLedger, state: ThorchainState): void {
+  if (state.network === 'ethereum' && state.nonce !== undefined) nonces.unhold(keyOf(state.from), state.nonce)
 }
 
 export async function startEthereumDeposit (deps: EthereumDepositDeps, input: ConfirmedLeg, plan: EthereumDepositPlan, payout: SwapPayout, signal: AbortSignal): Promise<ThorchainState> {
@@ -107,7 +117,7 @@ export async function startEthereumDeposit (deps: EthereumDepositDeps, input: Co
     if (deps.now() >= Number(plan.expiration) * 1000) throw new LegError('refused', 'the quote lapsed while the signatures were made')
     deps.nonces.take(keyOf(from), nonce)
     const signedAt = deps.now()
-    holdUnsent(deps.nonces, keyOf(from), nonce, signedAt)
+    holdUnsent(deps.nonces, keyOf(from), nonce, { signedAt })
     return {
       executor: THORCHAIN_EXECUTOR_ID,
       phase: 'signed',
@@ -129,7 +139,7 @@ export async function startEthereumDeposit (deps: EthereumDepositDeps, input: Co
         ...(approval === undefined ? {} : { approval: { signedHex: bytesToHex(approval.raw), txid: approval.txid, nonce: first } })
       }
     }
-  })
+  }, signal)
 }
 
 /** The node's estimate with a quarter more, between a plain transfer's cost and the limit: a router that does more than expected is refused, not paid for. */
@@ -200,7 +210,8 @@ export async function abandonEthereumDeposit (deps: EthereumDepositDeps, state: 
  * on: they are read again, because a vault named long ago may be retired and funds sent to one are lost. A deposit the network already knows is
  * let through (a crash between the send and the save). The leg waits while the operators do not agree or a read fails, and ends, with nothing
  * sent, when they name another vault or a chain is paused, or the leg does not say which vault it pays; that ending also waits out the grace of a
- * send that was tried, for the network may be about to show it. `undefined` says the deposit may go on.
+ * send that may have been made (the last one tried, or signing when none is recorded), for the network may be about to show it. `undefined` says the
+ * deposit may go on.
  */
 async function heldDepositRefusal (deps: EthereumDepositDeps, state: ThorchainState, signal: AbortSignal): Promise<ThorchainState | undefined> {
   if (state.phase !== 'signed') return undefined

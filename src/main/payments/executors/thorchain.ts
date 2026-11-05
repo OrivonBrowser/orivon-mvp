@@ -16,7 +16,7 @@ import { createNonceLedger } from './nonce-ledger.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import { advanceSwap } from './thorchain-outbound.js'
 import { bitcoinDepositRefusal, startBitcoinDeposit } from './thorchain-bitcoin.js'
-import { abandonEthereumDeposit, advanceEthereumDeposit, settleHold, startEthereumDeposit } from './thorchain-ethereum.js'
+import { abandonEthereumDeposit, advanceEthereumDeposit, releaseHold, settleHold, startEthereumDeposit } from './thorchain-ethereum.js'
 import type { ThorchainPorts } from './thorchain-ports.js'
 import { DEPOSIT_VALID_MS, isThorchainState, THORCHAIN_EXECUTOR_ID } from './thorchain-state.js'
 import type { SwapPayout, ThorchainState } from './thorchain-state.js'
@@ -39,7 +39,7 @@ export interface ThorchainExecutorDeps {
 const asLegError = (error: unknown): LegError => error instanceof LegError ? error : new LegError('unavailable', 'a service the payment needs did not answer')
 
 export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecutor {
-  const nonces = deps.nonces ?? createNonceLedger()
+  const nonces = deps.nonces ?? createNonceLedger(deps.now)
   const network = deps.bitcoinNetwork ?? 'mainnet'
   const ethereumFor = (ports: ThorchainPorts): Parameters<typeof startEthereumDeposit>[0] => ({ now: deps.now, receiptsProvable: deps.receiptsProvable, ports, nonces })
 
@@ -137,6 +137,9 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
     adopt: (state) => {
       adoptEthereum(nonces, state)
       if (isThorchainState(state)) settleHold(nonces, state)
+    },
+    release: (state) => {
+      if (isThorchainState(state)) releaseHold(nonces, state)
     }
   }
 }

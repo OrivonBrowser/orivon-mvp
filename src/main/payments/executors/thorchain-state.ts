@@ -7,14 +7,19 @@ import type { LegState } from './executor.js'
 
 export const THORCHAIN_EXECUTOR_ID = 'thorchain'
 
-/** How far ahead of now a deposit may stay valid at most: a router refuses it afterwards, and a vault named long ago may be retired. */
+/**
+ * How far ahead of now a deposit may stay valid at most: a router refuses it afterwards, and a vault named long ago may be retired. It must not exceed
+ * `REFUSAL_GRACE_MS`: the shared steps of a transfer drop a leg the network does not know a grace after it was signed, whatever was tried since, and only
+ * a deposit that is ended by its own expiry before then is left to the waits of this executor.
+ */
 export const DEPOSIT_VALID_MS = 10 * 60_000
 
 /**
- * Whether a send of this leg was tried lately enough that the network may still be about to show it. A send that timed out can have been taken,
- * and a node that lags says it does not know the bytes: inside the grace a leg is waited on, not ended as never sent.
+ * Whether a send of this leg may have been made lately enough that the network may still be about to show it. A send that timed out can have been taken,
+ * a node that lags says it does not know the bytes, and a process that ended between a first send and its save leaves no stamp: inside the grace after the
+ * last send tried, or after signing when none is recorded, a leg is waited on, not ended as never sent.
  */
-export const sentLately = (state: LegState, now: number): boolean => state.broadcastAt !== undefined && now - state.broadcastAt <= REFUSAL_GRACE_MS
+export const sentLately = (state: LegState, now: number): boolean => now - (state.broadcastAt ?? state.signedAt) <= REFUSAL_GRACE_MS
 
 export type SwapChain = 'BTC' | 'ETH'
 

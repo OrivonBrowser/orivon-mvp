@@ -233,8 +233,9 @@ describe('a deposit and the time it is valid', () => {
 describe('a deposit given up when the site stops accepting the payment', () => {
   const request = { from: USDC, to: BITCOIN_ASSET, amount: SATS }
 
-  async function held (nonces = createNonceLedger()) {
+  async function held () {
     const r = thorRig()
+    const nonces = createNonceLedger(() => r.clock.now)
     const executor = r.executor(nonces)
     const state = await executor.start(await r.confirm(request, BTC_DESTINATION), r.signal) as ThorchainState
     return { r, executor, state, nonces, late: { ...state, signedAt: NOW - REFUSAL_GRACE_MS - 1 } }
@@ -273,7 +274,7 @@ describe('a deposit given up when the site stops accepting the payment', () => {
 describe('the nonces of an address', () => {
   it('are shared with a direct transfer held unmined: the deposit takes the next one', async () => {
     const r = thorRig()
-    const nonces = createNonceLedger()
+    const nonces = createNonceLedger(() => r.clock.now)
     const plain = rig()
     const direct = createDirectTransferExecutor({ now: () => NOW, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => r.ports, nonces })
     const held = await direct.start(await plain.confirm(ask(ETH, 10n ** 17n), PAYEE), r.signal)
