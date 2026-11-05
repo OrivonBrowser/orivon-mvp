@@ -8,6 +8,7 @@
 //     from here to the last leg's signature, so no other sheet of the page can slip in between and be confirmed as the next step.
 import type { PaymentReceipt } from '../../contracts/index.js'
 import { changesOnPrepare } from '../../payments/facilitator.js'
+import { LIGHTNING } from '../../payments/facilitators/boltz.js'
 import type { PreparedLeg } from '../../payments/facilitator.js'
 import type { RankedRoute } from '../../payments/rank.js'
 import type { RuleKind } from '../../payments/rules.js'
@@ -199,6 +200,15 @@ type PayOutcome =
   | { readonly kind: 'closed' }
   | { readonly kind: 'started', readonly begun: Extract<BeginResult, { ok: true }>, readonly legs: readonly Leg[], readonly accept: OfferAccept }
 
+const lightningOnly = (offer: PayOffer): boolean => offer.amount.unit === 'BTC' && offer.accepts.length > 0 && offer.accepts.every((accept) => sameAsset(accept.asset, LIGHTNING))
+
+/** A BTC amount written as whole satoshis in groups of three: `0.00002100` is `2,100`. */
+function groupedSats (value: string): string {
+  const [whole = '0', fraction = ''] = value.split('.')
+  const sats = BigInt(whole) * 100_000_000n + BigInt(fraction.padEnd(8, '0').slice(0, 8))
+  return sats.toString().replace(/\B(?=(\d{3})+$)/g, ',')
+}
+
 /** The spec the sheet is asked with: who asks and for how much (read by the browser, not by the page), and the frame of the rows. */
 function specOf (origin: string, site: { readonly level: ScoreLevel | null, readonly provider?: string }, offer: PayOffer, frame: PaymentFrame): ConfirmSpec {
   const amount = priceWords(offer.amount.value, offer.amount.unit)
@@ -209,7 +219,7 @@ function specOf (origin: string, site: { readonly level: ScoreLevel | null, read
   ]
   return {
     asker: { kind: 'site', origin, scoreLevel: site.level, ...(site.provider === undefined ? {} : { provider: site.provider }) },
-    verb: `pay ${amount}`,
+    verb: lightningOnly(offer) ? `pay ${groupedSats(offer.amount.value)} sats (Lightning)` : `pay ${amount}`,
     code: 'PAY_0_1',
     facts: { headline: `Pay ${amount}`, rows, chips: [] },
     operationScore: frame.operationScore,
@@ -402,9 +412,12 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
           releaseWhenSigned(deps.runner() as PaymentRunner, begun.id, begun.outcome, hold)
           const completion: Promise<PaymentEnd> = (async () => {
             const result = await begun.outcome
-            const txid = await begun.txid
-            if (result !== 'paid' || txid === undefined) return { kind: 'failed' }
-            const receipt: PaymentReceipt = { accepted: accept.index, txid }
+            const [txid, preimage] = [await begun.txid, await begun.preimage]
+            if (result !== 'paid') return { kind: 'failed' }
+            // A Lightning invoice is proven paid by its preimage, anything else by the transaction that paid it.
+            const proof = legs[legs.length - 1]?.to.code === LIGHTNING.code ? preimage === undefined ? undefined : { preimage } : txid === undefined ? undefined : { txid }
+            if (proof === undefined) return { kind: 'failed' }
+            const receipt: PaymentReceipt = { accepted: accept.index, ...proof }
             return { kind: 'paid', receipt }
           })()
           return { kind: 'confirmed', completion }

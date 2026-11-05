@@ -3453,6 +3453,30 @@ PT-S8-12-2  A rule changes the routes the payment sheet lists
 
 ### S8-15 window.webln with sendPayment only, routed as a payment; other methods 'not supported'
 
+````
+PT-S8-15-1  A real WebLN site pays a small invoice through Boltz, on Windows and macOS (manual, the owner funds the wallet)
+  Added:     2026-11-03, S8-15, branch wip/int-S8-15
+  Check:     A site that offers WebLN takes a small Lightning invoice paid from the person's on-chain Bitcoin through the Boltz swap: the payment sheet shows the invoice's amount, the swap locks the coins, the site's button resolves with the preimage, and the site marks its invoice paid
+  Why here:  The unit and end-to-end specs end the payment with a fake Lightning leg that reveals a known preimage, and the Boltz leg's own spec runs against a regtest node; only a real site, the real Boltz service, the main Bitcoin network and a real wait for a block show that a site's own script accepts the page-side answer and that the preimage the browser returns settles the site's invoice
+  Setup:     A release-shaped build of this branch on a Windows and a macOS computer, each with a fresh profile and an Account holding about 60,000 sats on the Bitcoin main network at the address the wallet shows (the owner funds it). A WebLN site that accepts a small payment (a tipping page or a test shop that creates invoices of a few hundred sats), opened in an ordinary tab
+  Steps:     1. Open the site and choose its Lightning payment for 500 sats. 2. When the browser asks for the right to ask for payments, press Allow on this site. 3. Read the payment sheet: the amount, the Account, the Boltz row, the fee and the time. 4. Press Pay, and confirm the signature of the lockup in the sheet that follows. 5. Leave the tab open until the site says the invoice is paid, or an hour has passed. 6. Open orivon://wallet/activity and read the payment
+  Expected:  The sheet reads 0.00000500 BTC and one row through Boltz with a fee of about a hundred sats; the site's page resolves its payment within the swap's confirmation time (about ten to sixty minutes); the activity page shows the payment done; the site's invoice reads paid. Pressing Cancel on the sheet instead leaves the site showing that the payment was not made and moves no coins
+  Failure:   A site that stays waiting after the activity page shows the payment done: the answer the page reads is lost or never carries the preimage. A sheet that shows a description the site wrote in place of the browser's words. A coin that leaves the wallet with no row in the activity page
+  Evidence:  A screenshot of the sheet and of the activity page, the site's invoice and the preimage it received, the lockup and claim transaction ids
+  Status:    open
+
+PT-S8-15-2  Record which sites break because getInfo rejects `not supported`
+  Added:     2026-11-03, S8-15, branch wip/int-S8-15
+  Check:     Of ten sites that offer WebLN, the ones that call getInfo after enable and refuse to show a Lightning button when it rejects, so the owner can judge whether `not supported` is enough
+  Why here:  What a site does when a method rejects is that site's own script, and only a list of real sites shows how many give up
+  Setup:     A test build of this branch on any computer, with a fresh profile. Ten sites that offer WebLN: the owner's list, among them a tipping button, a paywall, a streaming-sats page and a Lightning shop
+  Steps:     1. Open each site in an ordinary tab. 2. Choose its WebLN payment. 3. Note whether the browser asked for the right to ask for payments, whether the payment sheet opened, and what the site did when it did not. 4. Open the tab's console and note any error that names getInfo, keysend, makeInvoice, signMessage or lnurl
+  Expected:  A table of ten rows (site, the sheet opened or not, the console error, what the site showed). A site that never opens the sheet and names getInfo in its error is one that needs getInfo
+  Failure:   More than three of ten sites that never open the sheet because of getInfo: `not supported` costs too many sites, and the owner decides whether getInfo should answer something
+  Evidence:  The table, with the console error of each failing site
+  Status:    open
+````
+
 ### S9-01 Library modules: content-addressed store, install, page load path, timing-uniform fetch
 
 ````
