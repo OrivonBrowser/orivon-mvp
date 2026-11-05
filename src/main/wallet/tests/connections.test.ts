@@ -163,6 +163,23 @@ describe('forgetting a site', () => {
     expect(choiceFor(triage.state(), INTEGRATION, ETH)).toBeDefined()
   })
 
+  it('takes back the record and address choice of only the integrations named, never the site\'s own or another integration\'s', () => {
+    const { connections, triage } = made()
+    const KEPT = 'integration:https://shop.example#feed'
+    for (const [principal, id] of [[SITE, 'site-1'], [INTEGRATION, 'site-3'], [KEPT, 'site-4']] as const) {
+      ownGroup(triage, principal, id)
+      connections.connected(principal, [ETH], 'asked')
+    }
+    connections.switchOff(INTEGRATION, ETH, 'sign')
+
+    connections.forgetPrincipals([INTEGRATION])
+
+    expect(connections.list().map((record) => record.principal).sort()).toEqual([KEPT, SITE].sort())
+    expect(choiceFor(triage.state(), INTEGRATION, ETH)).toBeUndefined()
+    expect(choiceFor(triage.state(), SITE, ETH)).toBeDefined()
+    expect(choiceFor(triage.state(), KEPT, ETH)).toBeDefined()
+  })
+
   it('leaves the group\'s index spent, and a site that asks for an address of its own afterwards gets another, never the old', () => {
     const { connections, triage } = made()
     const before = ownGroup(triage, SITE, 'site-1')

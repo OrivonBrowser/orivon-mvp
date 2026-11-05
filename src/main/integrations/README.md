@@ -229,9 +229,12 @@ back on: a new declaration of a code those grants cover (the same code, a lower 
 window before anything else, and hand the install a request; the plan, the checks, the one question and the writes are the
 runner's, so every way in asks the same question. `installAddress` accepts a bare name or an http or https address and answers
 the origin with a slash: anything else, a user name or a password, a blank or a control character is not an address. A person
-who declines the question has done nothing wrong, so `installFrom` answers `ok` and nothing was added. `providedBy` lists what an
-origin added from the registry's rows, once for each integration, never a built-in, with the principal each runs as; a site's Delete
-lists them, and `remove` takes away the ones the person ticked. `extensionsCarriedFrom` (in `carried-extensions.ts`) does the same
+who declines the question has done nothing wrong, so `installFrom` answers `ok` and nothing was added. `installedFrom` reads what an
+origin added from the registry's rows, once for each integration, never a built-in and never the row that remembers an app chosen for
+a kind of link, whatever the window; `providedBy` lists those a site's Delete offers (none in a private window, and no library, which
+goes with the last integration of its site and is named by `libraryNamesOf`), with the principal each runs as, and `remove` takes away
+the ones the person ticked. A removal whose node would not let go of what the integration kept still removes it and answers
+`keptFilesRemain`. `extensionsCarriedFrom` (in `carried-extensions.ts`) does the same
 for the extensions a site's declarations installed, which the extension registry knows by their install source.
 
 **A revoked row is off in the service, not only on the page.** `IntegrationsService` applies the list when it is created and

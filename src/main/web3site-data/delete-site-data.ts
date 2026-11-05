@@ -77,21 +77,26 @@ export interface DeleteChoice {
 /** Nothing ticked: the Delete of a site takes none of what it added to the browser. */
 export const KEEP_ALL: DeleteChoice = { integrations: [], extensions: [] }
 
+/** What the removal of one integration answers: it went, with a note when the IPFS node did not let go of what it kept; or it stayed, and why. */
+export type IntegrationRemoval = { readonly ok: true, readonly keptFilesRemain?: boolean } | { readonly ok: false, readonly reason: string }
+
 export interface ProvidedIntegrationsDeps {
-  /** The integrations the origin added to the browser, each by the id the removal takes. */
-  readonly providedBy: (origin: string) => ReadonlyArray<{ readonly id: string }>
+  /** The integrations the origin added to the browser, each by the id the removal takes and the principal it runs as (a widget has none). */
+  readonly providedBy: (origin: string) => ReadonlyArray<{ readonly id: string, readonly principal?: string }>
   /** The ids the person ticked to remove; an id the origin did not add is ignored, and every other integration stays. */
   readonly chosen: readonly string[]
   /** `removeIntegration`, through the one queue installs share; a refusal comes back as a reason. */
-  readonly remove: (id: string) => Promise<{ readonly ok: true } | { readonly ok: false, readonly reason: string }>
+  readonly remove: (id: string) => Promise<IntegrationRemoval>
   /** Forgets the version of the site the person kept the old one of, which a removal that left nothing behind has forgotten already. */
   readonly forgetKeptVersion?: (origin: string) => void
+  /** Told of each integration that went, with its principal, so the steps after this one can forget what the plan spared while it was installed. */
+  readonly removed?: (origin: string, gone: { readonly id: string, readonly principal?: string }, result: Extract<IntegrationRemoval, { ok: true }>) => void
 }
 
 /**
  * The step that takes away the integrations of the site that the person ticked: each goes through the removal an
- * install is taken back by (its host, its code grants, its record and rows, the standard it defined, and with the last one the
- * files it ran from), so it leaves nothing of its own running or granted. The others stay installed with everything they hold.
+ * install is taken back by (its host, its code grants, its record and rows, the standard it defined, what its code kept in the IPFS node,
+ * and with the last one the files it ran from), so it leaves nothing of its own running or granted. The others stay installed and keep what they hold under their own principal.
  * Every ticked integration is tried even when one is refused, and the step fails when any was, so the person is told. Runs after the site's
  * own grants and choices and before its storage, so no integration is left running over data that is gone.
  */
@@ -102,18 +107,42 @@ export function integrationsStep (deps: ProvidedIntegrationsDeps): DeleteStep {
       const provided = deps.providedBy(origin)
       const going = provided.filter(({ id }) => deps.chosen.includes(id))
       const failures: string[] = []
-      for (const { id } of going) {
+      for (const each of going) {
         try {
-          const removed = await deps.remove(id)
-          if (!removed.ok) failures.push(`${id} (${removed.reason})`)
+          const removed = await deps.remove(each.id)
+          if (removed.ok) deps.removed?.(origin, each, removed)
+          else failures.push(`${each.id} (${removed.reason})`)
         } catch (error) {
-          failures.push(`${id} (${String(error)})`)
+          failures.push(`${each.id} (${String(error)})`)
         }
       }
       if (failures.length > 0) throw new Error(`could not remove ${failures.join(', ')}`)
       if (going.length === provided.length) deps.forgetKeptVersion?.(origin)
     }
   }
+}
+
+/**
+ * The step that tells the person when the IPFS node did not let go of what a removed integration kept. The removal of an integration forgets its
+ * files itself and only warns when the node refuses, and a removed integration is no longer listed as keeping anything, so this is the one place the
+ * Delete can say so. `remain` holds the origins whose removal reported it.
+ */
+export function removedFilesStep (remain: Set<string>): DeleteStep {
+  return {
+    name: 'files kept through IPFS',
+    run: (origin) => {
+      if (remain.delete(origin)) throw new Error('the IPFS node did not let go of what a removed integration kept')
+    }
+  }
+}
+
+/**
+ * The step that gives back what the permissions step took from an integration that stays installed and holds its standing under the site's
+ * origin: the dashboard in use reads the list of what is installed by a grant that is the site's. `restore` does nothing when the dashboard in use is
+ * another, or was taken away by this Delete.
+ */
+export function keptDashboardStep (restore: (origin: string) => void): DeleteStep {
+  return { name: 'the list its dashboard reads', run: restore }
 }
 
 export interface CarriedExtensionsDeps {
@@ -144,15 +173,6 @@ export function extensionsStep (deps: CarriedExtensionsDeps): DeleteStep {
       if (failures.length > 0) throw new Error(`could not remove ${failures.join(', ')}`)
     }
   }
-}
-
-/**
- * The principals of the installed integrations of a site that the person did not tick. What the site's Delete forgets for its integrations
- * (their address choices, what they asked the IPFS node to keep) is spared for these, since they stay in the browser; the ticked ones are
- * taken back whole by their removal.
- */
-export function keptIntegrationPrincipals (provided: ReadonlyArray<{ readonly id: string, readonly principal?: string }>, chosen: readonly string[]): string[] {
-  return provided.flatMap(({ id, principal }) => principal === undefined || chosen.includes(id) ? [] : [principal])
 }
 
 /**

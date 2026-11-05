@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { providedBy } from '../../integrations/install-entry-points.js'
 import { extensionsCarriedFrom } from '../../integrations/carried-extensions.js'
 import type { HeldCarried } from '../../integrations/carried-extensions.js'
-import { deleteSiteData, extensionsStep, integrationsStep, keptIntegrationPrincipals } from '../delete-site-data.js'
+import { deleteSiteData, extensionsStep, integrationsStep } from '../delete-site-data.js'
 import type { DeletePlan } from '../delete-site-data.js'
 
 // What the Delete of a site takes away of what it added to the browser is the person's choice, item by item, and each item
@@ -128,12 +128,19 @@ describe('the Delete of a site that added an integration and carries an extensio
   })
 })
 
-describe('keptIntegrationPrincipals', () => {
-  const provided = [{ id: `${ORIGIN}#score`, principal: `integration:${ORIGIN}#score` }, { id: `${ORIGIN}#feed`, principal: `integration:${ORIGIN}#feed` }, { id: `${ORIGIN}#widget` }]
+describe('a library of the site', () => {
+  const LIBRARY = `${ORIGIN}#adder`
+  const library = { id: LIBRARY, origin: ORIGIN, name: 'Shared adder', type: 'library' as const, builtIn: false, widget: undefined }
 
-  it('names the principals of the integrations that were not ticked, so what they hold is spared; a widget has none', () => {
-    expect(keptIntegrationPrincipals(provided, [])).toEqual([`integration:${ORIGIN}#score`, `integration:${ORIGIN}#feed`])
-    expect(keptIntegrationPrincipals(provided, [`${ORIGIN}#score`])).toEqual([`integration:${ORIGIN}#feed`])
-    expect(keptIntegrationPrincipals(provided, [`${ORIGIN}#score`, `${ORIGIN}#feed`])).toEqual([])
+  it('is no item of the Delete: ticking its id removes nothing, and so can never be removed twice or fail', async () => {
+    const removed: string[] = []
+    const entries = [entry(SCORE, ORIGIN, 'Site score'), library]
+    const step = integrationsStep({
+      providedBy: (origin) => providedBy({ entries: () => entries as never, privateSession: false }, origin),
+      chosen: [LIBRARY, SCORE],
+      remove: async (id) => { removed.push(id); return { ok: true } }
+    })
+    await step.run(ORIGIN)
+    expect(removed).toEqual([SCORE])
   })
 })

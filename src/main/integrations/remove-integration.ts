@@ -12,7 +12,7 @@ import type { UpdateKept } from './update-kept.js'
 export type RemoveRefusal = 'unknown' | 'built-in' | 'private-session' | 'host-running' | 'not-saved'
 
 export type RemoveResult =
-  | { readonly ok: true, readonly bundleReleased: boolean }
+  | { readonly ok: true, readonly bundleReleased: boolean, readonly keptFilesRemain?: true }
   | { readonly ok: false, readonly reason: RemoveRefusal }
 
 export interface RemoveDeps {
@@ -87,23 +87,26 @@ async function removeHosted (deps: RemoveDeps, id: string, principal: Principal,
   if (declaration?.type === 'standard') deps.registry.uninstall(declaration.code, { official: false, host: origin })
   // Only now: the row is unlisted and the grants are gone, so nothing can start the host again while the node is asked. A node that cannot
   // be asked does not stop the removal: the forget names the partitions anew before it rejects, so a reinstall finds nothing, and a
-  // refusal would find nothing to retry.
+  // refusal would find nothing to retry. The result says so, since nothing else will: a retry finds no principal that kept anything.
+  let keptFilesRemain = false
   try {
     await deps.forgetKept(principal)
   } catch (error) {
+    keptFilesRemain = true
     console.warn(`[integrations] what ${principal} kept in the IPFS node may remain: ${String(error)}`)
   }
+  const done = (bundleReleased: boolean): RemoveResult => ({ ok: true, bundleReleased, ...(keptFilesRemain ? { keptFilesRemain: true as const } : {}) })
   const left = deps.integrations.entries().filter((entry) => !entry.builtIn && entry.origin === origin)
-  if (left.some((entry) => entry.type !== 'library')) return { ok: true, bundleReleased: false }
+  if (left.some((entry) => entry.type !== 'library')) return done(false)
   // A library entry is not listed for removal on its own, so it goes with the last integration of its site.
   for (const entry of left) {
     try {
       if (entry.principal !== undefined) deps.use.forgetPrincipal(entry.principal)
     } catch (error) {
       console.warn(`[integrations] the grants of ${entry.id} could not be removed: ${String(error)}`)
-      return { ok: true, bundleReleased: false }
+      return done(false)
     }
-    if (!deps.integrations.uninstall(entry.id).ok) return { ok: true, bundleReleased: false }
+    if (!deps.integrations.uninstall(entry.id).ok) return done(false)
   }
   // The site has nothing left here, so nothing remembers which version of it was turned down.
   deps.updateKept?.forget(origin)
@@ -111,7 +114,7 @@ async function removeHosted (deps: RemoveDeps, id: string, principal: Principal,
     await deps.bundles.release(origin)
   } catch (error) {
     console.warn(`[integrations] the files of ${origin} could not be removed: ${String(error)}`)
-    return { ok: true, bundleReleased: false }
+    return done(false)
   }
-  return { ok: true, bundleReleased: true }
+  return done(true)
 }

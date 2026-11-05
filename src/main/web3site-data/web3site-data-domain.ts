@@ -25,6 +25,8 @@ export interface SiteDataStatus {
   readonly providedIntegrations: readonly ProvidedItem[]
   /** The extensions the site carried and the person added: listed and ticked the same way. */
   readonly providedExtensions: readonly ProvidedItem[]
+  /** The names of the libraries the site added: no item of their own, they go with the last of its integrations, and the line after a Delete names them then. */
+  readonly libraries: readonly string[]
 }
 
 export type OpenFolderReply = { readonly ok: true } | { readonly ok: false, readonly reason: string }

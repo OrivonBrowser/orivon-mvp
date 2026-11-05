@@ -58,6 +58,8 @@ export interface Connections {
    * that stay in the browser). Throws when the choices could not be forgotten, and then forgets nothing.
    */
   forget: (origin: string, keeping?: readonly string[]) => void
+  /** Delete for integrations that were removed from the browser: their records, marks and address choices. The site's own and every other integration's stay. Throws when the choices could not be forgotten, and then forgets nothing. */
+  forgetPrincipals: (principals: readonly string[]) => void
   /** Clear data's "Site settings and permissions": the records, marks and address choices of every site. An integration's stay. */
   forgetAllSites: () => void
   onChange: (listener: () => void) => () => void
@@ -171,6 +173,13 @@ export function createConnections (options: ConnectionsOptions): Connections {
     if (!edit.ok) throw new Error(`the address choices could not be forgotten: ${edit.reason}`)
   }
 
+  function forgetWhere (goes: (principal: string) => boolean): void {
+    forgetChoices(goes)
+    const before = records.length
+    records = records.filter((record) => !goes(record.principal))
+    if (records.length !== before) save()
+  }
+
   return {
     get: (principal, code) => records.find((record) => sameCaller(record, principal, code)),
     list: () => records,
@@ -195,11 +204,10 @@ export function createConnections (options: ConnectionsOptions): Connections {
       save()
     },
     forget (origin, keeping = []) {
-      const goes = (principal: string): boolean => belongsToOrigin(principal, origin) && !keeping.includes(principal)
-      forgetChoices(goes)
-      const before = records.length
-      records = records.filter((record) => !goes(record.principal))
-      if (records.length !== before) save()
+      forgetWhere((principal) => belongsToOrigin(principal, origin) && !keeping.includes(principal))
+    },
+    forgetPrincipals (principals) {
+      forgetWhere((principal) => principals.includes(principal))
     },
     forgetAllSites () {
       forgetChoices(isSitePrincipal)

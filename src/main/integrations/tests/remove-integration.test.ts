@@ -90,7 +90,7 @@ describe('removing an installed integration', () => {
     const made = await installed('search')
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const result = await removeIntegration(depsOf(made, undefined, async () => { throw new Error('the IPFS node is off') }), SEARCH)
-    expect(result).toEqual({ ok: true, bundleReleased: true })
+    expect(result).toEqual({ ok: true, bundleReleased: true, keptFilesRemain: true })
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('the IPFS node is off'))
     warn.mockRestore()
     expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])

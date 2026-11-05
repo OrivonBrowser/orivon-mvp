@@ -1,11 +1,12 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Integration } from '../../../contracts/index.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { validateModule } from '../../../standards/validate-module.js'
 import { deleteSiteData, integrationsStep } from '../../web3site-data/delete-site-data.js'
-import { providedBy } from '../install-entry-points.js'
+import { libraryNamesOf, providedBy } from '../install-entry-points.js'
 import { removeIntegration } from '../remove-integration.js'
 import type { RemoveDeps } from '../remove-integration.js'
-import { ORIGIN, TRADE, createRig, scoreDeclaration, searchDeclaration, standardDeclaration, tradeFile } from './install-rig.js'
+import { ORIGIN, TRADE, createRig, scoreDeclaration, searchDeclaration, sha256, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 
 // The Delete of a site that added integrations, over the real install and the real removal: the step lists what the site added,
@@ -73,6 +74,39 @@ describe('Delete of a site that added integrations', () => {
     for (const id of ['score', 'search', 'trade']) expect(made.ledger.granted(principalOf(id))).toEqual([])
     expect(made.registry.view.lookup(TRADE)).toBeNull()
     expect(await made.bundles.pinnedHash(ORIGIN)).toBeUndefined()
+  })
+
+  describe('with a library installed beside them', () => {
+    const wasm = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00])
+    const library = { type: 'library', id: 'adder', name: 'Shared adder', library: 'lib.add@1.0.0', module: 'lib/add.wasm', hash: sha256(wasm) } as unknown as Integration
+
+    async function withLibrary (): Promise<Rig> {
+      const keep = vi.fn(async () => ({ ok: true as const, stored: true }))
+      const made = createRig({ site: { integrations: [scoreDeclaration(), searchDeclaration(), library], files: { 'lib/add.wasm': wasm } }, libraries: { keep } })
+      rigs.push(made)
+      expect((await made.runner.install({ hintedUrl: ORIGIN })).outcome).toBe('installed')
+      return made
+    }
+
+    it('offers the integrations and not the library, which is named apart', async () => {
+      const made = await withLibrary()
+      expect(providedBy(made.integrations, ORIGIN).map((entry) => entry.name)).toEqual(['Site score', 'Site search'])
+      expect(libraryNamesOf(made.integrations, ORIGIN)).toEqual(['Shared adder'])
+    })
+
+    it('keeps the library while an integration of the site stays', async () => {
+      const made = await withLibrary()
+      expect(await deleteSiteData(planOf(made, [`${ORIGIN}#score`]), ORIGIN)).toEqual({ ok: true, failed: [] })
+      expect(libraryNamesOf(made.integrations, ORIGIN)).toEqual(['Shared adder'])
+      expect(await made.bundles.pinnedHash(ORIGIN)).toBeDefined()
+    })
+
+    it('takes the library with the last integration of the site, and reports no failure for it, however the integrations were ticked', async () => {
+      const made = await withLibrary()
+      expect(await deleteSiteData(planOf(made, [`${ORIGIN}#score`, `${ORIGIN}#search`, `${ORIGIN}#adder`]), ORIGIN)).toEqual({ ok: true, failed: [] })
+      expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
+      expect(await made.bundles.pinnedHash(ORIGIN)).toBeUndefined()
+    })
   })
 
   it('names integrations when one cannot be removed, and removes the others', async () => {
