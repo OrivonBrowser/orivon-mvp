@@ -127,7 +127,7 @@ export function createIntegrationVerdicts (deps: IntegrationVerdictsDeps): Integ
       const next = waiting.shift()
       if (next === undefined) return
       running += 1
-      void next().finally(() => { running -= 1; pump() })
+      next().finally(() => { running -= 1; pump() }).catch((error: unknown) => { console.error('[integrations] a verdict could not be kept:', error) })
     }
   }
 

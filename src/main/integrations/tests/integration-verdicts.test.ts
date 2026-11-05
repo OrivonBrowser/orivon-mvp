@@ -73,6 +73,7 @@ function rig (entries: readonly IntegrationEntry[], grantList: readonly Integrat
   const scores: IntegrationVerdictsDeps['scores'] = {
     integrationKnown: (identity) => known.get(integrationIdOf(identity) ?? ''),
     integrationFor: async (identity) => await new Promise<MixedVerdict>((resolve, reject) => {
+      if (identity === undefined) throw new Error('asked about no identity')
       asks.push({
         identity,
         answer: async (verdict) => {
