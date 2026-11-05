@@ -5,7 +5,7 @@ import { MAX_BTC_FEE_RATE } from '../../../../payments/fees.js'
 import { readSignedBitcoinTransaction } from '../../../../wallet/btc/btc-signed.js'
 import { confirmedLeg, LegError } from '../executor.js'
 import type { LegExecutor, LegState } from '../executor.js'
-import { MEMPOOL_GIVE_UP_MS } from '../bitcoin-transfer.js'
+import { MEMPOOL_GIVE_UP_MS, SEEN_STEP_MS } from '../bitcoin-transfer.js'
 import { REFUSAL_GRACE_MS } from '../executor.js'
 import { PortError } from '../ports.js'
 import type { Rig } from './rig.js'
@@ -58,13 +58,15 @@ describe('a Bitcoin transfer', () => {
     expect(r.btc.world.signs).toBe(1)
   })
 
-  it('calls a transaction the node forgot failed after three days, and not before', async () => {
+  it('calls a transaction the node forgot and refuses failed after three days, and not before', async () => {
     const r = rig()
     const executor = r.executor()
     const state = await executor.advance(await executor.start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal), r.signal)
-    const late = r.executor()
-    expect((await late.advance({ ...state, broadcastAt: NOW - MEMPOOL_GIVE_UP_MS + 1 }, r.signal)).phase).toBe('broadcast')
-    expect((await late.advance({ ...state, broadcastAt: NOW - MEMPOOL_GIVE_UP_MS - 1 }, r.signal)).phase).toBe('failed')
+    r.btc.world.sendError = new PortError('rejected')
+    r.clock.now = NOW + MEMPOOL_GIVE_UP_MS
+    expect((await executor.advance(state, r.signal)).phase).toBe('broadcast')
+    r.clock.now += 1
+    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'failed', failure: 'the network dropped the payment' })
   })
 
   it('stays signed while the node cannot be reached, waits out a refusal, and fails when the bytes stay unknown after the grace', async () => {
@@ -75,7 +77,10 @@ describe('a Bitcoin transfer', () => {
     expect((await executor.advance(state, r.signal)).phase).toBe('signed')
     r.btc.world.sendError = new PortError('rejected')
     expect((await executor.advance(state, r.signal)).phase).toBe('signed')
-    expect((await executor.advance({ ...state, signedAt: NOW - REFUSAL_GRACE_MS - 1 }, r.signal)).phase).toBe('failed')
+    r.clock.now = NOW + REFUSAL_GRACE_MS
+    expect((await executor.advance(state, r.signal)).phase).toBe('signed')
+    r.clock.now += 1
+    expect((await executor.advance(state, r.signal)).phase).toBe('failed')
     r.btc.world.confirmations.set(state.txid, 0)
     expect((await executor.advance(state, r.signal)).phase).toBe('confirming')
   })
@@ -86,7 +91,8 @@ describe('a Bitcoin leg signed and not yet sent when the site stops accepting th
     const r = rig()
     const executor = r.executor()
     const state = await executor.start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal)
-    const gone = await executor.abandon?.({ ...state, signedAt: NOW - REFUSAL_GRACE_MS - 1 }, r.signal)
+    r.clock.now = NOW + REFUSAL_GRACE_MS + 1
+    const gone = await executor.abandon?.(state, r.signal)
     expect(gone).toMatchObject({ phase: 'failed', txid: state.txid })
     expect(gone?.failure).toMatch(/before it was sent/)
     expect(r.btc.world.sent).toHaveLength(0)
@@ -96,22 +102,24 @@ describe('a Bitcoin leg signed and not yet sent when the site stops accepting th
     const r = rig()
     const executor = r.executor()
     const state = await executor.start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal)
-    const late = { ...state, signedAt: NOW - REFUSAL_GRACE_MS - 1 }
+    r.clock.now = NOW + REFUSAL_GRACE_MS + 1
     r.btc.world.confirmations.set(state.txid, 0)
-    expect(await executor.abandon?.(late, r.signal)).toEqual(late)
+    expect(await executor.abandon?.(state, r.signal)).toEqual(state)
     r.btc.world.confirmations.delete(state.txid)
     const sent = await executor.advance(state, r.signal)
     expect(await executor.abandon?.(sent, r.signal)).toEqual(sent)
     r.btc.port.confirmations = async () => { throw new PortError('unavailable') }
-    expect(await executor.abandon?.(late, r.signal)).toBeUndefined()
+    expect(await executor.abandon?.(state, r.signal)).toBeUndefined()
   })
 
   it('waits inside the grace for a leg the node does not know yet: a send that timed out may still show', async () => {
     const r = rig()
     const executor = r.executor()
     const state = await executor.start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal)
-    expect(await executor.abandon?.({ ...state, signedAt: NOW - REFUSAL_GRACE_MS }, r.signal)).toBeUndefined()
-    expect(await executor.abandon?.({ ...state, signedAt: NOW - REFUSAL_GRACE_MS - 1 }, r.signal)).toMatchObject({ phase: 'failed' })
+    r.clock.now = NOW + REFUSAL_GRACE_MS
+    expect(await executor.abandon?.(state, r.signal)).toBeUndefined()
+    r.clock.now += 1
+    expect(await executor.abandon?.(state, r.signal)).toMatchObject({ phase: 'failed' })
   })
 })
 
@@ -203,7 +211,7 @@ describe('a Bitcoin transfer whose send may have reached the node', () => {
     const r = rig()
     const { executor, tried } = await timedOut(r, 9 * MINUTE + 50_000)
     r.btc.world.sendError = new PortError('rejected')
-    r.clock.now = (tried.broadcastAt as number) + REFUSAL_GRACE_MS
+    r.clock.now = NOW + 9 * MINUTE + 50_000 + REFUSAL_GRACE_MS
     expect((await executor.advance(tried, r.signal)).phase).toBe('signed')
     r.clock.now += 1
     expect(await executor.advance(tried, r.signal)).toMatchObject({ phase: 'failed', failure: 'the network did not accept the payment' })
@@ -214,7 +222,8 @@ describe('a Bitcoin transfer whose send may have reached the node', () => {
     const { executor, tried } = await timedOut(r, 9 * MINUTE + 50_000)
     r.btc.world.sendError = new PortError('rejected')
     r.btc.world.confirmations.set(tried.txid, 0)
-    expect(await executor.advance(tried, r.signal)).toMatchObject({ phase: 'confirming', broadcastAt: tried.broadcastAt })
+    r.clock.now += 15_000
+    expect(await executor.advance(tried, r.signal)).toMatchObject({ phase: 'confirming', broadcastAt: NOW + 9 * MINUTE + 50_000 })
   })
 
   it('stamps nothing for a send that did nothing, so the grace still counts from signing', async () => {
@@ -237,10 +246,12 @@ describe('a Bitcoin transfer whose send may have reached the node', () => {
     r.btc.world.sendError = new PortError('unknown')
     const tried = await executor.advance(sent, r.signal)
     expect(tried).toMatchObject({ phase: 'broadcast', broadcastAt: r.clock.now })
-    r.btc.world.sendError = null
+    r.btc.world.sendError = new PortError('rejected')
     r.clock.now = NOW + MEMPOOL_GIVE_UP_MS + 5_000
+    expect(await executor.advance(tried, r.signal)).toEqual(tried)
+    r.clock.now = NOW + MEMPOOL_GIVE_UP_MS - 10_000 + MEMPOOL_GIVE_UP_MS
     expect((await executor.advance(tried, r.signal)).phase).toBe('broadcast')
-    r.clock.now = (tried.broadcastAt as number) + MEMPOOL_GIVE_UP_MS + 1
+    r.clock.now += 1
     expect(await executor.advance(tried, r.signal)).toMatchObject({ phase: 'failed', failure: 'the network dropped the payment' })
   })
 
@@ -255,15 +266,142 @@ describe('a Bitcoin transfer whose send may have reached the node', () => {
     expect(await executor.advance(sent, r.signal)).toEqual(sent)
   })
 
+  it('reads the node in the step of a send that timed out, so a first send that was mined reads paid and one that is pooled reads confirming', async () => {
+    const r = rig()
+    const executor = r.executor()
+    const signed = await executor.start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal)
+    r.clock.now = NOW + MINUTE
+    r.btc.world.sendError = new PortError('unknown')
+    r.btc.world.confirmations.set(signed.txid, 1)
+    expect(await executor.advance(signed, r.signal)).toMatchObject({ phase: 'done', delivered: AMOUNT.toString(), broadcastAt: NOW + MINUTE })
+    r.btc.world.confirmations.set(signed.txid, 0)
+    expect(await executor.advance(signed, r.signal)).toMatchObject({ phase: 'confirming', broadcastAt: NOW + MINUTE })
+    expect(r.btc.world.sent).toHaveLength(0)
+  })
+
+  it('does not send again in the step of a send that timed out', async () => {
+    const r = rig()
+    const { tried } = await timedOut(r, MINUTE)
+    expect(tried).toMatchObject({ phase: 'signed', broadcastAt: NOW + MINUTE })
+    expect(r.btc.world.sent).toHaveLength(0)
+  })
+
+  it('waits a grace after a relaunch even when the stamp of a send cut off at quit was never saved', async () => {
+    const r = rig()
+    const signed = await r.executor().start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal)
+    r.clock.now = NOW + 21 * MINUTE
+    const relaunched = r.executor()
+    r.btc.world.sendError = new PortError('rejected')
+    expect(await relaunched.advance(signed, r.signal)).toEqual(signed)
+    r.clock.now = NOW + 21 * MINUTE + REFUSAL_GRACE_MS
+    expect((await relaunched.advance(signed, r.signal)).phase).toBe('signed')
+    r.clock.now += 1
+    expect((await relaunched.advance(signed, r.signal)).phase).toBe('failed')
+  })
+
+  it('waits a grace after a relaunch before it gives up a leg that was signed and not sent', async () => {
+    const r = rig()
+    const signed = await r.executor().start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal)
+    r.clock.now = NOW + 21 * MINUTE
+    const relaunched = r.executor()
+    expect(await relaunched.abandon?.(signed, r.signal)).toBeUndefined()
+    r.clock.now = NOW + 21 * MINUTE + REFUSAL_GRACE_MS
+    expect(await relaunched.abandon?.(signed, r.signal)).toBeUndefined()
+    r.clock.now += 1
+    expect(await relaunched.abandon?.(signed, r.signal)).toMatchObject({ phase: 'failed' })
+  })
+
+  it('waits a grace after a relaunch before it calls a sent leg dropped three days on, whatever stamp the saved state holds', async () => {
+    const r = rig()
+    const executor = r.executor()
+    const sent = await executor.advance(await executor.start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal), r.signal)
+    r.clock.now = NOW + MEMPOOL_GIVE_UP_MS + MINUTE
+    const relaunched = r.executor()
+    r.btc.world.sendError = new PortError('rejected')
+    expect(await relaunched.advance(sent, r.signal)).toEqual(sent)
+    r.clock.now += REFUSAL_GRACE_MS + 1
+    expect((await relaunched.advance(sent, r.signal)).phase).toBe('failed')
+  })
+
   it('is not given up unsent inside the grace of a send that timed out, and is a grace after it', async () => {
     const r = rig()
     const { executor, tried } = await timedOut(r, 9 * MINUTE + 50_000)
     r.btc.world.sendError = null
     r.clock.now = NOW + 10 * MINUTE + 5_000
     expect(await executor.abandon?.(tried, r.signal)).toBeUndefined()
-    r.clock.now = (tried.broadcastAt as number) + REFUSAL_GRACE_MS
+    r.clock.now = NOW + 9 * MINUTE + 50_000 + REFUSAL_GRACE_MS
     expect(await executor.abandon?.(tried, r.signal)).toBeUndefined()
     r.clock.now += 1
     expect(await executor.abandon?.(tried, r.signal)).toMatchObject({ phase: 'failed', failure: expect.stringMatching(/before it was sent/) })
+  })
+})
+
+describe('a Bitcoin transfer the node may still carry three days on', () => {
+  const HOUR = 3_600_000
+  /** A leg sent at `NOW` whose node now answers nothing for it. */
+  async function forgotten (r: Rig): Promise<{ executor: LegExecutor, sent: LegState }> {
+    const executor = r.executor()
+    const sent = await executor.advance(await executor.start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal), r.signal)
+    return { executor, sent }
+  }
+
+  it('is not given up in a step whose resend the node took, and is only a give-up time after the resend that was last taken', async () => {
+    const r = rig()
+    const { executor, sent } = await forgotten(r)
+    r.clock.now = NOW + MEMPOOL_GIVE_UP_MS + 5_000
+    const again = await executor.advance(sent, r.signal)
+    expect(again).toMatchObject({ phase: 'broadcast', broadcastAt: r.clock.now })
+    expect(r.btc.world.sent).toHaveLength(2)
+    r.btc.world.sendError = new PortError('rejected')
+    r.clock.now += 15_000
+    expect(await executor.advance(again, r.signal)).toEqual(again)
+    r.clock.now = NOW + 2 * MEMPOOL_GIVE_UP_MS + 5_000
+    expect((await executor.advance(again, r.signal)).phase).toBe('broadcast')
+    r.clock.now += 1
+    expect((await executor.advance(again, r.signal)).phase).toBe('failed')
+  })
+
+  it('is not given up in a step whose resend timed out', async () => {
+    const r = rig()
+    const { executor, sent } = await forgotten(r)
+    r.clock.now = NOW + MEMPOOL_GIVE_UP_MS + 5_000
+    r.btc.world.sendError = new PortError('unknown')
+    expect(await executor.advance(sent, r.signal)).toMatchObject({ phase: 'broadcast', broadcastAt: r.clock.now })
+  })
+
+  it('sends the bytes again before it gives up, so a node that takes them back keeps the leg', async () => {
+    const r = rig()
+    const { executor, sent } = await forgotten(r)
+    r.clock.now = NOW + MEMPOOL_GIVE_UP_MS + 1
+    expect((await executor.advance(sent, r.signal)).phase).toBe('broadcast')
+    expect(r.btc.world.sent).toHaveLength(2)
+  })
+
+  it('counts the three days from the last read that found the transaction, a pooled one included', async () => {
+    const r = rig()
+    const { executor, sent } = await forgotten(r)
+    r.clock.now = NOW + 60 * HOUR
+    r.btc.world.confirmations.set(sent.txid, 0)
+    const seen = await executor.advance(sent, r.signal)
+    expect(seen).toMatchObject({ phase: 'confirming', seenAt: NOW + 60 * HOUR })
+    r.btc.world.confirmations.delete(sent.txid)
+    r.btc.world.sendError = new PortError('rejected')
+    r.clock.now = NOW + 60 * HOUR + MEMPOOL_GIVE_UP_MS
+    expect((await executor.advance(seen, r.signal)).phase).toBe('confirming')
+    r.clock.now += 1
+    expect(await executor.advance(seen, r.signal)).toMatchObject({ phase: 'failed', failure: 'the network dropped the payment' })
+  })
+
+  it('moves the time it last saw the transaction only a step at a time, so a pooled leg does not rewrite its file at every poll', async () => {
+    const r = rig()
+    const { executor, sent } = await forgotten(r)
+    r.btc.world.confirmations.set(sent.txid, 0)
+    r.clock.now = NOW + HOUR
+    const seen = await executor.advance(sent, r.signal)
+    expect(seen).toMatchObject({ seenAt: NOW + HOUR })
+    r.clock.now += SEEN_STEP_MS - 1
+    expect(await executor.advance(seen, r.signal)).toEqual(seen)
+    r.clock.now += 1
+    expect(await executor.advance(seen, r.signal)).toMatchObject({ seenAt: r.clock.now })
   })
 })

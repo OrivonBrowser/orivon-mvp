@@ -37,13 +37,14 @@ const asLegError = (error: unknown): LegError => error instanceof LegError ? err
 
 export function createDirectTransferExecutor (deps: DirectExecutorDeps): LegExecutor {
   const nonces = deps.nonces ?? createNonceLedger(deps.now)
+  const startedAt = deps.now()
   const ethereumFor = (origin: string): EthereumDeps => {
     const { eth, sign } = deps.portsFor(origin)
-    return { now: deps.now, testNetworks: deps.testNetworks, receiptsProvable: deps.receiptsProvable, eth, sign, nonces }
+    return { now: deps.now, startedAt, testNetworks: deps.testNetworks, receiptsProvable: deps.receiptsProvable, eth, sign, nonces }
   }
   const bitcoinFor = (origin: string): BitcoinDeps => {
     const { btc, sign } = deps.portsFor(origin)
-    return { now: deps.now, btc, sign }
+    return { now: deps.now, startedAt, btc, sign }
   }
 
   async function begin (input: ConfirmedLeg, signal: AbortSignal): Promise<LegState> {

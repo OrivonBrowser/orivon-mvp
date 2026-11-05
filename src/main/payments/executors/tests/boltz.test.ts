@@ -10,7 +10,7 @@ import { validInvoice } from '../../../../payments/lightning/tests/invoice-build
 import type { BoltzPorts } from '../boltz-ports.js'
 import { createBoltzExecutor, PAID_WORDS, STATUS_BACKOFF_MS } from '../boltz.js'
 import type { LegState } from '../executor.js'
-import { LegError, RefundAccountError } from '../executor.js'
+import { LegError, REFUSAL_GRACE_MS, RefundAccountError } from '../executor.js'
 import { PortError } from '../ports.js'
 import { BACKGROUND, claimOf, INVOICE, NOW, OWN_ADDRESS, PAYER, PREIMAGE, rig, STRANGER_ADDRESS, TIMEOUT } from './boltz-rig.js'
 import type { Rig } from './boltz-rig.js'
@@ -122,15 +122,38 @@ describe('the lockup of a swap', () => {
 })
 
 describe('a lockup held until it is sent', () => {
-  it.each<[string, (r: Rig) => (() => number) | undefined]>([
-    ['the invoice has lapsed', () => () => NOW + 86_400_000],
-    ['too few blocks remain before the refund height', (r) => { r.w.tip = TIMEOUT - 10; return undefined }]
-  ])('is not sent once %s, and fails the leg', async (_name, change) => {
+  it.each<[string, (r: Rig) => void]>([
+    ['the invoice has lapsed', (r) => { r.w.now = NOW + 86_400_000 }],
+    ['too few blocks remain before the refund height', (r) => { r.w.tip = TIMEOUT - 10 }]
+  ])('is not sent once %s, and fails the leg a grace after the launch that met it', async (_name, change) => {
     const r = rig()
     const started = await r.executor().start(await r.confirm(), r.signal)
-    const later = change(r)
-    const executor = later === undefined ? r.executor() : createBoltzExecutor({ ...r.deps, now: later })
+    change(r)
+    // A launch after the change: the grace counts from it, whatever the age of the signature.
+    const executor = r.executor()
+    const at = r.w.now
+    expect((await executor.advance(started, r.signal)).phase).toBe('signed')
+    r.w.now = at + REFUSAL_GRACE_MS
+    expect((await executor.advance(started, r.signal)).phase).toBe('signed')
+    r.w.now += 1
     expect((await executor.advance(started, r.signal)).phase).toBe('failed')
+    expect(r.w.sent).toHaveLength(0)
+  })
+
+  it('is not failed as lapsed inside the grace of a send that timed out, and is a grace after it', async () => {
+    const r = rig()
+    const executor = r.executor()
+    const started = await executor.start(await r.confirm(), r.signal)
+    r.w.now = NOW + 60_000
+    r.w.sendError = new PortError('unknown')
+    const tried = await executor.advance(started, r.signal)
+    expect(tried).toMatchObject({ phase: 'signed', broadcastAt: NOW + 60_000 })
+    r.w.sendError = null
+    r.w.tip = TIMEOUT - 10
+    r.w.now = NOW + 60_000 + REFUSAL_GRACE_MS
+    expect(await executor.advance(tried, r.signal)).toEqual(tried)
+    r.w.now += 1
+    expect(await executor.advance(tried, r.signal)).toMatchObject({ phase: 'failed', failure: 'the swap lapsed before the coins were locked' })
     expect(r.w.sent).toHaveLength(0)
   })
 

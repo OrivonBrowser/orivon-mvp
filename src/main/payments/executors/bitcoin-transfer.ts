@@ -8,10 +8,9 @@ import { decodeAddress } from '../../../wallet/btc/btc-address.js'
 import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
 import { estimateVSize, readPsbt, viewInputsForFee, viewOutputs } from '../../../wallet/btc/psbt-inspect.js'
 import type { ConfirmedLeg, LegState, Payer } from './executor.js'
-import { failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse } from './executor.js'
+import { failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse, sentLately } from './executor.js'
 import type { BtcPort, SignPort } from './ports.js'
 import { PortError } from './ports.js'
-import { sentLately } from './thorchain-state.js'
 
 export const EXECUTOR_ID = 'direct-transfer'
 
@@ -19,9 +18,13 @@ export const EXECUTOR_ID = 'direct-transfer'
 export const BITCOIN_CONFIRMATIONS = 1
 /** How long a broadcast transaction may stay unknown to the node, sent again each time, before the leg is called failed: the mempool dropped it. */
 export const MEMPOOL_GIVE_UP_MS = 72 * 3_600_000
+/** How often a read that finds the transaction moves `seenAt`: a step that saw it a moment ago leaves the saved state as it is. */
+export const SEEN_STEP_MS = 600_000
 
 export interface BitcoinDeps {
   readonly now: () => number
+  /** When the executor began: a quit or a crash cuts a send off before its stamp is saved, so every leg waits a grace after a launch before it is called refused, dropped or never sent. */
+  readonly startedAt: number
   readonly btc: BtcPort
   readonly sign: SignPort
 }
@@ -98,45 +101,54 @@ export async function advanceBitcoin (deps: BitcoinDeps, state: LegState, signal
   if (isAbsorbing(state.phase)) return state
   const raw = hexToBytes(state.signedHex)
   let current = state
-  let sent = false
+  // Whether a send was made in this step, taken or timed out: the same bytes are not sent again in it, and the leg is not called dropped in it.
+  let tried = false
   if (current.phase === 'signed') {
     try {
       await deps.btc.send(raw, signal)
-      sent = true
+      tried = true
       current = { ...current, phase: 'broadcast', broadcastAt: deps.now() }
     } catch (error) {
-      if (!(error instanceof PortError)) return current
-      // A send that timed out may have been taken: the leg stays signed, stamped with when it was tried, so that neither a refusal of the next
-      // send nor a node that does not list the transaction yet ends it as never sent until a grace has passed since.
-      if (error.kind === 'unknown') return { ...current, broadcastAt: deps.now() }
-      if (error.kind !== 'rejected') return current
-      // The node may already hold these bytes (a restart between the send and the save).
-      if (await deps.btc.confirmations(current.txid, signal).catch(() => null) === null) {
-        return sentLately(current, deps.now()) ? current : failed(current, 'the network did not accept the payment')
+      if (!(error instanceof PortError) || (error.kind !== 'unknown' && error.kind !== 'rejected')) return current
+      if (error.kind === 'unknown') {
+        // A send that timed out, or was cut off by the quit, may have been taken: the leg stays signed and stamped, and the node is read at once (a first send
+        // that was mined is paid), so that neither a refusal of the next send nor a node that does not list the transaction yet ends it as never sent until a grace has passed.
+        tried = true
+        current = { ...current, broadcastAt: deps.now() }
+      } else {
+        // The node may already hold these bytes (a restart between the send and the save).
+        const known = await deps.btc.confirmations(current.txid, signal).catch(() => undefined)
+        if (known === undefined) return current
+        if (known === null) return sentLately(current, deps.now(), deps.startedAt) ? current : failed(current, 'the network did not accept the payment')
+        current = { ...current, phase: 'broadcast', broadcastAt: current.broadcastAt ?? deps.now() }
       }
-      current = { ...current, phase: 'broadcast', broadcastAt: current.broadcastAt ?? deps.now() }
     }
   }
   const confirmations = await deps.btc.confirmations(current.txid, signal).catch(() => undefined)
   if (confirmations === undefined) return current
   if (confirmations === null) {
-    if (deps.now() - (current.broadcastAt ?? current.signedAt) > MEMPOOL_GIVE_UP_MS) return failed(current, 'the network dropped the payment')
-    // The same bytes again: a node that forgot the transaction takes it back, and one that knows it says so. One that timed out may have taken it, so it is
-    // stamped, and the leg is not called dropped until the three days have passed since (a resend the node took is not: the days count from the first send).
-    if (!sent && options.resend !== false) {
-      const timedOut = await deps.btc.send(raw, signal).then(() => false, (error: unknown) => error instanceof PortError && error.kind === 'unknown')
-      if (timedOut) return { ...current, broadcastAt: deps.now() }
+    // The same bytes again, before any give-up: a node that forgot the transaction takes it back, and one that knows it says so. A resend the node took, or that
+    // timed out, is a send recorded: the three days and the grace count from it, and the leg is not called dropped in the step that made it.
+    if (!tried && options.resend !== false) {
+      const sent = await deps.btc.send(raw, signal).then(() => 'taken' as const, (error: unknown) => error instanceof PortError && error.kind === 'unknown' ? 'unknown' as const : 'refused' as const)
+      if (sent !== 'refused') return { ...current, broadcastAt: deps.now() }
     }
-    return current
+    if (tried) return current
+    const last = Math.max(current.broadcastAt ?? current.signedAt, current.seenAt ?? 0)
+    return deps.now() - last > MEMPOOL_GIVE_UP_MS && !sentLately(current, deps.now(), deps.startedAt) ? failed(current, 'the network dropped the payment') : current
   }
-  return confirmations >= BITCOIN_CONFIRMATIONS ? { ...current, phase: 'done', delivered: current.expected.amount } : { ...current, phase: 'confirming' }
+  if (confirmations >= BITCOIN_CONFIRMATIONS) return { ...current, phase: 'done', delivered: current.expected.amount }
+  // Seen in the mempool or in a block: the three days a node may stay without the transaction count from the last time a read found it, moved at most once
+  // in SEEN_STEP_MS so that a poll every few seconds does not write the file each time.
+  const now = deps.now()
+  return { ...current, phase: 'confirming', ...(current.seenAt === undefined || now - current.seenAt >= SEEN_STEP_MS ? { seenAt: now } : {}) }
 }
 
 /** A leg signed and never sent: given up when the node does not know the bytes; as it is when it does; undefined when that cannot be read. */
 export async function abandonBitcoin (deps: BitcoinDeps, state: LegState, signal: AbortSignal): Promise<LegState | undefined> {
   if (state.phase !== 'signed') return state
   // A send that timed out or a restart between a send and its save leaves the leg signed while the network may still be about to show it: inside the grace it waits.
-  if (sentLately(state, deps.now())) return undefined
+  if (sentLately(state, deps.now(), deps.startedAt)) return undefined
   const seen = await deps.btc.confirmations(state.txid, signal).then((count) => ({ count }), () => undefined)
   if (seen === undefined) return undefined
   return seen.count === null ? failed(state, NOT_SENT_FAILURE) : state

@@ -70,7 +70,10 @@ export interface LegState {
   readonly txid: string
   readonly expected: Expected
   readonly signedAt: number
+  /** The last send of these bytes that was tried or taken, whatever it answered: the grace a node needs to show a transaction counts from here (`sentLately`). */
   readonly broadcastAt?: number
+  /** The last time a read found the transaction in the mempool or in a block; the three days a Bitcoin node may stay without it count from the later of this and `broadcastAt`. */
+  readonly seenAt?: number
   /** Why the leg failed, in Orivon's own words. */
   readonly failure?: string
   /** What the leg delivered to its destination once `done`, in base units of its `to` asset: what a later leg is quoted against, never the quote. */
@@ -164,5 +167,13 @@ export const ALLOWANCE_SENT_FAILURE = 'the site stopped accepting the payment be
 
 /** How long a refusal of bytes the explorer does not know yet is waited out: the node may say "already known" before the explorer has indexed the transaction. */
 export const REFUSAL_GRACE_MS = 600_000
+
+/**
+ * Whether a send of this leg may have been made lately enough that the network may still be about to show it. A send that timed out can have been taken,
+ * a node that lags says it does not know the bytes it was just sent, and a quit or a crash cuts a send off before its stamp is saved: inside the grace after
+ * the last send recorded (`broadcastAt`), or after signing when none is, and after the executor began (`startedAt`), a leg is waited on, never ended as refused,
+ * dropped or never sent.
+ */
+export const sentLately = (state: LegState, now: number, startedAt = 0): boolean => now - Math.max(state.broadcastAt ?? state.signedAt, startedAt) <= REFUSAL_GRACE_MS
 
 export const isAbsorbing = (phase: LegPhase): boolean => phase === 'done' || phase === 'failed'

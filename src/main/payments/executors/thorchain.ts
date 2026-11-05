@@ -41,6 +41,7 @@ const asLegError = (error: unknown): LegError => error instanceof LegError ? err
 export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecutor {
   const nonces = deps.nonces ?? createNonceLedger(deps.now)
   const network = deps.bitcoinNetwork ?? 'mainnet'
+  const startedAt = deps.now()
   const ethereumFor = (ports: ThorchainPorts): Parameters<typeof startEthereumDeposit>[0] => ({ now: deps.now, receiptsProvable: deps.receiptsProvable, ports, nonces })
 
   async function begin (input: ConfirmedLeg, signal: AbortSignal): Promise<ThorchainState> {
@@ -75,7 +76,7 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
     const payout: SwapPayout = { chain: to.chain, kind: to.kind, destination, notation: to.notation, ...(to.token === undefined ? {} : { token: to.token.contract }), minimum: prepared.output.toString() }
     if (from.chain === 'BTC') {
       const gasRate = vault.gasRate === null ? 0 : Number(vault.gasRate)
-      return await startBitcoinDeposit({ now: deps.now, ports }, input, { vault: vault.address, memo, amountSats: amount, gasRate }, payout, signal)
+      return await startBitcoinDeposit({ now: deps.now, startedAt, ports }, input, { vault: vault.address, memo, amountSats: amount, gasRate }, payout, signal)
     }
     const router = ethereumRouter()
     if (prepared.target.toLowerCase() !== router.toLowerCase()) return refuse('the prepared leg does not deposit to the router the browser trusts')
@@ -89,12 +90,12 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
     const ports = deps.portsFor(state.payer)
     if (state.swap.stage === 'swapping') return await advanceSwap({ ports }, state, signal)
     if (state.network === 'ethereum') return await advanceEthereumDeposit(ethereumFor(ports), state, signal)
-    const doubt = await bitcoinDepositRefusal({ now: deps.now, ports }, state, signal)
+    const doubt = await bitcoinDepositRefusal({ now: deps.now, startedAt, ports }, state, signal)
     if (doubt !== undefined) {
       const ended: ThorchainState = 'stop' in doubt ? { ...failed(state, doubt.stop), swap: state.swap } : state
       return ended
     }
-    const stepped = await advanceBitcoin({ now: deps.now, btc: ports.btc, sign: ports.sign }, state, signal)
+    const stepped = await advanceBitcoin({ now: deps.now, startedAt, btc: ports.btc, sign: ports.sign }, state, signal)
     // A step that ends with the deposit still unsent tried to send it: the node may be about to show it, so a later doubt waits out the grace.
     const held: ThorchainState = { ...stepped, ...(stepped.phase === 'signed' ? { broadcastAt: deps.now() } : {}), swap: state.swap }
     if (held.phase !== 'done') return held
@@ -131,7 +132,7 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
         if (ended !== undefined) settleHold(nonces, ended)
         return ended
       }
-      const gone = await abandonBitcoin({ now: deps.now, btc: ports.btc, sign: ports.sign }, state, signal)
+      const gone = await abandonBitcoin({ now: deps.now, startedAt, btc: ports.btc, sign: ports.sign }, state, signal)
       return gone === undefined ? undefined : { ...gone, swap: state.swap }
     },
     adopt: (state) => {

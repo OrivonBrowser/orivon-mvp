@@ -12,10 +12,10 @@ import { dataScriptOf } from '../../../wallet/btc/btc-build.js'
 import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
 import { estimateVSize, readPsbt, viewInputsForFee, viewOutputs } from '../../../wallet/btc/psbt-inspect.js'
 import type { ConfirmedLeg } from './executor.js'
-import { LegError, refuse } from './executor.js'
+import { LegError, refuse, sentLately } from './executor.js'
 import type { Coin } from './ports.js'
 import type { ThorchainPorts } from './thorchain-ports.js'
-import { DEPOSIT_VALID_MS, sentLately, THORCHAIN_EXECUTOR_ID } from './thorchain-state.js'
+import { DEPOSIT_VALID_MS, THORCHAIN_EXECUTOR_ID } from './thorchain-state.js'
 import type { SwapPayout, ThorchainState } from './thorchain-state.js'
 
 /** The share of THORChain's fee rate a deposit must pay, in percent: the size of a transaction is estimated before it is signed, so a hair under the rate is not a refusal. */
@@ -33,6 +33,8 @@ export interface BitcoinDepositPlan {
 
 export interface BitcoinDepositDeps {
   readonly now: () => number
+  /** When the executor began: see `BitcoinDeps`. */
+  readonly startedAt: number
   readonly ports: ThorchainPorts
 }
 
@@ -96,7 +98,7 @@ export async function bitcoinDepositRefusal (deps: BitcoinDepositDeps, state: Th
   if (seen === undefined) return { wait: true }
   if (seen !== null) return undefined
   const doubt = await heldDoubt(deps, state, signal)
-  return doubt !== undefined && 'stop' in doubt && sentLately(state, deps.now()) ? { wait: true } : doubt
+  return doubt !== undefined && 'stop' in doubt && sentLately(state, deps.now(), deps.startedAt) ? { wait: true } : doubt
 }
 
 async function heldDoubt (deps: BitcoinDepositDeps, state: ThorchainState, signal: AbortSignal): Promise<{ readonly stop: string } | { readonly wait: true } | undefined> {
