@@ -30,7 +30,7 @@ function driven () {
     const pull = pulls.shift()
     if (pull === undefined) buffered.push(outcome)
     else if ('error' in outcome) pull.reject(outcome.error)
-    else pull.resolve(outcome.step)
+    else pull.resolve(outcome.step as Step)
   }
   const iterator: AsyncIterator<unknown, unknown, undefined> = {
     next () {

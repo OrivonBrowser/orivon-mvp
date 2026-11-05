@@ -98,7 +98,12 @@ export interface ServedParties {
   readonly internal?: true
 }
 
-export interface StandardRouter extends UseRouter {
+/** A `UseRouter` that carries streams, as this module's router always does. */
+export interface StreamingUseRouter extends UseRouter {
+  stream (call: UseCall, abandoned: AbortSignal): Promise<RoutedStream>
+}
+
+export interface StandardRouter extends StreamingUseRouter {
   /**
    * Whom a context this router handed out serves; undefined for any other. Only the browser's own providers are built with
    * it, because a provider that learns the caller learns what the person browses: a provider the browser does not ship
@@ -109,8 +114,8 @@ export interface StandardRouter extends UseRouter {
   callInternal (principal: Principal, code: string, fn: string, args: readonly unknown[], options: InternalCallOptions): Promise<unknown>
   /** `callInternal` for a function that streams its result, as `UseRouter.stream` is for a page; `options.signal` is the asker's. */
   streamInternal (principal: Principal, code: string, fn: string, args: readonly unknown[], options: InternalCallOptions): Promise<RoutedStream>
-  /** The page-facing door, which holds nothing but `hasProvider` and `call`. */
-  readonly forBroker: UseRouter
+  /** The page-facing door, which holds nothing but `hasProvider`, `call` and `stream`. */
+  readonly forBroker: StreamingUseRouter
 }
 
 export interface StandardRouterOptions {
@@ -425,7 +430,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     })
   }
 
-  const forBroker: UseRouter = {
+  const forBroker: StreamingUseRouter = {
     // Whatever the principal says, this door counts what a page may use: internal power is only `callInternal`.
     hasProvider: (code, caller) => hasProviderFor(code, false, caller),
     // A principal that merely looks internal gets no more here than a page: internal power is only `callInternal`.
