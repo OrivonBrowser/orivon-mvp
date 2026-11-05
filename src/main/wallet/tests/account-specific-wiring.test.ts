@@ -91,7 +91,7 @@ describe('the Account door built from the wallet\'s parts', () => {
     expect(callers[0]?.contents?.()).toBe(contents)
     expect(providers['builtin']?.accountGetKey).toHaveBeenCalledTimes(1)
 
-    const idle = vi.fn(async () => true)
+    const idle = vi.fn(async (_origin: string, _principal: string, _tab: number | undefined, _callerOf: () => CodeGrantCaller) => true)
     const never = seatWith({ confirmUse: idle })
     never.grants.grant({ principal: PRINCIPAL, origin: SITE, declarationHash: HASH, account: { entryId: 'builtin', accountId: 'main', label: 'Main account' }, duration: 'remembered' })
     await never.seat.call(keyCall(serves()))
