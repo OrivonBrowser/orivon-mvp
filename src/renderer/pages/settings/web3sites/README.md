@@ -32,7 +32,11 @@ permission main no longer has. A change made elsewhere arrives as `apps.changed`
 line, not in the row.
 
 **Delete asks twice, and not while the site is open.** The first press arms it for four seconds (`ARM_MS`; the page does
-not redraw while a button waits for its second press); the second sends the request. Whether a tab of the site is open
+not redraw while a button waits for its second press); the second sends the request. A site that added integrations to the
+browser, or carries an extension, shows one row for each under the armed button, each with a box that starts unticked: what
+is not ticked stays in the browser, and the request names the ticked ones. The ticks are held in the part, not the DOM, so a
+redraw keeps them, and the wait is longer (`ARM_CHOICES_MS`) and starts over at each tick, so the rows can be read before the
+second press. Whether a tab of the site is open
 is asked when a panel opens, and main checks again at the delete, so a tab opened since is refused there and the panel
 then shows the note. After a delete the row leaves the list and the list says what was removed.
 

@@ -174,7 +174,7 @@ describe('the words of the data actions', () => {
 
 describe('the question of an armed Delete', () => {
   const item = (id: string, name: string, typeWords: string): { id: string, name: string, typeWords: string } => ({ id, name, typeWords })
-  const status = (providedIntegrations: SiteDataStatus['providedIntegrations'], providedExtensions: SiteDataStatus['providedExtensions'] = []): SiteDataStatus => ({ busy: null, filesFolder: 'none', private: false, providedIntegrations, providedExtensions })
+  const status = (providedIntegrations: NonNullable<SiteDataStatus['providedIntegrations']>, providedExtensions: NonNullable<SiteDataStatus['providedExtensions']> = []): SiteDataStatus => ({ busy: null, filesFolder: 'none', private: false, providedIntegrations, providedExtensions })
   const site = { display: 'https://scoresite.eth' }
 
   it('lists each integration and then each extension the site added, and says they stay unless ticked', () => {

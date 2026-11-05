@@ -5166,3 +5166,17 @@ PT-FX-79-2  The shield and the questions of a page a content.https server sent s
   Evidence:  A screenshot of both tabs' shields after step 2 and of the question in step 3 on each system
   Status:    open
 ````
+### FX-85 Deleting a Web3site offers each integration and extension installed from it, to remove or keep
+
+````
+PT-FX-85-1  The Delete of a Web3site lists what it added to the browser, unticked, and removes only what is ticked, on Windows and macOS
+  Added:     2026-11-05, FX-85, branch wip/int-FX-85
+  Check:     After an integration and an extension are installed from a Web3site, the armed Delete in Settings > Web3sites lists both with an empty box each; the site's data goes whatever is ticked, the ticked extension is removed from Extensions, and the integration that was not ticked is still in Integrations, working.
+  Why here:  The unit and end-to-end tests drive the page with a fixture site and a stubbed file manager; only a real site's integration and extension on each system's own Settings page show that the rows read well, that a box ticked with the mouse survives the page drawing again, and that the extension leaves the toolbar when its row is ticked.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares one integration (a Web3 Score provider or a search engine) and one extension; the site opened once and given a permission, so that Settings > Web3sites lists it.
+  Steps:     1. Add both from the site (Brings its own, Add to browser, and the extension's own question). 2. Open Settings > Web3sites, open the site's row and press Delete once. 3. Read the rows under the button, tick the extension's box only, and wait ten seconds without pressing anything. 4. Press Click again to delete. 5. Open the Integrations page and its Extensions view.
+  Expected:  Step 2: the button reads Click again to delete, and under it a line saying what the site added stays in the browser unless ticked, then one row each for the integration and the extension, each with an empty box and its kind in grey. Step 3: the extension's box is ticked, the integration's is not, and Delete is still armed after the wait. Step 4: the row leaves the list, and the line at the top says it was deleted and that the extension was removed from the browser too. Step 5: the integration is still listed, on, with the site's address as its source; the extension is not listed and its icon has left the toolbar.
+  Failure:   The integration gone with the site: the default of its box was not kept. The extension still listed: the ticked box was not sent. Delete no longer armed after the wait: the wait did not start over at the tick.
+  Evidence:  A screenshot of the rows in step 2 and of the list in step 4 on each system, and of the Integrations page in step 5
+  Status:    open
+````

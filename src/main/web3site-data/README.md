@@ -19,7 +19,7 @@ Owner stream: `shell`.
 
 **What it depends on.** `electron` (the runner only), [`../site-storage/`](../site-storage/) (the session a site's
 storage is in, and whether a hidden copy of it is open), [`../permissions/apps-domain.ts`](../permissions/apps-domain.ts)
-(`originOf`, the check every domain makes of an origin), [`../route/`](../route/), [`../site-settings/`](../site-settings/), [`../wallet/`](../wallet/) (`walletServices()`, the runner only), [`../verifier/`](../verifier/) (`loadChoices()`, `principalsKeepingFor` and `forgetCodeFiles`, the runner only), [`../integrations/`](../integrations/) (`providedBy` and the removal `ctx.integrationInstall` carries, the runner and the type of the status only),
+(`originOf`, the check every domain makes of an origin), [`../route/`](../route/), [`../site-settings/`](../site-settings/), [`../wallet/`](../wallet/) (`walletServices()`, the runner only), [`../verifier/`](../verifier/) (`loadChoices()`, `principalsKeepingFor` and `forgetCodeFiles`, the runner only), [`../integrations/`](../integrations/) (`providedBy`, `extensionsCarriedFrom` and the removal `ctx.integrationInstall` carries, the runner only), [`../extensions/`](../extensions/) (the removal `ctx.extensions` carries, the runner only),
 [`../../broker/`](../../broker/) (the origin hash, the file system adapter, the principal and standard-code parsers and the `orivon.use` plan and grant types) and [`../../loader/`](../../loader/) (the pin, and
 `forgetServingFor`), [`../site-storage/`](../site-storage/) (the copy of a site's storage an export carries), [`../extensions/unpack-runner.ts`](../extensions/unpack-runner.ts) (the bounds and the entry check an archive passes), [`../permissions/app-switches.ts`](../permissions/app-switches.ts) (the path a permission is switched on through), [`../consent/`](../consent/) (`code-grant-words.ts`, the words and risk of a code row, `risk-scale.ts`, the type of the softening facts, and `code-grant-facts.ts` in the runner) and `adm-zip`.
 
@@ -31,12 +31,12 @@ storage is in, and whether a hidden copy of it is open), [`../permissions/apps-d
 asks the first-visit keeper to forget the origin: its download is cancelled, and nothing it staged is pinned afterwards.
 
 **Delete is a plan, not a function.** `deleteSiteData(plan, origin)` checks every refusal in order, then runs every
-step in order. A refusal returns the words of its reason (read after "Orivon did not delete anything:") or null; the first that gives words stops everything, and the reply carries them. The page shows them, and reads the site's status again so that a site in use also shows the note. A step that throws is logged
+step in order. The runner builds the plan again for each Delete, from what the person ticked (`stepsFor(choice)`). A refusal returns the words of its reason (read after "Orivon did not delete anything:") or null; the first that gives words stops everything, and the reply carries them. The page shows them, and reads the site's status again so that a site in use also shows the note. A step that throws is logged
 and named in the reply, and the steps after it still run: a site half-deleted must not stay half-served. The runner
 builds the plan in one place, in this order: stop its offline download, stop serving the site (its handler is retired even when its pin answered
 for it, because the pin is going), forget its grants (`Broker.forgetOrigin`: grants, picked paths, registration, version
 floor, remembered refusal and the site's own code grants), forget what its code asked the IPFS node to keep (`keptFilesStep`), forget what other stores keep per site (the kinds of link
-it opens, approved devices, its tunnel, its site settings), forget where the person chose it loads from (`loadChoicesStep`) and the broad grants it may keep when it loads from a server (`confirmedGrantsStep`), forget how it was connected to the wallet and the address choices kept for it (`walletConnectionsStep`), forget the integrations it ran for itself (`onTheFlyStep`: the remembered choice, the grants and the host, which is ended and its session cleared), remove the integrations it added to the browser (`integrationsStep`, which ends each one's host before it removes anything else of it, and forgets the version of the site the person turned down once none is left), clear its browser storage, remove its files and kept copy
+it opens, approved devices, its tunnel, its site settings), forget where the person chose it loads from (`loadChoicesStep`) and the broad grants it may keep when it loads from a server (`confirmedGrantsStep`), forget how it was connected to the wallet and the address choices kept for it (`walletConnectionsStep`), forget the integrations it ran for itself (`onTheFlyStep`: the remembered choice, the grants and the host, which is ended and its session cleared), remove the integrations the person ticked (`integrationsStep`, which ends each one's host before it removes anything else of it, and forgets the version of the site the person turned down once none is left) and the extensions the person ticked (`extensionsStep`), clear its browser storage, remove its files and kept copy
 from disk, and tell the Settings page.
 
 **Three places a later store, view or reason plugs in, each by adding one entry.**
@@ -152,10 +152,22 @@ disk for the site (its page's partition, and each partition the step retires) ar
 when it listens, at the latest at its next start (`../verifier/README.md`); that never fails the step. The partition of the website
 itself (`<origin>`, where the pages it loads are cached) is not retired here: see the security model's row for what that leaves.
 
-**Delete takes away what the site added to the browser.** `integrationsStep` removes each integration the origin installed through
-the removal an install is taken back by (`ctx.integrationInstall.remove`), so a deleted site leaves no host, code grant, record,
-defined standard or file of its own. It runs after the site's grants and choices and before its storage, tries every
-integration even when one is refused, and fails, named *integrations*, when any was. The status of a site carries
-`providedIntegrations` (id, name and type in words), which the panel words on the armed Delete. A site that added integrations
-but holds no permission and is not kept offline is not listed in Settings > Web3sites: its integrations are removed in the
-Integrations page.
+**Delete offers what the site added to the browser, and takes away only what the person ticks.** The status of a site carries
+`providedIntegrations` and `providedExtensions` (id, name and the kind in words): the integrations it added, once each, and the
+extensions its declarations installed (`extensionsCarriedFrom`, from the extension registry's install source). The armed Delete lists
+each with a box that starts unticked, so an item stays in the browser unless the person ticks it, and the request carries the ids
+ticked (`remove.integrations`, `remove.extensions`). `choiceOf` reads them as a list of strings of bounded length; an id the site did
+not add is ignored by the step, so one site's Delete cannot remove another site's items. `integrationsStep` removes each ticked
+integration through the removal an install is taken back by (`ctx.integrationInstall.remove`), after the site's own grants and choices
+and before its browser storage, so nothing that goes runs on over data that is gone; `extensionsStep` removes each ticked extension
+through the removal the Extensions view uses (`ctx.extensions.uninstall`). Each step tries every ticked item even when one is refused,
+and fails, named *integrations* or *extensions*, when any was. A site's integration that runs for that site alone (never added to the
+browser) is not an item: `onTheFlyStep` still ends it with the site.
+
+**What stays when an integration is kept is not touched by the rest of the plan.** Its row, record, code grants, host and the files it
+runs from are not the site's. The steps that forget something per integration of the site spare it: `keptFilesStep` leaves the files
+an installed integration asked the IPFS node to keep to its own removal (`keptIntegrationPrincipals` names the principals that stay),
+and `Connections.forget(origin, keeping)` leaves their wallet connection, switch-offs and address choices, because forgetting a choice
+while the grant stays would hand the integration the main address. The version of the site the person kept the old one of is forgotten
+only when no integration of the site stays. A site that added integrations but holds no permission and is not kept offline is not
+listed in Settings > Web3sites, so its integrations are removed in the Integrations page.

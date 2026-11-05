@@ -1,0 +1,61 @@
+# ADR-TBD: Deleting a Web3site lists what it added to the browser and removes only what the person ticks
+
+- **Status:** proposed
+- **Date:** 2026-11-05
+- **Type:** product
+- **Decided by:** owner (the principle); AI recommendation for the default of each box, provisional
+
+## Decision
+
+The Delete of a Web3site in Settings > Web3sites always removes the site's own data: its files, browser storage, permissions and
+offline copy. What the site added to the browser is the person's to keep or to remove, item by item. The armed Delete lists every
+integration installed from the site and every extension its declarations installed, one row each with its own box, and each box starts
+unticked. The second press removes the site's data and then only the ticked items, each through the removal its own page uses (the
+integration removal of an install, or the Extensions view's removal). An item that is not ticked stays installed with its record, code
+grants, host, address choices and the files it runs from. An integration the site ran for itself alone, never added to the browser,
+still ends with the site, since it never outlived it. A site that added nothing shows the Delete as before.
+
+The unticked default is **provisional**. The owner's words were that removing what was installed from a site is the person's own choice,
+"prompted as optional item-by-item"; that the box starts unticked, so that a press that does not read the rows keeps what the person
+installed, is the reading taken of "optional". A first report of someone who deleted a site and found its integrations still running,
+or the reverse, would settle it.
+
+## Context
+
+Once an integration is installed it is browser-wide: the person added it from the site, and it answers for every site. Deleting the
+site it came from removed it with the site, and left an extension the site had carried, so the two kinds of item were treated
+differently for no reason a person could see. The owner decided that removing them with the site is a choice, not a consequence.
+
+## Alternatives considered
+
+- **Keep removing every integration and every extension with the site.** Rejected: it takes away something the person may rely on
+  everywhere because they no longer want one site's files, and it cannot be undone without finding the site again.
+- **Never remove them with the site; send the person to the Integrations page.** Rejected: a person who does want them gone then has
+  to find each one after the site's row, and with it the name that said where it came from, has left Settings.
+- **One box that removes all of them.** Rejected: the owner asked for item-by-item, and a site that brings a score provider and a
+  tunnel does not make them equally easy to give up.
+- **A separate question after the second press.** Rejected: a third step on a destructive action whose answer the first press can
+  already show.
+
+## Reasoning
+
+The rows answer the only question a person has at this moment, "what else goes?", before the second press, and an unticked box makes
+the press that is not read the safe one for what is installed. The data of the site is still removed whatever is ticked, so the Delete
+keeps its promise that the next visit is a first visit. Reusing the removal each page already has means a ticked item leaves exactly as
+it would from its own page, with nothing of its own running or granted.
+
+## Consequences
+
+- A site's integrations can outlive it in Settings: they are listed in Integrations only, with the site's address as their source.
+- The rest of the Delete spares what a kept integration holds: the files it asked the IPFS node to keep, and its wallet connection and
+  address choices, are not forgotten with the site's, because forgetting an address choice while the grant stays would hand the
+  integration the main address.
+- The wait for the second press is longer for a site that has rows, and each tick starts it over.
+- A kept extension keeps looking at the site it came from for new versions, as it did before; the site's data being gone does not
+  stop that.
+
+## Reversibility
+
+- **Cost to reverse:** cheap. The default of each box is a line; removing the rows returns to a Delete that removes everything.
+- **What would make us revisit:** a report that people tick nothing and later cannot find what stayed, which would point to ticked as
+  the default or to a note on the list after the Delete.

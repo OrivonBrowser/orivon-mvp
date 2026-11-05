@@ -53,7 +53,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `integration-updates.ts`, `publisher-reader.ts` | the standing look at the sites integrations came from: the publisher against the baseline recorded at the add (stop, `review`; a read that cannot be proven pauses the site, so nothing is offered or moved), then the offered version (never in a private session, which only stops); `check`, `review`, `beforeInstall`; and the read of who publishes a site through the verifier (a `.eth` name's owner and key, or the IPNS key a DNS name's DNSLink names) |
 | `code-grant-plan.ts`, `item-run-checks.ts` | what the code-grant ledger is told about an integration's uses, and the checks each integration passes on its files before it is added or updated; both shared by the install and the update |
 | `restore-standards.ts` | at each start, reads the standards of the installed integrations again from their bundle into the live registry |
-| `install-entry-points.ts` | where an install starts: the typed address of 'Add from a site...' read as a site's origin, the one integration the popover adds, both refused first in a private window; the integrations a site added, which its Delete names and removes |
+| `install-entry-points.ts` | where an install starts: the typed address of 'Add from a site...' read as a site's origin, the one integration the popover adds, both refused first in a private window; the integrations a site added, which its Delete lists and removes when the person ticks them |
 | `revocation-feed.ts`, `revocation-store.ts`, `bundled-revocations.ts` | the daily fetch of the revocation list through the function it is handed, the profile's copy of the newest list (`integrations/revocations.json`) and the time of the last answer, and the list the build carries (`resources/integrations/revocations.json`) |
 | `revocation-subsystem.ts`, `revocation-test-seam.ts`, `revoked-standards.ts` | starts the fetch for a normal window (a private window starts none) with the address and schedule of the build, which a test build takes from `ORIVON_TEST_REVOCATIONS_URL`; takes the standards a list names out of the live registry |
 | `third-party-tunnel-subsystem.ts` | the registry's side of the third-party tunnel: which installed tunnel integration is active, handed to the routes, and the check that lets `network.route.kind` be `integration` only while one is; a private window sees only the copies allowed there, and one held to Nym none |
@@ -230,8 +230,9 @@ window before anything else, and hand the install a request; the plan, the check
 runner's, so every way in asks the same question. `installAddress` accepts a bare name or an http or https address and answers
 the origin with a slash: anything else, a user name or a password, a blank or a control character is not an address. A person
 who declines the question has done nothing wrong, so `installFrom` answers `ok` and nothing was added. `providedBy` lists what an
-origin added from the registry's rows, once for each integration, never a built-in; a site's Delete names them and removes them
-through `remove`.
+origin added from the registry's rows, once for each integration, never a built-in, with the principal each runs as; a site's Delete
+lists them, and `remove` takes away the ones the person ticked. `extensionsCarriedFrom` (in `carried-extensions.ts`) does the same
+for the extensions a site's declarations installed, which the extension registry knows by their install source.
 
 **A revoked row is off in the service, not only on the page.** `IntegrationsService` applies the list when it is created and
 whenever `setRevocations` takes a newer one, and `apply` refuses any change that would leave a revoked row running as
