@@ -85,7 +85,7 @@ function setup (over: { preimage?: string | undefined, holdings?: bigint } = {})
         opens.push({ spec, payment: opened.payment as PaymentControl, answer: (value) => { resolve(value) } })
         return { answer, failed: async () => {}, finish: () => {} } satisfies Confirmation
       },
-      hold: () => ({ release: () => {} }) satisfies PaymentHold,
+      hold: () => ({ release: () => {}, navigated: () => false }) satisfies PaymentHold,
       stillOn: () => true
     },
     ownAddress: async () => 'bc1qown',

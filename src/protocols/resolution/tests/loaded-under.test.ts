@@ -4,8 +4,8 @@ import type { PointerStep } from '../records.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const named = (provenance: Extract<PointerStep, { step: 'contenthash' }>['provenance']): PointerStep[] => [{ step: 'contenthash', name: 'shop.eth', pointer: { kind: 'ipfs', cid: CID }, provenance }]
-const PROVEN = { via: 'chain', block: 1, offchain: false, answeredBy: { provider: 'helios', proven: true } } as const
-const UNPROVEN = { via: 'chain', block: 1, offchain: false, answeredBy: { provider: 'a node', proven: false } } as const
+const PROVEN = { via: 'chain', block: 1, offchain: false, answeredBy: { id: 'helios', provider: 'helios', proven: true } } as const
+const UNPROVEN = { via: 'chain', block: 1, offchain: false, answeredBy: { id: 'a-node', provider: 'a node', proven: false } } as const
 
 describe('loadedUnderOf', () => {
   it('reads a load whose bytes were checked as checked, and a plain HTTP server alone as unchecked-http', () => {
