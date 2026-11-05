@@ -216,13 +216,13 @@ it('changes a row\'s mode at once, and asks for a second press before the HTTP r
 it('opens the table from the address the rest of the browser points people at, with Loading lit in the sidebar', async () => {
   const { app, chrome } = await launchShell()
   try {
-    expect(LOAD_ORDER_PLACE.url).toBe('orivon://integrations/loading')
-    const page = await openIntegrations(app, chrome, new URL(LOAD_ORDER_PLACE.url).pathname)
+    expect(LOAD_ORDER_PLACE.url).toBe('orivon://settings/integrations/loading')
+    const page = await openIntegrations(app, chrome, '/loading')
     await page.waitForSelector(ROWS)
     expect(await page.locator(ROWS).count()).toBe(6)
-    expect(await page.locator('.side-item[aria-current="page"]').textContent()).toContain('Loading')
+    expect(await page.locator('.nav-sub[aria-current="page"]').textContent()).toContain('Loading')
     expect(await page.locator('h2.type-title').textContent()).toBe('Loading')
-    expect(new URL(page.url()).pathname).toBe('/loading')
+    expect(page.url()).toBe(LOAD_ORDER_PLACE.url)
   } finally {
     await closeElectron(app)
   }
@@ -238,12 +238,15 @@ it('shows the order in Settings > Web3 as one line that follows the table, and l
     expect(await settings.locator('#row-web3-load-order .lo-row').count()).toBe(0)
 
     await settings.locator('#row-web3-load-order button', { hasText: 'Change in Integrations' }).click()
-    expect(await waitFor(() => app.windows().some((w) => w.url().startsWith(LOAD_ORDER_PLACE.url)))).toBe(true)
-    const table = app.windows().find((w) => w.url().startsWith(LOAD_ORDER_PLACE.url)) as Page
-    await table.waitForSelector(ROWS)
-    await table.locator(`${ROWS}[data-id="owner"] .segmented button`, { hasText: /^Off$/ }).click()
+    // The Settings tab itself moves to the table: no second tab opens.
+    expect(await waitFor(() => settings.url() === LOAD_ORDER_PLACE.url)).toBe(true)
+    expect(app.windows().filter((w) => w.url().startsWith('orivon://settings')).length).toBe(1)
+    await settings.waitForSelector(ROWS)
+    await settings.locator(`${ROWS}[data-id="owner"] .segmented button`, { hasText: /^Off$/ }).click()
     expect(await waitFor(async () => (await savedOrder(app))?.startsWith('owner:off') === true)).toBe(true)
-    expect(await waitFor(async () => (await line.textContent())?.startsWith("Orivon's IPFS node, then") === true)).toBe(true)
+    await settings.evaluate(() => { history.back() })
+    await settings.waitForSelector('#row-web3-load-order .value')
+    expect(await waitFor(async () => (await settings.locator('#row-web3-load-order .value').textContent())?.startsWith("Orivon's IPFS node, then") === true)).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

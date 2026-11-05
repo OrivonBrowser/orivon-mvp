@@ -1,4 +1,4 @@
-// Visual QA of the Health view of orivon://integrations: a card for the IPFS node switched Off in Loading, for an installed
+// Visual QA of the Health view of orivon://settings/integrations: a card for the IPFS node switched Off in Loading, for an installed
 // integration that cannot answer (with the built-in it can be put back for), and for rows Orivon turned off (with Remove and
 // the reason), each in light and in dark, audited, compared with a machine-local pixel baseline and written to
 // qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
@@ -38,7 +38,7 @@ const request = async (page: Page, domain: string, command: object): Promise<unk
   await page.evaluate(async ([name, body]) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request(name as string, body), [domain, command] as const)
 
 for (const scheme of SCHEMES) {
-  it(`orivon://integrations/health has a card for what is not working, with what can be done about it (${scheme})`, async () => {
+  it(`orivon://settings/integrations/health has a card for what is not working, with what can be done about it (${scheme})`, async () => {
     const { app, chrome } = await launchShell({ scheme, seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(NEEDY, CODE)]) } })
     try {
       await runPhase('visual state of the Health view with cards', async (check) => {
@@ -50,11 +50,11 @@ for (const scheme of SCHEMES) {
           const ids = await cardIds(page)
           return ids.includes(NEEDY_ID) && ids.includes('builtin:ipfs-node')
         }))
-        await page.evaluate(() => { window.scrollTo(0, 0) })
+        await page.evaluate(() => { document.querySelector('.content')?.scrollTo(0, 0) })
         await page.mouse.move(1270, 20)
         await state(check, app, `integrations-health-${scheme}`, {
-          expected: 'orivon://integrations/health is open: the Integrations header, the types down the left with "Health" selected and an amber dot after its name, and on the right the heading "Health" with the grey line "What is not working, and what you can do about it." Under it a column of framed cards, one under another with the same width. Each card has a round letter tile at the left, then the name in bold ("Orivon\'s IPFS node", "Price desk") with a small grey line beside it ("Network node · Built in", "Network node · site.example"), under it a status line with an amber dot: "Needs setup: Turned off in Integrations, under Loading" for the node and "Needs setup: no provider of XMR_0_1" for the Price desk, and under that small buttons. The IPFS node has one button, "Details". The Price desk has two, "Details" and "Use the built-in instead". Other built-in integrations of this computer may have cards of their own. No card has a switch. Cards share the same left and right edges, the words are whole and nothing overlaps or is cut.',
-          action: 'Described three built-ins for one code, started with an installed integration that calls a code nobody answers, moved it to the top of its list, switched the IPFS node row Off in the load order and opened orivon://integrations/health.'
+          expected: 'orivon://settings/integrations/health is open: the Settings sidebar with the types nested under Integrations and "Health" selected and an amber dot after its name, and in the content the heading "Health" with the grey line "What is not working, and what you can do about it." Under it a column of framed cards, one under another with the same width. Each card has a round letter tile at the left, then the name in bold ("Orivon\'s IPFS node", "Price desk") with a small grey line beside it ("Network node · Built in", "Network node · site.example"), under it a status line with an amber dot: "Needs setup: Turned off in Integrations, under Loading" for the node and "Needs setup: no provider of XMR_0_1" for the Price desk, and under that small buttons. The IPFS node has one button, "Details". The Price desk has two, "Details" and "Use the built-in instead". Other built-in integrations of this computer may have cards of their own. No card has a switch. Cards share the same left and right edges, the words are whole and nothing overlaps or is cut.',
+          action: 'Described three built-ins for one code, started with an installed integration that calls a code nobody answers, moved it to the top of its list, switched the IPFS node row Off in the load order and opened orivon://settings/integrations/health.'
         })
       })
     } finally {
@@ -62,7 +62,7 @@ for (const scheme of SCHEMES) {
     }
   }, QA_TEST_TIMEOUT_MS)
 
-  it(`orivon://integrations/health reads what Orivon turned off with its reason and a Remove only for what is installed (${scheme})`, async () => {
+  it(`orivon://settings/integrations/health reads what Orivon turned off with its reason and a Remove only for what is installed (${scheme})`, async () => {
     const { app, chrome } = await launchShell({ scheme, seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(MINE, CODE)]) } })
     try {
       await runPhase('visual state of the Health view with rows Orivon turned off', async (check) => {
@@ -74,11 +74,11 @@ for (const scheme of SCHEMES) {
           const ids = await cardIds(page)
           return ids.includes(`${SITE}#mine`) && ids.includes('builtin:beta-feed')
         }))
-        await page.evaluate(() => { window.scrollTo(0, 0) })
+        await page.evaluate(() => { document.querySelector('.content')?.scrollTo(0, 0) })
         await page.mouse.move(1270, 20)
         await state(check, app, `integrations-health-turned-off-${scheme}`, {
-          expected: 'orivon://integrations/health is open with "Health" selected and an amber dot after its name. The first two cards, in full-strength text, are the rows Orivon turned off: "My feed" ("Network node · site.example") reads "Turned off by Orivon: It sent addresses away." and has the buttons "Details" and a small red-outlined "Remove"; "Beta feed" ("Network node · Built in") reads "Turned off by Orivon: Its provider was compromised." and has only "Details". Each status line has a grey dot, never green, and no card has a switch. Other built-in integrations of this computer may have cards after these. Cards share the same left and right edges, the words wrap inside the card and nothing overlaps or is cut.',
-          action: 'Described three built-ins for one code, started with an installed integration for it, opened orivon://integrations/health and marked the second built-in and the installed integration as turned off by Orivon.'
+          expected: 'orivon://settings/integrations/health is open with "Health" selected and an amber dot after its name. The first two cards, in full-strength text, are the rows Orivon turned off: "My feed" ("Network node · site.example") reads "Turned off by Orivon: It sent addresses away." and has the buttons "Details" and a small red-outlined "Remove"; "Beta feed" ("Network node · Built in") reads "Turned off by Orivon: Its provider was compromised." and has only "Details". Each status line has a grey dot, never green, and no card has a switch. Other built-in integrations of this computer may have cards after these. Cards share the same left and right edges, the words wrap inside the card and nothing overlaps or is cut.',
+          action: 'Described three built-ins for one code, started with an installed integration for it, opened orivon://settings/integrations/health and marked the second built-in and the installed integration as turned off by Orivon.'
         })
       })
     } finally {

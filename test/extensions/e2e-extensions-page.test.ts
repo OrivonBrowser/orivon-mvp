@@ -1,4 +1,4 @@
-// The Extensions type of orivon://integrations end to end: opened through the
+// The Extensions type of orivon://settings/integrations end to end: opened through the
 // `extensions.open` command, it lists both seeded fixtures with their name and version, opens
 // each one's details view (with its updater sentence) and comes back, shows
 // the shortcuts tab; toggling one off disables it in the session and the
@@ -103,9 +103,9 @@ it('lists installed extensions with their updater sentence, toggles one off, rem
 
     const page = await openExtensions(app, chrome)
     expect(await page.title()).toBe('Integrations')
-    expect(page.url()).toBe('orivon://integrations/type/extension')
-    expect(await page.evaluate(() => (window as unknown as { orivonInternal: { page: string } }).orivonInternal.page)).toBe('integrations')
-    expect(await page.locator('.side-item[aria-current="page"]').textContent()).toContain('Extensions')
+    expect(page.url()).toBe('orivon://settings/integrations/type/extension')
+    expect(await page.evaluate(() => (window as unknown as { orivonInternal: { page: string } }).orivonInternal.page)).toBe('settings')
+    expect(await page.locator('.nav-sub[aria-current="page"]').textContent()).toContain('Extensions')
 
     // Both fixtures are listed with their name and version; Details opens a
     // view of its own with the updater sentence, and the back link returns.
@@ -119,7 +119,7 @@ it('lists installed extensions with their updater sentence, toggles one off, rem
       await page.waitForSelector('.d-head h2')
       expect(await page.locator('.d-head h2').textContent()).toBe(entry.name)
       expect(page.url()).toContain(`/type/extension/details?id=${entry.id}`)
-      expect(await page.locator('.side-item[aria-current="page"]').textContent()).toContain('Extensions')
+      expect(await page.locator('.nav-sub[aria-current="page"]').textContent()).toContain('Extensions')
       expect(await page.locator('.card > h3').first().textContent()).toBe('About')
       const showsUpdater = await waitFor(async () =>
         (await page.locator('.ext-details').textContent() ?? '').includes(`Reload it from ${sourceFolder} to pick up changes.`))
