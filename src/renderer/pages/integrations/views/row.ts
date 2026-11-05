@@ -3,7 +3,7 @@
 // carries a `data-focus` key, so the keyboard comes back to it when the page redraws.
 import { h } from '../../shared/dom.js'
 import { gripIcon, moreIcon } from '../../shared/icons.js'
-import { letterTile } from '../../shared/letter-tile.js'
+import { serviceIcon } from '../../shared/service-icon.js'
 import { openRowMenu } from '../../shared/row-menu.js'
 import type { MenuItem } from '../../shared/row-menu.js'
 import { BLOCK_LIST_TITLE, healthWords, offersControls, rowKey, showsRemove, turnedOffWords } from '../model.js'
@@ -164,7 +164,7 @@ export function integrationRow (row: IntegrationRow, group: IntegrationGroup, ro
   const className = row.turnedOff !== undefined ? 'irow off turned-off' : row.state === 'off' ? 'irow off' : 'irow'
   const item = h('li', { className },
     gripCell(row, group, rows),
-    letterTile(row.name, 'row-tile', 'div'),
+    serviceIcon(row.icon, row.name, 'row-tile', 'div'),
     nameCell(row, ctx, parts),
     healthCell(row),
     controls(row, group, ctx, parts),

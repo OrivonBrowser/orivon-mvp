@@ -2,6 +2,7 @@
 // one. A copy of `LibraryRow` is in `src/renderer/pages/integrations/library-words.ts`, because a page imports types, never
 // values, from main: a change to one is made in both.
 import type { SubsystemContext } from '../registry.js'
+import { SQLITE_LIBRARY, SQLITE_LIBRARY_MARK } from './builtin-sqlite.js'
 import type { LibraryRecord } from './library-store.js'
 
 export interface LibraryRow {
@@ -12,6 +13,8 @@ export interface LibraryRow {
   readonly bytes: number
   /** How many Web3sites use it. */
   readonly sites: number
+  /** The bundled mark of the library this build ships, when this copy is that one by its hash; a library a site brought shows none. */
+  readonly icon?: string
 }
 
 export interface LibrariesFacts {
@@ -20,8 +23,14 @@ export interface LibrariesFacts {
   readonly remove: (sha256: string) => Promise<boolean>
 }
 
+/** The mark belongs to the copy the build ships, found by its hash: a site can name any library `lib.sqlite3`. */
+const markOfCopy = (record: LibraryRecord): string | undefined => record.sha256 === SQLITE_LIBRARY.sha256 ? SQLITE_LIBRARY_MARK : undefined
+
 export const libraryRows = (records: readonly LibraryRecord[]): readonly LibraryRow[] =>
-  records.map((record) => ({ name: record.id.replace(/^lib\./, ''), version: record.version, sha256: record.sha256, bytes: record.bytes, sites: record.usedBy.length }))
+  records.map((record) => {
+    const icon = markOfCopy(record)
+    return { name: record.id.replace(/^lib\./, ''), version: record.version, sha256: record.sha256, bytes: record.bytes, sites: record.usedBy.length, ...(icon === undefined ? {} : { icon }) }
+  })
 
 /** What the page may do, read from the store at each call: it is published once the loader's start-up has begun, and a private session has none. */
 export const librariesFacts = (ctx: Pick<SubsystemContext, 'libraries'>): { readonly libraries: LibrariesFacts } => ({

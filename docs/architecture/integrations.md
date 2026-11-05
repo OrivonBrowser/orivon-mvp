@@ -254,6 +254,13 @@ person gave it, and a row can be switched off but never removed.
 | `builtin:ublock` | Extension (additive), `extension` | none | the extension: on while it is installed and enabled, off otherwise. Its switch in Integrations is the extension's own, and turning it on after the person removed the extension installs it again from the copy a new profile gets |
 | `builtin:std-<CODE>`, one for each official module | Standard (additive), `standard` | none: a standard defines a code | its row in the registry |
 
+**Marks.** A built-in row may name a mark, the id of a file the browser bundles (`IntegrationEntry.icon`, listed by row id in
+`src/main/integrations/builtins/marks.ts`, and never a path or an address). A service shows its own mark, taken from its
+project's own source, and a feature of Orivon's own shows Orivon's, never a third party's;
+`src/renderer/assets/integrations/README.md` records where each file came from and on what terms. The page draws a letter tile
+for a row that names none. An installed row has no mark and no declaration can set one, so a site cannot show the mark of a
+built-in beside its own name.
+
 A call of a code goes to the rows that provide it and are on, in the person's order. A row that asks answers no call
 (asking belongs to loading), and a provider the browser ships with no row of its own, such as the Web3 Score
 provider, answers after the rows. An integration that named a row for a code in its own record is answered by that row
@@ -431,7 +438,7 @@ start, and a name under it answers 'Nothing here'.
 
 `orivon://integrations` is where the registry is read and changed. A sidebar lists the types, each with how many integrations
 it holds, and Health last; the main pane shows the chosen type with its rows under a heading for each key, in the person's
-order. A row shows its place, name, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
+order. A row shows its place, the mark of the service it is (a letter tile for a row with none), name, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
 switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down, and each
 exclusive or ordered key can go back to its built-in. A built-in can be switched off and never removed.
 

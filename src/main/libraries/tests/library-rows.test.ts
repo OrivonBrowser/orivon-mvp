@@ -3,6 +3,7 @@ import type { WebContents } from 'electron'
 import { integrationsDomain } from '../../integrations/integrations-domain.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import { profile } from '../../integrations/tests/support.js'
+import { SQLITE_LIBRARY, SQLITE_LIBRARY_MARK } from '../builtin-sqlite.js'
 import { librariesFacts, libraryRows } from '../library-rows.js'
 import type { LibraryRecord, LibraryStore } from '../library-store.js'
 
@@ -20,6 +21,11 @@ function domainWith (store: Partial<LibraryStore> | undefined, privateSession = 
 describe('the rows of the Libraries list', () => {
   it('name a copy without its prefix and count the sites that use it', () => {
     expect(libraryRows([record])).toEqual([{ name: 'sqlite3', version: '3.46.0', sha256: HASH, bytes: 1_200_000, sites: 2 }])
+  })
+
+  it('give the copy this build ships its mark, found by its hash and not by its name', () => {
+    const shipped = { ...record, version: SQLITE_LIBRARY.version, sha256: SQLITE_LIBRARY.sha256 }
+    expect(libraryRows([shipped, record]).map((row) => row.icon)).toEqual([SQLITE_LIBRARY_MARK, undefined])
   })
 })
 
