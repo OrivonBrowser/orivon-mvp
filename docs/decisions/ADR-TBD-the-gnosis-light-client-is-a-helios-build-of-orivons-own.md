@@ -118,7 +118,7 @@ The nine methods the Swarm node calls, as the patched Helios 0.12.0 implements t
 | `eth_getTransactionReceipt` | The receipts trie root equals the header's receipts root and the transaction is in the transactions trie | A transaction older than 8191 blocks (11.4 hours) |
 | `eth_getLogs` | Every log returned is found in a proven receipt of its block | **Completeness**: a server can leave logs out and the client cannot tell. A balance that matters is read with `eth_call` and `balanceOf` |
 | `eth_sendRawTransaction` | Only that the returned hash is the hash of the bytes sent | Whether the server relayed it: the receipt confirms |
-| `eth_blobBaseFee` and the `BLOBBASEFEE` opcode | Not proven for Gnosis: the fork keeps Ethereum's update fractions, and Gnosis's differ | Nothing here uses them |
+| `eth_blobBaseFee` and the `BLOBBASEFEE` opcode | Not right for Gnosis: the fork keeps Ethereum's formula, and Gnosis has a price floor of its own (its servers answer 1 gwei where the client computes 1 wei) | Nothing here uses them |
 
 ## Trust model
 
@@ -161,8 +161,8 @@ The nine methods the Swarm node calls, as the patched Helios 0.12.0 implements t
 - The build ran on one toolchain (rustc 1.98.1; the upstream tag pins 1.94.0 and its published
   package was built with that). A different compiler gives a different file: the recorded hash
   belongs to a toolchain version, which `orivon/README.md` names.
-- The blob fee fractions and any Gnosis-only EVM difference are unmeasured; an `eth_call` of a
-  contract that depends on one could answer differently from the chain.
+- The blob price differs (above), and any other Gnosis-only EVM difference is unmeasured; an
+  `eth_call` of a contract that depends on one could answer differently from the chain.
 - The weak subjectivity period is computed from the specification's formula and live validator
   totals, not read from a client. The 10 hour limit is that number rounded down.
 - The proof window of the execution servers is wide in range (32 to 750 blocks) and not
