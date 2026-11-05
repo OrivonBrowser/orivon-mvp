@@ -5192,5 +5192,80 @@ PT-S11-21b-2  A chain read the node makes is answered by the real provider throu
   Expected:  Step 2: the page finishes loading, a few seconds later than without the hold. Step 3: the row stays Running, and its peers are within what a run without the hold shows (a count that moves between about 70 and 150), none dropping to zero. Step 4: the provider received calls of the functions of ETH_NET_0_1 only (chainId, blockNumber, call, getLogs and the like), the held blockNumber once, and no call of any other name.
   Failure:   Peers at zero after the hold, or a row that goes to Starting: the stalled node lost its peers on that system. A page that does not finish: the read in flight was dropped by the stall. The same call twice in the provider's record: the host retried it.
   Evidence:  A screenshot of the Swarm row at each reading on each system, and the provider's record of calls
+### S11-31a Helios built for Gnosis Chain: the built package syncs a live Gnosis chain, rebuilds to the same file, and refuses a stale or missing checkpoint
+
+````
+PT-S11-31a-1  The built package syncs from a live Gnosis checkpoint and proves a head and a contract's code
+  Added:     2026-11-05, S11-31a, branch wip/int-S11-31a
+  Check:     That the WebAssembly package built from the Gnosis fork of Helios starts from a finalized root two Gnosis consensus servers agree on, syncs, proves the head number from the sync committee's signatures and proves the code of a known contract against the state root, on the live chain
+  Why here:  The Rust tests replay recorded answers on a fixed clock; only a run against the live servers shows the 5 second slot timing, the real sync committee rotation, the servers' real proof windows and that the package built by build.sh loads and runs outside the cargo test harness
+  Setup:     The fork checkout (a clone of the Orivon Helios fork at its gnosis branch), the toolchain its `orivon/README.md` names with `RUSTUP_HOME`, `CARGO_HOME`, `WASM_BINDGEN` and `WASM_OPT` set, and a package built with `orivon/build.sh` into a folder of your own; network access to https://rpc-gbc.gnosischain.com, https://gnosis-beacon-api.publicnode.com and https://gnosis-rpc.publicnode.com
+  Steps:     1. Read the newest finalized root both consensus servers give at `/eth/v1/beacon/headers/finalized` (the same `root`), then take the root of the first block of that epoch from `/eth/v1/beacon/blocks/<slot>/root`, so that the server can bootstrap it. 2. Run `node orivon/smoke.mjs <dist> --live <that root> https://rpc-gbc.gnosischain.com https://gnosis-rpc.publicnode.com`. 3. Run it again with a root from the previous day. 4. Run it again with the root of step 1 after waiting 11 hours
+  Expected:  Step 2: every line starts with `ok`, the head number is within a few blocks of a block explorer's, and the exit status is 0. Step 3 and 4: the run fails at `wait_synced` and the exit status is not 0; a root the server still bootstraps gives `checkpoint is too old`
+  Failure:   A head that is older than the explorer's by more than a minute: the client follows a lagging server. An `ok` at step 3 or 4: the age limit is not enforced. A failure at step 2 that names an invalid timestamp: the 5 second clock is not in the build
+  Evidence:  The output of the three runs and the explorer's head at the time of step 2
+  Status:    open
+````
+
+````
+PT-S11-31a-2  A rebuild from a clean clone at another path gives the recorded file
+  Added:     2026-11-05, S11-31a, branch wip/int-S11-31a
+  Check:     That building the fork twice from a clean tree gives byte-identical files whose hash equals the one recorded in the fork's `orivon/README.md`, and that no local path is in them
+  Why here:  Reproducibility is a property of two builds on a real toolchain, which no unit test of this repository runs; it has to be repeated at every bump of the Helios base and before a release that carries a new build
+  Setup:     A second clone of the fork at its gnosis branch in a folder with a different name from the first checkout's, the toolchain its `orivon/README.md` names, and a fresh `CARGO_TARGET_DIR` and `OUT_DIR`
+  Steps:     1. Set `SOURCE_DATE_EPOCH` as `orivon/README.md` says and run `orivon/build.sh` through the heavy wrapper. 2. Compare `dist/SHA256SUMS` with the one in `orivon/README.md`. 3. Run `strings dist/pkg/index_bg.wasm | grep -c '/home/'`
+  Expected:  Step 2: the two files are equal. Step 3: 0
+  Failure:   A different hash: the build is not reproducible on this toolchain, or the README is behind the code; the package must not be loaded until it is explained. A path in the strings: a `--remap-path-prefix` is missing from build.sh
+  Evidence:  The two SHA256SUMS files and the output of step 3
+  Status:    open
+````
+
+````
+PT-S11-31a-3  The gnosis network refuses to start without a checkpoint, with a malformed one and with a zero root
+  Added:     2026-11-05, S11-31a, branch wip/int-S11-31a
+  Check:     That the built package never falls back to a root compiled into it for the gnosis network, whatever it is given
+  Why here:  The unit tests cover the network's constants; the refusal is in the WebAssembly class, which only a loaded package exercises
+  Setup:     A package built with `orivon/build.sh`
+  Steps:     1. Run `node orivon/smoke.mjs <dist>` with no network access
+  Expected:  Every line starts with `ok` and the exit status is 0: gnosis is built in with chain id 100, it refuses no checkpoint, a malformed checkpoint and the zero checkpoint with a message that says it has no built-in checkpoint, an unknown network is refused, and mainnet still starts from its own checkpoint
+  Failure:   A `FAIL` line naming gnosis: the class started, or started from a zero root, which the sync would then ask a server to bootstrap
+  Evidence:  The output
+### S11-01 The contract names an AI agent type and streamed code results; until a build runs the type, a site that declares one is shown it and refused
+
+````
+PT-S11-01-1  A site that declares an AI agent integration lists it under what the site brings, refuses its Add in words, installs nothing, and adds no empty group or error to the Integrations page
+  Added:     2026-11-05, S11-01, branch wip/int-S11-01
+  Check:     That a manifest declaring an `ai-agent` integration beside a `search` one is read, both are listed under 'Brings its own' with their types in words, Add on the agent is refused with 'This version of Orivon cannot run AI agent integrations yet.' and installs nothing, and the search engine still adds
+  Why here:  The unit tests give the declaration to the manifest reader and to the install checks. Only a real site served to a real build shows the entry kept from the manifest the browser holds, the Uses page naming it by the words of its type, the refusal reaching the question a person reads, and the Integrations page staying as it was for a type nothing runs yet. When a later change makes the type runnable, this entry is rewritten in that change
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux, each with a fresh profile, and a local site whose orivon.json declares integrations [{ "type": "ai-agent", "id": "helper", "name": "Helper", "entry": "agent.html" }, { "type": "search", "id": "engine", "name": "Engine", "url": "https://search.example/?q=%s" }]
+  Steps:     1. Open the site and open its site info popover, the Uses page. 2. Read the list under 'Brings its own'. 3. Press Add to browser on Helper and read the question. 4. Close the question, open orivon://integrations and read its sidebar and rows. 5. Press Add to browser on Engine in the popover and answer the question
+  Expected:  Step 2: Helper is listed with its type in words, AI agent, and Engine with Search engine, each with an Add to browser button. Step 3: the question refuses with 'This version of Orivon cannot run AI agent integrations yet.' and offers no Add. Step 4: no AI agent group, row or error appears. Step 5: Engine is added and its row is listed under Search engine
+  Failure:   Helper missing from the list in step 2: the loader skipped the type as unknown. A question that adds Helper in step 3, or a row of it in step 4: an agent was installed while no build runs one. An error or an empty group in step 4: the Integrations page does not cope with a type that has no rows. Engine refused in step 5: the refusal of one declaration reached the other
+  Evidence:  A screenshot of the Uses page after step 2, of the question in step 3 and of the Integrations sidebar in step 4 on each system
+### S11-30 The GNOSIS_NET_0_1 official module
+
+````
+PT-S11-30-1  The live vectors of GNOSIS_NET_0_1 pass against a real Gnosis Chain node
+  Added:     2026-11-05, S11-30, branch wip/int-S11-30
+  Check:     Every vector marked live in src/standards/official/gnosis-net-0-1.json passes when a conformance run includes live vectors against a real Gnosis Chain node, in particular the chain id 100 and the call of a token contract's decimals
+  Why here:  The unit tests run the vectors that need no network and check the shape of every answer; the live ones need a real Gnosis Chain node, and the token contract and the chain id in the vectors cannot be checked without the network
+  Setup:     A network connection. A script that loads src/standards/official/gnosis-net-0-1.json and calls runConformance with includeLive true, with an invoke that sends each function as the JSON-RPC method of the same name (eth_chainId, eth_blockNumber, eth_getTransactionReceipt, eth_call) to a Gnosis Chain node the tester picks, and turns each answer into the shape of the function (an integer for chainId, bytes for the data of call)
+  Steps:     1. Run the script. 2. Read the report: ran, passed and the failures with their reasons. 3. Point the same script at a node of another chain (Ethereum mainnet, or the Chiado test network) and read the report again
+  Expected:  Step 2: no failure. chainId answers 100 and call answers the data 0x...12 (decimals 18) with revert null. Step 3: the chainId vector fails with "answered 1, expected 100" (or the other chain's id)
+  Failure:   The call vector fails on a Gnosis node: the token contract in the vector no longer answers decimals 18, and the vector needs another contract. The chainId vector passes on another chain: the vector no longer pins the chain
+  Evidence:  The two conformance reports, as text
+  Status:    open
+````
+
+````
+PT-S11-30-2  A page's ask for the Gnosis code reads in Gnosis words and is answered null while nothing provides it, on Windows and macOS
+  Added:     2026-11-05, S11-30, branch wip/int-S11-30
+  Check:     That the question a page's orivon.use('GNOSIS_NET_0_1_READONLY') draws names the read group in the module's words, that Allow answers the page null, and that the sheet that follows names the Gnosis network and its code
+  Why here:  The unit tests check the words and the answer in pieces; only a real build on each system shows the question and the sheet drawn from the module's own words, and the Standards list holding the module
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a local page with a button that calls orivon.use('GNOSIS_NET_0_1_READONLY') and logs what it resolves with
+  Steps:     1. Open orivon://integrations and select Standards. 2. Open the local page and press the button. 3. Read the question, then press Allow. 4. Read the page's log, then the sheet that opens
+  Expected:  Step 1: a row named Gnosis network, in the list of Standards. Step 3: the question lists one row, "Read the Gnosis blockchain: balances, transactions and contract data", at the colour of a read of risk 2, and no row that sends a transaction. Step 4: the page logged null; the sheet names the site, the Gnosis network and GNOSIS_NET_0_1
+  Failure:   No Gnosis row at step 1: the build does not hold the module. A row about sending a transaction in step 3: the read-only profile does not hold only the read group. A handle instead of null: something answers the code, which no provider does yet
+  Evidence:  A screenshot of the Standards list, the question and the sheet on each system, and the page's log
   Status:    open
 ````

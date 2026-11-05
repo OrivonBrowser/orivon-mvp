@@ -147,7 +147,8 @@ const ABOUT: Readonly<Record<IntegrationType, string>> = {
   catalogue: 'Suggests sites and apps to open.',
   dashboard: 'The page a new tab opens.',
   search: 'Answers what you type in the address bar.',
-  'link-scheme': 'Opens the links of the schemes it lists.'
+  'link-scheme': 'Opens the links of the schemes it lists.',
+  'ai-agent': 'Turns what you ask into calls to the standards you let it use.'
 }
 
 const WIDGET_ABOUT = 'A small page of this site that a dashboard can show.'

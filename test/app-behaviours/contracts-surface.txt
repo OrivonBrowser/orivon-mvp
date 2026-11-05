@@ -300,6 +300,7 @@ export type {
   DashboardIntegration,
   SearchIntegration,
   LinkSchemeIntegration,
+  AiAgentIntegration,
   Integration,
   IntegrationWidget
 } from './integrations.js'
@@ -335,6 +336,7 @@ export type {
   StandardCode,
   UseOptions,
   CodeHandle,
+  CodeStream,
   UseResult,
   OrivonUse
 } from './standards.js'
@@ -427,7 +429,8 @@ export const INTEGRATION_TYPES = [
   'catalogue',
   'dashboard',
   'search',
-  'link-scheme'
+  'link-scheme',
+  'ai-agent'
 ] as const
 export type IntegrationType = typeof INTEGRATION_TYPES[number]
 export const INTEGRATION_LIMITS = {
@@ -550,6 +553,9 @@ export interface LinkSchemeIntegration extends IntegrationBase {
   readonly type: 'link-scheme'
   readonly schemes: readonly string[]
 }
+export interface AiAgentIntegration extends IntegrationBase {
+  readonly type: 'ai-agent'
+}
 export type Integration =
   | AccountIntegration
   | CryptoIntegration
@@ -567,6 +573,7 @@ export type Integration =
   | DashboardIntegration
   | SearchIntegration
   | LinkSchemeIntegration
+  | AiAgentIntegration
 export interface IntegrationWidget {
   readonly id: string
   readonly name: string
@@ -891,8 +898,12 @@ export type StandardCode = string
 export interface UseOptions {
   readonly groups?: readonly string[]
 }
+export interface CodeStream<Item = unknown, Final = unknown> extends AsyncIterable<Item> {
+  readonly result: Promise<Final>
+  cancel(): void
+}
 export type CodeHandle = { readonly code: StandardCode } &
-Readonly<Record<string, (...args: unknown[]) => Promise<unknown>>>
+Readonly<Record<string, (...args: unknown[]) => Promise<unknown> | CodeStream>>
 export type UseResult<Codes extends readonly StandardCode[]> = {
   readonly [Index in keyof Codes]: CodeHandle | null
 }
@@ -908,7 +919,11 @@ export const USE_LIMITS = {
   callPayloadBytes: 1_048_576,
   resultBytes: 4_194_304,
   maxCallMs: 60_000,
-  inFlightPerCode: 16
+  inFlightPerCode: 16,
+  streamIdleMs: 60_000,
+  maxStreamMs: 900_000,
+  streamItemBytes: 65_536,
+  streamTotalBytes: 16_777_216
 } as const
 == trust.ts
 export interface OrivonTrust {

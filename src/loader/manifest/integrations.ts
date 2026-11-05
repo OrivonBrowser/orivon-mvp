@@ -38,6 +38,7 @@ const CATALOGUE_INTEGRATION_KEYS = ['type', 'feed']
 const DASHBOARD_INTEGRATION_KEYS = ['type']
 const SEARCH_INTEGRATION_KEYS = ['type', 'url', 'suggest']
 const LINK_SCHEME_INTEGRATION_KEYS = ['type', 'schemes']
+const AI_AGENT_INTEGRATION_KEYS = ['type']
 
 const TYPE_KEYS: Readonly<Record<IntegrationType, readonly string[]>> = {
   account: ACCOUNT_INTEGRATION_KEYS,
@@ -55,7 +56,8 @@ const TYPE_KEYS: Readonly<Record<IntegrationType, readonly string[]>> = {
   catalogue: CATALOGUE_INTEGRATION_KEYS,
   dashboard: DASHBOARD_INTEGRATION_KEYS,
   search: SEARCH_INTEGRATION_KEYS,
-  'link-scheme': LINK_SCHEME_INTEGRATION_KEYS
+  'link-scheme': LINK_SCHEME_INTEGRATION_KEYS,
+  'ai-agent': AI_AGENT_INTEGRATION_KEYS
 }
 
 const HOSTINGS = ['page', 'component', 'data']

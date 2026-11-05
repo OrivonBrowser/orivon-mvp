@@ -87,6 +87,7 @@ export type {
   DashboardIntegration,
   SearchIntegration,
   LinkSchemeIntegration,
+  AiAgentIntegration,
   Integration,
   IntegrationWidget
 } from './integrations.js'
@@ -127,6 +128,7 @@ export type {
   StandardCode,
   UseOptions,
   CodeHandle,
+  CodeStream,
   UseResult,
   OrivonUse
 } from './standards.js'

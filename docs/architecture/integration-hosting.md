@@ -167,7 +167,7 @@ The depth limit (provisional: 4; a measured chain that needs more settles it) st
 
 **Reach.** `net` is present only on a type of the egress class (network node, data gathering, tunnel)
 that holds the grant, and is typed to the three operations that open traffic. A logic type
-(account, crypto, address list, payment, name resolution, library, standard) has no way out but
+(account, crypto, address list, payment, name resolution, library, standard, AI agent) has no way out but
 codes, and its session refuses every request that is not its own bundle. The person's route for the
 integration's origin lies beneath `net`, so the integration can add a layer and never remove it.
 
@@ -238,7 +238,7 @@ is dropped and its ports are closed. The types and their validators are in
   nested call belongs to the integration and the root of the chain, as the router's meter does, so one site's flood of requests
   through a resolver leaves the slots and the calls another site's need.
 - **Every reply is checked before the router sees it.** A value that is not plain data within the size a result may have, breaks the
-  shape the module defines or sets other than exactly one field of `ETH_NET_0_1.call`'s answer becomes `'unavailable'` and a
+  shape the module defines or sets other than exactly one field of the answer of `ETH_NET_0_1.call` or `GNOSIS_NET_0_1.call` becomes `'unavailable'` and a
   strike, so a provider that answers wrongly cannot end the router's walk.
 - **A call to `ETH_NET_0_1.call` never asks for an off-chain lookup.** The channel sets `options.ccipRead` to `false` whatever the
   integration wrote: a lookup is an address the contract chose, and reading the chain is free for any consumer only while a node reaches

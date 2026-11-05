@@ -182,7 +182,8 @@ const TYPE_ROWS: Readonly<Record<IntegrationType, IntegrationGrantRow>> = {
   catalogue: { risk: 2, words: 'Suggests integrations to your browser' },
   dashboard: { risk: 10, words: 'Replaces your new tab page' },
   search: { risk: 4, words: 'Receives what you type in the address bar' },
-  'link-scheme': { risk: 4, words: 'Opens the links of the schemes it lists' }
+  'link-scheme': { risk: 4, words: 'Opens the links of the schemes it lists' },
+  'ai-agent': { risk: 7, words: 'Acts for you through the standards you let it use' }
 }
 
 const LISTED_EXTENSION_ROW: IntegrationGrantRow = { risk: 5, words: 'Reads and changes the sites it lists' }

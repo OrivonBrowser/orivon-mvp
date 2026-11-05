@@ -27,14 +27,15 @@ const SAMPLES: Record<IntegrationType, Integration> = {
   catalogue: { type: 'catalogue', id: 'feed', name: 'Feed', feed: 'https://feed.example/list.json' },
   dashboard: { type: 'dashboard', id: 'home', name: 'Home' },
   search: { type: 'search', id: 'engine', name: 'Engine', url: 'https://search.example/?q=%s' },
-  'link-scheme': { type: 'link-scheme', id: 'magnet', name: 'Magnet', schemes: ['magnet', 'bitcoin'] }
+  'link-scheme': { type: 'link-scheme', id: 'magnet', name: 'Magnet', schemes: ['magnet', 'bitcoin'] },
+  'ai-agent': { type: 'ai-agent', id: 'helper', name: 'Helper' }
 }
 
 const ofGroup = (group: GroupKind): string[] => INTEGRATION_TYPES.filter((type) => GROUP_BY_TYPE[type] === group).sort()
 
 describe('the group of each type', () => {
-  it('is exclusive for crypto, tunnel, dashboard and link-scheme', () => {
-    expect(ofGroup('exclusive')).toEqual(['crypto', 'dashboard', 'link-scheme', 'tunnel'])
+  it('is exclusive for ai-agent, crypto, tunnel, dashboard and link-scheme', () => {
+    expect(ofGroup('exclusive')).toEqual(['ai-agent', 'crypto', 'dashboard', 'link-scheme', 'tunnel'])
   })
 
   it('is ordered for network-node, name-resolution, data-gathering and web3-score', () => {
@@ -67,7 +68,7 @@ describe('the keys of a declaration', () => {
     expect(keysOf(SAMPLES['data-gathering'])).toEqual(['arw'])
     expect(keysOf(SAMPLES['link-scheme'])).toEqual(['magnet', 'bitcoin'])
     expect(keysOf(SAMPLES.tunnel)).toEqual(['browser'])
-    for (const type of ['account', 'payment', 'web3-score', 'extension', 'library', 'standard', 'catalogue', 'dashboard', 'search'] as const) {
+    for (const type of ['account', 'payment', 'web3-score', 'extension', 'library', 'standard', 'catalogue', 'dashboard', 'search', 'ai-agent'] as const) {
       expect(keysOf(SAMPLES[type]), type).toEqual([type])
     }
   })
