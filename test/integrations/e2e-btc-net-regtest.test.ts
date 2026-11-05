@@ -25,6 +25,7 @@ afterAll(async () => { await net?.stop() })
 
 it.skipIf(SKIP !== undefined)('reads the coins, history, fees and height of a real chain and sends a transaction once', async () => {
   await net.mine(101)
+  await net.seedFees()
   const address = await net.cli('getnewaddress', '', 'bech32')
   const txid = await net.fund(address, 50_000)
   await net.mine(1)

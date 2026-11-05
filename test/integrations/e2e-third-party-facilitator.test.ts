@@ -22,6 +22,7 @@ import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { DENIED_MESSAGE, ETH_TO, settled, statusOf } from './pay-support.js'
 import { askPay, newPaySite, rowsOf } from './pay-sheet-support.js'
+import { readRows } from './use-support.js'
 import type { AppServer } from './use-support.js'
 import { seam } from './channel-support.js'
 import { BADLEG_ORIGIN, KEYS_ORIGIN, SWAP_NODE_PRINCIPAL, SWAP_ORIGIN, SWAP_PRINCIPAL, facilitatorSeen, installFrom, launchSwapRig, startHost } from './swap-facilitator-support.js'
@@ -104,9 +105,11 @@ it('refuses a facilitator that declares a route the browser cannot carry out or 
   const asked = await readQuestion(question)
   const rows = asked.choices.map((choice, index) => `${choice} [${asked.risks[index] ?? ''}]`)
   expect(rows.join('\n')).toMatch(/Payment: offers payment routes: swap ETH to USDC \[Medium\]/)
-  // The code the node of the same site defines is read as defined: each group the facilitator would use is a row of its own, and the node beside it is the one named as answering.
+  // The code the node of the same site defines is read as defined: each group the facilitator would use is a row of its own, and the line under it names the node beside it as the one answering.
   expect(rows.join('\n')).toMatch(/TESTSWAP_NET_0_1@testswap\.eth/)
-  expect(rows.join('\n')).toMatch(/answered by Test Swap node \(beside it\)/i)
+  const nodeRows = (await readRows(question)).filter((row) => row.words.includes('TESTSWAP_NET_0_1@testswap.eth'))
+  expect(nodeRows.length).toBeGreaterThan(0)
+  for (const row of nodeRows) expect(row.detail, row.words).toMatch(/Answered by Test Swap node \(beside it\)/)
   expect(rows.join('\n')).not.toContain('a standard this browser does not describe')
   await answerQuestion(app, 'Add to browser')
   expect(await waitFor(async () => (await outcomes(app)).some((each) => each.outcome === 'installed'), 90_000)).toBe(true)
