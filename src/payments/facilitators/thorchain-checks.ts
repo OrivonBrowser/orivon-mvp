@@ -8,17 +8,23 @@ import { isPinnedRouter, pinnedRouter } from '../../wallet/eth/decoders/thorchai
 import { isPinnedContract, MAINNET_CHAIN_ID } from '../../wallet/eth/tokens.js'
 import { parseAddress } from '../../wallet/sign-payloads/eth-address.js'
 import type { InboundAddress, SwapQuote } from '../clients/thornode.js'
+import { MIN_OPERATORS } from '../clients/thornode-quorum.js'
+import type { AgreedVault } from '../clients/thornode-quorum.js'
 import type { ThorAsset } from './thorchain-assets.js'
 import { memoMismatch } from './thorchain-memo.js'
 
-export type VaultRead = { readonly vault: InboundAddress & { readonly address: string } } | { readonly refusal: string }
+export type VaultRead = { readonly vault: AgreedVault & { readonly address: string } } | { readonly refusal: string }
 
 const sameAddress = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
 
-/** The vault of the chain `asset` is deposited on, or why there is none this build pays: the chain is halted or paused, or the vault or router is not one it can use. */
-export function vaultFor (list: readonly InboundAddress[], asset: ThorAsset, network: BtcNetwork): VaultRead {
+/**
+ * The vault of the chain `asset` is deposited on, or why there is none this build pays: fewer than two independent operators name it (one that
+ * differs from another, or is alone, is no vault), the chain is halted or paused, or the vault or router is not one it can use.
+ */
+export function vaultFor (list: readonly AgreedVault[], asset: ThorAsset, network: BtcNetwork): VaultRead {
   const vault = list.find((entry) => entry.chain === asset.chain)
   if (vault === undefined) return { refusal: 'THORChain lists no vault for this chain' }
+  if (new Set(vault.agreedBy).size < MIN_OPERATORS) return { refusal: 'THORChain\'s operators do not agree on the vault for this chain' }
   if (vault.halted || vault.globalTradingPaused || vault.chainTradingPaused) return { refusal: 'THORChain has paused trading on this chain' }
   const address = vault.address
   if (address === null) return { refusal: 'THORChain lists no vault address for this chain' }
@@ -34,7 +40,7 @@ export function vaultFor (list: readonly InboundAddress[], asset: ThorAsset, net
 }
 
 /** The vault of the chain a swap is deposited on, and the refusal if either chain of the pair is paused: a payout on a halted chain is held back. */
-export function vaultsFor (list: readonly InboundAddress[], pair: { readonly from: ThorAsset, readonly to: ThorAsset }, network: BtcNetwork): VaultRead {
+export function vaultsFor (list: readonly AgreedVault[], pair: { readonly from: ThorAsset, readonly to: ThorAsset }, network: BtcNetwork): VaultRead {
   const out = vaultFor(list, pair.to, network)
   const into = vaultFor(list, pair.from, network)
   return 'refusal' in into ? into : 'refusal' in out ? out : into

@@ -213,7 +213,7 @@ describe('Bitcoin into Ether into the payee: a Bitcoin regtest, a THORNode and a
     const reads = ethereumReads(rpc, account)
     const asked: EthTransaction[] = []
     const network = standInNetwork(rpc, vault)
-    const thornode = network.node(thornodeOver((mock as ThorchainMock).port, vaultBitcoin))
+    const thornode = network.node(thornodeOver((mock as ThorchainMock).urls, vaultBitcoin))
     const code = async (address: string): Promise<Uint8Array> => hexToBytes(String(await rpc('eth_getCode', [address, 'latest'])).slice(2))
     const ports: ThorchainPorts = {
       eth: reads.eth,

@@ -4,7 +4,8 @@
 
 import type { NewBuiltIn } from '../../integrations/registry-edit.js'
 import { BOLTZ_ENDPOINT } from '../../payments/clients/boltz.js'
-import { THORNODE_ENDPOINT } from '../../payments/clients/thornode.js'
+import { THORNODE_OPERATORS } from '../../payments/clients/thornode-operators.js'
+import type { ThornodeOperator } from '../../payments/clients/thornode-operators.js'
 import type { WebFetch } from '../../protocols/gateways/allowlisted-fetch.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
@@ -28,8 +29,8 @@ export interface NodeSources {
   readonly mayServeTunnelSite: (tunnel: TunnelKind) => boolean
   /** The Esplora servers, in the order they are asked; a test build names its own. */
   readonly esplora: readonly string[]
-  /** The THORNode origin, which a test build replaces; absent, the public one. */
-  readonly thornode?: string
+  /** The THORNode operators, which a test build replaces; absent, the public ones. */
+  readonly thornode?: readonly ThornodeOperator[]
   /** The Boltz origin, which a test build replaces; absent, the public one. */
   readonly boltz?: string
 }
@@ -64,7 +65,7 @@ const THORNODE: NetworkNode = {
   row: { builtIn: true, id: THORNODE_NODE_ID, type: 'network-node', key: 'THORNODE_NET_0_1', name: 'THORNode (ninerealms)', provides: ['THORNODE_NET_0_1'], installedAt: 0 },
   // A public server answers, and nothing checks what it says.
   rating: { level: 1 },
-  create: ({ report, ...env }) => createThornodeProvider({ ...env, fetch: env.fetchFor(THORNODE_NODE_NAME), endpoint: env.thornode ?? THORNODE_ENDPOINT, ...(report === undefined ? {} : { report: report(THORNODE_NODE_ID) }) })
+  create: ({ report, ...env }) => createThornodeProvider({ ...env, fetch: env.fetchFor(THORNODE_NODE_NAME), operators: env.thornode ?? THORNODE_OPERATORS, ...(report === undefined ? {} : { report: report(THORNODE_NODE_ID) }) })
 }
 
 const BOLTZ: NetworkNode = {

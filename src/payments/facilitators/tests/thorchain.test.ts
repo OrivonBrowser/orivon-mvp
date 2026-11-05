@@ -231,7 +231,22 @@ describe('prepare', () => {
     await expect(facilitator.prepare(leg, { destination: ETH_DESTINATION })).rejects.toMatchObject({ reason: 'halted' })
     node.vaults = [vault('BTC'), vault('ETH')]
     node.down = true
-    await expect(facilitator.prepare(leg, { destination: ETH_DESTINATION })).rejects.toBeInstanceOf(ThorchainRefusal)
+    await expect(facilitator.prepare(leg, { destination: ETH_DESTINATION })).rejects.toMatchObject({ reason: 'vault' })
+  })
+
+  it('offers no route, and refuses a leg quoted before, while fewer than two operators name the vaults', async () => {
+    const { node, facilitator } = setup()
+    const leg = await legOf(facilitator, request(BITCOIN_ASSET, ETH, 10n ** 16n))
+    for (const [name, vaults] of [
+      ['an operator alone names the deposit chain', [vault('BTC', { agreedBy: ['First'] }), vault('ETH')]],
+      ['the operators differ on the deposit chain', [vault('BTC', { address: null, router: null, agreedBy: [] }), vault('ETH')]],
+      ['the operators differ on the payout chain', [vault('BTC'), vault('ETH', { address: null, router: null, agreedBy: [] })]],
+      ['one operator named twice', [vault('BTC', { agreedBy: ['First', 'First'] }), vault('ETH')]]
+    ] as const) {
+      node.vaults = [...vaults]
+      expect(await facilitator.quote(request(BITCOIN_ASSET, ETH, 10n ** 16n)), name).toEqual([])
+      await expect(facilitator.prepare(leg, { destination: ETH_DESTINATION }), name).rejects.toMatchObject({ reason: 'halted', message: expect.stringMatching(/operators do not agree/) })
+    }
   })
 
   it('refuses a destination that is not an address of the chain it pays out on, or that could not give the funds back', async () => {

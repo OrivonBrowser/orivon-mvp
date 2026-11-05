@@ -4,6 +4,7 @@
 // fee is the inputs less the outputs, never below THORChain's rate. The finished transaction is read once more before it is kept.
 
 import { bytesToHex } from '@noble/hashes/utils.js'
+import { MIN_OPERATORS } from '../../../payments/clients/thornode-quorum.js'
 import { MAX_OP_RETURN_BYTES } from '../../../payments/facilitators/thorchain-memo.js'
 import { btcRateInBounds, MAX_BTC_FEE_RATE } from '../../../payments/fees.js'
 import { decodeAddress } from '../../../wallet/btc/btc-address.js'
@@ -84,8 +85,8 @@ export function checkDeposit (built: { readonly psbt: Uint8Array, readonly chang
 }
 
 /**
- * Whether a deposit still held, not yet known to the network, may be sent: the vault is read again, because one named long ago may be retired
- * since and funds sent to a retired vault are lost. `stop` says why not; `wait` is a read that failed, so nothing is decided now. A
+ * Whether a deposit still held, not yet known to the network, may be sent: the vault is read again from the operators, because one named long ago
+ * may be retired since and funds sent to a retired vault are lost, and it is sent only while they still agree on it. `stop` says why not; `wait` is a read that failed, so nothing is decided now. A
  * transaction the network already knows is let through, which covers a crash between the send and the save.
  */
 export async function bitcoinDepositRefusal (deps: BitcoinDepositDeps, state: ThorchainState, signal: AbortSignal): Promise<{ readonly stop: string } | { readonly wait: true } | undefined> {
@@ -96,6 +97,7 @@ export async function bitcoinDepositRefusal (deps: BitcoinDepositDeps, state: Th
   const listed = await deps.ports.thornode.inboundAddresses(signal).catch(() => undefined)
   if (listed === undefined) return { wait: true }
   const vault = listed.find((entry) => entry.chain === 'BTC')
+  if (vault !== undefined && new Set(vault.agreedBy).size < MIN_OPERATORS) return { stop: 'THORChain\'s operators no longer agree on the vault the deposit pays' }
   if (vault === undefined || vault.address !== state.expected.to) return { stop: 'THORChain no longer lists the vault the deposit pays' }
   if (vault.halted || vault.globalTradingPaused || vault.chainTradingPaused) return { stop: 'THORChain has paused trading on this chain' }
   if (deps.now() - state.signedAt > DEPOSIT_VALID_MS) return { stop: 'the deposit was signed too long ago to be sent' }

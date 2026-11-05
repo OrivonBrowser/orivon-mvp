@@ -5,7 +5,8 @@
 
 import type { BtcNetwork } from '../../wallet/btc/btc-address.js'
 import { MAINNET_CHAIN_ID } from '../../wallet/eth/tokens.js'
-import type { InboundAddress, SwapQuote, SwapQuoteRequest } from '../clients/thornode.js'
+import type { SwapQuote, SwapQuoteRequest } from '../clients/thornode.js'
+import type { AgreedVault } from '../clients/thornode-quorum.js'
 import type { Facilitator, PrepareDetails, PreparedLeg } from '../facilitator.js'
 import type { AssetRef, Leg, LegRequest, QuotedLeg } from '../types.js'
 import { isUnits } from '../units.js'
@@ -30,7 +31,7 @@ const SECOND_MARGIN_BPS = 150n
 const IF_IT_FAILS = 'THORChain sends a swap it cannot finish back to the address your deposit came from, less its fees. A deposit under its minimum may not come back at all. Nothing leaves your wallet until you confirm each signature.'
 const FALLBACK_SECONDS = { BTC: 3600, ETH: 900 }
 
-export type ThorchainRefusalReason = 'leg' | 'destination' | 'amount' | 'halted' | 'quote' | 'memo' | 'unchecked'
+export type ThorchainRefusalReason = 'leg' | 'destination' | 'amount' | 'halted' | 'vault' | 'quote' | 'memo' | 'unchecked'
 
 /** A leg that is not prepared. The message is for the person's log. */
 export class ThorchainRefusal extends Error {
@@ -41,7 +42,8 @@ export class ThorchainRefusal extends Error {
 /** What the facilitator reads of THORChain, one call each; main implements it over the THORNode standard. */
 export interface ThornodeReads {
   quote: (request: SwapQuoteRequest, signal?: AbortSignal) => Promise<SwapQuote>
-  inboundAddresses: (signal?: AbortSignal) => Promise<readonly InboundAddress[]>
+  /** The vaults the operators agree on, each with the operators that named it. */
+  inboundAddresses: (signal?: AbortSignal) => Promise<readonly AgreedVault[]>
 }
 
 export interface ThorchainDeps {
@@ -152,7 +154,9 @@ export function createThorchainFacilitator (deps: ThorchainDeps): Facilitator {
       if (unusable !== undefined) throw new ThorchainRefusal(unusable.reason, unusable.text)
       const amount = toThorUnits(from, leg.input)
       if (amount <= 0n || fromThorUnits(from, amount) !== leg.input) throw new ThorchainRefusal('amount', 'THORChain counts eight decimals and this amount has more')
-      const read = vaultsFor(await deps.thornode.inboundAddresses(signal).catch(() => []), pair, deps.bitcoinNetwork)
+      const listed = await deps.thornode.inboundAddresses(signal).catch(() => undefined)
+      if (listed === undefined) throw new ThorchainRefusal('vault', 'the vaults could not be confirmed by two THORChain operators')
+      const read = vaultsFor(listed, pair, deps.bitcoinNetwork)
       if ('refusal' in read) throw new ThorchainRefusal('halted', read.refusal)
       const request: SwapQuoteRequest = { from: from.notation, to: to.notation, amount, destination: details.destination }
       const quote = await deps.thornode.quote(request, signal).catch(() => { throw new ThorchainRefusal('quote', 'THORChain could not quote this swap') })
