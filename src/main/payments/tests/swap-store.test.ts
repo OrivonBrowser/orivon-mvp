@@ -83,6 +83,7 @@ describe('the swaps kept for a refund', () => {
     }
   })
 
+  // Filling the store is MAX_SWAPS atomic writes to disk: about 2 s on an idle machine, past vitest's 5 s beside a full suite.
   it('drops the oldest settled swap to make room, and refuses a new one when none is settled', async () => {
     const store = open(dirOf())
     for (let n = 0; n < MAX_SWAPS; n++) await store.save(record(n))
@@ -92,7 +93,7 @@ describe('the swaps kept for a refund', () => {
     expect(store.find(record(3).address)).toBeUndefined()
     expect(store.find(record(MAX_SWAPS).address)).toBeDefined()
     expect(store.find(record(4).address)).toBeDefined()
-  })
+  }, 30_000)
 
   it('does not forget a swap that is settled until the room is needed', async () => {
     const dir = dirOf()
