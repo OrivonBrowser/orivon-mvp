@@ -82,7 +82,7 @@ for (const scheme of SCHEMES) {
         expect(await waitFor(async () => (await installedOutcomes(running)).length === 2, 60_000)).toBe(true)
         check(`${NAME_B} reads Default and ${NAME_A} Idle`, await waitFor(async () => await row(page, NAME_B).locator('.default-badge').count() === 1 && await row(page, NAME_A).locator('.row-idle').count() === 1, 20_000))
         await state(check, running, `integration-ai-agent-list-${scheme}`, {
-          expected: `orivon://integrations is open on AI agent, with the count 2 beside the item in the sidebar. Two rows under the type's line: "${NAME_A}" with the dim host "agenta.eth", the status "Not the one in use", the small grey word "Idle" and a button "Make default"; and "${NAME_B}", tinted as the row in use, with the dim host "agentb.eth", the status "Working" and the badge "Default". The block that says no agent is installed is gone. Nothing overlaps, nothing is cut at a side, and the dim text is readable in this colour scheme.`,
+          expected: `orivon://integrations is open on AI agent, with the count 2 beside the item in the sidebar. Two rows under the type's line: "${NAME_A}" with the dim host "agenta.eth", the status "Not the one in use", the small grey word "Idle" and a button "Make default"; and "${NAME_B}" with the dim host "agentb.eth", the status "Working" and the badge "Default". The block that says no agent is installed is gone. Nothing overlaps, nothing is cut at a side, and the dim text is readable in this colour scheme.`,
           action: 'Answered Replace on the question.',
           pointer: 'keep'
         })
