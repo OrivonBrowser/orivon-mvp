@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BoltzDeps } from '../../../payments/facilitators/boltz.js'
 import type { BoltzPorts } from '../executors/boltz-ports.js'
 
-const captured: { deps?: BoltzDeps } = {}
+const captured: { deps: BoltzDeps | undefined } = { deps: undefined }
 
 vi.mock('../../../payments/facilitators/boltz.js', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../../payments/facilitators/boltz.js')>()
