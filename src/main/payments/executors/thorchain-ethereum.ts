@@ -51,12 +51,16 @@ const hexOf = (value: bigint): string => `0x${value.toString(16)}`
 const sameAddress = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
 const keyOf = (from: string): string => `${String(MAINNET_CHAIN_ID)}:${from.toLowerCase()}`
 
+/** What a hold lasts past the grace: the leg ends at the first step after its grace, and the address stays held until that step has had its turn. */
+export const HOLD_STEP_MARGIN_MS = 60_000
+
 /**
- * A deposit signed and not sent holds its address for as long as it can still be sent or waited on: a grace past the latest of its validity, the last send
- * tried and the time of this step, so a leg that stays signed because its reads fail keeps the address, and the hold is given again after every step.
+ * A deposit signed and not sent holds its address for as long as it can still be sent or waited on: a grace and a step's margin past the latest of its
+ * validity, the last send tried and the time of this step, so a leg that stays signed because its reads fail keeps the address, and the hold is given again
+ * after every step.
  */
 const holdUnsent = (nonces: NonceLedger, key: string, nonce: number, leg: Pick<LegState, 'signedAt' | 'broadcastAt'>, now: number): void => {
-  nonces.hold(key, nonce, Math.max(leg.signedAt + DEPOSIT_VALID_MS, leg.broadcastAt ?? 0, now) + REFUSAL_GRACE_MS)
+  nonces.hold(key, nonce, Math.max(leg.signedAt + DEPOSIT_VALID_MS, leg.broadcastAt ?? 0, now) + REFUSAL_GRACE_MS + HOLD_STEP_MARGIN_MS)
 }
 
 /** Holds the address of a deposit that is signed and not yet sent, and lets it go once the deposit is sent or has ended. */
