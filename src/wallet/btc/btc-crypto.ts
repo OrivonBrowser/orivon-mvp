@@ -7,10 +7,10 @@ import { BTC_PSBT, BTC_BIP322, BTC_SWAP_REFUND } from '../sign-payloads/btc.js'
 import { decodeAddress, encodeAddress, networkAccepts, scriptKind, scriptOfKey, type BtcNetwork } from './btc-address.js'
 import { BTC_CODE, parseFormat, swapRefundPath, type BtcFormat } from './btc-address-lists.js'
 import { buildTransaction, MAX_DATA_BYTES, MAX_PROOF_READS, type BuildDeps, type BuildInput, type CoinArg, type RecipientArg } from './btc-build.js'
-import { coinOf, ECDSA_SCHEME, KIND_OF_PURPOSE, parseBtcPath, schemeOfPurpose } from './btc-paths.js'
+import { btcPath, coinOf, ECDSA_SCHEME, KIND_OF_PURPOSE, parseBtcPath, schemeOfPurpose } from './btc-paths.js'
 import { messagePayload } from './message-frame.js'
-import { attachProof, MAX_PSBT_BYTES, readPsbt, viewInputsForFee } from './psbt-inspect.js'
-import { inspectSwapRefund } from './swap-refund.js'
+import { attachProof, derivationsOf, MAX_PSBT_BYTES, readPsbt, viewInputsForFee } from './psbt-inspect.js'
+import { inspectSwapRefund, withRefundPayee } from './swap-refund.js'
 
 export { BTC_CODE }
 
@@ -123,19 +123,30 @@ export function createBtcCrypto (deps: BuildDeps): BtcCrypto {
 
   /**
    * The refund of a swap's lockup. The key is the one at the swap-refund path of `index`, read from the Account, and the PSBT must be the
-   * refund of a lockup that key's leaf names, paying the address this call was made for and no other.
+   * refund of a lockup that key's leaf names. It pays the address at `payeePath` (a BIP-84 or BIP-86 path of this network), or with none the
+   * address this call was made for; the Crypto derives that address's key, checks it pays the output, and writes the path into the output
+   * for the signer, which proves it again from the seed.
    */
   const prepareRefund = async (args: readonly PlainValue[], from: SigningSource, network: BtcNetwork): Promise<PrepareResult> => {
-    const [psbt, index] = args
-    const payee = decodeAddress(from.address)
-    if (args.length !== 2 || !(psbt instanceof Uint8Array) || psbt.length > MAX_PSBT_BYTES) return refuse('bad-arguments')
-    if (typeof index !== 'number' || !Number.isSafeInteger(index) || index < 0 || index > MAX_REFUND_INDEX || payee === null) return refuse('bad-arguments')
+    const [psbt, index, payeePath] = args
+    const given = decodeAddress(from.address)
+    if (args.length < 2 || args.length > 3 || !(psbt instanceof Uint8Array) || psbt.length > MAX_PSBT_BYTES) return refuse('bad-arguments')
+    if (typeof index !== 'number' || !Number.isSafeInteger(index) || index < 0 || index > MAX_REFUND_INDEX || given === null) return refuse('bad-arguments')
+    if (payeePath !== undefined && typeof payeePath !== 'string') return refuse('bad-arguments')
     const path = swapRefundPath(network, index)
     const key = await deps.publicKey(ECDSA_SCHEME, path)
     if (key === null) return refuse('failed')
     const read = inspectSwapRefund(psbt, key)
-    if (!read.ok || read.payScript.length !== payee.script.length || !read.payScript.every((byte, at) => byte === payee.script[at])) return refuse('bad-arguments')
-    return { ok: true, request: { scheme: ECDSA_SCHEME, path, payloadType: BTC_SWAP_REFUND, payload: read.tx.toPSBT(0), context: contextFor(network) } }
+    if (!read.ok) return refuse('bad-arguments')
+    const named = derivationsOf(read.tx.getOutput(0))
+    const parts = parseBtcPath(payeePath ?? from.path)
+    if (named.ecdsa.length + named.taproot.length > 0 || parts === null || parts.coin !== coinOf(network)) return refuse('bad-arguments')
+    if (payeePath === undefined && hex.encode(read.payScript) !== hex.encode(given.script)) return refuse('bad-arguments')
+    const payeeKey = await deps.publicKey(schemeOfPurpose(parts.purpose), btcPath(parts))
+    if (payeeKey === null) return refuse('failed')
+    const script = scriptOfKey(payeeKey, KIND_OF_PURPOSE[parts.purpose])
+    if (script === null || hex.encode(script) !== hex.encode(read.payScript)) return refuse('bad-arguments')
+    return { ok: true, request: { scheme: ECDSA_SCHEME, path, payloadType: BTC_SWAP_REFUND, payload: withRefundPayee(read, parts, payeeKey), context: contextFor(network) } }
   }
 
   const prepareMessage = (args: readonly PlainValue[], from: SigningSource, network: BtcNetwork): PrepareResult => {
