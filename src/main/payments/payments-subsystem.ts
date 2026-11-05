@@ -133,7 +133,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
       return readers === undefined ? undefined : await mainAccountName(readers.service, 'BTC_0_1')
     }
   }
-  const nonces = createNonceLedger()
+  const nonces = createNonceLedger(options.now)
   const direct = { now: options.now, testNetworks: options.testNetworks, receiptsProvable: options.receiptsProvable, portsFor, nonces }
   const swaps = {
     now: options.now,

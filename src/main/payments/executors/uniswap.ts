@@ -108,7 +108,7 @@ async function signCall (run: Run, call: { readonly to: string, readonly data: U
     if (!is) throw new LegError('refused', 'the signed transaction is not the one that was confirmed')
     run.nonces.take(key, nonce)
     return { raw, txid: read.txid, nonce }
-  })
+  }, run.signal)
 }
 
 /** An allowance, signed, sent once and waited for until a verified receipt shows it went through. */
@@ -208,7 +208,7 @@ async function begin (deps: UniswapExecutorDeps, nonces: NonceLedger, input: Con
 }
 
 export function createUniswapExecutor (deps: UniswapExecutorDeps): LegExecutor {
-  const nonces = deps.nonces ?? createNonceLedger()
+  const nonces = deps.nonces ?? createNonceLedger(deps.now)
   const ethereumFor = (origin: string): EthereumDeps => {
     const { eth, sign } = deps.portsFor(origin)
     return { now: deps.now, testNetworks: () => false, receiptsProvable: deps.receiptsProvable, eth, sign, nonces }

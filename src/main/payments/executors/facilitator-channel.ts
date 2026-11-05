@@ -124,7 +124,7 @@ async function signStep (run: Run, step: SignStep, gas: bigint): Promise<{ reado
     if (!is) throw new LegError('refused', 'the signed transaction is not the one that was confirmed')
     run.nonces.take(key, nonce)
     return { raw, txid: read.txid, nonce }
-  })
+  }, run.signal)
 }
 
 /** A transaction the next one depends on: signed, sent once and waited for until a verified receipt shows it went through. */
@@ -246,7 +246,7 @@ async function payout (deps: ChannelExecutorDeps, claims: Set<string>, facilitat
 
 /** The executor of one installed facilitator's legs. */
 export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: string): LegExecutor {
-  const nonces = deps.nonces ?? createNonceLedger()
+  const nonces = deps.nonces ?? createNonceLedger(deps.now)
   const claims = deps.claims ?? new Set<string>()
   const ethereumFor = (origin: string): EthereumDeps => {
     const { eth, sign } = deps.portsFor(origin)

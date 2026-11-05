@@ -10,7 +10,7 @@ import type { Facilitator } from '../../payments/facilitator.js'
 import type { PaymentRules, RuleContext } from '../../payments/rules.js'
 import { isConfirmedPayment } from './confirmed-payment.js'
 import type { ConfirmedPayment } from './confirmed-payment.js'
-import { confirmedLeg, LegError, RefundAccountError } from './executors/executor.js'
+import { AddressHeldError, confirmedLeg, LegError, RefundAccountError } from './executors/executor.js'
 import type { LegExecutor, LegState, Payer } from './executors/executor.js'
 import { MAX_ACTIVE, MAX_PAYMENTS, readFile, fileText } from './in-progress-model.js'
 import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
@@ -74,7 +74,7 @@ export interface PaymentRunner {
 type Move = 'next' | 'poll' | 'retry' | 'parked'
 
 const MAX_TRIES = 5
-const NOTABLE: readonly StopReason[] = ['check-failed', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor']
+const NOTABLE: readonly StopReason[] = ['check-failed', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'address-held']
 const SLOW_GRACE_MS = 600_000
 
 /** The longest delay a timer counts: a longer one is clamped to a millisecond and fires at once. */
@@ -259,6 +259,11 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     } catch (error) {
       if (pastDeadline(payment)) return end(payment, at, 'deadline-passed')
       if (signal.aborted) return 'parked'
+      // The ledger already waited as long as it does for an earlier payment from this address to be sent: asking again would only wait again, with the person told nothing.
+      if (error instanceof AddressHeldError) {
+        log(`[payments] a payment was not started: ${error.reason}`)
+        return at === 0 ? end(payment, at, 'address-held') : park(payment.id, 'address-held')
+      }
       switch (error instanceof LegError ? error.kind : 'unavailable') {
         case 'declined': return end(payment, at, 'rejected', 'rejected')
         case 'refused': return end(payment, at, 'check-failed')
@@ -269,10 +274,10 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       cancelTimer?.()
       signal.removeEventListener('abort', stopRun)
     }
-    if (eventForPhase('awaiting-signature', held.phase) !== 'signed') return end(payment, at, 'check-failed')
+    if (eventForPhase('awaiting-signature', held.phase) !== 'signed') { executor.release?.(held); return end(payment, at, 'check-failed') }
     const next = move(payment, at, 'signed', { held })
     // The signed bytes are on disk before the first send; a disk that refuses them ends the leg with nothing sent.
-    if (!commit(next)) return end(payment, at, 'check-failed')
+    if (!commit(next)) { executor.release?.(held); return end(payment, at, 'check-failed') }
     return 'next'
   }
 
@@ -297,7 +302,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       next = await executor.advance(held, signal)
     } catch (error) {
       if (signal.aborted) return 'parked'
-      return error instanceof LegError && error.kind === 'refused' ? end(payment, at, 'check-failed') : 'poll'
+      if (error instanceof LegError && error.kind === 'refused') { executor.release?.(held); return end(payment, at, 'check-failed') }
+      return 'poll'
     }
     const event = eventForPhase(stored.state, next.phase)
     if (event === undefined) {

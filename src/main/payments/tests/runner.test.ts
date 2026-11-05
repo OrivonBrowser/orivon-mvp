@@ -1,17 +1,17 @@
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { NO_RULES } from '../../../payments/rules.js'
 import type { PaymentRules } from '../../../payments/rules.js'
-import { LegError } from '../executors/executor.js'
+import { AddressHeldError, HELD_UNSENT_WORDS, LegError } from '../executors/executor.js'
 import { IN_PROGRESS_FILE } from '../in-progress-store.js'
 import { createPaymentRunner } from '../runner.js'
 import type { RunnerDeps } from '../runner.js'
 import { closes, fakeExecutor, fakeFacilitator, legOf, NOW, planOf, rejects, SITE } from './payments-fixture.js'
 import type { Fake } from './payments-fixture.js'
 
-function rig (options: { dir?: string, executors?: Fake[], rules?: PaymentRules, live?: () => boolean, privateSession?: boolean, facilitator?: ReturnType<typeof fakeFacilitator>, facilitatorOff?: boolean, after?: RunnerDeps['after'] } = {}) {
+function rig (options: { dir?: string, executors?: Fake[], rules?: PaymentRules, live?: () => boolean, privateSession?: boolean, facilitator?: ReturnType<typeof fakeFacilitator>, facilitatorOff?: boolean, after?: RunnerDeps['after'], logs?: string[] } = {}) {
   const dir = options.dir ?? mkdtempSync(join(tmpdir(), 'orivon-payments-'))
   const executors = options.executors ?? [fakeExecutor()]
   const facilitator = options.facilitator ?? fakeFacilitator()
@@ -31,7 +31,7 @@ function rig (options: { dir?: string, executors?: Fake[], rules?: PaymentRules,
     now: () => clock.at,
     delay: async () => { await Promise.resolve() },
     ...(options.after === undefined ? {} : { after: options.after }),
-    log: () => {}
+    log: (message) => { options.logs?.push(message) }
   }
   const runner = createPaymentRunner(deps)
   return { runner, dir, executors, facilitator, deps, clock, setLive: (next: () => boolean) => { live = next }, setRules: (next: PaymentRules) => { rules = next }, setFacilitatorOn: (on: boolean) => { facilitatorOn = on }, file: (): string => readFileSync(join(dir, IN_PROGRESS_FILE), 'utf8') }
@@ -575,5 +575,73 @@ describe('what is allowed in', () => {
     expect(ctx.runner.begin({ ...planOf(TWO), legs: [], details: [] })).toEqual({ ok: false, reason: 'invalid' })
     expect(ctx.runner.begin(planOf(TWO, { payer: { origin: SITE } }))).toEqual({ ok: false, reason: 'invalid' })
     expect(ctx.runner.begin(planOf(TWO, { amount: 'twenty' }))).toEqual({ ok: false, reason: 'invalid' })
+  })
+})
+
+describe('a payment whose address another payment holds unsent', () => {
+  it('ends a first leg with a reason of its own, says why in the log, and does not try it again', async () => {
+    const logs: string[] = []
+    const executor = fakeExecutor('fake', { start: () => { throw new AddressHeldError() } })
+    const ctx = rig({ executors: [executor], logs })
+    const begun = ctx.runner.begin(planOf(TWO))
+    await ctx.runner.settled()
+    expect(begun.ok && await begun.outcome).toBe('failed')
+    expect(executor.started).toHaveLength(1)
+    expect(logs.join('\n')).toContain(HELD_UNSENT_WORDS)
+    expect(ctx.runner.view().items).toEqual([])
+  })
+
+  it('parks a later leg with that reason, in the words of the panel, until the person asks again', async () => {
+    const logs: string[] = []
+    const executor = fakeExecutor('fake', { start: (_input, call) => { if (call === 2) throw new AddressHeldError() } })
+    const ctx = rig({ executors: [executor], logs })
+    ctx.runner.begin(planOf(TWO))
+    await ctx.runner.settled()
+    expect(executor.started).toHaveLength(2)
+    expect(logs.join('\n')).toContain(HELD_UNSENT_WORDS)
+    expect(ctx.runner.problems()).toMatchObject([{ facilitator: 'fake', reason: 'address-held' }])
+    expect(ctx.runner.view().items[0]).toMatchObject({ status: 'waiting', now: expect.stringContaining('another payment from the same address') })
+  })
+})
+
+describe('a signed leg the runner ends without a step of its own', () => {
+  it('lets the executor go of it when its bytes could not be saved, so nothing it kept for the leg outlives it', async () => {
+    if (process.platform === 'win32' || process.getuid?.() === 0) return
+    const executor = fakeExecutor('fake')
+    const ctx = rig({ executors: [executor] })
+    executor.script.start = () => { chmodSync(ctx.dir, 0o500) }
+    try {
+      const begun = ctx.runner.begin(planOf([legOf(true)]))
+      await ctx.runner.settled()
+      expect(begun.ok && await begun.outcome).toBe('failed')
+    } finally { chmodSync(ctx.dir, 0o700) }
+    expect(executor.advanced).toEqual([])
+    expect(executor.released).toHaveLength(1)
+    expect(executor.released[0]).toMatchObject({ phase: 'signed' })
+  })
+
+  it('lets the executor go of it when a step refuses it', async () => {
+    const executor = fakeExecutor('fake', { advance: () => { throw new LegError('refused', 'the network is not the one that was confirmed') } })
+    const ctx = rig({ executors: [executor] })
+    const begun = ctx.runner.begin(planOf([legOf(true)]))
+    await ctx.runner.settled()
+    expect(begun.ok && await begun.outcome).toBe('failed')
+    expect(executor.released).toHaveLength(1)
+  })
+
+  it('does not let go of a leg that goes on, or that a step could not read', async () => {
+    const walk: Record<string, 'broadcast' | 'confirming' | 'done'> = { signed: 'broadcast', broadcast: 'confirming', confirming: 'done' }
+    const executor = fakeExecutor('fake', {
+      advance: (state, call) => {
+        if (call === 1) throw new LegError('unavailable', 'no answer')
+        const phase = walk[state.phase]
+        return phase === undefined ? state : { ...state, phase, ...(phase === 'done' ? { delivered: state.expected.amount } : {}) }
+      }
+    })
+    const ctx = rig({ executors: [executor] })
+    const begun = ctx.runner.begin(planOf([legOf(true)]))
+    await ctx.runner.settled()
+    expect(begun.ok && await begun.outcome).toBe('paid')
+    expect(executor.released).toEqual([])
   })
 })

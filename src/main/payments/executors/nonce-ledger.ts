@@ -1,46 +1,96 @@
 // Ethereum nonces are given out one at a time for each paying address and chain. A payment holds its place from the moment it reads
 // the nonce until the signature is made or refused, so two tabs paying at once sign one after the other, and the second reads the
 // first's nonce as used. A nonce that was used stays used here until the chain's own count passes it. A payment signed and held unsent
-// can hold its address: no other payment is begun from it meanwhile, since a later nonce taken behind an unsent one is stuck if that one never goes.
+// can hold its address: a payment begun from it meanwhile waits for the hold to be let go, since a later nonce taken behind an unsent one is
+// stuck if that one never goes.
 
-import { LegError } from './executor.js'
+import { AddressHeldError, LegError } from './executor.js'
 
 export interface NonceLedger {
-  /** Runs `work` alone for `key`, after every earlier run for `key` has ended; `floor` is the lowest nonce the earlier payments left free. */
-  exclusive: <T>(key: string, work: (floor: number) => Promise<T>) => Promise<T>
+  /**
+   * Runs `work` alone for `key`, after every earlier run for `key` has ended; `floor` is the lowest nonce the earlier payments left free. While a hold on
+   * `key` is in force it waits for the hold to be let go or to run out, for at most `HOLD_WAIT_MS` (then it throws `AddressHeldError`), and for no longer
+   * than `signal` allows (then it throws `unavailable`). Nothing is signed meanwhile.
+   */
+  exclusive: <T>(key: string, work: (floor: number) => Promise<T>, signal?: AbortSignal) => Promise<T>
   /** Records that `nonce` is spoken for. */
   take: (key: string, nonce: number) => void
   /** Gives `nonce` back when the network finally refused its bytes and it is the last one taken; a later nonce held keeps the floor where it is. */
   release: (key: string, nonce: number) => void
-  /** Marks `nonce` as signed and held unsent until `until` (milliseconds since the epoch): no other payment is begun for `key` while any nonce of it is held. */
+  /** Marks `nonce` as signed and held unsent until `until` (milliseconds on the clock the ledger was made with): no other payment is begun for `key` while any nonce of it is held. */
   hold: (key: string, nonce: number, until: number) => void
   /** Lets a hold go: the payment was sent, or it ended. */
   unhold: (key: string, nonce: number) => void
 }
 
-export const HELD_UNSENT_WORDS = 'an earlier payment from this address is signed and not sent yet'
+/** The longest a payment waits for a hold on its address to be let go before it is told why it did not begin. */
+export const HOLD_WAIT_MS = 120_000
 
 const MAX_KEYS = 256
 
-export function createNonceLedger (now: () => number = Date.now): NonceLedger {
+/** Calls `fire` after `ms` milliseconds; the result cancels it. */
+export type After = (ms: number, fire: () => void) => () => void
+
+const afterMs: After = (ms, fire) => {
+  const timer = setTimeout(fire, ms)
+  return () => { clearTimeout(timer) }
+}
+
+/** `now` is the clock the holds are given in: the executors' own, so a hold set on their time is read on it. */
+export function createNonceLedger (now: () => number = Date.now, after: After = afterMs): NonceLedger {
   const tails = new Map<string, Promise<unknown>>()
   const next = new Map<string, number>()
   const holds = new Map<string, Map<number, number>>()
+  /** What waits on a hold of a key, woken when a hold is let go. */
+  const watchers = new Map<string, Set<() => void>>()
 
-  /** Whether a hold on `key` is still in force; the ones that ran out are dropped. */
-  function held (key: string): boolean {
+  /** The soonest time a hold on `key` that is still in force runs out; the ones that already did are dropped. */
+  function soonest (key: string): number | undefined {
     const nonces = holds.get(key)
-    if (nonces === undefined) return false
+    if (nonces === undefined) return undefined
     for (const [nonce, until] of nonces) if (until <= now()) nonces.delete(nonce)
     if (nonces.size === 0) holds.delete(key)
-    return nonces.size > 0
+    return nonces.size === 0 ? undefined : Math.min(...nonces.values())
+  }
+
+  const wake = (key: string): void => { for (const watcher of [...(watchers.get(key) ?? [])]) watcher() }
+
+  /** Resolves when the hold on `key` is let go, a hold runs out, `ms` pass, or `signal` aborts. */
+  async function pause (key: string, ms: number, signal: AbortSignal | undefined): Promise<void> {
+    await new Promise<void>((resolve) => {
+      const set = watchers.get(key) ?? new Set<() => void>()
+      watchers.set(key, set)
+      let cancel: () => void = () => {}
+      const done = (): void => {
+        cancel()
+        signal?.removeEventListener('abort', done)
+        set.delete(done)
+        if (set.size === 0 && watchers.get(key) === set) watchers.delete(key)
+        resolve()
+      }
+      cancel = after(ms, done)
+      set.add(done)
+      signal?.addEventListener('abort', done, { once: true })
+    })
+  }
+
+  async function waitForHolds (key: string, signal: AbortSignal | undefined): Promise<void> {
+    const began = now()
+    for (;;) {
+      const until = soonest(key)
+      if (until === undefined) return
+      if (signal?.aborted === true) throw new LegError('unavailable', 'the payment was cancelled while it waited for an earlier one from this address to be sent')
+      const patience = began + HOLD_WAIT_MS - now()
+      if (patience <= 0) throw new AddressHeldError()
+      await pause(key, Math.min(until - now(), patience), signal)
+    }
   }
 
   return {
-    exclusive (key, work) {
+    exclusive (key, work, signal) {
       const earlier = tails.get(key) ?? Promise.resolve()
       const begin = async (): Promise<Awaited<ReturnType<typeof work>>> => {
-        if (held(key)) throw new LegError('unavailable', HELD_UNSENT_WORDS)
+        await waitForHolds(key, signal)
         return await work(next.get(key) ?? 0)
       }
       const run = earlier.then(begin, begin)
@@ -65,6 +115,7 @@ export function createNonceLedger (now: () => number = Date.now): NonceLedger {
       if (nonces === undefined) return
       nonces.delete(nonce)
       if (nonces.size === 0) holds.delete(key)
+      wake(key)
     }
   }
 }

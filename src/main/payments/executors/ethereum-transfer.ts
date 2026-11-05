@@ -105,7 +105,7 @@ export async function startEthereum (deps: EthereumDeps, input: ConfirmedLeg, as
       expected: { kind: asset.kind, to: payee, amount: amount.toString(), ...(asset.kind === 'token' ? { token: asset.token.contract } : {}) },
       signedAt: deps.now()
     }
-  })
+  }, signal)
 }
 
 /** What a receipt says of the leg: done, failed, or nothing yet. */
