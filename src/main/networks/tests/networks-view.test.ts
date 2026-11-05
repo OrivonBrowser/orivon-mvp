@@ -24,7 +24,7 @@ const card = (view: ReturnType<typeof buildNetworksView>, id: string) => view.ca
 
 describe('the four cards', () => {
   it('are the light client, the IPFS node, the Swarm node and the Nym tunnel, in that order', () => {
-    expect(buildNetworksView(facts()).cards.map((entry) => entry.name)).toEqual(['Ethereum light client', 'IPFS node', 'Swarm node', 'Nym tunnel'])
+    expect(buildNetworksView(facts()).cards.map((entry) => entry.name)).toEqual(['Helios', 'IPFS node', 'Swarm node', 'Nym tunnel'])
   })
 
   it('say Asleep for a node that is on and not needed yet, with how it wakes, and show no figures', () => {
@@ -37,7 +37,7 @@ describe('the four cards', () => {
   })
 })
 
-describe('the Ethereum light client card', () => {
+describe('the Helios card', () => {
   it('says one hour, not 1 hours, for a checkpoint an hour old', () => {
     const view = buildNetworksView(facts({ lightClient: { view: VIEW({ state: 'synced', block: 1, headAt: NOW, checkpointAgeSeconds: 3700 }), enabled: true, forcedOff: false } }))
     expect(card(view, 'light-client')?.metrics).toContainEqual({ label: 'Checkpoint', value: '1 hour old' })

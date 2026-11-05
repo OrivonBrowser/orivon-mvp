@@ -49,7 +49,7 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
     const pair = leg.facilitator === THORCHAIN_ID && leg.mechanism === 'swap' ? thorPairOf(leg.from, leg.to) : undefined
     if (pair === undefined) return refuse('not a leg of THORChain')
     const { from, to } = pair
-    if (!deps.receiptsProvable()) return refuse('the payment could not be checked: the light client is off')
+    if (!deps.receiptsProvable()) return refuse('the payment could not be checked: Helios, the Ethereum light client, is off')
     const unusable = destinationRefusal(to, destination, network)
     if (unusable !== undefined) return refuse(`the payout cannot go there: ${unusable}`)
     const amount = toThorUnits(from, leg.input)
