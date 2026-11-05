@@ -65,13 +65,16 @@ describe('a link\'s request handed to the payment gate', () => {
 
 describe('a link on a page whose files nothing checked, through the real gate', () => {
   /** The gate of `pay-request.ts` with a sheet that records what it was asked to show; `unprotected` is what the browser's trust says of the page the tab shows. */
-  function gate (unprotected: boolean, origin = 'https://shop.example') {
+  function gate (unprotected: boolean, origin = 'https://shop.example', over: { commitDuringTrust?: boolean } = {}) {
     const shown: Array<{ origin: string, unprotected: boolean }> = []
+    const listeners = new Set<() => void>()
+    const commit = (): void => { for (const listener of Array.from(listeners)) listener() }
     const requests = createPayRequests({
       isTab: (sender) => sender === TAB,
       personInput: () => true,
       spendInput: () => () => {},
-      servedUnprotected: async () => unprotected,
+      watchDocument: (_tab, onChange) => { listeners.add(onChange); return () => { listeners.delete(onChange) } },
+      servedUnprotected: async () => { if (over.commitDuringTrust === true) commit(); return unprotected },
       sheet: { show: async (call) => { shown.push({ origin: call.origin, unprotected: call.unprotected }); return await new Promise<PaymentSheetResult>(() => {}) } },
       notify: async () => {},
       privateSession: false,
@@ -96,6 +99,13 @@ describe('a link on a page whose files nothing checked, through the real gate', 
     await expect(pay(from, REQUEST)).resolves.toEqual({ kind: 'begun' })
     await settle()
     expect(shown).toEqual([{ origin: 'https://shop.example', unprotected: false }])
+  })
+
+  it('opens no sheet, and reads as a payment the person declined, when the tab commits another document while the link\'s trust is read', async () => {
+    const { pay, shown, from } = gate(false, 'https://shop.example', { commitDuringTrust: true })
+    await expect(pay(from, REQUEST)).resolves.toEqual({ kind: 'refused', why: 'declined' })
+    await settle()
+    expect(shown).toEqual([])
   })
 
   it('still refuses a link on a page that is plain http to a name that is not this computer, as failed', async () => {

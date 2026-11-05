@@ -40,8 +40,16 @@ function setup (over: { privateSession?: boolean, noSheet?: boolean } = {}) {
   let counter = 0
   /** What the browser's trust for the page the tab shows says: whether an unprotected mount served it, and the reads made of it. */
   const trust = { unprotected: false, unreadable: false, unreadableOn: [] as number[], during: (_read: number) => {}, reads: [] as Array<{ tab: unknown, origin: string }> }
+  /** What the gate asked to be told of in the tab, and a way to commit another document in it: the cross-document, main-frame commits the browser reports. */
+  const listeners = new Set<() => void>()
+  const commits = { watched: [] as unknown[], stopped: 0, listeners, commit: (): void => { for (const listener of Array.from(listeners)) listener() } }
   const requests = createPayRequests({
     isTab: (sender) => sender === tab,
+    watchDocument: (watched, onChange) => {
+      commits.watched.push(watched)
+      listeners.add(onChange)
+      return () => { commits.stopped += 1; listeners.delete(onChange) }
+    },
     servedUnprotected: async (read, origin) => {
       const index = trust.reads.length
       trust.reads.push({ tab: read, origin })
@@ -64,7 +72,7 @@ function setup (over: { privateSession?: boolean, noSheet?: boolean } = {}) {
   const begin = (over: Partial<PayBegin> = {}) => requests.begin({ origin: SITE, request: REQUEST, sender: tab, stillOn: () => true, grant, abandoned: aborted.signal, ...over })
   const close = (index = 0, result: PaymentSheetResult = { kind: 'closed' }): void => { next[index]?.resolve(result); for (const done of noticesOpen.splice(0)) done() }
   const reset = (): void => { next = [] }
-  return { tab, input, trust, notices, shown, sheet, requests, grant, granted, begin, close, reset, aborted }
+  return { tab, input, trust, commits, notices, shown, sheet, requests, grant, granted, begin, close, reset, aborted }
 }
 
 const status = async (w: ReturnType<typeof setup>, id: string, origin = SITE) => await w.requests.status({ origin, id, abandoned: new AbortController().signal })
@@ -252,6 +260,76 @@ describe('the gate, in order', () => {
     w.input.fresh = true
     await expect(w.begin()).rejects.toMatchObject({ code: 'limit' })
     expect(w.trust.reads).toHaveLength(2)
+  })
+
+  it('ends closed, with no sheet and no trust read deciding, when the tab commits a document from a checked source while the question is open', async () => {
+    const w = setup()
+    w.trust.unprotected = true
+    w.grant.mockImplementationOnce(async () => { w.trust.unprotected = false; w.commits.commit(); return w.granted })
+    await expect(w.begin()).rejects.toMatchObject({ code: 'closed' })
+    await tick()
+    expect(w.sheet.show).not.toHaveBeenCalled()
+    expect(w.trust.reads, 'only the read at arrival was made').toHaveLength(1)
+    expect(w.granted.release).toHaveBeenCalledTimes(1)
+    expect(w.input.given, 'no sheet was shown for the click').toBe(1)
+    expect(w.commits.listeners.size, 'the watch ended with the call').toBe(0)
+  })
+
+  it('ends closed when the tab commits another document while the trust is read after the answer', async () => {
+    const w = setup()
+    w.trust.during = (read) => { if (read === 1) w.commits.commit() }
+    await expect(w.begin()).rejects.toMatchObject({ code: 'closed' })
+    await tick()
+    expect(w.sheet.show).not.toHaveBeenCalled()
+    expect(w.granted.release).toHaveBeenCalledTimes(1)
+    expect(w.commits.listeners.size).toBe(0)
+  })
+
+  it('ends closed when the tab commits another document before the trust at arrival has come back', async () => {
+    const w = setup()
+    w.trust.during = (read) => { if (read === 0) w.commits.commit() }
+    await expect(w.begin()).rejects.toMatchObject({ code: 'closed' })
+    await tick()
+    expect(w.sheet.show).not.toHaveBeenCalled()
+  })
+
+  it('shows no sheet when the tab commits another document after the call was answered and before the sheet opens, and the payment reads as one that ended unpaid', async () => {
+    const w = setup()
+    const begun = await w.begin()
+    w.commits.commit()
+    await tick()
+    expect(w.sheet.show).not.toHaveBeenCalled()
+    expect(w.notices).toEqual([])
+    await expect(status(w, begun.id)).resolves.toEqual({ status: 'denied' })
+    expect(w.granted.release).toHaveBeenCalledTimes(1)
+    expect(w.commits.listeners.size).toBe(0)
+  })
+
+  it('withdraws a sheet that is open when the tab commits another document', async () => {
+    const w = setup()
+    await w.begin()
+    await tick()
+    expect(w.shown[0]?.signal.aborted).toBe(false)
+    w.commits.commit()
+    expect(w.shown[0]?.signal.aborted).toBe(true)
+  })
+
+  it('watches the tab from the call to the sheet\'s answer, and ignores a commit after it', async () => {
+    const w = setup()
+    w.input.fresh = false
+    await expect(w.begin()).rejects.toMatchObject({ code: 'denied' })
+    await expect(w.begin({ request: { ...REQUEST, amount: { value: '25', unit: 'GBP' } } })).rejects.toMatchObject({ code: 'invalid' })
+    expect(w.commits.watched, 'a call that ends before the question watches nothing').toEqual([])
+    w.input.fresh = true
+    await w.begin()
+    expect(w.commits.watched).toEqual([w.tab])
+    await tick()
+    expect(w.commits.listeners.size).toBe(1)
+    w.close()
+    await tick()
+    expect(w.commits.stopped).toBe(1)
+    expect(w.commits.listeners.size).toBe(0)
+    expect(() => { w.commits.commit() }).not.toThrow()
   })
 
   it('shows nothing for a page that left while the question was open', async () => {
@@ -524,6 +602,15 @@ describe('an offer main built itself passes the same gate', () => {
     await expect(w.requests.beginInternal(internal(w))).resolves.toMatchObject({ id: 'pay_1' })
     await tick()
     expect(w.shown[0]).toMatchObject({ unprotected: true })
+  })
+
+  it('ends closed, with no sheet, when the tab commits another document while the question is open, as a page\'s own request does', async () => {
+    const w = setup()
+    w.trust.unprotected = true
+    w.grant.mockImplementationOnce(async () => { w.trust.unprotected = false; w.commits.commit(); return w.granted })
+    await expect(w.requests.beginInternal(internal(w))).rejects.toMatchObject({ code: 'closed' })
+    await tick()
+    expect(w.sheet.show).not.toHaveBeenCalled()
   })
 
   it('is refused when the site\'s right is not held, with no sheet', async () => {

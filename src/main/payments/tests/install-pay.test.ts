@@ -21,6 +21,7 @@ const REQUEST: PaymentRequest = { amount: { value: '25.00', unit: 'USD' }, accep
 
 class FakeTab extends EventEmitter {
   readonly id = 41
+  isDestroyed (): boolean { return false }
   input (type = 'mouseDown'): void { this.emit('input-event', {}, { type }) }
 }
 
@@ -80,6 +81,37 @@ describe('installPay: the trust the window reads', () => {
     tab.input()
     await begin()
     expect(asked, 'as the call arrives, and again once the person has answered').toEqual([tab.id, tab.id])
+  })
+
+  it('watches the tab for a main-frame commit of another document from the call until the sheet is answered, and a hash change is not one', async () => {
+    const { tab, begin, grant, sheet } = rig()
+    tab.input()
+    const [navigations, destructions] = [tab.listenerCount('did-navigate'), tab.listenerCount('destroyed')]
+    grant.mockImplementationOnce(async () => {
+      expect(tab.listenerCount('did-navigate')).toBe(navigations + 1)
+      expect(tab.listenerCount('destroyed')).toBe(destructions + 1)
+      tab.emit('did-navigate-in-page', {}, SITE)
+      return { signal: new AbortController().signal, release: vi.fn() }
+    })
+    await expect(begin()).resolves.toMatchObject({ id: expect.stringMatching(/^pay_/) })
+    await TICK()
+    expect(sheet.show).toHaveBeenCalledTimes(1)
+    expect(tab.listenerCount('did-navigate'), 'the watch ended with the sheet').toBe(navigations)
+    expect(tab.listenerCount('destroyed')).toBe(destructions)
+  })
+
+  it('ends the call closed, with no sheet, when the tab commits another document while the question is open', async () => {
+    const { tab, begin, grant, sheet } = rig()
+    tab.input()
+    const navigations = tab.listenerCount('did-navigate')
+    grant.mockImplementationOnce(async () => {
+      tab.emit('did-navigate', {}, SITE)
+      return { signal: new AbortController().signal, release: vi.fn() }
+    })
+    await expect(begin()).rejects.toMatchObject({ code: 'closed' })
+    await TICK()
+    expect(sheet.show).not.toHaveBeenCalled()
+    expect(tab.listenerCount('did-navigate')).toBe(navigations)
   })
 
   it('marks the sheet when the tab is in a window that cannot say', async () => {

@@ -25,7 +25,10 @@ plain HTTP with nothing checking them (a `.eth` name loaded through its `content
 person is asked as for any page, and the sheet opens with the red Unprotected mark the address bar shows for that
 page, a line saying its files came from a server nothing could check, and the risk of a rule set aside: Pay takes two
 presses. The person decides. `window.webln` and a `bitcoin:` link the person follows on such a page follow the same path: a
-link needs no right to ask, so its sheet opens at once, marked the same way.
+link needs no right to ask, so its sheet opens at once, marked the same way. The mark is read from the page's trust as the
+call arrives and again once the person has answered, either read marking the sheet, and the payment belongs to the document
+that made the call: a commit of another document in the tab (a reload, not a hash change) between the call and the sheet's
+answer ends it with no sheet, or closes the sheet that is open.
 
 In this build `orivon.pay` works from a page and from a Worker that page started. A call from an app's child process
 answers `'unavailable'` at once.
