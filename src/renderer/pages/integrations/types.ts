@@ -128,8 +128,8 @@ export interface TypeInfo {
 export interface RowParts {
   /** The words ahead of "Built in" or the site on a row's second line, in place of the row's note. */
   readonly words?: (row: IntegrationRow) => string | undefined
-  /** What stands at the end of a row in place of its group's control; a row Orivon turned off keeps none. */
-  readonly control?: (row: IntegrationRow, group: IntegrationGroup, ctx: PageContext) => ReadonlyArray<HTMLElement | null>
+  /** What stands at the end of a row in place of its group's control; a row Orivon turned off keeps none. `place` is the row's focus key in this group, which differs from its home key for a row that serves the group. */
+  readonly control?: (row: IntegrationRow, group: IntegrationGroup, ctx: PageContext, place: string) => ReadonlyArray<HTMLElement | null>
   /** The width in pixels the control column keeps on every row when a type's controls are wider than a switch, so each row's status starts in one place. */
   readonly controlWidth?: number
   /** A block under the type's line; it takes the place of "Nothing here yet" when the type has no group. */

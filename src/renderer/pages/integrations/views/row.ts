@@ -106,7 +106,7 @@ function removeCell (row: IntegrationRow, ctx: PageContext, place: string): HTML
 function controls (row: IntegrationRow, group: IntegrationGroup, ctx: PageContext, parts: RowParts, place: string): HTMLElement {
   // A row Orivon turned off has no switch, Default or Make default: it cannot be turned on again.
   if (!offersControls(row)) return h('div', { className: 'row-control' }, showsRemove(row, ctx.isPrivate) ? removeCell(row, ctx, place) : null)
-  if (parts.control !== undefined) return h('div', { className: 'row-control' }, ...parts.control(row, group, ctx))
+  if (parts.control !== undefined) return h('div', { className: 'row-control' }, ...parts.control(row, group, ctx, place))
   if (group.kind === 'exclusive') return h('div', { className: 'row-control' }, activeCell(row, ctx, place))
   return h('div', { className: 'row-control' },
     group.keepsDefault ? (row.isDefault ? defaultBadge() : defaultButton(row, ctx, place)) : null,
