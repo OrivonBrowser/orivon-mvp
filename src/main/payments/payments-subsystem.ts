@@ -23,7 +23,7 @@ import type { Subsystem } from '../registry.js'
 import type { BuiltinVerifier } from '../standards/builtin-providers/environment.js'
 import { createEthProvenRead } from '../standards/builtin-providers/eth-net.js'
 import type { StandardRouter } from '../standards/standard-router.js'
-import { confirmedCoinsOf, paymentsBitcoinAddresses, paymentsOwnBitcoin } from '../wallet/bitcoin-own-coins.js'
+import { confirmedCoinsOf, paymentsBitcoinAddresses, paymentsFreshBitcoin, paymentsOwnBitcoin } from '../wallet/bitcoin-own-coins.js'
 import { boltzTestUrl } from '../verifier/test-seam.js'
 import { providePaymentsFeed } from '../wallet/payments-feed.js'
 import { walletReaders } from '../wallet/wallet-readers.js'
@@ -37,6 +37,7 @@ import { createBoltzPorts, createRouterBoltzClient } from './executors/boltz-rou
 import { createDirectTransferExecutor } from './executors/direct-transfer.js'
 import { CHANNEL_EXECUTOR_ID, createChannelExecutor } from './executors/facilitator-channel.js'
 import type { PaymentPorts } from './executors/direct-transfer.js'
+import { LegError } from './executors/executor.js'
 import type { LegExecutor } from './executors/executor.js'
 import { createNonceLedger } from './executors/nonce-ledger.js'
 import { createThorchainExecutor } from './executors/thorchain.js'
@@ -131,6 +132,12 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     accountName: async (): Promise<string | undefined> => {
       const readers = options.readers()
       return readers === undefined ? undefined : await mainAccountName(readers.service, 'BTC_0_1')
+    },
+    refundAddress: async () => {
+      const readers = options.readers()
+      const fresh = readers === undefined ? null : await paymentsFreshBitcoin(readers.service)()
+      if (fresh === null) throw new LegError('unavailable', 'the wallet could not give a fresh address for the refund')
+      return fresh
     }
   }
   const nonces = createNonceLedger()

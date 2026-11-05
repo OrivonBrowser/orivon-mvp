@@ -1,12 +1,13 @@
 // Boltz as a source of the facilitator registry: the facilitator over the Boltz node and the person's Bitcoin node, the row that stands for it,
 // and the assets a route may start from. The swaps it makes are kept in the swap store before anything is locked to them, and a refund key
-// is taken from the wallet's refund chain with its index on disk before the key is returned. The executor that runs its legs is `executors/boltz.ts`.
+// is taken from the wallet's refund chain with its index on disk before the key is returned, with a fresh address of the person's own to pay
+// the refund to. The executor that runs its legs is `executors/boltz.ts`.
 
 import type { NewBuiltIn } from '../../integrations/registry-edit.js'
 import { BITCOIN_DECIMALS } from '../../payments/assets.js'
 import type { BoltzClient } from '../../payments/clients/boltz.js'
 import { BITCOIN, BOLTZ_FACILITATOR_ID, BOLTZ_NAME, createBoltzFacilitator, LIGHTNING } from '../../payments/facilitators/boltz.js'
-import type { BoltzNetwork } from '../../payments/facilitators/boltz.js'
+import type { BoltzNetwork, RefundAddress } from '../../payments/facilitators/boltz.js'
 import type { BoltzPorts } from './executors/boltz-ports.js'
 import type { FacilitatorSource } from './facilitator-registry.js'
 import { PAYMENT_KEY } from './facilitator-registry.js'
@@ -29,6 +30,11 @@ export interface BoltzSourceDeps {
   readonly clientFor: (origin: string) => BoltzClient
   /** The name of the Account the refund keys are of: the main Account for Bitcoin. Left out, or undefined, a swap is kept without one. */
   readonly accountName?: () => Promise<string | undefined>
+  /**
+   * A fresh address of the person's own Bitcoin list for this swap's refund, taken (and kept by the wallet) before it is returned. It rejects when
+   * the wallet cannot give one, and the swap is then not made. Left out, a swap refunds to the address that funded its lockup.
+   */
+  readonly refundAddress?: () => Promise<RefundAddress>
 }
 
 export function boltzSource (deps: BoltzSourceDeps): FacilitatorSource {
@@ -50,7 +56,9 @@ export function boltzSource (deps: BoltzSourceDeps): FacilitatorSource {
             const publicKey = await deps.portsFor(origin).sign.refundKey(index, { origin }, AbortSignal.timeout(KEY_READ_MS))
             // The key's own Account is the one the wallet answered with just now; a name that cannot be read only leaves the swap without one.
             const account = await deps.accountName?.().catch((): undefined => undefined)
-            return { index, publicKey, ...(account === undefined ? {} : { account }) }
+            // Last, so that a swap which fails before this takes no address of the wallet's: a refund address is never handed out twice.
+            const payee = await deps.refundAddress?.()
+            return { index, publicKey, ...(account === undefined ? {} : { account }), ...(payee === undefined ? {} : { payee }) }
           }
         },
         swaps: deps.swaps

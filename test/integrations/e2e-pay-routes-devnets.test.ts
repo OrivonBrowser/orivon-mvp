@@ -270,6 +270,8 @@ describe('Bitcoin into a Lightning invoice through a model of Boltz, on a Bitcoi
   const PREIMAGE = new Uint8Array(32).fill(0x21)
   const SLEEPING_PREIMAGE = new Uint8Array(32).fill(0x22)
   const SATS = 100_000
+  /** A fresh address of the person's own, which the swap that is refunded keeps to pay the refund to, and the path the wallet derives it at. */
+  const FRESH = { address: regtestKey(40).address, path: "m/84'/1'/0'/0/7" }
   let bitcoin: BitcoindEsplora | undefined
   let boltz: HonestBoltz
   let wallet: RegtestWallet
@@ -291,11 +293,11 @@ describe('Bitcoin into a Lightning invoice through a model of Boltz, on a Bitcoi
   })
 
   /** A person with the wallet, the facilitator and the executor over `boltz`, and a payment of the invoice for `preimage`'s hash planned and prepared. */
-  async function payment (preimage: Uint8Array) {
+  async function payment (preimage: Uint8Array, refundTo?: { address: string, path: string }) {
     const store = openSwapStore({ dir: mkdtempSync(join(tmpdir(), 'orivon-boltz-swaps-')), now: Date.now })
     const service = createBoltzClient({ fetch: async (url, init) => await fetch(url, init), endpoint: boltz.api })
-    const refunds = { signed: 0 }
-    const facilitator = createBoltzFacilitator({ service, network: 'regtest', now: Date.now, tipHeight: async () => await wallet.esplora.tip(), refundKeys: { reserve: async () => ({ index: store.takeIndex(), publicKey: REFUND_PUBLIC }) }, swaps: store })
+    const refunds: { signed: number, paths: Array<string | undefined> } = { signed: 0, paths: [] }
+    const facilitator = createBoltzFacilitator({ service, network: 'regtest', now: Date.now, tipHeight: async () => await wallet.esplora.tip(), refundKeys: { reserve: async () => ({ index: store.takeIndex(), publicKey: REFUND_PUBLIC, ...(refundTo === undefined ? {} : { payee: refundTo }) }) }, swaps: store })
     const executor = createBoltzExecutor({ now: Date.now, network: 'regtest', swaps: store, portsFor: () => boltzPorts(wallet, boltz.api, refunds) })
     const invoice = validInvoice({ hash: sha256(preimage), hrp: 'lnbcrt1m', timestamp: Math.floor(Date.now() / 1000), expirySeconds: 86_400 })
     const ask: PaymentAsk = { unit: { symbol: 'BTC', decimals: 8 }, accepts: [{ asset: LIGHTNING, amount: '0.001' }] }
@@ -308,7 +310,8 @@ describe('Bitcoin into a Lightning invoice through a model of Boltz, on a Bitcoi
     return { store, refunds, executors: { [BOLTZ_FACILITATOR_ID]: executor }, facilitators: [facilitator], confirmed, swap: boltz.swaps.get(id) as MadeSwap, service, route }
   }
 
-  const held = async (): Promise<bigint> => (await wallet.esplora.utxos(wallet.address)).reduce((sum, coin) => sum + BigInt(coin.sats), 0n)
+  const heldAt = async (address: string): Promise<bigint> => (await wallet.esplora.utxos(address)).reduce((sum, coin) => sum + BigInt(coin.sats), 0n)
+  const held = async (): Promise<bigint> => await heldAt(wallet.address)
 
   it.skipIf(DEVNETS !== undefined)('pays a 100,000 satoshi invoice: the coins are locked on chain, the service pays the invoice and claims them with its preimage, and the leg ends on that claim', async () => {
     const before = await held()
@@ -338,10 +341,10 @@ describe('Bitcoin into a Lightning invoice through a model of Boltz, on a Bitcoi
     expect(logged).toEqual([])
   }, 480_000)
 
-  it.skipIf(DEVNETS !== undefined)('takes the coins back when the service never pays: the refund is final at the swap\'s height, signed with the refund key, and ends the payment as failed', async () => {
+  it.skipIf(DEVNETS !== undefined)('takes the coins back when the service never pays: the refund is final at the swap\'s height, signed with the refund key, lands on the fresh address kept with the swap and not on the one that funded the lockup, and ends the payment as failed', async () => {
     boltz.mode = 'sleeps'
     const before = await held()
-    const { store, refunds, executors, facilitators, confirmed, swap, service } = await payment(SLEEPING_PREIMAGE)
+    const { store, refunds, executors, facilitators, confirmed, swap, service } = await payment(SLEEPING_PREIMAGE, FRESH)
     stopMining = keepMining(bitcoin as BitcoindEsplora)
     const { runner, logged, dir } = routeRunner({ executors, facilitators })
     const begun = runner.begin(confirmed)
@@ -358,11 +361,18 @@ describe('Bitcoin into a Lightning invoice through a model of Boltz, on a Bitcoi
     stopMining = undefined
 
     expect(refunds.signed).toBe(1)
+    expect(refunds.paths).toEqual([FRESH.path])
+    expect(store.find(swap.address)).toMatchObject({ refundAddress: FRESH.address, refundAddressPath: FRESH.path })
     expect(swap.claimId).toBeUndefined()
     expect(keptPayments(dir).payments[0]?.legs.map((leg) => leg.state)).toEqual(['refunded'])
     expect(store.find(swap.address)?.settledAt).toBeDefined()
-    // What came back is the lockup less the fee of the lockup and the fee of the refund.
-    const lost = before - await held()
+    // What came back is the lockup less the fee of the lockup and the fee of the refund, and it came to the fresh address: the address that funded the lockup got none of it.
+    const refund = (await wallet.esplora.utxos(FRESH.address)).map((coin) => BigInt(coin.sats))
+    expect(refund).toHaveLength(1)
+    expect(refund[0]).toBeGreaterThan(BigInt(swap.expectedAmount) - 10_000n)
+    expect(refund[0]).toBeLessThan(BigInt(swap.expectedAmount))
+    expect(before - await held()).toBeGreaterThanOrEqual(BigInt(swap.expectedAmount))
+    const lost = before - await held() - (await heldAt(FRESH.address))
     expect(lost).toBeGreaterThan(0n)
     expect(lost).toBeLessThan(10_000n)
     expect(await wallet.esplora.utxos(swap.address)).toEqual([])

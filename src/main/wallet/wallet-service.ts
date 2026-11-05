@@ -5,12 +5,13 @@
 import type { AccountDescriptor } from '../../contracts/index.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { AccountProvider } from '../../wallet/account.js'
-import { choiceFor, ensureIndex, MAIN_GROUP_ID } from '../../wallet/address-groups.js'
+import { choiceFor, counterOf, ensureIndex, MAIN_GROUP_ID, takeUnusedIndex } from '../../wallet/address-groups.js'
 import { BTC_REQUIRES } from '../../wallet/btc/btc-crypto.js'
 import { ETH_REQUIRES } from '../../wallet/eth/eth-crypto.js'
 import { NOSTR_REQUIRES } from '../../wallet/nostr/nostr-crypto.js'
 import type { AddressListInfo } from '../../wallet/address-list.js'
-import { compatibleAccounts, listsFor, siteAddressFor, type AccountOffer, type CryptoOffer, type SiteAddressResult, type TriageSources } from '../../wallet/triage.js'
+import { pathForIndex } from '../../wallet/key-list.js'
+import { compatibleAccounts, listsFor, listVerdicts, siteAddressFor, type AccountOffer, type CryptoOffer, type SiteAddressResult, type TriageSources } from '../../wallet/triage.js'
 import type { ModuleKind } from '../../standards/module-format.js'
 import { BTC_CRYPTO_ID, ETH_CRYPTO_ID, NOSTR_CRYPTO_ID, WALLET_LISTS } from './builtins.js'
 import type { TriageStore } from './triage-store.js'
@@ -47,6 +48,11 @@ export interface WalletService {
   available: (code: string) => Promise<boolean>
   /** Where `principal`'s address for `code` is. A caller with no index yet is given the next one, kept before it is returned. */
   siteAddress: (principal: string, code: string) => Promise<SiteAddressResult>
+  /**
+   * An address of `code` that no caller or group holds, on the Account and the list `principal` is given: the code's next unused index,
+   * kept before it is returned, so it is never handed to anyone else. Its `groupId` is the principal's own, and the group does not hold it.
+   */
+  freshAddress: (principal: string, code: string) => Promise<SiteAddressResult>
   /** The lists a caller may choose among for `code`, default first, as the account that would answer can derive them. */
   usableLists: (code: string) => Promise<readonly { readonly id: string, readonly label: string, readonly format?: string, readonly isDefault: boolean }[]>
   /** The provider behind a registry row of the Accounts. */
@@ -85,19 +91,36 @@ export function createWalletService (deps: WalletServiceDeps): WalletService {
     return { entries: deps.entries(), cryptos: [...CRYPTOS, ...installed.cryptos], lists: [...WALLET_LISTS, ...installed.lists], accounts, kinds }
   }
 
+  async function siteAddress (principal: string, code: string): Promise<SiteAddressResult> {
+    const read = await sources()
+    const first = siteAddressFor(read, deps.triage.state(), principal, code)
+    if (first.ok || first.reason !== 'no-index') return first
+    const groupId = choiceFor(deps.triage.state(), principal, code)?.groupId ?? MAIN_GROUP_ID
+    // Kept before it is used: a restart must never hand the same index to a second caller.
+    if (!deps.triage.edit((state) => ensureIndex(state, groupId, code)).ok) return first
+    return siteAddressFor(read, deps.triage.state(), principal, code)
+  }
+
   return {
     sources,
     async available (code) {
       return compatibleAccounts(await sources(), code).length > 0
     },
-    async siteAddress (principal, code) {
+    siteAddress,
+    async freshAddress (principal, code) {
+      const held = await siteAddress(principal, code)
+      if (!held.ok) return held
       const read = await sources()
-      const first = siteAddressFor(read, deps.triage.state(), principal, code)
-      if (first.ok || first.reason !== 'no-index') return first
-      const groupId = choiceFor(deps.triage.state(), principal, code)?.groupId ?? MAIN_GROUP_ID
-      // Kept before it is used: a restart must never hand the same index to a second caller.
-      if (!deps.triage.edit((state) => ensureIndex(state, groupId, code)).ok) return first
-      return siteAddressFor(read, deps.triage.state(), principal, code)
+      const { address } = held
+      const account = compatibleAccounts(read, code).find((candidate) => candidate.offer.entryId === address.accountEntryId && candidate.offer.summary.id === address.accountId)
+      const list = account === undefined ? undefined : listVerdicts(read, code, account).find((verdict) => verdict.ok && verdict.list.id === address.listId)
+      if (list?.ok !== true) return { ok: false, reason: 'list-unavailable' }
+      // Kept before it is used: a restart must never hand the same index to a second address.
+      const taken = deps.triage.edit((state) => takeUnusedIndex(state, code))
+      if (!taken.ok) return { ok: false, reason: 'no-index' }
+      const index = counterOf(taken.state, code) - 1
+      const path = pathForIndex(list.template, index)
+      return path === null ? { ok: false, reason: 'no-index' } : { ok: true, address: { ...address, index, path } }
     },
     async usableLists (code) {
       const read = await sources()

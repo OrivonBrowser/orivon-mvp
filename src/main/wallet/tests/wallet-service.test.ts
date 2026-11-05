@@ -43,6 +43,39 @@ describe('the addresses a caller is given', () => {
   })
 })
 
+describe('a fresh address no caller holds', () => {
+  it('is the next unused index of the list the caller is given, kept before it is answered, and no group or caller ever holds it', async () => {
+    const fixture = await walletFixture()
+    const main = await fixture.service.siteAddress(SITE, 'BTC_0_1')
+    const first = await fixture.service.freshAddress(SITE, 'BTC_0_1')
+    expect(main).toMatchObject({ ok: true, address: { index: 0, path: 'm/84\'/0\'/0\'/0/0' } })
+    expect(first).toMatchObject({ ok: true, address: { index: 1, path: 'm/84\'/0\'/0\'/0/1', listId: 'builtin:btc-bip84', accountEntryId: MNEMONIC_ACCOUNT_ID } })
+    expect(fixture.triage.state().next).toEqual({ BTC_0_1: 2 })
+    expect(await fixture.service.freshAddress(SITE, 'BTC_0_1')).toMatchObject({ ok: true, address: { index: 2, path: 'm/84\'/0\'/0\'/0/2' } })
+    expect(await fixture.service.siteAddress(OTHER_SITE, 'BTC_0_1')).toMatchObject({ ok: true, address: { index: 0 } })
+    expect(Object.values(fixture.triage.state().groups).flatMap((group) => group.indexes['BTC_0_1'] ?? [])).toEqual([0])
+  })
+
+  it('gives the main address its index first when the caller had none, so the first address of a code is still the main one', async () => {
+    const fixture = await walletFixture()
+    expect(await fixture.service.freshAddress(SITE, 'BTC_0_1')).toMatchObject({ ok: true, address: { index: 1 } })
+    expect(await fixture.service.siteAddress(SITE, 'BTC_0_1')).toMatchObject({ ok: true, address: { index: 0 } })
+  })
+
+  it('is refused, and takes nothing, when the index cannot be kept or no Account can answer', async () => {
+    const fixture = await walletFixture()
+    await fixture.service.siteAddress(SITE, 'BTC_0_1')
+    const before = fixture.triage.state()
+    const refusing = { ...fixture.triage, edit: () => ({ ok: false as const, reason: 'unwritable' as const }) }
+    const service = createWalletService({ entries: () => fixture.integrations.entries(), accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: fixture.account }], triage: refusing, kindOf: () => undefined, events: createWalletEvents() })
+    expect(await service.freshAddress(SITE, 'BTC_0_1')).toEqual({ ok: false, reason: 'no-index' })
+    const none: AccountProvider = { ...fixture.account, accountList: async () => [] }
+    const empty = createWalletService({ entries: () => fixture.integrations.entries(), accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: none }], triage: fixture.triage, kindOf: () => undefined, events: createWalletEvents() })
+    expect(await empty.freshAddress(SITE, 'BTC_0_1')).toEqual({ ok: false, reason: 'no-account' })
+    expect(fixture.triage.state()).toEqual(before)
+  })
+})
+
 describe('whether an Account can answer', () => {
   it('is yes for each of the three codes while the Account row and the Crypto row are on', async () => {
     const fixture = await walletFixture()

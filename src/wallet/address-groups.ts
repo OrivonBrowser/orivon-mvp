@@ -137,6 +137,17 @@ export function ensureIndex (state: TriageState, groupId: string, code: string):
   return assign(state, groupId, code)
 }
 
+/**
+ * Takes the code's next unused index for an address that no group holds: the counter moves past it, so no group is ever given it, and
+ * the edit is kept before the index is used. The index taken is the counter before the edit (`counterOf(state, code) - 1` after it).
+ */
+export function takeUnusedIndex (state: TriageState, code: string): TriageEdit {
+  if (parseStandardCode(code) === null) return refuse('invalid-code')
+  const index = counterOf(state, code)
+  if (index >= HARDENED) return refuse('exhausted')
+  return done({ ...state, next: { ...state.next, [code]: index + 1 } })
+}
+
 /** A new group with an index for each of `codes`: every code's next value, never one a group already holds. */
 export function allocateGroup (state: TriageState, input: { readonly id: string, readonly label: string, readonly codes: readonly string[] }): GroupAllocation {
   if (!isAddressGroupId(input.id) || input.id === MAIN_GROUP_ID) return refuse('invalid-group')

@@ -262,7 +262,8 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
     const tip = await read(async () => await ports.chain.tip(signal), 'the Bitcoin node could not tell the height of the chain')
     if (tip < record.timeoutBlockHeight) throw unavailable('the refund height has not been reached')
 
-    const to = await ports.btc.address(payer, signal).catch((error: unknown) => { throw error instanceof LegError ? error : unavailable('the wallet could not give the address to pay the refund to') })
+    // A swap kept with a fresh address of the person's own pays it, and the wallet proves it is theirs; one kept before pays the address that funded the lockup.
+    const to = record.refundAddress ?? await ports.btc.address(payer, signal).catch((error: unknown) => { throw error instanceof LegError ? error : unavailable('the wallet could not give the address to pay the refund to') })
     const payee = decodeAddress(to)
     if (payee === null) return refuse('the address the refund goes to cannot be read')
     const fits = (made: ReturnType<typeof readSpendingTransaction>): made is NonNullable<typeof made> => {
@@ -300,7 +301,7 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
       const rate = estimate === null || !(estimate >= 1) ? FALLBACK_REFUND_RATE : Math.min(estimate, MAX_REFUND_FEE_RATE)
       const built = buildSwapRefund(rebuilt.tree, rebuilt.outputKey, lockup, payee.script, rate)
       if (!built.ok) return refuse('the refund cannot be built from the kept swap')
-      const signed = await ports.sign.refund(built.psbt, record.refundIndex, payer, signal)
+      const signed = await ports.sign.refund(built.psbt, record.refundIndex, payer, signal, record.refundAddressPath)
       const made = readSpendingTransaction(signed)
       if (!fits(made) || made.outputs[0]?.amount !== lockup.sats - built.feeSats) throw new LegError('refused', 'the wallet returned something other than the refund that was asked for')
       raw = signed

@@ -12,7 +12,7 @@ import { createBoltzExecutor, PAID_WORDS, STATUS_BACKOFF_MS } from '../boltz.js'
 import type { LegState } from '../executor.js'
 import { LegError, RefundAccountError } from '../executor.js'
 import { PortError } from '../ports.js'
-import { BACKGROUND, claimOf, INVOICE, NOW, OWN_ADDRESS, PAYER, PREIMAGE, rig, STRANGER_ADDRESS, TIMEOUT } from './boltz-rig.js'
+import { BACKGROUND, claimOf, FRESH_ADDRESS, FRESH_PATH, INVOICE, NOW, OWN_ADDRESS, PAYER, PREIMAGE, rig, STRANGER_ADDRESS, TIMEOUT } from './boltz-rig.js'
 import type { Rig } from './boltz-rig.js'
 
 const refusal = async (promise: Promise<unknown>): Promise<LegError> => {
@@ -395,6 +395,23 @@ describe('the refund', () => {
     expect(r.w.refundSigns).toBe(1)
     expect(r.w.settled).toEqual([r.w.record.id])
     expect(r.w.confirmations.has(sentRefund?.txid ?? '')).toBe(true)
+  })
+
+  it('pays the fresh address kept with the swap, names its path to the wallet, and does not follow the address the wallet pays from', async () => {
+    const r = rig({ fresh: true })
+    const { state, executor } = await due(r)
+    r.w.address = STRANGER_ADDRESS
+    expect((await executor.refund?.(state, PAYER, r.signal))?.phase).toBe('refunded')
+    const sentRefund = readSpendingTransaction(r.w.sent[r.w.sent.length - 1] ?? new Uint8Array())
+    expect(sentRefund?.outputs[0]?.script).toEqual(decodeAddress(FRESH_ADDRESS)?.script)
+    expect(r.w.refundPayeePaths).toEqual([FRESH_PATH])
+  })
+
+  it('pays the address that funded the lockup, and names no path, for a swap kept before it had a refund address', async () => {
+    const r = rig()
+    const { state, executor } = await due(r)
+    await executor.refund?.(state, PAYER, r.signal)
+    expect(r.w.refundPayeePaths).toEqual([undefined])
   })
 
   it('asks over the wallet\'s page, as a payment in progress, when no tab is open', async () => {

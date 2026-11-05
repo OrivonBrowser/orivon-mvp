@@ -54,6 +54,24 @@ export function paymentsOwnBitcoin (service: Pick<WalletService, 'siteAddress' |
 }
 
 /**
+ * A fresh address of the Account and list the wallet pays Bitcoin from, with the path it is derived at: an index no caller or group holds, kept
+ * before it is returned. Null when the wallet cannot name one, and then nothing was handed out that a caller could use.
+ */
+export function paymentsFreshBitcoin (service: Pick<WalletService, 'freshAddress' | 'accountOf'>): () => Promise<{ readonly address: string, readonly path: string } | null> {
+  return async () => {
+    const found = await service.freshAddress(PAYMENTS_PRINCIPAL, 'BTC_0_1').catch(() => null)
+    if (found === null || !found.ok) return null
+    const { address } = found
+    const account = service.accountOf(address.accountEntryId)
+    if (account === undefined) return null
+    const key = await account.accountGetKey(address.accountId, { scheme: address.scheme, path: address.path }).catch(() => null)
+    if (key === null || !key.ok) return null
+    const text = await speller.addressFromKey(key.publicKey, { path: address.path, ...(address.format === undefined ? {} : { format: address.format }) }).catch(() => null)
+    return text === null ? null : { address: text, path: address.path }
+  }
+}
+
+/**
  * The addresses a payment spends from, given the receive address the wallet pays from: that address and its change address. A wallet that
  * cannot name the change address leaves the receive address alone, never a guess.
  */

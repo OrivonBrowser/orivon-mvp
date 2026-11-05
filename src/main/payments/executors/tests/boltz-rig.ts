@@ -34,6 +34,10 @@ const own = p2wpkh(secp256k1.getPublicKey(walletKey, true))
 const stranger = p2wpkh(secp256k1.getPublicKey(Uint8Array.from({ length: 32 }, (_, index) => index + 60), true))
 export const OWN_ADDRESS = encodeAddress(own.script, 'mainnet') ?? ''
 export const STRANGER_ADDRESS = encodeAddress(stranger.script, 'mainnet') ?? ''
+/** A second address of the person's, which a swap kept with a fresh refund address pays, and the path the wallet derives it at. */
+const freshWallet = p2wpkh(secp256k1.getPublicKey(Uint8Array.from({ length: 32 }, (_, index) => index + 120), true))
+export const FRESH_ADDRESS = encodeAddress(freshWallet.script, 'mainnet') ?? ''
+export const FRESH_PATH = "m/84'/0'/0'/0/7"
 
 /** The invoice the swap pays: 100,000 satoshis, for the hash of `PREIMAGE`, good for a day. */
 export const INVOICE = validInvoice({ hash: HASH, amountSats: 100_000, expirySeconds: 86_400, timestamp: NOW / 1000 })
@@ -74,20 +78,22 @@ export interface World {
   /** The payers the refund was asked of. */
   refundPayers: Payer[]
   refundPsbts: Uint8Array[]
+  /** The path of the payee the refund was asked with, one for each time it was asked; undefined when it was asked for the funding address. */
+  refundPayeePaths: Array<string | undefined>
   refundAnswer: RefundAnswer
   walletKeyAt: (index: number) => Uint8Array
   /** The signed refund, once there is one. */
   signedRefund: Uint8Array | undefined
 }
 
-export function world (over: { network?: 'mainnet' | 'regtest', timeout?: number, account?: string } = {}): World {
+export function world (over: { network?: 'mainnet' | 'regtest', timeout?: number, account?: string, fresh?: boolean } = {}): World {
   const timeout = over.timeout ?? TIMEOUT
-  const made = recordOf({ invoice: INVOICE, network: over.network ?? 'mainnet' }, over.network ?? 'mainnet', timeout)
+  const made = recordOf({ invoice: INVOICE, network: over.network ?? 'mainnet', ...(over.fresh === true ? { refundAddress: FRESH_ADDRESS, refundAddressPath: FRESH_PATH } : {}) }, over.network ?? 'mainnet', timeout)
   const record = over.account === undefined ? made : { ...made, account: over.account }
   return {
     record, now: NOW, settled: [], kept: record, tip: TIP, rate: 12, word: 'transaction.confirmed', down: false, statusCalls: 0, historyCalls: 0,
     coins: [{ txid: '11'.repeat(32), index: 0, sats: Number(FUNDS), address: OWN_ADDRESS }], utxos: [], history: [], deposits: [], raws: new Map(), confirmations: new Map(), confirmationsDown: false, address: OWN_ADDRESS,
-    sent: [], sendError: null, refundConfirmations: 1, lockupSigns: 0, refundSigns: 0, refundPayers: [], refundPsbts: [], refundAnswer: 'sign', walletKeyAt: () => secp256k1.getPublicKey(REFUND_PRIVATE, true), signedRefund: undefined
+    sent: [], sendError: null, refundConfirmations: 1, lockupSigns: 0, refundSigns: 0, refundPayers: [], refundPsbts: [], refundPayeePaths: [], refundAnswer: 'sign', walletKeyAt: () => secp256k1.getPublicKey(REFUND_PRIVATE, true), signedRefund: undefined
   }
 }
 
@@ -139,10 +145,11 @@ export function ports (w: World): BoltzPorts {
         return tx.extract()
       },
       refundKey: async (index) => w.walletKeyAt(index),
-      refund: async (psbt, _index, payer) => {
+      refund: async (psbt, _index, payer, _signal, payeePath) => {
         w.refundSigns += 1
         w.refundPayers.push(payer)
         w.refundPsbts.push(psbt)
+        w.refundPayeePaths.push(payeePath)
         if (w.refundAnswer === 'decline') throw new LegError('declined', 'the person did not confirm the signature')
         if (w.refundAnswer === 'cancel') throw new LegError('cancelled', 'the signature sheet closed without an answer')
         const signed = w.refundAnswer === 'elsewhere' ? signRefund(redirected(psbt), REFUND_PRIVATE) : signRefund(psbt, REFUND_PRIVATE)

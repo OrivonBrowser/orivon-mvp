@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   MAIN_GROUP_ID, MAX_ADDRESSES, allocateGroup, choiceFor, counterOf, emptyTriageState, ensureIndex, forgetAccountChoices, forgetAllSites, forgetSite, groupOf, indexOf,
-  isValidLabel, renameGroup, setSiteChoice
+  isValidLabel, renameGroup, setSiteChoice, takeUnusedIndex
 } from '../address-groups.js'
 import type { TriageEdit, TriageState } from '../address-groups.js'
 import { parseTriageState } from '../triage-state.js'
@@ -228,5 +228,34 @@ describe('setSiteChoice', () => {
     [{ principal: SITE, code: ETH, groupId: MAIN_GROUP_ID, listId: '' }, 'invalid-choice']
   ])('refuses %j as %s', (choice, reason) => {
     expect(setSiteChoice(emptyTriageState(), choice)).toEqual({ ok: false, reason })
+  })
+})
+
+describe('an index taken for an address no group holds', () => {
+  it('is the next unused one of the code, and the counter moves past it so no group is ever given it', () => {
+    let state = ok(ensureIndex(emptyTriageState(), MAIN_GROUP_ID, BTC))
+    const taken = ok(takeUnusedIndex(state, BTC))
+    expect(counterOf(taken, BTC) - 1).toBe(1)
+    state = ok(takeUnusedIndex(taken, BTC))
+    expect(counterOf(state, BTC) - 1).toBe(2)
+    const grouped = group(state, 'own', [BTC])
+    expect(indexOf(groupOf(grouped, 'own') as NonNullable<ReturnType<typeof groupOf>>, BTC)).toBe(MAX_ADDRESSES)
+    expect(sharedIndexes(grouped)).toEqual([])
+    const later = ok(takeUnusedIndex(grouped, BTC))
+    expect(counterOf(later, BTC) - 1).toBe(MAX_ADDRESSES + 1)
+  })
+
+  it('counts each code on its own and changes nothing else', () => {
+    const base = ok(ensureIndex(emptyTriageState(), MAIN_GROUP_ID, ETH))
+    const taken = ok(takeUnusedIndex(base, BTC))
+    expect(taken.next).toEqual({ [ETH]: 1, [BTC]: 1 })
+    expect(taken.groups).toEqual(base.groups)
+    expect(taken.choices).toEqual(base.choices)
+  })
+
+  it('is refused for a code that is not one, and when the indexes of the code are used up', () => {
+    expect(takeUnusedIndex(emptyTriageState(), 'nonsense')).toEqual({ ok: false, reason: 'invalid-code' })
+    const spent: TriageState = { ...emptyTriageState(), next: { [BTC]: HARDENED } }
+    expect(takeUnusedIndex(spent, BTC)).toEqual({ ok: false, reason: 'exhausted' })
   })
 })
