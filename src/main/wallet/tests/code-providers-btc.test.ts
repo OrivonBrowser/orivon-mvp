@@ -5,6 +5,9 @@ import { swapRefundPath } from '../../../wallet/btc/btc-address-lists.js'
 import { BIP84, BIP86, buildPsbt, funding, MASTER_FINGERPRINT, ownScript, publicKeyAt } from '../../../wallet/btc/tests/psbt-fixtures.js'
 import { swapFixture } from '../../../wallet/btc/tests/swap-fixtures.js'
 import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
+import { decodeAddress } from '../../../wallet/btc/btc-address.js'
+import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
+import { paymentsFreshBitcoin } from '../bitcoin-own-coins.js'
 import { BTC_ADDRESS_0, codeOf, SITE, walletFixture } from './wallet-fixture.js'
 import type { WalletFixture } from './wallet-fixture.js'
 
@@ -179,6 +182,18 @@ describe('the refund of a swap, which only the browser asks for', () => {
     expect(await codeOf(internal(fixture, 'signSwapRefund', [swap.refund(own(8)), 4, BIP84(7)], { sender: 4 }))).toBe('invalid')
     expect(await codeOf(internal(fixture, 'signSwapRefund', [swap.refund(own(7)), 4, 'm/84\'/0\'/0\'/2/7'], { sender: 4 }))).toBe('invalid')
     expect(fixture.sheets).toEqual([])
+  })
+
+  it('is signed for the address the wallet gave when the refund fell due, from the fresh address through the Crypto to the signer, and the refund pays exactly that address', async () => {
+    const { fixture } = await ready()
+    fixture.newTab(4)
+    const fresh = await paymentsFreshBitcoin(fixture.service)()
+    if (!fresh.ok) throw new Error(fresh.reason)
+    expect(fresh.path).toBe(BIP84(1))
+    const script = decodeAddress(fresh.address)?.script as Uint8Array
+    const signed = await internal(fixture, 'signSwapRefund', [swapFixture(4).refund(script), 4, fresh.path], { sender: 4 }) as { txHex: string }
+    expect(readSignedBitcoinTransaction(hex.decode(signed.txHex))?.outputs.map((output) => hex.encode(output.script))).toEqual([hex.encode(script)])
+    expect(`${fixture.sheets[0]?.spec.facts.headline ?? ''}`).toContain('Take back')
   })
 
   it('does not hand the refund keys to a payment: the same PSBT asked as a payment signs nothing', async () => {

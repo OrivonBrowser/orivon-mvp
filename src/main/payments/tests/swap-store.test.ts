@@ -153,7 +153,7 @@ describe('the address a refund pays', () => {
     expect(open(dir).find(record(1).address)).toEqual(record(1, fresh))
   })
 
-  it('reads a swap kept before it existed, as a version 1 file wrote it, and sets nothing aside: it refunds to the address that funded its lockup', async () => {
+  it('reads a version 1 file, whose swaps have no refund address, and sets nothing aside: they refund to the address that funded their lockup', async () => {
     const dir = dirOf()
     writeFileSync(join(dir, SWAP_FILE), JSON.stringify({ version: 1, nextIndex: 5, swaps: [record(1)], unreadable: [] }))
     const store = open(dir)
@@ -188,6 +188,55 @@ describe('the address a refund pays', () => {
   ])('is never acted on when the record has %s', async (_name, change) => {
     const store = await edited(change)
     expect(store.find(record(1).address)).toBeUndefined()
+  })
+})
+
+describe('keeping the address a refund pays once the swap is made', () => {
+  const change = { refundAddress: ownAddress(BIP84(7), 'p2wpkh'), refundAddressPath: BIP84(7) }
+
+  it('is written before it returns, so a restart finds the same address, and the rest of the record is as it was', async () => {
+    const dir = dirOf()
+    const store = open(dir)
+    await store.save(record(1))
+    await store.save(record(2))
+    store.update(record(1).id, change)
+    expect(store.find(record(1).address)).toEqual(record(1, change))
+    expect(open(dir).find(record(1).address)).toEqual(record(1, change))
+    expect(open(dir).find(record(2).address)).toEqual(record(2))
+  })
+
+  it('works in memory when there is no folder', async () => {
+    const store = open(undefined)
+    await store.save(record(1))
+    store.update(record(1).id, change)
+    expect(store.find(record(1).address)).toEqual(record(1, change))
+  })
+
+  it('refuses a swap that is not kept, a swap that holds an address already, and a pair that does not fit the swap, and changes nothing', async () => {
+    const store = open(dirOf())
+    await store.save(record(1))
+    await store.save(record(2, { network: 'regtest' }))
+    expect(() => { store.update('nosuchswap', change) }).toThrow('not kept')
+    expect(() => { store.update(record(1).id, { ...change, refundAddressPath: BIP84(7, 0, 1) }) }).toThrow('does not fit')
+    expect(() => { store.update(record(1).id, { ...change, refundAddress: 'hello' }) }).toThrow('does not fit')
+    expect(() => { store.update(record(2).id, change) }).toThrow('does not fit')
+    expect(store.find(record(1).address)).toEqual(record(1))
+    store.update(record(1).id, change)
+    expect(() => { store.update(record(1).id, { refundAddress: ownAddress(BIP84(8), 'p2wpkh'), refundAddressPath: BIP84(8) }) }).toThrow('already holds')
+    expect(store.find(record(1).address)).toEqual(record(1, change))
+  })
+
+  it('leaves the record as it was, and throws, when the file cannot be written', async () => {
+    const dir = dirOf()
+    const store = open(dir)
+    await store.save(record(1))
+    chmodSync(dir, 0o500)
+    try {
+      expect(() => { store.update(record(1).id, change) }).toThrow()
+      expect(store.find(record(1).address)).toEqual(record(1))
+    } finally {
+      chmodSync(dir, 0o700)
+    }
   })
 })
 

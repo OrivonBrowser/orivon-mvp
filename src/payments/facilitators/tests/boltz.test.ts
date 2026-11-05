@@ -9,7 +9,6 @@ import { validInvoice } from '../../lightning/tests/invoice-builder.js'
 import type { Leg, LegRequest } from '../../types.js'
 import { BITCOIN, BoltzRefusal, LIGHTNING, QUOTE_LIFETIME_MS, SWAP_TIMEOUT_MAX_BLOCKS, SWAP_TIMEOUT_MIN_BLOCKS, createBoltzFacilitator, serviceFee } from '../boltz.js'
 import type { BoltzNetwork, BoltzSwapRecord } from '../boltz.js'
-import { BIP84, BIP86, ownAddress } from '../../../wallet/btc/tests/psbt-fixtures.js'
 import { BOLTZ_KEY, honestSwap, keyOf } from './swap-builder.js'
 
 const NOW = 1_800_000_000_000
@@ -35,8 +34,6 @@ interface Options {
   readonly save?: (record: BoltzSwapRecord) => Promise<void>
   /** The Account the key source names for the key it reserves. */
   readonly account?: string
-  /** The refund address the key source gives with the key it reserves. */
-  readonly payee?: { readonly address: string, readonly path: string }
 }
 
 function rig (options: Options = {}) {
@@ -58,7 +55,7 @@ function rig (options: Options = {}) {
   let index = 0
   const reserve = vi.fn(async () => {
     index += 1
-    return { index, publicKey: keyOf(10 + index), ...(options.account === undefined ? {} : { account: options.account }), ...(options.payee === undefined ? {} : { payee: options.payee }) }
+    return { index, publicKey: keyOf(10 + index), ...(options.account === undefined ? {} : { account: options.account }) }
   })
   const saved: BoltzSwapRecord[] = []
   const save = vi.fn(options.save ?? (async (record: BoltzSwapRecord) => { saved.push(record) }))
@@ -189,28 +186,11 @@ describe('preparing the swap after the person has paid', () => {
     expect(unnamed.saved[0]).not.toHaveProperty('account')
   })
 
-  it('keeps the fresh address the refund pays, and the path it is derived at, with the swap; a key source that gives none leaves a swap that refunds to the funding address', async () => {
-    const payee = { address: ownAddress(BIP84(7), 'p2wpkh'), path: BIP84(7) }
-    const kept = rig({ payee })
-    await kept.facilitator.prepare(await legOf(kept.facilitator), { destination: invoice() })
-    expect(kept.saved[0]).toMatchObject({ refundAddress: payee.address, refundAddressPath: payee.path })
-    const bare = rig()
-    await bare.facilitator.prepare(await legOf(bare.facilitator), { destination: invoice() })
-    expect(bare.saved[0]).not.toHaveProperty('refundAddress')
-    expect(bare.saved[0]).not.toHaveProperty('refundAddressPath')
-  })
-
-  it.each([
-    ['an address that is not one', { address: 'hello', path: BIP84(7) }],
-    ['an address of another network', { address: ownAddress(BIP84(7), 'p2wpkh', 'regtest'), path: BIP84(7) }],
-    ['a path of another coin type', { address: ownAddress(BIP84(7), 'p2wpkh'), path: BIP84(7, 0, 1) }],
-    ['a path that does not match the address kind', { address: ownAddress(BIP84(7), 'p2wpkh'), path: BIP86(7) }],
-    ['a path on the refund chain', { address: ownAddress(BIP84(7), 'p2wpkh'), path: "m/84'/0'/0'/2/7" }]
-  ])('refuses the swap, before the service is asked, when the wallet gives %s to refund to', async (_name, payee) => {
-    const { facilitator, service, saved } = rig({ payee })
-    expect(await refusal(facilitator.prepare(await legOf(facilitator), { destination: invoice() }))).toBe('swap')
-    expect(service.createSubmarine).not.toHaveBeenCalled()
-    expect(saved).toEqual([])
+  it('keeps no address for the refund to pay: that is chosen when the refund falls due, so a swap that never refunds takes none', async () => {
+    const { facilitator, saved } = rig()
+    await facilitator.prepare(await legOf(facilitator), { destination: invoice() })
+    expect(saved[0]).not.toHaveProperty('refundAddress')
+    expect(saved[0]).not.toHaveProperty('refundAddressPath')
   })
 
   it('asks the service in lowercase whatever case the invoice was handed over in', async () => {

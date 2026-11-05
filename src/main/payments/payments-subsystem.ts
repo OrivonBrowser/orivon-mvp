@@ -23,7 +23,8 @@ import type { Subsystem } from '../registry.js'
 import type { BuiltinVerifier } from '../standards/builtin-providers/environment.js'
 import { createEthProvenRead } from '../standards/builtin-providers/eth-net.js'
 import type { StandardRouter } from '../standards/standard-router.js'
-import { confirmedCoinsOf, paymentsBitcoinAddresses, paymentsFreshBitcoin, paymentsOwnBitcoin } from '../wallet/bitcoin-own-coins.js'
+import { paymentsBitcoinAddresses, paymentsFreshBitcoin, paymentsSpendableBitcoin } from '../wallet/bitcoin-own-coins.js'
+import type { FreshBitcoin } from '../wallet/bitcoin-own-coins.js'
 import { boltzTestUrl } from '../verifier/test-seam.js'
 import { providePaymentsFeed } from '../wallet/payments-feed.js'
 import { walletReaders } from '../wallet/wallet-readers.js'
@@ -37,7 +38,6 @@ import { createBoltzPorts, createRouterBoltzClient } from './executors/boltz-rou
 import { createDirectTransferExecutor } from './executors/direct-transfer.js'
 import { CHANNEL_EXECUTOR_ID, createChannelExecutor } from './executors/facilitator-channel.js'
 import type { PaymentPorts } from './executors/direct-transfer.js'
-import { LegError } from './executors/executor.js'
 import type { LegExecutor } from './executors/executor.js'
 import { createNonceLedger } from './executors/nonce-ledger.js'
 import { createThorchainExecutor } from './executors/thorchain.js'
@@ -110,6 +110,14 @@ export interface PaymentsOptions {
 
 const CHANGE_READ_MS = 15_000
 
+/** The fresh address of the person's own that a swap's refund asks for when it falls due, or the words of why the wallet gave none, such as a wallet that has not started. */
+export function refundAddressOf (readers: () => WalletReaders | undefined): () => Promise<FreshBitcoin> {
+  return async () => {
+    const held = readers()
+    return held === undefined ? { ok: false, reason: 'the wallet is not started' } : await paymentsFreshBitcoin(held.service)()
+  }
+}
+
 const noProvenRead: RouterPortsDeps['provenRead'] = async () => { throw fail('unavailable', 'no provider can answer this call now') }
 
 export function createPaymentsServices (options: PaymentsOptions): PaymentsServices {
@@ -132,14 +140,9 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     accountName: async (): Promise<string | undefined> => {
       const readers = options.readers()
       return readers === undefined ? undefined : await mainAccountName(readers.service, 'BTC_0_1')
-    },
-    refundAddress: async () => {
-      const readers = options.readers()
-      const fresh = readers === undefined ? null : await paymentsFreshBitcoin(readers.service)()
-      if (fresh === null) throw new LegError('unavailable', 'the wallet could not give a fresh address for the refund')
-      return fresh
     }
   }
+  const refundAddress = refundAddressOf(options.readers)
   const nonces = createNonceLedger()
   const direct = { now: options.now, testNetworks: options.testNetworks, receiptsProvable: options.receiptsProvable, portsFor, nonces }
   const swaps = {
@@ -158,7 +161,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
   const executors = new Map<string, LegExecutor>([
     [DIRECT_TRANSFER_ID, createDirectTransferExecutor(direct)],
     [UNISWAP_ID, createUniswapExecutor(swaps)],
-    [BOLTZ_FACILITATOR_ID, createBoltzExecutor({ now: options.now, network: boltz.network, swaps: boltzSwaps, portsFor: boltzPortsFor })],
+    [BOLTZ_FACILITATOR_ID, createBoltzExecutor({ now: options.now, network: boltz.network, swaps: boltzSwaps, portsFor: boltzPortsFor, refundAddress })],
     [THORCHAIN_ID, createThorchainExecutor({ now: options.now, receiptsProvable: options.receiptsProvable, portsFor, nonces })]
   ])
   const payoutClaims = new Set<string>()
@@ -181,14 +184,14 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     },
     triage: options.triage,
     testNetworks: options.testNetworks,
-    bitcoinChange: async (origin) => {
+    bitcoinSpendable: async (origin) => {
       const readers = options.readers()
       const callInternal = options.callInternal()
-      const change = readers === undefined || callInternal === undefined ? undefined : (await paymentsOwnBitcoin(readers.service)())?.[1]
-      if (change === undefined || callInternal === undefined) return 0n
-      const signal = AbortSignal.timeout(CHANGE_READ_MS)
-      const coins = await confirmedCoinsOf([change], async (fn, args) => await callInternal(PAYMENTS_PRINCIPAL, 'BTC_NET_0_1_READONLY', fn, args, { onBehalfOf: origin, signal }))
-      return coins.reduce((sum, coin) => sum + BigInt(coin.sats), 0n)
+      if (readers === undefined || callInternal === undefined) return undefined
+      return await paymentsSpendableBitcoin(readers.service, (paying) => {
+        const signal = AbortSignal.timeout(CHANGE_READ_MS)
+        return async (fn, args) => await callInternal(PAYMENTS_PRINCIPAL, 'BTC_NET_0_1_READONLY', fn, args, { onBehalfOf: paying, signal })
+      })(origin)
     }
   })
   return {

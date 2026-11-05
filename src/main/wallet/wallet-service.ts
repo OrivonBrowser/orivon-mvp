@@ -11,7 +11,7 @@ import { ETH_REQUIRES } from '../../wallet/eth/eth-crypto.js'
 import { NOSTR_REQUIRES } from '../../wallet/nostr/nostr-crypto.js'
 import type { AddressListInfo } from '../../wallet/address-list.js'
 import { pathForIndex } from '../../wallet/key-list.js'
-import { compatibleAccounts, listsFor, listVerdicts, siteAddressFor, type AccountOffer, type CryptoOffer, type SiteAddressResult, type TriageSources } from '../../wallet/triage.js'
+import { compatibleAccounts, listsFor, listVerdicts, siteAddressFor, type AccountOffer, type CryptoOffer, type SiteAddress, type SiteAddressRefusal, type SiteAddressResult, type TriageSources } from '../../wallet/triage.js'
 import type { ModuleKind } from '../../standards/module-format.js'
 import { BTC_CRYPTO_ID, ETH_CRYPTO_ID, NOSTR_CRYPTO_ID, WALLET_LISTS } from './builtins.js'
 import type { TriageStore } from './triage-store.js'
@@ -41,6 +41,11 @@ const CRYPTOS: readonly CryptoOffer[] = [
   { id: NOSTR_CRYPTO_ID, code: 'NOSTR_0_1', requires: NOSTR_REQUIRES }
 ]
 
+/** Why no fresh address was given, beyond the reasons a site's address is refused for: the code has taken as many as the balance reads, has none left, or the state could not be saved. */
+export type FreshAddressRefusal = SiteAddressRefusal | 'too-many' | 'exhausted' | 'unwritable'
+
+export type FreshAddressResult = { readonly ok: true, readonly address: SiteAddress } | { readonly ok: false, readonly reason: FreshAddressRefusal }
+
 export interface WalletService {
   /** The inputs of the triage as they are now. Accounts are asked each time: a keystore changes under it. */
   sources: () => Promise<TriageSources>
@@ -53,7 +58,7 @@ export interface WalletService {
    * kept before it is returned, so it is never handed to anyone else, and listed among the state's own indexes, so the balance reads it wherever it lies.
    * Its `groupId` is the principal's own, and the group does not hold it.
    */
-  freshAddress: (principal: string, code: string) => Promise<SiteAddressResult>
+  freshAddress: (principal: string, code: string) => Promise<FreshAddressResult>
   /** The lists a caller may choose among for `code`, default first, as the account that would answer can derive them. */
   usableLists: (code: string) => Promise<readonly { readonly id: string, readonly label: string, readonly format?: string, readonly isDefault: boolean }[]>
   /** The provider behind a registry row of the Accounts. */
@@ -108,7 +113,7 @@ export function createWalletService (deps: WalletServiceDeps): WalletService {
       return compatibleAccounts(await sources(), code).length > 0
     },
     siteAddress,
-    async freshAddress (principal, code) {
+    async freshAddress (principal, code): Promise<FreshAddressResult> {
       const held = await siteAddress(principal, code)
       if (!held.ok) return held
       const read = await sources()
@@ -118,7 +123,7 @@ export function createWalletService (deps: WalletServiceDeps): WalletService {
       if (list?.ok !== true) return { ok: false, reason: 'list-unavailable' }
       // Kept before it is used: a restart must never hand the same index to a second address.
       const taken = deps.triage.edit((state) => takeUnusedIndex(state, code))
-      if (!taken.ok) return { ok: false, reason: 'no-index' }
+      if (!taken.ok) return { ok: false, reason: taken.reason === 'too-many' || taken.reason === 'exhausted' || taken.reason === 'unwritable' ? taken.reason : 'no-index' }
       const index = counterOf(taken.state, code) - 1
       const path = pathForIndex(list.template, index)
       return path === null ? { ok: false, reason: 'no-index' } : { ok: true, address: { ...address, index, path } }

@@ -62,13 +62,13 @@ describe('a fresh address no caller holds', () => {
     expect(await fixture.service.siteAddress(SITE, 'BTC_0_1')).toMatchObject({ ok: true, address: { index: 0 } })
   })
 
-  it('is refused, and takes nothing, when the index cannot be kept or no Account can answer', async () => {
+  it('is refused as unwritable, and takes nothing, when the index cannot be kept, and as no-account when no Account can answer', async () => {
     const fixture = await walletFixture()
     await fixture.service.siteAddress(SITE, 'BTC_0_1')
     const before = fixture.triage.state()
     const refusing = { ...fixture.triage, edit: () => ({ ok: false as const, reason: 'unwritable' as const }) }
     const service = createWalletService({ entries: () => fixture.integrations.entries(), accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: fixture.account }], triage: refusing, kindOf: () => undefined, events: createWalletEvents() })
-    expect(await service.freshAddress(SITE, 'BTC_0_1')).toEqual({ ok: false, reason: 'no-index' })
+    expect(await service.freshAddress(SITE, 'BTC_0_1')).toEqual({ ok: false, reason: 'unwritable' })
     const none: AccountProvider = { ...fixture.account, accountList: async () => [] }
     const empty = createWalletService({ entries: () => fixture.integrations.entries(), accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: none }], triage: fixture.triage, kindOf: () => undefined, events: createWalletEvents() })
     expect(await empty.freshAddress(SITE, 'BTC_0_1')).toEqual({ ok: false, reason: 'no-account' })

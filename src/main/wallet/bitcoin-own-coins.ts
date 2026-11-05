@@ -2,14 +2,18 @@
 // address at the same index, which is where its change goes. A coin still in the pool is not offered, and neither is one anywhere else.
 // The bitcoin: link and a payment read them the same way, so a payment's change is spendable by the next.
 import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
+import { MAX_OWN_INDEXES } from '../../wallet/address-groups.js'
 import { createBtcCrypto } from '../../wallet/btc/btc-crypto.js'
 import { btcPath, parseBtcPath, schemeOfPurpose } from '../../wallet/btc/btc-paths.js'
 import type { CryptoProvider } from '../../wallet/crypto.js'
 import type { Session } from './wallet-session.js'
-import type { WalletService } from './wallet-service.js'
+import type { FreshAddressRefusal, WalletService } from './wallet-service.js'
 
 /** The receive address and the change address beside it: the only two the Crypto spends from. */
 const OWN_ADDRESSES = 2
+
+/** A fresh address with the path it is derived at, or the words of why the wallet gave none. */
+export type FreshBitcoin = { readonly ok: true, readonly address: string, readonly path: string } | { readonly ok: false, readonly reason: string }
 
 export interface OwnCoin { readonly txid: string, readonly index: number, readonly sats: number, readonly address: string }
 
@@ -53,21 +57,51 @@ export function paymentsOwnBitcoin (service: Pick<WalletService, 'siteAddress' |
   }
 }
 
+/** What the person's log says of each reason the wallet gave no fresh address. */
+const FRESH_REFUSALS: Readonly<Record<FreshAddressRefusal, string>> = {
+  'too-many': `the wallet already keeps ${String(MAX_OWN_INDEXES)} addresses of its own for refunds, the most its balance reads`,
+  exhausted: 'the wallet has no unused address index left',
+  unwritable: 'the wallet could not save the address it was giving, so it gave none',
+  'no-index': 'the wallet has no address index it can give',
+  'no-crypto': 'no Bitcoin Crypto is on',
+  'no-account': 'no Account serves Bitcoin',
+  'account-unavailable': 'the Account the payments use is not available',
+  'no-list': 'the Account has no address list for Bitcoin',
+  'list-unavailable': 'the address list the payments use is not available'
+}
+
 /**
  * A fresh address of the Account and list the wallet pays Bitcoin from, with the path it is derived at: an index no caller or group holds, kept
- * before it is returned and listed for the balance, which reads it wherever its index lies. Null when the wallet cannot name one, and then nothing was handed out that a caller could use.
+ * before it is returned and listed for the balance, which reads it wherever its index lies. Not an address, and the words of why, when the wallet
+ * cannot name one; a reason that left an index taken is not hidden, and nothing is returned that a caller could use then.
  */
-export function paymentsFreshBitcoin (service: Pick<WalletService, 'freshAddress' | 'accountOf'>): () => Promise<{ readonly address: string, readonly path: string } | null> {
+export function paymentsFreshBitcoin (service: Pick<WalletService, 'freshAddress' | 'accountOf'>): () => Promise<FreshBitcoin> {
   return async () => {
     const found = await service.freshAddress(PAYMENTS_PRINCIPAL, 'BTC_0_1').catch(() => null)
-    if (found === null || !found.ok) return null
+    if (found === null) return { ok: false, reason: 'the wallet could not be asked for an address' }
+    if (!found.ok) return { ok: false, reason: FRESH_REFUSALS[found.reason] }
     const { address } = found
     const account = service.accountOf(address.accountEntryId)
-    if (account === undefined) return null
+    if (account === undefined) return { ok: false, reason: 'the Account that answers for Bitcoin is not available' }
     const key = await account.accountGetKey(address.accountId, { scheme: address.scheme, path: address.path }).catch(() => null)
-    if (key === null || !key.ok) return null
+    if (key === null || !key.ok) return { ok: false, reason: 'the Account would not give the key of the new address' }
     const text = await speller.addressFromKey(key.publicKey, { path: address.path, ...(address.format === undefined ? {} : { format: address.format }) }).catch(() => null)
-    return text === null ? null : { address: text, path: address.path }
+    return text === null ? { ok: false, reason: 'the new address could not be spelled' } : { ok: true, address: text, path: address.path }
+  }
+}
+
+/**
+ * What a payment can spend: the confirmed coins of the receive address the wallet pays from and of the change address beside it, the only two the Crypto
+ * builds from. A coin anywhere else, at an own address a refund went to, is the person's and is not in this sum. Undefined when the two addresses cannot be
+ * named or read, which is no holding and never zero.
+ */
+export function paymentsSpendableBitcoin (service: Pick<WalletService, 'siteAddress' | 'accountOf'>, net: (origin: string) => ((fn: string, args: readonly unknown[]) => Promise<unknown>) | undefined): (origin: string) => Promise<bigint | undefined> {
+  return async (origin) => {
+    const read = net(origin)
+    const pair = read === undefined ? null : await paymentsOwnBitcoin(service)()
+    if (read === undefined || pair === null) return undefined
+    const coins = await confirmedCoinsOf(pair, read)
+    return coins.reduce((sum, coin) => sum + BigInt(coin.sats), 0n)
   }
 }
 

@@ -14,7 +14,7 @@ type Deps = Parameters<typeof boltzSource>[0]
 
 const KEY = new Uint8Array(33).fill(2)
 
-function reserveWith (accountName: Deps['accountName'], refundAddress?: Deps['refundAddress']): Promise<unknown> {
+function reserveWith (accountName: Deps['accountName']): Promise<unknown> {
   const ports = { sign: { refundKey: async () => KEY }, chain: { tip: async () => 1 } } as unknown as BoltzPorts
   const deps: Deps = {
     now: () => 0,
@@ -22,8 +22,7 @@ function reserveWith (accountName: Deps['accountName'], refundAddress?: Deps['re
     swaps: { takeIndex: () => 7 } as unknown as Deps['swaps'],
     portsFor: () => ports,
     clientFor: () => ({}) as ReturnType<Deps['clientFor']>,
-    ...(accountName === undefined ? {} : { accountName }),
-    ...(refundAddress === undefined ? {} : { refundAddress })
+    ...(accountName === undefined ? {} : { accountName })
   }
   boltzSource(deps).create('https://shop.example')
   return captured.deps!.refundKeys.reserve()
@@ -43,26 +42,20 @@ describe('the refund key a Boltz swap reserves', () => {
     expect(await reserveWith(undefined)).toEqual(bare)
   })
 
-  it('carries the fresh address the wallet gave for the refund, and none when the dependency is left out', async () => {
-    const payee = { address: 'bc1qfresh', path: "m/84'/0'/0'/0/7" }
-    expect(await reserveWith(undefined, async () => payee)).toEqual({ index: 7, publicKey: KEY, payee })
-    expect(await reserveWith(undefined)).toEqual({ index: 7, publicKey: KEY })
-  })
-
-  it('makes no swap when the wallet cannot give an address to refund to, and asks for it last', async () => {
+  it('takes no address of the wallet\'s for the refund: only the key and the Account\'s name are asked for when a swap is reserved', async () => {
     const order: string[] = []
     const ports = { sign: { refundKey: async () => { order.push('key'); return KEY } }, chain: { tip: async () => 1 } } as unknown as BoltzPorts
-    const deps: Deps = {
+    const deps: Deps & { refundAddress: () => never } = {
       now: () => 0,
       network: 'mainnet',
       swaps: { takeIndex: () => 7 } as unknown as Deps['swaps'],
       portsFor: () => ports,
       clientFor: () => ({}) as ReturnType<Deps['clientFor']>,
       accountName: async () => { order.push('account'); return 'Savings' },
-      refundAddress: async () => { order.push('address'); throw new Error('locked') }
+      refundAddress: () => { throw new Error('a refund address is asked for when the refund falls due, never when the swap is made') }
     }
     boltzSource(deps).create('https://shop.example')
-    await expect(captured.deps!.refundKeys.reserve()).rejects.toThrow('locked')
-    expect(order).toEqual(['key', 'account', 'address'])
+    expect(await captured.deps!.refundKeys.reserve()).toEqual({ index: 7, publicKey: KEY, account: 'Savings' })
+    expect(order).toEqual(['key', 'account'])
   })
 })

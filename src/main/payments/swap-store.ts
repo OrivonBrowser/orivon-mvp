@@ -3,7 +3,8 @@
 // atomically (`writeFileAtomic`) before `save` returns, and a refund index is written before `takeIndex` returns, so a restart can never
 // hand a key out twice. The file is untrusted input: every field is checked against the shape this version writes, a record that does not
 // fit stays in the file as text and is never acted on, and a file that is not a version this one reads is set aside whole. Version 1 is read
-// too: its swaps have no refund address and refund to the address that funded their lockup; the file is written as version 2.
+// too: its swaps have no refund address and refund to the address that funded their lockup; the file is written as version 2. A record takes
+// the address its refund pays once, when the refund falls due, and the file is written before the refund is signed.
 import { mkdirSync, readFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
@@ -36,6 +37,17 @@ export interface BoltzSwapStore extends SwapStore {
   takeIndex: () => number
   /** Marks swap `id` as over (paid, or refunded), so its record may be dropped when the file is full. */
   settle: (id: string) => void
+  /**
+   * Keeps the address swap `id`'s refund pays and its path, once. It is on disk when this returns, and throws, leaving the record as it was, when the swap is not
+   * kept, already holds an address, the pair does not fit the swap's network, or the file could not be written.
+   */
+  update: (id: string, change: RefundAddressChange) => void
+}
+
+/** The only change a kept swap takes: the address its refund pays, with the path the wallet derives it at. */
+export interface RefundAddressChange {
+  readonly refundAddress: string
+  readonly refundAddressPath: string
 }
 
 export interface SwapStoreOptions {
@@ -175,6 +187,20 @@ export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
       }
       const before = swaps
       swaps = [...next, record]
+      try {
+        write()
+      } catch (error) {
+        swaps = before
+        throw error
+      }
+    },
+    update (id, change) {
+      const kept = swaps.find((swap) => swap.id === id)
+      if (kept === undefined) throw new Error('the swap is not kept')
+      if (kept.refundAddress !== undefined) throw new Error('the swap already holds the address its refund pays')
+      if (!ADDRESS.test(change.refundAddress) || !PATH.test(change.refundAddressPath) || !refundAddressFits(change.refundAddress, change.refundAddressPath, kept.network)) throw new Error('the address does not fit the swap')
+      const before = swaps
+      swaps = swaps.map((swap) => swap === kept ? { ...swap, ...change } : swap)
       try {
         write()
       } catch (error) {

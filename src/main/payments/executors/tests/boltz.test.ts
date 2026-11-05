@@ -12,7 +12,7 @@ import { createBoltzExecutor, PAID_WORDS, STATUS_BACKOFF_MS } from '../boltz.js'
 import type { LegState } from '../executor.js'
 import { LegError, RefundAccountError } from '../executor.js'
 import { PortError } from '../ports.js'
-import { BACKGROUND, claimOf, FRESH_ADDRESS, FRESH_PATH, INVOICE, NOW, OWN_ADDRESS, PAYER, PREIMAGE, rig, STRANGER_ADDRESS, TIMEOUT } from './boltz-rig.js'
+import { BACKGROUND, claimOf, FRESH_ADDRESS, FRESH_OK, FRESH_PATH, INVOICE, NOW, OWN_ADDRESS, PAYER, PREIMAGE, rig, STRANGER_ADDRESS, TIMEOUT } from './boltz-rig.js'
 import type { Rig } from './boltz-rig.js'
 
 const refusal = async (promise: Promise<unknown>): Promise<LegError> => {
@@ -397,21 +397,109 @@ describe('the refund', () => {
     expect(r.w.confirmations.has(sentRefund?.txid ?? '')).toBe(true)
   })
 
-  it('pays the fresh address kept with the swap, names its path to the wallet, and does not follow the address the wallet pays from', async () => {
-    const r = rig({ fresh: true })
-    const { state, executor } = await due(r)
-    r.w.address = STRANGER_ADDRESS
-    expect((await executor.refund?.(state, PAYER, r.signal))?.phase).toBe('refunded')
-    const sentRefund = readSpendingTransaction(r.w.sent[r.w.sent.length - 1] ?? new Uint8Array())
-    expect(sentRefund?.outputs[0]?.script).toEqual(decodeAddress(FRESH_ADDRESS)?.script)
-    expect(r.w.refundPayeePaths).toEqual([FRESH_PATH])
-  })
-
-  it('pays the address that funded the lockup, and names no path, for a swap kept before it had a refund address', async () => {
+  it('pays the address that funded the lockup, and names no path, when the wallet has no fresh address to give', async () => {
     const r = rig()
     const { state, executor } = await due(r)
     await executor.refund?.(state, PAYER, r.signal)
     expect(r.w.refundPayeePaths).toEqual([undefined])
+    expect(r.w.updates).toEqual([])
+  })
+
+  describe('the address of the person\'s own that a refund pays', () => {
+    const paidTo = (r: Rig): Uint8Array | undefined => readSpendingTransaction(r.w.sent[r.w.sent.length - 1] ?? new Uint8Array())?.outputs[0]?.script
+
+    it('is taken when the refund falls due, kept with the swap before the signature is asked, paid, and named to the wallet by its path', async () => {
+      const r = rig({ fresh: FRESH_OK })
+      const { state, executor } = await due(r)
+      expect(r.w.freshAsks).toBe(0)
+      r.w.address = STRANGER_ADDRESS
+      expect((await executor.refund?.(state, PAYER, r.signal))?.phase).toBe('refunded')
+      expect(r.w.freshAsks).toBe(1)
+      expect(r.w.updates).toEqual([{ id: r.w.record.id, refundAddress: FRESH_ADDRESS, refundAddressPath: FRESH_PATH }])
+      expect(r.w.events).toEqual(['address kept', 'signature asked'])
+      expect(paidTo(r)).toEqual(decodeAddress(FRESH_ADDRESS)?.script)
+      expect(r.w.refundPayeePaths).toEqual([FRESH_PATH])
+    })
+
+    it('is not taken for a swap that is claimed, nor while the refund is only due', async () => {
+      const r = rig({ fresh: FRESH_OK })
+      const { state, executor } = await sent(r)
+      mine(r, state)
+      r.w.word = 'transaction.claimed'
+      claim(r, state)
+      expect((await executor.advance(state, r.signal)).phase).toBe('done')
+      expect(r.w.freshAsks).toBe(0)
+      expect(r.w.updates).toEqual([])
+      const waiting = rig({ fresh: FRESH_OK })
+      await due(waiting)
+      expect(waiting.w.freshAsks).toBe(0)
+    })
+
+    it('is the same after a restart, however the first signature ended: the wallet is asked once, and the kept address is used', async () => {
+      const r = rig({ fresh: FRESH_OK })
+      const { state, executor } = await due(r)
+      r.w.refundAnswer = 'cancel'
+      await refusal(Promise.resolve(executor.refund?.(state, PAYER, r.signal)))
+      expect(r.w.updates).toHaveLength(1)
+      r.w.refundAnswer = 'sign'
+      r.w.fresh = { ok: true, address: STRANGER_ADDRESS, path: "m/84'/0'/0'/0/9" }
+      expect((await r.executor().refund?.(state, PAYER, r.signal))?.phase).toBe('refunded')
+      expect(r.w.freshAsks).toBe(1)
+      expect(r.w.refundPayeePaths).toEqual([FRESH_PATH, FRESH_PATH])
+      expect(paidTo(r)).toEqual(decodeAddress(FRESH_ADDRESS)?.script)
+    })
+
+    it('is the address already kept with the record, and the wallet is not asked', async () => {
+      const r = rig({ fresh: FRESH_OK, recorded: true })
+      const { state, executor } = await due(r)
+      r.w.address = STRANGER_ADDRESS
+      expect((await executor.refund?.(state, PAYER, r.signal))?.phase).toBe('refunded')
+      expect(r.w.freshAsks).toBe(0)
+      expect(r.w.updates).toEqual([])
+      expect(paidTo(r)).toEqual(decodeAddress(FRESH_ADDRESS)?.script)
+      expect(r.w.refundPayeePaths).toEqual([FRESH_PATH])
+    })
+
+    it.each([
+      ['the wallet has handed out as many as the balance reads', { ok: false as const, reason: 'the wallet already keeps 100 addresses of its own' }],
+      ['the wallet could not save the address it was giving', { ok: false as const, reason: 'the wallet could not save the address it was giving' }],
+      ['the wallet gives an address that is not a Bitcoin address', { ok: true as const, address: 'hello', path: FRESH_PATH }],
+      ['the wallet gives a path of another coin', { ok: true as const, address: FRESH_ADDRESS, path: "m/84'/1'/0'/0/7" }]
+    ])('falls back to the address that funded the lockup, and says so in the log, when %s: a refund is never lost for want of an address', async (_name, answer) => {
+      const r = rig({ fresh: answer })
+      const { state, executor } = await due(r)
+      expect((await executor.refund?.(state, PAYER, r.signal))?.phase).toBe('refunded')
+      expect(paidTo(r)).toEqual(decodeAddress(OWN_ADDRESS)?.script)
+      expect(r.w.refundPayeePaths).toEqual([undefined])
+      expect(r.w.updates).toEqual([])
+      expect(r.w.logs).toHaveLength(1)
+      expect(r.w.logs[0]).toContain(r.w.record.id)
+      expect(r.w.logs[0]).toContain('address that funded')
+    })
+
+    it('falls back to the address that funded the lockup, and says so in the log, when the store cannot keep the address: nothing is signed to an address that a restart would not know', async () => {
+      const r = rig({ fresh: FRESH_OK })
+      const { state, executor } = await due(r)
+      r.w.updateFails = true
+      expect((await executor.refund?.(state, PAYER, r.signal))?.phase).toBe('refunded')
+      expect(paidTo(r)).toEqual(decodeAddress(OWN_ADDRESS)?.script)
+      expect(r.w.refundPayeePaths).toEqual([undefined])
+      expect(r.w.logs).toHaveLength(1)
+      expect(r.w.logs[0]).toContain('could not be kept')
+    })
+
+    it('is not asked for again when signed bytes are held for the address that funded the lockup: they are sent again to it', async () => {
+      const r = rig({ fresh: { ok: false, reason: 'the wallet already keeps 100 addresses of its own' } })
+      r.w.refundConfirmations = 0
+      const { state, executor } = await due(r)
+      const held = await executor.refund?.(state, PAYER, r.signal)
+      expect(held?.refundHex).toBeDefined()
+      r.w.fresh = FRESH_OK
+      expect((await r.executor().refund?.(held as LegState, PAYER, r.signal))?.phase).toBe('refund-pending')
+      expect(r.w.freshAsks).toBe(1)
+      expect(r.w.refundSigns).toBe(1)
+      expect(r.w.updates).toEqual([])
+    })
   })
 
   it('asks over the wallet\'s page, as a payment in progress, when no tab is open', async () => {

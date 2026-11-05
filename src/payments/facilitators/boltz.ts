@@ -11,7 +11,6 @@ import type { BoltzCall, BoltzClient, SubmarinePair } from '../clients/boltz.js'
 import type { Facilitator, PrepareDetails, PreparedLeg } from '../facilitator.js'
 import type { AssetRef, Leg, LegRequest, QuotedLeg } from '../types.js'
 import { sameAsset } from '../types.js'
-import { refundAddressFits } from './boltz-record.js'
 import { SwapRefused, verifySwap } from './boltz-tree.js'
 
 /** The id of the facilitator and of its row. The Boltz node of the network-node type keeps `builtin:boltz`, and a row's id is one in the registry. */
@@ -44,12 +43,15 @@ export class BoltzRefusal extends Error {
   constructor(readonly reason: BoltzRefusalReason, message: string) { super(message) }
 }
 
-/** The address a swap's refund pays: a fresh one of the person's own list, with the path the wallet derives it at. */
+/** The address a swap's refund pays when a fresh one of the person's own list is taken for it: the address and the path the wallet derives it at. */
 export interface RefundAddress {
   readonly address: string
   /** A BIP-84 or BIP-86 path, such as `m/84'/0'/0'/0/7`. */
   readonly path: string
 }
+
+/** What the wallet answers when a refund asks for a fresh address: one, or the words of why it gave none. */
+export type FreshRefund = ({ readonly ok: true } & RefundAddress) | { readonly ok: false, readonly reason: string }
 
 /** The key a swap's refund is signed with, taken from the list of swap refunds (`swapRefundPath`) and used for this swap only. */
 export interface RefundKey {
@@ -58,8 +60,6 @@ export interface RefundKey {
   readonly publicKey: Uint8Array
   /** The name of the Account the key is of, as the wallet's pages name it; left out when the key source cannot tell. */
   readonly account?: string
-  /** The fresh address of the person's own list the refund pays; left out, the refund pays the address that funded the lockup. */
-  readonly payee?: RefundAddress
 }
 
 export interface RefundKeySource {
@@ -79,7 +79,10 @@ export interface BoltzSwapRecord {
   readonly refundPublicKey: string
   /** The name of the Account the refund key is of, for the line that tells the person which Account to make main; absent from a swap kept without it. */
   readonly account?: string
-  /** The address the refund pays and the path it is derived at, kept with the swap so a restart refunds to the same address; absent from a swap kept without one, which refunds to the address that funded its lockup. */
+  /**
+   * The address the refund pays and the path it is derived at, kept once the refund falls due and before it is signed, so a restart refunds to the same
+   * address. A record with none (a swap that has not come to a refund, or whose refund went to the address that funded the lockup) pays that address.
+   */
   readonly refundAddress?: string
   readonly refundAddressPath?: string
   readonly claimPublicKey: string
@@ -182,7 +185,6 @@ export function createBoltzFacilitator (deps: BoltzDeps): Facilitator {
       const tip = await deps.tipHeight(signal)
 
       const refund = await deps.refundKeys.reserve()
-      if (refund.payee !== undefined && !refundAddressFits(refund.payee.address, refund.payee.path, deps.network)) return refusal('swap', 'the wallet gave a refund address that cannot be used')
       const text = details.destination.toLowerCase()
       const swap = await serviceCall(async () => await deps.service.createSubmarine({ invoice: text, refundPublicKey: hex.encode(refund.publicKey), pairHash: pair.hash }, call(signal)), signal)
 
@@ -207,7 +209,6 @@ export function createBoltzFacilitator (deps: BoltzDeps): Facilitator {
         refundIndex: refund.index,
         refundPublicKey: hex.encode(refund.publicKey),
         ...(refund.account === undefined ? {} : { account: refund.account }),
-        ...(refund.payee === undefined ? {} : { refundAddress: refund.payee.address, refundAddressPath: refund.payee.path }),
         claimPublicKey: swap.claimPublicKey,
         timeoutBlockHeight: swap.timeoutBlockHeight,
         expectedAmount: swap.expectedAmount,

@@ -7,12 +7,20 @@ import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
 import { UNISWAP_ID } from '../../../payments/facilitators/uniswap.js'
 import { node, single } from '../../../payments/facilitators/tests/uniswap-node.js'
 import { amountInMaxOf } from '../../../payments/facilitators/uniswap-swap.js'
+import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
+import { composeRoutes } from '../../../payments/compose.js'
+import { ASK, BTC as BTC_ASSET, hold, NOW as PLAN_NOW, pair, quoted, quoter, SUPPORTED, USDC } from '../../../payments/tests/fixtures.js'
 import { MULTICALL3 } from '../../../wallet/eth/eth-token-calls.js'
-import { emptyTriageState } from '../../../wallet/address-groups.js'
+import { MAX_OWN_INDEXES, allocateGroup, emptyTriageState } from '../../../wallet/address-groups.js'
+import { createWalletBalances } from '../../wallet/balances.js'
+import { paymentsFreshBitcoin, paymentsOwnBitcoin } from '../../wallet/bitcoin-own-coins.js'
+import { walletFixture } from '../../wallet/tests/wallet-fixture.js'
+import { firstHoldingsAccount } from '../holdings.js'
+import { publishWalletReaders } from '../../wallet/wallet-readers.js'
 import { PINNED_TOKENS } from '../../../wallet/eth/tokens.js'
 import { describeBuiltins } from '../../integrations/builtins/index.js'
 import { PAYMENT_KEY } from '../facilitator-registry.js'
-import { createPaymentsServices, storedRules } from '../payments-subsystem.js'
+import { createPaymentsServices, refundAddressOf, storedRules } from '../payments-subsystem.js'
 import type { PaymentsOptions, PaymentsServices } from '../payments-subsystem.js'
 
 const SITE = 'https://shop.eth'
@@ -233,5 +241,69 @@ describe('the rules the runner judges by when none are provided', () => {
     const context = storedRules(() => undefined).ruleContext({ symbol: 'ETH', decimals: 18 })
     expect(context.priceFee({ amount: 0n } as never)).toBe(0n)
     expect(context.priceFee({ amount: 21_000n } as never)).toBeUndefined()
+  })
+})
+
+describe('the address a refund asks the wallet for', () => {
+  it('is a fresh address of the person\'s own with its path, and the words of why when the wallet is not started or gave none', async () => {
+    expect(await refundAddressOf(() => undefined)()).toEqual({ ok: false, reason: 'the wallet is not started' })
+    const wallet = await walletFixture()
+    const readers = { service: wallet.service, balances: createWalletBalances({} as never) }
+    const first = await refundAddressOf(() => readers)()
+    expect(first).toMatchObject({ ok: true, path: "m/84'/0'/0'/0/1" })
+    for (let taken = 1; taken < MAX_OWN_INDEXES; taken++) expect(await refundAddressOf(() => readers)()).toMatchObject({ ok: true })
+    const atCap = await refundAddressOf(() => readers)()
+    expect(atCap).toEqual({ ok: false, reason: `the wallet already keeps ${String(MAX_OWN_INDEXES)} addresses of its own for refunds, the most its balance reads` })
+  })
+})
+
+describe('what the person holds for a payment, after a refund went to an address of their own', () => {
+  it('counts the coins a payment can spend and not the refund\'s, so the planner does not fund a route from them, while the wallet\'s total counts both', async () => {
+    const wallet = await walletFixture()
+    expect(await wallet.service.siteAddress(PAYMENTS_PRINCIPAL, 'BTC_0_1')).toMatchObject({ ok: true })
+    expect(wallet.triage.edit((state) => allocateGroup(state, { id: 'site', label: 'site', codes: ['BTC_0_1'] }))).toMatchObject({ ok: true })
+    const refund = await paymentsFreshBitcoin(wallet.service)()
+    const own = await paymentsOwnBitcoin(wallet.service)()
+    if (!refund.ok || own === null) throw new Error('the wallet gave no addresses')
+    expect(refund.path).toBe("m/84'/0'/0'/0/21")
+    const coins = new Map<string, number>([[own[0] as string, 40_000], [own[1] as string, 7_000], [refund.address, 900_000]])
+    const callInternal = (async (_principal: string, code: string, fn: string, args: readonly unknown[]) => {
+      if (code === 'BTC_NET_0_1_READONLY' && fn === 'getUTXOs') {
+        const sats = coins.get(String(args[0]))
+        return sats === undefined ? [] : [{ txid: 'ab'.repeat(32), index: 0, sats, height: 1 }]
+      }
+      if (fn === 'getBalance') return '0x0'
+      throw fail('unavailable', 'no')
+    }) as never
+    const balances = createWalletBalances({
+      nodesFor: (code) => [{ id: code === 'ETH_NET_0_1' ? 'light' : 'esplora', name: 'node' }],
+      lightClientId: 'light',
+      callInternal,
+      provenRead: async () => ({ value: '0x0', proven: true, block: 1 }),
+      levelOf: () => null,
+      track: () => ({ id: 1, end: () => {} }),
+      waitWords: () => '',
+      now: () => 1_800_000_000_000
+    })
+    const readers = { service: wallet.service, balances }
+    publishWalletReaders(readers)
+    try {
+      const r = services({ readers: () => readers, callInternal: () => callInternal, triage: wallet.triage.state })
+      const held = await r.services.holdings(SITE)
+      expect(held).toEqual([{ asset: { code: 'BTC_0_1', asset: 'BTC' }, balance: 47_000n }])
+
+      const account = await firstHoldingsAccount(wallet.service)
+      if (account === undefined) throw new Error('no account')
+      const popover = await balances.read({ principal: 'internal:wallet', accountKey: account.accountKey, network: 'mainnet', triage: wallet.triage.state(), derive: account.derive })
+      // The wallet's total reads the receive addresses, the refund's among them; the change address is spendable and is not one of them.
+      expect(popover.bitcoin).toMatchObject({ state: 'ready', units: 940_000n })
+
+      const route = (): ReturnType<typeof quoter> => quoter('thorchain', [pair(BTC_ASSET, USDC)], (request) => [quoted(request, { input: 100_000n })])
+      const planned = async (holdings: typeof held) => (await composeRoutes({ ask: ASK, supported: SUPPORTED, now: PLAN_NOW, quoters: [route()], holdings })).routes
+      expect(await planned(held)).toEqual([])
+      expect((await planned([hold(BTC_ASSET, 940_000n)])).length).toBeGreaterThan(0)
+    } finally {
+      publishWalletReaders(undefined)
+    }
   })
 })
