@@ -102,6 +102,12 @@ function isCodeHandle (value: unknown): value is Record<string, unknown> {
   return named
 }
 
+/** What a code handle's function that streams its result gives: frozen, no prototype, `cancel`, and an async iterator a Worker's port cannot carry. */
+function isCodeStream (value: unknown): value is { cancel: () => void } {
+  return typeof value === 'object' && value !== null && Object.getPrototypeOf(value) === null && Object.isFrozen(value) &&
+    typeof (value as { cancel?: unknown }).cancel === 'function' && typeof (value as Record<symbol, unknown>)[Symbol.asyncIterator] === 'function'
+}
+
 /** The names a code handle's functions go by, in a fixed order. */
 function codeHandleMethods (handle: Record<string, unknown>): string[] {
   return Object.keys(handle).filter((name) => name !== 'code').sort()
@@ -334,6 +340,11 @@ export function serveOrivon (port: MessagePort, orivon: object, runSpawnSync?: R
         } finally {
           abandoning.delete(request.id)
         }
+      }
+      // A Worker's port carries no async iterator: the stream is ended at once, so the page that answers it is not left waiting for reads.
+      if (isCodeStream(value)) {
+        value.cancel()
+        throw Object.assign(new Error('a function of a code that streams its result cannot be called from a Worker'), { name: 'OrivonError', code: 'unavailable' })
       }
       // dispose() ran while this call was still pending: no Worker is left to receive what it returned, so a handle
       // is closed here rather than kept open in the broker for nobody.
