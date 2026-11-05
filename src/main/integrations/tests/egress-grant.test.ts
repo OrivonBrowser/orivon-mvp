@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { holdsEgress } from '../egress-grant.js'
+import { REACH_CLASS_BY_TYPE } from '../reach-tables.js'
 import { ORIGIN, OTHER_ORIGIN, cryptoDeclaration, grantFor, installed, nodeDeclaration, seeded } from './support.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 
@@ -54,5 +55,20 @@ describe('whether an installed integration may reach the network now', () => {
 
     expect(holdsEgress(service, principalOf('node', OTHER_ORIGIN))).toBe(false)
     expect(holdsEgress(service, 'https://site.example')).toBe(false)
+  })
+})
+
+describe('the seal of an AI agent', () => {
+  const agent = { type: 'ai-agent', id: 'helper', name: 'Helper', entry: 'agent.html' } as const
+
+  it('is a type of the logic class, which has no network of its own', () => {
+    expect(REACH_CLASS_BY_TYPE['ai-agent']).toBe('logic')
+  })
+
+  it('never holds the network, whichever grant its record carries or switches on', () => {
+    const entries = seeded(installed(agent, 'ai-agent'))
+    const everything = grantFor(agent, ORIGIN, { grants: ['ai-agent', 'network-node', 'data-gathering', 'tunnel'].map((id) => ({ id, risk: 9, optional: false, on: true })) })
+
+    expect(holdsEgress(serviceOf(entries, everything), principalOf('helper'))).toBe(false)
   })
 })

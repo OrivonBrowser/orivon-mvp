@@ -4,7 +4,7 @@ import type { Integration, IntegrationType } from '../../contracts/index.js'
 import { setState } from '../registry-edit.js'
 import {
   DEFAULTED_TYPES, ENTRY_STATES, GROUP_BY_TYPE, KEY_KIND_BY_TYPE, STATES_BY_GROUP, activeFor, allowedInPrivateWindows, defaultFor, entriesOf,
-  findEntry, groupOf, isWidgetKey, keysOf, providersFor, scopeOfKey, widgetKey
+  findEntry, groupOf, isWidgetKey, keysOf, providersFor, runsHost, scopeOfKey, widgetKey
 } from '../registry-model.js'
 import type { GroupKind } from '../registry-model.js'
 import { accepted, addressListDeclaration, builtIn, cryptoDeclaration, installed, installedId, nodeDeclaration, seeded } from './fixtures.js'
@@ -84,6 +84,18 @@ describe('the keys of a declaration', () => {
   it('give a tunnel the scope its key names', () => {
     expect(scopeOfKey('browser')).toBe('browser')
     expect(scopeOfKey('https://bisq.example')).toEqual({ origin: 'https://bisq.example' })
+  })
+})
+
+describe('whether a row lets its integration run', () => {
+  it('is no for a row that is off, and yes for any other, except an AI agent that is not the one in use', () => {
+    for (const type of INTEGRATION_TYPES) {
+      expect(runsHost({ type, state: 'off' }), type).toBe(false)
+      expect(runsHost({ type, state: 'on' }), type).toBe(true)
+    }
+    expect(runsHost({ type: 'crypto', state: 'idle' })).toBe(true)
+    expect(runsHost({ type: 'network-node', state: 'ask' })).toBe(true)
+    expect(runsHost({ type: 'ai-agent', state: 'idle' })).toBe(false)
   })
 })
 

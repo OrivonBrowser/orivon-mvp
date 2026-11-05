@@ -107,6 +107,44 @@ describe('installedHostSpec', () => {
   })
 })
 
+describe('installedHostSpec for an AI agent', () => {
+  const agent: Integration = { type: 'ai-agent', id: 'helper', name: 'Helper', entry: 'agent.html', uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'Reads the chain.' }] }
+  const agentPrincipal = integrationPrincipal(ORIGIN, 'helper')!
+  const agentRows = seeded(installed(agent, 'ai-agent'))
+  /** The grants an agent's record holds when the person left everything on, the grant of its own type and a network-shaped one among them. */
+  const everythingOn = (): IntegrationGrant => grantFor(agent, ORIGIN, { bundleHash: HASH, grants: [{ id: 'ai-agent', risk: 7, optional: false, on: true }, { id: 'network-node', risk: 8, optional: false, on: true }, { id: 'tunnel', risk: 9, optional: false, on: true }] })
+  const agentSpec = (entries: readonly IntegrationEntry[]): ReturnType<typeof installedHostSpec> => specOf(entries, everythingOn(), agentPrincipal)
+
+  it('is a hidden page with no network, no tunnel and nothing it answers, whatever grant its record holds', () => {
+    expect(agentSpec(agentRows)).toEqual({
+      principal: agentPrincipal,
+      origin: ORIGIN,
+      declarationId: 'helper',
+      kind: 'installed',
+      allowedInPrivate: false,
+      background: false,
+      egress: false,
+      provides: {},
+      tunnel: false,
+      entryUrl: `${ORIGIN}/agent.html`,
+      source: { storage: BUNDLES, bundleHash: HASH }
+    })
+  })
+
+  it('has no host while it is not the agent in use, and none while it is off', () => {
+    const [row] = agentRows
+    expect(agentSpec([{ ...row!, state: 'on' }])).not.toBeNull()
+    expect(agentSpec([{ ...row!, state: 'idle' }])).toBeNull()
+    expect(agentSpec([{ ...row!, state: 'off' }])).toBeNull()
+  })
+
+  it('runs in a private window only when the person allowed it there', () => {
+    const [row] = agentRows
+    expect(agentSpec([{ ...row!, privateWindows: true }])?.allowedInPrivate).toBe(true)
+    expect(agentSpec([{ ...row!, privateWindows: false }])?.allowedInPrivate).toBe(false)
+  })
+})
+
 describe('checkedHostSpec', () => {
   it('is the host of a page node an install tests: the declared entry over the bundle just pinned, with no network and no reach', () => {
     expect(checkedHostSpec(ORIGIN, node, BUNDLES, HASH)).toEqual({

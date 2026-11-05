@@ -1,16 +1,17 @@
 // What an integration switched off, by the person or by Orivon's list, does to its host: the host leaves and the integration's
 // storage stays. No Electron: the pool and the rows come in, so the rule runs under plain vitest.
 import type { Principal } from '../../broker/policy/principal.js'
+import { runsHost } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { HostPool } from './host-pool.js'
 
 /**
- * Whether the integration is not switched off: it has no installed row (an on-the-fly integration of its own site), or one of its rows is on or Ask.
- * With every row off its host does not run and none of its code calls is answered.
+ * Whether the integration is not switched off: it has no installed row (an on-the-fly integration of its own site), or one of its rows lets it run
+ * (`runsHost`). With every row off, or an AI agent that is not the one in use, its host does not run and none of its code calls is answered.
  */
-export function integrationNotOff (rows: ReadonlyArray<Pick<IntegrationEntry, 'builtIn' | 'principal' | 'state'>>, principal: Principal): boolean {
+export function integrationNotOff (rows: ReadonlyArray<Pick<IntegrationEntry, 'builtIn' | 'principal' | 'state' | 'type'>>, principal: Principal): boolean {
   const own = rows.filter((row) => !row.builtIn && row.principal === principal)
-  return own.length === 0 || own.some((row) => row.state !== 'off')
+  return own.length === 0 || own.some(runsHost)
 }
 
 export interface OffSwitchDeps {

@@ -54,7 +54,8 @@ const RUNNABLE: Readonly<Partial<Record<IntegrationType, readonly (IntegrationHo
   account: ['page'],
   crypto: ['page'],
   'address-list': ['page'],
-  payment: ['page']
+  payment: ['page'],
+  'ai-agent': ['page']
 }
 
 /** What the site's declarations are checked against. */
@@ -97,7 +98,7 @@ function namespaceRefusals (declaration: Integration): readonly Refusal[] {
 /** A declaration that runs as a page and names none has nothing to start, whatever this build can run. A data source that asks a server runs none. */
 function pageRefusal (declaration: Integration): Refusal | null {
   if (effectiveHosting(declaration) !== 'page' || declaration.entry !== undefined) return null
-  const runs = declaration.type === 'network-node' || declaration.type === 'crypto' || declaration.type === 'address-list' || (declaration.type === 'data-gathering' && declaration.endpoint === undefined)
+  const runs = declaration.type === 'network-node' || declaration.type === 'crypto' || declaration.type === 'address-list' || declaration.type === 'ai-agent' || (declaration.type === 'data-gathering' && declaration.endpoint === undefined)
   return runs ? noPage(declaration.name) : null
 }
 
