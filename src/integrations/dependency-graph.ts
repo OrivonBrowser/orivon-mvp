@@ -13,6 +13,8 @@ export const WEB3_SCORE_CODE = 'WEB3_SCORE_0_1'
 export const DATA_GATHERING_CODE = 'DATA_GATHERING_0_1'
 /** The code an Account answers, for the wallet alone: the browser calls it, no site and no integration can. */
 export const ACCOUNT_CODE = 'ACCOUNT_0_1'
+/** The code an installed payment facilitator answers, for the browser's payments alone: no site and no integration can call it. */
+export const FACILITATOR_CODE = 'FACILITATOR_0_1'
 /** The code a Crypto answers, for the wallet alone, whichever coin codes it lists: the wallet asks it for the address of a key and for what an Account signs. */
 export const CRYPTO_RULES_CODE = 'CRYPTO_RULES_0_1'
 /** The code an Address list answers, for the wallet alone: the path template of the list it offers for a coin. */
@@ -29,7 +31,7 @@ export interface GraphNode {
  * codes they list; a resolver and a score provider answer the one code of their kind, and a data gatherer that runs
  * code answers the gather group of its code. An address list is not called under its crypto code and a standard defines
  * a code without answering it, so neither provides one, and a data gatherer that asks a server provides none. An Account
- * answers the one code the wallet asks it through.
+ * answers the one code the wallet asks it through, and a payment facilitator the one code the browser's payments ask it through.
  */
 export function providesOf (declaration: Integration): readonly StandardCode[] {
   switch (declaration.type) {
@@ -37,6 +39,7 @@ export function providesOf (declaration: Integration): readonly StandardCode[] {
     case 'name-resolution': return [NAMES_CODE]
     case 'web3-score': return [WEB3_SCORE_CODE]
     case 'account': return [ACCOUNT_CODE]
+    case 'payment': return [FACILITATOR_CODE]
     // One that asks a server (`endpoint`) or that gives nothing to run is answered by the browser's own gatherer, not by code.
     case 'data-gathering': return declaration.endpoint === undefined && (declaration.entry !== undefined || declaration.module !== undefined) && declaration.hosting !== 'data' ? [DATA_GATHERING_CODE] : []
     default: return []

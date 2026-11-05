@@ -39,13 +39,13 @@ export interface SiteEvidence {
   /** The profile the website at `origin` runs in, as the page's own session has it: its tab's tunnel choice first, else its own entry; undefined for one that follows the default session. */
   readonly profileOf: (origin: string, webContentsId?: number) => Profile | undefined
   /** The route of the profile of `profileOf(origin)`, for the provenance request: the tunnel it is the profile of, none for the direct one. */
-  readonly routeOf: (origin: string) => { readonly route?: TunnelRoute }
+  readonly routeOf: (origin: string, webContentsId?: number) => { readonly route?: TunnelRoute }
   /** Whether a tab showing `origin` carries a tunnel choice that cannot carry the page (this computer's own pages): its verifier reads fail, never go direct. */
   readonly barredOf: (origin: string, webContentsId?: number) => boolean
   /** Where a protocol origin's content came from and whether DDOC holds, as a tab showing that origin sees it; null when it is not mounted there or the host is down. */
   readonly siteProvenance: (origin: string, route?: { readonly route?: TunnelRoute }) => Promise<SiteProvenance | null>
   /** How a `.eth` name or an address led to the content this tab shows; undefined for any other origin. */
-  readonly verifierNameEvidence: (origin: string, pin: PinRecord | null, servedFromCache: boolean) => Promise<NameEvidence | undefined>
+  readonly verifierNameEvidence: (origin: string, pin: PinRecord | null, servedFromCache: boolean, webContentsId?: number) => Promise<NameEvidence | undefined>
 }
 
 export function createSiteEvidence (inputs: SiteEvidenceInputs): SiteEvidence {
@@ -55,8 +55,8 @@ export function createSiteEvidence (inputs: SiteEvidenceInputs): SiteEvidence {
   const profileOf = (origin: string, webContentsId?: number): Profile | undefined => profileForTab(choiceFor(origin, webContentsId), origin, inputs.routesOf()?.hub.profileFor(origin))
   /** The tunnel of the profile the website at `origin` lives in, if any: its name is then proved, and its files read, only through that tunnel. */
   const barredOf = (origin: string, webContentsId?: number): boolean => tunnelOfChoice(choiceFor(origin, webContentsId)) !== undefined && !canTunnel(origin)
-  const routeOf = (origin: string): { readonly route?: TunnelRoute } => {
-    const profile = profileOf(origin) ?? 'direct'
+  const routeOf = (origin: string, webContentsId?: number): { readonly route?: TunnelRoute } => {
+    const profile = profileOf(origin, webContentsId) ?? 'direct'
     return profile === 'direct' ? {} : { route: profile }
   }
   const siteProvenance = async (origin: string, route = routeOf(origin)): Promise<SiteProvenance | null> => {
@@ -68,9 +68,9 @@ export function createSiteEvidence (inputs: SiteEvidenceInputs): SiteEvidence {
       return null
     }
   }
-  const verifierNameEvidence = async (origin: string, pin: PinRecord | null, servedFromCache: boolean): Promise<NameEvidence | undefined> => {
+  const verifierNameEvidence = async (origin: string, pin: PinRecord | null, servedFromCache: boolean, webContentsId?: number): Promise<NameEvidence | undefined> => {
     if (!servedByVerifier(origin)) return undefined
-    const route = routeOf(origin)
+    const route = routeOf(origin, webContentsId)
     const { provenance: live, kept } = lastProvenance.resolve(`${origin} ${route.route ?? ''}`, await siteProvenance(origin, route))
     const address = BUILTIN_ADDRESSES.servedName(new URL(origin).hostname)?.namespace.endsWith(':') === true
     // An address needs no light client, so its state would explain nothing.

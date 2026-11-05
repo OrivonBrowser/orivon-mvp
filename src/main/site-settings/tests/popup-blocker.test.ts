@@ -122,6 +122,15 @@ describe('the person\'s own input, read apart from the verdict', () => {
     expect(blocker.personInput(tab)).toBe(false)
   })
 
+  it('gives the input back when the open it was spent for is refused, so the click still counts for another window', () => {
+    const { blocker, tab } = rig()
+    tab.input('mouseDown')
+    const giveBack = blocker.spendInput(tab)
+    expect(blocker.personInput(tab)).toBe(false)
+    giveBack()
+    expect(blocker.personInput(tab)).toBe(true)
+  })
+
   it('is read before the verdict spends it, so one click is the person\'s and the second open is the page\'s', () => {
     const { blocker, tab } = rig({ popupsDefault: 'allow' })
     tab.input('mouseDown')

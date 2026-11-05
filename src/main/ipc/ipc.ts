@@ -238,7 +238,8 @@ export function registerShellIpc (
       case 'siteSummaryFor':
         return siteInfo.siteSummaryFor(command.url)
       case 'web3ScoreFor':
-        return siteInfo.siteTrustFor(command.url).then(web3Score)
+        // For the tab in front, whose document decides whether the Unprotected mark shows.
+        return siteInfo.siteTrustFor(command.url, tabs.activeWebContents()?.id).then(web3Score)
       case 'openNetworks':
         actions.openNetworks(command.anchor)
         return

@@ -95,7 +95,11 @@ describe('a Lightning payment through Boltz, carried by the runner', () => {
     const begun = runner.begin(await planOf(r))
     expect(begun.ok).toBe(true)
     await runner.settled()
-    if (begun.ok) expect(await begun.outcome).toBe('paid')
+    if (begun.ok) {
+      expect(await begun.outcome).toBe('paid')
+      // The receipt of a Lightning payment is the preimage the claim showed, and only that.
+      expect(await begun.preimage).toBe(bytesToHex(PREIMAGE))
+    }
     expect(r.w.lockupSigns).toBe(1)
     expect(r.w.sent).toHaveLength(1)
     expect(r.w.refundSigns).toBe(0)

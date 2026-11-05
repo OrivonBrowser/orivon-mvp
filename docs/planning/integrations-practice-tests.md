@@ -3451,7 +3451,44 @@ PT-S8-12-2  A rule changes the routes the payment sheet lists
 
 ### S8-14 Third-party payment facilitators over the integration channel, with a fixture
 
+````
+PT-S8-14-1  Moving the third-party facilitator first in Payments changes the sheet order
+  Added:     2026-11-03, S8-14, branch wip/int-S8-14
+  Check:     A person who has installed a site that offers payment routes can find its switch in the Payments view of orivon://integrations, move it above the browser's own route, and see the next payment sheet list its route first, still marked not rated and still asked for a signature the browser describes in its own words
+  Why here:  The automated specs install the fixture facilitator, read the sheet rows and stop at the signature; whether a person finds the facilitator's line among the built-in ones, understands that moving it first changes which route the sheet offers first and not which is trusted, and reads "not rated" as a caution and not as a fault, can only be seen with a person looking at it
+  Setup:     The e2e build (node scripts/build-e2e.mjs) started by hand with ORIVON_TEST_WALLET_MNEMONIC set to a recovery phrase of the tester's own, ORIVON_TEST_ETH_RPC pointing at a node that reports a balance, and ORIVON_TEST_ETH_FIXTURES serving test/apps/integrations/swap-facilitator (testswap.eth) beside the site the tester pays on, as test/integrations/e2e-third-party-facilitator.test.ts does. A page of the tester's with a Pay button as in PT-S8-09a-1 for 25.00 USD. One person who has not seen the feature, asked to think aloud
+  Steps:     1. Install the site testswap.eth and read the install sheet: say what it offers and what it reaches. 2. Open the Payments view and find the line ':: Test Swap (testswap.eth)' with its switch. 3. Press Pay on the page and read the rows; say which route is first and why. 4. Move Test Swap above the browser's own transfer in the Payments view and press Pay again; say what changed. 5. Choose the Test Swap row, press Pay and read the signature sheet: say what is being signed and whether anything on it was written by Test Swap. 6. Switch Test Swap off and press Pay again
+  Expected:  The person reads from the install sheet that the site offers payment routes (swap ETH to USDC) and uses a node beside it; finds the Test Swap line with its switch in Payments; at step 3 names the browser's own transfer as first; at step 4 sees the Test Swap row first and says the order is theirs to set; at step 5 reads a contract call with a decoded amount and no words of the facilitator, and the row's 'not rated'; at step 6 the Test Swap row is gone
+  Failure:   A person who takes 'not rated' for a fault, or the row's place for a rating: the words need changing. A signature sheet carrying a line the facilitator wrote (its name for the route, its promise of a refund): text from outside was shown as a fact. A Test Swap row still offered after step 6: the switch did not reach the registry the sheet reads
+  Evidence:  The person's words at each step, and a screenshot of the Payments view and of the sheet at steps 3, 4 and 5
+  Status:    open
+````
+
 ### S8-15 window.webln with sendPayment only, routed as a payment; other methods 'not supported'
+
+````
+PT-S8-15-1  A real WebLN site pays a small invoice through Boltz, on Windows and macOS (manual, the owner funds the wallet)
+  Added:     2026-11-03, S8-15, branch wip/int-S8-15
+  Check:     A site that offers WebLN takes a small Lightning invoice paid from the person's on-chain Bitcoin through the Boltz swap: the payment sheet shows the invoice's amount, the swap locks the coins, the site's button resolves with the preimage, and the site marks its invoice paid
+  Why here:  The unit and end-to-end specs end the payment with a fake Lightning leg that reveals a known preimage, and the Boltz leg's own spec runs against a regtest node; only a real site, the real Boltz service, the main Bitcoin network and a real wait for a block show that a site's own script accepts the page-side answer and that the preimage the browser returns settles the site's invoice
+  Setup:     A release-shaped build of this branch on a Windows and a macOS computer, each with a fresh profile and an Account holding about 60,000 sats on the Bitcoin main network at the address the wallet shows (the owner funds it). A WebLN site that accepts a small payment (a tipping page or a test shop that creates invoices of a few hundred sats), opened in an ordinary tab
+  Steps:     1. Open the site and choose its Lightning payment for 500 sats. 2. When the browser asks for the right to ask for payments, press Allow on this site. 3. Read the payment sheet: the amount, the Account, the Boltz row, the fee and the time. 4. Press Pay, and confirm the signature of the lockup in the sheet that follows. 5. Leave the tab open until the site says the invoice is paid, or an hour has passed. 6. Open orivon://wallet/activity and read the payment
+  Expected:  The sheet reads 0.00000500 BTC and one row through Boltz with a fee of about a hundred sats; the site's page resolves its payment within the swap's confirmation time (about ten to sixty minutes); the activity page shows the payment done; the site's invoice reads paid. Pressing Cancel on the sheet instead leaves the site showing that the payment was not made and moves no coins
+  Failure:   A site that stays waiting after the activity page shows the payment done: the answer the page reads is lost or never carries the preimage. A sheet that shows a description the site wrote in place of the browser's words. A coin that leaves the wallet with no row in the activity page
+  Evidence:  A screenshot of the sheet and of the activity page, the site's invoice and the preimage it received, the lockup and claim transaction ids
+  Status:    open
+
+PT-S8-15-2  Record which sites break because getInfo rejects `not supported`
+  Added:     2026-11-03, S8-15, branch wip/int-S8-15
+  Check:     Of ten sites that offer WebLN, the ones that call getInfo after enable and refuse to show a Lightning button when it rejects, so the owner can judge whether `not supported` is enough
+  Why here:  What a site does when a method rejects is that site's own script, and only a list of real sites shows how many give up
+  Setup:     A test build of this branch on any computer, with a fresh profile. Ten sites that offer WebLN: the owner's list, among them a tipping button, a paywall, a streaming-sats page and a Lightning shop
+  Steps:     1. Open each site in an ordinary tab. 2. Choose its WebLN payment. 3. Note whether the browser asked for the right to ask for payments, whether the payment sheet opened, and what the site did when it did not. 4. Open the tab's console and note any error that names getInfo, keysend, makeInvoice, signMessage or lnurl
+  Expected:  A table of ten rows (site, the sheet opened or not, the console error, what the site showed). A site that never opens the sheet and names getInfo in its error is one that needs getInfo
+  Failure:   More than three of ten sites that never open the sheet because of getInfo: `not supported` costs too many sites, and the owner decides whether getInfo should answer something
+  Evidence:  The table, with the console error of each failing site
+  Status:    open
+````
 
 ### S9-01 Library modules: content-addressed store, install, page load path, timing-uniform fetch
 
@@ -4850,6 +4887,31 @@ PT-FX-64-3  A hidden integration page that calls window.print() raises no print 
   Status:    open
 ````
 
+### FX-73 orivon.pay is answered unavailable to a page whose files an unprotected mount served, as to a plain-HTTP page
+
+````
+PT-FX-73-1  A .eth Web3site that has only a content.http record cannot ask for a payment, on Windows and macOS
+  Added:     2026-11-04, FX-73, branch wip/int-FX-73
+  Check:     With the HTTP row on in Load sites from, a click on the Pay button of a .eth Web3site that has only a content.http record is answered unavailable by orivon.pay with no question and no sheet, while the same site served from a content.https record asks the person.
+  Why here:  The end-to-end spec names its sites with a test resolver and servers on loopback; only a real name with a real plain-HTTP record, reached over the network of each system, shows that the Unprotected mark the person sees and the payment gate read the same route.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the HTTP row set to On in Settings, Load sites from; a .eth name (or a test fixture name) whose only record is content.http naming a static page with a button that calls orivon.pay for 25 USD in USDC and prints how the call ended; the same page behind a content.https record on a second name.
+  Steps:     1. Open the content.http name and read the mark in the address bar. 2. Press the Pay button and watch for a question, a sheet or a notice for ten seconds. 3. Open the content.https name and press the button. 4. Answer Not now.
+  Expected:  Step 1: the mark reads Unprotected. Step 2: the page prints unavailable at once and nothing is drawn. Step 3: the question for the right to ask for payments is drawn. Step 4: the call ends as denied.
+  Failure:   A question, a sheet or a notice in step 2: the page's mount was not read as unprotected for this tab. No question in step 3: the gate refuses a server reached over https.
+  Evidence:  The printed result of each step and a screenshot of the address bar in step 1 and of the question in step 3
+  Status:    open
+
+PT-FX-73-2  A page loaded over plain HTTP stays refused after the site is loaded again from a checked source, on Windows and macOS
+  Added:     2026-11-04, FX-73, branch wip/int-FX-73
+  Check:     A .eth Web3site document that came over plain HTTP is answered unavailable by orivon.pay on a click, though by then the same name has been loaded in another tab from a record whose files are checked.
+  Why here:  The unit tests set the record of the tab's document and the site's mount apart by hand; only two real tabs on the real network of each system show that the answer follows the document the first tab runs and not the mount the second tab made.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) with both a content.http record and a contenthash record whose files are checked, and a page with a button that calls orivon.pay for 25 USD in USDC and prints how the call ended; the HTTP row On, and the IPFS row Off in Settings, Load sites from.
+  Steps:     1. Open the name in a first tab and read the mark in the address bar. 2. Set the IPFS row to On and first in the order, and open the name in a second tab. 3. Go back to the first tab, without reloading it, and press the Pay button. 4. Reload the first tab and press the button again.
+  Expected:  Step 1: the mark reads Unprotected. Step 2: the second tab loads from the checked record. Step 3: the page prints unavailable at once and nothing is drawn. Step 4: the question for the right to ask for payments is drawn.
+  Failure:   A question or a sheet in step 3: the gate read the site's current mount and not the document the first tab runs. No question in step 4: the reload was not recorded as a checked load.
+  Evidence:  The printed result of steps 3 and 4 and a screenshot of the address bar in steps 1 and 2
+  Status:    open
+````
 ### FX-69 Hardware and third-party Accounts: pinned keys, USB with no network, serial-less devices, private copies, confusable names
 
 ````

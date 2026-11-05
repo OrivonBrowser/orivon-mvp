@@ -79,12 +79,12 @@ function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, 
   const holds: Array<{ released: number, navigated: boolean }> = []
   const begun: ConfirmedPayment[] = []
   const changes: Array<() => void> = []
-  const state = { icon: 'asking' as string, status: 'running' as string, beginFails: false, facilitatorsDown: false, txid: '0xabc' as string | undefined, outcome: 'paid' as 'paid' | 'failed', ends: false, end: () => {}, stillOn: true }
+  const state = { icon: 'asking' as string, status: 'running' as string, beginFails: false, facilitatorsDown: false, txid: '0xabc' as string | undefined, preimage: undefined as string | undefined, outcome: 'paid' as 'paid' | 'failed', ends: false, end: () => {}, stillOn: true }
   const ending = new Promise<void>((resolve) => { state.end = resolve })
   const runner = {
     begin: (payment: ConfirmedPayment): BeginResult => {
       begun.push(payment)
-      return state.beginFails ? { ok: false, reason: 'busy' } : { ok: true, id: 'pay-1', outcome: state.ends ? ending.then(() => state.outcome) : Promise.resolve(state.outcome), txid: Promise.resolve(state.txid) }
+      return state.beginFails ? { ok: false, reason: 'busy' } : { ok: true, id: 'pay-1', outcome: state.ends ? ending.then(() => state.outcome) : Promise.resolve(state.outcome), txid: Promise.resolve(state.txid), preimage: Promise.resolve(state.preimage) }
     },
     view: () => ({ items: [{ id: 'pay-1', status: state.status, legs: [{ icon: state.icon }] }] }),
     onChange: (listener: () => void) => { changes.push(listener); return () => { changes.splice(changes.indexOf(listener), 1) } }
@@ -149,6 +149,14 @@ describe('the rows of the sheet', () => {
     expect(made.opens[0]?.spec).toMatchObject({ asker: { kind: 'site', origin: SITE, scoreLevel: 4 }, verb: 'pay 25.00 USD', code: 'PAY_0_1', confirmLabel: 'Pay with 1', risk: 'medium' })
     made.opens[0]?.answer('reject')
     await expect(result).resolves.toEqual({ kind: 'closed' })
+  })
+
+  it('draws no sheet for a page that left while the routes were planned, and releases the hold', async () => {
+    const made = setup()
+    made.state.stillOn = false
+    await expect(made.shown()).resolves.toEqual({ kind: 'closed' })
+    expect(made.opens).toEqual([])
+    expect(made.holds.map((hold) => hold.released)).toEqual([1])
   })
 
   it('describes every step of a route apart from what the provider says of it', async () => {

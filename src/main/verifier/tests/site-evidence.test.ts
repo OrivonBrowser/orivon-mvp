@@ -61,3 +61,26 @@ describe('the route and profile of a website a tab with a tunnel choice shows', 
     expect(request).toHaveBeenCalledWith({ kind: 'provenance', host: 'plain.eth', partition: 'https://plain.eth', route: 'nym' })
   })
 })
+
+describe('two tabs that show one website with different tunnel choices', () => {
+  const choices = new Map<number, TabTunnelChoice>([[1, 'direct'], [2, 'nym']])
+  const routes = { hub: { profileFor: () => undefined } } as unknown as RouteService
+  function evidence () {
+    const request = vi.fn(async () => null)
+    return { request, evidence: createSiteEvidence({ supervisor: () => ({ request }) as unknown as HostSupervisor, routesOf: () => routes, tabChoiceOf: () => 'nym', tabChoiceOfContents: (id) => choices.get(id), choiceOf: () => ({}), summary: () => '' }) }
+  }
+
+  it('reads the route of the tab that asked, and of the first tab showing the website when none did', () => {
+    const { evidence: e } = evidence()
+    expect(e.routeOf('https://plain.eth', 1)).toEqual({})
+    expect(e.routeOf('https://plain.eth', 2)).toEqual({ route: 'nym' })
+    expect(e.routeOf('https://plain.eth')).toEqual({ route: 'nym' })
+  })
+
+  it('asks the verifier about the mount in the route of the tab that asked', async () => {
+    const { request, evidence: e } = evidence()
+    await e.verifierNameEvidence('https://plain.eth', null, false, 1)
+    await e.verifierNameEvidence('https://plain.eth', null, false, 2)
+    expect(request.mock.calls.map((call) => (call as unknown as [{ route?: string }])[0].route)).toEqual([undefined, 'nym'])
+  })
+})
