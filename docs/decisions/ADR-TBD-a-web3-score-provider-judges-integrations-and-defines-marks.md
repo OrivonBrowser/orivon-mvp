@@ -1,0 +1,89 @@
+# ADR-TBD: A Web3 Score provider judges single integrations and defines its own marks
+
+- **Status:** accepted
+- **Date:** 2026-11-05
+- **Type:** product
+- **Decided by:** owner (providers judge single integrations, every integration the same way, built-in or not; providers
+  customise how the marks look and add marks); AI recommendation for the exact forms below
+- **Amends:** [ADR-0054](ADR-0054-a-web3-score-provider-is-any-address-asked-by-hash-bucket.md) (the subjects a provider
+  files evaluations under, and the files a client fetches)
+
+## Decision
+
+A Web3 Score provider may file evaluations under a fourth subject, `integration`, at `P/integration/<bucket>.json`. It is on
+the website scale, 1 to 4 with privacy at 4, so a level groups into Web2, Web2.5 and Web3 as a website's does. A client
+reads its level, summary, version, evidence, warnings, Security level and mark, and no names, operations or connections: an
+integration is pinned content, not a name. Warnings and the Security level mix as a website's do (the union of the
+warnings, the lowest level).
+
+An integration is filed under the identifier of what runs, not of the site that offers it:
+
+- `integration:<64 hex of its site's bundle hash>#<declaration id>` for an integration installed with its site's bundle pinned;
+- `sha256:<64 hex>` of its own file for a library, an extension or a component;
+- `integration:builtin:<name>` for an integration Orivon ships, where `<name>` is the name of its row. *Provisional*: it
+  holds until Orivon's built-in integrations are published as packages beside the others, and they are then identified by
+  bundle hash like any other. Nothing else about a built-in differs: subject, scale, marks and how the verdict is shown make
+  no exception for it.
+
+A provider may publish one more optional whole file, `P/marks.json`, modelled on `filters.json`: at most 16 marks, each
+`{ id, label, tone, ink: { light, dark }, icon?, note?, restyles? }`. An evaluation of a website or an integration may name
+one of the provider's marks in `mark`. Every value is typed and written back by the client: colours are `#rrggbb`, a label is
+at most 12 characters of plain text with no control, bidirectional or zero-width character, an icon is one SVG path of at
+most 1 KiB in a closed command grammar with bounded numbers on a 24 by 24 view box, and nothing is CSS, markup or an
+address. A new mark's label may not be or contain a word the client draws itself (`web2`, `web2.5`, `web3`, `web?`,
+`unprotected`, `warning`, an exclamation mark) after compatibility folding, unless the mark restyles that graded mark. Ink
+that does not reach 4.5:1 on the mark's 13% plate in both themes leaves the mark in the file and draws the client's own look.
+
+A client always draws the graded mark the level gives, in the provider's restyle of that grade when the file has one that
+reads. A mark an evaluation names that is not a restyle is drawn beside it, never in its place. A restyle never dresses a
+verdict of another grade. Web?, Unprotected and the red "!" are the client's and never restyled or added. A mark changes no
+level, shield colour, cap or unlock. A file that breaks the standard is rejected whole, and the last good set stays.
+
+## Context
+
+A verdict for the site that offers an integration is a verdict for every integration of that site, and changes at every update
+of the site; the one bundle a site pins is shared. The owner asked for a Web3 Scorer such as Attila to evaluate single
+integration packages, and for providers to customise the Web3 Score marks and add new ones. Nothing in the format sanitised a
+provider's strings beyond their length, and the internal pages run with inline styles allowed, so a provider-supplied style
+string would run.
+
+## Alternatives considered
+
+- **Keep the site bundle as the only unit.** Rejected: one verdict for every integration of a site cannot say that one of them
+  is good and another drains wallets.
+- **The connection scale (1 to 3) for an integration.** Rejected: a top rating could then never mean Web3, and a second
+  mapping from level to grade would have to be kept beside the website one.
+- **The declaration's hash as the identifier.** Rejected: it does not cover the code the declaration points at. The bundle
+  hash and the declaration id together name both.
+- **A provider sends CSS, SVG or an image for its marks.** Rejected: the internal pages allow inline styles and data images,
+  so any such string is script-adjacent. Typed values written back by the client leave nothing to run.
+- **A provider's mark replaces the graded mark.** Rejected: a provider could then draw a Level 1 verdict as Web3. The level
+  decides the grade; a mark beside it, or a restyle of the same grade, is all a provider can add.
+- **Taking any valid colour as given.** Rejected: ink that cannot be read on its plate hides the very word the mark is for.
+
+## Reasoning
+
+Every addition is optional in version 1, and a reader ignores what it does not know, so an older client and a newer provider
+(or the reverse) keep working. The unit that a verdict names is the thing a person decides to install. The two ways to
+spoof a trust mark are to word one like Orivon's and to draw one like it, and the format closes both without a rule about who
+may publish: reserved words, a plate that is only ever a tint (never the solid red of Unprotected), and a grade that only the
+level chooses.
+
+## Consequences
+
+- `docs/architecture/web3-score-provider.md` gains the subject, the identifiers, `marks.json` and the evaluation's `mark`.
+- A lookup per integration discloses its bucket to the provider; `marks.json` is one fixed file for everyone and names no
+  site. A client that asks about every installed integration at once discloses a larger pattern than one that asks about the
+  integration in view.
+- An integration with nothing pinned (a declaration that only gives data) has no identifier here and cannot be filed.
+- Orivon's own Web3 mark in the light theme reads at 4.49:1 on white, a hair under the 4.5:1 a provider's mark is held to. The
+  rule binds a provider's marks; it is not a claim about Orivon's.
+- A provider's authoring tool must learn the subject, the identifier forms, warnings, security and `marks.json` before it can
+  publish them.
+
+## Reversibility
+
+- **Cost to reverse:** cheap while no provider publishes them; moderate after. Every field is additive and an older reader
+  skips it, but a provider that has published marks would see them stop being drawn.
+- **What would make us revisit:** a provider needing a shape a closed path grammar cannot give (a second path, a gradient),
+  or the built-in integrations being published as packages, which retires the provisional built-in form.

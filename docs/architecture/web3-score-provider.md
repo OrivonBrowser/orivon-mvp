@@ -29,8 +29,8 @@ build publishes its files in the `score/` folder under it.
 
 ## What a client fetches
 
-Three kinds of file, all JSON in UTF-8, each at most 1 MiB: the provider's description, buckets of evaluations, and
-optionally one block list.
+Four kinds of file, all JSON in UTF-8, each at most 1 MiB: the provider's description, buckets of evaluations, and
+optionally one block list and one set of marks.
 
 ### `P/provider.json`
 
@@ -52,7 +52,7 @@ optionally one block list.
 
 ### `P/<subject>/<bucket>.json`
 
-`<subject>` is `website`, `operation` or `connection`. `<bucket>` is the first `bucketHexChars`
+`<subject>` is `website`, `operation`, `connection` or `integration`. `<bucket>` is the first `bucketHexChars`
 characters of the lowercase hex SHA-256 of the identifier's UTF-8 bytes, the whole identifier
 including its type prefix.
 
@@ -118,6 +118,90 @@ A rejected file leaves the last list the client read in use.
 A provider with no block list answers 404, which is "none"; any other failure means "this provider did not answer", and
 a client keeps the last list it read.
 
+### `P/marks.json`
+
+A provider may publish its own marks: how the grades it gives are drawn, and marks of its own to draw beside them. It is
+one file, not a bucket, and the same for everyone, so a request for it names no site.
+
+```json
+{
+  "standard": "orivon-web3-score/1",
+  "subject": "marks",
+  "updated": "2026-11-05",
+  "marks": [
+    {
+      "id": "web3",
+      "label": "Web3",
+      "tone": "#16a34a",
+      "ink": { "light": "#14532d", "dark": "#bbf7d0" },
+      "restyles": "web3"
+    },
+    {
+      "id": "audited",
+      "label": "Audited",
+      "tone": "#2563eb",
+      "ink": { "light": "#1e3a8a", "dark": "#bfdbfe" },
+      "icon": { "path": "M12 2 L22 22 L2 22 Z" },
+      "note": "A person read every line of this code."
+    }
+  ]
+}
+```
+
+| Field | Required | Meaning |
+|---|---|---|
+| `standard` | yes | Exactly `orivon-web3-score/1` |
+| `subject` | yes | Exactly `marks` |
+| `updated` | yes | The day the file last changed, `YYYY-MM-DD` |
+| `marks` | yes | At most 16 marks; a file that lists more is not used at all |
+
+A mark is `{ "id", "label", "tone", "ink", "icon"?, "note"?, "restyles"? }`. Every value is typed, and a client writes it
+back in its own form: a provider chooses colours, a label and a shape, never markup, style text or an address.
+
+- `id` is a lower-case word: `a` to `z`, then `a` to `z`, `0` to `9` and `-`, at most 24 characters. It is unique in the file.
+  An evaluation names a mark by it.
+- `label` is 1 to 12 characters, drawn as plain text. A client reads it in Unicode form C. It holds no control,
+  bidirectional or zero-width character, no space at either end, and no Latin letters mixed with Cyrillic or Greek ones.
+- `tone` is `#rrggbb`, in either letter case: the colour of the mark's dot, and of its plate at a 13% tint.
+- `ink` is `{ "light", "dark" }`, each `#rrggbb`: the colour of the label in the light and in the dark theme. The ink must
+  reach a contrast ratio of 4.5:1 on the plate, the tone at a 13% tint over white for `light` and over `#2b2c31` for `dark`.
+  A mark whose ink falls short stays in the file and is drawn in the client's own look instead.
+- `icon` is `{ "path": "<d>" }`: one SVG path of at most 1,024 characters, for a view box of 24 by 24 that the client
+  chooses. It begins with a move, and uses the commands `M m L l H h V v C c S s Q q T t A a Z z` with plain decimal
+  numbers, none past 100 (360 for an arc's rotation), no exponent and no plus sign. A client draws it in the mark's tone and
+  writes it back as commands and numbers alone.
+- `note` is at most 300 characters of plain text, for a person.
+- `restyles` is `web2`, `web25` or `web3`: the mark is how this provider draws that graded mark (Web2, Web2.5 or Web3).
+  At most one mark restyles each.
+
+A label may not be, or contain, a word the client draws itself: `web2`, `web2.5`, `web3`, `web?`, `unprotected`,
+`warning`, or an exclamation mark. It is compared after Unicode compatibility folding, lower-casing, and dropping accents,
+spaces, dots, hyphens and underscores, so "Web 3", "WEB-3" and a "Web3" with an accent on the e are all `web3`. A mark that restyles a graded mark may carry
+that mark's own word and no other. Web?, Unprotected and the red "!" that marks a warning are the client's: no mark
+restyles or adds them.
+
+A client rejects the whole file for a missing or malformed field, a value that breaks a rule above, a repeated `id`, or
+two marks that restyle one graded mark: a set read in part would draw a verdict with a mark its provider meant to stand with
+others. Fields this page does not name are ignored, at every level. A rejected file leaves the last set the client
+read in use. A provider with no marks answers 404, which is "none", and the client draws its own marks; any other failure
+means "this provider did not answer", and a client keeps the last set it read.
+
+#### Which mark draws a verdict
+
+A website or integration evaluation may name one of its provider's marks in `mark`. A client draws a verdict the provider
+gave like this, and only such a verdict; a level the client observed itself is drawn with the client's own marks.
+
+- **The graded mark is always drawn**, and the level alone decides which: Web2 for Level 1, Web2.5 for 2 and 3, Web3 for 4.
+  It takes the look of the provider's mark that restyles that grade, when its file has one that reads, and the client's own look
+  otherwise. A restyle never dresses a verdict of another grade: a Level 1 verdict is never drawn in Web3's look.
+- **A mark the evaluation names is drawn beside it**, never in its place, when it is not a restyle and its ink reads.
+- **An id that adds nothing leaves the verdict as it is.** An id the file does not hold, a mark whose ink falls short, and a
+  file the client does not have yet draw no added mark, and the graded mark stands: a mark is how a verdict is drawn, never
+  whether it counts. An evaluation whose `mark` is not an id in the form above is read as naming none.
+- **A mark changes nothing else.** The shield's colour, the level, what a mix may unlock, the cap a source puts on a page and
+  the counts a client keeps follow the level and never the mark.
+- **It is the provider's.** A client names the provider whose mark it draws wherever it draws one.
+
 ### Test vectors
 
 | Identifier | SHA-256 starts | Bucket at 2 |
@@ -128,6 +212,8 @@ a client keeps the last list it read.
 | `arw:7hY2dQxLwq0tZ5Nf_3vKpB8mR1cJ4sEoUaGiTkWnXyA` | `68d3be4e` | `68` |
 | `btmh:12200123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef` | `26e6b79d` | `26` |
 | `btih:0123456789abcdef0123456789abcdef01234567` | `4f44e2c6` | `4f` |
+| `integration:26054c511f3394b66c6a022a48d82e559d637ac4b111657482ec6b7a7447fbcf#swap-quotes` | `4fb50266` | `4f` |
+| `integration:builtin:ethfs` | `178c8cf0` | `17` |
 
 ## Identifiers
 
@@ -136,6 +222,9 @@ An identifier is `<type>:<value>`, ASCII with no whitespace.
 | Type | Value | Subject | Looked up by Orivon in this build |
 |---|---|---|---|
 | `sha256` | 64 lowercase hex: an Orivon bundle hash ([bundle-hash.md](bundle-hash.md)) | `website`; `connection`, for an installed integration ([below](#connection-identifiers)) | yes |
+| `sha256` | 64 lowercase hex: the SHA-256 of a library's, an extension's or a component's own file | `integration` ([below](#integration-identifiers)) | no |
+| `integration` | 64 lowercase hex, `#`, and a declaration id: an integration installed with its site's bundle pinned | `integration` ([below](#integration-identifiers)) | no |
+| `integration` | `builtin:` and the name of an integration Orivon ships (*provisional*, [below](#integration-identifiers)) | `integration` | no |
 | `cid` | A CIDv1 in lowercase base32: the root of IPFS content | `website`; `connection`, for an installed integration (provisional, [below](#connection-identifiers)) | yes |
 | `arw` | An Arweave transaction id: 43 characters of base64url, exactly | `website` | yes |
 | `btmh` | A torrent's SHA-256 multihash in lowercase hex: `1220` and 64 hex characters, 68 in all | `website` | yes |
@@ -148,7 +237,7 @@ An identifier is written exactly as its row says: another case, length, padding 
 that type, and a value that breaks its form is not looked up. A provider that does not know a type simply has no entry for it, and a client that does not
 know a type never asks for it, so a provider may add types without breaking an older client.
 
-A provider may publish operation and connection subjects now; this build of Orivon reads `website`
+A provider may publish operation, connection and integration subjects now; this build of Orivon reads `website`
 buckets, for an installed integration `connection` buckets ([Connection levels](#connection-levels)), and
 for the contract a confirmation concerns `operation` buckets ([Operation scores](#operation-scores)). It reads a
 website's operations and connections from inside its evaluation, and no other operation bucket.
@@ -164,6 +253,32 @@ SHA-256 of that identifier, like any other entry. The evaluation says how well c
 is on the connection scale, and nothing else of it is read. A reader that does not know the pairing never
 asks for such a bucket, and a provider that has no connection subject answers 404, which is "no
 rating". No field is added to version 1, and a version 1 reader that finds the entry ignores it.
+
+### Integration identifiers
+
+An `integration` evaluation is about one integration, not about the site that offers it. An installed site pins one bundle
+for all its integrations, so the bundle hash alone gives every integration of the site one verdict, and a new verdict at every
+update of the site. An integration is filed under the identifier of the code it runs, and under its own declaration:
+
+| The integration | Its identifier |
+|---|---|
+| Installed with its site's bundle pinned | `integration:<64 hex>#<declaration id>`: the bundle hash without its `sha256:`, a `#`, and the id its declaration gives it (lower-case letters, digits, `.`, `_` and `-`, at most 64 characters, the first a letter or a digit) |
+| A library, an extension or a component: one file pinned by its own hash | `sha256:<64 hex>`: the SHA-256 of that file |
+| Shipped with Orivon | `integration:builtin:<name>`: `builtin:` and the name of its row, in the characters of a declaration id |
+
+An integration with nothing pinned, such as a declaration that only gives data, has no identifier and is not filed. The
+identifier sits in the bucket of its SHA-256 like any other, and a value that breaks its form is not another identifier
+and is not looked up.
+
+Every integration is judged the same way, whether it is built into the browser or installed from a site: the subject, the
+scale, the marks and the way a client shows the verdict make no exception for a built-in, and the identifier is the only
+difference. The identifier of a built-in is *provisional*: it is the id of its row until Orivon's built-in integrations are
+published as packages beside the others, and then it is the bundle hash like any other. Publishing them is what settles it.
+
+An integration evaluation is on the website scale ([Scales](#scales)), so its level groups as a website's does: 1 is Web2,
+2 and 3 are Web2.5, and 4 is Web3. A client reads its `trustlessity`, `summary`, `version`, `evidence`, `warnings`,
+`security` and `mark`. It reads no `names`, `operations` or `connections` from it: an integration is pinned content, not a
+name, and it is judged as a whole. A warning is the provider's word that the integration is bad, as for a site.
 
 ## The evaluation
 
@@ -200,8 +315,9 @@ rating". No field is added to version 1, and a version 1 reader that finds the e
 | `connections` | no | Website only: at most 32 parts on the connection scale |
 | `evidence` | no | At most 10 addresses a person can check the judgement against |
 | `names` | no | Website only: the names the content was judged at, [below](#names). Absent means the evaluation lists none |
-| `warnings` | no | Website only: at most 8 warnings about the content, [below](#warnings-and-security). Absent means the provider warns of nothing |
-| `security` | no | Website only: `{ "level": n, "note"? }` with `n` from 1 to 4 and a `note` of at most 300 characters, [below](#warnings-and-security). Absent means the provider gives no Security level |
+| `warnings` | no | Website and integration only: at most 8 warnings about the content, [below](#warnings-and-security). Absent means the provider warns of nothing |
+| `security` | no | Website and integration only: `{ "level": n, "note"? }` with `n` from 1 to 4 and a `note` of at most 300 characters, [below](#warnings-and-security). Absent means the provider gives no Security level |
+| `mark` | no | Website and integration only: the `id` of one of the provider's own marks ([`P/marks.json`](#pmarksjson)). A value that is not an id in that form is read as absent, and the evaluation still counts |
 
 A part is `{ "name", "trustlessity", "note"?, "id"? }`: `name` 1 to 80 characters, `note` at most
 300, and `id` an identifier of the part's own subject when it has one.
@@ -236,6 +352,7 @@ manifest or from the content.
 | `website` | 1 to 4 | 4 |
 | `operation` | 1 to 5 | 4 and 5 |
 | `connection` | 1 to 3 | 3 |
+| `integration` | 1 to 4 | 4 |
 
 The meaning of each level is the canonical page's. A client rejects an evaluation whose level is
 off its scale, or which claims privacy where the scale does not allow it, and treats the bucket as
@@ -243,7 +360,7 @@ holding no evaluation for that identifier.
 
 ### Warnings and security
 
-A website evaluation may warn of its content, and may give it a Security level. Both are optional fields of
+A website or integration evaluation may warn of its content, and may give it a Security level. Both are optional fields of
 version 1, and a reader that does not know them ignores them.
 
 `warnings` is a list of at most 8 entries `{ "kind", "note"? }`. `kind` is one of `phishing`, `drainer`, `malware`,
@@ -254,7 +371,7 @@ never hides one. A warning is about the content the evaluation names, whatever l
 `security` is `{ "level", "note"? }`. Its levels, 1 to 4, are *provisional*: the canonical page names a Security
 score without defining its levels yet, and defining them settles the scale. A client rejects an evaluation whose
 `security` is off that scale, as it rejects a `trustlessity` that is, and one whose `warnings` is not a list of at
-most 8 entries of this shape. Neither field is read from a connection evaluation.
+most 8 entries of this shape. Neither field is read from a connection or an operation evaluation.
 
 ## Compatibility
 
@@ -286,7 +403,13 @@ directory of sites asks for at once. It still never sees an identifier, a name o
 grant is the person's consent to that pattern.
 
 A client that uses a provider's block list ([Block lists](#block-lists)) also fetches `P/filters.json`, the same file for
-everyone, so that request names no site: the provider learns that this address runs a client that keeps its list.
+everyone, so that request names no site: the provider learns that this address runs a client that keeps its list. A client
+that draws a provider's marks fetches `P/marks.json` the same way, and the provider learns only that it draws them.
+
+A client that asks about an integration asks for the bucket of its identifier, as for a site. The provider learns that bucket,
+which every integration whose identifier hashes there shares, and, from the integrations a person has installed, the
+pattern of buckets one round of lookups produces. It never sees an identifier. Asking about every installed integration
+discloses more than asking about the one a person is looking at.
 
 ## How Orivon uses an answer
 
@@ -465,8 +588,8 @@ code-grant prompt shows it as "Connection L1 · Attila", or as "Connection not r
 site declares and the question that gives back an archive's code grants. The first visit's rows and the archive question ask the
 providers first, so the line they draw is a settled level; the question a running page raises with `orivon.use` starts the ask and
 never waits for it, because the time that question takes to open would tell the page whether a third-party integration provides its
-code, so it draws the level as it stands and the next question draws one that settled meanwhile. An integration's install prompt and its page will show it too (*provisional*: the install prompt draws no connection
-line yet, and the integration's page does not exist yet).
+code, so it draws the level as it stands and the next question draws one that settled meanwhile. A network node's install prompt shows it as "Connection: L1 by Attila" or "Connection: Not rated", and the page of an
+integration that provides codes as "Connection L1 · Attila" or "Connection not rated".
 
 - **What Orivon ships keeps Orivon's own level**, named "Orivon": the Ethereum light client, the IPFS node and the Swarm node, set
   after reading what each connects to. In this build they have no pinned content a provider could file a rating under, so no
