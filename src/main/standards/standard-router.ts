@@ -9,9 +9,15 @@ import { isInternalPrincipal, parsePrincipal, type Principal } from '../../broke
 import { USE_LIMITS, type OrivonErrorCode } from '../../contracts/index.js'
 import { MAX_CALL_DEPTH, nested, topLevel, type CallContext, type CallingPage } from '../../standards/call-context.js'
 import type { ProviderOutcomes } from '../../integrations/strikes.js'
+import { streamChecker } from '../../standards/call-shape.js'
+import { isStreamResult, type FunctionSpec, type StandardModule } from '../../standards/module-format.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
-import type { UseCall, UseRouter } from '../../broker/use-contracts.js'
+import type { RoutedStream, UseCall, UseRouter } from '../../broker/use-contracts.js'
 import type { CallTracker } from './call-tracker.js'
+import { BUCKET_CAPACITY, REFILL_PER_SECOND, createRateBuckets } from './rate-buckets.js'
+import { openStream, replayFirst } from './stream-session.js'
+
+export { BUCKET_CAPACITY, REFILL_PER_SECOND }
 
 /**
  * What a provider is handed with a call: how deep the chain is, when it must be over and a signal that fires when
@@ -24,6 +30,13 @@ export interface ProviderContext {
   readonly deadlineAt: number
   readonly signal: AbortSignal
 }
+
+/**
+ * What the promise a provider returns resolves to for a function that streams its result, as an async generator's result does: each value it
+ * yields is an item and the value it returns is the final value. A plain value for such a function is an answer of the wrong shape, and so is an
+ * iterable for any other.
+ */
+export type ProviderStream = AsyncIterable<unknown, unknown, undefined>
 
 /**
  * Something that answers calls of the codes it lists. It carries no connection level: how well connected an
@@ -94,6 +107,8 @@ export interface StandardRouter extends UseRouter {
   partiesOf (context: ProviderContext): ServedParties | undefined
   /** A call by main-process code on the internal list; never reachable through `forBroker`. */
   callInternal (principal: Principal, code: string, fn: string, args: readonly unknown[], options: InternalCallOptions): Promise<unknown>
+  /** `callInternal` for a function that streams its result, as `UseRouter.stream` is for a page; `options.signal` is the asker's. */
+  streamInternal (principal: Principal, code: string, fn: string, args: readonly unknown[], options: InternalCallOptions): Promise<RoutedStream>
   /** The page-facing door, which holds nothing but `hasProvider` and `call`. */
   readonly forBroker: UseRouter
 }
@@ -107,21 +122,10 @@ export interface StandardRouterOptions {
   readonly outcomes?: (() => ProviderOutcomes | undefined) | undefined
 }
 
-/** A principal's bucket on one code holds this many calls, and gains `REFILL_PER_SECOND` a second. */
-export const BUCKET_CAPACITY = 64
-export const REFILL_PER_SECOND = 8
 /** A deadline shorter than this says nothing against the provider that missed it: a nested call near the end of its chain has little time left. */
 export const MIN_BUDGET_TO_STRIKE_MS = 1_000
 /** A timer may fire this much before the clock reads its moment; an answer that came earlier than the deadline by more is not a miss. */
 const CLOCK_SLACK_MS = 5
-
-/** Codes whose bucket holds more: a page that lists sites asks the Web3 Score about some sixty of them on one load. */
-const BURST_BY_CODE: Readonly<Record<string, number>> = { WEB3_SCORE_0_1: 128 }
-/**
- * Codes whose bucket holds more for the browser's own calls, which a page never makes: the browser reads a site from a source that runs as a page one
- * 1 MiB chunk at a time, so one load of a few hundred files or of a file of a few hundred MiB must not stop midway. A page that asks for the same code keeps the default.
- */
-const INTERNAL_BURST_BY_CODE: Readonly<Record<string, number>> = { DATA_GATHERING_0_1: 1024 }
 
 /** Whether `provider` answers the functions of `group` of the module `moduleCode`. */
 export function answersGroup (provider: CodeProvider, moduleCode: string, group: string): boolean {
@@ -148,7 +152,22 @@ const EXACTLY_ONE: Readonly<Record<string, Readonly<Record<string, readonly stri
 
 const wordsFor = (code: OrivonErrorCode): string => WORDS[code] ?? WORDS.unavailable as string
 
-interface Bucket { tokens: number, at: number, capacity: number }
+interface Declared {
+  readonly moduleCode: string
+  readonly group: string
+  readonly keyed: boolean
+  readonly deadlineMs: number
+  readonly spec: FunctionSpec
+  /** The function streams its result. */
+  readonly streams: boolean
+}
+
+interface Admitted {
+  readonly module: StandardModule
+  readonly found: Declared
+  readonly list: readonly CodeProvider[]
+  readonly heldKey: string
+}
 
 /** The last label of a name in lower case with a dot before it, or null when the name has none (empty, only dots) or the label cannot be one. */
 function namespaceOf (name: string): string | null {
@@ -158,29 +177,13 @@ function namespaceOf (name: string): string | null {
 }
 
 export function createStandardRouter ({ registry, providers, now, tracker, outcomes }: StandardRouterOptions): StandardRouter {
-  const buckets = new Map<string, Bucket>()
+  const { take } = createRateBuckets(now)
   /** The full context of each one handed to a provider, so a nested call finds the caller and the party the provider never saw. */
   const parents = new WeakMap<ProviderContext, CallContext>()
   /** The contexts handed out for a call that came through `callInternal`. */
   const internals = new WeakSet<ProviderContext>()
   /** Provider calls whose work has not ended, per principal and code: a caller that stops waiting does not always stop the work. */
   const running = new Map<string, number>()
-
-  function take (key: string, moduleCode: string, internal: boolean): boolean {
-    const time = now()
-    const capacity = (internal ? INTERNAL_BURST_BY_CODE[moduleCode] : undefined) ?? BURST_BY_CODE[moduleCode] ?? BUCKET_CAPACITY
-    const bucket = buckets.get(key) ?? { tokens: capacity, at: time, capacity }
-    bucket.tokens = Math.min(bucket.capacity, bucket.tokens + Math.max(0, time - bucket.at) * REFILL_PER_SECOND / 1000)
-    bucket.at = time
-    if (bucket.tokens < 1) {
-      buckets.set(key, bucket)
-      return false
-    }
-    bucket.tokens -= 1
-    buckets.set(key, bucket)
-    if (buckets.size > 1024) sweep(time)
-    return true
-  }
 
   /** Counts `work` against `key` until it ends, whoever has stopped waiting for it; a provider that never ends frees the slot one `maxCallMs` after the deadline. */
   function hold (key: string, work: Promise<unknown>, deadlineAt: number): void {
@@ -199,18 +202,11 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     void work.then(release, release)
   }
 
-  /** A bucket that has refilled completely is the same as no bucket. */
-  function sweep (time: number): void {
-    for (const [key, bucket] of buckets) {
-      if (bucket.tokens + Math.max(0, time - bucket.at) * REFILL_PER_SECOND / 1000 >= bucket.capacity) buckets.delete(key)
-    }
-  }
-
-  function declared (code: string, fn: string): { moduleCode: string, group: string, keyed: boolean, deadlineMs: number } | null {
+  function declared (code: string, fn: string): Declared | null {
     const module = registry.lookup(code)
     if (module === null || !Object.hasOwn(module.functions, fn) || !registry.functionsFor(code).includes(fn)) return null
     const spec = module.functions[fn]
-    return spec === undefined ? null : { moduleCode: module.code, group: spec.group, keyed: module.keyedBy !== undefined && spec.args.some((arg) => arg.name === module.keyedBy?.arg), deadlineMs: spec.deadlineMs }
+    return spec === undefined ? null : { moduleCode: module.code, group: spec.group, keyed: module.keyedBy !== undefined && spec.args.some((arg) => arg.name === module.keyedBy?.arg), deadlineMs: spec.deadlineMs, spec, streams: isStreamResult(spec.result) }
   }
 
   /** The providers that may answer this call, in the order to ask them. */
@@ -258,14 +254,16 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     return typeof code === 'string' && FORWARDED.has(code) ? code as OrivonErrorCode : 'unavailable'
   }
 
-  async function route (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, abandoned: AbortSignal, internal: boolean, only?: string): Promise<unknown> {
+  /** Everything a call checks and takes before any provider is asked: depth, time, the function and its arguments, the door, the bucket, the providers, the key its in-flight count is held under. */
+  function admit (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, abandoned: AbortSignal, internal: boolean, streaming: boolean, only: string | undefined): Admitted {
     if (context.depth > MAX_CALL_DEPTH) throw fail('limit', wordsFor('limit'))
     if (context.deadlineAt <= now()) throw fail('timeout', wordsFor('timeout'))
-    if (abandoned.aborted) throw fail('closed', wordsFor('closed'))
+    if (abandoned.aborted) throw streaming ? abandonedAs(abandoned) : fail('closed', wordsFor('closed'))
     const module = registry.lookup(code)
     if (module === null) throw fail('unavailable', wordsFor('unavailable'))
     const found = declared(code, fn)
     if (found === null) throw fail('invalid', `${fn} is not a function of this code`)
+    if (found.streams !== streaming) throw fail('invalid', `${fn} ${streaming ? 'does not stream its result' : 'streams its result: ask for it as a stream'}`)
     const shape = registry.checkCall(code, fn, args)
     if (!shape.ok) throw fail('invalid', `${fn}: ${shape.reason}`)
     if (!internal && registry.isBrowserOnly(code, found.group)) throw fail('denied', wordsFor('denied'))
@@ -283,7 +281,35 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     // counted by principal and code, whatever request each serves, because a page can drive an internal caller (a payment or a
     // signing sheet) and the requests are as many as the page makes them.
     const heldKey = internal ? `internal\n${principal}\n${only ?? ''}\n${found.moduleCode}` : `page\n${principal}\n${rooted}${found.moduleCode}`
+    return { module, found, list, heldKey }
+  }
 
+  /**
+   * What a provider that failed or ran out of time before it answered means for the walk: the miss is recorded when it came at the deadline,
+   * and the walk goes on only for `unavailable`. Returns to go on, throws to end the call.
+   */
+  function afterMiss (error: unknown, provider: CodeProvider, asked: number, deadlineAt: number, abandoned: AbortSignal, streaming: boolean): void {
+    if (abandoned.aborted) throw streaming ? abandonedAs(abandoned) : fail('closed', wordsFor('closed'))
+    const kind = unreachable(error)
+    // An adapter that gave up at the deadline answers `unavailable` as often as the router's own timer wins the race to `timeout`: both are a miss.
+    // A refusal that came well before the deadline is not: a node that refuses a bad request is answering well, whatever code the refusal wears.
+    const late = (kind === 'timeout' || kind === 'unavailable') && now() + CLOCK_SLACK_MS >= deadlineAt
+    if (late && deadlineAt - asked >= MIN_BUDGET_TO_STRIKE_MS) outcomes?.()?.missed(provider.id, asked)
+    if (late && kind === 'unavailable') throw fail('timeout', wordsFor('timeout'))
+    if (kind !== 'unavailable') throw fail(kind, wordsFor(kind))
+  }
+
+  /** The context a provider is handed, which the router can trace back to the call it serves. */
+  function handOut (context: CallContext, deadlineAt: number, internal: boolean): { handed: ProviderContext, controller: AbortController } {
+    const controller = new AbortController()
+    const handed: ProviderContext = { depth: context.depth, deadlineAt, signal: controller.signal }
+    parents.set(handed, context)
+    if (internal) internals.add(handed)
+    return { handed, controller }
+  }
+
+  async function route (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, abandoned: AbortSignal, internal: boolean, only?: string): Promise<unknown> {
+    const { module, found, list, heldKey } = admit(principal, code, fn, args, context, abandoned, internal, false, only)
     const ticket = tracker?.start({
       caller: context.caller,
       ...(context.onBehalfOf === undefined ? {} : { onBehalfOf: context.onBehalfOf }),
@@ -296,10 +322,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         if ((running.get(heldKey) ?? 0) >= USE_LIMITS.inFlightPerCode) throw fail('limit', wordsFor('limit'))
         if (outcomes?.()?.asked(provider.id) === false) continue
         const asked = now()
-        const controller = new AbortController()
-        const handed: ProviderContext = { depth: context.depth, deadlineAt: context.deadlineAt, signal: controller.signal }
-        parents.set(handed, context)
-        if (internal) internals.add(handed)
+        const { handed, controller } = handOut(context, context.deadlineAt, internal)
         const work = new Promise<unknown>((resolve) => {
           resolve(provider.call(found.moduleCode, fn, args, handed))
         })
@@ -308,15 +331,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         try {
           value = await settle(work, context, controller, abandoned)
         } catch (error) {
-          if (abandoned.aborted) throw fail('closed', wordsFor('closed'))
-          const kind = unreachable(error)
-          // An adapter that gave up at the deadline answers `unavailable` as often as the router's own timer wins the race to `timeout`: both are a miss.
-          // A refusal that came well before the deadline is not: a node that refuses a bad request is answering well, whatever code the refusal wears.
-          const late = (kind === 'timeout' || kind === 'unavailable') && now() + CLOCK_SLACK_MS >= context.deadlineAt
-          if (late && context.deadlineAt - asked >= MIN_BUDGET_TO_STRIKE_MS) outcomes?.()?.missed(provider.id, asked)
-          if (late && kind === 'unavailable') throw fail('timeout', wordsFor('timeout'))
-          if (kind === 'unavailable') continue
-          throw fail(kind, wordsFor(kind))
+          afterMiss(error, provider, asked, context.deadlineAt, abandoned, false)
+          continue
         }
         if (!answered(code, found.moduleCode, fn, value)) throw fail('invalid', wordsFor('invalid'))
         outcomes?.()?.answered(provider.id)
@@ -326,6 +342,68 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     } finally {
       ticket?.end()
     }
+  }
+
+  /**
+   * One stream's walk: the providers in the person's order, each given the idle time for its first item, and the first to send one (or to
+   * end with a final value) keeps the stream. The stream is bounded by `USE_LIMITS.maxStreamMs` from now; a call a page made is not given
+   * the function's own deadline, which is the wait for an item, and one made inside another call ends with it.
+   */
+  async function routeStream (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, abandoned: AbortSignal, internal: boolean, only?: string): Promise<RoutedStream> {
+    const { module, found, list, heldKey } = admit(principal, code, fn, args, context, abandoned, internal, true, only)
+    const started = now()
+    const endAt = context.depth === 1 ? started + USE_LIMITS.maxStreamMs : Math.min(context.deadlineAt, started + USE_LIMITS.maxStreamMs)
+    const idleMs = Math.min(found.deadlineMs, USE_LIMITS.streamIdleMs)
+    const ticket = tracker?.start({
+      caller: context.caller,
+      ...(context.onBehalfOf === undefined ? {} : { onBehalfOf: context.onBehalfOf }),
+      code,
+      waitWords: module.waitWords
+    })
+    let handedOver = false
+    try {
+      for (const provider of list) {
+        if (endAt <= now()) throw fail('timeout', wordsFor('timeout'))
+        if ((running.get(heldKey) ?? 0) >= USE_LIMITS.inFlightPerCode) throw fail('limit', wordsFor('limit'))
+        if (outcomes?.()?.asked(provider.id) === false) continue
+        const asked = now()
+        const { handed, controller } = handOut(context, endAt, internal)
+        const session = openStream({
+          open: () => provider.call(found.moduleCode, fn, args, handed),
+          checker: streamChecker(found.spec) as NonNullable<ReturnType<typeof streamChecker>>,
+          controller,
+          abandoned,
+          idleMs,
+          endAt,
+          now,
+          refuse: (kind) => fail(kind, wordsFor(kind)),
+          kindOf: unreachable,
+          abandonedAs: () => abandonedAs(abandoned)
+        })
+        hold(heldKey, session.finished, endAt)
+        let head: IteratorResult<unknown, unknown>
+        try {
+          head = await session.stream.next()
+        } catch (error) {
+          afterMiss(error, provider, asked, Math.min(endAt, asked + idleMs), abandoned, true)
+          continue
+        }
+        outcomes?.()?.answered(provider.id)
+        handedOver = true
+        const endTicket = (): void => { ticket?.end() }
+        session.ended.then(endTicket, endTicket)
+        return replayFirst(session.stream, head)
+      }
+      throw fail('unavailable', wordsFor('unavailable'))
+    } finally {
+      if (!handedOver) ticket?.end()
+    }
+  }
+
+  /** The error an asker that left ends a stream with: `closed`, or `denied` when it left because the grant was taken back. */
+  function abandonedAs (abandoned: AbortSignal): Error {
+    const kind = (abandoned.reason as { code?: unknown } | undefined)?.code === 'denied' ? 'denied' : 'closed'
+    return fail(kind, wordsFor(kind))
   }
 
   function answered (code: string, moduleCode: string, fn: string, value: unknown): boolean {
@@ -351,7 +429,28 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     // Whatever the principal says, this door counts what a page may use: internal power is only `callInternal`.
     hasProvider: (code, caller) => hasProviderFor(code, false, caller),
     // A principal that merely looks internal gets no more here than a page: internal power is only `callInternal`.
-    call: (call: UseCall, abandoned: AbortSignal) => route(call.caller, call.code, call.fn, call.args, call, abandoned, false)
+    call: (call: UseCall, abandoned: AbortSignal) => route(call.caller, call.code, call.fn, call.args, call, abandoned, false),
+    stream: (call: UseCall, abandoned: AbortSignal) => routeStream(call.caller, call.code, call.fn, call.args, call, abandoned, false)
+  }
+
+  /** The context of a call the browser's own code makes: a fresh chain, or one level inside the call `options.parent` is, with what is left of its time. */
+  function internalContext (principal: Principal, found: Declared, options: InternalCallOptions): CallContext {
+    const started = now()
+    if (options.parent === undefined) return topLevel(principal, started, found.deadlineMs, options.onBehalfOf, options.sender, options.sender === undefined ? options.background : undefined)
+    const parent = parents.get(options.parent as ProviderContext) ?? ('caller' in options.parent ? options.parent : undefined)
+    if (parent === undefined) throw fail('invalid', wordsFor('invalid'))
+    const next = nested(parent, principal, started)
+    if (!next.ok) throw fail(next.code, wordsFor(next.code))
+    const own = found.streams ? USE_LIMITS.maxStreamMs : Math.min(found.deadlineMs, USE_LIMITS.maxCallMs)
+    return { ...next.context, deadlineAt: Math.min(next.context.deadlineAt, started + own) }
+  }
+
+  /** `declared` for a call by the browser's own code: the principal must be on the internal list and the function must exist. */
+  function declaredInternal (principal: Principal, code: string, fn: string): Declared {
+    if (!isInternalPrincipal(principal)) throw fail('denied', wordsFor('denied'))
+    const found = declared(code, fn)
+    if (found === null) throw fail(registry.lookup(code) === null ? 'unavailable' : 'invalid', 'no such function')
+    return found
   }
 
   return {
@@ -372,21 +471,12 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     },
     hasProvider: (code, caller) => hasProviderFor(code, isInternalPrincipal(caller), caller),
     async callInternal (principal, code, fn, args, options) {
-      if (!isInternalPrincipal(principal)) throw fail('denied', wordsFor('denied'))
-      const found = declared(code, fn)
-      if (found === null) throw fail(registry.lookup(code) === null ? 'unavailable' : 'invalid', 'no such function')
-      const started = now()
-      let context: CallContext
-      if (options.parent !== undefined) {
-        const parent = parents.get(options.parent as ProviderContext) ?? ('caller' in options.parent ? options.parent : undefined)
-        if (parent === undefined) throw fail('invalid', wordsFor('invalid'))
-        const next = nested(parent, principal, started)
-        if (!next.ok) throw fail(next.code, wordsFor(next.code))
-        context = { ...next.context, deadlineAt: Math.min(next.context.deadlineAt, started + Math.min(found.deadlineMs, USE_LIMITS.maxCallMs)) }
-      } else {
-        context = topLevel(principal, started, found.deadlineMs, options.onBehalfOf, options.sender, options.sender === undefined ? options.background : undefined)
-      }
+      const context = internalContext(principal, declaredInternal(principal, code, fn), options)
       return await route(principal, code, fn, args, context, options.signal ?? new AbortController().signal, true, options.provider)
+    },
+    async streamInternal (principal, code, fn, args, options) {
+      const context = internalContext(principal, declaredInternal(principal, code, fn), options)
+      return await routeStream(principal, code, fn, args, context, options.signal ?? new AbortController().signal, true, options.provider)
     }
   }
 }
