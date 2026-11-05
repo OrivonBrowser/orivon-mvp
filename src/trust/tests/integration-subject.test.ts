@@ -1,0 +1,123 @@
+import { createHash } from 'node:crypto'
+import { describe, expect, it } from 'vitest'
+import { integrationIdOf, isIntegrationId } from '../integration-subject.js'
+import type { IntegrationIdentity } from '../integration-subject.js'
+
+const HEX = 'ab'.repeat(32)
+const BUNDLE = `sha256:${HEX}`
+
+const pinned = (declarationId: string, bundleHash = BUNDLE): IntegrationIdentity => ({ kind: 'pinned', bundleHash, declarationId })
+
+describe('integrationIdOf: an integration installed with its site\'s bundle pinned', () => {
+  it('files it under the bundle hash and its declaration id, so a sibling of the same bundle is another subject', () => {
+    expect(integrationIdOf(pinned('swap-quotes'))).toBe(`integration:${HEX}#swap-quotes`)
+    expect(integrationIdOf(pinned('catalogue'))).toBe(`integration:${HEX}#catalogue`)
+    expect(integrationIdOf(pinned('swap-quotes'))).not.toBe(integrationIdOf(pinned('catalogue')))
+  })
+
+  it('takes a declaration id as the broker\'s principal does: lower case, digits, dot, underscore and hyphen, at most 64 characters', () => {
+    for (const id of ['a', '0', 'a.b_c-d', 'x'.repeat(64)]) expect(integrationIdOf(pinned(id))).toBe(`integration:${HEX}#${id}`)
+  })
+
+  it.each([
+    ['empty', ''],
+    ['a capital', 'Swap'],
+    ['past 64 characters', 'x'.repeat(65)],
+    ['a second #', 'a#b'],
+    ['a leading hyphen', '-a'],
+    ['a leading dot', '.a'],
+    ['a space', 'a b'],
+    ['a slash', 'a/b'],
+    ['a newline', 'a\nb'],
+    ['a non-ASCII letter', 'café']
+  ])('refuses a declaration id with %s', (_why, id) => {
+    expect(integrationIdOf(pinned(id))).toBeUndefined()
+  })
+
+  it.each([
+    ['bare hex', HEX],
+    ['capitals', `sha256:${'AB'.repeat(32)}`],
+    ['63 digits', `sha256:${HEX.slice(1)}`],
+    ['65 digits', `sha256:${HEX}a`],
+    ['another type', `cid:${HEX}`],
+    ['nothing', '']
+  ])('refuses a bundle hash that is %s', (_why, bundleHash) => {
+    expect(integrationIdOf(pinned('swap-quotes', bundleHash))).toBeUndefined()
+  })
+})
+
+describe('integrationIdOf: an integration that is one file, pinned by its own hash', () => {
+  it('files a library, an extension or a component under sha256: and the lower-case hex of its file', () => {
+    expect(integrationIdOf({ kind: 'file', hash: HEX })).toBe(`sha256:${HEX}`)
+  })
+
+  it.each([
+    ['capitals', 'AB'.repeat(32)],
+    ['the prefix', BUNDLE],
+    ['31 bytes', 'ab'.repeat(31)],
+    ['33 bytes', 'ab'.repeat(33)],
+    ['a non-hex digit', `${'ab'.repeat(31)}zz`],
+    ['nothing', '']
+  ])('refuses a file hash that is %s', (_why, hash) => {
+    expect(integrationIdOf({ kind: 'file', hash })).toBeUndefined()
+  })
+})
+
+describe('integrationIdOf: an integration Orivon ships (provisional)', () => {
+  it('files a built-in under integration:builtin: and the name of its row, like any other integration', () => {
+    expect(integrationIdOf({ kind: 'builtin', rowId: 'builtin:ethfs' })).toBe('integration:builtin:ethfs')
+    expect(integrationIdOf({ kind: 'builtin', rowId: 'builtin:btc-swap-refund-testnet' })).toBe('integration:builtin:btc-swap-refund-testnet')
+  })
+
+  it.each([
+    ['no builtin: prefix', 'ethfs'],
+    ['an installed row', 'https://site.example#ethfs'],
+    ['no name', 'builtin:'],
+    ['a capital', 'builtin:EthFS'],
+    ['a second colon', 'builtin:eth:fs'],
+    ['a space', 'builtin:eth fs'],
+    ['a # that would pass for a bundle id', `builtin:${HEX}#x`],
+    ['past 64 characters', `builtin:${'x'.repeat(65)}`]
+  ])('refuses a row id with %s', (_why, rowId) => {
+    expect(integrationIdOf({ kind: 'builtin', rowId })).toBeUndefined()
+  })
+})
+
+describe('isIntegrationId', () => {
+  it('is true for exactly what integrationIdOf writes', () => {
+    for (const identity of [pinned('swap-quotes'), { kind: 'file', hash: HEX }, { kind: 'builtin', rowId: 'builtin:ethfs' }] as const) {
+      const id = integrationIdOf(identity)
+      expect(id !== undefined && isIntegrationId(id)).toBe(true)
+    }
+  })
+
+  it.each([
+    '',
+    `integration:${HEX}`,
+    `integration:${HEX}#`,
+    `integration:${HEX}#Swap`,
+    `integration:${BUNDLE}#swap`,
+    `integration:${HEX.toUpperCase()}#swap`,
+    `integration:${HEX} #swap`,
+    `integration:builtin:`,
+    `integration:builtin:Ethfs`,
+    `integration:builtin:ethfs `,
+    `Integration:${HEX}#swap`,
+    `${HEX}#swap`,
+    `website:${HEX}#swap`
+  ])('is false for %j', (id) => {
+    expect(isIntegrationId(id)).toBe(false)
+  })
+})
+
+describe('the documented test vectors', () => {
+  const sha256 = (id: string): string => createHash('sha256').update(id, 'utf8').digest('hex')
+  const DOCUMENTED = '26054c511f3394b66c6a022a48d82e559d637ac4b111657482ec6b7a7447fbcf'
+
+  it('put an integration in the bucket of the SHA-256 of its whole identifier, prefix included', () => {
+    const id = integrationIdOf(pinned('swap-quotes', `sha256:${DOCUMENTED}`))
+    expect(id).toBe(`integration:${DOCUMENTED}#swap-quotes`)
+    expect(sha256(id ?? '').slice(0, 8)).toBe('4fb50266')
+    expect(sha256('integration:builtin:ethfs').slice(0, 8)).toBe('178c8cf0')
+  })
+})
