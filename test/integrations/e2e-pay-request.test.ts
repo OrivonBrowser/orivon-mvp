@@ -6,27 +6,26 @@
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-pay-request.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { DEFAULT_LOAD_ORDER, encodeLoadOrder, setMode } from '../../src/protocols/resolution/load-order.js'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
 import { confirmGone, pressConfirmOnce, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { clickAddressBarRetrying, readShield } from '../support/e2e-helpers.js'
+import { readShield } from '../support/e2e-helpers.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { selfSigned } from '../support/self-signed.js'
-import { delay, findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { delay, waitFor } from '../support/smoke-helpers.mjs'
 import { ddocSite, startRecordServer } from '../web3/record-server-support.js'
 import type { RecordServer } from '../web3/record-server-support.js'
 import { armButton, click, DENIED_MESSAGE, forgeUserActivation, payOutcome, seen, settled, statusOf } from './pay-support.js'
 import type { PaySeen } from './pay-support.js'
 import { paymentsEnv, view as paymentsInProgress } from './payments-support.js'
+import { buttonOf, named, openName as openNameIn, readMark, seedHttpRowOn } from './plain-http-name-support.js'
 import { NAMED_HOST_RULES, readRows, registerBareSite, startAppServer, underName } from './use-support.js'
 import type { AppServer } from './use-support.js'
 
@@ -35,11 +34,6 @@ const ABSENCE_SETTLE_MS = 600
 
 /** A link to an address on the chain, with the amount it states. */
 const BITCOIN_LINK = 'bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?amount=0.001'
-
-/** How long a page named by a record is given to load. */
-const LOAD_TIMEOUT_MS = 60_000
-
-const named = (title: string): string => `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}</body>`
 
 /**
  * The one script a hash tree can name for the page's calls: it runs what the spec last left on the window, since a tree cannot serve a script
@@ -79,10 +73,9 @@ beforeAll(async () => {
   checkedRecord = await startRecordServer({ files: { ...checked.files, '/': named('checked record') } })
   const linked = await ddocSite({ '/index.html': named('linked record'), '/__as-page-script.js': CHECKED_PAGE_SCRIPT })
   linkedRecord = await startRecordServer({ files: { ...linked.files, '/': named('linked record') } })
-  const order = encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'http', 'on'))
   const launched = await launchShell({
     args: [NAMED_HOST_RULES, `--ignore-certificate-errors-spki-list=${tls.spki}`],
-    seedProfile: async (profile: string) => { await writeFile(join(profile, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.loadOrder': order } })) },
+    seedProfile: seedHttpRowOn,
     env: {
       ...paymentsEnv(rpc.url),
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'unprotected.eth': { 'content.http': plainRecord.url }, 'protected.eth': { 'content.https': tlsRecord.url }, 'checked.eth': { 'content.http': checkedRecord.url, 'content.ddoc': checked.bundleHash }, 'linked.eth': { 'content.http': linkedRecord.url, 'content.ddoc': linked.bundleHash } }),
@@ -101,21 +94,7 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-/** A `.eth` name whose record server serves the script the page's calls run in, as an app server does for a loopback site. */
-async function openName (name: string, title: string, record: RecordServer, checked = false): Promise<{ site: AppServer, view: Page }> {
-  const origin = `https://${name}`
-  await registerBareSite(app, origin, `pay-${name.replace('.eth', '')}`)
-  await clickAddressBarRetrying(chrome, name)
-  expect((await waitForTab(chrome, { title }, LOAD_TIMEOUT_MS)).ok).toBe(true)
-  expect(await waitFor(() => findViewShowing(app, chrome, `${origin}/`) !== undefined)).toBe(true)
-  const view = findViewShowing(app, chrome, `${origin}/`) as Page
-  await view.waitForLoadState('load')
-  // A checked tree serves only the files it names, so the script goes to the page through the one it names.
-  const setAsPageScript = checked
-    ? (js: string): void => { void view.evaluate((code: string) => { (window as unknown as { __orivonNext: string }).__orivonNext = code }, js) }
-    : (js: string): void => { record.set('/__as-page-script.js', { body: js, type: 'text/javascript' }) }
-  return { site: { origin, setAsPageScript, close: async () => {} }, view }
-}
+const openName = async (name: string, title: string, record: RecordServer, checked = false): Promise<{ site: AppServer, view: Page }> => await openNameIn(app, chrome, name, title, record, checked)
 
 /** A fresh site: its own origin, so the answer about its right to ask never reaches another test. */
 async function newSite (id: string): Promise<{ site: AppServer, view: Page }> {
@@ -231,21 +210,6 @@ it('[app:pay-needs-a-secure-page] answers unavailable, with no question and no s
   await answerQuestion(app, 'Not now')
   expect(await settled(here, local, 0)).toMatchObject({ error: 'denied' })
 }, QA_TEST_TIMEOUT_MS)
-
-const buttonOf = async (sheet: Page): Promise<string> => ((await sheet.locator('.cs-confirm').textContent()) ?? '').trim()
-
-/** What the sheet shows of the page's files being unchecked: the mark's word and colour, the line under it, and the risk word. */
-async function readMark (sheet: Page): Promise<{ marks: string[], colour: string, line: string, risk: string }> {
-  return await sheet.evaluate(() => {
-    const marks = Array.from(document.querySelectorAll<HTMLElement>('.cs-facts .web3-mark'))
-    return {
-      marks: marks.map((mark) => `${mark.dataset['mark'] ?? ''}:${mark.textContent ?? ''}`),
-      colour: marks[0] === undefined ? '' : getComputedStyle(marks[0]).backgroundColor,
-      line: (document.querySelector('.cs-unprotected-line')?.textContent ?? '').trim(),
-      risk: (document.querySelector('.cs-risk')?.textContent ?? '').trim()
-    }
-  })
-}
 
 it('[app:pay-marks-an-unprotected-page] asks the person, then opens the sheet wearing the Unprotected mark for an https name whose files an unprotected mount served, and marks no sheet of a name reached over https', async () => {
   const plain = await openName('unprotected.eth', 'plain record', plainRecord)
