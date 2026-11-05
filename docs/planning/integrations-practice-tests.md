@@ -5192,3 +5192,18 @@ PT-FX-84-2  A bitcoin: link and window.webln.sendPayment on the same unprotected
   Evidence:  A screenshot of each sheet on each system
   Status:    open
 ````
+
+### IX-01 The integration status chip sits before the Web3 mark in the address pill
+
+````
+PT-IX-01-1  The status chip stands left of the level mark with an even gap, reads in both themes at three widths, and Tab reaches it first, on Windows and macOS
+  Added:     2026-11-05, IX-01, branch wip/int-IX-01
+  Check:     That "Asking your Ethereum node..." sits to the left of the Web2 / Web2.5 / Web3 mark in the address pill, with the same small gap as the other chips and no overlap, in the light and dark themes at a wide window, at 700 px and at the 500 px floor, and that the Tab key reaches the chip before the mark.
+  Why here:  The end-to-end spec compares the two rectangles and the visual spec compares pixels on Linux; only a real name that is slow to resolve on each system shows whether the order and the gap read well beside the system's own font rendering and window frame, and whether the keyboard order feels right to a person.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose resolution the test holds for about 30 seconds; a tab already showing an ordinary website, so the mark is drawn.
+  Steps:     1. In the light theme, type the slow .eth name in the address bar of the tab that shows the website and press Enter; wait one second and read the pill. 2. Press Tab from the address field and note which control takes focus first and second in the pill. 3. Shrink the window to 700 px wide, then to 500 px wide, and read the pill at each. 4. Repeat steps 1 to 3 in the dark theme.
+  Expected:  Step 1: the chip, a ring and the words, stands to the left of the mark, then the tunnel button, with a gap about the width of the one between the mark and the tunnel button, and nothing overlaps. Step 2: the chip takes focus before the mark. Step 3: at 700 px the words are cut short with an ellipsis and the mark still shows to the chip's right; at 500 px the chip is the ring alone and the mark is gone. Step 4: the same, with the words readable on the dark plate.
+  Failure:   The mark to the left of the chip: the order of the pill's controls is the old one. The ring touching the mark, or a wide empty space beside it: the gap between the two is wrong. The mark and the chip both showing at 500 px: the narrow rule stopped hiding the mark.
+  Evidence:  A screenshot of the pill at each width in each theme on each system
+  Status:    open
+````
