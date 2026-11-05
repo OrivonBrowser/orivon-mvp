@@ -11,6 +11,7 @@ import { fetchAgreedCheckpoint } from './checkpoint-fetch.js'
 import type { FetchedCheckpoint, FetchOutcome } from './checkpoint-fetch.js'
 import { TESTNET_ENDPOINTS } from './endpoints.js'
 import type { EthTestSeam } from './test-seam.js'
+import { CHAIN_PARAMS } from '../../protocols/verifier-host/chain-params.js'
 import { ETH_TEST_NETWORKS } from '../../protocols/verifier-host/protocol.js'
 import type { EthTestNetwork, HostConfig, LightClientConfig } from '../../protocols/verifier-host/protocol.js'
 
@@ -35,8 +36,8 @@ const FETCH_DEADLINE_MS = 10_000
 
 /** One attempt to fetch the checkpoint a test network's beacon servers agree on, by the rule mainnet's renewal follows. */
 export async function fetchTestnetCheckpoint (network: EthTestNetwork, get: NonNullable<TestnetInputs['get']>, nowSeconds: number): Promise<FetchOutcome> {
-  const { checkpointBeaconApis, consensusRpc, genesisSeconds } = TESTNET_ENDPOINTS[network]
-  return await fetchAgreedCheckpoint(get, checkpointBeaconApis, consensusRpc, nowSeconds, { genesisSeconds, deadlineMs: FETCH_DEADLINE_MS })
+  const { checkpointBeaconApis, consensusRpc } = TESTNET_ENDPOINTS[network]
+  return await fetchAgreedCheckpoint(get, checkpointBeaconApis, consensusRpc, nowSeconds, { chain: CHAIN_PARAMS[network], deadlineMs: FETCH_DEADLINE_MS })
 }
 
 export const storedOf = ({ root, timestamp, servers }: FetchedCheckpoint): StoredCheckpoint => ({ root, timestamp, fetchedFrom: servers })

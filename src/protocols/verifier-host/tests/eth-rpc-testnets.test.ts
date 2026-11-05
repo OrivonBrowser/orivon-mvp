@@ -21,7 +21,7 @@ function config (overrides: Partial<HostConfig> = {}): HostConfig {
   return { port: 0, lightClient: MAINNET, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, ...overrides }
 }
 
-interface Started { readonly network: EthNetwork, readonly route: ClientLane | undefined, readonly config: LightClientConfig, readonly fetch: WebFetch, readonly report: (message: FromHost) => void, readonly pace: LightClientPace | undefined, readonly renewal: CheckpointRenewal | undefined }
+interface Started { readonly network: NonNullable<LightClientConfig['network']>, readonly route: ClientLane | undefined, readonly config: LightClientConfig, readonly fetch: WebFetch, readonly report: (message: FromHost) => void, readonly pace: LightClientPace | undefined, readonly renewal: CheckpointRenewal | undefined }
 
 /** Each light client started answers a balance that names its network and route, so the answer says who gave it. */
 function world (overrides: Partial<HostDeps> = {}): { deps: HostDeps, started: Started[], asked: string[], posted: FromHost[] } {

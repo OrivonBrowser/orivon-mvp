@@ -5344,3 +5344,57 @@ PT-S11-09-3  The Integrations page says what is true of the AI agent when none i
   Evidence:  A screenshot of each step in light and dark on each system
   Status:    open
 ````
+### S11-31b The verifier host's light-client numbers are per chain, and Gnosis Chain is one
+
+````
+PT-S11-31b-1  The checkpoint Gnosis Chain's light client starts from is fetched from the two real beacon servers and agrees, on Windows and macOS
+  Added:     2026-11-05, S11-31b, branch wip/int-S11-31b
+  Check:     That the two default Gnosis beacon servers give the same finalized head, that the block at the first slot of its epoch (16 slots of 5 s) is one the first serves a bootstrap for, and that the root is less than ten hours old when it is taken
+  Why here:  The unit tests answer from recorded shapes. Only the real servers show that their finalized head, block roots and bootstrap agree today and that the numbers (slot 5 s, epoch 16 slots, first slot at 1638993340) land on a block they serve, and only a Windows and a macOS computer show it through each system's own network stack
+  Setup:     A test build of this branch on a Windows and a macOS computer with internet access, and a shell in the checkout. The opt-in live test src/protocols/verifier-host/light-client/tests/live-gnosis.test.ts, run with ORIVON_LIVE_ETH=1, --silent=false and --reporter=verbose as its header says
+  Steps:     1. Run the live test with that switch on. 2. Read the root, slot and time it prints, and open https://rpc-gbc.gnosischain.com/eth/v1/beacon/blocks/<slot>/root and https://gnosis-beacon-api.publicnode.com/eth/v1/beacon/blocks/<slot>/root in a browser. 3. Run it again a minute later
+  Expected:  Step 1: the three tests pass and the log line names one root, a slot that is a multiple of 16, and an age under ten hours. Step 2: both servers name that root for that slot. Step 3: a root of the same or a later epoch
+  Failure:   A refusal reading disagree or no-bootstrap while both servers answer in a browser: the slot arithmetic or the path is wrong for Gnosis. A slot that is not a multiple of 16: the epoch length of Ethereum is still in use
+  Evidence:  The test's output on each system
+  Status:    open
+````
+
+````
+PT-S11-31b-2  A private window held to Nym starts with Orivon's Gnosis servers and carries none of the person's own, key included
+  Added:     2026-11-05, S11-31b, branch wip/int-S11-31b
+  Check:     That the settings copy a private window held to Nym starts from holds web3.gnosisServers as orivon and empty web3.gnosisRpcs and web3.gnosisBeacon, whatever the person's own file holds, and that the key in their address is in no file of the private window
+  Why here:  The unit test runs the file writer against a temporary folder; only the real launch of a private window shows the copy the window really starts from, and that the settings store of that window refuses to read the person's servers back
+  Setup:     A test build of this branch with a profile whose settings.json (edited by hand, since no page sets them yet) holds web3.gnosisServers custom, web3.gnosisRpcs https://gnosis.example.com/v1/FAKE-GNOSIS-KEY-0123456789 and web3.gnosisBeacon https://gnosis-beacon.example.com/x
+  Steps:     1. Open a private window held to Nym. 2. Find the folder of that window's profile and search every file in it for FAKE-GNOSIS-KEY and gnosis-beacon.example.com. 3. Read web3.gnosisServers, web3.gnosisRpcs and web3.gnosisBeacon in the copy of settings.json
+  Expected:  Step 2: no file holds either. Step 3: the choice is orivon and the other two are empty strings
+  Failure:   Either string found in any file of the private window: the person's own Gnosis server was copied into a window that is held to a tunnel
+  Evidence:  The search's output and the copy of settings.json
+  Status:    open
+````
+
+````
+PT-S11-31b-3  A bug report written while the person's own Gnosis servers are set shows the choice and never an address or a key
+  Added:     2026-11-05, S11-31b, branch wip/int-S11-31b
+  Check:     That orivon://report's preview and a report saved to disk name web3.gnosisServers as custom and hold neither web3.gnosisRpcs nor web3.gnosisBeacon, nor the key or the host of either address, even when the main log would have printed one
+  Why here:  The unit tests check the list of reported settings and the scrub separately; only a real report assembled from a real profile shows that no path puts an address the person typed into the text they are asked to send
+  Setup:     The profile of PT-S11-31b-2 and the settings of it, on Windows and macOS
+  Steps:     1. Start the browser and open orivon://report. 2. Read the preview and search it for FAKE-GNOSIS-KEY, gnosis.example.com and gnosis-beacon.example.com. 3. Save the report and search the file the same way
+  Expected:  The preview and the file hold "web3.gnosisServers": "custom" and none of the three strings
+  Failure:   Any of the three strings in the preview or the file: an address or a key reached the report, by the settings listed or by a log line the scrub did not know
+  Evidence:  The search's output on each system
+  Status:    open
+````
+
+````
+PT-S11-31b-4  A consensus server the person named is asked alone for the Gnosis checkpoint, and when it cannot be reached no checkpoint comes from another server
+  Added:     2026-11-05, S11-31b, branch wip/int-S11-31b
+  Check:     That with one real beacon server taken as the person's own, the finalized head, the root of the first block of its epoch and the bootstrap of that block are all answered by that server, that no request leaves for the other, and that with that server cut off the attempt ends unreachable and still asks nobody else
+  Why here:  The unit tests count the requests of a stand-in server. Only a real server shows that it answers every question the walk asks of it alone, with the flags and the bootstrap shape it really sends, and only a real cut connection shows the attempt ending in the status's words and not in a request to the servers the person chose to avoid
+  Setup:     A test build of this branch on a Windows and a macOS computer with internet access, and a shell in the checkout; the opt-in live test src/protocols/verifier-host/light-client/tests/live-gnosis.test.ts. For step 2, a way to make rpc-gbc.gnosischain.com unreachable on that computer alone (a hosts file line sending it to 0.0.0.0)
+  Steps:     1. Run the live test with ORIVON_LIVE_ETH=1, --silent=false and --reporter=verbose, as its header says. 2. Add the hosts line, run the test again, and take the line out. 3. Read, in the output of both runs, the line each beacon server's case prints
+  Expected:  Step 1: both beacon servers' cases pass, each printing a root, a slot that is a multiple of 16, an age under ten hours and a count of requests, and no request went to the other server. Step 2: the case of rpc-gbc.gnosischain.com fails with "gave no checkpoint: unreachable" while the case of gnosis-beacon-api.publicnode.com still passes
+  Failure:   A case that passes while its server is cut off: another server answered for it. A refusal reading malformed or not-finalized where the server answers in a browser: its finalized flags or its bootstrap are read in a way a real server does not send them
+  Evidence:  The output of both runs on each system
+  Status:    open
+````
+

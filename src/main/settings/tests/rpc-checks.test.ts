@@ -66,6 +66,19 @@ describe('the settings that hold Ethereum servers', () => {
     expect(validateSetting(SETTINGS['web3.ethBeacon'], 'https://beacon.example.com')).toBe('https://beacon.example.com')
   })
 
+  it('has the same three for Gnosis Chain, chosen and checked as the Ethereum ones are', () => {
+    expect(SETTINGS['web3.gnosisServers']).toMatchObject({ kind: 'enum', default: 'orivon', options: ['orivon', 'custom'], labels: { orivon: "Orivon's servers", custom: 'Your own servers' } })
+    expect(SETTINGS['web3.gnosisRpcs']).toMatchObject({ kind: 'text', default: '' })
+    expect(SETTINGS['web3.gnosisBeacon']).toMatchObject({ kind: 'text', default: '' })
+    expect(validateSetting(SETTINGS['web3.gnosisRpcs'], [A, B, C, D].join('\n'))).toBe([A, B, C, D].join('\n'))
+    expect(validateSetting(SETTINGS['web3.gnosisRpcs'], [A, B, C, D, E].join('\n'))).toBeUndefined()
+    expect(validateSetting(SETTINGS['web3.gnosisRpcs'], 'http://rpc.example.com/')).toBeUndefined()
+    expect(validateSetting(SETTINGS['web3.gnosisRpcs'], 'https://rpc.example.com:8545')).toBeUndefined()
+    expect(validateSetting(SETTINGS['web3.gnosisBeacon'], 'https://beacon.example.com/?x=1')).toBeUndefined()
+    expect(validateSetting(SETTINGS['web3.gnosisBeacon'], 'https://beacon.example.com')).toBe('https://beacon.example.com')
+    expect(validateSetting(SETTINGS['web3.gnosisServers'], 'custom')).toBe('custom')
+  })
+
   it('has room for four addresses at their longest', () => {
     const longest = Array.from({ length: 4 }, (_, i) => `https://rpc${String(i)}.example.com/${'a'.repeat(2048 - 'https://rpc0.example.com/'.length)}`).join('\n')
     expect(validateSetting(SETTINGS['web3.ethRpcs'], longest)).toBe(longest)

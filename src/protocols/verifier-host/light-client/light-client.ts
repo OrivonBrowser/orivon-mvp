@@ -7,9 +7,12 @@
 import type { Hex } from 'viem'
 import { ResolutionError } from '../../resolution/records.js'
 import { withTimeout } from '../../resolution/timing.js'
+import { CHAIN_PARAMS } from '../chain-params.js'
 import type { WebFetch } from '../egress.js'
+import { CLIENT_FACTORIES } from './client-factories.js'
+import type { Helios } from './client-factories.js'
 import { clockJump, heliosClockLead, installHeliosClock, measureClockLead, setHeliosClockLead } from './clock.js'
-import { checkMainnet, wrongChainText } from './chain-check.js'
+import { checkChain, wrongChainText } from './chain-check.js'
 import { maskEndpoint } from './endpoint-mask.js'
 import { CLOCK_AHEAD_REASON, CLOCK_BEHIND_REASON, bootstrapFetchFailed, bootstrapMissing, clockBehind, heliosError, outOfSync, serverBehindReason } from './helios-errors.js'
 import { laneNames, publicText } from './lane-names.js'
@@ -35,12 +38,6 @@ export const REFRESH_RETRY_MS = 5_000
  * the next refresh when the head this process already proved is still
  * fresh enough to keep answering with. */
 const HEAD_GRACE_MS = 2 * 60_000
-
-interface Helios {
-  request: (args: { method: string, params?: unknown }) => Promise<unknown>
-  waitSynced: () => Promise<void>
-  destroy: () => Promise<void>
-}
 
 function message (error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -134,9 +131,13 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
   if (!BLOCK_ROOT_PATTERN.test(config.checkpoint)) throw new Error(`not a checkpoint: ${config.checkpoint}`)
   const primary = config.executionRpcs[0]
   if (primary === undefined) throw new Error('no execution RPC configured')
+  const network = config.network ?? 'mainnet'
+  const chain = CHAIN_PARAMS[network]
+  const makeClient = CLIENT_FACTORIES[network]
+  if (makeClient === undefined) throw new Error(`this build has no light client for ${chain.name}`)
   installTimerScope()
   installHeliosClock()
-  const names = laneNames(route, config.network)
+  const names = laneNames(route, network)
   /** The execution servers in use: all of them, less those found on another chain. */
   let asked = config.executionRpcs
   /** A page's signed transaction, sent once to the first of `asked` that answered lately (`single-send.ts`), never through the failover below. */
@@ -194,22 +195,24 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
     return asked.map((endpoint) => `${maskEndpoint(endpoint)} ${problems.get(endpoint) ?? ''}`).join('; ')
   }
   const reportedWrongChain = new Set<string>()
-  /** Whether this attempt failed because none of the execution servers the person named is mainnet. */
-  let noMainnet = false
-  /** Drops a server of the person's that is not Ethereum mainnet, and fails the start when none is. */
-  const checkChain = async (): Promise<void> => {
+  /** Whether this attempt failed because none of the execution servers the person named is of the chain. */
+  let noneOfTheChain = false
+  /** Whether this attempt failed because the consensus server the person named gave no checkpoint, and none may come from another server. */
+  let noOwnCheckpoint = false
+  /** Drops a server of the person's that is not of the chain the client follows, and fails the start when none is. */
+  const dropWrongChain = async (): Promise<void> => {
     if (config.ownServers?.execution !== true) return
-    const { usable, wrong } = await checkMainnet(config.executionRpcs, fetch)
+    const { usable, wrong } = await checkChain(config.executionRpcs, fetch, chain)
     asked = usable
     lane.viaExecution = failoverRpc(asked, fetch, noteProblem)
     for (const { endpoint, chainId } of wrong) {
       if (reportedWrongChain.has(endpoint)) continue
       reportedWrongChain.add(endpoint)
-      console.error(`[verifier] ${wrongChainText(endpoint, chainId)}; it is not used`)
+      console.error(`[verifier] ${wrongChainText(endpoint, chainId, chain)}; it is not used`)
     }
     if (usable.length === 0) {
-      noMainnet = true
-      throw new Error(wrong.map(({ endpoint, chainId }) => wrongChainText(endpoint, chainId)).join('; '))
+      noneOfTheChain = true
+      throw new Error(wrong.map(({ endpoint, chainId }) => wrongChainText(endpoint, chainId, chain)).join('; '))
     }
   }
 
@@ -321,18 +324,24 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
     } catch {
       renewed = undefined
     }
-    return renewed !== undefined && BLOCK_ROOT_PATTERN.test(renewed) ? renewed : config.checkpoint
+    if (renewed !== undefined && BLOCK_ROOT_PATTERN.test(renewed)) return renewed
+    // The config's root was fetched when the host started; for a chain that ships no checkpoint it may be past its age by now, and a client started from one is not safe.
+    if (!chain.checkpointShipped) {
+      noOwnCheckpoint = config.ownServers?.consensus === true
+      throw new Error(noOwnCheckpoint ? `the consensus server named for ${chain.name} could not give a recent checkpoint` : `no recent ${chain.name} checkpoint could be fetched`)
+    }
+    return config.checkpoint
   }
 
   const run = async (attempt: number): Promise<void> => {
     problems.clear()
-    noMainnet = false
+    noneOfTheChain = false
+    noOwnCheckpoint = false
     setState({ state: 'syncing', since: Date.now() })
     try {
-      await checkChain()
-      const { createHeliosProvider } = await import('@a16z/helios')
+      await dropWrongChain()
       const checkpoint = await checkpointForAttempt()
-      const client = await createHeliosProvider({ executionRpc: names.execution, consensusRpc: names.consensus, checkpoint, network: config.network ?? 'mainnet', dbType: 'config' }, 'ethereum') as unknown as Helios
+      const client = await makeClient({ executionRpc: names.execution, consensusRpc: names.consensus, checkpoint })
       helios = client
       await withTimeout(client.waitSynced(), SYNC_TIMEOUT_MS, 'syncing')
       await refreshHead(client)
@@ -363,7 +372,7 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
       const trouble = ownTrouble()
       const reason = plain ?? (trouble === undefined ? clean(message(error)) : `${trouble} (${clean(message(error))})`)
       // Only a failure that is the person's servers' is put on them: a clock, or Orivon's own server, may be why the rest fail.
-      const theirs = plain === undefined && (noMainnet || trouble !== undefined || (config.ownServers?.consensus === true && bootstrapFetchFailed(error)))
+      const theirs = plain === undefined && (noneOfTheChain || noOwnCheckpoint || trouble !== undefined || (config.ownServers?.consensus === true && bootstrapFetchFailed(error)))
       setState({ state: 'failed', reason, retryAt: Date.now() + delay, ...(bootstrapMissing(error) && { bootstrapMissing: true as const }), ...(theirs && { ownServersFailed: true as const }) })
       setTimeout(() => { void run(attempt + 1) }, delay).unref()
     }
