@@ -36,20 +36,30 @@ import `electron`; the rest are `<name>.ts` decisions ([`../README.md`](../READM
 (this directory's own boundary, below).
 
 **What it must never import.** The verifier host's code, as opposed to its protocol types: it
-runs in another process, and only [`host-supervisor.ts`](host-supervisor.ts) talks to it. Four files of the host are
-the exception, because main and the host must apply one rule: `light-client/endpoint-mask.ts` (the mask every shown address goes
+runs in another process, and only [`host-supervisor.ts`](host-supervisor.ts) talks to it. Some files of the host are
+the exception, because main and the host must apply one rule: `chain-params.ts` (the numbers of each chain a light client follows, which
+the checkpoint here and the chain check there both read; it imports only the types of `protocol.ts`), `light-client/endpoint-mask.ts` (the mask every shown address goes
 through), `light-client/server-address.ts` (what a server address may be), `local-rpc-fetch.ts` (how a server on this
 computer is reached, which `checkpoint-fetch-net.ts` uses for a beacon server of the person's that is local) and
 `swarm-chunk-files.ts` (which files in the verifier's directory hold kept Swarm chunks, so that main deletes, when data is
 cleared, exactly the files the host names and sweeps; it imports only `node:crypto`) and `swarm-chunk-sites.ts` (the keys a partition's
 chunk rows are stored under, one for each route, so that main can queue a deletion without naming a site; it imports `partition-key.ts`, which imports
-only `node:crypto`, and the types of `protocol.ts`). The first three import
+only `node:crypto`, and the types of `protocol.ts`). The three after `chain-params.ts` import
 nothing else of the host but each other, `direct-fetch.ts` (the Node sockets and pinned lookup that `local-rpc-fetch.ts` is built
 on, which imports only Node and the broker's address policy) and the types of `egress.ts`.
 
 **Owner stream.** `ens-ipfs`.
 
 ## Design notes
+
+**A slot's time, an epoch's length and how old a checkpoint may be are a chain's, and Gnosis Chain's differ from Ethereum's.** [`../../protocols/verifier-host/chain-params.ts`](../../protocols/verifier-host/chain-params.ts) holds them for each chain
+a light client follows: Ethereum mainnet, Sepolia and Hoodi (12 s slots, 32 to an epoch, fourteen days, the values the constants in `checkpoint.ts` and `checkpoint-fetch.ts` still name for mainnet) and Gnosis Chain (5 s slots, 16 to an epoch, ten hours).
+`slotTimestamp` and `fetchAgreedCheckpoint`'s `chain` option read them, so an epoch's first slot and the age bound follow the chain. Ten hours is *provisional*: it is the weak-subjectivity period the specification's formula gives for Gnosis's
+validators and churn, not a figure a client publishes, and a measured one settles it.  A computer that slept overnight therefore needs a fresh one.
+Gnosis ships no checkpoint, because any would be past that age at install: [`gnosis-checkpoint.ts`](gnosis-checkpoint.ts) fetches one at each ask by the rule below (`GNOSIS_ENDPOINTS` in `endpoints.ts`: Orivon's two beacon servers must give the same finalized head, and the first, or the person's own, serves
+the bootstrap), takes it only within ten hours (`chooseRunTimeCheckpoint`, which has no release's checkpoint to fall back on), gives the same root to asks within moments, and waits after a failure as a test network's does. The person's own Gnosis servers
+are three settings of the Ethereum ones' shape (`web3.gnosisServers`, `web3.gnosisRpcs`, `web3.gnosisBeacon`, read by `effectiveGnosisServers` in [`eth-servers.ts`](eth-servers.ts)), checked by the same `server-address.ts`, held to Orivon's in a private window held to Nym, and noted for the log scrub at launch and on a change.
+Nothing in this directory starts a Gnosis light client.
 
 **The checkpoint rule is written twice, on purpose.** [`checkpoint-fetch.ts`](checkpoint-fetch.ts) decides, from the
 servers' answers, whether a fresh checkpoint may be used (every server answers, all give the same finalized head, the
