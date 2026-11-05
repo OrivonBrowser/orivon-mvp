@@ -18,7 +18,7 @@ export function filenameSlot (filename: string): string {
 }
 
 function addressOfWord (word: Uint8Array | null, what: string): string {
-  if (word === null || word.length !== WORD) throw new EthfsRefused('bad-answer', `${what} did not answer with one 32-byte word`)
+  if (!(word instanceof Uint8Array) || word.length !== WORD) throw new EthfsRefused('bad-answer', `${what} did not answer with one 32-byte word`)
   for (let i = 0; i < WORD - ADDRESS_BYTES; i++) if (word[i] !== 0) throw new EthfsRefused('bad-answer', `${what} answered a word that is not an address`)
   return bytesToHex(word.subarray(WORD - ADDRESS_BYTES))
 }
