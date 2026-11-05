@@ -38,6 +38,7 @@ vi.mock('../../sessions/web-request-owner.js', () => ({
       onBeforeSendHeaders: () => none,
       onBeforeRequest: (_order: number, _filter: unknown, _matches: unknown, run: (details: unknown, current: unknown) => Promise<unknown>) => { registered.beforeRequest.push(run); return none },
       onCompleted: () => none,
+      onHeadersReceived: () => none,
       onResponseStarted: () => none,
       onErrorOccurred: () => none
     }

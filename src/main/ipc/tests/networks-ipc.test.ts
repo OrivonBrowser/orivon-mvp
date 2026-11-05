@@ -156,6 +156,17 @@ describe('"Report this problem" on a card', () => {
     expect(close).toHaveBeenCalledTimes(1)
   })
 
+  it('passes the row id of an integration to the source as it stands, which opens a report only for one it noted', async () => {
+    const open = vi.fn()
+    const row = 'https://relay.example#node'
+    const source = fakeSource({ reportPath: vi.fn((id: unknown) => id === row ? '/problem/0123456789abcdef' : undefined) })
+    registerNetworksIpc(panelContents(), PANEL_URL, source, () => {}, () => {}, open, noTimers)
+    await dispatch({ type: 'reportProblem', id: 'https://other.example#node' })
+    await dispatch({ type: 'reportProblem', id: row })
+    expect(source.reportPath).toHaveBeenCalledWith(row)
+    expect(open.mock.calls).toEqual([['/problem/0123456789abcdef']])
+  })
+
   it('reads only the card\'s name: a note id, or a path, the page sends along is not used', async () => {
     const open = vi.fn()
     const asked: unknown[] = []

@@ -2,6 +2,7 @@
 // provider is in the book only while an Account can answer for the active Crypto of its code: with none (a private window whose
 // Allow in private windows switch is off for the built-in Account, a keyring that is locked, a phrase never made), the code has no provider
 // and a site that was allowed it reads `null`. The switch of each Crypto and of each list is the registry row's.
+import type { WeblnHandler } from '../../broker/transport/control-ctx.js'
 import type { ShellPlaces } from './shell-places.js'
 import { createOperationScore } from '../browsing/operation-score.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
@@ -32,7 +33,9 @@ import { createAccountSpecificPrompt } from '../consent/account-specific-prompt.
 import { askCaller } from '../consent/ask-caller.js'
 import { softeningLookupFromContext } from '../consent/score-softening.js'
 import { scoreLevelOverrideFor } from '../dev/score-levels.js'
-import { loadedUnderOrigin } from '../verifier/loaded-under-origin.js'
+import { loadedUnderOrigin, onPlainHttp } from '../verifier/loaded-under-origin.js'
+import { uncheckedSourceNow } from '../verifier/verifier-subsystem.js'
+import { confirmAccountUse } from './held-account-specific.js'
 import { publishWallet } from './connect-hook.js'
 import { createWalletSite } from './site-wallet.js'
 import { createWalletConnect } from './wallet-connect.js'
@@ -49,6 +52,8 @@ export interface WalletCodesDeps extends ShellPlaces {
   readonly scores: Pick<MixedScoreClient, 'operationFor'>
   /** Opens the payment sheet for a `bitcoin:` link. Read when a link is clicked, because the payments start after the wallet does. */
   readonly payLink: LinkPayer
+  /** Pays the invoice of a page's `window.webln.sendPayment` through the payment sheet. Read when a page asks, because the payments start after the wallet does. */
+  readonly webln?: WeblnHandler
   readonly now?: () => number
   /** The host request the balance reads make of the built-in light client. Left out, that client answers no read and the balances come from the person's other nodes. */
   readonly verifier?: Pick<BuiltinVerifier, 'verifierEthRpc'>
@@ -103,7 +108,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
 
   publishWalletReaders({ service, balances: balancesOverStandards(standards, deps.verifier, now) })
 
-  const compat = installCompat(ctx, wallet, { site: { service, triage: wallet.triage }, notes })
+  const compat = installCompat(ctx, wallet, { site: { service, triage: wallet.triage }, notes }, deps.webln)
 
   let turn: Promise<void> = Promise.resolve()
   const settle = async (): Promise<void> => {
@@ -134,6 +139,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
     prompt: createAccountSpecificPrompt({ softeningFor: softeningLookupFromContext(ctx, scoreLevelOverrideFor) }),
     notice: async (ask) => { await walletNotice(whyUnavailable(ctx), ask.origin, ask.caller, ask.signal) },
     loadedUnder: loadedUnderOrigin,
+    confirmUse: confirmAccountUse({ onPlainHttp, source: uncheckedSourceNow }),
     strike: (principal, reason) => {
       const lifetime = ctx.integrationHost?.lifetime
       if (lifetime === undefined) console.warn(`[integration-host] ${principal}: ${reason}`)

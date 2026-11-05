@@ -83,6 +83,7 @@ describe('the swaps kept for a refund', () => {
     }
   })
 
+  // Filling the store is MAX_SWAPS atomic writes to disk: about 2 s on an idle machine, past vitest's 5 s beside a full suite.
   it('drops the oldest settled swap to make room, and refuses a new one when none is settled', async () => {
     const store = open(dirOf())
     for (let n = 0; n < MAX_SWAPS; n++) await store.save(record(n))
@@ -92,7 +93,7 @@ describe('the swaps kept for a refund', () => {
     expect(store.find(record(3).address)).toBeUndefined()
     expect(store.find(record(MAX_SWAPS).address)).toBeDefined()
     expect(store.find(record(4).address)).toBeDefined()
-  })
+  }, 30_000)
 
   it('does not forget a swap that is settled until the room is needed', async () => {
     const dir = dirOf()
@@ -100,6 +101,36 @@ describe('the swaps kept for a refund', () => {
     await store.save(record(1))
     store.settle('swap0001')
     expect(open(dir).find(record(1).address)).toMatchObject({ id: 'swap0001', settledAt: 1_800_000_000_000 })
+  })
+})
+
+describe('the Account a swap was made with', () => {
+  it('is kept with the swap and read back after a restart', async () => {
+    const dir = dirOf()
+    await open(dir).save(record(1, { account: 'Savings from shop.example' }))
+    expect(open(dir).find(record(1).address)).toMatchObject({ id: 'swap0001', account: 'Savings from shop.example' })
+  })
+
+  it('is absent from a swap written without it, which is read as it always was', async () => {
+    const dir = dirOf()
+    await open(dir).save(record(1))
+    expect(JSON.parse(readFileSync(join(dir, SWAP_FILE), 'utf8')).swaps[0]).not.toHaveProperty('account')
+    expect(open(dir).find(record(1).address)).toEqual(record(1))
+  })
+
+  it.each([
+    ['a number', 7],
+    ['an empty text', ''],
+    ['a text over the bound', 'x'.repeat(121)]
+  ])('is dropped when it is %s, and the swap stays readable for its refund', async (_name, account) => {
+    const dir = dirOf()
+    await open(dir).save(record(1))
+    const text = JSON.parse(readFileSync(join(dir, SWAP_FILE), 'utf8'))
+    text.swaps[0].account = account
+    writeFileSync(join(dir, SWAP_FILE), JSON.stringify(text))
+    const found = open(dir).find(record(1).address)
+    expect(found).toEqual(record(1))
+    expect(found).not.toHaveProperty('account')
   })
 })
 

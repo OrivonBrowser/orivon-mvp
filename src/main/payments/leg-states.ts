@@ -16,9 +16,10 @@ export type RunEvent = (typeof RUN_EVENTS)[number]
 
 /**
  * There is no state between `awaiting-signature` and `broadcast`: the signed bytes are on disk before the first send, so a leg that holds
- * them is `broadcast` and is only ever sent again, and a leg without them is asked again. `refund-pending` leads to `refunded` and to
- * nowhere else, so a resumed refund can never lock funds a second time. A refund signature answered `rejected` or `cancelled` leaves the
- * leg `refund-pending`, and so does a forward signature answered `cancelled`; only `rejected` on a forward leg ends it.
+ * them is `broadcast` and is only ever sent again, and a leg without them is asked again. `refund-pending` leads to `refunded`, and to `done`
+ * when the swap was claimed after all (the payee was paid), and to nowhere else, so a resumed refund can never lock funds a second time. A
+ * refund signature answered `rejected` or `cancelled` leaves the leg `refund-pending`, and so does a forward signature answered `cancelled`;
+ * only `rejected` on a forward leg ends it.
  */
 const NEXT: Readonly<Record<RunState, Readonly<Partial<Record<RunEvent, RunState>>>>> = {
   quoted: { ask: 'awaiting-signature', broke: 'failed' },
@@ -27,7 +28,7 @@ const NEXT: Readonly<Record<RunState, Readonly<Partial<Record<RunEvent, RunState
   confirming: { finished: 'done', broke: 'failed', 'refund-due': 'refund-pending' },
   done: {},
   failed: {},
-  'refund-pending': { refunded: 'refunded', rejected: 'refund-pending', cancelled: 'refund-pending' },
+  'refund-pending': { refunded: 'refunded', finished: 'done', rejected: 'refund-pending', cancelled: 'refund-pending' },
   refunded: {}
 }
 
@@ -56,7 +57,7 @@ export function eventForPhase (state: RunState, phase: string): RunEvent | undef
     case 'signed': return state === 'awaiting-signature' ? 'signed' : undefined
     case 'broadcast': return state === 'awaiting-signature' ? 'signed' : undefined
     case 'confirming': return state === 'broadcast' ? 'seen' : undefined
-    case 'done': return state === 'broadcast' || state === 'confirming' ? 'finished' : undefined
+    case 'done': return state === 'broadcast' || state === 'confirming' || state === 'refund-pending' ? 'finished' : undefined
     case 'failed': return state === 'refund-pending' ? undefined : 'broke'
     case 'refund-pending': return state === 'broadcast' || state === 'confirming' ? 'refund-due' : undefined
     case 'refunded': return state === 'refund-pending' ? 'refunded' : undefined

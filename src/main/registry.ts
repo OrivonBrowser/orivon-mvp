@@ -49,8 +49,9 @@ import type { LibraryStore } from './libraries/library-store.js'
 import type { IntegrationsContext } from './registry-integrations.js'
 import { compatSlot, type CompatContext } from './registry-compat.js'
 import { payHostSlot, type PayContext } from './registry-pay.js'
+import { heldUseSlot, type HeldUseContext } from './registry-held-use.js'
 
-export interface SubsystemContext extends IntegrationsContext, CompatContext, PayContext {
+export interface SubsystemContext extends IntegrationsContext, CompatContext, PayContext, HeldUseContext {
   readonly app: App
   /**
    * This process is a private session: it keeps nothing after it ends, so a subsystem that would
@@ -374,10 +375,9 @@ class SubsystemContextImpl implements SubsystemContext {
   }
 
   get payHost (): PayContext['payHost'] { return payHostSlot.get(this) }
+  get heldUse (): HeldUseContext['heldUse'] { return heldUseSlot.get(this) }
 
-  get routes (): RouteService | undefined {
-    return routesSlot.get(this)
-  }
+  get routes (): RouteService | undefined { return routesSlot.get(this) }
 }
 
 /**

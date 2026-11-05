@@ -7,6 +7,7 @@ import { exposeChildHostConnect } from './expose-child-host-connect.js'
 import { exposeEthereum } from './expose-ethereum.js'
 import { exposeNostr } from './expose-nostr.js'
 import { exposeBitcoinProvider } from './expose-bitcoin.js'
+import { exposeWebln } from './expose-webln.js'
 import { installEmbedEventRelay } from './embed-event-relay.js'
 import { installFormWatch } from './form-watch.js'
 import { installManifestHintWatcher } from './manifest-hint.js'
@@ -61,6 +62,8 @@ export function exposeOrdinaryTabSurface (): void {
   exposeNostr()
   // The Bitcoin provider a sats-connect dApp discovers (surface/bitcoin-provider.ts): same order rule, same top frames, same pages left out.
   exposeBitcoinProvider()
+  // `window.webln`, whose one working method pays an invoice through the payment sheet (surface/webln.ts). Same order rule as the provider above.
+  exposeWebln()
   // ADR-0017: routes this tab's own fetch(), XMLHttpRequest and
   // EventSource through orivon.net for a registered app's granted hosts.
   // Must run AFTER exposeOrivon() -- it depends on window.orivon already

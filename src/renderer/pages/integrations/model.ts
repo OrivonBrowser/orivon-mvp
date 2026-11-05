@@ -76,13 +76,16 @@ export const offersControls = (row: Pick<IntegrationRow, 'turnedOff'>): boolean 
 /** Whether a Remove is shown on the row itself, which is the way out of a row Orivon turned off: installed, in a normal window. */
 export const showsRemove = (row: Pick<IntegrationRow, 'turnedOff' | 'builtIn'>, isPrivate: boolean): boolean => row.turnedOff !== undefined && !row.builtIn && !isPrivate
 
-/** What a row says of its health: a word for a working one, the reason for one that needs the person or that is not the one in use. */
+/** Whether the health is Orivon's own failure to start the row, which is nothing the person owes. */
+const couldNotStart = (health: RowHealth): boolean => health.status === 'needs-setup' && health.startFailed === true
+
+/** What a row says of its health: a word for a working one, the reason for one that needs the person or that is not the one in use; for one Orivon could not start, the reason alone. */
 export function healthWords (health: RowHealth): string {
   switch (health.status) {
     case 'working': return 'Working'
     case 'starting': return 'Starting'
     case 'off': return health.reason ?? 'Off'
-    case 'needs-setup': return health.reason === undefined ? 'Needs setup' : `Needs setup: ${health.reason}`
+    case 'needs-setup': return health.reason === undefined ? 'Needs setup' : couldNotStart(health) ? health.reason : `Needs setup: ${health.reason}`
     case 'needs-ok': return health.reason === undefined ? 'Needs your OK' : `Needs your OK: ${health.reason}`
     case 'failing': return health.reason === undefined ? 'Failing' : `Failing: ${health.reason}`
   }
@@ -161,9 +164,11 @@ export interface HealthCard {
   /** The code 'Find one' looks for a provider of. */
   readonly findCode: string | null
   readonly remove: boolean
+  /** 'Report this problem': for a row that fails and one Orivon could not start, when the page can report. A setup the person owes is not a problem to report. */
+  readonly report: boolean
 }
 
-export function healthCard (row: IntegrationRow, snapshot: Snapshot, isPrivate: boolean, canFindOne: boolean): HealthCard {
+export function healthCard (row: IntegrationRow, snapshot: Snapshot, isPrivate: boolean, canFindOne: boolean, canReport: boolean): HealthCard {
   const controls = offersControls(row)
   const keys = snapshot.rows.filter((each) => each.id === row.id)
   const goBack = controls && !row.builtIn
@@ -176,7 +181,8 @@ export function healthCard (row: IntegrationRow, snapshot: Snapshot, isPrivate: 
     ...(controls && row.health.status === 'failing' && row.health.since !== undefined ? { since: row.health.since } : {}),
     goBack,
     findCode: controls && canFindOne && row.health.status === 'needs-setup' && row.health.code !== undefined ? row.health.code : null,
-    remove: showsRemove(row, isPrivate)
+    remove: showsRemove(row, isPrivate),
+    report: controls && canReport && (row.health.status === 'failing' || couldNotStart(row.health))
   }
 }
 

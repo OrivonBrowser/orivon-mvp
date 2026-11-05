@@ -35,13 +35,15 @@ function world () {
   const transport = fakeTransport(fakePortPair().pair)
   const routed: UseCall[] = []
   const asked: string[] = []
+  const heldAsked: string[] = []
   const ctx: UseCtx & { requestGrant: undefined } = {
     requestGrant: undefined,
+    heldUse: { needed: (origin) => { heldAsked.push(origin); return true }, ask: async (origin) => { heldAsked.push(origin); return { refused: false, takenBack: [] } } },
     askCodeGrant: async (origin): Promise<CodeGrantAnswer> => { asked.push(origin); return { decision: 'remembered', groups: [{ code: NET, groups: ['read'] }] } },
     standards: { useRouter: { hasProvider: () => true, call: async (call) => { routed.push(call); return 7 } } }
   }
   const grantRead = (principal: string): void => { real.grant(principal, real.plan(principal, [NET]), { decision: 'remembered', groups: [{ code: NET, groups: ['read'] }] }, { askedAtInstall: true }) }
-  return { calls, ledger, broker, transport, routed, asked, ctx, grantRead }
+  return { calls, ledger, broker, transport, routed, asked, heldAsked, ctx, grantRead }
 }
 
 const running = (id: string): boolean => id === ID
@@ -58,6 +60,7 @@ describe('use.* from the page of an extension', () => {
 
     expect(response).toEqual({ id: 'req-1', ok: true, result: [{ code: NET, functions: ['getBlockHeight', 'getUTXOs'] }] })
     expect(w.asked).toEqual([])
+    expect(w.heldAsked, 'an extension is not asked again about a grant it was asked about at install').toEqual([])
   })
 
   it('answers null for a code it holds nothing of, never asks, and keeps no grant from the asking', async () => {

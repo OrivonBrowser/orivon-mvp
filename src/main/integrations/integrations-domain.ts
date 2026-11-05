@@ -17,6 +17,7 @@ import type { LoadMode, LoadRow } from '../../protocols/resolution/load-order.js
 import type { EntryRef, EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
+import { problemReportPath } from '../diagnostics/problem-hook.js'
 import { builtInExtensionIdOf } from './builtins/extensions.js'
 import { applyLoadOrder } from './builtins/loading.js'
 import { MAX_ROWS } from './entry-codec.js'
@@ -24,6 +25,8 @@ import { entryCommands } from './entry-commands.js'
 import type { DetailFacts } from './entry-detail.js'
 import type { ChangeRefusal, IntegrationsService } from './integrations-service.js'
 import type { RemoveRefusal, RemoveResult } from './remove-integration.js'
+import { typeWords } from './install-refusals.js'
+import { integrationNotes, integrationProblem } from './integration-problems.js'
 import { forgetHandler, sweepIdleChoices } from './link-scheme-rows.js'
 import { isVerifiedImplementation } from '../../integrations/grant-record.js'
 import { defaultHealth, pageList, withBlockLists, withVerified } from './page-rows.js'
@@ -74,6 +77,10 @@ export interface IntegrationsDomainDeps {
   readonly findOne?: (code: string, caller: InternalCaller) => void
   /** Opens the sheet that finds a source for a record type nobody gathers. Without it a 'no source yet' row only says so. */
   readonly findSource?: (recordType: string, caller: InternalCaller) => void
+  /** Opens the report page, in a tab of the window that asked, at `path` (`/problem/<id>` for a noted failure, `/` for the plain form). Without it the Health view offers no report. */
+  readonly openReport?: (path: string, caller: InternalCaller) => void
+  /** The clock the notes of failures are timed by. */
+  readonly now?: () => number
   /** What an integration's own page reads of the browser. Without it the page has none. */
   readonly detail?: DetailFacts
   /** The node runner of an installed network node: whether an integration has one the browser can open now, and opening it in a sheet over the page that asked. Without it the page offers none. */
@@ -175,7 +182,8 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
             isPrivate: service.privateSession,
             canAddFromSite: !service.privateSession && deps.installFrom !== undefined,
             canFindOne: deps.findOne !== undefined,
-            canFindSource: deps.findSource !== undefined
+            canFindSource: deps.findSource !== undefined,
+            canReportProblem: deps.openReport !== undefined
           }
         case 'list': {
           const entries = service.entries()
@@ -360,6 +368,20 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (!isText(request.id, MAX_ID_LENGTH)) return INVALID
           if (deps.accountSetup === undefined) return { ok: false, reason: 'unavailable' }
           return deps.accountSetup.open(request.id, caller)
+        }
+        case 'reportProblem': {
+          if (!isText(request.id, MAX_ID_LENGTH)) return INVALID
+          if (deps.openReport === undefined) return { ok: false, reason: 'unavailable' }
+          const { id } = request
+          const rows = service.entries().filter((row) => row.id === id)
+          if (rows.length === 0) return reply('unknown-entry')
+          // Only what the page lists as failing or not started, by the health it reads; a row Orivon turned off lists neither.
+          const failing = rows.filter((row) => !turnedOff(row))
+            .map((row) => ({ id: row.id, name: row.name, typeWords: typeWords(row.type), health: (deps.healthOf ?? defaultHealth)(row) }))
+            .find((row) => integrationProblem(row) !== undefined)
+          if (failing === undefined) return reply('wrong-state')
+          deps.openReport(problemReportPath(integrationNotes.note(failing, (deps.now ?? Date.now)())), caller)
+          return { ok: true }
         }
         case 'findSource': {
           // The type must be one a site can be loaded from, since the page's word is all main has for it.

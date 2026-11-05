@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildSiteTrust, providerIdFor, web3Score, withProviderVerdict } from '../site-trust.js'
+import { buildSiteTrust, providerIdFor, servedUnprotected, web3Score, withProviderVerdict } from '../site-trust.js'
 import type { Placement } from '../site-trust.js'
 import type { ProviderVerdict } from '../../../trust/score-provider.js'
 import { NO_MIX } from '../../../trust/score-mix.js'
@@ -178,6 +178,17 @@ describe('buildSiteTrust -- the Website level and a .eth name', () => {
 
   it('shows no Unprotected mark under a developer override of the level', () => {
     expect(web3Score(buildSiteTrust('https://site.eth', null, false, undefined, undefined, 2_000, server(false), 3))).toMatchObject({ level: 3, unprotected: false })
+  })
+
+  it('reads a page as served unprotected only when a plain-HTTP server stands alone behind its files, whatever level is shown for it', () => {
+    const trustOf = (evidence: NameEvidence | undefined, override?: 1 | 2 | 3 | 4) => buildSiteTrust('https://site.eth', null, false, undefined, undefined, 2_000, evidence, override)
+    expect(servedUnprotected(trustOf(server(false)))).toBe(true)
+    expect(servedUnprotected(trustOf(server(false), 3))).toBe(true)
+    expect(servedUnprotected(trustOf(server(true)))).toBe(false)
+    expect(servedUnprotected(trustOf(proven))).toBe(false)
+    expect(servedUnprotected(trustOf({ ...proven, plainHttp: true, content: { source: 'live', tree: TREE, pointersVerified: true } }))).toBe(false)
+    expect(servedUnprotected(trustOf(undefined))).toBe(false)
+    expect(servedUnprotected(null)).toBe(false)
   })
 
   it('a .eth name through DNSLink meets DDOC but is not trustlessly named: Website Level 2, Delivery Level 1', () => {

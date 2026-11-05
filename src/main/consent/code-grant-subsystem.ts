@@ -8,20 +8,23 @@
 
 import type { Subsystem, SubsystemContext } from '../registry.js'
 import { publishAskCodeGrant } from '../registry.js'
+import { publishHeldUse } from '../registry-held-use.js'
 import { scoreLevelOverrideFor } from '../dev/score-levels.js'
 import { extensionNamesForOrigin } from '../extensions/site-reach-runner.js'
 import { isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
-import { watchCaller } from './ask-caller.js'
+import { tabIdOf, watchCaller } from './ask-caller.js'
 import { codeFactsOf, connectionsRefresherOf } from './code-grant-facts.js'
 import { createCodeGrantPrompt } from './code-grant-prompt.js'
 import { createCodeGrantAsker } from './code-grant-request.js'
+import { createHeldUse } from './held-use.js'
 import { inSiteTabOf } from './hidden-page-wiring.js'
 import { catalogueSheetSourceFor } from '../integrations/catalogue-sheet-source.js'
 import { onTheFlySheetSourceFor } from '../integrations/on-the-fly-sheet-source.js'
 import { missingProviderSheetFor } from './missing-provider-wiring.js'
 import type { PendingGrantPrompts } from './request-grant.js'
 import { softeningLookupFromContext } from './score-softening.js'
-import { loadedUnderOrigin } from '../verifier/loaded-under-origin.js'
+import { loadedUnderOrigin, onPlainHttp } from '../verifier/loaded-under-origin.js'
+import { uncheckedSourceNow } from '../verifier/verifier-subsystem.js'
 import { walletConnect } from '../wallet/connect-hook.js'
 
 export const codeGrantSubsystem: Subsystem = {
@@ -34,6 +37,9 @@ export const codeGrantSubsystem: Subsystem = {
     const standards = ctx.standards
     if (standards === undefined) return
     const broker = ctx.broker
+    const inTab = inSiteTabOf(ctx)
+    // A grant the site holds is asked about again when a page that came over plain HTTP uses it, sheet or none, so this is published before the sheet below can end the setup.
+    publishHeldUse(ctx, createHeldUse({ inTab, onPlainHttp, source: uncheckedSourceNow }))
     // Listed fresh on every question, as `request-grant-subsystem.ts` does: a stale list would be the wrong list to show.
     const extensionsOnSite = async (origin: string): Promise<readonly string[]> => {
       const extensions = ctx.extensions
@@ -46,6 +52,6 @@ export const codeGrantSubsystem: Subsystem = {
     if (sheet === undefined) return
     // ONE map for the whole running app: two tabs of one site share a queue, so a site is never asked twice at once.
     const turns: PendingGrantPrompts = new Map()
-    publishAskCodeGrant(ctx, createCodeGrantAsker({ plan: (origin, codes, groups) => broker.use.plan(origin, codes, groups), show, watch: watchCaller, inTab: inSiteTabOf(ctx), turns, afterAllow: sheet.afterAllow, loadedUnder: loadedUnderOrigin }))
+    publishAskCodeGrant(ctx, createCodeGrantAsker({ plan: (origin, codes, groups) => broker.use.plan(origin, codes, groups), show, watch: watchCaller, inTab, turns, afterAllow: sheet.afterAllow, loadedUnder: async (origin, caller) => await loadedUnderOrigin(origin, tabIdOf(caller)) }))
   }
 }

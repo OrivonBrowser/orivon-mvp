@@ -11,7 +11,8 @@ export interface RunnerStatusFacts {
 
 export function runnerStatusWords ({ state, condition, background }: RunnerStatusFacts): string {
   if (condition?.status === 'failing') return `Failing: ${condition.reason}`
-  if (condition?.status === 'needs-setup') return `Needs setup: ${condition.reason}`
+  // A host Orivon could not start is not a setup the person owes: its reason alone, as the popup and the Health view say it.
+  if (condition?.status === 'needs-setup') return condition.startFailed === true ? condition.reason : `Needs setup: ${condition.reason}`
   switch (state) {
     case 'running':
       return background ? 'Running in the background' : 'Running'

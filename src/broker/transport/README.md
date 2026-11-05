@@ -86,6 +86,12 @@ starts another wait, and then it answers null, as `app.nextOpenUrl` does. Only a
 abandon message for it, and it stays on the control bucket. The handler is `ctx.compat.ethereumEvents`; the events it answers
 are for the origin of the sending frame alone.
 
+`compat.webln` carries `{ method: 'sendPayment', params: { invoice } }` (the invoice 1 to 4096 characters, the same cap the BOLT 11
+decoder holds) or `{ method: 'status', params: { id, since? } }` (`since` is `asking` or `paying`), exact keys and nothing else. Its handler
+(`ctx.compat.webln`) carries `payGrant` in its tools (every shim's tools do; only this handler uses it), the site's right to ask for a payment, acquired through
+the same path as `orivon.pay`'s (`acquirePayGrant`), so the question is asked once per site and the shim holds no grant of its own. The
+payment itself enters the payment gate through its internal entry (`src/main/payments/compat-webln.ts`).
+
 ### `use.request`, `use.call` and `use.cancel` ([`dispatch/use.ts`](dispatch/use.ts), [`use-validation.ts`](use-validation.ts))
 
 **The browser owns the deadline, the caller and the depth.** `use.call` carries `{ code, fn, args }` and nothing else: a
@@ -105,6 +111,15 @@ in the visit) is `null`, so a repeat tells a page nothing a first answer did not
 `platformCode`, and it ends all asking for the visit: every code asked afterwards that is not already granted in full is
 `null` with no question, whatever its spelling (a profile, a lower minor, a code nobody defines). With something to ask and
 nothing to ask it, the request is `unavailable`.
+
+**A broad group given while the files were checked is asked about again when a page that came over plain HTTP uses it.** After the request's own question,
+`askForCodes` asks `ctx.heldUse` (`HeldUse` in [`../use-contracts.ts`](../use-contracts.ts)) whether the sender's document came over plain HTTP and the person
+holds a group of the codes asked for that the load of a server's files would ask about. If so it asks the person, taking the frame's place for a question as the
+request's own question does, before any handle is built. A no (`refused`) is answered as a fresh Not now is: `denied`, no `platformCode`, the codes
+taken back declined for the visit. A yes leaves the groups kept as given under plain HTTP (`confirmGivenUnder`), so the same page is not asked twice; groups the person
+switched off are taken back, and a code left with no group is declined and answers `null`. A page that left while the question was open is `closed` and nothing is
+declined. The broker only holds the frame to the question and reads the answer: what counts as plain HTTP, which groups are held and the question itself are
+main's (`src/main/consent/held-use.ts`), and an extension is never asked. `use.call` is not asked again: a handle already built is used as it was given.
 
 **One question per frame.** A frame has at most one question open: a `use.request` that would ask while the frame's earlier
 question is unanswered is `limit`, so the person's queue of questions is never filled by a page. The place is held until the
@@ -134,7 +149,9 @@ has decided to show a sheet. The payload holds no origin, tab or permission, and
 **Only a secure page can ask.** A page whose origin is plain `http:` to a name that is not this computer is answered `unavailable` before the question is drawn
 (`isSecurePageOrigin` in [`../policy/origin.ts`](../policy/origin.ts): `https:`, a local file, or `http:` to `localhost` or a loopback address pass). Its script is
 written by whoever is on the way to it, and with the script the address a payment is made to; the browser's gate (`src/main/payments/pay-request.ts`) checks the
-same line again, so a payment main builds for a page is held to it too.
+same line again, so a payment main builds for a page is held to it too. The gate draws one more line the transport cannot: a page under an `https:` name whose files
+came over plain HTTP with nothing checking them (a `.eth` name loaded through its `content.http` record) is answered `unavailable` as well, read from the browser's own
+trust for that tab at the call and again after the question, so a page that turned unprotected meanwhile is shown no sheet.
 
 **The site's right to ask is drawn here and held by the host.** `grant` asks the person through the question `use.request` draws (one
 question per frame at a time, an answer recorded only while the page is still on its origin) for the `request` group of `PAY_0_1`,

@@ -14,7 +14,7 @@ import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { DEFAULT_LOAD_ORDER } from '../../protocols/resolution/load-order.js'
 import type { InstalledRows, LoadRow } from '../../protocols/resolution/load-order.js'
 import { PARTITION_HEADER, ROUTE_HEADER } from '../../loader/fetch/content-root.js'
-import { installFileFailureWatch, installPartitionStamp } from './partition-stamp.js'
+import { installDocumentLoadWatch, installFileFailureWatch, installPartitionStamp } from './partition-stamp.js'
 import { forEachWebsiteSession, websiteSessions } from '../sessions/website-sessions.js'
 import { createVerifierRequests } from './verifier-requests.js'
 import { createKeptInTheNode } from './kept-in-the-node.js'
@@ -260,8 +260,9 @@ export async function siteWorkersDropped (origin: string): Promise<void> {
   await choiceWorkers?.settled(origin)
 }
 
-/** Which sites a load from a source nothing can check is held for; set once the broker exists, until when none is. */
+/** Which sites a load from a source nothing can check is held for, and the question a use of a held grant asks; set once the broker exists, until when none is. */
 let uncheckedSource: UncheckedSource | undefined
+export const uncheckedSourceNow = (): UncheckedSource | undefined => uncheckedSource
 
 /**
  * Hands the verifier what it needs to hold a site that holds a broad grant not yet confirmed for a server's files, and to ask the
@@ -376,7 +377,7 @@ export const verifierSubsystem: Subsystem = {
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
     installCertificateCheck(session.defaultSession, sessionHooks)
     // The shared session and each session of its own a website gets: any of them can load a `.eth` page.
-    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel, stampedChoiceOf); installFileFailureWatch(target); installListeningGate(target, sessionHooks) })
+    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel, stampedChoiceOf); installFileFailureWatch(target); installDocumentLoadWatch(target); installListeningGate(target, sessionHooks) })
     const host = new HostSupervisor({
       fork: hostForker({ module: join(__dirname, 'verifier-host.js'), serviceName: 'Orivon verifier', prefix: '[verifier]', unlimited: process.env['ORIVON_VERIFIER_LOG'] === '1' }),
       config: async () => await buildHostConfig(hostConfigInputs),

@@ -32,6 +32,8 @@ interface Options {
   readonly expectedAmount?: number
   readonly blocks?: number
   readonly save?: (record: BoltzSwapRecord) => Promise<void>
+  /** The Account the key source names for the key it reserves. */
+  readonly account?: string
 }
 
 function rig (options: Options = {}) {
@@ -53,7 +55,7 @@ function rig (options: Options = {}) {
   let index = 0
   const reserve = vi.fn(async () => {
     index += 1
-    return { index, publicKey: keyOf(10 + index) }
+    return { index, publicKey: keyOf(10 + index), ...(options.account === undefined ? {} : { account: options.account }) }
   })
   const saved: BoltzSwapRecord[] = []
   const save = vi.fn(options.save ?? (async (record: BoltzSwapRecord) => { saved.push(record) }))
@@ -173,6 +175,15 @@ describe('preparing the swap after the person has paid', () => {
     expect(prepared).toEqual({ input: AMOUNT + FEE, output: AMOUNT, fee: { asset: BITCOIN, amount: FEE }, target: saved[0]?.address })
     expect(prepared.target.startsWith('bc1p')).toBe(true)
     expect(changesOnPrepare(leg, prepared)).toEqual([])
+  })
+
+  it('keeps the Account the refund key is of with the swap, and none when the key source names none', async () => {
+    const named = rig({ account: 'Savings' })
+    await named.facilitator.prepare(await legOf(named.facilitator), { destination: invoice() })
+    expect(named.saved[0]).toMatchObject({ account: 'Savings' })
+    const unnamed = rig()
+    await unnamed.facilitator.prepare(await legOf(unnamed.facilitator), { destination: invoice() })
+    expect(unnamed.saved[0]).not.toHaveProperty('account')
   })
 
   it('asks the service in lowercase whatever case the invoice was handed over in', async () => {

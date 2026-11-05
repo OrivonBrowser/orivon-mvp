@@ -191,6 +191,15 @@ describe('preparing a leg', () => {
     expect((error as UniswapRefusal).reason).toBe(reason)
   })
 
+  it('says before prepare which payees it would refuse, and sends nothing anywhere to do so', async () => {
+    const { facilitator } = rig(prices)
+    const leg = await legOf(facilitator, request('ETH', 'USDC', 1_500_000_000n))
+    expect(await facilitator.checkDestination?.(leg, PAYEE)).toBeUndefined()
+    expect(await facilitator.checkDestination?.(leg, USDC)).toMatch(/token contract/)
+    expect(await facilitator.checkDestination?.(leg, 'shop.eth')).toMatch(/not an Ethereum address/)
+    expect(await facilitator.checkDestination?.({ ...leg, mechanism: 'transfer' as const } as Leg, PAYEE)).toMatch(/not a leg/)
+  })
+
   it('refuses a leg that is not a swap of this facilitator, or whose target is not the pinned router', async () => {
     const { facilitator } = rig(prices)
     const leg = await legOf(facilitator, request('ETH', 'USDC', 1_500_000_000n))

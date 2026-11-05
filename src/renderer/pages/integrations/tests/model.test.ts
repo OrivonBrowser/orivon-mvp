@@ -101,25 +101,48 @@ describe('the cards of the Health view', () => {
   it('offers the built-in instead for an installed row that can go back, and Find one for a code nobody answers', () => {
     const installed = row('https://s.example#n', 'ETH_NET_0_1', 0, { builtIn: false, site: 's.example', health: { status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' } })
     const data = snapshot([installed, row('builtin:helios', 'ETH_NET_0_1', 1)], [group('ETH_NET_0_1', { canGoBack: true }), group('BTC_NET_0_1', { canGoBack: true })])
-    const card = healthCard(installed, data, false, true)
+    const card = healthCard(installed, data, false, true, false)
     expect(card).toMatchObject({ typeWords: 'Network node', words: 'Needs setup: no Ethereum node', findCode: 'ETH_NET_0_1_READONLY', remove: false })
     expect(card.goBack.map((each) => each.key)).toEqual(['ETH_NET_0_1'])
     expect(card.since).toBeUndefined()
-    expect(healthCard(installed, data, false, false).findCode).toBeNull()
+    expect(healthCard(installed, data, false, false, false).findCode).toBeNull()
   })
 
   it('offers no way back for a built-in, and says since when a row fails', () => {
     const builtIn = row('builtin:ipfs-node', 'IPFS_0_1', 0, { health: { status: 'failing', reason: 'It stopped', since: 1_700_000_000_000 } })
-    const card = healthCard(builtIn, snapshot([builtIn], [group('IPFS_0_1', { canGoBack: true })]), false, true)
+    const card = healthCard(builtIn, snapshot([builtIn], [group('IPFS_0_1', { canGoBack: true })]), false, true, false)
     expect(card).toMatchObject({ words: 'Failing: It stopped', since: 1_700_000_000_000, goBack: [], findCode: null, remove: false })
+  })
+
+  it('offers Report this problem on a row that fails and on one Orivon could not start, when the page can report', () => {
+    const failing = row('https://s.example#n', 'k', 0, { builtIn: false, health: { status: 'failing', reason: 'did not answer 3 times', since: 1 } })
+    const notStarted = row('https://s.example#m', 'k', 1, { builtIn: false, health: { status: 'needs-setup', reason: 'Could not start in the background', startFailed: true } })
+    const data = snapshot([failing, notStarted], [])
+    expect(healthCard(failing, data, false, true, true).report).toBe(true)
+    expect(healthCard(notStarted, data, false, true, true)).toMatchObject({ report: true, words: 'Could not start in the background' })
+    expect(healthCard(failing, data, false, true, false).report).toBe(false)
+    expect(healthCard(notStarted, data, false, true, false).report).toBe(false)
+  })
+
+  it('offers no report on a row that waits for the person, whose setup is not Orivon\'s to report', () => {
+    const waiting = row('https://s.example#n', 'k', 0, { builtIn: false, health: { status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' } })
+    const capped = row('https://s.example#m', 'k', 1, { builtIn: false, health: { status: 'needs-setup', reason: 'Too many integrations run in the background' } })
+    const publisher = row('https://s.example#p', 'k', 2, { builtIn: false, health: { status: 'needs-ok', reason: 'new publisher' } })
+    const data = snapshot([waiting, capped, publisher], [])
+    for (const each of [waiting, capped, publisher]) expect(healthCard(each, data, false, true, true).report).toBe(false)
+  })
+
+  it('offers no report on a row Orivon turned off, whatever it reported before', () => {
+    const revoked = row('https://s.example#n', 'k', 0, { builtIn: false, turnedOff: 'It sent addresses away.', health: { status: 'failing', reason: 'x', since: 1 } })
+    expect(healthCard(revoked, snapshot([revoked], []), false, true, true).report).toBe(false)
   })
 
   it('reads Turned off by Orivon with Remove and nothing else, for an installed row in a normal window', () => {
     const revoked = row('https://s.example#n', 'k', 0, { builtIn: false, turnedOff: 'It sent addresses away.', health: { status: 'needs-setup', reason: 'no node', code: 'X' } })
     const data = snapshot([revoked], [group('k', { canGoBack: true })])
-    expect(healthCard(revoked, data, false, true)).toMatchObject({ words: 'Turned off by Orivon: It sent addresses away.', goBack: [], findCode: null, remove: true })
-    expect(healthCard(revoked, data, true, true).remove).toBe(false)
-    expect(healthCard({ ...revoked, builtIn: true }, data, false, true).remove).toBe(false)
+    expect(healthCard(revoked, data, false, true, true)).toMatchObject({ words: 'Turned off by Orivon: It sent addresses away.', goBack: [], findCode: null, remove: true })
+    expect(healthCard(revoked, data, true, true, true).remove).toBe(false)
+    expect(healthCard({ ...revoked, builtIn: true }, data, false, true, true).remove).toBe(false)
   })
 })
 
@@ -155,6 +178,11 @@ describe('the words', () => {
     expect(healthWords({ status: 'needs-setup', reason: 'no Ethereum node' })).toBe('Needs setup: no Ethereum node')
     expect(healthWords({ status: 'failing' })).toBe('Failing')
     expect(healthWords({ status: 'needs-ok', reason: 'new publisher' })).toBe('Needs your OK: new publisher')
+  })
+
+  it('says that Orivon could not start a row in the reason alone, not as a setup the person owes', () => {
+    expect(healthWords({ status: 'needs-setup', reason: 'Could not start in the background', startFailed: true })).toBe('Could not start in the background')
+    expect(healthWords({ status: 'needs-setup', reason: 'Too many integrations run in the background' })).toBe('Needs setup: Too many integrations run in the background')
   })
 
   it('reads a row Orivon turned off with the reason, and offers it no control but Remove', () => {

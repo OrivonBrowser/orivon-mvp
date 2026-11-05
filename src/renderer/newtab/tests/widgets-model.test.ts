@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bodyHeight, boxOf, COLUMN_WIDTH, DEFAULT_BODY_HEIGHT, hasRoom, NO_WIDGETS, readPlacement, readWidgets, sameBox, spansBothColumns } from '../widgets-model.js'
+import { bodyHeight, boxOf, cellStep, COLUMN_WIDTH, DEFAULT_BODY_HEIGHT, hasRoom, NO_WIDGETS, readPlacement, readWidgets, sameBox, spansBothColumns } from '../widgets-model.js'
 
 const WEATHER = { id: 'https://weather.eth#widget:weather', name: 'Weather', origin: 'weather.eth', minWidth: 200, minHeight: 240 }
 
@@ -65,5 +65,35 @@ describe('where a widget sits in the page', () => {
     expect(sameBox(box, { ...box, y: 300.4 })).toBe(true)
     expect(sameBox(box, { ...box, y: 300.5 })).toBe(false)
     expect(sameBox(box, { ...box, width: 289 })).toBe(false)
+  })
+})
+
+describe('what a measured cell asks for', () => {
+  const box = { x: 24, y: 300, width: 290, height: 180 }
+  const fresh = { asked: false, placed: false, last: null, failed: null }
+
+  it('asks for a widget once its cell has room, and not before', () => {
+    expect(cellStep(fresh, box)).toBe('ask')
+    expect(cellStep(fresh, { ...box, height: 0 })).toBe('wait')
+  })
+
+  it('leaves a request that main has not answered yet', () => {
+    expect(cellStep({ ...fresh, asked: true, last: box }, { ...box, y: 340 })).toBe('wait')
+  })
+
+  it('asks again for a refused place only when the cell has another size', () => {
+    const refused = { ...fresh, failed: box }
+    expect(cellStep(refused, box)).toBe('wait')
+    expect(cellStep(refused, { ...box, y: 340 })).toBe('wait')
+    expect(cellStep(refused, { ...box, width: 240 })).toBe('ask')
+    expect(cellStep(refused, { ...box, height: 200 })).toBe('ask')
+  })
+
+  it('tells main a placed widget moved, and not that it only shivered', () => {
+    const placed = { asked: true, placed: true, last: box, failed: null }
+    expect(cellStep(placed, box)).toBe('wait')
+    expect(cellStep(placed, { ...box, y: 300.4 })).toBe('wait')
+    expect(cellStep(placed, { ...box, y: 340 })).toBe('follow')
+    expect(cellStep(placed, { ...box, width: 0 })).toBe('wait')
   })
 })

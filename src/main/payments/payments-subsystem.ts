@@ -35,6 +35,7 @@ import { createBoltzExecutor } from './executors/boltz.js'
 import type { BoltzPorts } from './executors/boltz-ports.js'
 import { createBoltzPorts, createRouterBoltzClient } from './executors/boltz-router-ports.js'
 import { createDirectTransferExecutor } from './executors/direct-transfer.js'
+import { CHANNEL_EXECUTOR_ID, createChannelExecutor } from './executors/facilitator-channel.js'
 import type { PaymentPorts } from './executors/direct-transfer.js'
 import type { LegExecutor } from './executors/executor.js'
 import { createNonceLedger } from './executors/nonce-ledger.js'
@@ -45,9 +46,10 @@ import type { RouterPortsDeps } from './executors/router-ports.js'
 import { createUniswapExecutor } from './executors/uniswap.js'
 import type { UniswapPorts } from './executors/uniswap.js'
 import { createCallPort } from './executors/uniswap-ports.js'
+import { createChannelFacilitators } from './channel-facilitators.js'
 import { createFacilitatorRegistry } from './facilitator-registry.js'
-import { createHoldings, firstHoldingsAccount } from './holdings.js'
-import { devPaymentsSeam } from './dev-fake-executor.js'
+import { createHoldings, firstHoldingsAccount, mainAccountName } from './holdings.js'
+import { devPaymentsSeam, devReceiptsProvable, withDevQuoters } from './dev-fake-executor.js'
 import type { StoredPayment } from './in-progress-model.js'
 import { createPaymentRunner } from './runner.js'
 import type { PaymentRunner } from './runner.js'
@@ -95,6 +97,8 @@ export interface PaymentsOptions {
   /** Whether a mainnet receipt can be proven (the built-in light client is on). */
   readonly receiptsProvable: () => boolean
   readonly now: () => number
+  /** Counts a malformed answer against the installed integration behind `principal`. */
+  readonly strike?: (principal: string, reason: string) => void
   /** Where the rules are kept. Without it they are kept in memory only. */
   readonly rules?: PaymentRulesStore
   /** `<userData>/payments`, where the swaps made at Boltz are kept; left out, they are kept in memory only. */
@@ -118,7 +122,17 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
   const portsFor = (origin: string): ThorchainPorts => createThorchainPorts(routerDeps())(origin)
   const boltzPortsFor = (origin: string): BoltzPorts => createBoltzPorts(routerDeps())(origin)
   const boltzSwaps = openSwapStore({ ...(options.dir === undefined ? {} : { dir: options.dir }), now: options.now })
-  const boltz = { now: options.now, network: options.boltzNetwork ?? 'mainnet', swaps: boltzSwaps, portsFor: boltzPortsFor, clientFor: (origin: string) => createRouterBoltzClient(() => routerDeps().callInternal, origin) }
+  const boltz = {
+    now: options.now,
+    network: options.boltzNetwork ?? 'mainnet',
+    swaps: boltzSwaps,
+    portsFor: boltzPortsFor,
+    clientFor: (origin: string) => createRouterBoltzClient(() => routerDeps().callInternal, origin),
+    accountName: async (): Promise<string | undefined> => {
+      const readers = options.readers()
+      return readers === undefined ? undefined : await mainAccountName(readers.service, 'BTC_0_1')
+    }
+  }
   const nonces = createNonceLedger()
   const direct = { now: options.now, testNetworks: options.testNetworks, receiptsProvable: options.receiptsProvable, portsFor, nonces }
   const swaps = {
@@ -127,8 +141,10 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     receiptsProvable: options.receiptsProvable,
     portsFor: (origin: string): UniswapPorts => ({ ...portsFor(origin), call: createCallPort(options.provenRead() ?? noProvenRead, origin) })
   }
+  const channel = createChannelFacilitators({ entries: options.entries, callInternal: options.callInternal, strike: options.strike ?? (() => undefined), now: options.now, receiptsProvable: options.receiptsProvable })
   const registry = createFacilitatorRegistry({
     entries: options.entries,
+    installed: channel,
     sources: [directTransferSource(direct), uniswapSource(swaps), thorchainSource({ now: options.now, receiptsProvable: options.receiptsProvable, portsFor }), boltzSource(boltz)],
     privateSession: options.privateSession
   })
@@ -138,6 +154,16 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     [BOLTZ_FACILITATOR_ID, createBoltzExecutor({ now: options.now, network: boltz.network, swaps: boltzSwaps, portsFor: boltzPortsFor })],
     [THORCHAIN_ID, createThorchainExecutor({ now: options.now, receiptsProvable: options.receiptsProvable, portsFor, nonces })]
   ])
+  const payoutClaims = new Set<string>()
+  const channelExecutors = new Map<string, LegExecutor>()
+  const channelExecutorFor = (facilitatorId: string): LegExecutor | undefined => {
+    if (!channel.isInstalled(facilitatorId)) return undefined
+    const have = channelExecutors.get(facilitatorId)
+    if (have !== undefined) return have
+    const made = createChannelExecutor({ now: options.now, receiptsProvable: options.receiptsProvable, portsFor, nonces, claims: payoutClaims, stepsOf: channel.stepsOf, statusOf: channel.statusOf }, facilitatorId)
+    channelExecutors.set(facilitatorId, made)
+    return made
+  }
   const rules = options.rules ?? createPaymentRulesStore({ path: null })
   const ruleSettings = createPaymentRulesSettings({ store: rules, facilitatorIds: registry.rowIds, shielding: registry.shielding })
   const holdings = createHoldings({
@@ -162,8 +188,8 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     facilitators: registry.active,
     supportedAssets: registry.supportedAssets,
     holdings: async (origin) => options.privateSession ? [] : await holdings(origin),
-    executorFor: (facilitatorId) => options.privateSession ? undefined : executors.get(facilitatorId),
-    executorIds: () => new Set([...executors.values()].map((executor) => executor.id)),
+    executorFor: (facilitatorId) => options.privateSession ? undefined : executors.get(facilitatorId) ?? channelExecutorFor(facilitatorId),
+    executorIds: () => new Set([...executors.values()].map((executor) => executor.id).concat(CHANNEL_EXECUTOR_ID)),
     portsFor,
     rules: rules.rules,
     priority: registry.priority,
@@ -240,8 +266,9 @@ export const paymentsSubsystem: Subsystem = {
       readers: walletReaders,
       triage: () => walletServices()?.triage.state() ?? emptyTriageState(),
       testNetworks: () => environment?.testNetworks() ?? false,
-      receiptsProvable: () => environment?.receiptsProvable() ?? false,
+      receiptsProvable: () => devReceiptsProvable() || (environment?.receiptsProvable() ?? false),
       now: Date.now,
+      strike: (principal, reason) => { ctx.integrationHost?.lifetime.strike(principal, 'malformed', reason) },
       rules: createPaymentRulesStore({ path: ctx.privateSession ? null : paymentRulesPath(ctx.app.getPath('userData')) }),
       ...(ctx.privateSession ? {} : { dir: join(ctx.app.getPath('userData'), 'payments') }),
       boltzNetwork: boltzTestUrl() === undefined ? 'mainnet' : 'regtest'
@@ -250,7 +277,7 @@ export const paymentsSubsystem: Subsystem = {
     const dev = devPaymentsSeam(services)
     if (dev?.rules !== undefined) providePaymentRules(dev.rules)
     // A test build also plans over the fake facilitators, so a payment sheet has routes to rank with no network.
-    started = dev === undefined ? services : { ...services, facilitators: (origin) => [...services.facilitators(origin), ...dev.quoters], supportedAssets: () => { const known = services.supportedAssets(); return [...known, ...dev.assets.filter((extra) => !known.some((have) => sameAsset(have.asset, extra.asset)))] } }
+    started = dev === undefined ? services : { ...services, facilitators: (origin) => withDevQuoters(services.facilitators(origin), dev.quoters), supportedAssets: () => { const known = services.supportedAssets(); return [...known, ...dev.assets.filter((extra) => !known.some((have) => sameAsset(have.asset, extra.asset)))] } }
     runner = createPaymentRunner({
       ...(ctx.privateSession ? {} : { dir: join(ctx.app.getPath('userData'), 'payments') }),
       privateSession: ctx.privateSession,

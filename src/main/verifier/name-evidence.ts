@@ -6,7 +6,8 @@
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { pointerChainVerdict } from '../../protocols/resolution/pointer-chain.js'
 import { shortDnslinkValue } from '../../protocols/resolution/pointer-text.js'
-import { HELIOS, rootId, unprovenSourceOf } from '../../protocols/resolution/records.js'
+import { loadedUnderOf, unprovenFirstHop } from '../../protocols/resolution/loaded-under.js'
+import { HELIOS, rootId } from '../../protocols/resolution/records.js'
 import { recordTypeOf } from '../../protocols/resolution/walk.js'
 import type { AnsweredBy, ContentPointer, PointerStep, Provenance, RecordType, SourceFailure } from '../../protocols/resolution/records.js'
 import { BUILTIN_ROW_IDS, CHECK_WORDS, rowNameOf } from '../../protocols/resolution/load-order.js'
@@ -150,11 +151,7 @@ function serverEvidence (provenance: SiteProvenance): ContentEvidence | undefine
 }
 
 /** The Ethereum node or the installed name resolver that said where the name points without proving it, when the first hop came from one. */
-function unprovenNode (provenance: SiteProvenance): string | undefined {
-  const first = provenance.pointers[0]
-  if (first?.step !== 'contenthash') return undefined
-  return unprovenSourceOf(first.provenance)
-}
+const unprovenNode = (provenance: SiteProvenance): string | undefined => unprovenFirstHop(provenance.pointers)
 
 /**
  * Why the identity the source reported is not one the record allows, checked here as the host checked it, since a report is the source's word
@@ -193,15 +190,11 @@ function contentOf (provenance: SiteProvenance, pointersVerified: boolean): Cont
 }
 
 /**
- * Whether the load behind `provenance` was one Orivon checked: its bytes were checked against hashes the name gave (a web server's files were not), and the
- * first pointer was not a node's word that it cannot prove. What a grant given during the load is recorded as, so that broad grants given while it was
- * checked are asked about again on the first load that is not. A load that was not says over which transport: only a plain HTTP server is
- * `unchecked-http`, and every other unchecked source reads as the stricter `unchecked-https`.
+ * Whether the load behind `provenance` was one Orivon checked (`../../protocols/resolution/loaded-under.ts`). What a grant given during the load is
+ * recorded as, so that broad grants given while it was checked are asked about again on the first load that is not.
  */
 export function loadedUnder (provenance: SiteProvenance): GivenUnder {
-  const checks = provenance.servedFrom?.checks
-  if (checks !== 'unchecked' && checks !== 'unprotected' && unprovenNode(provenance) === undefined) return 'checked'
-  return provenance.servedFrom?.source === 'http' ? 'unchecked-http' : 'unchecked-https'
+  return loadedUnderOf(provenance)
 }
 
 /** A source by the name the Settings table gives its row, and for a web server also the host its record gave. `installed` names the rows installed integrations brought. */

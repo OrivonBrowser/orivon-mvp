@@ -30,6 +30,8 @@ export interface PageHealth {
   readonly code?: string
   /** When a failing row started to fail (milliseconds since the epoch). */
   readonly since?: number
+  /** Set on a row that needs setup because Orivon could not start it, which no action of the person's would change. */
+  readonly startFailed?: true
 }
 
 export interface PageRow {
@@ -134,12 +136,13 @@ export function defaultHealth (entry: IntegrationEntry): IntegrationHealth {
   return entry.state === 'off' ? { status: 'off' } : { status: 'working' }
 }
 
-/** What the page is told of a row's health: the status and its reason, the code a row lacks a provider of, and since when a row fails. */
+/** What the page is told of a row's health: the status and its reason, the code a row lacks a provider of, whether Orivon could not start it, and since when a row fails. */
 function pageHealth (health: IntegrationHealth): PageHealth {
   return {
     status: health.status,
     ...('reason' in health && health.reason !== undefined ? { reason: health.reason } : {}),
     ...(health.status === 'needs-setup' && health.code !== undefined ? { code: health.code } : {}),
+    ...(health.status === 'needs-setup' && health.startFailed === true ? { startFailed: true as const } : {}),
     ...(health.status === 'failing' ? { since: health.since } : {})
   }
 }

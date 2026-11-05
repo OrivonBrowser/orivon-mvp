@@ -104,6 +104,16 @@ export class CodeGrantLedger {
     return true
   }
 
+  /** Keeps the row as it is with `givenUnder` replaced: what the person confirmed for a load that was not checked. Whether the row was there. */
+  setGivenUnder (principal: Principal, code: string, group: string, givenUnder: GivenUnder): boolean {
+    const state = this.#existing(principal)
+    const held = state?.rows.get(rowKey(code, group))
+    if (state === undefined || held === undefined) return false
+    state.rows.set(rowKey(code, group), Object.freeze({ ...held, givenUnder }))
+    this.#changed(principal, state)
+    return true
+  }
+
   /** Every group of `code`; the number removed. */
   revokeCode (principal: Principal, code: string): number {
     const state = this.#existing(principal)

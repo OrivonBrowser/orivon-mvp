@@ -13,7 +13,7 @@ export type NetworksCommand =
   | { type: 'view' }
   /** Moves one card's switch. The reply says whether it moved; the new cards follow as a push. */
   | { type: 'setSwitch', id: string, on: boolean }
-  /** "Report this problem" on a card that failed. It names the card only: main keeps the note it made for that card, and opens the report at it. No reply. */
+  /** "Report this problem" on a card that failed, or on an integration's card: `id` is a node card's name or the integration's row id. It names the failure only: main keeps the note it made for it, and opens the report at that note, or at none when it made none. No reply. */
   | { type: 'reportProblem', id: string }
   /** How tall the rendered cards are, so the popup sizes to them. Advisory: the panel clamps it. */
   | { type: 'contentHeight', height: number }
@@ -91,7 +91,7 @@ export function registerNetworksIpc (
         // Typed on the wire, not trusted: the renderer picks the payload.
         return source.setSwitch(command.id, command.on)
       case 'reportProblem': {
-        // Typed on the wire, not trusted: only a card's name is read, and an id of a note, if the page sends one, is not.
+        // Typed on the wire, not trusted: only a card's name or an integration's row id is read, and the source answers for one it noted; an id of a note, if the page sends one, is not.
         const path = source.reportPath(command.id)
         if (path === undefined) return
         openReport(path)
