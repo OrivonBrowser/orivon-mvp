@@ -94,6 +94,14 @@ signature, a changed participant set, a changed header, state root or branch, a 
 root, another network's fork versions, the mainnet preset and a 12 second clock each fail, and
 each for the reason named in the test.
 
+The built package was loaded in Node 24 outside Orivon. It started from a finalized root that
+both servers agreed on, synced in 2.3 seconds, proved the head (block 49,124,999) and the code of
+WXDAI against the state root, and refused a root 12 hours old with `checkpoint is too old`.
+Two clean builds, at different paths with different cargo homes, job counts and
+`SOURCE_DATE_EPOCH`, gave byte-identical files, whose SHA-256 for the WebAssembly is
+`5209ba2ffacea2223bcf4c7cc48f2d1222b2e6fa8d22f1f245808f6ca7900420` (rustc 1.98.1, wasm-bindgen
+0.2.100, wasm-opt version_133). A build takes about 3.5 minutes and 1.3 GB on 8 cores.
+
 A fork shipped as a second package leaves `.eth` untouched: if the Gnosis build is withdrawn, the
 `.eth` light client is as it was.
 
@@ -133,7 +141,7 @@ The nine methods the Swarm node calls, as the patched Helios 0.12.0 implements t
 
 ## Consequences
 
-- **A second WebAssembly file in the install**, about the size of the first (3 MB class).
+- **A second WebAssembly file in the install**: 3.19 MB (3,191,523 bytes), beside the npm package's 3.3 MB.
 - **Every bump of the Helios base is a review of the patches** and a rebuild whose hash is
   compared with the recorded one. The patches are listed commit by commit so that a rebase shows
   what upstream absorbed. If upstream merges the slot time as a preset parameter, the first patch
