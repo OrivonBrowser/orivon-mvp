@@ -409,6 +409,10 @@ about this set of sites: the pattern of buckets one page load produces, such as 
 directory of sites asks for at once. It still never sees an identifier, a name or an address, and the
 grant is the person's consent to that pattern.
 
+A page asks without calling anything when its markup names a subject: each `<orivon-mark of="...">` element it holds
+(at most 64 are resolved in a document) is looked up as a call to `websiteScore` is, once for each distinct subject, so
+the provider sees the pattern of buckets a page's markup produces as it sees one its script produces.
+
 A client that uses a provider's block list ([Block lists](#block-lists)) also fetches `P/filters.json`, the same file for
 everyone, so that request names no site: the provider learns that this address runs a client that keeps its list. A client
 that draws a provider's marks fetches `P/marks.json` the same way, and the provider learns only that it draws them.
@@ -482,6 +486,13 @@ What follows bounds this build of Orivon, not the standard.
   "did not answer" kept for 1 minute. While a slow provider (a cold IPFS fetch) is still loading,
   the shield and the page show the lookup as under way and ask again every 2 seconds until it
   answers.
+- **A page can place a mark, with a grant.** An `<orivon-mark of="...">` element in a page that holds `trust.score` is
+  drawn by Orivon from the verdict the lead provider (the first in the person's order that judged the subject) gives
+  for `of`, an address as `websiteScore` reads it or an identifier of a type [Identifiers](#identifiers) lists for a `website`: the
+  graded mark the level gives, in the provider's own look of it when its `marks.json` has one, and the mark the
+  evaluation names beside it. Web? is drawn when no provider judged the subject, and for a page without the grant, which
+  asks nobody. The page can read what was drawn in one shape, `graded`, `level`, `provider`, `providerMarks`
+  (`capability-api.md`), whatever the provider's marks look like. Nothing in a provider's files changes for this.
 - **A page can ask, with a grant.** `orivon.trust.websiteScore(address)` answers the provider's name and
   the level it judged for the content an `ipfs://` or `bzz://` address or a `.eth` name (bare or over `https`) names,
   for a page that declared and was granted `trust.score` (`ADR-0058`). Without the grant it rejects

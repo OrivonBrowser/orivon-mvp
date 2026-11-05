@@ -375,6 +375,9 @@ orivon.secrets.decrypt(ciphertext)   // => Promise<Uint8Array>  'invalid' for by
 orivon.trust.websiteScore(address)   // => Promise<{ provider: string | null, level: 1 | 2 | 3 | 4 | null }>
                                       //   the provider's judged Website level for the content `address`
                                       //   names; needs the `trust.score` grant
+orivon.trust.mark(of)                // => Promise<{ graded, level?, provider?, providerMarks? }>
+                                      //   what an <orivon-mark of> element would draw for `of`, in the
+                                      //   one shape every provider answers in; needs the `trust.score` grant
 
 // --- web: other sites' documents ---
 orivon.web.openContext(origin)       // => Promise<WebContext>  an empty, never-displayed document AS that
@@ -428,6 +431,56 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 > about the sites the person has opened. The provider sees the same hash-bucket requests
 > `web3-score-provider.md` describes, now also when an app asks, and the grant says so to the
 > person. This bounds this build of Orivon.
+>
+> **`<orivon-mark>` (ADR-TBD) puts the browser's Web3 mark in a page's own HTML.** An app holding
+> `trust.score` writes `<orivon-mark of="ipfs://bafy...">` where it wants the mark. The browser draws
+> it there, asks the person's Web3 Score providers what to show for the subject `of` names, and draws
+> what the lead provider resolves (the first, in the person's order, that judged it). `of` is
+> required: an address as `websiteScore` reads it, or an identifier `<type>:<value>` of a type
+> `web3-score-provider.md` section Identifiers lists for a website (`cid`, `sha256`, `arw`, `btmh`,
+> `btih`), at most 2048 characters. `size` is `s` or `m` (default `m`). `mark` optionally names a mark
+> id (`web2`, `web25`, `web3`, or an id a provider's marks define) the page would like drawn beside the
+> graded one: it is honoured only when the resolution yields exactly that mark, and otherwise the
+> element draws what the resolution yields, never the requested one. The page sets nothing else about
+> the mark: its colours, label and shape are the browser's and the provider's. The element works in a
+> tab's top frame only (a frame inside a page, a `<webview>` guest and an extension's page leave it as
+> written); its own content is for a browser that does not know it, and Orivon does not draw it. At
+> most 64 elements of a document are resolved; the rest draw the neutral mark.
+>
+> **What is drawn has no rule of Orivon's own.** The graded mark follows the judged level alone, Web2
+> for 1, Web2.5 for 2 and 3, Web3 for 4, Web2 included, in the provider's own look of it when its
+> `marks.json` has one, with the mark its evaluation names beside it
+> (`web3-score-provider.md` section Which mark draws a verdict). Web? is drawn only when no provider
+> judged the subject: none on, no evaluation, no answer, a name that did not resolve, or a level not
+> counted at that address (the cases `websiteScore` answers `level: null`); and by every element of a
+> page with no live `trust.score` grant, which asks no provider and fires no event. Unprotected is
+> about how a page itself was served and is never placeable. The tooltip, the accessible name and the
+> card name the provider.
+>
+> **A granted page can read the result, in one shape.** `orivon.trust.mark(of)` and the bubbling
+> `orivon-mark-change` `CustomEvent` on the element (`detail`; fired when the result first arrives
+> and each time it changes) carry `{ graded: 'web3' | 'web25' | 'web2' | 'unscored', level?: 1 | 2 | 3
+> | 4, provider?: string, providerMarks?: { id, label }[] }`. The shape is the same for every provider
+> and whatever its mark looks like; a provider's styling never changes it. `level` and `provider` are
+> present when a provider judged the subject, and `providerMarks` lists the marks that verdict adds
+> beside the graded one (an id and a plain label of at most 12 characters). `orivon.trust.mark` rejects `denied`
+> with no live grant, `invalid` for a value that is not a string, and `limit` past the allowance
+> `websiteScore` shares; any other failure resolves `unscored`. The provider's name is a fingerprint
+> of the person's settings, which is why the result needs the grant.
+>
+> **The drawing is the browser's, and a real mark is checked by a press.** The browser draws into a
+> closed shadow root on a span it makes inside the element, so a page cannot restyle or redraw the
+> mark or reach its pixels through the DOM. That is hardening of the drawing, not of the result:
+> the grant is the gate. A page can always hide, cover, distort or starve the mark of events through
+> an ancestor, stacking, a capture-phase listener or `pointer-events`, and can draw a look-alike
+> with its own CSS. A click, Enter or Space of the person on a real mark opens a card at the
+> toolbar's own mark, for a resolved and a neutral element alike, naming the subject, the provider
+> and the page that placed it; a script's click opens nothing. A mark that opens nothing is not
+> the browser's (`security-model.md`, T-TBD).
+>
+> **An element asks as `websiteScore` does.** Its lookups share the origin's allowance and per-origin
+> client with `websiteScore`, the provider sees the same hash-bucket requests, and the page's markup
+> alone now triggers them, with no script call. The grant says so to the person.
 
 > **`devices.hid` (ADR-0068) lets an app use the USB HID devices its manifest names, through the
 > web-standard `navigator.hid` in its own page.** There is no `orivon.*` member: Chromium does the
