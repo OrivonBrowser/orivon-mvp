@@ -1,0 +1,21 @@
+// The THORNode operators the browser asks for the vaults of a swap. Data only. A swap is deposited only to a vault that two of these
+// operators, run by different parties, both name (`thornode-quorum.ts`), so each entry is a party of its own: two servers of one
+// operator are one entry, and a list of fewer than two entries offers no swap.
+
+import { THORNODE_ENDPOINT } from './thornode.js'
+
+export interface ThornodeOperator {
+  /** Who runs the server. A vault counts once per operator, whatever the number of its servers. */
+  readonly operator: string
+  /** The server's origin, without a trailing slash. */
+  readonly endpoint: string
+}
+
+export const THORNODE_OPERATORS: readonly ThornodeOperator[] = [
+  { operator: 'Nine Realms', endpoint: THORNODE_ENDPOINT }
+]
+
+/** The servers a test build asks in place of the public ones (`ORIVON_TEST_THORNODE_URL`, comma separated), each an operator of its own; else the public ones. */
+export function thornodeOperators (seam?: readonly string[]): readonly ThornodeOperator[] {
+  return seam === undefined || seam.length === 0 ? THORNODE_OPERATORS : seam.map((endpoint, at) => ({ operator: `test-operator-${String(at + 1)}`, endpoint }))
+}
