@@ -38,8 +38,19 @@ const LOAD_TIMEOUT_MS = 60_000
 
 const named = (title: string): string => `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}</body>`
 
-/** The one script a hash tree can name for the page's calls: it runs what the spec last left on the window, since a tree cannot serve a script written afterwards. */
-const CHECKED_PAGE_SCRIPT = '(0, eval)(window.__orivonNext)'
+/**
+ * The one script a hash tree can name for the page's calls: it runs what the spec last left on the window, since a tree cannot serve a script
+ * written afterwards. Code compiled from a string has no script of its own, so a click handler it registers is run through a frame of this
+ * file: that is how a page's own script holds a handler, and the only way `orivon.*` attributes a call made from one.
+ */
+const CHECKED_PAGE_SCRIPT = [
+  'if (!window.__orivonHandlersRun) {',
+  '  window.__orivonHandlersRun = true',
+  '  const add = EventTarget.prototype.addEventListener',
+  '  EventTarget.prototype.addEventListener = function (type, handler, options) { return add.call(this, type, typeof handler === "function" ? function (event) { return handler.call(this, event) } : handler, options) }',
+  '}',
+  '(0, eval)(window.__orivonNext)'
+].join('\n')
 
 let app: ElectronApplication
 let chrome: Page
@@ -49,6 +60,8 @@ let plainRecord: RecordServer
 let tlsRecord: RecordServer
 /** The plain-HTTP server of a name that also gives a DDOC hash tree: its files are checked, though the transport is not. */
 let checkedRecord: RecordServer
+/** The same kind of server for a second name, with a page of its own: the title the spec waits on tells a name that has loaded from the tab it left. */
+let linkedRecord: RecordServer
 let tlsDir: string
 
 beforeAll(async () => {
@@ -58,12 +71,14 @@ beforeAll(async () => {
   tlsRecord = await startRecordServer({ files: { '/': named('tls record') }, tls })
   const checked = await ddocSite({ '/index.html': named('checked record'), '/__as-page-script.js': CHECKED_PAGE_SCRIPT })
   checkedRecord = await startRecordServer({ files: { ...checked.files, '/': named('checked record') } })
+  const linked = await ddocSite({ '/index.html': named('linked record'), '/__as-page-script.js': CHECKED_PAGE_SCRIPT })
+  linkedRecord = await startRecordServer({ files: { ...linked.files, '/': named('linked record') } })
   const order = encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'http', 'on'))
   const launched = await launchShell({
     args: [NAMED_HOST_RULES, `--ignore-certificate-errors-spki-list=${tls.spki}`],
     seedProfile: async (profile: string) => { await writeFile(join(profile, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.loadOrder': order } })) },
     env: {
-      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'unprotected.eth': { 'content.http': plainRecord.url }, 'protected.eth': { 'content.https': tlsRecord.url }, 'checked.eth': { 'content.http': checkedRecord.url, 'content.ddoc': checked.bundleHash }, 'linked.eth': { 'content.http': checkedRecord.url, 'content.ddoc': checked.bundleHash } }),
+      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'unprotected.eth': { 'content.http': plainRecord.url }, 'protected.eth': { 'content.https': tlsRecord.url }, 'checked.eth': { 'content.http': checkedRecord.url, 'content.ddoc': checked.bundleHash }, 'linked.eth': { 'content.http': linkedRecord.url, 'content.ddoc': linked.bundleHash } }),
       ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1'
     }
   })
@@ -74,7 +89,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await app.close().catch(() => {})
-  await Promise.all([...servers.map(async (server) => { await server.close() }), plainRecord.close(), tlsRecord.close(), checkedRecord.close()])
+  await Promise.all([...servers.map(async (server) => { await server.close() }), plainRecord.close(), tlsRecord.close(), checkedRecord.close(), linkedRecord.close()])
   rmSync(tlsDir, { recursive: true, force: true })
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
@@ -250,7 +265,7 @@ it('[app:pay-needs-a-secure-page] asks as usual when the same plain-HTTP transpo
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:pay-needs-a-secure-page] opens the payment sheet for a bitcoin: link a checked .eth page holds, and asks as usual for a payment the page then asks for', async () => {
-  const linked = await openName('linked.eth', 'checked record', checkedRecord, true)
+  const linked = await openName('linked.eth', 'linked record', linkedRecord, true)
   expect((await readShield(chrome)).mark).not.toBe('Unprotected')
   // The link starts a navigation that commits nothing: the tab goes on showing the document that was checked, so neither the link nor a call after it is turned away.
   await linked.view.evaluate((href: string) => {
