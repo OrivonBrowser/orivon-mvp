@@ -257,13 +257,14 @@ it('[app:pay-thorchain-needs-two-operators-on-the-vault] offers no route and sig
     expect(await facilitator.quote(request), 'a different router').toEqual([])
     expect(await outcome(), 'a different router').toBe('refused')
     second.router = undefined
-    // One operator that is down, and one that says the chain is halted.
+    // One operator that is down (the leg is not started, to be asked again), and one that says the chain is halted.
     second.down = true
     expect(await facilitator.quote(request)).toEqual([])
     expect(await outcome()).toBe('unavailable')
     second.down = false
     second.haltBitcoin = true
     expect(await facilitator.quote(request)).toEqual([])
+    expect(await outcome(), 'a chain reported halted').toBe('refused')
     second.haltBitcoin = false
     expect(signs.count).toBe(0)
     // They agree again: the same request is a route, and the leg is signed.

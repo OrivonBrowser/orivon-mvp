@@ -9,7 +9,7 @@ import { fail } from '../../broker/errors.js'
 import { ThornodeError } from '../../payments/clients/thornode.js'
 import type { DepositStatus, SwapQuote, SwapQuoteRequest, ThornodeCall } from '../../payments/clients/thornode.js'
 import type { ThornodeOperator } from '../../payments/clients/thornode-operators.js'
-import { createThornodeQuorum } from '../../payments/clients/thornode-quorum.js'
+import { MIN_OPERATORS, createThornodeQuorum } from '../../payments/clients/thornode-quorum.js'
 import type { AgreedVault, ThornodeQuorum } from '../../payments/clients/thornode-quorum.js'
 import { allowlisted } from '../../protocols/gateways/allowlisted-fetch.js'
 import type { WebFetch } from '../../protocols/gateways/allowlisted-fetch.js'
@@ -30,7 +30,7 @@ export interface ThornodeNodeDeps extends BuiltinEnvironment, ServeCheckDeps {
   readonly operators: readonly ThornodeOperator[]
   /** Where a report finds which operator did not answer, and what each said of a vault they differ on; the console when absent. */
   readonly log?: (line: string) => void
-  /** Told whether each call was answered or could not be, for the row's health. */
+  /** Told whether each call was answered or could not be, for the row's health. A call on which the operators named no common vault counts as one that could not be answered. */
   readonly report?: { readonly answered: () => void, readonly failed: () => void }
 }
 
@@ -97,11 +97,15 @@ export function createThornodeProvider (deps: ThornodeNodeDeps): CodeProvider {
   const log = deps.log ?? ((line: string) => { console.warn(line) })
   const client: ThornodeQuorum = createThornodeQuorum({ fetch: allowlisted(deps.operators.map(({ endpoint }) => endpoint), deps.fetch, 'the THORChain node'), operators: deps.operators, now: deps.now, log })
 
-  async function answer (fn: string, args: Args, call: ThornodeCall): Promise<unknown> {
+  /** The answer, and whether it is one the row is working by: vaults the operators could not agree on for some chain are an answer, and not a working node. */
+  async function answer (fn: string, args: Args, call: ThornodeCall): Promise<{ readonly value: unknown, readonly working: boolean }> {
     switch (fn) {
-      case 'quote': return quoteResult(await client.quote(requestOf(args[0]), call))
-      case 'inboundAddresses': return (await client.inboundAddresses(call)).map(vaultResult)
-      case 'depositStatus': return statusResult(await client.depositStatus(args[0] as string, call))
+      case 'quote': return { value: quoteResult(await client.quote(requestOf(args[0]), call)), working: true }
+      case 'inboundAddresses': {
+        const vaults = await client.inboundAddresses(call)
+        return { value: vaults.map(vaultResult), working: vaults.every((vault) => vault.agreedBy.length >= MIN_OPERATORS) }
+      }
+      case 'depositStatus': return { value: statusResult(await client.depositStatus(args[0] as string, call)), working: true }
       default: throw fail('unavailable', 'no provider can answer this call now')
     }
   }
@@ -115,8 +119,9 @@ export function createThornodeProvider (deps: ThornodeNodeDeps): CodeProvider {
       checkServed(deps, servedBy(deps, context))
       const signal = AbortSignal.any([context.signal, AbortSignal.timeout(msLeft(deps, context))])
       try {
-        const value = await answer(fn, args, { signal, deadlineAt: context.deadlineAt })
-        deps.report?.answered()
+        const { value, working } = await answer(fn, args, { signal, deadlineAt: context.deadlineAt })
+        if (working) deps.report?.answered()
+        else deps.report?.failed()
         return value
       } catch (error) {
         if (context.signal.aborted) throw error

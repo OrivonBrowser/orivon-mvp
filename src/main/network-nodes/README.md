@@ -58,7 +58,8 @@ only the site or app it is made for is looked at.
 destination, the refund address and the memo go in only when the facilitator names them after the person has paid. What the node
 returns is a claim at Connection L1: the facilitator checks it. The vaults are the exception to taking one server's answer: every operator is asked and a chain has a vault only where all
 that answer name the same address and router, at least two answering (`agreedBy` says which); a disagreement or an operator that did not answer is logged, and with fewer than two
-operators the call is `unavailable`.
+operators the call is `unavailable`. A call on which the operators differ on a chain counts as a failure for the row's health, not as an answer. That Liquify's gateway
+answers without a key and is run by a party independent of Nine Realms is *provisional*: PT-FX-82-2 settles it against the real operators.
 
 **Health.** A node is failing after three failed calls inside ten minutes (no explorer could answer), and works again on its next
 answer (`node-conditions.ts`).

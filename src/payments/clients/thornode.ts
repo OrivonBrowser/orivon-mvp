@@ -1,4 +1,4 @@
-// A client of the THORNode API (the node ninerealms runs for THORChain), over an injected `fetch`: a swap quote, the inbound
+// A client of one server of the THORNode API (THORChain's node API), over an injected `fetch`: a swap quote, the inbound
 // addresses and the status of a deposit. Every answer is read strictly under a size cap and a time limit, and an amount is a
 // bigint of THORChain's own units (eight decimals whatever the asset), never a number. A request that is not well formed is
 // refused here, before anything is sent.
@@ -10,7 +10,7 @@ export { ATTEMPT_MS, MAX_RESPONSE_BYTES } from './bounded-fetch.js'
 
 export type ThornodeFetch = BoundedFetch
 
-/** The node asked unless a test build names another. */
+/** Nine Realms' server, the first of the operators in `thornode-operators.ts`. */
 export const THORNODE_ENDPOINT = 'https://thornode.ninerealms.com'
 /** The inbound addresses and the outbound transactions this client keeps; more than either is not an answer. */
 export const MAX_INBOUND_ADDRESSES = 64
@@ -115,7 +115,7 @@ export interface DepositStatus {
 
 export interface ThornodeOptions {
   readonly fetch: ThornodeFetch
-  /** The node's origin, without a trailing slash. */
+  /** The server's address up to where `/thorchain/...` is appended, without a trailing slash; an operator's may carry a path. */
   readonly endpoint: string
   readonly attemptMs?: number
   readonly now?: () => number

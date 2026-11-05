@@ -11,6 +11,7 @@ import { installStandards } from '../../standards/install-standards.js'
 import { createStandardsService } from '../../standards/standards-service.js'
 import type { ProviderContext } from '../../standards/standard-router.js'
 import { THORNODE_OPERATORS } from '../../../payments/clients/thornode-operators.js'
+import { createNodeConditions } from '../node-conditions.js'
 import { NETWORK_NODES, NETWORK_NODE_PROVIDERS, THORNODE_NODE_ID, createNetworkNodes, isNetworkNodeRow, networkNodeRows } from '../builtins.js'
 import type { NodeEnvironment } from '../builtins.js'
 import { THORNODE_NODE_NAME, THORNODE_PROVIDER_ID, createThornodeProvider } from '../thornode-node.js'
@@ -184,7 +185,21 @@ describe('the vaults of the THORChain node, over two operators', () => {
     expect(logged).toHaveLength(1)
     expect(logged[0]).toContain(`First ${VAULT_ADDRESS}`)
     expect(logged[0]).toContain(`Second ${OTHER}`)
-    expect(report.answered).toHaveBeenCalledTimes(1)
+    expect(report.answered).not.toHaveBeenCalled()
+    expect(report.failed).toHaveBeenCalledTimes(1)
+  })
+
+  it('is failing after three answers on which the operators differ, and works again once they agree', async () => {
+    const conditions = createNodeConditions(() => NOW)
+    let differ = true
+    const split = rig(byOperator((url) => url.endsWith('/inbound_addresses') && differ ? json([{ ...VAULT, address: OTHER }]) : ok(url)), { report: conditions.reporter('row') })
+    for (let asked = 0; asked < 2; asked += 1) await split.call('inboundAddresses')
+    expect(conditions.failingOf('row')).toBeUndefined()
+    await split.call('inboundAddresses')
+    expect(conditions.failingOf('row')).toBeDefined()
+    differ = false
+    await split.call('inboundAddresses')
+    expect(conditions.failingOf('row')).toBeUndefined()
   })
 
   it('is unavailable while one operator does not answer, tells the row, and logs which', async () => {
@@ -201,7 +216,7 @@ describe('the vaults of the THORChain node, over two operators', () => {
     expect(requests.every((url) => url.startsWith(ENDPOINT))).toBe(true)
   })
 
-  it('reaches only its own operators', async () => {
+  it('is unavailable when the list holds one operator, for the vaults of one server are no agreement', async () => {
     const { call } = rig(ok, { operators: [{ operator: 'First', endpoint: ENDPOINT }] })
     expect(await code(call('inboundAddresses'))).toBe('unavailable')
   })

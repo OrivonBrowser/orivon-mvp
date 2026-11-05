@@ -245,7 +245,7 @@ describe('prepare', () => {
     ] as const) {
       node.vaults = [...vaults]
       expect(await facilitator.quote(request(BITCOIN_ASSET, ETH, 10n ** 16n)), name).toEqual([])
-      await expect(facilitator.prepare(leg, { destination: ETH_DESTINATION }), name).rejects.toMatchObject({ reason: 'halted', message: expect.stringMatching(/operators do not agree/) })
+      await expect(facilitator.prepare(leg, { destination: ETH_DESTINATION }), name).rejects.toMatchObject({ reason: 'disagreement', message: expect.stringMatching(/operators do not agree/) })
     }
   })
 

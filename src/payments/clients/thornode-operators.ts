@@ -1,6 +1,7 @@
 // The THORNode operators the browser asks for the vaults of a swap. Data only. A swap is deposited only to a vault that two of these
 // operators, run by different parties, both name (`thornode-quorum.ts`), so each entry is a party of its own: two servers of one
-// operator are one entry, and a list of fewer than two entries offers no swap.
+// operator are one entry, and a list of fewer than two entries offers no swap. That Liquify's gateway answers without a key and is run by a
+// party independent of Nine Realms is provisional until the real operators are read side by side.
 
 import { THORNODE_ENDPOINT } from './thornode.js'
 

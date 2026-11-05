@@ -31,7 +31,7 @@ const SECOND_MARGIN_BPS = 150n
 const IF_IT_FAILS = 'THORChain sends a swap it cannot finish back to the address your deposit came from, less its fees. A deposit under its minimum may not come back at all. Nothing leaves your wallet until you confirm each signature.'
 const FALLBACK_SECONDS = { BTC: 3600, ETH: 900 }
 
-export type ThorchainRefusalReason = 'leg' | 'destination' | 'amount' | 'halted' | 'vault' | 'quote' | 'memo' | 'unchecked'
+export type ThorchainRefusalReason = 'leg' | 'destination' | 'amount' | 'halted' | 'vault' | 'disagreement' | 'quote' | 'memo' | 'unchecked'
 
 /** A leg that is not prepared. The message is for the person's log. */
 export class ThorchainRefusal extends Error {
@@ -157,7 +157,7 @@ export function createThorchainFacilitator (deps: ThorchainDeps): Facilitator {
       const listed = await deps.thornode.inboundAddresses(signal).catch(() => undefined)
       if (listed === undefined) throw new ThorchainRefusal('vault', 'the vaults could not be confirmed by two THORChain operators')
       const read = vaultsFor(listed, pair, deps.bitcoinNetwork)
-      if ('refusal' in read) throw new ThorchainRefusal('halted', read.refusal)
+      if ('refusal' in read) throw new ThorchainRefusal(read.disagreement === true ? 'disagreement' : 'halted', read.refusal)
       const request: SwapQuoteRequest = { from: from.notation, to: to.notation, amount, destination: details.destination }
       const quote = await deps.thornode.quote(request, signal).catch(() => { throw new ThorchainRefusal('quote', 'THORChain could not quote this swap') })
       const refused = quoteRefusal(quote, { from, to, amount, destination: details.destination, now: deps.now() }, read.vault)
