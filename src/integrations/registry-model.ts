@@ -136,6 +136,8 @@ export interface IntegrationEntry {
   readonly library?: LibraryRef
   /** A few words on the list row: the node a built-in works through, the kind of keys an Account holds, the path an Address list derives. */
   readonly note?: string
+  /** The id of the mark a built-in shows beside its name: a file the build bundles, never a path or an address. An installed row has none, so a site cannot show another's mark. */
+  readonly icon?: string
   readonly installedAt: number
 }
 
