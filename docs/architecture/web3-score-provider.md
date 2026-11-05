@@ -233,8 +233,8 @@ An identifier is `<type>:<value>`, ASCII with no whitespace.
 | `caip2` | A CAIP-2 chain, such as `eip155:1`: a network a connection reaches | `connection` | no |
 | `origin` | An `https://host[:port]` origin: a service a connection reaches | `connection` | no |
 
-An identifier is written exactly as its row says: another case, length, padding or a second colon is not
-that type, and a value that breaks its form is not looked up. A provider that does not know a type simply has no entry for it, and a client that does not
+An identifier is written exactly as its row says: another case, length, padding or a second colon (but for the one
+`integration:builtin:<name>` has) is not that type, and a value that breaks its form is not looked up. A provider that does not know a type simply has no entry for it, and a client that does not
 know a type never asks for it, so a provider may add types without breaking an older client.
 
 A provider may publish operation, connection and integration subjects now; this build of Orivon reads `website`
