@@ -141,10 +141,12 @@ export interface IntegrationBase {
    * in the site's bundle: PNG, WebP or ICO, or SVG, at most
    * `INTEGRATION_LIMITS.iconBytes`. Self-asserted, like `name`. The browser
    * vets the file by its content and may refuse it, and then draws the
-   * type's own mark. It never takes a built-in's place: an icon equal to a
-   * built-in's, or a name equal to a built-in's, is not paired with that
-   * built-in's mark. Changing it on an update is not a widening and asks
-   * nothing again.
+   * type's own mark. A value that is not a path inside the bundle refuses the
+   * manifest, as any other path does; only a file that fails the content
+   * check falls back to the type's own mark. An integration whose icon equals
+   * a built-in's mark, or whose name equals a built-in's, is drawn with its
+   * type's own mark instead, never with its own icon or the built-in's.
+   * Changing it on an update is not a widening and asks nothing again.
    */
   readonly icon?: string
 }

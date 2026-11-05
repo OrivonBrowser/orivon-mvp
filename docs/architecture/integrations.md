@@ -514,9 +514,12 @@ on its page in Settings and in the question that offers it. It is PNG, WebP or I
 - **The browser vets the file by its content.** It reads the bytes, never trusting the extension,
   and refuses a file that is not one of those formats, is over the size, or is an SVG with anything
   active in it (script, `foreignObject`, event attributes, a reference to another file or address).
-  A refused icon is not an error for the integration: it is drawn with the type's own mark.
-- **It never takes a built-in's place.** An icon equal to a built-in's mark, or an integration
-  named as a built-in is, is drawn with the type's own mark and never paired with that built-in's.
+  A refused icon is not an error for the integration: it is drawn with the type's own mark. A value
+  that is not a path inside the bundle refuses the manifest, as any other path does; only a file
+  that fails the content check falls back to the type's own mark.
+- **It never takes a built-in's place.** An integration whose icon equals a built-in's mark, or
+  whose name equals a built-in's, is drawn with its type's own mark instead, never with its own
+  icon or the built-in's.
 - **Changing it is not a widening.** An update that changes only the icon asks nothing again; it
   grants nothing.
 

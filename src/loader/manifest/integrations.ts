@@ -170,6 +170,7 @@ function readCommon (entry: Fields, path: string): Fields {
   if (onTheFly !== undefined && typeof onTheFly !== 'boolean') reject(`${path}.onTheFly must be true or false, got ${describeValue(onTheFly)}`)
   const exported = present(entry, 'export')
   if (exported !== undefined && (typeof exported !== 'string' || !INTERFACE_NAME.test(exported))) reject(`${path}.export is not an interface name: ${describeValue(exported)}`)
+  bundlePath(entry, path, 'icon')
   return compact({
     id,
     name,
