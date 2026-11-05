@@ -3,7 +3,7 @@
 // let the Account use the key and write that it did. The facts and the rating are read from the bytes the Account will
 // hash and from nothing a Crypto or a page said. Nothing is signed for an answer that came after the call ended.
 import { fail } from '../../broker/errors.js'
-import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
+import { PAYMENTS_PRINCIPAL, WALLET_SERVED_INTERNALS } from '../../broker/policy/principal.js'
 import type { AccountRefusal, CipherRequest, CipherResult, SignRequest } from '../../wallet/account.js'
 import type { BtcDecoderContext } from '../../wallet/btc/btc-decoder.js'
 import { screenPayload } from '../../wallet/policy/sign-screening.js'
@@ -42,7 +42,7 @@ export interface SignFlowDeps {
   readonly now: () => number
 }
 
-interface Common {
+export interface Common {
   readonly session: Session
   readonly context: ProviderContext
   readonly code: string
@@ -70,8 +70,10 @@ export interface CipherJob extends Common {
 
 type Sheet = Confirmation | AnchoredConfirmation
 
+type LogHeader = Pick<SigningLogEntry, 'kind' | 'operation' | 'scheme' | 'path' | 'headline'>
+
 /** A place the person can be asked at. */
-type AskPlace = Exclude<Place, { readonly kind: 'none' }>
+export type AskPlace = Exclude<Place, { readonly kind: 'none' }>
 
 /** The panel of the Account that will answer, when its row declared one, at the path the host serves it from; every other participant has the shell's own body. */
 export function bodyOf (entry: IntegrationEntry | undefined): ConfirmBody {
@@ -84,18 +86,19 @@ export function bodyOf (entry: IntegrationEntry | undefined): ConfirmBody {
 const refusalWords = (reason: AccountRefusal): string =>
   reason === 'bad-signature' ? 'Your account returned a signature that does not match its key.' : `The account could not complete this request (${reason}).`
 
-interface Work<T> {
+export interface Work<T> {
   readonly session: Session
   readonly context: ProviderContext
   readonly spec: ConfirmSpec
   readonly place: AskPlace
-  readonly entry: Pick<SigningLogEntry, 'kind' | 'operation' | 'scheme' | 'path' | 'headline'>
+  /** What the signing log records on success, rejection or failure: one line, or one for each signature a single confirmation covers. */
+  readonly entry: LogHeader | readonly LogHeader[]
   /** What the Account does once the person confirmed. */
   readonly act: () => Promise<{ readonly ok: true, readonly value: T } | { readonly ok: false, readonly reason: AccountRefusal }>
 }
 
 /** Asks, and acts on Confirm alone, as long as the call is still wanted at each step. */
-async function confirmed<T> (deps: SignFlowDeps, work: Work<T>): Promise<T> {
+export async function confirmed<T> (deps: SignFlowDeps, work: Work<T>): Promise<T> {
   const { session, context, place } = work
   const sheet: Sheet = place.kind === 'tab'
     ? deps.openForContents(place.contents, work.spec, { signal: context.signal, ...(session.parties.caller === PAYMENTS_PRINCIPAL && session.parties.internal === true ? { ofPayment: true as const } : {}) })
@@ -103,8 +106,11 @@ async function confirmed<T> (deps: SignFlowDeps, work: Work<T>): Promise<T> {
   // An anchored sheet takes no signal: the call ending closes it.
   const end = (): void => { sheet.finish() }
   context.signal.addEventListener('abort', end, { once: true })
+  const headers: readonly LogHeader[] = 'kind' in work.entry ? [work.entry] : work.entry
   const record = (outcome: SigningLogEntry['outcome']): void => {
-    deps.log.append({ ...work.entry, at: deps.now(), principal: session.principal === PAYMENTS_PRINCIPAL ? session.root : session.principal, accountEntryId: session.address.accountEntryId, accountId: session.address.accountId, outcome })
+    for (const header of headers) {
+      deps.log.append({ ...header, at: deps.now(), principal: WALLET_SERVED_INTERNALS.includes(session.principal) ? session.root : session.principal, accountEntryId: session.address.accountEntryId, accountId: session.address.accountId, outcome })
+    }
   }
   try {
     const answer = await sheet.answer
@@ -133,7 +139,7 @@ async function confirmed<T> (deps: SignFlowDeps, work: Work<T>): Promise<T> {
   }
 }
 
-async function frame (deps: SignFlowDeps, common: Common, facts: ConfirmFacts, risk: ConfirmSpec['risk'], operationScore: OperationScore): Promise<{ spec: ConfirmSpec, place: AskPlace }> {
+export async function frame (deps: SignFlowDeps, common: Common, facts: ConfirmFacts, risk: ConfirmSpec['risk'], operationScore: OperationScore): Promise<{ spec: ConfirmSpec, place: AskPlace }> {
   const { session, context } = common
   mustBeWanted(context)
   const place = placeOf(session.parties, deps.places)

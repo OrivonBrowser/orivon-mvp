@@ -119,9 +119,10 @@ const CLOCK_SLACK_MS = 5
 const BURST_BY_CODE: Readonly<Record<string, number>> = { WEB3_SCORE_0_1: 128 }
 /**
  * Codes whose bucket holds more for the browser's own calls, which a page never makes: the browser reads a site from a source that runs as a page one
- * 1 MiB chunk at a time, so one load of a few hundred files or of a file of a few hundred MiB must not stop midway. A page that asks for the same code keeps the default.
+ * 1 MiB chunk at a time, so one load of a few hundred files or of a file of a few hundred MiB must not stop midway; reading one EthFS file or planning a
+ * folder of them asks the Ethereum node for each of its hundred data contracts. A page that asks for the same code keeps the default.
  */
-const INTERNAL_BURST_BY_CODE: Readonly<Record<string, number>> = { DATA_GATHERING_0_1: 1024 }
+const INTERNAL_BURST_BY_CODE: Readonly<Record<string, number>> = { DATA_GATHERING_0_1: 1024, ETH_NET_0_1: 512 }
 
 /** Whether `provider` answers the functions of `group` of the module `moduleCode`. */
 export function answersGroup (provider: CodeProvider, moduleCode: string, group: string): boolean {

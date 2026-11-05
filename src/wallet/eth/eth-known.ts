@@ -20,6 +20,7 @@ const CHAINS: ReadonlyMap<number, ChainInfo> = new Map([
   [42161, { name: 'Arbitrum One', symbol: 'ETH' }],
   [43114, { name: 'Avalanche C-Chain', symbol: 'AVAX' }],
   [11155111, { name: 'Sepolia (test network)', symbol: 'ETH' }],
+  [17000, { name: 'Holesky (test network)', symbol: 'ETH' }],
   [560048, { name: 'Hoodi (test network)', symbol: 'ETH' }]
 ])
 

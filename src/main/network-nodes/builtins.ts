@@ -11,6 +11,7 @@ import type { ConnectionRating } from '../standards/connection-levels.js'
 import type { BuiltinEnvironment } from '../standards/builtin-providers/environment.js'
 import type { CodeProvider } from '../standards/standard-router.js'
 import { BOLTZ_NODE_NAME, BOLTZ_PROVIDER_ID, createBoltzProvider } from './boltz-node.js'
+import { ETHFS_PROVIDER_ID, createEthfsProvider } from './ethfs-node.js'
 import { ESPLORA_NODE_NAME, ESPLORA_PROVIDER_ID, createEsploraProvider } from './esplora-node.js'
 import { THORNODE_NODE_NAME, THORNODE_PROVIDER_ID, createThornodeProvider } from './thornode-node.js'
 import { PRICE_PROVIDER_ID, createPriceProvider } from './price-node.js'
@@ -20,6 +21,7 @@ export const ESPLORA_NODE_ID = 'builtin:esplora'
 export const THORNODE_NODE_ID = 'builtin:thornode'
 export const BOLTZ_NODE_ID = 'builtin:boltz'
 export const PRICE_NODE_ID = 'builtin:chainlink-prices'
+export const ETHFS_NODE_ID = 'builtin:ethfs'
 
 /** What the main process hands the nodes: how each reaches the network and which tunnel sites it may serve. */
 export interface NodeSources {
@@ -84,7 +86,16 @@ const PRICES: NetworkNode = {
   create: ({ report, ...env }) => createPriceProvider({ ...env, ...(report === undefined ? {} : { report: report(PRICE_NODE_ID) }) })
 }
 
-export const NETWORK_NODES: readonly NetworkNode[] = [ESPLORA, PRICES, THORNODE, BOLTZ]
+const ETHFS: NetworkNode = {
+  providerId: ETHFS_PROVIDER_ID,
+  // Reads and sends go through the person's Ethereum node and signatures through the wallet, so nothing here opens a connection of its own.
+  row: { builtIn: true, id: ETHFS_NODE_ID, type: 'network-node', key: 'ETHFS_0_1', name: 'EthFS', provides: ['ETHFS_0_1'], uses: [{ code: 'ETH_NET_0_1' }, { code: 'ETH_0_1' }], note: 'through your Ethereum node', installedAt: 0 },
+  // A file is held against the address that names it; the one step that rests on the node is which address a filename maps to.
+  rating: { follows: { code: 'ETH_NET_0_1', group: 'read' } },
+  create: ({ report, ...env }) => createEthfsProvider({ ...env, ...(report === undefined ? {} : { report: report(ETHFS_NODE_ID) }) })
+}
+
+export const NETWORK_NODES: readonly NetworkNode[] = [ESPLORA, PRICES, THORNODE, BOLTZ, ETHFS]
 
 /** Whether `rowId` is the row of a node the main process runs. */
 export const isNetworkNodeRow = (rowId: string): boolean => NETWORK_NODES.some((node) => node.row.id === rowId)
