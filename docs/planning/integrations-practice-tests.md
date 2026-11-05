@@ -5167,31 +5167,6 @@ PT-FX-79-2  The shield and the questions of a page a content.https server sent s
   Status:    open
 ````
 
-### S11-21b The Swarm node reaches the chain through the host: one import of the browser, answered through the standards' router
-
-````
-PT-S11-21b-1  A Swarm node told a chain exists, whose host has no provider for it, still starts, finds peers and serves a Swarm page, on Windows and macOS
-  Added:     2026-11-05, S11-21b, branch wip/int-S11-21b
-  Check:     That a Swarm node built with the chain import, whose chain endpoint is set while no provider answers GNOSIS_NET_0_1, becomes ready, finds peers and reads a chunk, every chain call it makes being answered unavailable
-  Why here:  The unit tests give the mapper and the answerer fakes, and the live test runs the node under Node with a flag, not in the utility process of Electron on each system; only the real utility process, the real router with no provider and a real network show that the node does not wait on a chain that will not answer
-  Setup:     A test build of this branch with the config that sets the node's chain endpoint (the change that sets blockchain-rpc-endpoint) and ORIVON_SWARM_NODE_DIR naming a build of the node that has the import, on a Windows and a macOS computer, each with a fresh profile, ORIVON_SWARM_NODE_LOG=1 and the Swarm row On in Settings under Web3; the standards have no provider for GNOSIS_NET_0_1
-  Steps:     1. Open a Swarm address of a small page in a tab. 2. Wait until the page has loaded, and read the time it took. 3. Open the browser's log and read the node's lines. 4. Read the Swarm row in Settings under Web3.
-  Expected:  Step 2: the page loads from verified chunks, in the time it takes with the chain endpoint unset plus a few seconds at most. Step 3: the node's lines show it asking for the chain and being answered with an error, and none says it stopped, trapped or started again. Step 4: the row reads Running, with a number of peers.
-  Failure:   A page that never loads and a row that stays on Starting: the node waits on a chain call that is never answered. A node that restarts in a loop: a call reached the node as a trap instead of a reason.
-  Evidence:  A screenshot of the loaded page and the Swarm row on each system, and the node's log lines
-  Status:    open
-````
-
-````
-PT-S11-21b-2  A chain read the node makes is answered by the real provider through the router, and a call that takes five seconds neither drops the node's peers nor ends a page read in flight, on Windows and macOS
-  Added:     2026-11-05, S11-21b, branch wip/int-S11-21b
-  Check:     That with a provider answering GNOSIS_NET_0_1 and the node's chain endpoint set, the node's reads of the chain are answered by that provider through the router, and one that the provider answers after five seconds leaves the node's peers and a Swarm page read started just before it as they were
-  Why here:  The live test held a call with an answerer of its own under Node; only the browser's utility process on each system, the router and its rate bucket, and a provider that is slow on a real clock show that the stall of the node's one thread ends when the call does, on both systems
-  Setup:     A test build of this branch with the config that sets the node's chain endpoint and the Gnosis module with a provider (the change that adds GNOSIS_NET_0_1); a test provider for it that answers blockNumber after five seconds the first time it is asked after the node is ready and at once afterwards, recording each call it receives; a Windows and a macOS computer, each with a fresh profile, the Swarm row On
-  Steps:     1. Open a Swarm address of a page of several chunks and wait until the node is ready; read the peers in Settings under Web3. 2. Make the test provider hold its next blockNumber for five seconds, and reload the page. 3. Read the Swarm row at once, after five seconds, after ten and after thirty. 4. Read the provider's record of calls.
-  Expected:  Step 2: the page finishes loading, a few seconds later than without the hold. Step 3: the row stays Running, and its peers are within what a run without the hold shows (a count that moves between about 70 and 150), none dropping to zero. Step 4: the provider received calls of the functions of ETH_NET_0_1 only (chainId, blockNumber, call, getLogs and the like), the held blockNumber once, and no call of any other name.
-  Failure:   Peers at zero after the hold, or a row that goes to Starting: the stalled node lost its peers on that system. A page that does not finish: the read in flight was dropped by the stall. The same call twice in the provider's record: the host retried it.
-  Evidence:  A screenshot of the Swarm row at each reading on each system, and the provider's record of calls
 ### S11-31a Helios built for Gnosis Chain: the built package syncs a live Gnosis chain, rebuilds to the same file, and refuses a stale or missing checkpoint
 
 ````
@@ -5230,6 +5205,8 @@ PT-S11-31a-3  The gnosis network refuses to start without a checkpoint, with a m
   Expected:  Every line starts with `ok` and the exit status is 0: gnosis is built in with chain id 100, it refuses no checkpoint, a malformed checkpoint and the zero checkpoint with a message that says it has no built-in checkpoint, an unknown network is refused, and mainnet still starts from its own checkpoint
   Failure:   A `FAIL` line naming gnosis: the class started, or started from a zero root, which the sync would then ask a server to bootstrap
   Evidence:  The output
+  Status:    open
+````
 ### S11-01 The contract names an AI agent type and streamed code results; until a build runs the type, a site that declares one is shown it and refused
 
 ````
@@ -5242,6 +5219,8 @@ PT-S11-01-1  A site that declares an AI agent integration lists it under what th
   Expected:  Step 2: Helper is listed with its type in words, AI agent, and Engine with Search engine, each with an Add to browser button. Step 3: the question refuses with 'This version of Orivon cannot run AI agent integrations yet.' and offers no Add. Step 4: no AI agent group, row or error appears. Step 5: Engine is added and its row is listed under Search engine
   Failure:   Helper missing from the list in step 2: the loader skipped the type as unknown. A question that adds Helper in step 3, or a row of it in step 4: an agent was installed while no build runs one. An error or an empty group in step 4: the Integrations page does not cope with a type that has no rows. Engine refused in step 5: the refusal of one declaration reached the other
   Evidence:  A screenshot of the Uses page after step 2, of the question in step 3 and of the Integrations sidebar in step 4 on each system
+  Status:    open
+````
 ### S11-30 The GNOSIS_NET_0_1 official module
 
 ````
@@ -5267,5 +5246,33 @@ PT-S11-30-2  A page's ask for the Gnosis code reads in Gnosis words and is answe
   Expected:  Step 1: a row named Gnosis network, in the list of Standards. Step 3: the question lists one row, "Read the Gnosis blockchain: balances, transactions and contract data", at the colour of a read of risk 2, and no row that sends a transaction. Step 4: the page logged null; the sheet names the site, the Gnosis network and GNOSIS_NET_0_1
   Failure:   No Gnosis row at step 1: the build does not hold the module. A row about sending a transaction in step 3: the read-only profile does not hold only the read group. A handle instead of null: something answers the code, which no provider does yet
   Evidence:  A screenshot of the Standards list, the question and the sheet on each system, and the page's log
+  Status:    open
+````
+
+### S11-21b The Swarm node reaches the chain through the host: one import of the browser, answered through the standards' router
+
+````
+PT-S11-21b-1  A Swarm node told a chain exists, whose host has no provider for it, still starts, finds peers and serves a Swarm page, on Windows and macOS
+  Added:     2026-11-05, S11-21b, branch wip/int-S11-21b
+  Check:     That a Swarm node built with the chain import, whose chain endpoint is set while no provider answers GNOSIS_NET_0_1, becomes ready, finds peers and reads a chunk, every chain call it makes being answered unavailable
+  Why here:  The unit tests give the mapper and the answerer fakes, and the live test runs the node under Node with a flag, not in the utility process of Electron on each system; only the real utility process, the real router with no provider and a real network show that the node does not wait on a chain that will not answer
+  Setup:     A test build of this branch with the config that sets the node's chain endpoint (the change that sets blockchain-rpc-endpoint) and ORIVON_SWARM_NODE_DIR naming a build of the node that has the import, on a Windows and a macOS computer, each with a fresh profile, ORIVON_SWARM_NODE_LOG=1 and the Swarm row On in Settings under Web3; the standards have no provider for GNOSIS_NET_0_1
+  Steps:     1. Open a Swarm address of a small page in a tab. 2. Wait until the page has loaded, and read the time it took. 3. Open the browser's log and read the node's lines. 4. Read the Swarm row in Settings under Web3.
+  Expected:  Step 2: the page loads from verified chunks, in the time it takes with the chain endpoint unset plus a few seconds at most. Step 3: the node's lines show it asking for the chain and being answered with an error, and none says it stopped, trapped or started again. Step 4: the row reads Running, with a number of peers.
+  Failure:   A page that never loads and a row that stays on Starting: the node waits on a chain call that is never answered. A node that restarts in a loop: a call reached the node as a trap instead of a reason.
+  Evidence:  A screenshot of the loaded page and the Swarm row on each system, and the node's log lines
+  Status:    open
+````
+
+````
+PT-S11-21b-2  A chain read the node makes is answered by the real provider through the router, and a call that takes five seconds neither drops the node's peers nor ends a page read in flight, on Windows and macOS
+  Added:     2026-11-05, S11-21b, branch wip/int-S11-21b
+  Check:     That with a provider answering GNOSIS_NET_0_1 and the node's chain endpoint set, the node's reads of the chain are answered by that provider through the router, and one that the provider answers after five seconds leaves the node's peers and a Swarm page read started just before it as they were
+  Why here:  The live test held a call with an answerer of its own under Node; only the browser's utility process on each system, the router and its rate bucket, and a provider that is slow on a real clock show that the stall of the node's one thread ends when the call does, on both systems
+  Setup:     A test build of this branch with the config that sets the node's chain endpoint and the Gnosis module with a provider (the change that adds GNOSIS_NET_0_1); a test provider for it that answers blockNumber after five seconds the first time it is asked after the node is ready and at once afterwards, recording each call it receives; a Windows and a macOS computer, each with a fresh profile, the Swarm row On
+  Steps:     1. Open a Swarm address of a page of several chunks and wait until the node is ready; read the peers in Settings under Web3. 2. Make the test provider hold its next blockNumber for five seconds, and reload the page. 3. Read the Swarm row at once, after five seconds, after ten and after thirty. 4. Read the provider's record of calls.
+  Expected:  Step 2: the page finishes loading, a few seconds later than without the hold. Step 3: the row stays Running, and its peers are within what a run without the hold shows (a count that moves between about 70 and 150), none dropping to zero. Step 4: the provider received calls of the functions of ETH_NET_0_1 only (chainId, blockNumber, call, getLogs and the like), the held blockNumber once, and no call of any other name.
+  Failure:   Peers at zero after the hold, or a row that goes to Starting: the stalled node lost its peers on that system. A page that does not finish: the read in flight was dropped by the stall. The same call twice in the provider's record: the host retried it.
+  Evidence:  A screenshot of the Swarm row at each reading on each system, and the provider's record of calls
   Status:    open
 ````
