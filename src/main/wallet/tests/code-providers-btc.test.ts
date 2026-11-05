@@ -164,6 +164,23 @@ describe('the refund of a swap, which only the browser asks for', () => {
     expect(fixture.operate).not.toHaveBeenCalled()
   })
 
+  it('is signed for a fresh address of the Account named by its path, in the words of taking coins back, and for no other address', async () => {
+    const { fixture } = await ready()
+    fixture.newTab(4)
+    const swap = swapFixture(4)
+    const signed = await internal(fixture, 'signSwapRefund', [swap.refund(own(7)), 4, BIP84(7)], { sender: 4 }) as { txHex: string | null }
+    expect(signed.txHex).toMatch(/^0[0-9a-f]+$/)
+    const [sheet] = fixture.sheets
+    expect(sheet?.spec.risk).toBe('medium')
+    expect(`${sheet?.spec.facts.headline ?? ''} ${(sheet?.spec.facts.rows ?? []).map((row) => row.value).join(' ')}`).toContain('Take back 0.0014')
+    expect(fixture.log.recent()[0]).toMatchObject({ kind: 'sign', operation: 'btc-swap-refund', outcome: 'signed', path: swapRefundPath('mainnet', 4) })
+    fixture.sheets.length = 0
+    expect(await codeOf(internal(fixture, 'signSwapRefund', [swap.refund(outside), 4, BIP84(7)], { sender: 4 }))).toBe('invalid')
+    expect(await codeOf(internal(fixture, 'signSwapRefund', [swap.refund(own(8)), 4, BIP84(7)], { sender: 4 }))).toBe('invalid')
+    expect(await codeOf(internal(fixture, 'signSwapRefund', [swap.refund(own(7)), 4, 'm/84\'/0\'/0\'/2/7'], { sender: 4 }))).toBe('invalid')
+    expect(fixture.sheets).toEqual([])
+  })
+
   it('does not hand the refund keys to a payment: the same PSBT asked as a payment signs nothing', async () => {
     const { fixture, tab } = await ready()
     expect(await codeOf(fixture.call('BTC_0_1', 'signTransaction', [swapFixture(4).refund(own(0))], { tab }))).toBe('unavailable')
