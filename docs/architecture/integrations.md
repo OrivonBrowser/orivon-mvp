@@ -383,7 +383,7 @@ integration kept, which a second Delete cannot retry: the person is told, withou
 reaches them and clears the whole IPFS store. When what a site's last integration left behind (libraries, files) could not be removed, Orivon
 tries again at its next start. An integration the site ran for itself alone, never
 added to the browser, ends with the site. A site that added integrations but holds no permission and is not kept offline is not listed
-in Settings > Web3sites: its integrations are removed in the Integrations page.
+in Settings > Web3sites: its integrations are removed in the Integrations section of Settings.
 
 ### Where an install starts
 
@@ -394,7 +394,7 @@ Three places lead to the one install above, and none adds anything itself.
   manifest the browser already holds for the site, so opening the popover asks the site nothing. The button starts an install
   for that one integration, and the question opens in the tab. In a private window the rows are listed and the button is
   replaced by 'Not available in a private window'.
-- **The Integrations page.** 'Add from a site...' takes an address typed by the person. It is read as the origin of a site (a
+- **The Integrations section.** 'Add from a site...' takes an address typed by the person. It is read as the origin of a site (a
   name such as `bisq.eth`, or an http or https address; one that carries a user name or a password is not an address), and the
   install is asked for everything that site offers.
 - **The sheet that finds a provider for a code** adds a catalogue's candidate through the same address.
@@ -442,9 +442,12 @@ start, and a name under it answers 'Nothing here'.
 
 ## The page
 
-`orivon://integrations` is where the registry is read and changed. A sidebar lists the types, each with how many integrations
-it holds, and Health last; the main pane shows the chosen type with its rows under a heading for each key, in the person's
-order. A row shows its place, the mark of the service it is (a letter tile for a row with none), name, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
+The Integrations section of Settings, `orivon://settings/integrations`, is where the registry is read and changed. Settings' own
+sidebar lists the types under the section's name, each with how many integrations it holds, and Health last; the content shows the
+chosen type with its rows under a heading for each key, in the person's order, across the full width. Every place is below the
+section (`/integrations/type/<type>`, `/entry/<id>`, `/health`, `/loading`), and `orivon://integrations/...` and
+`orivon://extensions/...` open the matching place there. The `integrations` and `extensions` domains answer the Settings page, so
+the Settings document can call them; main checks every field of each call again. A row shows its place, the mark of the service it is (a letter tile for a row with none), name, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
 switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down, and each
 exclusive or ordered key can go back to its built-in. A built-in can be switched off and never removed.
 

@@ -53,6 +53,7 @@
     { "prefix": "src/renderer/newtab", "run": ["shell-pages"] },
     { "prefix": "src/renderer/pages", "run": ["shell-pages", "qa"] },
     { "prefix": "src/renderer/pages/settings/web3sites", "run": ["shell-pages", "qa", "app-behaviours", "extensions"] },
+    { "prefix": "src/renderer/pages/integrations", "run": ["integrations", "extensions", "shell-pages", "qa"] },
     { "prefix": "src/renderer/pages/integrations/types/extensions", "run": ["extensions", "shell-pages", "qa"] },
     { "prefix": "src/main", "run": ["@full"] },
     { "prefix": "src/main/appearance", "run": ["shell-pages", "window"] },
