@@ -219,6 +219,7 @@ gave like this, and only such a verdict; a level the client observed itself is d
 | `btmh:12200123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef` | `26e6b79d` | `26` |
 | `btih:0123456789abcdef0123456789abcdef01234567` | `4f44e2c6` | `4f` |
 | `integration:26054c511f3394b66c6a022a48d82e559d637ac4b111657482ec6b7a7447fbcf#swap-quotes` | `4fb50266` | `4f` |
+| `integration:decl:26054c511f3394b66c6a022a48d82e559d637ac4b111657482ec6b7a7447fbcf` | `43134bb4` | `43` |
 | `integration:builtin:ethfs` | `178c8cf0` | `17` |
 
 ## Identifiers
@@ -228,9 +229,10 @@ An identifier is `<type>:<value>`, ASCII with no whitespace.
 | Type | Value | Subject | Looked up by Orivon in this build |
 |---|---|---|---|
 | `sha256` | 64 lowercase hex: an Orivon bundle hash ([bundle-hash.md](bundle-hash.md)) | `website`; `connection`, for an installed integration ([below](#connection-identifiers)) | yes |
-| `sha256` | 64 lowercase hex: the SHA-256 of a library's, an extension's or a component's own file | `integration` ([below](#integration-identifiers)) | no |
-| `integration` | 64 lowercase hex, `#`, and a declaration id: an integration installed with its site's bundle pinned | `integration` ([below](#integration-identifiers)) | no |
-| `integration` | `builtin:` and the name of an integration Orivon ships (*provisional*, [below](#integration-identifiers)) | `integration` | no |
+| `sha256` | 64 lowercase hex: the SHA-256 of a library's, an extension's or a component's own file | `integration` ([below](#integration-identifiers)) | yes |
+| `integration` | 64 lowercase hex, `#`, and a declaration id: an integration installed with its site's bundle pinned | `integration` ([below](#integration-identifiers)) | yes |
+| `integration` | `decl:` and 64 lowercase hex: the SHA-256 of the canonical JSON of an integration's declaration, for an integration that is only data | `integration` ([below](#integration-identifiers)) | yes |
+| `integration` | `builtin:` and the name of an integration Orivon ships (*provisional*, [below](#integration-identifiers)) | `integration` | yes |
 | `cid` | A CIDv1 in lowercase base32: the root of IPFS content | `website`; `connection`, for an installed integration (provisional, [below](#connection-identifiers)) | yes |
 | `arw` | An Arweave transaction id: 43 characters of base64url, exactly | `website` | yes |
 | `btmh` | A torrent's SHA-256 multihash in lowercase hex: `1220` and 64 hex characters, 68 in all | `website` | yes |
@@ -265,17 +267,23 @@ rating". No field is added to version 1, and a version 1 reader that finds the e
 
 An `integration` evaluation is about one integration, not about the site that offers it. An installed site pins one bundle
 for all its integrations, so the bundle hash alone gives every integration of the site one verdict, and a new verdict at every
-update of the site. An integration is filed under the identifier of the code it runs, and under its own declaration:
+update of the site. An integration is filed under the identifier of what it is, and under its own declaration:
 
 | The integration | Its identifier |
 |---|---|
 | Installed with its site's bundle pinned | `integration:<64 hex>#<declaration id>`: the bundle hash without its `sha256:`, a `#`, and the id its declaration gives it (lower-case letters, digits, `.`, `_` and `-`, at most 64 characters, the first a letter or a digit) |
-| A library, an extension or a component: one file pinned by its own hash | `sha256:<64 hex>`: the SHA-256 of that file |
+| A library or an extension: one file pinned by its own hash | `sha256:<64 hex>`: the SHA-256 of that file |
+| A component or a standard with a file of its own, installed without its site's bundle pinned | `sha256:<64 hex>`: the SHA-256 of that file |
+| Only data (a score provider, a catalogue, a search, a link scheme: no code bundle and no file) | `integration:decl:<64 hex>`: the SHA-256 of its declaration's canonical JSON |
 | Shipped with Orivon | `integration:builtin:<name>`: `builtin:` and the name of its row, in the characters of a declaration id |
 
-An integration with nothing pinned, such as a declaration that only gives data, has no identifier and is not filed. The
-identifier sits in the bucket of its SHA-256 like any other, and a value that breaks its form is not another identifier
-and is not looked up.
+Which one an integration has is the first of these that fits, in this order: a library or an extension is its file; any other
+integration whose site's bundle was pinned is that bundle's, so a component that also names its own file is filed by the
+bundle, as the other integrations of its site are; one with only a file of its own is that file; one with neither is its
+declaration. The canonical JSON of a declaration is the declaration with the keys of every object in UTF-16 code-unit order
+and no white space, the text a module is hashed as: a reformatted declaration keeps its identifier, and an edited one has
+another. An integration none of these names has no identifier and is not filed. The identifier sits in the bucket of its
+SHA-256 like any other, and a value that breaks its form is not another identifier and is not looked up.
 
 Every integration is judged the same way, whether it is built into the browser or installed from a site: the subject, the
 scale, the marks and the way a client shows the verdict make no exception for a built-in, and the identifier is the only

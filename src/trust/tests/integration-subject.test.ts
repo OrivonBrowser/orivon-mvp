@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { integrationIdOf, isIntegrationId } from '../integration-subject.js'
-import type { IntegrationIdentity } from '../integration-subject.js'
+import { identityOfInstalled, integrationIdOf, isIntegrationId } from '../integration-subject.js'
+import type { InstalledIntegration, IntegrationIdentity } from '../integration-subject.js'
 
 const HEX = 'ab'.repeat(32)
 const BUNDLE = `sha256:${HEX}`
@@ -83,9 +83,31 @@ describe('integrationIdOf: an integration Orivon ships (provisional)', () => {
   })
 })
 
+describe('integrationIdOf: an integration that is only its declaration', () => {
+  it('files it under integration:decl: and the hash of its canonical declaration, which is all of it', () => {
+    expect(integrationIdOf({ kind: 'declaration', hash: HEX })).toBe(`integration:decl:${HEX}`)
+  })
+
+  it('cannot be taken for a bundle form or a built-in', () => {
+    const id = integrationIdOf({ kind: 'declaration', hash: HEX }) ?? ''
+    expect(id).not.toContain('#')
+    expect(id).not.toContain('builtin:')
+  })
+
+  it.each([
+    ['capitals', 'AB'.repeat(32)],
+    ['the prefix', BUNDLE],
+    ['31 bytes', 'ab'.repeat(31)],
+    ['33 bytes', 'ab'.repeat(33)],
+    ['nothing', '']
+  ])('refuses a declaration hash that is %s', (_why, hash) => {
+    expect(integrationIdOf({ kind: 'declaration', hash })).toBeUndefined()
+  })
+})
+
 describe('isIntegrationId', () => {
   it('is true for exactly what integrationIdOf writes', () => {
-    for (const identity of [pinned('swap-quotes'), { kind: 'file', hash: HEX }, { kind: 'builtin', rowId: 'builtin:ethfs' }] as const) {
+    for (const identity of [pinned('swap-quotes'), { kind: 'file', hash: HEX }, { kind: 'builtin', rowId: 'builtin:ethfs' }, { kind: 'declaration', hash: HEX }] as const) {
       const id = integrationIdOf(identity)
       expect(id !== undefined && isIntegrationId(id)).toBe(true)
     }
@@ -102,11 +124,57 @@ describe('isIntegrationId', () => {
     `integration:builtin:`,
     `integration:builtin:Ethfs`,
     `integration:builtin:ethfs `,
+    `integration:decl:`,
+    `integration:decl:${HEX.slice(1)}`,
+    `integration:decl:${HEX}a`,
+    `integration:decl:${HEX.toUpperCase()}`,
+    `integration:decl:${HEX}#swap`,
     `Integration:${HEX}#swap`,
     `${HEX}#swap`,
     `website:${HEX}#swap`
   ])('is false for %j', (id) => {
     expect(isIntegrationId(id)).toBe(false)
+  })
+})
+
+describe('identityOfInstalled', () => {
+  const OTHER = 'cd'.repeat(32)
+  const installed = (over: Partial<InstalledIntegration>): InstalledIntegration => ({ type: 'component', declarationId: 'quotes', declarationHash: OTHER, bundleHash: BUNDLE, fileHash: undefined, ...over })
+  const idOf = (over: Partial<InstalledIntegration>): string | undefined => {
+    const identity = identityOfInstalled(installed(over))
+    return identity === undefined ? undefined : integrationIdOf(identity)
+  }
+
+  it('files an integration whose site bundle was pinned by that bundle and its declaration id', () => {
+    expect(idOf({ type: 'page' })).toBe(`integration:${HEX}#quotes`)
+  })
+
+  it('files a component or a standard that also names its own file by the bundle, as every other integration of the site is', () => {
+    expect(idOf({ type: 'component', fileHash: OTHER })).toBe(`integration:${HEX}#quotes`)
+    expect(idOf({ type: 'standard', fileHash: OTHER })).toBe(`integration:${HEX}#quotes`)
+  })
+
+  it('files a library and an extension by their one file, though a bundle was pinned for the site', () => {
+    expect(idOf({ type: 'library', fileHash: OTHER })).toBe(`sha256:${OTHER}`)
+    expect(idOf({ type: 'extension', fileHash: OTHER })).toBe(`sha256:${OTHER}`)
+  })
+
+  it('files an integration with a file and no pinned bundle by the file', () => {
+    expect(idOf({ type: 'component', fileHash: OTHER, bundleHash: undefined })).toBe(`sha256:${OTHER}`)
+  })
+
+  it('files an integration that is only data by the hash of its declaration, however its site\'s other integrations were installed', () => {
+    expect(idOf({ type: 'web3-score', bundleHash: undefined })).toBe(`integration:decl:${OTHER}`)
+    expect(idOf({ type: 'catalogue', bundleHash: undefined })).toBe(`integration:decl:${OTHER}`)
+    expect(idOf({ type: 'search', bundleHash: undefined })).toBe(`integration:decl:${OTHER}`)
+    expect(idOf({ type: 'link-scheme', bundleHash: undefined })).toBe(`integration:decl:${OTHER}`)
+  })
+
+  it('goes on to the next form when one is malformed, and to none when every one is', () => {
+    expect(idOf({ type: 'component', bundleHash: 'sha256:xyz', fileHash: HEX })).toBe(`sha256:${HEX}`)
+    expect(idOf({ type: 'page', bundleHash: 'sha256:xyz' })).toBe(`integration:decl:${OTHER}`)
+    expect(idOf({ type: 'page', bundleHash: 'sha256:xyz', declarationHash: 'nope' })).toBeUndefined()
+    expect(idOf({ type: 'page', bundleHash: undefined, declarationHash: undefined })).toBeUndefined()
   })
 })
 
@@ -118,6 +186,7 @@ describe('the documented test vectors', () => {
     const id = integrationIdOf(pinned('swap-quotes', `sha256:${DOCUMENTED}`))
     expect(id).toBe(`integration:${DOCUMENTED}#swap-quotes`)
     expect(sha256(id ?? '').slice(0, 8)).toBe('4fb50266')
+    expect(sha256(integrationIdOf({ kind: 'declaration', hash: DOCUMENTED }) ?? '').slice(0, 8)).toBe('43134bb4')
     expect(sha256('integration:builtin:ethfs').slice(0, 8)).toBe('178c8cf0')
   })
 })
