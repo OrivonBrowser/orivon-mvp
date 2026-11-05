@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ARM_CHOICES_MS, ARM_MS, STATUS_POLL_MS, Web3sitesPart } from '../settings/web3sites/web3sites-part.js'
-import { armedDeleteWords, dataBusyWords, deleteFailureWords, deleteItems, deletedWords, exportFailureWords, exportedWords, importedWords, importFailureWords, noExportWords, noFolderWords, noImportWords, openFolderFailureWords, refusedWords } from '../settings/web3sites/web3sites-model.js'
+import { armedDeleteWords, dataBusyWords, deleteFailureWords, deleteItems, deletedWords, exportFailureWords, exportedWords, importedWords, importFailureWords, noExportWords, noFolderWords, noImportWords, openFolderFailureWords, refusedWords, removalOf } from '../settings/web3sites/web3sites-model.js'
 import type { SiteDataStatus, SiteRow } from '../settings/web3sites/web3sites-model.js'
 import type { OrivonInternal } from '../shared/bridge.js'
 
@@ -194,6 +194,27 @@ describe('the question of an armed Delete', () => {
   })
 })
 
+describe('what a Delete removed from the browser besides what was ticked', () => {
+  const item = (id: string, name: string, typeWords: string): { id: string, name: string, typeWords: string } => ({ id, name, typeWords })
+  const two = { busy: null, filesFolder: 'none', private: false, providedIntegrations: [item(`${ORIGIN}#score`, 'Site score', 'Web3 Score'), item(`${ORIGIN}#feed`, 'Site feed', 'catalogue')], providedExtensions: [], libraries: ['Shared adder'] } as SiteDataStatus
+
+  it('names a library with the last integration of the site that goes: when every integration listed was ticked', () => {
+    expect(removalOf(two, new Set([`${ORIGIN}#score`, `${ORIGIN}#feed`])).names).toEqual(['Site score', 'Site feed', 'Shared adder'])
+    expect(deletedWords({ display: ORIGIN }, removalOf(two, new Set([`${ORIGIN}#score`, `${ORIGIN}#feed`])).names)).toBe('Deleted site.example: its files, browser storage, permissions and offline copy. Removed from your browser too: Site score, Site feed, Shared adder.')
+  })
+
+  it('names no library while an integration of the site stays, or when nothing was ticked', () => {
+    expect(removalOf(two, new Set([`${ORIGIN}#score`])).names).toEqual(['Site score'])
+    expect(removalOf(two, new Set()).names).toEqual([])
+    expect(removalOf(two, undefined).names).toEqual([])
+  })
+
+  it('names no library of a site whose only item is an extension: nothing of the integrations went', () => {
+    const extensionOnly = { ...two, providedIntegrations: [], providedExtensions: [item('abcdefghijklmnopabcdefghijklmnop', 'Carried blocker', 'extension')] } as SiteDataStatus
+    expect(removalOf(extensionOnly, new Set(['abcdefghijklmnopabcdefghijklmnop'])).names).toEqual(['Carried blocker'])
+  })
+})
+
 describe('Web3sitesPart Delete of a site that added something to the browser', () => {
   const EXTENSION = 'abcdefghijklmnopabcdefghijklmnop'
   const added: SiteDataStatus = {
@@ -258,6 +279,31 @@ describe('Web3sitesPart Delete of a site that added something to the browser', (
     apps.tick(ORIGIN, EXTENSION, true)
     vi.advanceTimersByTime(ARM_CHOICES_MS - 1)
     expect(apps.armedDelete).toBe(ORIGIN)
+    vi.advanceTimersByTime(1)
+    expect(apps.armedDelete).toBeNull()
+  })
+
+  it('waits as long for a press made before the status came, once the status brings items to read', async () => {
+    let answer: (status: SiteDataStatus) => void = () => {}
+    const request = vi.fn(async (domain: string, command: { type: string }) => domain === 'apps' ? { apps: [SITE], identity: 'keychain' } : command.type === 'status' ? await new Promise<SiteDataStatus>((resolve) => { answer = resolve }) : { ok: true, failed: [] })
+    const apps = new Web3sitesPart({ request } as unknown as OrivonInternal, () => {})
+    await apps.fetch()
+    const loading = apps.loadStatus(ORIGIN)
+    await apps.pressDelete(ORIGIN)
+    expect(apps.armedDelete).toBe(ORIGIN)
+    vi.advanceTimersByTime(ARM_MS - 1)
+    answer(added)
+    await loading
+    vi.advanceTimersByTime(ARM_CHOICES_MS - 1)
+    expect(apps.armedDelete).toBe(ORIGIN)
+    vi.advanceTimersByTime(1)
+    expect(apps.armedDelete).toBeNull()
+  })
+
+  it('does not stretch the wait each time the status is read again', async () => {
+    const { apps } = await armed()
+    vi.advanceTimersByTime(ARM_CHOICES_MS - 1)
+    await apps.loadStatus(ORIGIN)
     vi.advanceTimersByTime(1)
     expect(apps.armedDelete).toBeNull()
   })

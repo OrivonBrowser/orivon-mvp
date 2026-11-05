@@ -36,7 +36,8 @@ not redraw while a button waits for its second press); the second sends the requ
 browser, or carries an extension, shows one row for each under the armed button, each with a box that starts unticked: what
 is not ticked stays in the browser, and the request names the ticked ones. The ticks are held in the part, not the DOM, so a
 redraw keeps them, and the wait is longer (`ARM_CHOICES_MS`) and starts over at each tick, so the rows can be read before the
-second press. Whether a tab of the site is open
+second press; a press made before the status arrived gets the longer wait once it brings rows. The line after the Delete names what
+was removed from the browser, a library of the site among it when every integration listed was ticked. Whether a tab of the site is open
 is asked when a panel opens, and main checks again at the delete, so a tab opened since is refused there and the panel
 then shows the note. After a delete the row leaves the list and the list says what was removed.
 

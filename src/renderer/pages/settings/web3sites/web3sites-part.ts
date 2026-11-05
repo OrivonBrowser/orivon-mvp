@@ -117,7 +117,12 @@ export class Web3sitesPart implements SettingsPart {
   async loadStatus (origin: string): Promise<void> {
     try {
       const reply = await this.bridge.request('web3siteData', { type: 'status', origin }) as SiteDataStatus | undefined
-      if (reply !== undefined) this.dataStatus.set(origin, reply)
+      if (reply !== undefined) {
+        const hadItems = deleteItems(this.dataStatus.get(origin)).length > 0
+        this.dataStatus.set(origin, reply)
+        // A Delete pressed before the question had its items waited as long as one with nothing to read: the rows now shown get the time they need.
+        if (this.armedDelete === origin && !hadItems && deleteItems(reply).length > 0) this.arm(origin)
+      }
     } catch {
       this.dataStatus.delete(origin)
     }

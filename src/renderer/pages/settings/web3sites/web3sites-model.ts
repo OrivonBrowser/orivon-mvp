@@ -71,6 +71,8 @@ export interface SiteDataStatus {
   readonly providedIntegrations?: readonly ProvidedItem[]
   /** The extensions the site carried and the person added: listed and ticked the same way. Absent from an older answer. */
   readonly providedExtensions?: readonly ProvidedItem[]
+  /** The names of the libraries the site added: no item of their own, they go with the last of its integrations. */
+  readonly libraries?: readonly string[]
 }
 
 /** One row of the Delete question: an item the site added to the browser, which stays unless the person ticks it. */
@@ -261,13 +263,21 @@ export function armedDeleteWords (site: Pick<SiteRow, 'display'>, status: SiteDa
   return `Press again to delete. What ${domainOf(site)} added to your browser stays there unless you tick it:`
 }
 
-/** The ids of `ticked` that are still items of the site, split by kind as main's request takes them. */
+/**
+ * The ids of `ticked` that are still items of the site, split by kind as main's request takes them, and the names of what goes: the items, and a library
+ * of the site when every integration listed was ticked, since a library goes with the last integration of its site.
+ */
 export function removalOf (status: SiteDataStatus | undefined, ticked: ReadonlySet<string> | undefined): { readonly integrations: string[], readonly extensions: string[], readonly names: string[] } {
-  const chosen = deleteItems(status).filter((item) => ticked?.has(item.id) === true)
+  const items = deleteItems(status)
+  const chosen = items.filter((item) => ticked?.has(item.id) === true)
+  const integrations = chosen.filter((item) => item.kind === 'integration')
+  const extensions = chosen.filter((item) => item.kind === 'extension')
+  const listed = items.filter((item) => item.kind === 'integration').length
+  const libraries = listed > 0 && integrations.length === listed ? status?.libraries ?? [] : []
   return {
-    integrations: chosen.filter((item) => item.kind === 'integration').map((item) => item.id),
-    extensions: chosen.filter((item) => item.kind === 'extension').map((item) => item.id),
-    names: chosen.map((item) => item.name)
+    integrations: integrations.map((item) => item.id),
+    extensions: extensions.map((item) => item.id),
+    names: [...integrations.map((item) => item.name), ...libraries, ...extensions.map((item) => item.name)]
   }
 }
 
