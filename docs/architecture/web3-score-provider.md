@@ -489,7 +489,7 @@ What follows bounds this build of Orivon, not the standard.
 - **A page can place a mark, with a grant.** An `<orivon-mark of="...">` element in a page that holds `trust.score` is
   drawn by Orivon from the verdict the lead provider (the first in the person's order that judged the subject) gives
   for `of`, an address as `websiteScore` reads it or an identifier of a type [Identifiers](#identifiers) lists for a `website`: the
-  graded mark the level gives, in the provider's own look of it when its `marks.json` has one, and the mark the
+  graded mark the level gives, in the provider's own look of it once the client reads its `marks.json`, and the mark the
   evaluation names beside it. Web? is drawn when no provider judged the subject, and for a page without the grant, which
   asks nobody. The page can read what was drawn in one shape, `graded`, `level`, `provider`, `providerMarks`
   (`capability-api.md`), whatever the provider's marks look like. Nothing in a provider's files changes for this.

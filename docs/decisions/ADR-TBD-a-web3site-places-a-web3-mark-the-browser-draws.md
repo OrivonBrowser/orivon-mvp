@@ -27,7 +27,9 @@ raised are decided as follows.
    `!important` sheet fixes `display`, `filter`, `opacity`, `transform`,
    `scale`, `rotate`, `translate`, `clip-path`, `mask-image`, `mix-blend-mode`, `visibility`, `content-visibility`,
    `pointer-events` and `zoom` on the element and the span. The browser's own mark module draws it; no second copy of
-   the mark's look is made.
+   the mark's look is made. The span is the browser's: the isolated world keeps the subject it drew each span for,
+   withdraws a span the page moves or removes and draws a fresh one in its element, and ties the card to that subject.
+   A span with no box (a page root on the host that does not slot it) is hidden, as by an ancestor.
 2. **Grant.** The page's `trust.score` grant, the one `orivon.trust.websiteScore` needs. No new capability kind. Without
    the grant the element draws the neutral mark (Web?), no provider is asked and no event fires. A page with no manifest
    holds no grant, so it can only draw neutral marks.
@@ -37,21 +39,22 @@ raised are decided as follows.
    `website` subjects; an operation, a connection or an integration is not placeable.
 4. **What is drawn.** Orivon has no display rule of its own. The element draws what the lead provider resolves for the
    subject: the graded mark its judged level gives (Web2 for 1, Web2.5 for 2 and 3, Web3 for 4, the provider's own look
-   of it when its `marks.json` has one), and the mark its evaluation names beside it. Web2 is drawn when a provider
+   of it once the client reads its `marks.json`), and the mark its evaluation names beside it. Web2 is drawn when a provider
    judged it so. Web? is drawn only when no provider judged the subject (none on, no evaluation, no answer, a name that
-   did not resolve, a level not counted at that address, or no grant). The tooltip, the accessible name and the card name
-   the provider. Unprotected is about how a page itself was served and is never placeable; the red "!" of a warning is
-   not drawn on an element (*provisional*: settled by the owner deciding whether a subject a provider warns about is
-   drawn with it in a page).
+   did not resolve, a level not counted at that address, no grant, or past the 64-subject cap or the origin's allowance). The tooltip, the accessible name and the card name
+   the provider. Unprotected is about how a page itself was served and is never placeable. An element draws the red "!" whenever
+   any provider's warnings name its subject (the union rule of `web3-score-provider.md`), and the card lists those
+   warnings, named; the mark follows what the providers say, and a warning is theirs to give.
 5. **A requested mark.** `mark` is optional. It names a mark id: a graded name (`web2`, `web25`, `web3`) or a provider's
-   mark id, in the grammar the provider's file uses. It is honoured only when the resolution yields exactly that mark;
-   then that added mark alone is drawn beside the graded one. Otherwise the element draws the resolution as it stands,
+   mark id, in the grammar the provider's file uses. It is honoured only when the resolution yields exactly that mark.
+   A matching graded id draws the resolution unchanged; a matching added id draws that added mark alone beside the graded one. Otherwise the element draws the resolution as it stands,
    never the requested mark. A provider turned off yields no marks, so an id it defined is not honoured, and ids are
    not namespaced: they are read in the lead provider's file, which the page cannot name.
 6. **The result.** A page holding the grant reads the result in one fixed shape, whoever the provider is:
    `{ graded: 'web3' | 'web25' | 'web2' | 'unscored', level?: 1-4, provider?: name, providerMarks?: [{ id, label }] }`,
    through `orivon.trust.mark(of)` and the `orivon-mark-change` event on the element. A provider's styling never changes
-   that shape. The closed root protects the drawing, not the result: the page cannot restyle, redraw or read the pixels
+   that shape. The result does not carry the warning (*provisional*: settled by the owner deciding whether to add an
+   optional `warned`); the "!" and the card show it, and a page that wants it asks `websiteScore`'s provider itself. The closed root protects the drawing, not the result: the page cannot restyle, redraw or read the pixels
    through the DOM. A granted page reads the same verdict through `orivon.trust.mark` and the event, so this is hardening
    of the drawing, and the grant is the gate.
 7. **Spoofing.** A drawn look-alike is not prevented: no pixel property proves a mark real. A real mark is checkable by
@@ -118,7 +121,8 @@ This ADR claims nothing beyond that, and names each limit:
   makes and why the element is gated by the grant.
 - `attachShadow` throwing does not make the design fail closed: a declarative closed root is adopted without an error.
 - The mark can be hidden, distorted or covered by an ancestor, by stacking or by `display:none`, which a sheet on the
-  element does not reach.
+  element does not reach. A page can also remove the span, move it, or give the host a shadow root of its own with no
+  `<slot>`, which leaves the span without a box; the spike measured only a slotting root.
 - `isTrusted` does not prove the person meant to press the mark, and does not promise the isolated world hears the click:
   a page can swallow `click` and `keydown` in the capture phase, put an element over the mark, or switch its hit testing off.
 - The engine ships a DOM-to-canvas paint (`drawElementImage`) that reads a closed root's pixels exactly when its Blink flag is

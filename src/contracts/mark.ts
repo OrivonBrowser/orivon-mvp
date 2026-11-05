@@ -10,7 +10,10 @@
  * resolves where the page put the element. The page names the subject; the
  * person's Web3 Score providers decide what to show for it, and the browser
  * draws what the lead provider resolves, Web2 included. Web? (`'unscored'`)
- * is drawn only when no provider judged the subject.
+ * is drawn only when no provider judged the subject, or the subject is past
+ * `MARK_LIMITS.perDocument` or the origin's allowance. A subject any provider
+ * warns about draws the red "!"; `MarkResult` does not carry the warning
+ * (provisional: the owner may add an optional `warned`).
  *
  * Needs the page's live `trust.score` grant, the one `orivon.trust.websiteScore`
  * needs. Without it every element draws Web?, asks no provider and fires no
@@ -38,8 +41,9 @@ export interface OrivonMarkAttributes {
   /**
    * Optional. A mark the page would like drawn. It is honoured only when the
    * resolution yields exactly that mark: its id is the graded name drawn, or
-   * one of `MarkResult.providerMarks`; a yielded added mark is then the only
-   * one drawn beside the graded one. Otherwise the element draws what the
+   * one of `MarkResult.providerMarks`. A matching graded id draws the
+   * resolution unchanged; a matching added id draws that added mark alone
+   * beside the graded one. Otherwise the element draws what the
    * resolution yields, never the requested mark. A request never changes the
    * result a granted page reads.
    */

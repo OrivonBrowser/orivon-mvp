@@ -432,7 +432,7 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 > `web3-score-provider.md` describes, now also when an app asks, and the grant says so to the
 > person. This bounds this build of Orivon.
 >
-> **`<orivon-mark>` (ADR-TBD) puts the browser's Web3 mark in a page's own HTML.** An app holding
+> **`<orivon-mark>` ([`ADR-TBD`](../decisions/ADR-TBD-a-web3site-places-a-web3-mark-the-browser-draws.md)) puts the browser's Web3 mark in a page's own HTML.** An app holding
 > `trust.score` writes `<orivon-mark of="ipfs://bafy...">` where it wants the mark. The browser draws
 > it there, asks the person's Web3 Score providers what to show for the subject `of` names, and draws
 > what the lead provider resolves (the first, in the person's order, that judged it). `of` is
@@ -440,7 +440,7 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 > `web3-score-provider.md` section Identifiers lists for a website (`cid`, `sha256`, `arw`, `btmh`,
 > `btih`), at most 2048 characters. `size` is `s` or `m` (default `m`). `mark` optionally names a mark
 > id (`web2`, `web25`, `web3`, or an id a provider's marks define) the page would like drawn beside the
-> graded one: it is honoured only when the resolution yields exactly that mark, and otherwise the
+> graded one: it is honoured only when the resolution yields exactly that mark (a matching graded id draws the resolution unchanged; a matching added id draws that added mark alone beside the graded one), and otherwise the
 > element draws what the resolution yields, never the requested one. The page sets nothing else about
 > the mark: its colours, label and shape are the browser's and the provider's. The element works in a
 > tab's top frame only (a frame inside a page, a `<webview>` guest and an extension's page leave it as
@@ -449,13 +449,13 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 > change to `size` or `mark` asks nothing; a change to `of` names a new subject.
 >
 > **What is drawn has no rule of Orivon's own.** The graded mark follows the judged level alone, Web2
-> for 1, Web2.5 for 2 and 3, Web3 for 4, Web2 included, in the provider's own look of it when its
-> `marks.json` has one, with the mark its evaluation names beside it
+> for 1, Web2.5 for 2 and 3, Web3 for 4, Web2 included, in the provider's own look of it once the client reads its
+> `marks.json`, with the mark its evaluation names beside it
 > (`web3-score-provider.md` section Which mark draws a verdict). Web? is drawn only when no provider
-> judged the subject: none on, no evaluation, no answer, a name that did not resolve, or a level not
-> counted at that address (the cases `websiteScore` answers `level: null`); and by every element of a
+> judged the subject: none on, no evaluation, no answer, a name that did not resolve, a level not
+> counted at that address (the cases `websiteScore` answers `level: null`), or an element past the 64-subject cap or the origin's allowance; and by every element of a
 > page with no live `trust.score` grant, which asks no provider and fires no event. Unprotected is
-> about how a page itself was served and is never placeable. The tooltip, the accessible name and the
+> about how a page itself was served and is never placeable. Any provider's warning that names the subject draws the red "!" on the element and is listed in the card; the result below does not carry it (*provisional*: the owner may add an optional `warned`). The tooltip, the accessible name and the
 > card name the provider.
 >
 > **A granted page can read the result, in one shape.** `orivon.trust.mark(of)` and the bubbling
@@ -477,7 +477,7 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 > with its own CSS. A click, Enter or Space of the person on a real mark opens a card at the
 > toolbar's own mark, for a resolved and a neutral element alike, naming the subject, the provider
 > and the page that placed it; a script's click opens nothing. A mark that opens nothing is not
-> the browser's (`security-model.md`, T-TBD).
+> the browser's (`security-model.md`, the T-TBD row on page-drawn Web3 marks). Top frame only and the 64-subject cap bound this build of Orivon.
 >
 > **An element asks as `websiteScore` does.** Its lookups share the origin's allowance and per-origin
 > client with `websiteScore`, the provider sees the same hash-bucket requests, and the page's markup
