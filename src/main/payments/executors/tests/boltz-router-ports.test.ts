@@ -51,6 +51,14 @@ describe('the refund key and the refund signature', () => {
     ])
   })
 
+  it('names the path of the address a refund pays as the third argument, and leaves it out for the funding address', async () => {
+    const r = rig(() => ({ psbt: new Uint8Array(1), txHex: 'abcd' }))
+    const psbt = Uint8Array.of(1, 2, 3)
+    await r.ports.sign.refund(psbt, 4, { origin: SITE, background: true }, signal, "m/84'/0'/0'/0/7")
+    await r.ports.sign.refund(psbt, 4, { origin: SITE, background: true }, signal)
+    expect(r.seen.map((call) => call.args)).toEqual([[psbt, 4, "m/84'/0'/0'/0/7"], [psbt, 4]])
+  })
+
   it.each([
     ['denied', 'declined'],
     ['closed', 'cancelled'],

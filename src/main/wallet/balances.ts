@@ -6,7 +6,7 @@
 // own failover would let a node lower in the order answer under the label of the first. A balance is 'verified' only when the
 // built-in light client says it checked every answer shown (`ProvenRead.proven`), never from a setting or a connection level.
 import type { TriageState } from '../../wallet/address-groups.js'
-import { MAIN_GROUP_ID, MAX_ADDRESSES, indexOf } from '../../wallet/address-groups.js'
+import { MAIN_GROUP_ID, MAX_ADDRESSES, indexOf, ownIndexesOf } from '../../wallet/address-groups.js'
 import { decodeBalancesOf, encodeBalancesOf, MULTICALL3 } from '../../wallet/eth/eth-token-calls.js'
 import type { PinnedToken } from '../../wallet/eth/tokens.js'
 import { MAINNET_CHAIN_ID, pinnedTokensOf, SEPOLIA_CHAIN_ID } from '../../wallet/eth/tokens.js'
@@ -53,6 +53,8 @@ export interface BalanceQuery {
   readonly network: WalletNetwork
   /** Also read the pinned tokens' balances of the network, one batched call for each (a payment's holdings); the popover reads none. */
   readonly tokens?: boolean
+  /** The chains to read; all of them when left out. A caller that takes a chain's amount from elsewhere leaves it out, so that chain's burst is never sent. */
+  readonly chains?: readonly BalanceChain[]
   readonly triage: TriageState
   /** The address of the account's key at `index` on the default list of the code, or null when it cannot be spelled. */
   readonly derive: (code: CryptoCode, index: number) => Promise<string | null>
@@ -117,12 +119,14 @@ interface Line {
 }
 
 /**
- * The indexes of the main addresses: the first `MAX_ADDRESSES` of the code, less every index a group other than the main one holds.
- * An index belongs to one group on every list and account, so leaving it out leaves out the address of any list there.
+ * The indexes the wallet reads for a code: the first `MAX_ADDRESSES`, then every index taken for the person's own receiving
+ * (`takeUnusedIndex`), wherever it lies, less every index a group other than the main one holds. An index belongs to one group on every
+ * list and account, so leaving it out leaves out the address of any list there. A site's separate address is never among them.
  */
 export function mainIndexes (triage: TriageState, code: string): number[] {
   const separate = new Set(triage.groups.filter((group) => group.id !== MAIN_GROUP_ID).flatMap((group) => indexOf(group, code) ?? []))
-  return Array.from({ length: MAX_ADDRESSES }, (_, index) => index).filter((index) => !separate.has(index))
+  const range = Array.from({ length: MAX_ADDRESSES }, (_, index) => index)
+  return [...new Set([...range, ...ownIndexesOf(triage, code)])].filter((index) => !separate.has(index))
 }
 
 /** Runs `work` over `items`, at most `width` at a time, stopping at the first failure. */
@@ -375,7 +379,7 @@ export function createWalletBalances (deps: BalanceDeps): WalletBalances {
         derivations.set(chain, made)
         return made
       }
-      await Promise.all(CHAINS.map(async (chain) => {
+      await Promise.all(CHAINS.filter((chain) => query.chains?.includes(chain.name) ?? true).map(async (chain) => {
         await readChain(query, chain, controller.signal, addressesOf(chain))
         if (query.network === 'mainnet' && peekChain(query, chain).state === 'ready') await readPrice(query, chain)
       }))
@@ -390,15 +394,18 @@ export function createWalletBalances (deps: BalanceDeps): WalletBalances {
     peek,
     peekTokens,
     read (query) {
-      // A read of the tokens too is a flight of its own that waits for the plain one, so the addresses are never asked twice; a plain read joins it.
-      const plain = `${query.accountKey}\n${query.network}`
-      const wide = `${plain}\ntokens`
-      const key = query.tokens === true ? wide : plain
-      const running = flights.get(key) ?? (query.tokens === true ? undefined : flights.get(wide))
-      if (running !== undefined) return running
-      const earlier = query.tokens === true ? flights.get(plain) : undefined
+      // A read of the tokens too is a flight of its own, and so is a read of some chains only: a read joins a flight that covers it, and otherwise
+      // waits for the others of the account and network, so the addresses are never asked twice.
+      const all = `${query.accountKey}\n${query.network}`
+      const own = query.chains === undefined ? all : `${all}\nchains:${[...query.chains].sort().join(',')}`
+      const key = query.tokens === true ? `${own}\ntokens` : own
+      for (const base of own === all ? [all] : [own, all]) {
+        const running = flights.get(`${base}\ntokens`) ?? (query.tokens === true ? undefined : flights.get(base))
+        if (running !== undefined) return running
+      }
+      const earlier = [...flights].filter(([other]) => other === all || other.startsWith(`${all}\n`)).map(([, other]) => other)
       const flight = (async () => {
-        if (earlier !== undefined) await earlier.catch(() => undefined)
+        await Promise.allSettled(earlier)
         return await run(query)
       })().finally(() => { flights.delete(key) })
       flights.set(key, flight)

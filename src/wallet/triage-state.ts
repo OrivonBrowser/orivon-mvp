@@ -4,7 +4,7 @@
 
 import { parseStandardCode } from '../broker/policy/standard-code.js'
 import {
-  MAIN_GROUP_ID, MAX_CHOICES, MAX_GROUPS, TRIAGE_VERSION, emptyTriageState, isAddressGroupId, isChoiceNaming, isChoicePrincipal, isValidLabel
+  MAIN_GROUP_ID, MAX_CHOICES, MAX_GROUPS, MAX_OWN_INDEXES, TRIAGE_VERSION, emptyTriageState, isAddressGroupId, isChoiceNaming, isChoicePrincipal, isValidLabel
 } from './address-groups.js'
 import type { AddressGroup, SiteChoice, TriageState } from './address-groups.js'
 import { HARDENED } from './key-list.js'
@@ -24,7 +24,8 @@ export type ParsedTriage =
 const MAX_CODES = 64
 const GROUP_KEYS = ['id', 'label', 'indexes']
 const CHOICE_KEYS = ['principal', 'code', 'groupId', 'listId', 'accountEntryId', 'accountId', 'ownGroupId']
-const STATE_KEYS = ['version', 'groups', 'choices', 'next']
+const STATE_KEYS = ['version', 'groups', 'choices', 'next', 'ownIndexes']
+const REQUIRED_STATE_KEYS = ['version', 'groups', 'choices', 'next']
 
 class Refusal extends Error {
   readonly reason: ParseRefusal
@@ -55,6 +56,18 @@ function codeMap (value: unknown, limit: number): Record<string, number> {
   return Object.fromEntries(entries) as Record<string, number>
 }
 
+/** The own indexes of each code: strictly ascending, so one never repeats, and at most `MAX_OWN_INDEXES` a code. */
+function ownIndexMap (value: unknown): Record<string, number[]> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return malformed()
+  const entries = Object.entries(value)
+  if (entries.length > MAX_CODES) return malformed()
+  for (const [code, list] of entries) {
+    if (parseStandardCode(code) === null || !Array.isArray(list) || list.length === 0 || list.length > MAX_OWN_INDEXES) return malformed()
+    if (!list.every((index, at) => isIndex(index, HARDENED) && (at === 0 || index > (list[at - 1] as number)))) return malformed()
+  }
+  return Object.fromEntries(entries) as Record<string, number[]>
+}
+
 function readGroup (value: unknown): AddressGroup {
   const raw = record(value, GROUP_KEYS, GROUP_KEYS)
   const id = raw.id
@@ -80,8 +93,8 @@ function readChoice (value: unknown): SiteChoice {
   }
 }
 
-/** Every counter at least one above the highest index a group holds, and no index held by two groups. */
-function settleCounters (groups: readonly AddressGroup[], counters: Record<string, number>): Record<string, number> {
+/** Every counter at least one above the highest index a group holds or an own index is, and no index held by two groups or by a group and as an own index. */
+function settleCounters (groups: readonly AddressGroup[], counters: Record<string, number>, own: Record<string, number[]>): Record<string, number> {
   const seen = new Set<string>()
   const settled = { ...counters }
   for (const group of groups) {
@@ -92,23 +105,30 @@ function settleCounters (groups: readonly AddressGroup[], counters: Record<strin
       if ((settled[code] ?? 0) <= index) settled[code] = index + 1
     }
   }
+  for (const [code, list] of Object.entries(own)) {
+    for (const index of list) {
+      if (seen.has(`${code}\n${String(index)}`)) throw new Refusal('shared-index')
+      if ((settled[code] ?? 0) <= index) settled[code] = index + 1
+    }
+  }
   return settled
 }
 
 /** The state a file holds, or why it is not one. */
 export function parseTriageState (raw: unknown, options: ParseOptions): ParsedTriage {
   try {
-    const top = record(raw, STATE_KEYS, STATE_KEYS)
+    const top = record(raw, STATE_KEYS, REQUIRED_STATE_KEYS)
     if (top.version !== TRIAGE_VERSION) return { ok: false, reason: typeof top.version === 'number' ? 'unsupported-version' : 'malformed' }
     if (!Array.isArray(top.groups) || !Array.isArray(top.choices) || top.groups.length > MAX_GROUPS || top.choices.length > MAX_CHOICES) return malformed()
     const groups = top.groups.map(readGroup)
     if (new Set(groups.map((group) => group.id)).size !== groups.length || !groups.some((group) => group.id === MAIN_GROUP_ID)) return malformed()
-    const next = settleCounters(groups, codeMap(top.next, HARDENED + 1))
+    const ownIndexes = top.ownIndexes === undefined ? {} : ownIndexMap(top.ownIndexes)
+    const next = settleCounters(groups, codeMap(top.next, HARDENED + 1), ownIndexes)
     const read = top.choices.map(readChoice)
     if (new Set(read.map((choice) => `${choice.principal}\n${choice.code}`)).size !== read.length) return malformed()
     const choices = read.filter((choice) => isChoicePrincipal(choice.principal) && options.acceptPrincipal(choice.principal))
     if (choices.some((choice) => ![choice.groupId, choice.ownGroupId].every((id) => id === undefined || groups.some((group) => group.id === id)))) throw new Refusal('unknown-group')
-    return { ok: true, state: { version: TRIAGE_VERSION, groups, choices, next }, dropped: read.length - choices.length }
+    return { ok: true, state: { version: TRIAGE_VERSION, groups, choices, next, ...(Object.keys(ownIndexes).length === 0 ? {} : { ownIndexes }) }, dropped: read.length - choices.length }
   } catch (error) {
     if (error instanceof Refusal) return { ok: false, reason: error.reason }
     throw error
@@ -134,15 +154,26 @@ export function salvagedState (raw: unknown): TriageState {
   const codesOf = (value: unknown): Array<[string, number]> => isPlain(value)
     ? Object.entries(value).filter((entry): entry is [string, number] => parseStandardCode(entry[0]) !== null && typeof entry[1] === 'number' && Number.isInteger(entry[1]) && entry[1] >= 0)
     : []
+  const held = new Set<string>()
   for (const group of Array.isArray(top.groups) ? top.groups.slice(0, MAX_GROUPS) : []) {
     if (!isPlain(group)) continue
     for (const [code, index] of codesOf(group.indexes)) {
       if (index >= HARDENED) continue
       count(code, index + 1)
+      held.add(`${code}\n${String(index)}`)
       if (group.id === MAIN_GROUP_ID && Object.hasOwn(next, code)) main[code] = index
     }
   }
   for (const [code, counter] of codesOf(top.next)) if (counter <= HARDENED) count(code, counter)
+  // The own indexes stay, so the balance keeps reading what a refund or the like was sent to; one a group holds is left out, as it is no address of the person's own.
+  const own: Record<string, number[]> = {}
+  for (const [code, list] of isPlain(top.ownIndexes) ? Object.entries(top.ownIndexes).slice(0, MAX_CODES) : []) {
+    if (parseStandardCode(code) === null || !Array.isArray(list)) continue
+    const kept = [...new Set(list.slice(0, 1000).filter((index): index is number => typeof index === 'number' && Number.isInteger(index) && index >= 0 && index < HARDENED && !held.has(`${code}\n${String(index)}`)))].sort((a, b) => a - b).slice(0, MAX_OWN_INDEXES)
+    if (kept.length === 0) continue
+    count(code, (kept[kept.length - 1] as number) + 1)
+    if (Object.hasOwn(next, code)) own[code] = kept
+  }
   const state = emptyTriageState()
-  return { ...state, groups: [{ id: MAIN_GROUP_ID, label: 'Main', indexes: main }], next }
+  return { ...state, groups: [{ id: MAIN_GROUP_ID, label: 'Main', indexes: main }], next, ...(Object.keys(own).length === 0 ? {} : { ownIndexes: own }) }
 }

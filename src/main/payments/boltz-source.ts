@@ -1,6 +1,7 @@
 // Boltz as a source of the facilitator registry: the facilitator over the Boltz node and the person's Bitcoin node, the row that stands for it,
 // and the assets a route may start from. The swaps it makes are kept in the swap store before anything is locked to them, and a refund key
-// is taken from the wallet's refund chain with its index on disk before the key is returned. The executor that runs its legs is `executors/boltz.ts`.
+// is taken from the wallet's refund chain with its index on disk before the key is returned. The address a refund pays is chosen later, when a
+// refund falls due. The executor that runs its legs is `executors/boltz.ts`.
 
 import type { NewBuiltIn } from '../../integrations/registry-edit.js'
 import { BITCOIN_DECIMALS } from '../../payments/assets.js'

@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { MAX_ADDRESSES, allocateGroup, emptyTriageState } from '../../../wallet/address-groups.js'
+import { MAX_ADDRESSES, allocateGroup, counterOf, emptyTriageState, takeUnusedIndex } from '../../../wallet/address-groups.js'
 import type { TriageState } from '../../../wallet/address-groups.js'
 import type { CallTicket, TrackedCallInfo } from '../../standards/call-tracker.js'
 import type { ProvenRead } from '../../standards/builtin-providers/eth-net.js'
 import { CACHE_MS, FAILED_MS, READ_WIDTH, createWalletBalances, mainIndexes } from '../balances.js'
-import type { BalanceDeps, BalanceQuery, CryptoCode, NodeRef } from '../balances.js'
+import type { BalanceDeps, BalanceQuery, BalanceSnapshot, CryptoCode, NodeRef } from '../balances.js'
 
 const LIGHT_CLIENT = 'builtin-ethereum'
 const ESPLORA = 'builtin-esplora'
@@ -117,7 +117,79 @@ describe('the main indexes', () => {
   })
 })
 
+/** A state whose counter stood at `last` when an index was taken for the person's own receiving, so the index taken is `last`. */
+function withOwn (code: 'BTC_0_1', last: number): TriageState {
+  const taken = takeUnusedIndex({ ...emptyTriageState(), next: { [code]: last } }, code)
+  if (!taken.ok) throw new Error(taken.reason)
+  expect(counterOf(taken.state, code) - 1).toBe(last)
+  return taken.state
+}
+
+/** A state with `count` indexes taken for the person's own receiving, the first at the end of the main range. */
+function withManyOwn (code: 'BTC_0_1', count: number): TriageState {
+  let state: TriageState = { ...emptyTriageState(), next: { [code]: MAX_ADDRESSES } }
+  for (let taken = 0; taken < count; taken++) {
+    const made = takeUnusedIndex(state, code)
+    if (!made.ok) throw new Error(made.reason)
+    state = made.state
+  }
+  return state
+}
+
+describe('the own indexes', () => {
+  it('follow the main range, and the address of a separate group allocated after them is not among them', () => {
+    const made = allocateGroup(withOwn('BTC_0_1', 25), { id: 'site', label: 'site', codes: ['BTC_0_1'] })
+    if (!made.ok) throw new Error(made.reason)
+    expect(mainIndexes(made.state, 'BTC_0_1')).toEqual([...Array.from({ length: MAX_ADDRESSES }, (_, at) => at), 25])
+    expect(mainIndexes(made.state, 'ETH_0_1')).toHaveLength(MAX_ADDRESSES)
+  })
+
+  it('count once when they lie in the main range, and not at all when a separate group holds the index', () => {
+    expect(mainIndexes(withOwn('BTC_0_1', 4), 'BTC_0_1')).toHaveLength(MAX_ADDRESSES)
+    const base = withOwn('BTC_0_1', 25)
+    const grouped: TriageState = { ...base, groups: [...base.groups, { id: 'odd', label: 'odd', indexes: { BTC_0_1: 25 } }] }
+    expect(mainIndexes(grouped, 'BTC_0_1')).toHaveLength(MAX_ADDRESSES)
+  })
+})
+
 describe('reading balances', () => {
+  it('adds up the coins at an address taken for the person\'s own receiving at index 25, which lies past the twenty main addresses', async () => {
+    const h = harness()
+    const triage = withOwn('BTC_0_1', 25)
+    const snapshot = await h.balances.read(h.query({ triage }))
+    expect(h.derived.filter(([code]) => code === 'BTC_0_1').map(([, index]) => index)).toContain(25)
+    expect(snapshot.bitcoin).toMatchObject({ state: 'ready', units: sumTo(MAX_ADDRESSES) + 26n })
+    expect(h.routed.filter((call) => call.fn === 'getUTXOs').map((call) => call.args[0])).toContain('btc25')
+  })
+
+
+  it('reads only the chains it is asked for: with Bitcoin left out, no address of that chain is spelled or asked and no price is, however many were taken for refunds', async () => {
+    const triage = withManyOwn('BTC_0_1', 40)
+    const everything = harness()
+    await everything.balances.read(everything.query({ triage, tokens: true }))
+    expect(everything.routed.filter((call) => call.fn === 'getUTXOs')).toHaveLength(MAX_ADDRESSES + 40)
+
+    const h = harness()
+    const snapshot = await h.balances.read(h.query({ triage, tokens: true, chains: ['ethereum'] }))
+    expect(snapshot.ethereum.state).toBe('ready')
+    expect(snapshot.bitcoin).toEqual({ state: 'pending' })
+    expect(h.derived.filter(([code]) => code === 'BTC_0_1')).toEqual([])
+    expect(h.routed.filter((call) => call.code.startsWith('BTC'))).toEqual([])
+  })
+
+  it('makes one Ethereum burst of a popover read and a holdings read of Ethereum alone made together, whichever began first, and gives the popover its Bitcoin', async () => {
+    for (const holdingsFirst of [true, false]) {
+      const h = harness()
+      const triage = withManyOwn('BTC_0_1', 40)
+      const popover = (): Promise<BalanceSnapshot> => h.balances.read(h.query({ triage }))
+      const holdings = (): Promise<BalanceSnapshot> => h.balances.read(h.query({ triage, tokens: true, chains: ['ethereum'] }))
+      const [first, second] = await Promise.all(holdingsFirst ? [holdings(), popover()] : [popover(), holdings()])
+      expect((holdingsFirst ? second : first)?.bitcoin.state).toBe('ready')
+      expect(h.proven.filter((call) => call.fn === 'getBalance')).toHaveLength(MAX_ADDRESSES)
+      expect(h.routed.filter((call) => call.fn === 'getUTXOs')).toHaveLength(MAX_ADDRESSES + 40)
+    }
+  })
+
   it('asks as the internal principal it is given and shows the built-in read to the tracker under it', async () => {
     const h = harness()
     const snapshot = await h.balances.read(h.query())

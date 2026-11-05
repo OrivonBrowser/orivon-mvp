@@ -7,6 +7,7 @@ import type { PlainValue, CryptoProvider, CryptoRefusal, PreparedOperation } fro
 import { createBtcCrypto } from '../../wallet/btc/btc-crypto.js'
 import { parseFormat, swapRefundPath } from '../../wallet/btc/btc-address-lists.js'
 import { ECDSA_SCHEME } from '../../wallet/btc/btc-paths.js'
+import { refundPayScript } from '../../wallet/btc/swap-refund.js'
 import { createEthCrypto } from '../../wallet/eth/eth-crypto.js'
 import { createNostrCrypto, finishNostrCipher, nostrKeyAnswer, prepareNostrCipher } from '../../wallet/nostr/nostr-crypto.js'
 import { nostrCipherFactsPayload } from '../../wallet/nostr/nostr-decoder.js'
@@ -110,7 +111,7 @@ function btcProvider (deps: WalletProvidersDeps): CodeProvider {
       const verb = Object.hasOwn(BTC_VERBS, fn) ? BTC_VERBS[fn] : undefined
       if (verb === undefined) return unknownFunction()
       const ready = await prepared(crypto, fn, args, session)
-      const btc = await btcContextOf(session)
+      const btc = await btcContextOf(session, fn === 'signSwapRefund' ? refundPayScript(ready.request.payload) ?? undefined : undefined)
       mustBeWanted(context)
       const signature = await confirmAndSign(deps.flow, { session, context, code, verb, request: ready.request, style: 'sentences', btc })
       return await finished(crypto, fn, args, ready.carry, signature)
