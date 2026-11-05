@@ -10,6 +10,15 @@ export interface CompatRequest {
 }
 
 /**
+ * One request of `window.webln`: a payment to start, or a long poll on one this page started. The invoice is capped at the longest one
+ * main reads (`MAX_INVOICE_CHARS` in src/payments/lightning/bolt11.ts; the transport must not import the planner), so a longer string is
+ * refused here and never reaches a decoder.
+ */
+export type WeblnRequest =
+  | { readonly method: 'sendPayment', readonly params: { readonly invoice: string } }
+  | { readonly method: 'status', readonly params: { readonly id: string, readonly since?: 'asking' | 'paying' } }
+
+/**
  * What a shim is answered: the value, or the code and words of the error the page is thrown. Never an `OrivonError` of the control
  * channel: a shim's error codes are its own standard's (a number for EIP-1193, one of the browser's code words for NIP-07).
  */
@@ -37,4 +46,24 @@ export function isCompatRequest (payload: unknown, maxParamsBytes = MAX_PARAMS_B
   if (typeof method !== 'string' || method.length === 0 || method.length > MAX_METHOD) return false
   if (params === undefined) return true
   return typeof params === 'object' && params !== null && measureClonedBytes(params, maxParamsBytes) !== null
+}
+
+const MAX_INVOICE = 4096
+const MAX_PAYMENT_ID = 128
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+const hasOnly = (value: object, allowed: readonly string[]): boolean => Reflect.ownKeys(value).every((key) => typeof key === 'string' && allowed.includes(key))
+
+export function isWeblnRequest (payload: unknown): payload is WeblnRequest {
+  if (!isRecord(payload) || !hasOnly(payload, ['method', 'params'])) return false
+  const { method, params } = payload
+  if (!isRecord(params)) return false
+  if (method === 'sendPayment') {
+    return hasOnly(params, ['invoice']) && typeof params['invoice'] === 'string' && params['invoice'].length >= 1 && params['invoice'].length <= MAX_INVOICE
+  }
+  if (method === 'status') {
+    const { id, since } = params
+    return hasOnly(params, ['id', 'since']) && typeof id === 'string' && id.length >= 1 && id.length <= MAX_PAYMENT_ID && (since === undefined || since === 'asking' || since === 'paying')
+  }
+  return false
 }

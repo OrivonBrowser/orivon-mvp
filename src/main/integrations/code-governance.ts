@@ -18,11 +18,12 @@ const KIND_BY_TYPE: Readonly<Partial<Record<IntegrationType, ModuleKind>>> = {
   'name-resolution': 'name-resolution',
   'web3-score': 'web3-score',
   'data-gathering': 'data-gathering',
-  account: 'account'
+  account: 'account',
+  payment: 'payment'
 }
 
-/** The kinds whose browser-only module the browser itself calls on an integration of that type: the wallet asks an Account, and no page can. */
-const CALLED_BY_THE_BROWSER: ReadonlySet<ModuleKind> = new Set(['account'])
+/** The kinds whose browser-only module the browser itself calls on an integration of that type: the wallet asks an Account and the payments ask a facilitator, and no page can. */
+const CALLED_BY_THE_BROWSER: ReadonlySet<ModuleKind> = new Set(['account', 'payment'])
 
 /** The code a standard defines is the site's own only when it names the site as its definer. */
 function definitionRefusal (code: string, origin: string): Refusal | null {

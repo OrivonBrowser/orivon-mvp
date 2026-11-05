@@ -103,6 +103,36 @@ describe('the swaps kept for a refund', () => {
   })
 })
 
+describe('the Account a swap was made with', () => {
+  it('is kept with the swap and read back after a restart', async () => {
+    const dir = dirOf()
+    await open(dir).save(record(1, { account: 'Savings from shop.example' }))
+    expect(open(dir).find(record(1).address)).toMatchObject({ id: 'swap0001', account: 'Savings from shop.example' })
+  })
+
+  it('is absent from a swap written without it, which is read as it always was', async () => {
+    const dir = dirOf()
+    await open(dir).save(record(1))
+    expect(JSON.parse(readFileSync(join(dir, SWAP_FILE), 'utf8')).swaps[0]).not.toHaveProperty('account')
+    expect(open(dir).find(record(1).address)).toEqual(record(1))
+  })
+
+  it.each([
+    ['a number', 7],
+    ['an empty text', ''],
+    ['a text over the bound', 'x'.repeat(121)]
+  ])('is dropped when it is %s, and the swap stays readable for its refund', async (_name, account) => {
+    const dir = dirOf()
+    await open(dir).save(record(1))
+    const text = JSON.parse(readFileSync(join(dir, SWAP_FILE), 'utf8'))
+    text.swaps[0].account = account
+    writeFileSync(join(dir, SWAP_FILE), JSON.stringify(text))
+    const found = open(dir).find(record(1).address)
+    expect(found).toEqual(record(1))
+    expect(found).not.toHaveProperty('account')
+  })
+})
+
 describe('a file that cannot be read', () => {
   it('is set aside whole and the store starts empty, never acting on a part of it', () => {
     const dir = dirOf()

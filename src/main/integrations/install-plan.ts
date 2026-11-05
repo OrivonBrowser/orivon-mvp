@@ -5,6 +5,7 @@ import { integrationPrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { gluePathOf } from '../../integrations/component-files.js'
+import { describeDeclaredLeg, readDeclaredLegs } from '../../payments/declared-legs.js'
 import { keysOf } from '../../integrations/registry-model.js'
 import { isReservedNamespace } from '../../integrations/reserved.js'
 import { subjectOfDeclaration } from '../../integrations/revocations.js'
@@ -17,7 +18,7 @@ import { declarationHashOf, effectiveHosting } from '../../loader/manifest/integ
 import { PAGE_SOURCE_RECORD_TYPES } from '../../protocols/verifier-host/protocol.js'
 import { installedNamesDescriptor } from '../../protocols/installed-names.js'
 import { SHARE_GROUP } from '../../standards/floors.js'
-import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, codeGroupRisk, hidAccessRow, integrationGrantRow } from '../../standards/risk-table.js'
+import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, codeGroupRisk, hidAccessRow, integrationGrantRow, paymentRoutesRow } from '../../standards/risk-table.js'
 import type { SofteningAnswer, SofteningLookup } from '../consent/score-softening.js'
 import { accountRefusals, transportOf } from './account-checks.js'
 import { onTheFlyWalletRefusals, walletCodeRefusals } from './wallet-code-checks.js'
@@ -26,6 +27,7 @@ import { cycleRefusal, registryIdOf } from './cycle-check.js'
 import { libraryNeedsKeptSite, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { IntegrationsService } from './integrations-service.js'
+import { paymentRefusals } from './payment-checks.js'
 import { plannedUses } from './planned-uses.js'
 import type { PlannedUse, StandardsRead } from './planned-uses.js'
 import { reachRefusals } from './reach-checks.js'
@@ -51,7 +53,8 @@ const RUNNABLE: Readonly<Partial<Record<IntegrationType, readonly (IntegrationHo
   dashboard: ['page'],
   account: ['page'],
   crypto: ['page'],
-  'address-list': ['page']
+  'address-list': ['page'],
+  payment: ['page']
 }
 
 /** What the site's declarations are checked against. */
@@ -119,6 +122,7 @@ function checksOf (declaration: Integration, context: DeclarationContext, uses: 
     ...redefinitionRefusals(declaration, origin, entries, standards.view),
     ...namespaceRefusals(declaration),
     ...accountRefusals(declaration, standards.view, alongside),
+    ...paymentRefusals(declaration, uses, standards.view, alongside),
     ...(context.onTheFly === true ? onTheFlyWalletRefusals(declaration, origin) : context.skipRunnableGate === true ? [] : walletCodeRefusals(declaration)),
     ...reachRefusals(declaration, declaration.type === 'account' ? uses.filter((use) => use.code !== transportOf(declaration)) : uses),
     ...(cycle === null ? [] : [cycle])
@@ -238,10 +242,16 @@ function sharingRisk (declaration: Integration, standards: StandardsRead): numbe
   return risks.length === 0 ? undefined : Math.max(...risks)
 }
 
+/** The routes of a payment integration in the words the prompt shows; none when one of them cannot be read, and then the install is refused anyway. */
+function routeWords (legs: readonly string[]): readonly string[] {
+  const read = readDeclaredLegs(legs)
+  return read.ok ? read.legs.map(describeDeclaredLeg) : []
+}
+
 function grantsOf (declaration: Integration, standards: StandardsRead): readonly PlannedGrant[] {
   // A library has no grants of its own: it runs with its caller's.
   if (declaration.type === 'library') return []
-  const own = integrationGrantRow(declaration.type)
+  const own = declaration.type === 'payment' ? paymentRoutesRow(routeWords(declaration.legs)) : integrationGrantRow(declaration.type)
   // A Crypto answers its coins for every site, so its row names them: that is what the person decides on.
   const coins = declaration.type === 'crypto' && isWalletDeclaration(declaration) ? declaration.codes.join(' and ') : undefined
   const sharing = sharingRisk(declaration, standards)
