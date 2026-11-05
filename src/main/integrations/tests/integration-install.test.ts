@@ -170,8 +170,9 @@ describe('the install of a profile', () => {
         rigs.push(made)
         addLibrary(made, ORIGIN)
         const owed = createReleasesOwed({ userData: undefined })
-        owed.add(KEPT)
-        expect(await serviceOf(made, { owed }).releaseLeftovers()).toEqual([KEPT])
+        const ANOTHER_OWED = 'https://another-owed.example'
+        owed.add(ANOTHER_OWED)
+        expect(await serviceOf(made, { owed }).releaseLeftovers()).toEqual([ANOTHER_OWED])
         expect(libraryRows(made)).toEqual([`${ORIGIN}#adder`])
         expect(owed.list()).toEqual([])
       })
