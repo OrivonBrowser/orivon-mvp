@@ -1,5 +1,5 @@
 // Plans the transactions that store a file: one per chunk not yet on chain, then one that creates the File. Nothing is signed or
-// sent here; each transaction is the argument of `ETH_0_1.signTransaction`, to be signed and broadcast in order.
+// sent here; `signable` of each transaction is the argument of `ETH_0_1.signTransaction`, to be signed and broadcast in order.
 
 import { bytesToHex, encodeFunctionData, hexToBytes } from 'viem'
 import { mapBounded } from './bounded.js'
@@ -39,6 +39,11 @@ export interface PlannedTransaction {
   readonly gas: number
   /** A chunk step: the data contract it deploys. The file step: the File it creates. */
   readonly pointer: string
+}
+
+/** The fields of a planned transaction that `ETH_0_1.signTransaction` accepts; the rest of the plan entry is for the person and the fee. */
+export function signable (tx: PlannedTransaction): { readonly to: string, readonly data: Uint8Array, readonly value: '0x0', readonly chainId: number, readonly gas: number } {
+  return { to: tx.to, data: tx.data, value: tx.value, chainId: tx.chainId, gas: tx.gas }
 }
 
 export interface WritePlan {
@@ -136,7 +141,7 @@ export async function planWrite (reader: EthfsReader, request: WriteRequest): Pr
   const fileData = hexToBytes(metadata === undefined
     ? encodeFunctionData({ abi: FILE_STORE_ABI, functionName: 'createFileFromPointers', args: [request.filename, names] })
     : encodeFunctionData({ abi: FILE_STORE_ABI, functionName: 'createFileFromPointers', args: [request.filename, names, metadata] }))
-  transactions.push(planned('file', store, fileData, request.chainId, filePointer, estimateFileGas(fileData, pointers.length, distinct.length), limits))
+  transactions.push(planned('file', store, fileData, request.chainId, filePointer, estimateFileGas(fileData, pointers.length, distinct.length, { filenameBytes: new TextEncoder().encode(request.filename).length, metadataBytes: request.metadata?.length ?? 0 }), limits))
 
   return {
     ...summary,

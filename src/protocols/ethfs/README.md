@@ -4,7 +4,7 @@
 on every chain that has it; see [`file-store.ts`](file-store.ts)). It reads a file, holds every byte against the
 address that names it, and plans the transactions that store one. It has no network of its own: the reads come in
 through an [`EthfsReader`](reader.ts), the three reads of ETH_NET_0_1 (`call`, `getCode`, `getStorageAt`), and a plan
-comes out as transactions in the shape `ETH_0_1.signTransaction` takes. Nothing here signs, sends or loads a page.
+comes out as transactions whose `signable` part is the argument of `ETH_0_1.signTransaction`. Nothing here signs, sends or loads a page.
 
 | File | What it does |
 |---|---|
@@ -74,7 +74,8 @@ namespace where the first writer keeps a name for good: `planWrite` refuses a na
 the code deposit and the cold accounts, and [`tests/gas.test.ts`](tests/gas.test.ts) holds them within 3 percent of
 `eth_estimateGas` on Ethereum for chunks of 1 to 24,575 bytes and Files of 1 to 250 slices. `gas` on a planned
 transaction adds a tenth, because a transaction that runs out of gas still pays; the signer's own estimate is
-what the account signs against.
+what the account signs against. The creation event is charged at 8 gas a byte of filename and metadata beyond the calibration's
+(a 21-byte filename, no metadata); that term is modelled, not measured against a node.
 
 **`eth://0x<pointer>` names the File, not a filename.** A pointer cannot be taken by someone else before its owner writes
 it and cannot change under the name. `parseEthUrl` reads that one form (any hexadecimal case, nothing after it) and

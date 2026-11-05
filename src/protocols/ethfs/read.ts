@@ -4,6 +4,7 @@
 import { mapBounded } from './bounded.js'
 import { decodeFile, type EthfsFile } from './file.js'
 import { SINGLETON_FACTORY } from './file-store.js'
+import { checkFilename } from './filename.js'
 import { type EthfsLimits, withLimits } from './limits.js'
 import { lookupPointer, type LookupOptions } from './lookup.js'
 import type { EthfsReader } from './reader.js'
@@ -46,6 +47,7 @@ async function filePointerOf (reader: EthfsReader, target: ReadTarget, options: 
     if (!POINTER.test(target.pointer)) throw new EthfsRefused('bad-name', 'a pointer is 0x and 40 hexadecimal digits')
     return target.pointer.toLowerCase()
   }
+  checkFilename(target.filename, withLimits(options.limits))
   options.signal?.throwIfAborted()
   const pointer = await lookupPointer(reader, target.filename, options)
   if (pointer === undefined) throw new EthfsRefused('not-found', `no file is stored under ${JSON.stringify(target.filename)}`)

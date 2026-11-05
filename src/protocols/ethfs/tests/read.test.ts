@@ -293,3 +293,17 @@ describe('the read plan', () => {
     expect(started).toBe(4)
   })
 })
+
+describe('a filename that cannot be stored', () => {
+  for (const [what, filename] of [['a lone surrogate', 'a\ud800'], ['the empty string', ''], ['a control character', 'a\nb']] as const) {
+    it(`is refused before any request: ${what}`, async () => {
+      const chain = chainWithMainnet()
+      const reader = chain.reader()
+      let asked = 0
+      const counting = { ...reader, call: async (...args: Parameters<typeof reader.call>) => { asked++; return await reader.call(...args) }, getStorageAt: async (...args: Parameters<typeof reader.getStorageAt>) => { asked++; return await reader.getStorageAt(...args) } }
+      expect(await reasonOf(readEthfsFile(counting, { filename }))).toBe('bad-name')
+      expect(await reasonOf(readEthfsFile(counting, { filename }, { via: 'storage' }))).toBe('bad-name')
+      expect(asked).toBe(0)
+    })
+  }
+})

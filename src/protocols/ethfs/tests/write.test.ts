@@ -6,7 +6,10 @@ import { contentOfCode, decodeFile } from '../file.js'
 import { pointerOf } from '../pointer.js'
 import { readEthfsFile } from '../read.js'
 import { EthfsRefused } from '../refused.js'
-import { planWrite, type WritePlan, type WriteRequest } from '../write.js'
+import { checkArgs } from '../../../standards/call-shape.js'
+import type { StandardModule } from '../../../standards/module-format.js'
+import ethModule from '../../../standards/official/eth-0-1.json'
+import { planWrite, signable, type WritePlan, type WriteRequest } from '../write.js'
 import { FakeChain } from './chain.test-helpers.js'
 import { MAINNET_FILES } from './vectors.test-helpers.js'
 
@@ -200,4 +203,19 @@ describe('the plan for content that is already on Ethereum', () => {
       expect(plan.transactions.filter(tx => tx.step === 'chunk').map(tx => tx.pointer)).toEqual([...new Set(slices.map(slice => slice.pointer))])
     })
   }
+})
+
+describe('what is handed to the signer', () => {
+  const signTransaction = (ethModule as unknown as StandardModule).functions.signTransaction as NonNullable<StandardModule['functions']['signTransaction']>
+
+  it('is accepted by ETH_0_1.signTransaction for a chunk step and a file step', async () => {
+    const plan = await planWrite(new FakeChain().reader(), request(text(100)))
+    expect(plan.transactions.map(tx => tx.step)).toEqual(['chunk', 'file'])
+    for (const tx of plan.transactions) expect(checkArgs(signTransaction, [signable(tx)])).toMatchObject({ ok: true })
+  })
+
+  it('is refused for the whole plan entry, which carries fields the standard does not know', async () => {
+    const plan = await planWrite(new FakeChain().reader(), request(text(100)))
+    expect(checkArgs(signTransaction, [plan.transactions[0]])).toMatchObject({ ok: false })
+  })
 })

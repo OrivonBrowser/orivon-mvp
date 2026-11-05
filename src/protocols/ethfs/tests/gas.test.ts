@@ -41,6 +41,13 @@ describe('the gas models', () => {
     })
   }
 
+  it('charges 8 gas a byte of filename and metadata beyond the calibration', () => {
+    const data = new Uint8Array(500).fill(1)
+    const base = estimateFileGas(data, 3, 1)
+    expect(estimateFileGas(data, 3, 1, { filenameBytes: 21, metadataBytes: 0 })).toBe(base)
+    expect(estimateFileGas(data, 3, 1, { filenameBytes: 1024, metadataBytes: 4096 })).toBe(base + 8 * (32 * 32 + 32 * 128 - 32))
+  })
+
   it('charges a cold account for each distinct pointer', () => {
     const data = new Uint8Array(500).fill(1)
     expect(estimateFileGas(data, 10, 10) - estimateFileGas(data, 10, 1)).toBe(9 * 2_600)
