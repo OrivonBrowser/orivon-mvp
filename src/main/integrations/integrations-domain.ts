@@ -31,6 +31,7 @@ import { forgetHandler, sweepIdleChoices } from './link-scheme-rows.js'
 import { isVerifiedImplementation } from '../../integrations/grant-record.js'
 import { defaultHealth, pageList, withBlockLists, withVerified } from './page-rows.js'
 import type { BlockListFacts, ModuleFacts } from './page-rows.js'
+import type { UsesBrowser, UsesSource } from './uses-facts.js'
 
 /** The longest id and key the registry takes (`registry-edit.ts` and `entry-codec.ts` bound them the same). */
 const MAX_ID_LENGTH = 1024
@@ -153,6 +154,14 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
 
   const turnedOff = (row: IntegrationEntry): boolean => deps.revocationOf?.(row) !== undefined
 
+  /** What the list reads to say who answers each row's uses: the same record and facts the page of one integration reads. */
+  const browser: UsesBrowser = {
+    ...(deps.detail?.skipped === undefined ? {} : { skipped: deps.detail.skipped }),
+    ...(deps.detail?.isCoreAnswered === undefined ? {} : { isCoreAnswered: deps.detail.isCoreAnswered }),
+    ...(deps.revocationOf === undefined ? {} : { revocationOf: deps.revocationOf })
+  }
+  const usesSource: UsesSource = { grantOf: (row) => row.principal === undefined ? undefined : service.grants.get(row.principal), browser }
+
   function makeDefaultOf (request: Request): DomainReply {
     const ref = refOf(request)
     if (ref === undefined) return INVALID
@@ -188,7 +197,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
         case 'list': {
           const entries = service.entries()
           const verified = new Set(entries.filter((row) => row.principal !== undefined && isVerifiedImplementation(service.grants.get(row.principal)?.conformance)).map((row) => row.id))
-          const listed = withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf), (id) => verified.has(id))
+          const listed = withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf, usesSource), (id) => verified.has(id))
           return { ...(deps.scoreFilters === undefined ? listed : withBlockLists(listed, deps.scoreFilters)), ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }) }
         }
         case 'setScoreMix': {
