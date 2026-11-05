@@ -7,12 +7,16 @@ import { THORNODE_ENDPOINT } from './thornode.js'
 export interface ThornodeOperator {
   /** Who runs the server. A vault counts once per operator, whatever the number of its servers. */
   readonly operator: string
-  /** The server's origin, without a trailing slash. */
+  /** The server's address up to where the client appends `/thorchain/...`, without a trailing slash. Egress is allowed to its origin. */
   readonly endpoint: string
 }
 
+/** Liquify's gateway to THORChain's node API; the client appends `/thorchain/...` to it, as to any other endpoint. */
+const LIQUIFY_ENDPOINT = 'https://gateway.liquify.com/chain/thorchain_api'
+
 export const THORNODE_OPERATORS: readonly ThornodeOperator[] = [
-  { operator: 'Nine Realms', endpoint: THORNODE_ENDPOINT }
+  { operator: 'Nine Realms', endpoint: THORNODE_ENDPOINT },
+  { operator: 'Liquify', endpoint: LIQUIFY_ENDPOINT }
 ]
 
 /** The servers a test build asks in place of the public ones (`ORIVON_TEST_THORNODE_URL`, comma separated), each an operator of its own; else the public ones. */

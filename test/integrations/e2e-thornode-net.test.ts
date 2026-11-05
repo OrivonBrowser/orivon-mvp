@@ -143,7 +143,7 @@ it('a site cannot reach the node: its ask for the code is the ask for a code not
     expect(rows).toHaveLength(1)
     expect(rows[0]?.words).toBe(`Use ${CODE}, a standard this browser does not describe`)
     expect(rows[0]?.detail?.endsWith('Nothing answers it yet.')).toBe(true)
-    expect(`${rows[0]?.words} ${rows[0]?.detail}`).not.toMatch(/THORChain|ninerealms|swap|vault/i)
+    expect(`${rows[0]?.words} ${rows[0]?.detail}`).not.toMatch(/THORChain|ninerealms|liquify|swap|vault/i)
     await answerQuestion(app, 'Allow on this site')
     expect(await asked.outcome).toEqual({ handles: [null] })
     expect(await questionGone(app)).toBe(true)

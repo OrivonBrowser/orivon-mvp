@@ -100,6 +100,12 @@ describe('the operators asked', () => {
     expect(THORNODE_OPERATORS.every((entry) => entry.endpoint.startsWith('https://'))).toBe(true)
   })
 
+  it('ships two operators run by different parties on different hosts, so a swap can be offered', () => {
+    expect(THORNODE_OPERATORS.map((entry) => entry.operator)).toEqual(['Nine Realms', 'Liquify'])
+    expect(new Set(THORNODE_OPERATORS.map((entry) => new URL(entry.endpoint).host)).size).toBe(THORNODE_OPERATORS.length)
+    expect(THORNODE_OPERATORS.length).toBeGreaterThanOrEqual(MIN_OPERATORS)
+  })
+
   it('names a test build\'s own servers as operators of their own', () => {
     expect(thornodeOperators(['http://127.0.0.1:1', 'http://127.0.0.1:2'])).toEqual([
       { operator: 'test-operator-1', endpoint: 'http://127.0.0.1:1' },

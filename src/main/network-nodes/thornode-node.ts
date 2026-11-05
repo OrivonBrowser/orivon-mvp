@@ -1,4 +1,4 @@
-// THORNODE_NET_0_1 answered by the THORNode operators Orivon asks (Nine Realms, as shipped) for the browser's own payments: a facilitator that
+// THORNODE_NET_0_1 answered by the THORNode operators Orivon asks (Nine Realms and Liquify, as shipped) for the browser's own payments: a facilitator that
 // swaps through THORChain reaches its service through this node and has no socket of its own. The vaults are read from every operator and
 // named only where all of them agree (`thornode-quorum.ts`); a quote and a deposit's status come from the first that answers. A THORNode
 // learns the pair and the amount of every quote it is asked, and the destination, the refund address, the memo and the deposit's id once the person has paid. A
@@ -108,7 +108,7 @@ export function createThornodeProvider (deps: ThornodeNodeDeps): CodeProvider {
 
   return {
     id: THORNODE_PROVIDER_ID,
-    name: 'THORNode (ninerealms)',
+    name: 'THORNode (Nine Realms, Liquify)',
     where: deps.operators.map(({ endpoint }) => new URL(endpoint).host).join(', '),
     codes: ['THORNODE_NET_0_1'],
     async call (_code, fn, args, context: ProviderContext) {

@@ -4,7 +4,7 @@
 main process. [`builtins.ts`](builtins.ts) is the list, `NETWORK_NODES`, one entry per node: its row of the registry, the provider
 that answers for the row, and Orivon's own connection level for it. A node adds one entry. [`esplora-node.ts`](esplora-node.ts) is
 the Bitcoin node (`mempool.space (Bitcoin)`, `BTC_NET_0_1`, Connection L1) over [`../../protocols/esplora/`](../../protocols/esplora/).
-[`thornode-node.ts`](thornode-node.ts) is the THORChain node (`THORNode (ninerealms)`, `THORNODE_NET_0_1`, Connection L1) over
+[`thornode-node.ts`](thornode-node.ts) is the THORChain node (`THORNode (Nine Realms, Liquify)`, `THORNODE_NET_0_1`, Connection L1) over
 [`../../payments/clients/thornode-quorum.ts`](../../payments/clients/thornode-quorum.ts), which asks every operator of
 [`../../payments/clients/thornode-operators.ts`](../../payments/clients/thornode-operators.ts); it answers the browser's own payments and no site.
 [`boltz-node.ts`](boltz-node.ts) is the Lightning node (`Boltz (api.boltz.exchange)`, `BOLTZ_NET_0_1`, Connection L1) over

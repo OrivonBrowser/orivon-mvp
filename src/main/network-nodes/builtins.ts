@@ -62,7 +62,7 @@ const ESPLORA: NetworkNode = {
 
 const THORNODE: NetworkNode = {
   providerId: THORNODE_PROVIDER_ID,
-  row: { builtIn: true, id: THORNODE_NODE_ID, type: 'network-node', key: 'THORNODE_NET_0_1', name: 'THORNode (ninerealms)', provides: ['THORNODE_NET_0_1'], installedAt: 0 },
+  row: { builtIn: true, id: THORNODE_NODE_ID, type: 'network-node', key: 'THORNODE_NET_0_1', name: 'THORNode (Nine Realms, Liquify)', provides: ['THORNODE_NET_0_1'], installedAt: 0 },
   // A public server answers, and nothing checks what it says.
   rating: { level: 1 },
   create: ({ report, ...env }) => createThornodeProvider({ ...env, fetch: env.fetchFor(THORNODE_NODE_NAME), operators: env.thornode ?? THORNODE_OPERATORS, ...(report === undefined ? {} : { report: report(THORNODE_NODE_ID) }) })
