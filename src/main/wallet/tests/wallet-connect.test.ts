@@ -75,7 +75,7 @@ describe('whether a question is answered without being drawn', () => {
     const held = [{ code: 'ETH_0_1', group: 'sign', givenUnder: 'checked' }]
     const { heldCodeGrants } = await import('../../verifier/held-code-grants.js')
     const source = heldCodeGrants({
-      use: { granted: () => held as never, hasGrantsSync: () => true, revoke: () => true },
+      use: { granted: () => held as never, hasGrantsSync: () => true, revoke: () => true, confirmGivenUnder: () => true },
       view: { describe: () => ({ code: 'ETH_0_1', title: 'ETH', definedBy: 'ETH', groups: [{ id: 'sign', words: 'sign', risk: 8 }] }) as never },
       iconOf: () => 'code-network',
       onRevoked: (origin, code, group) => { site.switched(origin, code, group, false) }
