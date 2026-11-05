@@ -5166,3 +5166,44 @@ PT-FX-79-2  The shield and the questions of a page a content.https server sent s
   Evidence:  A screenshot of both tabs' shields after step 2 and of the question in step 3 on each system
   Status:    open
 ````
+
+### S11-31a Helios built for Gnosis Chain: the built package syncs a live Gnosis chain, rebuilds to the same file, and refuses a stale or missing checkpoint
+
+````
+PT-S11-31a-1  The built package syncs from a live Gnosis checkpoint and proves a head and a contract's code
+  Added:     2026-11-05, S11-31a, branch wip/int-S11-31a
+  Check:     That the WebAssembly package built from the Gnosis fork of Helios starts from a finalized root two Gnosis consensus servers agree on, syncs, proves the head number from the sync committee's signatures and proves the code of a known contract against the state root, on the live chain
+  Why here:  The Rust tests replay recorded answers on a fixed clock; only a run against the live servers shows the 5 second slot timing, the real sync committee rotation, the servers' real proof windows and that the package built by build.sh loads and runs outside the cargo test harness
+  Setup:     The fork checkout (a clone of the Orivon Helios fork at its gnosis branch), the toolchain its `orivon/README.md` names with `RUSTUP_HOME`, `CARGO_HOME`, `WASM_BINDGEN` and `WASM_OPT` set, and a package built with `orivon/build.sh` into a folder of your own; network access to https://rpc-gbc.gnosischain.com, https://gnosis-beacon-api.publicnode.com and https://gnosis-rpc.publicnode.com
+  Steps:     1. Read the newest finalized root both consensus servers give at `/eth/v1/beacon/headers/finalized` (the same `root`), then take the root of the first block of that epoch from `/eth/v1/beacon/blocks/<slot>/root`, so that the server can bootstrap it. 2. Run `node orivon/smoke.mjs <dist> --live <that root> https://rpc-gbc.gnosischain.com https://gnosis-rpc.publicnode.com`. 3. Run it again with a root from the previous day. 4. Run it again with the root of step 1 after waiting 11 hours
+  Expected:  Step 2: every line starts with `ok`, the head number is within a few blocks of a block explorer's, and the exit status is 0. Step 3 and 4: the run fails at `wait_synced` and the exit status is not 0; a root the server still bootstraps gives `checkpoint is too old`
+  Failure:   A head that is older than the explorer's by more than a minute: the client follows a lagging server. An `ok` at step 3 or 4: the age limit is not enforced. A failure at step 2 that names an invalid timestamp: the 5 second clock is not in the build
+  Evidence:  The output of the three runs and the explorer's head at the time of step 2
+  Status:    open
+````
+
+````
+PT-S11-31a-2  A rebuild from a clean clone at another path gives the recorded file
+  Added:     2026-11-05, S11-31a, branch wip/int-S11-31a
+  Check:     That building the fork twice from a clean tree gives byte-identical files whose hash equals the one recorded in the fork's `orivon/README.md`, and that no local path is in them
+  Why here:  Reproducibility is a property of two builds on a real toolchain, which no unit test of this repository runs; it has to be repeated at every bump of the Helios base and before a release that carries a new build
+  Setup:     A second clone of the fork at its gnosis branch in a folder with a different name from the first checkout's, the toolchain its `orivon/README.md` names, and a fresh `CARGO_TARGET_DIR` and `OUT_DIR`
+  Steps:     1. Set `SOURCE_DATE_EPOCH` as `orivon/README.md` says and run `orivon/build.sh` through the heavy wrapper. 2. Compare `dist/SHA256SUMS` with the one in `orivon/README.md`. 3. Run `strings dist/pkg/index_bg.wasm | grep -c '/home/'`
+  Expected:  Step 2: the two files are equal. Step 3: 0
+  Failure:   A different hash: the build is not reproducible on this toolchain, or the README is behind the code; the package must not be loaded until it is explained. A path in the strings: a `--remap-path-prefix` is missing from build.sh
+  Evidence:  The two SHA256SUMS files and the output of step 3
+  Status:    open
+````
+
+````
+PT-S11-31a-3  The gnosis network refuses to start without a checkpoint, with a malformed one and with a zero root
+  Added:     2026-11-05, S11-31a, branch wip/int-S11-31a
+  Check:     That the built package never falls back to a root compiled into it for the gnosis network, whatever it is given
+  Why here:  The unit tests cover the network's constants; the refusal is in the WebAssembly class, which only a loaded package exercises
+  Setup:     A package built with `orivon/build.sh`
+  Steps:     1. Run `node orivon/smoke.mjs <dist>` with no network access
+  Expected:  Every line starts with `ok` and the exit status is 0: gnosis is built in with chain id 100, it refuses no checkpoint, a malformed checkpoint and the zero checkpoint with a message that says it has no built-in checkpoint, an unknown network is refused, and mainnet still starts from its own checkpoint
+  Failure:   A `FAIL` line naming gnosis: the class started, or started from a zero root, which the sync would then ask a server to bootstrap
+  Evidence:  The output
+  Status:    open
+````
