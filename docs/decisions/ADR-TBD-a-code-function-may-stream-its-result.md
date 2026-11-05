@@ -27,6 +27,15 @@ The browser enforces the stream:
 - **A stream counts as one call in flight** for `inFlightPerCode`.
 - **Cancel reaches the provider.** A provider that keeps sending after cancel is cut off.
 - **A stream takes no input once started.** A caller that has more to say makes a new call.
+- **The router tries providers until the first item.** A provider that is `unavailable` before it has sent an item is
+  skipped for the next in the person's order, as for any call; once an item has gone out the stream is that provider's,
+  and a failure ends it, because another provider's answer would be spliced onto the first's.
+- **The function's `deadlineMs` is the wait for an item** (the first, and each after), never above `streamIdleMs`; the
+  whole stream is bound by `maxStreamMs`, which no module changes.
+- **A provider answers with an async iterable.** A plain value for a function that streams, and an iterable for any
+  other, is an answer of the wrong shape: `invalid`.
+- **A WebAssembly component cannot stream**, because its export returns one value. The install refuses a component for a
+  code with a function that streams in a group it provides; a profile that leaves the group out is accepted.
 
 ## Context
 

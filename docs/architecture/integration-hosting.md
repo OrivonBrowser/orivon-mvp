@@ -152,6 +152,15 @@ the site, nor whom the chain serves, nor the code as the asker wrote it, so it l
 carries and nothing of what the person browses. The browser checks the result against the shape the
 module defines before the asker sees it. A function that throws is answered `'unavailable'`, and so is a failure a component returns, of any kind: `'invalid'`, `'timeout'` and `'limit'` come only from the browser's own checks, so the router walks on to the next provider and a provider can never pass a `'denied'` off as the asker's revoked grant. The adapters that host a provider collapse its errors this way before they reach the router. Beneath the adapter the channel carries the code the function threw (the kind a component returned, for a component), as one of `OrivonError`'s spellings and `'unavailable'` for anything else, so the vectors the browser runs at install read a function's `'invalid'` or `'limit'` as it reported it, while an asker only ever reads `'unavailable'`.
 
+**Functions that stream.** A function whose standard declares a stream returns an async iterable instead of a value, such as an
+async generator: each value it yields is an item and the value it returns is the final value. The browser reads it one item at a
+time and checks each item and the final value against the shapes the standard declares. `context.signal` fires when the asker
+cancels, when the stream waits too long for an item or runs too long in all, or when an item or the final value is refused, and
+the browser then calls the iterator's `return()` and drops what it sends after. A function that throws before its first item is
+answered `'unavailable'`, so the router walks to the next provider; one that throws after an item has gone ends the stream
+`'unavailable'`, because no other provider takes over a stream already begun. A plain value for a stream function, or an iterable
+for any other, is an answer of the wrong shape. A component cannot answer a function that streams.
+
 **Using codes.** `use` has the rules of `orivon.use` (capability-api.md, section `orivon.use`) and one
 difference: the grants are the integration's own, the codes of its entry's `uses` as the person
 granted them at install. It holds nothing of the site it works for. The caller's grants never flow
