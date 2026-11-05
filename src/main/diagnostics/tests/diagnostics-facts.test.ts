@@ -149,6 +149,11 @@ describe('reportedSettings', () => {
     for (const key of ['web3.scoreProvider', 'web3.ethRpcs', 'web3.ethBeacon', 'home.url', 'startup.pages', 'downloads.folder', 'performance.keepAwake']) expect(REPORTED_SETTINGS).not.toContain(key)
   })
 
+  it('reports whether Gnosis Chain\'s servers are Orivon\'s or the person\'s, and never an address of theirs', () => {
+    expect(REPORTED_SETTINGS).toContain('web3.gnosisServers')
+    for (const key of ['web3.gnosisRpcs', 'web3.gnosisBeacon']) expect(REPORTED_SETTINGS).not.toContain(key)
+  })
+
   it('reads values only, and skips anything that is not a string or a flag', () => {
     const values = reportedSettings((key) => key === 'privacy.secureDns' ? 'quad9' : key === 'appearance.theme' ? 3 : true)
     expect(values['privacy.secureDns']).toBe('quad9')

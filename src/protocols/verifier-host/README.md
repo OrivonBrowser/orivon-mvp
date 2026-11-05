@@ -29,8 +29,8 @@ writes every line, as `ORIVON_<NAME>_LOG` does for the other hosts.
 
 **What it must never import.** [`src/main/`](../../main/) beyond type-only imports: main starts it
 and talks to it over [`protocol.ts`](protocol.ts), and nothing else.
-[`../../main/verifier/`](../../main/verifier/) is its other side. The one exception runs the other way: five leaf files here
-(`light-client/endpoint-mask.ts`, `light-client/server-address.ts`, `local-rpc-fetch.ts`, `swarm-chunk-files.ts`, `swarm-chunk-sites.ts`) are imported by main, and the first two by the
+[`../../main/verifier/`](../../main/verifier/) is its other side. The one exception runs the other way: six leaf files here
+(`chain-params.ts`, `light-client/endpoint-mask.ts`, `light-client/server-address.ts`, `local-rpc-fetch.ts`, `swarm-chunk-files.ts`, `swarm-chunk-sites.ts`) are imported by main, and `endpoint-mask.ts` and `server-address.ts` by the
 Settings page, because each holds a rule main and the host must apply alike.
 
 **A local node is asked for as each mount that reads from it begins.** [`node-link.ts`](node-link.ts) serves any

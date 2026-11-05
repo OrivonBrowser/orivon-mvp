@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { checkMainnet, wrongChainText } from '../chain-check.js'
+import { CHAIN_PARAMS } from '../../chain-params.js'
+import { checkChain, checkMainnet, wrongChainText } from '../chain-check.js'
 
 const A = 'https://a.rpc/v3/FAKE-KEY-0123456789'
 const B = 'http://127.0.0.1:8545'
@@ -55,6 +56,38 @@ describe('checkMainnet', () => {
   it('keeps the order the person gave', async () => {
     const result = await checkMainnet([A, B, 'https://c.rpc'], world({ [A]: chain('0x1'), [B]: chain('0x5'), 'https://c.rpc': chain('0x1') }).fetch)
     expect(result.usable).toEqual([A, 'https://c.rpc'])
+  })
+})
+
+describe('checkChain for Gnosis Chain', () => {
+  const gnosis = CHAIN_PARAMS.gnosis
+
+  it('keeps a server that says chain 100, in either spelling of the number', async () => {
+    const result = await checkChain([A, B], world({ [A]: chain('0x64'), [B]: chain('0x064') }).fetch, gnosis)
+    expect(result).toEqual({ usable: [A, B], wrong: [] })
+  })
+
+  it('drops a server that says Ethereum mainnet, and says which chain', async () => {
+    const result = await checkChain([A, B], world({ [A]: chain('0x1'), [B]: chain('0x64') }).fetch, gnosis)
+    expect(result).toEqual({ usable: [B], wrong: [{ endpoint: A, chainId: 1n }] })
+  })
+
+  it('keeps a server it could not ask, as it does for mainnet', async () => {
+    const down = async (): Promise<Response> => { throw new Error('connect ECONNREFUSED') }
+    expect((await checkChain([A, B], world({ [A]: down, [B]: chain('0x64') }).fetch, gnosis)).usable).toEqual([A, B])
+  })
+
+  it('drops a Gnosis server from the mainnet check and a mainnet server from the Gnosis one', async () => {
+    expect((await checkMainnet([A], world({ [A]: chain('0x64') }).fetch)).wrong).toEqual([{ endpoint: A, chainId: 100n }])
+    expect((await checkChain([A], world({ [A]: chain('0x1') }).fetch, gnosis)).usable).toEqual([])
+  })
+})
+
+describe('wrongChainText for Gnosis Chain', () => {
+  it('names the chain the server should have been, with the server masked', () => {
+    const text = wrongChainText(A, 1n, CHAIN_PARAMS.gnosis)
+    expect(text).toBe('a.rpc/•••• is not Gnosis Chain (chain 1)')
+    expect(text).not.toContain('FAKE-KEY')
   })
 })
 

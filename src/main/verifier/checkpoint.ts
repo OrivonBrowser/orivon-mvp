@@ -3,15 +3,18 @@
 // here; when both have aged out, one fetched at run time from beacon servers
 // that agreed (checkpoint-fetch.ts) is stored in the same place. The newest
 // is used, and none past MAX_CHECKPOINT_AGE: the light client itself only
-// warns about an old one.
+// warns about an old one. A slot's time and the age bound are a chain's
+// (chain-params.ts); the constants here are mainnet's, which the release's
+// checkpoint and the stored file are of. A chain that ships none, such as
+// Gnosis, starts from the one fetched at run time alone (chooseRunTimeCheckpoint).
 
+import { CHAIN_PARAMS } from '../../protocols/verifier-host/chain-params.js'
+import type { ChainParams } from '../../protocols/verifier-host/chain-params.js'
 import { BLOCK_ROOT_PATTERN } from '../../protocols/verifier-host/protocol.js'
 
-export const MAINNET_GENESIS_SECONDS = 1_606_824_023
-export const SECONDS_PER_SLOT = 12
-
-/** Helios's own limit for mainnet, which its JavaScript build does not enforce. */
-export const MAX_CHECKPOINT_AGE_SECONDS = 14 * 24 * 60 * 60
+export const MAINNET_GENESIS_SECONDS = CHAIN_PARAMS.mainnet.genesisSeconds
+export const SECONDS_PER_SLOT = CHAIN_PARAMS.mainnet.secondsPerSlot
+export const MAX_CHECKPOINT_AGE_SECONDS = CHAIN_PARAMS.mainnet.maxCheckpointAgeSeconds
 
 /** A clock this far behind a checkpoint's own time is wrong, and so is any age computed from it. */
 export const FUTURE_TOLERANCE_SECONDS = 15 * 60
@@ -38,8 +41,9 @@ export type CheckpointChoice =
   /** Every checkpoint at hand is one the beacon server would not start the light client from. */
   | { readonly ok: false, readonly problem: 'not-served', readonly source: CheckpointSource, readonly ageSeconds: number, readonly fetchedFrom?: readonly string[] }
 
-export function slotTimestamp (slot: number): number {
-  return MAINNET_GENESIS_SECONDS + slot * SECONDS_PER_SLOT
+/** The time of a slot of `chain`, mainnet when absent. */
+export function slotTimestamp (slot: number, chain: ChainParams = CHAIN_PARAMS.mainnet): number {
+  return chain.genesisSeconds + slot * chain.secondsPerSlot
 }
 
 /** The file stored in the profile, or undefined when it is missing or malformed. */
@@ -62,13 +66,24 @@ export function parseStoredCheckpoint (value: unknown): StoredCheckpoint | undef
   return servers === undefined ? checkpoint : { ...checkpoint, fetchedFrom: servers }
 }
 
+interface Candidate { readonly checkpoint: Checkpoint, readonly source: CheckpointSource, readonly fetchedFrom?: readonly string[] }
+
+function storedCandidate (stored: StoredCheckpoint): Candidate {
+  const { fetchedFrom, ...checkpoint } = stored
+  return fetchedFrom === undefined ? { checkpoint, source: 'this-install' } : { checkpoint, source: 'fetched', fetchedFrom }
+}
+
 /** `unserved` holds the roots the beacon server answered a bootstrap for with "not found" in this run: none of them is chosen. */
 export function chooseCheckpoint (shipped: Checkpoint, stored: StoredCheckpoint | undefined, nowSeconds: number, maxAgeSeconds = MAX_CHECKPOINT_AGE_SECONDS, unserved: ReadonlySet<string> = new Set()): CheckpointChoice {
-  const all: Array<{ checkpoint: Checkpoint, source: CheckpointSource, fetchedFrom?: readonly string[] }> = [{ checkpoint: shipped, source: 'release' }]
-  if (stored !== undefined) {
-    const { fetchedFrom, ...checkpoint } = stored
-    all.push(fetchedFrom === undefined ? { checkpoint, source: 'this-install' } : { checkpoint, source: 'fetched', fetchedFrom })
-  }
+  return chooseAmong(stored === undefined ? [{ checkpoint: shipped, source: 'release' }] : [{ checkpoint: shipped, source: 'release' }, storedCandidate(stored)], nowSeconds, maxAgeSeconds, unserved)
+}
+
+/** For a chain whose release ships no checkpoint, because one would be past its age at install (Gnosis): the one fetched at run time, none past `maxAgeSeconds`. */
+export function chooseRunTimeCheckpoint (fetched: StoredCheckpoint, nowSeconds: number, maxAgeSeconds: number, unserved: ReadonlySet<string> = new Set()): CheckpointChoice {
+  return chooseAmong([storedCandidate(fetched)], nowSeconds, maxAgeSeconds, unserved)
+}
+
+function chooseAmong (all: readonly [Candidate, ...Candidate[]], nowSeconds: number, maxAgeSeconds: number, unserved: ReadonlySet<string>): CheckpointChoice {
   const candidates = all.filter(({ checkpoint }) => !unserved.has(checkpoint.root))
   if (candidates.length === 0) {
     const newest = all.reduce((a, b) => b.checkpoint.timestamp > a.checkpoint.timestamp ? b : a)
