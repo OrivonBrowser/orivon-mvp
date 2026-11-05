@@ -53,6 +53,12 @@ export interface RefundAddress {
 /** What the wallet answers when a refund asks for a fresh address: one, or the words of why it gave none. */
 export type FreshRefund = ({ readonly ok: true } & RefundAddress) | { readonly ok: false, readonly reason: string }
 
+/**
+ * Asks the wallet for a fresh address. `accept` says why an address it made cannot be used, or nothing when it can, before the wallet keeps the index it
+ * took; an address is not kept once `signal` has fired, so a wallet that answers late has taken nothing.
+ */
+export type AskFreshRefund = (accept: (candidate: RefundAddress) => string | undefined, signal: AbortSignal) => Promise<FreshRefund>
+
 /** The key a swap's refund is signed with, taken from the list of swap refunds (`swapRefundPath`) and used for this swap only. */
 export interface RefundKey {
   readonly index: number

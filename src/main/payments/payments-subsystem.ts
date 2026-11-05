@@ -9,7 +9,7 @@ import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { Facilitator } from '../../payments/facilitator.js'
 import { BOLTZ_FACILITATOR_ID } from '../../payments/facilitators/boltz.js'
-import type { BoltzNetwork } from '../../payments/facilitators/boltz.js'
+import type { AskFreshRefund, BoltzNetwork } from '../../payments/facilitators/boltz.js'
 import { DIRECT_TRANSFER_ID } from '../../payments/facilitators/direct-transfer.js'
 import { NO_RULES } from '../../payments/rules.js'
 import type { PaymentRules, RuleContext } from '../../payments/rules.js'
@@ -24,7 +24,6 @@ import type { BuiltinVerifier } from '../standards/builtin-providers/environment
 import { createEthProvenRead } from '../standards/builtin-providers/eth-net.js'
 import type { StandardRouter } from '../standards/standard-router.js'
 import { paymentsBitcoinAddresses, paymentsFreshBitcoin, paymentsSpendableBitcoin } from '../wallet/bitcoin-own-coins.js'
-import type { FreshBitcoin } from '../wallet/bitcoin-own-coins.js'
 import { boltzTestUrl } from '../verifier/test-seam.js'
 import { providePaymentsFeed } from '../wallet/payments-feed.js'
 import { walletReaders } from '../wallet/wallet-readers.js'
@@ -111,10 +110,10 @@ export interface PaymentsOptions {
 const CHANGE_READ_MS = 15_000
 
 /** The fresh address of the person's own that a swap's refund asks for when it falls due, or the words of why the wallet gave none, such as a wallet that has not started. */
-export function refundAddressOf (readers: () => WalletReaders | undefined): () => Promise<FreshBitcoin> {
-  return async () => {
+export function refundAddressOf (readers: () => WalletReaders | undefined): AskFreshRefund {
+  return async (accept, signal) => {
     const held = readers()
-    return held === undefined ? { ok: false, reason: 'the wallet is not started' } : await paymentsFreshBitcoin(held.service)()
+    return held === undefined ? { ok: false, reason: 'the wallet is not started' } : await paymentsFreshBitcoin(held.service)(accept, signal)
   }
 }
 

@@ -3,6 +3,7 @@ import type { Integration } from '../../../contracts/index.js'
 import { makeDefault, setState } from '../../../integrations/registry-edit.js'
 import { ORIGIN, installed } from '../../integrations/tests/support.js'
 import { BTC_CRYPTO_ID, ETH_CRYPTO_ID, MNEMONIC_ACCOUNT_ID } from '../builtins.js'
+import { MAX_OWN_INDEXES } from '../../../wallet/address-groups.js'
 import { createWalletService } from '../wallet-service.js'
 import { createWalletEvents } from '../wallet-events.js'
 import { createTriageStore } from '../triage-store.js'
@@ -73,6 +74,31 @@ describe('a fresh address no caller holds', () => {
     const empty = createWalletService({ entries: () => fixture.integrations.entries(), accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: none }], triage: fixture.triage, kindOf: () => undefined, events: createWalletEvents() })
     expect(await empty.freshAddress(SITE, 'BTC_0_1')).toEqual({ ok: false, reason: 'no-account' })
     expect(fixture.triage.state()).toEqual(before)
+  })
+})
+
+describe('a fresh address kept only once it is proved', () => {
+  it('is shown to the caller at the index it would take, and takes nothing when the proof fails, throws or is answered after the caller gave up', async () => {
+    const fixture = await walletFixture()
+    await fixture.service.siteAddress(SITE, 'BTC_0_1')
+    const before = fixture.triage.state()
+    const seen: number[] = []
+    expect(await fixture.service.freshAddress(SITE, 'BTC_0_1', { prove: async (address) => { seen.push(address.index); return false } })).toEqual({ ok: false, reason: 'unproven' })
+    expect(await fixture.service.freshAddress(SITE, 'BTC_0_1', { prove: async () => { throw new Error('the Account hung up') } })).toEqual({ ok: false, reason: 'unproven' })
+    const stop = new AbortController()
+    expect(await fixture.service.freshAddress(SITE, 'BTC_0_1', { prove: async () => { stop.abort(); return true }, signal: stop.signal })).toEqual({ ok: false, reason: 'stopped' })
+    expect(seen).toEqual([1])
+    expect(fixture.triage.state()).toEqual(before)
+    expect(await fixture.service.freshAddress(SITE, 'BTC_0_1', { prove: async () => true })).toMatchObject({ ok: true, address: { index: 1 } })
+  })
+
+  it('is refused for the cap before the caller is asked to prove anything', async () => {
+    const fixture = await walletFixture()
+    await fixture.service.siteAddress(SITE, 'BTC_0_1')
+    for (let taken = 0; taken < MAX_OWN_INDEXES; taken++) expect(await fixture.service.freshAddress(SITE, 'BTC_0_1')).toMatchObject({ ok: true })
+    let proved = 0
+    expect(await fixture.service.freshAddress(SITE, 'BTC_0_1', { prove: async () => { proved += 1; return true } })).toEqual({ ok: false, reason: 'too-many' })
+    expect(proved).toBe(0)
   })
 })
 

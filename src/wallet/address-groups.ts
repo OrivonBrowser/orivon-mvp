@@ -74,6 +74,7 @@ export type TriageRefusal =
   | 'unknown-group'
   | 'exhausted'
   | 'too-many'
+  | 'moved'
 
 export type TriageEdit = { readonly ok: true, readonly state: TriageState } | { readonly ok: false, readonly reason: TriageRefusal }
 export type GroupAllocation = { readonly ok: true, readonly state: TriageState, readonly group: AddressGroup } | { readonly ok: false, readonly reason: TriageRefusal }
@@ -153,12 +154,14 @@ export function ownIndexesOf (state: TriageState, code: string): readonly number
  * Takes the code's next unused index for an address that no group holds: the counter moves past it, so no group is ever given it, and
  * the index is kept in `ownIndexes`, so the balance reads it wherever it lies. The edit is kept before the index is used. The index
  * taken is the counter before the edit (`counterOf(state, code) - 1` after it). A code that has taken `MAX_OWN_INDEXES` is refused,
- * never given an address the balance would not read.
+ * never given an address the balance would not read. With `expected`, the index is taken only if it is the counter now: a caller that spelled
+ * the address of an index before taking it is refused 'moved' when the counter has run on since.
  */
-export function takeUnusedIndex (state: TriageState, code: string): TriageEdit {
+export function takeUnusedIndex (state: TriageState, code: string, expected?: number): TriageEdit {
   if (parseStandardCode(code) === null) return refuse('invalid-code')
   const index = counterOf(state, code)
   if (index >= HARDENED) return refuse('exhausted')
+  if (expected !== undefined && expected !== index) return refuse('moved')
   const taken = ownIndexesOf(state, code)
   if (taken.length >= MAX_OWN_INDEXES) return refuse('too-many')
   return done({ ...state, next: { ...state.next, [code]: index + 1 }, ownIndexes: { ...state.ownIndexes, [code]: [...taken, index] } })

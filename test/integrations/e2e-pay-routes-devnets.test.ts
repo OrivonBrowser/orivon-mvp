@@ -304,7 +304,7 @@ describe('Bitcoin into a Lightning invoice through a model of Boltz, on a Bitcoi
       network: 'regtest',
       swaps: store,
       portsFor: () => boltzPorts(wallet, boltz.api, refunds),
-      ...(refundTo === undefined ? {} : { refundAddress: async () => { refunds.asked += 1; return { ok: true as const, ...refundTo } } })
+      ...(refundTo === undefined ? {} : { refundAddress: async (accept) => { refunds.asked += 1; const refusal = accept(refundTo); return refusal === undefined ? { ok: true as const, ...refundTo } : { ok: false as const, reason: refusal } } })
     })
     const invoice = validInvoice({ hash: sha256(preimage), hrp: 'lnbcrt1m', timestamp: Math.floor(Date.now() / 1000), expirySeconds: 86_400 })
     const ask: PaymentAsk = { unit: { symbol: 'BTC', decimals: 8 }, accepts: [{ asset: LIGHTNING, amount: '0.001' }] }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { fail } from '../../../broker/errors.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { BOLTZ_FACILITATOR_ID } from '../../../payments/facilitators/boltz.js'
@@ -22,8 +22,16 @@ import { describeBuiltins } from '../../integrations/builtins/index.js'
 import { PAYMENT_KEY } from '../facilitator-registry.js'
 import { createPaymentsServices, refundAddressOf, storedRules } from '../payments-subsystem.js'
 import type { PaymentsOptions, PaymentsServices } from '../payments-subsystem.js'
+import type { BoltzExecutorDeps } from '../executors/boltz.js'
 
 const SITE = 'https://shop.eth'
+const ACCEPT = (): undefined => undefined
+const NEVER_STOPPED = new AbortController().signal
+const made = vi.hoisted(() => ({ boltz: [] as unknown[] }))
+vi.mock('../executors/boltz.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../executors/boltz.js')>()
+  return { ...actual, createBoltzExecutor: (deps: Parameters<typeof actual.createBoltzExecutor>[0]) => { made.boltz.push(deps); return actual.createBoltzExecutor(deps) } }
+})
 const direct: IntegrationEntry = { id: DIRECT_TRANSFER_ID, type: 'payment', key: PAYMENT_KEY, builtIn: true, name: 'Direct transfer (built in)', scope: 'browser', state: 'on', order: 0, installedAt: 0 }
 const boltz: IntegrationEntry = { id: BOLTZ_FACILITATOR_ID, type: 'payment', key: PAYMENT_KEY, builtIn: true, name: 'Boltz (built in)', scope: 'browser', state: 'on', order: 1, installedAt: 0 }
 const uniswap: IntegrationEntry = { id: UNISWAP_ID, type: 'payment', key: PAYMENT_KEY, builtIn: true, name: 'Uniswap (on-chain)', scope: 'browser', state: 'on', order: 1, installedAt: 0 }
@@ -246,14 +254,36 @@ describe('the rules the runner judges by when none are provided', () => {
 
 describe('the address a refund asks the wallet for', () => {
   it('is a fresh address of the person\'s own with its path, and the words of why when the wallet is not started or gave none', async () => {
-    expect(await refundAddressOf(() => undefined)()).toEqual({ ok: false, reason: 'the wallet is not started' })
+    expect(await refundAddressOf(() => undefined)(ACCEPT, NEVER_STOPPED)).toEqual({ ok: false, reason: 'the wallet is not started' })
     const wallet = await walletFixture()
     const readers = { service: wallet.service, balances: createWalletBalances({} as never) }
-    const first = await refundAddressOf(() => readers)()
+    const first = await refundAddressOf(() => readers)(ACCEPT, NEVER_STOPPED)
     expect(first).toMatchObject({ ok: true, path: "m/84'/0'/0'/0/1" })
-    for (let taken = 1; taken < MAX_OWN_INDEXES; taken++) expect(await refundAddressOf(() => readers)()).toMatchObject({ ok: true })
-    const atCap = await refundAddressOf(() => readers)()
+    for (let taken = 1; taken < MAX_OWN_INDEXES; taken++) expect(await refundAddressOf(() => readers)(ACCEPT, NEVER_STOPPED)).toMatchObject({ ok: true })
+    const atCap = await refundAddressOf(() => readers)(ACCEPT, NEVER_STOPPED)
     expect(atCap).toEqual({ ok: false, reason: `the wallet already keeps ${String(MAX_OWN_INDEXES)} addresses of its own for refunds, the most its balance reads` })
+  })
+})
+
+describe('the Boltz executor the services build', () => {
+  it('is given the wallet to ask for the address a refund pays, which keeps the index it answers with and judges the address first', async () => {
+    const wallet = await walletFixture()
+    const readers = { service: wallet.service, balances: createWalletBalances({} as never) }
+    made.boltz.length = 0
+    services({ readers: () => readers })
+    const deps = made.boltz.at(-1) as BoltzExecutorDeps
+    expect(deps.refundAddress).toBeTypeOf('function')
+    expect(await deps.refundAddress?.(() => 'not for the swap', NEVER_STOPPED)).toEqual({ ok: false, reason: 'not for the swap' })
+    expect(wallet.triage.state().ownIndexes).toBeUndefined()
+    expect(await deps.refundAddress?.(ACCEPT, NEVER_STOPPED)).toMatchObject({ ok: true, path: "m/84'/0'/0'/0/1" })
+    expect(wallet.triage.state().ownIndexes).toEqual({ BTC_0_1: [1] })
+  })
+
+  it('asks no wallet while the wallet is not started, and says so', async () => {
+    made.boltz.length = 0
+    services()
+    const deps = made.boltz.at(-1) as BoltzExecutorDeps
+    expect(await deps.refundAddress?.(ACCEPT, NEVER_STOPPED)).toEqual({ ok: false, reason: 'the wallet is not started' })
   })
 })
 
@@ -262,7 +292,7 @@ describe('what the person holds for a payment, after a refund went to an address
     const wallet = await walletFixture()
     expect(await wallet.service.siteAddress(PAYMENTS_PRINCIPAL, 'BTC_0_1')).toMatchObject({ ok: true })
     expect(wallet.triage.edit((state) => allocateGroup(state, { id: 'site', label: 'site', codes: ['BTC_0_1'] }))).toMatchObject({ ok: true })
-    const refund = await paymentsFreshBitcoin(wallet.service)()
+    const refund = await paymentsFreshBitcoin(wallet.service)(ACCEPT, NEVER_STOPPED)
     const own = await paymentsOwnBitcoin(wallet.service)()
     if (!refund.ok || own === null) throw new Error('the wallet gave no addresses')
     expect(refund.path).toBe("m/84'/0'/0'/0/21")

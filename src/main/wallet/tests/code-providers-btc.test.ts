@@ -187,7 +187,7 @@ describe('the refund of a swap, which only the browser asks for', () => {
   it('is signed for the address the wallet gave when the refund fell due, from the fresh address through the Crypto to the signer, and the refund pays exactly that address', async () => {
     const { fixture } = await ready()
     fixture.newTab(4)
-    const fresh = await paymentsFreshBitcoin(fixture.service)()
+    const fresh = await paymentsFreshBitcoin(fixture.service)(() => undefined, new AbortController().signal)
     if (!fresh.ok) throw new Error(fresh.reason)
     expect(fresh.path).toBe(BIP84(1))
     const script = decodeAddress(fresh.address)?.script as Uint8Array
