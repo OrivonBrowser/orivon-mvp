@@ -5111,6 +5111,8 @@ PT-FX-78-1  A question asked by a page that came over plain HTTP is not softened
   Expected:  Step 1: the mark reads Unprotected. Step 2: the second tab loads from the checked record and its mark reads the level the provider gave. Step 3: the question for the code is drawn. Step 4: its risk-8 row is red with the double press, with no softening, and Allow keeps the grant. Step 5: the page loads over plain HTTP with no question about the grant, because it was given on a page that was already served over plain HTTP.
   Failure:   An amber row with one press in step 4: the question was softened by the mount the second tab made. A question in step 5: the grant was recorded as one given while the files were checked.
   Evidence:  A screenshot of the address bar after step 1 and of the question in step 4 on each system
+  Status:    open
+````
 ### FX-77 A THORChain deposit, a Uniswap swap and a Boltz lockup are not sent after the request's deadline, and a refund that waits for another Account says which Account signs it
 
 ````
