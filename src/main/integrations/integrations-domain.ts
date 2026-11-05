@@ -99,6 +99,8 @@ export interface IntegrationsDomainDeps {
   readonly libraries?: LibrariesFacts
   /** The rules a person sets for each payment type. Without it the Payments list has none. */
   readonly paymentRules?: PaymentRulesSettings
+  /** The icons the offering sites gave the installed rows, vetted: row id to `data:` URL. Without it every installed row is drawn with its letter tile. */
+  readonly iconsOf?: (entries: readonly IntegrationEntry[]) => Promise<ReadonlyMap<string, string>>
   /** The per-provider switch "Use its block list". `set` answers whether the setting took it. Without it the rows have no switch. */
   readonly scoreFilters?: BlockListFacts & { readonly set: (id: string, on: boolean) => boolean }
 }
@@ -147,6 +149,16 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
     return result.ok ? { ok: true } : reply(result.reason)
   }
 
+  /** The icons of the installed rows; a failure to read one is a row drawn with its tile, never a list that does not come. */
+  const iconsOf = async (entries: readonly IntegrationEntry[]): Promise<ReadonlyMap<string, string>> => {
+    try {
+      return await deps.iconsOf?.(entries) ?? new Map()
+    } catch (error) {
+      console.warn(`[integrations] the icons of the installed rows were not read: ${String(error)}`)
+      return new Map()
+    }
+  }
+
   /** A row the page names by its id and key; the registry refuses one that is not there. */
   const refOf = (request: Request): { id: string, key: string } | undefined =>
     isText(request.id, MAX_ID_LENGTH) && isText(request.key, MAX_KEY_LENGTH) ? { id: request.id, key: request.key } : undefined
@@ -189,7 +201,12 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const entries = service.entries()
           const verified = new Set(entries.filter((row) => row.principal !== undefined && isVerifiedImplementation(service.grants.get(row.principal)?.conformance)).map((row) => row.id))
           const listed = withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf), (id) => verified.has(id))
-          return { ...(deps.scoreFilters === undefined ? listed : withBlockLists(listed, deps.scoreFilters)), ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }) }
+          const icons = await iconsOf(entries)
+          return {
+            ...(deps.scoreFilters === undefined ? listed : withBlockLists(listed, deps.scoreFilters)),
+            ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }),
+            ...(icons.size === 0 ? {} : { icons: Object.fromEntries(icons) })
+          }
         }
         case 'setScoreMix': {
           if (typeof request.on !== 'boolean') return INVALID

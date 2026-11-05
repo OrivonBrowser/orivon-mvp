@@ -6,6 +6,13 @@ import type { IntegrationGroup, IntegrationRow, IntegrationType, RowHealth, Snap
 /** A row, told apart from the others of its integration by its key. */
 export const rowKey = (row: Pick<IntegrationRow, 'id' | 'key'>): string => `${row.id}\n${row.key}`
 
+/** `snapshot` with the icon main vetted for each installed integration set on every one of its rows, so a view reads it beside the mark a built-in names. */
+export function withIcons (snapshot: Snapshot): Snapshot {
+  const icons = snapshot.icons
+  if (icons === undefined) return snapshot
+  return { ...snapshot, rows: snapshot.rows.map((row) => !row.builtIn && Object.hasOwn(icons, row.id) ? { ...row, iconUrl: icons[row.id] } : row) }
+}
+
 /** The integrations of a type: one for each id, however many keys it answers. */
 export function countOf (snapshot: Snapshot, type: IntegrationType): number {
   return new Set(snapshot.rows.filter((row) => row.type === type).map((row) => row.id)).size

@@ -74,6 +74,22 @@ describe('the integrations domain: what it lists', () => {
     expect(list.groups.find((group) => group.key === 'IPFS_0_1')).toMatchObject({ heading: 'IPFS · IPFS_0_1', kind: 'ordered', empty: false })
   })
 
+  it('sends the icons main vetted by row id, and none when there are none or the read fails', async () => {
+    const service = withMine()
+    const id = service.entries().find((row) => !row.builtIn)?.id ?? ''
+    const url = 'data:image/png;base64,iVBORw0KGgo='
+    const iconsOf = vi.fn(async () => new Map([[id, url]]))
+    expect((await listOf(domainOver(service, { iconsOf }))).icons).toEqual({ [id]: url })
+    expect(iconsOf).toHaveBeenCalledWith(service.entries())
+    expect(await listOf(domainOver(service))).not.toHaveProperty('icons')
+    expect(await listOf(domainOver(service, { iconsOf: async () => new Map() }))).not.toHaveProperty('icons')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const failing = await listOf(domainOver(service, { iconsOf: async () => { throw new Error('disk gone') } }))
+    expect(failing).not.toHaveProperty('icons')
+    expect(failing.rows.length).toBeGreaterThan(0)
+    warn.mockRestore()
+  })
+
   it('marks an installed Crypto or Address list whose tests at install all passed as verified, and nothing else', async () => {
     const service = open()
     const verified = cryptoDeclaration('verified', ['NOSTR_0_1'])
