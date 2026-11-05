@@ -1,0 +1,133 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { LightClientConfig } from '../../protocol.js'
+import { CLIENT_FACTORIES } from '../client-factories.js'
+import type { ClientFactory, ClientOptions, Helios } from '../client-factories.js'
+import { startHeliosLightClient } from '../light-client.js'
+import type { LightClient } from '../../service.js'
+import { resetHeliosClock } from '../clock.js'
+
+// See light-client.test.ts for why Helios is mocked. No build has a Gnosis client yet, so each test plugs a fake one into the table and takes it out.
+vi.mock('@a16z/helios', () => ({ createHeliosProvider: vi.fn() }))
+const { createHeliosProvider } = await import('@a16z/helios')
+
+const CHECKPOINT = `0x${'ab'.repeat(32)}`
+const FRESH = `0x${'cd'.repeat(32)}`
+const GNOSIS: LightClientConfig = { executionRpcs: ['https://gnosis-rpc.example'], consensusRpc: 'https://gnosis-beacon.example', checkpoint: CHECKPOINT, network: 'gnosis' }
+const MAINNET: LightClientConfig = { executionRpcs: ['https://rpc.example'], consensusRpc: 'https://beacon.example', checkpoint: CHECKPOINT }
+
+function fakeHelios (): Helios {
+  return {
+    request: async ({ method, params }) => {
+      if (method === 'eth_getBlockByNumber' && Array.isArray(params) && params[0] === 'latest') return { number: '0x1', timestamp: '0x658c1234' }
+      if (method === 'eth_getBlockByNumber' && Array.isArray(params) && params[0] === 'finalized') return { timestamp: '0x658c1234' }
+      if (method === 'helios_getCurrentCheckpoint') return `0x${'ef'.repeat(32)}`
+      throw new Error(`unexpected method in test: ${method}`)
+    },
+    waitSynced: async () => {},
+    destroy: async () => {}
+  }
+}
+
+const table = CLIENT_FACTORIES as unknown as Record<string, ClientFactory | undefined>
+const originalFetch = globalThis.fetch
+const originalWebSocket = globalThis.WebSocket
+
+beforeEach(() => {
+  vi.useFakeTimers()
+})
+
+afterEach(() => {
+  table.gnosis = undefined
+  resetHeliosClock()
+  vi.useRealTimers()
+  vi.mocked(createHeliosProvider).mockReset()
+  globalThis.fetch = originalFetch
+  Object.defineProperty(globalThis, 'WebSocket', { value: originalWebSocket, configurable: true, writable: true })
+})
+
+const settled = async (client: LightClient, state: 'synced' | 'failed'): Promise<void> => {
+  await vi.waitFor(() => { if (client.status().state !== state) throw new Error(`not ${state} yet`) }, { timeout: 5_000 })
+}
+const plugIn = (): ReturnType<typeof vi.fn<ClientFactory>> => {
+  const factory = vi.fn<ClientFactory>(async () => fakeHelios())
+  table.gnosis = factory
+  return factory
+}
+const answerWith = (id: string): Response => new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: id }))
+
+describe('startHeliosLightClient -- Gnosis Chain', () => {
+  it('does not start where this build has no client for the chain, and says which chain', () => {
+    expect(() => startHeliosLightClient(GNOSIS, (async () => answerWith('0x64')) as never, () => {}, 'direct', undefined, async () => FRESH)).toThrow('this build has no light client for Gnosis Chain')
+    expect(createHeliosProvider).not.toHaveBeenCalled()
+  })
+
+  it('gives its client lane names of its own, so it and the mainnet client of one route are told apart', async () => {
+    const factory = plugIn()
+    vi.mocked(createHeliosProvider).mockResolvedValue(fakeHelios() as never)
+    const gnosisFetch = vi.fn(async () => new Response('gnosis'))
+    const mainnetFetch = vi.fn(async () => new Response('mainnet'))
+    const gnosis = startHeliosLightClient(GNOSIS, gnosisFetch as never, () => {}, 'direct', undefined, async () => FRESH)
+    const mainnet = startHeliosLightClient(MAINNET, mainnetFetch as never, () => {})
+    await settled(gnosis, 'synced')
+    await settled(mainnet, 'synced')
+    const [given] = factory.mock.calls[0] as [ClientOptions]
+    expect(given).toEqual({ executionRpc: 'https://direct-gnosis-execution.orivon.invalid', consensusRpc: 'https://direct-gnosis-consensus.orivon.invalid', checkpoint: FRESH })
+    const names = (vi.mocked(createHeliosProvider).mock.calls[0] as unknown as [ClientOptions])[0]
+    expect(names.consensusRpc).toBe('https://direct-consensus.orivon.invalid')
+    // Each lane's requests leave by its own client's fetch, to its own client's servers.
+    expect(await (await globalThis.fetch(new Request(`${given.consensusRpc}/eth/v1/beacon/headers/finalized`))).text()).toBe('gnosis')
+    expect(gnosisFetch).toHaveBeenCalledWith('https://gnosis-beacon.example/eth/v1/beacon/headers/finalized', expect.anything())
+    expect(await (await globalThis.fetch(new Request(`${names.consensusRpc}/eth/v1/beacon/headers/finalized`))).text()).toBe('mainnet')
+    expect(mainnetFetch).toHaveBeenCalledWith('https://beacon.example/eth/v1/beacon/headers/finalized', expect.anything())
+  })
+
+  it('starts from the checkpoint it is given for the attempt, not the one the host was configured with', async () => {
+    const factory = plugIn()
+    const client = startHeliosLightClient(GNOSIS, (async () => answerWith('0x64')) as never, () => {}, 'direct', undefined, async () => FRESH)
+    await settled(client, 'synced')
+    expect(factory.mock.calls[0]?.[0].checkpoint).toBe(FRESH)
+  })
+
+  it('does not start from the host\'s checkpoint when none can be given: Gnosis ships none, and the host\'s may have aged out', async () => {
+    const factory = plugIn()
+    const client = startHeliosLightClient(GNOSIS, (async () => answerWith('0x64')) as never, () => {}, 'direct', undefined, async () => undefined)
+    await settled(client, 'failed')
+    expect(client.status()).toMatchObject({ state: 'failed', reason: 'no recent Gnosis Chain checkpoint could be fetched' })
+    expect(factory).not.toHaveBeenCalled()
+  })
+
+  it('still starts a mainnet client from the host\'s checkpoint when the renewal gives none', async () => {
+    vi.mocked(createHeliosProvider).mockResolvedValue(fakeHelios() as never)
+    const client = startHeliosLightClient(MAINNET, (async () => answerWith('0x1')) as never, () => {}, 'direct', undefined, async () => undefined)
+    await settled(client, 'synced')
+    expect((vi.mocked(createHeliosProvider).mock.calls[0] as unknown as [{ checkpoint: string }])[0].checkpoint).toBe(CHECKPOINT)
+  })
+
+  describe('with servers the person named', () => {
+    const A = 'https://gnosis.example/v1/FAKE-KEY-0123456789abcdef'
+    const B = 'https://b.gnosis-rpc.example'
+    const OWN: LightClientConfig = { ...GNOSIS, executionRpcs: [A, B], ownServers: { execution: true, consensus: false } }
+
+    it('keeps a server that says it is Gnosis Chain (chain 100), and drops one that says Ethereum mainnet', async () => {
+      plugIn()
+      const asked: string[] = []
+      const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+        if (String(init?.body).includes('eth_chainId')) asked.push(url)
+        return answerWith(url === A ? '0x1' : '0x64')
+      })
+      const client = startHeliosLightClient(OWN, fetch as never, () => {}, 'direct', undefined, async () => FRESH)
+      await settled(client, 'synced')
+      expect(asked.sort()).toEqual([A, B].sort())
+      await globalThis.fetch(new Request('https://direct-gnosis-execution.orivon.invalid', { method: 'POST', body: '{"jsonrpc":"2.0","id":1,"method":"eth_getProof","params":[]}' }))
+      expect(fetch.mock.calls.filter(([, init]) => !String(init?.body).includes('eth_chainId')).map(([url]) => url)).toEqual([B])
+    })
+
+    it('fails with a sentence that names the chain and the server masked when none of them is Gnosis Chain', async () => {
+      const factory = plugIn()
+      const client = startHeliosLightClient(OWN, (async () => answerWith('0x1')) as never, () => {}, 'direct', undefined, async () => FRESH)
+      await settled(client, 'failed')
+      expect(client.status()).toMatchObject({ state: 'failed', reason: 'gnosis.example/•••• is not Gnosis Chain (chain 1); b.gnosis-rpc.example is not Gnosis Chain (chain 1)', ownServersFailed: true })
+      expect(factory).not.toHaveBeenCalled()
+    })
+  })
+})

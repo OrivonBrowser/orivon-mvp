@@ -84,8 +84,8 @@ export interface LightClientConfig {
   readonly consensusRpc: string
   /** A finalized beacon block root, chosen by the shell. */
   readonly checkpoint: string
-  /** The network the servers and the checkpoint are of. Absent: mainnet. */
-  readonly network?: EthNetwork
+  /** The chain the servers and the checkpoint are of (`chain-params.ts`: an Ethereum network, or `gnosis`). Absent: mainnet. */
+  readonly network?: EthNetwork | 'gnosis'
   /**
    * Of the addresses above, those the person named that are on this computer or their home network (`localhost`, or a loopback or
    * private address literal). They are reached by `local-rpc-fetch.ts` and by nothing else, never through a proxy or a tunnel; the host
