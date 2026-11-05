@@ -5204,6 +5204,8 @@ PT-FX-85-3  A list the person switched off stays off after the Delete of its sit
   Expected:  Step 3: the list is still off and the dashboard is still installed. Step 4: the library is still on the Integrations page, and the line does not name it. Step 5: the line names the widget and the library, and the Integrations page lists nothing from the site.
   Failure:   The list on again after step 3: the Delete gave it back although the person had switched it off. The library still listed after step 5, or named in the line of step 4: it was swept or named with the wrong row.
   Evidence:  A screenshot of the permissions in step 3 and of the line after the Delete in steps 4 and 5 on each system
+  Status:    open
+````
 
 ### FX-84 orivon.pay from a page a plain-HTTP content.http server sent opens the payment sheet marked Unprotected
 
