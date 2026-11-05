@@ -3,7 +3,8 @@ import type { StandardModule } from '../../../standards/module-format.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { moduleJson } from '../../../standards/tests/module-fixture.js'
 import { topLevel } from '../../../standards/call-context.js'
-import { createStandardRouter } from '../standard-router.js'
+import { MAX_OWN_INDEXES } from '../../../wallet/address-groups.js'
+import { BUCKET_CAPACITY, createStandardRouter } from '../standard-router.js'
 import type { CodeProvider, ProviderContext } from '../standard-router.js'
 
 const SITE = 'https://bisq.eth'
@@ -60,5 +61,32 @@ describe('what a provider can learn of the door a call came through', () => {
     const router = routerOver(only)
     await router.callInternal('internal:payments', NET, 'getBlockHeight', [], { onBehalfOf: SITE, sender: 4, background: true })
     expect(router.partiesOf(only.contexts[0] as ProviderContext)).toEqual({ caller: 'internal:payments', onBehalfOf: SITE, sender: 4, internal: true })
+  })
+})
+
+describe('the bucket of the browser\'s own reads of the Bitcoin node', () => {
+  const frozen = () => {
+    const registry = createStandardRegistry([moduleJson() as StandardModule])
+    return createStandardRouter({ registry: registry.asView(), providers: { providersFor: (code) => code === NET ? [recording()] : [], coreFor: () => [] }, now: () => 5_000 })
+  }
+
+  it('holds a burst of two reads of every address a payment may spend, so the holdings and the executor\'s read of the same coins both fit', async () => {
+    const router = frozen()
+    const reads = 2 * (MAX_OWN_INDEXES + 2)
+    let allowed = 0
+    for (let at = 0; at < 2 * reads; at += 1) {
+      const answer = await router.callInternal('internal:payments', NET, 'getBlockHeight', [], { onBehalfOf: SITE }).catch((error: { code?: string }) => error.code)
+      if (answer === 'limit') break
+      allowed += 1
+    }
+    expect(allowed).toBeGreaterThanOrEqual(reads)
+    expect(allowed).toBeLessThan(2 * reads)
+    await expect(router.callInternal('internal:payments', NET, 'getBlockHeight', [], { onBehalfOf: 'https://other.example' })).resolves.toBe(7)
+  })
+
+  it('keeps the default for a call a page makes', async () => {
+    const router = frozen()
+    for (let at = 0; at < BUCKET_CAPACITY; at += 1) await router.call({ ...topLevel('internal:payments', 5_000, 10_000), code: NET, fn: 'getBlockHeight', args: [] }, never)
+    await expect(router.call({ ...topLevel('internal:payments', 5_000, 10_000), code: NET, fn: 'getBlockHeight', args: [] }, never)).rejects.toMatchObject({ code: 'limit' })
   })
 })

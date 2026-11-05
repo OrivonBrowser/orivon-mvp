@@ -107,7 +107,7 @@ export interface PaymentsOptions {
   readonly boltzNetwork?: BoltzNetwork
 }
 
-const CHANGE_READ_MS = 15_000
+const COIN_READ_MS = 15_000
 
 /** The fresh address of the person's own that a swap's refund asks for when it falls due, or the words of why the wallet gave none, such as a wallet that has not started. */
 export function refundAddressOf (readers: () => WalletReaders | undefined): AskFreshRefund {
@@ -187,10 +187,9 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
       const readers = options.readers()
       const callInternal = options.callInternal()
       if (readers === undefined || callInternal === undefined) return undefined
-      return await paymentsSpendableBitcoin(readers.service, (paying) => {
-        const signal = AbortSignal.timeout(CHANGE_READ_MS)
-        return async (fn, args) => await callInternal(PAYMENTS_PRINCIPAL, 'BTC_NET_0_1_READONLY', fn, args, { onBehalfOf: paying, signal })
-      })(origin)
+      return await paymentsSpendableBitcoin(readers.service, (paying) => async (fn, args) =>
+        await callInternal(PAYMENTS_PRINCIPAL, 'BTC_NET_0_1_READONLY', fn, args, { onBehalfOf: paying, signal: AbortSignal.timeout(COIN_READ_MS) })
+      )(origin)
     }
   })
   return {

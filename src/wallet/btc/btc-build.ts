@@ -34,6 +34,27 @@ const BASE_VBYTES = 11
 const SEQUENCE_REPLACEABLE = 0xfffffffd
 const TXID = /^[0-9a-f]{64}$/
 
+/**
+ * The coins one payment can be built from, of the `coins` held: the largest ones whose funding transactions a build proves (`MAX_PROOF_READS` of
+ * them, a transaction counted once for all the coins it funds) and that one transaction has room for (`MAX_PSBT_INPUTS`). A payment built from
+ * these always has the proof of each input, and a sum of these is what a build can pay, so a planner that counts them offers nothing the build
+ * would refuse. The largest first; coins of the same size by their outpoint, so the same coins are chosen whatever order they come in.
+ */
+export function buildableCoins<T extends Pick<CoinArg, 'txid' | 'index' | 'sats'>> (coins: readonly T[]): T[] {
+  const ordered = [...coins].sort((a, b) => b.sats - a.sats || (`${a.txid}:${String(a.index)}` < `${b.txid}:${String(b.index)}` ? -1 : 1))
+  const proven = new Set<string>()
+  const kept: T[] = []
+  for (const coin of ordered) {
+    if (kept.length >= MAX_PSBT_INPUTS) break
+    if (!proven.has(coin.txid)) {
+      if (proven.size >= MAX_PROOF_READS) continue
+      proven.add(coin.txid)
+    }
+    kept.push(coin)
+  }
+  return kept
+}
+
 export interface RecipientArg { readonly script: Uint8Array, readonly amount: bigint }
 export interface CoinArg { readonly txid: string, readonly index: number, readonly sats: number, readonly address: string }
 

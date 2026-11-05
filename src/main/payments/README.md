@@ -194,9 +194,12 @@ of the paying address, its change address and the addresses the wallet took for 
 which is all a payment can build from, so the planner offers no route it could not pay and a refunded coin funds the next payment. The payment that spends a
 refund's coin names its index to the sealed signer, which derives the key and signs only when it is the key the input's script pays to; the change still goes to the
 change address of the paying address. The holdings do not ask the balance reader for Bitcoin at
-all (`BalanceQuery.chains` names Ethereum alone): only the spendable reader reads Bitcoin, and it reads the paying address, its change address and those refund addresses and no other. The executor checks the
-paying address's own balance before it asks for a signature and refuses when it does not hold enough, so a person whose funds sit on other
-addresses is told so after Pay.
+all (`BalanceQuery.chains` names Ethereum alone): only the spendable reader reads Bitcoin, and it reads the paying address, its change address and those refund addresses and no other. The coins counted are the largest ones one payment can prove and fit: the
+funding transaction of each input is read for the build, at most 25 of them, and a transaction has at most 100 inputs, so the holdings and the
+executor take the same set (`buildableCoins`) and never offer a payment the build would refuse. A refund address that cannot be read, because the node did
+not answer or the limit on the paying site's reads was reached, holds nothing in that read; the paying address and its change address must be read or the read fails.
+Each node read has its own deadline. The executor reads the same coins before it asks for a signature and refuses when they do not hold
+enough, so a person whose funds sit on addresses a payment cannot spend is told so after Pay.
 
 **A leg is rated for the contracts its signatures are for, and the word is the quoter's.** `leg-scores.ts` takes the contract from `Leg.target` and the chain
 from the asset the person spends, and for a token swapped through the Uniswap router adds Permit2, whose allowance to the router the leg signs and which outlives the swap; it asks the person's providers for the operation score of each contract's CAIP-10 account (the lookup a confirmation uses, with the same

@@ -206,6 +206,24 @@ describe('what a payment can spend of the Bitcoin the person holds', () => {
     expect(asked[0]).toBe('addr0')
   })
 
+  it('still holds the coins of the paying address when there are more refund addresses than the node\'s bucket allows reads of, a limited read being an address that holds nothing', async () => {
+    const { service, triage } = await walletFixture()
+    expect(await service.siteAddress(PAYMENTS_PRINCIPAL, 'BTC_0_1')).toMatchObject({ ok: true })
+    const indexes = Array.from({ length: 80 }, (_, at) => at + 1)
+    expect(triage.edit((state) => ({ ok: true, state: { ...state, ownIndexes: { BTC_0_1: indexes } } }))).toMatchObject({ ok: true })
+    // The bucket of a paying site on the node: 64 reads at once, and 8 more each second.
+    let tokens = 64
+    let asked = 0
+    const net = () => async (_fn: string, args: readonly unknown[]): Promise<unknown> => {
+      asked += 1
+      if (tokens < 1) throw Object.assign(new Error('too many calls'), { code: 'limit' })
+      tokens -= 1
+      return args[0] === BTC_ADDRESS_0 ? [COIN(40_000)] : []
+    }
+    expect(await paymentsSpendableBitcoin(service, net)('https://shop.example')).toBe(40_000n)
+    expect(asked).toBe(82)
+  })
+
   it('is undefined when the wallet cannot name the addresses, and a failed read is not zero', async () => {
     const { service } = await walletFixture()
     const named = { siteAddress: async () => ({ ok: false, reason: 'no-account' }) as const, accountOf: service.accountOf, ownIndexes: service.ownIndexes }

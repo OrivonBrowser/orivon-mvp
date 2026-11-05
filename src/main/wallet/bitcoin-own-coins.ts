@@ -1,21 +1,31 @@
 // The coins the wallet's Bitcoin Crypto can spend for the payments: the coins of the receive address the person pays from and of the change
 // address at the same index, which is where its change goes, and the coins at the addresses the wallet took for the person's own receiving
-// (a Boltz refund's). A coin still in the pool is not offered, and neither is one anywhere else. The bitcoin: link and a payment read
-// them the same way, so a payment's change is spendable by the next.
+// (a Boltz refund's). A coin still in the pool is not offered, and neither is one anywhere else, or one beyond what a single payment can
+// prove and fit. The holdings and the executor read them the same way, so the planner offers no payment the build would refuse.
 import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import { MAX_OWN_INDEXES } from '../../wallet/address-groups.js'
+import { buildableCoins } from '../../wallet/btc/btc-build.js'
 import { createBtcCrypto } from '../../wallet/btc/btc-crypto.js'
 import { BTC_CODE } from '../../wallet/btc/btc-address-lists.js'
 import { btcPath, parseBtcPath, schemeOfPurpose } from '../../wallet/btc/btc-paths.js'
 import type { CryptoProvider } from '../../wallet/crypto.js'
 import type { SiteAddress } from '../../wallet/triage.js'
-import { inPool, READ_WIDTH } from './balances.js'
+import { inPool } from './balances.js'
 import { MNEMONIC_ACCOUNT_ID } from './builtins.js'
 import type { Session } from './wallet-session.js'
 import type { FreshAddressRefusal, WalletService } from './wallet-service.js'
 
 /** The receive address and the change address beside it, then at most one receive address for each index the wallet took for the person's own receiving. */
 const MAX_PAYMENT_ADDRESSES = 2 + MAX_OWN_INDEXES
+
+/** The receive address and the change address: a payment is built from these before anything else, so their reads must not fail unnoticed. */
+const PAYING_ADDRESSES = 2
+
+/**
+ * Reads of the node a payment's coins may be waiting on at once. The browser's own calls on a code share a limit of 16 in flight whichever site they serve
+ * (`USE_LIMITS.inFlightPerCode`), so a read of this width leaves room for the payment reads of three other sites at the same moment.
+ */
+export const COIN_READ_WIDTH = 4
 
 /** A fresh address with the path it is derived at, or the words of why the wallet gave none. */
 export type FreshBitcoin = { readonly ok: true, readonly address: string, readonly path: string } | { readonly ok: false, readonly reason: string }
@@ -34,7 +44,13 @@ export async function ownAddresses (session: Pick<Session, 'address' | 'account'
 const isCoin = (value: unknown): value is { txid: string, index: number, sats: number, height: number | null } =>
   typeof value === 'object' && value !== null && typeof (value as OwnCoin).txid === 'string' && Number.isSafeInteger((value as OwnCoin).index) && Number.isSafeInteger((value as OwnCoin).sats)
 
-/** The confirmed coins of the addresses. A coin still in the pool is not spent: its payer can still take it back. The first address is read alone, so a node that cannot answer is found out by one read. */
+/**
+ * The confirmed coins of the addresses that one payment can be built from (`buildableCoins`). A coin still in the pool is not spent: its payer can
+ * still take it back. The first address is read alone, so a node that cannot answer is found out by one read. The first two addresses are the
+ * paying address and its change address, and a read of either that fails fails the whole read, which is no holding and never zero. A refund
+ * address that cannot be read, because the node did not answer or the browser's limit on reads was reached, holds nothing here: a smaller sum
+ * is the safe direction, and a Bitcoin payment that needs the coin is refused at the check of the executor.
+ */
 export async function confirmedCoinsOf (addresses: readonly string[], net: (fn: string, args: readonly unknown[]) => Promise<unknown>): Promise<OwnCoin[]> {
   const read = async (address: string): Promise<OwnCoin[]> => {
     const found = await net('getUTXOs', [address])
@@ -43,7 +59,9 @@ export async function confirmedCoinsOf (addresses: readonly string[], net: (fn: 
   const listed = addresses.slice(0, MAX_PAYMENT_ADDRESSES)
   const [first, ...rest] = listed
   if (first === undefined) return []
-  return [...await read(first), ...(await inPool(rest, READ_WIDTH, read)).flat()]
+  const coins = await read(first)
+  const settled = await inPool(rest.map((address, at) => ({ address, paying: at + 1 < PAYING_ADDRESSES })), COIN_READ_WIDTH, async ({ address, paying }) => paying ? await read(address) : await read(address).catch((): OwnCoin[] => []))
+  return buildableCoins([...coins, ...settled.flat()])
 }
 
 const speller = createBtcCrypto({ publicKey: async () => null, getTransaction: async () => { throw new Error('this Crypto only spells addresses here') } })
@@ -61,14 +79,6 @@ async function paymentsAddress (service: Pick<WalletService, 'siteAddress' | 'ac
   if (key === null || !key.ok) return null
   const text = await speller.addressFromKey(key.publicKey, { path: address.path, ...(address.format === undefined ? {} : { format: address.format }) }).catch(() => null)
   return text === null ? null : { address, account, text }
-}
-
-/** The receive address and the change address the wallet pays Bitcoin from, or null when the wallet cannot name them. */
-export function paymentsOwnBitcoin (service: Pick<WalletService, 'siteAddress' | 'accountOf'>): () => Promise<readonly string[] | null> {
-  return async () => {
-    const held = await paymentsAddress(service)
-    return held === null ? null : await ownAddresses(held, speller).catch(() => null)
-  }
 }
 
 /**
