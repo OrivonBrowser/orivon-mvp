@@ -14,6 +14,7 @@ import type { CodeProvider } from '../standards/standard-router.js'
 import { BOLTZ_NODE_NAME, BOLTZ_PROVIDER_ID, createBoltzProvider } from './boltz-node.js'
 import { ESPLORA_NODE_NAME, ESPLORA_PROVIDER_ID, createEsploraProvider } from './esplora-node.js'
 import { THORNODE_NODE_NAME, THORNODE_PROVIDER_ID, createThornodeProvider } from './thornode-node.js'
+import type { NodeReport } from './node-conditions.js'
 import { PRICE_PROVIDER_ID, createPriceProvider } from './price-node.js'
 import type { PriceNodeDeps } from './price-node.js'
 
@@ -37,8 +38,8 @@ export interface NodeSources {
 
 export interface NodeEnvironment extends BuiltinEnvironment, NodeSources, Pick<PriceNodeDeps, 'callInternal'> {
   readonly siteTunnel: (origin: string) => TunnelKind | undefined
-  /** Told whether the node of the row `rowId` answered or could not; absent, nothing is recorded. */
-  readonly report?: (rowId: string) => { readonly answered: () => void, readonly failed: () => void }
+  /** Told whether the node of the row `rowId` answered or could not, and whether its operators agreed; absent, nothing is recorded. */
+  readonly report?: (rowId: string) => NodeReport
 }
 
 /** A node's connection level is Orivon's own, or the one of whichever provider answers `code`'s `group` now, for a node that works through it. */

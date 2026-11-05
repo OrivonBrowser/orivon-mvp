@@ -184,6 +184,15 @@ describe('the vaults of two operators', () => {
     expect(log.join('\n')).toContain('Second')
   })
 
+  it('are returned with no fee rate, and the operator that gave none is logged, when one operator leaves the rate out', async () => {
+    const log: string[] = []
+    const { gas_rate: _left, ...bare } = btc() as Record<string, unknown>
+    const { quorum } = rig({ first: { [INBOUND]: reply([btc()]) }, second: { [INBOUND]: reply([bare]) } }, log)
+    const [vault] = await quorum.inboundAddresses()
+    expect(vault).toMatchObject({ chain: 'BTC', address: BTC, gasRate: null, agreedBy: ['First', 'Second'] })
+    expect(log).toEqual([expect.stringContaining('Second gave no fee rate for BTC')])
+  })
+
   it('are refused as unavailable when one operator answers what is not a list of vaults', async () => {
     const { quorum } = rig({ first: { [INBOUND]: reply([btc()]) }, second: { [INBOUND]: reply({ message: 'busy' }) } })
     await expect(quorum.inboundAddresses()).rejects.toBeInstanceOf(ThornodeError)

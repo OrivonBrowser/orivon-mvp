@@ -52,7 +52,7 @@ function rig (answers: Answers, overrides: Partial<Parameters<typeof createThorn
   const requests: string[] = []
   const logged: string[] = []
   const inits: Array<RequestInit | undefined> = []
-  const report = { answered: vi.fn(), failed: vi.fn() }
+  const report = { answered: vi.fn(), failed: vi.fn(), differed: vi.fn(), agreed: vi.fn() }
   const provider = createThornodeProvider({
     now: () => NOW,
     partiesOf: (context) => context === ctx ? { caller: 'internal:payments', onBehalfOf: SITE } : undefined,
@@ -151,7 +151,7 @@ describe('THORNODE_NET_0_1 over THORNode', () => {
     for (const { report } of [down, reset, odd]) expect(report.failed).toHaveBeenCalledTimes(1)
     const fine = rig(ok)
     await fine.call('inboundAddresses')
-    expect(fine.report.answered).toHaveBeenCalledTimes(1)
+    expect(fine.report.agreed).toHaveBeenCalledTimes(1)
   })
 
   it('follows no redirect', async () => {
@@ -177,7 +177,7 @@ describe('the vaults of the THORChain node, over two operators', () => {
     expect(await call('inboundAddresses')).toMatchObject([{ chain: 'BTC', address: VAULT_ADDRESS, agreedBy: ['First', 'Second'] }])
   })
 
-  it('names no vault for a chain the operators differ on, and logs what each said', async () => {
+  it('names no vault for a chain the operators differ on, logs what each said, and tells the row that they differ', async () => {
     const { call, logged, report } = rig(byOperator((url) => url.endsWith('/inbound_addresses') ? json([{ ...VAULT, address: OTHER }]) : undefined))
     const vaults = await call('inboundAddresses')
     expect(vaults).toMatchObject([{ chain: 'BTC', address: null, router: null, agreedBy: [] }])
@@ -185,18 +185,30 @@ describe('the vaults of the THORChain node, over two operators', () => {
     expect(logged).toHaveLength(1)
     expect(logged[0]).toContain(`First ${VAULT_ADDRESS}`)
     expect(logged[0]).toContain(`Second ${OTHER}`)
+    expect(report.differed).toHaveBeenCalledTimes(1)
+    expect(report.agreed).not.toHaveBeenCalled()
     expect(report.answered).not.toHaveBeenCalled()
-    expect(report.failed).toHaveBeenCalledTimes(1)
+    expect(report.failed).not.toHaveBeenCalled()
   })
 
-  it('is failing after three answers on which the operators differ, and works again once they agree', async () => {
+  it('reads the row as working when the operators agree on the chains the build pays, whatever they differ on beside them', async () => {
+    const { call, report } = rig((url) => url.endsWith('/inbound_addresses') ? json([VAULT, { ...VAULT, chain: 'DOGE', address: url.startsWith(SECOND) ? OTHER : VAULT_ADDRESS }]) : undefined)
+    expect(await call('inboundAddresses')).toMatchObject([{ chain: 'BTC', agreedBy: ['First', 'Second'] }, { chain: 'DOGE', agreedBy: [] }])
+    expect(report.agreed).toHaveBeenCalledTimes(1)
+    expect(report.differed).not.toHaveBeenCalled()
+  })
+
+  it('is failing after three reads on which the operators differ, though quotes are answered between them, and works again once they agree', async () => {
     const conditions = createNodeConditions(() => NOW)
     let differ = true
     const split = rig(byOperator((url) => url.endsWith('/inbound_addresses') && differ ? json([{ ...VAULT, address: OTHER }]) : ok(url)), { report: conditions.reporter('row') })
-    for (let asked = 0; asked < 2; asked += 1) await split.call('inboundAddresses')
+    for (let asked = 0; asked < 2; asked += 1) {
+      await split.call('inboundAddresses')
+      await split.call('quote', { fromAsset: 'BTC.BTC', toAsset: 'ETH.ETH', amount: '100000' })
+    }
     expect(conditions.failingOf('row')).toBeUndefined()
     await split.call('inboundAddresses')
-    expect(conditions.failingOf('row')).toBeDefined()
+    expect(conditions.failingOf('row')).toMatchObject({ reason: 'the operators differed on the vault 3 times' })
     differ = false
     await split.call('inboundAddresses')
     expect(conditions.failingOf('row')).toBeUndefined()

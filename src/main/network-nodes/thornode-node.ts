@@ -11,11 +11,13 @@ import type { DepositStatus, SwapQuote, SwapQuoteRequest, ThornodeCall } from '.
 import type { ThornodeOperator } from '../../payments/clients/thornode-operators.js'
 import { MIN_OPERATORS, createThornodeQuorum } from '../../payments/clients/thornode-quorum.js'
 import type { AgreedVault, ThornodeQuorum } from '../../payments/clients/thornode-quorum.js'
+import { THOR_CHAINS } from '../../payments/facilitators/thorchain-assets.js'
 import { allowlisted } from '../../protocols/gateways/allowlisted-fetch.js'
 import type { WebFetch } from '../../protocols/gateways/allowlisted-fetch.js'
 import { failedWith, msLeft, servedBy } from '../standards/builtin-providers/environment.js'
 import type { BuiltinEnvironment } from '../standards/builtin-providers/environment.js'
 import type { CodeProvider, ProviderContext } from '../standards/standard-router.js'
+import type { NodeReport } from './node-conditions.js'
 import { checkServed } from './serve-check.js'
 import type { ServeCheckDeps } from './serve-check.js'
 
@@ -30,8 +32,8 @@ export interface ThornodeNodeDeps extends BuiltinEnvironment, ServeCheckDeps {
   readonly operators: readonly ThornodeOperator[]
   /** Where a report finds which operator did not answer, and what each said of a vault they differ on; the console when absent. */
   readonly log?: (line: string) => void
-  /** Told whether each call was answered or could not be, for the row's health. A call on which the operators named no common vault counts as one that could not be answered. */
-  readonly report?: { readonly answered: () => void, readonly failed: () => void }
+  /** Told whether each call was answered or could not be, and whether the operators agreed on the vaults, for the row's health. */
+  readonly report?: NodeReport
 }
 
 type Args = readonly unknown[]
@@ -97,15 +99,15 @@ export function createThornodeProvider (deps: ThornodeNodeDeps): CodeProvider {
   const log = deps.log ?? ((line: string) => { console.warn(line) })
   const client: ThornodeQuorum = createThornodeQuorum({ fetch: allowlisted(deps.operators.map(({ endpoint }) => endpoint), deps.fetch, 'the THORChain node'), operators: deps.operators, now: deps.now, log })
 
-  /** The answer, and whether it is one the row is working by: vaults the operators could not agree on for some chain are an answer, and not a working node. */
-  async function answer (fn: string, args: Args, call: ThornodeCall): Promise<{ readonly value: unknown, readonly working: boolean }> {
+  /** The answer, and what the row is told of it: `agreed` when the operators name the same vault for each chain the build pays (or the call asks no vault), `differed` when they do not. */
+  async function answer (fn: string, args: Args, call: ThornodeCall): Promise<{ readonly value: unknown, readonly told: 'answered' | 'agreed' | 'differed' }> {
     switch (fn) {
-      case 'quote': return { value: quoteResult(await client.quote(requestOf(args[0]), call)), working: true }
+      case 'quote': return { value: quoteResult(await client.quote(requestOf(args[0]), call)), told: 'answered' }
       case 'inboundAddresses': {
         const vaults = await client.inboundAddresses(call)
-        return { value: vaults.map(vaultResult), working: vaults.every((vault) => vault.agreedBy.length >= MIN_OPERATORS) }
+        return { value: vaults.map(vaultResult), told: vaults.some((vault) => THOR_CHAINS.some((chain) => chain === vault.chain) && vault.agreedBy.length < MIN_OPERATORS) ? 'differed' : 'agreed' }
       }
-      case 'depositStatus': return { value: statusResult(await client.depositStatus(args[0] as string, call)), working: true }
+      case 'depositStatus': return { value: statusResult(await client.depositStatus(args[0] as string, call)), told: 'answered' }
       default: throw fail('unavailable', 'no provider can answer this call now')
     }
   }
@@ -119,9 +121,10 @@ export function createThornodeProvider (deps: ThornodeNodeDeps): CodeProvider {
       checkServed(deps, servedBy(deps, context))
       const signal = AbortSignal.any([context.signal, AbortSignal.timeout(msLeft(deps, context))])
       try {
-        const { value, working } = await answer(fn, args, { signal, deadlineAt: context.deadlineAt })
-        if (working) deps.report?.answered()
-        else deps.report?.failed()
+        const { value, told } = await answer(fn, args, { signal, deadlineAt: context.deadlineAt })
+        if (told === 'differed') deps.report?.differed()
+        else if (told === 'agreed') deps.report?.agreed()
+        else deps.report?.answered()
         return value
       } catch (error) {
         if (context.signal.aborted) throw error

@@ -94,7 +94,7 @@ export function createThornodeQuorum ({ fetch, operators, attemptMs, now, log = 
     client: createThornodeClient({ fetch, endpoint, ...(attemptMs === undefined ? {} : { attemptMs }), ...(now === undefined ? {} : { now }) })
   }))
 
-  /** What the first operator that answered said, a `null` included: the next operator is asked only when one cannot be reached. A failure when none could. */
+  /** What the first operator that answered said, a `null` included: the next operator is asked only when an ask fails (no reply, a server error, a reply that is not an answer). A failure when none answered. */
   async function firstAnswer<T> (call: ThornodeCall | undefined, ask: (client: ThornodeClient) => Promise<T | null>): Promise<T | null> {
     for (const { operator, client } of clients) {
       try {
@@ -126,6 +126,7 @@ export function createThornodeQuorum ({ fetch, operators, attemptMs, now, log = 
       if (new Set(answers.map((answer) => answer.operator)).size < MIN_OPERATORS) throw unavailable('fewer than two operators answered')
       const { vaults, disagreements } = agreeOnVaults(answers)
       for (const disagreement of disagreements) log(`[thornode] the operators name different vaults for ${disagreement.chain}: ${disagreement.named.map(sayNamed).join('; ')}`)
+      for (const answer of answers) for (const entry of answer.vaults) if (entry.gasRate === null) log(`[thornode] ${answer.operator} gave no fee rate for ${entry.chain}, so none is asked of a deposit there`)
       return vaults
     },
     async depositStatus (hash, call) {
