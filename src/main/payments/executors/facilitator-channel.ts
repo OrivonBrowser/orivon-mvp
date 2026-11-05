@@ -107,36 +107,38 @@ async function gasFor (run: Run, step: SignStep): Promise<bigint> {
   return gas > STEP_GAS_LIMIT ? STEP_GAS_LIMIT : gas
 }
 
-/** Signs one transaction under the nonce ledger and checks the bytes that came back are that transaction and no other. */
-async function signStep (run: Run, step: SignStep, gas: bigint): Promise<{ readonly raw: Uint8Array, readonly txid: string, readonly nonce: number }> {
-  const key = keyOf(run)
-  return await run.nonces.exclusive(key, async (floor) => {
-    if (run.signal.aborted) throw new LegError('unavailable', 'the payment was cancelled before it was signed')
-    const nonce = Math.max(await run.ports.eth.transactionCount(run.from, run.signal), floor)
-    const raw = await run.ports.sign.ethereum({
-      from: run.from, to: step.to, ...(step.value === 0n ? {} : { value: hexOf(step.value) }), data: step.data, nonce, gas: Number(gas),
-      maxFeePerGas: hexOf(run.fees.maxFeePerGas), maxPriorityFeePerGas: hexOf(run.fees.maxPriorityFeePerGas), chainId: run.chainId
-    }, run.payer, run.signal)
-    if (run.deps.now() >= run.leg.expiresAt) throw new LegError('refused', 'the quote ended before the signature was made')
-    const read = readSignedTransaction(raw)
-    const is = read !== null && read.chainId === run.chainId && read.nonce === nonce && read.to === step.to.toLowerCase() && read.value === step.value && read.gas === gas &&
-      read.maxFeePerGas === run.fees.maxFeePerGas && sameBytes(read.data, step.data)
-    if (!is) throw new LegError('refused', 'the signed transaction is not the one that was confirmed')
-    run.nonces.take(key, nonce)
-    return { raw, txid: read.txid, nonce }
-  }, run.signal)
+/** The lowest nonce free for the next signature of a sequence that holds one turn of the ledger: each signature moves it past the nonce it took. */
+interface Turn { floor: number }
+
+/** Signs one transaction at the sequence's turn of the nonce ledger and checks the bytes that came back are that transaction and no other. */
+async function signStep (run: Run, turn: Turn, step: SignStep, gas: bigint): Promise<{ readonly raw: Uint8Array, readonly txid: string, readonly nonce: number }> {
+  if (run.signal.aborted) throw new LegError('unavailable', 'the payment was cancelled before it was signed')
+  const nonce = Math.max(await run.ports.eth.transactionCount(run.from, run.signal), turn.floor)
+  const raw = await run.ports.sign.ethereum({
+    from: run.from, to: step.to, ...(step.value === 0n ? {} : { value: hexOf(step.value) }), data: step.data, nonce, gas: Number(gas),
+    maxFeePerGas: hexOf(run.fees.maxFeePerGas), maxPriorityFeePerGas: hexOf(run.fees.maxPriorityFeePerGas), chainId: run.chainId
+  }, run.payer, run.signal)
+  if (run.deps.now() >= run.leg.expiresAt) throw new LegError('refused', 'the quote ended before the signature was made')
+  const read = readSignedTransaction(raw)
+  const is = read !== null && read.chainId === run.chainId && read.nonce === nonce && read.to === step.to.toLowerCase() && read.value === step.value && read.gas === gas &&
+    read.maxFeePerGas === run.fees.maxFeePerGas && sameBytes(read.data, step.data)
+  if (!is) throw new LegError('refused', 'the signed transaction is not the one that was confirmed')
+  run.nonces.take(keyOf(run), nonce)
+  turn.floor = nonce + 1
+  return { raw, txid: read.txid, nonce }
 }
 
 /** A transaction the next one depends on: signed, sent once and waited for until a verified receipt shows it went through. */
-async function sendAndWait (run: Run, step: SignStep): Promise<void> {
+async function sendAndWait (run: Run, turn: Turn, step: SignStep): Promise<void> {
   checkTime(run)
-  const signed = await signStep(run, step, await gasFor(run, step))
+  const signed = await signStep(run, turn, step, await gasFor(run, step))
   try {
     await run.ports.eth.send(signed.raw, run.signal)
   } catch (error) {
     // A send whose outcome is not known may still be mined: the receipt decides. One the network refused, or never took, ends the payment.
     if (!(error instanceof PortError) || error.kind !== 'unknown') {
       run.nonces.release(keyOf(run), signed.nonce)
+      turn.floor = signed.nonce
       throw new LegError('unavailable', 'the network did not take a transaction the payment needs')
     }
   }
@@ -182,9 +184,15 @@ async function begin (deps: ChannelExecutorDeps, nonces: NonceLedger, facilitato
   if (asset.kind === 'token' ? held < leg.input || coin < feeCap : coin < moved + feeCap) return refuse('the paying address does not hold enough for this payment')
 
   const last = read.steps[read.steps.length - 1] as SignStep
-  for (const step of read.steps.slice(0, -1)) await sendAndWait(run, step)
-  checkTime(run)
-  const signed = await signStep(run, last, await gasFor(run, last))
+  // The steps are one turn of the ledger: a payment held unsent cannot be put between them, and a payment that waited for such a hold finds the quote's time
+  // checked again at its turn.
+  const signed = await nonces.exclusive(keyOf(run), async (floor) => {
+    checkTime(run)
+    const turn: Turn = { floor }
+    for (const step of read.steps.slice(0, -1)) await sendAndWait(run, turn, step)
+    checkTime(run)
+    return await signStep(run, turn, last, await gasFor(run, last))
+  }, signal, input.waiting)
   return {
     executor: CHANNEL_EXECUTOR_ID,
     phase: 'signed',
