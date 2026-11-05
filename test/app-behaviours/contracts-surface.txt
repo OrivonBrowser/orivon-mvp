@@ -432,6 +432,7 @@ export const INTEGRATION_TYPES = [
 export type IntegrationType = typeof INTEGRATION_TYPES[number]
 export const INTEGRATION_LIMITS = {
   declarations: 16,
+  iconBytes: 65536,
   idLength: 40,
   nameLength: 60,
   standards: 16,
@@ -455,6 +456,7 @@ export interface IntegrationBase {
   readonly background?: true
   readonly uses?: readonly IntegrationUse[]
   readonly panel?: string
+  readonly icon?: string
 }
 export interface AccountAlgorithm {
   readonly mode: string
