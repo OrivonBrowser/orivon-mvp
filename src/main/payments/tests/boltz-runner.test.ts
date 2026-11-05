@@ -84,7 +84,11 @@ describe('a Lightning payment through Boltz, carried by the runner', () => {
     const begun = runner.begin(await planOf(r))
     expect(begun.ok).toBe(true)
     await runner.settled()
-    if (begun.ok) expect(await begun.outcome).toBe('paid')
+    if (begun.ok) {
+      expect(await begun.outcome).toBe('paid')
+      // The receipt of a Lightning payment is the preimage the claim showed, and only that.
+      expect(await begun.preimage).toBe(bytesToHex(PREIMAGE))
+    }
     expect(r.w.lockupSigns).toBe(1)
     expect(r.w.sent).toHaveLength(1)
     expect(r.w.refundSigns).toBe(0)
@@ -112,6 +116,30 @@ describe('a Lightning payment through Boltz, carried by the runner', () => {
     expect(r.w.sent).toHaveLength(2)
     expect(r.w.refundSigns).toBe(2)
     expect(runner.problems()).toEqual([])
+  })
+
+  it('ends paid, and holds no slot, when Boltz claims after the refund became due and the person had not signed it', async () => {
+    const r = rig()
+    const dir = dirOf()
+    const runner = runnerOver(r, dir, { live: true, tick (n) { if (n === 1) mine(r); if (n === 2) r.w.tip = TIMEOUT } })
+    r.w.refundAnswer = 'cancel'
+    const begun = runner.begin(await planOf(r))
+    await runner.settled()
+    expect(stored(dir).legs[0]?.state).toBe('refund-pending')
+    const lockup = readSignedBitcoinTransaction(r.w.sent[0] ?? new Uint8Array())
+    const vout = lockup?.outputs.findIndex((output) => bytesToHex(output.script) === `5120${r.w.record.outputKey}`) ?? 0
+    const claim = claimOf(r.w, lockup?.txid ?? '', vout)
+    const claimId = readSpendingTransaction(claim)?.txid ?? ''
+    r.w.history = [lockup?.txid ?? '', claimId]
+    r.w.raws.set(claimId, claim)
+    r.w.utxos = []
+    expect(runner.askAgain(begun.ok ? begun.id : '')).toBe(true)
+    await runner.settled()
+    if (begun.ok) expect(await begun.outcome).toBe('paid')
+    expect(runner.view().items).toEqual([])
+    expect(runner.problems()).toEqual([])
+    expect(r.w.refundSigns).toBe(1)
+    expect(r.w.settled).toEqual([r.w.record.id])
   })
 
   it('keeps a refund that no block has yet, asks nothing more of the person, and ends it when a block has it', async () => {

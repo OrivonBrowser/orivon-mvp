@@ -3466,6 +3466,30 @@ PT-S8-14-1  Moving the third-party facilitator first in Payments changes the she
 
 ### S8-15 window.webln with sendPayment only, routed as a payment; other methods 'not supported'
 
+````
+PT-S8-15-1  A real WebLN site pays a small invoice through Boltz, on Windows and macOS (manual, the owner funds the wallet)
+  Added:     2026-11-03, S8-15, branch wip/int-S8-15
+  Check:     A site that offers WebLN takes a small Lightning invoice paid from the person's on-chain Bitcoin through the Boltz swap: the payment sheet shows the invoice's amount, the swap locks the coins, the site's button resolves with the preimage, and the site marks its invoice paid
+  Why here:  The unit and end-to-end specs end the payment with a fake Lightning leg that reveals a known preimage, and the Boltz leg's own spec runs against a regtest node; only a real site, the real Boltz service, the main Bitcoin network and a real wait for a block show that a site's own script accepts the page-side answer and that the preimage the browser returns settles the site's invoice
+  Setup:     A release-shaped build of this branch on a Windows and a macOS computer, each with a fresh profile and an Account holding about 60,000 sats on the Bitcoin main network at the address the wallet shows (the owner funds it). A WebLN site that accepts a small payment (a tipping page or a test shop that creates invoices of a few hundred sats), opened in an ordinary tab
+  Steps:     1. Open the site and choose its Lightning payment for 500 sats. 2. When the browser asks for the right to ask for payments, press Allow on this site. 3. Read the payment sheet: the amount, the Account, the Boltz row, the fee and the time. 4. Press Pay, and confirm the signature of the lockup in the sheet that follows. 5. Leave the tab open until the site says the invoice is paid, or an hour has passed. 6. Open orivon://wallet/activity and read the payment
+  Expected:  The sheet reads 0.00000500 BTC and one row through Boltz with a fee of about a hundred sats; the site's page resolves its payment within the swap's confirmation time (about ten to sixty minutes); the activity page shows the payment done; the site's invoice reads paid. Pressing Cancel on the sheet instead leaves the site showing that the payment was not made and moves no coins
+  Failure:   A site that stays waiting after the activity page shows the payment done: the answer the page reads is lost or never carries the preimage. A sheet that shows a description the site wrote in place of the browser's words. A coin that leaves the wallet with no row in the activity page
+  Evidence:  A screenshot of the sheet and of the activity page, the site's invoice and the preimage it received, the lockup and claim transaction ids
+  Status:    open
+
+PT-S8-15-2  Record which sites break because getInfo rejects `not supported`
+  Added:     2026-11-03, S8-15, branch wip/int-S8-15
+  Check:     Of ten sites that offer WebLN, the ones that call getInfo after enable and refuse to show a Lightning button when it rejects, so the owner can judge whether `not supported` is enough
+  Why here:  What a site does when a method rejects is that site's own script, and only a list of real sites shows how many give up
+  Setup:     A test build of this branch on any computer, with a fresh profile. Ten sites that offer WebLN: the owner's list, among them a tipping button, a paywall, a streaming-sats page and a Lightning shop
+  Steps:     1. Open each site in an ordinary tab. 2. Choose its WebLN payment. 3. Note whether the browser asked for the right to ask for payments, whether the payment sheet opened, and what the site did when it did not. 4. Open the tab's console and note any error that names getInfo, keysend, makeInvoice, signMessage or lnurl
+  Expected:  A table of ten rows (site, the sheet opened or not, the console error, what the site showed). A site that never opens the sheet and names getInfo in its error is one that needs getInfo
+  Failure:   More than three of ten sites that never open the sheet because of getInfo: `not supported` costs too many sites, and the owner decides whether getInfo should answer something
+  Evidence:  The table, with the console error of each failing site
+  Status:    open
+````
+
 ### S9-01 Library modules: content-addressed store, install, page load path, timing-uniform fetch
 
 ````
@@ -5001,6 +5025,21 @@ PT-FX-67-2  An extension a Web3site carries that the revocation list names is no
   Status:    open
 ````
 
+
+### FX-75 A Boltz leg whose coins are locked always reaches its refund or its end: one missed read never fails it, a crowded swap address never blocks the refund, a late claim ends it paid, the refund key is the swap's own, a lapsed invoice is never locked again
+
+````
+PT-FX-75-1  A Lightning leg Boltz never pays is taken back by the refund the person signs once the refund height is reached
+  Added:     2026-11-04, FX-75, branch wip/int-FX-75
+  Check:     That a payment whose lockup is mined and which Boltz never pays reaches its refund height, asks the person for the refund signature, sends a refund that confirms, and ends refunded, with the payment never shown as failed on the way
+  Why here:  The unit tests replay each missed read, a crowded swap address and a late claim against fakes of the node and of Boltz; only a regtest chain with a stand-in for Boltz shows that the refund the wallet signs is accepted at the height, that the sheet is found with no tab open, and that the panel reads as a person expects while the leg waits
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) with ORIVON_DEVNETS=1, the bitcoind regtest with Esplora of test/support/devnets, and the Boltz regtest stand-in of test/integrations/e2e-pay-boltz-regtest.test.ts made to take the swap and never pay the invoice; a profile whose built-in Account is funded on regtest; a local page that calls orivon.pay for a Lightning invoice of 5,000 satoshis
+  Steps:     1. Request the payment, confirm and sign the lockup, then close the page's tab. 2. Mine one block so the lockup confirms, and read the payment in the wallet's popover. 3. Mine to the swap's refund height. 4. Read the sheet that opens over orivon://wallet/activity (payee and amount), decline it once, read the payment in the popover, press Ask again, then sign it. 5. Mine one block. 6. Read the payment in the popover and the explorer's page of the refund
+  Expected:  Step 2: the payment reads as paying, never as stopped. Step 3: the payment reads 'Now: your refund is waiting for your signature' and not before the height. Step 4: the sheet is anchored on the wallet's page with the asker line 'A payment in progress', reads the person's own address and an amount a fee below the lockup; declining keeps the payment waiting for the refund with Ask again offered, and signing sends it. Step 5 and 6: the payment reads that the funds came back to the wallet, and the explorer shows the refund paying the person's own address
+  Failure:   A payment shown as stopped (the network did not carry a step) at step 2 or 3: a missed read ended a leg whose coins are locked. No refund sheet after the height: the leg did not become refund-pending. A refund the network refuses: the height, the sequence or the key is not the swap's
+  Evidence:  A screenshot of the popover at steps 2, 3 and 6, the sheet of step 4, and the explorer's page of the refund
+  Status:    open
+````
 ### FX-76 The payment sheet keeps its tab held across a navigation the page starts, the page learns nothing from focus about a failed leg, a lowered first leg is not offered again, and a later leg's payee is checked before any funds move
 
 ````

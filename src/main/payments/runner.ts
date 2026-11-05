@@ -50,7 +50,7 @@ const UPPER_INVOICE = /^LN[A-Z0-9]{1,4090}$/
 export const isConfirmedPayment = (value: unknown): value is ConfirmedPayment => typeof value === 'object' && value !== null && (value as Record<symbol, unknown>)[CONFIRMED] === true
 
 export type BeginResult =
-  | { readonly ok: true, readonly id: string, readonly outcome: Promise<'paid' | 'failed'>, /** The transaction id of the last leg once the payment ended, for the receipt a page reads; undefined when it did not end paid. */ readonly txid: Promise<string | undefined> }
+  | { readonly ok: true, readonly id: string, readonly outcome: Promise<'paid' | 'failed'>, /** The transaction id of the last leg once the payment ended, for the receipt a page reads; undefined when it did not end paid. */ readonly txid: Promise<string | undefined>, /** The preimage the last leg ended with when it paid a Lightning invoice, for the receipt of that payment; undefined otherwise. */ readonly preimage: Promise<string | undefined> }
   | { readonly ok: false, readonly reason: 'private' | 'busy' | 'not-confirmed' | 'invalid' | 'no-executor' | 'unwritable' }
 
 /** A payment that cannot go on without the person or a fix, as the Health view and the panel tell it. */
@@ -126,6 +126,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   const drivers = new Map<string, Promise<void>>()
   const outcomes = new Map<string, (outcome: 'paid' | 'failed') => void>()
   const finals = new Map<string, (txid: string | undefined) => void>()
+  const proofs = new Map<string, (preimage: string | undefined) => void>()
   const listeners = new Set<() => void>()
   const aborter = new AbortController()
 
@@ -176,6 +177,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   function settle (payment: StoredPayment): void {
     finals.get(payment.id)?.(isPaid(payment) ? payment.legs[payment.legs.length - 1]?.held?.txid : undefined)
     finals.delete(payment.id)
+    proofs.get(payment.id)?.(isPaid(payment) ? payment.legs[payment.legs.length - 1]?.held?.preimage : undefined)
+    proofs.delete(payment.id)
     outcomes.get(payment.id)?.(isPaid(payment) ? 'paid' : 'failed')
     outcomes.delete(payment.id)
     tabs.delete(payment.id)
@@ -417,9 +420,10 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     tabs.set(id, payer.sender)
     const outcome = new Promise<'paid' | 'failed'>((resolve) => { outcomes.set(id, resolve) })
     const txid = new Promise<string | undefined>((resolve) => { finals.set(id, resolve) })
+    const preimage = new Promise<string | undefined>((resolve) => { proofs.set(id, resolve) })
     changed()
     start(id)
-    return { ok: true, id, outcome, txid }
+    return { ok: true, id, outcome, txid, preimage }
   }
 
   function resume (): void {
