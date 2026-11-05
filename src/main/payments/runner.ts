@@ -428,6 +428,10 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
 
   function resume (): void {
     if (inert) return
+    // A payout that ended a leg stays that leg's: every executor is told of each before any leg is carried on, finished legs included.
+    for (const payment of payments) {
+      for (const stored of payment.legs) if (stored.held?.payout !== undefined) deps.executorFor(stored.leg.facilitator)?.adopt(stored.held)
+    }
     for (const payment of [...payments]) {
       const first = payment.legs[0] as StoredLeg
       // A first signature that was never given is not asked for at a later launch: nothing has moved.

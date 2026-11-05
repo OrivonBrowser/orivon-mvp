@@ -195,3 +195,12 @@ export function integrationGrantRow (type: IntegrationType, reach: ExtensionReac
 export function integrationGrantRisk (type: IntegrationType, reach: ExtensionReach = 'all-sites'): number {
   return integrationGrantRow(type, reach).risk
 }
+
+const MAX_ROUTES_NAMED = 4
+
+/** The grant of a payment integration, which names the routes it offers (`swap ETH to USDC`) because those are what it will be asked to quote and carry out. */
+export function paymentRoutesRow (routes: readonly string[]): IntegrationGrantRow {
+  const named = routes.slice(0, MAX_ROUTES_NAMED)
+  const more = routes.length > MAX_ROUTES_NAMED ? ` and ${String(routes.length - MAX_ROUTES_NAMED)} more` : ''
+  return { risk: TYPE_ROWS.payment.risk, words: named.length === 0 ? TYPE_ROWS.payment.words : `Offers payment routes: ${named.join(', ')}${more}` }
+}

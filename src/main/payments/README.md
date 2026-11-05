@@ -10,7 +10,7 @@ facilitator of [`../../payments/facilitators/direct-transfer.ts`](../../payments
 `uniswap-source.ts` is the built-in Uniswap row (`builtin:uniswap`, "Uniswap (on-chain)"), appended the same way, and the facilitator of
 [`../../payments/facilitators/uniswap.ts`](../../payments/facilitators/uniswap.ts) over that site's reads, which include the one `eth_call` that prices a swap, read through the light client's proven read.
 `holdings.ts` asks the wallet's one balance reader for the first Account's balances, the pinned tokens included. `leg-scores.ts` rates the legs of the routes the planner composed. `executors/` holds the
-executors of the direct transfer, of the Boltz swap, of THORChain and of Uniswap and the ports they reach the world through. `boltz-source.ts` is the Boltz facilitator's row and source, and `swap-store.ts` keeps the swaps it made, so a refund survives a restart.
+executors of the direct transfer, of the Boltz swap, of THORChain and of Uniswap and the ports they reach the world through. `boltz-source.ts` is the Boltz facilitator's row and source, and `swap-store.ts` keeps the swaps it made, so a refund survives a restart. A payment integration the person installed is a facilitator too: `channel-facilitators.ts` makes one from each of the registry's installed payment rows and asks it through the router's internal door as `internal:payments` for the paying site, `facilitator-channel.ts` is the adapter that holds the quote and the steps in memory between the sheet and the executor, and `executors/facilitator-channel.ts` signs the steps it returned and calls a leg done only on a receipt that shows the output token paid to the destination.
 
 | File | Job |
 |---|---|
@@ -43,6 +43,10 @@ executors of the direct transfer, of the Boltz swap, of THORChain and of Uniswap
 | `pay-link.ts` | `createLinkPayer`: a payment that main builds for a `bitcoin:` link, shown in the same sheet as a page's `orivon.pay`, with no page waiting on the answer |
 | `install-pay.ts` | `installPay`: wires the gate to the shell's tabs, the pop-up blocker's record of the person's input and the question panel, and publishes `ctx.payHost` |
 | `leg-scores.ts` | `createLegScores`: each leg's Web3 Score from the contracts its signatures are for, and the route's weakest-leg score; `legSubject`, `legSubjects` |
+| `channel-facilitators.ts` | `createChannelFacilitators`: a facilitator for each installed payment row (never a built-in one) while the browser can check a receipt, the assets a row can start a route from, and the steps and status the executor asks for |
+| `facilitator-channel.ts` | `createChannelFacilitator`: the quote carries a pair and an amount, `prepare` the destination and refund address, and every answer is read as untrusted; a refused answer strikes the integration with fixed words |
+| `executors/facilitator-channel.ts` | `createChannelExecutor`: re-reads the steps against the quote, signs them through the Account, broadcasts itself, and ends the leg only on a verified receipt of the output token to the destination and, for a payout the facilitator names, only when it carries the person's deposit |
+| `executors/facilitator-payout.ts` | what a payout must show to count for a leg: the Transfer of the output token to the destination from a contract the quote named, and the deposit's id in a log that contract wrote or in the transaction's input |
 | `executors/executor.ts` | `LegExecutor` (`start`, `advance`, `adopt`, `refund`, and `abandon` on an executor that sends held bytes with no time of its own after which it will not), `LegState`, `ConfirmedLeg`, `LegError` |
 | `executors/direct-transfer.ts` | `createDirectTransferExecutor`: dispatches a leg to the Ethereum or the Bitcoin half |
 | `executors/ethereum-transfer.ts`, `executors/bitcoin-transfer.ts` | the two halves: the checks before a signature, the signature, the held bytes, and what done means |
@@ -163,6 +167,17 @@ fee pricing come from `providePaymentRules`; with none provided no rule is set. 
 - Bitcoin: the leg is done at one confirmation, as the person's Bitcoin node reports it. A transaction the node does not know is sent again, and after
   three days unknown the leg is failed, so a page is never told "paid" for a transaction the mempool dropped. One block is *provisional*; the number
   to settle it is how often a one-block transaction was reorganised away in a season of use.
+
+**A leg of an installed facilitator is done when the person's node shows the output reach the destination for the person's deposit.** In the person's own
+transaction that is a Transfer log of the output token. In a transaction the facilitator's `status` names it is that Transfer too, sent by a contract the quote
+named (never a pinned token, and a quote that names Permit2, a router or quoter or batcher Orivon's decoders pin, or a pinned token other than the one paid in, is
+dropped), mined at a block no earlier than the person's, not the payout that ended another leg, and carrying the id of the person's own deposit transaction: whole
+in a topic or in the data of a log a contract the quote named wrote, or in the transaction's input. The input is read through the light client's proven read of
+`eth_getTransactionByHash` (`ports.eth.input`, the one read added for this, listed as proven in `eth-rpc-params.ts`) and counts only when the client checked it.
+Another payer's transfer to the same payee carries none of this, so it never ends the leg. A payout that does not carry the id leaves the leg `confirming`, and the
+runner raises its slow-payment card for a leg that does not end. The payouts that ended legs are read back from the file of payments at each launch, finished legs
+included, before any leg is carried on. A facilitator that pays by a contract of its own writes the deposit's id when it pays; one that pays from an account puts it
+in the payout's input.
 
 **A payment is made from the first address of the main group.** The holdings sum the first 20 main addresses of each chain; the executor checks the
 paying address's own balance before it asks for a signature and refuses when it does not hold enough, so a person whose funds sit on other

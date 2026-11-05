@@ -3451,6 +3451,19 @@ PT-S8-12-2  A rule changes the routes the payment sheet lists
 
 ### S8-14 Third-party payment facilitators over the integration channel, with a fixture
 
+````
+PT-S8-14-1  Moving the third-party facilitator first in Payments changes the sheet order
+  Added:     2026-11-03, S8-14, branch wip/int-S8-14
+  Check:     A person who has installed a site that offers payment routes can find its switch in the Payments view of orivon://integrations, move it above the browser's own route, and see the next payment sheet list its route first, still marked not rated and still asked for a signature the browser describes in its own words
+  Why here:  The automated specs install the fixture facilitator, read the sheet rows and stop at the signature; whether a person finds the facilitator's line among the built-in ones, understands that moving it first changes which route the sheet offers first and not which is trusted, and reads "not rated" as a caution and not as a fault, can only be seen with a person looking at it
+  Setup:     The e2e build (node scripts/build-e2e.mjs) started by hand with ORIVON_TEST_WALLET_MNEMONIC set to a recovery phrase of the tester's own, ORIVON_TEST_ETH_RPC pointing at a node that reports a balance, and ORIVON_TEST_ETH_FIXTURES serving test/apps/integrations/swap-facilitator (testswap.eth) beside the site the tester pays on, as test/integrations/e2e-third-party-facilitator.test.ts does. A page of the tester's with a Pay button as in PT-S8-09a-1 for 25.00 USD. One person who has not seen the feature, asked to think aloud
+  Steps:     1. Install the site testswap.eth and read the install sheet: say what it offers and what it reaches. 2. Open the Payments view and find the line ':: Test Swap (testswap.eth)' with its switch. 3. Press Pay on the page and read the rows; say which route is first and why. 4. Move Test Swap above the browser's own transfer in the Payments view and press Pay again; say what changed. 5. Choose the Test Swap row, press Pay and read the signature sheet: say what is being signed and whether anything on it was written by Test Swap. 6. Switch Test Swap off and press Pay again
+  Expected:  The person reads from the install sheet that the site offers payment routes (swap ETH to USDC) and uses a node beside it; finds the Test Swap line with its switch in Payments; at step 3 names the browser's own transfer as first; at step 4 sees the Test Swap row first and says the order is theirs to set; at step 5 reads a contract call with a decoded amount and no words of the facilitator, and the row's 'not rated'; at step 6 the Test Swap row is gone
+  Failure:   A person who takes 'not rated' for a fault, or the row's place for a rating: the words need changing. A signature sheet carrying a line the facilitator wrote (its name for the route, its promise of a refund): text from outside was shown as a fact. A Test Swap row still offered after step 6: the switch did not reach the registry the sheet reads
+  Evidence:  The person's words at each step, and a screenshot of the Payments view and of the sheet at steps 3, 4 and 5
+  Status:    open
+````
+
 ### S8-15 window.webln with sendPayment only, routed as a payment; other methods 'not supported'
 
 ````

@@ -106,6 +106,10 @@ const ports: UniswapPorts = {
         logs: found.logs.map((log) => ({ address: log.address, topics: log.topics, data: hexToBytes(log.data.slice(2)) }))
       }
       return { receipt, verified: true }
+    },
+    input: async (txid) => {
+      const found = await rpc('eth_getTransactionByHash', [txid]) as { hash: string, input: string } | null
+      return found === null ? null : { transactionHash: found.hash, input: hexToBytes(found.input.slice(2)), verified: true }
     }
   },
   sign: {

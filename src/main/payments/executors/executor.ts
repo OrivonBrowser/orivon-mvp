@@ -48,6 +48,8 @@ export interface Expected {
   readonly amount: string
   /** The token contract, EIP-55; a token only. */
   readonly token?: string
+  /** A leg whose payout a service may name: the contracts the quote named, EIP-55; only a Transfer sent by one of them counts. */
+  readonly senders?: readonly string[]
 }
 
 /** Where a leg is. Plain data: JSON can store it, and nothing in it is a word a service said. */
@@ -81,6 +83,8 @@ export interface LegState {
   readonly refundHex?: string
   /** The preimage of a Lightning payment, 64 hex digits, once the leg is `done`: the proof the invoice was paid, whose sha256 is the payment hash of the invoice. */
   readonly preimage?: string
+  /** A payout a service named that ended the leg, as `<txid>:<position of its Transfer in the receipt>`: no other leg is ended by it. */
+  readonly payout?: string
 }
 
 export interface LegExecutor {

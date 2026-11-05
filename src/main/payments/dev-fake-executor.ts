@@ -21,6 +21,9 @@ import type { PaymentRunner, Problem } from './runner.js'
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true
 
+/** In a test build, `ORIVON_TEST_PAYMENTS_RECEIPTS=provable` counts receipts as provable although the light client is off, so a payment reaches its signature with no mainnet to prove a receipt against. */
+export const devReceiptsProvable = (): boolean => SEAM_ENABLED && process.env['ORIVON_TEST_PAYMENTS_RECEIPTS'] === 'provable'
+
 export const FAKE_ID = 'dev-fake'
 /** The same executor, whose last leg locks its funds and ends in `refund-pending` once confirmed. */
 export const FAKE_LOCK_ID = 'dev-fake-lock'
@@ -182,6 +185,12 @@ function rulesFromEnv (): PaymentRulesSource | undefined {
   const given = JSON.parse(text) as Partial<PaymentRules>
   const rules = Object.fromEntries(PAYMENT_TYPES.map((type) => [type, given[type] ?? NO_RULES[type]])) as unknown as PaymentRules
   return { rules: () => rules, ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount === 0n ? 0n : undefined }) }
+}
+
+/** The facilitators a test build plans over: the fake ones stand where the browser's own do, after those and before any row the person installed, so an installed route ranks after them as it does after the real ones. */
+export function withDevQuoters (own: readonly Facilitator[], quoters: readonly Facilitator[]): readonly Facilitator[] {
+  const installed = own.findIndex((facilitator) => !facilitator.id.startsWith('builtin:'))
+  return installed === -1 ? [...own, ...quoters] : [...own.slice(0, installed), ...quoters, ...own.slice(installed)]
 }
 
 /** The fake facilitators and executors and the hook that starts a payment over them, in a build that carries the seam; undefined in an ordinary build. */
