@@ -76,10 +76,13 @@ export class BodyHost {
       replace: (rest) => { move(rest, this.address.replace) },
       scrollToTop: () => { if (alive()) this.content.scrollTop = 0 }
     }
+    // Attached before it is drawn, so a first draw can focus, scroll to a hash and measure.
+    this.content.replaceChildren(visit.element)
     try {
       visit.unmount = mount(visit.element, nav)
     } catch (error) {
       this.visit = null
+      this.content.replaceChildren()
       throw error
     }
     return visit

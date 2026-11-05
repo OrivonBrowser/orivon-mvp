@@ -46,6 +46,14 @@ describe('a section body', () => {
     expect(content.replaced).toBe(1)
   })
 
+  it('is on the page when its first draw runs', () => {
+    const { content, host } = setup()
+    let attached: boolean | null = null
+    const body: SectionBody = (element) => { attached = content.kids[0] === element; return () => {} }
+    host.show({ id: 'early', title: 'Early', rows: [], body })
+    expect(attached).toBe(true)
+  })
+
   it('comes back as the same element when a search covered it, without being drawn again', () => {
     const { content, host, bodyOf, mounts, unmounts } = setup()
     const places = bodyOf('places')
@@ -78,9 +86,9 @@ describe('a section body', () => {
   })
 
   it('is not kept when drawing it failed', () => {
-    const { host } = setup()
+    const { host, content } = setup()
     const broken: Section = { id: 'broken', title: 'Broken', rows: [], body: () => { throw new Error('no') } }
-    expect(() => host.show(broken)).toThrow('no')
+    expect(content.kids).toEqual([])
     expect(() => host.show(broken)).toThrow('no')
   })
 })
