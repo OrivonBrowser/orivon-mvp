@@ -5,8 +5,8 @@
 - [`flavours.json`](flavours.json): the apps a package can be tagged to open on first run (read by [`src/main/flavour/`](../src/main/flavour/README.md); the release workflow checks each against its port).
 - [`integrations/`](integrations/): the revocation list the build carries (`revocations.json`, format `orivon-revocations/1`),
   read by [`src/main/integrations/`](../src/main/integrations/README.md); a profile uses it until a newer list arrives.
-- [`wit/`](wit/): the WIT world a component-hosted integration implements (`orivon-integration.wit`). Nothing reads it at
-  run time; it is the interface component authors build against.
+- [`wit/`](wit/): the WIT world a component-hosted integration implements (`orivon-integration.wit`), and the one import the
+  host gives the Swarm node (`orivon-node.wit`). Nothing reads them at run time; they are the interfaces component authors build against.
 - `<name>-node/`: a local node's files (`swarm-node`, `ipfs-node`). The IPFS node is the build of the public
   `orivon-ipfs-node` repository at `f05db0f` with the add and pin routes on top (commit `d443478` on the branch
   `integrations-add-pin-f05db0f`, not yet in that repository's `main`; provisional: the pin is a local build until it is); a new pin names the CID of that build's folder.

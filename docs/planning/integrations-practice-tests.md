@@ -5166,3 +5166,31 @@ PT-FX-79-2  The shield and the questions of a page a content.https server sent s
   Evidence:  A screenshot of both tabs' shields after step 2 and of the question in step 3 on each system
   Status:    open
 ````
+
+### S11-21b The Swarm node reaches the chain through the host: one import of the browser, answered through the standards' router
+
+````
+PT-S11-21b-1  A Swarm node told a chain exists, whose host has no provider for it, still starts, finds peers and serves a Swarm page, on Windows and macOS
+  Added:     2026-11-05, S11-21b, branch wip/int-S11-21b
+  Check:     That a Swarm node built with the chain import, whose chain endpoint is set while no provider answers GNOSIS_NET_0_1, becomes ready, finds peers and reads a chunk, every chain call it makes being answered unavailable
+  Why here:  The unit tests give the mapper and the answerer fakes, and the live test runs the node under Node with a flag, not in the utility process of Electron on each system; only the real utility process, the real router with no provider and a real network show that the node does not wait on a chain that will not answer
+  Setup:     A test build of this branch with the config that sets the node's chain endpoint (the change that sets blockchain-rpc-endpoint) and ORIVON_SWARM_NODE_DIR naming a build of the node that has the import, on a Windows and a macOS computer, each with a fresh profile, ORIVON_SWARM_NODE_LOG=1 and the Swarm row On in Settings under Web3; the standards have no provider for GNOSIS_NET_0_1
+  Steps:     1. Open a Swarm address of a small page in a tab. 2. Wait until the page has loaded, and read the time it took. 3. Open the browser's log and read the node's lines about the chain. 4. Read the Swarm row in Settings under Web3.
+  Expected:  Step 2: the page loads from verified chunks, in the time it takes with the chain endpoint unset plus a few seconds at most. Step 3: the node's chain lines say it could not reach the chain, with the word unavailable, and nothing says it stopped. Step 4: the row reads Running, with a number of peers.
+  Failure:   A page that never loads and a row that stays on Starting: the node waits on a chain call that is never answered. A node that restarts in a loop: a call reached the node as a trap instead of a reason. A line naming a public RPC address: the product reaches a source it should not.
+  Evidence:  A screenshot of the loaded page and the Swarm row on each system, and the node's log lines
+  Status:    open
+````
+
+````
+PT-S11-21b-2  A chain read the node makes is answered by the real provider through the router, and a call that takes five seconds neither drops the node's peers nor ends a page read in flight, on Windows and macOS
+  Added:     2026-11-05, S11-21b, branch wip/int-S11-21b
+  Check:     That with a provider answering GNOSIS_NET_0_1 and the node's chain endpoint set, the node's reads of the chain are answered by that provider through the router, and one that the provider answers after five seconds leaves the node's peers and a Swarm page read started just before it as they were
+  Why here:  The live test held a call with an answerer of its own under Node; only the browser's utility process on each system, the router and its rate bucket, and a provider that is slow on a real clock show that the stall of the node's one thread ends when the call does, on both systems
+  Setup:     A test build of this branch with the config that sets the node's chain endpoint and the Gnosis module with a provider (the change that adds GNOSIS_NET_0_1); a test provider for it that answers blockNumber after five seconds the first time it is asked after the node is ready and at once afterwards, recording each call it receives; a Windows and a macOS computer, each with a fresh profile, the Swarm row On
+  Steps:     1. Open a Swarm address of a page of several chunks and wait until the node is ready; read the peers in Settings under Web3. 2. Make the test provider hold its next blockNumber for five seconds, and reload the page. 3. Read the Swarm row at once, after five seconds, after ten and after thirty. 4. Read the provider's record of calls.
+  Expected:  Step 2: the page finishes loading, a few seconds later than without the hold. Step 3: the row stays Running, and its peers are within what a run without the hold shows (a count that moves between about 70 and 150), none dropping to zero. Step 4: the provider received calls of the functions of ETH_NET_0_1 only (chainId, blockNumber, call, getLogs and the like), the held blockNumber once, and no call of any other name.
+  Failure:   Peers at zero after the hold, or a row that goes to Starting: the stalled node lost its peers on that system. A page that does not finish: the read in flight was dropped by the stall. The same call twice in the provider's record: the host retried it.
+  Evidence:  A screenshot of the Swarm row at each reading on each system, and the provider's record of calls
+  Status:    open
+````
