@@ -99,6 +99,13 @@ describe('the runnable gate', () => {
     expect(checkDeclaration(tunnel, CTX)[0]?.words).toBe('This version of Orivon cannot run tunnel integrations yet.')
   })
 
+  it('refuses an AI agent, a type the contract names and no build runs yet', () => {
+    const agent: Integration = { type: 'ai-agent', id: 'helper', name: 'Helper', entry: 'agent.html' }
+
+    expect(codesOf(agent)).toEqual(['not-runnable'])
+    expect(checkDeclaration(agent, CTX)[0]?.words).toBe('This version of Orivon cannot run AI agent integrations yet.')
+  })
+
   it('refuses a tunnel that carries only datagrams, because no opener for them exists', () => {
     const tunnel: Integration = { type: 'tunnel', id: 't', name: 'T', kinds: ['udp'], entry: 'tunnel.html' }
 

@@ -5205,5 +5205,17 @@ PT-S11-31a-3  The gnosis network refuses to start without a checkpoint, with a m
   Expected:  Every line starts with `ok` and the exit status is 0: gnosis is built in with chain id 100, it refuses no checkpoint, a malformed checkpoint and the zero checkpoint with a message that says it has no built-in checkpoint, an unknown network is refused, and mainnet still starts from its own checkpoint
   Failure:   A `FAIL` line naming gnosis: the class started, or started from a zero root, which the sync would then ask a server to bootstrap
   Evidence:  The output
+### S11-01 The contract names an AI agent type and streamed code results; until a build runs the type, a site that declares one is shown it and refused
+
+````
+PT-S11-01-1  A site that declares an AI agent integration lists it under what the site brings, refuses its Add in words, installs nothing, and adds no empty group or error to the Integrations page
+  Added:     2026-11-05, S11-01, branch wip/int-S11-01
+  Check:     That a manifest declaring an `ai-agent` integration beside a `search` one is read, both are listed under 'Brings its own' with their types in words, Add on the agent is refused with 'This version of Orivon cannot run AI agent integrations yet.' and installs nothing, and the search engine still adds
+  Why here:  The unit tests give the declaration to the manifest reader and to the install checks. Only a real site served to a real build shows the entry kept from the manifest the browser holds, the Uses page naming it by the words of its type, the refusal reaching the question a person reads, and the Integrations page staying as it was for a type nothing runs yet. When a later change makes the type runnable, this entry is rewritten in that change
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux, each with a fresh profile, and a local site whose orivon.json declares integrations [{ "type": "ai-agent", "id": "helper", "name": "Helper", "entry": "agent.html" }, { "type": "search", "id": "engine", "name": "Engine", "url": "https://search.example/?q=%s" }]
+  Steps:     1. Open the site and open its site info popover, the Uses page. 2. Read the list under 'Brings its own'. 3. Press Add to browser on Helper and read the question. 4. Close the question, open orivon://integrations and read its sidebar and rows. 5. Press Add to browser on Engine in the popover and answer the question
+  Expected:  Step 2: Helper is listed with its type in words, AI agent, and Engine with Search engine, each with an Add to browser button. Step 3: the question refuses with 'This version of Orivon cannot run AI agent integrations yet.' and offers no Add. Step 4: no AI agent group, row or error appears. Step 5: Engine is added and its row is listed under Search engine
+  Failure:   Helper missing from the list in step 2: the loader skipped the type as unknown. A question that adds Helper in step 3, or a row of it in step 4: an agent was installed while no build runs one. An error or an empty group in step 4: the Integrations page does not cope with a type that has no rows. Engine refused in step 5: the refusal of one declaration reached the other
+  Evidence:  A screenshot of the Uses page after step 2, of the question in step 3 and of the Integrations sidebar in step 4 on each system
   Status:    open
 ````

@@ -34,7 +34,8 @@ export const INTEGRATION_TYPES = [
   'catalogue',
   'dashboard',
   'search',
-  'link-scheme'
+  'link-scheme',
+  'ai-agent'
 ] as const
 
 export type IntegrationType = typeof INTEGRATION_TYPES[number]
@@ -293,6 +294,18 @@ export interface LinkSchemeIntegration extends IntegrationBase {
   readonly schemes: readonly string[]
 }
 
+/**
+ * The assistant that turns what the person says into calls to standard codes.
+ * One is active. It runs as a hidden page with no network of its own, so
+ * everything it does outside its own storage is a call to a code in `uses`,
+ * under the grants the person gave it at install: the functions of the groups
+ * granted are its tools. The browser, not the agent, decides which of its
+ * calls the person confirms.
+ */
+export interface AiAgentIntegration extends IntegrationBase {
+  readonly type: 'ai-agent'
+}
+
 /** One integration a Web3site carries, told apart by `type`. */
 export type Integration =
   | AccountIntegration
@@ -311,6 +324,7 @@ export type Integration =
   | DashboardIntegration
   | SearchIntegration
   | LinkSchemeIntegration
+  | AiAgentIntegration
 
 /**
  * A small view any Web3site may offer for a dashboard to place. It is part

@@ -54,7 +54,8 @@ const TYPE_WORDS: Readonly<Record<IntegrationType, string>> = {
   catalogue: 'catalogue',
   dashboard: 'dashboard',
   search: 'search',
-  'link-scheme': 'link scheme'
+  'link-scheme': 'link scheme',
+  'ai-agent': 'AI agent'
 }
 
 /** What a module kind is called when a code is defined for it: the kind is the type that implements the code. */

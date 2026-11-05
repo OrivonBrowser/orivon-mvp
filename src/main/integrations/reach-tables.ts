@@ -23,7 +23,8 @@ export const REACH_CLASS_BY_TYPE: Readonly<Record<IntegrationType, ReachClass>> 
   catalogue: 'open',
   dashboard: 'open',
   search: 'open',
-  'link-scheme': 'open'
+  'link-scheme': 'open',
+  'ai-agent': 'logic'
 }
 
 /** The logic types that hold the person's keys or addresses: they may consume nothing that carries data out. */

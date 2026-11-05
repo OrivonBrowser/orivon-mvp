@@ -162,7 +162,8 @@ describe('integrationGrantRow', () => {
     catalogue: 2,
     dashboard: 10,
     search: 4,
-    'link-scheme': 4
+    'link-scheme': 4,
+    'ai-agent': 7
   }
 
   it('has a row for every integration type, a whole number from 0 to 10 with words a person can read', () => {
