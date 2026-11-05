@@ -187,6 +187,12 @@ function rulesFromEnv (): PaymentRulesSource | undefined {
   return { rules: () => rules, ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount === 0n ? 0n : undefined }) }
 }
 
+/** The facilitators a test build plans over: the fake ones stand where the browser's own do, after those and before any row the person installed, so an installed route ranks after them as it does after the real ones. */
+export function withDevQuoters (own: readonly Facilitator[], quoters: readonly Facilitator[]): readonly Facilitator[] {
+  const installed = own.findIndex((facilitator) => !facilitator.id.startsWith('builtin:'))
+  return installed === -1 ? [...own, ...quoters] : [...own.slice(0, installed), ...quoters, ...own.slice(installed)]
+}
+
 /** The fake facilitators and executors and the hook that starts a payment over them, in a build that carries the seam; undefined in an ordinary build. */
 export function devPaymentsSeam (services: Pick<PaymentsServices, 'portsFor'>): DevPaymentsSeam | undefined {
   if (!SEAM_ENABLED) return undefined
