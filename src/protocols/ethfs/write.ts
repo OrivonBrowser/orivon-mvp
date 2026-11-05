@@ -95,21 +95,29 @@ function checkRequest (request: WriteRequest, limits: EthfsLimits): void {
   if ((request.metadata?.length ?? 0) > limits.maxMetadataBytes) throw new EthfsRefused('too-large', `metadata is at most ${String(limits.maxMetadataBytes)} bytes`)
 }
 
+/** The chunks of `content`, the pointer of each, and the pointer of the File that lists them: all known before anything is sent, since a pointer commits to its bytes. */
+export function describeFile (content: Uint8Array, options: { readonly deployer?: string, readonly limits?: EthfsLimits } = {}): { readonly chunks: readonly Uint8Array[], readonly pointers: readonly string[], readonly filePointer: string } {
+  const limits = options.limits ?? withLimits(undefined)
+  const deployer = (options.deployer ?? SINGLETON_FACTORY).toLowerCase()
+  const chunks = chunksOf(content, limits)
+  const pointers = chunks.map(chunk => pointerOf(chunk, deployer))
+  const filePointer = pointerOf(encodeFile({
+    size: content.length,
+    slices: chunks.map((chunk, i) => ({ pointer: pointers[i] as string, start: 1, end: chunk.length + 1 }))
+  }), deployer)
+  return { chunks, pointers, filePointer }
+}
+
 export async function planWrite (reader: EthfsReader, request: WriteRequest): Promise<WritePlan> {
   const limits = withLimits(request.limits)
   checkRequest(request, limits)
   const store = (request.fileStore ?? FILE_STORE_ADDRESS).toLowerCase()
   const deployer = (request.deployer ?? SINGLETON_FACTORY).toLowerCase()
 
-  const chunks = chunksOf(request.content, limits)
+  const { chunks, pointers, filePointer } = describeFile(request.content, { deployer, limits })
   if (chunks.length > limits.maxSlices) throw new EthfsRefused('too-large', `${String(chunks.length)} chunks are more than the ${String(limits.maxSlices)} a File lists`)
-  const pointers = chunks.map(chunk => pointerOf(chunk, deployer))
   const contentOf = new Map(pointers.map((pointer, i) => [pointer, chunks[i] as Uint8Array]))
   const distinct = [...contentOf.keys()]
-  const filePointer = pointerOf(encodeFile({
-    size: request.content.length,
-    slices: chunks.map((chunk, i) => ({ pointer: pointers[i] as string, start: 1, end: chunk.length + 1 }))
-  }), deployer)
   const summary = { filename: request.filename, filePointer, size: request.content.length, chunks: chunks.length }
 
   request.signal?.throwIfAborted()
