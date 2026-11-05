@@ -226,25 +226,28 @@ describe('a Bitcoin deposit given up when the site stops accepting the payment',
     const r = thorRig()
     const executor = r.executor()
     const state = await executor.start(await r.confirm({ from: BITCOIN_ASSET, to: ETH, amount: WEI }, ETH_DESTINATION), r.signal) as ThorchainState
-    return { r, executor, state, late: { ...state, signedAt: NOW - REFUSAL_GRACE_MS - 1 } }
+    return { r, executor, state }
   }
 
   it('is failed, with its swap kept and nothing sent, when the network does not know the bytes', async () => {
-    const { r, executor, late } = await held()
-    const gone = await executor.abandon?.(late, r.signal)
-    expect(gone).toMatchObject({ phase: 'failed', txid: late.txid, swap: late.swap })
+    const { r, executor, state } = await held()
+    r.clock.now = NOW + REFUSAL_GRACE_MS + 1
+    const gone = await executor.abandon?.(state, r.signal)
+    expect(gone).toMatchObject({ phase: 'failed', txid: state.txid, swap: state.swap })
     expect(gone?.failure).toMatch(/before it was sent/)
     expect(r.btc.world.sent).toHaveLength(0)
   })
 
   it('is left as it is when the network holds the bytes, waits inside the grace and when the node cannot say, and refuses a leg that is not its own', async () => {
-    const { r, executor, state, late } = await held()
-    expect(await executor.abandon?.({ ...state, signedAt: NOW - REFUSAL_GRACE_MS }, r.signal)).toBeUndefined()
+    const { r, executor, state } = await held()
+    r.clock.now = NOW + REFUSAL_GRACE_MS
+    expect(await executor.abandon?.(state, r.signal)).toBeUndefined()
+    r.clock.now += 1
     r.btc.port.confirmations = async () => { throw new PortError('unavailable') }
-    expect(await executor.abandon?.(late, r.signal)).toBeUndefined()
+    expect(await executor.abandon?.(state, r.signal)).toBeUndefined()
     r.btc.port.confirmations = async (txid) => r.btc.world.confirmations.get(txid) ?? null
     r.btc.world.confirmations.set(state.txid, 0)
-    expect(await executor.abandon?.(late, r.signal)).toEqual(late)
-    await expect(executor.abandon?.({ ...late, executor: 'uniswap' }, r.signal)).rejects.toBeInstanceOf(LegError)
+    expect(await executor.abandon?.(state, r.signal)).toEqual(state)
+    await expect(executor.abandon?.({ ...state, executor: 'uniswap' }, r.signal)).rejects.toBeInstanceOf(LegError)
   })
 })
