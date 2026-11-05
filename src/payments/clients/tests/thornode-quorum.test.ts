@@ -64,6 +64,14 @@ describe('the vaults operators agree on', () => {
     expect(apart.vaults[0]?.address).toBeNull()
   })
 
+  it('does not take a Bitcoin address in upper case for the same address in lower case: an operator that differs in any way is one the others do not vouch for', () => {
+    const { vaults } = agreeOnVaults([
+      { operator: 'First', vaults: [vault({ address: BTC })] },
+      { operator: 'Second', vaults: [vault({ address: BTC.toUpperCase() })] }
+    ])
+    expect(vaults[0]).toMatchObject({ chain: 'BTC', address: null, agreedBy: [] })
+  })
+
   it('leaves no vault for a chain one operator does not list', () => {
     const { vaults, disagreements } = agreeOnVaults([
       { operator: 'First', vaults: [vault()] },
@@ -73,12 +81,24 @@ describe('the vaults operators agree on', () => {
     expect(disagreements[0]?.named).toEqual([{ operator: 'First', address: BTC, router: null }, { operator: 'Second', address: null, router: null }])
   })
 
-  it('shows a pause either operator reports, and the larger fee and dust figures', () => {
+  it('shows a pause either operator reports, and the larger outbound fee and dust figures', () => {
     const { vaults } = agreeOnVaults([
       { operator: 'First', vaults: [vault({ gasRate: 3n, dustThreshold: 10_000n, outboundFee: 30_000n })] },
       { operator: 'Second', vaults: [vault({ chainTradingPaused: true, gasRate: 5n, dustThreshold: 9_000n, outboundFee: 31_000n })] }
     ])
-    expect(vaults[0]).toMatchObject({ address: BTC, chainTradingPaused: true, halted: false, gasRate: 5n, dustThreshold: 10_000n, outboundFee: 31_000n, agreedBy: ['First', 'Second'] })
+    expect(vaults[0]).toMatchObject({ address: BTC, chainTradingPaused: true, halted: false, dustThreshold: 10_000n, outboundFee: 31_000n, agreedBy: ['First', 'Second'] })
+  })
+
+  it('takes the lower of the operators\' fee rates, so one operator can only lower the rate a deposit must pay', () => {
+    const rate = (first: bigint | null, second: bigint | null): bigint | null => agreeOnVaults([
+      { operator: 'First', vaults: [vault({ gasRate: first })] },
+      { operator: 'Second', vaults: [vault({ gasRate: second })] }
+    ]).vaults[0]?.gasRate ?? null
+    expect(rate(3n, 499n)).toBe(3n)
+    expect(rate(499n, 3n)).toBe(3n)
+    expect(rate(3n, 3n)).toBe(3n)
+    expect(rate(3n, null)).toBeNull()
+    expect(rate(null, 499n)).toBeNull()
   })
 
   it('counts an operator once however many endpoints it runs', () => {
@@ -169,6 +189,12 @@ describe('the vaults of two operators', () => {
     await expect(quorum.inboundAddresses()).rejects.toBeInstanceOf(ThornodeError)
   })
 
+  it('are not asked of a list that names one server twice, however the operators are called', () => {
+    const fetch: ThornodeFetch = async () => reply([btc()])
+    expect(() => createThornodeQuorum({ fetch, operators: [{ operator: 'First', endpoint: FIRST }, { operator: 'Second', endpoint: `${FIRST}/other/path` }], now: () => NOW })).toThrow(/same origin/)
+    expect(() => createThornodeQuorum({ fetch, operators: [{ operator: 'First', endpoint: FIRST }, { operator: 'Second', endpoint: SECOND }], now: () => NOW })).not.toThrow()
+  })
+
   it('are refused when there is one operator only', async () => {
     const fetch: ThornodeFetch = async () => reply([btc()])
     const quorum = createThornodeQuorum({ fetch, operators: [{ operator: 'First', endpoint: FIRST }], now: () => NOW })
@@ -186,9 +212,16 @@ describe('a quote and a deposit\'s status', () => {
   const QUOTE_PATH = '/thorchain/quote/swap'
   const QUOTE = { fees: { asset: 'ETH.ETH', affiliate: '0', outbound: '1', liquidity: '1', total: '2', slippage_bps: 2, total_bps: 12 }, expiry: NOW / 1000 + 900, expected_amount_out: '5214000' }
   const request = { from: 'BTC.BTC', to: 'ETH.ETH', amount: 100_000n }
+  const STATUS = { planned_out_txs: [], out_txs: [], stages: { inbound_observed: { completed: true }, inbound_finalised: { completed: true }, swap_status: { pending: false }, swap_finalised: { completed: true }, outbound_signed: { completed: true } } }
 
   it('come from the first operator that answers', async () => {
     const { quorum, asked } = rig({ first: { [QUOTE_PATH]: new Error('down') }, second: { [QUOTE_PATH]: reply(QUOTE) } })
+    expect((await quorum.quote(request)).expectedAmountOut).toBe(5_214_000n)
+    expect(asked.map((url) => new URL(url).origin)).toEqual([FIRST, SECOND])
+  })
+
+  it('come from the second operator when the first answers with a server error', async () => {
+    const { quorum, asked } = rig({ first: { [QUOTE_PATH]: reply({ message: 'busy' }, 503) }, second: { [QUOTE_PATH]: reply(QUOTE) } })
     expect((await quorum.quote(request)).expectedAmountOut).toBe(5_214_000n)
     expect(asked.map((url) => new URL(url).origin)).toEqual([FIRST, SECOND])
   })
@@ -210,8 +243,30 @@ describe('a quote and a deposit\'s status', () => {
     expect(asked).toEqual([])
   })
 
-  it('answer null for a deposit that no operator has seen', async () => {
-    const { quorum } = rig(same())
+  it('answer null for a deposit the first operator has not seen, and the second is not asked', async () => {
+    const { quorum, asked } = rig({ ...same(), second: { ...same().second, [`/thorchain/tx/status/${'AB'.repeat(32)}`]: reply(STATUS) } })
     expect(await quorum.depositStatus('AB'.repeat(32))).toBeNull()
+    expect(asked.map((url) => new URL(url).origin)).toEqual([FIRST])
+  })
+
+  it('come from the second operator when the first cannot be reached, or answers a server error', async () => {
+    const path = `/thorchain/tx/status/${'AB'.repeat(32)}`
+    for (const down of [new Error('connection refused'), reply({ message: 'busy' }, 503)]) {
+      const { quorum, asked } = rig({ first: { [path]: down }, second: { [path]: reply(STATUS) } })
+      expect(await quorum.depositStatus('AB'.repeat(32))).toMatchObject({ swapFinalised: true })
+      expect(asked.map((url) => new URL(url).origin)).toEqual([FIRST, SECOND])
+    }
+  })
+
+  it('answer null, not unavailable, for a deposit that every operator that answered has not seen', async () => {
+    const path = `/thorchain/tx/status/${'AB'.repeat(32)}`
+    const { quorum } = rig({ first: { [path]: new Error('down') }, second: {} })
+    expect(await quorum.depositStatus('AB'.repeat(32))).toBeNull()
+  })
+
+  it('are unavailable when no operator can be reached', async () => {
+    const path = `/thorchain/tx/status/${'AB'.repeat(32)}`
+    const { quorum } = rig({ first: { [path]: new Error('down') }, second: { [path]: reply({ message: 'busy' }, 502) } })
+    await expect(quorum.depositStatus('AB'.repeat(32))).rejects.toMatchObject({ failure: 'unavailable' })
   })
 })

@@ -2,7 +2,8 @@
 // address is the one thing a dishonest server could use to redirect funds, so the vaults are read from every operator and a chain
 // has a vault only when all of them name the same address and router. A chain they differ on, or an operator that does not list it,
 // has none; fewer than two operators answering is no answer. A quote and a deposit's status come from the first operator that
-// answers: they are checked elsewhere, against the vault and against the destination chain.
+// answers: they are checked elsewhere, against the vault and against the destination chain. A fee rate is the lower of the operators'
+// figures, so one operator can only lower the floor a deposit must pay and never raise it.
 
 import { ThornodeError, createThornodeClient } from './thornode.js'
 import type { DepositStatus, InboundAddress, SwapQuote, SwapQuoteRequest, ThornodeCall, ThornodeClient, ThornodeFetch } from './thornode.js'
@@ -31,7 +32,13 @@ const sameAddress = (a: string | null, b: string | null): boolean => a === b || 
 
 const most = (values: readonly (bigint | null)[]): bigint | null => values.reduce<bigint | null>((best, value) => value !== null && (best === null || value > best) ? value : best, null)
 
-/** The vaults every answer names, one entry per chain any answer lists. A pause any operator reports shows, and the larger of the fees and dust figures stands. */
+/** The smallest figure, and none when any operator gives none: a rate an operator leaves out is no floor from that operator. */
+const least = (values: readonly (bigint | null)[]): bigint | null => values.some((value) => value === null) ? null : values.reduce<bigint | null>((best, value) => best === null || (value !== null && value < best) ? value : best, null)
+
+/**
+ * The vaults every answer names, one entry per chain any answer lists. A pause any operator reports shows. The larger of the outbound fees and
+ * dust figures stands, for those only make a swap unavailable, and the lower of the fee rates, for that figure is what a deposit pays.
+ */
 export function agreeOnVaults (answers: readonly OperatorAnswer[]): { readonly vaults: readonly AgreedVault[], readonly disagreements: readonly Disagreement[] } {
   const chains = [...new Set(answers.flatMap((answer) => answer.vaults.map((vault) => vault.chain)))]
   const disagreements: Disagreement[] = []
@@ -49,7 +56,7 @@ export function agreeOnVaults (answers: readonly OperatorAnswer[]): { readonly v
       globalTradingPaused: listed.some((vault) => vault.globalTradingPaused),
       chainTradingPaused: listed.some((vault) => vault.chainTradingPaused),
       chainLpActionsPaused: listed.some((vault) => vault.chainLpActionsPaused),
-      gasRate: most(listed.map((vault) => vault.gasRate)),
+      gasRate: least(listed.map((vault) => vault.gasRate)),
       gasRateUnits: listed.find((vault) => vault.gasRateUnits !== null)?.gasRateUnits ?? null,
       outboundFee: most(listed.map((vault) => vault.outboundFee)),
       dustThreshold: most(listed.map((vault) => vault.dustThreshold)),
@@ -79,26 +86,25 @@ const unavailable = (why: string): ThornodeError => new ThornodeError('unavailab
 const sayNamed = (entry: Disagreement['named'][number]): string => `${entry.operator} ${entry.address ?? 'lists none'}${entry.router === null ? '' : ` (router ${entry.router})`}`
 
 export function createThornodeQuorum ({ fetch, operators, attemptMs, now, log = () => {} }: ThornodeQuorumOptions): ThornodeQuorum {
+  // Operators are counted by name, so two names for one server would stand for two parties.
+  const origins = operators.map(({ endpoint }) => new URL(endpoint).origin)
+  if (new Set(origins).size !== origins.length) throw new Error('two THORNode operators are served from the same origin')
   const clients: readonly { readonly operator: string, readonly client: ThornodeClient }[] = operators.map(({ operator, endpoint }) => ({
     operator,
     client: createThornodeClient({ fetch, endpoint, ...(attemptMs === undefined ? {} : { attemptMs }), ...(now === undefined ? {} : { now }) })
   }))
 
-  /** The first answer that is not null, `null` when every operator answered null, and a failure when none answered. */
+  /** What the first operator that answered said, a `null` included: the next operator is asked only when one cannot be reached. A failure when none could. */
   async function firstAnswer<T> (call: ThornodeCall | undefined, ask: (client: ThornodeClient) => Promise<T | null>): Promise<T | null> {
-    let reached = false
     for (const { operator, client } of clients) {
       try {
-        const value = await ask(client)
-        if (value !== null) return value
-        reached = true
+        return await ask(client)
       } catch (error) {
         if (!(error instanceof ThornodeError) || error.failure === 'invalid' || call?.signal?.aborted === true) throw error
         log(`[thornode] ${operator} did not answer: ${error.message}`)
       }
     }
-    if (!reached) throw unavailable('no operator answered')
-    return null
+    throw unavailable('no operator answered')
   }
 
   return {
