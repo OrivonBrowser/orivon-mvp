@@ -97,6 +97,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   const unreadable: string[] = inert ? [] : [...store.loaded.unreadable, ...(store.loaded.whole ? ['the whole file'] : [])]
   const unreadableSince = deps.now()
   const parked = new Map<string, StopReason>()
+  /** The payments whose current leg waits for an earlier payment from its address to be sent. */
+  const addressWaits = new Set<string>()
   /** The Account a parked refund waits for, by payment id, when the swap kept its name. */
   const refundAccounts = new Map<string, string>()
   const slow = new Set<string>()
@@ -162,11 +164,14 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     outcomes.delete(payment.id)
     tabs.delete(payment.id)
     parked.delete(payment.id)
+    addressWaits.delete(payment.id)
     refundAccounts.delete(payment.id)
     slow.delete(payment.id)
-    // A payment that moved nothing and a payment that was paid leave no record; one that stopped after funds moved stays until the person dismisses it.
+    // A payment that moved nothing and a payment that was paid leave no record; one that stopped after funds moved stays until the person dismisses it, and so does
+    // one that ended for want of an address, which nothing else tells the person.
     const moved = payment.legs.some((leg) => leg.held !== undefined || leg.state === 'done')
-    if (isPaid(payment) || !moved) remove(payment.id)
+    const told = payment.legs.some((leg) => leg.state === 'failed' && leg.stop === 'address-held')
+    if (isPaid(payment) || (!moved && !told)) remove(payment.id)
     else changed()
   }
 
@@ -245,7 +250,12 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     const stopRun = (): void => { limit.abort() }
     signal.addEventListener('abort', stopRun, { once: true })
     const cancelTimer = payment.deadlineAt === undefined ? undefined : fireAt(payment.deadlineAt, stopRun)
-    const attempt = async (payer: Payer): Promise<LegState> => await executor.start(confirmedLeg({ leg: stored.leg, prepared, destination: stored.destination, payer }), limit.signal)
+    const onWait = (on: boolean): void => {
+      if (on) addressWaits.add(payment.id)
+      else addressWaits.delete(payment.id)
+      changed()
+    }
+    const attempt = async (payer: Payer): Promise<LegState> => await executor.start(confirmedLeg({ leg: stored.leg, prepared, destination: stored.destination, payer, waiting: onWait }), limit.signal)
     let held: LegState
     try {
       try {
@@ -456,7 +466,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   return {
     begin,
     resume,
-    view: () => paymentsViewOf(payments, { parked, unreadable, accounts: refundAccounts }),
+    view: () => paymentsViewOf(payments, { parked, unreadable, accounts: refundAccounts, waiting: addressWaits }),
     askAgain (id) {
       if (inert || !parked.has(id) || drivers.has(id) || find(id) === undefined) return false
       start(id)
