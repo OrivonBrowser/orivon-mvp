@@ -4,6 +4,7 @@ import { createSwitch } from './switch.js'
 import { plainPath } from '../pages/shared/plain-path.js'
 import { chevronIcon } from './icons.js'
 import { paintShield, web3Shield } from '../web3-shield.js'
+import { providerMarks } from './marks-view.js'
 import { grantIcon } from '../grant-icons.js'
 import { renderSitePermissions } from './permissions-view.js'
 import type { PermissionsCallbacks, PermissionsModel } from './permissions-view.js'
@@ -234,7 +235,8 @@ export function renderMainPage (
       warning.textContent = warned
       connectionText.append(warning)
     }
-    connectionRow.append(connectionText, chevronIcon())
+    const marks = providerMarks(trust)
+    connectionRow.append(connectionText, ...(marks === undefined ? [] : [marks]), chevronIcon())
     connectionRow.addEventListener('click', callbacks.onOpenWeb3)
     container.append(connectionRow)
   }

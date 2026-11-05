@@ -189,6 +189,10 @@ hr {
 .connection-text { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
 .connection-label { font-weight: 500; }
 .connection-glance { color: var(--wink-dim); font-size: 11px; }
+/* The marks a provider drew for the page (marks-view.ts): where they sit, never how they look (web3-marks.css). */
+.provider-marks { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.level-head { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.level-head .section-heading { margin: 0; }
 /* The amber words that say providers judged different levels: the Medium risk colours, which hold their contrast in both schemes. */
 .mix-differs { padding: 0 5px; border-radius: 4px; background: var(--wrisk-medium-bg); color: var(--wrisk-medium-fg); font-weight: 600; white-space: nowrap; }
 /* A provider warns about the page: the High risk colours, which hold their contrast in both schemes. Never dimmed like the glance above it. */

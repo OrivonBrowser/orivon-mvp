@@ -9,7 +9,7 @@ import type { Web3Score } from '../../main/browsing/site-trust.js'
 // renderer module in this tree already follows.
 
 function score (overrides: Partial<Web3Score> = {}): Web3Score {
-  return { level: 1, overridden: false, judgedBy: undefined, disagreeing: [], warnings: [], pending: false, asking: false, delivery: 1, deliveryOverridden: false, localDev: false, unscored: false, unprotected: false, server: undefined, noProvider: false, unreachable: false, ...overrides }
+  return { level: 1, overridden: false, judgedBy: undefined, disagreeing: [], warnings: [], pending: false, asking: false, delivery: 1, deliveryOverridden: false, localDev: false, unscored: false, unprotected: false, server: undefined, noProvider: false, unreachable: false, markPending: false, ...overrides }
 }
 
 describe('web3Mark', () => {
@@ -102,5 +102,25 @@ describe('shieldLabel', () => {
   it('says nothing of other providers when none disagrees, and names them without "judged by" for a level no provider judged', () => {
     expect(shieldLabel(score({ level: 4, judgedBy: 'Attila' }))).toBe('Website level 4 (Web3), judged by Attila')
     expect(shieldLabel(score({ level: 2, disagreeing: [{ by: 'Kann', level: 4 }] }))).toBe('Website level 2 (Web2.5); Kann says L4')
+  })
+})
+
+describe('shieldLabel, for a verdict a provider draws in its own marks', () => {
+  const look = { by: 'Attila', graded: { id: 'web3', label: 'Verified', tone: '#16a34a', ink: { light: '#14532d', dark: '#bbf7d0' }, icon: undefined, note: undefined }, added: { id: 'audited', label: 'Audited', tone: '#2563eb', ink: { light: '#1e3a8a', dark: '#bfdbfe' }, icon: undefined, note: undefined } }
+
+  it('names the provider whose mark is drawn, the wording it gave the graded mark and the mark it added', () => {
+    expect(shieldLabel(score({ level: 4, judgedBy: 'Attila', look }))).toBe('Website level 4 (Web3), judged by Attila (its mark: Verified), marked Audited')
+  })
+
+  it('names the provider even where the level shown is not its own, as the mark it added states its judgement', () => {
+    expect(shieldLabel(score({ level: 2, look: { ...look, graded: undefined } }))).toBe('Website level 2 (Web2.5), judged by Attila, marked Audited')
+  })
+
+  it('leaves a graded mark restyled with its own word as it was', () => {
+    expect(shieldLabel(score({ level: 4, judgedBy: 'Attila', look: { ...look, graded: { ...look.graded, label: 'Web3' }, added: undefined } }))).toBe('Website level 4 (Web3), judged by Attila')
+  })
+
+  it('does not name a provider on a developer override', () => {
+    expect(shieldLabel(score({ level: 4, overridden: true, look }))).toBe('Website level 4 (Web3) (developer override)')
   })
 })
