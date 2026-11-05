@@ -24,7 +24,7 @@ const tick = async (): Promise<void> => { await new Promise((resolve) => setImme
 
 function setup (over: { privateSession?: boolean, noSheet?: boolean } = {}) {
   const tab = { name: 'tab' }
-  const input = { fresh: true, spent: 0 }
+  const input = { fresh: true, spent: 0, given: 0 }
   const notices: string[] = []
   const noticesOpen: Array<() => void> = []
   const shown: Array<{ signal: AbortSignal, tab: unknown, origin: string }> = []
@@ -38,10 +38,18 @@ function setup (over: { privateSession?: boolean, noSheet?: boolean } = {}) {
     })
   }
   let counter = 0
+  /** What the browser's trust for the page the tab shows says: whether an unprotected mount served it, and the reads made of it. */
+  const trust = { unprotected: false, unreadable: false, during: () => {}, reads: [] as Array<{ tab: unknown, origin: string }> }
   const requests = createPayRequests({
     isTab: (sender) => sender === tab,
+    servedUnprotected: async (read, origin) => {
+      trust.reads.push({ tab: read, origin })
+      trust.during()
+      if (trust.unreadable) throw new Error('the trust of the page could not be read')
+      return trust.unprotected
+    },
     personInput: () => input.fresh,
-    spendInput: () => { input.spent += 1; input.fresh = false },
+    spendInput: () => { input.spent += 1; input.fresh = false; return () => { input.given += 1; input.fresh = true } },
     ...(over.noSheet === true ? {} : { sheet }),
     notify: async (_tab, _origin, words) => { notices.push(words); await new Promise<void>((resolve) => { noticesOpen.push(resolve) }) },
     privateSession: over.privateSession === true,
@@ -55,7 +63,7 @@ function setup (over: { privateSession?: boolean, noSheet?: boolean } = {}) {
   const begin = (over: Partial<PayBegin> = {}) => requests.begin({ origin: SITE, request: REQUEST, sender: tab, stillOn: () => true, grant, abandoned: aborted.signal, ...over })
   const close = (index = 0, result: PaymentSheetResult = { kind: 'closed' }): void => { next[index]?.resolve(result); for (const done of noticesOpen.splice(0)) done() }
   const reset = (): void => { next = [] }
-  return { tab, input, notices, shown, sheet, requests, grant, granted, begin, close, reset, aborted }
+  return { tab, input, trust, notices, shown, sheet, requests, grant, granted, begin, close, reset, aborted }
 }
 
 const status = async (w: ReturnType<typeof setup>, id: string, origin = SITE) => await w.requests.status({ origin, id, abandoned: new AbortController().signal })
@@ -83,11 +91,66 @@ describe('the gate, in order', () => {
     expect(here.id).toBe('pay_1')
   })
 
-  it('answers invalid for a request it cannot read, and spends no input and asks nothing', async () => {
+  it('answers unavailable for a page an unprotected mount served, though its origin is https, before anything about the person is read', async () => {
+    const w = setup()
+    w.trust.unprotected = true
+    await expect(w.begin()).rejects.toMatchObject({ code: 'unavailable' })
+    expect(w.trust.reads).toEqual([{ tab: w.tab, origin: SITE }])
+    expect(w.grant).not.toHaveBeenCalled()
+    expect(w.input.spent, 'the click the call arrived with is its own while the trust is read').toBe(1)
+    expect(w.input.given, 'and is given back, since nothing was shown for it').toBe(1)
+    expect(w.sheet.show).not.toHaveBeenCalled()
+    expect(w.notices).toEqual([])
+    w.trust.unprotected = false
+    w.input.fresh = true
+    await expect(w.begin()).resolves.toMatchObject({ id: 'pay_1' })
+  })
+
+  it('reads the trust of the page only for a tab that shows a secure page, and answers an unreadable one as an unprotected one', async () => {
+    const w = setup()
+    await expect(w.begin({ sender: { name: 'a hidden child host' } })).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(w.begin({ origin: 'http://shop.example' })).rejects.toMatchObject({ code: 'unavailable' })
+    expect(w.trust.reads).toEqual([])
+    w.trust.unreadable = true
+    await expect(w.begin()).rejects.toMatchObject({ code: 'unavailable' })
+    expect(w.grant).not.toHaveBeenCalled()
+    expect(w.input.spent).toBe(1)
+    expect(w.input.given).toBe(1)
+  })
+
+  it('counts the click that was there when the call arrived, though the trust read outlasts the window a click lasts', async () => {
+    const w = setup()
+    w.trust.during = () => { w.input.fresh = false }
+    await expect(w.begin()).resolves.toMatchObject({ id: 'pay_1' })
+    expect(w.grant).toHaveBeenCalledTimes(1)
+    expect(w.input.spent).toBe(1)
+    expect(w.input.given, 'a click that led to a sheet stays spent').toBe(0)
+  })
+
+  it('answers denied for a call that arrived with no click, whatever the input is by the time the trust is read', async () => {
+    const w = setup()
+    w.input.fresh = false
+    w.trust.during = () => { w.input.fresh = true }
+    await expect(w.begin()).rejects.toMatchObject({ code: 'denied' })
+    expect(w.grant).not.toHaveBeenCalled()
+  })
+
+  it('answers invalid for a request it cannot read and asks nothing; the click it arrived with is given back', async () => {
     const w = setup()
     await expect(w.begin({ request: { ...REQUEST, amount: { value: '25', unit: 'GBP' } } })).rejects.toMatchObject({ code: 'invalid' })
     expect(w.grant).not.toHaveBeenCalled()
-    expect(w.input.spent).toBe(0)
+    expect(w.input.spent).toBe(1)
+    expect(w.input.given).toBe(1)
+    expect(w.input.fresh, 'so a window the same click opens as a fallback is the person\'s').toBe(true)
+  })
+
+  it('spends the click when the call arrives, so a pop-up in the window of the trust read cannot take the same one', async () => {
+    const w = setup()
+    let popups = 0
+    w.trust.during = () => { if (w.input.fresh) { w.input.fresh = false; popups += 1 } }
+    await expect(w.begin()).resolves.toMatchObject({ id: 'pay_1' })
+    expect(popups).toBe(0)
+    expect(w.input.spent).toBe(1)
   })
 
   it('answers denied with no question and no sheet when the browser saw no click, and one click gives one payment', async () => {
@@ -123,7 +186,21 @@ describe('the gate, in order', () => {
     await tick()
     expect(w.sheet.show).not.toHaveBeenCalled()
     expect(w.granted.release).toHaveBeenCalledTimes(1)
-    w.input.fresh = true
+    expect(w.input.given, 'no sheet was shown for the click').toBe(1)
+    await expect(w.begin()).resolves.toBeDefined()
+  })
+
+  it('shows nothing when an unprotected mount served the page while the question was open, and releases the right and the tab', async () => {
+    const w = setup()
+    w.grant.mockImplementationOnce(async () => { w.trust.unprotected = true; return w.granted })
+    await expect(w.begin()).rejects.toMatchObject({ code: 'unavailable' })
+    await tick()
+    expect(w.trust.reads).toHaveLength(2)
+    expect(w.sheet.show).not.toHaveBeenCalled()
+    expect(w.notices).toEqual([])
+    expect(w.granted.release).toHaveBeenCalledTimes(1)
+    expect(w.input.given).toBe(1)
+    w.trust.unprotected = false
     await expect(w.begin()).resolves.toBeDefined()
   })
 
@@ -133,15 +210,41 @@ describe('the gate, in order', () => {
     expect(w.sheet.show).not.toHaveBeenCalled()
   })
 
-  it('answers limit while the tab has a sheet open, spends no click on it, and lets the next payment in once it closed', async () => {
+  it('shows nothing for a page that left while the trust was read the second time, and releases the right and the tab', async () => {
+    const w = setup()
+    let present = true
+    w.trust.during = () => { if (w.trust.reads.length === 2) present = false }
+    await expect(w.begin({ stillOn: () => present })).rejects.toMatchObject({ code: 'closed' })
+    await tick()
+    expect(w.trust.reads).toHaveLength(2)
+    expect(w.sheet.show).not.toHaveBeenCalled()
+    expect(w.notices).toEqual([])
+    expect(w.granted.release).toHaveBeenCalledTimes(1)
+    w.input.fresh = true
+    await expect(w.begin()).resolves.toBeDefined()
+  })
+
+  it('shows nothing for a call whose budget ended while the trust was read the second time', async () => {
+    const w = setup()
+    const budget = new AbortController()
+    w.trust.during = () => { if (w.trust.reads.length === 2) budget.abort() }
+    await expect(w.begin({ abandoned: budget.signal })).rejects.toMatchObject({ code: 'closed' })
+    await tick()
+    expect(w.sheet.show).not.toHaveBeenCalled()
+    expect(w.granted.release).toHaveBeenCalledTimes(1)
+  })
+
+  it('answers limit while the tab has a sheet open, and lets the next payment in once it closed', async () => {
     const w = setup()
     await w.begin()
     await tick()
     w.input.fresh = true
     await expect(w.begin()).rejects.toMatchObject({ code: 'limit' })
-    expect(w.input.fresh).toBe(true)
+    expect(w.input.spent, 'one click for one attempt').toBe(2)
+    expect(w.input.given, 'the attempt turned away gives its click back, the payment on screen keeps its own').toBe(1)
     w.close()
     await tick()
+    w.input.fresh = true
     await expect(w.begin()).resolves.toBeDefined()
   })
 })
@@ -356,11 +459,21 @@ describe('an offer main built itself passes the same gate', () => {
     expect(w.input.spent).toBe(0)
   })
 
+  it('is refused for a page an unprotected mount served, as a page\'s own request is', async () => {
+    const w = setup()
+    w.trust.unprotected = true
+    await expect(w.requests.beginInternal(internal(w))).rejects.toMatchObject({ code: 'unavailable' })
+    expect(w.grant).not.toHaveBeenCalled()
+    expect(w.input.spent).toBe(1)
+    expect(w.input.given).toBe(1)
+  })
+
   it('is refused when the site\'s right is not held, with no sheet', async () => {
     const w = setup()
     w.grant.mockRejectedValueOnce(Object.assign(new Error('off'), { code: 'denied' }))
     await expect(w.requests.beginInternal(internal(w))).rejects.toMatchObject({ code: 'denied' })
     await tick()
     expect(w.sheet.show).not.toHaveBeenCalled()
+    expect(w.input.given, 'the person answered a question on that click').toBe(0)
   })
 })

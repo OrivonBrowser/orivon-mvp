@@ -151,6 +151,14 @@ describe('the rows of the sheet', () => {
     await expect(result).resolves.toEqual({ kind: 'closed' })
   })
 
+  it('draws no sheet for a page that left while the routes were planned, and releases the hold', async () => {
+    const made = setup()
+    made.state.stillOn = false
+    await expect(made.shown()).resolves.toEqual({ kind: 'closed' })
+    expect(made.opens).toEqual([])
+    expect(made.holds.map((hold) => hold.released)).toEqual([1])
+  })
+
   it('describes every step of a route apart from what the provider says of it', async () => {
     const made = setup()
     const { result } = await asked(made)

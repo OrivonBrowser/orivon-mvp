@@ -392,8 +392,9 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
         const account = await deps.account().catch(() => undefined)
         const site = await deps.siteScore(input.tab, origin).catch(() => ({ level: null as ScoreLevel | null }))
         for (;;) {
-          // The page that asked may have given way to another document of the tab, whose reply this sheet would be: it is not drawn over it.
-          if (hold.navigated() || !deps.shell.stillOn(input.tab, origin)) return CLOSED
+          // The routes, the account and the score were awaited: the page may have left, or given way to another document of the tab whose
+          // reply this sheet would be, in between, and nothing is drawn for it.
+          if (signal.aborted || hold.navigated() || !deps.shell.stillOn(input.tab, origin)) return CLOSED
           const control = createControl(deps, services, input, session, ids, account)
           const next = deps.shell.open(target.window, target.tabId, specOf(origin, site, offer, control.frame()), { signal, payment: control })
           // The new sheet is asked before the old one is closed, so the page behind them is never left without one.

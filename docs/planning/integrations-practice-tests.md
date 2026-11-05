@@ -4887,6 +4887,31 @@ PT-FX-64-3  A hidden integration page that calls window.print() raises no print 
   Status:    open
 ````
 
+### FX-73 orivon.pay is answered unavailable to a page whose files an unprotected mount served, as to a plain-HTTP page
+
+````
+PT-FX-73-1  A .eth Web3site that has only a content.http record cannot ask for a payment, on Windows and macOS
+  Added:     2026-11-04, FX-73, branch wip/int-FX-73
+  Check:     With the HTTP row on in Load sites from, a click on the Pay button of a .eth Web3site that has only a content.http record is answered unavailable by orivon.pay with no question and no sheet, while the same site served from a content.https record asks the person.
+  Why here:  The end-to-end spec names its sites with a test resolver and servers on loopback; only a real name with a real plain-HTTP record, reached over the network of each system, shows that the Unprotected mark the person sees and the payment gate read the same route.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the HTTP row set to On in Settings, Load sites from; a .eth name (or a test fixture name) whose only record is content.http naming a static page with a button that calls orivon.pay for 25 USD in USDC and prints how the call ended; the same page behind a content.https record on a second name.
+  Steps:     1. Open the content.http name and read the mark in the address bar. 2. Press the Pay button and watch for a question, a sheet or a notice for ten seconds. 3. Open the content.https name and press the button. 4. Answer Not now.
+  Expected:  Step 1: the mark reads Unprotected. Step 2: the page prints unavailable at once and nothing is drawn. Step 3: the question for the right to ask for payments is drawn. Step 4: the call ends as denied.
+  Failure:   A question, a sheet or a notice in step 2: the page's mount was not read as unprotected for this tab. No question in step 3: the gate refuses a server reached over https.
+  Evidence:  The printed result of each step and a screenshot of the address bar in step 1 and of the question in step 3
+  Status:    open
+
+PT-FX-73-2  A page loaded over plain HTTP stays refused after the site is loaded again from a checked source, on Windows and macOS
+  Added:     2026-11-04, FX-73, branch wip/int-FX-73
+  Check:     A .eth Web3site document that came over plain HTTP is answered unavailable by orivon.pay on a click, though by then the same name has been loaded in another tab from a record whose files are checked.
+  Why here:  The unit tests set the record of the tab's document and the site's mount apart by hand; only two real tabs on the real network of each system show that the answer follows the document the first tab runs and not the mount the second tab made.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) with both a content.http record and a contenthash record whose files are checked, and a page with a button that calls orivon.pay for 25 USD in USDC and prints how the call ended; the HTTP row On, and the IPFS row Off in Settings, Load sites from.
+  Steps:     1. Open the name in a first tab and read the mark in the address bar. 2. Set the IPFS row to On and first in the order, and open the name in a second tab. 3. Go back to the first tab, without reloading it, and press the Pay button. 4. Reload the first tab and press the button again.
+  Expected:  Step 1: the mark reads Unprotected. Step 2: the second tab loads from the checked record. Step 3: the page prints unavailable at once and nothing is drawn. Step 4: the question for the right to ask for payments is drawn.
+  Failure:   A question or a sheet in step 3: the gate read the site's current mount and not the document the first tab runs. No question in step 4: the reload was not recorded as a checked load.
+  Evidence:  The printed result of steps 3 and 4 and a screenshot of the address bar in steps 1 and 2
+  Status:    open
+````
 ### FX-69 Hardware and third-party Accounts: pinned keys, USB with no network, serial-less devices, private copies, confusable names
 
 ````
