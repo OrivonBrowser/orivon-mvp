@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { installHostApi } from '../integration-host-world.js'
-import type { HostBridge, HostDispatch } from '../integration-host-surface.js'
+import type { HostBridge, HostDispatch, HostPull } from '../integration-host-surface.js'
 
 const CODE = 'ETH_NET_0_1_READONLY'
 
@@ -10,7 +10,7 @@ interface Api {
   readonly use: (codes: unknown, options?: unknown) => Promise<any>
 }
 
-interface Provided { code: string, names: readonly string[], dispatch: HostDispatch, abort: (id: number) => void }
+interface Provided { code: string, names: readonly string[], dispatch: HostDispatch, abort: (id: number) => void, pull: HostPull }
 
 type Writable<T> = { -readonly [K in keyof T]: T[K] }
 
@@ -22,9 +22,10 @@ function fakeBridge (): Writable<HostBridge> & { provided: Provided[], used: unk
     provided,
     used,
     called,
-    provide: (code, names, dispatch, abort) => { provided.push({ code, names, dispatch, abort }) },
+    provide: (code, names, dispatch, abort, pull) => { provided.push({ code, names, dispatch, abort, pull }) },
     use: async (codes, groups) => { used.push([codes, groups]); return await Promise.resolve(codes.map((code) => code === CODE ? { code, functions: ['chainId', 'getBalance'] } : null)) },
-    callCode: async (code, fn, args, serving) => { called.push([code, fn, args, serving]); return await Promise.resolve(42) }
+    callCode: async (code, fn, args, serving) => { called.push([code, fn, args, serving]); return await Promise.resolve(42) },
+    callStream: (code, fn, args, serving) => { called.push([code, fn, args, serving, 'stream']); return { next: async () => await Promise.resolve({ done: true, value: undefined }), cancel: () => {} } }
   }
 }
 
