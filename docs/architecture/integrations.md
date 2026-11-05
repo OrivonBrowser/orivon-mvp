@@ -64,6 +64,7 @@ widget `name` has the same 60-character bound as an integration's.
 | `background` | `true` asks to keep running with no tab of the site open. Its own grant, asked at install |
 | `uses` | Standard codes the integration calls: `{ code, optional?, why }`. Each is a grant the person sees at install |
 | `panel` | A page of the integration that the browser draws inside the confirmation of an operation it takes part in (section The panel) |
+| `icon` | An image drawn beside the name, as a path in the site's bundle (section The icon) |
 
 Every path is inside the site's own bundle; a path that leaves it is refused. A `hash` is 64
 lower-case hexadecimal digits.
@@ -503,6 +504,24 @@ operation: the steps on a hardware device, its options, a QR code. `panel` names
 browser draws the frame (who asks, the Web3 Score), the facts it decoded from the payload itself,
 and the Reject and Confirm buttons; the panel fills the space between. It is sandboxed at the
 integration's own origin, it can reject, and it cannot confirm.
+
+## The icon
+
+`icon` names an image in the site's bundle that the browser may draw beside the integration's name,
+on its page in Settings and in the question that offers it. It is PNG, WebP or ICO, or SVG, at most
+64 KiB (`INTEGRATION_LIMITS.iconBytes`), and it is self-asserted, like `name`.
+
+- **The browser vets the file by its content.** It reads the bytes, never trusting the extension,
+  and refuses a file that is not one of those formats, is over the size, or is an SVG with anything
+  active in it (script, `foreignObject`, event attributes, a reference to another file or address).
+  A refused icon is not an error for the integration: it is drawn with the type's own mark.
+- **It never takes a built-in's place.** An icon equal to a built-in's mark, or an integration
+  named as a built-in is, is drawn with the type's own mark and never paired with that built-in's.
+- **Changing it is not a widening.** An update that changes only the icon asks nothing again; it
+  grants nothing.
+
+A catalogue feed entry has no icon: it names a site, and the icon is the one its declaration
+carries once the integration is offered ([`catalogue-feed.md`](catalogue-feed.md)).
 
 ## What older and newer browsers do
 

@@ -48,6 +48,8 @@ export type IntegrationType = typeof INTEGRATION_TYPES[number]
 export const INTEGRATION_LIMITS = {
   /** Entries in `Manifest.integrations`. */
   declarations: 16,
+  /** Bytes of the file `IntegrationBase.icon` names (64 KiB). */
+  iconBytes: 65536,
   /** Characters of `IntegrationBase.id`. */
   idLength: 40,
   /** Characters of `IntegrationBase.name`. */
@@ -134,6 +136,17 @@ export interface IntegrationBase {
    * show device steps and options, but cannot answer.
    */
   readonly panel?: string
+  /**
+   * An image the browser may draw beside the integration's name, as a path
+   * in the site's bundle: PNG, WebP or ICO, or SVG, at most
+   * `INTEGRATION_LIMITS.iconBytes`. Self-asserted, like `name`. The browser
+   * vets the file by its content and may refuse it, and then draws the
+   * type's own mark. It never takes a built-in's place: an icon equal to a
+   * built-in's, or a name equal to a built-in's, is not paired with that
+   * built-in's mark. Changing it on an update is not a widening and asks
+   * nothing again.
+   */
+  readonly icon?: string
 }
 
 /** What an Account's algorithm is, in the words of the Account document. */
