@@ -270,6 +270,13 @@ describe('an index taken for an address no group holds', () => {
     expect(takeUnusedIndex(state, ETH).ok).toBe(true)
   })
 
+  it('is taken only if it is the index the caller expected, so an address made for an index is never kept for another', () => {
+    const state = ok(ensureIndex(emptyTriageState(), MAIN_GROUP_ID, BTC))
+    expect(counterOf(ok(takeUnusedIndex(state, BTC, 1)), BTC)).toBe(2)
+    expect(takeUnusedIndex(state, BTC, 2)).toEqual({ ok: false, reason: 'moved' })
+    expect(takeUnusedIndex(state, BTC, 0)).toEqual({ ok: false, reason: 'moved' })
+  })
+
   it('is refused for a code that is not one, and when the indexes of the code are used up', () => {
     expect(takeUnusedIndex(emptyTriageState(), 'nonsense')).toEqual({ ok: false, reason: 'invalid-code' })
     const spent: TriageState = { ...emptyTriageState(), next: { [BTC]: HARDENED } }

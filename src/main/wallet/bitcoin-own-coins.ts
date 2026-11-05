@@ -6,6 +6,7 @@ import { MAX_OWN_INDEXES } from '../../wallet/address-groups.js'
 import { createBtcCrypto } from '../../wallet/btc/btc-crypto.js'
 import { btcPath, parseBtcPath, schemeOfPurpose } from '../../wallet/btc/btc-paths.js'
 import type { CryptoProvider } from '../../wallet/crypto.js'
+import type { SiteAddress } from '../../wallet/triage.js'
 import type { Session } from './wallet-session.js'
 import type { FreshAddressRefusal, WalletService } from './wallet-service.js'
 
@@ -67,26 +68,36 @@ const FRESH_REFUSALS: Readonly<Record<FreshAddressRefusal, string>> = {
   'no-account': 'no Account serves Bitcoin',
   'account-unavailable': 'the Account the payments use is not available',
   'no-list': 'the Account has no address list for Bitcoin',
-  'list-unavailable': 'the address list the payments use is not available'
+  'list-unavailable': 'the address list the payments use is not available',
+  unproven: 'the new address could not be derived',
+  stopped: 'the wallet was asked to stop before it kept the address',
+  moved: 'the wallet\'s next address index was taken by another address each time it tried'
 }
 
 /**
  * A fresh address of the Account and list the wallet pays Bitcoin from, with the path it is derived at: an index no caller or group holds, kept
- * before it is returned and listed for the balance, which reads it wherever its index lies. Not an address, and the words of why, when the wallet
- * cannot name one; a reason that left an index taken is not hidden, and nothing is returned that a caller could use then.
+ * before it is returned and listed for the balance, which reads it wherever its index lies. The address is derived and spelled, and `accept` has
+ * judged it, before the wallet keeps the index, so an address that cannot be made or cannot be used takes none; an `AbortSignal` that has fired by then
+ * takes none either. Not an address, and the words of why, when the wallet cannot name one.
  */
-export function paymentsFreshBitcoin (service: Pick<WalletService, 'freshAddress' | 'accountOf'>): () => Promise<FreshBitcoin> {
-  return async () => {
-    const found = await service.freshAddress(PAYMENTS_PRINCIPAL, 'BTC_0_1').catch(() => null)
+export function paymentsFreshBitcoin (service: Pick<WalletService, 'freshAddress' | 'accountOf'>): (accept: (candidate: { readonly address: string, readonly path: string }) => string | undefined, signal: AbortSignal) => Promise<FreshBitcoin> {
+  return async (accept, signal) => {
+    let judged: FreshBitcoin | undefined
+    const prove = async (address: SiteAddress): Promise<boolean> => {
+      const account = service.accountOf(address.accountEntryId)
+      if (account === undefined) { judged = { ok: false, reason: 'the Account that answers for Bitcoin is not available' }; return false }
+      const key = await account.accountGetKey(address.accountId, { scheme: address.scheme, path: address.path }).catch(() => null)
+      if (key === null || !key.ok) { judged = { ok: false, reason: 'the Account would not give the key of the new address' }; return false }
+      const text = await speller.addressFromKey(key.publicKey, { path: address.path, ...(address.format === undefined ? {} : { format: address.format }) }).catch(() => null)
+      if (text === null) { judged = { ok: false, reason: 'the new address could not be spelled' }; return false }
+      const refusal = accept({ address: text, path: address.path })
+      judged = refusal === undefined ? { ok: true, address: text, path: address.path } : { ok: false, reason: refusal }
+      return refusal === undefined
+    }
+    const found = await service.freshAddress(PAYMENTS_PRINCIPAL, 'BTC_0_1', { prove, signal }).catch(() => null)
     if (found === null) return { ok: false, reason: 'the wallet could not be asked for an address' }
-    if (!found.ok) return { ok: false, reason: FRESH_REFUSALS[found.reason] }
-    const { address } = found
-    const account = service.accountOf(address.accountEntryId)
-    if (account === undefined) return { ok: false, reason: 'the Account that answers for Bitcoin is not available' }
-    const key = await account.accountGetKey(address.accountId, { scheme: address.scheme, path: address.path }).catch(() => null)
-    if (key === null || !key.ok) return { ok: false, reason: 'the Account would not give the key of the new address' }
-    const text = await speller.addressFromKey(key.publicKey, { path: address.path, ...(address.format === undefined ? {} : { format: address.format }) }).catch(() => null)
-    return text === null ? { ok: false, reason: 'the new address could not be spelled' } : { ok: true, address: text, path: address.path }
+    if (!found.ok) return found.reason === 'unproven' && judged !== undefined ? judged : { ok: false, reason: FRESH_REFUSALS[found.reason] }
+    return judged?.ok === true && judged.path === found.address.path ? judged : { ok: false, reason: FRESH_REFUSALS.unproven }
   }
 }
 

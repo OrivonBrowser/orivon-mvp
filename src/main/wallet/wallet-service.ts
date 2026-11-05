@@ -41,8 +41,22 @@ const CRYPTOS: readonly CryptoOffer[] = [
   { id: NOSTR_CRYPTO_ID, code: 'NOSTR_0_1', requires: NOSTR_REQUIRES }
 ]
 
-/** Why no fresh address was given, beyond the reasons a site's address is refused for: the code has taken as many as the balance reads, has none left, or the state could not be saved. */
-export type FreshAddressRefusal = SiteAddressRefusal | 'too-many' | 'exhausted' | 'unwritable'
+/**
+ * Why no fresh address was given, beyond the reasons a site's address is refused for: the code has taken as many as the balance reads, has none
+ * left, the state could not be saved, the caller's proof of the address failed or the caller gave up first, or the counter ran on under the caller each time.
+ */
+export type FreshAddressRefusal = SiteAddressRefusal | 'too-many' | 'exhausted' | 'unwritable' | 'unproven' | 'stopped' | 'moved'
+
+/** What a caller does with the address before it is kept: `prove` says whether it can be used, `signal` ends the wait. */
+export interface FreshAddressCheck {
+  /** Called with the address at the counter's next index while no index is taken; a false answer leaves the counter where it was. */
+  readonly prove?: (address: SiteAddress) => Promise<boolean>
+  /** An aborted signal at the moment the index would be taken leaves the counter where it was. */
+  readonly signal?: AbortSignal
+}
+
+/** Times the counter may run on under a caller before the wallet gives up, each time because another address was taken at once. */
+const FRESH_ATTEMPTS = 3
 
 export type FreshAddressResult = { readonly ok: true, readonly address: SiteAddress } | { readonly ok: false, readonly reason: FreshAddressRefusal }
 
@@ -56,9 +70,10 @@ export interface WalletService {
   /**
    * An address of `code` that no caller or group holds, on the Account and the list `principal` is given: the code's next unused index,
    * kept before it is returned, so it is never handed to anyone else, and listed among the state's own indexes, so the balance reads it wherever it lies.
-   * Its `groupId` is the principal's own, and the group does not hold it.
+   * Its `groupId` is the principal's own, and the group does not hold it. The index is kept last: `check.prove` sees the address first, and an index
+   * is taken only if the proof held, the caller has not given up, and the counter is still where the address was made.
    */
-  freshAddress: (principal: string, code: string) => Promise<FreshAddressResult>
+  freshAddress: (principal: string, code: string, check?: FreshAddressCheck) => Promise<FreshAddressResult>
   /** The lists a caller may choose among for `code`, default first, as the account that would answer can derive them. */
   usableLists: (code: string) => Promise<readonly { readonly id: string, readonly label: string, readonly format?: string, readonly isDefault: boolean }[]>
   /** The provider behind a registry row of the Accounts. */
@@ -113,20 +128,31 @@ export function createWalletService (deps: WalletServiceDeps): WalletService {
       return compatibleAccounts(await sources(), code).length > 0
     },
     siteAddress,
-    async freshAddress (principal, code): Promise<FreshAddressResult> {
-      const held = await siteAddress(principal, code)
-      if (!held.ok) return held
-      const read = await sources()
-      const { address } = held
-      const account = compatibleAccounts(read, code).find((candidate) => candidate.offer.entryId === address.accountEntryId && candidate.offer.summary.id === address.accountId)
-      const list = account === undefined ? undefined : listVerdicts(read, code, account).find((verdict) => verdict.ok && verdict.list.id === address.listId)
-      if (list?.ok !== true) return { ok: false, reason: 'list-unavailable' }
-      // Kept before it is used: a restart must never hand the same index to a second address.
-      const taken = deps.triage.edit((state) => takeUnusedIndex(state, code))
-      if (!taken.ok) return { ok: false, reason: taken.reason === 'too-many' || taken.reason === 'exhausted' || taken.reason === 'unwritable' ? taken.reason : 'no-index' }
-      const index = counterOf(taken.state, code) - 1
-      const path = pathForIndex(list.template, index)
-      return path === null ? { ok: false, reason: 'no-index' } : { ok: true, address: { ...address, index, path } }
+    async freshAddress (principal, code, check): Promise<FreshAddressResult> {
+      for (let attempt = 0; attempt < FRESH_ATTEMPTS; attempt++) {
+        const held = await siteAddress(principal, code)
+        if (!held.ok) return held
+        const read = await sources()
+        const { address } = held
+        const account = compatibleAccounts(read, code).find((candidate) => candidate.offer.entryId === address.accountEntryId && candidate.offer.summary.id === address.accountId)
+        const list = account === undefined ? undefined : listVerdicts(read, code, account).find((verdict) => verdict.ok && verdict.list.id === address.listId)
+        if (list?.ok !== true) return { ok: false, reason: 'list-unavailable' }
+        // The address of the next index is made and proved while nothing is taken, so a proof that fails every time uses up no index.
+        const before = deps.triage.state()
+        const dry = takeUnusedIndex(before, code)
+        if (!dry.ok) return { ok: false, reason: dry.reason === 'too-many' || dry.reason === 'exhausted' ? dry.reason : 'no-index' }
+        const index = counterOf(before, code)
+        const path = pathForIndex(list.template, index)
+        if (path === null) return { ok: false, reason: 'no-index' }
+        const fresh: SiteAddress = { ...address, index, path }
+        if (check?.prove !== undefined && !await check.prove(fresh).catch(() => false)) return { ok: false, reason: 'unproven' }
+        if (check?.signal?.aborted === true) return { ok: false, reason: 'stopped' }
+        // Kept before it is used: a restart must never hand the same index to a second address. Nothing awaits between the check above and this edit.
+        const taken = deps.triage.edit((state) => takeUnusedIndex(state, code, index))
+        if (taken.ok) return { ok: true, address: fresh }
+        if (taken.reason !== 'moved') return { ok: false, reason: taken.reason === 'too-many' || taken.reason === 'exhausted' || taken.reason === 'unwritable' ? taken.reason : 'no-index' }
+      }
+      return { ok: false, reason: 'moved' }
     },
     async usableLists (code) {
       const read = await sources()
