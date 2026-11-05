@@ -1,7 +1,8 @@
 // What this browser concludes about the page at an address: the observed trust (`../browsing/site-trust.ts`, pure) built from the loader's pin,
 // the name's evidence and the developer overrides, then completed with the Web3 Score providers' verdict. `servedUnprotectedFor` stops at the
 // observed trust, because a payment must not wait on a provider. When the tab that asked shows a document an unprotected mount served, the trust says so
-// whatever the mount the site holds says by now, since that mount is made again as other tabs and pages ask. Tied to Electron through the loader it is given.
+// whatever the mount the site holds says by now, since that mount is made again as other tabs and pages ask; so does it for a document a web server over HTTPS
+// sent that nothing checked, which is a server's word and nothing more. Tied to Electron through the loader it is given.
 
 import { originFromUrl } from '../../broker/policy/origin.js'
 import type { PinRecord } from '../../broker/policy/pin.js'
@@ -52,6 +53,11 @@ export interface SiteTrustSources {
    * checked, as the verifier said on its answers (`../verifier/document-loads.ts`). Without it no document is known to have been.
    */
   readonly documentServedUnprotected?: (webContentsId: number, origin: string) => boolean
+  /**
+   * Whether the document the tab `webContentsId` shows at `origin` was sent by a server nothing checked and that was not a plain HTTP one: the web server of a name's
+   * `content.https` record, or what a node that does not prove its answers chose (`../verifier/document-loads.ts`). The tab's own document only. Without it no document is known to have been.
+   */
+  readonly documentServedUnchecked?: (webContentsId: number, origin: string) => boolean
 }
 
 /** How long the popover and shield wait on a provider before showing the lookup as under way. */
@@ -85,6 +91,17 @@ function servedOverPlainHttp (name: NameEvidence | undefined): NameEvidence {
   }
 }
 
+/** Whether the mount the site holds says its files were checked: a CID, a hash tree or a reported identity that no node's unproven word chose, loaded by a source that vouched for the bytes. */
+function mountChecked ({ content, loadedFrom }: NameEvidence): boolean {
+  return content !== undefined && !('server' in content) && content.unprovenBy === undefined && (loadedFrom === undefined || loadedFrom.tone === 'ok')
+}
+
+/** The evidence of a page whose document a server over HTTPS sent that nothing checked, for a mount the site holds that says its files were: the server's word, which sits at Level 1 with the Web2 mark. */
+function servedByServer (name: NameEvidence): NameEvidence {
+  const said: EvidenceRow = { term: 'This page was served', value: 'by a server nothing checked, and the site loads another way now' }
+  return { content: { source: 'live', server: UNNAMED_SERVER, protected: true }, loadedFrom: name.loadedFrom, nameProven: name.nameProven, line: name.line, rows: [said, ...name.rows] }
+}
+
 export interface SiteTrustReader {
   /** `webContentsId` is the tab the trust is shown for, whose document decides whether the Unprotected mark shows. */
   readonly trustFor: (url: string, webContentsId?: number) => Promise<SiteTrust | null>
@@ -109,8 +126,10 @@ export function createSiteTrustReader (loaderOf: () => Loader | undefined, trust
     ])
     // The mount the site holds is made again as other tabs and pages ask, so it can say the files were checked about a document an unprotected mount served.
     const unprotectedDocument = webContentsId !== undefined && servedByVerifier(origin) && trustSources.documentServedUnprotected?.(webContentsId, origin) === true
+    const serverDocument = webContentsId !== undefined && servedByVerifier(origin) && trustSources.documentServedUnchecked?.(webContentsId, origin) === true
     const trust = buildSiteTrust(
-      origin, pin, servedFromCache, trustSources.pinCoverageFor(origin), published, Date.now(), unprotectedDocument ? servedOverPlainHttp(name) : name,
+      origin, pin, servedFromCache, trustSources.pinCoverageFor(origin), published, Date.now(),
+      unprotectedDocument ? servedOverPlainHttp(name) : serverDocument && name !== undefined && mountChecked(name) ? servedByServer(name) : name,
       trustSources.levelOverrideFor(origin), trustSources.deliveryOverrideFor(origin), localDevHash
     )
     return { loader, origin, pin, name, localDevHash, trust }

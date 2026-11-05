@@ -106,6 +106,15 @@ in the visit) is `null`, so a repeat tells a page nothing a first answer did not
 `null` with no question, whatever its spelling (a profile, a lower minor, a code nobody defines). With something to ask and
 nothing to ask it, the request is `unavailable`.
 
+**A broad group given while the files were checked is asked about again when a page that came over plain HTTP uses it.** After the request's own question,
+`askForCodes` asks `ctx.heldUse` (`HeldUse` in [`../use-contracts.ts`](../use-contracts.ts)) whether the sender's document came over plain HTTP and the person
+holds a group of the codes asked for that the load of a server's files would ask about. If so it asks the person, taking the frame's place for a question as the
+request's own question does, before any handle is built. A no (`refused`) is answered as a fresh Not now is: `denied`, no `platformCode`, the codes
+taken back declined for the visit. A yes leaves the groups kept as given under plain HTTP (`confirmGivenUnder`), so the same page is not asked twice; groups the person
+switched off are taken back, and a code left with no group is declined and answers `null`. A page that left while the question was open is `closed` and nothing is
+declined. The broker only holds the frame to the question and reads the answer: what counts as plain HTTP, which groups are held and the question itself are
+main's (`src/main/consent/held-use.ts`), and an extension is never asked. `use.call` is not asked again: a handle already built is used as it was given.
+
 **One question per frame.** A frame has at most one question open: a `use.request` that would ask while the frame's earlier
 question is unanswered is `limit`, so the person's queue of questions is never filled by a page. The place is held until the
 asker settles, even if the request's own outer bound has passed, so an asker must settle when its `abandoned` signal aborts.

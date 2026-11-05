@@ -260,8 +260,9 @@ export async function siteWorkersDropped (origin: string): Promise<void> {
   await choiceWorkers?.settled(origin)
 }
 
-/** Which sites a load from a source nothing can check is held for; set once the broker exists, until when none is. */
+/** Which sites a load from a source nothing can check is held for, and the question a use of a held grant asks; set once the broker exists, until when none is. */
 let uncheckedSource: UncheckedSource | undefined
+export const uncheckedSourceNow = (): UncheckedSource | undefined => uncheckedSource
 
 /**
  * Hands the verifier what it needs to hold a site that holds a broad grant not yet confirmed for a server's files, and to ask the

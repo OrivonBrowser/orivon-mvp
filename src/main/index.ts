@@ -52,7 +52,7 @@ import { startFailureText } from './startup/start-failure.js'
 import { KIOSK_FLAG } from './window-state/kiosk.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
 import { codeFactsOf } from './consent/code-grant-facts.js'
-import { documentLoads } from './verifier/document-loads-store.js'
+import { documentLoads, uncheckedHttpsIn } from './verifier/document-loads-store.js'
 import { heldCodeGrants } from './verifier/held-code-grants.js'
 import { heldAccountSpecific } from './wallet/held-account-specific.js'
 import { onAccountSpecificChanged } from './wallet/account-specific-hook.js'
@@ -261,7 +261,7 @@ export function boot (runtime: Runtime): void {
     })
     publishScoreVerdictFor(ctx, shell.scoreProvider.verdictFor)
     // Asked by every consent surface, long after this line: whether a site's high-risk rows are shown softened.
-    publishScoreSofteningFor(ctx, createShellSoftening({ tabOn: (origin) => { const tabs = shell.windows.liveTabsOn(origin); return strictestTab(tabs, (tab) => documentLoads.uncheckedHttpIn(tab, origin))?.id }, siteTrustFor: (origin, tab) => shell.windows.focused()?.siteTrustFor?.(origin, tab), enabled: () => shell.settings.get('consent.softenForLevel4'), connectAtLevel4: () => shell.settings.get('wallet.connectAtLevel4') }))
+    publishScoreSofteningFor(ctx, createShellSoftening({ tabOn: (origin) => { const tabs = shell.windows.liveTabsOn(origin); return strictestTab(tabs, (tab) => documentLoads.uncheckedHttpIn(tab, origin) || uncheckedHttpsIn(tab, origin))?.id }, siteTrustFor: (origin, tab) => shell.windows.focused()?.siteTrustFor?.(origin, tab), enabled: () => shell.settings.get('consent.softenForLevel4'), connectAtLevel4: () => shell.settings.get('wallet.connectAtLevel4') }))
     // Read lazily by the control channel, which was wired before the settings it reads existed (ADR-0058). Published by the standards, so a score is asked the same way by trust and by use.
     const websiteScore = createPageScoreLookup({
       sources: shell.scoreSources.list,
@@ -356,7 +356,7 @@ export function boot (runtime: Runtime): void {
         tabsOn: (origin) => shell.windows.liveTabsOn(origin),
         callerFor: (tab) => dialogCallerFor(tab, (sender) => ctx.windowForSender?.(sender as never)),
         // The code grants a site holds at a broad risk are asked about again beside its capabilities.
-        ...(standards === undefined ? {} : { heldKinds: [heldCodeGrants({ use: ctx.broker.use, view: standards.view, iconOf: (code) => factsOf?.(code)?.icon ?? 'code-network', onRevoked: (origin, code, group) => { walletSite.switched(origin, code, group, false) } }), heldAccountSpecific({ ofOrigin: (origin) => walletServices()?.accountSpecific.ofOrigin(origin) ?? [], revoke: (principal, origin) => walletServices()?.accountSpecific.revoke(principal, origin) ?? false }, onAccountSpecificChanged)] })
+        ...(standards === undefined ? {} : { heldKinds: [heldCodeGrants({ use: ctx.broker.use, view: standards.view, iconOf: (code) => factsOf?.(code)?.icon ?? 'code-network', onRevoked: (origin, code, group) => { walletSite.switched(origin, code, group, false) } }), heldAccountSpecific({ ofOrigin: (origin) => walletServices()?.accountSpecific.ofOrigin(origin) ?? [], revoke: (principal, origin) => walletServices()?.accountSpecific.revoke(principal, origin) ?? false, grant: (grant) => walletServices()?.accountSpecific.grant(grant) ?? false }, onAccountSpecificChanged)] })
       })
     }
     // Where IPFS is read from, and whether the light client runs, apply at once: the node and the verifier host start again from the new choice.

@@ -5042,3 +5042,31 @@ PT-FX-78-1  A question asked by a page that came over plain HTTP is not softened
   Evidence:  A screenshot of the address bar after step 1 and of the question in step 4 on each system
   Status:    open
 ````
+
+### FX-79 A broad-risk code a page that came over plain HTTP uses is asked about again at its use, and the shield of a page a content.https server sent stays at that server's level after the site is loaded again from a checked source
+
+````
+PT-FX-79-1  A code allowed in another tab is asked about again when a page that came over plain HTTP uses it, on Windows and macOS
+  Added:     2026-11-05, FX-79, branch wip/int-FX-79
+  Check:     With the HTTP row On, a .eth Web3site document that came over plain HTTP in a first tab is asked, before it gets the handle, whether to use a risk-8 code that the person allowed in a second tab of the same site loaded from its checked source; No takes the grant back, and Load from the server keeps it as given under plain HTTP so it is not asked again.
+  Why here:  The unit tests put a stand-in for the question and set the tab's record by hand. Only two real tabs on each system, a real name with a checked record and a content.http record, and the real question drawn in the first tab show that the second tab's grant does not reach the first tab's page unasked.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, the HTTP row On in Settings, Load sites from, and the IPFS row Off at first; a .eth name (or a test fixture name) with both a content.http record and a contenthash record whose files are checked; a page of it with a button that calls orivon.use for a code with a risk-8 group, and one that calls a function of the handle.
+  Steps:     1. Open the name in a first tab and read the mark in the address bar. 2. Set the IPFS row to On and first in the order, open the name in a second tab, press the button there and press Allow on the question. 3. Go back to the first tab, without reloading it, and press the button. 4. Read the question and press Not now. 5. Press the button in the first tab again. 6. Press the button in the second tab. 7. Reload the first tab over plain HTTP (IPFS row Off), press the button, press Load from the server, and press the button again.
+  Expected:  Step 1: the mark reads Unprotected. Step 2: the second tab loads from the checked record and the code is allowed there. Step 3: the question that a load over an unchecked source asks is drawn in the first tab, naming the server and listing the risk-8 group with its switch on. Step 4: the button answers denied, as for a Not now, and the grant is gone. Step 5: the page is answered null with no question. Step 6: the second tab is asked for the code again, because the grant was taken back. Step 7: the question is drawn once, Load from the server keeps the grant, and the second press runs with no question.
+  Failure:   A handle in step 3 with no question: the use did not look at the document the first tab runs. A question in step 5 or a second question in step 7: the refusal or the confirmation was not remembered. A question in the second tab that was not asked in step 2: the grant given there was not recorded. A switch left off in the question that Load from the server did not take back: the revoke missed the kind.
+  Evidence:  A screenshot of the question in step 3 and of the denied answer in step 4 on each system, and the page's log of its answers
+  Status:    open
+````
+
+````
+PT-FX-79-2  The shield and the questions of a page a content.https server sent stay at that server's level after the site is loaded again from a checked source, on Windows and macOS
+  Added:     2026-11-05, FX-79, branch wip/int-FX-79
+  Check:     A .eth Web3site document that a content.https server sent in a first tab keeps the server's level (Level 1, the Web2 mark) on its shield and in site info after a second tab loads the same name from its checked source, and a risk-7 question asked in the first tab is not softened.
+  Why here:  The unit tests give the tab's record and the mount the site holds by hand. Only two real tabs on each system, a real https server and a real provider rating the name Level 4 show that the first tab's shield and the colour and press count of its question follow the document it runs and not the mount the second tab made.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, the IPFS row Off at first and Soften the questions of a Level 4 site on (the default); a .eth name (or a test fixture name) with a content.https record on a server with a valid certificate and a contenthash record whose files are checked, that the first Web3 Score provider rates Level 4 and no provider warns about; a page with a button that calls orivon.use for a code with a risk-7 group.
+  Steps:     1. Open the name in a first tab and read the shield and site info. 2. Set the IPFS row to On and first in the order, and open the name in a second tab; read its shield. 3. Go back to the first tab, without reloading it, read the shield and site info again, press the button and read the question.
+  Expected:  Step 1: Website Level 1 with the Web2 mark, naming the server. Step 2: the second tab reads the level the provider gave, from the checked files. Step 3: the first tab's shield and site info still read Level 1 and the server, and the risk-7 row is shown in full, with the double press and without the softening.
+  Failure:   The first tab's shield reading the level of the second tab: the shield followed the mount the site holds. An amber row with one press in step 3: the question was softened by the mount the second tab made.
+  Evidence:  A screenshot of both tabs' shields after step 2 and of the question in step 3 on each system
+  Status:    open
+````

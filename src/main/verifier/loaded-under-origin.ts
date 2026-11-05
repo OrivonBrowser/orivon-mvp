@@ -15,6 +15,16 @@ function documentShownBy (id: number, origin: string): GivenUnder | undefined {
 }
 
 /**
+ * Whether the document the tab `id` shows at `origin`, or one another tab of its session shows there, was served by a plain HTTP mount nothing checked: the rule the payment gate
+ * and the re-ask of a grant at its use share. A call that names no tab, or a tab that is gone, is not.
+ */
+export function onPlainHttp (origin: string, id: number | undefined): boolean {
+  if (id === undefined) return false
+  const tab = webContents.fromId(id)
+  return tab !== undefined && !tab.isDestroyed() && documentLoads.uncheckedHttpIn(tab, origin)
+}
+
+/**
  * Whether Orivon checked the files of `origin`'s page, or undefined for a site the verifier does not serve (a grant then records no load). `tab` is the web contents id of the
  * tab that asked: the answer is how the document it shows was served, whatever the mount the site holds says by now, since that mount is made again as other tabs and pages ask.
  * A document another tab of the session shows decides nothing here. A tab with no record of its document, and a call that names no tab, are read by the mount.

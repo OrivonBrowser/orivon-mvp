@@ -184,6 +184,52 @@ describe('the site-info controller and where a site loads from', () => {
     })
   })
 
+  describe('a document a server over HTTPS sent that nothing checked, for a site whose mount says its files were', () => {
+    const fromServer = (ids: readonly number[], evidence: NameEvidence | undefined, unprotected: SiteTrustSources['documentServedUnprotected'] = () => false): SiteTrustSources =>
+      ({ ...sources(new LoadChoicesStore(null), evidence), documentServedUnprotected: unprotected, documentServedUnchecked: (id) => ids.includes(id) })
+    const trustOf = async (sourcesOf: SiteTrustSources, id: number | null = 7, url = `${SITE}/`) => await createSiteInfoController(ctx, sourcesOf).siteTrustFor(url, id ?? undefined)
+
+    it('stays at the level of that server for the tab whose document it sent, and the site\'s other tabs keep the level of the checked files', async () => {
+      const server = await trustOf(fromServer([7], TWO_RECORDS), 7)
+      expect(web3Score(server)).toMatchObject({ level: 1, unprotected: false, server: expect.any(String) })
+      expect(server?.server, 'a server over HTTPS is the Web2 mark, never the Unprotected one').toMatchObject({ protected: true })
+      expect(server?.name?.rows[0]).toMatchObject({ term: 'This page was served' })
+      expect(server?.loading?.candidates.length, 'where the site loads from is the mount\'s').toBe(3)
+
+      const other = await trustOf(fromServer([7], TWO_RECORDS), 8)
+      expect(web3Score(other)?.level, 'a tab whose document was checked').toBeGreaterThan(1)
+      expect(other?.server).toBeUndefined()
+      expect(other?.name?.rows).toEqual(TWO_RECORDS.rows)
+    })
+
+    it('reads nothing into a read for no tab, a page the verifier does not serve, or a record kept by nobody', async () => {
+      expect((await trustOf(fromServer([7], TWO_RECORDS), null))?.server).toBeUndefined()
+      expect((await trustOf(fromServer([7], TWO_RECORDS), 7, 'https://example.com/'))?.server).toBeUndefined()
+      const none = { ...sources(new LoadChoicesStore(null), TWO_RECORDS) }
+      expect((await trustOf(none, 7))?.server).toBeUndefined()
+    })
+
+    it('leaves a mount that does not say its files were checked as the mount has it', async () => {
+      const unproven: NameEvidence = { ...TWO_RECORDS, content: { source: 'pinned', cid: 'bafy', pointersVerified: true, unprovenBy: 'a node' } }
+      const named: NameEvidence = { ...TWO_RECORDS, content: { source: 'live', server: 'bisq.org', protected: true }, candidates: [] }
+      const warned: NameEvidence = { ...TWO_RECORDS, loadedFrom: { source: 'ipfs-gateways', tone: 'warn', words: 'w' } as never }
+      for (const evidence of [unproven, named, warned]) {
+        const trust = await trustOf(fromServer([7], evidence), 7)
+        expect(trust?.name?.rows.map((row) => row.term), JSON.stringify(evidence.content)).not.toContain('This page was served')
+      }
+      expect((await trustOf(fromServer([7], named), 7))?.server?.host, 'the server the mount names stays named').toBe('bisq.org')
+    })
+
+    it('says the Unprotected mark when the same tab\'s document was a plain HTTP one, which is the weaker word', async () => {
+      const trust = await trustOf(fromServer([7], TWO_RECORDS, () => true), 7)
+      expect(web3Score(trust)).toMatchObject({ level: 1, unprotected: true })
+    })
+
+    it('shows a name with no evidence as it always did', async () => {
+      expect((await trustOf(fromServer([7], undefined), 7))?.loading).toBeUndefined()
+    })
+  })
+
   it('shows no loading for a page that has no name evidence', async () => {
     const trust = await createSiteInfoController(ctx, sources(new LoadChoicesStore(null), undefined)).siteTrustFor('https://example.com/')
     expect(trust).not.toBeNull()

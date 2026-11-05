@@ -75,6 +75,11 @@ export interface AccountSpecificDoorDeps {
   readonly sign: (job: DoorSignJob) => Promise<Uint8Array>
   /** The load the site is on now, which the grant is recorded under; `tab` is the web contents id of the page that started the call, whose document is the load. */
   readonly loadedUnder: (origin: string, tab?: number) => Promise<GrantedUnder | undefined>
+  /**
+   * A grant already held is asked about again when the page that started the call came over plain HTTP and the grant was given under a load that was checked: true when the person let
+   * it stand, false when they took it back; rejects `closed` when the page left. Absent, nothing is asked.
+   */
+  readonly confirmUse?: ((origin: string, principal: string, serves: CallContext, signal: AbortSignal) => Promise<boolean>) | undefined
   /** Counts against the integration; the reason is a fixed word of this file or the refusal's own words, never an answer's. */
   readonly strike: (principal: string, reason: string) => void
 }
@@ -155,9 +160,20 @@ export function createAccountSpecificDoor (deps: AccountSpecificDoorDeps): Accou
     return stored
   }
 
+  /** What the person said to being asked again about a grant they hold: it stands, or it is taken back and the visit is declined as a refusal of the first question is. */
+  async function confirmed (held: AccountSpecificGrant, principal: string, live: RunningOnTheFly, serves: CallContext, signal: AbortSignal): Promise<AccountSpecificGrant> {
+    if (deps.confirmUse === undefined) return held
+    const stands = await deps.confirmUse(live.origin, principal, serves, signal)
+    // Another call's answer may have taken it back while this one waited its turn.
+    const now = grants.get(principal, live.origin, live.declarationHash)
+    if (stands && now !== undefined) return now
+    grants.decline(principal, live.origin)
+    throw denied('the person did not allow it')
+  }
+
   async function grantFor (principal: string, live: RunningOnTheFly, serves: CallContext, signal: AbortSignal): Promise<AccountSpecificGrant> {
     const held = grants.get(principal, live.origin, live.declarationHash)
-    if (held !== undefined) return held
+    if (held !== undefined) return await confirmed(held, principal, live, serves, signal)
     if (grants.declined(principal, live.origin)) throw denied('the person did not allow it')
     const key = `${principal}\n${live.origin}`
     let turn = asking.get(key)
