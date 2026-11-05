@@ -157,17 +157,22 @@ would settle the bounds.
 **Nothing is signed twice.** `LegState` holds the signed bytes and the transaction id before anything is sent. `advance` never signs: it sends the
 same bytes again while the network does not know them, and reads what became of them. Ethereum nonces are given out one at a time for each paying
 address and chain, so two tabs paying at once never share one, and `adopt` gives a held state's nonce back to the ledger after a restart. A leg the
-network finally refuses (its bytes refused and unknown to the node a `REFUSAL_GRACE_MS` after the last send tried, or after signing when none is recorded)
+network finally refuses (its bytes refused and unknown to the node a `REFUSAL_GRACE_MS` after the last send recorded, or after signing when none is recorded)
 gives its nonce back, so the next payment does not queue behind a gap; a read that fails in that case leaves the leg as it was.
 
-**A send whose outcome is not known is not a send that did not happen.** A send that timed out (`PortError` kind `unknown`) may have reached the node, so
-the direct transfers (`executors/ethereum-transfer.ts`, `executors/bitcoin-transfer.ts`, and every executor that steps through them) stamp it on the leg as
-`broadcastAt`, and the grace counts from the stamp (`sentLately`): the next send being refused ("already known") while the node's index does not list the
-bytes yet neither ends the leg as refused or dropped, nor gives its nonce back, nor lets `abandon` end it as never sent, until a grace has passed since the
-last send tried. The same holds for a resend of a leg already sent: one that timed out is stamped, and on Ethereum so is one the node took, since a lagging
-index then says the bytes are unknown while a refusal says the nonce is used. A Bitcoin resend the node took is not stamped, because the stamp is also where
-`MEMPOOL_GIVE_UP_MS` counts from. A send that failed with `unavailable` did nothing and leaves no stamp. The wait is bounded by the grace after the last
-send tried; a node that keeps timing out keeps the leg waiting, never failed.
+**A send whose outcome is not known is not a send that did not happen.** A send that timed out (`PortError` kind `unknown`, which the router's `closed`
+at a quit and an answer it could not read also map to) may have reached the node, so the shared steps of the direct transfers
+(`executors/ethereum-transfer.ts`, `executors/bitcoin-transfer.ts`) stamp every send they try or the node takes on the leg as `broadcastAt`, and the grace
+counts from the stamp (`sentLately`): the next send being refused ("already known") while the node's index does not list the bytes yet neither ends the leg as
+refused or dropped, nor gives its nonce back, nor lets `abandon` end it as never sent, until a grace has passed since the last send recorded. The same holds
+for a resend of a leg already sent: one that timed out is stamped, and so is one the node took, since a lagging index then says the bytes are unknown while a
+refusal says the nonce is used. A send that failed with `unavailable` sent nothing and leaves no stamp. A step that sent and timed out reads the node in the
+same step (a first send that was mined is paid, not left waiting), and sends no more in it. The stamp is saved only when the step returns, so a quit that cuts a
+send off loses it: every grace therefore counts from the later of the stamp and the launch of the executor (`startedAt`), and a relaunch waits one grace
+before it calls anything refused, dropped or never sent. A Bitcoin transaction the node does not list is sent again before it is given up on, and is given up
+on only `MEMPOOL_GIVE_UP_MS` after the later of the last send recorded and the last time a read found it (`seenAt`, moved at most every `SEEN_STEP_MS`, 0
+confirmations included), never in a step that sent or whose resend timed out. While sends keep timing out the leg waits with no bound of its own: with a
+deadline, abandon ends it a grace after the last send recorded; without one it waits until a send is answered.
 
 **A payment in progress.** `runner.ts` keeps a payment's state in `in-progress.json` before the step the state describes, with the signed bytes
 of a leg in the same write that moves it to `broadcast`, so after a crash a leg is either sent again from the held bytes or asked for a signature
