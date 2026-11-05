@@ -8,13 +8,14 @@ import { scriptOfKey } from '../../wallet/btc/btc-address.js'
 import { btcPath, KIND_OF_PURPOSE, parseBtcPath, schemeOfPurpose } from '../../wallet/btc/btc-paths.js'
 import type { Session } from './wallet-session.js'
 
-export async function btcContextOf (session: Session): Promise<BtcDecoderContext> {
+/** `also` is one more script to count as the person's: the address a swap refund pays, which the Crypto has proved is the Account's own. */
+export async function btcContextOf (session: Session, also?: Uint8Array): Promise<BtcDecoderContext> {
   const network = parseFormat(session.address.format)?.network ?? 'mainnet'
   const parts = parseBtcPath(session.address.path)
   if (parts === null) return { network }
   const kind = KIND_OF_PURPOSE[parts.purpose]
   const scheme = schemeOfPurpose(parts.purpose)
-  const owned = new Set<string>()
+  const owned = new Set<string>(also === undefined ? [] : [hex.encode(also)])
   for (const chain of [0, 1] as const) {
     const key = await session.account.accountGetKey(session.address.accountId, { scheme, path: btcPath({ ...parts, chain }) }).catch(() => null)
     const script = key?.ok === true ? scriptOfKey(key.publicKey, kind) : null

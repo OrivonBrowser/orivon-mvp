@@ -28,8 +28,13 @@ export interface HoldingsDeps {
   readonly account: () => Promise<HoldingsAccount | undefined>
   readonly triage: () => TriageState
   readonly testNetworks: () => boolean
-  /** The confirmed satoshis at the change address of the index the wallet pays from, which the balance reader does not read; zero when it cannot be read. */
-  readonly bitcoinChange?: (origin: string) => Promise<bigint>
+  /**
+   * The confirmed satoshis a payment can spend: the coins of the receive address the wallet pays from and of its change address, which is what a
+   * payment builds from. Bitcoin held for a payment is this and nothing else, so a coin at an address of the person's own that a payment cannot spend
+   * (a refund's) is not counted, whatever the balance reader shows. Undefined, or a failure, when it cannot be read. Left out, the balance reader's
+   * Bitcoin is held.
+   */
+  readonly bitcoinSpendable?: (origin: string) => Promise<bigint | undefined>
 }
 
 const NETWORKS: readonly (keyof typeof ETHEREUM_NETWORKS & WalletNetwork)[] = ['mainnet', 'sepolia']
@@ -44,7 +49,9 @@ export function createHoldings (deps: HoldingsDeps): (origin: string) => Promise
     for (const network of NETWORKS) {
       const { chainId, test } = ETHEREUM_NETWORKS[network]
       if (test && !deps.testNetworks()) continue
-      const query: BalanceQuery = { principal: PAYMENTS_PRINCIPAL, onBehalfOf: origin, accountKey: account.accountKey, network, tokens: true, triage: deps.triage(), derive: account.derive }
+      // The spendable reader answers for Bitcoin, so the balance reader's burst over every address of the person's own would be sent and thrown away.
+      const chains: Pick<BalanceQuery, 'chains'> = deps.bitcoinSpendable === undefined ? {} : { chains: ['ethereum'] }
+      const query: BalanceQuery = { principal: PAYMENTS_PRINCIPAL, onBehalfOf: origin, accountKey: account.accountKey, network, tokens: true, ...chains, triage: deps.triage(), derive: account.derive }
       const snapshot = await balances.read(query)
       if (snapshot.ethereum.state === 'ready') holdings.push({ asset: ethereumAsset(network, NATIVE_SYMBOL), balance: snapshot.ethereum.units })
       const tokens = balances.peekTokens(query)
@@ -53,9 +60,8 @@ export function createHoldings (deps: HoldingsDeps): (origin: string) => Promise
         if (held?.state === 'ready') holdings.push({ asset: ethereumAsset(network, token.symbol), balance: held.units })
       }
       if (!test) {
-        // A payment's change goes to an address of its own, and the next payment spends from it: it is part of what the person holds.
-        const change = await deps.bitcoinChange?.(origin).catch(() => 0n) ?? 0n
-        holdings.push({ asset: BITCOIN_ASSET, balance: (snapshot.bitcoin.state === 'ready' ? snapshot.bitcoin.units : 0n) + change })
+        const spendable = deps.bitcoinSpendable === undefined ? (snapshot.bitcoin.state === 'ready' ? snapshot.bitcoin.units : undefined) : await deps.bitcoinSpendable(origin).catch((): undefined => undefined)
+        if (spendable !== undefined) holdings.push({ asset: BITCOIN_ASSET, balance: spendable })
       }
     }
     return holdings.filter((holding) => holding.balance > 0n)

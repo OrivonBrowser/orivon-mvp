@@ -44,6 +44,10 @@ describe('BTC_0_1', () => {
     expect(call('swapRefundKey', [-1]).ok).toBe(false)
     expect(call('signSwapRefund', [new Uint8Array([1]), 4]).ok).toBe(true)
     expect(call('signSwapRefund', [new Uint8Array([1])]).ok).toBe(false)
+    expect(call('signSwapRefund', [new Uint8Array([1]), 4, "m/84'/0'/0'/0/7"]).ok).toBe(true)
+    expect(call('signSwapRefund', [new Uint8Array([1]), 4, 7]).ok).toBe(false)
+    expect(call('signSwapRefund', [new Uint8Array([1]), 4, 'x'.repeat(65)]).ok).toBe(false)
+    expect(call('signSwapRefund', [new Uint8Array([1]), 4, "m/84'/0'/0'/0/7", 'extra']).ok).toBe(false)
   })
 
   it('holds a call to its declared shape', () => {
