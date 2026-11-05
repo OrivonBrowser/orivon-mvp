@@ -96,10 +96,34 @@ export interface UseCall extends CallContext {
   readonly args: readonly unknown[]
 }
 
+/**
+ * What the router gives the asker of a function that streams its result: the answer one read at a time. The router reads the
+ * provider only when `next` asks, so a provider that is faster than its reader waits for it.
+ */
+export interface RoutedStream {
+  /**
+   * The next item as `{ done: false, value }`, or `{ done: true, value }` with the final value after the last one. Reads are taken one at a
+   * time, in order. A read rejects, once, with the `OrivonError` that ended the stream (a failure of a call, as `CodeStream` says); every
+   * read after that, and every read after `cancel`, gives `{ done: true, value: undefined }`.
+   */
+  next (): Promise<IteratorResult<unknown, unknown>>
+  /** Ends the stream from the asker's side and reaches the provider. Does nothing once the stream has ended. */
+  cancel (): void
+}
+
 /** Main's router. A call rejects with an `OrivonError`: `unavailable`, `timeout`, `denied`, `limit`, `invalid` or `closed`. */
 export interface UseRouter {
   hasProvider (code: string, caller: Principal): boolean
+  /** A function the module declares as one that streams is refused `'invalid'` here: it is called through `stream`. */
   call (call: UseCall, abandoned: AbortSignal): Promise<unknown>
+  /**
+   * A call of a function the module declares as one that streams its result (`'invalid'` for any other). Resolves once the provider has
+   * sent its first item, or has ended, and rejects as a call does until then, the providers of the person's order being tried as for a call;
+   * after that the stream is the provider's and only the stream's own failures end it. `abandoned` aborts when the asker no longer wants it:
+   * the stream ends `'closed'`, or `'denied'` when the signal's reason is a `'denied'` error, as when the grant is taken back. A router that
+   * carries no streams leaves it out, and a function that streams is then answered `'unavailable'`.
+   */
+  stream?(call: UseCall, abandoned: AbortSignal): Promise<RoutedStream>
 }
 
 /** What the person answered when asked again about grants a page whose document came over plain HTTP is about to use. */

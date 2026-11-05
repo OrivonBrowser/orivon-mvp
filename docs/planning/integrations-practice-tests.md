@@ -5207,6 +5207,7 @@ PT-S11-31a-3  The gnosis network refuses to start without a checkpoint, with a m
   Evidence:  The output
   Status:    open
 ````
+
 ### S11-01 The contract names an AI agent type and streamed code results; until a build runs the type, a site that declares one is shown it and refused
 
 ````
@@ -5246,5 +5247,31 @@ PT-S11-30-2  A page's ask for the Gnosis code reads in Gnosis words and is answe
   Expected:  Step 1: a row named Gnosis network, in the list of Standards. Step 3: the question lists one row, "Read the Gnosis blockchain: balances, transactions and contract data", at the colour of a read of risk 2, and no row that sends a transaction. Step 4: the page logged null; the sheet names the site, the Gnosis network and GNOSIS_NET_0_1
   Failure:   No Gnosis row at step 1: the build does not hold the module. A row about sending a transaction in step 3: the read-only profile does not hold only the read group. A handle instead of null: something answers the code, which no provider does yet
   Evidence:  A screenshot of the Standards list, the question and the sheet on each system, and the page's log
+  Status:    open
+````
+
+### S11-02a A standard may declare a function that streams its result: the install accepts it, bounds it, and refuses a component that would have to answer it
+
+````
+PT-S11-02a-1  A site that defines a standard with a function that streams and brings a WebAssembly component node for the whole code is refused the node in words that name the function, and the same node declared for a profile that leaves the function out is added
+  Added:     2026-11-05, S11-02a, branch wip/int-S11-02a
+  Check:     That an install refuses, before it writes anything, a component integration that would provide a code with a function that streams its result, names the code and the function in the question, and still adds the same component when its declaration covers only groups with no stream function
+  Why here:  The unit tests give the declaration and the module to the install check in memory. Only a real site served to a real build shows the module read from the site's own file and hashed, the refusal reaching the question a person reads with the code and the function in it, and the standard itself still being added beside the refused node
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux, each with a fresh profile, and a local site whose orivon.json declares a standard of code WATCH_NET_0_1@site.example whose module file defines group read (function height) and group watch (function watchBlocks, result { kind: stream, item: integer 0 to 100000000, final: object { sent: integer 0 to 1000000 } }, deadlineMs 30000) with a profile READONLY of [read], and two component nodes over one built component file, one with codes [WATCH_NET_0_1] and one with codes [WATCH_NET_0_1_READONLY]
+  Steps:     1. Open the site and open its site info popover, the Uses page. 2. Press Add to browser on the node declared for WATCH_NET_0_1 and read the question. 3. Close it and press Add to browser on the node declared for WATCH_NET_0_1_READONLY, read the question and answer it. 4. Open orivon://integrations and read the rows
+  Expected:  Step 2: the question refuses with 'runs as a WebAssembly component, which cannot stream, and WATCH_NET_0_1 has a function that streams (watchBlocks), so it is not added', and offers no Add. Step 3: the node is not refused for its streams and its install runs the tests of the groups it covers. Step 4: the second node is listed, the first is not, and no row is left half written
+  Failure:   A question that adds the first node in step 2: the install did not look at the module's functions, and a person would add a provider that can only ever be skipped. The same refusal in step 3: the check reads every group of the code, not the groups the declaration covers. A refusal that names no function, or a generic 'not added': the words were lost on the way to the question
+  Evidence:  A screenshot of the question in step 2 and of the Integrations rows in step 4 on each system
+  Status:    open
+
+PT-S11-02a-2  A site whose standard declares a stream with a deadline above the longest wait the browser allows for an item is refused the standard, naming the function, and one at the longest allowed is added
+  Added:     2026-11-05, S11-02a, branch wip/int-S11-02a
+  Check:     That an install reads the deadline of a function that streams against the longest wait for an item (60 seconds), not against the longest a call may take, and refuses the module in words that name the function
+  Why here:  The unit tests give parsed JSON to the validator. Only a real site shows the module file hashed and read from the bundle, and the validator's first error reaching the question as the reason a person reads
+  Setup:     The test build and the site of PT-S11-02a-1 with a second declaration of a standard of code WATCH_NET_0_2@site.example from a second module file whose watchBlocks has deadlineMs 60001, and a third, WATCH_NET_0_3@site.example, whose deadlineMs is 60000
+  Steps:     1. Open the site and open its site info popover, the Uses page. 2. Press Add to browser on the WATCH_NET_0_2 standard and read the question. 3. Close it, press Add to browser on the WATCH_NET_0_3 standard and answer the question. 4. Open orivon://integrations and read the rows
+  Expected:  Step 2: the question refuses, saying the module is not a valid standard and naming functions.watchBlocks.deadlineMs. Step 3: the standard is added. Step 4: only WATCH_NET_0_3 is listed
+  Failure:   WATCH_NET_0_2 added: the stream's deadline is held to the longest call, not the longest wait for an item, or not held at all. WATCH_NET_0_3 refused: the bound is one below what it is meant to allow
+  Evidence:  A screenshot of the question in step 2 and of the Integrations rows in step 4 on each system
   Status:    open
 ````

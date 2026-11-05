@@ -523,8 +523,9 @@ describe('the router the broker is given', () => {
     const { router } = build(table({}))
     expect(typeof router.callInternal).toBe('function')
     const forBroker = router.forBroker
-    expect(Object.keys(forBroker).sort()).toEqual(['call', 'hasProvider'])
+    expect(Object.keys(forBroker).sort()).toEqual(['call', 'hasProvider', 'stream'])
     expect('callInternal' in forBroker).toBe(false)
+    expect('streamInternal' in forBroker).toBe(false)
     expect(Object.getPrototypeOf(forBroker)).toBe(Object.prototype)
   })
 
