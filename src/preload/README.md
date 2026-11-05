@@ -30,7 +30,7 @@ unchanged (A151). `child-host.ts` imports [`src/shim/worker/host.ts`](../shim/wo
 (ADR-0046): the one other shim file this directory reaches into, since the host runs that
 logic itself rather than exposing anything to a main world. `extension-api.ts` also imports
 [`../../vendor/electron-chrome-extensions/src/preload.js`](../../vendor/electron-chrome-extensions/src/preload.js)
-unmodified, so [`vendor/`](../../vendor/) is a dependency of this directory too.
+unmodified, so [`vendor/`](../../vendor/) is a dependency of this directory too. A preload may also import one renderer file, as text: [`../renderer/pages/shared/web3-marks.css`](../renderer/pages/shared/web3-marks.css)`?raw`, to draw a Web3 mark in a document of its own. That sheet is plain CSS with no `@import` and no `url()` for this reason, its test serves the import through Vite, and `../renderer/pages/shared/css-text.d.ts` types it.
 
 **What it must never import.** [`src/broker/`](../broker/): a preload runs in the renderer
 process, where broker logic would fail or, worse, appear to work. Nothing under `src/main/`,

@@ -21,7 +21,7 @@ const LEVELS: ReadonlyArray<{ level: ScoreLevel, meaning: string }> = [
 function levelRow ({ level, meaning }: { level: ScoreLevel, meaning: string }): HTMLLIElement {
   const shield = web3Shield()
   paintShield(shield, level)
-  const mark = h('span', { className: 'web3-mark' })
+  const mark = h('span', { className: 'web3-mark small' })
   paintMark(mark, level)
   const row = h('li', { className: 'ws-level' },
     shield,
@@ -34,7 +34,7 @@ function levelRow ({ level, meaning }: { level: ScoreLevel, meaning: string }): 
 
 /** The closing note, with the gray mark a Level 2 site shows until the provider has judged it. */
 function providerNote (): HTMLParagraphElement {
-  const mark = h('span', { className: 'web3-mark' })
+  const mark = h('span', { className: 'web3-mark small' })
   paintMark(mark, 2, true)
   return h('p', { className: 'ws-note ws-unscored' }, 'Orivon checks Levels 1 and 2 on this computer. Levels 3 and 4 come from the score provider you choose; until it has judged a site, the mark reads ', mark, '.')
 }
