@@ -342,7 +342,11 @@ describe('the handler\'s reach', () => {
     const fresh = world()
     const withAsk = ctxWith({
       routed: () => 'signed',
-      askCodeGrant: async () => allow('ETH_0_1', ['sign']),
+      // Another tab of the site grants a group while this question is open: not this question's answer, so still asked about.
+      askCodeGrant: async () => {
+        fresh.real.grant(APP, fresh.real.plan(APP, ['ETH_0_1'], ['addresses']), allow('ETH_0_1', ['addresses']), { givenUnder: 'checked' })
+        return allow('ETH_0_1', ['sign'])
+      },
       handler: async (_origin, _request, tools) => {
         await tools.ask(['ETH_0_1'], ['sign'])
         return { ok: true, result: await tools.call('ETH_0_1', 'signMessage', [new Uint8Array([1])]) }

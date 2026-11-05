@@ -82,7 +82,8 @@ function toolsFor (broker: Broker, origin: string, ctx: ControlCtx | undefined, 
       try {
         await request(broker, origin, { codes, groups }, ctx, event.senderFrame, caller, AbortSignal.any([abandoned, overran]))
         for (const grant of broker.use.granted(origin)) {
-          if (before.has(`${grant.code}\n${grant.group}`)) continue
+          // Only what this question asked for: another tab of the site may grant a group while it is open.
+          if (before.has(`${grant.code}\n${grant.group}`) || !codes.includes(grant.code) || !groups.includes(grant.group)) continue
           const row = justGranted.find((entry) => entry.code === grant.code)
           if (row === undefined) justGranted.push({ code: grant.code, groups: [grant.group] })
           else row.groups.push(grant.group)
