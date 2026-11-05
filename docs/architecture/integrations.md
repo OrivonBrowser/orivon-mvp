@@ -357,9 +357,14 @@ to the browser and each extension it carried, one row each with a box that start
 your browser stays there unless you tick it:'. The second press deletes the site's data, permissions and offline copy, and removes only
 the ticked rows: an integration through the removal above, after the site's own grants and choices and before its browser storage, so
 nothing that goes runs on over data that is gone, and an extension through the removal the Extensions view uses. What was not ticked
-stays installed with its record, code grants, host, address choices and the files it runs from; the version of the site the person kept
+stays installed and keeps what it holds under its own name: its record, its code grants, its host, the files it runs from, what it asked
+the IPFS node to keep, and its wallet connection and address choices. What it uses that is filed under the site's origin is given back: a
+dashboard in use keeps the list it reads, and an installed integration that takes a kind of link stays the active row. A library is no row of
+the question; it goes with the last integration of its site that goes, and the line after the Delete names it. A widget is the exception: it
+runs as the site, so the site's permissions, storage and offline copy it used go with the site. The version of the site the person kept
 the old one of is forgotten only when no integration of the site stays. A removal that is refused is named *integrations* or
-*extensions* among what the delete could not do, and the others are still removed. An integration the site ran for itself alone, never
+*extensions* among what the delete could not do, and the others are still removed; so is a node that did not let go of what a removed
+integration kept (*files kept through IPFS*). An integration the site ran for itself alone, never
 added to the browser, ends with the site. A site that added integrations but holds no permission and is not kept offline is not listed
 in Settings > Web3sites: its integrations are removed in the Integrations page.
 

@@ -1,7 +1,7 @@
 // Deleting a site that added integrations and carries an extension. Settings > Web3sites lists each of them on its armed Delete,
 // each with a box that starts unticked. The second press deletes the site's data and takes away only the ticked ones: their rows and
 // records, the code grants each held under its own principal, the standard the site defined and the files it ran from, and for the
-// extension its registration and load. What was not ticked stays installed with everything it holds. The offering site, the provider
+// extension its registration and load. What was not ticked stays installed, with its record, its code grants and the files it runs from. The offering site, the provider
 // two of its integrations point at and the standard it defines are the fixture of test/apps/integrations/score-site/, and the
 // extension is the package of test/apps/integrations/extension-carrier/ declared by the same site. They are added by the real
 // install, driven through the test hook, and answered in the panel.
@@ -154,6 +154,7 @@ it('[app:integration-remove-clears-grants] [app:site-delete-keeps-what-it-added-
       check('and the list names what went with the site', (await settings.locator('li.w3s-status').first().textContent() ?? '').endsWith(` offline copy. Removed from your browser too: Site score, ${NAME}.`))
       check(`the ticked integration is gone and the others stay (${JSON.stringify(installedIds(userData))})`, await waitFor(() => installedIds(userData).join() === `${ORIGIN}#catalogue,${ORIGIN}#trade`, 15_000))
       check('its code grant went with it', codesOf(userData, 'score').length === 0)
+      check(`and its record, while the records of the two that stay are kept (${JSON.stringify(readStoredGrants(userData).map((grant) => grant.declarationId))})`, JSON.stringify(readStoredGrants(userData).map((grant) => grant.declarationId).sort()) === JSON.stringify(['catalogue', 'trade']))
       check('the extension is unregistered and unloaded', await waitFor(async () => carried() === 0 && !(await loadedExtensions(app!)).includes(NAME), 30_000))
       check('the files stay for the integrations that remain', existsSync(join(bundleDirectory(userData), 'pin.json')))
       check('the shell asked nothing more and opened no native message box', await questionGone(app) && (await noNativeDialogs(app)).length === 0)

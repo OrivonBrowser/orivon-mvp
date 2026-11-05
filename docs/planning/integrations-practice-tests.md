@@ -5180,3 +5180,16 @@ PT-FX-85-1  The Delete of a Web3site lists what it added to the browser, unticke
   Evidence:  A screenshot of the rows in step 2 and of the list in step 4 on each system, and of the Integrations page in step 5
   Status:    open
 ````
+
+````
+PT-FX-85-2  A dashboard the Delete of its site leaves installed still fills the new tab, and a library goes with the last integration, on Windows and macOS
+  Added:     2026-11-05, FX-85, branch wip/int-FX-85
+  Check:     After a Web3site's dashboard is installed and chosen as the new tab, the site's Delete with the dashboard's box unticked leaves the new tab drawing its page with the list of installed integrations; a site that also brought a shared library loses the library only with its last integration, and the line after the Delete names it.
+  Why here:  The unit tests give the dashboard its list again over a fake broker; only a real dashboard on each system's own new tab shows that the page still reads the list after the site's permissions are gone and does not fall back to Orivon's new tab with an empty list.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares a dashboard, a second integration and a shared library, the site opened once and given a permission so that Settings > Web3sites lists it.
+  Steps:     1. Add everything the site brings and choose its dashboard on the Integrations page (Dashboards, Use). 2. Open Settings > Web3sites, open the site's row and press Delete, then again with every box unticked. 3. Open a new tab. 4. Open the site and allow a permission it asks for, so that its row is listed again; open the row, press Delete, tick the second integration only and press again. 5. Allow a permission once more and Delete, ticking the dashboard, which is now the site's last integration.
+  Expected:  Step 3: the new tab shows the dashboard's page with the integrations listed, as before the Delete. Step 4: the line after the Delete names the second integration and no library, and the Integrations page still lists the library. Step 5: the line names the dashboard and the library, and the Integrations page lists nothing from the site (the new tab is Orivon's own again).
+  Failure:   A new tab with the dashboard's page empty or Orivon's own new tab with a notice: the list was not given back. The library listed with a row of its own in the question, or still installed after the last integration went: the library was taken for an item.
+  Evidence:  A screenshot of the new tab in step 3 and of the line after the Delete in steps 4 and 5 on each system
+  Status:    open
+````
