@@ -49,7 +49,9 @@ export function createHoldings (deps: HoldingsDeps): (origin: string) => Promise
     for (const network of NETWORKS) {
       const { chainId, test } = ETHEREUM_NETWORKS[network]
       if (test && !deps.testNetworks()) continue
-      const query: BalanceQuery = { principal: PAYMENTS_PRINCIPAL, onBehalfOf: origin, accountKey: account.accountKey, network, tokens: true, triage: deps.triage(), derive: account.derive }
+      // The spendable reader answers for Bitcoin, so the balance reader's burst over every address of the person's own would be sent and thrown away.
+      const chains: Pick<BalanceQuery, 'chains'> = deps.bitcoinSpendable === undefined ? {} : { chains: ['ethereum'] }
+      const query: BalanceQuery = { principal: PAYMENTS_PRINCIPAL, onBehalfOf: origin, accountKey: account.accountKey, network, tokens: true, ...chains, triage: deps.triage(), derive: account.derive }
       const snapshot = await balances.read(query)
       if (snapshot.ethereum.state === 'ready') holdings.push({ asset: ethereumAsset(network, NATIVE_SYMBOL), balance: snapshot.ethereum.units })
       const tokens = balances.peekTokens(query)

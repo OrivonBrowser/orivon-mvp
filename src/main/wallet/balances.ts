@@ -53,6 +53,8 @@ export interface BalanceQuery {
   readonly network: WalletNetwork
   /** Also read the pinned tokens' balances of the network, one batched call for each (a payment's holdings); the popover reads none. */
   readonly tokens?: boolean
+  /** The chains to read; all of them when left out. A caller that takes a chain's amount from elsewhere leaves it out, so that chain's burst is never sent. */
+  readonly chains?: readonly BalanceChain[]
   readonly triage: TriageState
   /** The address of the account's key at `index` on the default list of the code, or null when it cannot be spelled. */
   readonly derive: (code: CryptoCode, index: number) => Promise<string | null>
@@ -377,7 +379,7 @@ export function createWalletBalances (deps: BalanceDeps): WalletBalances {
         derivations.set(chain, made)
         return made
       }
-      await Promise.all(CHAINS.map(async (chain) => {
+      await Promise.all(CHAINS.filter((chain) => query.chains?.includes(chain.name) ?? true).map(async (chain) => {
         await readChain(query, chain, controller.signal, addressesOf(chain))
         if (query.network === 'mainnet' && peekChain(query, chain).state === 'ready') await readPrice(query, chain)
       }))
@@ -392,15 +394,18 @@ export function createWalletBalances (deps: BalanceDeps): WalletBalances {
     peek,
     peekTokens,
     read (query) {
-      // A read of the tokens too is a flight of its own that waits for the plain one, so the addresses are never asked twice; a plain read joins it.
-      const plain = `${query.accountKey}\n${query.network}`
-      const wide = `${plain}\ntokens`
-      const key = query.tokens === true ? wide : plain
-      const running = flights.get(key) ?? (query.tokens === true ? undefined : flights.get(wide))
-      if (running !== undefined) return running
-      const earlier = query.tokens === true ? flights.get(plain) : undefined
+      // A read of the tokens too is a flight of its own, and so is a read of some chains only: a read joins a flight that covers it, and otherwise
+      // waits for the others of the account and network, so the addresses are never asked twice.
+      const all = `${query.accountKey}\n${query.network}`
+      const own = query.chains === undefined ? all : `${all}\nchains:${[...query.chains].sort().join(',')}`
+      const key = query.tokens === true ? `${own}\ntokens` : own
+      for (const base of own === all ? [all] : [own, all]) {
+        const running = flights.get(`${base}\ntokens`) ?? (query.tokens === true ? undefined : flights.get(base))
+        if (running !== undefined) return running
+      }
+      const earlier = [...flights].filter(([other]) => other === all || other.startsWith(`${all}\n`)).map(([, other]) => other)
       const flight = (async () => {
-        if (earlier !== undefined) await earlier.catch(() => undefined)
+        await Promise.allSettled(earlier)
         return await run(query)
       })().finally(() => { flights.delete(key) })
       flights.set(key, flight)
