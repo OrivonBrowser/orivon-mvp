@@ -134,6 +134,12 @@ export const refuse = (reason: string): never => { throw new LegError('refused',
 
 export const failed = (state: LegState, failure: string): LegState => ({ ...state, phase: 'failed', failure })
 
+/** A state with no `delivered`: a deposit that is done delivered nothing to the leg's destination, and what it carried is the coins paid in. */
+export function undelivered<T extends LegState> (state: T): T {
+  const { delivered: _paidIn, ...rest } = state
+  return rest as T
+}
+
 /** Why a leg is given up before its first send, for the leg's own record. */
 export const NOT_SENT_FAILURE = 'the site stopped accepting the payment before it was sent'
 

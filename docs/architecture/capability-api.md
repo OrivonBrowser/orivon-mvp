@@ -635,10 +635,35 @@ process settles it). `orivon.pay` works from a page and from a Worker the page i
 fork, spawn, exec) or from a thread such a child started rejects `'unavailable'` at once, with no sheet, and borrows
 no page's click. Widening this is additive.
 
-**In this build** a page in a tab has `orivon.pay`, and the browser checks the request, the click, the site's permission and the
-one-sheet-per-tab rule before anything is shown. The sheet that lists the routes is not built: where it will be, the
-person reads a notice that says nothing was sent, and the payment ends `'denied'` like any other unpaid close. A Worker
-the page started has `orivon.pay` too: its call reaches the page's own `orivon.pay` when it arrives, so it needs the same
+**In this build** a page in a tab has `orivon.pay`, and the browser checks the request, the click, the site's permission, that the
+page is a secure one (`https:`, a local file or this computer: a call from a plain-`http:` page to another name rejects
+`'unavailable'`) and the one-sheet-per-tab rule before anything is shown.
+
+- **The sheet** lists the routes that can pay the request from what the person's Account holds, ranked, as numbered rows. Each row
+  names the path of the coins, the fee, the time and the lowest Web3 Score of its steps (or "not rated"), and opens into its steps,
+  each with who holds the funds, its time limit, who can stop it and what happens if it stops. A request's `deadline` is kept: no row
+  that is expected to end after it is listed, and Pay pressed once it has passed pays nothing. A route that breaks a rule the person
+  set is listed last and dimmed, and "Pay without the rule this once" sets the rule aside for that payment. A private window
+  shows a notice and sends nothing. A `bitcoin:` link the person clicks opens the same sheet.
+- **Pay signs nothing.** The route the person picked is handed to the runner, and each step is a signature sheet of its own with its
+  own Confirm and the words "Step n of m", asked for the facts of the bytes to sign. A price that changed between the sheet and Pay
+  draws the sheet again.
+- **The routes** are the built-in facilitators and the ones the person installed. The built-in ones are the direct transfer (Ether, the
+  pinned tokens USDC, USDT, DAI and WETH on Ethereum, and Bitcoin on-chain), Uniswap (Ether, USDC or DAI into USDC, USDT or DAI), THORChain (Bitcoin for Ether or USDC, and either of them for Bitcoin) and Boltz (Bitcoin into a Lightning invoice, with the
+  refund the person signs if the service does not pay). A route of several steps is planned over these and carried out step by
+  step: a later step is prepared when its turn comes, from what the step before it delivered, and is not signed if that is less than
+  it was prepared for. An integration of the type payment can add facilitators: the browser asks it for quotes with the pair and
+  the amount alone, gives it the addresses only after Pay, and signs, sends and judges every step itself.
+- **A confirmed payment goes on without the page.** It is carried out while the browser runs and taken up again at the next launch;
+  a signature that has no tab to be asked on is asked over the wallet's page ("A payment in progress"), the wallet's popover lists
+  "Payments in progress" with each step, what it waits for and what happens if it stops, and a swap that was locked and not paid out is
+  taken back by a refund the person signs after its time limit.
+- **The person's rules and order** (never custodial, a fee limit, prefer Lightning, only these facilitators, always shield through) and
+  the order of the facilitators are set in Integrations under Payments.
+- **The receipt** names the entry that was paid and the transaction of the step that paid the site, or the Lightning preimage, which
+  the browser checks against the invoice's payment hash.
+
+A Worker the page started has `orivon.pay` too: its call reaches the page's own `orivon.pay` when it arrives, so it needs the same
 click, still recent, and the Worker's handle carries the payment's `id`, `status()`, `close()` and a `done` and `closed`
 that settle in the Worker when the page's do. A payment asked for from an app's hidden child host is answered
 `'unavailable'` by the browser, with no sheet and no tab's click, for the host is no tab.

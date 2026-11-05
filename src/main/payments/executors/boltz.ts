@@ -22,7 +22,7 @@ import { abandonBitcoin, advanceBitcoin, BITCOIN_CONFIRMATIONS, signPayment } fr
 import type { BitcoinDeps } from './bitcoin-transfer.js'
 import type { BoltzPorts } from './boltz-ports.js'
 import type { ConfirmedLeg, LegExecutor, LegState, Payer } from './executor.js'
-import { failed, isAbsorbing, LegError, RefundAccountError, refuse } from './executor.js'
+import { failed, isAbsorbing, LegError, RefundAccountError, refuse, undelivered } from './executor.js'
 
 export const BOLTZ_EXECUTOR_ID = 'boltz-swap'
 
@@ -225,7 +225,7 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
       // Once the bytes may have gone out, a missed read of the chain never ends the leg: coins may be locked in it, and the refund height decides.
       if (stepped.phase === 'failed') return current.phase === 'signed' ? stepped : current
       locked = stepped.phase === 'done'
-      current = locked ? { ...stepped, phase: 'confirming' } : stepped
+      current = locked ? { ...undelivered(stepped), phase: 'confirming' } : stepped
       if (!locked) return current
     }
 

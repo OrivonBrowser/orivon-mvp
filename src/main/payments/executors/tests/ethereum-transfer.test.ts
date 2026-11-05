@@ -99,7 +99,7 @@ describe('an Ether transfer', () => {
     r.eth.world.receipts.set(state.txid, { receipt: receiptOf(state.txid, 1), verified: false })
     expect((await executor.advance(state, r.signal)).phase).toBe('broadcast')
     r.eth.world.receipts.set(state.txid, { receipt: receiptOf(state.txid, 1), verified: true })
-    expect((await executor.advance(state, r.signal)).phase).toBe('done')
+    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'done', delivered: ONE_TENTH.toString() })
   })
 
   it('a status-0 receipt never resolves done', async () => {
@@ -252,7 +252,7 @@ describe('a token transfer', () => {
     expect((await settle({ token: USDC, to: PAYEE, amount: 24_999_999n })).phase).toBe('failed')
     expect((await settle({ token: USDC, to: '0x3333333333333333333333333333333333333333', amount: 25_000_000n })).phase).toBe('failed')
     expect((await settle({ token: '0xdAC17F958D2ee523a2206206994597C13D831ec7', to: PAYEE, amount: 25_000_000n })).phase).toBe('failed')
-    expect((await settle({ token: USDC, to: PAYEE, amount: 25_000_000n })).phase).toBe('done')
+    expect(await settle({ token: USDC, to: PAYEE, amount: 25_000_000n })).toMatchObject({ phase: 'done', delivered: '25000000' })
   })
 
   it('refuses a token transfer when the address holds the tokens but not the fee', async () => {
