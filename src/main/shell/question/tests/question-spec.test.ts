@@ -162,6 +162,14 @@ describe('the rows a question may carry', () => {
     expect(normaliseSpec(spec({ risk: 'green' as never })).risk).toBeUndefined()
   })
 
+  it('keeps the look of a badge when every field of it reads again, and drops a look altered on the way', () => {
+    const look = { by: 'Attila', graded: undefined, added: { id: 'audited', label: 'Audited', tone: '#2563eb', ink: { light: '#1e3a8a', dark: '#bfdbfe' }, icon: undefined, note: undefined } }
+    expect(normaliseSpec(spec({ badge: { level: 4, by: 'Attila', look } })).badge).toEqual({ level: 4, by: 'Attila', look })
+    const altered = { ...look, added: { ...look.added, tone: 'red' } }
+    expect(normaliseSpec(spec({ badge: { level: 4, by: 'Attila', look: altered } })).badge).toEqual({ level: 4, by: 'Attila' })
+    expect(normaliseSpec(spec({ badge: { level: null, look } })).badge).toEqual({ level: null })
+  })
+
   it('keeps a badge with a level from 1 to 4 or none, and the provider only beside a level', () => {
     expect(normaliseSpec(spec({ badge: { level: 4, by: ' Attila‮ ' } })).badge).toEqual({ level: 4, by: 'Attila' })
     expect(normaliseSpec(spec({ badge: { level: null, by: 'Attila' } })).badge).toEqual({ level: null })

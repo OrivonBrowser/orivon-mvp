@@ -168,6 +168,19 @@ export function scoreFilterStartDelayMs (): number | undefined {
   return Number.isFinite(delay) && delay >= 0 ? delay : undefined
 }
 
+/**
+ * How long after the browser starts the marks of the Web3 Score providers are first asked for, as `scoreFilterStartDelayMs`
+ * says for the block lists: 20 seconds in an ordinary build, and in a test build none unless a suite sets
+ * `ORIVON_TEST_SCORE_MARKS_DELAY_MS`.
+ */
+export function scoreMarksStartDelayMs (): number | undefined {
+  if (!SEAM_ENABLED) return 20_000
+  const raw = process.env['ORIVON_TEST_SCORE_MARKS_DELAY_MS']
+  if (raw === undefined || raw.trim() === '') return undefined
+  const delay = Number(raw)
+  return Number.isFinite(delay) && delay >= 0 ? delay : undefined
+}
+
 /** Test builds only: beacon servers to ask for a fresh checkpoint in place of the real ones (comma-separated origins); undefined in an ordinary build. */
 export function testBeaconApis (): readonly string[] | undefined {
   return SEAM_ENABLED ? list(process.env['ORIVON_TEST_BEACON_APIS']) : undefined

@@ -31,7 +31,8 @@ export interface ShellSofteningDeps {
 export function badgeOf (score: Web3Score): QuestionBadge | undefined {
   if (score.overridden) return { level: score.level }
   if (score.pending || score.unreachable || score.noProvider) return undefined
-  if (score.judgedBy !== undefined) return { level: score.level, by: score.judgedBy }
+  const by = score.judgedBy ?? score.look?.by
+  if (by !== undefined) return { level: score.level, by, ...(score.look === undefined ? {} : { look: score.look }) }
   return score.unscored ? { level: null } : { level: score.level }
 }
 

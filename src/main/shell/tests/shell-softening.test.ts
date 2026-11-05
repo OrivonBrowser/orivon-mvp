@@ -9,7 +9,7 @@ const TAB = 31
 
 const SCORE: Web3Score = {
   level: 4, overridden: false, judgedBy: 'Attila', disagreeing: [], warnings: [], pending: false, asking: false, delivery: 3, deliveryOverridden: false, localDev: false,
-  unscored: false, noProvider: false, unreachable: false, unprotected: false, server: undefined
+  unscored: false, noProvider: false, unreachable: false, markPending: false, unprotected: false, server: undefined
 }
 
 /** The first provider in the order judged Level 4, and none warns. */
@@ -62,7 +62,23 @@ describe('shownScoreOf', () => {
   })
 })
 
+const GRADED = { id: 'web3', label: 'Web3', tone: '#16a34a', ink: { light: '#14532d', dark: '#bbf7d0' }, icon: undefined, note: undefined }
+const ADDED = { id: 'audited', label: 'Audited', tone: '#2563eb', ink: { light: '#1e3a8a', dark: '#bfdbfe' }, icon: undefined, note: undefined }
+const LOOK = { by: 'Attila', graded: GRADED, added: ADDED }
+
 describe('badgeOf', () => {
+  it('carries the look of the provider that judged the level', () => {
+    expect(badgeOf({ ...SCORE, look: LOOK })).toEqual({ level: 4, by: 'Attila', look: LOOK })
+  })
+
+  it('names the provider whose look is drawn when the level shown is not its own', () => {
+    expect(badgeOf({ ...SCORE, judgedBy: undefined, look: LOOK })).toEqual({ level: 4, by: 'Attila', look: LOOK })
+  })
+
+  it('gives a developer override no look', () => {
+    expect(badgeOf({ ...SCORE, overridden: true, judgedBy: undefined, level: 2, look: LOOK })).toEqual({ level: 2 })
+  })
+
   it('names the level and the provider that judged it', () => {
     expect(badgeOf(SCORE)).toEqual({ level: 4, by: 'Attila' })
   })
