@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { BIP84, ownAddress } from '../../../wallet/btc/tests/psbt-fixtures.js'
-import { MAX_ADDRESSES, MAX_OWN_INDEXES, allocateGroup, takeUnusedIndex } from '../../../wallet/address-groups.js'
+import { MAX_ADDRESSES, MAX_OWN_INDEXES, allocateGroup, ownIndexesOf, takeUnusedIndex } from '../../../wallet/address-groups.js'
+import type { TriageState } from '../../../wallet/address-groups.js'
 import { OWN_INDEX_LABEL, cryptoPanels } from '../address-table.js'
 import { mainIndexes } from '../balances.js'
 import { confirmedCoinsOf, paymentsFreshBitcoin, paymentsSpendableBitcoin } from '../bitcoin-own-coins.js'
 import { BTC_ADDRESS_0, walletFixture } from './wallet-fixture.js'
 
 const refusedAs = (reason: string): { ok: false, reason: string } => ({ ok: false, reason })
-const ACCEPT = (): undefined => undefined
+const ACCEPT = (_candidate?: unknown): undefined => undefined
 const NEVER_STOPPED = new AbortController().signal
 
 describe('a fresh Bitcoin address for a payment\'s refund', () => {
@@ -59,7 +60,7 @@ describe('a fresh Bitcoin address for a payment\'s refund', () => {
 })
 
 describe('an index is taken last, once the address is made and judged', () => {
-  const taken = (triage: { state: () => { ownIndexes?: Record<string, number[]> } }): number[] => triage.state().ownIndexes?.['BTC_0_1'] ?? []
+  const taken = (triage: { state: () => TriageState }): readonly number[] => ownIndexesOf(triage.state(), 'BTC_0_1')
 
   it('is not taken for an address the caller cannot use, however often it is asked: the cap is not used up by a failure that repeats', async () => {
     const { service, triage } = await walletFixture()
