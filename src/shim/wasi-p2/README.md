@@ -30,7 +30,11 @@ modules, and the port ships that output under `<program>.p2/` beside the program
 command is `jco-output.ts`'s `transpileCommand`, which `spawn`'s refusal of a raw component prints. Its
 `--async-imports` are `jco-output.ts`'s `ASYNC_IMPORTS`: the imports this host answers with a
 promise, which the output must let suspend through JSPI. `spawn` refuses output that lowers any of
-them synchronously, naming each.
+them synchronously, naming each. A local node's component has one import beyond WASI,
+`orivon:node/chain#request` (`../../../resources/wit/orivon-node.wit`), answered by the local-node host
+and never by this one: `nodeTranspileCommand` and `unmarkedNodeAsyncImports` add it to those lists for the
+node's start, and `componentImports` serves no `orivon:node` member, so `spawn` of a program that imports it
+finds nothing to call.
 
 **A logic component is socketless.** An integration that computes
 ([`ADR-TBD`](../../../docs/decisions/ADR-TBD-integration-hosting-and-reach-classes.md)) runs a

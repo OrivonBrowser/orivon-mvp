@@ -1,0 +1,126 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ChainResult } from '../../../protocols/local-node/protocol.js'
+import { MAX_OPEN_CHAIN_CALLS, NODE_CHAIN_PRINCIPAL, createNodeChainAnswerer } from '../node-chain-answerer.js'
+import type { NodeChainDeps } from '../node-chain-answerer.js'
+
+interface Asked { readonly principal: string, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly signal: AbortSignal, readonly background: boolean | undefined, settle: (value: unknown) => void, fail: (error: unknown) => void }
+
+function setup (overrides: Partial<NodeChainDeps> = {}, hasRouter = true) {
+  const asked: Asked[] = []
+  const router = {
+    callInternal: async (principal: string, code: string, fn: string, args: readonly unknown[], options: { signal?: AbortSignal, background?: true }) => await new Promise<unknown>((resolve, reject) => {
+      asked.push({ principal, code, fn, args, signal: options.signal as AbortSignal, background: options.background, settle: resolve, fail: reject })
+    })
+  }
+  const answerer = createNodeChainAnswerer({
+    router: () => hasRouter ? router as unknown as ReturnType<NodeChainDeps['router']> : undefined,
+    code: 'GNOSIS_NET_0_1',
+    functions: new Set(['chainId', 'blockNumber', 'sendRawTransaction']),
+    ...overrides
+  })
+  const replies: ChainResult[] = []
+  const reply = (result: ChainResult): void => { replies.push(result) }
+  return { asked, answerer, replies, reply }
+}
+
+const flush = async (): Promise<void> => { await new Promise((resolve) => setImmediate(resolve)) }
+
+afterEach(() => { vi.useRealTimers() })
+
+describe('answering a node\'s call for the chain', () => {
+  it('makes the call as the browser itself, on the code it was given, for work no tab asked for, and hands back what the router answered', async () => {
+    const t = setup()
+    t.answerer.answer({ id: 1, fn: 'blockNumber', args: [] }, t.reply)
+    expect(t.asked).toHaveLength(1)
+    expect(t.asked[0]).toMatchObject({ principal: NODE_CHAIN_PRINCIPAL, code: 'GNOSIS_NET_0_1', fn: 'blockNumber', args: [], background: true })
+    t.asked[0]?.settle('0x10')
+    await flush()
+    expect(t.replies).toEqual([{ ok: true, value: '0x10' }])
+  })
+
+  it('refuses a function it was not told to serve without asking the router', () => {
+    const t = setup()
+    t.answerer.answer({ id: 1, fn: 'getStorageAt', args: [] }, t.reply)
+    expect(t.replies).toEqual([{ ok: false, failure: 'invalid' }])
+    expect(t.asked).toEqual([])
+  })
+
+  it('answers unavailable while the standards do not exist, and when the router has no provider for the code', async () => {
+    const none = setup({}, false)
+    none.answerer.answer({ id: 1, fn: 'chainId', args: [] }, none.reply)
+    expect(none.replies).toEqual([{ ok: false, failure: 'unavailable' }])
+    const t = setup()
+    t.answerer.answer({ id: 2, fn: 'chainId', args: [] }, t.reply)
+    t.asked[0]?.fail(Object.assign(new Error('no provider'), { code: 'unavailable' }))
+    await flush()
+    expect(t.replies).toEqual([{ ok: false, failure: 'unavailable' }])
+  })
+
+  it('carries the router\'s error codes it knows, and reads any other failure as unavailable', async () => {
+    const t = setup()
+    for (const code of ['denied', 'limit', 'timeout', 'invalid', 'something-else']) {
+      t.answerer.answer({ id: 1, fn: 'chainId', args: [] }, t.reply)
+      t.asked.at(-1)?.fail(Object.assign(new Error('x'), { code }))
+    }
+    t.answerer.answer({ id: 2, fn: 'chainId', args: [] }, t.reply)
+    t.asked.at(-1)?.fail('not even an error')
+    await flush()
+    expect(t.replies).toEqual([
+      { ok: false, failure: 'denied' },
+      { ok: false, failure: 'limit' },
+      { ok: false, failure: 'timeout' },
+      { ok: false, failure: 'invalid' },
+      { ok: false, failure: 'unavailable' },
+      { ok: false, failure: 'unavailable' }
+    ])
+  })
+
+  it('refuses a ninth call while eight are open, and serves again when one ends', async () => {
+    const t = setup()
+    for (let id = 0; id < MAX_OPEN_CHAIN_CALLS; id += 1) t.answerer.answer({ id, fn: 'blockNumber', args: [] }, t.reply)
+    t.answerer.answer({ id: 99, fn: 'blockNumber', args: [] }, t.reply)
+    expect(t.replies).toEqual([{ ok: false, failure: 'limit' }])
+    expect(t.asked).toHaveLength(MAX_OPEN_CHAIN_CALLS)
+    t.asked[0]?.settle('0x1')
+    await flush()
+    t.answerer.answer({ id: 100, fn: 'blockNumber', args: [] }, t.reply)
+    expect(t.asked).toHaveLength(MAX_OPEN_CHAIN_CALLS + 1)
+  })
+
+  it('stops a call that takes too long, answers a timeout, and drops the answer that comes late', async () => {
+    vi.useFakeTimers()
+    const t = setup({ timeoutMs: 20_000 })
+    t.answerer.answer({ id: 1, fn: 'blockNumber', args: [] }, t.reply)
+    await vi.advanceTimersByTimeAsync(19_999)
+    expect(t.replies).toEqual([])
+    await vi.advanceTimersByTimeAsync(1)
+    expect(t.replies).toEqual([{ ok: false, failure: 'timeout' }])
+    expect(t.asked[0]?.signal.aborted).toBe(true)
+    t.asked[0]?.settle('0x1')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(t.replies).toHaveLength(1)
+  })
+
+  it('makes a transaction\'s call once: it asks the router a single time however it ends', async () => {
+    vi.useFakeTimers()
+    const t = setup({ timeoutMs: 1_000 })
+    t.answerer.answer({ id: 1, fn: 'sendRawTransaction', args: ['0xf86c'] }, t.reply)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(t.replies).toEqual([{ ok: false, failure: 'timeout' }])
+    expect(t.asked.filter((call) => call.fn === 'sendRawTransaction')).toHaveLength(1)
+  })
+
+  it('stops every call in flight when the process is gone and replies to none of them', async () => {
+    const t = setup()
+    t.answerer.answer({ id: 1, fn: 'blockNumber', args: [] }, t.reply)
+    t.answerer.answer({ id: 2, fn: 'chainId', args: [] }, t.reply)
+    t.answerer.stop()
+    expect(t.asked.every((call) => call.signal.aborted)).toBe(true)
+    t.asked[0]?.settle('0x1')
+    t.asked[1]?.fail(Object.assign(new Error('aborted'), { code: 'closed' }))
+    await flush()
+    expect(t.replies).toEqual([])
+    t.answerer.answer({ id: 3, fn: 'chainId', args: [] }, t.reply)
+    expect(t.asked).toHaveLength(3)
+  })
+})

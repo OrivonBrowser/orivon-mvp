@@ -46,8 +46,27 @@ export function failure (stage: FailureStage, message: string): FromNode {
   return { type: 'failed', stage, message: message.length > MAX_FAILURE_MESSAGE ? `${message.slice(0, MAX_FAILURE_MESSAGE - 1)}…` : message }
 }
 
+/**
+ * How a call main made for a node ended, spelt as the browser's error codes. Main is asked for the chain by a kind whose component imports it
+ * (the Swarm node's `orivon:node/chain`); every other kind never asks.
+ */
+export const CHAIN_FAILURES = ['unavailable', 'timeout', 'denied', 'limit', 'invalid', 'closed'] as const
+export type ChainFailure = typeof CHAIN_FAILURES[number]
+
+export type ChainResult =
+  | { readonly ok: true, readonly value: unknown }
+  | { readonly ok: false, readonly failure: ChainFailure }
+
+/** One function of the chain's standard code, asked of the browser: its arguments in the shape the standard declares, its answer in the shape the standard returns. A signal that fires when the answer is no longer wanted. */
+export type ChainAnswer = (fn: string, args: readonly unknown[], signal: AbortSignal) => Promise<ChainResult>
+
+/** How long a call for the chain may take before the node's import answers a reason and main stops it. *Provisional*: the node does nothing else while it waits, and the answer times of the provider that serves the chain, once there is one, would settle the figure. */
+export const CHAIN_CALL_TIMEOUT_MS = 20_000
+
 export type ToNode =
   | { readonly type: 'start', readonly config: LocalNodeConfig }
+  /** The answer to a `chain-call`, with the same `id`. */
+  | ({ readonly type: 'chain-reply', readonly id: number } & ChainResult)
   /** The answer to a `route-ask`: where the route is now, or why there is none. */
   | { readonly type: 'route', readonly id: number, readonly endpoint?: RouteEndpoint, readonly refusal?: string }
   /** The route the node was given is gone (the tunnel's process restarted): ask again before the next connection. */
@@ -69,6 +88,8 @@ export type FromNode =
   | { readonly type: 'failed', readonly stage: FailureStage, readonly message: string }
   /** A routed node needs the route's address: main answers with a `route` message carrying the same `id`. */
   | { readonly type: 'route-ask', readonly id: number }
+  /** The node asks for one function of the chain: main answers with a `chain-reply` carrying the same `id`. */
+  | { readonly type: 'chain-call', readonly id: number, readonly fn: string, readonly args: readonly unknown[] }
 
 /** What main knows about a node. */
 export type LocalNodeState =

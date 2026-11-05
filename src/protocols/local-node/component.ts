@@ -5,7 +5,7 @@
 // between the check and the run. Entered through the WASI host
 // (src/shim/wasi-p2/run.ts).
 
-import { isJcoOutput, instantiateComponent, transpileCommand, unmarkedAsyncImports } from '../../shim/wasi-p2/run.js'
+import { isJcoOutput, instantiateComponent, nodeTranspileCommand, unmarkedNodeAsyncImports } from '../../shim/wasi-p2/run.js'
 import type { GetCoreModule, Instantiate } from '../../shim/wasi-p2/run.js'
 import { PinMismatch, readPinned } from './pinned-file.js'
 import type { PinnedFile } from './protocol.js'
@@ -52,8 +52,8 @@ export async function loadComponent (directory: string, name: string, pins: read
   const glueBytes = await readPinned(directory, pins, glueFile)
   const glue = glueBytes.toString('utf8')
   if (!isJcoOutput(glue)) throw new Error(`${glueFile} is not jco's output for a component`)
-  const unmarked = unmarkedAsyncImports(glue)
-  if (unmarked.length > 0) throw new Error(`the component was not transpiled for this host (${unmarked.join(', ')}): ${transpileCommand(`${name}.wasm`)}`)
+  const unmarked = unmarkedNodeAsyncImports(glue)
+  if (unmarked.length > 0) throw new Error(`the component was not transpiled for this host (${unmarked.join(', ')}): ${nodeTranspileCommand(`${name}.wasm`)}`)
   const running = withoutDebugLog(glue)
   const runningBytes = running === glue ? glueBytes : Buffer.from(running)
   const instantiate = seams.instantiate === undefined

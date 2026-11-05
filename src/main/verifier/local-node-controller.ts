@@ -9,12 +9,13 @@
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { NodeIdentity } from '../../protocols/local-node/kind.js'
-import type { LocalNodeConfig, LocalNodeState, PinnedFile, RouteEndpoint } from '../../protocols/local-node/protocol.js'
+import type { ChainResult, LocalNodeConfig, LocalNodeState, PinnedFile, RouteEndpoint } from '../../protocols/local-node/protocol.js'
 import { HostLifecycle } from './host-lifecycle.js'
 import { RefusedToStart } from './process-supervisor.js'
 import type { HostProcess, ProcessInfo } from './process-supervisor.js'
 import type { ArtifactStatus } from './local-node-artifact.js'
 import { LocalNodeSupervisor } from './local-node-supervisor.js'
+import type { NodeChainAnswerer, NodeChainCall } from './node-chain-answerer.js'
 
 /** Within the 30 s a mount may take, how long `ensure` waits for the node to find its peers. */
 export const READY_WAIT_MS = 20_000
@@ -63,6 +64,8 @@ export interface ControllerDeps {
   /** What the person chose that the kind turns into arguments, read at each start so a change reaches the next one. */
   readonly options?: () => Readonly<Record<string, string>>
   readonly componentName: string
+  /** The chain, for a node whose component imports it: made through the standards, answered to the process. Absent: every ask of the chain is `unavailable`. */
+  readonly chain?: NodeChainAnswerer
   /** Removes a file, none being no error: for `forget`, which a test replaces. */
   readonly remove?: (path: string) => Promise<void>
   readonly readyWaitMs?: number
@@ -106,8 +109,8 @@ export class LocalNodeController {
       fork: deps.fork,
       config: async () => await this.configure(),
       events: {
-        starting: () => { this.starts += 1; this.set({ state: 'starting' }) },
-        idle: () => { this.set({ state: 'off' }) },
+        starting: () => { this.starts += 1; deps.chain?.stop(); this.set({ state: 'starting' }) },
+        idle: () => { deps.chain?.stop(); this.set({ state: 'off' }) },
         failed: (stage) => {
           this.portWasTaken = stage === 'port'
           if (stage === 'port') deps.apiPortTaken?.()
@@ -115,8 +118,10 @@ export class LocalNodeController {
         listening: () => {},
         peers: (count) => { this.set(this.current.state === 'ready' ? { state: 'ready', peers: count } : { state: 'starting', peers: count }) },
         ready: (peers) => { this.set({ state: 'ready', peers }) },
+        chainCall: (call) => { this.answerChain(call) },
         routeAsk: (id) => { this.answerRoute(id).catch((error: unknown) => { console.error(`[${deps.kind.name}] answering the node's ask for its route failed:`, error) }) },
         down: (reason, restarting) => {
+          deps.chain?.stop()
           if (this.refusal !== undefined) { this.refusal = undefined; return }
           console.error(`[${deps.kind.name}] ${reason}`)
           // A node that will not be forked again, other than because its port was taken (its next start is then fresh), is not tried again until the memory of it fades.
@@ -227,6 +232,7 @@ export class LocalNodeController {
   }
 
   stop (): void {
+    this.deps.chain?.stop()
     this.stopWatchingRoute?.()
     this.lifecycle.dispose()
     this.supervisor.stop()
@@ -324,6 +330,16 @@ export class LocalNodeController {
     } catch (error) {
       answer({ refusal: error instanceof Error ? error.message : 'the tunnel is not available' })
     }
+  }
+
+  /** The node asks for one function of the chain; the outcome goes back to the process that asked, and to no successor that reuses its ids. */
+  private answerChain (call: NodeChainCall): void {
+    const asker = this.starts
+    const reply = (result: ChainResult): void => {
+      if (asker === this.starts) this.supervisor.send({ type: 'chain-reply', id: call.id, ...result })
+    }
+    if (this.deps.chain === undefined) reply({ ok: false, failure: 'unavailable' })
+    else this.deps.chain.answer(call, reply)
   }
 
   private async settled (): Promise<LocalNodeState> {

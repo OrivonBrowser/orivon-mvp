@@ -24,6 +24,7 @@ interface NodeKind extends NodeIdentity {
   arguments: (config: LocalNodeConfig) => string[] // argv of the component, the program name first
   prepare: (dataDir: string, apiPort: number) => Promise<void> // the config files it reads from its data directory, for this run's port
   watchReadiness: (deps: ReadinessDeps) => Readiness // posts `listening` and `ready`; sees every log line
+  imports?: (asks: BrowserAsks) => Record<string, Record<string, unknown>> // what the component imports beyond WASI 0.2; absent, it gets WASI alone
 }
 ```
 
@@ -119,6 +120,17 @@ the real directory, so a symlink cannot lead out. A dangling symlink is refused 
 for writing would create what it points at. A check followed by an open leaves a window for a link
 swapped in between; nothing the component can do makes a link, and a local process able to is
 already inside the profile.
+
+**A kind may give its component one import of the browser, and only that kind gets it.** `imports` hands the glue what the world imports
+beyond WASI 0.2, by interface name, from what the host can ask of the browser (`BrowserAsks`: today the chain, as one function of a standard
+code at a time). The Swarm node's is `orivon:node/chain` ([`../swarm-node/`](../swarm-node/), [`../../../resources/wit/orivon-node.wit`](../../../resources/wit/orivon-node.wit));
+the IPFS node's kind has none, so its glue is given WASI alone. An import the browser answers later is lowered asynchronously, so
+[`component.ts`](component.ts) refuses to start a node whose output has the Swarm import marked as anything else, as it refuses a missing
+JSPI marker on a WASI import (`unmarkedNodeAsyncImports` in [`../../shim/wasi-p2/jco-output.ts`](../../shim/wasi-p2/jco-output.ts)). The
+process posts `chain-call` on its parent port and main answers with a `chain-reply` carrying the same `id` ([`chain-source.ts`](chain-source.ts));
+main's side, which names the functions it will serve, caps the calls open at once, times each one and stops them all when the process goes, is
+[`../../main/verifier/node-chain-answerer.ts`](../../main/verifier/node-chain-answerer.ts). A node's thread waits on an import that has not
+answered (see the Swarm node's design notes), so each call is bounded.
 
 **The component runs where JSPI is on.** jco's output suspends through `WebAssembly.Suspending`, which
 Electron 44's utility processes have without a flag. No other route is needed. The core modules
