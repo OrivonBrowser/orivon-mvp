@@ -5301,3 +5301,30 @@ PT-IX-06a-1  Each built-in's mark is the right service's and reads on the light 
   Evidence:  A screenshot of Network nodes, Search and Payments, of one integration's page and of the popup, in each theme on each system
   Status:    open
 ````
+### IX-13a EthFS as pure code: a file is read and every byte checked against its pointer, and a write is planned as ordered transactions
+
+````
+PT-IX-13a-1  Ethereum's own contracts accept the transactions the library plans, at the pointers it names
+  Added:     2026-11-05, IX-13a, branch wip/int-IX-13a
+  Check:     That the creation code and the calldata src/protocols/ethfs plans are what the Safe Singleton Factory and the FileStore accept, and that the pointers it names before anything is sent are the addresses they deploy to
+  Why here:  The unit tests run a plan against a model of the factory and the store written from their source, and read their vectors from files. Only a node running the real contracts shows that the model is right about the creation code, the CREATE2 address and the encoding of createFileFromPointers.
+  Setup:     This branch's tree, the URL of an Ethereum mainnet (or Sepolia) node, reads only: nothing is signed or sent. A scratch vitest spec kept outside the commit that builds an EthfsReader over that node's eth_call, eth_getCode and eth_getStorageAt and imports planWrite from src/protocols/ethfs/write.ts; run it through the heavy wrapper.
+  Steps:     1. Plan a write of 1,500 random bytes under a filename nobody has used. 2. Send the first transaction's data to the factory with eth_call and compare the 20-byte answer with the transaction's pointer. 3. Send the plan's second transaction with eth_call and read the error. 4. Read an existing file with readEthfsFile (a two-chunk one such as absence-0.0.1.js.gz), plan a write of the bytes it returned under a new filename, and check the plan has only the file transaction. 5. Send that transaction with eth_call and decode the answer as the result of createFileFromPointers; compare its pointer with the plan's filePointer and with the pointer the file read from. 6. Send both transactions of steps 1 and 4 with eth_estimateGas and compare with estimatedGas.
+  Expected:  Step 2: the answer ends with the planned pointer. Step 3: a revert, because the chunk the file lists has no code yet. Step 4: one transaction and two existing chunks. Step 5: the same pointer three times. Step 6: each figure within about 3 percent of the node's.
+  Failure:   A different address in step 2: the creation code or the salt is not the FileStore's. A success in step 3: the file call does not need its chunks. A different pointer in step 5: the File is encoded differently from the store's, so an eth:// address named before sending would be wrong. A figure far from the node's in step 6: the gas model has drifted from the contracts.
+  Evidence:  The scratch spec's printed pointers and gas figures
+  Status:    open
+````
+
+````
+PT-IX-13a-2  A file planned and signed with a test account is stored on Sepolia and reads back verified
+  Added:     2026-11-05, IX-13a, branch wip/int-IX-13a
+  Check:     That the whole plan, sent in its order from an account, creates a File that readEthfsFile reads back chunk by chunk with every slice verified, at the pointer the plan named
+  Why here:  Nothing in the unit tests spends gas or waits for a block; only a real chain shows that each transaction's limit is enough, that the order is the one the store needs, and that a file written this way is read by the store's own readFile as well.
+  Setup:     The scratch spec of PT-IX-13a-1, a Sepolia node URL, and a throwaway account holding a few Sepolia ether (never a real key). A file of about 60,000 bytes from encodeUpload with gzip on, so the plan has three chunks.
+  Steps:     1. Plan the write with chainId 11155111 and a filename under a folder from inFolder. 2. Sign each planned transaction with the account and send them in order, waiting for each receipt. 3. Read the file back with readEthfsFile over the same node and decode it with decodeStored and uploaderEncoding. 4. Call the store's readFile for the filename and compare its text with the bytes read in step 3. 5. Plan the same write again.
+  Expected:  Step 2: every receipt succeeded and none used more than the transaction's gas. Step 3: verified is true, filePointer equals the plan's, and the decoded bytes equal the original. Step 4: the same text. Step 5: alreadyPublished is true and there are no transactions.
+  Failure:   A receipt that ran out of gas: a gas model is too low. A revert on the file transaction: the chunks were not all on chain, or the order is wrong. A different text in step 4: the chunks are cut or joined differently from the store's.
+  Evidence:  The receipts' hashes and gas used, and the printed pointers
+  Status:    open
+````
