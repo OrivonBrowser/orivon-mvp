@@ -69,6 +69,9 @@ const MAX_USES = 16
 const MAX_WHY = 160
 const MAX_PAYLOAD = 2 ** 30
 
+/** The start of the id of the row Orivon makes for an app a person chose to take a scheme's links. A manifest's `link-scheme` entry may not use it. */
+export const CHOICE_ROW_ID_PREFIX = 'links-'
+
 /** What a manifest's `integrations` read to: the entries that load and a note for each thing skipped. */
 export interface IntegrationsRead {
   readonly integrations: readonly Integration[] | undefined
@@ -112,6 +115,10 @@ export function readIntegrations (manifest: Fields, pinned = false): Integration
     const path = `integrations[${String(index)}]`
     const read = pinned ? readEntryOrSkip(entry, path) : readEntry(entry, path)
     if (typeof read === 'string') { ignored.push(read); return }
+    if (!pinned && read.type === 'link-scheme' && read.id.startsWith(CHOICE_ROW_ID_PREFIX)) {
+      ignored.push(`${path}.id ${describeValue(read.id)} starts with "${CHOICE_ROW_ID_PREFIX}", which Orivon keeps for the row of an app the person chose: skipped`)
+      return
+    }
     if (ids.has(read.id)) {
       const repeated = `${path}.id repeats an earlier entry: ${describeValue(read.id)}`
       if (!pinned) reject(repeated)

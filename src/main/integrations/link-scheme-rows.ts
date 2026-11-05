@@ -8,11 +8,10 @@ import { add, backToBuiltIn, remove, replaceActive } from '../../integrations/re
 import type { RegistryEdit, RegistryReplacement } from '../../integrations/registry-edit.js'
 import { entriesOf } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
-import { declarationHashOf, readIntegrations } from '../../loader/manifest/integrations.js'
+import { CHOICE_ROW_ID_PREFIX, declarationHashOf, readIntegrations } from '../../loader/manifest/integrations.js'
 import { askEachTimeRow } from './builtins/link-schemes.js'
 
 const TYPE = 'link-scheme'
-const ID_PREFIX = 'links-'
 const MAX_NAME_LENGTH = 60
 
 /** What a person who chose an app is reading: the app's own address, never a name it gave itself. */
@@ -26,10 +25,14 @@ export interface Handler {
  * one row, and a character a declaration's id may not hold ('+', '.') becomes a hyphen.
  */
 function choiceDeclaration (scheme: string, name: string): Integration {
-  return { type: TYPE, id: `${ID_PREFIX}${scheme.replace(/[+.]/gu, '-')}`, name: name.slice(0, MAX_NAME_LENGTH), schemes: [scheme] }
+  return { type: TYPE, id: `${CHOICE_ROW_ID_PREFIX}${scheme.replace(/[+.]/gu, '-')}`, name: name.slice(0, MAX_NAME_LENGTH), schemes: [scheme] }
 }
 
-/** Whether `entry` is the row the browser made for the app the person chose, as opposed to an integration they installed. */
+/**
+ * Whether `entry` is the row the browser made for the app the person chose, as opposed to an integration they installed. The id
+ * decides: a manifest's link-scheme entry cannot carry the choice rows' prefix (the loader skips it), so no installed integration
+ * passes for a choice row.
+ */
 export function isChoiceRow (entry: IntegrationEntry): boolean {
   const declaration = entry.declaration
   if (entry.builtIn || declaration?.type !== TYPE || declaration.schemes.length !== 1 || entry.key !== declaration.schemes[0]) return false
