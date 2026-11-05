@@ -62,7 +62,7 @@ it would from its own page, with nothing of its own running or granted.
   anything. Clearing Cached files under Privacy reaches them, and it clears the whole IPFS store, other sites' and integrations' files included.
 - The libraries, the files and the kept version of a site go in a step of their own after the removals (*libraries and files its
   integrations left*). When it could not finish, the person is told Orivon tries again at its next start. It does so for the sites written down
-  as owed a release (`releases-owed.json`: a release that answered stuck or was cut short, from a Delete or from the Integrations page, and an install that crashed after its pin), and
+  as owed a release (`releases-owed.json`: a release that answered stuck or was cut short, from a Delete or from the Integrations page, and an install that was cut short with its files pinned for a site that held no row; an install that adds a row of the site takes the entry back, so a library kept alone is never released by it), and
   never by looking at what the registry holds, since a library added alone from a site kept offline looks the same as a leftover and a
   registry that did not load looks empty to every site; it does nothing when `installed.json` was not read whole. The words go on the list
   when the first list read after the answer no longer shows the site, since its panel goes with it, and are dropped when it still does.

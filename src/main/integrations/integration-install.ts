@@ -22,7 +22,7 @@ export interface IntegrationInstall extends InstallEntryPoints {
    */
   readonly releaseIfLast: (origin: string) => Promise<Release>
   /**
-   * Tries again the release of every site that is owed one (`releaseIfLast` answered `stuck`, or was cut short); the sites released. Run at the start, since nothing else asks again.
+   * Tries again the release of every site that is owed one (`releaseIfLast` answered `stuck` or was cut short, or an install was cut short with files pinned for a site that held no row); the sites released. Run at the start, since nothing else asks again.
    * Nothing is released by what the registry holds, and nothing at all when the rows were not read whole.
    */
   readonly releaseLeftovers: () => Promise<string[]>

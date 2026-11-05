@@ -241,10 +241,13 @@ It answers `stays`, `released` or `stuck` (so it can be asked again), and the De
 install is a library. The service answers at once, without taking a turn, a site that keeps an integration (`stays`) and a site that holds
 nothing here (no row but a built-in or a chosen-app row, and no folder of files, whether or not its pin can be read), since an install that is
 asking its question holds the turn; a site that holds a library or the folder of its files waits its turn. The list of releases owed
-(`releases-owed.ts`) holds a site from the moment `releaseIfLast` begins to remove anything, and from the moment an install is about to pin its
-files, until the site was released or is seen to keep an integration. So a Delete or a removal from the Integrations page whose release answered
-`stuck` or was cut short, and an install that crashed after its pin, leave the site on it. `releaseLeftovers` asks `releaseIfLast` at the start for
-those sites only, and a site that throws does not stop the others. Nothing is ever
+(`releases-owed.ts`) holds a site from the moment `releaseIfLast` begins to remove anything, until the site was released or is seen to keep an
+integration. An install writes a site down too, but only when it is about to pin files for a site that holds no row (a library kept alone is a
+row), and takes the entry back when it adds a row of the site or when the files are taken back: what a crash leaves is then a folder, never a
+library the person added. So a Delete or a removal from the Integrations page whose release answered `stuck` or was cut short, and an install
+that was cut short with its files pinned, leave the site on it. A Delete that finds the rows not read whole answers `stuck` for a site that seems
+to hold libraries or files and writes it down, without removing anything. `releaseLeftovers` asks `releaseIfLast` at the start for those sites
+only, and a site that throws does not stop the others. Nothing is ever
 released by what the registry holds: a library added alone from a site the person keeps offline looks like a leftover, and a registry that
 did not load looks empty to every site. So the answer is `stays`, and the start does nothing, whenever `installed.json` was not read whole
 (`IntegrationsService.loadedWhole`: the file could not be read, or a row of it was left out), and in a private window. `extensionsCarriedFrom` (in `carried-extensions.ts`) does the same

@@ -151,13 +151,17 @@ describe('the install of a profile', () => {
       await installing
     })
 
-    it('answers a site whose rows were not read whole as staying, with nothing removed', async () => {
+    it('answers a site whose rows were not read whole and that holds a library as stuck and owed, with nothing removed, and one that holds nothing as staying', async () => {
       const made = createRig()
       rigs.push(made)
       addLibrary(made, ORIGIN)
-      const service = serviceOf(made, { integrations: { ...made.integrations, loadedWhole: false } })
-      expect(await service.releaseIfLast(ORIGIN)).toBe('stays')
+      const owed = createReleasesOwed({ userData: undefined })
+      const service = serviceOf(made, { owed, integrations: { ...made.integrations, loadedWhole: false } })
+      expect(await service.releaseIfLast(ORIGIN)).toBe('stuck')
       expect(libraryRows(made)).toEqual([`${ORIGIN}#adder`])
+      expect(owed.list()).toEqual([ORIGIN])
+      expect(await service.releaseIfLast('https://nothing.example')).toBe('stays')
+      expect(owed.list()).toEqual([ORIGIN])
     })
 
     describe('at the start', () => {
@@ -165,8 +169,11 @@ describe('the install of a profile', () => {
         const made = createRig()
         rigs.push(made)
         addLibrary(made, ORIGIN)
-        expect(await serviceOf(made).releaseLeftovers()).toEqual([])
+        const owed = createReleasesOwed({ userData: undefined })
+        owed.add(KEPT)
+        expect(await serviceOf(made, { owed }).releaseLeftovers()).toEqual([KEPT])
         expect(libraryRows(made)).toEqual([`${ORIGIN}#adder`])
+        expect(owed.list()).toEqual([])
       })
 
       it('keeps the files of every site when the registry holds no row of it, since a registry that did not load looks empty', async () => {
@@ -176,24 +183,15 @@ describe('the install of a profile', () => {
         expect(await made.bundles.holdsFiles(ORIGIN)).toBe(true)
       })
 
-      it('finds the files of an install cut short after its pin: the site was written down before the pin', async () => {
-        const { made, service, owed } = await filesOnly()
-        expect(owed.list()).toEqual([ORIGIN])
-        expect(await service.releaseLeftovers()).toEqual([ORIGIN])
-        expect(await made.bundles.holdsFiles(ORIGIN)).toBe(false)
-        expect(owed.list()).toEqual([])
-      })
-
-      it('drops a site from the list that its install completed, since it keeps an integration', async () => {
+      it('leaves nothing owed by an install that completed, since the site keeps an integration', async () => {
         const file = tradeFile()
         const made = createRig({ site: { integrations: [standardDeclaration(file)], files: { 'trade.json': file } } })
         rigs.push(made)
         const owed = createReleasesOwed({ userData: undefined })
         const service = serviceOf(made, { owed })
         expect((await service.install({ hintedUrl: ORIGIN })).outcome).toBe('installed')
-        expect(owed.list()).toEqual([ORIGIN])
-        expect(await service.releaseLeftovers()).toEqual([])
         expect(owed.list()).toEqual([])
+        expect(await service.releaseLeftovers()).toEqual([])
         expect(await made.bundles.holdsFiles(ORIGIN)).toBe(true)
       })
 

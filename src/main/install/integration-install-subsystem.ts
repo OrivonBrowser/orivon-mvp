@@ -94,7 +94,7 @@ export const integrationInstallSubsystem: Subsystem = {
       allowStarts: (principal: Principal) => { ctx.integrationHost?.allowStarts(principal) },
       // After the row is unlisted and the grants are gone, so no host can start and pin again: the pins the integration's code kept in the IPFS node, and the partitions they sit in.
       forgetKept: async (principal: Principal) => { await forgetCodeFiles(principal) },
-      // The sites whose libraries or files could not be removed with their last integration: nothing else asks again.
+      // The sites whose libraries or files could not be removed with their last integration, and those an install pinned files for and did not finish: nothing else asks again.
       owed: createReleasesOwed({ userData: ctx.privateSession ? undefined : ctx.app.getPath('userData') })
     } satisfies Parameters<typeof createIntegrationInstall>[0]
     const widgets = createWidgetAdder({ loader, integrations, ask: askCaller, now: () => Date.now() })

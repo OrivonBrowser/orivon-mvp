@@ -6,7 +6,7 @@ import type { Integration } from '../../../contracts/index.js'
 import { add, addWidget } from '../../../integrations/registry-edit.js'
 import { keysOf } from '../../../integrations/registry-model.js'
 import { appRootDirectoryName } from '../../../loader/index.js'
-import { releaseIfLast, removeIntegration } from '../remove-integration.js'
+import { oweBeforePin, releaseIfLast, removeIntegration } from '../remove-integration.js'
 import type { RemoveDeps } from '../remove-integration.js'
 import { chooseHandler } from '../link-scheme-rows.js'
 import { createReleasesOwed } from '../releases-owed.js'
@@ -344,7 +344,7 @@ describe('the last row of a site', () => {
     expect(await releaseIfLast({ ...depsOf(grants), use, updateKept: { forget } }, ORIGIN)).toBe('stuck')
     const files = rig()
     expect(files.integrations.change((rows) => add(rows, installedRow(library, keysOf(library)[0] ?? '', ORIGIN))).ok).toBe(true)
-    const bundles = { release: async () => { throw new Error('busy') } }
+    const bundles = { release: async () => { throw new Error('busy') }, holdsFiles: async () => false }
     expect(await releaseIfLast({ ...depsOf(files), bundles, updateKept: { forget } }, ORIGIN)).toBe('stuck')
     warn.mockRestore()
     expect(forget).not.toHaveBeenCalled()
@@ -375,7 +375,7 @@ describe('the last row of a site', () => {
     const uninstall = vi.fn(() => ({ ok: true as const }))
     const entries = [{ builtIn: true, id: 'builtin:sample', origin: ORIGIN, type: 'search', key: 'search', name: 'SAMPLE' }]
     const release = vi.fn(async () => {})
-    const result = await releaseIfLast({ integrations: { entries: () => entries, privateSession: false, loadedWhole: true, uninstall } as never, bundles: { release }, use: { forgetPrincipal: () => {} } as never }, ORIGIN)
+    const result = await releaseIfLast({ integrations: { entries: () => entries, privateSession: false, loadedWhole: true, uninstall } as never, bundles: { release, holdsFiles: async () => false }, use: { forgetPrincipal: () => {} } as never }, ORIGIN)
     expect(result).toBe('released')
     expect(uninstall).not.toHaveBeenCalled()
     expect(release).toHaveBeenCalledExactlyOnceWith(ORIGIN)
@@ -385,7 +385,7 @@ describe('the last row of a site', () => {
     const made = rig()
     expect(made.integrations.change((rows) => add(rows, installedRow(library, keysOf(library)[0] ?? '', ORIGIN))).ok).toBe(true)
     const calls: string[] = []
-    const bundles = { release: async (origin: string) => { calls.push(`files ${origin}`) } }
+    const bundles = { release: async (origin: string) => { calls.push(`files ${origin}`) }, holdsFiles: async () => false }
     const use = { ...made.use, forgetPrincipal: (principal: string) => { calls.push(`grants ${principal}`); made.use.forgetPrincipal(principal) } }
     expect(await releaseIfLast({ ...depsOf(made), bundles, use }, ORIGIN)).toBe('released')
     expect(calls[0]).toBe(`files ${ORIGIN}`)
@@ -403,7 +403,7 @@ describe('the last row of a site', () => {
     it('is written down when the files cannot be removed or the grants cannot be taken, and dropped once the site was released', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
       const { made, owed } = owedRig()
-      const files = { release: async () => { throw new Error('busy') } }
+      const files = { release: async () => { throw new Error('busy') }, holdsFiles: async () => false }
       expect(await releaseIfLast({ ...depsOf(made), bundles: files, owed }, ORIGIN)).toBe('stuck')
       expect(owed.list()).toEqual([ORIGIN])
       const grants = { ...made.use, forgetPrincipal: () => { throw new Error('disk') } }
@@ -426,21 +426,67 @@ describe('the last row of a site', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
       const owed = createReleasesOwed({ userData: undefined })
       const made = await installed('search')
-      const files = { release: async () => { throw new Error('busy') } }
+      const files = { release: async () => { throw new Error('busy') }, holdsFiles: async () => false }
       expect(await removeIntegration({ ...depsOf(made), bundles: files, owed }, SEARCH)).toEqual({ ok: true, bundleReleased: false })
       warn.mockRestore()
       expect(owed.list()).toEqual([ORIGIN])
     })
   })
 
-  it('releases nothing while the rows were not read whole, since a row it does not see may be the site\'s', async () => {
-    const made = rig()
-    expect(made.integrations.change((rows) => add(rows, installedRow(library, keysOf(library)[0] ?? '', ORIGIN))).ok).toBe(true)
-    const release = vi.fn(async () => {})
-    const unread = { ...made.integrations, loadedWhole: false }
-    expect(await releaseIfLast({ ...depsOf(made), integrations: unread, bundles: { release } }, ORIGIN)).toBe('stays')
-    expect(release).not.toHaveBeenCalled()
-    expect(libraryRows(made)).toEqual([`${ORIGIN}#adder`])
+  describe('while the rows were not read whole', () => {
+    const unreadOf = (made: Rig) => ({ ...made.integrations, loadedWhole: false })
+
+    it('removes nothing, and answers stuck and owed for a site that holds a library: a row it does not see may be the site\'s', async () => {
+      const made = rig()
+      expect(made.integrations.change((rows) => add(rows, installedRow(library, keysOf(library)[0] ?? '', ORIGIN))).ok).toBe(true)
+      const release = vi.fn(async () => {})
+      const owed = createReleasesOwed({ userData: undefined })
+      expect(await releaseIfLast({ ...depsOf(made), integrations: unreadOf(made), bundles: { release, holdsFiles: async () => false }, owed }, ORIGIN)).toBe('stuck')
+      expect(release).not.toHaveBeenCalled()
+      expect(libraryRows(made)).toEqual([`${ORIGIN}#adder`])
+      expect(owed.list()).toEqual([ORIGIN])
+    })
+
+    it('answers stuck and owed for a site that holds only its files, and removes nothing', async () => {
+      const made = rig()
+      const release = vi.fn(async () => {})
+      const owed = createReleasesOwed({ userData: undefined })
+      expect(await releaseIfLast({ ...depsOf(made), integrations: unreadOf(made), bundles: { release, holdsFiles: async () => true }, owed }, ORIGIN)).toBe('stuck')
+      expect(release).not.toHaveBeenCalled()
+      expect(owed.list()).toEqual([ORIGIN])
+    })
+
+    it('answers staying, and writes nothing down, for a site that holds nothing', async () => {
+      const made = rig()
+      const owed = createReleasesOwed({ userData: undefined })
+      expect(await releaseIfLast({ ...depsOf(made), integrations: unreadOf(made), bundles: { release: async () => {}, holdsFiles: async () => false }, owed }, ORIGIN)).toBe('stays')
+      expect(owed.list()).toEqual([])
+    })
+  })
+
+  describe('the release an install writes down before it pins files', () => {
+    it('is written for a site that holds no row, once, and says it wrote it', () => {
+      const made = rig()
+      const owed = createReleasesOwed({ userData: undefined })
+      expect(oweBeforePin({ integrations: made.integrations, owed }, ORIGIN)).toBe(true)
+      expect(oweBeforePin({ integrations: made.integrations, owed }, ORIGIN)).toBe(false)
+      expect(owed.list()).toEqual([ORIGIN])
+    })
+
+    it('is not written for a site that holds a row, a library kept alone included', () => {
+      const made = rig()
+      const owed = createReleasesOwed({ userData: undefined })
+      expect(made.integrations.change((rows) => add(rows, installedRow(library, keysOf(library)[0] ?? '', ORIGIN))).ok).toBe(true)
+      expect(oweBeforePin({ integrations: made.integrations, owed }, ORIGIN)).toBe(false)
+      expect(owed.list()).toEqual([])
+    })
+
+    it('is written for a site whose only row is the one that remembers a chosen app, which holds nothing of the site\'s', () => {
+      const made = rig()
+      const owed = createReleasesOwed({ userData: undefined })
+      expect(made.integrations.change((rows) => chooseHandler(rows, { scheme: 'magnet', origin: ORIGIN, name: 'site.example', now: 7 })).ok).toBe(true)
+      expect(oweBeforePin({ integrations: made.integrations, owed }, ORIGIN)).toBe(true)
+    })
   })
 
   it('does nothing in a private window, and nothing for a site that holds nothing but a built-in', async () => {

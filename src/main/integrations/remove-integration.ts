@@ -19,7 +19,7 @@ export type RemoveResult =
 
 export interface RemoveDeps {
   readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'loadedWhole' | 'uninstall'>
-  readonly bundles: Pick<IntegrationBundles, 'release'>
+  readonly bundles: Pick<IntegrationBundles, 'release' | 'holdsFiles'>
   readonly registry: Pick<LiveRegistry, 'uninstall'>
   readonly use: Pick<BrokerUseMethods, 'forgetPrincipal' | 'forgetCodeEverywhere'>
   /** Stops the integration's host and resolves once it is gone and its storage is cleared. Resolves at once for an integration that has no host. */
@@ -112,12 +112,11 @@ export type Release = 'stays' | 'released' | 'stuck'
 const rowsOf = (entries: readonly IntegrationEntry[], origin: string): IntegrationEntry[] => entries.filter((entry) => !entry.builtIn && entry.origin === origin && !isChoiceRow(entry))
 
 /**
- * What a site leaves for `releaseIfLast` to look at: its library rows, or `stays` when it must be left alone. A site stays in a private
- * window, when the rows were not read whole (a row that is missing may be the site's own, and the files go on the strength of its absence),
- * and while it has an integration; having one, it owes nothing.
+ * What a site leaves for `releaseIfLast` to look at: its library rows, or `stays` when it must be left alone: in a private window, and while
+ * it has an integration (it then owes nothing).
  */
 function leavings (deps: Pick<RemoveDeps, 'integrations' | 'owed'>, origin: string): IntegrationEntry[] | 'stays' {
-  if (deps.integrations.privateSession || !deps.integrations.loadedWhole) return 'stays'
+  if (deps.integrations.privateSession) return 'stays'
   const left = rowsOf(deps.integrations.entries(), origin)
   if (left.some((entry) => entry.type !== 'library')) {
     deps.owed?.drop(origin)
@@ -130,14 +129,27 @@ function leavings (deps: Pick<RemoveDeps, 'integrations' | 'owed'>, origin: stri
  * The answer for a site that needs no turn: it keeps an integration (`stays`), or holds no row and no files here (`released`); undefined
  * when only a release can tell. Read without waiting, so a Delete of a site that holds nothing, or keeps an integration, never waits for
  * an install that is asking its question. A site that holds a library or the folder of its files waits its turn: an install of it in
- * progress may be about to use them.
+ * progress may be about to use them. When the rows were not read whole, a site that seems to hold nothing is left as it is.
  */
 export async function releaseWithoutTurn (deps: Pick<RemoveDeps, 'integrations' | 'owed'> & { readonly bundles: Pick<IntegrationBundles, 'holdsFiles'> }, origin: string): Promise<Release | undefined> {
   const left = leavings(deps, origin)
   if (left === 'stays') return 'stays'
   if (left.length > 0 || await deps.bundles.holdsFiles(origin)) return undefined
+  if (!deps.integrations.loadedWhole) return 'stays'
   deps.owed?.drop(origin)
   return 'released'
+}
+
+/**
+ * Writes `origin` down as owed a release before an install pins files for it, unless it holds a row already: the files are then the site's
+ * to keep, and a library added alone from a site must survive an install of that site that is cut short, so the worst that is left is a
+ * folder. Says whether it wrote the entry, so the install can take it back once its files are.
+ */
+export function oweBeforePin (deps: Pick<RemoveDeps, 'integrations' | 'owed'>, origin: string): boolean {
+  const owed = deps.owed
+  if (owed === undefined || rowsOf(deps.integrations.entries(), origin).length > 0 || owed.list().includes(origin)) return false
+  owed.add(origin)
+  return true
 }
 
 /**
@@ -149,6 +161,13 @@ export async function releaseWithoutTurn (deps: Pick<RemoveDeps, 'integrations' 
 export async function releaseIfLast (deps: Pick<RemoveDeps, 'integrations' | 'bundles' | 'use' | 'updateKept' | 'owed'>, origin: string): Promise<Release> {
   const left = leavings(deps, origin)
   if (left === 'stays') return 'stays'
+  if (!deps.integrations.loadedWhole) {
+    // A row that was not read may be the site's own, so nothing is removed. A site that seems to hold libraries or files is owed the release, which
+    // a start that reads the rows whole makes, and the answer says it was not made: the Delete must not tell that the libraries went.
+    if (left.length === 0 && !await deps.bundles.holdsFiles(origin)) return 'stays'
+    deps.owed?.add(origin)
+    return 'stuck'
+  }
   // Written down before anything is removed: a release that is cut short is then found again at the next start.
   deps.owed?.add(origin)
   // The files first: a site whose library rows stay is found again by them, and one whose files stay is found by its pin, whichever step could not be made.

@@ -155,6 +155,19 @@ describe('the registry files', () => {
     expect(read()).toBe(false)
   })
 
+  it('say it was not read whole when the file holds no list of rows, since no row of it was read', () => {
+    const userData = profile()
+    mkdirSync(join(userData, 'integrations'), { recursive: true })
+    const path = join(userData, 'integrations', 'installed.json')
+    const read = (): boolean => { const store = new RegistryStore(userData, { writable: true, log: quiet }); store.load(); return store.readWhole }
+    writeFileSync(path, JSON.stringify({ version: 1 }))
+    expect(read()).toBe(false)
+    writeFileSync(path, JSON.stringify({ version: 1, entries: 'rows' }))
+    expect(read()).toBe(false)
+    writeFileSync(path, JSON.stringify({ version: 1, entries: [] }))
+    expect(read()).toBe(true)
+  })
+
   it('say it was not read whole when the file is too large to read', () => {
     const userData = profile()
     mkdirSync(join(userData, 'integrations'), { recursive: true })

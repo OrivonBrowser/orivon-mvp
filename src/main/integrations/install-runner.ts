@@ -34,6 +34,7 @@ import type { PublisherReader } from './publisher-reader.js'
 import { alreadyAdded, bundleUnavailable, declaredDifferently, fileMissing, moduleInvalid, notSaved, otherBundle, tooLarge, tooMany } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 import { offerRestart } from './restart-offer.js'
+import { oweBeforePin } from './remove-integration.js'
 import type { ReleasesOwed } from './releases-owed.js'
 import type { RestartOffer } from './restart-offer.js'
 import { createTurns } from './turns.js'
@@ -134,16 +135,21 @@ function pinEarly (deps: InstallRunDeps, plan: InstallPlan, bundle: FetchedBundl
   let pinning: Promise<PinResult> | undefined
   let hash: string | undefined
   let held = false
+  let owes = false
   return {
     ensure: async () => await (pinning ??= (async () => {
       held = deps.integrations.grants.list().some((grant) => grant.origin === plan.origin && grant.bundleHash !== undefined)
-      deps.owed?.add(plan.origin)
+      owes = oweBeforePin(deps, plan.origin)
       const pinned = await deps.bundles.pin(bundle)
       if (pinned.ok) hash = pinned.bundleHash
       return pinned
     })()),
     hash: () => hash,
-    takeBack: async () => { if (!held && hash !== undefined) await deps.bundles.release(plan.origin) }
+    // The entry written for this pin goes once the files are gone, and stays when they could not be removed.
+    takeBack: async () => {
+      if (!held && hash !== undefined) await deps.bundles.release(plan.origin)
+      if (owes) deps.owed?.drop(plan.origin)
+    }
   }
 }
 
@@ -168,14 +174,15 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
     undo.push(async () => { await pin.takeBack() })
   } else if (bundle !== undefined && items.some((item) => item.declaration.type !== 'library')) {
     const had = await deps.bundles.pinnedHash(plan.origin) !== undefined
-    deps.owed?.add(plan.origin)
+    const owes = oweBeforePin(deps, plan.origin)
     const pinned = await deps.bundles.pin(bundle)
     if (!pinned.ok) {
       await bundle.discard()
+      if (owes) deps.owed?.drop(plan.origin)
       return refused(bundleUnavailable(plan.origin, pinned.reason))
     }
     bundleHash = pinned.bundleHash
-    if (!had) undo.push(async () => { await deps.bundles.release(plan.origin) })
+    if (!had) undo.push(async () => { await deps.bundles.release(plan.origin); if (owes) deps.owed?.drop(plan.origin) })
   }
   const installer = { official: false, host: plan.origin }
   for (const item of items) {
@@ -229,6 +236,8 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
     return edit
   })
   if (!result.ok) return refused(result.reason === 'duplicate' ? alreadyAdded(items.map((item) => item.declaration.name).join(', ')) : notSaved())
+  // The person chose to keep something from this site, a library alone included: nothing it was owed before is released by what they kept.
+  deps.owed?.drop(plan.origin)
   if (deps.libraries !== undefined && bundle !== undefined) {
     // Once the bundle is pinned its staging is gone, so the module is read from the pin; a bundle that was not pinned is still staged.
     const read = async (path: string, maxBytes: number): Promise<Uint8Array | undefined> => bundleHash === undefined ? await deps.bundles.readFetched(bundle, path, maxBytes) : await deps.bundles.readFile(plan.origin, path)
