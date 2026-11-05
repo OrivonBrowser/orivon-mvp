@@ -342,10 +342,11 @@ describe('a site that kept files in the IPFS node, deleted and visited again', (
 })
 
 describe('integrationsStep', () => {
-  const step = (provided: readonly string[], remove: (id: string) => ReturnType<Parameters<typeof integrationsStep>[0]['remove']>): DeleteStep =>
-    integrationsStep({ providedBy: (origin) => origin === ORIGIN ? provided.map((id) => ({ id })) : [], remove })
+  /** A step over the ids `provided`, of which the person ticked `chosen` (by default every one). */
+  const step = (provided: readonly string[], remove: (id: string) => ReturnType<Parameters<typeof integrationsStep>[0]['remove']>, chosen: readonly string[] = provided): DeleteStep =>
+    integrationsStep({ providedBy: (origin) => origin === ORIGIN ? provided.map((id) => ({ id })) : [], chosen, remove })
 
-  it('removes each integration the site added, in the registry\'s order, and none of another site', async () => {
+  it('removes each integration the person ticked, in the registry\'s order, and none of another site', async () => {
     const removed: string[] = []
     const run = step([`${ORIGIN}#a`, `${ORIGIN}#b`], async (id) => { removed.push(id); return { ok: true } })
     await run.run(ORIGIN)
@@ -353,18 +354,29 @@ describe('integrationsStep', () => {
     expect(removed).toEqual([`${ORIGIN}#a`, `${ORIGIN}#b`])
   })
 
+  it('removes nothing the person did not tick', async () => {
+    const removed: string[] = []
+    const run = step([`${ORIGIN}#a`, `${ORIGIN}#b`], async (id) => { removed.push(id); return { ok: true } }, [`${ORIGIN}#b`])
+    await run.run(ORIGIN)
+    expect(removed).toEqual([`${ORIGIN}#b`])
+    removed.length = 0
+    await step([`${ORIGIN}#a`, `${ORIGIN}#b`], async (id) => { removed.push(id); return { ok: true } }, []).run(ORIGIN)
+    expect(removed).toEqual([])
+  })
+
   it('forgets the version of the site that was kept once every integration is removed, even for a site that added none', async () => {
     const forgetKeptVersion = vi.fn()
-    const run = integrationsStep({ providedBy: (origin) => origin === ORIGIN ? [{ id: `${ORIGIN}#a` }] : [], remove: async () => ({ ok: true }), forgetKeptVersion })
+    const run = integrationsStep({ providedBy: (origin) => origin === ORIGIN ? [{ id: `${ORIGIN}#a` }] : [], chosen: [`${ORIGIN}#a`], remove: async () => ({ ok: true }), forgetKeptVersion })
     await run.run(ORIGIN)
     await run.run('https://other.example')
     expect(forgetKeptVersion.mock.calls).toEqual([[ORIGIN], ['https://other.example']])
   })
 
-  it('keeps the version that was kept while an integration of the site stays', async () => {
+  it('keeps the version that was kept while an integration of the site stays, whether it was refused or not ticked', async () => {
     const forgetKeptVersion = vi.fn()
-    const run = integrationsStep({ providedBy: () => [{ id: `${ORIGIN}#a` }], remove: async () => ({ ok: false, reason: 'host-running' }), forgetKeptVersion })
-    await expect(run.run(ORIGIN)).rejects.toThrow('host-running')
+    const refused = integrationsStep({ providedBy: () => [{ id: `${ORIGIN}#a` }], chosen: [`${ORIGIN}#a`], remove: async () => ({ ok: false, reason: 'host-running' }), forgetKeptVersion })
+    await expect(refused.run(ORIGIN)).rejects.toThrow('host-running')
+    await integrationsStep({ providedBy: () => [{ id: `${ORIGIN}#a` }, { id: `${ORIGIN}#b` }], chosen: [`${ORIGIN}#a`], remove: async () => ({ ok: true }), forgetKeptVersion }).run(ORIGIN)
     expect(forgetKeptVersion).not.toHaveBeenCalled()
   })
 

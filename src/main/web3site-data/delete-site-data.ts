@@ -68,9 +68,20 @@ export function onTheFlyStep (forget: (origin: string) => Promise<void> | void):
   return { name: 'integrations it ran for itself', run: forget }
 }
 
+/** What the person ticked on the Delete question, item by item: the ids of the installed integrations and of the extensions that go with the site. Every other item the site added stays in the browser. */
+export interface DeleteChoice {
+  readonly integrations: readonly string[]
+  readonly extensions: readonly string[]
+}
+
+/** Nothing ticked: the Delete of a site takes none of what it added to the browser. */
+export const KEEP_ALL: DeleteChoice = { integrations: [], extensions: [] }
+
 export interface ProvidedIntegrationsDeps {
   /** The integrations the origin added to the browser, each by the id the removal takes. */
   readonly providedBy: (origin: string) => ReadonlyArray<{ readonly id: string }>
+  /** The ids the person ticked to remove; an id the origin did not add is ignored, and every other integration stays. */
+  readonly chosen: readonly string[]
   /** `removeIntegration`, through the one queue installs share; a refusal comes back as a reason. */
   readonly remove: (id: string) => Promise<{ readonly ok: true } | { readonly ok: false, readonly reason: string }>
   /** Forgets the version of the site the person kept the old one of, which a removal that left nothing behind has forgotten already. */
@@ -78,18 +89,20 @@ export interface ProvidedIntegrationsDeps {
 }
 
 /**
- * The step that takes away what the site added to the browser: each integration it installed goes through the removal an
+ * The step that takes away the integrations of the site that the person ticked: each goes through the removal an
  * install is taken back by (its host, its code grants, its record and rows, the standard it defined, and with the last one the
- * files it ran from), so a deleted site leaves nothing of its own running or granted. Every integration is tried even when
- * one is refused, and the step fails when any was, so the person is told. Runs after the site's own grants and choices and
- * before its storage, so no integration is left running over data that is gone.
+ * files it ran from), so it leaves nothing of its own running or granted. The others stay installed with everything they hold.
+ * Every ticked integration is tried even when one is refused, and the step fails when any was, so the person is told. Runs after the site's
+ * own grants and choices and before its storage, so no integration is left running over data that is gone.
  */
 export function integrationsStep (deps: ProvidedIntegrationsDeps): DeleteStep {
   return {
     name: 'integrations',
     run: async (origin) => {
+      const provided = deps.providedBy(origin)
+      const going = provided.filter(({ id }) => deps.chosen.includes(id))
       const failures: string[] = []
-      for (const { id } of deps.providedBy(origin)) {
+      for (const { id } of going) {
         try {
           const removed = await deps.remove(id)
           if (!removed.ok) failures.push(`${id} (${removed.reason})`)
@@ -98,9 +111,48 @@ export function integrationsStep (deps: ProvidedIntegrationsDeps): DeleteStep {
         }
       }
       if (failures.length > 0) throw new Error(`could not remove ${failures.join(', ')}`)
-      deps.forgetKeptVersion?.(origin)
+      if (going.length === provided.length) deps.forgetKeptVersion?.(origin)
     }
   }
+}
+
+export interface CarriedExtensionsDeps {
+  /** The extensions installed from the origin's declarations, by their id in the browser and the name a person knows them by. */
+  readonly carriedBy: (origin: string) => ReadonlyArray<{ readonly id: string, readonly name: string }>
+  /** The ids the person ticked to remove; an id the origin did not carry is ignored, and every other extension stays. */
+  readonly chosen: readonly string[]
+  /** The removal the Extensions view uses; rejects when the extension stays. */
+  readonly remove: (id: string) => Promise<void>
+}
+
+/**
+ * The step that takes away the extensions the site carried that the person ticked, each through the removal its own page uses.
+ * Every ticked extension is tried even when one is refused, and the step fails when any was, so the person is told.
+ */
+export function extensionsStep (deps: CarriedExtensionsDeps): DeleteStep {
+  return {
+    name: 'extensions',
+    run: async (origin) => {
+      const failures: string[] = []
+      for (const { id, name } of deps.carriedBy(origin).filter((each) => deps.chosen.includes(each.id))) {
+        try {
+          await deps.remove(id)
+        } catch (error) {
+          failures.push(`${name} (${String(error)})`)
+        }
+      }
+      if (failures.length > 0) throw new Error(`could not remove ${failures.join(', ')}`)
+    }
+  }
+}
+
+/**
+ * The principals of the installed integrations of a site that the person did not tick. What the site's Delete forgets for its integrations
+ * (their address choices, what they asked the IPFS node to keep) is spared for these, since they stay in the browser; the ticked ones are
+ * taken back whole by their removal.
+ */
+export function keptIntegrationPrincipals (provided: ReadonlyArray<{ readonly id: string, readonly principal?: string }>, chosen: readonly string[]): string[] {
+  return provided.flatMap(({ id, principal }) => principal === undefined || chosen.includes(id) ? [] : [principal])
 }
 
 /**

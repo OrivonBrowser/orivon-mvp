@@ -147,6 +147,22 @@ describe('forgetting a site', () => {
     expect(choiceFor(triage.state(), OTHER, ETH)).toBeDefined()
   })
 
+  it('spares the integrations named in `keeping`: their record, switch-off and address choice stay with the integration that stays', () => {
+    const { connections, triage } = made()
+    ownGroup(triage, SITE, 'site-1')
+    ownGroup(triage, INTEGRATION, 'site-3')
+    connections.connected(SITE, [ETH], 'level-4')
+    connections.connected(INTEGRATION, [ETH], 'asked')
+    connections.switchOff(INTEGRATION, ETH, 'sign')
+
+    connections.forget(SITE, [INTEGRATION])
+
+    expect(connections.list().map((record) => record.principal)).toEqual([INTEGRATION])
+    expect(connections.get(INTEGRATION, ETH)?.switchedOff).toEqual(['sign'])
+    expect(choiceFor(triage.state(), SITE, ETH)).toBeUndefined()
+    expect(choiceFor(triage.state(), INTEGRATION, ETH)).toBeDefined()
+  })
+
   it('leaves the group\'s index spent, and a site that asks for an address of its own afterwards gets another, never the old', () => {
     const { connections, triage } = made()
     const before = ownGroup(triage, SITE, 'site-1')

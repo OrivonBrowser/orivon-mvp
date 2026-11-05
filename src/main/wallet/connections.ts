@@ -53,8 +53,11 @@ export interface Connections {
   switchOn: (principal: string, code: string, group: string) => void
   /** Whether `group` of `code` is taken back from the caller. */
   isSwitchedOff: (principal: string, code: string, group: string) => boolean
-  /** Delete for one site: its records, its marks and its per-site address choices. Throws when the choices could not be forgotten, and then forgets nothing. */
-  forget: (origin: string) => void
+  /**
+   * Delete for one site: its records, its marks and its per-site address choices, and those of the integrations it brought, except the principals in `keeping` (integrations
+   * that stay in the browser). Throws when the choices could not be forgotten, and then forgets nothing.
+   */
+  forget: (origin: string, keeping?: readonly string[]) => void
   /** Clear data's "Site settings and permissions": the records, marks and address choices of every site. An integration's stay. */
   forgetAllSites: () => void
   onChange: (listener: () => void) => () => void
@@ -191,10 +194,11 @@ export function createConnections (options: ConnectionsOptions): Connections {
       put({ ...held, switchedOff: held.switchedOff.filter((marked) => marked !== group), how: 'asked' })
       save()
     },
-    forget (origin) {
-      forgetChoices((principal) => belongsToOrigin(principal, origin))
+    forget (origin, keeping = []) {
+      const goes = (principal: string): boolean => belongsToOrigin(principal, origin) && !keeping.includes(principal)
+      forgetChoices(goes)
       const before = records.length
-      records = records.filter((record) => !belongsToOrigin(record.principal, origin))
+      records = records.filter((record) => !goes(record.principal))
       if (records.length !== before) save()
     },
     forgetAllSites () {

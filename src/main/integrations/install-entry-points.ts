@@ -2,7 +2,7 @@
 // own' offers one of its integrations), the Integrations page ('Add from a site...' takes a typed address), and the sheet that
 // finds a provider for a code (which offers a catalogue's site). Each only decides which site to ask and which of its
 // integrations; the plan, the checks, the one question and the writes are the install's (`./install-runner.ts`). Also the
-// integrations a site added, which its Delete takes away. Plain TypeScript, no Electron.
+// integrations a site added, which its Delete offers to take away. Plain TypeScript, no Electron.
 import { originFromUrl } from '../../broker/policy/origin.js'
 import type { DialogCaller } from '../consent/request-grant.js'
 import { isWidgetKey } from '../../integrations/registry-model.js'
@@ -53,6 +53,8 @@ export interface ProvidedIntegration {
   readonly name: string
   /** The type in the words a person reads: "Web3 Score". */
   readonly typeWords: string
+  /** The principal it runs as; a widget runs as its site and has none. */
+  readonly principal?: string
 }
 
 /** The integrations installed from `origin`, once each (a row is kept for every key a declaration lists), in the order the registry lists them. Never a built-in. A private window lists none: the profile's integrations are neither shown nor removed there. */
@@ -63,7 +65,7 @@ export function providedBy (integrations: Pick<IntegrationsService, 'entries' | 
   for (const entry of integrations.entries()) {
     if (entry.builtIn || entry.origin !== origin || seen.has(entry.id)) continue
     seen.add(entry.id)
-    provided.push({ id: entry.id, name: entry.name, typeWords: entry.widget === undefined ? typeWords(entry.type) : WIDGET_WORDS })
+    provided.push({ id: entry.id, name: entry.name, typeWords: entry.widget === undefined ? typeWords(entry.type) : WIDGET_WORDS, ...(entry.principal === undefined ? {} : { principal: entry.principal }) })
   }
   return provided
 }

@@ -53,14 +53,29 @@ export type IdentityStorage = 'keychain' | 'session-only' | 'not-started'
 
 export type SiteList = 'kept' | 'permissions'
 
+/** An integration or an extension the site added to the browser, as main words it. */
+export interface ProvidedItem {
+  readonly id: string
+  readonly name: string
+  /** The kind in the words a person reads: "Web3 Score", "extension". */
+  readonly typeWords: string
+}
+
 /** What main says of a site's data when its panel opens. */
 export interface SiteDataStatus {
   /** What keeps the site in use: a page of it, a copy of its storage, or only a worker; null when nothing does. */
   readonly busy: 'open' | 'copying' | 'background' | null
   readonly filesFolder: 'exists' | 'none'
   readonly private: boolean
-  /** What the site added to the browser, by name: its Delete takes these away with it. Absent from an older answer. */
-  readonly providedIntegrations?: ReadonlyArray<{ readonly id: string, readonly name: string, readonly typeWords: string }>
+  /** The integrations the site added to the browser: Delete lists each, and takes away the ones the person ticks. Absent from an older answer. */
+  readonly providedIntegrations?: readonly ProvidedItem[]
+  /** The extensions the site carried and the person added: listed and ticked the same way. Absent from an older answer. */
+  readonly providedExtensions?: readonly ProvidedItem[]
+}
+
+/** One row of the Delete question: an item the site added to the browser, which stays unless the person ticks it. */
+export interface DeleteItem extends ProvidedItem {
+  readonly kind: 'integration' | 'extension'
 }
 
 /** What main answers to an export. */
@@ -232,16 +247,34 @@ export function dataBusyWords (busy: SiteDataStatus['busy']): string | undefined
   return busy === 'copying' ? 'Orivon is copying this site\'s data. Try again when it has finished.' : undefined
 }
 
-/** The line under an armed Delete of a site that added integrations to the browser, or undefined when it added none. */
-export function armedDeleteWords (site: Pick<SiteRow, 'display'>, status: SiteDataStatus | undefined): string | undefined {
-  const provided = status?.providedIntegrations ?? []
-  if (provided.length === 0) return undefined
-  return `Press again to delete. This also removes what ${domainOf(site)} added to your browser: ${provided.map((entry) => entry.name).join(', ')}.`
+/** The integrations and extensions the site added to the browser, in the order the Delete question lists them. */
+export function deleteItems (status: SiteDataStatus | undefined): readonly DeleteItem[] {
+  return [
+    ...(status?.providedIntegrations ?? []).map((item): DeleteItem => ({ ...item, kind: 'integration' })),
+    ...(status?.providedExtensions ?? []).map((item): DeleteItem => ({ ...item, kind: 'extension' }))
+  ]
 }
 
-/** The line at the top of a list after a site's data was deleted. */
-export function deletedWords (site: Pick<SiteRow, 'display'>): string {
-  return `Deleted ${domainOf(site)}: its files, browser storage, permissions and offline copy.`
+/** The line over the rows of an armed Delete of a site that added something to the browser, or undefined when it added nothing. */
+export function armedDeleteWords (site: Pick<SiteRow, 'display'>, status: SiteDataStatus | undefined): string | undefined {
+  if (deleteItems(status).length === 0) return undefined
+  return `Press again to delete. What ${domainOf(site)} added to your browser stays there unless you tick it:`
+}
+
+/** The ids of `ticked` that are still items of the site, split by kind as main's request takes them. */
+export function removalOf (status: SiteDataStatus | undefined, ticked: ReadonlySet<string> | undefined): { readonly integrations: string[], readonly extensions: string[], readonly names: string[] } {
+  const chosen = deleteItems(status).filter((item) => ticked?.has(item.id) === true)
+  return {
+    integrations: chosen.filter((item) => item.kind === 'integration').map((item) => item.id),
+    extensions: chosen.filter((item) => item.kind === 'extension').map((item) => item.id),
+    names: chosen.map((item) => item.name)
+  }
+}
+
+/** The line at the top of a list after a site's data was deleted, and the names of what was removed from the browser with it. */
+export function deletedWords (site: Pick<SiteRow, 'display'>, removed: readonly string[] = []): string {
+  const base = `Deleted ${domainOf(site)}: its files, browser storage, permissions and offline copy.`
+  return removed.length === 0 ? base : `${base} Removed from your browser too: ${removed.join(', ')}.`
 }
 
 /** What a delete that did not finish says, with the parts it could not remove. */

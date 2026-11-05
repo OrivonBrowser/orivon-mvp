@@ -31,9 +31,10 @@ async function installedAll (): Promise<Rig> {
   return made
 }
 
-const planOf = (made: Rig) => ({
+/** The plan of a Delete in which the person ticked `chosen` (by default every integration the site added). */
+const planOf = (made: Rig, chosen: readonly string[] = providedBy(made.integrations, ORIGIN).map((entry) => entry.id)) => ({
   refusals: [],
-  steps: [integrationsStep({ providedBy: (origin) => providedBy(made.integrations, origin), remove: async (id) => await removeIntegration(depsOf(made), id) })]
+  steps: [integrationsStep({ providedBy: (origin) => providedBy(made.integrations, origin), chosen, remove: async (id) => await removeIntegration(depsOf(made), id) })]
 })
 
 describe('Delete of a site that added integrations', () => {
@@ -43,7 +44,26 @@ describe('Delete of a site that added integrations', () => {
     expect(providedBy(made.integrations, 'https://other.example')).toEqual([])
   })
 
-  it('removes every integration with its rows, record, code grants, defined standard and the files it ran from', async () => {
+  it('leaves every integration installed, with its record, code grants, defined standard and files, when none was ticked', async () => {
+    const made = await installedAll()
+    expect(await deleteSiteData(planOf(made, []), ORIGIN)).toEqual({ ok: true, failed: [] })
+    expect(providedBy(made.integrations, ORIGIN).map((entry) => entry.name)).toEqual(['Site score', 'Site search', 'Trade'])
+    expect(made.integrations.grants.list()).not.toEqual([])
+    expect(made.ledger.granted(principalOf('search')).length).toBeGreaterThan(0)
+    expect(made.registry.view.lookup(TRADE)).not.toBeNull()
+    expect(await made.bundles.pinnedHash(ORIGIN)).toBeDefined()
+  })
+
+  it('removes only the ticked integration, and the files stay while another of the site remains', async () => {
+    const made = await installedAll()
+    expect(await deleteSiteData(planOf(made, [`${ORIGIN}#search`]), ORIGIN)).toEqual({ ok: true, failed: [] })
+    expect(providedBy(made.integrations, ORIGIN).map((entry) => entry.name)).toEqual(['Site score', 'Trade'])
+    expect(made.ledger.granted(principalOf('search'))).toEqual([])
+    expect(made.registry.view.lookup(TRADE)).not.toBeNull()
+    expect(await made.bundles.pinnedHash(ORIGIN)).toBeDefined()
+  })
+
+  it('removes every ticked integration with its rows, record, code grants, defined standard and the files it ran from', async () => {
     const made = await installedAll()
     expect(made.ledger.granted(principalOf('search')).length).toBeGreaterThan(0)
     expect(made.registry.view.lookup(TRADE)).not.toBeNull()
@@ -61,6 +81,7 @@ describe('Delete of a site that added integrations', () => {
       refusals: [],
       steps: [integrationsStep({
         providedBy: (origin) => providedBy(made.integrations, origin),
+        chosen: providedBy(made.integrations, ORIGIN).map((entry) => entry.id),
         remove: async (id) => id.endsWith('#search') ? { ok: false as const, reason: 'host-running' } : await removeIntegration(depsOf(made), id)
       })]
     }

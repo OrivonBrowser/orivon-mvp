@@ -5,11 +5,14 @@
 import type { OrivonInternal } from '../../shared/bridge.js'
 import { coalesce } from '../../shared/coalesce.js'
 import type { SettingsPart } from '../settings-parts.js'
-import { dataBusyWords, deletedWords, deleteFailureWords, exportedWords, exportFailureWords, domainOf, importedWords, importFailureWords, listOf, openFolderFailureWords, refusedWords } from './web3sites-model.js'
+import { dataBusyWords, deletedWords, deleteFailureWords, deleteItems, exportedWords, exportFailureWords, domainOf, importedWords, importFailureWords, listOf, openFolderFailureWords, refusedWords, removalOf } from './web3sites-model.js'
 import type { CapabilityRow, ExportReply, IdentityStorage, ImportOutcome, ImportReply, SiteDataStatus, SiteList, SiteRow, SiteTunnel } from './web3sites-model.js'
 
 /** A second press after this long starts over. */
 export const ARM_MS = 4000
+
+/** The same, for a site that added something to the browser: the person reads the rows and ticks some before the second press, and each tick starts the wait over. */
+export const ARM_CHOICES_MS = 20_000
 
 /** How long a panel whose site is in use waits before it asks again: closing a tab publishes nothing the page could hear. */
 export const STATUS_POLL_MS = 2000
@@ -32,6 +35,8 @@ export class Web3sitesPart implements SettingsPart {
   readonly dataStatus = new Map<string, SiteDataStatus>()
   /** The site whose Delete waits for its second press. */
   armedDelete: string | null = null
+  /** The items of an armed Delete the person ticked to remove with the site, by site: ids of integrations and of extensions. Empty until a box is ticked; nothing is removed unticked. */
+  readonly ticked = new Map<string, Set<string>>()
   /** Sites whose delete is under way. */
   readonly deleting = new Set<string>()
   /** What a site's last data action could not do, in words, until the next action. */
@@ -203,28 +208,52 @@ export class Web3sitesPart implements SettingsPart {
     }
   }
 
-  /** The first press arms Delete, the second deletes the site's files, browser storage, permissions and offline copy. */
+  /** How long the armed Delete of a site waits for its second press. */
+  private armWait (origin: string): number {
+    return deleteItems(this.dataStatus.get(origin)).length === 0 ? ARM_MS : ARM_CHOICES_MS
+  }
+
+  private arm (origin: string): void {
+    clearTimeout(this.armTimer)
+    this.armTimer = setTimeout(() => { this.armedDelete = null; this.ticked.delete(origin); this.notify() }, this.armWait(origin))
+  }
+
+  /** Ticks or unticks an item of the armed Delete; each change keeps the Delete armed a while longer. */
+  tick (origin: string, id: string, on: boolean): void {
+    if (this.armedDelete !== origin) return
+    const held = this.ticked.get(origin) ?? new Set<string>()
+    if (on) held.add(id)
+    else held.delete(id)
+    this.ticked.set(origin, held)
+    this.arm(origin)
+    this.notify()
+  }
+
+  /** The first press arms Delete, the second deletes the site's files, browser storage, permissions and offline copy, and what the person ticked of what the site added to the browser. */
   async pressDelete (origin: string): Promise<void> {
     if (this.deleting.has(origin)) return
     if (this.armedDelete !== origin) {
       this.armedDelete = origin
+      this.ticked.delete(origin)
       this.dataProblem.delete(origin)
       this.exported.delete(origin)
       this.imported.delete(origin)
-      clearTimeout(this.armTimer)
-      this.armTimer = setTimeout(() => { this.armedDelete = null; this.notify() }, ARM_MS)
+      this.arm(origin)
       this.notify()
       return
     }
     clearTimeout(this.armTimer)
     this.armedDelete = null
     const site = this.sites?.find((row) => row.origin === origin)
+    const { integrations, extensions, names } = removalOf(this.dataStatus.get(origin), this.ticked.get(origin))
+    this.ticked.delete(origin)
     this.deleting.add(origin)
     this.notify()
     try {
-      const reply = await this.bridge.request('web3siteData', { type: 'delete', origin }) as { ok?: unknown, failed?: unknown, refused?: unknown } | undefined
+      const remove = integrations.length + extensions.length === 0 ? {} : { remove: { integrations, extensions } }
+      const reply = await this.bridge.request('web3siteData', { type: 'delete', origin, ...remove }) as { ok?: unknown, failed?: unknown, refused?: unknown } | undefined
       if (reply?.ok === true) {
-        if (site !== undefined) this.deleted.set(listOf(site), deletedWords(site))
+        if (site !== undefined) this.deleted.set(listOf(site), deletedWords(site, names))
         this.open.delete(origin)
         this.dataStatus.delete(origin)
       } else if (typeof reply?.refused === 'string') {
