@@ -2,12 +2,19 @@
 // the person signed, the payout the browser will look for on the destination chain, and where a refund would come back to. Plain data:
 // nothing in it is a word THORChain said.
 
+import { REFUSAL_GRACE_MS } from './executor.js'
 import type { LegState } from './executor.js'
 
 export const THORCHAIN_EXECUTOR_ID = 'thorchain'
 
 /** How far ahead of now a deposit may stay valid at most: a router refuses it afterwards, and a vault named long ago may be retired. */
 export const DEPOSIT_VALID_MS = 10 * 60_000
+
+/**
+ * Whether a send of this leg was tried lately enough that the network may still be about to show it. A send that timed out can have been taken,
+ * and a node that lags says it does not know the bytes: inside the grace a leg is waited on, not ended as never sent.
+ */
+export const sentLately = (state: LegState, now: number): boolean => state.broadcastAt !== undefined && now - state.broadcastAt <= REFUSAL_GRACE_MS
 
 export type SwapChain = 'BTC' | 'ETH'
 

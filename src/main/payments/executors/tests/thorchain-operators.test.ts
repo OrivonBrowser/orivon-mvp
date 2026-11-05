@@ -6,10 +6,13 @@ import { BITCOIN_ASSET, ethereumAsset } from '../../../../payments/assets.js'
 import { createThornodeQuorum } from '../../../../payments/clients/thornode-quorum.js'
 import type { SwapQuote, ThornodeFetch } from '../../../../payments/clients/thornode.js'
 import { BTC_DESTINATION, BTC_VAULT, ETH_DESTINATION, ETH_VAULT, ROUTER, vault } from '../../../../payments/facilitators/tests/thorchain-support.js'
-import { LegError } from '../executor.js'
+import { createDirectTransferExecutor } from '../direct-transfer.js'
+import { LegError, REFUSAL_GRACE_MS } from '../executor.js'
+import { createNonceLedger } from '../nonce-ledger.js'
 import { PortError } from '../ports.js'
 import type { ThorchainState } from '../thorchain-state.js'
-import { thorRig } from './thorchain-rig.js'
+import { ask, ETH_ADDRESS, PAYEE, rig } from './rig.js'
+import { NOW, thorRig } from './thorchain-rig.js'
 
 const ETH = ethereumAsset('mainnet', 'ETH')
 const USDC = ethereumAsset('mainnet', 'USDC')
@@ -18,6 +21,7 @@ const OTHER_ETH = '0x5555555555555555555555555555555555555555'
 const OTHER_ROUTER = '0x6666666666666666666666666666666666666666'
 const WEI = 10n ** 17n
 const SATS = 50_000n
+const KEY = `1:${ETH_ADDRESS.toLowerCase()}`
 const FIRST = 'https://first.test'
 const SECOND = 'https://second.test'
 
@@ -101,6 +105,18 @@ describe('a Bitcoin deposit to THORChain, on the vault two operators name', () =
     const state = await r.executor().start(leg, r.signal) as ThorchainState
     expect(state.phase).toBe('signed')
     expect(rates).toEqual([r.btc.world.rate])
+  })
+
+  it.each([['8', '499'], ['499', '8']])('pays the lower of the fee rates the operators give, %s and %s, when it is above the wallet\'s', async (first, second) => {
+    const r = thorRig()
+    r.btc.world.rate = 1
+    const leg = await r.confirm(swap, ETH_DESTINATION)
+    twoOperators(r, [btc({ gas_rate: first }), eth()], [btc({ gas_rate: second }), eth()])
+    const rates: number[] = []
+    const build = r.ports.buildDeposit
+    r.ports.buildDeposit = async (...call) => { rates.push(call[1]); return await build(...call) }
+    expect((await r.executor().start(leg, r.signal)).phase).toBe('signed')
+    expect(rates).toEqual([8])
   })
 
   it('is refused when the quote comes from the second operator, because the first could not be reached for it, and names another vault than the operators agree on', async () => {
@@ -229,8 +245,23 @@ describe('a Bitcoin deposit held before it is sent, over two operators', () => {
   it('ends unsent once its validity has run out, even while the operators still differ', async () => {
     const { r, executor, state } = await held()
     twoOperators(r, [btc(), eth()], [btc({ address: OTHER_BTC }), eth()])
+    expect(await executor.advance(state, r.signal)).toEqual(state)
     r.clock.now += 11 * 60_000
     expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'failed', failure: expect.stringMatching(/too long ago/) })
+    expect(r.btc.world.sent).toHaveLength(0)
+  })
+
+  it('waits, and does not end the leg unsent, while a send it tried may still be about to show, and ends it unsent only after the grace', async () => {
+    const { r, executor, state } = await held()
+    r.btc.world.sendError = new PortError('unavailable')
+    const tried = await executor.advance(state, r.signal) as ThorchainState
+    expect(tried).toMatchObject({ phase: 'signed', broadcastAt: NOW })
+    r.btc.world.sendError = null
+    twoOperators(r, [btc(), eth()], [btc({ chain_trading_paused: true }), eth()])
+    r.clock.now = NOW + 5 * 60_000
+    expect(await executor.advance(tried, r.signal)).toEqual(tried)
+    r.clock.now = NOW + REFUSAL_GRACE_MS + 1
+    expect(await executor.advance(tried, r.signal)).toMatchObject({ phase: 'failed' })
     expect(r.btc.world.sent).toHaveLength(0)
   })
 
@@ -286,24 +317,40 @@ describe('an Ethereum deposit held before it is sent, over two operators', () =>
     expect(r.eth.world.sent).toHaveLength(0)
   })
 
-  it('is not sent, and fails with its nonce given back, once both operators name another vault or router, or one reports a pause on either chain of the swap', async () => {
-    const { r, executor, state } = await held()
-    for (const [name, vaults] of [
-      ['another vault', [btc(), eth({ address: OTHER_ETH })]],
-      ['another router', [btc(), eth({ router: OTHER_ROUTER })]],
-      ['a pause on the deposit chain', [btc(), eth({ chain_trading_paused: true })]],
-      ['a pause on the payout chain', [btc({ halted: true }), eth()]],
-      ['no vault for the deposit chain', [btc()]]
+  it('is not sent, and fails with its nonce given back, once both operators name another vault or router, or either reports a pause on either chain of the swap', async () => {
+    const nonces = createNonceLedger()
+    const r = thorRig()
+    const executor = r.executor(nonces)
+    const state = await executor.start(await r.confirm({ from: ETH, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION), r.signal) as ThorchainState
+    const same = [btc(), eth()]
+    for (const [name, first, second] of [
+      ['another vault', [btc(), eth({ address: OTHER_ETH })], [btc(), eth({ address: OTHER_ETH })]],
+      ['another router', [btc(), eth({ router: OTHER_ROUTER })], [btc(), eth({ router: OTHER_ROUTER })]],
+      ['no vault for the deposit chain', [btc()], [btc()]],
+      ['a pause on the deposit chain, reported by both', [btc(), eth({ chain_trading_paused: true })], [btc(), eth({ chain_trading_paused: true })]],
+      ['a pause on the deposit chain, reported by the second alone', same, [btc(), eth({ chain_trading_paused: true })]],
+      ['a pause on the deposit chain, reported by the first alone', [btc(), eth({ chain_trading_paused: true })], same],
+      ['a halt of the deposit chain, reported by the second alone', same, [btc(), eth({ halted: true })]],
+      ['a pause on the payout chain, reported by the first alone', [btc({ chain_trading_paused: true }), eth()], same],
+      ['a halt of the payout chain, reported by the second alone', same, [btc({ halted: true }), eth()]]
     ] as const) {
-      twoOperators(r, vaults, vaults)
-      expect(await executor.advance(state, r.signal), name).toMatchObject({ phase: 'failed', swap: state.swap })
+      const fresh = thorRig()
+      const run = fresh.executor(createNonceLedger())
+      const signed = await run.start(await fresh.confirm({ from: ETH, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION), fresh.signal) as ThorchainState
+      twoOperators(fresh, first, second)
+      expect(await run.advance(signed, fresh.signal), name).toMatchObject({ phase: 'failed', swap: signed.swap })
+      expect(fresh.eth.world.sent, name).toHaveLength(0)
     }
-    expect(r.eth.world.sent).toHaveLength(0)
+    // The nonce of a deposit that ends unsent goes back to the ledger, so the next payment from the address does not sign behind a gap.
+    twoOperators(r, [btc(), eth({ chain_trading_paused: true })], same)
+    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'failed' })
+    expect(await nonces.exclusive(KEY, async (floor) => floor)).toBe(state.nonce)
   })
 
   it('ends unsent once the quote has expired, even while the operators still differ', async () => {
     const { r, executor, state } = await held()
     twoOperators(r, [btc(), eth()], [btc(), eth({ address: OTHER_ETH })])
+    expect(await executor.advance(state, r.signal)).toEqual(state)
     r.clock.now += 11 * 60_000
     expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'failed', failure: expect.stringMatching(/expired/) })
     expect(r.eth.world.sent).toHaveLength(0)
@@ -321,6 +368,68 @@ describe('an Ethereum deposit held before it is sent, over two operators', () =>
     r.eth.port.isKnown = async () => { throw new PortError('unavailable') }
     expect(await executor.advance(state, r.signal)).toEqual(state)
     expect(r.eth.world.sent).toHaveLength(0)
+  })
+
+  it('waits, and does not end the leg unsent, while a send it tried may still be about to show, and ends it unsent only after the grace', async () => {
+    const nonces = createNonceLedger()
+    const r = thorRig()
+    const executor = r.executor(nonces)
+    const state = await executor.start(await r.confirm({ from: ETH, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION), r.signal) as ThorchainState
+    r.eth.world.sendError = new PortError('unavailable')
+    const tried = await executor.advance(state, r.signal) as ThorchainState
+    expect(tried).toMatchObject({ phase: 'signed', broadcastAt: NOW })
+    // The send timed out after the node took it; the node does not show it yet, and one operator reports a pause that is not true.
+    r.eth.world.sendError = null
+    twoOperators(r, [btc(), eth()], [btc(), eth({ chain_trading_paused: true })])
+    r.clock.now = NOW + 5 * 60_000
+    expect(await executor.advance(tried, r.signal)).toEqual(tried)
+    await expect(nonces.exclusive(KEY, async (floor) => floor)).rejects.toMatchObject({ kind: 'unavailable' })
+    r.clock.now = NOW + REFUSAL_GRACE_MS + 1
+    expect(await executor.advance(tried, r.signal)).toMatchObject({ phase: 'failed' })
+    expect(await nonces.exclusive(KEY, async (floor) => floor)).toBe(tried.nonce)
+    expect(r.eth.world.sent).toHaveLength(0)
+  })
+
+  it('ends with the allowance said and its nonce kept when the deposit expired unsent and the network holds the allowance', async () => {
+    const nonces = createNonceLedger()
+    const r = thorRig()
+    const executor = r.executor(nonces)
+    const state = await executor.start(await r.confirm({ from: USDC, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION), r.signal) as ThorchainState
+    r.eth.world.known.add(state.swap.approval?.txid ?? '')
+    r.clock.now = NOW + 11 * 60_000
+    const gone = await executor.advance(state, r.signal)
+    expect(gone).toMatchObject({ phase: 'failed', failure: expect.stringMatching(/expired.*allowance was sent/) })
+    expect(await nonces.exclusive(KEY, async (floor) => floor)).toBe(state.nonce)
+  })
+
+  it('is not sent when the leg does not say which vault it pays', async () => {
+    const { r, executor, state } = await held()
+    const { deposit: _gone, ...swap } = state.swap
+    const stripped: ThorchainState = { ...state, swap }
+    expect((await executor.advance(stripped, r.signal)).phase).toBe('failed')
+    expect(r.eth.world.sent).toHaveLength(0)
+  })
+
+  it('stops any other payment from the address while it is held unsent, and lets one begin once it is sent or has ended', async () => {
+    const nonces = createNonceLedger()
+    const r = thorRig()
+    const executor = r.executor(nonces)
+    const direct = createDirectTransferExecutor({ now: () => NOW, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => r.ports, nonces })
+    const plain = rig()
+    const state = await executor.start(await r.confirm({ from: ETH, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION), r.signal) as ThorchainState
+    const refused = await direct.start(await plain.confirm(ask(ETH, 10n ** 17n), PAYEE), r.signal).then(() => undefined, (caught: unknown) => caught)
+    expect(refused).toMatchObject({ name: 'LegError', kind: 'unavailable' })
+    expect(r.eth.world.signs).toBe(1)
+    twoOperators(r, [btc(), eth()], [btc(), eth()])
+    expect((await executor.advance(state, r.signal)).phase).toBe('broadcast')
+    expect((await direct.start(await plain.confirm(ask(ETH, 10n ** 17n), PAYEE), r.signal)).nonce).toBe((state.nonce ?? 0) + 1)
+    // A deposit that ends unsent lets the address go on as well.
+    const again = thorRig()
+    const second = again.executor(nonces)
+    const ended = await second.start(await again.confirm({ from: ETH, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION), again.signal) as ThorchainState
+    again.clock.now = NOW + 11 * 60_000
+    expect((await second.advance(ended, again.signal)).phase).toBe('failed')
+    await expect(direct.start(await plain.confirm(ask(ETH, 10n ** 17n), PAYEE), r.signal)).resolves.toMatchObject({ phase: 'signed' })
   })
 
   it('sends no allowance either while the operators differ, and says when the allowance is already in the network\'s hands', async () => {
