@@ -3,7 +3,7 @@
 // else (the pinned-file check, the confined network and files, the data
 // directory, the port, the reports to main) is the same for every kind.
 
-import type { FromNode, LocalNodeConfig } from './protocol.js'
+import type { ChainAnswer, FromNode, LocalNodeConfig } from './protocol.js'
 
 /** Where the component sees the data directory. */
 export const GUEST_DATA_DIR = '/data'
@@ -33,6 +33,12 @@ export interface Readiness {
   readonly stop: () => void
 }
 
+/** What the host can ask of the browser for a kind's imports. */
+export interface BrowserAsks {
+  /** The chain, as one function of a standard code at a time (`../swarm-node/chain-mapper.ts`). A host that cannot ask answers `unavailable`. */
+  readonly chain: ChainAnswer
+}
+
 export interface NodeKind extends NodeIdentity {
   /** `argv` of the component, the program name first. */
   arguments: (config: LocalNodeConfig) => string[]
@@ -40,4 +46,10 @@ export interface NodeKind extends NodeIdentity {
   prepare: (dataDir: string, apiPort: number) => Promise<void>
   /** Posts `listening` once the API answers and `ready` once the node is usable, until stopped. */
   watchReadiness: (deps: ReadinessDeps) => Readiness
+  /**
+   * The imports of the component's world beyond WASI 0.2, by interface name (`orivon:node/chain`), given what the host can ask of the
+   * browser. A function of them that answers later is listed in `../../shim/wasi-p2/jco-output.ts`, so the output must lower it
+   * asynchronously. Absent: the component is given the WASI host alone.
+   */
+  imports?: (asks: BrowserAsks) => Record<string, Record<string, unknown>>
 }

@@ -102,6 +102,27 @@ describe('loadComponent', () => {
     await expect(loadComponent(directory, 'local-node', pins, NO_IMPORTS)).rejects.toThrow(/jco transpile local-node\.wasm --name local-node/)
   })
 
+  describe('the import a Swarm node has beyond WASI (orivon:node/chain)', () => {
+    const lowered = (marked: boolean): string => `${tourFixture().glue}\nconst _chain = () => {};\n_chain.fnName = 'orivon:node/chain@0.1.0#request';${marked ? '\n_chain.manuallyAsync = true;' : ''}\n`
+
+    it('is refused, naming it and the command that makes it asynchronous, when the output lowers it synchronously', async () => {
+      const pins = await install('swarm-node', lowered(false))
+      const instantiate = vi.fn()
+      const refusal = await loadComponent(directory, 'swarm-node', pins, NO_IMPORTS, { instantiate }).then(() => '', (error: unknown) => (error as Error).message)
+      expect(refusal).toMatch(/not transpiled for this host \(orivon:node\/chain#request\)/)
+      expect(refusal).toMatch(/--async-imports 'orivon:node\/chain#request'/)
+      expect(refusal).toMatch(/--async-imports 'wasi:io\/poll#poll'/)
+      expect(instantiate).not.toHaveBeenCalled()
+    })
+
+    it('is let through when the output lowers it asynchronously', async () => {
+      const pins = await install('swarm-node', lowered(true))
+      const instantiate = vi.fn(async () => { throw new Error('stop here') })
+      await expect(loadComponent(directory, 'swarm-node', pins, NO_IMPORTS, { instantiate })).rejects.toThrow('stop here')
+      expect(instantiate).toHaveBeenCalledTimes(1)
+    })
+  })
+
   it('fails when the directory has no component', async () => {
     const pins: PinnedFile[] = [{ name: 'local-node.js', bytes: 1, sha256: 'a'.repeat(64) }]
     await expect(loadComponent(directory, 'local-node', pins, NO_IMPORTS)).rejects.toThrow(/ENOENT/)
