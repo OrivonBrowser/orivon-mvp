@@ -410,7 +410,7 @@ directory of sites asks for at once. It still never sees an identifier, a name o
 grant is the person's consent to that pattern.
 
 A page asks without calling anything when its markup names a subject: each `<orivon-mark of="...">` element it holds
-(at most 64 are resolved in a document) is looked up as a call to `websiteScore` is, once for each distinct subject, so
+is looked up as a call to `websiteScore` is, once for each distinct subject and for at most 64 of them in a document, so
 the provider sees the pattern of buckets a page's markup produces as it sees one its script produces.
 
 A client that uses a provider's block list ([Block lists](#block-lists)) also fetches `P/filters.json`, the same file for

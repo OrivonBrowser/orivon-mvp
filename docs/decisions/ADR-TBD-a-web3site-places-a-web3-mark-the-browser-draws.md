@@ -65,10 +65,10 @@ raised are decided as follows.
    the page's rectangle, so it is drawn where a page cannot draw (`ADR-0052`). It opens for every element, resolved or
    neutral, and names the subject, the provider, the origin that placed the mark, and, when the placing page's own mark is
    Unprotected, that. Only a trusted press opens it, checked against the browser's own record of the input.
-9. **Bounds.** Subject at most 2048 characters; at most 64 elements resolved per document (*provisional*: settled by the
-   most marks a real page places, Explore asks about sixty); lookups share the origin's allowance with `websiteScore`;
-   the observer is throttled; identical subjects are looked up once per document; an attribute change does not
-   look up again; top frame of a tab only. A lookup follows the tab's route as a page's `websiteScore` does, a private
+9. **Bounds.** Subject at most 2048 characters; at most 64 distinct subjects resolved per document (*provisional*: settled
+   by the most marks a real page places, Explore asks about sixty); lookups share the origin's allowance with
+   `websiteScore`; the observer is throttled; identical subjects are looked up once per document; a change of `size` or
+   `mark` asks nothing, and a change of `of` names a new subject that counts against the 64; top frame of a tab only. A lookup follows the tab's route as a page's `websiteScore` does, a private
    window and a tunnel included.
 10. **Providers' marks.** Data only, as `ADR-TBD-a-web3-score-provider-judges-integrations-and-defines-marks` settles: typed
     values the client writes back, never CSS or an address. A provider's mark reaches the page only as an `id` and a plain
@@ -194,4 +194,4 @@ the person agreed to let this site have providers asked about sites it names, an
   but a Web3site that places marks would lose them, and the result shape is a promise to every page that reads it.
 - **What would make us revisit:** the engine turning on a DOM-to-canvas paint by default (the drawing's integrity then
   needs a second look); a measurement on Windows or macOS that differs from Linux; or a real page that needs more than 64
-  marks, or marks outside the top frame.
+  distinct subjects, or marks outside the top frame.

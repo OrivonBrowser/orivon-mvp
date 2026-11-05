@@ -445,7 +445,8 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 > the mark: its colours, label and shape are the browser's and the provider's. The element works in a
 > tab's top frame only (a frame inside a page, a `<webview>` guest and an extension's page leave it as
 > written); its own content is for a browser that does not know it, and Orivon does not draw it. At
-> most 64 elements of a document are resolved; the rest draw the neutral mark.
+> most 64 distinct subjects of a document are resolved; an element past them draws the neutral mark. A
+> change to `size` or `mark` asks nothing; a change to `of` names a new subject.
 >
 > **What is drawn has no rule of Orivon's own.** The graded mark follows the judged level alone, Web2
 > for 1, Web2.5 for 2 and 3, Web3 for 4, Web2 included, in the provider's own look of it when its
