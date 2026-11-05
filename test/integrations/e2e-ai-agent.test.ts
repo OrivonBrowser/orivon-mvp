@@ -11,7 +11,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { IntegrationHostSeam } from '../../src/main/dev/dev-integration-install.js'
 import type { SealRequest, SealSeam } from '../../src/main/integration-host/seal-test-seam.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
@@ -20,22 +19,12 @@ import { ABSENCE_SETTLE_MS, findChrome, waitFor } from '../support/smoke-helpers
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, profileOf } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
-import { withDeclaredTree } from '../web3/first-visit-support.js'
-import { agentSiteFiles } from '../apps/integrations/agent-fixture/site.mjs'
+import { addFrom, AGENT_NAMES, installedOutcomes, NAME_A, NAME_B, ORIGIN_A, ORIGIN_B, PRINCIPAL_A, PRINCIPAL_B, REPLACE_TITLE, startAgentSites } from './ai-agent-support.js'
 import { KINDS, pinSealProbe, startProbes } from './seal-probe-support.js'
 import type { Kind } from './seal-probe-support.js'
 
-const SITE_A = 'agenta.eth'
-const SITE_B = 'agentb.eth'
-const ORIGIN_A = `https://${SITE_A}`
-const ORIGIN_B = `https://${SITE_B}`
-const NAME_A = 'Helper agent'
-const NAME_B = 'Second agent'
-const PRINCIPAL_A = integrationPrincipal(ORIGIN_A, 'helper') ?? ''
-const PRINCIPAL_B = integrationPrincipal(ORIGIN_B, 'second') ?? ''
-const REPLACE_TITLE = 'Replace your AI agent?'
 const CONTROL_ORIGIN = 'https://agent-control.test'
 /** Every way the probe page tries to leave except the two a host cannot be shown to stop or start in this build: a lookup, which no listener sees, and a navigation, which replaces the page. */
 const ATTEMPTS: readonly Kind[] = KINDS.filter((kind) => kind !== 'navigation' && kind !== 'dns-prefetch')
@@ -43,24 +32,9 @@ const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEO
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-interface InstallHook { readonly outcomes: Array<{ outcome: string, ids?: readonly string[] }> }
 interface Started { readonly ok: boolean, readonly reason?: string, readonly detail?: string }
 interface Surface { readonly type: string, readonly keys: string[], readonly version: unknown }
 interface HostFacts { readonly url: string, readonly type: string }
-
-async function installedOutcomes (app: ElectronApplication): Promise<InstallHook['outcomes']> {
-  return await app.evaluate(() => {
-    const hook = (globalThis as unknown as { __orivonDevIntegrationInstall?: InstallHook }).__orivonDevIntegrationInstall
-    if (hook === undefined) throw new Error('the install test hook is not in this build')
-    return [...hook.outcomes]
-  })
-}
-
-async function addFrom (app: ElectronApplication, origin: string): Promise<void> {
-  await app.evaluate((_, url) => {
-    (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string) => void } }).__orivonDevIntegrationInstall.install(url)
-  }, `${origin}/`)
-}
 
 async function hosting<T> (app: ElectronApplication, method: keyof IntegrationHostSeam, ...args: unknown[]): Promise<T> {
   return await app.evaluate(async (_electron, [name, params]) => {
@@ -101,11 +75,8 @@ it('[app:ai-agent-runs-sealed-with-no-network] [app:ai-agent-one-in-use-replace-
     let rig: Rig | undefined
     let app: ElectronApplication | undefined
     try {
-      rig = await startRig({
-        a: await withDeclaredTree(agentSiteFiles({ appId: 'agent.a.example', agentId: 'helper', agentName: NAME_A })),
-        b: await withDeclaredTree(agentSiteFiles({ appId: 'agent.b.example', agentId: 'second', agentName: NAME_B }))
-      }, {})
-      app = await launchPhase(rig, { names: { [SITE_A]: 'a', [SITE_B]: 'b' } })
+      rig = await startAgentSites()
+      app = await launchPhase(rig, { names: AGENT_NAMES })
       const running = app
       const chrome = findChrome(app) as Page
       await stubNativeDialogs(app)
