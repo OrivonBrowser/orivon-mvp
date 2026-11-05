@@ -272,11 +272,38 @@ describe('Web3sitesPart Delete that did not finish', () => {
     expect(apps.dataProblem.get(ORIGIN)).toBeUndefined()
   })
 
-  it('moves the words to the list when the list is read after the site left, not only in the same press', async () => {
+  it('forgets the delete at the first list read that still shows the site, so its leaving later does not write over a newer line', async () => {
     const { apps, gone } = unfinished({ ok: false, failed: [], later: [later] })
     await pressTwice(apps)
+    apps.deleted.set('permissions', 'Deleted other.example.')
     gone()
     await apps.fetch()
+    expect(apps.deleted.get('permissions')).toBe('Deleted other.example.')
+  })
+
+  it('does not count a list read that began before the delete was answered: the site may have left since', async () => {
+    let listed = true
+    let hold = false
+    let release: () => void = () => {}
+    const request = vi.fn(async (domain: string, command: { type: string }) => {
+      if (domain === 'apps') {
+        const answer = { apps: listed ? [SITE] : [], identity: 'keychain' }
+        if (hold) { hold = false; await new Promise<void>((resolve) => { release = resolve }) }
+        return answer
+      }
+      if (command.type === 'delete') { listed = false; return { ok: false, failed: [], later: [later] } }
+      return { busy: null, filesFolder: 'none', private: false }
+    })
+    const apps = new Web3sitesPart({ request } as unknown as OrivonInternal, () => {})
+    await apps.fetch()
+    await apps.loadStatus(ORIGIN)
+    await apps.pressDelete(ORIGIN)
+    hold = true
+    const stale = apps.fetch()
+    await Promise.resolve()
+    await apps.pressDelete(ORIGIN)
+    release()
+    await stale
     expect(apps.deleted.get('permissions')).toBe(`Deleted site.example, but not everything. ${later}`)
   })
 

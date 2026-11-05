@@ -51,8 +51,13 @@ export class Web3sitesPart implements SettingsPart {
   readonly imported = new Map<string, ImportOutcome>()
   /** What the last delete in each list removed, in words, shown at the top of that list. */
   readonly deleted = new Map<SiteList, string>()
-  /** The deletes that did not finish, by origin, until the site is seen leaving the list (its words then go to the list) or is deleted again. */
-  private readonly unfinished = new Map<string, { readonly site: SiteRow, readonly failed: readonly string[], readonly later: readonly string[] }>()
+  /**
+   * The deletes that did not finish, by origin, until the first list read after the answer: its words go to the list when that read no longer shows the
+   * site (its panel went with it), and are dropped when it still does, since the site leaving the list later is not this delete's doing. `after` is how many
+   * reads had begun when the answer came; a read that began before it says nothing of the delete.
+   */
+  private readonly unfinished = new Map<string, { readonly site: SiteRow, readonly failed: readonly string[], readonly later: readonly string[], readonly after: number }>()
+  private readsBegun = 0
   private armTimer: ReturnType<typeof setTimeout> | undefined
   private pollTimer: ReturnType<typeof setTimeout> | undefined
   private loading = false
@@ -87,6 +92,7 @@ export class Web3sitesPart implements SettingsPart {
     try {
       do {
         this.again = false
+        const read = ++this.readsBegun
         const reply = await this.bridge.request('apps', { type: 'list' }) as { apps: readonly SiteRow[], identity: IdentityStorage }
         this.sites = reply.apps
         this.failed = false
@@ -94,8 +100,9 @@ export class Web3sitesPart implements SettingsPart {
         for (const origin of [...this.open]) if (!reply.apps.some((site) => site.origin === origin)) this.open.delete(origin)
         // A site whose permissions and offline copy went leaves the list although a part could not be removed: its panel goes with it, so the words go to the list.
         for (const [origin, left] of [...this.unfinished]) {
-          if (reply.apps.some((site) => site.origin === origin)) continue
+          if (read <= left.after) continue
           this.unfinished.delete(origin)
+          if (reply.apps.some((site) => site.origin === origin)) continue
           this.deleted.set(listOf(left.site), deletedWithFailuresWords(left.site, left.failed, left.later))
           this.dataProblem.delete(origin)
           this.dataStatus.delete(origin)
@@ -280,7 +287,7 @@ export class Web3sitesPart implements SettingsPart {
       } else {
         const wordsOf = (value: unknown): string[] => Array.isArray(value) ? value.filter((each): each is string => typeof each === 'string') : []
         const left = { failed: wordsOf(reply?.failed), later: wordsOf(reply?.later) }
-        if (site !== undefined) this.unfinished.set(origin, { site, ...left })
+        if (site !== undefined) this.unfinished.set(origin, { site, ...left, after: this.readsBegun })
         this.dataProblem.set(origin, deleteFailureWords(left.failed, left.later))
       }
     } catch {
