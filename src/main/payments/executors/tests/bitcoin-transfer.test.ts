@@ -4,9 +4,11 @@ import { BITCOIN_ASSET } from '../../../../payments/assets.js'
 import { MAX_BTC_FEE_RATE } from '../../../../payments/fees.js'
 import { readSignedBitcoinTransaction } from '../../../../wallet/btc/btc-signed.js'
 import { confirmedLeg, LegError } from '../executor.js'
+import type { LegExecutor, LegState } from '../executor.js'
 import { MEMPOOL_GIVE_UP_MS } from '../bitcoin-transfer.js'
 import { REFUSAL_GRACE_MS } from '../executor.js'
 import { PortError } from '../ports.js'
+import type { Rig } from './rig.js'
 import { ask, BTC_ADDRESS, BTC_PAYEE, NOW, PAYER, rig } from './rig.js'
 
 const AMOUNT = 250_000n
@@ -169,5 +171,99 @@ describe('what is checked before a Bitcoin payment is signed', () => {
     r.btc.world.declines = true
     expect((await refusal(r.executor().start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal))).kind).toBe('declined')
     expect(r.btc.world.sent).toHaveLength(0)
+  })
+})
+
+describe('a Bitcoin transfer whose send may have reached the node', () => {
+  const MINUTE = 60_000
+  /** A signed leg whose first send timed out, `ms` after signing, with the node having taken the bytes. */
+  async function timedOut (r: Rig, ms: number): Promise<{ executor: LegExecutor, tried: LegState }> {
+    const executor = r.executor()
+    const signed = await executor.start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal)
+    r.clock.now = NOW + ms
+    r.btc.world.sendError = new PortError('unknown')
+    return { executor, tried: await executor.advance(signed, r.signal) }
+  }
+
+  it('waits when a send that timed out is followed by a refusal and the node does not list the transaction yet', async () => {
+    const r = rig()
+    const { executor, tried } = await timedOut(r, 9 * MINUTE + 50_000)
+    r.clock.now = NOW + 10 * MINUTE + 5_000
+    r.btc.world.sendError = new PortError('rejected')
+    expect(await executor.advance(tried, r.signal)).toEqual(tried)
+  })
+
+  it('keeps the leg signed and stamps the time of a send that timed out', async () => {
+    const r = rig()
+    const { tried } = await timedOut(r, 9 * MINUTE + 50_000)
+    expect(tried).toMatchObject({ phase: 'signed', signedAt: NOW, broadcastAt: NOW + 9 * MINUTE + 50_000 })
+  })
+
+  it('reads "did not accept" only a grace after the last send it tried', async () => {
+    const r = rig()
+    const { executor, tried } = await timedOut(r, 9 * MINUTE + 50_000)
+    r.btc.world.sendError = new PortError('rejected')
+    r.clock.now = (tried.broadcastAt as number) + REFUSAL_GRACE_MS
+    expect((await executor.advance(tried, r.signal)).phase).toBe('signed')
+    r.clock.now += 1
+    expect(await executor.advance(tried, r.signal)).toMatchObject({ phase: 'failed', failure: 'the network did not accept the payment' })
+  })
+
+  it('moves on to broadcast when the node lists the transaction after the send that timed out', async () => {
+    const r = rig()
+    const { executor, tried } = await timedOut(r, 9 * MINUTE + 50_000)
+    r.btc.world.sendError = new PortError('rejected')
+    r.btc.world.confirmations.set(tried.txid, 0)
+    expect(await executor.advance(tried, r.signal)).toMatchObject({ phase: 'confirming', broadcastAt: tried.broadcastAt })
+  })
+
+  it('stamps nothing for a send that did nothing, so the grace still counts from signing', async () => {
+    const r = rig()
+    const executor = r.executor()
+    const signed = await executor.start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal)
+    r.clock.now = NOW + 9 * MINUTE + 50_000
+    r.btc.world.sendError = new PortError('unavailable')
+    expect(await executor.advance(signed, r.signal)).toEqual(signed)
+    r.clock.now = NOW + 10 * MINUTE + 5_000
+    r.btc.world.sendError = new PortError('rejected')
+    expect((await executor.advance(signed, r.signal)).phase).toBe('failed')
+  })
+
+  it('is not called dropped by the mempool inside the grace of a resend that timed out', async () => {
+    const r = rig()
+    const executor = r.executor()
+    const sent = await executor.advance(await executor.start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal), r.signal)
+    r.clock.now = NOW + MEMPOOL_GIVE_UP_MS - 10_000
+    r.btc.world.sendError = new PortError('unknown')
+    const tried = await executor.advance(sent, r.signal)
+    expect(tried).toMatchObject({ phase: 'broadcast', broadcastAt: r.clock.now })
+    r.btc.world.sendError = null
+    r.clock.now = NOW + MEMPOOL_GIVE_UP_MS + 5_000
+    expect((await executor.advance(tried, r.signal)).phase).toBe('broadcast')
+    r.clock.now = (tried.broadcastAt as number) + MEMPOOL_GIVE_UP_MS + 1
+    expect(await executor.advance(tried, r.signal)).toMatchObject({ phase: 'failed', failure: 'the network dropped the payment' })
+  })
+
+  it('stamps nothing for a resend that was refused or never made', async () => {
+    const r = rig()
+    const executor = r.executor()
+    const sent = await executor.advance(await executor.start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal), r.signal)
+    r.clock.now = NOW + MINUTE
+    r.btc.world.sendError = new PortError('rejected')
+    expect(await executor.advance(sent, r.signal)).toEqual(sent)
+    r.btc.world.sendError = new PortError('unavailable')
+    expect(await executor.advance(sent, r.signal)).toEqual(sent)
+  })
+
+  it('is not given up unsent inside the grace of a send that timed out, and is a grace after it', async () => {
+    const r = rig()
+    const { executor, tried } = await timedOut(r, 9 * MINUTE + 50_000)
+    r.btc.world.sendError = null
+    r.clock.now = NOW + 10 * MINUTE + 5_000
+    expect(await executor.abandon?.(tried, r.signal)).toBeUndefined()
+    r.clock.now = (tried.broadcastAt as number) + REFUSAL_GRACE_MS
+    expect(await executor.abandon?.(tried, r.signal)).toBeUndefined()
+    r.clock.now += 1
+    expect(await executor.abandon?.(tried, r.signal)).toMatchObject({ phase: 'failed', failure: expect.stringMatching(/before it was sent/) })
   })
 })

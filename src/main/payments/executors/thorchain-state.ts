@@ -9,8 +9,9 @@ export const THORCHAIN_EXECUTOR_ID = 'thorchain'
 
 /**
  * How far ahead of now a deposit may stay valid at most: a router refuses it afterwards, and a vault named long ago may be retired. It must not exceed
- * `REFUSAL_GRACE_MS`: the shared steps of a transfer drop a leg the network does not know a grace after it was signed, whatever was tried since, and only
- * a deposit that is ended by its own expiry before then is left to the waits of this executor.
+ * `REFUSAL_GRACE_MS`: the shared steps of a transfer drop a leg the network refuses and does not list a grace after the last send tried (or signing), and
+ * this executor stamps every step that leaves a deposit unsent, so only a deposit left unstepped that long can reach them, and by then its own expiry has
+ * ended it.
  */
 export const DEPOSIT_VALID_MS = 10 * 60_000
 

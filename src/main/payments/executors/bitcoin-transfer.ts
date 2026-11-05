@@ -8,9 +8,10 @@ import { decodeAddress } from '../../../wallet/btc/btc-address.js'
 import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
 import { estimateVSize, readPsbt, viewInputsForFee, viewOutputs } from '../../../wallet/btc/psbt-inspect.js'
 import type { ConfirmedLeg, LegState, Payer } from './executor.js'
-import { failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse, REFUSAL_GRACE_MS } from './executor.js'
+import { failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse } from './executor.js'
 import type { BtcPort, SignPort } from './ports.js'
 import { PortError } from './ports.js'
+import { sentLately } from './thorchain-state.js'
 
 export const EXECUTOR_ID = 'direct-transfer'
 
@@ -104,10 +105,14 @@ export async function advanceBitcoin (deps: BitcoinDeps, state: LegState, signal
       sent = true
       current = { ...current, phase: 'broadcast', broadcastAt: deps.now() }
     } catch (error) {
-      if (!(error instanceof PortError) || error.kind !== 'rejected') return current
+      if (!(error instanceof PortError)) return current
+      // A send that timed out may have been taken: the leg stays signed, stamped with when it was tried, so that neither a refusal of the next
+      // send nor a node that does not list the transaction yet ends it as never sent until a grace has passed since.
+      if (error.kind === 'unknown') return { ...current, broadcastAt: deps.now() }
+      if (error.kind !== 'rejected') return current
       // The node may already hold these bytes (a restart between the send and the save).
       if (await deps.btc.confirmations(current.txid, signal).catch(() => null) === null) {
-        return deps.now() - current.signedAt > REFUSAL_GRACE_MS ? failed(current, 'the network did not accept the payment') : current
+        return sentLately(current, deps.now()) ? current : failed(current, 'the network did not accept the payment')
       }
       current = { ...current, phase: 'broadcast', broadcastAt: current.broadcastAt ?? deps.now() }
     }
@@ -116,8 +121,12 @@ export async function advanceBitcoin (deps: BitcoinDeps, state: LegState, signal
   if (confirmations === undefined) return current
   if (confirmations === null) {
     if (deps.now() - (current.broadcastAt ?? current.signedAt) > MEMPOOL_GIVE_UP_MS) return failed(current, 'the network dropped the payment')
-    // The same bytes again: a node that forgot the transaction takes it back, and one that knows it says so.
-    if (!sent && options.resend !== false) await deps.btc.send(raw, signal).catch(() => undefined)
+    // The same bytes again: a node that forgot the transaction takes it back, and one that knows it says so. One that timed out may have taken it, so it is
+    // stamped, and the leg is not called dropped until the three days have passed since (a resend the node took is not: the days count from the first send).
+    if (!sent && options.resend !== false) {
+      const timedOut = await deps.btc.send(raw, signal).then(() => false, (error: unknown) => error instanceof PortError && error.kind === 'unknown')
+      if (timedOut) return { ...current, broadcastAt: deps.now() }
+    }
     return current
   }
   return confirmations >= BITCOIN_CONFIRMATIONS ? { ...current, phase: 'done', delivered: current.expected.amount } : { ...current, phase: 'confirming' }
@@ -127,7 +136,7 @@ export async function advanceBitcoin (deps: BitcoinDeps, state: LegState, signal
 export async function abandonBitcoin (deps: BitcoinDeps, state: LegState, signal: AbortSignal): Promise<LegState | undefined> {
   if (state.phase !== 'signed') return state
   // A send that timed out or a restart between a send and its save leaves the leg signed while the network may still be about to show it: inside the grace it waits.
-  if (deps.now() - (state.broadcastAt ?? state.signedAt) <= REFUSAL_GRACE_MS) return undefined
+  if (sentLately(state, deps.now())) return undefined
   const seen = await deps.btc.confirmations(state.txid, signal).then((count) => ({ count }), () => undefined)
   if (seen === undefined) return undefined
   return seen.count === null ? failed(state, NOT_SENT_FAILURE) : state

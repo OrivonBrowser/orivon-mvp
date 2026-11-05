@@ -5,9 +5,9 @@ import { MAX_ETH_FEE_PER_GAS } from '../../../../payments/fees.js'
 import { encodeTransfer } from '../../../../wallet/eth/eth-token-calls.js'
 import { readSignedTransaction } from '../../../../wallet/eth/eth-signed.js'
 import { confirmedLeg, LegError, REFUSAL_GRACE_MS } from '../executor.js'
-import type { ConfirmedLeg } from '../executor.js'
+import type { ConfirmedLeg, LegExecutor, LegState } from '../executor.js'
 import { PortError } from '../ports.js'
-import type { EthWorld } from './rig.js'
+import type { EthWorld, Rig } from './rig.js'
 import { ask, ETH_ADDRESS, FEES, NOW, PAYEE, PAYER, receiptOf, rig, USDC } from './rig.js'
 
 const ETH = ethereumAsset('mainnet', 'ETH')
@@ -425,5 +425,116 @@ describe('a service that does not answer', () => {
     const state = await healthy.executor().start(await healthy.confirm(ask(ETH, ONE_TENTH), PAYEE), healthy.signal)
     healthy.eth.port.send = async () => { throw new Error('boom') }
     expect(await healthy.executor().advance(state, healthy.signal)).toEqual(state)
+  })
+})
+
+describe('an Ether transfer whose send may have reached the node', () => {
+  const MINUTE = 60_000
+  /** A signed leg whose first send timed out, `ms` after signing, with the node having taken the bytes. */
+  async function timedOut (r: Rig, ms: number): Promise<{ executor: LegExecutor, tried: LegState }> {
+    const executor = r.executor()
+    const signed = await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)
+    r.clock.now = NOW + ms
+    r.eth.world.sendError = new PortError('unknown')
+    return { executor, tried: await executor.advance(signed, r.signal) }
+  }
+
+  it('waits, with its nonce still taken, when a send that timed out is followed by a refusal and the node does not list the bytes yet', async () => {
+    const r = rig()
+    const { executor, tried } = await timedOut(r, 9 * MINUTE + 50_000)
+    r.clock.now = NOW + 10 * MINUTE + 5_000
+    r.eth.world.sendError = new PortError('rejected')
+    expect(await executor.advance(tried, r.signal)).toEqual(tried)
+    expect((await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)).nonce).toBe(6)
+  })
+
+  it('keeps the leg signed and stamps the time of a send that timed out', async () => {
+    const r = rig()
+    const { tried } = await timedOut(r, 9 * MINUTE + 50_000)
+    expect(tried).toMatchObject({ phase: 'signed', signedAt: NOW, broadcastAt: NOW + 9 * MINUTE + 50_000 })
+  })
+
+  it('reads "did not accept" only a grace after the last send it tried, and then gives the nonce back', async () => {
+    const r = rig()
+    const { executor, tried } = await timedOut(r, 9 * MINUTE + 50_000)
+    r.eth.world.sendError = new PortError('rejected')
+    r.clock.now = (tried.broadcastAt as number) + REFUSAL_GRACE_MS
+    expect((await executor.advance(tried, r.signal)).phase).toBe('signed')
+    r.clock.now += 1
+    expect(await executor.advance(tried, r.signal)).toMatchObject({ phase: 'failed', failure: 'the network did not accept the payment' })
+    r.eth.world.sendError = null
+    expect((await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)).nonce).toBe(5)
+  })
+
+  it('moves on to broadcast when the node lists the bytes after the send that timed out', async () => {
+    const r = rig()
+    const { executor, tried } = await timedOut(r, 9 * MINUTE + 50_000)
+    r.eth.world.sendError = new PortError('rejected')
+    r.eth.world.known.add(tried.txid)
+    expect(await executor.advance(tried, r.signal)).toMatchObject({ phase: 'broadcast', broadcastAt: tried.broadcastAt })
+  })
+
+  it('stamps nothing for a send that did nothing, so the grace still counts from signing', async () => {
+    const r = rig()
+    const executor = r.executor()
+    const signed = await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)
+    r.clock.now = NOW + 9 * MINUTE + 50_000
+    r.eth.world.sendError = new PortError('unavailable')
+    expect(await executor.advance(signed, r.signal)).toEqual(signed)
+    r.clock.now = NOW + 10 * MINUTE + 5_000
+    r.eth.world.sendError = new PortError('rejected')
+    expect((await executor.advance(signed, r.signal)).phase).toBe('failed')
+  })
+
+  it('waits after a resend that timed out, as after a first send that did', async () => {
+    const r = rig()
+    const executor = r.executor()
+    const sent = await executor.advance(await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal), r.signal)
+    expect(sent).toMatchObject({ phase: 'broadcast', broadcastAt: NOW })
+    r.clock.now = NOW + 20 * MINUTE
+    r.eth.world.sendError = new PortError('unknown')
+    const tried = await executor.advance(sent, r.signal)
+    expect(tried).toMatchObject({ phase: 'broadcast', broadcastAt: r.clock.now })
+    r.clock.now += 15_000
+    r.eth.world.sendError = new PortError('rejected')
+    expect(await executor.advance(tried, r.signal)).toEqual(tried)
+    r.clock.now = (tried.broadcastAt as number) + REFUSAL_GRACE_MS + 1
+    expect(await executor.advance(tried, r.signal)).toMatchObject({ phase: 'failed', failure: 'the network dropped the payment' })
+  })
+
+  it('waits after a resend the node took while it does not list the bytes yet', async () => {
+    const r = rig()
+    const executor = r.executor()
+    const sent = await executor.advance(await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal), r.signal)
+    r.clock.now = NOW + 20 * MINUTE
+    const again = await executor.advance(sent, r.signal)
+    expect(r.eth.world.sent).toHaveLength(2)
+    expect(again).toMatchObject({ phase: 'broadcast', broadcastAt: r.clock.now })
+    r.clock.now += 15_000
+    r.eth.world.sendError = new PortError('rejected')
+    expect(await executor.advance(again, r.signal)).toEqual(again)
+  })
+
+  it('still fails a broadcast leg the network keeps refusing, a grace after the last send it took', async () => {
+    const r = rig()
+    const executor = r.executor()
+    const sent = await executor.advance(await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal), r.signal)
+    r.clock.now = NOW + REFUSAL_GRACE_MS + 1
+    r.eth.world.sendError = new PortError('rejected')
+    expect((await executor.advance(sent, r.signal)).phase).toBe('failed')
+  })
+
+  it('is not given up unsent inside the grace of a send that timed out, and is a grace after it', async () => {
+    const r = rig()
+    const { executor, tried } = await timedOut(r, 9 * MINUTE + 50_000)
+    r.eth.world.sendError = null
+    r.clock.now = NOW + 10 * MINUTE + 5_000
+    expect(await executor.abandon?.(tried, r.signal)).toBeUndefined()
+    r.clock.now = (tried.broadcastAt as number) + REFUSAL_GRACE_MS
+    expect(await executor.abandon?.(tried, r.signal)).toBeUndefined()
+    r.clock.now += 1
+    const gone = await executor.abandon?.(tried, r.signal)
+    expect(gone).toMatchObject({ phase: 'failed', failure: expect.stringMatching(/before it was sent/) })
+    expect((await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)).nonce).toBe(5)
   })
 })
