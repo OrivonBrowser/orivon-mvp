@@ -14,8 +14,10 @@ unticked. The second press removes the site's data and then only the ticked item
 integration removal of an install, or the Extensions view's removal). An item that is not ticked stays installed and keeps what it holds
 under its own name: its record, its code grants, its host, the files it runs from, what it asked the IPFS node to keep, and its wallet
 connection and address choices. What it uses that is filed under the site's origin is given back: a dashboard in use keeps the list it
-reads, and an installed integration that takes a kind of link stays the active row. A library is no row of the question, since it can be
-neither kept nor removed alone: it goes with the last integration of its site that goes, and the line after the Delete names it. A widget
+reads, when the site held it before the Delete, and an installed integration that takes a kind of link stays the active row. A library
+is no row of the question, since it can be neither kept nor removed alone: it goes when no other row of its site is left in the
+browser (a widget counts as a row), with the version of the site the person kept the old one of and the files the site ran from, and
+the line after the Delete names it only then; a site whose only install is a library has it swept by its Delete. A widget
 is the exception, since it runs as the site: the site's permissions, storage and offline copy it used go with the site. An integration the
 site ran for itself alone, never added to the browser, still ends with the site, since it never outlived it. A site that added nothing
 shows the Delete as before.
@@ -55,7 +57,8 @@ it would from its own page, with nothing of its own running or granted.
 - The rest of the Delete spares what a kept integration holds, and what a ticked one still holds while its removal has not run: the files
   it asked the IPFS node to keep, and its wallet connection and address choices, are not forgotten with the site's, because forgetting an
   address choice while the grant stays would hand the integration the main address. They are forgotten after the removal that took the
-  integration, and a removal the node's refusal left with files is named *files kept through IPFS*.
+  integration, and a removal the node's refusal left with files is named *files kept through IPFS*, without a Try again: the node
+  has forgotten who kept them, so a second Delete finds nothing to retry, and clearing cached files reaches them.
 - A kept widget starts over like the site's next visit, since it runs as the site and the site's data is what the Delete removes.
 - The wait for the second press is longer for a site that has rows, and each tick starts it over.
 - A kept extension keeps looking at the site it came from for new versions, as it did before; the site's data being gone does not

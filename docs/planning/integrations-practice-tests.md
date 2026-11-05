@@ -5193,3 +5193,16 @@ PT-FX-85-2  A dashboard the Delete of its site leaves installed still fills the 
   Evidence:  A screenshot of the new tab in step 3 and of the line after the Delete in steps 4 and 5 on each system
   Status:    open
 ````
+
+````
+PT-FX-85-3  A list the person switched off stays off after the Delete of its site, and a library goes with a widget that is the last thing left, on Windows and macOS
+  Added:     2026-11-05, FX-85, branch wip/int-FX-85
+  Check:     After a Web3site's dashboard is installed and its list switched off, the site's Delete with every box unticked leaves the list off and the dashboard installed; a site that brought a shared library and a widget loses the library with the widget when the widget is the last thing ticked, and the line after the Delete names it.
+  Why here:  The unit tests give the list back only when the site held it, and sweep the library after a widget over fakes; only the real Permissions page of a site and the real Integrations page on each system show that the list is still off, and that no library row is left behind a widget.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares a dashboard, a widget, an integration and a shared library, the site opened once and given a permission so that Settings > Web3sites lists it.
+  Steps:     1. Add everything the site brings and choose its dashboard as the new tab. 2. On the site's Permissions row, switch off the list of the integrations you installed. 3. Press Delete, then again with every box unticked, and read the site's permissions after allowing one again. 4. Open the site and allow a permission it asks for, so that its row is listed again, and Delete, ticking the integration and the dashboard but not the widget. 5. Do the same once more, ticking the widget.
+  Expected:  Step 3: the list is still off and the dashboard is still installed. Step 4: the library is still on the Integrations page, and the line does not name it. Step 5: the line names the widget and the library, and the Integrations page lists nothing from the site.
+  Failure:   The list on again after step 3: the Delete gave it back although the person had switched it off. The library still listed after step 5, or named in the line of step 4: it was swept or named with the wrong row.
+  Evidence:  A screenshot of the permissions in step 3 and of the line after the Delete in steps 4 and 5 on each system
+  Status:    open
+````
