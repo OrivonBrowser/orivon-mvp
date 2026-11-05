@@ -5,6 +5,7 @@ up. A confirmation has three parts: the shell draws the frame (who asks, the ask
 score, the risk) and the facts strip (what a code's decoder read from the payload itself), and an integration may
 draw the body between them. Nothing here is signed; the caller asks and acts on the answer. The same sheet carries an Account's panel opened to set the
 Account up (`setup` on the spec): a title, the panel and one Close, with no facts and no Reject or Confirm.
+A spec may carry `unprotected`, set by main from the browser's own record of the asking page and never from a request: the facts strip then shows the address bar's red Unprotected mark and a line saying the page's files came from a server nothing could check.
 
 | File | Job |
 |---|---|
