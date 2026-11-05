@@ -64,13 +64,13 @@ describe('a JSON-RPC request becomes a call of the code, and its answer a respon
   })
 
   it('eth_call becomes a transaction in the code\'s spelling: gas and nonce as integers, data as bytes', async () => {
-    const { calls, response } = await run(request('eth_call', [{ from: ADDRESS, to: ADDRESS, data: '0x70a08231', gas: '0x5208', nonce: '0x1', value: '0x0' }, 'latest']), { ok: true, value: { data: new Uint8Array([0, 1]), revert: null, offchainLookup: null } })
+    const { calls, response } = await run(request('eth_call', [{ from: ADDRESS, to: ADDRESS, data: '0x70a08231', gas: '0x5208', nonce: '0x1', value: '0x0' }, 'latest']), { ok: true, value: { data: new Uint8Array([0, 1]), revert: null } })
     expect(calls).toEqual([{ fn: 'call', args: [{ from: ADDRESS, to: ADDRESS, data: new Uint8Array([0x70, 0xa0, 0x82, 0x31]), gas: 0x5208, nonce: 1, value: '0x0' }, 'latest'] }])
     expect(response.result).toBe('0x0001')
   })
 
   it('eth_call reads `input` as `data`, and refuses a field the code has no place for', async () => {
-    const input = await run(request('eth_call', [{ to: ADDRESS, input: '0x01' }]), { ok: true, value: { data: new Uint8Array(), revert: null, offchainLookup: null } })
+    const input = await run(request('eth_call', [{ to: ADDRESS, input: '0x01' }]), { ok: true, value: { data: new Uint8Array(), revert: null } })
     expect(input.calls[0]?.args).toEqual([{ to: ADDRESS, data: new Uint8Array([1]) }])
     const extra = await run(request('eth_call', [{ to: ADDRESS, chainId: '0x64' }]))
     expect(extra.calls).toEqual([])
@@ -80,15 +80,15 @@ describe('a JSON-RPC request becomes a call of the code, and its answer a respon
   it('a revert is an error with geth\'s code, its data, and its reason when it is an ordinary one', async () => {
     const reason = 'invalid signature'
     const abi = `0x08c379a0${'20'.padStart(64, '0')}${reason.length.toString(16).padStart(64, '0')}${Buffer.from(reason).toString('hex').padEnd(64, '0')}`
-    const reverted = await run(request('eth_call', [{ to: ADDRESS }]), { ok: true, value: { data: null, revert: Uint8Array.from(Buffer.from(abi.slice(2), 'hex')), offchainLookup: null } })
+    const reverted = await run(request('eth_call', [{ to: ADDRESS }]), { ok: true, value: { data: null, revert: Uint8Array.from(Buffer.from(abi.slice(2), 'hex')) } })
     expect(reverted.response.error).toEqual({ code: 3, message: 'execution reverted: invalid signature', data: abi })
-    const bare = await run(request('eth_call', [{ to: ADDRESS }]), { ok: true, value: { data: null, revert: new Uint8Array([1, 2]), offchainLookup: null } })
+    const bare = await run(request('eth_call', [{ to: ADDRESS }]), { ok: true, value: { data: null, revert: new Uint8Array([1, 2]) } })
     expect(bare.response.error).toEqual({ code: 3, message: 'execution reverted', data: '0x0102' })
   })
 
   it('a call answer that names no field, or two, is refused as not the declared shape', async () => {
-    expect((await run(request('eth_call', [{ to: ADDRESS }]), { ok: true, value: { data: null, revert: null, offchainLookup: null } })).response.error?.code).toBe(-32602)
-    expect((await run(request('eth_call', [{ to: ADDRESS }]), { ok: true, value: { data: new Uint8Array(), revert: new Uint8Array(), offchainLookup: null } })).response.error?.code).toBe(-32602)
+    expect((await run(request('eth_call', [{ to: ADDRESS }]), { ok: true, value: { data: null, revert: null } })).response.error?.code).toBe(-32602)
+    expect((await run(request('eth_call', [{ to: ADDRESS }]), { ok: true, value: { data: new Uint8Array(), revert: new Uint8Array() } })).response.error?.code).toBe(-32602)
   })
 
   it('eth_getLogs reads one address as a list, keeps null topics, and answers each log with quantities and hexadecimal', async () => {

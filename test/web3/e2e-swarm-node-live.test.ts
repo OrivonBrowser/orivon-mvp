@@ -181,7 +181,7 @@ async function readFromGnosis (fn: string, args: readonly unknown[]): Promise<Ch
     getBalance: () => ({ method: 'eth_getBalance', params: [args[0], block(1)], answer: text }),
     getTransactionCount: () => ({ method: 'eth_getTransactionCount', params: [args[0], block(1)], answer: integer }),
     getCode: () => ({ method: 'eth_getCode', params: [args[0], block(1)], answer: bytes }),
-    call: () => ({ method: 'eth_call', params: [transactionParam(args[0]), block(1)], answer: (result) => ({ data: bytes(result), revert: null, offchainLookup: null }) }),
+    call: () => ({ method: 'eth_call', params: [transactionParam(args[0]), block(1)], answer: (result) => ({ data: bytes(result), revert: null }) }),
     getLogs: () => ({ method: 'eth_getLogs', params: [args[0]], answer: (result) => array(result, log) })
   }
   if (!Object.hasOwn(requests, fn)) return { ok: false, failure: 'denied' }
@@ -189,7 +189,7 @@ async function readFromGnosis (fn: string, args: readonly unknown[]): Promise<Ch
     const request = (requests[fn] as () => { method: string, params: unknown[], answer: (result: unknown) => unknown })()
     const response = await fetch(CHAIN_RPC, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: request.method, params: request.params }), signal: AbortSignal.timeout(15_000) })
     const body = await response.json() as { result?: unknown, error?: { code?: number, data?: string } }
-    if (body.error?.code === 3 && typeof body.error.data === 'string') return { ok: true, value: { data: null, revert: bytes(body.error.data), offchainLookup: null } }
+    if (body.error?.code === 3 && typeof body.error.data === 'string') return { ok: true, value: { data: null, revert: bytes(body.error.data) } }
     return body.error === undefined ? { ok: true, value: request.answer(body.result) } : { ok: false, failure: 'unavailable' }
   } catch {
     return { ok: false, failure: 'unavailable' }

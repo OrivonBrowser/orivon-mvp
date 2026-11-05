@@ -16,7 +16,7 @@ glue lowers through JSPI.
 
 - **The answer is a call of a standard code.** The node's nine methods (`eth_chainId`, `eth_blockNumber`,
   `eth_getBalance`, `eth_getTransactionCount`, `eth_getCode`, `eth_call`, `eth_getLogs`, `eth_getTransactionReceipt`,
-  `eth_sendRawTransaction`) become the function of the same name of `GNOSIS_NET_0_1`, in the shape of `ETH_NET_0_1`, and
+  `eth_sendRawTransaction`) become the function of the same name of `GNOSIS_NET_0_1`, and
   the call is made through the standards' router as the browser itself. No address of a chain RPC is in the product; until
   a provider answers the code, every call is `unavailable`, which the node reads as "no chain configured".
 - **Nothing else is served.** Another method, a malformed request or a batch answers a JSON-RPC error. No error the host
@@ -28,7 +28,7 @@ glue lowers through JSPI.
   says the transaction may have been sent.
 - **Main treats the process as hostile.** It serves nine named functions, at most eight calls at a time, a function name
   and an argument list of bounded size, and stops every call when the process goes.
-- **`eth_getLogs` is bounded by the node.** The standard refuses a range over 1024 blocks and the host refuses it in words
+- **`eth_getLogs` is bounded by the node.** The code refuses a range over 1024 blocks and the host refuses it in words
   that name the range, so the node narrows its own window; nothing is split.
 
 ## Context

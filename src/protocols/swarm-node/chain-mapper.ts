@@ -1,5 +1,5 @@
 // The Swarm node reaches the chain with JSON-RPC, and the browser answers it as the standard code of the chain: a request in, a call of one function
-// of the code in the shape ETH_NET_0_1 declares, and what the code returns put back as the response. Only what the node asks is served, and
+// of GNOSIS_NET_0_1 (src/standards/official/gnosis-net-0-1.json), and what the code returns put back as the response. Only what the node asks is served, and
 // each method becomes the function of the same name; any other method, a malformed request or a batch is refused with a JSON-RPC error. An
 // error is never -32000: the node reads that code as "I cannot cover this range", and replays the request against its own URL, which for
 // a transaction is a second broadcast.
@@ -10,10 +10,10 @@
 import { CHAIN_FAILURES } from '../local-node/protocol.js'
 import type { ChainFailure, ChainResult } from '../local-node/protocol.js'
 
-/** The code the answers come from: a standard of the browser, of the shape of ETH_NET_0_1. Until a provider answers it, every call is `unavailable`. */
+/** The code the answers come from, a standard of the browser. Until a provider answers it, every call is `unavailable`. */
 export const GNOSIS_NET_CODE = 'GNOSIS_NET_0_1'
 
-/** The JSON-RPC methods served, each to the function of the same name in ETH_NET_0_1's shape. */
+/** The JSON-RPC methods served, each to the function of the same name of the code. */
 const FUNCTION_OF: Readonly<Record<string, string>> = {
   eth_chainId: 'chainId',
   eth_blockNumber: 'blockNumber',
@@ -29,7 +29,7 @@ const FUNCTION_OF: Readonly<Record<string, string>> = {
 /** The functions main answers for a node: nothing else is asked of the code. */
 export const CHAIN_FUNCTIONS: ReadonlySet<string> = new Set(Object.values(FUNCTION_OF))
 
-/** The widest `eth_getLogs` range the standard answers; a wider one is refused here, as the standard refuses it, so the node narrows its window. */
+/** The widest `eth_getLogs` range the code answers; a wider one is refused here, as the code refuses it, so the node narrows its window. */
 export const MAX_LOG_RANGE = 1024
 
 /** What answers a function of the code: the router's own call in the browser, a stand-in in a test. */
@@ -182,11 +182,11 @@ function revertReason (data: string): string | undefined {
 
 function answerOfCall (value: unknown): Answer {
   if (!isRecord(value)) return wrong()
-  const { data, revert, offchainLookup } = value
-  const given = [data, revert, offchainLookup].filter((one) => one !== null && one !== undefined)
+  const { data, revert } = value
+  const given = [data, revert].filter((one) => one !== null && one !== undefined)
   if (given.length !== 1) return wrong()
   if (data !== null && data !== undefined) return { result: asHex(data) }
-  const raw = asHex(revert ?? offchainLookup)
+  const raw = asHex(revert)
   const reason = revertReason(raw)
   return { error: { code: REVERTED, message: reason === undefined ? 'execution reverted' : `execution reverted: ${reason}`, data: raw } }
 }

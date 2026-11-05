@@ -39,7 +39,7 @@ chain client (`blockchain-rpc-endpoint`, the URL being only the sign that a chai
 the node's one import of the browser, `orivon:node/chain` ([`resources/wit/orivon-node.wit`](../../../resources/wit/orivon-node.wit)):
 a JSON-RPC request as text in, the response as text out, or a reason. [`chain-import.ts`](chain-import.ts) is the
 function the glue calls; [`chain-mapper.ts`](chain-mapper.ts) turns the request into a call of one function of
-`GNOSIS_NET_0_1` (the shape of `ETH_NET_0_1`, so `eth_blockNumber` is `blockNumber`, and so on for `eth_chainId`,
+`GNOSIS_NET_0_1` ([`gnosis-net-0-1.json`](../../standards/official/gnosis-net-0-1.json), so `eth_blockNumber` is `blockNumber`, and so on for `eth_chainId`,
 `eth_getBalance`, `eth_getTransactionCount`, `eth_getCode`, `eth_call`, `eth_getLogs`, `eth_getTransactionReceipt` and
 `eth_sendRawTransaction`) and the answer back into a response. It is pure: what answers the call is an argument, which
 a test replaces. In the browser it is [`../../main/verifier/node-chain-answerer.ts`](../../main/verifier/node-chain-answerer.ts),
@@ -56,14 +56,17 @@ answered when the call ended, a chunk read that was in flight finished, and the 
 stayed at the node's 250 once it had warmed; before that it swings by tens from one second to the next, with a hold or
 without). A call is therefore bounded: the import answers a reason after `CHAIN_CALL_TIMEOUT_MS`
 (20 seconds, *provisional*), main stops the call at the same moment, and an answer that comes later is dropped. A
-transaction is sent once and never retried by the host; after a timeout the reason says it may have been sent.
+transaction is sent once and never retried by the host; after a timeout the reason says it may have been sent. The
+code's own deadlines for `call` (50 seconds), `getLogs` and `sendRawTransaction` (30) are longer than this bound, so
+a provider slower than twenty seconds is cut off here before the code would give up on it.
 
-**`eth_getLogs` is bounded by the node, not split.** `ETH_NET_0_1` refuses a range over 1024 blocks and the mapper
+**`eth_getLogs` is bounded by the node, not split.** `GNOSIS_NET_0_1` refuses a range over 1024 blocks and the mapper
 refuses it the same way, in words that name the range. The node narrows its scan window when a source refuses a
 range, so no request is split here and no block is read twice. The wallet's history scan (rediscovering batches and
 the chequebook) starts at the xBZZ contract's first block and, at 1024 blocks a window, is tens of thousands of calls
 that the node makes one after the other; the node's `--gnosis-logs-rpc-url`, empty, turns it off. Whether it runs is the product
-config's choice, not this folder's.
+config's choice, not this folder's. The code may also answer `unavailable` for a read at a block older than 8191 blocks, which
+a light client cannot prove, so a scan over the contract's whole history cannot finish against such a provider.
 
 **Ready means eight peers.** The node reports `listening` once its API answers and `ready` once `/peers`
 (or `/topology`, or the `peer_set_size` its log prints when the API has no count) shows `READY_PEERS`
