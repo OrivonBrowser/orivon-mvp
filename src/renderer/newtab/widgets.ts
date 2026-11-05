@@ -1,5 +1,5 @@
 import { path, svg } from '../icons.js'
-import { bodyHeight, boxOf, hasRoom, NO_WIDGETS, readPlacement, readWidgets, sameBox, spansBothColumns } from './widgets-model.js'
+import { bodyHeight, boxOf, cellStep, NO_WIDGETS, readPlacement, readWidgets, spansBothColumns } from './widgets-model.js'
 import type { Box, WidgetInfo, WidgetList } from './widgets-model.js'
 
 // The "Widgets" row: a cell for each widget the person added, each with a header (the widget, its site, a menu) and an empty place
@@ -149,12 +149,11 @@ export async function startWidgets (shell: WidgetsShell, parts: WidgetsParts, af
     scheduled = false
     for (const slot of slots.values()) {
       const box = boxOf(slot.body.getBoundingClientRect())
-      if (!hasRoom(box)) continue
-      if (!slot.asked) {
-        if (slot.failed !== null && slot.failed.width === box.width && slot.failed.height === box.height) continue
+      const step = cellStep({ asked: slot.asked, placed: slot.handle !== null, last: slot.last, failed: slot.failed }, box)
+      if (step === 'ask') {
         slot.asked = true
         void put(slot, box)
-      } else if (slot.handle !== null && !sameBox(slot.last, box)) {
+      } else if (step === 'follow' && slot.handle !== null) {
         slot.last = box
         void follow(slot, slot.handle, box)
       }
