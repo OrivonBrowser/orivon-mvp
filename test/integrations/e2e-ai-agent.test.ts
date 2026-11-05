@@ -26,8 +26,12 @@ import { KINDS, pinSealProbe, startProbes } from './seal-probe-support.js'
 import type { Kind } from './seal-probe-support.js'
 
 const CONTROL_ORIGIN = 'https://agent-control.test'
-/** Every way the probe page tries to leave except the two a host cannot be shown to stop or start in this build: a lookup, which no listener sees, and a navigation, which replaces the page. */
-const ATTEMPTS: readonly Kind[] = KINDS.filter((kind) => kind !== 'navigation' && kind !== 'dns-prefetch')
+/**
+ * Every way the probe page tries to leave that the control can be shown to get through to the probe. Left out: a lookup, which no
+ * listener sees; a navigation, which replaces the page; and a preconnect hint, which this build does not act on from a page (the seal
+ * spec measures it by the session's own call, which a pooled host does not offer).
+ */
+const ATTEMPTS: readonly Kind[] = KINDS.filter((kind) => kind !== 'navigation' && kind !== 'dns-prefetch' && kind !== 'preconnect')
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 4 + 600_000
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
