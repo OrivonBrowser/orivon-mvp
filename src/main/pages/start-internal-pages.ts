@@ -14,6 +14,7 @@ import { dialogCallerFor } from '../install/dialog-caller.js'
 import { askCaller } from '../consent/ask-caller.js'
 import { seatedCryptoReplace } from '../wallet/crypto-replace-seat.js'
 import { dashboardCommands } from '../dashboard/dashboard-commands.js'
+import { createAgentReplace } from '../integrations/agent-replace.js'
 import { integrationsDomain } from '../integrations/integrations-domain.js'
 import { livePaymentRules } from '../payments/payments-subsystem.js'
 import { librariesFacts } from '../libraries/library-rows.js'
@@ -150,6 +151,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     throw new Error('startInternalPages requires ctx.integrations -- check integrationsSubsystem\'s position in subsystems.ts')
   }
   const integrations = ctx.integrations
+  const agentReplace = createAgentReplace({ service: integrations, turnedOff: (entry) => (integrations.revocationOf(entry) ?? devTurnedOffOf(entry)) !== undefined })
   const health = ctx.integrationHealth
   const routes = ctx.routes
   if (routes === undefined) throw new Error('startInternalPages requires ctx.routes -- check routeSubsystem\'s position in subsystems.ts')
@@ -299,6 +301,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         if (replace === undefined) return { ok: false, reason: 'unavailable' }
         return await replace.use(ref, async (spec) => await askCaller(dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)), spec))
       },
+      useAgent: async (ref, caller) => await agentReplace.use(ref, async (spec) => await askCaller(dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)), spec)),
       findOne: (code) => { ctx.catalogue?.findOne(code).catch((error: unknown) => { console.error('[integrations] could not open the sheet that finds a provider:', error) }) },
       // The sheet opens in the tab of the Integrations page that asked; the catalogues are published after the pages start, so they are read at the press.
       findSource: (recordType, caller) => { ctx.catalogue?.findSource(recordType, dialogCallerFor(caller.contents)).catch((error: unknown) => { console.error('[integrations] the sheet that finds a source failed:', error) }) },

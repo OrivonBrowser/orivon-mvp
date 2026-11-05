@@ -396,3 +396,30 @@ describe('the question about replacing a Crypto', () => {
     expect(await runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed', ids: [`${ORIGIN}#test-crypto`] })
   })
 })
+
+describe('the question about replacing the AI agent', () => {
+  const agent = { type: 'ai-agent', id: 'helper', name: 'Helper', entry: 'agent.html' } as const
+  const files = { 'agent.html': '<!doctype html>' }
+
+  it('is asked once for an added AI agent, after the write, and for the installed row it adds', async () => {
+    const made = rig({ site: { integrations: [agent], files } })
+    const replaceOffer = vi.fn(async (_rows: readonly { id: string, key: string }[]) => { expect(made.integrations.entries().some((entry) => entry.id === `${ORIGIN}#helper`)).toBe(true) })
+    const runner = createInstallRunner({ ...made.deps, replaceOffer })
+    expect(await runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed', ids: [`${ORIGIN}#helper`] })
+    expect(replaceOffer).toHaveBeenCalledOnce()
+    expect(replaceOffer.mock.calls[0]?.[0]).toEqual([{ id: `${ORIGIN}#helper`, key: 'ai-agent' }])
+  })
+
+  it('adds the first AI agent as the one in use and any other beside it idle', async () => {
+    const made = rig({ site: { integrations: [agent, { ...agent, id: 'second', name: 'Second' }], files } })
+    await made.runner.install({ hintedUrl: ORIGIN })
+    expect(made.integrations.entries().filter((entry) => entry.type === 'ai-agent').map((entry) => [entry.name, entry.state])).toEqual([['Helper', 'on'], ['Second', 'idle']])
+  })
+
+  it('is not asked when the install is refused', async () => {
+    const none = vi.fn(async () => undefined)
+    const refused = rig({ site: { integrations: [{ ...agent, hosting: 'data' }], files } })
+    await createInstallRunner({ ...refused.deps, replaceOffer: none }).install({ hintedUrl: ORIGIN })
+    expect(none).not.toHaveBeenCalled()
+  })
+})
