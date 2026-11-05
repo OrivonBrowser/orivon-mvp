@@ -53,11 +53,37 @@ export interface ArgSpec {
   readonly optional?: true
 }
 
+/** What a function that streams its result declares: the shape of each item it sends, then the shape of the one final value that ends the stream. */
+export interface StreamResultSpec {
+  readonly kind: 'stream'
+  readonly item: TypeSpec
+  readonly final: TypeSpec
+}
+
+/** What a function answers: one value of a type, or a stream. */
+export type ResultSpec = TypeSpec | StreamResultSpec
+
+/** Whether `result` is a stream, which a promise of one value cannot carry. */
+export function isStreamResult (result: ResultSpec): result is StreamResultSpec {
+  return result.kind === 'stream'
+}
+
+/** The names of the functions of `module` that stream their result, among those of `groups` (every group when absent). */
+export function streamingFunctions (module: StandardModule, groups?: readonly string[]): readonly string[] {
+  return Object.entries(module.functions)
+    .filter(([, spec]) => isStreamResult(spec.result) && (groups === undefined || groups.includes(spec.group)))
+    .map(([name]) => name)
+}
+
 export interface FunctionSpec {
   readonly group: string
   readonly args: readonly ArgSpec[]
-  readonly result: TypeSpec
-  /** The deadline the browser sets for a call, in milliseconds; never above `USE_LIMITS.maxCallMs`. */
+  readonly result: ResultSpec
+  /**
+   * The deadline the browser sets for a call, in milliseconds; never above `USE_LIMITS.maxCallMs`. For a function that
+   * streams its result it is the longest the browser waits for an item, the first and each after, and never above
+   * `USE_LIMITS.streamIdleMs`; the stream as a whole is bound by `USE_LIMITS.maxStreamMs`, which a module cannot change.
+   */
   readonly deadlineMs: number
   readonly effect: FunctionEffect
 }
@@ -82,10 +108,16 @@ export type DecoderSpec =
     readonly vectors: readonly DecoderVector[]
   }
 
+/** The most items a vector may state for a stream. */
+export const MAX_VECTOR_ITEMS = 64
+
 export type VectorExpectation =
   | { readonly kind: 'equals', readonly value: unknown }
+  /** For a function that streams, that every item and the final value have the declared shapes. */
   | { readonly kind: 'shape' }
   | { readonly kind: 'error', readonly code: VectorErrorCode }
+  /** For a function that streams: exactly these items in this order, then this final value. */
+  | { readonly kind: 'stream', readonly items: readonly unknown[], readonly final: unknown }
 
 export interface BehaviourVector {
   readonly fn: string

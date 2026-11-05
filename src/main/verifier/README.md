@@ -203,6 +203,10 @@ over on the node's `route-ask`, and tells the node when the address stops being 
 tunnel cannot carry it
 ([`ADR-0086`](../../../docs/decisions/ADR-0086-the-local-nodes-run-through-the-tunnel-while-the-whole-browser-does.md),
 [`ADR-0087`](../../../docs/decisions/ADR-0087-the-nodes-follow-the-tunnel-only-when-the-person-asks-and-no-gateway-is-read-without-the-persons-yes.md)).
+The Swarm node asks for the chain through `chain-call` messages, which [`node-chain-answerer.ts`](node-chain-answerer.ts)
+answers: nine named functions of `GNOSIS_NET_0_1`, at most eight at a time, each stopped after twenty seconds or when the
+process goes, made through the standards' router as the browser itself and `unavailable` until a provider answers the code
+([`ADR-TBD`](../../../docs/decisions/ADR-TBD-the-swarm-node-reaches-the-chain-through-one-import-of-the-browser.md)).
 With the setting off a node runs direct beside the whole-browser tunnel, and the proxy question goes to the session that follows the system
 alone (`systemProxyFor`), because the default session answers with the tunnel's own front. [`node-route.ts`](node-route.ts) holds the
 three answers the rest asks (`nodesRunThroughTunnel`, `nodesMayServeTunnelSites`, `nodesFollowTunnel`); `buildHostConfig` hands the host

@@ -19,6 +19,7 @@ export type RunRefusalCode =
   | 'decoder-unchecked'
   | 'decoder-failed'
   | 'conformance-failed'
+  | 'component-stream'
   | 'account-transport'
   | 'node-unchecked'
   | 'node-not-started'
@@ -79,6 +80,10 @@ export const decoderFailed = (path: string, why: string): RunRefusal =>
 
 export const conformanceFailed = (name: string, code: string, failed: number, ran: number): RunRefusal =>
   refusal('conformance-failed', `${name} did not pass the tests for ${code}: ${String(failed)} of ${String(ran)} failed.`)
+
+/** `fn` is the first function of `code` that streams its result, in a group the component would provide. */
+export const componentStreams = (name: string, code: string, fn: string): RunRefusal =>
+  refusal('component-stream', `${name} runs as a WebAssembly component, which cannot stream, and ${code} has a function that streams (${fn}), so it is not added.`)
 
 /** The code an Account's keys are reached through is a module of this site that is not a network node. */
 export const accountTransportKind = (code: string): RunRefusal =>

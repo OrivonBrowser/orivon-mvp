@@ -451,6 +451,9 @@ export function isFromHost (message: unknown): message is FromHost {
 }
 
 const FAILURE_STAGES: ReadonlySet<unknown> = new Set(['artifact', 'compile', 'start', 'run', 'port'])
+/** The longest function name, and the most arguments, a node may ask the chain for: the standard's own functions are shorter and take fewer. */
+const MAX_CHAIN_FUNCTION_LENGTH = 40
+const MAX_CHAIN_ARGS = 4
 
 /** Whether `message` is one the Swarm node's process may ever post. */
 export function isFromNode (message: unknown): message is FromNode {
@@ -461,6 +464,7 @@ export function isFromNode (message: unknown): message is FromNode {
     case 'ready': return Number.isInteger(message['peers']) && (message['peers'] as number) >= 0
     case 'failed': return FAILURE_STAGES.has(message['stage']) && typeof message['message'] === 'string' && message['message'].length <= MAX_FAILURE_MESSAGE
     case 'route-ask': return isCount(message['id'])
+    case 'chain-call': return isCount(message['id']) && typeof message['fn'] === 'string' && message['fn'].length <= MAX_CHAIN_FUNCTION_LENGTH && Array.isArray(message['args']) && message['args'].length <= MAX_CHAIN_ARGS
     default: return false
   }
 }

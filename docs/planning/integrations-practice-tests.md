@@ -5261,5 +5261,97 @@ PT-S11-09-3  The Integrations page says what is true of the AI agent when none i
   Expected:  Step 1: the title AI agent, one line on what an agent is and that one is in use at a time, and the block No AI agent is installed with a line that says an agent added from a site is listed there; no Nothing here yet, no button for an agent of the browser's own. Step 2: one row with the site, the Default badge and Working. Step 3: the row reads Turned off by Orivon with the reason and has no switch, the agent's page is not running, and the Health view has a card that names it an AI agent. Step 4: nothing is cut off or overlaps
   Failure:   Words that suggest the browser has an agent in step 1: the empty state promises what is not shipped. An agent still running in step 3: the turn-off did not reach a logic integration's host. A Health card that names the wrong type: the type noun is missing for the type
   Evidence:  A screenshot of each step in light and dark on each system
+### S11-01 The contract names an AI agent type and streamed code results; until a build runs the type, a site that declares one is shown it and refused
+
+````
+PT-S11-01-1  A site that declares an AI agent integration lists it under what the site brings, refuses its Add in words, installs nothing, and adds no empty group or error to the Integrations page
+  Added:     2026-11-05, S11-01, branch wip/int-S11-01
+  Check:     That a manifest declaring an `ai-agent` integration beside a `search` one is read, both are listed under 'Brings its own' with their types in words, Add on the agent is refused with 'This version of Orivon cannot run AI agent integrations yet.' and installs nothing, and the search engine still adds
+  Why here:  The unit tests give the declaration to the manifest reader and to the install checks. Only a real site served to a real build shows the entry kept from the manifest the browser holds, the Uses page naming it by the words of its type, the refusal reaching the question a person reads, and the Integrations page staying as it was for a type nothing runs yet. When a later change makes the type runnable, this entry is rewritten in that change
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux, each with a fresh profile, and a local site whose orivon.json declares integrations [{ "type": "ai-agent", "id": "helper", "name": "Helper", "entry": "agent.html" }, { "type": "search", "id": "engine", "name": "Engine", "url": "https://search.example/?q=%s" }]
+  Steps:     1. Open the site and open its site info popover, the Uses page. 2. Read the list under 'Brings its own'. 3. Press Add to browser on Helper and read the question. 4. Close the question, open orivon://integrations and read its sidebar and rows. 5. Press Add to browser on Engine in the popover and answer the question
+  Expected:  Step 2: Helper is listed with its type in words, AI agent, and Engine with Search engine, each with an Add to browser button. Step 3: the question refuses with 'This version of Orivon cannot run AI agent integrations yet.' and offers no Add. Step 4: no AI agent group, row or error appears. Step 5: Engine is added and its row is listed under Search engine
+  Failure:   Helper missing from the list in step 2: the loader skipped the type as unknown. A question that adds Helper in step 3, or a row of it in step 4: an agent was installed while no build runs one. An error or an empty group in step 4: the Integrations page does not cope with a type that has no rows. Engine refused in step 5: the refusal of one declaration reached the other
+  Evidence:  A screenshot of the Uses page after step 2, of the question in step 3 and of the Integrations sidebar in step 4 on each system
+  Status:    open
+````
+### S11-30 The GNOSIS_NET_0_1 official module
+
+````
+PT-S11-30-1  The live vectors of GNOSIS_NET_0_1 pass against a real Gnosis Chain node
+  Added:     2026-11-05, S11-30, branch wip/int-S11-30
+  Check:     Every vector marked live in src/standards/official/gnosis-net-0-1.json passes when a conformance run includes live vectors against a real Gnosis Chain node, in particular the chain id 100 and the call of a token contract's decimals
+  Why here:  The unit tests run the vectors that need no network and check the shape of every answer; the live ones need a real Gnosis Chain node, and the token contract and the chain id in the vectors cannot be checked without the network
+  Setup:     A network connection. A script that loads src/standards/official/gnosis-net-0-1.json and calls runConformance with includeLive true, with an invoke that sends each function as the JSON-RPC method of the same name (eth_chainId, eth_blockNumber, eth_getTransactionReceipt, eth_call) to a Gnosis Chain node the tester picks, and turns each answer into the shape of the function (an integer for chainId, bytes for the data of call)
+  Steps:     1. Run the script. 2. Read the report: ran, passed and the failures with their reasons. 3. Point the same script at a node of another chain (Ethereum mainnet, or the Chiado test network) and read the report again
+  Expected:  Step 2: no failure. chainId answers 100 and call answers the data 0x...12 (decimals 18) with revert null. Step 3: the chainId vector fails with "answered 1, expected 100" (or the other chain's id)
+  Failure:   The call vector fails on a Gnosis node: the token contract in the vector no longer answers decimals 18, and the vector needs another contract. The chainId vector passes on another chain: the vector no longer pins the chain
+  Evidence:  The two conformance reports, as text
+  Status:    open
+````
+
+````
+PT-S11-30-2  A page's ask for the Gnosis code reads in Gnosis words and is answered null while nothing provides it, on Windows and macOS
+  Added:     2026-11-05, S11-30, branch wip/int-S11-30
+  Check:     That the question a page's orivon.use('GNOSIS_NET_0_1_READONLY') draws names the read group in the module's words, that Allow answers the page null, and that the sheet that follows names the Gnosis network and its code
+  Why here:  The unit tests check the words and the answer in pieces; only a real build on each system shows the question and the sheet drawn from the module's own words, and the Standards list holding the module
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a local page with a button that calls orivon.use('GNOSIS_NET_0_1_READONLY') and logs what it resolves with
+  Steps:     1. Open orivon://integrations and select Standards. 2. Open the local page and press the button. 3. Read the question, then press Allow. 4. Read the page's log, then the sheet that opens
+  Expected:  Step 1: a row named Gnosis network, in the list of Standards. Step 3: the question lists one row, "Read the Gnosis blockchain: balances, transactions and contract data", at the colour of a read of risk 2, and no row that sends a transaction. Step 4: the page logged null; the sheet names the site, the Gnosis network and GNOSIS_NET_0_1
+  Failure:   No Gnosis row at step 1: the build does not hold the module. A row about sending a transaction in step 3: the read-only profile does not hold only the read group. A handle instead of null: something answers the code, which no provider does yet
+  Evidence:  A screenshot of the Standards list, the question and the sheet on each system, and the page's log
+  Status:    open
+````
+
+### S11-02a A standard may declare a function that streams its result: the install accepts it, bounds it, and refuses a component that would have to answer it
+
+````
+PT-S11-02a-1  A site that defines a standard with a function that streams and brings a WebAssembly component node for the whole code is refused the node in words that name the function, and the same node declared for a profile that leaves the function out is added
+  Added:     2026-11-05, S11-02a, branch wip/int-S11-02a
+  Check:     That an install refuses, before it writes anything, a component integration that would provide a code with a function that streams its result, names the code and the function in the question, and still adds the same component when its declaration covers only groups with no stream function
+  Why here:  The unit tests give the declaration and the module to the install check in memory. Only a real site served to a real build shows the module read from the site's own file and hashed, the refusal reaching the question a person reads with the code and the function in it, and the standard itself still being added beside the refused node
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux, each with a fresh profile, and a local site whose orivon.json declares a standard of code WATCH_NET_0_1@site.example whose module file defines group read (function height) and group watch (function watchBlocks, result { kind: stream, item: integer 0 to 100000000, final: object { sent: integer 0 to 1000000 } }, deadlineMs 30000) with a profile READONLY of [read], and two component nodes over one built component file, one with codes [WATCH_NET_0_1] and one with codes [WATCH_NET_0_1_READONLY]
+  Steps:     1. Open the site and open its site info popover, the Uses page. 2. Press Add to browser on the node declared for WATCH_NET_0_1 and read the question. 3. Close it and press Add to browser on the node declared for WATCH_NET_0_1_READONLY, read the question and answer it. 4. Open orivon://integrations and read the rows
+  Expected:  Step 2: the question refuses with 'runs as a WebAssembly component, which cannot stream, and WATCH_NET_0_1 has a function that streams (watchBlocks), so it is not added', and offers no Add. Step 3: the node is not refused for its streams and its install runs the tests of the groups it covers. Step 4: the second node is listed, the first is not, and no row is left half written
+  Failure:   A question that adds the first node in step 2: the install did not look at the module's functions, and a person would add a provider that can only ever be skipped. The same refusal in step 3: the check reads every group of the code, not the groups the declaration covers. A refusal that names no function, or a generic 'not added': the words were lost on the way to the question
+  Evidence:  A screenshot of the question in step 2 and of the Integrations rows in step 4 on each system
+  Status:    open
+
+PT-S11-02a-2  A site whose standard declares a stream with a deadline above the longest wait the browser allows for an item is refused the standard, naming the function, and one at the longest allowed is added
+  Added:     2026-11-05, S11-02a, branch wip/int-S11-02a
+  Check:     That an install reads the deadline of a function that streams against the longest wait for an item (60 seconds), not against the longest a call may take, and refuses the module in words that name the function
+  Why here:  The unit tests give parsed JSON to the validator. Only a real site shows the module file hashed and read from the bundle, and the validator's first error reaching the question as the reason a person reads
+  Setup:     The test build and the site of PT-S11-02a-1 with a second declaration of a standard of code WATCH_NET_0_2@site.example from a second module file whose watchBlocks has deadlineMs 60001, and a third, WATCH_NET_0_3@site.example, whose deadlineMs is 60000
+  Steps:     1. Open the site and open its site info popover, the Uses page. 2. Press Add to browser on the WATCH_NET_0_2 standard and read the question. 3. Close it, press Add to browser on the WATCH_NET_0_3 standard and answer the question. 4. Open orivon://integrations and read the rows
+  Expected:  Step 2: the question refuses, saying the module is not a valid standard and naming functions.watchBlocks.deadlineMs. Step 3: the standard is added. Step 4: only WATCH_NET_0_3 is listed
+  Failure:   WATCH_NET_0_2 added: the stream's deadline is held to the longest call, not the longest wait for an item, or not held at all. WATCH_NET_0_3 refused: the bound is one below what it is meant to allow
+  Evidence:  A screenshot of the question in step 2 and of the Integrations rows in step 4 on each system
+  Status:    open
+````
+### S11-21b The Swarm node reaches the chain through the host: one import of the browser, answered through the standards' router
+
+````
+PT-S11-21b-1  A Swarm node told a chain exists, whose host has no provider for it, still starts, finds peers and serves a Swarm page, on Windows and macOS
+  Added:     2026-11-05, S11-21b, branch wip/int-S11-21b
+  Check:     That a Swarm node built with the chain import, whose chain endpoint is set while no provider answers GNOSIS_NET_0_1, becomes ready, finds peers and reads a chunk, every chain call it makes being answered unavailable
+  Why here:  The unit tests give the mapper and the answerer fakes, and the live test runs the node under Node with a flag, not in the utility process of Electron on each system; only the real utility process, the real router with no provider and a real network show that the node does not wait on a chain that will not answer
+  Setup:     A test build of this branch with the config that sets the node's chain endpoint (the change that sets blockchain-rpc-endpoint) and ORIVON_SWARM_NODE_DIR naming a build of the node that has the import, on a Windows and a macOS computer, each with a fresh profile, ORIVON_SWARM_NODE_LOG=1 and the Swarm row On in Settings under Web3; the standards have no provider for GNOSIS_NET_0_1
+  Steps:     1. Open a Swarm address of a small page in a tab. 2. Wait until the page has loaded, and read the time it took. 3. Open the browser's log and read the node's lines. 4. Read the Swarm row in Settings under Web3.
+  Expected:  Step 2: the page loads from verified chunks, in the time it takes with the chain endpoint unset plus a few seconds at most. Step 3: the node's lines show it asking for the chain and being answered with an error, and none says it stopped, trapped or started again. Step 4: the row reads Running, with a number of peers.
+  Failure:   A page that never loads and a row that stays on Starting: the node waits on a chain call that is never answered. A node that restarts in a loop: a call reached the node as a trap instead of a reason.
+  Evidence:  A screenshot of the loaded page and the Swarm row on each system, and the node's log lines
+  Status:    open
+````
+
+````
+PT-S11-21b-2  A chain read the node makes is answered by the real provider through the router, and a call that takes five seconds neither drops the node's peers nor ends a page read in flight, on Windows and macOS
+  Added:     2026-11-05, S11-21b, branch wip/int-S11-21b
+  Check:     That with a provider answering GNOSIS_NET_0_1 and the node's chain endpoint set, the node's reads of the chain are answered by that provider through the router, and one that the provider answers after five seconds leaves the node's peers and a Swarm page read started just before it as they were
+  Why here:  The live test held a call with an answerer of its own under Node; only the browser's utility process on each system, the router and its rate bucket, and a provider that is slow on a real clock show that the stall of the node's one thread ends when the call does, on both systems
+  Setup:     A test build of this branch with the config that sets the node's chain endpoint and the Gnosis module with a provider (the change that adds GNOSIS_NET_0_1); a test provider for it that answers blockNumber after five seconds the first time it is asked after the node is ready and at once afterwards, recording each call it receives; a Windows and a macOS computer, each with a fresh profile, the Swarm row On
+  Steps:     1. Open a Swarm address of a page of several chunks and wait until the node is ready; read the peers in Settings under Web3. 2. Make the test provider hold its next blockNumber for five seconds, and reload the page. 3. Read the Swarm row at once, after five seconds, after ten and after thirty. 4. Read the provider's record of calls.
+  Expected:  Step 2: the page finishes loading, a few seconds later than without the hold. Step 3: the row stays Running, and its peers are within what a run without the hold shows (a count that moves between about 70 and 150), none dropping to zero. Step 4: the provider received calls of the functions of ETH_NET_0_1 only (chainId, blockNumber, call, getLogs and the like), the held blockNumber once, and no call of any other name.
+  Failure:   Peers at zero after the hold, or a row that goes to Starting: the stalled node lost its peers on that system. A page that does not finish: the read in flight was dropped by the stall. The same call twice in the provider's record: the host retried it.
+  Evidence:  A screenshot of the Swarm row at each reading on each system, and the provider's record of calls
   Status:    open
 ````

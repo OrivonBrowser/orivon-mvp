@@ -13,6 +13,7 @@ import type { LocalNodeController } from './local-node-controller.js'
 import { createLocalNodeController } from './local-node-launch.js'
 import type { LocalNodeManifest } from './local-node-artifact.js'
 import type { ProcessInfo } from './process-supervisor.js'
+import type { NodeChainAnswerer } from './node-chain-answerer.js'
 
 export interface LocalNodeSubsystemSpec {
   readonly kind: NodeIdentity
@@ -21,6 +22,8 @@ export interface LocalNodeSubsystemSpec {
   readonly disabled?: () => string | undefined
   /** What the person chose that the node's arguments follow, read at each start. */
   readonly options?: () => Readonly<Record<string, string>>
+  /** The chain the node's component imports, when it does. */
+  readonly chain?: NodeChainAnswerer
   /** A test build's stand-in for the node: ready at this endpoint, with nothing started. */
   readonly standIn?: () => { readonly endpoint: string } | undefined
   /** The files in its data directory that hold what it kept about the sites it served, removed by `forget`. */
@@ -66,7 +69,8 @@ export function createLocalNodeSubsystem (spec: LocalNodeSubsystemSpec): LocalNo
         for (const listener of [...endpointListeners]) listener()
       },
       ...(spec.disabled === undefined ? {} : { disabled: spec.disabled }),
-      ...(spec.options === undefined ? {} : { options: spec.options })
+      ...(spec.options === undefined ? {} : { options: spec.options }),
+      ...(spec.chain === undefined ? {} : { chain: spec.chain })
     })
     return controller
   }

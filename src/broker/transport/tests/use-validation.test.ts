@@ -182,3 +182,24 @@ describe('answerRuleBroken: ETH_NET_0_1 call answers exactly one of data, revert
     expect(answerRuleBroken('ETH_NET_0_1@bisq.eth', 'call', { data: null, revert: null, offchainLookup: null })).toBe(false)
   })
 })
+
+describe('answerRuleBroken: GNOSIS_NET_0_1 call answers exactly one of data and revert', () => {
+  const bytes = new Uint8Array(1)
+  it('accepts exactly one set', () => {
+    expect(answerRuleBroken('GNOSIS_NET_0_1', 'call', { data: bytes, revert: null })).toBe(false)
+    expect(answerRuleBroken('GNOSIS_NET_0_1', 'call', { data: null, revert: bytes })).toBe(false)
+  })
+
+  it('refuses none set and two set, on the profile too, and reads no offchainLookup as an answer', () => {
+    expect(answerRuleBroken('GNOSIS_NET_0_1', 'call', { data: null, revert: null })).toBe(true)
+    expect(answerRuleBroken('GNOSIS_NET_0_1_READONLY', 'call', { data: bytes, revert: bytes })).toBe(true)
+    expect(answerRuleBroken('GNOSIS_NET_0_1', 'call', { data: null, revert: null, offchainLookup: bytes })).toBe(true)
+    expect(answerRuleBroken('GNOSIS_NET_0_1', 'call', 'data')).toBe(true)
+  })
+
+  it('leaves other functions and a code another party defines under the same name alone', () => {
+    expect(answerRuleBroken('GNOSIS_NET_0_1', 'getCode', { data: null })).toBe(false)
+    expect(answerRuleBroken('GNOSIS_NET_0_1@bisq.eth', 'call', { data: null, revert: null })).toBe(false)
+    expect(answerRuleBroken('GNOSIS_NET_0_2', 'call', { data: null, revert: null })).toBe(false)
+  })
+})

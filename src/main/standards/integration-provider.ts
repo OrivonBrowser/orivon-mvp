@@ -4,11 +4,12 @@
 import { fail } from '../../broker/errors.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { answerRuleBroken } from '../../broker/transport/use-validation.js'
+import { streamingFunctions } from '../../standards/module-format.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import type { CallContext } from '../../standards/call-context.js'
 import { OFFICIAL_FUNCTION_REACH } from '../integrations/reach-tables.js'
 import type { IntegrationChannel } from '../integration-host/channel.js'
-import type { CodeProvider, ProviderContext, ServedParties } from './standard-router.js'
+import type { CodeProvider, ProviderContext, ProviderStream, ServedParties } from './standard-router.js'
 
 export interface IntegrationProviderOptions {
   readonly principal: Principal
@@ -43,6 +44,15 @@ function writes (registry: IntegrationProviderOptions['registry'], code: string,
   return spec !== undefined && module?.groups[spec.group]?.section === 'write'
 }
 
+/** Whether the module declares `fn` as a function that streams its result. */
+function streams (registry: IntegrationProviderOptions['registry'], code: string, fn: string): boolean {
+  const module = registry.lookup(code)
+  return module !== null && streamingFunctions(module).includes(fn)
+}
+
+const isStream = (value: unknown): value is ProviderStream =>
+  typeof value === 'object' && value !== null && typeof (value as Partial<ProviderStream>)[Symbol.asyncIterator] === 'function'
+
 export function createIntegrationProvider (options: IntegrationProviderOptions): CodeProvider {
   const { principal } = options
   return {
@@ -61,6 +71,14 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
         const serves: CallContext = { caller: parties.caller, ...(parties.onBehalfOf === undefined ? {} : { onBehalfOf: parties.onBehalfOf }), ...(parties.sender === undefined ? {} : { sender: parties.sender }), depth: context.depth, deadlineAt: context.deadlineAt }
         const channel = await options.channelFor(principal)
         const value = await channel.call({ code, fn, args, depth: context.depth, deadlineAt: context.deadlineAt, signal: context.signal, serves })
+        // A function that streams is answered with the channel's stream, which the router reads and checks item by item; one plain value is no stream.
+        if (streams(options.registry, code, fn)) {
+          if (!isStream(value)) {
+            options.strike(principal, `${fn} answered one value, and the standard defines a stream`)
+            throw unavailable('the answer was not a stream')
+          }
+          return value
+        }
         // The router would throw `invalid` outside its walk for an answer that breaks a rule the shape cannot state, and end the walk with it.
         if (!options.registry.checkResult(code, fn, value).ok || answerRuleBroken(code, fn, value)) {
           options.strike(principal, `${fn} answered something that is not the shape the standard defines`)

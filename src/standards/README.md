@@ -4,7 +4,7 @@
 type language its functions are described in (`type-spec.ts`), the risk floors no module may lower
 (`floors.ts`) and the one risk table that reads a capability grant, a code group or an integration's grant as a risk from 0 to 10 (`risk-table.ts`), the section check of a WebAssembly decoder's limits (`wasm-limits.ts`), and the validator that reads a module that arrived as JSON and refuses what the core
 must not use (`validate-module.ts`, with `validate-decoder.ts` and `validate-support.ts`), the shape check of a call and
-its result (`call-shape.ts`), the context a nested call carries (`call-context.ts`), the registry of
+its result and of the items and final value of a stream (`call-shape.ts`), the context a nested call carries (`call-context.ts`), the registry of
 validated modules (`registry.ts`) and the conformance run (`conformance.ts`). It also holds
 Orivon's own modules as JSON files (`official/`, pinned by the hash of their canonical JSON, `canonical-json.ts`),
 the record types that sources report identities by (`record-types/`, with the format and its validator in
@@ -49,6 +49,11 @@ reach a handle are matched by a pattern and a reserved list because the handle i
 **A call is checked as data, not as a typed value.** `call-shape.ts` reads a value as it arrives over a
 message port and refuses accessors, symbol keys, foreign prototypes and holes before it looks at a type,
 because the value is chosen by the page or the integration and a getter would run their code in main.
+
+**A stream is checked item by item, and its bytes are counted across them.** `streamChecker` in `call-shape.ts` is made once per
+stream and holds the running total, so the item that takes the stream past `USE_LIMITS.streamTotalBytes` is the one refused. It
+says when a value is refused for its size, because that ends a stream `'limit'` and a wrong shape ends it `'invalid'`; the checks of one call
+never make that difference, so their refusals carry no such mark.
 
 **The registry validates on install.** A module handed to `install` is validated again even though the caller
 validated it: the registry is what the router and the prompt trust, and a second pass costs less than a

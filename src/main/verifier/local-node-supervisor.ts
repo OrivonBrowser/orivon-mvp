@@ -18,6 +18,8 @@ export interface LocalNodeEvents extends ProcessEvents {
   ready: (peers: number) => void
   /** A routed node wants to know where its tunnel is; the answer goes back with the same id. */
   routeAsk?: (id: number) => void
+  /** The node wants one function of the chain; the answer goes back with the same id. */
+  chainCall?: (call: { readonly id: number, readonly fn: string, readonly args: readonly unknown[] }) => void
 }
 
 export type LocalNodeSupervisorDeps = ProcessDeps<LocalNodeConfig, LocalNodeEvents>
@@ -41,6 +43,7 @@ export class LocalNodeSupervisor extends ProcessSupervisor<LocalNodeConfig, From
       case 'peers': events.peers(message.count); break
       case 'ready': events.ready(message.peers); break
       case 'route-ask': events.routeAsk?.(message.id); break
+      case 'chain-call': events.chainCall?.({ id: message.id, fn: message.fn, args: message.args }); break
       case 'failed':
         // A node that cannot run would otherwise live on, doing nothing.
         events.failed?.(message.stage)

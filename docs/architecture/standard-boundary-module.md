@@ -72,7 +72,10 @@ separator, so a module cannot reorder or hide words of a consent prompt.
 `"optional": true`, and a required argument never follows an optional one; a `keyedBy` argument is
 required), a result, a deadline in
 milliseconds and an effect: `none`, `local`, `network` or `account`. The deadline is the browser's and
-never exceeds the longest a call may take (`USE_LIMITS.maxCallMs`).
+never exceeds the longest a call may take (`USE_LIMITS.maxCallMs`). A result is one type, or a stream
+(below). For a function that streams, the deadline is the longest the browser waits for an item, the first
+and each after, and never exceeds `USE_LIMITS.streamIdleMs`; the stream as a whole is bound by
+`USE_LIMITS.maxStreamMs`, which no module changes.
 
 **Names.** A function, argument or object field name starts with a lower case letter, holds letters and
 digits only and is at most 64 characters. These are refused whatever their shape, because a handle or
@@ -86,9 +89,24 @@ a copied object would treat them as more than data: `then`, `catch`, `finally`, 
 array with no bound, or a bound above what one result may carry, is refused, as is nesting deeper than
 6 containers.
 
+**Streams.** A function whose answer arrives in pieces over time declares
+`"result": { "kind": "stream", "item": <type>, "final": <type> }`: each item the provider sends has the
+`item` type, and the one value that ends the stream has the `final` type. Both are ordinary types, so a stream
+holds no stream, and an argument cannot be one. The page gets a `CodeStream` (capability-api.md, section
+`orivon.use`). A stream takes no input once started: a caller with more to say makes a new call. The bounds
+at run time are the browser's own, in `USE_LIMITS`: the longest wait for an item (`streamIdleMs`, or the
+function's deadline when that is shorter), the longest a stream runs (`maxStreamMs`), the bytes of one item
+(`streamItemBytes`) and the bytes of all of it (`streamTotalBytes`). A type that allows an item larger than
+`streamItemBytes` is valid; an item that is that large ends the stream `'limit'`. A function that streams
+cannot be answered by a WebAssembly component, whose export returns one value (see Conformance).
+
 **Behaviour.** Prose plus vectors: a function, its arguments, and what it must give (`equals` a value,
 match the result `shape`, or fail with a named `error`). A vector marked `live` needs the real network
-and runs only when a conformance run asks for live vectors.
+and runs only when a conformance run asks for live vectors. For a function that streams, a vector states
+`{ "kind": "stream", "items": [...], "final": <value> }` (at most 64 items, exactly these in this order, then
+this final value), or `shape` (every item and the final value have their declared shapes), or an `error`
+the stream ends with, whether before the first item or after; `equals` is for the other functions and
+`stream` is for this one, and a vector that uses the wrong one is refused.
 
 ## Flags
 
@@ -172,7 +190,8 @@ answers it, so nothing third-party may explain it.
 
 A different format; a code that does not parse or names a profile; an unknown field anywhere; a reserved
 or malformed name; a group no function uses; a function in a group that does not exist; a risk outside
-0 to 10; a deadline above the longest a call may take; a string, byte string or array with no bound;
+0 to 10; a deadline above the longest a call may take (above `USE_LIMITS.streamIdleMs` for a function that
+streams); a stream with no `item` or no `final`, or that holds another stream; a string, byte string or array with no bound;
 nesting beyond 6; a `keyedBy` argument missing from a page-visible function; a wasm decoder without a
 SHA-256 or without vectors, or on a core-answered module or group; a decoder file outside the bundle; a
 vector naming a function the module does not have or a number of arguments outside what the function
@@ -213,6 +232,12 @@ trailing arguments the function marks `optional`; an `undefined` there counts as
 counted as they are read, including what carries no content (a string costs its bytes plus one, a field
 its name, a list item one): all the arguments of a call together may not pass `USE_LIMITS.callPayloadBytes`,
 a result `USE_LIMITS.resultBytes`. A call that fails the check is refused `'invalid'` and goes nowhere.
+
+A stream is checked as it goes: every item against the `item` type and `USE_LIMITS.streamItemBytes`, the
+final value against the `final` type, and all the bytes of the items and the final value together against
+`USE_LIMITS.streamTotalBytes`. An item or final value that breaks its type ends the stream `'invalid'`; one
+that is past a bound ends it `'limit'`. Bytes are counted as for a result. The final value is held to what the
+items left of the total, not to the size of one item.
 
 ## Calls inside calls
 
@@ -259,9 +284,27 @@ rated" otherwise).
   bucket empty is refused `'limit'`. The browser's own internal calls that serve a request (`load of
   bisq.eth`, or `fetch for app.example` for a page's fetch of a record) have a bucket of the same size for each principal, request and code; one that serves none is not
   metered.
+- **Streams.** A function that streams is called through `stream` (and `streamInternal` for the browser's own
+  code), which resolves with a stream read one item at a time, `next()` giving an item or, at the end, the final
+  value, and `cancel()`. A provider answers it with a promise of an async iterable, such as an async generator's
+  result: each value it yields is an item and the value it returns is the final value; a provider that returns a plain value for a
+  stream function, or an iterable for another function, gives an answer of the wrong shape and the call ends
+  `'invalid'`. The provider is read only when the page asks for the next item, so one that is faster than its
+  reader waits for it. The asker's signal ends the stream `'closed'`, or `'denied'` when it was aborted with a
+  `'denied'` error as its reason, which is how the broker says the grant was taken back. The router also ends the stream when the provider fails or
+  goes (`'unavailable'`), an item or the final value breaks its shape (`'invalid'`) or its bytes (`'limit'`),
+  `USE_LIMITS.streamIdleMs` (or the function's shorter deadline) passes with no item (`'timeout'`, the first
+  item included) or `USE_LIMITS.maxStreamMs` passes in all (`'timeout'`). The provider's signal fires on every
+  end but the stream's own finish, and the router then calls the iterator's `return()`, never reads it again
+  and drops any item it sends after. **Fallback** is as for a call until the first item: a provider that is
+  `'unavailable'` before it has yielded anything is skipped for the next in the person's order, with the same
+  walk and the same refusal once none is left; once an item has gone out the stream belongs to that provider,
+  and a failure ends it, because another provider's answer would be spliced onto the first's. A stream counts
+  as one call in flight for its principal and code until the provider's own work ends, however the stream ended,
+  and as one in the status line until it ends.
 - **Answers.** The router checks the answer against the declared shape and refuses a wrong one `'invalid'`
   without asking another provider. `ETH_NET_0_1.call` must also set exactly one of `data`, `revert` and
-  `offchainLookup`, which the type language cannot say.
+  `offchainLookup`, and `GNOSIS_NET_0_1.call` exactly one of `data` and `revert`, which the type language cannot say.
 - **The status line.** Each routed call is listed by the call tracker from its start to its end, with whom it
   serves and the module's wait words. A wait the router does not see, such as the verifier host's, is recorded
   from outside and dropped on its own after the longest call a page may make.
@@ -299,6 +342,17 @@ and fails otherwise. So an integration does not have to re-check what the core r
 held to the function's `deadlineMs`: a call that has not settled by then counts as rejected with
 `timeout`.
 
+A function that streams answers an async iterable. Each wait for an item, and the wait for the iterable
+itself, is held to `deadlineMs` and the whole stream to `USE_LIMITS.maxStreamMs`; an item or final value
+that breaks its shape or the bytes a stream may carry fails the vector, as does a plain value for a function
+that streams. A `stream` vector passes on exactly its items and final value, a `shape` vector on any stream
+whose parts have the declared shapes, and an `error` vector when the stream ends with that code, wherever in
+the stream it comes.
+
+An integration that runs as a WebAssembly component is refused at install for a code with a function that
+streams in a group it provides, because a component's export returns one value. Its publisher declares a
+profile of the code that leaves the group out, or runs the integration as a page.
+
 ## Official modules
 
 Orivon's own modules are JSON files in `src/standards/official/`, one per code, named after it
@@ -314,6 +368,7 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 | `IPFS_0_1` | network-node | `read` (risk 2): `get`, `stat`; `store` (write, risk 4): `add`, `pin`, `unpin`, `pins` | decoder `ipfs-store` |
 | `SWARM_0_1` | network-node | `read` (risk 2): `get` | |
 | `ETH_NET_0_1` | network-node | `read` (risk 2): `chainId` to `getProof`; `broadcast` (write, risk 4): `sendRawTransaction` | profile `READONLY` keeps `read` |
+| `GNOSIS_NET_0_1` | network-node | `read` (risk 2): `chainId`, `blockNumber`, `getBalance`, `getTransactionCount`, `getCode`, `call`, `getLogs`, `getTransactionReceipt`; `broadcast` (write, risk 4): `sendRawTransaction` | profile `READONLY` keeps `read`; chain id 100, amounts are xDAI as hexadecimal strings of wei; `call` follows no CCIP-Read and answers `data` or `revert` |
 | `BTC_NET_0_1` | network-node | `read` (risk 2): `getUTXOs`, `getTransaction`, `getAddressHistory`, `estimateFees`, `getBlockHeight`, `addressActivity`; `broadcast` (write, risk 4): `broadcastTransaction` | profile `READONLY` keeps `read` |
 | `BTC_PRICE_0_1`, `ETH_PRICE_0_1` | network-node | `read` (risk 2): `price` | |
 | `BOLTZ_NET_0_1` | network-node | `quote` (read, risk 2): `pairs`; `swap` (write, risk 4): `createSubmarine`; `status` (read, risk 2): `swapStatus` | `browserOnly`: only the browser's own payments call it; amounts are whole satoshis |
@@ -407,6 +462,9 @@ each bytes or null, exactly one set. `revert` holds the data of an ordinary reve
 revert data of an `OffchainLookup` the node did not follow. The type language cannot say "exactly one", so the
 shape check also accepts none or two; the router that answers a use call refuses such an answer as `invalid`.
 One live vector follows a real offchain lookup.
+
+`GNOSIS_NET_0_1.call(transaction, block?)` follows no CCIP-Read and takes no `options`: it answers an object with `data` and
+`revert`, each bytes or null, exactly one set, and the router refuses none or two as `invalid` as it does for Ethereum.
 
 ## Record types
 

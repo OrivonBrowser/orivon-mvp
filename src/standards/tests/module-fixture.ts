@@ -124,4 +124,21 @@ export function sharingModuleJson (code = 'SEED_NET_0_1@seeds.eth'): Record<stri
   }
 }
 
+/** `moduleJson` plus `watchBlocks`, a function that streams the heights it sees and ends with how many it sent. */
+export function streamModuleJson (): Record<string, any> {
+  const module = moduleJson()
+  module.functions.watchBlocks = {
+    group: 'read',
+    args: [{ name: 'from', type: { kind: 'integer', min: 0, max: 100000000 } }],
+    result: {
+      kind: 'stream',
+      item: { kind: 'integer', min: 0, max: 100000000 },
+      final: { kind: 'object', fields: { sent: { kind: 'integer', min: 0, max: 1000000 } } }
+    },
+    deadlineMs: 30000,
+    effect: 'network'
+  }
+  return module
+}
+
 export type FixtureModule = StandardModule

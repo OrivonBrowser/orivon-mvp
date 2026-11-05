@@ -1,0 +1,96 @@
+// Answers the calls a local node's process makes for the chain: the browser's own read of the chain, made through the standards' router as the
+// browser. The process is Orivon's own code around a program that hostile peers can steer, so it is treated as one that may ask for anything: only
+// the functions main was told to serve are answered, at most `MAX_OPEN_CHAIN_CALLS` at a time, each stopped when it has taken
+// `CHAIN_CALL_TIMEOUT_MS` or when the process is gone, and each is sent once and never retried (a transaction asked twice is sent twice). The router
+// holds the code: until a provider answers it, a call is `unavailable`, which the node reads as "not configured".
+
+import { CHAIN_CALL_TIMEOUT_MS, CHAIN_FAILURES } from '../../protocols/local-node/protocol.js'
+import type { ChainFailure, ChainResult } from '../../protocols/local-node/protocol.js'
+import type { StandardRouter } from '../standards/standard-router.js'
+
+/** The caller the router sees: the browser, for a read no site and no tab asked for. */
+export const NODE_CHAIN_PRINCIPAL = 'internal:browser'
+/** The node has one thread and waits on each call, so a process that has more than a few open is not one. */
+export const MAX_OPEN_CHAIN_CALLS = 8
+
+export interface NodeChainCall {
+  readonly id: number
+  readonly fn: string
+  readonly args: readonly unknown[]
+}
+
+export interface NodeChainDeps {
+  /** The standards' router; undefined until the standards exist. */
+  readonly router: () => Pick<StandardRouter, 'callInternal'> | undefined
+  /** The code the calls go to. */
+  readonly code: string
+  /** The functions of it that may be asked: nothing else is passed to the router. */
+  readonly functions: ReadonlySet<string>
+  readonly timeoutMs?: number
+}
+
+export interface NodeChainAnswerer {
+  /** Makes the call and gives its outcome to `reply`, once, unless `stop` came first. */
+  answer: (call: NodeChainCall, reply: (result: ChainResult) => void) => void
+  /** The process is gone: every call in flight is stopped and none is replied. */
+  stop: () => void
+}
+
+const FAILURES: ReadonlySet<unknown> = new Set(CHAIN_FAILURES)
+
+function failureOf (error: unknown): ChainFailure {
+  const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined
+  return FAILURES.has(code) ? code as ChainFailure : 'unavailable'
+}
+
+interface OpenCall {
+  readonly controller: AbortController
+  readonly timer: ReturnType<typeof setTimeout>
+  cancelled: boolean
+}
+
+export function createNodeChainAnswerer (deps: NodeChainDeps): NodeChainAnswerer {
+  const open = new Set<OpenCall>()
+  const timeoutMs = deps.timeoutMs ?? CHAIN_CALL_TIMEOUT_MS
+
+  return {
+    answer (call, reply) {
+      if (!deps.functions.has(call.fn)) {
+        reply({ ok: false, failure: 'invalid' })
+        return
+      }
+      if (open.size >= MAX_OPEN_CHAIN_CALLS) {
+        reply({ ok: false, failure: 'limit' })
+        return
+      }
+      const router = deps.router()
+      if (router === undefined) {
+        reply({ ok: false, failure: 'unavailable' })
+        return
+      }
+      const controller = new AbortController()
+      let held: OpenCall | undefined
+      const finish = (result: ChainResult): void => {
+        if (held === undefined || !open.delete(held)) return
+        clearTimeout(held.timer)
+        if (!held.cancelled) reply(result)
+      }
+      const timer = setTimeout(() => { controller.abort(); finish({ ok: false, failure: 'timeout' }) }, timeoutMs)
+      timer.unref()
+      held = { controller, timer, cancelled: false }
+      open.add(held)
+      router.callInternal(NODE_CHAIN_PRINCIPAL, deps.code, call.fn, call.args, { signal: controller.signal, background: true }).then(
+        (value) => { finish({ ok: true, value }) },
+        (error: unknown) => { finish({ ok: false, failure: failureOf(error) }) }
+      )
+    },
+    stop () {
+      for (const call of open) {
+        call.cancelled = true
+        clearTimeout(call.timer)
+        call.controller.abort()
+      }
+      open.clear()
+    }
+  }
+}
