@@ -226,6 +226,14 @@ describe('a Bitcoin deposit held before it is sent, over two operators', () => {
     expect(r.btc.world.sent).toHaveLength(1)
   })
 
+  it('ends unsent once its validity has run out, even while the operators still differ', async () => {
+    const { r, executor, state } = await held()
+    twoOperators(r, [btc(), eth()], [btc({ address: OTHER_BTC }), eth()])
+    r.clock.now += 11 * 60_000
+    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'failed', failure: expect.stringMatching(/too long ago/) })
+    expect(r.btc.world.sent).toHaveLength(0)
+  })
+
   it('is not sent once both operators name another vault, or one reports a pause on either chain of the swap', async () => {
     const { r, executor, state } = await held()
     for (const [name, first, second] of [
@@ -290,6 +298,14 @@ describe('an Ethereum deposit held before it is sent, over two operators', () =>
       twoOperators(r, vaults, vaults)
       expect(await executor.advance(state, r.signal), name).toMatchObject({ phase: 'failed', swap: state.swap })
     }
+    expect(r.eth.world.sent).toHaveLength(0)
+  })
+
+  it('ends unsent once the quote has expired, even while the operators still differ', async () => {
+    const { r, executor, state } = await held()
+    twoOperators(r, [btc(), eth()], [btc(), eth({ address: OTHER_ETH })])
+    r.clock.now += 11 * 60_000
+    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'failed', failure: expect.stringMatching(/expired/) })
     expect(r.eth.world.sent).toHaveLength(0)
   })
 
