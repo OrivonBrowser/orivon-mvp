@@ -143,7 +143,8 @@ const WORDS: Readonly<Record<string, string>> = {
 
 /** Functions whose answer must set exactly one of these fields: the shape language cannot say it. */
 const EXACTLY_ONE: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
-  ETH_NET_0_1: { call: ['data', 'revert', 'offchainLookup'] }
+  ETH_NET_0_1: { call: ['data', 'revert', 'offchainLookup'] },
+  GNOSIS_NET_0_1: { call: ['data', 'revert'] }
 }
 
 const wordsFor = (code: OrivonErrorCode): string => WORDS[code] ?? WORDS.unavailable as string

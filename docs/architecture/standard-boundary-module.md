@@ -261,7 +261,7 @@ rated" otherwise).
   metered.
 - **Answers.** The router checks the answer against the declared shape and refuses a wrong one `'invalid'`
   without asking another provider. `ETH_NET_0_1.call` must also set exactly one of `data`, `revert` and
-  `offchainLookup`, which the type language cannot say.
+  `offchainLookup`, and `GNOSIS_NET_0_1.call` exactly one of `data` and `revert`, which the type language cannot say.
 - **The status line.** Each routed call is listed by the call tracker from its start to its end, with whom it
   serves and the module's wait words. A wait the router does not see, such as the verifier host's, is recorded
   from outside and dropped on its own after the longest call a page may make.
@@ -408,6 +408,9 @@ each bytes or null, exactly one set. `revert` holds the data of an ordinary reve
 revert data of an `OffchainLookup` the node did not follow. The type language cannot say "exactly one", so the
 shape check also accepts none or two; the router that answers a use call refuses such an answer as `invalid`.
 One live vector follows a real offchain lookup.
+
+`GNOSIS_NET_0_1.call(transaction, block?)` follows no CCIP-Read and takes no `options`: it answers an object with `data` and
+`revert`, each bytes or null, exactly one set, and the router refuses none or two as `invalid` as it does for Ethereum.
 
 ## Record types
 

@@ -555,6 +555,18 @@ describe('an answer the shape language cannot judge', () => {
     expect(await code(eth({ data: null, revert: null, offchainLookup: null }))).toBe('invalid')
     expect(await code(eth({ data: new Uint8Array([0]), revert: new Uint8Array([1]), offchainLookup: null }))).toBe('invalid')
   })
+
+  const gnosis = (answer: unknown) => build(
+    table({ GNOSIS_NET_0_1: [provider('node', () => answer, { codes: ['GNOSIS_NET_0_1'] })] }),
+    OFFICIAL_MODULES as unknown as StandardModule[]
+  ).router.call(useCall('GNOSIS_NET_0_1_READONLY', 'call', [{ to: '0x' + '11'.repeat(20) }]), never)
+
+  it('accepts a Gnosis call answer that sets exactly one of data and revert, and refuses none or both as invalid', async () => {
+    await expect(gnosis({ data: new Uint8Array([0]), revert: null })).resolves.toMatchObject({ revert: null })
+    await expect(gnosis({ data: null, revert: new Uint8Array([8, 0xc3, 0x79, 0xa0]) })).resolves.toMatchObject({ data: null })
+    expect(await code(gnosis({ data: null, revert: null }))).toBe('invalid')
+    expect(await code(gnosis({ data: new Uint8Array([0]), revert: new Uint8Array([1]) }))).toBe('invalid')
+  })
 })
 
 describe('the tracker', () => {
