@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import type { CodeGrantCaller } from '../../../broker/use-contracts.js'
 import type { CallContext } from '../../../standards/call-context.js'
 import type { AccountProvider } from '../../../wallet/account.js'
 import type { RunningOnTheFly } from '../account-specific-door.js'
@@ -22,7 +23,7 @@ const RUNNING: RunningOnTheFly = { origin: SITE, declarationHash: HASH, name: 'S
 const provider = (): AccountProvider & { accountGetKey: ReturnType<typeof vi.fn> } => ({ accountGetKey: vi.fn(async () => ({ ok: true, publicKey: KEY })) }) as never
 const serves = (extra: Partial<CallContext> = {}): CallContext => ({ caller: PRINCIPAL, onBehalfOf: SITE, sender: 7, depth: 2, deadlineAt: Date.now() + 60_000, ...extra })
 
-function seatWith (options: { accounts?: Array<{ entryId: string, id: string, label: string, origin: string }>, tabOn?: boolean } = {}) {
+function seatWith (options: { accounts?: Array<{ entryId: string, id: string, label: string, origin: string }>, tabOn?: boolean, confirmUse?: (origin: string, principal: string, tab: number | undefined, callerOf: () => CodeGrantCaller, signal: AbortSignal) => Promise<boolean> } = {}) {
   const providers: Record<string, ReturnType<typeof provider>> = { builtin: provider(), signer: provider() }
   const accounts = options.accounts ?? [{ entryId: 'builtin', id: 'main', label: 'Main account', origin: 'builtin' }, { entryId: 'signer', id: 'x', label: 'Signer account', origin: 'https://signer.example' }]
   const grants = createAccountSpecificGrants(null)
@@ -39,6 +40,7 @@ function seatWith (options: { accounts?: Array<{ entryId: string, id: string, la
     prompt,
     notice,
     loadedUnder: async () => 'checked',
+    confirmUse: options.confirmUse,
     strike: () => {}
   })
   return { seat, providers, grants, prompt, notice }
@@ -77,6 +79,27 @@ describe('the Account door built from the wallet\'s parts', () => {
     const left = seatWith({ tabOn: false })
     await expect(left.seat.call(keyCall(serves()))).rejects.toMatchObject({ code: 'closed' })
     expect(left.prompt).not.toHaveBeenCalled()
+  })
+
+  it('asks again about a grant it holds in the tab the chain serves, builds the caller only when asked, and fails closed once that tab has left', async () => {
+    const callers: CodeGrantCaller[] = []
+    const confirmUse = vi.fn(async (_origin: string, _principal: string, _tab: number | undefined, callerOf: () => CodeGrantCaller) => { if (callers.length === 0) callers.push(callerOf()); return true })
+    const { seat, grants, providers } = seatWith({ confirmUse })
+    grants.grant({ principal: PRINCIPAL, origin: SITE, declarationHash: HASH, account: { entryId: 'builtin', accountId: 'main', label: 'Main account' }, duration: 'remembered' })
+    await seat.call(keyCall(serves()))
+    expect(confirmUse).toHaveBeenCalledWith(SITE, PRINCIPAL, 7, expect.any(Function), expect.any(AbortSignal))
+    expect(callers[0]?.contents?.()).toBe(contents)
+    expect(providers['builtin']?.accountGetKey).toHaveBeenCalledTimes(1)
+
+    const idle = vi.fn(async () => true)
+    const never = seatWith({ confirmUse: idle })
+    never.grants.grant({ principal: PRINCIPAL, origin: SITE, declarationHash: HASH, account: { entryId: 'builtin', accountId: 'main', label: 'Main account' }, duration: 'remembered' })
+    await never.seat.call(keyCall(serves()))
+    expect(idle.mock.calls[0]?.[3], 'a function, not yet called').toBeTypeOf('function')
+
+    const left = seatWith({ tabOn: false, confirmUse: async (_o, _p, _t, callerOf) => { callerOf(); return true } })
+    left.grants.grant({ principal: PRINCIPAL, origin: SITE, declarationHash: HASH, account: { entryId: 'builtin', accountId: 'main', label: 'Main account' }, duration: 'remembered' })
+    await expect(left.seat.call(keyCall(serves()))).rejects.toMatchObject({ code: 'closed' })
   })
 
   it('has no tab to ask in for a chain with no page at its root', async () => {

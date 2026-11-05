@@ -18,6 +18,7 @@ const ALLOWED: ReadonlyArray<readonly [RunState, RunEvent, RunState]> = [
   ['confirming', 'broke', 'failed'],
   ['confirming', 'refund-due', 'refund-pending'],
   ['refund-pending', 'refunded', 'refunded'],
+  ['refund-pending', 'finished', 'done'],
   ['refund-pending', 'rejected', 'refund-pending'],
   ['refund-pending', 'cancelled', 'refund-pending']
 ]
@@ -55,7 +56,7 @@ describe('the state table of a leg', () => {
     expect(isFinishedState('refund-pending')).toBe(false)
   })
 
-  it('leads refund-pending only to its own refund: never back to the leg\'s forward steps', () => {
+  it('leads refund-pending only to its refund, or to done when the swap was claimed after all: never back to the leg\'s forward steps', () => {
     const reachable = new Set<RunState>()
     const walk = (state: RunState): void => {
       for (const event of RUN_EVENTS) {
@@ -65,7 +66,7 @@ describe('the state table of a leg', () => {
       }
     }
     walk('refund-pending')
-    expect([...reachable].sort()).toEqual(['refund-pending', 'refunded'])
+    expect([...reachable].sort()).toEqual(['done', 'refund-pending', 'refunded'])
   })
 
   it('keeps a refund signature answered no or closed due, and a forward one closed awaiting; only a no on a forward leg ends it', () => {
@@ -88,6 +89,7 @@ describe('the state table of a leg', () => {
     expect(eventForPhase('broadcast', 'failed')).toBe('broke')
     expect(eventForPhase('confirming', 'refund-pending')).toBe('refund-due')
     expect(eventForPhase('refund-pending', 'refunded')).toBe('refunded')
+    expect(eventForPhase('refund-pending', 'done')).toBe('finished')
     expect(eventForPhase('refund-pending', 'failed')).toBeUndefined()
     expect(eventForPhase('refund-pending', 'broadcast')).toBeUndefined()
     expect(eventForPhase('done', 'failed')).toBeUndefined()

@@ -11,8 +11,10 @@ import type { Mix } from '../../trust/score-mix.js'
 import type { QuestionBadge } from './question/question-rows.js'
 
 export interface ShellSofteningDeps {
-  /** The trust the shield would show for an origin, from any window; `undefined` when there is no window to ask. */
-  readonly siteTrustFor: (origin: string) => Promise<SiteTrust | null> | undefined
+  /** The trust the shield would show for an origin as the tab `tab` shows it, from any window; `undefined` when there is no window to ask. The tab's document decides, not the mount the site holds now. */
+  readonly siteTrustFor: (origin: string, tab: number) => Promise<SiteTrust | null> | undefined
+  /** The web contents id of the tab showing `origin` that decides a prompt for the origin (`strictestTab`); undefined when no tab shows it. */
+  readonly tabOn: (origin: string) => number | undefined
   /** `consent.softenForLevel4`. */
   readonly enabled: () => boolean
   /** `wallet.connectAtLevel4`. */
@@ -44,13 +46,24 @@ export function shownScoreOf (score: Web3Score | null, mix: Mix = NO_MIX): Shown
   return { judged: shown && mix.unlock, level: score.level, anyWarning: mix.warnings.length > 0, warnings: mix.warnings, badge: badgeOf(score) }
 }
 
+/** Of the tabs showing one origin, in any session, the first whose document a server nothing checked sent (plain HTTP, or HTTPS), else the first: a question about the origin is softened only if no tab shows it from one. */
+export function strictestTab<T> (tabs: readonly T[], unchecked: (tab: T) => boolean): T | undefined {
+  return tabs.find(unchecked) ?? tabs[0]
+}
+
+/** `strictestTab` by the two records of how a tab's own document was served: a tab whose record is unchecked HTTPS counts as well as one whose record is plain HTTP. */
+export function strictestTabOn<T> (tabs: readonly T[], origin: string, loads: { readonly uncheckedHttpIn: (tab: T, origin: string) => boolean, readonly uncheckedHttpsIn: (tab: T, origin: string) => boolean }): T | undefined {
+  return strictestTab(tabs, (tab) => loads.uncheckedHttpIn(tab, origin) || loads.uncheckedHttpsIn(tab, origin))
+}
+
 export function createShellSoftening (deps: ShellSofteningDeps): SofteningLookup {
   return createScoreSoftening({
     developerOverride: scoreLevelOverrideFor,
     enabled: deps.enabled,
     ...(deps.connectAtLevel4 === undefined ? {} : { connectAtLevel4: deps.connectAtLevel4 }),
     shownScore: async (origin) => {
-      const trust = await deps.siteTrustFor(origin) ?? null
+      const tab = deps.tabOn(origin)
+      const trust = tab === undefined ? null : await deps.siteTrustFor(origin, tab) ?? null
       return shownScoreOf(web3Score(trust), trust?.mix)
     },
     ...(deps.waitMs === undefined ? {} : { waitMs: deps.waitMs })

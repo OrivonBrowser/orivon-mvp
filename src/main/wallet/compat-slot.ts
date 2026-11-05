@@ -1,7 +1,7 @@
 // The one place the wallet compatibility shims are put together and published (`ctx.compat`, `../registry-compat.ts`). A shim
 // is one handler per control method, built over this window's wallet; the page-facing installer is in `src/preload/`, the mapping of
 // each request in `src/wallet/compat/` (`window.ethereum`) and `src/nostr/` (`window.nostr`). Another shim adds its entry to `createCompatHost` and nothing in `registry.ts`.
-import type { CompatHost } from '../../broker/transport/control-ctx.js'
+import type { CompatHost, WeblnHandler } from '../../broker/transport/control-ctx.js'
 import { askCaller } from '../consent/ask-caller.js'
 import { publishCompat } from '../registry.js'
 import type { SubsystemContext } from '../registry.js'
@@ -24,6 +24,8 @@ import type { WalletUnavailable } from './wallet-notice.js'
 export interface CompatHostDeps {
   readonly ethereum: EthereumCompatDeps
   readonly nostr: NostrCompatDeps
+  /** `window.webln`, answered by the payments (`../payments/compat-webln.ts`): left out, a page's `compat.webln` is `unavailable`. */
+  readonly webln?: WeblnHandler | undefined
   /** Left out, the host has no Bitcoin provider and a request for one is answered `unavailable`. */
   readonly bitcoin?: BitcoinCompatDeps
   /** The page's events (`./compat-events.ts`). Left out, a page is answered every request and waits for no event. */
@@ -37,7 +39,8 @@ export function createCompatHost (deps: CompatHostDeps): CompatHost {
     ethereum: createEthereumCompat({ ...deps.ethereum, ...(events === undefined ? {} : { events }) }),
     ...(events === undefined ? {} : { ethereumEvents: createEthereumEvents({ events, provided: deps.ethereum.provided }) }),
     ...(deps.bitcoin === undefined ? {} : { bitcoin: createBitcoinCompat(deps.bitcoin) }),
-    nostr: createNostrCompat(deps.nostr)
+    nostr: createNostrCompat(deps.nostr),
+    ...(deps.webln === undefined ? {} : { webln: deps.webln })
   }
 }
 
@@ -56,10 +59,10 @@ export interface BitcoinWallet {
 
 /**
  * Builds the shims over this process's standards and wallet and publishes them. Throws when the standards have not started.
- * A page's events are fed by the two places a connection changes: the wallet's own record of connections, and the broker's code
+ * `webln` is the payments' answer to `window.webln`, left out where there are no payments. A page's events are fed by the two places a connection changes: the wallet's own record of connections, and the broker's code
  * grants (a site-info switch revokes through the broker, not through the wallet).
  */
-export function installCompat (ctx: SubsystemContext, wallet: { readonly connections: Pick<Connections, 'switchOff' | 'onChange'> }, bitcoin?: BitcoinWallet): Pick<CompatEvents, 'touched'> {
+export function installCompat (ctx: SubsystemContext, wallet: { readonly connections: Pick<Connections, 'switchOff' | 'onChange'> }, bitcoin?: BitcoinWallet, webln?: WeblnHandler): Pick<CompatEvents, 'touched'> {
   const { standards } = ctx
   if (standards === undefined) throw new Error('the standards have not started')
   const events = createCompatEvents()
@@ -68,6 +71,7 @@ export function installCompat (ctx: SubsystemContext, wallet: { readonly connect
     openTab: (url, caller) => { ctx.openTabs?.open(url, caller?.contents?.()) }
   })
   publishCompat(ctx, createCompatHost({
+    webln,
     events,
     ethereum: {
       provided: (origin) => standards.useRouter.hasProvider('ETH_0_1', origin),

@@ -4,7 +4,7 @@ import type { Grant } from '../../../contracts/index.js'
 import type { DialogCaller } from '../../consent/request-grant.js'
 import type { UncheckedSourceAnswer, UncheckedSourceFacts } from '../../consent/unchecked-source-prompt.js'
 import { LoadChoicesStore } from '../load-choices.js'
-import { heldCodeGrants } from '../held-code-grants.js'
+import { codeOfKey, heldCodeGrants, usedBy } from '../held-code-grants.js'
 
 // Grants of risk 8 and above to standard codes, given while a site's files were checked, are asked about again the first time it loads from a
 // source nothing can check, beside its capability grants, and a grant given while the page was already unchecked is not.
@@ -27,9 +27,15 @@ const view = {
 function rig (initial: CodeGrant[]) {
   const held = new Map<string, CodeGrant[]>([[ORIGIN, [...initial]]])
   const revoked: Array<[string, string, string]> = []
+  const confirmed: Array<[string, string, string, string]> = []
   const use = {
     granted: (origin: string) => held.get(origin) ?? [],
     hasGrantsSync: (origin: string) => (held.get(origin) ?? []).length > 0,
+    confirmGivenUnder: (origin: string, code: string, group: string, under: 'checked' | 'unchecked-https' | 'unchecked-http') => {
+      confirmed.push([origin, code, group, under])
+      held.set(origin, (held.get(origin) ?? []).map((each) => each.code === code && each.group === group ? { ...each, givenUnder: under } : each))
+      return true
+    },
     revoke: (origin: string, code: string, group?: string) => {
       revoked.push([origin, code, group ?? ''])
       held.set(origin, (held.get(origin) ?? []).filter((grant) => !(grant.code === code && grant.group === group)))
@@ -50,7 +56,7 @@ function rig (initial: CodeGrant[]) {
     callerFor: () => ({ id: 'tab' }) as unknown as DialogCaller,
     heldKinds: [heldCodeGrants({ use, view: view as never, iconOf: () => 'code-network' })]
   })
-  return { held, revoked, choices, reloads, source, notify: (scope?: 'code') => { for (const listener of listeners) listener(ORIGIN, scope) } }
+  return { held, revoked, confirmed, choices, reloads, source, notify: (scope?: 'code') => { for (const listener of listeners) listener(ORIGIN, scope) } }
 }
 
 const grant = (code: string, group: string, givenUnder?: 'checked' | 'unchecked-https' | 'unchecked-http'): CodeGrant => ({ principal: ORIGIN, code, group, grantedAt: 0, duration: 'remembered', askedAtInstall: false, ...(givenUnder === undefined ? {} : { givenUnder }) })
@@ -170,5 +176,99 @@ describe('the question for a site that holds code grants', () => {
     expect(revoked).toEqual([])
     expect(choices.confirmedGrants(ORIGIN, 'https')).toEqual([])
     expect(source.holds(ORIGIN)).toEqual(['https', 'http', 'node'])
+  })
+})
+
+describe('the rows of a request for a code, and the hold asked at the moment of its use', () => {
+  const HTTP_CALLER = { stillOn: () => true } as unknown as DialogCaller
+  const everything = (): boolean => true
+  const abandoned = (): AbortSignal => new AbortController().signal
+  const tick = async (): Promise<void> => { await new Promise((resolve) => { setTimeout(resolve, 0) }) }
+
+  it('names the code and the group of a row, and no other kind of row', () => {
+    expect(codeOfKey(keyOf(SIGN, 'sign'))).toBe(SIGN)
+    expect(codeOfKey(`account-specific:integration:${ORIGIN}#token`)).toBeUndefined()
+    const wanted = usedBy([SIGN], undefined)
+    expect(wanted(keyOf(SIGN, 'sign')) && wanted(keyOf(SIGN, 'public'))).toBe(true)
+    expect(wanted(keyOf(READ, 'read')), 'another code').toBe(false)
+    expect(wanted(`account-specific:integration:${ORIGIN}#token`)).toBe(false)
+    expect(usedBy([SIGN], ['public'])(keyOf(SIGN, 'sign')), 'a group the request narrowed away').toBe(false)
+    expect(usedBy([SIGN], ['sign'])(keyOf(SIGN, 'sign'))).toBe(true)
+  })
+
+  it('lists the broad groups given while the files were checked, for the codes asked, minus what the person confirmed over plain HTTP', () => {
+    const { source, choices } = rig([grant(SIGN, 'sign', 'checked'), grant(SIGN, 'public', 'checked'), grant(READ, 'read', 'checked')])
+    expect(source.heldAtUse(ORIGIN, usedBy([SIGN, READ], undefined)).map((row) => row.key)).toEqual([keyOf(SIGN, 'sign')])
+    expect(source.heldAtUse(ORIGIN, usedBy([SIGN], ['public']))).toEqual([])
+    choices.confirmGrants(ORIGIN, [keyOf(SIGN, 'sign')], 'https')
+    expect(source.heldAtUse(ORIGIN, everything), 'a confirmation over https never covers plain HTTP').toHaveLength(1)
+    choices.confirmGrants(ORIGIN, [keyOf(SIGN, 'sign')], 'http')
+    expect(source.heldAtUse(ORIGIN, everything)).toEqual([])
+  })
+
+  it('lists nothing for a group given under plain HTTP, and lists one given under https, which plain HTTP is weaker than', () => {
+    expect(rig([grant(SIGN, 'sign', 'unchecked-http')]).source.heldAtUse(ORIGIN, everything)).toEqual([])
+    expect(rig([grant(SIGN, 'sign', 'unchecked-https')]).source.heldAtUse(ORIGIN, everything)).toHaveLength(1)
+  })
+
+  it('asks the question the load asks, over plain HTTP, about the rows asked for alone', async () => {
+    const { source } = rig([grant(SIGN, 'sign', 'checked'), grant(READ, 'read', 'checked')])
+    askAbout.mockResolvedValue({ load: true, kept: [keyOf(SIGN, 'sign')], dropped: [] })
+    await source.askAtUse(ORIGIN, HTTP_CALLER, usedBy([SIGN], undefined), abandoned())
+    expect(askAbout.mock.calls[0]?.[1]).toMatchObject({ origin: ORIGIN, scheme: 'http', grants: [], others: [{ key: keyOf(SIGN, 'sign') }] })
+    expect(askAbout.mock.calls[0]?.[1].others).toHaveLength(1)
+  })
+
+  it('on Load takes back the rows switched off and keeps the rest as given under plain HTTP, without a reload or a confirmation for a load', async () => {
+    const rigged = rig([grant(SIGN, 'sign', 'checked'), grant(SIGN, 'transfer', 'checked')])
+    RISKS[`${SIGN}:transfer`] = 9
+    askAbout.mockResolvedValue({ load: true, kept: [keyOf(SIGN, 'sign')], dropped: [keyOf(SIGN, 'transfer')] })
+    const done = await rigged.source.askAtUse(ORIGIN, HTTP_CALLER, everything, abandoned())
+    delete RISKS[`${SIGN}:transfer`]
+
+    expect(done.outcome).toBe('kept')
+    expect(done.dropped.map((row) => row.key)).toEqual([keyOf(SIGN, 'transfer')])
+    expect(rigged.revoked).toEqual([[ORIGIN, SIGN, 'transfer']])
+    expect(rigged.confirmed).toEqual([[ORIGIN, SIGN, 'sign', 'unchecked-http']])
+    expect(rigged.reloads).toEqual([])
+    expect(rigged.choices.confirmedGrants(ORIGIN, 'http')).toEqual([])
+  })
+
+  it('on Not now, or any way out, takes back every row asked about and says it was refused', async () => {
+    const rigged = rig([grant(SIGN, 'sign', 'checked')])
+    askAbout.mockResolvedValue({ load: false, kept: [], dropped: [] })
+    const done = await rigged.source.askAtUse(ORIGIN, HTTP_CALLER, everything, abandoned())
+
+    expect(done).toMatchObject({ outcome: 'refused', dropped: [{ key: keyOf(SIGN, 'sign') }] })
+    expect(rigged.revoked).toEqual([[ORIGIN, SIGN, 'sign']])
+    expect(rigged.confirmed).toEqual([])
+  })
+
+  it('takes nothing back when the page left or the request gave up, and says it was withdrawn', async () => {
+    const left = rig([grant(SIGN, 'sign', 'checked')])
+    askAbout.mockResolvedValue({ load: false, kept: [], dropped: [] })
+    expect(await left.source.askAtUse(ORIGIN, { stillOn: () => false } as unknown as DialogCaller, everything, abandoned())).toEqual({ outcome: 'withdrawn', dropped: [] })
+    const gaveUp = new AbortController()
+    askAbout.mockImplementation(async () => { gaveUp.abort(); return { load: false, kept: [], dropped: [] } })
+    expect(await left.source.askAtUse(ORIGIN, HTTP_CALLER, everything, gaveUp.signal)).toEqual({ outcome: 'withdrawn', dropped: [] })
+    expect(left.revoked).toEqual([])
+  })
+
+  it('asks one site one question at a time, looks again at its turn, and a request that gave up while it waited is withdrawn', async () => {
+    const rigged = rig([grant(SIGN, 'sign', 'checked')])
+    let settle!: (value: UncheckedSourceAnswer) => void
+    askAbout.mockImplementation(async () => await new Promise<UncheckedSourceAnswer>((resolve) => { settle = resolve }))
+    const first = rigged.source.askAtUse(ORIGIN, HTTP_CALLER, everything, abandoned())
+    const quit = new AbortController()
+    const waiting = rigged.source.askAtUse(ORIGIN, HTTP_CALLER, everything, quit.signal)
+    const second = rigged.source.askAtUse(ORIGIN, HTTP_CALLER, everything, abandoned())
+    await tick()
+    quit.abort()
+    settle({ load: true, kept: [keyOf(SIGN, 'sign')], dropped: [] })
+
+    expect((await first).outcome).toBe('kept')
+    expect(await waiting).toEqual({ outcome: 'withdrawn', dropped: [] })
+    expect(await second, 'the turn found nothing left to ask').toEqual({ outcome: 'kept', dropped: [] })
+    expect(askAbout).toHaveBeenCalledTimes(1)
   })
 })

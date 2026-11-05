@@ -240,7 +240,7 @@ export function registerSiteInfoIpc (
       case 'get':
         return withRoute(await controller.siteInfoFor(origin))
       case 'trust':
-        return await controller.siteTrustFor(origin)
+        return await controller.siteTrustFor(origin, activeWebContents()?.id)
       case 'data':
         return await collectSiteData(controller, origin, userDataPath, activeWebContents)
       case 'apply': {

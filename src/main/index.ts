@@ -6,7 +6,7 @@ import { fileProtocolFuse } from './local-files/file-fuse.js'
 import { answerLaunch } from './shell/opener.js'
 import { openBeside } from './shell/open-beside.js'
 import { createShellServices } from './shell/shell-services.js'
-import { createShellSoftening } from './shell/shell-softening.js'
+import { createShellSoftening, strictestTabOn } from './shell/shell-softening.js'
 import { runShellInstallers } from './shell/shell-installers.js'
 import { askQuestion } from './shell/question/ask-question.js'
 import { SHELL_PARTITION } from './shell/shell-session.js'
@@ -52,6 +52,7 @@ import { startFailureText } from './startup/start-failure.js'
 import { KIOSK_FLAG } from './window-state/kiosk.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
 import { codeFactsOf } from './consent/code-grant-facts.js'
+import { documentLoads, uncheckedHttpsIn } from './verifier/document-loads-store.js'
 import { heldCodeGrants } from './verifier/held-code-grants.js'
 import { heldAccountSpecific } from './wallet/held-account-specific.js'
 import { onAccountSpecificChanged } from './wallet/account-specific-hook.js'
@@ -70,8 +71,11 @@ import { providePaymentsEnvironment, resumePayments } from './payments/payments-
 import { shellPlaces } from './wallet/shell-places.js'
 import { installPay } from './payments/install-pay.js'
 import { createShellPaymentSheet } from './payments/install-payment-sheet.js'
+import { createWeblnCompat } from './payments/compat-webln.js'
 import { createLinkPayer } from './payments/pay-link.js'
 import type { LinkPayer } from './wallet/bitcoin-link-plan.js'
+import type { WeblnHandler } from '../broker/transport/control-ctx.js'
+import { boltzTestUrl } from './verifier/test-seam.js'
 import { createOperationScore } from './browsing/operation-score.js'
 import { walletServices } from './wallet/wallet-subsystem.js'
 import { startBuiltins } from './networks/builtins-runner.js'
@@ -260,7 +264,7 @@ export function boot (runtime: Runtime): void {
     })
     publishScoreVerdictFor(ctx, shell.scoreProvider.verdictFor)
     // Asked by every consent surface, long after this line: whether a site's high-risk rows are shown softened.
-    publishScoreSofteningFor(ctx, createShellSoftening({ siteTrustFor: (origin) => shell.windows.liveTabsOn(origin).length === 0 ? undefined : shell.windows.focused()?.siteTrustFor?.(origin), enabled: () => shell.settings.get('consent.softenForLevel4'), connectAtLevel4: () => shell.settings.get('wallet.connectAtLevel4') }))
+    publishScoreSofteningFor(ctx, createShellSoftening({ tabOn: (origin) => { const tabs = shell.windows.liveTabsOn(origin); return strictestTabOn(tabs, origin, { uncheckedHttpIn: (tab, site) => documentLoads.uncheckedHttpIn(tab, site), uncheckedHttpsIn })?.id }, siteTrustFor: (origin, tab) => shell.windows.focused()?.siteTrustFor?.(origin, tab), enabled: () => shell.settings.get('consent.softenForLevel4'), connectAtLevel4: () => shell.settings.get('wallet.connectAtLevel4') }))
     // Read lazily by the control channel, which was wired before the settings it reads existed (ADR-0058). Published by the standards, so a score is asked the same way by trust and by use.
     const websiteScore = createPageScoreLookup({
       sources: shell.scoreSources.list,
@@ -278,7 +282,9 @@ export function boot (runtime: Runtime): void {
     const wallet = walletServices()
     // A bitcoin: link opens the payment sheet, which is made below with the payments gate it needs.
     let payLink: LinkPayer | undefined
-    const walletInstall = wallet === undefined ? undefined : installWalletCodes(ctx, { wallet, scores: shell.scoreProvider, verifier: { verifierEthRpc }, payLink: async (from, request) => payLink === undefined ? { kind: 'refused', why: 'failed' } : await payLink(from, request), ...shellPlaces(shell.windows) })
+    // `window.webln.sendPayment` pays through the same gate and sheet, which are made below.
+    let weblnPayments: WeblnHandler | undefined
+    const walletInstall = wallet === undefined ? undefined : installWalletCodes(ctx, { wallet, scores: shell.scoreProvider, verifier: { verifierEthRpc }, payLink: async (from, request) => payLink === undefined ? { kind: 'refused', why: 'failed' } : await payLink(from, request), webln: async (origin, request, tools) => weblnPayments === undefined ? { ok: false, code: -32000, message: 'not supported' } : await weblnPayments(origin, request, tools), ...shellPlaces(shell.windows) })
     // A payment reads the receipt of its transaction through the built-in light client and offers test networks only while the person has them on.
     const paying = shellPlaces(shell.windows).places
     providePaymentsEnvironment({
@@ -297,6 +303,7 @@ export function boot (runtime: Runtime): void {
     const places = shellPlaces(shell.windows)
     const payRequests = installPay(ctx, shell, places.tell, createShellPaymentSheet({ ctx, shell, places, operationScore: createOperationScore({ scores: shell.scoreProvider }) }))
     payLink = createLinkPayer({ requests: payRequests, now: Date.now, stillOn: places.places.stillOnContents })
+    weblnPayments = createWeblnCompat({ requests: payRequests, now: Date.now, network: boltzTestUrl() === undefined ? 'mainnet' : 'regtest' })
     // A refusal the person should read, drawn in the window they are using.
     publishShowNotice(ctx, ({ title, message }) => { void askQuestion({}, { kind: 'notice', title, message, buttons: ['OK'], cancelId: 0 }).catch((error: unknown) => { console.error('[main] showing a notice failed:', error) }) })
     // Before the first window, so it opens in the chosen theme with the chosen
@@ -355,7 +362,7 @@ export function boot (runtime: Runtime): void {
         tabsOn: (origin) => shell.windows.liveTabsOn(origin),
         callerFor: (tab) => dialogCallerFor(tab, (sender) => ctx.windowForSender?.(sender as never)),
         // The code grants a site holds at a broad risk are asked about again beside its capabilities.
-        ...(standards === undefined ? {} : { heldKinds: [heldCodeGrants({ use: ctx.broker.use, view: standards.view, iconOf: (code) => factsOf?.(code)?.icon ?? 'code-network', onRevoked: (origin, code, group) => { walletSite.switched(origin, code, group, false) } }), heldAccountSpecific({ ofOrigin: (origin) => walletServices()?.accountSpecific.ofOrigin(origin) ?? [], revoke: (principal, origin) => walletServices()?.accountSpecific.revoke(principal, origin) ?? false }, onAccountSpecificChanged)] })
+        ...(standards === undefined ? {} : { heldKinds: [heldCodeGrants({ use: ctx.broker.use, view: standards.view, iconOf: (code) => factsOf?.(code)?.icon ?? 'code-network', onRevoked: (origin, code, group) => { walletSite.switched(origin, code, group, false) } }), heldAccountSpecific({ ofOrigin: (origin) => walletServices()?.accountSpecific.ofOrigin(origin) ?? [], revoke: (principal, origin) => walletServices()?.accountSpecific.revoke(principal, origin) ?? false, grant: (grant) => walletServices()?.accountSpecific.grant(grant) ?? false }, onAccountSpecificChanged)] })
       })
     }
     // Where IPFS is read from, and whether the light client runs, apply at once: the node and the verifier host start again from the new choice.

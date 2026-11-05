@@ -29,8 +29,8 @@ export interface CodeGrantAskerDeps {
   readonly turns?: PendingGrantPrompts
   /** Run for the codes an answer left a group on for (`./missing-provider-sheet.ts`). */
   readonly afterAllow?: AfterAllow | undefined
-  /** Whether the site's page was loaded from a source Orivon checked, as of the question: recorded with what the person allows, so a source nothing can check later is asked about the broad ones again. Absent or undefined: nothing is recorded. */
-  readonly loadedUnder?: ((origin: string) => Promise<GivenUnder | undefined>) | undefined
+  /** Whether the site's page was loaded from a source Orivon checked, as of the question: recorded with what the person allows, so a source nothing can check later is asked about the broad ones again. `caller` is the tab the question is drawn in, whose document is the page asked about. Absent or undefined: nothing is recorded. */
+  readonly loadedUnder?: ((origin: string, caller: CodeGrantCaller) => Promise<GivenUnder | undefined>) | undefined
   /** Runs `run` after everything already queued, so the reply to the page is on its way first. */
   readonly defer?: ((run: () => void) => void) | undefined
 }
@@ -61,7 +61,7 @@ export function createCodeGrantAsker ({ plan, show, watch, inTab, turns = new Ma
         stop.throwIfAborted()
         const current = plan(origin, asked.codes.map((entry) => entry.code), offeredGroups(asked))
         if (!current.unasked) return NOTHING_LEFT
-        const under = await loadedUnder?.(origin).catch(() => undefined)
+        const under = await loadedUnder?.(origin, caller).catch(() => undefined)
         const given = await show(origin, current, caller, stop)
         return under === undefined ? given : { ...given, givenUnder: under }
       }, stop)

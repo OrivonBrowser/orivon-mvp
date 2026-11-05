@@ -43,6 +43,10 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'ACCOUNT_0_1.accountGetKey': 'free',
   'ACCOUNT_0_1.accountOperate': 'free',
   'ACCOUNT_0_1.accountCipher': 'free',
+  // Browser-only: the browser's payments ask a facilitator, and no integration can use it, so these only keep the table whole.
+  'FACILITATOR_0_1.quote': 'free',
+  'FACILITATOR_0_1.prepare': 'writes',
+  'FACILITATOR_0_1.status': 'free',
   // Browser-only, like the Account's: the wallet calls an installed Crypto and an installed Address list, and no integration can use either.
   'ADDRESS_LIST_0_1.describe': 'free',
   'ADDRESS_LIST_0_1.addresses': 'free',
@@ -129,6 +133,7 @@ export const CHANNEL_WORDS: Readonly<Record<string, string>> = {
   'BOLTZ_NET_0_1.swap': 'Can send data out through Boltz (make a swap)',
   'BTC_NET_0_1.broadcast': 'Can send data out through Bitcoin (broadcast)',
   'ETH_NET_0_1.broadcast': 'Can send data out through Ethereum (broadcast)',
+  'FACILITATOR_0_1.prepare': 'Can send data out through a payment facilitator (prepare a payment)',
   'IPFS_0_1.read': 'Can send what it sees out through IPFS reads',
   'IPFS_0_1.store': 'Can send data out through IPFS (add)',
   'NAMES_0_1.resolve': 'Can send what it sees out through name lookups',

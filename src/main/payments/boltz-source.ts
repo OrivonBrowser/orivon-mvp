@@ -5,7 +5,7 @@
 import type { NewBuiltIn } from '../../integrations/registry-edit.js'
 import { BITCOIN_DECIMALS } from '../../payments/assets.js'
 import type { BoltzClient } from '../../payments/clients/boltz.js'
-import { BITCOIN, BOLTZ_FACILITATOR_ID, BOLTZ_NAME, createBoltzFacilitator } from '../../payments/facilitators/boltz.js'
+import { BITCOIN, BOLTZ_FACILITATOR_ID, BOLTZ_NAME, createBoltzFacilitator, LIGHTNING } from '../../payments/facilitators/boltz.js'
 import type { BoltzNetwork } from '../../payments/facilitators/boltz.js'
 import type { BoltzPorts } from './executors/boltz-ports.js'
 import type { FacilitatorSource } from './facilitator-registry.js'
@@ -27,12 +27,15 @@ export interface BoltzSourceDeps {
   readonly portsFor: (origin: string) => BoltzPorts
   /** The client of the service for the site at `origin`. */
   readonly clientFor: (origin: string) => BoltzClient
+  /** The name of the Account the refund keys are of: the main Account for Bitcoin. Left out, or undefined, a swap is kept without one. */
+  readonly accountName?: () => Promise<string | undefined>
 }
 
 export function boltzSource (deps: BoltzSourceDeps): FacilitatorSource {
   return {
     rowId: BOLTZ_FACILITATOR_ID,
-    assets: () => [{ asset: BITCOIN, decimals: BITCOIN_DECIMALS }],
+    // Lightning is where its legs end: the planner reads an invoice as a way to be paid only for an asset it lists.
+    assets: () => [{ asset: BITCOIN, decimals: BITCOIN_DECIMALS }, { asset: LIGHTNING, decimals: BITCOIN_DECIMALS }],
     create (origin) {
       // The ports are made when a call asks, so the facilitator exists before the standards do and answers nothing until they have started.
       const idle = new AbortController().signal
@@ -45,7 +48,9 @@ export function boltzSource (deps: BoltzSourceDeps): FacilitatorSource {
           reserve: async () => {
             const index = deps.swaps.takeIndex()
             const publicKey = await deps.portsFor(origin).sign.refundKey(index, { origin }, AbortSignal.timeout(KEY_READ_MS))
-            return { index, publicKey }
+            // The key's own Account is the one the wallet answered with just now; a name that cannot be read only leaves the swap without one.
+            const account = await deps.accountName?.().catch((): undefined => undefined)
+            return { index, publicKey, ...(account === undefined ? {} : { account }) }
           }
         },
         swaps: deps.swaps

@@ -314,6 +314,48 @@ describe('the handler\'s reach', () => {
     expect(routed[0]).toMatchObject({ caller: APP, code: 'ETH_0_1', fn: 'getAddresses', depth: 1 })
   })
 
+  it('asks the held question at a call whose grant is already held, answers denied on a no and takes the group back, and does not ask again about what its own question just allowed', async () => {
+    const w = world()
+    w.real.grant(APP, w.real.plan(APP, ['ETH_0_1']), allow('ETH_0_1', ['addresses', 'sign']), { givenUnder: 'checked' })
+    const asked: Array<{ codes: readonly string[], groups: readonly string[] | undefined, justGranted: unknown }> = []
+    let answer = false
+    const heldUse = {
+      needed: () => true,
+      ask: async (_origin: string, codes: readonly string[], groups: readonly string[] | undefined, _caller: unknown, _signal: AbortSignal, justGranted?: unknown) => {
+        asked.push({ codes, groups, justGranted })
+        if (!answer) w.real.revoke(APP, 'ETH_0_1', 'sign')
+        return { refused: !answer, takenBack: answer ? [] : ['ETH_0_1'] }
+      }
+    }
+    const ctx = ctxWith({
+      routed: () => 'signed',
+      handler: async (_origin, _request, tools) => ({ ok: true, result: await tools.call('ETH_0_1', 'signMessage', [new Uint8Array([1])]).then(() => 'answered', (error: { code: string }) => error.code) })
+    })
+    const response = await handleControlRequest(w.broker, frameFor(APP), ethereum({ method: 'x' }), w.transport, undefined, { ...ctx, heldUse })
+
+    expect(response).toMatchObject({ result: { result: 'denied' } })
+    expect(asked).toEqual([{ codes: ['ETH_0_1'], groups: undefined, justGranted: [] }])
+    expect(w.real.granted(APP).map((grant) => grant.group)).toEqual(['addresses'])
+
+    answer = true
+    asked.length = 0
+    const fresh = world()
+    const withAsk = ctxWith({
+      routed: () => 'signed',
+      // Another tab of the site grants a group while this question is open: not this question's answer, so still asked about.
+      askCodeGrant: async () => {
+        fresh.real.grant(APP, fresh.real.plan(APP, ['ETH_0_1'], ['addresses']), allow('ETH_0_1', ['addresses']), { givenUnder: 'checked' })
+        return allow('ETH_0_1', ['sign'])
+      },
+      handler: async (_origin, _request, tools) => {
+        await tools.ask(['ETH_0_1'], ['sign'])
+        return { ok: true, result: await tools.call('ETH_0_1', 'signMessage', [new Uint8Array([1])]) }
+      }
+    })
+    await handleControlRequest(fresh.broker, frameFor(APP), ethereum({ method: 'x' }), fresh.transport, undefined, { ...withAsk, heldUse })
+    expect(asked.at(-1)?.justGranted).toEqual([{ code: 'ETH_0_1', groups: ['sign'] }])
+  })
+
   it('revokes a group of the origin\'s own rows and no one else\'s', async () => {
     const w = world()
     w.real.grant(APP, w.real.plan(APP, ['ETH_0_1']), allow('ETH_0_1', ['addresses', 'sign']))
