@@ -79,8 +79,10 @@ async function waitCrashedMark (chrome: Page, title: string, crashed: boolean): 
   expect({ ok, last }).toEqual({ ok: true, last })
 }
 
+// The browser hears of a forced crash once the process has gone, after its crash dump is written: past 8 s on a machine
+// short of memory. The card comes with that news, so its wait is the longer one.
 async function waitCard (app: App, shown: boolean): Promise<Page | undefined> {
-  return await waitCardFor(app, shown, 8_000)
+  return await waitCardFor(app, shown, shown ? 30_000 : 8_000)
 }
 
 async function waitCardFor (app: App, shown: boolean, timeoutMs: number): Promise<Page | undefined> {
