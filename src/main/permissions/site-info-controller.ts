@@ -6,7 +6,7 @@
 // popover (code-guidelines.md Rule 2).
 
 import type { CapabilityKind, Manifest, Pattern } from '../../contracts/index.js'
-import { isLocalFileKey, isolationKeyFromUrl } from '../../broker/policy/origin.js'
+import { isLocalFileKey, isolationKeyFromUrl, originFromUrl } from '../../broker/policy/origin.js'
 import type { SubsystemContext } from '../registry.js'
 import type { AddOneReply } from '../integrations/install-entry-points.js'
 import { buildSiteInfo, emptySiteInfo } from './site-info.js'
