@@ -122,7 +122,7 @@ describe('a node that answers wrongly', () => {
 
   it('is refused when an address with no code is named as the File', async () => {
     const chain = chainWithMainnet()
-    expect(await reasonOf(readEthfsFile(chain.reader(), { pointer: '0x' + '22'.repeat(20) }))).toBe('mismatch')
+    expect(await reasonOf(readEthfsFile(chain.reader(), { pointer: '0x' + '22'.repeat(20) }))).toBe('not-a-file')
   })
 
   it('is refused when a lookup answer is not an address word', async () => {

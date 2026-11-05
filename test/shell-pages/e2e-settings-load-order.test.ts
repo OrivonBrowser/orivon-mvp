@@ -47,7 +47,7 @@ async function dragBefore (page: Page, id: string, onto: string): Promise<void> 
   await page.mouse.move(grip.x + grip.width / 2, target.y + 4, { steps: 8 })
 }
 
-it('lists the six rows in the default order, each with its mode, the HTTP row marked Unprotected and off, and no restore link', async () => {
+it('lists the seven rows in the default order, each with its mode, the HTTP row marked Unprotected and off, and no restore link', async () => {
   const { app, page } = await openTable()
   try {
     expect(await idsOf(page)).toEqual(DEFAULT_IDS)
@@ -96,7 +96,7 @@ it('moves a row by a pointer drag of its grip and saves the new order at once, t
     expect(await page.locator(`${ROWS}[data-id="https"]`).evaluate((row) => row.classList.contains('drag-lifted'))).toBe(true)
     expect(await page.locator(`${TABLE} .drop-line:not([hidden])`).count()).toBe(1)
     await page.mouse.up()
-    const expected = ['owner', 'ipfs-node', 'https', 'swarm-node', 'ipfs-gateways', 'http']
+    const expected = ['owner', 'ipfs-node', 'https', 'swarm-node', 'ethfs', 'ipfs-gateways', 'http']
     expect(await waitFor(async () => (await idsOf(page)).join() === expected.join())).toBe(true)
     const moved = DEFAULT_LOAD_ORDER.map((row) => row.id === 'ipfs-node' ? { id: row.id, mode: 'ask' as const } : row)
     expect(await waitFor(async () => (await savedOrder(app)) === encodeLoadOrder(expected.map((id) => moved.find((row) => row.id === id) as typeof moved[number])))).toBe(true)
@@ -122,12 +122,12 @@ it('moves a row one place on Alt+Up and Alt+Down, keeps the keyboard on its grip
     const grip = page.locator(`${ROWS}[data-id="ipfs-gateways"] .drag-grip`)
     await grip.focus()
     await page.keyboard.press('Alt+ArrowUp')
-    const afterUp = ['owner', 'ipfs-node', 'ipfs-gateways', 'swarm-node', 'https', 'http']
+    const afterUp = ['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'ethfs', 'https', 'http']
     expect(await waitFor(async () => (await idsOf(page)).join() === afterUp.join())).toBe(true)
-    expect(await waitFor(async () => (await savedOrder(app))?.startsWith('owner:on ipfs-node:on ipfs-gateways:ask swarm-node:on') === true)).toBe(true)
+    expect(await waitFor(async () => (await savedOrder(app))?.startsWith('owner:on ipfs-node:on swarm-node:on ipfs-gateways:ask ethfs:on') === true)).toBe(true)
     expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('aria-label'))).toBe('Move IPFS Public gateways')
-    // The count is of every place in the list: the six sources and the two record types no source gathers yet.
-    expect(await page.locator(`${TABLE} > [role="status"]`).textContent()).toBe('IPFS Public gateways moved to 3 of 8')
+    // The count is of every place in the list: the seven sources and the two record types no source gathers yet.
+    expect(await page.locator(`${TABLE} > [role="status"]`).textContent()).toBe('IPFS Public gateways moved to 4 of 9')
 
     await page.keyboard.press('Alt+ArrowDown')
     expect(await waitFor(async () => (await idsOf(page)).join() === DEFAULT_IDS.join())).toBe(true)
@@ -171,7 +171,7 @@ it('keeps a drag going when a settings push arrives, and draws the push once the
     expect(await page.locator(`${ROWS}[data-id="swarm-node"] .lo-note-text`).textContent()).toBe('Verified. Runs on this computer')
     expect(await page.locator(`${ROWS}[data-id="https"]`).evaluate((row) => row.classList.contains('drag-lifted'))).toBe(true)
     await page.mouse.up()
-    const expected = ['owner', 'ipfs-node', 'https', 'swarm-node', 'ipfs-gateways', 'http']
+    const expected = ['owner', 'ipfs-node', 'https', 'swarm-node', 'ethfs', 'ipfs-gateways', 'http']
     expect(await waitFor(async () => (await idsOf(page)).join() === expected.join())).toBe(true)
     expect(await waitFor(async () => (await page.locator(`${ROWS}[data-id="swarm-node"] .lo-note-text`).textContent()) === 'The Swarm node is switched off below, so this row loads nothing')).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
@@ -219,7 +219,7 @@ it('opens the table from the address the rest of the browser points people at, w
     expect(LOAD_ORDER_PLACE.url).toBe('orivon://integrations/loading')
     const page = await openIntegrations(app, chrome, new URL(LOAD_ORDER_PLACE.url).pathname)
     await page.waitForSelector(ROWS)
-    expect(await page.locator(ROWS).count()).toBe(6)
+    expect(await page.locator(ROWS).count()).toBe(7)
     expect(await page.locator('.side-item[aria-current="page"]').textContent()).toContain('Loading')
     expect(await page.locator('h2.type-title').textContent()).toBe('Loading')
     expect(new URL(page.url()).pathname).toBe('/loading')
@@ -234,7 +234,7 @@ it('shows the order in Settings > Web3 as one line that follows the table, and l
     const settings = await openSettings(app, chrome, '/web3')
     await settings.waitForSelector('#row-web3-load-order')
     const line = settings.locator('#row-web3-load-order .value')
-    expect(await line.textContent()).toBe("Site Owner Default, then Orivon's IPFS node, then Orivon's Swarm node, then IPFS Public gateways (asks first), then HTTPS The site's server")
+    expect(await line.textContent()).toBe("Site Owner Default, then Orivon's IPFS node, then Orivon's Swarm node, then EthFS Files on Ethereum, then IPFS Public gateways (asks first), then HTTPS The site's server")
     expect(await settings.locator('#row-web3-load-order .lo-row').count()).toBe(0)
 
     await settings.locator('#row-web3-load-order button', { hasText: 'Change in Integrations' }).click()

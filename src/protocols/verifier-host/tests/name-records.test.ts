@@ -35,6 +35,7 @@ describe('the records of a name, written as addresses', () => {
       ['bzz', { kind: 'swarm', cid: referenceCid(REFERENCE) }],
       ['arw', { kind: 'arweave', id: ARWEAVE }],
       ['magnet', { kind: 'magnet', infohash: HASH, version: 1 }],
+      ['ethfs', { kind: 'ethfs', pointer: `0x${HASH}` }],
       ['https', { kind: 'url', scheme: 'https', url: 'https://example.com/site' }],
       ['http', { kind: 'url', scheme: 'http', url: 'http://example.com/site' }],
       ['ddoc', { kind: 'ddoc-root', bundleHash: BUNDLE }]
@@ -56,6 +57,7 @@ describe('the records of a name, written as addresses', () => {
     expect(typeOf({ kind: 'ipns-key', key: 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8' })).toBe('ipns')
     expect(typeOf({ kind: 'dnslink', domain: 'example.org' })).toBe('ipns')
     expect(typeOf({ kind: 'arweave', id: ARWEAVE })).toBe('arw')
+    expect(typeOf({ kind: 'ethfs', pointer: `0x${HASH}` })).toBe('eth')
     expect(answerOfRecords(fixtureRecords([['contenthash', { kind: 'dnslink', domain: 'example.org' }]])).ownerDefault?.value).toBe('ipns://example.org')
   })
 

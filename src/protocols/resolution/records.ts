@@ -21,6 +21,8 @@ export type ContentPointer =
   | { readonly kind: 'arweave', readonly id: string }
   /** A torrent, by its info-hash in hex: 40 characters for version 1, 64 for version 2. */
   | { readonly kind: 'magnet', readonly infohash: string, readonly version: 1 | 2 }
+  /** An EthFS file, named by the pointer of its File: `0x` and 40 hexadecimal digits, in lower case. */
+  | { readonly kind: 'ethfs', readonly pointer: string }
   /** A DDOC bundle, by the hash of its tree (ADR-0029). It names what a check is made against; no bytes can be fetched from it. */
   | { readonly kind: 'ddoc-root', readonly bundleHash: string }
   /** A link a name offers a person to follow. It never loads. */
@@ -110,9 +112,9 @@ export const unprovenSourceOf = (provenance: Provenance): string | undefined =>
  * What a record is, which decides the rows that may load it. `contenthash` is the Site Owner Default: the one record a name's owner
  * set to say where the site is.
  */
-export type RecordType = 'contenthash' | 'ipfs' | 'bzz' | 'arw' | 'magnet' | 'https' | 'http' | 'ddoc' | 'link'
+export type RecordType = 'contenthash' | 'ipfs' | 'bzz' | 'arw' | 'magnet' | 'ethfs' | 'https' | 'http' | 'ddoc' | 'link'
 
-const RECORD_TYPE_SET = { contenthash: true, ipfs: true, bzz: true, arw: true, magnet: true, https: true, http: true, ddoc: true, link: true } satisfies Record<RecordType, true>
+const RECORD_TYPE_SET = { contenthash: true, ipfs: true, bzz: true, arw: true, magnet: true, ethfs: true, https: true, http: true, ddoc: true, link: true } satisfies Record<RecordType, true>
 
 /** Every record type, kept exhaustive by the compiler: a type added to the union and not to the set does not compile. */
 export const RECORD_TYPES = Object.keys(RECORD_TYPE_SET) as readonly RecordType[]

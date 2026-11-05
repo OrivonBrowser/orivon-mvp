@@ -575,7 +575,7 @@ describe('the integrations domain: the load order', () => {
     const service = seededLoading()
     const ask = domainOver(service)
     expect(await ask({ type: 'moveInList', id: 'builtin:load-https', key: 'https', toIndex: 1 })).toEqual({ ok: true })
-    expect(idsOf(service)).toEqual(['owner', 'https', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'http'])
+    expect(idsOf(service)).toEqual(['owner', 'https', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'http'])
   })
 
   it('refuses a place that is no place, a row that is not there, and an id or key that is no text', async () => {

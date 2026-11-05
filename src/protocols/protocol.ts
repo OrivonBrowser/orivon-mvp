@@ -29,6 +29,8 @@ export interface ProtocolDescriptor {
   readonly schemes: readonly string[]
   /** Top-level domains whose names it resolves, each served at the name itself: `https://<name>.eth`. */
   readonly topLevelDomains: readonly string[]
+  /** False for a protocol whose scheme names one thing and never a name to look up: `eth://vitalik.eth` is refused, not sent to the name's own origin. Default true. */
+  readonly followsNames?: false
   /** Shown over a tab while a page of this protocol loads. */
   readonly loadingScreen?: LoadingScreen
 }
@@ -105,6 +107,7 @@ export function describeProtocol (descriptor: ProtocolDescriptor): ProtocolDescr
     id,
     schemes: Object.freeze([...schemes]),
     topLevelDomains: Object.freeze([...topLevelDomains]),
+    ...(descriptor.followsNames === false ? { followsNames: false as const } : {}),
     ...(loadingScreen === undefined ? {} : { loadingScreen: describeLoadingScreen(id, loadingScreen) })
   })
 }

@@ -374,9 +374,9 @@ describe('the ENS resolver', () => {
     }
 
     it('shares one offchain budget across every item read on its own', async () => {
-      expect(MAX_CCIP_QUERIES).toBe(18)
+      expect(MAX_CCIP_QUERIES).toBe(20)
       let asked = 0
-      // Nine items of three queries each is 27; the budget is for the whole name.
+      // Ten items of three queries each is 30; the budget is for the whole name.
       await resolverOf({ provider: offchainEach(3, false), ccipRequest: async () => { asked++; return '0xfeed' } }).resolve('many.eth').catch(() => [])
       expect(asked).toBe(MAX_CCIP_QUERIES)
     })

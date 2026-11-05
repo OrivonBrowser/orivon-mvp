@@ -14,7 +14,7 @@ export interface LoadRow {
 }
 
 /** The rows every build has, in the order a new profile starts with. */
-export const BUILTIN_ROW_IDS = ['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'https', 'http'] as const
+export const BUILTIN_ROW_IDS = ['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'https', 'http'] as const
 
 /** What a built-in row is: the type of record it loads, and the modes a person may give it. */
 export interface BuiltinRow {
@@ -27,6 +27,7 @@ export const BUILTIN_ROWS: readonly BuiltinRow[] = [
   { id: 'owner', type: 'contenthash', modes: ['on', 'off'] },
   { id: 'ipfs-node', type: 'ipfs', modes: ['on', 'ask', 'off'] },
   { id: 'swarm-node', type: 'bzz', modes: ['on', 'ask', 'off'] },
+  { id: 'ethfs', type: 'ethfs', modes: ['on', 'ask', 'off'] },
   { id: 'ipfs-gateways', type: 'ipfs', modes: ['on', 'ask', 'off'] },
   { id: 'https', type: 'https', modes: ['on', 'ask', 'off'] },
   { id: 'http', type: 'http', modes: ['on', 'ask', 'off'] }
@@ -36,6 +37,7 @@ export const DEFAULT_LOAD_ORDER: readonly LoadRow[] = [
   { id: 'owner', mode: 'on' },
   { id: 'ipfs-node', mode: 'on' },
   { id: 'swarm-node', mode: 'on' },
+  { id: 'ethfs', mode: 'on' },
   { id: 'ipfs-gateways', mode: 'ask' },
   { id: 'https', mode: 'on' },
   { id: 'http', mode: 'off' }
@@ -60,7 +62,7 @@ export function encodeLoadOrder (rows: readonly LoadRow[]): string {
   return rows.map((row) => `${row.id}:${row.mode}`).join(' ')
 }
 
-/** The rows `text` spells, or undefined unless it names every built-in row exactly once with a mode that row allows, and names no installed row twice. */
+/** The rows `text` spells, or undefined unless it names every built-in row exactly once with a mode that row allows (a row a later build added may be missing), and names no installed row twice. */
 export function parseLoadOrder (text: string): LoadRow[] | undefined {
   if (text.length === 0 || text.length > MAX_LOAD_ORDER_TEXT) return undefined
   const rows: LoadRow[] = []
@@ -73,7 +75,23 @@ export function parseLoadOrder (text: string): LoadRow[] | undefined {
     if (builtin !== undefined && !builtin.modes.includes(mode)) return undefined
     rows.push({ id, mode })
   }
-  return rows.filter((row) => BUILTIN_ROWS.some((builtin) => builtin.id === row.id)).length === BUILTIN_ROWS.length ? rows : undefined
+  const complete = withLaterRows(rows)
+  return complete.filter((row) => BUILTIN_ROWS.some((builtin) => builtin.id === row.id)).length === BUILTIN_ROWS.length ? complete : undefined
+}
+
+/** The built-in rows a later build added: an order written before one existed holds no such row, and gains it. */
+const LATER_ROWS: readonly BuiltinRow['id'][] = ['ethfs']
+
+/** `rows` with each row of `LATER_ROWS` it lacks put right after the nearest row that comes before it in the recommended order, in the mode that order gives it. */
+function withLaterRows (rows: readonly LoadRow[]): LoadRow[] {
+  const complete = [...rows]
+  for (const id of LATER_ROWS) {
+    if (complete.some((row) => row.id === id)) continue
+    const recommended = DEFAULT_LOAD_ORDER.findIndex((row) => row.id === id)
+    const after = DEFAULT_LOAD_ORDER.slice(0, recommended).reverse().map((row) => complete.findIndex((each) => each.id === row.id)).find((index) => index >= 0)
+    complete.splice(after === undefined ? 0 : after + 1, 0, { id, mode: DEFAULT_LOAD_ORDER[recommended]?.mode ?? 'on' })
+  }
+  return complete
 }
 
 export function isLoadOrderText (text: unknown): text is string {
@@ -236,6 +254,7 @@ export const ROW_WORDS: Readonly<Record<typeof BUILTIN_ROW_IDS[number], RowWords
   owner: rowWords('Site Owner Default', 'Site Owner Default', 'tried through the rows of its type', "Load the owner's record once"),
   'ipfs-node': rowWords('IPFS', "Orivon's IPFS node", 'verified', "Load from Orivon's IPFS node once"),
   'swarm-node': rowWords('Swarm', "Orivon's Swarm node", 'verified', "Load from Orivon's Swarm node once"),
+  ethfs: rowWords('EthFS', 'Files on Ethereum', 'verified; the Ethereum node you use sees which file you open', 'Load from Ethereum once'),
   'ipfs-gateways': rowWords('IPFS', 'Public gateways', 'verified; gateways see what you read', 'Load through public gateways once', 'you loaded this page through public gateways after your node could not serve it'),
   https: rowWords('HTTPS', "The site's server", 'server-trusted, or checked with a DDOC record', 'Load from its server once'),
   http: rowWords('HTTP', "The site's server", 'unprotected', 'Load from its server over HTTP once')
@@ -255,7 +274,7 @@ export interface InstalledRow {
 /** The rows installed integrations brought, by the row id the table spells (`<origin>#<declarationId>`). */
 export type InstalledRows = Readonly<Record<string, InstalledRow>>
 
-const BADGES: Readonly<Partial<Record<RecordType, string>>> = { ipfs: 'IPFS', bzz: 'Swarm', arw: 'Arweave', magnet: 'Torrent', https: 'HTTPS', http: 'HTTP' }
+const BADGES: Readonly<Partial<Record<RecordType, string>>> = { ipfs: 'IPFS', bzz: 'Swarm', arw: 'Arweave', magnet: 'Torrent', ethfs: 'EthFS', https: 'HTTPS', http: 'HTTP' }
 
 /** The type of record row `id` loads: a built-in row's, or the installed row's; undefined for an id that is neither. */
 export function rowTypeOf (id: string, installed?: InstalledRows): RecordType | undefined {

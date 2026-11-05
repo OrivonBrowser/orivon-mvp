@@ -25,11 +25,24 @@ function placed (fresh: IntegrationEntry, choice: BuiltInChoice | undefined): In
   }
 }
 
+/** The place right after the nearest built-in of the same list that comes before `description` by its place and is in `rows` (the start when none is). */
+function afterNearest (rows: readonly IntegrationEntry[], builtIns: readonly NewBuiltIn[], description: NewBuiltIn): number | undefined {
+  if (description.position === undefined || !ONE_LIST_TYPES.has(description.type)) return description.position
+  const list = entriesOfType(rows, description.type)
+  const before = builtIns.filter((each) => each.type === description.type && each.placeholder !== true && each.position !== undefined && each.position < (description.position as number))
+  for (const each of before.sort((a, b) => (b.position as number) - (a.position as number))) {
+    const index = list.findIndex((row) => row.id === each.id)
+    if (index >= 0) return index + 1
+  }
+  return 0
+}
+
 const withoutPlace = ({ position: _, ...rest }: NewBuiltIn): NewBuiltIn => rest
 
 /**
  * `entries` with each of `builtIns` in it. A built-in already there is refreshed from the description, keeping the
- * person's choices; one with a remembered choice stands where that put it; a new one lands below the last row of its key.
+ * person's choices; one with a remembered choice stands where that put it; a new one lands below the last row of its key, and in a one-list type
+ * that the person ordered it lands right after the nearest built-in that precedes it in the description.
  * A new placeholder takes the place its description names only on a profile with no order of its type yet; a profile that
  * has kept one gains it after the rows it has, so nothing the person ordered moves.
  */
@@ -52,7 +65,7 @@ export function withBuiltIns (entries: readonly IntegrationEntry[], builtIns: re
     else fresh.push(description)
   }
   for (const description of fresh) {
-    const added = add(rows, description)
+    const added = add(rows, description.placeholder === true || !ordered.has(description.type) ? description : { ...description, position: afterNearest(rows, builtIns, description) })
     if (added.ok) rows = [...added.entries]
   }
   return repaired(rows)

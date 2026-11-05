@@ -5,7 +5,9 @@ import {
 } from '../load-order.js'
 import type { InstalledRows, TableSource } from '../load-order.js'
 
-const DEFAULT_TEXT = 'owner:on ipfs-node:on swarm-node:on ipfs-gateways:ask https:on http:off'
+const DEFAULT_TEXT = 'owner:on ipfs-node:on swarm-node:on ethfs:on ipfs-gateways:ask https:on http:off'
+/** An order a build wrote before the EthFS row existed. */
+const BEFORE_ETHFS = 'owner:on ipfs-node:on swarm-node:on ipfs-gateways:ask https:on http:off'
 
 describe('the load order text', () => {
   it('spells the default order, and parses it back', () => {
@@ -21,11 +23,11 @@ describe('the load order text', () => {
 
   it.each([
     ['empty', ''],
-    ['a row missing', 'owner:on ipfs-node:on swarm-node:on ipfs-gateways:ask https:on'],
+    ['a row missing', 'owner:on ipfs-node:on swarm-node:on ethfs:on ipfs-gateways:ask https:on'],
     ['a row twice', `${DEFAULT_TEXT} http:on`],
-    ['an unknown row', 'owner:on ipfs-node:on swarm-node:on ipfs-gateways:ask https:on http:off extra:on'],
-    ['an unknown mode', 'owner:on ipfs-node:maybe swarm-node:on ipfs-gateways:ask https:on http:off'],
-    ['owner set to ask', 'owner:ask ipfs-node:on swarm-node:on ipfs-gateways:ask https:on http:off'],
+    ['an unknown row', `${DEFAULT_TEXT} extra:on`],
+    ['an unknown mode', DEFAULT_TEXT.replace('ipfs-node:on', 'ipfs-node:maybe')],
+    ['owner set to ask', DEFAULT_TEXT.replace('owner:on', 'owner:ask')],
     ['two spaces', DEFAULT_TEXT.replace('owner:on ', 'owner:on  ')],
     ['a trailing space', `${DEFAULT_TEXT} `],
     ['capitals', DEFAULT_TEXT.toUpperCase()],
@@ -33,6 +35,18 @@ describe('the load order text', () => {
   ])('refuses %s', (_what, text) => {
     expect(parseLoadOrder(text)).toBeUndefined()
     expect(isLoadOrderText(text)).toBe(false)
+  })
+
+  it('gains the EthFS row, in its recommended place and mode, when the order was written before the row existed', () => {
+    expect(parseLoadOrder(BEFORE_ETHFS)).toEqual(DEFAULT_LOAD_ORDER)
+    const reordered = 'http:off swarm-node:ask owner:on ipfs-node:on ipfs-gateways:ask https:on'
+    expect(encodeLoadOrder(parseLoadOrder(reordered) ?? [])).toBe('http:off swarm-node:ask ethfs:on owner:on ipfs-node:on ipfs-gateways:ask https:on')
+    expect(parseLoadOrder('ipfs-node:on owner:on swarm-node:on ipfs-gateways:ask https:on http:off ethfs:off')?.find((row) => row.id === 'ethfs')?.mode).toBe('off')
+  })
+
+  it('still refuses an order that lacks a row older than that', () => {
+    expect(parseLoadOrder('owner:on ipfs-node:on swarm-node:on ipfs-gateways:ask https:on')).toBeUndefined()
+    expect(parseLoadOrder('owner:on ipfs-node:on ethfs:on ipfs-gateways:ask https:on http:off')).toBeUndefined()
   })
 
   it('says a value that is not text is not an order', () => {
@@ -80,8 +94,8 @@ describe('editing the order', () => {
   const ids = (rows: readonly { id: string }[]): string[] => rows.map((row) => row.id)
 
   it('moves a row to an index, clamped, and leaves the original alone', () => {
-    expect(ids(moveRow(DEFAULT_LOAD_ORDER, 'http', 0))).toEqual(['http', 'owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'https'])
-    expect(ids(moveRow(DEFAULT_LOAD_ORDER, 'owner', 99))).toEqual(['ipfs-node', 'swarm-node', 'ipfs-gateways', 'https', 'http', 'owner'])
+    expect(ids(moveRow(DEFAULT_LOAD_ORDER, 'http', 0))).toEqual(['http', 'owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'https'])
+    expect(ids(moveRow(DEFAULT_LOAD_ORDER, 'owner', 99))).toEqual(['ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'https', 'http', 'owner'])
     expect(ids(DEFAULT_LOAD_ORDER)).toEqual([...BUILTIN_ROW_IDS])
   })
 
@@ -91,8 +105,8 @@ describe('editing the order', () => {
   })
 
   it('nudges a row one place, and not past either end', () => {
-    expect(ids(nudgeRow(DEFAULT_LOAD_ORDER, 'swarm-node', -1))).toEqual(['owner', 'swarm-node', 'ipfs-node', 'ipfs-gateways', 'https', 'http'])
-    expect(ids(nudgeRow(DEFAULT_LOAD_ORDER, 'swarm-node', 1))).toEqual(['owner', 'ipfs-node', 'ipfs-gateways', 'swarm-node', 'https', 'http'])
+    expect(ids(nudgeRow(DEFAULT_LOAD_ORDER, 'swarm-node', -1))).toEqual(['owner', 'swarm-node', 'ipfs-node', 'ethfs', 'ipfs-gateways', 'https', 'http'])
+    expect(ids(nudgeRow(DEFAULT_LOAD_ORDER, 'swarm-node', 1))).toEqual(['owner', 'ipfs-node', 'ethfs', 'swarm-node', 'ipfs-gateways', 'https', 'http'])
     expect(nudgeRow(DEFAULT_LOAD_ORDER, 'owner', -1)).toBe(DEFAULT_LOAD_ORDER)
     expect(nudgeRow(DEFAULT_LOAD_ORDER, 'http', 1)).toBe(DEFAULT_LOAD_ORDER)
   })

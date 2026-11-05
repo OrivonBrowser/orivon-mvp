@@ -50,7 +50,7 @@ describe('putting the table in a given order', () => {
     const made = withMine()
     expect(idsOf(made)).toEqual([...DEFAULT_LOAD_ORDER.map((row) => row.id), MINE_ID])
     expect(made.change(applyLoadOrder(moveRow(DEFAULT_LOAD_ORDER, 'http', 0))).ok).toBe(true)
-    expect(idsOf(made)).toEqual(['http', 'owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'https', MINE_ID])
+    expect(idsOf(made)).toEqual(['http', 'owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'https', MINE_ID])
   })
 
   it('skips a row this registry does not hold, and a mode its row does not allow stops the whole edit', () => {
