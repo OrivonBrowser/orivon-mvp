@@ -2,7 +2,7 @@ import { base64, hex } from '@scure/base'
 import { Transaction } from '@scure/btc-signer'
 import { describe, expect, it } from 'vitest'
 import type { CryptoOperation, PlainValue, SigningSource } from '../../crypto.js'
-import { BTC_BIP322, BTC_PSBT, signBtcPayload, type BtcSigner } from '../../sign-payloads/btc.js'
+import { BTC_BIP322, BTC_PSBT, BTC_SWAP_REFUND, signBtcPayload, type BtcSigner } from '../../sign-payloads/btc.js'
 import { verifySimple } from '../bip322.js'
 import { decodeAddress } from '../btc-address.js'
 import { createBtcCrypto, BTC_CHAIN, BTC_CODE, BTC_REQUIRES } from '../btc-crypto.js'
@@ -12,6 +12,7 @@ import { ECDSA_SCHEME, SCHNORR_SCHEME } from '../btc-paths.js'
 import { readPsbt, viewInputs } from '../psbt-inspect.js'
 import { vectors } from './vector-rows.js'
 import { BIP84, BIP86, buildPsbt, funding, MASTER_FINGERPRINT, ownAddress, ownScript, privateKeyAt, publicKeyAt } from './psbt-fixtures.js'
+import { swapFixture } from './swap-fixtures.js'
 
 function crypto (replies: Map<string, Uint8Array> = new Map()) {
   const read: string[] = []
@@ -107,8 +108,13 @@ describe('signTransaction', () => {
     })
 
     it('does not carry the indexes into a message or a refund request', async () => {
-      const prepared = await given([2]).prepare(op('signMessage', 'prove it'), source(BIP84(0)))
-      expect(prepared.ok && prepared.request).not.toHaveProperty('ownIndexes')
+      const message = await given([2]).prepare(op('signMessage', 'prove it'), source(BIP84(0)))
+      expect(message.ok && message.request).not.toHaveProperty('ownIndexes')
+      const swap = swapFixture(4)
+      const refund = await given([0, 2, 4]).prepare(op('signSwapRefund', swap.refund(ownScript(BIP84(0), 'p2wpkh')), swap.index), source(BIP84(0)))
+      expect(refund.ok).toBe(true)
+      expect(refund.ok && refund.request).toMatchObject({ payloadType: BTC_SWAP_REFUND })
+      expect(refund.ok && refund.request).not.toHaveProperty('ownIndexes')
     })
   })
 
