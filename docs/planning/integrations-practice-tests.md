@@ -5190,6 +5190,9 @@ PT-FX-83-2  After a refund went to an address of the person's own, the payment s
   Expected:  Step 1: the total includes the refunded coins. Step 2: no route is offered that starts from Bitcoin for that amount. Step 3: the refund went to the funding address, and the report holds a line naming the swap and saying the wallet already keeps 100 addresses of its own
   Failure:   A route offered at step 2 that fails when Pay is pressed: the holdings counted coins a payment cannot spend. No line at step 3: the fallback was not logged. A refund that never completes at step 3: it waited for an address instead of falling back
   Evidence:  A screenshot of the popover and of the sheet at steps 1 and 2, and the report's line, on each system
+  Status:    open
+````
+
 ### FX-85 Deleting a Web3site offers each integration and extension installed from it, to remove or keep
 
 ````
