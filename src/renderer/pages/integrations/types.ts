@@ -46,6 +46,12 @@ export interface IntegrationRow {
   readonly verified?: true
 }
 
+/** A stored row of the page, by what addresses it. */
+export interface ServingRow {
+  readonly id: string
+  readonly key: string
+}
+
 export interface IntegrationGroup {
   readonly type: IntegrationType
   readonly key: string
@@ -53,8 +59,8 @@ export interface IntegrationGroup {
   readonly keepsDefault: boolean
   readonly heading: string | null
   readonly empty: boolean
-  /** The row, listed under another key, that answers this one when it has no row of its own. */
-  readonly answeredBy?: string
+  /** The rows, stored under another key, that serve this one: the group lists each beside its own rows. */
+  readonly servedBy: readonly ServingRow[]
   readonly canGoBack: boolean
   readonly backWords: 'Back to built-in' | 'Ask each time'
 }

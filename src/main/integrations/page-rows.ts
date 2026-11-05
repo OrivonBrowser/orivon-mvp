@@ -2,10 +2,11 @@
 // and one record per group of rows (a type and a key) with its heading and whether it can go back to the built-in.
 // Pure over the registry's rows; the page decides nothing about what an integration may do.
 import { INTEGRATION_TYPES } from '../../contracts/index.js'
-import type { IntegrationType, StandardCode } from '../../contracts/index.js'
+import type { IntegrationType } from '../../contracts/index.js'
 import { formatStandardCode, parseStandardCode } from '../../broker/policy/standard-code.js'
-import { INSTALLABLE_CRYPTO_CODES, LISTABLE_CODES, entryProvides } from '../../integrations/dependency-graph.js'
+import { INSTALLABLE_CRYPTO_CODES, LISTABLE_CODES } from '../../integrations/dependency-graph.js'
 import { backToBuiltIn } from '../../integrations/registry-edit.js'
+import { onePerIntegration, servingRows } from '../../integrations/serving.js'
 import { RECORD_TYPES } from '../../standards/record-types/index.js'
 import { accountKeyWords } from './account-words.js'
 import { askEachTimeId } from './builtins/link-schemes.js'
@@ -96,6 +97,12 @@ export function withVerified (list: PageList, isVerified: (id: string) => boolea
   }
 }
 
+/** A stored row of the page, by what addresses it. */
+export interface ServingRow {
+  readonly id: string
+  readonly key: string
+}
+
 export interface PageGroup {
   readonly type: IntegrationType
   readonly key: string
@@ -104,10 +111,10 @@ export interface PageGroup {
   readonly keepsDefault: boolean
   /** 'Ethereum network · ETH_NET_0_1_READONLY'; null for a type with one list. */
   readonly heading: string | null
-  /** A key the browser knows a code for and no row answers. */
+  /** A key the browser knows a code for and no row serves: neither one of its own nor one listed under another key. */
   readonly empty: boolean
-  /** The name of the row, listed under another key, that answers this key, when this group has no row of its own. */
-  readonly answeredBy?: string
+  /** The rows, stored under another key, that serve this key: the group lists each beside its own rows. */
+  readonly servedBy: readonly ServingRow[]
   readonly canGoBack: boolean
   readonly backWords: 'Back to built-in' | 'Ask each time'
 }
@@ -194,11 +201,12 @@ export function expectedKeys (type: IntegrationType, modules: readonly ModuleFac
   return keys
 }
 
-function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, key: string, modules: readonly ModuleFacts[]): PageGroup {
+function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, key: string, modules: readonly ModuleFacts[], revoked: (entry: IntegrationEntry) => boolean): PageGroup {
   const rows = entriesOf(entries, type, key)
   const firstBuiltIn = rows.find((row) => row.builtIn)
-  // One row can answer several codes while standing under one key: its other codes are not unserved.
-  const elsewhere = rows.length > 0 ? undefined : entries.find((row) => row.type === type && row.key !== key && row.state !== 'off' && entryProvides(row).includes(key as StandardCode))
+  // One row can serve several codes while standing under one key: it is listed under each of them, and its own key lists it as its own.
+  const own = new Set(rows.map((row) => row.id))
+  const servedBy = onePerIntegration(servingRows(entries.filter((row) => row.type === type), key, { revoked })).filter((row) => !own.has(row.id))
   const back = backToBuiltIn(entries, type, key)
   const changes = back.ok && JSON.stringify(entriesOf(back.entries, type, key)) !== JSON.stringify(rows)
   // A link scheme goes back to asking each time unless a built-in app of the browser's own comes before that row; any
@@ -211,8 +219,8 @@ function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, k
     kind: kindOf(type, key),
     keepsDefault: DEFAULTED_TYPES.has(type),
     heading: rows[0]?.widget === undefined ? headingFor(type, key, modules) : `Widget on a new tab · ${rows[0].name}`,
-    empty: rows.length === 0 && elsewhere === undefined,
-    ...(rows.length === 0 && elsewhere !== undefined ? { answeredBy: elsewhere.name } : {}),
+    empty: rows.length === 0 && servedBy.length === 0,
+    servedBy: servedBy.map(({ id, key: storedKey }) => ({ id, key: storedKey })),
     canGoBack,
     backWords: asks ? 'Ask each time' : 'Back to built-in'
   }
@@ -231,7 +239,8 @@ export function pageList (
   for (const type of INTEGRATION_TYPES) {
     for (const key of expectedKeys(type, modules)) seen.set(`${type}\n${key}`, { type, key })
   }
-  const groups = [...seen.values()].map(({ type, key }) => groupOf(entries, type, key, modules))
+  const revoked = (entry: IntegrationEntry): boolean => turnedOffOf(entry) !== undefined
+  const groups = [...seen.values()].map(({ type, key }) => groupOf(entries, type, key, modules, revoked))
   const rows = groups.flatMap((group) => entriesOf(entries, group.type, group.key)).map((entry): PageRow => {
     const health = healthOf(entry)
     const turnedOff = turnedOffOf(entry)

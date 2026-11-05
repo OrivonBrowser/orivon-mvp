@@ -428,6 +428,14 @@ order. A row shows its place, name, who offered it (or 'Built in'), how it is do
 switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down, and each
 exclusive or ordered key can go back to its built-in. A built-in can be switched off and never removed.
 
+A group lists every row that serves its code, not only the rows stored under it. The rule is the router's (`satisfiesCode`,
+read through `src/integrations/serving.ts`): a row that is on and provides a code with no profile serves the profile codes of
+its module, so the Ethereum node stored under `ETH_NET_0_1_READONLY` is also listed under `ETH_NET_0_1`, and a row Orivon
+turned off serves nothing. A row listed under a key it is not stored under is the same row: its name, health, switch and menu act on
+the one stored row, and it has no grip or number, because its place is under its own key. A group no row serves says 'Nobody
+provides this yet'. The detail page of an integration names who answers each of its uses by the same rule, and none when the
+browser answers every group it was granted.
+
 Main answers `list`, `move`, `setState`, `makeDefault`, `backToBuiltIn`, `remove`, `installFrom`, `findOne` and `findSource` from the page
 (`src/main/integrations/integrations-domain.ts`) and checks every field again; the page decides nothing. A private window
 lists the built-ins and the integrations the person allowed there, lets the order and the states change for that window
