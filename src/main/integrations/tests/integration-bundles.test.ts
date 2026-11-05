@@ -68,6 +68,14 @@ describe('the integration bundle of an offering site', () => {
     expect(await bundles.readFile(ORIGIN, 'nothing.html')).toBeUndefined()
   })
 
+  it('reads a file under a cap without reading one over it, and says nothing of one that is not there', async () => {
+    const { bundles, read } = await setup()
+    await bundles.pin(await fetched(bundles, read))
+    expect(text(await bundles.readFile(ORIGIN, 'panel.html', 12))).toBe('<p>panel</p>')
+    expect(await bundles.readFile(ORIGIN, 'panel.html', 11)).toBeUndefined()
+    expect(await bundles.readFile(ORIGIN, 'nothing.html', 100)).toBeUndefined()
+  })
+
   it('serves its files from a storage of its own, which the site\'s apps never list', async () => {
     const { userData, bundles, read } = await setup()
     await bundles.pin(await fetched(bundles, read))
