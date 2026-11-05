@@ -3,6 +3,7 @@ import type { PinRecord } from '../../../broker/policy/pin.js'
 import type { Integration } from '../../../contracts/index.js'
 import { add } from '../../../integrations/registry-edit.js'
 import { keysOf } from '../../../integrations/registry-model.js'
+import type { ConformanceInvoke } from '../../../standards/conformance.js'
 import { createIntegrationInstall } from '../integration-install.js'
 import type { NodeHosting } from '../node-hosting.js'
 import { createReleasesOwed } from '../releases-owed.js'
@@ -22,8 +23,8 @@ afterEach(() => { for (const made of rigs.splice(0)) made.dispose(); vi.restoreA
 const correct = async (_code: string, fn: string): Promise<unknown> => {
   throw Object.assign(new Error(fn), { code: fn === 'getLogs' ? 'limit' : 'invalid' })
 }
-const nodes: NodeHosting = {
-  start: async () => ({ ok: true, invokeFor: () => async (fn, args) => await correct('', fn, args), end: async () => {} })
+const nodes = {
+  start: async () => ({ ok: true as const, invokeFor: (code: string): ConformanceInvoke => async (fn) => await correct(code, fn), end: async () => {} })
 } as unknown as NodeHosting
 
 function rigOf (integrations: readonly Integration[]): Rig {
