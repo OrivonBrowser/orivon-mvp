@@ -9,7 +9,7 @@ import { globeIcon } from '../../shared/globe-icon.js'
 import { grantIcon } from '../../shared/grant-icons.js'
 import { downloadIcon, folderOpenIcon, importIcon, trashIcon } from '../../shared/icons.js'
 import type { GrantIconKind } from '../../shared/grant-icons.js'
-import { armedDeleteWords, capabilityFailure, dataBusyWords, domainOf, keptWords, noExportWords, noFolderWords, noImportWords, OPEN_SITE_FIRST, routeOptions, routeWords, storedWords } from './web3sites-model.js'
+import { armedDeleteWords, capabilityFailure, dataBusyWords, deleteItems, domainOf, keptWords, noExportWords, noFolderWords, noImportWords, OPEN_SITE_FIRST, routeOptions, routeWords, storedWords } from './web3sites-model.js'
 import type { CapabilityRow, SiteRow } from './web3sites-model.js'
 import type { Web3sitesPart } from './web3sites-part.js'
 
@@ -116,10 +116,26 @@ function actionsBar (site: SiteRow, part: Web3sitesPart): HTMLElement {
   return h('div', { className: 'w3s-actions' }, h('div', { className: 'w3s-actions-start' }, folder, save, bring), remove)
 }
 
+/** The rows of an armed Delete: each integration and extension the site added, with its own unticked box. */
+function deleteChoices (site: SiteRow, part: Web3sitesPart): HTMLElement {
+  const ticked = part.ticked.get(site.origin)
+  return h('ul', { className: 'w3s-remove-list', id: 'w3s-remove-choices' }, ...deleteItems(part.dataStatus.get(site.origin)).map((item) => {
+    const input = h('input', { type: 'checkbox', checked: ticked?.has(item.id) === true })
+    input.dataset['focusKey'] = `${site.origin}|remove|${item.id}`
+    input.dataset['removeKind'] = item.kind
+    input.addEventListener('change', () => {
+      // A click leaves the box focused, and a focused input that is not settled holds every redraw (main.ts).
+      input.dataset['settled'] = 'true'
+      part.tick(site.origin, item.id, input.checked)
+    })
+    return h('li', {}, h('label', { className: 'check' }, input, h('span', {}, h('span', { textContent: item.name }), h('span', { className: 'muted w3s-remove-kind', textContent: ` (${item.typeWords})` }))))
+  }))
+}
+
 /** What a site's data actions have to say: what an export saved, why Delete waits, or what could not be done. */
 function actionStatus (site: SiteRow, part: Web3sitesPart): HTMLElement | null {
   const armed = part.armedDelete === site.origin ? armedDeleteWords(site, part.dataStatus.get(site.origin)) : undefined
-  if (armed !== undefined) return h('p', { className: 'w3s-status problem', role: 'status', id: 'w3s-armed-integrations', textContent: armed })
+  if (armed !== undefined) return h('div', { className: 'w3s-status-block' }, h('p', { className: 'w3s-status problem', role: 'status', id: 'w3s-armed-integrations', textContent: armed }), deleteChoices(site, part))
   const problem = part.dataProblem.get(site.origin)
   if (problem !== undefined) return h('p', { className: 'w3s-status problem', role: 'alert', textContent: problem })
   const exported = part.exported.get(site.origin)

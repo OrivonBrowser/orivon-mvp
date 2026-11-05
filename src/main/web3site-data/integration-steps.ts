@@ -1,0 +1,102 @@
+// The steps of a Delete that concern the integrations a site added to the browser: the ones that take the ticked ones away, and the
+// ones that make sure nothing else of what stays is forgotten with the site. What stays is every installed integration of the site
+// until its own removal has run, in a private window too (whose listing is empty). No Electron: every dependency comes in, so the
+// wiring runs under plain vitest. See README.md.
+import type { Broker } from '../../broker/broker-contracts.js'
+import { restoreListGrant } from '../dashboard/dashboard-commands.js'
+import { holdsListGrant } from '../dashboard/list-grant.js'
+import { installedFrom, providedBy } from '../integrations/install-entry-points.js'
+import type { IntegrationsService } from '../integrations/integrations-service.js'
+import type { Connections } from '../wallet/connections.js'
+import { dashboardHeldStep, integrationsStep, keptDashboardStep, keptFilesStep, releasedStep, removedConnectionsStep, removedFilesStep, walletConnectionsStep } from './delete-site-data.js'
+import type { DeleteStep, IntegrationRemoval } from './delete-site-data.js'
+import type { Release } from '../integrations/remove-integration.js'
+
+export interface IntegrationStepsDeps {
+  /** The ids of the integrations the person ticked to remove. */
+  readonly chosen: readonly string[]
+  /** The profile's registry. Read at each step: it is published after the shell exists. */
+  readonly integrations: () => Pick<IntegrationsService, 'entries' | 'privateSession'> | undefined
+  /** The principals of the site whose code asked the IPFS node to keep something, the site's own included. */
+  readonly principalsKeepingFor: (origin: string) => readonly string[]
+  readonly forgetCodeFiles: (principal: string) => Promise<void>
+  readonly connections: () => Pick<Connections, 'forget' | 'forgetPrincipals'> | undefined
+  /** The origins whose permissions step failed in this delete: their address choices stay with the grants. */
+  readonly permissionsFailed: Set<string>
+  readonly broker: () => Pick<Broker, 'use'> | undefined
+  /** The removal an install is taken back by. */
+  readonly remove: (id: string) => Promise<IntegrationRemoval>
+  /** Lets go of what a site keeps only while it has an integration here, once none is left. */
+  readonly releaseIfLast: (origin: string) => Promise<Release>
+}
+
+export interface IntegrationSteps {
+  /** Notes whether the site held the list its dashboard reads, before the permissions step takes the site's grants: only what it held is given back. Runs first. */
+  readonly dashboardHeld: DeleteStep
+  /** Forgets what the site's own code kept in the IPFS node, never what an installed integration kept: its removal lets go of that. */
+  readonly keptFiles: DeleteStep
+  /** Forgets how the site was connected to the wallet, and the address choices of the site and of its integrations that are not installed. */
+  readonly walletConnections: DeleteStep
+  /** Removes the ticked integrations. */
+  readonly integrations: DeleteStep
+  /** Lets go of the libraries, the files and the kept version of a site that has no integration left here. */
+  readonly released: DeleteStep
+  /** Forgets the connections and address choices of the ticked integrations that went, which the wallet step spared while they were installed. */
+  readonly removedConnections: DeleteStep
+  /** Says so when the IPFS node did not let go of what a removed integration kept. */
+  readonly removedFiles: DeleteStep
+  /** Gives the dashboard that stays in use the list the permissions step took from its origin, when the site held it. */
+  readonly keptDashboard: DeleteStep
+}
+
+/**
+ * The steps, for what the person ticked. An integration that stays keeps what it holds under its own principal; the few things filed
+ * under the site's origin that it uses are given back (`keptDashboard`). An integration whose removal was ticked but refused is still installed, so it keeps
+ * its choices too, and the Delete is reported as failed.
+ */
+export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps {
+  const installed = (origin: string) => installedFrom(deps.integrations()?.entries() ?? [], origin)
+  const installedPrincipals = (origin: string): string[] => installed(origin).flatMap(({ principal }) => principal === undefined ? [] : [principal])
+  const listed = (origin: string) => {
+    const registry = deps.integrations()
+    return registry === undefined ? [] : providedBy(registry, origin)
+  }
+  const gone = new Map<string, string[]>()
+  const filesRemain = new Set<string>()
+  const listHeld = new Set<string>()
+  return {
+    dashboardHeld: dashboardHeldStep((origin) => {
+      const broker = deps.broker()
+      if (broker !== undefined && holdsListGrant(broker.use.granted(origin))) listHeld.add(origin)
+      else listHeld.delete(origin)
+    }),
+    keptFiles: keptFilesStep({
+      principalsOf: (origin) => deps.principalsKeepingFor(origin).filter((principal) => !installedPrincipals(origin).includes(principal)),
+      forget: deps.forgetCodeFiles
+    }),
+    // Forgetting a choice while its grant stays would hand the integration the main address.
+    walletConnections: walletConnectionsStep((origin) => { deps.connections()?.forget(origin, installedPrincipals(origin)) }, deps.permissionsFailed),
+    integrations: integrationsStep({
+      providedBy: listed,
+      chosen: deps.chosen,
+      remove: deps.remove,
+      removed: (origin, { principal }, result) => {
+        if (principal !== undefined) gone.set(origin, [...gone.get(origin) ?? [], principal])
+        if (result.keptFilesRemain === true) filesRemain.add(origin)
+      }
+    }),
+    released: releasedStep(deps.releaseIfLast),
+    removedConnections: removedConnectionsStep((origin) => {
+      const principals = gone.get(origin) ?? []
+      gone.delete(origin)
+      if (principals.length > 0) deps.connections()?.forgetPrincipals(principals)
+    }),
+    removedFiles: removedFilesStep(filesRemain),
+    keptDashboard: keptDashboardStep((origin) => {
+      const registry = deps.integrations()
+      const broker = deps.broker()
+      // A list the person had switched off stays off.
+      if (listHeld.delete(origin) && registry !== undefined && broker !== undefined) restoreListGrant(broker, registry.entries(), origin, registry.privateSession ? 'this-time' : 'remembered')
+    })
+  }
+}

@@ -255,17 +255,19 @@ describe('the payments kept to be read again', () => {
 })
 
 describe('through the gate every payment passes', () => {
-  function gate (over: { privateSession?: boolean, input?: boolean, grant?: 'allow' | 'off' } = {}) {
+  function gate (over: { privateSession?: boolean, input?: boolean, grant?: 'allow' | 'off', unprotected?: boolean } = {}) {
     const tab = { name: 'tab' }
     const state = { input: over.input !== false, spent: 0 }
     const notices: string[] = []
     const shown: unknown[] = []
     let finish: (result: PaymentSheetResult) => void = () => {}
+    const listeners = new Set<() => void>()
     const requests = createPayRequests({
       isTab: (sender) => sender === tab,
+      watchDocument: (_tab, onChange) => { listeners.add(onChange); return () => { listeners.delete(onChange) } },
       personInput: () => state.input,
       spendInput: () => { state.input = false; state.spent += 1; return () => { state.input = true } },
-      servedUnprotected: async () => false,
+      servedUnprotected: async () => over.unprotected === true,
       sheet: { show: async (call) => { shown.push(call); return await new Promise<PaymentSheetResult>((resolve) => { finish = resolve }) } },
       notify: async (_tab, _origin, words) => { notices.push(words) },
       privateSession: over.privateSession === true,
@@ -281,7 +283,7 @@ describe('through the gate every payment passes', () => {
     const tools = (sender: unknown = tab) => ({ abandoned: new AbortController().signal, caller: { window: () => undefined, stillOn: () => true, id: sender, contents: () => sender }, payGrant }) as unknown as CompatTools
     const send = async (sender?: unknown) => await handler(SITE, { method: 'sendPayment', params: { invoice: invoice() } }, tools(sender))
     const status = async (since?: 'asking' | 'paying') => await handler(SITE, { method: 'status', params: since === undefined ? { id: 'pay_1' } : { id: 'pay_1', since } }, tools())
-    return { send, status, shown, notices, state, payGrant, close: (result: PaymentSheetResult = { kind: 'closed' }) => { finish(result) } }
+    return { send, status, shown, notices, state, payGrant, commit: () => { for (const listener of Array.from(listeners)) listener() }, close: (result: PaymentSheetResult = { kind: 'closed' }) => { finish(result) } }
   }
   const settle = async (): Promise<void> => { await new Promise((resolve) => setImmediate(resolve)); await new Promise((resolve) => setImmediate(resolve)) }
 
@@ -295,6 +297,29 @@ describe('through the gate every payment passes', () => {
     w.close()
     await settle()
     expect(await w.status('asking')).toEqual({ ok: false, code: -32000, message: DENIED_WORDS })
+  })
+
+  it('opens the sheet marked unprotected for a page an unprotected mount served, as an orivon.pay call does, and unmarked for one that was checked', async () => {
+    const marked = gate({ unprotected: true })
+    expect(await marked.send()).toEqual({ ok: true, result: { id: 'pay_1' } })
+    await settle()
+    expect(marked.shown).toEqual([expect.objectContaining({ origin: SITE, unprotected: true })])
+    marked.close()
+    await settle()
+    const checked = gate()
+    await checked.send()
+    await settle()
+    expect(checked.shown).toEqual([expect.objectContaining({ origin: SITE, unprotected: false })])
+    checked.close()
+  })
+
+  it('answers the denied words and draws no sheet when the tab commits another document while the question is open, as an orivon.pay call is', async () => {
+    const w = gate()
+    w.payGrant.mockImplementationOnce(async () => { w.commit(); return { signal: new AbortController().signal, release: () => {} } })
+    expect(await w.send()).toEqual({ ok: false, code: -32000, message: DENIED_WORDS })
+    await settle()
+    expect(w.shown).toEqual([])
+    expect(w.notices).toEqual([])
   })
 
   it('refuses a site whose payments grant is off with the denied words, and draws no sheet and no notice', async () => {

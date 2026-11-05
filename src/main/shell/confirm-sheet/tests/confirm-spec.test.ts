@@ -127,6 +127,16 @@ describe('cleanConfirmSpec', () => {
   })
 })
 
+describe('the Unprotected mark of a sheet', () => {
+  it('is kept only when it is exactly true, and reaches the view', () => {
+    expect(cleanConfirmSpec({ ...SPEC, unprotected: true }).unprotected).toBe(true)
+    expect(cleanConfirmSpec({ ...SPEC, unprotected: 'yes' as unknown as true })).not.toHaveProperty('unprotected')
+    expect(cleanConfirmSpec(SPEC)).not.toHaveProperty('unprotected')
+    expect(viewOf('id', cleanConfirmSpec({ ...SPEC, unprotected: true }), 'ask').unprotected).toBe(true)
+    expect(viewOf('id', cleanConfirmSpec(SPEC), 'ask')).not.toHaveProperty('unprotected')
+  })
+})
+
 describe('needsTwoPresses and viewOf', () => {
   it('asks for two presses at high and severe only', () => {
     expect(['low', 'medium', 'high', 'severe'].map((risk) => needsTwoPresses({ risk: risk as ConfirmSpec['risk'] }))).toEqual([false, false, true, true])

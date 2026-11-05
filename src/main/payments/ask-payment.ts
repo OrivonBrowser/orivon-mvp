@@ -165,7 +165,8 @@ function createControl (deps: AskPaymentDeps, services: PlanServices, input: Pay
       return {
         body: body(),
         confirmLabel: at === -1 ? 'Pay' : `Pay with ${String(at + 1)}`,
-        risk: session.waived.length > 0 ? 'high' : 'medium',
+        // The Unprotected mark is red, and a red sheet takes the two presses a high risk takes: the same rule as for a rule set aside.
+        risk: session.waived.length > 0 || input.unprotected ? 'high' : 'medium',
         operationScore: typeof score === 'number' ? { level: score as ScoreLevel } : 'not rated'
       }
     },
@@ -209,8 +210,8 @@ function groupedSats (value: string): string {
   return sats.toString().replace(/\B(?=(\d{3})+$)/g, ',')
 }
 
-/** The spec the sheet is asked with: who asks and for how much (read by the browser, not by the page), and the frame of the rows. */
-function specOf (origin: string, site: { readonly level: ScoreLevel | null, readonly provider?: string }, offer: PayOffer, frame: PaymentFrame): ConfirmSpec {
+/** The spec the sheet is asked with: who asks and for how much (read by the browser, not by the page), whether the page's files were checked, and the frame of the rows. */
+function specOf (origin: string, site: { readonly level: ScoreLevel | null, readonly provider?: string }, offer: PayOffer, unprotected: boolean, frame: PaymentFrame): ConfirmSpec {
   const amount = priceWords(offer.amount.value, offer.amount.unit)
   const rows = [
     { label: 'Amount', value: amount },
@@ -225,7 +226,8 @@ function specOf (origin: string, site: { readonly level: ScoreLevel | null, read
     operationScore: frame.operationScore,
     risk: frame.risk,
     body: frame.body,
-    confirmLabel: frame.confirmLabel
+    confirmLabel: frame.confirmLabel,
+    ...(unprotected ? { unprotected: true as const } : {})
   }
 }
 
@@ -396,7 +398,7 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
           // reply this sheet would be, in between, and nothing is drawn for it.
           if (signal.aborted || hold.navigated() || !deps.shell.stillOn(input.tab, origin)) return CLOSED
           const control = createControl(deps, services, input, session, ids, account)
-          const next = deps.shell.open(target.window, target.tabId, specOf(origin, site, offer, control.frame()), { signal, payment: control })
+          const next = deps.shell.open(target.window, target.tabId, specOf(origin, site, offer, input.unprotected, control.frame()), { signal, payment: control })
           // The new sheet is asked before the old one is closed, so the page behind them is never left without one.
           confirmation?.finish()
           confirmation = next

@@ -1,6 +1,6 @@
 // Wires `orivon.pay` to the running shell once it exists: the tabs come from the window registry, the person's own input from the
-// pop-up blocker's record of what the browser saw, whether an unprotected mount served the page from the trust its window reads, the notice
-// from the question panel. Publishes the host the control channel reads (`ctx.payHost`). The payment sheet is given to it by whatever
+// pop-up blocker's record of what the browser saw, whether an unprotected mount served the page from the trust its window reads, the commit of
+// another document in the tab from its WebContents, the notice from the question panel. Publishes the host the control channel reads (`ctx.payHost`). The payment sheet is given to it by whatever
 // draws one; until one is, the person is told there is none.
 // Tied to Electron through what it is given.
 import { randomBytes } from 'node:crypto'
@@ -21,6 +21,17 @@ export function installPay (ctx: SubsystemContext, shell: Pick<ShellServices, 'w
     isTab: (sender) => shell.windows.findTab(sender as WebContents) !== null,
     personInput: (tab) => sitePopups.personInput(tab as WebContents),
     spendInput: (tab) => sitePopups.spendInput(tab as WebContents),
+    // `did-navigate` is a main frame's commit of another document (a reload too) and is not sent for a hash change or `pushState`.
+    watchDocument: (tab, onChange) => {
+      const contents = tab as WebContents
+      contents.on('did-navigate', onChange)
+      contents.on('destroyed', onChange)
+      return () => {
+        if (contents.isDestroyed()) return
+        contents.removeListener('did-navigate', onChange)
+        contents.removeListener('destroyed', onChange)
+      }
+    },
     // A tab that cannot be found, or a window that cannot say, is no proof that the files were checked.
     servedUnprotected: async (tab, origin) => {
       const owner = shell.windows.findTab(tab as WebContents)?.window
