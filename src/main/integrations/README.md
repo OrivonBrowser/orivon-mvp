@@ -10,6 +10,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `stored-file.ts` | reads a JSON file of the stores as untrusted text; a file that cannot be used is copied beside itself as `<name>.corrupt` when a store may write over it (the readers that only look never copy), and one over the size limit is left alone |
 | `entry-codec.ts` | how a built-in's choices and an installed row are written and read back; an installed row is rebuilt from its pinned declaration and must hash to the hash it carries |
 | `registry-store.ts` | `integrations/builtins.json` and `integrations/installed.json`; `readInstalledNamespacesBeforeReady` for the verifier's start, which drops each row that is off, revoked, reserved or not routable |
+| `unread-rows.ts` | the rows of `installed.json` this build cannot read (a newer build wrote them, or a hand edit left them): the text of each as the file has it, kept up to 256 rows and 1 MiB, and written back in its place by every save; the sites they name count as held |
 | `grant-store.ts` | `integrations/grants.json`, the record of what the person accepted, by principal |
 | `registry-assembly.ts` | puts the files and the built-ins this build ships together at start-up, and repairs what a hand-edited file would break |
 | `integrations-service.ts` | `IntegrationsService`: the rows, `providersFor`, `onChange`, `seedBuiltIns`, `change`, `install`, `uninstall`, `setPrivateWindows` and the grant store |
@@ -252,6 +253,16 @@ released by what the registry holds: a library added alone from a site the perso
 did not load looks empty to every site. So the answer is `stays`, and the start does nothing, whenever `installed.json` was not read whole
 (`IntegrationsService.loadedWhole`: the file could not be read, or a row of it was left out), and in a private window. `extensionsCarriedFrom` (in `carried-extensions.ts`) does the same
 for the extensions a site's declarations installed, which the extension registry knows by their install source.
+
+**A row this build cannot read is kept, not dropped.** `RegistryStore.load` reads the rows of `installed.json` that hold and keeps each other
+object of the list as the file wrote it (`unread-rows.ts` takes its text from the file, so numbers, escapes and key order are not touched),
+up to 256 rows and 1 MiB; what is past either limit, a repeat of a readable row, an item that is not an object and a row past the 1024 a file may
+hold are logged and left out. Every save writes the readable rows and the kept ones in one list, each kept row after the nearest row before it in the
+file that is still there, so a downgrade or a hand edit never costs the person a row they cannot see. `readWhole` stays false while any row is kept,
+which keeps the start-up sweep and every release that concludes something from a missing row from running, and
+`IntegrationsService.holdsUnreadable(origin)` names the sites such a row mentions (by its origin and the start of its id), so `releaseIfLast` and
+`releaseWithoutTurn` answer `stays` for them and leave the site's entry on the list of releases owed. A file that cannot be read as a whole is still
+copied to `installed.json.corrupt` and written over.
 
 **A revoked row is off in the service, not only on the page.** `IntegrationsService` applies the list when it is created and
 whenever `setRevocations` takes a newer one, and `apply` refuses any change that would leave a revoked row running as

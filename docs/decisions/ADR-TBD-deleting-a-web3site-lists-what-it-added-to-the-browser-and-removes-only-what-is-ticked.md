@@ -66,6 +66,10 @@ it would from its own page, with nothing of its own running or granted.
   never by looking at what the registry holds, since a library added alone from a site kept offline looks the same as a leftover and a
   registry that did not load looks empty to every site; it does nothing when `installed.json` was not read whole. The words go on the list
   when the first list read after the answer no longer shows the site, since its panel goes with it, and are dropped when it still does.
+- A row of `installed.json` this build cannot read (a newer build wrote it, or a hand edit left it) is kept as the file has it and written
+  back in its place by every save, up to 256 rows and 1 MiB (provisional: far more than a downgrade leaves), and the rows are then not read
+  whole. Dropping it would let the first save of a session that could not read it erase the person's integration for good, and a later
+  start that reads whole would judge the releases owed against rows that were gone. A site with such a row is never released.
 - A kept widget starts over like the site's next visit, since it runs as the site and the site's data is what the Delete removes.
 - The wait for the second press is longer for a site that has rows, and each tick starts it over.
 - A kept extension keeps looking at the site it came from for new versions, as it did before; the site's data being gone does not
