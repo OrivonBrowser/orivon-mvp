@@ -124,7 +124,7 @@ it('shows the literal report, sends it only on Send, and deletes it from the ser
     expect(body['version']).toMatch(/^[0-9A-Za-z.+-]{1,32}$/)
     // The literal preview is what was sent: the diagnostics and the log of the moment the page asked.
     expect(body['diagnostics']).toEqual(full['diagnostics'])
-    expect(Object.keys(body['diagnostics'] as object)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'recentCrashes', 'problems'])
+    expect(Object.keys(body['diagnostics'] as object)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'recentCrashes', 'problems'])
     // Main states WebGPU's state and the reason in one word each; on a virtual display it is off.
     const webgpu = (body['diagnostics'] as { gpu: { webgpu: Record<string, string> } }).gpu.webgpu
     expect(Object.keys(webgpu)).toEqual(['state', 'reason'])

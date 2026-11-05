@@ -246,10 +246,11 @@ An identifier is written exactly as its row says: another case, length, padding 
 know a type never asks for it, so a provider may add types without breaking an older client.
 
 A provider may publish operation, connection and integration subjects now; this build of Orivon reads `website`
-buckets, for an installed integration `connection` buckets ([Connection levels](#connection-levels)), and
+buckets, for an installed integration `connection` buckets ([Connection levels](#connection-levels)), for each integration
+`integration` buckets ([How Orivon uses an answer](#how-orivon-uses-an-answer)), and
 for the contract a confirmation concerns `operation` buckets ([Operation scores](#operation-scores)). It reads a
-website's operations and connections from inside its evaluation, and no other operation bucket. This build of Orivon does not fetch `P/marks.json` and draws only its own marks; it reads an
-evaluation's `mark` and uses nothing of it yet.
+website's operations and connections from inside its evaluation, and no other operation bucket. This build of Orivon does not fetch `P/marks.json` and draws only its own marks; it keeps an
+evaluation's `mark` with the verdict and uses nothing of it yet.
 
 ### Connection identifiers
 
@@ -424,7 +425,9 @@ that draws a provider's marks fetches `P/marks.json` the same way, and the provi
 A client that asks about an integration asks for the bucket of its identifier, as for a site. The provider learns that bucket,
 which every integration whose identifier hashes there shares, and, from the integrations a person has installed, the
 pattern of buckets one round of lookups produces. It never sees an identifier. Asking about every installed integration
-discloses more than asking about the one a person is looking at.
+discloses more than asking about the one a person is looking at, and this build asks about every integration its Integrations
+page lists, so the provider learns the pattern of what is installed whenever that page is open, at most once in ten minutes
+for each integration. The built-in integrations are the same in every build, so their buckets name nothing of the person.
 
 ## How Orivon uses an answer
 
@@ -490,6 +493,23 @@ What follows bounds this build of Orivon, not the standard.
   "did not answer" kept for 1 minute. While a slow provider (a cold IPFS fetch) is still loading,
   the shield and the page show the lookup as under way and ask again every 2 seconds until it
   answers.
+- **Each integration is asked about by itself.** The providers that are on are asked for the `integration` bucket of every
+  integration the browser lists, built-in or installed, under the identifier [Integration identifiers](#integration-identifiers)
+  gives it. The verdict shown is the first provider's in the person's order that judged it, named, with that provider's mark
+  when the evaluation names one; the warnings of every provider are kept, each named, and the lowest Security level, as for a
+  site; with `web3.scoreMix` off only the first provider is asked. A built-in is judged like any other integration and is not
+  rated by Orivon for its mark: with no provider's verdict it has none. This is the mark of the integration; the connection
+  level above, and the cap it puts on a page a source loaded, are unchanged.
+- **Never waited for.** A list of integrations is drawn at once from what the providers last settled; a row with no settled
+  verdict reads as still being asked, and the list is drawn again when an answer changes what it shows, so opening it never waits
+  on a provider. At most four rows are asked at a time. Answers are kept for 10 minutes and a failure for 1, as for a site, and
+  the last verdict a provider settled for an integration stays (the most recent 256) while it cannot be asked, until its next
+  answer replaces it. An integration none of whose identifiers is well formed, a placeholder row and a widget are not asked about.
+- **A report says why a row has no verdict.** For each integration the bug report's technical details state whether a provider
+  judged it, the level, which provider in the person's order gave the verdict shown (a place in the order, never a name), what the
+  integration is filed under, when the answer came, and otherwise the reason: not answered yet, no score, no provider reached, no
+  provider on, or nothing to file it under. A built-in is named by its row; an installed integration, its site and its provider
+  are not named.
 - **A page can ask, with a grant.** `orivon.trust.websiteScore(address)` answers the provider's name and
   the level it judged for the content an `ipfs://` or `bzz://` address or a `.eth` name (bare or over `https`) names,
   for a page that declared and was granted `trust.score` (`ADR-0058`). Without the grant it rejects
@@ -607,8 +627,9 @@ code, so it draws the level as it stands and the next question draws one that se
 integration that provides codes as "Connection L1 · Attila" or "Connection not rated".
 
 - **What Orivon ships keeps Orivon's own level**, named "Orivon": the Ethereum light client, the IPFS node and the Swarm node, set
-  after reading what each connects to. In this build they have no pinned content a provider could file a rating under, so no
-  provider is asked about them.
+  after reading what each connects to. In this build they have no pinned content a provider could file a connection rating under,
+  so no provider is asked about their connection. A provider is asked whether it judged them as integrations, which is the mark
+  and not this level ([How Orivon uses an answer](#how-orivon-uses-an-answer)).
 - **An installed integration is rated by a Web3 Score provider, or not at all.** The browser asks the providers that are on for the
   `connection` bucket of the identifier of the content the integration was pinned from, as its install record holds it
   ([Connection identifiers](#connection-identifiers)). The level shown is the first provider in the person's order that rated it,

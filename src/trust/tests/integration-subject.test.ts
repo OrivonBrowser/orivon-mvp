@@ -139,18 +139,18 @@ describe('isIntegrationId', () => {
 
 describe('identityOfInstalled', () => {
   const OTHER = 'cd'.repeat(32)
-  const installed = (over: Partial<InstalledIntegration>): InstalledIntegration => ({ type: 'component', declarationId: 'quotes', declarationHash: OTHER, bundleHash: BUNDLE, fileHash: undefined, ...over })
+  const installed = (over: Partial<InstalledIntegration>): InstalledIntegration => ({ type: 'network-node', declarationId: 'quotes', declarationHash: OTHER, bundleHash: BUNDLE, fileHash: undefined, ...over })
   const idOf = (over: Partial<InstalledIntegration>): string | undefined => {
     const identity = identityOfInstalled(installed(over))
     return identity === undefined ? undefined : integrationIdOf(identity)
   }
 
   it('files an integration whose site bundle was pinned by that bundle and its declaration id', () => {
-    expect(idOf({ type: 'page' })).toBe(`integration:${HEX}#quotes`)
+    expect(idOf({ type: 'dashboard' })).toBe(`integration:${HEX}#quotes`)
   })
 
   it('files a component or a standard that also names its own file by the bundle, as every other integration of the site is', () => {
-    expect(idOf({ type: 'component', fileHash: OTHER })).toBe(`integration:${HEX}#quotes`)
+    expect(idOf({ type: 'network-node', fileHash: OTHER })).toBe(`integration:${HEX}#quotes`)
     expect(idOf({ type: 'standard', fileHash: OTHER })).toBe(`integration:${HEX}#quotes`)
   })
 
@@ -160,7 +160,7 @@ describe('identityOfInstalled', () => {
   })
 
   it('files an integration with a file and no pinned bundle by the file', () => {
-    expect(idOf({ type: 'component', fileHash: OTHER, bundleHash: undefined })).toBe(`sha256:${OTHER}`)
+    expect(idOf({ type: 'network-node', fileHash: OTHER, bundleHash: undefined })).toBe(`sha256:${OTHER}`)
   })
 
   it('files an integration that is only data by the hash of its declaration, however its site\'s other integrations were installed', () => {
@@ -171,10 +171,10 @@ describe('identityOfInstalled', () => {
   })
 
   it('goes on to the next form when one is malformed, and to none when every one is', () => {
-    expect(idOf({ type: 'component', bundleHash: 'sha256:xyz', fileHash: HEX })).toBe(`sha256:${HEX}`)
-    expect(idOf({ type: 'page', bundleHash: 'sha256:xyz' })).toBe(`integration:decl:${OTHER}`)
-    expect(idOf({ type: 'page', bundleHash: 'sha256:xyz', declarationHash: 'nope' })).toBeUndefined()
-    expect(idOf({ type: 'page', bundleHash: undefined, declarationHash: undefined })).toBeUndefined()
+    expect(idOf({ type: 'network-node', bundleHash: 'sha256:xyz', fileHash: HEX })).toBe(`sha256:${HEX}`)
+    expect(idOf({ type: 'dashboard', bundleHash: 'sha256:xyz' })).toBe(`integration:decl:${OTHER}`)
+    expect(idOf({ type: 'dashboard', bundleHash: 'sha256:xyz', declarationHash: 'nope' })).toBeUndefined()
+    expect(idOf({ type: 'dashboard', bundleHash: undefined, declarationHash: undefined })).toBeUndefined()
   })
 })
 

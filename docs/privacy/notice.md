@@ -182,7 +182,9 @@ node are on, opening `.eth.limo` addresses as `.eth` names, which tunnel is chos
 Nym tunnel is on, and whether everything goes through the tunnel), never an address or a folder; for each of the four nodes
 Orivon runs on your computer (the Ethereum light client, the IPFS node, the Swarm node and the Nym tunnel), the word its card shows in the
 Available networks list (`Running`, `Starting`, `Syncing`, `Asleep`, `Off` or `Not running`), whether that counts as working, still
-starting, failed or none of these, and whether you switched the node on, never an address or a message; and the last ten problems Orivon recorded (kind, time, process, reason,
+starting, failed or none of these, and whether you switched the node on, never an address or a message; for each integration (a built-in or one a site added to Orivon), whether a Web3 Score provider judged it,
+the level, which provider in your order gave the verdict shown (first, second and so on, never its name), what the integration is filed under (a bundle, a file, a declaration or a built-in row), and when the answer came, or the reason there is no verdict (not answered yet, no score,
+no provider reached, no provider on, or nothing to file it under), naming the integration only when it is one every Orivon has built in, never the site that added it or its name; and the last ten problems Orivon recorded (kind, time, process, reason,
 exit code), without their messages or addresses; and the problems Orivon noticed since it started
 that are not crashes, up to 30 (a node that did not start, files of a site that could not be
 checked): for each, the part of Orivon it concerns, the words Orivon showed you, a short reason

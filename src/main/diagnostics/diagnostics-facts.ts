@@ -54,6 +54,24 @@ export interface NetworkReading {
   readonly on: boolean
 }
 
+/** What the Web3 Score providers said of one integration: fixed words and numbers, never a name, a site, an address or an identifier. */
+export interface IntegrationScoreReading {
+  /** A built-in's row (`builtin:<name>`, the same in every build), or `installed`: a report names no site. */
+  readonly row: string
+  /** The row's integration type. */
+  readonly type: string
+  /** What the integration is filed under: `bundle`, `file`, `declaration` or `builtin`; `none` when nothing names it to a provider. */
+  readonly filedBy: string
+  /** `judged`, or why there is no verdict: `asking` (not answered yet), `no-score`, `no-answer`, `no-provider` or `no-identity`. */
+  readonly outcome: string
+  /** The place in the person's order of the provider whose verdict is shown, from 1; set when judged. */
+  readonly lead?: number
+  /** The level it judged. */
+  readonly level?: number
+  /** When the last answer came, UTC to the second. */
+  readonly at?: string
+}
+
 export interface ExtensionReading {
   readonly id: string
   readonly name: string
@@ -120,6 +138,7 @@ export interface DiagnosticsFacts {
     readonly settings: Readonly<Record<string, string | boolean>>
   }
   readonly networks: readonly NetworkReading[]
+  readonly integrationScores: readonly IntegrationScoreReading[]
   readonly crashes: readonly CrashRecord[]
   /** The failures noted in this run, newest first. */
   readonly problems: readonly ProblemNote[]
@@ -141,6 +160,8 @@ export interface Diagnostics {
   readonly browser: DiagnosticsFacts['browser']
   /** Where each node Orivon runs stood when the report was made: the word on its card, how the card counts, and whether it is switched on. */
   readonly networks: readonly NetworkReading[]
+  /** What the Web3 Score providers said of each integration when the report was made, and why there is no verdict where there is none; no name, site or identifier. */
+  readonly integrationScores: readonly IntegrationScoreReading[]
   readonly recentCrashes: ReadonlyArray<{ readonly kind: CrashKind, readonly at: string, readonly process: string, readonly reason: string, readonly exitCode: number | null }>
   /** What Orivon noticed go wrong in this run and showed the person, in the words it showed, with a short reason code. */
   readonly problems: readonly ProblemNote[]
@@ -196,6 +217,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     processes: groupProcesses(facts.processes),
     browser: facts.browser,
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
+    integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
     recentCrashes: newest(facts.crashes, RECENT_CRASHES).map(({ kind, at, process, reason, exitCode }) => ({ kind, at, process, reason, exitCode })),
     problems: facts.problems
   }

@@ -5232,3 +5232,18 @@ PT-FX-84-2  A bitcoin: link and window.webln.sendPayment on the same unprotected
   Evidence:  A screenshot of each sheet on each system
   Status:    open
 ````
+
+### IX-09b Orivon asks the providers about each integration and keeps their verdicts
+
+````
+PT-IX-09b-1  A bug report says, for each integration, whether a provider judged it and otherwise why not, naming no site, on Windows and macOS
+  Added:     2026-11-05, IX-09b, branch wip/int-IX-09b
+  Check:     That the technical details of a report made from orivon://report hold one line for each integration, built-in or installed, that says which provider in the person's order gave the verdict shown and the level, or the reason there is none, and that no line names a site, an integration, a provider or an identifier.
+  Why here:  The unit tests steer a fake provider and the end-to-end specs serve one over loopback; only a real provider on a real network, asked from the page that lists the integrations, shows that the answers land in the time a person waits, that a row never reads asking for good, and that the report preview shows what a person would be willing to send.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, Attila on (the default) and, in one run, a second provider added in Settings, Web3 Scores; two sites' integrations installed, one of them a catalogue and a Web3 Score provider (data only), the other a node with files; the page that lists integrations open (a row reads its verdict only once that page asks for it, so nothing is asked while it is closed).
+  Steps:     1. Open the Integrations page and wait ten seconds. 2. Open orivon://report, tick Technical details, and read the integration lines of the preview. 3. Turn Web3 Score mixing off and read the lines again after the page is open another ten seconds. 4. Turn Attila off, with no other provider on, and read them again. 5. Turn Attila on, take the network offline, keep the page open for eleven minutes (the time the files are kept), and read them again.
+  Expected:  Step 2: a line for each built-in naming its row (`builtin:` and a name), and a line for each installed integration reading only `installed` and its type; each line says what it is filed under (a bundle, a file, a declaration or a built-in row) and either `judged` with a level and a place in the order, or `no-score`; no line is `asking` after ten seconds, and the report names no site, provider or hash. Step 3: only the first provider's place appears in any line. Step 4: every line reads `no-provider`. Step 5: a line that was judged still reads `judged` (the last verdict stays while no provider can be asked) and one that never was reads `no-answer`.
+  Failure:   A line still `asking` after the wait: the ask did not run or did not finish, or a redraw was lost. A name, a site or a hash in a line: the report's reading copies more than it may. A `judged` line gone in step 5: the settled verdict was dropped while the provider could not be asked.
+  Evidence:  The preview's integration lines after each step, on each system
+  Status:    open
+````

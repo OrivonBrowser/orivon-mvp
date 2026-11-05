@@ -8,7 +8,7 @@ describe('buildDiagnostics', () => {
   const diagnostics = buildDiagnostics(FACTS)
 
   it('has the groups the notice describes, in order, and nothing else', () => {
-    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'recentCrashes', 'problems'])
+    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
     expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'settings'])
@@ -22,6 +22,17 @@ describe('buildDiagnostics', () => {
   it('states where each node Orivon runs stood: its id, the word on its card, its tone and its switch, and nothing else', () => {
     expect(diagnostics.networks).toEqual(FACTS.networks)
     for (const reading of diagnostics.networks) expect(Object.keys(reading)).toEqual(['id', 'status', 'tone', 'on'])
+  })
+
+  it('states what the providers said of each integration: the row for a built-in and none for an installed one, the type, what it is filed under, the outcome, and the lead, level and time when judged', () => {
+    expect(diagnostics.integrationScores).toEqual(FACTS.integrationScores)
+    expect(Object.keys(diagnostics.integrationScores[0] ?? {})).toEqual(['row', 'type', 'filedBy', 'outcome', 'lead', 'level', 'at'])
+    expect(Object.keys(diagnostics.integrationScores[1] ?? {})).toEqual(['row', 'type', 'filedBy', 'outcome', 'at'])
+  })
+
+  it('copies only those fields of an integration\'s reading, so a reader that knows more cannot put a site, a name or an identifier in a report', () => {
+    const wider = { row: 'installed', type: 'catalogue', filedBy: 'declaration', outcome: 'no-score', origin: 'https://private.example', name: 'My feed', id: `integration:decl:${'ab'.repeat(32)}`, by: 'My provider' }
+    expect(buildDiagnostics({ ...FACTS, integrationScores: [wider] }).integrationScores).toEqual([{ row: 'installed', type: 'catalogue', filedBy: 'declaration', outcome: 'no-score' }])
   })
 
   it('copies only those four fields of a reading, so a reader that knows more cannot put it in a report', () => {
