@@ -352,12 +352,24 @@ with the site's last integration the bundle is removed.
 A built-in is never removed. At each start the standards of the installed integrations are read again from their site's
 bundle into the live registry.
 
-**Deleting a site that added integrations.** The Delete of a site in Settings > Web3sites takes away what the site added. The
-armed Delete names it: 'Press again to delete. This also removes what <site> added to your browser: <names>.' The second press
-removes each integration through the removal above, after the site's own grants and choices and before its browser storage, so
-nothing it added runs on over data that is gone. A removal that is refused is named *integrations* among what the delete could
-not do, and the others are still removed. A site that added integrations but holds no permission and is not kept offline is
-not listed in Settings > Web3sites: its integrations are removed in the Integrations page.
+**Deleting a site that added integrations.** The armed Delete of a site in Settings > Web3sites lists each integration the site added
+to the browser and each extension it carried, one row each with a box that starts unticked: 'Press again to delete. What <site> added to
+your browser stays there unless you tick it:'. The second press deletes the site's data, permissions and offline copy, and removes only
+the ticked rows: an integration through the removal above, after the site's own grants and choices and before its browser storage, so
+nothing that goes runs on over data that is gone, and an extension through the removal the Extensions view uses. What was not ticked
+stays installed and keeps what it holds under its own name: its record, its code grants, its host, the files it runs from, what it asked
+the IPFS node to keep, and its wallet connection and address choices. What it uses that is filed under the site's origin is given back: a
+dashboard in use keeps the list it reads, when the site held it before the Delete (a list the person had switched off stays off), and an
+installed integration that takes a kind of link stays the active row. A library is no row of the question; it goes when no other row of its
+site is left in the browser, a widget counted, together with the version of the site the person kept the old one of and the files it ran
+from, and the line after the Delete names it only then. A site whose only install is a library has it swept by the same Delete. A widget is the exception: it
+runs as the site, so the site's permissions, storage and offline copy it used go with the site. A removal that is refused is named *integrations* or
+*extensions* among what the delete could not do, and the others are still removed; so is a node that did not let go of what a removed
+integration kept, which a second Delete cannot retry: the person is told, without a Try again, that clearing Cached files under Privacy
+reaches them and clears the whole IPFS store. When what a site's last integration left behind (libraries, files) could not be removed, Orivon
+tries again at its next start. An integration the site ran for itself alone, never
+added to the browser, ends with the site. A site that added integrations but holds no permission and is not kept offline is not listed
+in Settings > Web3sites: its integrations are removed in the Integrations page.
 
 ### Where an install starts
 

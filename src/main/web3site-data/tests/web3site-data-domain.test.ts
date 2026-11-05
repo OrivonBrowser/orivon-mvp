@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { web3siteDataDomain } from '../web3site-data-domain.js'
+import { choiceOf, web3siteDataDomain } from '../web3site-data-domain.js'
 import type { Web3siteDataDeps } from '../web3site-data-domain.js'
 
 const ORIGIN = 'https://site.example'
@@ -33,8 +33,25 @@ describe('the web3siteData domain', () => {
     expect(await domain.handle({ type: 'openSite', origin: ORIGIN }, caller)).toEqual({ ok: true })
     expect(d.openSite).toHaveBeenCalledWith(ORIGIN, caller)
     expect(d.status).toHaveBeenCalledWith(ORIGIN)
-    expect(d.deleteData).toHaveBeenCalledWith(ORIGIN)
+    expect(d.deleteData).toHaveBeenCalledWith(ORIGIN, { integrations: [], extensions: [] })
     expect(d.exportData).toHaveBeenCalledWith(ORIGIN, caller)
+  })
+
+  it('hands Delete the ids the page ticked, and only strings: anything else ticks nothing', async () => {
+    const d = deps()
+    const domain = web3siteDataDomain(d as unknown as Web3siteDataDeps)
+    await domain.handle({ type: 'delete', origin: ORIGIN, remove: { integrations: [`${ORIGIN}#score`, 7, null], extensions: ['abcdefghijklmnopabcdefghijklmnop'] } }, caller)
+    expect(d.deleteData).toHaveBeenLastCalledWith(ORIGIN, { integrations: [`${ORIGIN}#score`], extensions: ['abcdefghijklmnopabcdefghijklmnop'] })
+    for (const remove of ['all', 7, null, [], { integrations: 'all', extensions: { 0: 'x' } }]) {
+      await domain.handle({ type: 'delete', origin: ORIGIN, remove }, caller)
+      expect(d.deleteData).toHaveBeenLastCalledWith(ORIGIN, { integrations: [], extensions: [] })
+    }
+  })
+
+  it('bounds the ids a Delete request names', () => {
+    const many = Array.from({ length: 1000 }, (_, index) => `${ORIGIN}#item${String(index)}`)
+    expect(choiceOf({ integrations: many }).integrations).toHaveLength(256)
+    expect(choiceOf({ extensions: ['x'.repeat(5000)] }).extensions).toEqual([])
   })
 
   it.each(['https://Site.example', 'https://site.example/', 'https://site.example/path', 'site.example', '', 42, null, undefined, { origin: ORIGIN }])('refuses %j as an origin, and calls nothing', async (origin) => {

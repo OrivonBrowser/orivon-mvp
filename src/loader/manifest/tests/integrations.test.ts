@@ -192,6 +192,21 @@ describe('manifest.integrations: what is skipped and listed', () => {
     expect(read([{ ...SAMPLES.dashboard, id: long }, { ...SAMPLES.dashboard, id: 'home' }]).integrations).toHaveLength(1)
   })
 
+  it('skips a link scheme handler whose id is the one the browser gives the row of an app a person chose, and loads the rest', () => {
+    const result = read([{ ...SAMPLES['link-scheme'], id: 'links-magnet', schemes: ['magnet'] }, SAMPLES['link-scheme']])
+    expect(result.integrations).toEqual([SAMPLES['link-scheme']])
+    expect(result.ignored).toEqual([expect.stringContaining('integrations[0]')])
+    expect(result.ignored[0]).toContain('links-')
+    expect(result.ignored[0]).toMatch(/: skipped$/)
+  })
+
+  it('keeps that id on other types, and on a manifest an earlier build pinned', () => {
+    expect(read([{ ...SAMPLES.dashboard, id: 'links-home' }]).integrations?.[0]?.id).toBe('links-home')
+    const pinned = parseManifest(manifestWith({ integrations: [{ ...SAMPLES['link-scheme'], id: 'links-magnet', schemes: ['magnet'] }] }), { pinned: true })
+    if (!pinned.ok) throw new Error(pinned.reason)
+    expect(pinned.manifest.integrations?.[0]?.id).toBe('links-magnet')
+  })
+
   it('accepts exactly the most declarations allowed', () => {
     const entries = Array.from({ length: INTEGRATION_LIMITS.declarations }, (_, index) => ({ type: 'dashboard', id: `home-${String(index)}`, name: 'Home' }))
     expect(read(entries).integrations).toHaveLength(INTEGRATION_LIMITS.declarations)

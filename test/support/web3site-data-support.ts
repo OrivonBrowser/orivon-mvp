@@ -45,6 +45,11 @@ export const exportButton = (row: Locator): Locator => row.locator('.w3s-actions
 export const importButton = (row: Locator): Locator => row.locator('.w3s-actions [data-action="import"]')
 export const deleteButton = (row: Locator): Locator => row.locator('.w3s-actions .btn.danger')
 
+/** The rows of an armed Delete, one for each integration or extension the site added: the box of the one whose name is `name`, and every row as it reads. */
+export const removeChoice = (row: Locator, name: string): Locator => row.locator('#w3s-remove-choices li', { hasText: name }).locator('input[type="checkbox"]')
+export const removeChoices = async (row: Locator): Promise<string[]> =>
+  await row.locator('#w3s-remove-choices li').evaluateAll((rows) => rows.map((each) => `${each.textContent?.trim() ?? ''}|${(each.querySelector('input') as HTMLInputElement | null)?.checked === true ? 'ticked' : 'unticked'}`))
+
 /** Replaces the system file manager with a recorder: nothing may open on the screen. */
 export async function stubOpenPath (app: ElectronApplication): Promise<void> {
   await app.evaluate(({ shell }) => {

@@ -11,6 +11,7 @@ import type { DomainReply } from '../integrations/integrations-domain.js'
 import type { InternalCaller } from '../pages/internal-ipc.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
+import { activeDashboardRow } from './dashboard-choice.js'
 import type { DashboardService } from './dashboard-service.js'
 import { INTEGRATION_LIST_CODE, LIST_GROUP } from './list-grant.js'
 
@@ -53,11 +54,22 @@ function alreadyAllowed (plan: CodeGrantPlan): boolean {
   return code !== undefined && code.known && code.groups.every((group) => group.alreadyGranted)
 }
 
-/** Grants the code's one group to `origin`, remembered; false when the browser describes no such code. */
-function grantList (broker: Pick<Broker, 'use'>, origin: string, plan: CodeGrantPlan): boolean {
+/** Grants the code's one group to `origin`, remembered unless said otherwise; false when the browser describes no such code. */
+function grantList (broker: Pick<Broker, 'use'>, origin: string, plan: CodeGrantPlan, decision: 'remembered' | 'this-time' = 'remembered'): boolean {
   if (!plan.codes.some((each) => each.code === INTEGRATION_LIST_CODE && each.known)) return false
-  broker.use.grant(origin, plan, { decision: 'remembered', groups: [{ code: INTEGRATION_LIST_CODE, groups: [LIST_GROUP] }] })
+  broker.use.grant(origin, plan, { decision, groups: [{ code: INTEGRATION_LIST_CODE, groups: [LIST_GROUP] }] })
   return true
+}
+
+/**
+ * Gives the list back to the dashboard in use at `origin` after the site's own code grants were taken back (the Delete of the site): the
+ * grant is the site's, so a dashboard that stays installed would otherwise show nothing. The same grant choosing the dashboard gives. Nothing when
+ * the dashboard in use is another or Orivon's own, so the list still ends with the dashboard. True when the origin holds it afterwards.
+ */
+export function restoreListGrant (broker: Pick<Broker, 'use'>, entries: readonly IntegrationEntry[], origin: string, decision: 'remembered' | 'this-time'): boolean {
+  if (activeDashboardRow(entries)?.origin !== origin) return false
+  const plan = broker.use.plan(origin, [INTEGRATION_LIST_CODE])
+  return alreadyAllowed(plan) || grantList(broker, origin, plan, decision)
 }
 
 export function dashboardCommands (deps: DashboardCommandDeps): { use: (ref: EntryRef, caller: InternalCaller) => Promise<DomainReply>, tryAgain: () => DomainReply } {

@@ -2,14 +2,17 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
-import { addWidget } from '../../../integrations/registry-edit.js'
+import type { Integration } from '../../../contracts/index.js'
+import { add, addWidget } from '../../../integrations/registry-edit.js'
+import { keysOf } from '../../../integrations/registry-model.js'
 import { appRootDirectoryName } from '../../../loader/index.js'
-import { removeIntegration } from '../remove-integration.js'
+import { leftoverOrigins, releaseIfLast, removeIntegration } from '../remove-integration.js'
 import type { RemoveDeps } from '../remove-integration.js'
+import { chooseHandler } from '../link-scheme-rows.js'
 import { createUpdateKept } from '../update-kept.js'
-import { ORIGIN, TRADE, createRig, scoreDeclaration, searchDeclaration, standardDeclaration, tradeFile } from './install-rig.js'
+import { ORIGIN, TRADE, createRig, scoreDeclaration, searchDeclaration, sha256, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
-import { builtIn } from './support.js'
+import { builtIn, installed as installedRow } from './support.js'
 
 const rigs: Rig[] = []
 const rig = (...args: Parameters<typeof createRig>): Rig => { const made = createRig(...args); rigs.push(made); return made }
@@ -90,7 +93,7 @@ describe('removing an installed integration', () => {
     const made = await installed('search')
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const result = await removeIntegration(depsOf(made, undefined, async () => { throw new Error('the IPFS node is off') }), SEARCH)
-    expect(result).toEqual({ ok: true, bundleReleased: true })
+    expect(result).toEqual({ ok: true, bundleReleased: true, keptFilesRemain: true })
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('the IPFS node is off'))
     warn.mockRestore()
     expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
@@ -270,6 +273,122 @@ describe('a widget', () => {
   })
 })
 
+describe('the last row of a site', () => {
+  const wasm = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00])
+  const library = { type: 'library', id: 'adder', name: 'Shared adder', library: 'lib.add@1.0.0', module: 'lib/add.wasm', hash: sha256(wasm) } as unknown as Integration
+  const WEATHER = `${ORIGIN}#widget:weather`
+  const weather = { id: 'weather', name: 'Weather', entry: 'weather.html' }
+  const libraryRows = (made: Rig): string[] => made.integrations.entries().filter((entry) => entry.type === 'library').map((entry) => entry.id)
+
+  async function withLibraryAndWidget (): Promise<Rig> {
+    const made = rig({ site: { integrations: [searchDeclaration({ uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'To read.' }] }), library], files: { 'lib/add.wasm': wasm } }, libraries: { keep: async () => ({ ok: true as const, stored: true }) } })
+    expect((await made.runner.install({ hintedUrl: ORIGIN })).outcome).toBe('installed')
+    expect(made.integrations.change((rows) => addWidget(rows, { origin: ORIGIN, widget: weather, installedAt: 6 })).ok).toBe(true)
+    return made
+  }
+
+  it('takes the library and the files of the site when a widget is the last row to go', async () => {
+    const made = await withLibraryAndWidget()
+    expect(await removeIntegration(depsOf(made), SEARCH)).toEqual({ ok: true, bundleReleased: false })
+    expect(libraryRows(made)).toEqual([`${ORIGIN}#adder`])
+    expect(existsSync(bundleDirectory(made))).toBe(true)
+    expect(await removeIntegration(depsOf(made), WEATHER)).toEqual({ ok: true, bundleReleased: true })
+    expect(libraryRows(made)).toEqual([])
+    expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
+    expect(existsSync(bundleDirectory(made))).toBe(false)
+  })
+
+  it('forgets the version of the site the person kept when a widget is the last row to go', async () => {
+    const made = await withLibraryAndWidget()
+    const forget = vi.fn()
+    const deps = { ...depsOf(made), updateKept: { forget } }
+    await removeIntegration(deps, SEARCH)
+    expect(forget).not.toHaveBeenCalled()
+    await removeIntegration(deps, WEATHER)
+    expect(forget).toHaveBeenCalledExactlyOnceWith(ORIGIN)
+  })
+
+  it('keeps the library while the widget stays', async () => {
+    const made = await withLibraryAndWidget()
+    expect(await releaseIfLast(depsOf(made), ORIGIN)).toBe('stays')
+    await removeIntegration(depsOf(made), SEARCH)
+    expect(await releaseIfLast(depsOf(made), ORIGIN)).toBe('stays')
+    expect(libraryRows(made)).toEqual([`${ORIGIN}#adder`])
+  })
+
+  it('sweeps a site whose only row is a library, and says the files went', async () => {
+    const made = rig()
+    expect(made.integrations.change((rows) => add(rows, installedRow(library, keysOf(library)[0] ?? '', ORIGIN))).ok).toBe(true)
+    expect(libraryRows(made)).toEqual([`${ORIGIN}#adder`])
+    expect(await releaseIfLast(depsOf(made), ORIGIN)).toBe('released')
+    expect(libraryRows(made)).toEqual([])
+  })
+
+  it('says stuck, and keeps the library, when its grants cannot be removed', async () => {
+    const made = rig()
+    expect(made.integrations.change((rows) => add(rows, installedRow(library, keysOf(library)[0] ?? '', ORIGIN))).ok).toBe(true)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const use = { ...made.use, forgetPrincipal: () => { throw new Error('disk') } }
+    expect(await releaseIfLast({ ...depsOf(made), use }, ORIGIN)).toBe('stuck')
+    warn.mockRestore()
+    expect(libraryRows(made)).toEqual([`${ORIGIN}#adder`])
+  })
+
+  it('holds back the kept version while something of the site could not be removed, whichever step it was', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const forget = vi.fn()
+    const grants = rig()
+    expect(grants.integrations.change((rows) => add(rows, installedRow(library, keysOf(library)[0] ?? '', ORIGIN))).ok).toBe(true)
+    const use = { ...grants.use, forgetPrincipal: () => { throw new Error('disk') } }
+    expect(await releaseIfLast({ ...depsOf(grants), use, updateKept: { forget } }, ORIGIN)).toBe('stuck')
+    const files = rig()
+    expect(files.integrations.change((rows) => add(rows, installedRow(library, keysOf(library)[0] ?? '', ORIGIN))).ok).toBe(true)
+    const bundles = { release: async () => { throw new Error('busy') } }
+    expect(await releaseIfLast({ ...depsOf(files), bundles, updateKept: { forget } }, ORIGIN)).toBe('stuck')
+    warn.mockRestore()
+    expect(forget).not.toHaveBeenCalled()
+    expect(await releaseIfLast({ ...depsOf(files), updateKept: { forget } }, ORIGIN)).toBe('released')
+    expect(forget).toHaveBeenCalledExactlyOnceWith(ORIGIN)
+  })
+
+  it('leaves the library of another site alone', async () => {
+    const made = rig()
+    const OTHER = 'https://other.example'
+    expect(made.integrations.change((rows) => add(rows, installedRow(library, keysOf(library)[0] ?? '', ORIGIN))).ok).toBe(true)
+    expect(made.integrations.change((rows) => add(rows, installedRow(library, keysOf(library)[0] ?? '', OTHER))).ok).toBe(true)
+    expect(await releaseIfLast(depsOf(made), ORIGIN)).toBe('released')
+    expect(made.integrations.entries().filter((entry) => entry.type === 'library').map((entry) => entry.id)).toEqual([`${OTHER}#adder`])
+  })
+
+  it('does not count the row that remembers an app chosen for a kind of link, which no Delete lists, so the site is released without it', async () => {
+    const made = await withLibraryAndWidget()
+    expect(made.integrations.change((rows) => chooseHandler(rows, { scheme: 'magnet', origin: ORIGIN, name: 'site.example', now: 7 })).ok).toBe(true)
+    expect(await removeIntegration(depsOf(made), SEARCH)).toEqual({ ok: true, bundleReleased: false })
+    expect(await removeIntegration(depsOf(made), WEATHER)).toEqual({ ok: true, bundleReleased: true })
+    expect(libraryRows(made)).toEqual([])
+    expect(made.integrations.entries().some((entry) => entry.type === 'link-scheme' && entry.origin === ORIGIN)).toBe(true)
+    expect(existsSync(bundleDirectory(made))).toBe(false)
+  })
+
+  it('ignores a built-in even when it names the site as its origin', async () => {
+    const uninstall = vi.fn(() => ({ ok: true as const }))
+    const entries = [{ builtIn: true, id: 'builtin:sample', origin: ORIGIN, type: 'search', key: 'search', name: 'SAMPLE' }]
+    const release = vi.fn(async () => {})
+    const result = await releaseIfLast({ integrations: { entries: () => entries, privateSession: false, uninstall } as never, bundles: { release }, use: { forgetPrincipal: () => {} } as never }, ORIGIN)
+    expect(result).toBe('released')
+    expect(uninstall).not.toHaveBeenCalled()
+    expect(release).toHaveBeenCalledExactlyOnceWith(ORIGIN)
+  })
+
+  it('does nothing in a private window, and nothing for a site that holds nothing but a built-in', async () => {
+    expect(await releaseIfLast(depsOf(rig({ privateSession: true })), ORIGIN)).toBe('stays')
+    const made = rig()
+    made.integrations.seedBuiltIns([builtIn('helios', 'web3-score', 'web3-score')])
+    expect(await releaseIfLast(depsOf(made), ORIGIN)).toBe('released')
+    expect(made.integrations.entries().filter((entry) => entry.builtIn)).toHaveLength(1)
+  })
+})
+
 describe('a built-in', () => {
   it('survives every way of removing it', async () => {
     const made = await installed('search')
@@ -288,5 +407,21 @@ describe('a private window', () => {
   it('removes nothing', async () => {
     const made = rig({ privateSession: true })
     expect(await removeIntegration(depsOf(made), SEARCH)).toEqual({ ok: false, reason: 'private-session' })
+  })
+})
+
+describe('the sites a Delete left with nothing but a library', () => {
+  const row = (id: string, type: string, origin: string | undefined, builtInRow = false) => ({ id, type, origin, builtIn: builtInRow, key: type })
+
+  it('are the sites whose rows are all libraries', () => {
+    const entries = [row('a#lib', 'library', 'a'), row('b#lib', 'library', 'b'), row('b#search', 'search', 'b'), row('builtin:x', 'search', undefined, true), row('c#lib', 'library', 'c'), row('c#lib2', 'library', 'c')]
+    expect(leftoverOrigins(entries as never)).toEqual(['a', 'c'])
+  })
+
+  it('leave out a site whose only other row is the one that remembers an app chosen for a kind of link', () => {
+    const entries = chooseHandler([], { scheme: 'magnet', origin: ORIGIN, name: 'site.example', now: 7 })
+    expect(entries.ok).toBe(true)
+    const rows = [...(entries.ok ? entries.entries : []), row(`${ORIGIN}#adder`, 'library', ORIGIN)]
+    expect(leftoverOrigins(rows as never)).toEqual([ORIGIN])
   })
 })

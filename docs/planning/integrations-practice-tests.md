@@ -5166,6 +5166,46 @@ PT-FX-79-2  The shield and the questions of a page a content.https server sent s
   Evidence:  A screenshot of both tabs' shields after step 2 and of the question in step 3 on each system
   Status:    open
 ````
+### FX-85 Deleting a Web3site offers each integration and extension installed from it, to remove or keep
+
+````
+PT-FX-85-1  The Delete of a Web3site lists what it added to the browser, unticked, and removes only what is ticked, on Windows and macOS
+  Added:     2026-11-05, FX-85, branch wip/int-FX-85
+  Check:     After an integration and an extension are installed from a Web3site, the armed Delete in Settings > Web3sites lists both with an empty box each; the site's data goes whatever is ticked, the ticked extension is removed from Extensions, and the integration that was not ticked is still in Integrations, working.
+  Why here:  The unit and end-to-end tests drive the page with a fixture site and a stubbed file manager; only a real site's integration and extension on each system's own Settings page show that the rows read well, that a box ticked with the mouse survives the page drawing again, and that the extension leaves the toolbar when its row is ticked.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares one integration (a Web3 Score provider or a search engine) and one extension; the site opened once and given a permission, so that Settings > Web3sites lists it.
+  Steps:     1. Add both from the site (Brings its own, Add to browser, and the extension's own question). 2. Open Settings > Web3sites, open the site's row and press Delete once. 3. Read the rows under the button, tick the extension's box only, and wait ten seconds without pressing anything. 4. Press Click again to delete. 5. Open the Integrations page and its Extensions view.
+  Expected:  Step 2: the button reads Click again to delete, and under it a line saying what the site added stays in the browser unless ticked, then one row each for the integration and the extension, each with an empty box and its kind in grey. Step 3: the extension's box is ticked, the integration's is not, and Delete is still armed after the wait. Step 4: the row leaves the list, and the line at the top says it was deleted and that the extension was removed from the browser too. Step 5: the integration is still listed, on, with the site's address as its source; the extension is not listed and its icon has left the toolbar.
+  Failure:   The integration gone with the site: the default of its box was not kept. The extension still listed: the ticked box was not sent. Delete no longer armed after the wait: the wait did not start over at the tick.
+  Evidence:  A screenshot of the rows in step 2 and of the list in step 4 on each system, and of the Integrations page in step 5
+  Status:    open
+````
+
+````
+PT-FX-85-2  A dashboard the Delete of its site leaves installed still fills the new tab, and a library goes with the last integration, on Windows and macOS
+  Added:     2026-11-05, FX-85, branch wip/int-FX-85
+  Check:     After a Web3site's dashboard is installed and chosen as the new tab, the site's Delete with the dashboard's box unticked leaves the new tab drawing its page with the list of installed integrations; a site that also brought a shared library loses the library only with its last integration, and the line after the Delete names it.
+  Why here:  The unit tests give the dashboard its list again over a fake broker; only a real dashboard on each system's own new tab shows that the page still reads the list after the site's permissions are gone and does not fall back to Orivon's new tab with an empty list.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares a dashboard, a second integration and a shared library, the site opened once and given a permission so that Settings > Web3sites lists it.
+  Steps:     1. Add everything the site brings and choose its dashboard on the Integrations page (Dashboards, Use). 2. Open Settings > Web3sites, open the site's row and press Delete, then again with every box unticked. 3. Open a new tab. 4. Open the site and allow a permission it asks for, so that its row is listed again; open the row, press Delete, tick the second integration only and press again. 5. Allow a permission once more and Delete, ticking the dashboard, which is now the site's last integration.
+  Expected:  Step 3: the new tab shows the dashboard's page with the integrations listed, as before the Delete. Step 4: the line after the Delete names the second integration and no library, and the Integrations page still lists the library. Step 5: the line names the dashboard and the library, and the Integrations page lists nothing from the site (the new tab is Orivon's own again).
+  Failure:   A new tab with the dashboard's page empty or Orivon's own new tab with a notice: the list was not given back. The library listed with a row of its own in the question, or still installed after the last integration went: the library was taken for an item.
+  Evidence:  A screenshot of the new tab in step 3 and of the line after the Delete in steps 4 and 5 on each system
+  Status:    open
+````
+
+````
+PT-FX-85-3  A list the person switched off stays off after the Delete of its site, and a library goes with a widget that is the last thing left, on Windows and macOS
+  Added:     2026-11-05, FX-85, branch wip/int-FX-85
+  Check:     After a Web3site's dashboard is installed and its list switched off, the site's Delete with every box unticked leaves the list off and the dashboard installed; a site that brought a shared library and a widget loses the library with the widget when the widget is the last thing ticked, and the line after the Delete names it.
+  Why here:  The unit tests give the list back only when the site held it, and sweep the library after a widget over fakes; only the real Permissions page of a site and the real Integrations page on each system show that the list is still off, and that no library row is left behind a widget.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares a dashboard, a widget, an integration and a shared library, the site opened once and given a permission so that Settings > Web3sites lists it.
+  Steps:     1. Add everything the site brings and choose its dashboard as the new tab. 2. On the site's Permissions row, switch off the list of the integrations you installed. 3. Press Delete, then again with every box unticked, and read the site's permissions after allowing one again. 4. Open the site and allow a permission it asks for, so that its row is listed again, and Delete, ticking the integration and the dashboard but not the widget. 5. Do the same once more, ticking the widget.
+  Expected:  Step 3: the list is still off and the dashboard is still installed. Step 4: the library is still on the Integrations page, and the line does not name it. Step 5: the line names the widget and the library, and the Integrations page lists nothing from the site.
+  Failure:   The list on again after step 3: the Delete gave it back although the person had switched it off. The library still listed after step 5, or named in the line of step 4: it was swept or named with the wrong row.
+  Evidence:  A screenshot of the permissions in step 3 and of the line after the Delete in steps 4 and 5 on each system
+  Status:    open
+````
 
 ### FX-84 orivon.pay from a page a plain-HTTP content.http server sent opens the payment sheet marked Unprotected
 
