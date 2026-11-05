@@ -5,10 +5,10 @@ import { fetchGnosisCheckpoint } from '../../../../main/verifier/gnosis-checkpoi
 import { CHAIN_PARAMS } from '../../chain-params.js'
 import { checkChain } from '../chain-check.js'
 
-// Opt-in, live: ORIVON_LIVE_ETH=1 npx vitest run --silent=false src/protocols/verifier-host/light-client/tests/live-gnosis.test.ts
+// Opt-in, live: ORIVON_LIVE_ETH=1 npx vitest run --silent=false --reporter=verbose src/protocols/verifier-host/light-client/tests/live-gnosis.test.ts
 // It contacts Gnosis Chain's default beacon and execution servers, so no ordinary run does. It proves the numbers of chain-params.ts against what the
 // two beacon servers say of themselves, then fetches the checkpoint a Gnosis light client would start from by the rule the host follows, and asks each
-// execution server for its chain id. Nothing here starts a light client.
+// execution server for its chain id. It also takes each beacon server in turn as the person's own, the one server asked. Nothing here starts a light client.
 
 const LIVE = process.env['ORIVON_LIVE_ETH'] === '1'
 const nodeFetch = globalThis.fetch
@@ -47,6 +47,20 @@ describe.skipIf(!LIVE)('Gnosis Chain\'s servers, live', () => {
       const named = await beaconJson(`${server}/eth/v1/beacon/blocks/${String(slot)}/root`) as { data: { root: string } }
       expect(named.data.root, server).toBe(root)
     }
+  }, 60_000)
+
+  it.each(GNOSIS_ENDPOINTS.checkpointBeaconApis)('gives a checkpoint from %s alone when the person names it as their consensus server, and asks no other server', async (own) => {
+    const now = Math.floor(Date.now() / 1000)
+    const asked: string[] = []
+    const outcome = await fetchGnosisCheckpoint(async (url) => { asked.push(url); return await beaconJson(url) }, now, own)
+    if (!outcome.ok) throw new Error(`${own} gave no checkpoint: ${outcome.problem}`)
+    const { root, slot, timestamp, servers } = outcome.checkpoint
+    console.log(`[live] ${own} alone: ${root} at slot ${String(slot)}, ${String(now - timestamp)} s old, ${String(asked.length)} requests`)
+    expect(servers).toEqual([own])
+    expect(asked.length).toBeGreaterThan(0)
+    expect(asked.every((url) => url.startsWith(own))).toBe(true)
+    expect(slot % CHAIN_PARAMS.gnosis.slotsPerEpoch).toBe(0)
+    expect(now - timestamp).toBeLessThanOrEqual(CHAIN_PARAMS.gnosis.maxCheckpointAgeSeconds)
   }, 60_000)
 
   it('has every default execution server answer chain 100', async () => {

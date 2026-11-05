@@ -103,6 +103,33 @@ describe('startHeliosLightClient -- Gnosis Chain', () => {
     expect((vi.mocked(createHeliosProvider).mock.calls[0] as unknown as [{ checkpoint: string }])[0].checkpoint).toBe(CHECKPOINT)
   })
 
+  describe('with a consensus server the person named', () => {
+    const OWN_BEACON: LightClientConfig = { ...GNOSIS, consensusRpc: 'https://own-beacon.example/KEY-0123456789abcdef', ownServers: { execution: false, consensus: true } }
+
+    it('fails when that server gave no checkpoint, says it was theirs, and starts from nothing else', async () => {
+      const factory = plugIn()
+      const client = startHeliosLightClient(OWN_BEACON, (async () => answerWith('0x64')) as never, () => {}, 'direct', undefined, async () => undefined)
+      await settled(client, 'failed')
+      expect(client.status()).toMatchObject({ state: 'failed', reason: 'the consensus server named for Gnosis Chain could not give a recent checkpoint', ownServersFailed: true })
+      expect(JSON.stringify(client.status())).not.toContain('own-beacon')
+      expect(factory).not.toHaveBeenCalled()
+    })
+
+    it('starts from the checkpoint that server gave', async () => {
+      const factory = plugIn()
+      const client = startHeliosLightClient(OWN_BEACON, (async () => answerWith('0x64')) as never, () => {}, 'direct', undefined, async () => FRESH)
+      await settled(client, 'synced')
+      expect(factory.mock.calls[0]?.[0].checkpoint).toBe(FRESH)
+    })
+
+    it('does not put the failure on a server of theirs when they named none', async () => {
+      plugIn()
+      const client = startHeliosLightClient(GNOSIS, (async () => answerWith('0x64')) as never, () => {}, 'direct', undefined, async () => undefined)
+      await settled(client, 'failed')
+      expect(client.status()).not.toHaveProperty('ownServersFailed')
+    })
+  })
+
   describe('with servers the person named', () => {
     const A = 'https://gnosis.example/v1/FAKE-KEY-0123456789abcdef'
     const B = 'https://b.gnosis-rpc.example'

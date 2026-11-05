@@ -267,7 +267,7 @@ export type LightClientState =
   /**
    * `bootstrapMissing`: Helios could not start because the consensus server answered 404 to the bootstrap of the checkpoint it was given.
    * `ownServersFailed`: a server the person named is why: every execution server they named is in trouble or none is mainnet, or their
-   * beacon server did not give the bootstrap. Absent when the clock, or one of Orivon's servers, may be the cause.
+   * beacon server did not give the bootstrap, or, for a chain that ships no checkpoint, a checkpoint. Absent when the clock, or one of Orivon's servers, may be the cause.
    */
   | { readonly state: 'failed', readonly reason: string, readonly retryAt: number | undefined, readonly bootstrapMissing?: true, readonly ownServersFailed?: true }
 

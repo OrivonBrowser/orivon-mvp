@@ -15,6 +15,9 @@ const OTHER = `0x${'cd'.repeat(32)}`
 const EPOCH_FIRST = 30_979_472
 const AT = (slot: number): number => slotTimestamp(slot, GNOSIS)
 const NOW = AT(EPOCH_FIRST + 10) + 160
+const OWN = 'https://own.example'
+const OWN_2 = 'https://own-2.example'
+const orivons = (urls: readonly string[]): string[] => urls.filter((url) => GNOSIS_ENDPOINTS.checkpointBeaconApis.some((server) => url.startsWith(server)))
 
 interface World {
   /** What each server names as the finalized head. */
@@ -24,6 +27,8 @@ interface World {
   /** The slot the consensus server's bootstrap of a root has; undefined: it serves none. */
   bootstrap?: (root: string) => number | undefined
   down?: boolean
+  /** Servers that cannot be reached while the others answer. */
+  unreachable?: readonly string[]
   seen?: string[]
 }
 
@@ -32,8 +37,9 @@ function beacon (world: World = {}): (url: string) => Promise<unknown> {
   return async (url) => {
     world.seen?.push(url)
     if (world.down === true) throw new Error('unreachable')
-    const server = [GBC, PUBLICNODE, 'https://own.example'].find((s) => s !== undefined && url.startsWith(s))
+    const server = [GBC, PUBLICNODE, OWN, OWN_2].find((s) => s !== undefined && url.startsWith(s))
     if (server === undefined) throw new Error(`unexpected ${url}`)
+    if (world.unreachable?.includes(server) === true) throw new Error('unreachable')
     const path = url.slice(server.length)
     if (path === '/eth/v1/beacon/headers/finalized') {
       const { root, slot } = head(server)
@@ -113,15 +119,42 @@ describe('fetching the checkpoint Gnosis Chain starts from', () => {
     expect(await fetchGnosisCheckpoint(beacon(), AT(EPOCH_FIRST + 10) - 16 * 60)).toEqual({ ok: false, problem: 'future' })
   })
 
-  it('asks the person\'s own beacon server for the block root and the bootstrap, and it must agree with the two that vouch', async () => {
-    const own = 'https://own.example'
-    const seen: string[] = []
-    const agreed = await fetchGnosisCheckpoint(beacon({ seen }), NOW, own)
-    expect(agreed).toMatchObject({ ok: true, checkpoint: { root: ROOT, servers: [own, GBC, PUBLICNODE] } })
-    expect(seen.filter((url) => url.includes('/bootstrap/'))).toEqual([`${own}/eth/v1/beacon/light_client/bootstrap/${ROOT}`])
-    expect(seen).not.toContain(`${own}/eth/v1/beacon/headers/finalized`)
-    const disagreed = await fetchGnosisCheckpoint(beacon({ rootAt: (server, slot) => slot === EPOCH_FIRST ? (server === own ? OTHER : ROOT) : undefined, bootstrap: () => EPOCH_FIRST }), NOW, own)
-    expect(disagreed).toEqual({ ok: false, problem: 'disagree' })
+  describe('from the consensus server the person named', () => {
+    it('is that server\'s root alone: its head, the block\'s root and its bootstrap, and no request goes to Orivon\'s servers', async () => {
+      const seen: string[] = []
+      const outcome = await fetchGnosisCheckpoint(beacon({ seen }), NOW, OWN)
+      expect(outcome).toEqual({ ok: true, checkpoint: { root: ROOT, slot: EPOCH_FIRST, timestamp: AT(EPOCH_FIRST), servers: [OWN] } })
+      expect(seen).toContain(`${OWN}/eth/v1/beacon/headers/finalized`)
+      expect(seen).toContain(`${OWN}/eth/v1/beacon/blocks/${String(EPOCH_FIRST)}/root`)
+      expect(seen.filter((url) => url.includes('/bootstrap/'))).toEqual([`${OWN}/eth/v1/beacon/light_client/bootstrap/${ROOT}`])
+      expect(orivons(seen)).toEqual([])
+    })
+
+    it('does not wait on Orivon\'s servers, which may be down or may disagree', async () => {
+      expect(await fetchGnosisCheckpoint(beacon({ unreachable: [GBC, PUBLICNODE] }), NOW, OWN)).toMatchObject({ ok: true, checkpoint: { root: ROOT } })
+      const outcome = await fetchGnosisCheckpoint(beacon({ head: (server) => server === OWN ? { root: ROOT, slot: EPOCH_FIRST + 10 } : { root: OTHER, slot: EPOCH_FIRST }, rootAt: (server, slot) => slot === EPOCH_FIRST ? (server === OWN ? ROOT : OTHER) : undefined }), NOW, OWN)
+      expect(outcome).toMatchObject({ ok: true, checkpoint: { root: ROOT } })
+    })
+
+    it('is none when the server cannot be reached, and Orivon\'s servers, which would answer, are not asked instead', async () => {
+      const seen: string[] = []
+      expect(await fetchGnosisCheckpoint(beacon({ unreachable: [OWN], seen }), NOW, OWN)).toEqual({ ok: false, problem: 'unreachable' })
+      expect(orivons(seen)).toEqual([])
+      expect(seen.every((url) => url.startsWith(OWN))).toBe(true)
+    })
+
+    it('is none when the server fails a check, with Orivon\'s servers asked for nothing: it will not bootstrap the block, or its head is past ten hours', async () => {
+      const seen: string[] = []
+      expect(await fetchGnosisCheckpoint(beacon({ bootstrap: () => undefined, seen }), NOW, OWN)).toEqual({ ok: false, problem: 'no-bootstrap' })
+      expect(await fetchGnosisCheckpoint(beacon({ seen }), AT(EPOCH_FIRST + 10) + 36_001, OWN)).toEqual({ ok: false, problem: 'too-old' })
+      expect(await fetchGnosisCheckpoint(beacon({ seen }), AT(EPOCH_FIRST + 10) - 16 * 60, OWN)).toEqual({ ok: false, problem: 'future' })
+      expect(orivons(seen)).toEqual([])
+    })
+
+    it('goes back an epoch of sixteen slots for a block the server will bootstrap, as the default servers do', async () => {
+      const outcome = await fetchGnosisCheckpoint(beacon({ rootAt: (_s, slot) => slot === EPOCH_FIRST - 16 ? ROOT : undefined, bootstrap: () => EPOCH_FIRST - 16 }), NOW, OWN)
+      expect(outcome).toMatchObject({ ok: true, checkpoint: { slot: EPOCH_FIRST - 16, timestamp: AT(EPOCH_FIRST - 16), servers: [OWN] } })
+    })
   })
 })
 
@@ -193,29 +226,104 @@ describe('the checkpoint a Gnosis light client is given as it starts', () => {
     expect(await fresh()).toBeUndefined()
   })
 
-  it('asks again at once, forgetting the wait after a failure, when the person names another beacon server', async () => {
-    const world: World = { down: true }
-    let own: string | undefined
-    const { fresh, get } = setup(world, { consensusRpc: () => own ?? GNOSIS_ENDPOINTS.consensusRpc })
-    expect(await fresh()).toBeUndefined()
-    world.down = false
-    own = 'https://own.example'
-    expect(await fresh()).toBe(ROOT)
-    expect(get).toHaveBeenCalledWith(`https://own.example/eth/v1/beacon/light_client/bootstrap/${ROOT}`)
+  describe('with a consensus server the person named', () => {
+    it('is that server\'s root, and Orivon\'s servers are never asked, however many times it is asked for', async () => {
+      const { fresh, get, clock } = setup({}, { consensusRpc: () => OWN })
+      expect(await fresh()).toBe(ROOT)
+      clock.ms += REUSE_MS
+      expect(await fresh()).toBe(ROOT)
+      expect(orivons(get.mock.calls.map(([url]) => url))).toEqual([])
+      expect(get).toHaveBeenCalledWith(`${OWN}/eth/v1/beacon/light_client/bootstrap/${ROOT}`)
+    })
+
+    it('is none when that server cannot be reached, though Orivon\'s would answer, and waits before it asks again', async () => {
+      const world: World = { unreachable: [OWN] }
+      const { fresh, get, clock } = setup(world, { consensusRpc: () => OWN })
+      expect(await fresh()).toBeUndefined()
+      const asked = get.mock.calls.length
+      expect(orivons(get.mock.calls.map(([url]) => url))).toEqual([])
+      world.unreachable = []
+      clock.ms += FAILURE_WAIT.firstMs - 1
+      expect(await fresh()).toBeUndefined()
+      expect(get.mock.calls.length).toBe(asked)
+      clock.ms += 1
+      expect(await fresh()).toBe(ROOT)
+      expect(orivons(get.mock.calls.map(([url]) => url))).toEqual([])
+    })
+
+    it('is none when that server will not bootstrap what it names, and when its head is past ten hours', async () => {
+      const refusing = setup({ bootstrap: () => undefined }, { consensusRpc: () => OWN })
+      expect(await refusing.fresh()).toBeUndefined()
+      const stale = setup({ head: () => ({ root: ROOT, slot: EPOCH_FIRST - 16 * 3000 }), rootAt: (_s, slot) => slot === EPOCH_FIRST - 16 * 3000 ? ROOT : undefined, bootstrap: () => EPOCH_FIRST - 16 * 3000 }, { consensusRpc: () => OWN })
+      expect(await stale.fresh()).toBeUndefined()
+      expect(orivons([...refusing.get.mock.calls, ...stale.get.mock.calls].map(([url]) => url))).toEqual([])
+    })
+
+    it('is Orivon\'s again, at once and forgetting the wait after a failure, when the person clears it', async () => {
+      const world: World = { unreachable: [OWN] }
+      let own: string | undefined = OWN
+      const { fresh, get } = setup(world, { consensusRpc: () => own })
+      expect(await fresh()).toBeUndefined()
+      own = undefined
+      expect(await fresh()).toBe(ROOT)
+      expect(get).toHaveBeenCalledWith(`${GBC}/eth/v1/beacon/headers/finalized`)
+      expect(get).toHaveBeenCalledWith(`${PUBLICNODE}/eth/v1/beacon/headers/finalized`)
+    })
+
+    it('is the named server\'s root, not the one Orivon\'s servers gave and at once, when the person names one after those were asked', async () => {
+      const world: World = {}
+      let own: string | undefined
+      const { fresh, get } = setup(world, { consensusRpc: () => own })
+      expect(await fresh()).toBe(ROOT)
+      world.head = (server) => ({ root: server === OWN ? OTHER : ROOT, slot: EPOCH_FIRST })
+      world.rootAt = (server, slot) => slot === EPOCH_FIRST ? (server === OWN ? OTHER : ROOT) : undefined
+      world.bootstrap = () => EPOCH_FIRST
+      own = OWN
+      const asked = get.mock.calls.length
+      expect(await fresh()).toBe(OTHER)
+      expect(orivons(get.mock.calls.slice(asked).map(([url]) => url))).toEqual([])
+    })
+
+    it('asks again at once, forgetting the wait after a failure, when the person names another server', async () => {
+      const world: World = { unreachable: [OWN] }
+      let own = OWN
+      const { fresh, get } = setup(world, { consensusRpc: () => own })
+      expect(await fresh()).toBeUndefined()
+      own = OWN_2
+      expect(await fresh()).toBe(ROOT)
+      expect(get).toHaveBeenCalledWith(`${OWN_2}/eth/v1/beacon/light_client/bootstrap/${ROOT}`)
+    })
+
+    it('reads an empty address as none named, and asks Orivon\'s servers', async () => {
+      const { fresh, get } = setup({}, { consensusRpc: () => '' })
+      expect(await fresh()).toBe(ROOT)
+      expect(get).toHaveBeenCalledWith(`${GBC}/eth/v1/beacon/headers/finalized`)
+    })
   })
 
-  it('leaves the servers\' addresses out of what it prints', async () => {
+  it('asks again at once, forgetting the wait after a failure, when Orivon\'s servers are down and the person then names their own', async () => {
+    const world: World = { unreachable: [GBC, PUBLICNODE] }
+    let own: string | undefined
+    const { fresh } = setup(world, { consensusRpc: () => own })
+    expect(await fresh()).toBeUndefined()
+    own = OWN
+    expect(await fresh()).toBe(ROOT)
+  })
+
+  it('leaves the servers\' addresses out of what it prints, whichever servers were asked', async () => {
     const lines: string[] = []
     const log = vi.spyOn(console, 'log').mockImplementation((line: string) => { lines.push(line) })
     const error = vi.spyOn(console, 'error').mockImplementation((line: string) => { lines.push(line) })
     try {
       await setup().fresh()
       await setup({ down: true }).fresh()
+      await setup({}, { consensusRpc: () => OWN }).fresh()
+      await setup({ down: true }, { consensusRpc: () => OWN }).fresh()
     } finally {
       log.mockRestore()
       error.mockRestore()
     }
-    expect(lines).toHaveLength(2)
+    expect(lines).toHaveLength(4)
     for (const line of lines) expect(line).not.toMatch(/https?:/)
   })
 })

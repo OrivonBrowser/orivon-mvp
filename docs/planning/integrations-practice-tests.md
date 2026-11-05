@@ -5174,7 +5174,7 @@ PT-S11-31b-1  The checkpoint Gnosis Chain's light client starts from is fetched 
   Added:     2026-11-05, S11-31b, branch wip/int-S11-31b
   Check:     That the two default Gnosis beacon servers give the same finalized head, that the block at the first slot of its epoch (16 slots of 5 s) is one the first serves a bootstrap for, and that the root is less than ten hours old when it is taken
   Why here:  The unit tests answer from recorded shapes. Only the real servers show that their finalized head, block roots and bootstrap agree today and that the numbers (slot 5 s, epoch 16 slots, first slot at 1638993340) land on a block they serve, and only a Windows and a macOS computer show it through each system's own network stack
-  Setup:     A test build of this branch on a Windows and a macOS computer with internet access, and a shell in the checkout. The opt-in live test src/protocols/verifier-host/light-client/tests/live-gnosis.test.ts, run with ORIVON_LIVE_ETH=1 and --silent=false as its header says
+  Setup:     A test build of this branch on a Windows and a macOS computer with internet access, and a shell in the checkout. The opt-in live test src/protocols/verifier-host/light-client/tests/live-gnosis.test.ts, run with ORIVON_LIVE_ETH=1, --silent=false and --reporter=verbose as its header says
   Steps:     1. Run the live test with that switch on. 2. Read the root, slot and time it prints, and open https://rpc-gbc.gnosischain.com/eth/v1/beacon/blocks/<slot>/root and https://gnosis-beacon-api.publicnode.com/eth/v1/beacon/blocks/<slot>/root in a browser. 3. Run it again a minute later
   Expected:  Step 1: the three tests pass and the log line names one root, a slot that is a multiple of 16, and an age under ten hours. Step 2: both servers name that root for that slot. Step 3: a root of the same or a later epoch
   Failure:   A refusal reading disagree or no-bootstrap while both servers answer in a browser: the slot arithmetic or the path is wrong for Gnosis. A slot that is not a multiple of 16: the epoch length of Ethereum is still in use
@@ -5205,6 +5205,22 @@ PT-S11-31b-3  A bug report written while the person's own Gnosis servers are set
   Expected:  The preview and the file hold "web3.gnosisServers": "custom" and none of the three strings
   Failure:   Any of the three strings in the preview or the file: an address or a key reached the report, by the settings listed or by a log line the scrub did not know
   Evidence:  The search's output on each system
+  Status:    open
+````
+
+````
+PT-S11-31b-4  A consensus server the person named is asked alone for the Gnosis checkpoint, and when it cannot be reached no checkpoint comes from another server
+  Added:     2026-11-05, S11-31b, branch wip/int-S11-31b
+  Check:     That with one real beacon server taken as the person's own, the finalized head, the root of the first block of its epoch and the bootstrap of that block are all answered by that server, that no request leaves for the other, and that with that server cut off the attempt ends unreachable and still asks nobody else
+  Why here:  The unit tests count the requests of a stand-in server. Only a real server shows that it answers every question the walk asks of it alone, with the flags and the bootstrap shape it really sends, and only a real cut connection shows the attempt ending in the status's words and not in a request to the servers the person chose to avoid
+  Setup:     A test build of this branch on a Windows and a macOS computer with internet access, and a shell in the checkout; the opt-in live test src/protocols/verifier-host/light-client/tests/live-gnosis.test.ts. For step 2, a way to make rpc-gbc.gnosischain.com unreachable on that computer alone (a hosts file line sending it to 0.0.0.0)
+  Steps:     1. Run the live test with ORIVON_LIVE_ETH=1, --silent=false and --reporter=verbose, as its header says. 2. Add the hosts line, run the test again, and take the line out. 3. Read, in the output of both runs, the line each beacon server's case prints
+  Expected:  Step 1: both beacon servers' cases pass, each printing a root, a slot that is a multiple of 16, an age under ten hours and a count of requests, and no request went to the other server. Step 2: the case of rpc-gbc.gnosischain.com fails with "gave no checkpoint: unreachable" while the case of gnosis-beacon-api.publicnode.com still passes
+  Failure:   A case that passes while its server is cut off: another server answered for it. A refusal reading malformed or not-finalized where the server answers in a browser: its finalized flags or its bootstrap are read in a way a real server does not send them
+  Evidence:  The output of both runs on each system
+  Status:    open
+````
+
 ### S11-31a Helios built for Gnosis Chain: the built package syncs a live Gnosis chain, rebuilds to the same file, and refuses a stale or missing checkpoint
 
 ````
@@ -5243,6 +5259,9 @@ PT-S11-31a-3  The gnosis network refuses to start without a checkpoint, with a m
   Expected:  Every line starts with `ok` and the exit status is 0: gnosis is built in with chain id 100, it refuses no checkpoint, a malformed checkpoint and the zero checkpoint with a message that says it has no built-in checkpoint, an unknown network is refused, and mainnet still starts from its own checkpoint
   Failure:   A `FAIL` line naming gnosis: the class started, or started from a zero root, which the sync would then ask a server to bootstrap
   Evidence:  The output
+  Status:    open
+````
+
 ### S11-01 The contract names an AI agent type and streamed code results; until a build runs the type, a site that declares one is shown it and refused
 
 ````
@@ -5255,6 +5274,9 @@ PT-S11-01-1  A site that declares an AI agent integration lists it under what th
   Expected:  Step 2: Helper is listed with its type in words, AI agent, and Engine with Search engine, each with an Add to browser button. Step 3: the question refuses with 'This version of Orivon cannot run AI agent integrations yet.' and offers no Add. Step 4: no AI agent group, row or error appears. Step 5: Engine is added and its row is listed under Search engine
   Failure:   Helper missing from the list in step 2: the loader skipped the type as unknown. A question that adds Helper in step 3, or a row of it in step 4: an agent was installed while no build runs one. An error or an empty group in step 4: the Integrations page does not cope with a type that has no rows. Engine refused in step 5: the refusal of one declaration reached the other
   Evidence:  A screenshot of the Uses page after step 2, of the question in step 3 and of the Integrations sidebar in step 4 on each system
+  Status:    open
+````
+
 ### S11-30 The GNOSIS_NET_0_1 official module
 
 ````

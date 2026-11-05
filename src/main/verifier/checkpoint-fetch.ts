@@ -107,6 +107,8 @@ export interface FetchOptions {
   readonly deadlineMs?: number
   /** The chain the servers follow, which fixes a slot's time, an epoch's first slot and how old a checkpoint may be; mainnet when absent. */
   readonly chain?: ChainParams
+  /** How many distinct servers an attempt needs: 2 when independent servers must agree (the default), 1 to let the one server the person named stand alone, as the consensus server and the only voice. */
+  readonly minServers?: 1 | 2
 }
 
 /**
@@ -119,12 +121,13 @@ export interface FetchOptions {
  * one. Only the consensus server is asked for a bootstrap: it is the one server the light client bootstraps from, and the
  * others vouch for the root only, so requiring a bootstrap of them would refuse roots that serve the light client. One
  * server unreachable, or any two that differ, is a failure, and so is an attempt that outlasts `ATTEMPT_DEADLINE_MS`.
+ * With `minServers: 1` and the consensus server as the only server, every check above holds of that one server alone.
  * `get` rejects when a server cannot be reached or answers with an error status, with `NotFoundAnswer` on a 404, and with
  * `MalformedAnswer` when what came back is not JSON.
  */
 export async function fetchAgreedCheckpoint (get: (url: string) => Promise<unknown>, servers: readonly string[], consensusRpc: string, nowSeconds: number, options: FetchOptions = {}): Promise<FetchOutcome> {
   const distinct = [...new Set(servers)]
-  if (distinct.length < 2) return { ok: false, problem: 'too-few-servers' }
+  if (distinct.length < (options.minServers ?? 2)) return { ok: false, problem: 'too-few-servers' }
   let expired = false
   let timer: ReturnType<typeof setTimeout> | undefined
   const deadline = new Promise<FetchOutcome>((resolve) => {

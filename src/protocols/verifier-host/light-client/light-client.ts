@@ -197,6 +197,8 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
   const reportedWrongChain = new Set<string>()
   /** Whether this attempt failed because none of the execution servers the person named is of the chain. */
   let noneOfTheChain = false
+  /** Whether this attempt failed because the consensus server the person named gave no checkpoint, and none may come from another server. */
+  let noOwnCheckpoint = false
   /** Drops a server of the person's that is not of the chain the client follows, and fails the start when none is. */
   const dropWrongChain = async (): Promise<void> => {
     if (config.ownServers?.execution !== true) return
@@ -324,13 +326,17 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
     }
     if (renewed !== undefined && BLOCK_ROOT_PATTERN.test(renewed)) return renewed
     // The config's root was fetched when the host started; for a chain that ships no checkpoint it may be past its age by now, and a client started from one is not safe.
-    if (!chain.checkpointShipped) throw new Error(`no recent ${chain.name} checkpoint could be fetched`)
+    if (!chain.checkpointShipped) {
+      noOwnCheckpoint = config.ownServers?.consensus === true
+      throw new Error(noOwnCheckpoint ? `the consensus server named for ${chain.name} could not give a recent checkpoint` : `no recent ${chain.name} checkpoint could be fetched`)
+    }
     return config.checkpoint
   }
 
   const run = async (attempt: number): Promise<void> => {
     problems.clear()
     noneOfTheChain = false
+    noOwnCheckpoint = false
     setState({ state: 'syncing', since: Date.now() })
     try {
       await dropWrongChain()
@@ -366,7 +372,7 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
       const trouble = ownTrouble()
       const reason = plain ?? (trouble === undefined ? clean(message(error)) : `${trouble} (${clean(message(error))})`)
       // Only a failure that is the person's servers' is put on them: a clock, or Orivon's own server, may be why the rest fail.
-      const theirs = plain === undefined && (noneOfTheChain || trouble !== undefined || (config.ownServers?.consensus === true && bootstrapFetchFailed(error)))
+      const theirs = plain === undefined && (noneOfTheChain || noOwnCheckpoint || trouble !== undefined || (config.ownServers?.consensus === true && bootstrapFetchFailed(error)))
       setState({ state: 'failed', reason, retryAt: Date.now() + delay, ...(bootstrapMissing(error) && { bootstrapMissing: true as const }), ...(theirs && { ownServersFailed: true as const }) })
       setTimeout(() => { void run(attempt + 1) }, delay).unref()
     }
