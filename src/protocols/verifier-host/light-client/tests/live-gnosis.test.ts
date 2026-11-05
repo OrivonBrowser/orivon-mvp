@@ -5,7 +5,7 @@ import { fetchGnosisCheckpoint } from '../../../../main/verifier/gnosis-checkpoi
 import { CHAIN_PARAMS } from '../../chain-params.js'
 import { checkChain } from '../chain-check.js'
 
-// Opt-in, live: ORIVON_LIVE_ETH=1 npx vitest run src/protocols/verifier-host/light-client/tests/live-gnosis.test.ts
+// Opt-in, live: ORIVON_LIVE_ETH=1 npx vitest run --silent=false src/protocols/verifier-host/light-client/tests/live-gnosis.test.ts
 // It contacts Gnosis Chain's default beacon and execution servers, so no ordinary run does. It proves the numbers of chain-params.ts against what the
 // two beacon servers say of themselves, then fetches the checkpoint a Gnosis light client would start from by the rule the host follows, and asks each
 // execution server for its chain id. Nothing here starts a light client.
