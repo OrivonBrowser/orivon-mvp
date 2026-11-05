@@ -324,7 +324,7 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
       if (failing !== undefined) return { status: 'failing', reason: failingWords(failing), since: failing.since, strikes: failing.strikes }
       if (lives.get(principal)?.state === 'starting') return { status: 'starting' }
       if (refusals.get(principal) === 'at-capacity') return { status: 'needs-setup', reason: TOO_MANY }
-      return unstarted.has(principal) ? { status: 'needs-setup', reason: NOT_STARTED } : undefined
+      return unstarted.has(principal) ? { status: 'needs-setup', reason: NOT_STARTED, startFailed: true } : undefined
     },
     refusalOf: (principal) => refusals.get(principal),
     strike (principal, kind, reason) {

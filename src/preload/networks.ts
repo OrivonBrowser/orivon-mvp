@@ -28,7 +28,7 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
       const result: unknown = await ipcRenderer.invoke(NETWORKS_COMMAND_CHANNEL, { type: 'setSwitch', id, on } satisfies NetworksCommand)
       return result === true
     },
-    /** "Report this problem" on a card that failed: asks main to open the report about that card's failure, and close the popup. Names the card only. */
+    /** "Report this problem" on a card that failed: asks main to open the report about that failure, and close the popup. Names the card, or the integration by its row id, and nothing else. */
     reportProblem: (id: string): void => {
       void ipcRenderer.invoke(NETWORKS_COMMAND_CHANNEL, { type: 'reportProblem', id } satisfies NetworksCommand)
     },

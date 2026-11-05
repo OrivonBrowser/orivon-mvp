@@ -113,7 +113,7 @@ for (const scheme of SCHEMES) {
         await page.evaluate(() => { window.scrollTo(0, 0) })
         await page.mouse.move(1270, 20)
         await state(check, app, `payments-health-unreadable-${scheme}`, {
-          expected: 'orivon://integrations/health is open with "Health" selected and an amber dot after its name. A framed card is named "Direct transfer (built in)" with a small grey line "Payment · Built in", and its status line reads "Failing: a payment is stuck: a saved payment could not be read" (the first word may be set apart from the rest) followed by a small grey "since" and a clock time, with the small button "Details". Other built-in integrations may have cards of their own. Cards share the same left and right edges, the words wrap inside the card and nothing overlaps or is cut.',
+          expected: 'orivon://integrations/health is open with "Health" selected and an amber dot after its name. A framed card is named "Direct transfer (built in)" with a small grey line "Payment · Built in", and its status line reads "Failing: a payment is stuck: a saved payment could not be read" (the first word may be set apart from the rest) followed by a small grey "since" and a clock time, with the small buttons "Details" and "Report this problem". Other built-in integrations may have cards of their own. Cards share the same left and right edges, the words wrap inside the card and nothing overlaps or is cut.',
           action: 'Started a profile whose saved payments file holds one record the browser cannot read, and opened orivon://integrations/health.',
           ignore: [SINCE_TIME]
         })

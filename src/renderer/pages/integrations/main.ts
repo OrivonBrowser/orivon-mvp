@@ -47,6 +47,7 @@ function context (): PageContext {
     canAddFromSite: state.canAddFromSite,
     canFindOne: state.canFindOne,
     canFindSource: state.canFindSource,
+    canReportProblem: state.canReportProblem,
     request: async <T>(type: string, body?: object) => await state.request<T>(type, body),
     navigate,
     openPage: (page, path) => { void state.openPage(page, path) },

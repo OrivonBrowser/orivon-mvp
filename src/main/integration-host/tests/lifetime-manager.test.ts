@@ -110,6 +110,14 @@ describe('what starts with the browser', () => {
     expect(logs.join('\n')).toContain('background')
   })
 
+  it('does not call a host that was refused for the cap a failure of Orivon\'s: the person can make room', async () => {
+    const { manager } = rig({ backgrounds: ['a'], refuse: { [principalOf('a')]: { ok: false, reason: 'at-capacity' } } })
+    await manager.launch()
+    const condition = manager.conditionOf(principalOf('a'))
+    expect(condition).toMatchObject({ status: 'needs-setup' })
+    expect(condition).not.toHaveProperty('startFailed')
+  })
+
   it('never lets a failed launch end the browser', async () => {
     const { manager, pool, logs } = rig({ backgrounds: ['a', 'b'] })
     vi.mocked(pool.acquire).mockRejectedValueOnce(new Error('no session'))
@@ -447,10 +455,10 @@ describe('a host that failed and is not up', () => {
 })
 
 describe('a background host that did not start', () => {
-  it('shows as needing setup, and is tried again after the retry time', async () => {
+  it('shows as needing setup, marked as Orivon\'s own failure, and is tried again after the retry time', async () => {
     const { manager, pool, fire, time } = rig({ backgrounds: ['a'], refuse: { [principalOf('a')]: { ok: false, reason: 'failed', detail: 'no session' } } })
     await manager.launch()
-    expect(manager.conditionOf(principalOf('a'))).toMatchObject({ status: 'needs-setup' })
+    expect(manager.conditionOf(principalOf('a'))).toMatchObject({ status: 'needs-setup', startFailed: true })
     time.at += RETRY_AFTER_MS
     fire()
     await settle()

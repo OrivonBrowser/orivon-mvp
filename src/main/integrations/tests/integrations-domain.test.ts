@@ -1,12 +1,17 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WebContents } from 'electron'
 import type { Integration } from '../../../contracts/index.js'
 import { integrationsDomain } from '../integrations-domain.js'
 import type { DomainReply, IntegrationsDomainDeps } from '../integrations-domain.js'
+import type { IntegrationHealth } from '../../../integrations/health.js'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
+import { integrationNotes } from '../integration-problems.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
+import { defaultHealth } from '../page-rows.js'
 import type { ModuleFacts, PageList } from '../page-rows.js'
 import { askEachTimeRow, linkSchemesSource } from '../builtins/link-schemes.js'
 import { loadOrderOf, loadingSource } from '../builtins/loading.js'
@@ -53,9 +58,9 @@ const withMine = (): IntegrationsService => {
 describe('the integrations domain: what it lists', () => {
   it('says whether this is a private window and which controls the build has', async () => {
     const ask = domainOver(open())
-    expect(await ask({ type: 'context' })).toEqual({ isPrivate: false, canAddFromSite: false, canFindOne: false, canFindSource: false })
-    const equipped = domainOver(open(), { installFrom: async () => ({ ok: true }), findOne: () => {}, findSource: () => {} })
-    expect(await equipped({ type: 'context' })).toEqual({ isPrivate: false, canAddFromSite: true, canFindOne: true, canFindSource: true })
+    expect(await ask({ type: 'context' })).toEqual({ isPrivate: false, canAddFromSite: false, canFindOne: false, canFindSource: false, canReportProblem: false })
+    const equipped = domainOver(open(), { installFrom: async () => ({ ok: true }), findOne: () => {}, findSource: () => {}, openReport: () => {} })
+    expect(await equipped({ type: 'context' })).toEqual({ isPrivate: false, canAddFromSite: true, canFindOne: true, canFindSource: true, canReportProblem: true })
   })
 
   it('offers no add from a site in a private window, whatever the build has', async () => {
@@ -650,5 +655,109 @@ describe('the integrations domain: the row of an installed extension', () => {
   it('does not set the private-windows switch of an extension row', async () => {
     const ask = domainOver(withExtension(), { extensions: { setEnabled: async () => {}, uninstall: async () => {} } })
     expect(await ask({ type: 'setPrivateWindows', id: ROW.id, allowed: true })).toEqual({ ok: false, reason: 'wrong-state' })
+  })
+})
+
+describe('the integrations domain: a report about an integration that failed', () => {
+  const MINE_ID = 'https://site.example#mine'
+  const FAILING: IntegrationHealth = { status: 'failing', reason: 'did not answer 3 times', since: 1_700_000_000_000, strikes: 3 }
+  const NOT_STARTED: IntegrationHealth = { status: 'needs-setup', reason: 'Could not start in the background', startFailed: true }
+  const health = new Map<string, IntegrationHealth>()
+  let noted: NewProblem[] = []
+
+  beforeEach(() => {
+    health.clear()
+    noted = []
+    integrationNotes.clear()
+    setProblemNoter((problem) => { noted.push(problem); return String(noted.length).padStart(16, '0') })
+  })
+  afterEach(() => {
+    setProblemNoter(() => undefined)
+    integrationNotes.clear()
+  })
+
+  function reporting (extra: Partial<IntegrationsDomainDeps> = {}) {
+    const opened: Array<[string, unknown]> = []
+    const ask = domainOver(withMine(), { healthOf: (entry) => health.get(entry.id) ?? defaultHealth(entry), openReport: (path, who) => { opened.push([path, who]) }, now: () => 1_000_000, ...extra })
+    return { ask, opened }
+  }
+
+  it('notes a failing integration in words that name no site, and opens the report at its note', async () => {
+    health.set(MINE_ID, FAILING)
+    const { ask, opened } = reporting()
+    expect(await ask({ type: 'reportProblem', id: MINE_ID })).toEqual({ ok: true })
+    expect(noted).toHaveLength(1)
+    expect(noted[0]).toMatchObject({ area: 'integration', summary: 'An integration you installed (network node): Failing.', code: 'failing' })
+    expect(noted[0]?.detail).toContain(MINE_ID)
+    expect(opened).toEqual([['/problem/0000000000000001', caller]])
+  })
+
+  it('names a built-in that failed by its own name, and does the same for one Orivon could not start', async () => {
+    health.set('builtin:ens', NOT_STARTED)
+    const { ask, opened } = reporting()
+    expect(await ask({ type: 'reportProblem', id: 'builtin:ens' })).toEqual({ ok: true })
+    expect(noted[0]).toMatchObject({ summary: 'ENS: Could not start.', code: 'not-started' })
+    expect(opened).toHaveLength(1)
+  })
+
+  it('shares the note with the popup: a failure noted there is not noted again by a press here, and a press does not note it twice', async () => {
+    health.set(MINE_ID, FAILING)
+    integrationNotes.sync([{ id: MINE_ID, name: 'MINE', typeWords: 'network node', health: FAILING }], 999_000)
+    const { ask, opened } = reporting()
+    await ask({ type: 'reportProblem', id: MINE_ID })
+    await ask({ type: 'reportProblem', id: MINE_ID })
+    expect(noted).toHaveLength(1)
+    expect(opened.map(([path]) => path)).toEqual(['/problem/0000000000000001', '/problem/0000000000000001'])
+    expect(integrationNotes.reportPath(MINE_ID)).toBe('/problem/0000000000000001')
+  })
+
+  it('opens the plain report form when diagnostics took no note', async () => {
+    health.set(MINE_ID, FAILING)
+    setProblemNoter(() => undefined)
+    const { ask, opened } = reporting()
+    expect(await ask({ type: 'reportProblem', id: MINE_ID })).toEqual({ ok: true })
+    expect(opened).toEqual([['/', caller]])
+  })
+
+  it('opens nothing for an integration that works, starts, waits for the person or is off, and notes nothing', async () => {
+    const { ask, opened } = reporting()
+    for (const waiting of [{ status: 'working' }, { status: 'starting' }, { status: 'needs-setup', reason: 'no node' }, { status: 'needs-ok', reason: 'new publisher' }, { status: 'off' }] as const) {
+      health.set(MINE_ID, waiting)
+      expect(await ask({ type: 'reportProblem', id: MINE_ID })).toEqual({ ok: false, reason: 'wrong-state' })
+    }
+    expect(opened).toEqual([])
+    expect(noted).toEqual([])
+  })
+
+  it('opens nothing for an integration that is not there, or one Orivon turned off', async () => {
+    health.set(MINE_ID, FAILING)
+    const { ask, opened } = reporting()
+    expect(await ask({ type: 'reportProblem', id: 'https://gone.example#x' })).toEqual({ ok: false, reason: 'unknown-entry' })
+    const switchedOff = reporting({ revocationOf: (entry) => entry.id === MINE_ID ? 'It sent addresses away.' : undefined })
+    expect(await switchedOff.ask({ type: 'reportProblem', id: MINE_ID })).toEqual({ ok: false, reason: 'wrong-state' })
+    expect(opened).toEqual([])
+    expect(switchedOff.opened).toEqual([])
+    expect(noted).toEqual([])
+  })
+
+  it.each([
+    ['no id', {}],
+    ['an id that is not text', { id: 7 }],
+    ['an empty id', { id: '' }],
+    ['an id past the longest the registry takes', { id: 'x'.repeat(1025) }],
+    ['a note id in place of a row', { id: '0000000000000001', problemId: '0000000000000001' }]
+  ])('refuses %s, and opens nothing', async (_, body) => {
+    health.set(MINE_ID, FAILING)
+    const { ask, opened } = reporting()
+    expect(await ask({ type: 'reportProblem', ...body })).toMatchObject({ ok: false })
+    expect(opened).toEqual([])
+    expect(noted).toEqual([])
+  })
+
+  it('cannot be done in a build with no way to open the report', async () => {
+    health.set(MINE_ID, FAILING)
+    const ask = domainOver(withMine(), { healthOf: (entry) => health.get(entry.id) ?? defaultHealth(entry) })
+    expect(await ask({ type: 'reportProblem', id: MINE_ID })).toEqual({ ok: false, reason: 'unavailable' })
+    expect(noted).toEqual([])
   })
 })

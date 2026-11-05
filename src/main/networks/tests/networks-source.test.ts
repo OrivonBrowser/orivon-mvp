@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_LOAD_ORDER, moveRow, setMode, withIpfsSource } from '../../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../../protocols/resolution/load-order.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
@@ -6,6 +6,7 @@ import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import type { LocalNodeState } from '../../../protocols/local-node/protocol.js'
 import type { NymState } from '../../route/nym-status.js'
 import type { LightClientView } from '../../verifier/status-view.js'
+import { integrationNotes } from '../../integrations/integration-problems.js'
 import { createNetworksSource, isNetworkId, switchSetting } from '../networks-source.js'
 import type { NetworksEnv, ProcessMetric } from '../networks-source.js'
 import type { IntegrationFacts } from '../networks-view.js'
@@ -330,6 +331,102 @@ describe('the integrations in the view', () => {
 
   it('draws none when the build keeps no integrations', () => {
     expect(createNetworksSource(rig().env).view().integrations).toEqual([])
+  })
+})
+
+describe('noting an integration that failed', () => {
+  const NODE = 'https://x.eth#node'
+  const FAILING: IntegrationFacts['health'] = { status: 'failing', reason: 'did not answer 3 times', since: 1, strikes: 3 }
+  const NOT_STARTED: IntegrationFacts['health'] = { status: 'needs-setup', reason: 'Could not start in the background', startFailed: true }
+  const listing = { health: FAILING as IntegrationFacts['health'], time: 5_000_000 }
+
+  beforeEach(() => { integrationNotes.clear() })
+  afterEach(() => { setProblemNoter(() => undefined); integrationNotes.clear() })
+
+  function noter () {
+    const asked: NewProblem[] = []
+    setProblemNoter((problem) => {
+      asked.push(problem)
+      return problem.area === 'integration' ? String(asked.length).padStart(16, '0') : undefined
+    })
+    return asked
+  }
+
+  function sourceOf (): ReturnType<typeof createNetworksSource> {
+    listing.health = FAILING
+    listing.time = 5_000_000
+    return createNetworksSource({ ...rig().env, now: () => listing.time, integrations: {
+      list: () => [{ id: NODE, name: 'X node', typeWords: 'Ethereum node', health: listing.health }],
+      onChange: () => () => {}
+    } })
+  }
+
+  it('notes a failing integration when the popup\'s view is read, with words that name no site, and flags its card', () => {
+    const asked = noter()
+    const source = sourceOf()
+    expect(source.view().integrations).toEqual([{ id: NODE, name: 'X node', typeWords: 'Ethereum node', state: 'Failing: did not answer 3 times', tone: 'bad', canReport: true }])
+    expect(asked).toHaveLength(1)
+    expect(asked[0]).toMatchObject({ area: 'integration', summary: 'An integration you installed (Ethereum node): Failing.', code: 'failing' })
+    expect(source.reportPath(NODE)).toBe('/problem/0000000000000001')
+  })
+
+  it('notes an integration Orivon could not start, and not one that waits for the person', () => {
+    const asked = noter()
+    const source = sourceOf()
+    listing.health = NOT_STARTED
+    expect(source.view().integrations).toMatchObject([{ id: NODE, state: 'Could not start in the background', canReport: true }])
+    expect(asked[0]?.summary).toBe('An integration you installed (Ethereum node): Could not start.')
+    listing.health = { status: 'needs-setup', reason: 'no Bitcoin node' }
+    const waiting = source.view().integrations[0]
+    expect(waiting).toMatchObject({ id: NODE, state: 'Needs setup: no Bitcoin node' })
+    expect(waiting).not.toHaveProperty('canReport')
+    expect(source.reportPath(NODE)).toBeUndefined()
+    expect(asked).toHaveLength(1)
+  })
+
+  it('flags no card, and opens no report, while diagnostics made no note', () => {
+    const source = sourceOf()
+    expect(source.view().integrations[0]).not.toHaveProperty('canReport')
+    expect(source.reportPath(NODE)).toBeUndefined()
+  })
+
+  it('notes a failure that goes on once a minute and not on every draw', () => {
+    const asked = noter()
+    const source = sourceOf()
+    source.view()
+    listing.time += 2_000
+    source.view()
+    source.view()
+    expect(asked).toHaveLength(1)
+    listing.time += 58_000
+    source.view()
+    expect(asked).toHaveLength(2)
+  })
+
+  it('forgets an integration that works again, and flags no card for it', () => {
+    noter()
+    const source = sourceOf()
+    source.view()
+    listing.health = { status: 'working' }
+    expect(source.view().integrations).toEqual([])
+    expect(source.reportPath(NODE)).toBeUndefined()
+  })
+
+  it('notes nothing for the toolbar dot or for the states a bug report reads', () => {
+    const asked = noter()
+    const source = sourceOf()
+    expect(source.dot()).toBe('amber')
+    expect(source.states()).toHaveLength(4)
+    expect(asked).toEqual([])
+    expect(source.reportPath(NODE)).toBeUndefined()
+  })
+
+  it('still answers a node card by its name, and nothing for a name that is neither a card nor a noted integration', () => {
+    noter()
+    const source = sourceOf()
+    source.view()
+    expect(source.reportPath('ipfs')).toBe('/')
+    for (const id of ['https://other.example#node', '', 5, undefined, null, '0000000000000001']) expect(source.reportPath(id)).toBeUndefined()
   })
 })
 

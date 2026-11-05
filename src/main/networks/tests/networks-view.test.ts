@@ -265,6 +265,16 @@ describe('the integrations that do not work', () => {
     ])
   })
 
+  it('says that Orivon could not start an integration, not that the person owes a setup', () => {
+    expect(integrationCards([
+      fact('a', { status: 'needs-setup', reason: 'Could not start in the background', startFailed: true }),
+      fact('b', { status: 'needs-setup', reason: 'Too many integrations run in the background' })
+    ])).toEqual([
+      { id: 'a', name: 'Row a', typeWords: 'Ethereum node', state: 'Could not start in the background', tone: 'busy' },
+      { id: 'b', name: 'Row b', typeWords: 'Ethereum node', state: 'Needs setup: Too many integrations run in the background', tone: 'busy' }
+    ])
+  })
+
   it('names an integration that waits for the person to accept its publisher, with the two buttons that answer it', () => {
     expect(integrationCards([fact('a', { status: 'needs-ok', reason: 'new publisher' })])).toEqual([
       { id: 'a', name: 'Row a', typeWords: 'Ethereum node', state: 'Needs your OK: new publisher', tone: 'busy', needsOk: true }

@@ -2,14 +2,14 @@
 
 **What lives here.** What the toolbar's Available networks button shows and does: a card for each node Orivon runs
 on this computer (the Ethereum light client, the IPFS node, the Swarm node, the Nym tunnel), with a status word, a switch,
-one sentence on what the node does for the person, and the figures known of it. Under them, a card for each installed integration, and for the built-in Account, that is failing or waits for the person, with a button into the Integrations page. A node's card that failed also offers a report about it.
+one sentence on what the node does for the person, and the figures known of it. Under them, a card for each installed integration, and for the built-in Account, that is failing or waits for the person, with a button into the Integrations page. A node's card that failed, and the card of an integration that failed or that Orivon could not start, also offer a report about it.
 Seven files, from the facts to the window:
 
 | File | What it is |
 |---|---|
 | `networks-view.ts` | pure: the facts of the four nodes and of the installed integrations in, the cards and the toolbar dot out (statuses, notes, figures, the colour of the dot) |
 | `networks-problems.ts` | pure: a card that failed, and the facts it was built from, in; the problem to note (area, the card's words, a short code, the detail) out |
-| `networks-source.ts` | gathers the facts from injected sources, builds the view, notes each node's card that failed, and moves a card's switch by the setting Settings uses for the same thing; Electron-free |
+| `networks-source.ts` | gathers the facts from injected sources, builds the view, notes each node's card that failed and each integration that failed, and moves a card's switch by the setting Settings uses for the same thing; Electron-free |
 | `nym-watch.ts` | Nym as the popup reads it: joins the routes' Nym on the first read or subscription that finds the routes published, so a subscription made earlier is not lost; also the default tunnel and the active tunnel integration as the routes read them, which the cards name; Electron-free |
 | `networks-runner.ts` | the one file that touches live things: the verifier, the two nodes, Nym, the registry's health and `app.getAppMetrics()`; it also tells diagnostics where to read the nodes' state for a report |
 | `builtins-runner.ts` | the same live things for the built-in integrations: the rows that mirror a setting or an extension, and the health every row reports (`ctx.integrationHealth`) |
@@ -19,7 +19,7 @@ Seven files, from the facts to the window:
 **Tied to Electron.** `networks-runner.ts`, `builtins-runner.ts`, `networks-panel.ts` and `integration-actions.ts` (through `../consent/ask-caller.ts`) import `electron`; the other three are pure and run under
 plain vitest.
 
-**What it depends on.** [`../diagnostics/`](../diagnostics/) (`problem-hook.ts` and the `NewProblem` type, to note a card that failed and find the report about it; `network-hook.ts`, which the runner fills), [`../verifier/`](../verifier/) (the light client view, the node subsystems, the traffic the
+**What it depends on.** [`../diagnostics/`](../diagnostics/) (`problem-hook.ts` and the `NewProblem` type, to note a card that failed and find the report about it; `network-hook.ts`, which the runner fills), [`../integrations/integration-problems.ts`](../integrations/integration-problems.ts) (the note of an integration that failed, which the Integrations page shares), [`../verifier/`](../verifier/) (the light client view, the node subsystems, the traffic the
 verifier host counted, process info), [`../route/`](../route/) (Nym's state, tunnels and process, as types and through
 `ctx.routes`), [`../settings/`](../settings/) (the store and the keys), [`../permissions/popover-view.ts`](../permissions/popover-view.ts),
 `../ipc/networks-ipc.ts`, `../shell/theme-colors.ts`, [`../../protocols/local-node/`](../../protocols/local-node/) (types), and, for `builtins-runner.ts`,
@@ -65,6 +65,14 @@ by the process id the supervisor holds, or by service name when it has none; CPU
 
 **An integration that does not work is a card, never a notice.** `integrationCards` keeps the installed rows that are on and whose health is
 failing or needs setup, one card for a declaration however many codes it answers, in words (`Failing: did not answer 3 times`, `Needs
-setup: no Bitcoin node`). A built-in row is not here: the four cards above are the built-ins that run. The card's button asks main to
+setup: no Bitcoin node`; for one Orivon could not start, the reason alone, since the person owes nothing). A built-in row is not here except the Account: the four cards above are the other built-ins that run. The card's button asks main to
 close the popup and open the Integrations page at its Health view; the popup says only that it was pressed, and the address is fixed in
 the main process. The dot goes amber while any card shows and stays red for a node that failed.
+
+**An integration that failed is noted when the popup shows its card, and the card says so only once the note was made.** `networks-source.ts`
+gives the facts of every integration to `../integrations/integration-problems.ts`, which notes a row that is failing or that Orivon could not start
+and forgets one that works again, with the same once-a-minute rule as a node's card. The words are fixed, since they reach a report's
+`diagnostics` block: a built-in is named, and an installed integration is only `An integration you installed (Ethereum node): Failing.`,
+never its name or its site, which go in the log. The Health view of the Integrations page notes through the same object, so one failure is one note
+whichever of the two asks for a report. The card carries `canReport` only when diagnostics took the note (it can be off), and the press sends the
+row's id: `reportPath` answers for an id that was noted and for no other, so a page cannot name a note.
