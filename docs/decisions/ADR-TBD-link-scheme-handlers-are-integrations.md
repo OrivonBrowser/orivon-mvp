@@ -71,8 +71,10 @@ because it forgets the choice. A scheme the browser does not route by name gains
 chosen for it, and keeps it at each start. A downgrade loses the choices made after the migration, as the older version
 reads the file the migration set aside; the copy is the way back.
 
-An id of the form `links-<scheme>` is the browser's own for a row that only remembers a choice: an integration that
-declares that id for one scheme is treated as such a row, which is removed, not left idle, when the choice is taken back.
+An id that starts with `links-` is the browser's own for a row that only remembers a choice, which is removed, not left idle,
+when the choice is taken back. The loader skips a manifest's `link-scheme` entry whose id starts that way on a fresh read and lists
+it among the entries it ignored, so the id alone tells a choice row from an installed integration. A manifest the browser pinned
+keeps the entry, and the site's page of what it brings does not offer it.
 
 ## Reversibility
 

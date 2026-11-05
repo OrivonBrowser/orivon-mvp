@@ -117,6 +117,8 @@ export const integrationInstallSubsystem: Subsystem = {
     }
     await restoreInstalledStandards({ integrations, bundles, registry: standards.registry })
     publishIntegrationInstall(ctx, install)
+    // A Delete that could not take the libraries or files of a site with its last integration left them: nothing else asks again.
+    await install.releaseLeftovers().catch((error: unknown) => { console.warn(`[integrations] what deleted sites left was not released: ${String(error)}`) })
     // The sites the integrations came from are looked at whether or not a tab of theirs is open: a name can move or change hands at any time.
     const { updates } = install
     if (updates !== undefined) {

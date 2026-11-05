@@ -1,13 +1,23 @@
 // Deleting a site's data as an ordered list of named steps, behind a list of refusals checked before any step. See README.md.
 // A step that fails is logged and the others still run: a half-deleted site must not be left half-served.
 // The steps that need a session or the IPFS node are built here from the dependencies they take, so they run under plain vitest.
+import type { Release } from '../integrations/remove-integration.js'
 import type { CopySession } from '../site-storage/site-storage-runner.js'
 
 export interface DeleteStep {
   /** What a person is told when this step failed, in words that follow "could not delete everything:". */
   readonly name: string
   readonly run: (origin: string) => Promise<void> | void
+  /**
+   * Set on a step that a second Delete does not retry: a whole sentence, which says what stayed and what can be done about it, told instead of
+   * the name and without "Try again".
+   */
+  readonly later?: string
 }
+
+/** The step names that stand for what the IPFS node kept, in the site's own code and in the integrations it added. */
+const FILES_KEPT = 'files kept through IPFS'
+const FILES_KEPT_LATER = 'Orivon\'s IPFS node did not let go of files the site or an integration it added kept, and deleting again does not retry them. Clearing Cached files under Privacy removes them, along with everything else the node keeps for other sites and integrations.'
 
 /** The step that forgets where the person chose the site loads from; `forget` is the store's own. */
 export function loadChoicesStep (forget: (origin: string) => void): DeleteStep {
@@ -33,6 +43,14 @@ export function walletConnectionsStep (forget: (origin: string) => void, grantsS
       forget(origin)
     }
   }
+}
+
+/**
+ * The step that forgets the wallet connections and address choices of the integrations that were removed, which `walletConnectionsStep` spared while they
+ * were installed. After their removal; `forget` is the wallet's own and throws when the choices could not be kept, so the step is named.
+ */
+export function removedConnectionsStep (forget: (origin: string) => void): DeleteStep {
+  return { name: 'wallet connections of the integrations removed', run: forget }
 }
 
 /**
@@ -68,37 +86,130 @@ export function onTheFlyStep (forget: (origin: string) => Promise<void> | void):
   return { name: 'integrations it ran for itself', run: forget }
 }
 
+/** What the person ticked on the Delete question, item by item: the ids of the installed integrations and of the extensions that go with the site. Every other item the site added stays in the browser. */
+export interface DeleteChoice {
+  readonly integrations: readonly string[]
+  readonly extensions: readonly string[]
+}
+
+/** Nothing ticked: the Delete of a site takes none of what it added to the browser. */
+export const KEEP_ALL: DeleteChoice = { integrations: [], extensions: [] }
+
+/** What the removal of one integration answers: it went, with a note when the IPFS node did not let go of what it kept; or it stayed, and why. */
+export type IntegrationRemoval = { readonly ok: true, readonly keptFilesRemain?: boolean } | { readonly ok: false, readonly reason: string }
+
 export interface ProvidedIntegrationsDeps {
-  /** The integrations the origin added to the browser, each by the id the removal takes. */
-  readonly providedBy: (origin: string) => ReadonlyArray<{ readonly id: string }>
+  /** The integrations the origin added to the browser, each by the id the removal takes and the principal it runs as (a widget has none). */
+  readonly providedBy: (origin: string) => ReadonlyArray<{ readonly id: string, readonly principal?: string }>
+  /** The ids the person ticked to remove; an id the origin did not add is ignored, and every other integration stays. */
+  readonly chosen: readonly string[]
   /** `removeIntegration`, through the one queue installs share; a refusal comes back as a reason. */
-  readonly remove: (id: string) => Promise<{ readonly ok: true } | { readonly ok: false, readonly reason: string }>
-  /** Forgets the version of the site the person kept the old one of, which a removal that left nothing behind has forgotten already. */
-  readonly forgetKeptVersion?: (origin: string) => void
+  readonly remove: (id: string) => Promise<IntegrationRemoval>
+  /** Told of each integration that went, with its principal, so the steps after this one can forget what the plan spared while it was installed. */
+  readonly removed?: (origin: string, gone: { readonly id: string, readonly principal?: string }, result: Extract<IntegrationRemoval, { ok: true }>) => void
 }
 
 /**
- * The step that takes away what the site added to the browser: each integration it installed goes through the removal an
- * install is taken back by (its host, its code grants, its record and rows, the standard it defined, and with the last one the
- * files it ran from), so a deleted site leaves nothing of its own running or granted. Every integration is tried even when
- * one is refused, and the step fails when any was, so the person is told. Runs after the site's own grants and choices and
- * before its storage, so no integration is left running over data that is gone.
+ * The step that takes away the integrations of the site that the person ticked: each goes through the removal an
+ * install is taken back by (its host, its code grants, its record and rows, the standard it defined, what its code kept in the IPFS node,
+ * and with the last one the files it ran from), so it leaves nothing of its own running or granted. The others stay installed and keep what they hold under their own principal.
+ * Every ticked integration is tried even when one is refused, and the step fails when any was, so the person is told. Runs after the site's
+ * own grants and choices and before its storage, so no integration is left running over data that is gone.
  */
 export function integrationsStep (deps: ProvidedIntegrationsDeps): DeleteStep {
   return {
     name: 'integrations',
     run: async (origin) => {
+      const provided = deps.providedBy(origin)
+      const going = provided.filter(({ id }) => deps.chosen.includes(id))
       const failures: string[] = []
-      for (const { id } of deps.providedBy(origin)) {
+      for (const each of going) {
         try {
-          const removed = await deps.remove(id)
-          if (!removed.ok) failures.push(`${id} (${removed.reason})`)
+          const removed = await deps.remove(each.id)
+          if (removed.ok) deps.removed?.(origin, each, removed)
+          else failures.push(`${each.id} (${removed.reason})`)
         } catch (error) {
-          failures.push(`${id} (${String(error)})`)
+          failures.push(`${each.id} (${String(error)})`)
         }
       }
       if (failures.length > 0) throw new Error(`could not remove ${failures.join(', ')}`)
-      deps.forgetKeptVersion?.(origin)
+    }
+  }
+}
+
+/** What the sites that `releasedStep` could not clean are told: Orivon asks again when it starts. */
+const RELEASE_LATER = 'Orivon could not remove the libraries and files the integrations of the site left behind, and tries again the next time it starts.'
+
+/**
+ * The step that lets go of what the site kept only while it had an integration here (its libraries, the files it ran from, the version the person
+ * kept the old one of) once none is left. After the removals, so it also sweeps a site that added nothing but a library, which no removal of an
+ * integration would. A site that still has one, or holds nothing here, is left alone. `release` answers `stuck` or rejects when something stayed.
+ */
+export function releasedStep (release: (origin: string) => Promise<Release>): DeleteStep {
+  return {
+    name: 'libraries and files its integrations left',
+    later: RELEASE_LATER,
+    run: async (origin) => {
+      if (await release(origin) === 'stuck') throw new Error('what the integrations of the site left behind could not be removed')
+    }
+  }
+}
+
+/**
+ * The step that tells the person when the IPFS node did not let go of what a removed integration kept. The removal of an integration forgets its
+ * files itself and only warns when the node refuses, and a removed integration is no longer listed as keeping anything, so this is the one place the
+ * Delete can say so. `remain` holds the origins whose removal reported it.
+ */
+export function removedFilesStep (remain: Set<string>): DeleteStep {
+  return {
+    name: FILES_KEPT,
+    later: FILES_KEPT_LATER,
+    run: (origin) => {
+      if (remain.delete(origin)) throw new Error('the IPFS node did not let go of what a removed integration kept')
+    }
+  }
+}
+
+/**
+ * The step that gives back what the permissions step took from an integration that stays installed and holds its standing under the site's
+ * origin: the dashboard in use reads the list of what is installed by a grant that is the site's. `restore` does nothing when the dashboard in use is
+ * another, or was taken away by this Delete.
+ */
+export function keptDashboardStep (restore: (origin: string) => void): DeleteStep {
+  return { name: 'the list its dashboard reads', run: restore }
+}
+
+/** The step that notes, before the permissions step, whether the site held the list its dashboard reads, so `keptDashboardStep` gives back only what it held. */
+export function dashboardHeldStep (note: (origin: string) => void): DeleteStep {
+  return { name: 'what its dashboard held', run: note }
+}
+
+export interface CarriedExtensionsDeps {
+  /** The extensions installed from the origin's declarations, by their id in the browser and the name a person knows them by. */
+  readonly carriedBy: (origin: string) => ReadonlyArray<{ readonly id: string, readonly name: string }>
+  /** The ids the person ticked to remove; an id the origin did not carry is ignored, and every other extension stays. */
+  readonly chosen: readonly string[]
+  /** The removal the Extensions view uses; rejects when the extension stays. */
+  readonly remove: (id: string) => Promise<void>
+}
+
+/**
+ * The step that takes away the extensions the site carried that the person ticked, each through the removal its own page uses.
+ * Every ticked extension is tried even when one is refused, and the step fails when any was, so the person is told.
+ */
+export function extensionsStep (deps: CarriedExtensionsDeps): DeleteStep {
+  return {
+    name: 'extensions',
+    run: async (origin) => {
+      const failures: string[] = []
+      for (const { id, name } of deps.carriedBy(origin).filter((each) => deps.chosen.includes(each.id))) {
+        try {
+          await deps.remove(id)
+        } catch (error) {
+          failures.push(`${name} (${String(error)})`)
+        }
+      }
+      if (failures.length > 0) throw new Error(`could not remove ${failures.join(', ')}`)
     }
   }
 }
@@ -150,7 +261,8 @@ export interface KeptFilesDeps {
  */
 export function keptFilesStep (deps: KeptFilesDeps): DeleteStep {
   return {
-    name: 'files kept through IPFS',
+    name: FILES_KEPT,
+    later: FILES_KEPT_LATER,
     run: async (origin) => {
       const failures: unknown[] = []
       for (const principal of deps.principalsOf(origin)) {
@@ -173,9 +285,10 @@ export interface DeletePlan {
   readonly steps: readonly DeleteStep[]
 }
 
+/** `failed` names the steps a second Delete can retry; `later` is what a person is told of the ones it does not (see `DeleteStep.later`). */
 export type DeleteReport =
   | { readonly ok: true, readonly failed: readonly [] }
-  | { readonly ok: false, readonly failed: readonly string[], readonly refused?: string }
+  | { readonly ok: false, readonly failed: readonly string[], readonly later?: readonly string[], readonly refused?: string }
 
 /** Runs the plan on `origin`: the first refusal stops everything, else every step runs in order. */
 export async function deleteSiteData (plan: DeletePlan, origin: string): Promise<DeleteReport> {
@@ -184,13 +297,16 @@ export async function deleteSiteData (plan: DeletePlan, origin: string): Promise
     if (reason !== null) return { ok: false, failed: [], refused: reason }
   }
   const failed: string[] = []
+  const later: string[] = []
   for (const step of plan.steps) {
     try {
       await step.run(origin)
     } catch (error) {
-      failed.push(step.name)
+      if (step.later === undefined) failed.push(step.name)
+      else later.push(step.later)
       console.error(`[web3site-data] could not delete a site's ${step.name}:`, error)
     }
   }
-  return failed.length === 0 ? { ok: true, failed: [] } : { ok: false, failed }
+  if (failed.length === 0 && later.length === 0) return { ok: true, failed: [] }
+  return { ok: false, failed, ...(later.length === 0 ? {} : { later: [...new Set(later)] }) }
 }

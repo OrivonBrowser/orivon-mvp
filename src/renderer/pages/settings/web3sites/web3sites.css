@@ -57,6 +57,10 @@ p.w3s-status { margin: 8px 0 0; font-size: 12.5px; }
 .w3s-status-block p.w3s-status { margin-top: 4px; }
 .w3s-status-block p.w3s-status:first-child { margin-top: 8px; }
 .w3s-status-block .btn { margin-top: 8px; }
+/* The rows of an armed Delete: one box for each integration or extension the site added. */
+.w3s-remove-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+.w3s-remove-list .check { color: var(--wink-strong); }
+.w3s-remove-kind { color: var(--wink-dim); }
 li.w3s-status { padding: 6px 8px; color: var(--wink-dim); font-size: 12.5px; }
 
 .w3s-skeleton-row { display: flex; align-items: center; gap: 12px; padding: 8px 12px; }

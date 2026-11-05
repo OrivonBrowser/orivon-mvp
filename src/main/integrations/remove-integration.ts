@@ -7,12 +7,13 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { LiveRegistry } from '../standards/live-registry.js'
 import type { IntegrationBundles } from './integration-bundles.js'
 import type { IntegrationsService } from './integrations-service.js'
+import { isChoiceRow } from './link-scheme-rows.js'
 import type { UpdateKept } from './update-kept.js'
 
 export type RemoveRefusal = 'unknown' | 'built-in' | 'private-session' | 'host-running' | 'not-saved'
 
 export type RemoveResult =
-  | { readonly ok: true, readonly bundleReleased: boolean }
+  | { readonly ok: true, readonly bundleReleased: boolean, readonly keptFilesRemain?: true }
   | { readonly ok: false, readonly reason: RemoveRefusal }
 
 export interface RemoveDeps {
@@ -42,10 +43,12 @@ export async function removeIntegration (deps: RemoveDeps, id: string): Promise<
   const first = deps.integrations.entries().find((entry) => entry.id === id)
   if (first === undefined) return refused('unknown')
   if (first.builtIn) return refused('built-in')
-  // A widget runs as its site, holds no grant and has no files of its own: its row is all there is to remove.
+  // A widget runs as its site, holds no grant and has no files of its own: its row is all there is to remove, and it may be the last
+  // row of its site.
   if (first.widget !== undefined) {
     const gone = deps.integrations.uninstall(id)
-    return gone.ok ? { ok: true, bundleReleased: false } : refused(refusalOf(gone.reason))
+    if (!gone.ok) return refused(refusalOf(gone.reason))
+    return { ok: true, bundleReleased: first.origin !== undefined && await releaseIfLast(deps, first.origin) === 'released' }
   }
   const { principal, origin, declaration } = first
   if (principal === undefined || origin === undefined) return refused('unknown')
@@ -87,31 +90,65 @@ async function removeHosted (deps: RemoveDeps, id: string, principal: Principal,
   if (declaration?.type === 'standard') deps.registry.uninstall(declaration.code, { official: false, host: origin })
   // Only now: the row is unlisted and the grants are gone, so nothing can start the host again while the node is asked. A node that cannot
   // be asked does not stop the removal: the forget names the partitions anew before it rejects, so a reinstall finds nothing, and a
-  // refusal would find nothing to retry.
+  // refusal would find nothing to retry. The result says so, since nothing else will: a retry finds no principal that kept anything.
+  let keptFilesRemain = false
   try {
     await deps.forgetKept(principal)
   } catch (error) {
+    keptFilesRemain = true
     console.warn(`[integrations] what ${principal} kept in the IPFS node may remain: ${String(error)}`)
   }
-  const left = deps.integrations.entries().filter((entry) => !entry.builtIn && entry.origin === origin)
-  if (left.some((entry) => entry.type !== 'library')) return { ok: true, bundleReleased: false }
+  return { ok: true, bundleReleased: await releaseIfLast(deps, origin) === 'released', ...(keptFilesRemain ? { keptFilesRemain: true as const } : {}) }
+}
+
+/** What `releaseIfLast` found: the site still has an integration here (`stays`), it holds nothing here any more (`released`), or what it
+ * left behind could not be removed (`stuck`), so it can be asked again. */
+export type Release = 'stays' | 'released' | 'stuck'
+
+/** The rows of `origin` a Delete accounts for: never a built-in, and never the row that remembers an app chosen for a kind of link, which no Delete lists. */
+const rowsOf = (entries: readonly IntegrationEntry[], origin: string): IntegrationEntry[] => entries.filter((entry) => !entry.builtIn && entry.origin === origin && !isChoiceRow(entry))
+
+/**
+ * Whether the site holds anything here that `releaseIfLast` could let go of: a row, or the files it ran from. Read without waiting for a
+ * turn, so a Delete of a site that holds nothing never waits for an install that is asking its question.
+ */
+export async function holdsHere (deps: Pick<RemoveDeps, 'integrations'> & { readonly bundles: Pick<IntegrationBundles, 'pinnedHash'> }, origin: string): Promise<boolean> {
+  return rowsOf(deps.integrations.entries(), origin).length > 0 || await deps.bundles.pinnedHash(origin) !== undefined
+}
+
+/** The sites that hold nothing here but libraries, or the files they ran from (`pinned` names the sites whose bundle is kept): what only a Delete that could not finish leaves behind. */
+export function leftoverOrigins (entries: readonly IntegrationEntry[], pinned: readonly string[] = []): string[] {
+  const origins = new Set([...pinned, ...entries.flatMap((entry) => entry.builtIn || entry.origin === undefined ? [] : [entry.origin])])
+  return [...origins].filter((origin) => rowsOf(entries, origin).every((entry) => entry.type === 'library'))
+}
+
+/**
+ * Lets go of what a site keeps only while it has an integration here, once its last one is gone: its libraries, the files it ran from and
+ * the version the person turned down. A widget counts as an integration; the row that remembers an app chosen for a kind of link does not.
+ * Nothing is forgotten while something could not be removed. Safe to repeat.
+ */
+export async function releaseIfLast (deps: Pick<RemoveDeps, 'integrations' | 'bundles' | 'use' | 'updateKept'>, origin: string): Promise<Release> {
+  if (deps.integrations.privateSession) return 'stays'
+  const left = rowsOf(deps.integrations.entries(), origin)
+  if (left.some((entry) => entry.type !== 'library')) return 'stays'
+  // The files first: a site whose library rows stay is found again by them, and one whose files stay is found by its pin, whichever step could not be made.
+  try {
+    await deps.bundles.release(origin)
+  } catch (error) {
+    console.warn(`[integrations] the files of ${origin} could not be removed: ${String(error)}`)
+    return 'stuck'
+  }
   // A library entry is not listed for removal on its own, so it goes with the last integration of its site.
   for (const entry of left) {
     try {
       if (entry.principal !== undefined) deps.use.forgetPrincipal(entry.principal)
     } catch (error) {
       console.warn(`[integrations] the grants of ${entry.id} could not be removed: ${String(error)}`)
-      return { ok: true, bundleReleased: false }
+      return 'stuck'
     }
-    if (!deps.integrations.uninstall(entry.id).ok) return { ok: true, bundleReleased: false }
+    if (!deps.integrations.uninstall(entry.id).ok) return 'stuck'
   }
   // The site has nothing left here, so nothing remembers which version of it was turned down.
   deps.updateKept?.forget(origin)
-  try {
-    await deps.bundles.release(origin)
-  } catch (error) {
-    console.warn(`[integrations] the files of ${origin} could not be removed: ${String(error)}`)
-    return { ok: true, bundleReleased: false }
-  }
-  return { ok: true, bundleReleased: true }
+  return 'released'
 }
