@@ -4,6 +4,7 @@
 
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
+import { markOf } from '../integrations/builtins/marks.js'
 import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
 import { MNEMONIC_ACCOUNT_ID } from '../wallet/builtins.js'
 import type { NymState } from '../route/nym-status.js'
@@ -33,6 +34,8 @@ export interface NetworkCard {
   readonly note?: string
   /** What the node does for the person, in one sentence. */
   readonly does: string
+  /** The id of the bundled mark of the service the node is (`builtins/marks.ts`); absent for a card with none. */
+  readonly icon?: string
   /** Only the rows known: a node that does not run has no memory to show. */
   readonly metrics: readonly Metric[]
 }
@@ -54,6 +57,8 @@ export interface IntegrationCard {
   readonly importPhrase?: true
   /** Set by the source once a report about this failure was noted: the card then offers Report this problem. */
   readonly canReport?: true
+  /** The id of the bundled mark of a built-in row (`builtins/marks.ts`); an installed integration has none. */
+  readonly icon?: string
 }
 
 export interface NetworksView {
@@ -69,6 +74,7 @@ export interface IntegrationFacts {
   readonly name: string
   readonly typeWords: string
   readonly health: IntegrationHealth
+  readonly icon?: string
 }
 
 /** What `app.getAppMetrics()` and the supervisor say of one process; a field not known is absent. */
@@ -121,6 +127,14 @@ export interface NetworkFacts {
 }
 
 const ASLEEP = 'Asleep: it starts when a page needs it.'
+
+/** The built-in row each node card stands for, which gives the card its mark. */
+const ROW_OF_CARD: Readonly<Record<NetworkId, string>> = { 'light-client': 'builtin:helios', ipfs: 'builtin:ipfs-node', swarm: 'builtin:swarm-node', nym: 'builtin:nym' }
+
+function withMark (card: NetworkCard): NetworkCard {
+  const icon = markOf(ROW_OF_CARD[card.id])
+  return icon === undefined ? card : { ...card, icon }
+}
 
 const KB = 1024
 
@@ -286,7 +300,8 @@ export function integrationCards (facts: readonly IntegrationFacts[]): Integrati
       state,
       tone: health.status === 'failing' ? 'bad' : 'busy',
       ...(health.status === 'needs-ok' ? { needsOk: true as const } : {}),
-      ...(health.status === 'needs-setup' && fact.id === MNEMONIC_ACCOUNT_ID ? { importPhrase: true as const } : {})
+      ...(health.status === 'needs-setup' && fact.id === MNEMONIC_ACCOUNT_ID ? { importPhrase: true as const } : {}),
+      ...(fact.icon === undefined ? {} : { icon: fact.icon })
     }]
   })
 }
@@ -297,7 +312,7 @@ export function buildNetworksView (facts: NetworkFacts): NetworksView {
     nodeCard('ipfs', facts.ipfs, facts.now),
     nodeCard('swarm', facts.swarm, facts.now),
     nymCard(facts.nym, facts.now)
-  ]
+  ].map(withMark)
   const integrations = integrationCards(facts.integrations)
   return { cards, integrations, dot: dotOf(cards, integrations) }
 }

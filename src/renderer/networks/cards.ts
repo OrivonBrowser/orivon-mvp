@@ -3,10 +3,13 @@
 // keyboard keeps it and nothing flickers. Every text goes in through textContent, never markup.
 
 import type { NetworkCard, NetworksView } from '../../main/networks/networks-view.js'
+import { serviceMark } from '../pages/shared/service-icon.js'
 import { createSwitch } from '../site-info/switch.js'
 
 interface Drawn {
   readonly root: HTMLElement
+  /** The service's mark beside the name; hidden for a card with none, and when the file does not load. */
+  readonly mark: HTMLImageElement
   readonly status: HTMLElement
   readonly control: HTMLButtonElement
   readonly note: HTMLElement
@@ -15,6 +18,8 @@ interface Drawn {
   readonly metrics: HTMLElement
   /** What the metrics list holds now, so an unchanged list is not drawn again. */
   shown: string
+  /** The address the mark shows, so the same one is not set again on every push. */
+  markSrc: string
 }
 
 function element<K extends keyof HTMLElementTagNameMap> (tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
@@ -38,8 +43,12 @@ export function createNetworkCards (container: HTMLElement, onSwitch: (id: strin
     const status = element('span', 'card-status')
     const control = createSwitch(card.on, card.disabled, (next) => { onSwitch(card.id, next) })
     control.setAttribute('aria-label', card.name)
+    const mark = element('img', 'card-mark')
+    mark.alt = ''
+    mark.hidden = true
+    mark.addEventListener('error', () => { mark.hidden = true })
     const head = element('div', 'card-head')
-    head.append(element('h2', 'card-name', card.name), status, control)
+    head.append(mark, element('h2', 'card-name', card.name), status, control)
     const note = element('p', 'card-note')
     const report = element('button', 'card-report', 'Report this problem')
     report.type = 'button'
@@ -47,10 +56,17 @@ export function createNetworkCards (container: HTMLElement, onSwitch: (id: strin
     report.addEventListener('click', () => { onReport(card.id) })
     const metrics = element('dl', 'metrics')
     root.append(head, element('p', 'card-does', card.does), note, report, metrics)
-    return { root, status, control, note, report, metrics, shown: '' }
+    return { root, mark, status, control, note, report, metrics, shown: '', markSrc: '' }
   }
 
   function fill (entry: Drawn, card: NetworkCard): void {
+    const src = serviceMark(card.icon) ?? ''
+    if (src !== entry.markSrc) {
+      entry.markSrc = src
+      if (src === '') entry.mark.removeAttribute('src')
+      else entry.mark.src = src
+      entry.mark.hidden = src === ''
+    }
     entry.status.textContent = card.status
     entry.status.dataset['tone'] = card.tone
     entry.control.disabled = card.disabled

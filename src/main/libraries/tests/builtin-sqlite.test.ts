@@ -11,7 +11,7 @@ import { shimAssets, sqliteLibraryDeclaration } from '../../../shim/bundler/esbu
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import { describeBuiltins } from '../../integrations/builtins/index.js'
 import { seedBuiltins } from '../../integrations/seed-builtins.js'
-import { SQLITE_LIBRARY, SQLITE_LIBRARY_NAME, SQLITE_LIBRARY_ROW_ID, sqliteLibrarySource } from '../builtin-sqlite.js'
+import { SQLITE_LIBRARY, SQLITE_LIBRARY_MARK, SQLITE_LIBRARY_NAME, SQLITE_LIBRARY_ROW_ID, sqliteLibrarySource } from '../builtin-sqlite.js'
 
 const packageFile = (name: string): string => createRequire(import.meta.url).resolve(`@sqlite.org/sqlite-wasm/${name}`)
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
@@ -47,7 +47,7 @@ describe('the SQLite library Orivon ships', () => {
   })
 
   it('is one built-in row of the library type, registered with the rest and kept across a restart', () => {
-    expect(sqliteLibrarySource()).toEqual([{ builtIn: true, id: SQLITE_LIBRARY_ROW_ID, type: 'library', key: 'library', name: SQLITE_LIBRARY_NAME, installedAt: 0, library: SQLITE_LIBRARY }])
+    expect(sqliteLibrarySource()).toEqual([{ builtIn: true, id: SQLITE_LIBRARY_ROW_ID, type: 'library', key: 'library', name: SQLITE_LIBRARY_NAME, installedAt: 0, library: SQLITE_LIBRARY, icon: SQLITE_LIBRARY_MARK }])
     expect(describeBuiltins({ modules: [] }).filter((row) => row.id === SQLITE_LIBRARY_ROW_ID)).toHaveLength(1)
     const userData = mkdtempSync(join(tmpdir(), 'orivon-integrations-'))
     const open = (): ReturnType<typeof createIntegrationsService> => createIntegrationsService({ userData, privateSession: false, log: () => {} })
