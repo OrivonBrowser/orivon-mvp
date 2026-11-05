@@ -120,7 +120,7 @@ export async function advanceBitcoin (deps: BitcoinDeps, state: LegState, signal
     if (!sent && options.resend !== false) await deps.btc.send(raw, signal).catch(() => undefined)
     return current
   }
-  return confirmations >= BITCOIN_CONFIRMATIONS ? { ...current, phase: 'done' } : { ...current, phase: 'confirming' }
+  return confirmations >= BITCOIN_CONFIRMATIONS ? { ...current, phase: 'done', delivered: current.expected.amount } : { ...current, phase: 'confirming' }
 }
 
 /** A leg signed and never sent: given up when the node does not know the bytes; as it is when it does; undefined when that cannot be read. */

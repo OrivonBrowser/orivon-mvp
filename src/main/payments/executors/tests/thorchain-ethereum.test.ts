@@ -104,6 +104,7 @@ describe('an Ether deposit to THORChain', () => {
       r.eth.world.receipts.set(state.txid, { receipt: receipt(state), verified: true })
       const next = await executor.advance(state, r.signal)
       expect(taken ? { phase: next.phase, stage: (next as ThorchainState).swap.stage } : { phase: next.phase }).toEqual(taken ? { phase: 'confirming', stage: 'swapping' } : { phase: 'failed' })
+      expect(next.delivered).toBeUndefined()
     }
   })
 

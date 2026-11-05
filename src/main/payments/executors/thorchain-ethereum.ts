@@ -11,7 +11,7 @@ import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
 import { MAINNET_CHAIN_ID } from '../../../wallet/eth/tokens.js'
 import { decodeApprove, encodeApprove, encodeDepositWithExpiry, readDepositEvent } from '../../../wallet/eth/thorchain-calls.js'
 import type { ConfirmedLeg, LegState } from './executor.js'
-import { ALLOWANCE_SENT_FAILURE, failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse, REFUSAL_GRACE_MS } from './executor.js'
+import { ALLOWANCE_SENT_FAILURE, failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse, REFUSAL_GRACE_MS, undelivered } from './executor.js'
 import { advanceEthereum } from './ethereum-transfer.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import type { EthReceipt, EthTransaction } from './ports.js'
@@ -201,6 +201,6 @@ export async function advanceEthereumDeposit (deps: EthereumDepositDeps, state: 
   const result: ThorchainState = { ...stepped, swap: state.swap }
   if (result.phase !== 'done') return result
   const deposit = state.swap.deposit
-  if (deposit === undefined || mined === undefined || !routerTookDeposit(mined, deposit)) return { ...failed(result, 'the router did not take the deposit'), swap: state.swap }
-  return { ...result, phase: 'confirming', swap: { ...state.swap, stage: 'swapping' } }
+  if (deposit === undefined || mined === undefined || !routerTookDeposit(mined, deposit)) return { ...failed(undelivered(result), 'the router did not take the deposit'), swap: state.swap }
+  return { ...undelivered(result), phase: 'confirming', swap: { ...state.swap, stage: 'swapping' } }
 }
