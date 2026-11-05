@@ -9,6 +9,12 @@ import type { DialogCaller } from './request-grant.js'
 
 const contentsOf = (caller: DialogCaller | undefined): object | undefined => caller?.contents?.() as object | undefined
 
+/** The web contents id of the calling tab, or undefined when the caller names no tab. */
+export function tabIdOf (caller: DialogCaller | undefined): number | undefined {
+  const id = (contentsOf(caller) as { readonly id?: unknown } | undefined)?.id
+  return typeof id === 'number' ? id : undefined
+}
+
 /** Asks in the calling tab's panel. An aborted signal, the given one or the caller's own, withdraws the question as a cancel. */
 export async function askCaller (caller: DialogCaller | undefined, spec: QuestionSpec, signal?: AbortSignal): Promise<QuestionResult> {
   const signals = [signal, caller?.signal].filter((candidate): candidate is AbortSignal => candidate !== undefined)

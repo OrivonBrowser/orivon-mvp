@@ -18,8 +18,8 @@ export interface ShellWindow {
   readonly chromeHeight: () => number
   /** A page in this window holds the screen (HTML fullscreen), so the browser's keys wait. */
   readonly shortcutsSuspended: () => boolean
-  /** What this window's trust indicator concludes about an address: the Website level it would show. */
-  readonly siteTrustFor?: (url: string) => Promise<SiteTrust | null>
+  /** What this window's trust indicator concludes about an address: the Website level it would show. `webContentsId` is the tab it is shown for, whose document decides whether the page counts as served unprotected. */
+  readonly siteTrustFor?: (url: string, webContentsId?: number) => Promise<SiteTrust | null>
   /** Whether the files of the page at an address came from an unprotected mount: a web server over plain HTTP with nothing checking them. */
   readonly servedUnprotected?: (url: string, webContentsId?: number) => Promise<boolean>
   /** Lays the chrome, the tabs and the overlays out again: what a feature that changes the page area calls. */

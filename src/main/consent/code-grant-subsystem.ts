@@ -11,7 +11,7 @@ import { publishAskCodeGrant } from '../registry.js'
 import { scoreLevelOverrideFor } from '../dev/score-levels.js'
 import { extensionNamesForOrigin } from '../extensions/site-reach-runner.js'
 import { isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
-import { watchCaller } from './ask-caller.js'
+import { tabIdOf, watchCaller } from './ask-caller.js'
 import { codeFactsOf, connectionsRefresherOf } from './code-grant-facts.js'
 import { createCodeGrantPrompt } from './code-grant-prompt.js'
 import { createCodeGrantAsker } from './code-grant-request.js'
@@ -46,6 +46,6 @@ export const codeGrantSubsystem: Subsystem = {
     if (sheet === undefined) return
     // ONE map for the whole running app: two tabs of one site share a queue, so a site is never asked twice at once.
     const turns: PendingGrantPrompts = new Map()
-    publishAskCodeGrant(ctx, createCodeGrantAsker({ plan: (origin, codes, groups) => broker.use.plan(origin, codes, groups), show, watch: watchCaller, inTab: inSiteTabOf(ctx), turns, afterAllow: sheet.afterAllow, loadedUnder: loadedUnderOrigin }))
+    publishAskCodeGrant(ctx, createCodeGrantAsker({ plan: (origin, codes, groups) => broker.use.plan(origin, codes, groups), show, watch: watchCaller, inTab: inSiteTabOf(ctx), turns, afterAllow: sheet.afterAllow, loadedUnder: async (origin, caller) => await loadedUnderOrigin(origin, tabIdOf(caller)) }))
   }
 }

@@ -245,9 +245,10 @@ The question may carry a second list, `others`: the groups of standard codes at 
 (`HeldRow`: its key, its words, the code under them and the risk the one risk table gives it). They follow the capability grants, every switch on, and
 `kept` and `dropped` name keys of both lists, so the caller revokes each through the kind it belongs to.
 
-**A code grant records the kind of source the page came from.** `code-grant-request.ts` reads `loadedUnder(origin)` before it shows the question and
+**A code grant records the kind of source the page came from.** `code-grant-request.ts` reads `loadedUnder(origin, caller)` before it shows the question and
 returns it as `givenUnder` on the answer, which the broker's `use.request` records beside the grant; a question for a page that did not come from the verifier,
-or one that cannot be read, records nothing.
+or one that cannot be read, records nothing. `caller` is the tab the question is drawn in, and `code-grant-subsystem.ts` gives `loadedUnderOrigin` that tab's web contents id (`ask-caller.ts`'s `tabIdOf`), so the
+load recorded is the one the document that tab shows was served by, not the mount the site holds by then (`../verifier/README.md`).
 
 **The code-grant question is the same for every code, and the page learns nothing before the answer.** `code-grant-words.ts` draws a row
 for each group of each code the site asked for and has not been answered about, with `Answered by <provider> (<where>) · Connection L<n> ·

@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { SiteTrust, Web3Score } from '../../browsing/site-trust.js'
 import { NO_MIX } from '../../../trust/score-mix.js'
 import type { Mix } from '../../../trust/score-mix.js'
-import { badgeOf, createShellSoftening, shownScoreOf } from '../shell-softening.js'
+import { badgeOf, createShellSoftening, shownScoreOf, strictestTab } from '../shell-softening.js'
 
 const SITE = 'https://site.eth'
+const TAB = 31
 
 const SCORE: Web3Score = {
   level: 4, overridden: false, judgedBy: 'Attila', disagreeing: [], warnings: [], pending: false, asking: false, delivery: 3, deliveryOverridden: false, localDev: false,
@@ -86,8 +87,24 @@ describe('badgeOf', () => {
 
 describe('createShellSoftening', () => {
   function softening (answer: SiteTrust | null | undefined, enabled = true): ReturnType<typeof createShellSoftening> {
-    return createShellSoftening({ siteTrustFor: () => answer === undefined ? undefined : Promise.resolve(answer), enabled: () => enabled, waitMs: 20 })
+    return createShellSoftening({ tabOn: () => TAB, siteTrustFor: () => answer === undefined ? undefined : Promise.resolve(answer), enabled: () => enabled, waitMs: 20 })
   }
+
+  it('reads the shield for the tab that shows the site, whose document decides, and for no tab when none shows it', async () => {
+    const read = vi.fn((_origin: string, _tab: number) => Promise.resolve(trust({ level: 4, judged: true })))
+    const shown = createShellSoftening({ tabOn: (origin) => origin === SITE ? TAB : undefined, siteTrustFor: read, enabled: () => true, waitMs: 20 })
+    expect((await shown(SITE)).level).toBe(4)
+    expect(read).toHaveBeenCalledWith(SITE, TAB)
+    expect((await shown('https://closed.eth')).level, 'a site no tab shows').toBeUndefined()
+    expect(read).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not soften a page whose tab shows a document an unprotected mount served, though the mount the site holds now is checked and judged Level 4', async () => {
+    const checked = trust({ level: 4, judged: true })
+    const unprotected = trust({ level: 1, judged: false })
+    const shield = createShellSoftening({ tabOn: () => TAB, siteTrustFor: (_origin, tab) => Promise.resolve(tab === TAB ? unprotected : checked), enabled: () => true, waitMs: 20 })
+    expect((await shield(SITE)).level).toBeUndefined()
+  })
 
   it('softens a page the first provider judged Level 4', async () => {
     expect((await softening(trust({ level: 4, judged: true }))(SITE)).level).toBe(4)
@@ -122,5 +139,17 @@ describe('createShellSoftening', () => {
   it('leaves the badge out when no window can say, and while the provider is being asked', async () => {
     expect((await softening(undefined)(SITE, true)).badge).toBeUndefined()
     expect((await softening(trust({ level: 2, judged: false, status: 'pending', pending: true }))(SITE, true)).badge).toBeUndefined()
+  })
+})
+
+describe('strictestTab', () => {
+  it('picks a tab whose document a plain HTTP server served, even one in another session than the first tab', () => {
+    const tabs = [{ id: 1, session: 'private' }, { id: 2, session: 'main' }]
+    expect(strictestTab(tabs, (tab) => tab.session === 'main')?.id).toBe(2)
+  })
+
+  it('picks the first tab when none is unprotected, and none when there is no tab', () => {
+    expect(strictestTab([{ id: 1 }, { id: 2 }], () => false)?.id).toBe(1)
+    expect(strictestTab([], () => true)).toBeUndefined()
   })
 })

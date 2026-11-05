@@ -73,8 +73,8 @@ export interface AccountSpecificDoorDeps {
   readonly notice: (origin: string, serves: CallContext, signal: AbortSignal) => Promise<void>
   /** Asks the person to confirm the signature in the asking tab, and signs on Confirm alone. Rejects `denied` for a rejection. */
   readonly sign: (job: DoorSignJob) => Promise<Uint8Array>
-  /** The load the site is on now, which the grant is recorded under. */
-  readonly loadedUnder: (origin: string) => Promise<GrantedUnder | undefined>
+  /** The load the site is on now, which the grant is recorded under; `tab` is the web contents id of the page that started the call, whose document is the load. */
+  readonly loadedUnder: (origin: string, tab?: number) => Promise<GrantedUnder | undefined>
   /** Counts against the integration; the reason is a fixed word of this file or the refusal's own words, never an answer's. */
   readonly strike: (principal: string, reason: string) => void
 }
@@ -149,7 +149,7 @@ export function createAccountSpecificDoor (deps: AccountSpecificDoorDeps): Accou
     // The site may have declared the integration differently, or its last page may have closed, while the person read the question.
     const still = deps.facts(principal)
     if (picked === undefined || still === undefined || still.origin !== live.origin || still.declarationHash !== live.declarationHash) throw fail('unavailable', 'the integration is not running now')
-    const under = await deps.loadedUnder(live.origin)
+    const under = await deps.loadedUnder(live.origin, serves.sender)
     const stored = { principal, origin: live.origin, declarationHash: live.declarationHash, account: { entryId: picked.entryId, accountId: picked.accountId, label: picked.label }, duration: answer.decision, ...(under === undefined ? {} : { givenUnder: under }) } as const
     if (!grants.grant(stored)) throw fail('unavailable', 'the answer could not be kept')
     return stored

@@ -5098,6 +5098,21 @@ PT-FX-76-1  A page that navigates itself while the first leg's sheet is open can
   Evidence:  A screenshot of the sheet after step 2 on each system, and the page's log of its events and answers
   Status:    open
 ````
+
+### FX-78 A code grant is recorded under, and a question is softened by, the document the asking tab shows, not the mount the site holds now
+
+````
+PT-FX-78-1  A question asked by a page that came over plain HTTP is not softened after the site is loaded again from a checked source, on Windows and macOS
+  Added:     2026-11-05, FX-78, branch wip/int-FX-78
+  Check:     With the HTTP row On, a .eth Web3site document that came over plain HTTP asks for a risk-8 code in its first tab after a second tab has loaded the same name from its checked source: the question is drawn at its full risk (red, two presses) and the grant, once allowed, is not asked about again when the name next loads over plain HTTP.
+  Why here:  The unit tests set the tab's record of its document and the mount the site holds apart by hand; only two real tabs on each system's network, a real provider rating the name Level 4, and a real question drawn in the first tab show that the red and the two presses follow the document the first tab runs and not the mount the second tab made.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, the HTTP row On and the IPFS row Off in Settings, Load sites from, and Soften the questions of a Level 4 site on (the default); a .eth name (or a test fixture name) with both a content.http record and a contenthash record whose files are checked, that the first Web3 Score provider in the order rates Level 4 and no provider warns about, and a page with a button that calls orivon.use for a code with a risk-8 group.
+  Steps:     1. Open the name in a first tab and read the mark in the address bar. 2. Set the IPFS row to On and first in the order, and open the name in a second tab. 3. Go back to the first tab, without reloading it, and press the button. 4. Read the question, then press Allow. 5. Close both tabs, set the IPFS row to Off again, and open the name.
+  Expected:  Step 1: the mark reads Unprotected. Step 2: the second tab loads from the checked record and its mark reads the level the provider gave. Step 3: the question for the code is drawn. Step 4: its risk-8 row is red with the double press, with no softening, and Allow keeps the grant. Step 5: the page loads over plain HTTP with no question about the grant, because it was given on a page that was already served over plain HTTP.
+  Failure:   An amber row with one press in step 4: the question was softened by the mount the second tab made. A question in step 5: the grant was recorded as one given while the files were checked.
+  Evidence:  A screenshot of the address bar after step 1 and of the question in step 4 on each system
+  Status:    open
+````
 ### FX-77 A THORChain deposit, a Uniswap swap and a Boltz lockup are not sent after the request's deadline, and a refund that waits for another Account says which Account signs it
 
 ````
