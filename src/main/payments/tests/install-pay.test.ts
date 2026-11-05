@@ -79,7 +79,7 @@ describe('installPay: the trust the window reads', () => {
     const { tab, begin, asked } = rig()
     tab.input()
     await begin()
-    expect(asked, 'once the person has answered').toEqual([tab.id])
+    expect(asked, 'as the call arrives, and again once the person has answered').toEqual([tab.id, tab.id])
   })
 
   it('marks the sheet when the tab is in a window that cannot say', async () => {
