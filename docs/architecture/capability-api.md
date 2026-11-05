@@ -533,6 +533,14 @@ if (net) {
   standard defines, `'denied'` after the person revoked the grant (the handle stays, its functions fail),
   `'unavailable'` when the integration that answered has gone or cannot answer now, and `'timeout'` when the
   deadline the browser set for that function passed. A page cannot lengthen a deadline.
+- A function the standard declares as **streaming** returns a `CodeStream` at once, not a promise: an async
+  iterable of items as the provider sends them, a `result` promise of the final value, and `cancel()`. The
+  browser checks every item and the final value against the shapes the standard declares. A failure ends the
+  stream: the read in progress and `result` reject with it, the iteration is over, and items already delivered
+  stay delivered. A malformed item or final value is `'invalid'`; a stream that waits too long for an item, or
+  runs too long, is `'timeout'`; an item or a stream past its bytes is `'limit'`. `cancel()` (or leaving a
+  `for await` loop) ends the iteration with no error and rejects `result` `'closed'`, and reaches the provider.
+  A stream takes no input once started, and counts as one call in flight until it ends.
 - `orivon.use` works in a Worker exactly as in the page.
 
 **Limits** (`USE_LIMITS`, `./standards.js`):
@@ -544,12 +552,17 @@ if (net) {
 | Result of one call | 4 MiB |
 | Time one call may take | 60 s |
 | Calls in flight per code | 16 |
+| Wait between two items of a stream | 60 s |
+| Time one stream may run | 15 min |
+| One item of a stream | 64 KiB |
+| All a stream carries | 16 MiB |
 
 More codes than the first row rejects `'invalid'`; arguments or a result past their byte limit reject
 `'invalid'`; a call past its time rejects `'timeout'`; a call while 16 are in flight on that code rejects
-`'limit'`. A call still in flight when its group stops being granted (the person switched it off, an Only this
-time grant ended with the visit, or the site was forgotten) is withdrawn: the provider's signal fires and the call
-rejects `'denied'`, as every later call of that group does.
+`'limit'`. A stream is held to its own four rows instead of the time and the result of a call. A call still in
+flight when its group stops being granted (the person switched it off, an Only this time grant ended with the
+visit, or the site was forgotten) is withdrawn: the provider's signal fires and the call rejects `'denied'`, as
+every later call of that group does.
 
 **Scores.** `orivon.trust.websiteScore` keeps working as it is. The browser routes it as the Web3 Score code
 `WEB3_SCORE_0_1`, so the providers the person has on in Integrations answer, mixed, whichever name the page uses.

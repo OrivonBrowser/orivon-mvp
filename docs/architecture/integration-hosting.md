@@ -167,7 +167,7 @@ The depth limit (provisional: 4; a measured chain that needs more settles it) st
 
 **Reach.** `net` is present only on a type of the egress class (network node, data gathering, tunnel)
 that holds the grant, and is typed to the three operations that open traffic. A logic type
-(account, crypto, address list, payment, name resolution, library, standard) has no way out but
+(account, crypto, address list, payment, name resolution, library, standard, AI agent) has no way out but
 codes, and its session refuses every request that is not its own bundle. The person's route for the
 integration's origin lies beneath `net`, so the integration can add a layer and never remove it.
 

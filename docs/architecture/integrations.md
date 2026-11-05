@@ -54,7 +54,7 @@ widget `name` has the same 60-character bound as an integration's.
 
 | Field | Meaning |
 |---|---|
-| `type` | One of the sixteen below. A browser that does not know a type skips that entry and loads the rest |
+| `type` | One of the seventeen below. A browser that does not know a type skips that entry and loads the rest |
 | `id` | Lower-case letters, digits and hyphens, starting with a letter, 40 characters at most, unique in the manifest. It names the entry in the grants it holds and in the person's order of preference. A library's shared id is its own `library` member |
 | `name` | What the person reads, 60 characters at most. Self-asserted, like `Manifest.name` |
 | `hosting` | `page`, `component` or `data` (section Hosting shapes). Omitted, the type's default |
@@ -68,7 +68,7 @@ widget `name` has the same 60-character bound as an integration's.
 Every path is inside the site's own bundle; a path that leaves it is refused. A `hash` is 64
 lower-case hexadecimal digits.
 
-### The sixteen types
+### The seventeen types
 
 | Type | Supplies | Members beyond the common ones | Default hosting |
 |---|---|---|---|
@@ -88,6 +88,7 @@ lower-case hexadecimal digits.
 | `dashboard` | The new-tab page | none | `page` |
 | `search` | An address-bar engine | `url` (with `%s` for the query), `suggest?` | `data` |
 | `link-scheme` | Opens links of schemes such as `magnet` | `schemes` | `page` |
+| `ai-agent` | The assistant: turns what the person says into calls to standard codes, and has no network of its own | none | `page` |
 
 The defaults are provisional until the install step reads them; what would settle them is the first
 integration of each type installed from a real site.
@@ -98,6 +99,12 @@ the key is held elsewhere) and `context` (`chain?`, `network?`, `maxPayloadSize`
 the USB devices it may be offered, each a filter written as for `Capabilities.devices.hid`
 (`vendorId`, and `productId`, `usagePage` and `usage` to narrow it), which is a grant of its own;
 each device is still asked.
+
+An `ai-agent` entry has no members of its own. It is a logic type (section Reach in
+[`integration-hosting.md`](integration-hosting.md)), so it has no network: everything it does outside its own
+storage is a call to a code in its `uses`, as its own principal and under the grants the person gave it at
+install, and each function of a group it holds is one of its tools. One agent is active. The browser, not the
+agent, decides which of its calls the person confirms.
 
 A standard's kind in [`standard-boundary-module.md`](standard-boundary-module.md) is the type that
 implements its code: every kind except `core` is one of the types above.
@@ -112,7 +119,7 @@ the person accepted it, never from the site's current manifest.
 
 | Group | Rows | Types, by what they are keyed on |
 |---|---|---|
-| Exclusive | One row is active; a row added beside an active one is idle, and an installed `dashboard` is idle whatever else is active, since only choosing it, after its question, makes it the dashboard | `crypto` per code, `tunnel` per scope, `dashboard` (not its `widget:<id>` keys), `link-scheme` per scheme |
+| Exclusive | One row is active; a row added beside an active one is idle, and an installed `dashboard` is idle whatever else is active, since only choosing it, after its question, makes it the dashboard | `crypto` per code, `tunnel` per scope, `dashboard` (not its `widget:<id>` keys), `link-scheme` per scheme, `ai-agent` (one for the browser) |
 | Ordered | Tried in the person's order; a new row lands below the last | `network-node` per code, `name-resolution` per namespace, `data-gathering` per record type, `web3-score` |
 | Additive | Every row that is on is available | `account`, `address-list` per code, `payment`, `extension`, `library`, `standard`, `catalogue`, `search`, and a `dashboard` widget (`widget:<id>`) |
 
