@@ -246,7 +246,11 @@ person gave it, and a row can be switched off but never removed.
 |---|---|---|---|
 | `builtin:ipfs-node` | Network node (ordered), `IPFS_0_1` | provides `IPFS_0_1` | its row in the registry |
 | `builtin:swarm-node` | Network node (ordered), `SWARM_0_1` | provides `SWARM_0_1` | its row in the registry |
-| `builtin:helios` | Network node (ordered), `ETH_NET_0_1_READONLY` | provides `ETH_NET_0_1_READONLY` | its row in the registry |
+| `builtin:helios` (Helios, the Ethereum light client) | Network node (ordered), `ETH_NET_0_1_READONLY` | provides `ETH_NET_0_1_READONLY` and `ETH_NET_0_1` | its row in the registry |
+| `builtin:esplora` | Network node (ordered), `BTC_NET_0_1` | provides `BTC_NET_0_1` | its row in the registry |
+| `builtin:chainlink-prices` | Network node (ordered), `ETH_PRICE_0_1` | provides `ETH_PRICE_0_1` and `BTC_PRICE_0_1`, uses `ETH_NET_0_1_READONLY` | its row in the registry |
+| `builtin:thornode` | Network node (ordered), `THORNODE_NET_0_1` | provides `THORNODE_NET_0_1` | its row in the registry |
+| `builtin:boltz` | Network node (ordered), `BOLTZ_NET_0_1` | provides `BOLTZ_NET_0_1` | its row in the registry |
 | `builtin:ens` | Name resolution (ordered), `.eth` | provides `NAMES_0_1`, uses `ETH_NET_0_1_READONLY` | its row in the registry |
 | `builtin:nym`, `builtin:socks5` | Tunnel (exclusive), `browser` | none | `network.route.kind`, which Settings under Tunnels alone writes |
 | `builtin:load-<source>`, one for each source of 'Load sites from' | Data gathering (ordered), the record type the source loads | none | its row in the registry, written by the Loading view, the IPFS switch of Available networks and the migration of `web3.loadOrder` |
@@ -254,15 +258,24 @@ person gave it, and a row can be switched off but never removed.
 | `builtin:ublock` | Extension (additive), `extension` | none | the extension: on while it is installed and enabled, off otherwise. Its switch in Integrations is the extension's own, and turning it on after the person removed the extension installs it again from the copy a new profile gets |
 | `builtin:std-<CODE>`, one for each official module | Standard (additive), `standard` | none: a standard defines a code | its row in the registry |
 
+**Marks.** A built-in row may name a mark, the id of a file the browser bundles (`IntegrationEntry.icon`, listed by row id in
+`src/main/integrations/builtins/marks.ts`, and never a path or an address). A service shows its own mark, taken from its
+project's own source, and a feature of Orivon's own shows Orivon's, never a third party's;
+`src/renderer/assets/integrations/README.md` records where each file came from and on what terms. The page draws a letter tile
+for a row that names none. An installed row has no mark and no declaration can set one, so a site cannot show the mark of a
+built-in beside its own name.
+
+A built-in row and the provider that answers for it carry one name, so the row in Integrations and the name in a question are the same: "Helios" for the Ethereum light client, "Orivon's ENS resolver" for ENS.
+
 A call of a code goes to the rows that provide it and are on, in the person's order. A row that asks answers no call
 (asking belongs to loading), and a provider the browser ships with no row of its own, such as the Web3 Score
 provider, answers after the rows. An integration that named a row for a code in its own record is answered by that row
 alone while it is on.
 
-**Health.** Each row reports `working`, `starting`, `needs setup` or `failing`. A node, the light client and a tunnel
-read their switch first ('Turned off in Settings'; the IPFS node's is its row in Integrations, under Loading), then what the node says ('still syncing' for a light
-client that has not caught up). A row that works on its own but uses a code that nothing which is on and works can
-answer needs setup for that code: ENS reads 'no Ethereum node' while the light client is off, and the Health view
+**Health.** Each row reports `working`, `starting`, `needs setup` or `failing`. A node, Helios and a tunnel
+read their switch first ('Turned off in Settings'; the IPFS node's is its row in Integrations, under Loading), then what the node says ('still syncing' for Helios
+while it has not caught up). A row that works on its own but uses a code that nothing which is on and works can
+answer needs setup for that code: ENS reads 'no Ethereum node' while Helios is off, and the Health view
 offers to find one for the code.
 
 ## Install checks
@@ -431,7 +444,7 @@ start, and a name under it answers 'Nothing here'.
 
 `orivon://integrations` is where the registry is read and changed. A sidebar lists the types, each with how many integrations
 it holds, and Health last; the main pane shows the chosen type with its rows under a heading for each key, in the person's
-order. A row shows its place, name, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
+order. A row shows its place, the mark of the service it is (a letter tile for a row with none), name, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
 switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down, and each
 exclusive or ordered key can go back to its built-in. A built-in can be switched off and never removed.
 

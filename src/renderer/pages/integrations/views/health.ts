@@ -2,7 +2,7 @@
 // works has no card; with none, the page says everything is working. What a card offers is worked out in `model.ts`
 // (`healthCard`); this file only draws it.
 import { h, replaceChildren } from '../../shared/dom.js'
-import { letterTile } from '../../shared/letter-tile.js'
+import { serviceIcon } from '../../shared/service-icon.js'
 import { sinceWords } from '../entry-words.js'
 import { healthCard, problemRows } from '../model.js'
 import type { HealthCard } from '../model.js'
@@ -63,7 +63,7 @@ function cardItem (card: HealthCard, ctx: PageContext): HTMLElement {
   const { row } = card
   const origin = row.builtIn ? 'Built in' : (row.site ?? '')
   const item = h('li', { className: row.turnedOff === undefined ? 'health-card' : 'health-card revoked' },
-    letterTile(row.name, 'row-tile', 'div'),
+    serviceIcon(row.icon, row.name, 'row-tile', 'div'),
     h('div', { className: 'card-main' },
       h('div', { className: 'card-title' },
         h('span', { className: 'card-name', textContent: row.name }),

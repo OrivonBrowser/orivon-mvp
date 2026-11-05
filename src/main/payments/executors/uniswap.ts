@@ -159,7 +159,7 @@ async function begin (deps: UniswapExecutorDeps, nonces: NonceLedger, input: Con
   if (leg.facilitator !== UNISWAP_ID || leg.mechanism !== 'swap' || pair === undefined) return refuse('not a leg of Uniswap')
   const router = pair.deployment.router
   if (leg.input !== prepared.input || leg.output !== prepared.output || !sameAddress(prepared.target, router)) return refuse('the prepared leg is not the one that was confirmed')
-  if (!deps.receiptsProvable()) return refuse('the payment could not be checked: the light client is off')
+  if (!deps.receiptsProvable()) return refuse('the payment could not be checked: Helios, the Ethereum light client, is off')
   const payee = readPayee(input.destination)
   if ('reason' in payee) return refuse(`the payee is not one that can be paid: ${payee.message}`)
 

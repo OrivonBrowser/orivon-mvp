@@ -53,9 +53,28 @@ export interface Row {
   readonly visible?: (state: SettingsState) => boolean
 }
 
+/** How a section's body moves around inside its own part of the address: what follows `/<section>`, with its query and hash. */
+export interface SectionNav {
+  /** The part of the address after `/<section>` now: empty on the section's first place. */
+  readonly rest: () => string
+  /** Runs when the address moved and the body did not do it (back and forward, a link elsewhere in Settings), never for its own `go` and `replace`. Returns the way to stop listening. */
+  readonly onRest: (listener: (rest: string) => void) => () => void
+  /** A new history entry at `rest`, which starts with `/`, `?` or `#` (a `/` is put before anything else). */
+  readonly go: (rest: string) => void
+  /** The current history entry takes `rest`. */
+  readonly replace: (rest: string) => void
+  /** The page scrolls inside `.content`, so the window never does. */
+  readonly scrollToTop: () => void
+}
+
+/** Draws the whole of a section into `host` and returns what undoes it. Called once per visit to the section, not once per redraw. */
+export type SectionBody = (host: HTMLElement, nav: SectionNav) => () => void
+
 export interface Section {
   readonly id: string
   readonly title: string
   readonly intro?: string
   readonly rows: readonly Row[]
+  /** A section with a body draws itself and owns the address after `/<section>`, query and hash included; it has no rows to list, search or highlight. */
+  readonly body?: SectionBody
 }

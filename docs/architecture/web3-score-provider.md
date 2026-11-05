@@ -445,6 +445,11 @@ What follows bounds this build of Orivon, not the standard.
   met, and the shown level stays the observed one.
 - **Web? until judged.** A Level 2 site no provider has judged (none chosen, not reached yet, no score for
   it) carries a gray Web? mark in place of Web2.5; the shield keeps Level 2's colour.
+- **One definition of the marks.** The five marks (Web2, Web2.5, Web3, Web?, Unprotected), their labels and the rule that
+  picks one from a level are `src/trust/web3-mark.ts`. How a mark and the shield look is one stylesheet,
+  `src/renderer/pages/shared/web3-marks.css`, which the address bar, the Web3 Score page, the confirmation sheet, the
+  question panel, the site info and the shell's own pages all import, so a change to either reaches every place a mark is
+  drawn.
 - **A score stays while the provider cannot be asked.** The last score a provider gave for a site is shown
   while a later ask is under way or fails, and is replaced by the next answer, lower, higher or "no score".
 - **Only at the names the evaluation lists.** A judgement is of the content, and a name is not

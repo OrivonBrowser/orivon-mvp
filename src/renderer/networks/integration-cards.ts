@@ -5,9 +5,12 @@
 // shows. Every text goes in through textContent, never markup.
 
 import type { IntegrationCard } from '../../main/networks/networks-view.js'
+import { serviceMark } from '../pages/shared/service-icon.js'
 
 interface Drawn {
   readonly root: HTMLElement
+  /** The mark of a built-in row beside the name; hidden for an installed integration, and when the file does not load. */
+  readonly mark: HTMLImageElement
   readonly name: HTMLElement
   readonly type: HTMLElement
   readonly state: HTMLElement
@@ -36,10 +39,14 @@ export function createIntegrationCards (group: HTMLElement, list: HTMLElement, o
     const root = element('section', 'card integration-card')
     root.setAttribute('role', 'listitem')
     root.dataset['id'] = card.id
+    const mark = element('img', 'card-mark')
+    mark.alt = ''
+    mark.hidden = true
+    mark.addEventListener('error', () => { mark.hidden = true })
     const name = element('h3', 'card-name')
     const type = element('span', 'card-type')
     const head = element('div', 'card-head')
-    head.append(name, type)
+    head.append(mark, name, type)
     const state = element('p', 'card-state')
     const report = element('button', 'card-report', 'Report this problem')
     report.type = 'button'
@@ -62,7 +69,7 @@ export function createIntegrationCards (group: HTMLElement, list: HTMLElement, o
     stopActions.append(review, remove)
     stopActions.hidden = true
     root.append(head, state, report, open, importPhrase, stopActions)
-    return { root, name, type, state, report, open, importPhrase, stopActions }
+    return { root, mark, name, type, state, report, open, importPhrase, stopActions }
   }
 
   return {
@@ -78,6 +85,14 @@ export function createIntegrationCards (group: HTMLElement, list: HTMLElement, o
         if (entry === undefined) {
           entry = build(card)
           drawn.set(card.id, entry)
+        }
+        const src = serviceMark(card.icon)
+        if (src === undefined) {
+          entry.mark.removeAttribute('src')
+          entry.mark.hidden = true
+        } else if (entry.mark.getAttribute('src') !== src) {
+          entry.mark.src = src
+          entry.mark.hidden = false
         }
         entry.name.textContent = card.name
         entry.type.textContent = card.typeWords

@@ -80,7 +80,7 @@ describe('serverAddressProblem: what no address may hold', () => {
 })
 
 describe('serverAddressProblem: a beacon server', () => {
-  it('holds a path and no query, because the light client adds its own paths after it', () => {
+  it('holds a path and no query, because Helios adds its own paths after it', () => {
     expect(beacon('https://beacon.example.com/prefix')).toBeUndefined()
     expect(beacon('http://127.0.0.1:5052')).toBeUndefined()
     expect(beacon('https://beacon.example.com/?key=FAKE')).toMatch(/\?/)

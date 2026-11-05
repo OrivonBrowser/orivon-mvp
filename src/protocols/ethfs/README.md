@@ -1,0 +1,82 @@
+# `src/protocols/ethfs/`: EthFS files, read and written as pure code
+
+**What lives here.** A library for the files kept in EthFS's `FileStore` contract (`0xFe14...0FB`, the same address
+on every chain that has it; see [`file-store.ts`](file-store.ts)). It reads a file, holds every byte against the
+address that names it, and plans the transactions that store one. It has no network of its own: the reads come in
+through an [`EthfsReader`](reader.ts), the three reads of ETH_NET_0_1 (`call`, `getCode`, `getStorageAt`), and a plan
+comes out as transactions whose `signable` part is the argument of `ETH_0_1.signTransaction`. Nothing here signs, sends or loads a page.
+
+| File | What it does |
+|---|---|
+| [`read.ts`](read.ts) | `readEthfsFile`: filename (or pointer) to the File to every chunk, in parallel up to a bound, to the stored text |
+| [`lookup.ts`](lookup.ts) | `lookupPointer`: a filename to its File's pointer, by `files(filename)` or by the mapping's storage slot |
+| [`file.ts`](file.ts), [`pointer.ts`](pointer.ts), [`verify.ts`](verify.ts) | The File struct, a pointer as a CREATE2 address, and what is checked before a byte is used |
+| [`encoding.ts`](encoding.ts) | base64, a bounded gunzip, and `encodeUpload`, the form the ethfs.xyz uploader writes |
+| [`write.ts`](write.ts), [`gas.ts`](gas.ts), [`filename.ts`](filename.ts) | `planWrite`: ordered unsigned transactions, a gas figure for each, and the filename rules |
+| [`eth-url.ts`](eth-url.ts) | `eth://0x<pointer>`, the address of a file |
+| [`limits.ts`](limits.ts) | Every bound: file size, slices, concurrency, inflated size, transaction data |
+
+**Not tied to Electron.** Durable. It is pure functions over an injected reader.
+
+**What it depends on.** `viem` (ABI coding, keccak-256, the CREATE2 address) and `pako` (gzip). Nothing else.
+
+**What it must never import.** `electron`, `src/main/`, `src/loader/`, `src/broker/`, any `node:*` module, another
+protocol's folder, and anything that reaches a network. Tests read their vectors from [`tests/vectors/`](tests/vectors/).
+
+**Owner stream.** `ens-ipfs`.
+
+## Design notes
+
+**A pointer commits to its bytes, so only a filename needs a node's word.** Every data contract is deployed through
+the Safe Singleton Factory (`0x914d...43d7`) with the salt `bytes32("EthFS")` and a fixed constructor, so its address
+is `CREATE2(factory, salt, keccak256(0x61 <len+1> 80 60 0a 3d 39 3d f3 00 ++ content))` and its code is a STOP byte
+then the content. [`verify.ts`](verify.ts) recomputes that address for the File and for every chunk. The pointer used is the factory's, never the
+`deployer` the store reports, which a node could change. What a node can still choose is which pointer a filename
+maps to: that is the one step `lookupPointer` leaves to the caller's trust (a proven read of `files(filename)`, or of the
+storage slot, makes it proven).
+
+| Slice | Result |
+|---|---|
+| Starts at 1 and ends at the contract's code size, and the bytes recompute the pointer | `verified` |
+| The same shape, and the bytes do not recompute the pointer | refused as `mismatch`: a node lied, or the contract is not one EthFS made |
+| Any other range of a contract (a File made by `createFileFromSlices`), or a chunk a node padded or cut | `unverifiable`: refused unless the caller passes `allowUnverifiable`, and then its bytes are the node's word |
+| Ends past the code | refused as `out-of-bounds`; the contract's own `read` reverts the same way |
+
+A File whose `size` is not the sum of its slices, with an empty slice, with none, or with a layout other than
+the one `abi.encode(File)` gives is refused before a chunk is fetched, as is one over `maxSlices` (254, the most a
+File that fits one data contract can list) or `maxFileBytes`. A chunk listed twice is fetched once.
+
+**`getStorageAt` works because `files` is the contract's only storage variable.** The pointer of `filename` is in
+slot `keccak256(filename ++ 32 zero bytes)`; [`tests/vectors/`](tests/vectors/README.md) holds that word for real files.
+A storage read runs no contract code and is what a light client proves most directly. The `readFile` call is not
+used: it builds the whole text in the contract's memory, its cost grows with the square of the size, and a node's
+gas and time caps refuse it for a file of a few MiB.
+
+**What the stored text is wrapped in is the caller's to say.** The chain keeps text and nothing about it; the
+web uploader writes base64, gzipped first for a filename ending in `.gz`, and records that only in the creation
+event, which cannot be read with a proof. `decodeStored` takes a `StoredEncoding`, and `uploaderEncoding(filename)` gives
+the uploader's. A file written another way is `RAW_ENCODING`. The chunks are joined before the base64 is
+decoded, because the uploader cuts the base64 text every 24,575 characters and a cut can fall inside a group of four.
+[`decodeBase64`](encoding.ts) accepts one spelling only (padding, no whitespace, zero padding bits), so a byte string has a
+single stored form. [`gunzipBounded`](encoding.ts) uses the low-level zlib calls rather than `pako.inflate`, which
+continues into a second gzip member and would hide trailing data; it stops as soon as the output passes its bound,
+since a few KiB of gzip can inflate to gigabytes, and refuses a truncated member, a failed checksum and any byte after the member.
+
+**A plan is the uploader's sequence, as data.** `planWrite` returns, in the order they must be sent, one
+transaction per chunk that does not yet have code at its pointer (to the factory, `salt ++ creation code`), then
+`createFileFromPointers(filename, pointers[, metadata])`. A chunk already on chain, a repeat inside the file and a
+file already stored are free, because content addressing makes the writes identical. `filePointer` is known before
+anything is sent, so the `eth://` address of a file is known to the publisher in advance. Filenames are one global
+namespace where the first writer keeps a name for good: `planWrite` refuses a name that holds another File and
+`inFolder` puts a person's files under a folder of their own. Metadata is emitted in the creation event and never stored.
+
+**Gas figures are models, and the margin is on the limit.** [`gas.ts`](gas.ts) adds up the cost of the call, the CREATE2,
+the code deposit and the cold accounts, and [`tests/gas.test.ts`](tests/gas.test.ts) holds them within 3 percent of
+`eth_estimateGas` on Ethereum for chunks of 1 to 24,575 bytes and Files of 1 to 250 slices. `gas` on a planned
+transaction adds a tenth, because a transaction that runs out of gas still pays; the signer's own estimate is
+what the account signs against. The creation event is charged at 8 gas a byte of filename and metadata beyond the calibration's
+(a 21-byte filename, no metadata); that term is modelled, not measured against a node.
+
+**`eth://0x<pointer>` names the File, not a filename.** A pointer cannot be taken by someone else before its owner writes
+it and cannot change under the name. `parseEthUrl` reads that one form (any hexadecimal case, nothing after it) and
+`formatEthUrl` writes the lower-case spelling; whoever needs a single spelling compares the two.

@@ -5274,3 +5274,86 @@ PT-FX-84-2  A bitcoin: link and window.webln.sendPayment on the same unprotected
   Evidence:  A screenshot of each sheet on each system
   Status:    open
 ````
+### IX-01 The integration status chip sits before the Web3 mark in the address pill
+
+````
+PT-IX-01-1  The status chip stands left of the level mark with an even gap, reads in both themes at three widths, and Tab reaches it first, on Windows and macOS
+  Added:     2026-11-05, IX-01, branch wip/int-IX-01
+  Check:     That "Asking your Ethereum node..." sits to the left of the Web2 / Web2.5 / Web3 mark in the address pill, with the same small gap as the other chips and no overlap, in the light and dark themes at a wide window, at 700 px and at the 500 px floor, and that the Tab key reaches the chip before the mark.
+  Why here:  The end-to-end spec compares the two rectangles and the visual spec compares pixels on Linux; only a real name that is slow to resolve on each system shows whether the order and the gap read well beside the system's own font rendering and window frame, and whether the keyboard order feels right to a person.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose resolution the test holds for about 30 seconds; a tab already showing an ordinary website, so the mark is drawn.
+  Steps:     1. In the light theme, type the slow .eth name in the address bar of the tab that shows the website and press Enter; wait one second and read the pill. 2. Press Tab from the address field and note which control takes focus first and second in the pill. 3. Shrink the window to 700 px wide, then to 500 px wide, and read the pill at each. 4. Repeat steps 1 to 3 in the dark theme.
+  Expected:  Step 1: the chip, a ring and the words, stands to the left of the mark, then the tunnel button, with a gap about the width of the one between the mark and the tunnel button, and nothing overlaps. Step 2: the chip takes focus before the mark. Step 3: at 700 px the words are cut short with an ellipsis and the mark still shows to the chip's right; at 500 px the chip is the ring alone and the mark is gone. Step 4: the same, with the words readable on the dark plate.
+  Failure:   The mark to the left of the chip: the order of the pill's controls is the old one. The ring touching the mark, or a wide empty space beside it: the gap between the two is wrong. The mark and the chip both showing at 500 px: the narrow rule stopped hiding the mark.
+  Evidence:  A screenshot of the pill at each width in each theme on each system
+  Status:    open
+````
+### IX-07 One Web3 mark style that every surface imports, so a change in one place changes all
+
+````
+PT-IX-07-1  The mark and the shield look the same in the address bar, the Web3 Score card, the payment sheet, the question panel and the site info, in both themes, on Windows and macOS
+  Added:     2026-11-05, IX-07, branch wip/int-IX-07
+  Check:     That the Web2, Web2.5, Web3, Web? and Unprotected marks and the four level colours of the shield read the same on every surface that draws them, from the one stylesheet, on each system's own fonts and display
+  Why here:  The end-to-end specs and the pixel comparison run on Linux only; the stylesheet is shared by six entries, and only a person on Windows and on macOS sees whether the card's smaller mark (18px, with the dot's ring) and the bar's mark (20px) read as one style, and whether the colours hold in both themes
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a Web3 Score provider that scores a site at Level 3 or 4 (a fixture name will do), a plain http:// page served over a .eth name's content.http record for Unprotected, and the system theme switched between light and dark
+  Steps:     1. Open a standard https site and read the mark in the address bar. 2. Press the mark and read the Web3 Score card: the four level rows, each with its shield and its mark, and the gray Web? mark in the note. 3. Open a site scored Level 3 or 4 and read the bar's mark and the shield's colour. 4. Open the Unprotected page, press Pay to open the payment sheet, and read the red mark there and in the bar. 5. Open a question a site raises (an install or a code grant) from a scored site and read the shield beside the asker. 6. Open the site info on each page and read the shield. 7. Repeat in the other theme
+  Expected:  The same colours on every surface: Level 1 red, 2 orange, 3 yellow, 4 green; Web2 orange, Web2.5 yellow, Web3 green, Web? gray, Unprotected a solid red plate with white text and a white dot. The card's marks are two pixels lower than the bar's and carry the same ring round the dot; nothing else differs between the card and the bar
+  Failure:   A mark or a shield without its colour on one surface: that entry does not import the shared stylesheet. A mark in the card without the ring round its dot, or taller than the bar's: the card lost its small modifier
+  Evidence:  A screenshot of each surface in each theme on each system
+  Status:    open
+````
+### IX-06a Built-in integrations show the real service's mark, readable in both themes
+
+````
+PT-IX-06a-1  Each built-in's mark is the right service's and reads on the light and the dark theme, on Windows and macOS
+  Added:     2026-11-05, IX-06a, branch wip/int-IX-06a
+  Check:     That every built-in row on orivon://integrations, the page of one integration, a Health card and the cards of the Available networks popup show the mark of the service the row is (Orivon's own mark for a feature of Orivon's), that no mark vanishes or turns muddy on either theme, and that a search engine whose mark is not bundled (Google, Bing, Ecosia) shows its letter tile.
+  Why here:  The end-to-end specs prove a mark is drawn from a file the build bundles and that a missing one falls back to the tile; only a person looking at real screens can tell whether it is the right brand, whether a thin or dark mark reads on a dark surface, and whether a plate or a 32 px mark looks blurred or cut at the 32 and 44 px sizes.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; the light theme and the dark theme in turn (Settings, Appearance); to see a card on Health, an installed integration that fails or a built-in switched off and its dependants.
+  Steps:     1. Open orivon://integrations and read each type's list in turn: Network nodes, Name resolution, Loading, Tunnel, Search, Scores, Payments, Crypto, Address lists, Accounts, Extensions, Standards and Libraries. 2. Open Helios's page and read its header. 3. Open Health with the Ethereum light client's switch off and a failing row, and read the cards. 4. Open the Available networks popup. 5. Repeat steps 1 to 4 in the other theme.
+  Expected:  Step 1: each service row carries its own mark (Helios, IPFS, Swarm, mempool.space, Chainlink, THORChain, Boltz, ENS, Nym, uBlock Origin, Uniswap, SQLite, Bitcoin, Ethereum, Ledger, Nostr, and DuckDuckGo, Startpage, Brave, Mojeek and Qwant among the search engines), Orivon's mark sits on Orivon's own features (Standards, link schemes, Passwords, the Orivon Account, Loading's owner, HTTPS and HTTP rows, the new tab and Orivon Featured, Attila), Google, Bing and Ecosia show a coloured tile with a letter, and every mark is 32 px, square-edged or rounded as its file is, and not stretched. Step 2: the same mark, larger, beside the name. Step 3: each card shows the mark of its row. Step 4: the Helios, IPFS, Swarm and Nym cards carry theirs at 20 px. Step 5: the black Swarm hexagons sit on a light plate and the white Qwant mark on a dark plate, and no other mark disappears into the page's background.
+  Failure:   A letter tile where a mark is expected: the row's id is not in the table of marks or its file did not load. A broken-image icon or an empty gap: the file was not served to the page (the page's content policy). A mark that vanishes in one theme: a plate is missing. The wrong brand on a row: the table of marks names the wrong file.
+  Evidence:  A screenshot of Network nodes, Search and Payments, of one integration's page and of the popup, in each theme on each system
+  Status:    open
+````
+### IX-13a EthFS as pure code: a file is read and every byte checked against its pointer, and a write is planned as ordered transactions
+
+````
+PT-IX-13a-1  Ethereum's own contracts accept the transactions the library plans, at the pointers it names
+  Added:     2026-11-05, IX-13a, branch wip/int-IX-13a
+  Check:     That the creation code and the calldata src/protocols/ethfs plans are what the Safe Singleton Factory and the FileStore accept, and that the pointers it names before anything is sent are the addresses they deploy to
+  Why here:  The unit tests run a plan against a model of the factory and the store written from their source, and read their vectors from files. Only a node running the real contracts shows that the model is right about the creation code, the CREATE2 address and the encoding of createFileFromPointers.
+  Setup:     This branch's tree, the URL of an Ethereum mainnet (or Sepolia) node, reads only: nothing is signed or sent. A scratch vitest spec kept outside the commit that builds an EthfsReader over that node's eth_call, eth_getCode and eth_getStorageAt and imports planWrite from src/protocols/ethfs/write.ts; run it through the heavy wrapper.
+  Steps:     1. Plan a write of 1,500 random bytes under a filename nobody has used. 2. Send the first transaction's data to the factory with eth_call and compare the 20-byte answer with the transaction's pointer. 3. Send the plan's second transaction with eth_call and read the error. 4. Read an existing file with readEthfsFile (a two-chunk one such as absence-0.0.1.js.gz), plan a write of the bytes it returned under a new filename, and check the plan has only the file transaction. 5. Send that transaction with eth_call and decode the answer as the result of createFileFromPointers; compare its pointer with the plan's filePointer and with the pointer the file read from. 6. Send both transactions of steps 1 and 4 with eth_estimateGas and compare with estimatedGas.
+  Expected:  Step 2: the answer ends with the planned pointer. Step 3: a revert, because the chunk the file lists has no code yet. Step 4: one transaction and two existing chunks. Step 5: the same pointer three times. Step 6: each figure within about 3 percent of the node's.
+  Failure:   A different address in step 2: the creation code or the salt is not the FileStore's. A success in step 3: the file call does not need its chunks. A different pointer in step 5: the File is encoded differently from the store's, so an eth:// address named before sending would be wrong. A figure far from the node's in step 6: the gas model has drifted from the contracts.
+  Evidence:  The scratch spec's printed pointers and gas figures
+  Status:    open
+````
+
+````
+PT-IX-13a-2  A file planned and signed with a test account is stored on Sepolia and reads back verified
+  Added:     2026-11-05, IX-13a, branch wip/int-IX-13a
+  Check:     That the whole plan, sent in its order from an account, creates a File that readEthfsFile reads back chunk by chunk with every slice verified, at the pointer the plan named
+  Why here:  Nothing in the unit tests spends gas or waits for a block; only a real chain shows that each transaction's limit is enough, that the order is the one the store needs, and that a file written this way is read by the store's own readFile as well.
+  Setup:     The scratch spec of PT-IX-13a-1, a Sepolia node URL, and a throwaway account holding a few Sepolia ether (never a real key). A file of about 60,000 bytes from encodeUpload with gzip on, so the plan has three chunks.
+  Steps:     1. Plan the write with chainId 11155111 and a filename under a folder from inFolder. 2. Sign each planned transaction with the account and send them in order, waiting for each receipt. 3. Read the file back with readEthfsFile over the same node and decode it with decodeStored and uploaderEncoding. 4. Call the store's readFile for the filename and compare its text with the bytes read in step 3. 5. Plan the same write again.
+  Expected:  Step 2: every receipt succeeded and none used more than the transaction's gas. Step 3: verified is true, filePointer equals the plan's, and the decoded bytes equal the original. Step 4: the same text. Step 5: alreadyPublished is true and there are no transactions.
+  Failure:   A receipt that ran out of gas: a gas model is too low. A revert on the file transaction: the chunks were not all on chain, or the order is wrong. A different text in step 4: the chunks are cut or joined differently from the store's.
+  Evidence:  The receipts' hashes and gas used, and the printed pointers
+  Status:    open
+````
+### IX-02 The built-in Ethereum node is called Helios wherever the person reads its name
+
+````
+PT-IX-02-1  Helios is the one name of the Ethereum light client in Integrations, Available networks, a question and Settings, on Windows and macOS
+  Added:     2026-11-05, IX-02, branch wip/int-IX-02
+  Check:     That the row in Integrations > Network nodes, the card in Available networks, the line "Answered by ..." of a site's first read of Ethereum, the Settings > Web3 rows and the .eth error page all call the Ethereum light client Helios, with no "Ethereum light client" left as a name.
+  Why here:  The unit tests compare the strings and the end-to-end specs run with the light client forced off; only a real run with Helios on shows the card's live status words and the question a real site draws read as one name, in both themes and in the words of each system's window.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile, internet reachable, Helios switched on in Settings > Web3. A test page that calls orivon.use for ETH_NET_0_1 and reads the chain id.
+  Steps:     1. Open orivon://integrations, choose Network nodes, and read the row for the Ethereum node and the heading of its page. 2. Open the Available networks popup and read the first card while Helios syncs and again once it runs. 3. Open the test page and read the first question. 4. Open orivon://settings/web3 and read the rows about Helios, the Ethereum servers and its state. 5. Switch Helios off in Settings and open a .eth name.
+  Expected:  Step 1: the row and the heading read Helios. Step 2: the card is headed Helios and its sentence says Helios, the Ethereum light client, proves what a .eth name points to. Step 3: the question reads "Answered by Helios (this computer)". Step 4: the rows say Helios where they said the light client, and the state row is labelled Helios. Step 5: the error page names Helios, the Ethereum light client, and says why nothing unverified is shown.
+  Failure:   "Ethereum light client" or "Orivon's Ethereum light client" as a name in any step: a string was left behind in that surface. A row name that differs from the name in the question: the row and the provider no longer share their one constant.
+  Evidence:  A screenshot of each step on each system
+  Status:    open
+````
