@@ -2,20 +2,25 @@
 // message and asked the person for the site's right to ask; this decides the rest from the sending tab and never from the payload.
 //
 // The gate every payment passes, from a page or from main (`beginInternal`), in this order. The one thing read before it is the person's input,
-// which is read and spent the moment the call arrives (step 4), so nothing else, a pop-up say, can take the click while the trust is read. A call that
-// ends with no sheet shown, unless the person turned it down, gives the click back, so a page that falls back to opening a window on it may:
-//   1. the sender is a normal tab showing a secure page (https, a file of this computer, or this machine) whose files no unprotected mount
-//      served, else `unavailable` (an app's hidden child host runs in the app's own session and origin, belongs to no tab, and is never shown
-//      a sheet nor lent a tab's click; a plain-http page's script can be written by anyone on the network, and so can the script of an https
-//      name whose files came over plain HTTP with nothing checking them, and the address either names with it);
+// which is read and spent the moment the call arrives (step 4), so nothing else, a pop-up say, can take the click while the person is asked or
+// the trust is read. A call that ends with no sheet shown, unless the person turned it down, gives the click back, so a page that falls back to
+// opening a window on it may:
+//   1. the sender is a normal tab showing a secure page (https, a file of this computer, or this machine), else `unavailable` (an app's hidden
+//      child host runs in the app's own session and origin, belongs to no tab, and is never shown a sheet nor lent a tab's click; a plain-http
+//      page's script can be written by anyone on the network, and so can its address's);
 //   2. the request is read (`pay-offer.ts`), else `invalid`;
 //   3. the tab has no payment on screen, else `limit`;
 //   4. the browser saw the person's click or key press in that tab, else `denied`: one input, one sheet;
-//   5. the site's right to ask, else `denied`; the call is still wanted (its budget has not ended) and the tab still shows a page that passed
-//      step 1, else nothing is shown.
-// The call then answers with the payment's id, and the sheet opens after it. Every payment that ends unpaid before the person confirmed a
-// route ends the same way, `denied`, whether they closed the sheet, nothing could pay it or the window is private; the sheet alone tells the
-// person why.
+//   5. the site's right to ask, else `denied`; the call is still wanted (its budget has not ended) and the tab still shows the page, else nothing
+//      is shown.
+// The payment belongs to the document that made the call. From the moment the call arrives, before anything is awaited, until the sheet is
+// answered, the tab is watched for a main-frame commit of another document (a reload included, a hash change or `pushState` not): one ends the
+// call `closed` with no sheet, or closes the sheet that is open. The trust of the page the tab shows is read twice, as the call arrives and again
+// once the person has answered. A page whose files an unprotected mount served (an https name loaded through plain HTTP with nothing checking the
+// files) still reaches the sheet, which marks it Unprotected and leaves the decision to the person; either read saying unprotected marks it, and a
+// trust that cannot be read counts as unprotected. The call then answers with the payment's id, and the sheet opens after it. Every payment that
+// ends unpaid before the person confirmed a route ends the same way, `denied`, whether they closed the sheet, nothing could pay it or the window
+// is private; the sheet alone tells the person why.
 
 import { fail } from '../../broker/errors.js'
 import { isSecurePageOrigin } from '../../broker/policy/origin.js'
@@ -31,8 +36,6 @@ import type { PaymentEnd, PaymentSheet, PaymentSheetResult } from './pay-sheet.j
 
 export const NO_SHEET_WORDS = 'This version of Orivon cannot show a payment sheet yet, so nothing was sent.'
 
-const UNPROTECTED_WORDS = 'payments are asked for from a secure page, and this one came over plain HTTP with nothing checking it'
-
 export interface PayRequestDeps {
   /** Whether the sender is a normal tab's WebContents. */
   readonly isTab: (sender: object) => boolean
@@ -42,9 +45,15 @@ export interface PayRequestDeps {
   readonly spendInput: (tab: object) => () => void
   /**
    * Whether the files of the page `origin` that `tab` shows came from an unprotected mount: a web server over plain HTTP with nothing checking
-   * them, which anyone on the path could have rewritten whatever its name. Read at each call and again before a sheet opens, never remembered.
+   * them, which anyone on the path could have rewritten whatever its name. Read as the call arrives and again once the person has answered the site's
+   * question, never remembered.
    */
   readonly servedUnprotected: (tab: object, origin: string) => Promise<boolean>
+  /**
+   * Tells `onChange` when `tab` commits a document other than the one it shows now: a main-frame navigation that crosses documents (a reload
+   * is one), or the tab's contents going. A hash change or a `pushState` keeps the document and is not told. Returns what stops the watch.
+   */
+  readonly watchDocument: (tab: object, onChange: () => void) => () => void
   /** The payment sheet. Absent, the person is told there is none and the payment ends unpaid. */
   readonly sheet?: PaymentSheet | undefined
   /** Tells the person something on the tab, with a Close; settles when they closed it or the tab went. */
@@ -73,6 +82,9 @@ export interface PayRequests extends PayHost {
   beginInternal (call: InternalBegin): Promise<{ readonly id: string }>
 }
 
+/** The watch on the tab's document from the call's arrival: `left` aborts when the tab commits another one, and `stop` ends the watch. */
+interface DocumentWatch { readonly left: AbortSignal, readonly stop: () => void }
+
 /** The tab a call came from, whether the person's input was there, and is now spent, when the call arrived, and what gives that input back. */
 interface Arrived { readonly tab: object, readonly fresh: boolean, readonly giveBack: () => void }
 
@@ -94,25 +106,30 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
   const onScreen = new WeakSet<object>()
 
   /** Shows the sheet, or the notice that stands in for it, and says how it ended. */
-  async function show (origin: string, tab: object, offer: PayOffer, ask: PaymentAsk, signal: AbortSignal): Promise<PaymentSheetResult> {
+  async function show (origin: string, tab: object, offer: PayOffer, ask: PaymentAsk, unprotected: boolean, signal: AbortSignal): Promise<PaymentSheetResult> {
     if (deps.privateSession || deps.sheet === undefined) {
       await deps.notify(tab, origin, deps.privateSession ? PRIVATE_WORDS : NO_SHEET_WORDS)
       return { kind: 'closed' }
     }
-    return await deps.sheet.show({ origin, tab, offer, ask, signal })
+    return await deps.sheet.show({ origin, tab, offer, ask, unprotected, signal })
   }
 
-  async function run (record: PayRecord, tab: object, offer: PayOffer, ask: PaymentAsk, grant: PayGrant): Promise<void> {
+  async function run (record: PayRecord, tab: object, offer: PayOffer, ask: PaymentAsk, unprotected: boolean, grant: PayGrant, watch: DocumentWatch): Promise<void> {
     const sheetEnds = new AbortController()
     const withdraw = (): void => { sheetEnds.abort() }
     grant.signal.addEventListener('abort', withdraw, { once: true })
-    let result: PaymentSheetResult
-    try {
-      result = await show(record.origin, tab, offer, ask, sheetEnds.signal)
-    } catch (error) {
-      log(`[pay] the sheet for ${record.origin} failed: ${error instanceof Error ? error.message : String(error)}`)
-      result = { kind: 'closed' }
+    watch.left.addEventListener('abort', withdraw, { once: true })
+    let result: PaymentSheetResult = { kind: 'closed' }
+    // The tab may have committed another document since the call was answered: nothing is drawn for a page that is gone.
+    if (!watch.left.aborted) {
+      try {
+        result = await show(record.origin, tab, offer, ask, unprotected, sheetEnds.signal)
+      } catch (error) {
+        log(`[pay] the sheet for ${record.origin} failed: ${error instanceof Error ? error.message : String(error)}`)
+      }
     }
+    watch.stop()
+    watch.left.removeEventListener('abort', withdraw)
     grant.signal.removeEventListener('abort', withdraw)
     onScreen.delete(tab)
     grant.release()
@@ -127,8 +144,8 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
     else records.move(record, 'failed')
   }
 
-  /** Whether nothing is wanted of the call any more: its budget ended, or the tab shows another page. */
-  const gone = (call: InternalBegin): boolean => call.abandoned.aborted || call.stillOn?.() === false
+  /** Whether nothing is wanted of the call any more: its budget ended, the tab committed another document, or it shows another page. */
+  const gone = (call: InternalBegin, watch: DocumentWatch): boolean => call.abandoned.aborted || watch.left.aborted || call.stillOn?.() === false
 
   async function start (call: InternalBegin & Arrived): Promise<{ readonly id: string }> {
     const { tab, origin } = call
@@ -139,17 +156,26 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
     onScreen.add(tab)
     let grant: PayGrant | undefined
     let record: PayRecord
+    let marked: boolean
+    const left = new AbortController()
+    let stopWatching = NOTHING
+    const watch: DocumentWatch = { left: left.signal, stop: () => { stopWatching() } }
     try {
       // The input counted as the person's when the call arrived: the trust read in between can take longer than the window an input lasts.
       if (!call.fresh) throw fail('denied', 'orivon.pay needs a click or key press in the page')
+      // Before the first wait: a script can reload the tab and ask at once, and the document that commits then is not the one that asked, whatever the trust reads say.
+      stopWatching = deps.watchDocument(tab, () => { left.abort() })
+      const arrival = unprotected(tab, origin)
       grant = await call.grant()
-      if (gone(call)) throw fail('closed', 'the page that asked has left')
-      // The question can take as long as the person likes, and the tab may have loaded the same name from another source meanwhile.
-      if (await unprotected(tab, origin)) throw fail('unavailable', UNPROTECTED_WORDS)
+      if (gone(call, watch)) throw fail('closed', 'the page that asked has left')
+      // The question can take as long as the person likes, and the tab may have loaded the same name from another source meanwhile. Either page unprotected marks the sheet.
+      const answered = await unprotected(tab, origin)
+      marked = answered || await arrival
       // The read takes a round trip to the verifier, in which the page can have gone.
-      if (gone(call)) throw fail('closed', 'the page that asked has left')
+      if (gone(call, watch)) throw fail('closed', 'the page that asked has left')
       record = records.open(origin)
     } catch (error) {
+      watch.stop()
       grant?.release()
       onScreen.delete(tab)
       // Nothing was shown, so the click is the page's to use again, unless the person answered a question on it.
@@ -159,7 +185,7 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
     const held = grant
     // The sheet opens after the page has its answer, so a page whose call ended meanwhile never leaves a sheet it cannot hear about.
     setImmediate(() => {
-      run(record, tab, call.offer, call.ask, held).catch((error: unknown) => {
+      run(record, tab, call.offer, call.ask, marked, held, watch).catch((error: unknown) => {
         log(`[pay] the payment for ${origin} could not be carried on: ${error instanceof Error ? error.message : String(error)}`)
         records.move(record, 'failed')
       })
@@ -177,22 +203,18 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
     }
   }
 
-  async function tabOf (sender: unknown, origin: string): Promise<Arrived> {
+  function tabOf (sender: unknown, origin: string): Arrived {
     if (typeof sender !== 'object' || sender === null || !deps.isTab(sender)) throw fail('unavailable', 'payments are asked for from a page in a tab')
     if (!isSecurePageOrigin(origin)) throw fail('unavailable', 'payments are asked for from a secure page')
-    // Read and spent in one step, before the first wait: a pop-up's own read of the input during the trust read finds it spent.
+    // Read and spent in one step, before the first wait: a pop-up's own read of the input during the question or the trust read finds it spent.
     const fresh = deps.personInput(sender)
     const giveBack = fresh ? deps.spendInput(sender) : NOTHING
-    if (await unprotected(sender, origin)) {
-      giveBack()
-      throw fail('unavailable', UNPROTECTED_WORDS)
-    }
     return { tab: sender, fresh, giveBack }
   }
 
   return {
     async begin (call: PayBegin) {
-      const arrived = await tabOf(call.sender, call.origin)
+      const arrived = tabOf(call.sender, call.origin)
       const read = readOffer(call.request, deps.now())
       if (!read.ok) {
         log(`[pay] ${call.origin} asked for a payment that cannot be read: ${read.message}`)
@@ -202,7 +224,7 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
       return await start({ origin: call.origin, sender: call.sender, ...arrived, offer: read.offer, ask: read.ask, stillOn: call.stillOn, grant: call.grant, abandoned: call.abandoned })
     },
     async beginInternal (call) {
-      return await start({ ...call, ...await tabOf(call.sender, call.origin) })
+      return await start({ ...call, ...tabOf(call.sender, call.origin) })
     },
     async status (call: PayStatusCall) {
       const record = records.read(call.origin, call.id)

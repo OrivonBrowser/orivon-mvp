@@ -76,14 +76,18 @@ executor, and it never reads `symbol()` or `decimals()` from a chain.
 ## Design notes
 
 **A page's payment passes one gate, in this order** (`pay-request.ts`). The person's input is read and spent the moment the call arrives, before anything is awaited, so
-a pop-up in the window of the trust read cannot take the same click; a call refused before any sheet is shown, unless the person turned it down, gives the click back, so a page that falls back to opening a window on it may. The sender is a normal tab showing a secure page
-(an app's hidden child host is not a tab, a plain-`http:` page is not secure, and the files of an `https:` name that an unprotected mount served, a `.eth` name loaded
-through its `content.http` record, were open to anyone on the path: each is answered `unavailable` with no question and no sheet). The last is read from the record the tab keeps of the
-document it shows, and the records of the other tabs of its session at that origin, which the verifier's own word on its answers fills (`../verifier/document-loads.ts`), so the site's mount being made again cannot undo it; a tab with no record goes by the mount, through the trust of that tab,
-`servedUnprotected` in [`../browsing/site-trust.ts`](../browsing/site-trust.ts); a trust that cannot be read counts as unprotected. Then the request reads, the tab has no sheet open
-(`limit`), the browser saw a click or key press in that tab (`denied`: one input, one sheet), and the site holds its right to ask. The trust is read again once the person has
-answered, and the call is checked to be still wanted and the tab still on the page after each wait, so a page that was loaded from an unprotected source or has left meanwhile is
-shown no sheet. The call then answers with the payment's id and the sheet opens after it, so a page whose call timed out cannot ask again unaware of the first sheet.
+a pop-up in the window of the question or the trust read cannot take the same click; a call refused before any sheet is shown, unless the person turned it down, gives the click back, so a page that falls back to opening a window on it may. The sender is a normal tab showing a secure page
+(an app's hidden child host is not a tab, and a plain-`http:` page is not secure: each is answered `unavailable` with no question and no sheet). Then the request reads, the tab has no sheet open
+(`limit`), the browser saw a click or key press in that tab (`denied`: one input, one sheet), and the site holds its right to ask.
+
+**The payment belongs to the document that made the call.** From the moment the call arrives (before anything is awaited) until the sheet is answered, the gate watches the tab for a main-frame commit of another document (`watchDocument` in `install-pay.ts`: `did-navigate`, which a reload is and a hash change or `pushState` is not, and the tab's contents going). A commit ends the call `closed` with no sheet, answers a payment already begun like one the person turned down (`denied`), and withdraws a sheet that is open. A script that reloads its own tab from a checked source and asks at once is caught by this, whichever of the trust reads below the commit lands in. `window.webln.sendPayment` and a `bitcoin:` link enter the same gate through `beginInternal` and are held to it too.
+
+**A page whose files nothing checked reaches the sheet, marked.** The trust of the tab is read twice, once as the call arrives (before anything is awaited) and again once the person has answered the question, and either read saying unprotected marks the sheet, so a page cannot clear the mark by what the tab shows when the second read is made. Each read asks whether an unprotected mount served the document the tab shows, an `https:`
+name loaded through its `content.http` record. That is read from the record the tab keeps of the document, and the records of the other tabs of its session at that origin, which the verifier's own word on its answers fills (`../verifier/document-loads.ts`), so the site's mount being made again cannot undo it; a tab with no record goes by the mount, through the trust of that tab,
+`servedUnprotected` in [`../browsing/site-trust.ts`](../browsing/site-trust.ts); a trust that cannot be read counts as unprotected. The result goes to the sheet as `PaymentSheetInput.unprotected`. The sheet
+(`ask-payment.ts`) sets `unprotected` on its spec and draws the page at the risk of a rule set aside, so the confirmation sheet shows the red Unprotected mark the address bar uses, a line saying the files came from a server nothing could check, a red risk word and stripe, and a Pay that takes two presses. The person decides. The two presses are
+*provisional*: no owner decision sets them beyond reading the mark's red as a red sheet. The call is checked to be still wanted and the tab still on the page after each wait, so a page that has left meanwhile
+is shown no sheet. A payment main builds for the page, `window.webln.sendPayment` and a `bitcoin:` link the person follows (`pay-link.ts`, through `beginInternal`), passes this gate and takes this mark too: a link on an unprotected page opens the marked sheet at once, since a link carries no right of a site to ask. The call then answers with the payment's id and the sheet opens after it, so a page whose call timed out cannot ask again unaware of the first sheet.
 The input is the browser's record of what reached the tab, never `navigator.userActivation`, which the page can rewrite in its own world.
 
 **Every payment that ends unpaid before the person confirmed a route ends `denied`**, whether they closed the sheet, nothing could pay it or
@@ -189,8 +193,8 @@ in the payout's input.
 of the paying address, its change address and the addresses the wallet took for the person's own receiving (a Boltz refund's, unless a separate group holds the index),
 which is all a payment can build from, so the planner offers no route it could not pay and a refunded coin funds the next payment. The payment that spends a
 refund's coin names its index to the sealed signer, which derives the key and signs only when it is the key the input's script pays to; the change still goes to the
-change address of the paying address. The balance reader is asked for Ethereum alone then
-(`BalanceQuery.chains`), so the Bitcoin addresses of the person's own, those taken for refunds among them, are not read twice on the site's allowance of calls. The executor checks the
+change address of the paying address. The holdings do not ask the balance reader for Bitcoin at
+all (`BalanceQuery.chains` names Ethereum alone): only the spendable reader reads Bitcoin, and it reads the paying address, its change address and those refund addresses and no other. The executor checks the
 paying address's own balance before it asks for a signature and refuses when it does not hold enough, so a person whose funds sit on other
 addresses is told so after Pay.
 

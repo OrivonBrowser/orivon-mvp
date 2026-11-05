@@ -28,9 +28,9 @@ export const BOLTZ_EXECUTOR_ID = 'boltz-swap'
 
 /** The blocks that must remain before the refund height for coins to be locked: three to confirm, and the rest for the service to pay. *Provisional*. */
 export const LOCKUP_MIN_BLOCKS = 36
-/** What a refund pays per virtual byte when the node has no estimate: a refund waits for no estimator. *Provisional*. */
+/** What a refund pays per virtual byte when the node has no estimate: a refund waits for no estimator. *Provisional*: the fee rates a real node answers when a refund is due, seen in a run of PT-FX-83-1 on the real network, settle it. */
 export const FALLBACK_REFUND_RATE = 10
-/** How long a refund waits for the wallet to give a fresh address before it pays the address the wallet pays from instead. *Provisional*. */
+/** How long a refund waits for the wallet to give a fresh address before it pays the address the wallet pays from instead. *Provisional*: a measured time the Account takes to answer for an address on a real profile settles it. */
 export const REFUND_ADDRESS_MS = 20_000
 /** The words of the service that say the invoice is paid; the leg ends only when the preimage is on chain too. */
 export const PAID_WORDS: ReadonlySet<string> = new Set(['invoice.paid', 'transaction.claim.pending', 'transaction.claimed'])
@@ -360,7 +360,7 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
             log(`[payments] the refund of swap ${record.id} was to go to a new address of the person's own and could not (${taken}); the address to pay instead could not be read either, so nothing was signed`)
             throw error
           }
-          const where = to === state.from ? 'the address that funded the lockup' : `${to}, the address the wallet pays from now and not ${state.from}, the one that funded the lockup`
+          const where = to === state.from ? `${to}, the address that funded the lockup` : `${to}, the address the wallet pays from now and not ${state.from}, the one that funded the lockup`
           log(`[payments] the refund of swap ${record.id} goes to ${where}, not to a new address of the person's own: ${taken}`)
         } else {
           to = taken.address

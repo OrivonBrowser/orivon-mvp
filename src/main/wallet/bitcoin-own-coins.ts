@@ -120,6 +120,8 @@ export function paymentsFreshBitcoin (service: Pick<WalletService, 'freshAddress
   return async (accept, signal) => {
     let judged: FreshBitcoin | undefined
     const prove = async (address: SiteAddress): Promise<boolean> => {
+      // Each attempt is judged on its own: a proof that ends before it judges leaves nothing of the attempt before it.
+      judged = undefined
       const account = service.accountOf(address.accountEntryId)
       if (account === undefined) { judged = { ok: false, reason: 'the Account that answers for Bitcoin is not available' }; return false }
       const key = await account.accountGetKey(address.accountId, { scheme: address.scheme, path: address.path }).catch(() => null)
@@ -132,7 +134,7 @@ export function paymentsFreshBitcoin (service: Pick<WalletService, 'freshAddress
     }
     const found = await service.freshAddress(PAYMENTS_PRINCIPAL, 'BTC_0_1', { prove, signal }).catch(() => null)
     if (found === null) return { ok: false, reason: 'the wallet could not be asked for an address' }
-    if (!found.ok) return found.reason === 'unproven' && judged !== undefined ? judged : { ok: false, reason: FRESH_REFUSALS[found.reason] }
+    if (!found.ok) return found.reason === 'unproven' && judged?.ok === false ? judged : { ok: false, reason: FRESH_REFUSALS[found.reason] }
     return judged?.ok === true && judged.path === found.address.path ? judged : { ok: false, reason: FRESH_REFUSALS.unproven }
   }
 }

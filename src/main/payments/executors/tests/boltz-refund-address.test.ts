@@ -76,7 +76,7 @@ describe('the address of the person\'s own that a refund pays', () => {
     expect(r.w.taken).toBe(kept)
     expect(r.w.logs).toHaveLength(1)
     expect(r.w.logs[0]).toContain(r.w.record.id)
-    expect(r.w.logs[0]).toContain('goes to the address that funded the lockup')
+    expect(r.w.logs[0]).toContain(`goes to ${OWN_ADDRESS}, the address that funded the lockup`)
   })
 
   it('judges the address the wallet made before the wallet keeps its index: one that cannot be used is refused to the wallet by name', async () => {
@@ -149,7 +149,7 @@ describe('the address of the person\'s own that a refund pays', () => {
       expect(r.w.refundPayeePaths).toEqual([undefined])
       expect(r.w.logs).toHaveLength(1)
       expect(r.w.logs[0]).toContain('did not answer in time')
-      expect(r.w.logs[0]).toContain('goes to the address that funded the lockup')
+      expect(r.w.logs[0]).toContain(`goes to ${OWN_ADDRESS}, the address that funded the lockup`)
       expect([r.w.taken, r.w.updates]).toEqual([0, []])
     })
 

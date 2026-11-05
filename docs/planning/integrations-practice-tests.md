@@ -4906,28 +4906,28 @@ PT-FX-64-3  A hidden integration page that calls window.print() raises no print 
   Status:    open
 ````
 
-### FX-73 orivon.pay is answered unavailable to a page whose files an unprotected mount served, as to a plain-HTTP page
+### FX-73 orivon.pay reads whether an unprotected mount served the page, from the document the tab shows
 
 ````
-PT-FX-73-1  A .eth Web3site that has only a content.http record cannot ask for a payment, on Windows and macOS
-  Added:     2026-11-04, FX-73, branch wip/int-FX-73
-  Check:     With the HTTP row on in Load sites from, a click on the Pay button of a .eth Web3site that has only a content.http record is answered unavailable by orivon.pay with no question and no sheet, while the same site served from a content.https record asks the person.
+PT-FX-73-1  A .eth Web3site that has only a content.http record is marked Unprotected where it asks for a payment, on Windows and macOS
+  Added:     2026-11-04, FX-73, branch wip/int-FX-73; reworded 2026-11-05, FX-84, branch wip/int-FX-84
+  Check:     With the HTTP row on in Load sites from, the address bar's mark of a .eth Web3site that has only a content.http record reads Unprotected, and the payment sheet its Pay button opens carries the same mark; PT-FX-84-1 walks the sheet itself.
   Why here:  The end-to-end spec names its sites with a test resolver and servers on loopback; only a real name with a real plain-HTTP record, reached over the network of each system, shows that the Unprotected mark the person sees and the payment gate read the same route.
   Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the HTTP row set to On in Settings, Load sites from; a .eth name (or a test fixture name) whose only record is content.http naming a static page with a button that calls orivon.pay for 25 USD in USDC and prints how the call ended; the same page behind a content.https record on a second name.
-  Steps:     1. Open the content.http name and read the mark in the address bar. 2. Press the Pay button and watch for a question, a sheet or a notice for ten seconds. 3. Open the content.https name and press the button. 4. Answer Not now.
-  Expected:  Step 1: the mark reads Unprotected. Step 2: the page prints unavailable at once and nothing is drawn. Step 3: the question for the right to ask for payments is drawn. Step 4: the call ends as denied.
-  Failure:   A question, a sheet or a notice in step 2: the page's mount was not read as unprotected for this tab. No question in step 3: the gate refuses a server reached over https.
-  Evidence:  The printed result of each step and a screenshot of the address bar in step 1 and of the question in step 3
+  Steps:     1. Open the content.http name and read the mark in the address bar. 2. Press the Pay button, answer Allow on this site, and read the sheet. 3. Cancel the sheet. 4. Open the content.https name and press the button; answer Allow on this site, and read the sheet. 5. Cancel the sheet.
+  Expected:  Step 1: the mark reads Unprotected. Step 2: the sheet carries a red Unprotected mark. Step 3: the call ends as denied. Step 4: the sheet carries no Unprotected mark. Step 5: the call ends as denied.
+  Failure:   A sheet with no mark in step 2: the page's mount was not read as unprotected for this tab. A mark in step 4: the gate marks a server reached over https.
+  Evidence:  The printed result of each step and a screenshot of the address bar in step 1 and of the sheet in steps 2 and 4
   Status:    open
 
 PT-FX-73-2  A page loaded over plain HTTP stays refused after the site is loaded again from a checked source, on Windows and macOS
   Added:     2026-11-04, FX-73, branch wip/int-FX-73
-  Check:     A .eth Web3site document that came over plain HTTP is answered unavailable by orivon.pay on a click, though by then the same name has been loaded in another tab from a record whose files are checked.
+  Check:     A .eth Web3site document that came over plain HTTP opens the payment sheet marked Unprotected on a click, though by then the same name has been loaded in another tab from a record whose files are checked.
   Why here:  The unit tests set the record of the tab's document and the site's mount apart by hand; only two real tabs on the real network of each system show that the answer follows the document the first tab runs and not the mount the second tab made.
   Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) with both a content.http record and a contenthash record whose files are checked, and a page with a button that calls orivon.pay for 25 USD in USDC and prints how the call ended; the HTTP row On, and the IPFS row Off in Settings, Load sites from.
-  Steps:     1. Open the name in a first tab and read the mark in the address bar. 2. Set the IPFS row to On and first in the order, and open the name in a second tab. 3. Go back to the first tab, without reloading it, and press the Pay button. 4. Reload the first tab and press the button again.
-  Expected:  Step 1: the mark reads Unprotected. Step 2: the second tab loads from the checked record. Step 3: the page prints unavailable at once and nothing is drawn. Step 4: the question for the right to ask for payments is drawn.
-  Failure:   A question or a sheet in step 3: the gate read the site's current mount and not the document the first tab runs. No question in step 4: the reload was not recorded as a checked load.
+  Steps:     1. Open the name in a first tab and read the mark in the address bar. 2. Set the IPFS row to On and first in the order, and open the name in a second tab. 3. Go back to the first tab, without reloading it, press the Pay button, answer Allow on this site, read the sheet and cancel it. 4. Reload the first tab and press the button again.
+  Expected:  Step 1: the mark reads Unprotected. Step 2: the second tab loads from the checked record. Step 3: the sheet carries a red Unprotected mark. Step 4: the sheet opens with no mark.
+  Failure:   A sheet with no mark in step 3: the gate read the site's current mount and not the document the first tab runs. A mark in step 4: the reload was not recorded as a checked load.
   Evidence:  The printed result of steps 3 and 4 and a screenshot of the address bar in steps 1 and 2
   Status:    open
 ````
@@ -5205,5 +5205,72 @@ PT-FX-86-1  The coins a failed Lightning payment's refund brought to a fresh add
   Expected:  Step 2: the sheet offers a Bitcoin route for that amount. Step 3: the sheet reads the payment with its change as coming back to the person, and the transaction is accepted. Step 4: the explorer shows the refund's coin spent, the payee paid exactly the amount and the change at the change address of the main index; the popover total fell by the amount and the fee. Step 5: no route is offered that starts from Bitcoin. Step 6: the sheet for the page's PSBT is shown as for any page, and the wallet signs nothing of the refund's coin: the result is an unfinished transaction or a refusal, never a finished transaction that spends it
   Failure:   No route at step 2: the holdings did not count the refunded coins. A signature that fails at step 3 with the Account refused: the signer did not take the index the request named. A change output sent to the refund's address: the build chose the wrong change address. A finished transaction at step 6: a page reached the refund's coins
   Evidence:  A screenshot of the sheet at steps 2, 3 and 6, of the explorer's pages at step 4, and the page's result at step 6, on each system
+  Status:    open
+````
+
+### FX-85 Deleting a Web3site offers each integration and extension installed from it, to remove or keep
+
+````
+PT-FX-85-1  The Delete of a Web3site lists what it added to the browser, unticked, and removes only what is ticked, on Windows and macOS
+  Added:     2026-11-05, FX-85, branch wip/int-FX-85
+  Check:     After an integration and an extension are installed from a Web3site, the armed Delete in Settings > Web3sites lists both with an empty box each; the site's data goes whatever is ticked, the ticked extension is removed from Extensions, and the integration that was not ticked is still in Integrations, working.
+  Why here:  The unit and end-to-end tests drive the page with a fixture site and a stubbed file manager; only a real site's integration and extension on each system's own Settings page show that the rows read well, that a box ticked with the mouse survives the page drawing again, and that the extension leaves the toolbar when its row is ticked.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares one integration (a Web3 Score provider or a search engine) and one extension; the site opened once and given a permission, so that Settings > Web3sites lists it.
+  Steps:     1. Add both from the site (Brings its own, Add to browser, and the extension's own question). 2. Open Settings > Web3sites, open the site's row and press Delete once. 3. Read the rows under the button, tick the extension's box only, and wait ten seconds without pressing anything. 4. Press Click again to delete. 5. Open the Integrations page and its Extensions view.
+  Expected:  Step 2: the button reads Click again to delete, and under it a line saying what the site added stays in the browser unless ticked, then one row each for the integration and the extension, each with an empty box and its kind in grey. Step 3: the extension's box is ticked, the integration's is not, and Delete is still armed after the wait. Step 4: the row leaves the list, and the line at the top says it was deleted and that the extension was removed from the browser too. Step 5: the integration is still listed, on, with the site's address as its source; the extension is not listed and its icon has left the toolbar.
+  Failure:   The integration gone with the site: the default of its box was not kept. The extension still listed: the ticked box was not sent. Delete no longer armed after the wait: the wait did not start over at the tick.
+  Evidence:  A screenshot of the rows in step 2 and of the list in step 4 on each system, and of the Integrations page in step 5
+  Status:    open
+````
+
+````
+PT-FX-85-2  A dashboard the Delete of its site leaves installed still fills the new tab, and a library goes with the last integration, on Windows and macOS
+  Added:     2026-11-05, FX-85, branch wip/int-FX-85
+  Check:     After a Web3site's dashboard is installed and chosen as the new tab, the site's Delete with the dashboard's box unticked leaves the new tab drawing its page with the list of installed integrations; a site that also brought a shared library loses the library only with its last integration, and the line after the Delete names it.
+  Why here:  The unit tests give the dashboard its list again over a fake broker; only a real dashboard on each system's own new tab shows that the page still reads the list after the site's permissions are gone and does not fall back to Orivon's new tab with an empty list.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares a dashboard, a second integration and a shared library, the site opened once and given a permission so that Settings > Web3sites lists it.
+  Steps:     1. Add everything the site brings and choose its dashboard on the Integrations page (Dashboards, Use). 2. Open Settings > Web3sites, open the site's row and press Delete, then again with every box unticked. 3. Open a new tab. 4. Open the site and allow a permission it asks for, so that its row is listed again; open the row, press Delete, tick the second integration only and press again. 5. Allow a permission once more and Delete, ticking the dashboard, which is now the site's last integration.
+  Expected:  Step 3: the new tab shows the dashboard's page with the integrations listed, as before the Delete. Step 4: the line after the Delete names the second integration and no library, and the Integrations page still lists the library. Step 5: the line names the dashboard and the library, and the Integrations page lists nothing from the site (the new tab is Orivon's own again).
+  Failure:   A new tab with the dashboard's page empty or Orivon's own new tab with a notice: the list was not given back. The library listed with a row of its own in the question, or still installed after the last integration went: the library was taken for an item.
+  Evidence:  A screenshot of the new tab in step 3 and of the line after the Delete in steps 4 and 5 on each system
+  Status:    open
+````
+
+````
+PT-FX-85-3  A list the person switched off stays off after the Delete of its site, and a library goes with a widget that is the last thing left, on Windows and macOS
+  Added:     2026-11-05, FX-85, branch wip/int-FX-85
+  Check:     After a Web3site's dashboard is installed and its list switched off, the site's Delete with every box unticked leaves the list off and the dashboard installed; a site that brought a shared library and a widget loses the library with the widget when the widget is the last thing ticked, and the line after the Delete names it.
+  Why here:  The unit tests give the list back only when the site held it, and sweep the library after a widget over fakes; only the real Permissions page of a site and the real Integrations page on each system show that the list is still off, and that no library row is left behind a widget.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares a dashboard, a widget, an integration and a shared library, the site opened once and given a permission so that Settings > Web3sites lists it.
+  Steps:     1. Add everything the site brings and choose its dashboard as the new tab. 2. On the site's Permissions row, switch off the list of the integrations you installed. 3. Press Delete, then again with every box unticked, and read the site's permissions after allowing one again. 4. Open the site and allow a permission it asks for, so that its row is listed again, and Delete, ticking the integration and the dashboard but not the widget. 5. Do the same once more, ticking the widget.
+  Expected:  Step 3: the list is still off and the dashboard is still installed. Step 4: the library is still on the Integrations page, and the line does not name it. Step 5: the line names the widget and the library, and the Integrations page lists nothing from the site.
+  Failure:   The list on again after step 3: the Delete gave it back although the person had switched it off. The library still listed after step 5, or named in the line of step 4: it was swept or named with the wrong row.
+  Evidence:  A screenshot of the permissions in step 3 and of the line after the Delete in steps 4 and 5 on each system
+  Status:    open
+````
+
+### FX-84 orivon.pay from a page a plain-HTTP content.http server sent opens the payment sheet marked Unprotected
+
+````
+PT-FX-84-1  The payment sheet of a page a plain-HTTP server sent carries the red Unprotected mark and takes two presses, and a plain http:// page is still turned away, on Windows and macOS
+  Added:     2026-11-05, FX-84, branch wip/int-FX-84
+  Check:     That a .eth name whose only reachable record is content.http (the HTTP row on) opens a payment sheet with the red Unprotected mark the address bar shows and a line saying its files came from a server nothing could check, that Pay on it takes two presses, that Cancel leaves nothing paid, and that a page whose own address is plain http:// to another computer is answered unavailable with no question and no sheet.
+  Why here:  The end-to-end spec draws the sheet on loopback sites under a test resolver and reads its text; only a real name with a real plain-HTTP record on each system shows whether the mark, the line and the second press read as a warning to a person, and whether the sheet's header holds the mark without cutting the origin.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, the HTTP row set to On in Settings, Load sites from, and some holdings in the Account; a .eth name (or a test fixture name) whose only record is content.http naming a static page with a button that calls orivon.pay for 25 USD in USDC; the same page served as http://<a name on the local network> on a second computer or a hosts-file name.
+  Steps:     1. Open the .eth name and read the mark in the address bar. 2. Press the Pay button, answer Allow on this site, wait for the sheet's guard, and read the sheet in the light theme and again in the dark theme. 3. Press Pay once and read the button, then wait out the window for the second press. 4. On a fresh sheet press Pay twice within the window, and reject the first signature that is asked. 5. Press Cancel on a fresh sheet. 6. Open the plain http:// page and press its button.
+  Expected:  Step 1: the mark reads Unprotected. Step 2: the sheet's facts strip shows a solid red Unprotected plate with white text, the same word and colour as the address bar, and under it the line that the page's files came over plain HTTP from a server nothing could check; the strip's stripe and risk word are red (High risk); in both themes the plate and the line are readable and the origin is not cut off. Step 3: the first press changes the button to ask for another press and pays nothing; it goes back after the window. Step 4: the second press within the window starts the payment. Step 5: the page ends as denied and nothing is paid. Step 6: the page prints unavailable at once and no question or sheet appears.
+  Failure:   A sheet without the plate or its line in step 2: the trust was not read as unprotected for this tab. A single press that pays in step 3: the sheet did not take the red rows' double press. A question or a sheet in step 6: the gate let a page whose own address is plain http through.
+  Evidence:  A screenshot of the sheet in each theme on each system, the printed result of each step
+  Status:    open
+
+PT-FX-84-2  A bitcoin: link and window.webln.sendPayment on the same unprotected page open the same marked sheet, on Windows and macOS
+  Added:     2026-11-05, FX-84, branch wip/int-FX-84
+  Check:     That a bitcoin: link the person follows on a page a plain-HTTP content.http server sent, and a window.webln.sendPayment call it makes, each open a payment sheet with the red Unprotected mark and its line, take two presses, and leave nothing paid when cancelled.
+  Why here:  The end-to-end specs draw each sheet on loopback names under a test resolver; only a real name with a real plain-HTTP record, with a real wallet protocol handler on each system, shows that the link reaches the sheet inside Orivon rather than a wallet application of the system.
+  Setup:     The setup of PT-FX-84-1, and on the page a bitcoin: link with an amount and a button that calls window.webln.sendPayment with a BOLT 11 invoice of a few thousand sats.
+  Steps:     1. Open the .eth name. 2. Follow the bitcoin: link and read the sheet. 3. Press Pay once if the sheet offers a route, and cancel. 4. Press the WebLN button, answer Allow on this site, and read the sheet. 5. Press Pay once and cancel.
+  Expected:  Step 2: the sheet opens inside Orivon at once, with no question, wearing the red Unprotected mark and its line. Step 3: the first press asks for another and pays nothing. Step 4: the sheet wears the same mark and line. Step 5: the same as step 3, and the page's call rejects with the words of a payment that was not made.
+  Failure:   A notice that Orivon could not start the payment, or no sheet, in step 2: the link was refused for the page's source. A sheet without the mark in step 2 or 4: the trust of the page was not read as unprotected on that path.
+  Evidence:  A screenshot of each sheet on each system
   Status:    open
 ````

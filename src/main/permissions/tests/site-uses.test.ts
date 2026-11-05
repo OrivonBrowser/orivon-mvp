@@ -146,6 +146,14 @@ describe('bringsRows', () => {
     expect(bringsRows(ORIGIN, [score], new Set(['https://other.example#score']), true).map((row) => row.id)).toEqual(['score'])
   })
 
+  it('offers no link handler under the id Orivon keeps for the row of a chosen app, which an install skips, and whatever row has that id', () => {
+    const handler = { type: 'link-scheme', id: 'links-magnet', name: 'Magnets', schemes: ['magnet'] } as const
+    const other = { type: 'link-scheme', id: 'magnets', name: 'Magnets', schemes: ['magnet'] } as const
+    expect(bringsRows(ORIGIN, [handler, other, score], new Set(), true).map((row) => row.id)).toEqual(['magnets', 'score'])
+    expect(bringsRows(ORIGIN, [handler], new Set([`${ORIGIN}#links-magnet`]), true)).toEqual([])
+    expect(bringsRows(ORIGIN, [{ ...score, id: 'links-score' }], new Set(), true).map((row) => row.id)).toEqual(['links-score'])
+  })
+
   it('offers an extension, with its type in words, until an installed extension came from the declaration', () => {
     const blocker = { type: 'extension', id: 'blocker', name: 'Blocker', crx: 'blocker.crx', hash: 'a'.repeat(64) } as const
     expect(bringsRows(ORIGIN, [blocker], new Set(), true)).toEqual([{ id: 'blocker', name: 'Blocker', typeWords: 'extension', addable: true }])

@@ -48,6 +48,8 @@ export type IntegrationType = typeof INTEGRATION_TYPES[number]
 export const INTEGRATION_LIMITS = {
   /** Entries in `Manifest.integrations`. */
   declarations: 16,
+  /** Bytes of the file `IntegrationBase.icon` names (64 KiB). */
+  iconBytes: 65536,
   /** Characters of `IntegrationBase.id`. */
   idLength: 40,
   /** Characters of `IntegrationBase.name`. */
@@ -96,7 +98,11 @@ export interface IntegrationBase {
    * Lower-case letters, digits and hyphens, starting with a letter, at most
    * `INTEGRATION_LIMITS.idLength`. Unique within the manifest: it names this
    * entry in the grants the integration holds and in the person's order of
-   * preference.
+   * preference. The id of a `link-scheme` entry may not start with `links-`:
+   * that is the start of the id the browser gives the row it makes for an app
+   * the person chose. A fresh read of a manifest skips such an entry, and a
+   * manifest the browser pinned may still list it: the browser neither offers
+   * nor installs it.
    */
   readonly id: string
   /**
@@ -134,6 +140,19 @@ export interface IntegrationBase {
    * show device steps and options, but cannot answer.
    */
   readonly panel?: string
+  /**
+   * An image the browser may draw beside the integration's name, as a path
+   * in the site's bundle: PNG, WebP or ICO, or SVG, at most
+   * `INTEGRATION_LIMITS.iconBytes`. Self-asserted, like `name`. The browser
+   * vets the file by its content and may refuse it, and then draws the
+   * type's own mark. A value that is not a path inside the bundle refuses the
+   * manifest, as any other path does; only a file that fails the content
+   * check falls back to the type's own mark. An integration whose icon equals
+   * a built-in's mark, or whose name equals a built-in's, is drawn with its
+   * type's own mark instead, never with its own icon or the built-in's.
+   * Changing it on an update is not a widening and asks nothing again.
+   */
+  readonly icon?: string
 }
 
 /** What an Account's algorithm is, in the words of the Account document. */

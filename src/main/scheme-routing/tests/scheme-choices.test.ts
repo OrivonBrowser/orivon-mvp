@@ -96,6 +96,44 @@ describe('an installed link-scheme integration', () => {
   })
 })
 
+describe('the choices of an app, apart from the integrations it installed', () => {
+  const MAIL = { type: 'link-scheme', id: 'mail', name: 'Mail', schemes: ['mailto'] } as const
+  /** A profile where the app at APP has an installed link-scheme integration for `mailto` and a plain choice for `magnet`. */
+  function withInstalledMail () {
+    const service = registryIn(folder())
+    const installed = service.change((rows) => {
+      const asking = withAskEachTime(rows, 'mailto')
+      return asking.ok ? add(asking.entries, { builtIn: false, origin: APP, declaration: MAIL, declarationHash: declarationHashOf(MAIL), key: 'mailto', installedAt: 1 }) : asking
+    })
+    expect(installed.ok).toBe(true)
+    const choices = new SchemeChoices(service)
+    choices.set('mailto', APP)
+    choices.set('magnet', APP)
+    return { service, choices }
+  }
+
+  it('names only the schemes the browser remembered a choice for: an installed integration the person made active is not one', () => {
+    const { choices } = withInstalledMail()
+    expect(choices.schemesOf(APP).sort()).toEqual(['magnet', 'mailto'])
+    expect(choices.choicesOf(APP)).toEqual(['magnet'])
+  })
+
+  it('forgets the remembered choice and leaves the installed integration installed and active', () => {
+    const { service, choices } = withInstalledMail()
+    for (const scheme of choices.choicesOf(APP)) choices.forget(scheme)
+    expect(rowsOf(service, 'magnet')).toEqual(['built-in:on'])
+    expect(rowsOf(service, 'mailto')).toEqual(['built-in:idle', `${APP}:on`])
+    expect(choices.get('mailto')).toBe(APP)
+  })
+
+  it('names every scheme in a private session, where a choice is all there is', () => {
+    const choices = new SchemeChoices(null)
+    choices.set('magnet', APP)
+    choices.set('bitcoin', APP)
+    expect(choices.choicesOf(APP).sort()).toEqual(['bitcoin', 'magnet'])
+  })
+})
+
 describe('a choice moved to another app', () => {
   it('leaves nothing of the first app behind once that app is forgotten, in memory and on disk', () => {
     const dir = folder()
