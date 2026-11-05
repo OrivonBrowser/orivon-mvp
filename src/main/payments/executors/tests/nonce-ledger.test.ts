@@ -51,4 +51,23 @@ describe('the nonce ledger', () => {
     ledger.release('k', 6)
     expect(await ledger.exclusive('k', async (floor) => floor)).toBe(6)
   })
+
+  it('refuses to begin another payment for a key while a signed one is held unsent, and begins it once the hold is let go', async () => {
+    const ledger = createNonceLedger()
+    ledger.take('k', 5)
+    ledger.hold('k', 5, Date.now() + 60_000)
+    await expect(ledger.exclusive('k', async (floor) => floor)).rejects.toMatchObject({ name: 'LegError', kind: 'unavailable' })
+    expect(await ledger.exclusive('other', async (floor) => floor)).toBe(0)
+    ledger.unhold('k', 5)
+    expect(await ledger.exclusive('k', async (floor) => floor)).toBe(6)
+  })
+
+  it('lets a hold lapse at the time it was given, so one nobody let go does not stop a key for good', async () => {
+    let now = 1_000
+    const ledger = createNonceLedger(() => now)
+    ledger.hold('k', 5, 2_000)
+    await expect(ledger.exclusive('k', async (floor) => floor)).rejects.toMatchObject({ kind: 'unavailable' })
+    now = 2_000
+    expect(await ledger.exclusive('k', async (floor) => floor)).toBe(0)
+  })
 })
