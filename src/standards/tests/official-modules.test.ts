@@ -52,11 +52,13 @@ describe('the official modules', () => {
   })
 
   it('the profiles of the network codes resolve to the read group only', () => {
-    for (const code of ['ETH_NET_0_1_READONLY', 'BTC_NET_0_1_READONLY']) {
+    const sends = { ETH_NET_0_1_READONLY: 'sendRawTransaction', GNOSIS_NET_0_1_READONLY: 'sendRawTransaction', BTC_NET_0_1_READONLY: 'broadcastTransaction' }
+    for (const [code, send] of Object.entries(sends)) {
       expect(registry.groupsFor(code), code).toEqual(['read'])
-      expect(registry.functionsFor(code), code).not.toContain(code.startsWith('ETH') ? 'sendRawTransaction' : 'broadcastTransaction')
+      expect(registry.functionsFor(code), code).not.toContain(send)
     }
     expect([...registry.groupsFor('ETH_NET_0_1')].sort()).toEqual(['broadcast', 'read'])
+    expect([...registry.groupsFor('GNOSIS_NET_0_1')].sort()).toEqual(['broadcast', 'read'])
   })
 
   it('no group is shown below its section floor, and the write groups are not below the read ones', () => {
@@ -67,6 +69,8 @@ describe('the official modules', () => {
     }
     expect(registry.riskOf('IPFS_0_1', 'store')).toBe(4)
     expect(registry.riskOf('ETH_NET_0_1', 'broadcast')).toBe(4)
+    expect(registry.riskOf('GNOSIS_NET_0_1', 'read')).toBe(2)
+    expect(registry.riskOf('GNOSIS_NET_0_1', 'broadcast')).toBe(4)
     expect(registry.riskOf('WEB3_SCORE_0_1', 'read')).toBe(2)
     expect(registry.riskOf('CRYPTO_ACCESS_0_1', 'read')).toBe(1)
   })
@@ -171,6 +175,79 @@ describe('ETH_NET_0_1 getLogs', () => {
     const vector = byCode('ETH_NET_0_1')?.behaviour.vectors.find((entry) => entry.fn === 'getLogs')
     expect(vector).toMatchObject({ expect: { kind: 'error', code: 'limit' } })
     expect(vector?.live).toBeUndefined()
+  })
+})
+
+describe('GNOSIS_NET_0_1', () => {
+  const NINE = ['blockNumber', 'call', 'chainId', 'getBalance', 'getCode', 'getLogs', 'getTransactionCount', 'getTransactionReceipt', 'sendRawTransaction']
+  const gnosis = byCode('GNOSIS_NET_0_1')
+  const ethNet = byCode('ETH_NET_0_1')
+  const check = (fn: string, args: unknown[]) => registry.checkCall('GNOSIS_NET_0_1', fn, args).ok
+  const transaction = { to: '0xe91d153e0b41518a2ce8dd3d7944fa863463a97d', data: new Uint8Array([0x31, 0x3c, 0xe5, 0x67]) }
+
+  it('is a network node in Gnosis words, with the read and broadcast groups of ETH_NET_0_1 at the same risks', () => {
+    expect(gnosis).toMatchObject({ kind: 'network-node', title: 'Gnosis network', waitWords: 'your Gnosis node' })
+    expect(gnosis?.profiles).toEqual({ READONLY: ['read'] })
+    expect(Object.keys(gnosis?.groups ?? {}).sort()).toEqual(['broadcast', 'read'])
+    for (const id of ['read', 'broadcast']) {
+      expect(gnosis?.groups[id]).toMatchObject({ risk: ethNet?.groups[id]?.risk, section: ethNet?.groups[id]?.section })
+      expect(gnosis?.groups[id]?.words, id).toMatch(/Gnosis/)
+    }
+    expect(JSON.stringify(gnosis)).not.toMatch(/Ethereum/)
+  })
+
+  it('defines the nine functions the Swarm node needs and no others, the broadcast one alone in its group', () => {
+    expect(Object.keys(gnosis?.functions ?? {}).sort()).toEqual(NINE)
+    expect([...registry.functionsFor('GNOSIS_NET_0_1', ['broadcast'])]).toEqual(['sendRawTransaction'])
+    expect(registry.functionsFor('GNOSIS_NET_0_1_READONLY')).not.toContain('sendRawTransaction')
+  })
+
+  it('takes and answers every shared function as ETH_NET_0_1 does, with the same effects and deadlines', () => {
+    for (const name of NINE.filter((each) => each !== 'call')) {
+      expect(gnosis?.functions[name], name).toEqual(ethNet?.functions[name])
+    }
+    expect(gnosis?.functions['call']).toMatchObject({ group: 'read', effect: 'network', deadlineMs: ethNet?.functions['call']?.deadlineMs })
+  })
+
+  it('takes a call with the block left out, and no options: there is no offchain lookup to switch off', () => {
+    expect(check('call', [transaction])).toBe(true)
+    expect(check('call', [transaction, 'latest'])).toBe(true)
+    expect(check('call', [transaction, 'latest', { ccipRead: false }])).toBe(false)
+    expect(check('call', [])).toBe(false)
+  })
+
+  it('answers a call with the data or the revert, and has no offchainLookup', () => {
+    const answer = (value: unknown) => registry.checkResult('GNOSIS_NET_0_1', 'call', value).ok
+    expect(answer({ data: new Uint8Array([1]), revert: null })).toBe(true)
+    expect(answer({ data: null, revert: new Uint8Array([8, 0xc3, 0x79, 0xa0]) })).toBe(true)
+    expect(answer({ data: null, revert: null, offchainLookup: new Uint8Array(68) })).toBe(false)
+    expect(answer({ data: null })).toBe(false)
+  })
+
+  it('refuses what ETH_NET_0_1 refuses of getLogs: at most 32 addresses, 4 topics and a range of 1024 blocks', () => {
+    const filter = (extra: object) => check('getLogs', [{ fromBlock: '0x1', toBlock: '0x2', ...extra }])
+    expect(filter({ address: Array.from({ length: 32 }, () => '0x' + '1'.repeat(40)), topics: [null, '0x' + '2'.repeat(64), null, null] })).toBe(true)
+    expect(filter({ address: Array.from({ length: 33 }, () => '0x' + '1'.repeat(40)) })).toBe(false)
+    expect(filter({ topics: [null, null, null, null, null] })).toBe(false)
+    expect(gnosis?.behaviour.vectors.find((entry) => entry.fn === 'getLogs')).toMatchObject({ expect: { kind: 'error', code: 'limit' } })
+    expect(gnosis?.behaviour.text).toMatch(/getLogs refuses a range over 1024 blocks with limit/)
+  })
+
+  it('keeps the chain id 100 in its text and in a live vector, and every vector that needs the chain live', () => {
+    expect(gnosis?.behaviour.text).toMatch(/chainId answers 100/)
+    expect(gnosis?.behaviour.vectors.find((entry) => entry.fn === 'chainId')).toEqual({ fn: 'chainId', args: [], expect: { kind: 'equals', value: 100 }, live: true })
+    const live = gnosis?.behaviour.vectors.filter((entry) => entry.live === true).map((entry) => entry.fn).sort()
+    expect(live).toEqual(['blockNumber', 'call', 'chainId', 'getTransactionReceipt'])
+  })
+
+  it('says what a verified node cannot prove: a list of logs is not complete, and a block older than 8191 blocks may answer unavailable', () => {
+    expect(gnosis?.behaviour.text).toMatch(/not that the list is complete, so a balance that matters is read with call \(balanceOf\), not summed from logs/)
+    expect(gnosis?.behaviour.text).toMatch(/a block older than 8191 blocks \(about 11\.4 hours at 5-second slots\) cannot be proven, so a read at such a block may answer unavailable/)
+  })
+
+  it('is answered by a provider, never by the core, and is not the browser\'s alone', () => {
+    expect(registry.isBrowserOnly('GNOSIS_NET_0_1')).toBe(false)
+    expect(registry.isCoreAnswered('GNOSIS_NET_0_1')).toBe(false)
   })
 })
 

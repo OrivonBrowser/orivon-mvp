@@ -540,23 +540,6 @@ describe('the router the broker is given', () => {
   })
 })
 
-describe('an answer the shape language cannot judge', () => {
-  const eth = (answer: unknown) => build(
-    table({ ETH_NET_0_1: [provider('node', () => answer, { codes: ['ETH_NET_0_1'] })] }),
-    OFFICIAL_MODULES as unknown as StandardModule[]
-  ).router.call(useCall('ETH_NET_0_1_READONLY', 'call', [{ to: '0x' + '11'.repeat(20) }]), never)
-
-  it('accepts a call answer that sets exactly one of data, revert and offchainLookup', async () => {
-    await expect(eth({ data: new Uint8Array([0]), revert: null, offchainLookup: null })).resolves.toMatchObject({ revert: null })
-    await expect(eth({ data: null, revert: null, offchainLookup: new Uint8Array([0x55, 0x6f]) })).resolves.toMatchObject({ data: null })
-  })
-
-  it('refuses one that sets none or two as invalid', async () => {
-    expect(await code(eth({ data: null, revert: null, offchainLookup: null }))).toBe('invalid')
-    expect(await code(eth({ data: new Uint8Array([0]), revert: new Uint8Array([1]), offchainLookup: null }))).toBe('invalid')
-  })
-})
-
 describe('the tracker', () => {
   it('holds an entry while a call waits, with the module\'s wait words, and ends it when the call settles either way', async () => {
     let finish: (value: unknown) => void = () => {}

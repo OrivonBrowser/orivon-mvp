@@ -261,7 +261,7 @@ rated" otherwise).
   metered.
 - **Answers.** The router checks the answer against the declared shape and refuses a wrong one `'invalid'`
   without asking another provider. `ETH_NET_0_1.call` must also set exactly one of `data`, `revert` and
-  `offchainLookup`, which the type language cannot say.
+  `offchainLookup`, and `GNOSIS_NET_0_1.call` exactly one of `data` and `revert`, which the type language cannot say.
 - **The status line.** Each routed call is listed by the call tracker from its start to its end, with whom it
   serves and the module's wait words. A wait the router does not see, such as the verifier host's, is recorded
   from outside and dropped on its own after the longest call a page may make.
@@ -314,6 +314,7 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 | `IPFS_0_1` | network-node | `read` (risk 2): `get`, `stat`; `store` (write, risk 4): `add`, `pin`, `unpin`, `pins` | decoder `ipfs-store` |
 | `SWARM_0_1` | network-node | `read` (risk 2): `get` | |
 | `ETH_NET_0_1` | network-node | `read` (risk 2): `chainId` to `getProof`; `broadcast` (write, risk 4): `sendRawTransaction` | profile `READONLY` keeps `read` |
+| `GNOSIS_NET_0_1` | network-node | `read` (risk 2): `chainId`, `blockNumber`, `getBalance`, `getTransactionCount`, `getCode`, `call`, `getLogs`, `getTransactionReceipt`; `broadcast` (write, risk 4): `sendRawTransaction` | profile `READONLY` keeps `read`; chain id 100, amounts are xDAI as hexadecimal strings of wei; `call` follows no CCIP-Read and answers `data` or `revert` |
 | `BTC_NET_0_1` | network-node | `read` (risk 2): `getUTXOs`, `getTransaction`, `getAddressHistory`, `estimateFees`, `getBlockHeight`, `addressActivity`; `broadcast` (write, risk 4): `broadcastTransaction` | profile `READONLY` keeps `read` |
 | `BTC_PRICE_0_1`, `ETH_PRICE_0_1` | network-node | `read` (risk 2): `price` | |
 | `BOLTZ_NET_0_1` | network-node | `quote` (read, risk 2): `pairs`; `swap` (write, risk 4): `createSubmarine`; `status` (read, risk 2): `swapStatus` | `browserOnly`: only the browser's own payments call it; amounts are whole satoshis |
@@ -407,6 +408,9 @@ each bytes or null, exactly one set. `revert` holds the data of an ordinary reve
 revert data of an `OffchainLookup` the node did not follow. The type language cannot say "exactly one", so the
 shape check also accepts none or two; the router that answers a use call refuses such an answer as `invalid`.
 One live vector follows a real offchain lookup.
+
+`GNOSIS_NET_0_1.call(transaction, block?)` follows no CCIP-Read and takes no `options`: it answers an object with `data` and
+`revert`, each bytes or null, exactly one set, and the router refuses none or two as `invalid` as it does for Ethereum.
 
 ## Record types
 
