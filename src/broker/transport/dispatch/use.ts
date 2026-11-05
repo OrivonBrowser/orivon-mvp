@@ -73,6 +73,7 @@ export function openQuestion (frame: object | null, principal: string): () => vo
  */
 export async function askForCodes (broker: Broker, origin: string, params: UseRequestParams, ctx: UseCtx | undefined, frame: object | null, caller: CodeGrantCaller, abandoned: AbortSignal): Promise<CodeGrantPlan> {
   const plan = broker.use.plan(origin, params.codes, params.groups)
+  let justGranted: CodeGrantAnswer['groups'] = []
   if (plan.unasked && principalKind(origin) !== 'extension') {
     const ask = ctx?.askCodeGrant
     if (ask === undefined) throw fail('unavailable', 'this browser cannot ask for a standard right now')
@@ -88,8 +89,9 @@ export async function askForCodes (broker: Broker, origin: string, params: UseRe
     if (!caller.stillOn(origin)) throw fail('closed', 'the page that asked has left')
     broker.use.grant(origin, plan, answer, { declineLeftOff: true, ...(answer.givenUnder === undefined ? {} : { givenUnder: answer.givenUnder }) })
     if (answer.decision === 'not-now') throw fail('denied', 'the request was declined')
+    justGranted = answer.groups
   }
-  if (principalKind(origin) !== 'extension') await askHeldAgain(broker, plan.origin, origin, params, ctx, frame, caller, abandoned)
+  if (principalKind(origin) !== 'extension') await askHeldAgain(broker, plan.origin, origin, params, ctx, frame, caller, abandoned, justGranted)
   return plan
 }
 
@@ -97,15 +99,16 @@ export async function askForCodes (broker: Broker, origin: string, params: UseRe
  * A code the person gave while the site's files were checked is asked about again when a page that came over plain HTTP asks for it: that page
  * is one anyone on the path could have written. Main says whether there is anything to ask (`needed`), which costs no question place; the
  * question takes the frame's place as any other does. A refusal answers as a Not now does, and a code taken back is not asked about again
- * this visit, so a page cannot ask until the person gives in.
+ * this visit, so a page cannot ask until the person gives in. What the question of this very request just granted is left out: the person saw it
+ * in this tab a moment ago. A shim's call asks it too, for a grant already held (./compat.ts).
  */
-async function askHeldAgain (broker: Broker, principal: string, origin: string, params: UseRequestParams, ctx: UseCtx | undefined, frame: object | null, caller: CodeGrantCaller, abandoned: AbortSignal): Promise<void> {
+export async function askHeldAgain (broker: Broker, principal: string, origin: string, params: UseRequestParams, ctx: UseCtx | undefined, frame: object | null, caller: CodeGrantCaller, abandoned: AbortSignal, justGranted: CodeGrantAnswer['groups'] = []): Promise<void> {
   const held = ctx?.heldUse
-  if (held === undefined || !held.needed(origin, caller, params.codes, params.groups)) return
+  if (held === undefined || !held.needed(origin, caller, params.codes, params.groups, justGranted)) return
   const release = openQuestion(frame, principal)
   let answer: HeldUseAnswer
   try {
-    answer = await held.ask(origin, params.codes, params.groups, caller, abandoned)
+    answer = await held.ask(origin, params.codes, params.groups, caller, abandoned, justGranted)
   } catch (error) {
     throw isOrivonErrorLike(error) ? error : fail('unavailable', 'the question was not answered')
   } finally {

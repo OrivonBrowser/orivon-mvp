@@ -116,10 +116,10 @@ export interface HeldUseAnswer {
  * hold would ask about (`src/main/verifier/unchecked-source.ts`). The transport only puts the question where a frame has one open at a time.
  */
 export interface HeldUse {
-  /** Whether a request for `codes` (narrowed to `groups` when the page narrowed) from this page asks anything. Synchronous, so a request that asks nothing takes no question place. */
-  readonly needed: (origin: string, caller: CodeGrantCaller, codes: readonly string[], groups: readonly string[] | undefined) => boolean
+  /** Whether a request for `codes` (narrowed to `groups` when the page narrowed) from this page asks anything; `justGranted` is what this request's own question just allowed, which is not asked about again.  Synchronous, so a request that asks nothing takes no question place. */
+  readonly needed: (origin: string, caller: CodeGrantCaller, codes: readonly string[], groups: readonly string[] | undefined, justGranted?: CodeGrantAnswer['groups']) => boolean
   /** Puts the question and applies the answer: grants switched off or refused are taken back, the rest are kept as given under plain HTTP. Rejects `closed` when the page leaves or the question is withdrawn. */
-  readonly ask: (origin: string, codes: readonly string[], groups: readonly string[] | undefined, caller: CodeGrantCaller, abandoned: AbortSignal) => Promise<HeldUseAnswer>
+  readonly ask: (origin: string, codes: readonly string[], groups: readonly string[] | undefined, caller: CodeGrantCaller, abandoned: AbortSignal, justGranted?: CodeGrantAnswer['groups']) => Promise<HeldUseAnswer>
 }
 
 /** What `use.request` and `use.call` need from main: its standards service, of which the transport reads only the router a page reaches. */

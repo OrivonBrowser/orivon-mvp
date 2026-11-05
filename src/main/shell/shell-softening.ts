@@ -51,6 +51,11 @@ export function strictestTab<T> (tabs: readonly T[], unchecked: (tab: T) => bool
   return tabs.find(unchecked) ?? tabs[0]
 }
 
+/** `strictestTab` by the two records of how a tab's own document was served: a tab whose record is unchecked HTTPS counts as well as one whose record is plain HTTP. */
+export function strictestTabOn<T> (tabs: readonly T[], origin: string, loads: { readonly uncheckedHttpIn: (tab: T, origin: string) => boolean, readonly uncheckedHttpsIn: (tab: T, origin: string) => boolean }): T | undefined {
+  return strictestTab(tabs, (tab) => loads.uncheckedHttpIn(tab, origin) || loads.uncheckedHttpsIn(tab, origin))
+}
+
 export function createShellSoftening (deps: ShellSofteningDeps): SofteningLookup {
   return createScoreSoftening({
     developerOverride: scoreLevelOverrideFor,

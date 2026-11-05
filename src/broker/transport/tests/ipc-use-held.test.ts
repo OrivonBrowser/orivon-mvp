@@ -1,5 +1,5 @@
 // use.request asks again about a code a site was given while its files were checked, when the page using it came over plain HTTP: the
-// broker half. What counts as plain HTTP, and which grants the person is asked about, is main's (`src/main/verifier/tests/held-use.test.ts`);
+// broker half. What counts as plain HTTP, and which grants the person is asked about, is main's (`src/main/consent/tests/held-use.test.ts`);
 // here a stand-in answers, and the request is held to its place, its refusals and its decline.
 
 import { describe, expect, it } from 'vitest'

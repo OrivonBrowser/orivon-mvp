@@ -55,7 +55,7 @@ function rig (options: { plain?: boolean } = {}) {
   const request = async (event = page(), groups?: string[]): Promise<unknown> =>
     await handleControlRequest(broker, event, envelope('use.request', { codes: [NET], ...(groups === undefined ? {} : { groups }) }), transport, undefined, ctx)
   const row = () => real.granted(APP).find((grant) => grant.group === 'broadcast')
-  return { real, choices, revoked, plain, give, page, request, row }
+  return { real, choices, revoked, plain, source, give, page, request, row }
 }
 
 const answer = (load: boolean, dropped: string[] = []): UncheckedSourceAnswer => ({ load, kept: load && !dropped.includes(KEY) ? [KEY] : [], dropped: load ? dropped : [] })
@@ -174,6 +174,27 @@ describe('a page that came over plain HTTP uses a broad group given while the fi
     expect(response).toMatchObject({ ok: false, code: 'closed' })
     expect(w.row(), 'a page that left was not the one that said no').toMatchObject({ givenUnder: 'checked' })
     expect(w.real.plan(APP, [NET]).codes[0]?.declined).toBe(false)
+  })
+
+  it('does not ask at once about what the same request\'s own question allowed in a checked tab, and asks about it at a later use by a plain HTTP tab', async () => {
+    const w = rig()
+    askAbout.mockResolvedValue(answer(true))
+    const broker = stubBroker([], { use: w.real })
+    const ctx = {
+      requestGrant: undefined,
+      heldUse: createHeldUse({ inTab: (_origin, caller) => caller as DialogCaller, onPlainHttp: () => true, source: () => w.source }),
+      askCodeGrant: async () => ({ decision: 'remembered' as const, groups: [{ code: NET, groups: ['read', 'broadcast'] }], givenUnder: 'checked' as const }),
+      standards: { useRouter: providers }
+    }
+    const send = async (): Promise<unknown> => await handleControlRequest(broker, w.page(), envelope('use.request', { codes: [NET] }), fakeTransport(fakePortPair().pair), undefined, ctx)
+
+    expect(await send()).toMatchObject({ ok: true })
+    expect(askAbout, 'the person saw it in this tab a moment ago').not.toHaveBeenCalled()
+    expect(w.row()).toMatchObject({ givenUnder: 'checked' })
+
+    expect(await send()).toMatchObject({ ok: true })
+    expect(askAbout, 'a later use by a page that came over plain HTTP is asked').toHaveBeenCalledTimes(1)
+    expect(w.row()).toMatchObject({ givenUnder: 'unchecked-http' })
   })
 
   it('asks nothing in a browser whose hold has not started', async () => {

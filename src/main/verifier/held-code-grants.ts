@@ -40,6 +40,15 @@ export function usedBy (codes: readonly string[], groups: readonly string[] | un
   }
 }
 
+/** `usedBy`, leaving out the groups `except` names: what the person allowed a moment ago, in the tab that asks. */
+export function usedByExcept (codes: readonly string[], groups: readonly string[] | undefined, except: ReadonlyArray<{ readonly code: string, readonly groups: readonly string[] }>): (key: string) => boolean {
+  const used = usedBy(codes, groups)
+  return (key) => {
+    const named = parseKey(key)
+    return used(key) && !except.some((row) => row.code === named?.code && row.groups.includes(named.group))
+  }
+}
+
 /** The code a row key of a code grant names. */
 export const codeOfKey = (key: string): string | undefined => parseKey(key)?.code
 

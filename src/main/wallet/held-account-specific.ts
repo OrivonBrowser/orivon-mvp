@@ -11,7 +11,6 @@ import type { AccountSpecificGrants } from './account-specific-grant.js'
 
 const keyOf = (principal: string): string => `account-specific:${principal}`
 
-
 export function heldAccountSpecific (grants: Pick<AccountSpecificGrants, 'ofOrigin' | 'revoke' | 'grant'>, onChange?: HeldGrantSource['onChange']): HeldGrantSource {
   return {
     ...(onChange === undefined ? {} : { onChange }),

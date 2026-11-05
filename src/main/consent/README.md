@@ -250,7 +250,7 @@ The question may carry a second list, `others`: the groups of standard codes at 
 shows a document of the origin that a plain HTTP server served (`../verifier/loaded-under-origin.ts`'s `onPlainHttp`) and the hold lists a group of the codes
 asked for (`heldAtUse`); `ask` puts `askAboutUncheckedSource` to the person in the site's tab, over plain HTTP and with only those groups, through the hold's
 `askAtUse` (`../verifier/unchecked-source.ts`): a group switched off, or every one on Not now, is revoked through its kind, and the rest are kept as given under
-plain HTTP. It shares the site's turn with the load-time question, so two pages that use a code at once are asked once.
+plain HTTP. Two uses of one site at once share one turn and are asked once; the load-time question keeps its own.
 
 **A code grant records the kind of source the page came from.** `code-grant-request.ts` reads `loadedUnder(origin, caller)` before it shows the question and
 returns it as `givenUnder` on the answer, which the broker's `use.request` records beside the grant; a question for a page that did not come from the verifier,

@@ -96,9 +96,9 @@ function mountChecked ({ content, loadedFrom }: NameEvidence): boolean {
   return content !== undefined && !('server' in content) && content.unprovenBy === undefined && (loadedFrom === undefined || loadedFrom.tone === 'ok')
 }
 
-/** The evidence of a page whose document a server over HTTPS sent that nothing checked, for a mount the site holds that says its files were: the server's word, which sits at Level 1 with the Web2 mark. */
+/** The evidence of a page whose document a server over HTTPS sent, or a node's unproven word chose, that nothing checked, for a mount the site holds that says its files were: the server's word, which sits at Level 1 with the Web2 mark. */
 function servedByServer (name: NameEvidence): NameEvidence {
-  const said: EvidenceRow = { term: 'This page was served', value: 'by a server nothing checked, and the site loads another way now' }
+  const said: EvidenceRow = { term: 'This page was served', value: 'by a source nothing checked, and the site loads another way now' }
   return { content: { source: 'live', server: UNNAMED_SERVER, protected: true }, loadedFrom: name.loadedFrom, nameProven: name.nameProven, line: name.line, rows: [said, ...name.rows] }
 }
 

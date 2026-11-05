@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { SiteTrust, Web3Score } from '../../browsing/site-trust.js'
 import { NO_MIX } from '../../../trust/score-mix.js'
 import type { Mix } from '../../../trust/score-mix.js'
-import { badgeOf, createShellSoftening, shownScoreOf, strictestTab } from '../shell-softening.js'
+import { badgeOf, createShellSoftening, shownScoreOf, strictestTab, strictestTabOn } from '../shell-softening.js'
 
 const SITE = 'https://site.eth'
 const TAB = 31
@@ -151,5 +151,21 @@ describe('strictestTab', () => {
   it('picks the first tab when none is unprotected, and none when there is no tab', () => {
     expect(strictestTab([{ id: 1 }, { id: 2 }], () => false)?.id).toBe(1)
     expect(strictestTab([], () => true)).toBeUndefined()
+  })
+})
+
+describe('strictestTabOn', () => {
+  const loads = (https: number[], http: number[] = []) => ({
+    uncheckedHttpIn: (tab: { id: number }) => http.includes(tab.id),
+    uncheckedHttpsIn: (tab: { id: number }) => https.includes(tab.id)
+  })
+
+  it('picks a tab whose own record is unchecked HTTPS over a checked tab listed first, so the question is not softened', () => {
+    expect(strictestTabOn([{ id: 1 }, { id: 2 }], SITE, loads([2]))?.id).toBe(2)
+  })
+
+  it('picks a plain HTTP tab the same way, and the first tab when none is unchecked', () => {
+    expect(strictestTabOn([{ id: 1 }, { id: 2 }], SITE, loads([], [2]))?.id).toBe(2)
+    expect(strictestTabOn([{ id: 1 }, { id: 2 }], SITE, loads([]))?.id).toBe(1)
   })
 })

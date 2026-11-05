@@ -4,7 +4,7 @@
 // handed in. Published as `ctx.heldUse` by `./code-grant-subsystem.ts`.
 import { fail } from '../../broker/errors.js'
 import type { HeldUse } from '../../broker/use-contracts.js'
-import { codeOfKey, usedBy } from '../verifier/held-code-grants.js'
+import { codeOfKey, usedByExcept } from '../verifier/held-code-grants.js'
 import type { UncheckedSource } from '../verifier/unchecked-source.js'
 import { tabIdOf } from './ask-caller.js'
 import type { DialogCaller } from './request-grant.js'
@@ -20,18 +20,18 @@ export interface HeldUseDeps {
 
 export function createHeldUse ({ inTab, onPlainHttp, source }: HeldUseDeps): HeldUse {
   return {
-    needed (origin, caller, codes, groups) {
+    needed (origin, caller, codes, groups, justGranted = []) {
       // A page nobody sees is read by the site's tab, which is where its question would be drawn.
       const where = inTab(origin, caller) ?? caller
-      return onPlainHttp(origin, tabIdOf(where)) && (source()?.heldAtUse(origin, usedBy(codes, groups)).length ?? 0) > 0
+      return onPlainHttp(origin, tabIdOf(where)) && (source()?.heldAtUse(origin, usedByExcept(codes, groups, justGranted)).length ?? 0) > 0
     },
 
-    async ask (origin, codes, groups, caller, abandoned) {
+    async ask (origin, codes, groups, caller, abandoned, justGranted = []) {
       const where = inTab(origin, caller)
       if (where === undefined) throw fail('closed', 'no tab of this site is open to ask in')
       const hold = source()
       if (hold === undefined) return { refused: false, takenBack: [] }
-      const answer = await hold.askAtUse(origin, where, usedBy(codes, groups), abandoned)
+      const answer = await hold.askAtUse(origin, where, usedByExcept(codes, groups, justGranted), abandoned)
       if (answer.outcome === 'withdrawn') throw fail('closed', 'the question was withdrawn')
       return { refused: answer.outcome === 'refused', takenBack: [...new Set(answer.dropped.flatMap((row) => codeOfKey(row.key) ?? []))] }
     }
