@@ -62,7 +62,7 @@ export interface ProvidedIntegration {
 /**
  * The rows installed from `origin`, once each (a row is kept for every key a declaration lists), in the order the registry lists them. Never a
  * built-in, and never the row the browser made to remember the app a kind of link opens in: that is a choice, not an installed integration. A private
- * window is not hidden here: what the profile holds for the site is spared by a Delete made in any window.
+ * window is not hidden here: what the private window carries for the site (only the integrations allowed there) is spared by a Delete made in it.
  */
 export function installedFrom (entries: readonly IntegrationEntry[], origin: string): IntegrationEntry[] {
   const seen = new Set<string>()

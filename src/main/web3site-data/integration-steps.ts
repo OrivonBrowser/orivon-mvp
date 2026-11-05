@@ -4,11 +4,12 @@
 // wiring runs under plain vitest. See README.md.
 import type { Broker } from '../../broker/broker-contracts.js'
 import { restoreListGrant } from '../dashboard/dashboard-commands.js'
+import { holdsListGrant } from '../dashboard/list-grant.js'
 import { installedFrom, providedBy } from '../integrations/install-entry-points.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { Connections } from '../wallet/connections.js'
-import { integrationsStep, keptDashboardStep, keptFilesStep, removedFilesStep, walletConnectionsStep } from './delete-site-data.js'
-import type { DeleteStep, IntegrationRemoval } from './delete-site-data.js'
+import { dashboardHeldStep, integrationsStep, keptDashboardStep, keptFilesStep, removedConnectionsStep, removedFilesStep, walletConnectionsStep } from './delete-site-data.js'
+import type { DeleteStep, IntegrationRemoval, ProvidedIntegrationsDeps } from './delete-site-data.js'
 
 export interface IntegrationStepsDeps {
   /** The ids of the integrations the person ticked to remove. */
@@ -24,10 +25,12 @@ export interface IntegrationStepsDeps {
   readonly broker: () => Pick<Broker, 'use'> | undefined
   /** The removal an install is taken back by. */
   readonly remove: (id: string) => Promise<IntegrationRemoval>
-  readonly forgetKeptVersion: (origin: string) => void
+  readonly releaseIfLast: ProvidedIntegrationsDeps['releaseIfLast']
 }
 
 export interface IntegrationSteps {
+  /** Notes whether the site held the list its dashboard reads, before the permissions step takes the site's grants: only what it held is given back. Runs first. */
+  readonly dashboardHeld: DeleteStep
   /** Forgets what the site's own code kept in the IPFS node, never what an installed integration kept: its removal lets go of that. */
   readonly keptFiles: DeleteStep
   /** Forgets how the site was connected to the wallet, and the address choices of the site and of its integrations that are not installed. */
@@ -38,7 +41,7 @@ export interface IntegrationSteps {
   readonly removedConnections: DeleteStep
   /** Says so when the IPFS node did not let go of what a removed integration kept. */
   readonly removedFiles: DeleteStep
-  /** Gives the dashboard that stays in use the list the permissions step took from its origin. */
+  /** Gives the dashboard that stays in use the list the permissions step took from its origin, when the site held it. */
   readonly keptDashboard: DeleteStep
 }
 
@@ -56,7 +59,13 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
   }
   const gone = new Map<string, string[]>()
   const filesRemain = new Set<string>()
+  const listHeld = new Set<string>()
   return {
+    dashboardHeld: dashboardHeldStep((origin) => {
+      const broker = deps.broker()
+      if (broker !== undefined && holdsListGrant(broker.use.granted(origin))) listHeld.add(origin)
+      else listHeld.delete(origin)
+    }),
     keptFiles: keptFilesStep({
       principalsOf: (origin) => deps.principalsKeepingFor(origin).filter((principal) => !installedPrincipals(origin).includes(principal)),
       forget: deps.forgetCodeFiles
@@ -67,13 +76,13 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
       providedBy: listed,
       chosen: deps.chosen,
       remove: deps.remove,
-      forgetKeptVersion: deps.forgetKeptVersion,
+      releaseIfLast: deps.releaseIfLast,
       removed: (origin, { principal }, result) => {
         if (principal !== undefined) gone.set(origin, [...gone.get(origin) ?? [], principal])
         if (result.keptFilesRemain === true) filesRemain.add(origin)
       }
     }),
-    removedConnections: walletConnectionsStep((origin) => {
+    removedConnections: removedConnectionsStep((origin) => {
       const principals = gone.get(origin) ?? []
       gone.delete(origin)
       if (principals.length > 0) deps.connections()?.forgetPrincipals(principals)
@@ -82,7 +91,8 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
     keptDashboard: keptDashboardStep((origin) => {
       const registry = deps.integrations()
       const broker = deps.broker()
-      if (registry !== undefined && broker !== undefined) restoreListGrant(broker, registry.entries(), origin, registry.privateSession ? 'this-time' : 'remembered')
+      // A list the person had switched off stays off.
+      if (listHeld.delete(origin) && registry !== undefined && broker !== undefined) restoreListGrant(broker, registry.entries(), origin, registry.privateSession ? 'this-time' : 'remembered')
     })
   }
 }

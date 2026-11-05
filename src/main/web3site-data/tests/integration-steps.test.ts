@@ -4,6 +4,7 @@ import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { INTEGRATION_LIST_CODE } from '../../dashboard/dashboard-commands.js'
 import { deleteSiteData, permissionsStep } from '../delete-site-data.js'
 import type { DeletePlan, IntegrationRemoval } from '../delete-site-data.js'
+import { deleteStepsOf } from '../delete-plan.js'
 import { integrationSteps } from '../integration-steps.js'
 
 // How a Delete spares what stays: the steps the runner builds for the integrations of a site, over fakes. A site added a score
@@ -36,6 +37,9 @@ interface Options {
   readonly keptFilesRemain?: readonly string[]
   readonly permissionsFail?: boolean
   readonly entries?: IntegrationEntry[]
+  readonly release?: 'stays' | 'released' | 'stuck'
+  /** Whether the site held the list grant when the Delete began (default true). */
+  readonly listHeld?: boolean
 }
 
 function rig (options: Options = {}) {
@@ -47,8 +51,8 @@ function rig (options: Options = {}) {
     forgetPrincipals: vi.fn((principals: readonly string[]) => { calls.push(`forget principals ${JSON.stringify(principals)}`) })
   }
   const grant = vi.fn((_origin: string, _plan: CodeGrantPlan, _decision: unknown) => { calls.push('list granted') })
-  let held = true
-  const broker = { use: { plan: () => listGrant(held), grant } }
+  let held = options.listHeld !== false
+  const broker = { use: { plan: () => listGrant(held), grant, granted: () => held ? [{ code: INTEGRATION_LIST_CODE, group: 'read' }] : [] } }
   const permissionsFailed = new Set<string>()
   const remove = vi.fn(async (id: string): Promise<IntegrationRemoval> => {
     if (options.refuse?.includes(id) === true) return { ok: false, reason: 'host-running' }
@@ -64,20 +68,28 @@ function rig (options: Options = {}) {
     permissionsFailed,
     broker: () => broker as never,
     remove,
-    forgetKeptVersion: () => {}
+    releaseIfLast: async () => options.release ?? 'stays'
   })
-  // The steps in the runner's order, and the permissions step that takes the site's own code grants (the list grant with them).
+  // The runner's order, with the permissions step that takes the site's own code grants (the list grant with them) and nothing else of the Delete.
+  const nothing = (name: string) => ({ name, run: () => {} })
   const plan: DeletePlan = {
     refusals: [],
-    steps: [
-      permissionsStep(() => { held = false; if (options.permissionsFail === true) throw new Error('disk') }, permissionsFailed),
-      steps.keptFiles,
-      steps.walletConnections,
-      steps.integrations,
-      steps.removedConnections,
-      steps.removedFiles,
-      steps.keptDashboard
-    ]
+    steps: deleteStepsOf({
+      integration: steps,
+      offlineDownload: nothing('offline download'),
+      offlineServing: nothing('offline serving'),
+      permissions: permissionsStep(() => { held = false; if (options.permissionsFail === true) throw new Error('disk') }, permissionsFailed),
+      sharedLibraries: nothing('shared libraries'),
+      choices: nothing('choices'),
+      loadChoices: nothing('load choices'),
+      confirmedGrants: nothing('confirmed grants'),
+      accountSpecific: nothing('account specific'),
+      onTheFly: nothing('on the fly'),
+      extensions: nothing('extensions'),
+      browserStorage: nothing('browser storage'),
+      files: nothing('files'),
+      list: nothing('list')
+    })
   }
   return { plan, calls, grant, connections, forgetCodeFiles, remove, entries: () => entries }
 }
@@ -180,6 +192,22 @@ describe('the list the dashboard in use reads', () => {
     const { plan, grant } = rig({ chosen: [DASH], refuse: [DASH] })
     await deleteSiteData(plan, ORIGIN)
     error.mockRestore()
+    expect(grant).toHaveBeenCalledTimes(1)
+  })
+
+  it('is not given back when the person had switched it off, whether remembered or in a private window', async () => {
+    const remembered = rig({ listHeld: false })
+    await deleteSiteData(remembered.plan, ORIGIN)
+    expect(remembered.grant).not.toHaveBeenCalled()
+    const priv = rig({ listHeld: false, privateSession: true })
+    await deleteSiteData(priv.plan, ORIGIN)
+    expect(priv.grant).not.toHaveBeenCalled()
+  })
+
+  it('is given back once, to the Delete that found it held, not to the next one', async () => {
+    const { plan, grant } = rig()
+    await deleteSiteData(plan, ORIGIN)
+    await deleteSiteData({ refusals: [], steps: plan.steps.filter((step) => step.name !== 'what its dashboard held') }, ORIGIN)
     expect(grant).toHaveBeenCalledTimes(1)
   })
 

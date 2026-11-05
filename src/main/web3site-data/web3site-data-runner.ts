@@ -34,6 +34,7 @@ import { checkSiteStorage, exportSiteStorage, importSiteStorage, removeHostCooki
 import { isStorageDocument, storageDocumentOpen } from '../site-storage/storage-document.js'
 import { storageSessionFor } from '../site-storage/storage-session.js'
 import { accountSpecificGrantsStep, browserStorageStep, confirmedGrantsStep, deleteSiteData, extensionsStep, loadChoicesStep, onTheFlyStep, permissionsStep } from './delete-site-data.js'
+import { choicesStep, deleteStepsOf } from './delete-plan.js'
 import type { DeleteChoice, DeletePlan, DeleteRefusal, DeleteStep } from './delete-site-data.js'
 import { createExporter } from './export-site.js'
 import { replaceFilesFolder } from './files-swap.js'
@@ -98,43 +99,26 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       permissionsFailed,
       broker: () => ctx.broker,
       remove: async (id) => ctx.integrationInstall === undefined ? { ok: false, reason: 'not available' } : await ctx.integrationInstall.remove(id),
-      forgetKeptVersion: (origin) => { ctx.integrationInstall?.updates?.forgetKept(origin) }
+      releaseIfLast: async (origin) => ctx.integrationInstall === undefined ? 'stays' : await ctx.integrationInstall.releaseIfLast(origin)
     })
-    return [
-      // An allowed app's download goes on after its tab closes and would pin the site again once the rest was deleted.
-      { name: 'offline download', run: async (origin) => { await firstVisitNow()?.forget(origin) } },
-      { name: 'offline serving', run: async (origin) => { if (isOriginServedFromCacheSync(origin)) servedBefore.add(origin); await forgetServingFor(origin) } },
-      permissionsStep(async (origin) => { await ctx.broker?.forgetOrigin(origin) }, permissionsFailed),
-      { name: 'shared libraries', run: async (origin) => { await ctx.libraries?.forgetSite(origin) } },
-      // After the grants: nothing of the site can ask the node for anything more. The files of an installed integration are its removal's to let go of.
-      integration.keptFiles,
-      {
-        name: 'link, device and tunnel choices',
-        run: (origin) => {
-          // Only the app the site was chosen as: an installed integration that takes the links stays the active row.
-          for (const scheme of services.schemeChoices.choicesOf(origin)) services.schemeChoices.forget(scheme)
-          services.hidDevices.forgetOrigin(origin)
-          if (routes.store.stateOf(origin) !== undefined) routes.forget(origin)
-          siteSettings.resetSite(origin)
-        }
-      },
-      loadChoicesStep((origin) => { loadChoices().forget(origin) }),
-      confirmedGrantsStep((origin) => { loadChoices().forgetConfirmedGrants(origin); siteDataForgotten() }),
-      // After the grants: a site that is connected again asks again, and is given an address anew. The choices of an installed integration stay with its grants.
-      integration.walletConnections,
-      // The grants of a site's own integrations to use an Account are the site's too, and no code grant holds them.
-      accountSpecificGrantsStep((origin) => { walletServices()?.accountSpecific.forgetOrigin(origin) }),
-      // Its own integrations are ended and forgotten before the storage goes: nothing the site ran for itself keeps an id there to read back.
-      onTheFlyStep(async (origin) => { await ctx.onTheFly?.forget(origin) }),
-      // Only what the person ticked, through the removal an install is taken back by, and before the storage: what goes never runs on over data that is gone.
-      integration.integrations,
-      integration.removedConnections,
-      integration.removedFiles,
-      // After the removal: a dashboard that stays installed and in use is given back the list its site's grants held.
-      integration.keptDashboard,
-      // The extensions the site carried that the person ticked, through the removal the Extensions view uses.
-      extensionsStep({ carriedBy, chosen: choice.extensions, remove: async (id) => { await ctx.extensions?.uninstall(id); services.internalPages.publish('extensions.changed', undefined, ['integrations']) } }),
-      browserStorageStep({
+    return deleteStepsOf({
+      integration,
+      offlineDownload: { name: 'offline download', run: async (origin) => { await firstVisitNow()?.forget(origin) } },
+      offlineServing: { name: 'offline serving', run: async (origin) => { if (isOriginServedFromCacheSync(origin)) servedBefore.add(origin); await forgetServingFor(origin) } },
+      permissions: permissionsStep(async (origin) => { await ctx.broker?.forgetOrigin(origin) }, permissionsFailed),
+      sharedLibraries: { name: 'shared libraries', run: async (origin) => { await ctx.libraries?.forgetSite(origin) } },
+      choices: choicesStep({
+        schemes: services.schemeChoices,
+        forgetDevices: (origin) => { services.hidDevices.forgetOrigin(origin) },
+        forgetRoute: (origin) => { if (routes.store.stateOf(origin) !== undefined) routes.forget(origin) },
+        resetSettings: (origin) => { siteSettings.resetSite(origin) }
+      }),
+      loadChoices: loadChoicesStep((origin) => { loadChoices().forget(origin) }),
+      confirmedGrants: confirmedGrantsStep((origin) => { loadChoices().forgetConfirmedGrants(origin); siteDataForgotten() }),
+      accountSpecific: accountSpecificGrantsStep((origin) => { walletServices()?.accountSpecific.forgetOrigin(origin) }),
+      onTheFly: onTheFlyStep(async (origin) => { await ctx.onTheFly?.forget(origin) }),
+      extensions: extensionsStep({ carriedBy, chosen: choice.extensions, remove: async (id) => { await ctx.extensions?.uninstall(id); services.internalPages.publish('extensions.changed', undefined, ['integrations']) } }),
+      browserStorage: browserStorageStep({
         // Only an origin that has a partition: asking for any other would make an empty one.
         ownSession: async (origin) => servedBefore.delete(origin) || (await nodeLoaderStorage(userDataPath).listPinnedOrigins()).includes(origin) ? session.fromPartition(partitionFor(origin)) : undefined,
         // The default session and the sessions of the tunnel profiles the store names the origin in, made this run or not (they outlive a run).
@@ -145,15 +129,15 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
         removeCookies: removeHostCookies,
         cleared: (origin) => { for (const profile of PROFILES) if (routes.store.isApart(origin, profile)) routes.store.dropApart(origin, profile) }
       }),
-      {
+      files: {
         name: 'files and offline copy',
         run: async (origin) => {
           await rm(appDataRoot(userDataPath, origin), { recursive: true, force: true })
           await rm(join(userDataPath, 'apps', appRootDirectoryName(origin)), { recursive: true, force: true })
         }
       },
-      { name: 'list', run: () => { services.internalPages.publish('apps.changed', undefined, ['settings']) } }
-    ]
+      list: { name: 'list', run: () => { services.internalPages.publish('apps.changed', undefined, ['settings']) } }
+    })
   }
   const planFor = (choice: DeleteChoice): DeletePlan => ({ refusals, steps: stepsFor(choice) })
 

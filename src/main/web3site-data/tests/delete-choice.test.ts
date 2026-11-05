@@ -26,14 +26,14 @@ function browser () {
   const extensions = [held(BLOCKER, ORIGIN, 'Carried blocker'), held('zyxwvutsrqponmlkzyxwvutsrqponmlk', OTHER, 'Other blocker')]
   const removedIntegrations: string[] = []
   const removedExtensions: string[] = []
-  const plan = (chosen: { integrations?: readonly string[], extensions?: readonly string[] }, forgetKeptVersion?: (origin: string) => void): DeletePlan => ({
+  const plan = (chosen: { integrations?: readonly string[], extensions?: readonly string[] }, releaseIfLast: (origin: string) => Promise<'stays' | 'released' | 'stuck'> = async () => 'stays'): DeletePlan => ({
     refusals: [],
     steps: [
       integrationsStep({
         providedBy: (origin) => providedBy({ entries: () => integrations as never, privateSession: false }, origin),
         chosen: chosen.integrations ?? [],
         remove: async (id) => { removedIntegrations.push(id); return { ok: true } },
-        ...(forgetKeptVersion === undefined ? {} : { forgetKeptVersion })
+        releaseIfLast
       }),
       extensionsStep({
         carriedBy: (origin) => extensionsCarriedFrom(extensions, origin),
@@ -81,14 +81,11 @@ describe('the Delete of a site that added an integration and carries an extensio
     expect(removedExtensions).toEqual([])
   })
 
-  it('forgets the version of the site that was kept only when every integration of it went', async () => {
-    const kept = vi.fn()
-    const one = browser()
-    await deleteSiteData(one.plan({}, kept), ORIGIN)
-    expect(kept).not.toHaveBeenCalled()
-    const all = browser()
-    await deleteSiteData(all.plan({ integrations: [SCORE] }, kept), ORIGIN)
-    expect(kept.mock.calls).toEqual([[ORIGIN]])
+  it('asks for what the site keeps only while it has an integration to be released once the ticked ones went, whatever was ticked', async () => {
+    const release = vi.fn(async () => 'stays' as const)
+    await deleteSiteData(browser().plan({}, release), ORIGIN)
+    await deleteSiteData(browser().plan({ integrations: [SCORE] }, release), ORIGIN)
+    expect(release.mock.calls).toEqual([[ORIGIN], [ORIGIN]])
   })
 
   it('names extensions when one cannot be removed, and the integration ticked beside it still goes', async () => {
@@ -98,7 +95,7 @@ describe('the Delete of a site that added an integration and carries an extensio
     const report = await deleteSiteData({
       refusals: [],
       steps: [
-        integrationsStep({ providedBy: (origin) => providedBy({ entries: () => integrations as never, privateSession: false }, origin), chosen: [SCORE], remove: async (id) => { removed.push(id); return { ok: true } } }),
+        integrationsStep({ providedBy: (origin) => providedBy({ entries: () => integrations as never, privateSession: false }, origin), chosen: [SCORE], remove: async (id) => { removed.push(id); return { ok: true } }, releaseIfLast: async () => 'stays' }),
         extensionsStep({ carriedBy: (origin) => extensionsCarriedFrom(extensions, origin), chosen: [BLOCKER], remove: async () => { throw new Error('in use') } })
       ]
     }, ORIGIN)
@@ -138,7 +135,8 @@ describe('a library of the site', () => {
     const step = integrationsStep({
       providedBy: (origin) => providedBy({ entries: () => entries as never, privateSession: false }, origin),
       chosen: [LIBRARY, SCORE],
-      remove: async (id) => { removed.push(id); return { ok: true } }
+      remove: async (id) => { removed.push(id); return { ok: true } },
+      releaseIfLast: async () => 'stays'
     })
     await step.run(ORIGIN)
     expect(removed).toEqual([SCORE])

@@ -344,7 +344,7 @@ describe('a site that kept files in the IPFS node, deleted and visited again', (
 describe('integrationsStep', () => {
   /** A step over the ids `provided`, of which the person ticked `chosen` (by default every one). */
   const step = (provided: readonly string[], remove: (id: string) => ReturnType<Parameters<typeof integrationsStep>[0]['remove']>, chosen: readonly string[] = provided): DeleteStep =>
-    integrationsStep({ providedBy: (origin) => origin === ORIGIN ? provided.map((id) => ({ id })) : [], chosen, remove })
+    integrationsStep({ providedBy: (origin) => origin === ORIGIN ? provided.map((id) => ({ id })) : [], chosen, remove, releaseIfLast: async () => 'stays' })
 
   it('removes each integration the person ticked, in the registry\'s order, and none of another site', async () => {
     const removed: string[] = []
@@ -364,20 +364,29 @@ describe('integrationsStep', () => {
     expect(removed).toEqual([])
   })
 
-  it('forgets the version of the site that was kept once every integration is removed, even for a site that added none', async () => {
-    const forgetKeptVersion = vi.fn()
-    const run = integrationsStep({ providedBy: (origin) => origin === ORIGIN ? [{ id: `${ORIGIN}#a` }] : [], chosen: [`${ORIGIN}#a`], remove: async () => ({ ok: true }), forgetKeptVersion })
+  it('asks what the site keeps only while it has an integration to be released after the ticked ones went, also for a site that added none', async () => {
+    const order: string[] = []
+    const releaseIfLast = vi.fn(async (origin: string) => { order.push(`release ${origin}`); return 'released' as const })
+    const run = integrationsStep({ providedBy: (origin) => origin === ORIGIN ? [{ id: `${ORIGIN}#a` }] : [], chosen: [`${ORIGIN}#a`], remove: async (id) => { order.push(`remove ${id}`); return { ok: true } }, releaseIfLast })
     await run.run(ORIGIN)
     await run.run('https://other.example')
-    expect(forgetKeptVersion.mock.calls).toEqual([[ORIGIN], ['https://other.example']])
+    expect(order).toEqual([`remove ${ORIGIN}#a`, `release ${ORIGIN}`, 'release https://other.example'])
   })
 
-  it('keeps the version that was kept while an integration of the site stays, whether it was refused or not ticked', async () => {
-    const forgetKeptVersion = vi.fn()
-    const refused = integrationsStep({ providedBy: () => [{ id: `${ORIGIN}#a` }], chosen: [`${ORIGIN}#a`], remove: async () => ({ ok: false, reason: 'host-running' }), forgetKeptVersion })
+  it('does not release while a removal was refused, and leaves what stays to the release that finds an integration left', async () => {
+    const releaseIfLast = vi.fn(async () => 'stays' as const)
+    const refused = integrationsStep({ providedBy: () => [{ id: `${ORIGIN}#a` }], chosen: [`${ORIGIN}#a`], remove: async () => ({ ok: false, reason: 'host-running' }), releaseIfLast })
     await expect(refused.run(ORIGIN)).rejects.toThrow('host-running')
-    await integrationsStep({ providedBy: () => [{ id: `${ORIGIN}#a` }, { id: `${ORIGIN}#b` }], chosen: [`${ORIGIN}#a`], remove: async () => ({ ok: true }), forgetKeptVersion }).run(ORIGIN)
-    expect(forgetKeptVersion).not.toHaveBeenCalled()
+    expect(releaseIfLast).not.toHaveBeenCalled()
+    await integrationsStep({ providedBy: () => [{ id: `${ORIGIN}#a` }, { id: `${ORIGIN}#b` }], chosen: [`${ORIGIN}#a`], remove: async () => ({ ok: true }), releaseIfLast }).run(ORIGIN)
+    expect(releaseIfLast).toHaveBeenCalledOnce()
+  })
+
+  it('fails, so the person is told, when what the site left behind could not be removed', async () => {
+    const stuck = integrationsStep({ providedBy: () => [], chosen: [], remove: async () => ({ ok: true }), releaseIfLast: async () => 'stuck' })
+    await expect(stuck.run(ORIGIN)).rejects.toThrow('could not be removed')
+    const rejected = integrationsStep({ providedBy: () => [], chosen: [], remove: async () => ({ ok: true }), releaseIfLast: async () => { throw new Error('disk') } })
+    await expect(rejected.run(ORIGIN)).rejects.toThrow('disk')
   })
 
   it('is named integrations, and does nothing for a site that added none', async () => {

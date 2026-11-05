@@ -10,11 +10,13 @@ steps behind a list of refusals. `site-archive.ts` is the pure half of an export
 dependencies. `import-folder.ts` lists a folder to import and copies it, `files-swap.ts` replaces the files folder in two renames,
 `site-archive-reader.ts` opens and proves an export before anything changes, `import-questions.ts` words the questions, and
 `import-site.ts` runs one import (the choice, a folder or an export) from injected dependencies.
-`integration-steps.ts` builds the steps of a Delete that take the ticked integrations away and spare the rest, over injected dependencies.
+`integration-steps.ts` builds the steps of a Delete that take the ticked integrations away and spare the rest, over injected dependencies,
+and `delete-plan.ts` is the order every step of a Delete runs in (`deleteStepsOf`, over a record that names each step, so one cannot be left
+out or moved without a test failing) with the step that forgets where the site was chosen to take links.
 `web3site-data-domain.ts` is the `web3siteData` channel of the Settings page
 (`status`, `openFolder`, `export`, `import`, `openSite`, `delete`), and `web3site-data-runner.ts` builds the lists on the real machine.
 
-**Tied to Electron**, except `site-files.ts`, `site-busy.ts`, `delete-site-data.ts`, `integration-steps.ts`, `web3site-data-domain.ts`, `site-archive.ts`, `site-archive-runner.ts`, `site-archive-reader.ts`, `export-site.ts`, `import-folder.ts`, `files-swap.ts`, `import-questions.ts` and `import-site.ts`, which
+**Tied to Electron**, except `site-files.ts`, `site-busy.ts`, `delete-site-data.ts`, `delete-plan.ts`, `integration-steps.ts`, `web3site-data-domain.ts`, `site-archive.ts`, `site-archive-runner.ts`, `site-archive-reader.ts`, `export-site.ts`, `import-folder.ts`, `files-swap.ts`, `import-questions.ts` and `import-site.ts`, which
 take every dependency as a parameter and run under plain vitest. The runner is the only file that imports `electron`.
 Owner stream: `shell`.
 
@@ -171,22 +173,28 @@ browser) is not an item: `onTheFlyStep` still ends it with the site.
 **What stays when an integration is kept.** A kept integration stays installed and keeps what it holds under its own name: its row and
 the record of what the person accepted, the code grants it holds as `integration:<origin>#<id>`, its host, the files it runs from, what
 it asked the IPFS node to keep, and its wallet connection, switch-offs and address choices. The steps that forget something per site
-spare every integration still installed when they run, ticked or not (`installedFrom` reads them from the registry, so a Delete made
-in a private window, whose listing shows none, spares what the profile holds as well): `keptFilesStep` leaves the pins to the removal,
+spare every integration still installed when they run, ticked or not (`installedFrom` reads them from the registry of the window the
+Delete is made in, so a private window spares what the private window carries, which is only the integrations allowed there, though
+its listing of what the site added shows none): `keptFilesStep` leaves the pins to the removal,
 and `Connections.forget(origin, keeping)` leaves the connection and choices, because forgetting a choice while the grant stays would
 hand the integration the main address. A ticked integration whose removal is refused is still installed and keeps both, and the Delete
 reports *integrations*; one that went has its connection and choices forgotten after the removal (`forgetPrincipals`), and a removal
-that could not make the node let go of its pins still removes it and the Delete names *files kept through IPFS*. The version of the
-site the person kept the old one of is forgotten only when no integration of the site stays.
+that could not make the node let go of its pins still removes it and the Delete names *files kept through IPFS*, with no Try again,
+since a second Delete finds no principal that kept anything (clearing Cached files under Privacy lets go of them). The version of the
+site the person kept the old one of is forgotten only when no integration of the site stays (`releaseIfLast`, below).
 
 Two things a kept integration uses are filed under the site's origin and not its own, and the plan gives them back. The list a dashboard
 in use reads is a code grant of the site's origin, which `Broker.forgetOrigin` takes with the rest, so a dashboard that is still
-installed and in use is granted it again after the removals (`restoreListGrant`, the grant that choosing the dashboard gives). The
+installed and in use is granted it again after the removals (`restoreListGrant`, the grant that choosing the dashboard gives), when the
+site held it before the Delete (`dashboardHeldStep` notes it before the permissions step): a list the person had switched off stays off. The
 app the person chose for a kind of link is forgotten with the site, but an installed integration that takes the links is not a choice
 and stays the active row (`SchemeChoices.choicesOf` names only the choices the browser remembers).
 
-A library is no item of the Delete: it can be neither kept nor removed on its own, and goes with the last integration of its site that
-goes, so the line after the Delete names it then (`libraries` in the status). The exception to all of this is a widget: it runs as the
+A library is no item of the Delete: it can be neither kept nor removed on its own. It goes when no other row of its site is left
+here, a widget included, with the site's version the person kept the old one of and the files the site ran from: `integrationsStep` ends
+by asking `releaseIfLast` for exactly that, so it also sweeps a site whose only install is a library, and the step fails (*integrations*)
+when something of it could not be removed. The line after the Delete names the libraries (`libraries` in the status) because the sweep
+happens whenever no listed integration is kept. The exception to all of this is a widget: it runs as the
 site, with the site's permissions, storage and offline copy, which go with the site, so a kept widget starts over like the site's next
 visit. A site that added integrations but holds no permission and is not kept offline is not listed in Settings > Web3sites, so its
 integrations are removed in the Integrations page.

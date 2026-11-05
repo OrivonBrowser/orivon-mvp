@@ -2,14 +2,16 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
-import { addWidget } from '../../../integrations/registry-edit.js'
+import type { Integration } from '../../../contracts/index.js'
+import { add, addWidget } from '../../../integrations/registry-edit.js'
+import { keysOf } from '../../../integrations/registry-model.js'
 import { appRootDirectoryName } from '../../../loader/index.js'
-import { removeIntegration } from '../remove-integration.js'
+import { releaseIfLast, removeIntegration } from '../remove-integration.js'
 import type { RemoveDeps } from '../remove-integration.js'
 import { createUpdateKept } from '../update-kept.js'
-import { ORIGIN, TRADE, createRig, scoreDeclaration, searchDeclaration, standardDeclaration, tradeFile } from './install-rig.js'
+import { ORIGIN, TRADE, createRig, scoreDeclaration, searchDeclaration, sha256, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
-import { builtIn } from './support.js'
+import { builtIn, installed as installedRow } from './support.js'
 
 const rigs: Rig[] = []
 const rig = (...args: Parameters<typeof createRig>): Rig => { const made = createRig(...args); rigs.push(made); return made }
@@ -267,6 +269,76 @@ describe('a widget', () => {
     expect(made.integrations.entries().some((entry) => entry.widget !== undefined)).toBe(false)
     expect(made.integrations.entries().some((entry) => entry.id === SEARCH)).toBe(true)
     expect(existsSync(bundleDirectory(made))).toBe(kept)
+  })
+})
+
+describe('the last row of a site', () => {
+  const wasm = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00])
+  const library = { type: 'library', id: 'adder', name: 'Shared adder', library: 'lib.add@1.0.0', module: 'lib/add.wasm', hash: sha256(wasm) } as unknown as Integration
+  const WEATHER = `${ORIGIN}#widget:weather`
+  const weather = { id: 'weather', name: 'Weather', entry: 'weather.html' }
+  const libraryRows = (made: Rig): string[] => made.integrations.entries().filter((entry) => entry.type === 'library').map((entry) => entry.id)
+
+  async function withLibraryAndWidget (): Promise<Rig> {
+    const made = rig({ site: { integrations: [searchDeclaration({ uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'To read.' }] }), library], files: { 'lib/add.wasm': wasm } }, libraries: { keep: async () => ({ ok: true as const, stored: true }) } })
+    expect((await made.runner.install({ hintedUrl: ORIGIN })).outcome).toBe('installed')
+    expect(made.integrations.change((rows) => addWidget(rows, { origin: ORIGIN, widget: weather, installedAt: 6 })).ok).toBe(true)
+    return made
+  }
+
+  it('takes the library and the files of the site when a widget is the last row to go', async () => {
+    const made = await withLibraryAndWidget()
+    expect(await removeIntegration(depsOf(made), SEARCH)).toEqual({ ok: true, bundleReleased: false })
+    expect(libraryRows(made)).toEqual([`${ORIGIN}#adder`])
+    expect(existsSync(bundleDirectory(made))).toBe(true)
+    expect(await removeIntegration(depsOf(made), WEATHER)).toEqual({ ok: true, bundleReleased: true })
+    expect(libraryRows(made)).toEqual([])
+    expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
+    expect(existsSync(bundleDirectory(made))).toBe(false)
+  })
+
+  it('forgets the version of the site the person kept when a widget is the last row to go', async () => {
+    const made = await withLibraryAndWidget()
+    const forget = vi.fn()
+    const deps = { ...depsOf(made), updateKept: { forget } }
+    await removeIntegration(deps, SEARCH)
+    expect(forget).not.toHaveBeenCalled()
+    await removeIntegration(deps, WEATHER)
+    expect(forget).toHaveBeenCalledExactlyOnceWith(ORIGIN)
+  })
+
+  it('keeps the library while the widget stays', async () => {
+    const made = await withLibraryAndWidget()
+    expect(await releaseIfLast(depsOf(made), ORIGIN)).toBe('stays')
+    await removeIntegration(depsOf(made), SEARCH)
+    expect(await releaseIfLast(depsOf(made), ORIGIN)).toBe('stays')
+    expect(libraryRows(made)).toEqual([`${ORIGIN}#adder`])
+  })
+
+  it('sweeps a site whose only row is a library, and says the files went', async () => {
+    const made = rig()
+    expect(made.integrations.change((rows) => add(rows, installedRow(library, keysOf(library)[0] ?? '', ORIGIN))).ok).toBe(true)
+    expect(libraryRows(made)).toEqual([`${ORIGIN}#adder`])
+    expect(await releaseIfLast(depsOf(made), ORIGIN)).toBe('released')
+    expect(libraryRows(made)).toEqual([])
+  })
+
+  it('says stuck, and keeps the library, when its grants cannot be removed', async () => {
+    const made = rig()
+    expect(made.integrations.change((rows) => add(rows, installedRow(library, keysOf(library)[0] ?? '', ORIGIN))).ok).toBe(true)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const use = { ...made.use, forgetPrincipal: () => { throw new Error('disk') } }
+    expect(await releaseIfLast({ ...depsOf(made), use }, ORIGIN)).toBe('stuck')
+    warn.mockRestore()
+    expect(libraryRows(made)).toEqual([`${ORIGIN}#adder`])
+  })
+
+  it('does nothing in a private window, and nothing for a site that holds nothing but a built-in', async () => {
+    expect(await releaseIfLast(depsOf(rig({ privateSession: true })), ORIGIN)).toBe('stays')
+    const made = rig()
+    made.integrations.seedBuiltIns([builtIn('helios', 'web3-score', 'web3-score')])
+    expect(await releaseIfLast(depsOf(made), ORIGIN)).toBe('released')
+    expect(made.integrations.entries().filter((entry) => entry.builtIn)).toHaveLength(1)
   })
 })
 

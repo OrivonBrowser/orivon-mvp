@@ -1,6 +1,7 @@
 // Deleting a site's data as an ordered list of named steps, behind a list of refusals checked before any step. See README.md.
 // A step that fails is logged and the others still run: a half-deleted site must not be left half-served.
 // The steps that need a session or the IPFS node are built here from the dependencies they take, so they run under plain vitest.
+import type { Release } from '../integrations/remove-integration.js'
 import type { CopySession } from '../site-storage/site-storage-runner.js'
 
 export interface DeleteStep {
@@ -33,6 +34,14 @@ export function walletConnectionsStep (forget: (origin: string) => void, grantsS
       forget(origin)
     }
   }
+}
+
+/**
+ * The step that forgets the wallet connections and address choices of the integrations that were removed, which `walletConnectionsStep` spared while they
+ * were installed. After their removal; `forget` is the wallet's own and throws when the choices could not be kept, so the step is named.
+ */
+export function removedConnectionsStep (forget: (origin: string) => void): DeleteStep {
+  return { name: 'wallet connections of the integrations removed', run: forget }
 }
 
 /**
@@ -87,8 +96,8 @@ export interface ProvidedIntegrationsDeps {
   readonly chosen: readonly string[]
   /** `removeIntegration`, through the one queue installs share; a refusal comes back as a reason. */
   readonly remove: (id: string) => Promise<IntegrationRemoval>
-  /** Forgets the version of the site the person kept the old one of, which a removal that left nothing behind has forgotten already. */
-  readonly forgetKeptVersion?: (origin: string) => void
+  /** After the ticked ones: lets go of what the site keeps only while it has an integration here (its libraries, the version the person kept the old one of, the files it ran from) once none is left. Rejects, or answers `stuck`, when something could not be removed. */
+  readonly releaseIfLast: (origin: string) => Promise<Release>
   /** Told of each integration that went, with its principal, so the steps after this one can forget what the plan spared while it was installed. */
   readonly removed?: (origin: string, gone: { readonly id: string, readonly principal?: string }, result: Extract<IntegrationRemoval, { ok: true }>) => void
 }
@@ -117,7 +126,8 @@ export function integrationsStep (deps: ProvidedIntegrationsDeps): DeleteStep {
         }
       }
       if (failures.length > 0) throw new Error(`could not remove ${failures.join(', ')}`)
-      if (going.length === provided.length) deps.forgetKeptVersion?.(origin)
+      // Also for a site that added nothing but a library, which no removal of an integration would sweep.
+      if (await deps.releaseIfLast(origin) === 'stuck') throw new Error('what the site left behind could not be removed')
     }
   }
 }
@@ -143,6 +153,11 @@ export function removedFilesStep (remain: Set<string>): DeleteStep {
  */
 export function keptDashboardStep (restore: (origin: string) => void): DeleteStep {
   return { name: 'the list its dashboard reads', run: restore }
+}
+
+/** The step that notes, before the permissions step, whether the site held the list its dashboard reads, so `keptDashboardStep` gives back only what it held. */
+export function dashboardHeldStep (note: (origin: string) => void): DeleteStep {
+  return { name: 'what its dashboard held', run: note }
 }
 
 export interface CarriedExtensionsDeps {

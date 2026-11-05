@@ -42,10 +42,12 @@ export async function removeIntegration (deps: RemoveDeps, id: string): Promise<
   const first = deps.integrations.entries().find((entry) => entry.id === id)
   if (first === undefined) return refused('unknown')
   if (first.builtIn) return refused('built-in')
-  // A widget runs as its site, holds no grant and has no files of its own: its row is all there is to remove.
+  // A widget runs as its site, holds no grant and has no files of its own: its row is all there is to remove, and it may be the last
+  // row of its site.
   if (first.widget !== undefined) {
     const gone = deps.integrations.uninstall(id)
-    return gone.ok ? { ok: true, bundleReleased: false } : refused(refusalOf(gone.reason))
+    if (!gone.ok) return refused(refusalOf(gone.reason))
+    return { ok: true, bundleReleased: first.origin !== undefined && await releaseIfLast(deps, first.origin) === 'released' }
   }
   const { principal, origin, declaration } = first
   if (principal === undefined || origin === undefined) return refused('unknown')
@@ -95,18 +97,28 @@ async function removeHosted (deps: RemoveDeps, id: string, principal: Principal,
     keptFilesRemain = true
     console.warn(`[integrations] what ${principal} kept in the IPFS node may remain: ${String(error)}`)
   }
-  const done = (bundleReleased: boolean): RemoveResult => ({ ok: true, bundleReleased, ...(keptFilesRemain ? { keptFilesRemain: true as const } : {}) })
+  return { ok: true, bundleReleased: await releaseIfLast(deps, origin) === 'released', ...(keptFilesRemain ? { keptFilesRemain: true as const } : {}) }
+}
+
+/** What `releaseIfLast` found: the site still has an integration here (`stays`), it holds nothing here any more (`released`), or what it
+ * left behind could not be removed (`stuck`), so it can be asked again. */
+export type Release = 'stays' | 'released' | 'stuck'
+
+/** Lets go of what a site keeps only while it has an integration here, once its last one is gone: its libraries, the version the person
+ * turned down and the files it ran from. A widget counts as an integration. Safe to repeat. */
+export async function releaseIfLast (deps: Pick<RemoveDeps, 'integrations' | 'bundles' | 'use' | 'updateKept'>, origin: string): Promise<Release> {
+  if (deps.integrations.privateSession) return 'stays'
   const left = deps.integrations.entries().filter((entry) => !entry.builtIn && entry.origin === origin)
-  if (left.some((entry) => entry.type !== 'library')) return done(false)
+  if (left.some((entry) => entry.type !== 'library')) return 'stays'
   // A library entry is not listed for removal on its own, so it goes with the last integration of its site.
   for (const entry of left) {
     try {
       if (entry.principal !== undefined) deps.use.forgetPrincipal(entry.principal)
     } catch (error) {
       console.warn(`[integrations] the grants of ${entry.id} could not be removed: ${String(error)}`)
-      return done(false)
+      return 'stuck'
     }
-    if (!deps.integrations.uninstall(entry.id).ok) return done(false)
+    if (!deps.integrations.uninstall(entry.id).ok) return 'stuck'
   }
   // The site has nothing left here, so nothing remembers which version of it was turned down.
   deps.updateKept?.forget(origin)
@@ -114,7 +126,7 @@ async function removeHosted (deps: RemoveDeps, id: string, principal: Principal,
     await deps.bundles.release(origin)
   } catch (error) {
     console.warn(`[integrations] the files of ${origin} could not be removed: ${String(error)}`)
-    return done(false)
+    return 'stuck'
   }
-  return done(true)
+  return 'released'
 }

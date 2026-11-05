@@ -7,8 +7,8 @@ import { createInstallRunner } from './install-runner.js'
 import type { InstallRunDeps, InstallRunner } from './install-runner.js'
 import { createIntegrationUpdates } from './integration-updates.js'
 import type { IntegrationUpdates, UpdateExtras } from './integration-updates.js'
-import { removeIntegration } from './remove-integration.js'
-import type { RemoveDeps, RemoveResult } from './remove-integration.js'
+import { releaseIfLast, removeIntegration } from './remove-integration.js'
+import type { Release, RemoveDeps, RemoveResult } from './remove-integration.js'
 import { createTurns } from './turns.js'
 
 export interface IntegrationInstall extends InstallEntryPoints {
@@ -16,6 +16,8 @@ export interface IntegrationInstall extends InstallEntryPoints {
   readonly install: InstallRunner['install']
   /** Removes an installed integration (`<origin>#<declarationId>`) with everything its install put in the browser. A built-in is never removed. */
   readonly remove: (id: string) => Promise<RemoveResult>
+  /** Lets go of what a site keeps only while it has an integration here (its libraries, the version the person kept the old one of, the files it ran from) once it has none. Safe to repeat. */
+  readonly releaseIfLast: (origin: string) => Promise<Release>
   /** The look at what the installed integrations came from: a new version, a new publisher. Absent when the build was not given what it needs. */
   readonly updates?: IntegrationUpdates
 }
@@ -43,6 +45,7 @@ function withCarried (base: IntegrationUpdates, deps: InstallRunDeps, extras: Up
 export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps, 'endHost' | 'refuseStarts' | 'allowStarts' | 'forgetKept'> & Pick<InstallEntryDeps, 'widgets'> & { readonly updateExtras?: UpdateExtras }): IntegrationInstall {
   const turns = createTurns()
   const extras = deps.updateExtras
+  const removing = extras === undefined ? deps : { ...deps, updateKept: extras.kept }
   const base = extras === undefined ? undefined : createIntegrationUpdates({ ...deps, ...extras }, turns)
   const updates = base === undefined || extras === undefined ? undefined : withCarried(base, deps, extras)
   const { install } = createInstallRunner(updates === undefined ? deps : { ...deps, updates }, turns)
@@ -50,6 +53,7 @@ export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps
     install,
     ...(updates === undefined ? {} : { updates }),
     ...createInstallEntryPoints({ install: { install }, integrations: deps.integrations, ...(deps.widgets === undefined ? {} : { widgets: deps.widgets }) }),
-    remove: async (id) => await turns(async () => await removeIntegration(extras === undefined ? deps : { ...deps, updateKept: extras.kept }, id))
+    remove: async (id) => await turns(async () => await removeIntegration(removing, id)),
+    releaseIfLast: async (origin) => await turns(async () => await releaseIfLast(removing, origin))
   }
 }

@@ -232,9 +232,12 @@ the origin with a slash: anything else, a user name or a password, a blank or a 
 who declines the question has done nothing wrong, so `installFrom` answers `ok` and nothing was added. `installedFrom` reads what an
 origin added from the registry's rows, once for each integration, never a built-in and never the row that remembers an app chosen for
 a kind of link, whatever the window; `providedBy` lists those a site's Delete offers (none in a private window, and no library, which
-goes with the last integration of its site and is named by `libraryNamesOf`), with the principal each runs as, and `remove` takes away
+goes when no other row of its site is left and is named by `libraryNamesOf`), with the principal each runs as, and `remove` takes away
 the ones the person ticked. A removal whose node would not let go of what the integration kept still removes it and answers
-`keptFilesRemain`. `extensionsCarriedFrom` (in `carried-extensions.ts`) does the same
+`keptFilesRemain`. After any removal, a widget's included, `releaseIfLast` lets go of what a site keeps only while it has a row here once
+none is left: its libraries, the version the person kept the old one of, and the files it ran from. It answers `stays`, `released` or
+`stuck` (something could not be removed, so it can be asked again), and the Delete asks it directly, which also sweeps a site whose
+only install is a library. `extensionsCarriedFrom` (in `carried-extensions.ts`) does the same
 for the extensions a site's declarations installed, which the extension registry knows by their install source.
 
 **A revoked row is off in the service, not only on the page.** `IntegrationsService` applies the list when it is created and

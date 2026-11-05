@@ -3,11 +3,14 @@ import type { Integration } from '../../../contracts/index.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { validateModule } from '../../../standards/validate-module.js'
 import { deleteSiteData, integrationsStep } from '../../web3site-data/delete-site-data.js'
+import { add, addWidget } from '../../../integrations/registry-edit.js'
+import { keysOf } from '../../../integrations/registry-model.js'
 import { libraryNamesOf, providedBy } from '../install-entry-points.js'
-import { removeIntegration } from '../remove-integration.js'
+import { releaseIfLast, removeIntegration } from '../remove-integration.js'
 import type { RemoveDeps } from '../remove-integration.js'
 import { ORIGIN, TRADE, createRig, scoreDeclaration, searchDeclaration, sha256, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
+import { installed as installedRow } from './support.js'
 
 // The Delete of a site that added integrations, over the real install and the real removal: the step lists what the site added,
 // removes every integration with what it held, and a standard the site defined takes the grants on its code with it.
@@ -35,7 +38,7 @@ async function installedAll (): Promise<Rig> {
 /** The plan of a Delete in which the person ticked `chosen` (by default every integration the site added). */
 const planOf = (made: Rig, chosen: readonly string[] = providedBy(made.integrations, ORIGIN).map((entry) => entry.id)) => ({
   refusals: [],
-  steps: [integrationsStep({ providedBy: (origin) => providedBy(made.integrations, origin), chosen, remove: async (id) => await removeIntegration(depsOf(made), id) })]
+  steps: [integrationsStep({ providedBy: (origin) => providedBy(made.integrations, origin), chosen, remove: async (id) => await removeIntegration(depsOf(made), id), releaseIfLast: async (origin) => await releaseIfLast(depsOf(made), origin) })]
 })
 
 describe('Delete of a site that added integrations', () => {
@@ -101,6 +104,39 @@ describe('Delete of a site that added integrations', () => {
       expect(await made.bundles.pinnedHash(ORIGIN)).toBeDefined()
     })
 
+    it('takes the library when a widget is the last row of the site to go', async () => {
+      const made = await withLibrary()
+      expect(made.integrations.change((rows) => addWidget(rows, { origin: ORIGIN, widget: { id: 'weather', name: 'Weather', entry: 'weather.html' }, installedAt: 6 })).ok).toBe(true)
+      expect(await deleteSiteData(planOf(made, [`${ORIGIN}#score`, `${ORIGIN}#search`]), ORIGIN)).toEqual({ ok: true, failed: [] })
+      expect(libraryNamesOf(made.integrations, ORIGIN)).toEqual(['Shared adder'])
+      expect(await made.bundles.pinnedHash(ORIGIN)).toBeDefined()
+      expect(await deleteSiteData(planOf(made, [`${ORIGIN}#widget:weather`]), ORIGIN)).toEqual({ ok: true, failed: [] })
+      expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
+      expect(await made.bundles.pinnedHash(ORIGIN)).toBeUndefined()
+    })
+
+    it('takes the library of a site whose only install is a library, with nothing ticked', async () => {
+      const made = createRig()
+      rigs.push(made)
+      expect(made.integrations.change((rows) => add(rows, installedRow(library, keysOf(library)[0] ?? '', ORIGIN))).ok).toBe(true)
+      expect(libraryNamesOf(made.integrations, ORIGIN)).toEqual(['Shared adder'])
+      expect(providedBy(made.integrations, ORIGIN)).toEqual([])
+      expect(await deleteSiteData(planOf(made, []), ORIGIN)).toEqual({ ok: true, failed: [] })
+      expect(libraryNamesOf(made.integrations, ORIGIN)).toEqual([])
+    })
+
+    it('names integrations, and keeps the library, when the sweep of the site could not be made', async () => {
+      const made = await withLibrary()
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const stuck = { ...depsOf(made), use: { ...made.use, forgetPrincipal: (principal: string) => { if (principal.endsWith('#adder')) throw new Error('disk'); made.use.forgetPrincipal(principal) } } }
+      const plan = { refusals: [], steps: [integrationsStep({ providedBy: (origin) => providedBy(made.integrations, origin), chosen: [`${ORIGIN}#score`, `${ORIGIN}#search`], remove: async (id) => await removeIntegration(stuck, id), releaseIfLast: async (origin) => await releaseIfLast(stuck, origin) })] }
+      expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: false, failed: ['integrations'] })
+      warn.mockRestore()
+      error.mockRestore()
+      expect(libraryNamesOf(made.integrations, ORIGIN)).toEqual(['Shared adder'])
+    })
+
     it('takes the library with the last integration of the site, and reports no failure for it, however the integrations were ticked', async () => {
       const made = await withLibrary()
       expect(await deleteSiteData(planOf(made, [`${ORIGIN}#score`, `${ORIGIN}#search`, `${ORIGIN}#adder`]), ORIGIN)).toEqual({ ok: true, failed: [] })
@@ -116,7 +152,8 @@ describe('Delete of a site that added integrations', () => {
       steps: [integrationsStep({
         providedBy: (origin) => providedBy(made.integrations, origin),
         chosen: providedBy(made.integrations, ORIGIN).map((entry) => entry.id),
-        remove: async (id) => id.endsWith('#search') ? { ok: false as const, reason: 'host-running' } : await removeIntegration(depsOf(made), id)
+        remove: async (id) => id.endsWith('#search') ? { ok: false as const, reason: 'host-running' } : await removeIntegration(depsOf(made), id),
+        releaseIfLast: async (origin) => await releaseIfLast(depsOf(made), origin)
       })]
     }
     expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: false, failed: ['integrations'] })
