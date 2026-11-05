@@ -6,7 +6,7 @@ import { PAYEE } from './rig.js'
 /** A public contract that pays this payee for other payers all day: the quote names it beside the facilitator's own. */
 const BUSY = '0x7777777777777777777777777777777777777777'
 const NOT_THE_DEPOSIT = `0x${'cd'.repeat(32)}`
-const bytes = (hex: string): Uint8Array => Uint8Array.from(Buffer.from(hex.replace(/^0x/, ''), 'hex'))
+const bytes = (hex: string): Uint8Array<ArrayBuffer> => Uint8Array.from(Buffer.from(hex.replace(/^0x/, ''), 'hex'))
 
 interface Made { readonly receipt: ReturnType<typeof paying>, readonly input?: { readonly input: Uint8Array, readonly verified: boolean }, readonly inputOf?: string }
 const withLog = (made: ReturnType<typeof paying>, log: ReturnType<typeof paidFor>): ReturnType<typeof paying> => ({ ...made, receipt: { ...made.receipt, logs: [...made.receipt.logs, log] } })

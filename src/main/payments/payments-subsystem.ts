@@ -49,7 +49,7 @@ import { createCallPort } from './executors/uniswap-ports.js'
 import { createChannelFacilitators } from './channel-facilitators.js'
 import { createFacilitatorRegistry } from './facilitator-registry.js'
 import { createHoldings, firstHoldingsAccount } from './holdings.js'
-import { devPaymentsSeam, devReceiptsProvable } from './dev-fake-executor.js'
+import { devPaymentsSeam, devReceiptsProvable, withDevQuoters } from './dev-fake-executor.js'
 import type { StoredPayment } from './in-progress-model.js'
 import { createPaymentRunner } from './runner.js'
 import type { PaymentRunner } from './runner.js'
@@ -267,7 +267,7 @@ export const paymentsSubsystem: Subsystem = {
     const dev = devPaymentsSeam(services)
     if (dev?.rules !== undefined) providePaymentRules(dev.rules)
     // A test build also plans over the fake facilitators, so a payment sheet has routes to rank with no network.
-    started = dev === undefined ? services : { ...services, facilitators: (origin) => [...services.facilitators(origin), ...dev.quoters], supportedAssets: () => { const known = services.supportedAssets(); return [...known, ...dev.assets.filter((extra) => !known.some((have) => sameAsset(have.asset, extra.asset)))] } }
+    started = dev === undefined ? services : { ...services, facilitators: (origin) => withDevQuoters(services.facilitators(origin), dev.quoters), supportedAssets: () => { const known = services.supportedAssets(); return [...known, ...dev.assets.filter((extra) => !known.some((have) => sameAsset(have.asset, extra.asset)))] } }
     runner = createPaymentRunner({
       ...(ctx.privateSession ? {} : { dir: join(ctx.app.getPath('userData'), 'payments') }),
       privateSession: ctx.privateSession,
