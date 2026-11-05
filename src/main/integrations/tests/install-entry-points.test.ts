@@ -52,8 +52,8 @@ describe('providedBy', () => {
       installed(cryptoDeclaration('theirs'), 'XMR_0_1', OTHER_ORIGIN)
     )
     expect(providedBy({ entries: () => entries, privateSession: false }, ORIGIN)).toEqual([
-      { id: `${ORIGIN}#gold`, name: 'GOLD', typeWords: 'crypto' },
-      { id: `${ORIGIN}#node`, name: 'NODE', typeWords: 'network node' }
+      { id: `${ORIGIN}#gold`, name: 'GOLD', typeWords: 'crypto', principal: `integration:${ORIGIN}#gold` },
+      { id: `${ORIGIN}#node`, name: 'NODE', typeWords: 'network node', principal: `integration:${ORIGIN}#node` }
     ])
   })
 
@@ -62,7 +62,7 @@ describe('providedBy', () => {
     const added = addWidget(base, { origin: ORIGIN, widget: { id: 'weather', name: 'Weather', entry: 'w.html' }, installedAt: 3 })
     if (!added.ok) throw new Error('refused')
     expect(providedBy({ entries: () => added.entries, privateSession: false }, ORIGIN)).toEqual([
-      { id: `${ORIGIN}#gold`, name: 'GOLD', typeWords: 'crypto' },
+      { id: `${ORIGIN}#gold`, name: 'GOLD', typeWords: 'crypto', principal: `integration:${ORIGIN}#gold` },
       { id: `${ORIGIN}#widget:weather`, name: 'Weather', typeWords: 'Widget' }
     ])
   })
