@@ -187,8 +187,8 @@ in the payout's input.
 
 **A payment is made from the first address of the main group.** The holdings count the Ether and the tokens of the first 20 main addresses of the chain, and the Bitcoin
 of the paying address and its change address alone, which is all a payment can build from: a coin at another address of the person's own, a Boltz refund's included,
-is in the wallet's total and not in the holdings, so the planner offers no route it could not pay. The balance reader is asked for Ethereum alone then
-(`BalanceQuery.chains`), so the Bitcoin addresses of the person's own, those taken for refunds among them, are not read twice on the site's allowance of calls. The executor checks the
+is in the wallet's total and not in the holdings, so the planner offers no route it could not pay. The holdings do not ask the balance reader for Bitcoin at
+all (`BalanceQuery.chains` names Ethereum alone): only the spendable reader reads Bitcoin, and it reads the paying address and its change address and no other. The executor checks the
 paying address's own balance before it asks for a signature and refuses when it does not hold enough, so a person whose funds sit on other
 addresses is told so after Pay.
 

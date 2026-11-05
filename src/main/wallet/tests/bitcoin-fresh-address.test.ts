@@ -105,6 +105,23 @@ describe('an index is taken last, once the address is made and judged', () => {
     expect(taken(triage)).toEqual([1, 2])
   })
 
+  it('never answers with the address of an earlier attempt when the next attempt\'s proof fails after the counter ran on', async () => {
+    const { service, triage } = await walletFixture()
+    expect(await service.siteAddress(PAYMENTS_PRINCIPAL, 'BTC_0_1')).toMatchObject({ ok: true })
+    const judged: string[] = []
+    const answer = await paymentsFreshBitcoin(service)((candidate) => {
+      judged.push(candidate.path)
+      if (judged.length === 1) {
+        expect(triage.edit((state) => takeUnusedIndex(state, 'BTC_0_1'))).toMatchObject({ ok: true })
+        return undefined
+      }
+      throw new Error('the check broke')
+    }, NEVER_STOPPED)
+    expect(judged).toEqual([BIP84(1), BIP84(2)])
+    expect(answer).toEqual(refusedAs('the new address could not be derived'))
+    expect(taken(triage)).toEqual([1])
+  })
+
   it('gives up with its own words when the counter runs on under it every time, and keeps nothing for itself', async () => {
     const { service, triage } = await walletFixture()
     expect(await service.siteAddress(PAYMENTS_PRINCIPAL, 'BTC_0_1')).toMatchObject({ ok: true })
