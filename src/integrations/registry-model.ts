@@ -27,7 +27,8 @@ export const GROUP_BY_TYPE: Readonly<Record<IntegrationType, GroupKind>> = {
   catalogue: 'additive',
   dashboard: 'exclusive',
   search: 'additive',
-  'link-scheme': 'exclusive'
+  'link-scheme': 'exclusive',
+  'ai-agent': 'exclusive'
 }
 
 /** The key of a `dashboard` row that is a widget a site offers, not a dashboard: `widget:<id>`. Its group is additive, so adding one never changes which dashboard a new tab opens. */
@@ -68,7 +69,8 @@ export const KEY_KIND_BY_TYPE: Readonly<Record<IntegrationType, EntryKeyKind>> =
   catalogue: 'type',
   dashboard: 'type',
   search: 'type',
-  'link-scheme': 'scheme'
+  'link-scheme': 'scheme',
+  'ai-agent': 'type'
 }
 
 /**

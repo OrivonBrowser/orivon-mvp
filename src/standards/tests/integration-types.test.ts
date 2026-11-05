@@ -23,7 +23,8 @@ const SAMPLES = {
   catalogue: { type: 'catalogue', id: 'feed', name: 'Feed', feed: 'https://feed.example/list.json' },
   dashboard: { type: 'dashboard', id: 'home', name: 'Home', entry: 'home.html' },
   search: { type: 'search', id: 'engine', name: 'Engine', url: 'https://search.example/?q=%s', suggest: 'https://search.example/s?q=%s' },
-  'link-scheme': { type: 'link-scheme', id: 'magnet', name: 'Magnet', schemes: ['magnet'] }
+  'link-scheme': { type: 'link-scheme', id: 'magnet', name: 'Magnet', schemes: ['magnet'] },
+  'ai-agent': { type: 'ai-agent', id: 'helper', name: 'Helper', hosting: 'page', entry: 'agent.html', uses: [{ code: 'LLM_0_1', why: 'Answers with the model you chose.' }, { code: 'WEB_FETCH_0_1', optional: true, why: 'Reads a page you point it at.' }] }
 } as const satisfies { [K in IntegrationType]: Extract<Integration, { type: K }> }
 
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
@@ -34,7 +35,7 @@ describe('the integration types', () => {
   it('are the types of the samples, each declared once', () => {
     expect(sameTypes).toBe(true)
     expect([...INTEGRATION_TYPES].sort()).toEqual(Object.keys(SAMPLES).sort())
-    expect(new Set(INTEGRATION_TYPES).size).toBe(16)
+    expect(new Set(INTEGRATION_TYPES).size).toBe(17)
   })
 
   it('include every kind of a Standard boundary module except core', () => {
@@ -64,7 +65,7 @@ describe('the integration types', () => {
       version: '1.0.0',
       entry: 'index.html',
       capabilities: {},
-      integrations: Object.values(SAMPLES),
+      integrations: Object.values(SAMPLES).slice(0, INTEGRATION_LIMITS.declarations),
       standards: ['BTC_NET_0_1_READONLY', 'TRADE_0_1@bisq.eth'],
       widgets: [{ id: 'price', name: 'Price', entry: 'price.html', minWidth: 200, minHeight: 100 }]
     } satisfies Manifest

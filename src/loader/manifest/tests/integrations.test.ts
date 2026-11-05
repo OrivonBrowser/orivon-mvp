@@ -27,7 +27,8 @@ const SAMPLES = {
   catalogue: { type: 'catalogue', id: 'feed', name: 'Feed', feed: 'https://feed.example/list.json' },
   dashboard: { type: 'dashboard', id: 'home', name: 'Home', entry: 'home.html' },
   search: { type: 'search', id: 'engine', name: 'Engine', url: 'https://search.example/?q=%s', suggest: 'https://search.example/suggest?q=' },
-  'link-scheme': { type: 'link-scheme', id: 'magnets', name: 'Magnets', schemes: ['magnet', 'nostr'] }
+  'link-scheme': { type: 'link-scheme', id: 'magnets', name: 'Magnets', schemes: ['magnet', 'nostr'] },
+  'ai-agent': { type: 'ai-agent', id: 'helper', name: 'Helper', hosting: 'page', entry: 'agent.html', uses: [{ code: 'LLM_0_1', why: 'Answers with the model you chose.' }] }
 } as const satisfies Record<Integration['type'], Integration>
 
 const manifestWith = (fields: Record<string, unknown>): string => JSON.stringify({
@@ -55,9 +56,12 @@ describe('manifest.integrations: one valid declaration of every type', () => {
     expect(read([sample])).toEqual({ integrations: [sample], ignored: [] })
   })
 
-  it('reads all of them at once, in order', () => {
+  it('reads as many as a manifest may declare at once, in order, and the rest in a second manifest', () => {
     const all = Object.values(SAMPLES)
-    expect(read(all).integrations).toEqual(all)
+    const first = all.slice(0, INTEGRATION_LIMITS.declarations)
+    const rest = all.slice(INTEGRATION_LIMITS.declarations)
+    expect(read(first).integrations).toEqual(first)
+    expect(read(rest).integrations).toEqual(rest)
   })
 
   it('leaves the field out of a manifest that has none', () => {
