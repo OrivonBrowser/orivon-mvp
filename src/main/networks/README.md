@@ -19,7 +19,7 @@ Seven files, from the facts to the window:
 **Tied to Electron.** `networks-runner.ts`, `builtins-runner.ts`, `networks-panel.ts` and `integration-actions.ts` (through `../consent/ask-caller.ts`) import `electron`; the other three are pure and run under
 plain vitest.
 
-**What it depends on.** [`../diagnostics/`](../diagnostics/) (`problem-hook.ts` and the `NewProblem` type, to note a card that failed and find the report about it; `network-hook.ts`, which the runner fills), [`../integrations/integration-problems.ts`](../integrations/integration-problems.ts) (the note of an integration that failed, which the Integrations page shares), [`../verifier/`](../verifier/) (the light client view, the node subsystems, the traffic the
+**What it depends on.** [`../diagnostics/`](../diagnostics/) (`problem-hook.ts` and the `NewProblem` type, to note a card that failed and find the report about it; `network-hook.ts`, which the runner fills), [`../integrations/integration-problems.ts`](../integrations/integration-problems.ts) (the note of an integration that failed, which the Integrations page shares), [`../integrations/builtins/marks.ts`](../integrations/builtins/marks.ts) (the mark each node card shows), [`../verifier/`](../verifier/) (the light client view, the node subsystems, the traffic the
 verifier host counted, process info), [`../route/`](../route/) (Nym's state, tunnels and process, as types and through
 `ctx.routes`), [`../settings/`](../settings/) (the store and the keys), [`../permissions/popover-view.ts`](../permissions/popover-view.ts),
 `../ipc/networks-ipc.ts`, `../shell/theme-colors.ts`, [`../../protocols/local-node/`](../../protocols/local-node/) (types), and, for `builtins-runner.ts`,

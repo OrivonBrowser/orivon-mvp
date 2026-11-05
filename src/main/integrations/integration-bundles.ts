@@ -25,6 +25,8 @@ export type PinResult =
 export interface IntegrationBundles {
   /** The hash of the bundle pinned for the origin's integrations; undefined when none is, or its record cannot be read. */
   pinnedHash: (origin: string) => Promise<string | undefined>
+  /** The origins that have a bundle pinned, in a store of this root. */
+  pinnedOrigins: () => Promise<readonly string[]>
   /** Downloads and verifies the bundle `read` described, from the same root, into staging. Nothing is pinned or served. */
   stage: (read: FirstManifestApp, hintedUrl: string, signal?: AbortSignal) => Promise<FirstBundle>
   /** Whether a fetched bundle holds a file at the path a declaration writes. */
@@ -99,6 +101,7 @@ export function createIntegrationBundles (options: IntegrationBundlesOptions): I
 
   return {
     pinnedHash,
+    pinnedOrigins: async () => await storage.listPinnedOrigins(),
     stage: async (read, hintedUrl, signal) => await loader.fetchForInstall(read, hintedUrl, signal),
     hasFetched: (bundle, declaredPath) => entryOf(bundle, declaredPath) !== undefined,
     readFetched: async (bundle, declaredPath, maxBytes) => {

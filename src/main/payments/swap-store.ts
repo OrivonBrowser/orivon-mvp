@@ -2,13 +2,18 @@
 // and the next unused index of the refund keys. A swap's refund is built from its record alone, so a record is written whole and
 // atomically (`writeFileAtomic`) before `save` returns, and a refund index is written before `takeIndex` returns, so a restart can never
 // hand a key out twice. The file is untrusted input: every field is checked against the shape this version writes, a record that does not
-// fit stays in the file as text and is never acted on, and a file that is not this version's is set aside whole.
+// fit stays in the file as text and is never acted on, and a file that is not a version this one reads is set aside whole. Version 1 is read
+// too: its swaps have no refund address and refund to the address that funded their lockup; the file is written as version 2. A record takes
+// the address its refund pays once, when the refund falls due, and the file is written before the refund is signed.
 import { mkdirSync, readFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import type { BoltzNetwork, BoltzSwapRecord, SwapStore } from '../../payments/facilitators/boltz.js'
+import { refundAddressFits } from '../../payments/facilitators/boltz-record.js'
 
 export const SWAP_FILE = 'boltz-swaps.json'
+/** The version of the file this build writes; version 1, which had no refund address in a record, is read as well. */
+export const SWAP_FILE_VERSION = 2
 export const SWAP_ASIDE_PREFIX = `${SWAP_FILE}.unreadable-`
 /** Records the file holds. A refundable swap is never dropped to make room: only a settled one, oldest first. */
 export const MAX_SWAPS = 256
@@ -32,6 +37,17 @@ export interface BoltzSwapStore extends SwapStore {
   takeIndex: () => number
   /** Marks swap `id` as over (paid, or refunded), so its record may be dropped when the file is full. */
   settle: (id: string) => void
+  /**
+   * Keeps the address swap `id`'s refund pays and its path, once. It is on disk when this returns, and throws, leaving the record as it was, when the swap is not
+   * kept, already holds an address, the pair does not fit the swap's network, or the file could not be written.
+   */
+  update: (id: string, change: RefundAddressChange) => void
+}
+
+/** The only change a kept swap takes: the address its refund pays, with the path the wallet derives it at. */
+export interface RefundAddressChange {
+  readonly refundAddress: string
+  readonly refundAddressPath: string
 }
 
 export interface SwapStoreOptions {
@@ -52,20 +68,24 @@ const ID = /^[A-Za-z0-9]{6,32}$/
 const INVOICE = /^ln[a-z0-9]{1,4090}$/
 const KEY = /^0[23][0-9a-f]{64}$/
 const ADDRESS = /^[a-z0-9]{14,90}$/
+const PATH = /^m(?:\/\d{1,10}'?){1,8}$/
 
 /** One record, checked field by field; a field this version does not know is dropped. */
 export function readSwap (value: unknown): KeptSwap | undefined {
   if (!isObject(value)) return undefined
-  const { id, network, createdAt, invoice, paymentHash, invoiceSats, refundIndex, refundPublicKey, account, claimPublicKey, timeoutBlockHeight, expectedAmount, address, internalKey, merkleRoot, outputKey, claimLeaf, refundLeaf, settledAt } = value
+  const { id, network, createdAt, invoice, paymentHash, invoiceSats, refundIndex, refundPublicKey, account, refundAddress, refundAddressPath, claimPublicKey, timeoutBlockHeight, expectedAmount, address, internalKey, merkleRoot, outputKey, claimLeaf, refundLeaf, settledAt } = value
   if (typeof id !== 'string' || !ID.test(id) || (network !== 'mainnet' && network !== 'regtest') || !natural(createdAt)) return undefined
   if (typeof invoice !== 'string' || !INVOICE.test(invoice) || !hexOf(paymentHash, 32) || !natural(invoiceSats) || invoiceSats < 1) return undefined
   if (!natural(refundIndex, MAX_INDEX) || typeof refundPublicKey !== 'string' || !KEY.test(refundPublicKey) || typeof claimPublicKey !== 'string' || !KEY.test(claimPublicKey)) return undefined
   if (!natural(timeoutBlockHeight, 2_000_000_000) || timeoutBlockHeight < 1 || !natural(expectedAmount) || expectedAmount < 1) return undefined
   if (typeof address !== 'string' || !ADDRESS.test(address) || !hexOf(internalKey, 32) || !hexOf(merkleRoot, 32) || !hexOf(outputKey, 32) || !leafOf(claimLeaf) || !leafOf(refundLeaf)) return undefined
   if (settledAt !== undefined && !natural(settledAt)) return undefined
+  // The refund address and its path come together or not at all, and fit the swap's network: a record that disagrees is never acted on.
+  if ((refundAddress === undefined) !== (refundAddressPath === undefined)) return undefined
+  if (refundAddress !== undefined && (typeof refundAddress !== 'string' || typeof refundAddressPath !== 'string' || !ADDRESS.test(refundAddress) || !PATH.test(refundAddressPath) || !refundAddressFits(refundAddress, refundAddressPath, network as BoltzNetwork))) return undefined
   // The name only words a line for the person: one that does not fit is dropped, and the swap stays readable, for its refund never depends on it.
   const named = typeof account === 'string' && account !== '' && account.length <= MAX_ACCOUNT_CHARS ? account : undefined
-  return { id, network: network as BoltzNetwork, createdAt, invoice, paymentHash, invoiceSats, refundIndex, refundPublicKey, ...(named === undefined ? {} : { account: named }), claimPublicKey, timeoutBlockHeight, expectedAmount, address, internalKey, merkleRoot, outputKey, claimLeaf, refundLeaf, ...(settledAt === undefined ? {} : { settledAt }) }
+  return { id, network: network as BoltzNetwork, createdAt, invoice, paymentHash, invoiceSats, refundIndex, refundPublicKey, ...(named === undefined ? {} : { account: named }), ...(typeof refundAddress === 'string' && typeof refundAddressPath === 'string' ? { refundAddress, refundAddressPath } : {}), claimPublicKey, timeoutBlockHeight, expectedAmount, address, internalKey, merkleRoot, outputKey, claimLeaf, refundLeaf, ...(settledAt === undefined ? {} : { settledAt }) }
 }
 
 interface Loaded {
@@ -92,7 +112,7 @@ function readFile (text: string): Loaded {
   if (text.length > MAX_FILE_BYTES) return bad
   let parsed: unknown
   try { parsed = JSON.parse(text) } catch { return bad }
-  if (!isObject(parsed) || parsed['version'] !== 1 || !natural(parsed['nextIndex'], MAX_INDEX + 1) || !Array.isArray(parsed['swaps'])) return bad
+  if (!isObject(parsed) || (parsed['version'] !== 1 && parsed['version'] !== SWAP_FILE_VERSION) || !natural(parsed['nextIndex'], MAX_INDEX + 1) || !Array.isArray(parsed['swaps'])) return bad
   const swaps: KeptSwap[] = []
   const unreadable: string[] = []
   const kept = parsed['unreadable']
@@ -144,7 +164,7 @@ export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
   function write (): void {
     if (dir === undefined) return
     mkdirSync(dir, { recursive: true, mode: 0o700 })
-    writeFileAtomic(join(dir, SWAP_FILE), `${JSON.stringify({ version: 1, nextIndex, swaps, unreadable })}\n`, 0o600)
+    writeFileAtomic(join(dir, SWAP_FILE), `${JSON.stringify({ version: SWAP_FILE_VERSION, nextIndex, swaps, unreadable })}\n`, 0o600)
   }
 
   return {
@@ -167,6 +187,20 @@ export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
       }
       const before = swaps
       swaps = [...next, record]
+      try {
+        write()
+      } catch (error) {
+        swaps = before
+        throw error
+      }
+    },
+    update (id, change) {
+      const kept = swaps.find((swap) => swap.id === id)
+      if (kept === undefined) throw new Error('the swap is not kept')
+      if (kept.refundAddress !== undefined) throw new Error('the swap already holds the address its refund pays')
+      if (!ADDRESS.test(change.refundAddress) || !PATH.test(change.refundAddressPath) || !refundAddressFits(change.refundAddress, change.refundAddressPath, kept.network)) throw new Error('the address does not fit the swap')
+      const before = swaps
+      swaps = swaps.map((swap) => swap === kept ? { ...swap, ...change } : swap)
       try {
         write()
       } catch (error) {

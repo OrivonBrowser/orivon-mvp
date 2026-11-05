@@ -58,6 +58,8 @@ export interface PageRow {
   readonly widget?: true
   /** A few words on the row: the node a built-in works through, where an Account keeps its keys, the path an Address list derives. */
   readonly note?: string
+  /** The id of the bundled mark a built-in shows beside its name; never set on an installed row. */
+  readonly icon?: string
   /** A Web3 Score provider's block list, when this build has the switch: whether it is used, and what the browser holds of it. Set by the domain, not by `pageList`. */
   readonly blockList?: PageBlockList
   /** An installed Crypto or Address list whose tests at install all passed, with at least one that expected an answer. Set by the domain, not by `pageList`. */
@@ -260,7 +262,8 @@ export function pageList (
       privateWindows: allowedInPrivateWindows(entry),
       ...(entry.widget === undefined ? {} : { widget: true as const }),
       ...(turnedOff === undefined ? {} : { turnedOff }),
-      ...(note === undefined ? {} : { note })
+      ...(note === undefined ? {} : { note }),
+      ...(entry.builtIn && entry.icon !== undefined ? { icon: entry.icon } : {})
     }
   })
   const gaps = all.filter((entry) => entry.placeholder === true).map((entry): PageGap => ({ id: entry.id, key: entry.key, order: entry.order }))

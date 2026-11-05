@@ -6,10 +6,10 @@ scale in the root `README.md`; `website-level.ts`), the Delivery level on the Co
 different axis, still unwired: nothing observes per-app connections yet), operation scoring, and
 the same-host hash tree check (`ddoc.ts`), whether a judged level counts at the name a page is shown at, given the names
 an evaluation lists (`name-binding.ts`), and for an evaluation that lists none, at the address its manifest names
-(`domain-binding.ts`, `ADR-0056`), the words about the home a Web3site names (`home-line.ts`), whether an update offered to an installed app at a name is verified
+(`domain-binding.ts`, `ADR-0056`), the words about the home a Web3site names (`home-line.ts`), the mark a level is shown as (`web3-mark.ts`: the five ids, their labels and the rule that picks one, on the site class of `site-class.ts`; painted by `../renderer/web3-shield.ts`), whether an update offered to an installed app at a name is verified
 (`app-update-trust.ts`), and what a Web3 Score provider answers, read as
 [`web3-score-provider.md`](../../docs/architecture/web3-score-provider.md) defines it
-(`score-provider.ts`; fetched by `../main/browsing/score-provider-client.ts`), and the block list a provider publishes with the matcher that holds several of them (`score-filters.ts`; `filter-words.ts`: the site info's "Blocked 3 requests" line and the Scores note beside a provider's block list switch; fetched by `../main/browsing/score-filter-lists.ts`, enforced by `../main/sessions/score-filter-gate.ts`), and what several providers say together (`score-mix.ts`: the level to show is the first provider's that judged the page, what each provider said, and what a mix may unlock needs the first provider in the order to have judged Level 4, none to warn and none to be still asking; the warnings every provider gave, each named, and the lowest Security level; `mix-words.ts`: the header's "1 of 3 says L2" and the tooltip's note of who differs; `warning-words.ts`: the red "Warning from Attila: phishing" line, the tooltip's "Warning: phishing (Attila)" and the Web3 Score page's Security line), and what they say of the contract an operation calls (`operation-subject.ts`: the CAIP-10 account a provider files it under; `operation-mix.ts`: the lowest level any provider that judged it gave, and every answer beside it). Click-through shows the level and, beneath it, **the
+(`score-provider.ts`; fetched by `../main/browsing/score-provider-client.ts`), and the block list a provider publishes with the matcher that holds several of them (`score-filters.ts`; `filter-words.ts`: the site info's "Blocked 3 requests" line and the Scores note beside a provider's block list switch; fetched by `../main/browsing/score-filter-lists.ts`, enforced by `../main/sessions/score-filter-gate.ts`), and what several providers say together (`score-mix.ts`: the level to show is the first provider's that judged the page, what each provider said, and what a mix may unlock needs the first provider in the order to have judged Level 4, none to warn and none to be still asking; the warnings every provider gave, each named, and the lowest Security level; `mix-words.ts`: the header's "1 of 3 says L2" and the tooltip's note of who differs; `warning-words.ts`: the red "Warning from Attila: phishing" line, the tooltip's "Warning: phishing (Attila)" and the Web3 Score page's Security line), and what they say of the contract an operation calls (`operation-subject.ts`: the CAIP-10 account a provider files it under; `operation-mix.ts`: the lowest level any provider that judged it gave, and every answer beside it), and what a provider judges of one integration and how it draws a verdict (`integration-subject.ts`: the identifier an integration is filed under, built-in or not; `provider-marks.ts`: a provider's `marks.json` and which of its marks draws a verdict; `mark-values.ts`: the typed values a mark is made of, each read from untrusted text and written back). Click-through shows the level and, beneath it, **the
 actual evidence it rests on**
 ([`ADR-0006`](../../docs/decisions/ADR-0006-trust-indicator-from-observed-behaviour.md)). A
 developer-only override (`../main/dev/score-levels.ts`) can preview levels no automatic path
@@ -101,3 +101,18 @@ what lets the Delivery level reach D2: a name proven on Ethereum that points at 
 in the server's hands. A server over plain HTTP (`protected: false`) is shown by the red Unprotected mark
 instead of Web2, because a page nobody checked and anyone on the path could change is worse than one only its
 server can.
+
+**A provider's mark is data Orivon writes back, never text it passes on** ([`mark-values.ts`](mark-values.ts),
+[`provider-marks.ts`](provider-marks.ts)). The internal pages allow inline styles and data images, so a colour, a label or a shape
+that reached a style sheet, an element or an image as the provider sent it would run or deceive. Every value is read into a
+type (`#rrggbb` into three bytes, a path into commands and numbers) and the drawing is made from the type. The label is
+checked against the words Orivon draws itself after compatibility folding, accents and separators are dropped, so "Web 3"
+and an accented "Web3" are `web3`; a restyle of a grade may carry that grade's word and no other. A restyle applies only to
+verdicts of its own grade, and the level alone chooses the grade, so no mark makes a Level 1 verdict look like Web3. Ink that
+cannot be read on its plate leaves the mark in the parsed set, flagged, rather than rejecting the file: the set is the
+provider's and one faint colour is not a reason to lose the others, while `resolveMark` still never draws it as given.
+The plate is measured over white and over the dark raised surface, two fixed grounds, so a provider can check a mark
+without knowing which surface it will be drawn on.
+
+**Cyrillic and Greek letters mixed with Latin ones are refused in a label**, because they draw as Latin ones and the
+reserved-word check cannot see through them; a label wholly in either script is fine.

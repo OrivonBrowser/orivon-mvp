@@ -8,7 +8,7 @@
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integrations-page.test.ts
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { ElectronApplication, Page } from 'playwright'
+import type { ElectronApplication, Locator, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
@@ -345,6 +345,36 @@ it('lists what runs in a private window under the words that say why nothing is 
     expect(await row(page, 'My feed').getByRole('button', { name: /^Remove/ }).count()).toBe(0)
     await delay(1000)
     expect(readHome(home)).toEqual(before)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+/** Whether the browser decoded the image: a file the page may not load, or one that is not there, has no width. */
+const drawn = async (image: Locator): Promise<boolean> =>
+  await waitFor(async () => await image.evaluate((element) => (element as HTMLImageElement).complete && (element as HTMLImageElement).naturalWidth > 0))
+
+it('draws the mark a built-in names beside its name, on its row and on its own page, and the letter tile when this build bundles no such mark', async () => {
+  const { app, chrome } = await launch()
+  try {
+    // One mark is a small PNG the build inlines, one an id nothing bundles, and one an SVG too large to inline, which the page serves as a file.
+    await describeBuiltIns(app, [
+      { ...builtIn('Alpha feed', 'network-node', CODE), icon: 'helios' },
+      { ...builtIn('Beta feed', 'network-node', CODE), icon: 'not-bundled' },
+      { ...builtIn('Gamma feed', 'network-node', CODE), icon: 'uniswap' }
+    ])
+    const page = await openIntegrations(app, chrome)
+    expect(await namesUnder(page, FEEDS)).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed'])
+    expect(await drawn(row(page, 'Alpha feed').locator('img.row-tile.service-mark'))).toBe(true)
+    expect(await drawn(row(page, 'Gamma feed').locator('img.row-tile.service-mark'))).toBe(true)
+    expect(await row(page, 'Beta feed').locator('img').count()).toBe(0)
+    expect(await row(page, 'Beta feed').locator('.row-tile.letter-tile').textContent()).toBe('B')
+    expect(await row(page, 'Alpha feed').locator('.row-tile').getAttribute('aria-hidden')).toBe('true')
+
+    await row(page, 'Alpha feed').locator('a.row-name').click()
+    await page.waitForSelector('.entry-title')
+    expect(await drawn(page.locator('.entry-title img.row-tile.service-mark'))).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

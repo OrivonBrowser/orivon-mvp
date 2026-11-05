@@ -1,13 +1,14 @@
 // What a Web3 Score provider answers, read as docs/architecture/web3-score-provider.md defines
 // it. Pure: fetching is ../main/browsing/score-provider-client.ts's job.
 
+import { isMarkId } from './mark-values.js'
 import { canonicalScoreName } from './name-binding.js'
 import type { Assessable } from './website-level.js'
 
 export const SCORE_STANDARD = 'orivon-web3-score/1'
 export const MAX_SCORE_FILE_BYTES = 1024 * 1024
 
-export type ScoreSubject = 'website' | 'operation' | 'connection'
+export type ScoreSubject = 'website' | 'operation' | 'connection' | 'integration'
 
 export interface Trustlessity {
   readonly level: number
@@ -52,10 +53,12 @@ export interface Evaluation {
    * in a form it does not know. `names` is then empty, yet the evaluation binds to names and not to a manifest.
    */
   readonly namesUnusable?: true
-  /** What the provider warns this page of (website only); absent when it gives none. */
+  /** What the provider warns this page of (website and integration only); absent when it gives none. */
   readonly warnings?: readonly ScoreWarning[]
-  /** The Security level the provider gives this page (website only); absent when it gives none. */
+  /** The Security level the provider gives this page (website and integration only); absent when it gives none. */
   readonly security?: ScoreSecurity
+  /** The id of one of the provider's own marks (website and integration only); absent when it names none or names one in a form this client does not read. */
+  readonly mark?: string
 }
 
 /** Whether an evaluation binds its judgement to names, whether or not this client can read them. */
@@ -93,7 +96,8 @@ export type BucketLookup =
 const SCALES: Readonly<Record<ScoreSubject, { readonly max: number, readonly privacyFrom: number }>> = {
   website: { max: 4, privacyFrom: 4 },
   operation: { max: 5, privacyFrom: 4 },
-  connection: { max: 3, privacyFrom: 3 }
+  connection: { max: 3, privacyFrom: 3 },
+  integration: { max: 4, privacyFrom: 4 }
 }
 
 const MAX_PARTS = 32
@@ -256,8 +260,11 @@ function parseEvaluation (entry: Fields, subject: ScoreSubject, id: string): Eva
   const connections = subject === 'website' ? parseParts(entry['connections'], 'connection') : []
   const evidence = parseEvidence(entry['evidence'])
   const { names, unusable } = subject === 'website' ? parseNames(entry['names']) : { names: [], unusable: false }
-  const warnings = subject === 'website' ? parseWarnings(entry['warnings']) : []
-  const security = subject === 'website' ? parseSecurity(entry['security']) : undefined
+  const judgesContent = subject === 'website' || subject === 'integration'
+  const warnings = judgesContent ? parseWarnings(entry['warnings']) : []
+  const security = judgesContent ? parseSecurity(entry['security']) : undefined
+  // How a verdict is drawn is never whether it counts: a mark this client cannot read leaves the verdict standing, unmarked.
+  const mark = judgesContent && isMarkId(entry['mark']) ? entry['mark'] : undefined
   if (name === undefined || trustlessity === undefined || version === null || summary === null) return undefined
   if (typeof evaluated !== 'string' || !DATE.test(evaluated) || Number.isNaN(Date.parse(evaluated))) return undefined
   if (operations === undefined || connections === undefined || evidence === undefined || warnings === undefined || security === null) return undefined
@@ -265,7 +272,8 @@ function parseEvaluation (entry: Fields, subject: ScoreSubject, id: string): Eva
     id, name, version, evaluated, trustlessity, summary, operations, connections, evidence, names,
     ...(unusable && { namesUnusable: true as const }),
     ...(warnings.length > 0 && { warnings }),
-    ...(security !== undefined && { security })
+    ...(security !== undefined && { security }),
+    ...(mark !== undefined && { mark })
   }
 }
 

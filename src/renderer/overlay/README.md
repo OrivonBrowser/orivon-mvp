@@ -14,7 +14,7 @@ the page's height and close it on Escape. A page that throws leaves an error sta
 [`../../preload/overlay.ts`](../../preload/overlay.ts) exposes as `window.orivonOverlay`.
 
 **What it depends on.** `kit.ts` and the DOM helpers and icons of [`../pages/shared/`](../pages/shared/), [`../grant-icons.ts`](../grant-icons.ts) (the question page's switch rows), and
-[`../web3-shield.ts`](../web3-shield.ts), the one module every surface draws the Web3 Score shield and mark from. A page may
+[`../web3-shield.ts`](../web3-shield.ts), the one module every surface draws the Web3 Score shield and mark from, and [`../pages/shared/web3-marks.css`](../pages/shared/web3-marks.css), the one stylesheet they look the same by (a page here takes it through `controls.css`, and a sheet of its own declares no mark or level colour). A page may
 import types, never values, from its own feature's `src/main/<feature>/` directory.
 
 **What it must never import.** `electron`, `node:*`, or a value from [`../../main/`](../../main/); another

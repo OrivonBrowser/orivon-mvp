@@ -27,6 +27,12 @@ describe('the four cards', () => {
     expect(buildNetworksView(facts()).cards.map((entry) => entry.name)).toEqual(['Helios', 'IPFS node', 'Swarm node', 'Nym tunnel'])
   })
 
+  it('carry the mark of the service each stands for, whatever state it is in', () => {
+    expect(buildNetworksView(facts()).cards.map((entry) => entry.icon)).toEqual(['helios', 'ipfs', 'swarm', 'nym'])
+    const off = buildNetworksView(facts({ lightClient: { view: VIEW(), enabled: false, forcedOff: false }, nym: { enabled: false, inUse: false, state: { state: 'off' }, tunnels: { connecting: 0, ready: 0 } } }))
+    expect(off.cards.map((entry) => entry.icon)).toEqual(['helios', 'ipfs', 'swarm', 'nym'])
+  })
+
   it('say Asleep for a node that is on and not needed yet, with how it wakes, and show no figures', () => {
     const view = buildNetworksView(facts())
     for (const id of ['light-client', 'ipfs', 'swarm']) {
@@ -252,6 +258,13 @@ describe('the integrations that do not work', () => {
   it('has no card while every integration works, is starting or is turned off', () => {
     expect(integrationCards([fact('a', { status: 'working' }), fact('b', { status: 'starting' }), fact('c', { status: 'off' })])).toEqual([])
     expect(buildNetworksView(facts()).integrations).toEqual([])
+  })
+
+  it('carries the mark of a built-in row, and none for an installed integration', () => {
+    const working = { status: 'needs-setup', reason: 'no Bitcoin node' } as const
+    const cards = integrationCards([{ ...fact(MNEMONIC_ACCOUNT_ID, working), icon: 'orivon' }, fact('https://site.example#coin', working)])
+    expect(cards.map((entry) => entry.icon)).toEqual(['orivon', undefined])
+    expect(cards[1]).not.toHaveProperty('icon')
   })
 
   it('names a failing one with why, and one that waits for the person with what it needs', () => {

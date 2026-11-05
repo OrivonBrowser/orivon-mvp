@@ -75,7 +75,7 @@ export const web3: Section = {
     {
       id: 'web3-state',
       label: 'Helios',
-      keywords: ['status', 'syncing', 'synced', 'state'],
+      keywords: ['status', 'syncing', 'synced', 'state', 'light client', 'ethereum'],
       control: { type: 'info', text: (state) => state.web3.status === null ? '' : state.web3.status.view.summary }
     },
     {

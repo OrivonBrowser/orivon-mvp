@@ -1,6 +1,7 @@
 import { hex } from '@scure/base'
 import { RawTx, Transaction } from '@scure/btc-signer'
 import { describe, expect, it } from 'vitest'
+import type { SignRequest } from '../../account.js'
 import type { CryptoOperation, PlainValue, SigningSource } from '../../crypto.js'
 import { BTC_PSBT, BTC_SWAP_REFUND, signBtcPayload } from '../../sign-payloads/btc.js'
 import type { BtcSigner } from '../../sign-payloads/btc.js'
@@ -9,8 +10,9 @@ import { createBtcCrypto } from '../btc-crypto.js'
 import { createBtcDecoder } from '../btc-decoder.js'
 import { swapRefundPath } from '../btc-address-lists.js'
 import { ECDSA_SCHEME } from '../btc-paths.js'
-import { BIP84, MASTER_FINGERPRINT, ownAddress, ownScript, privateKeyAt, publicKeyAt } from './psbt-fixtures.js'
-import { LOCKUP, swapFixture } from './swap-fixtures.js'
+import { BIP84, BIP86, MASTER_FINGERPRINT, ownAddress, ownScript, privateKeyAt, publicKeyAt } from './psbt-fixtures.js'
+import { LOCKUP, swapFixture, withOrigin } from './swap-fixtures.js'
+import type { Origin } from './swap-fixtures.js'
 
 const swap = swapFixture(4)
 const source: SigningSource = { accountId: 'main', path: BIP84(0), scheme: ECDSA_SCHEME, address: ownAddress(BIP84(0), 'p2wpkh') }
@@ -106,5 +108,81 @@ describe('what the person is shown', () => {
   it('is not worded as a refund when it pays somebody else', () => {
     const facts = createBtcDecoder({ network: 'mainnet' })(swap.refund(ownScript(BIP84(1), 'p2wpkh')))
     expect(facts).toMatch(/^Send 0\.0014\d* BTC to bc1q/)
+  })
+})
+
+describe('the address a refund pays is proved by the signer, from its seed', () => {
+  const fresh = BIP84(7)
+  const refundOf = (script: Uint8Array, origin?: Origin): Uint8Array => origin === undefined ? swap.refund(script) : withOrigin(swap.refund(script), origin)
+  const requestOf = (payload: Uint8Array, over: Partial<SignRequest> = {}): SignRequest => ({ scheme: ECDSA_SCHEME, path: swapRefundPath('mainnet', 4), payloadType: BTC_SWAP_REFUND, payload, context: { chain: 'bitcoin', network: 'mainnet' }, ...over })
+  const signed = (payload: Uint8Array): ReturnType<typeof signBtcPayload> => signBtcPayload(requestOf(payload), signer)
+  const paid = (result: ReturnType<typeof signBtcPayload>): string => {
+    if (!result.ok) throw new Error(`refused: ${result.reason}`)
+    const tx = Transaction.fromPSBT(result.signature, { allowUnknownInputs: true, allowUnknownOutputs: true, disableScriptCheck: true, allowUnknown: true })
+    return hex.encode(tx.getOutput(0).script ?? new Uint8Array())
+  }
+
+  it('signs a refund to a fresh address of the seed, named by its path, and to a taproot address of it', () => {
+    expect(paid(signed(refundOf(ownScript(fresh, 'p2wpkh'), { path: fresh })))).toBe(hex.encode(ownScript(fresh, 'p2wpkh')))
+    expect(paid(signed(refundOf(ownScript(BIP86(3), 'p2tr'), { path: BIP86(3), kind: 'p2tr' })))).toBe(hex.encode(ownScript(BIP86(3), 'p2tr')))
+    expect(paid(signed(refundOf(ownScript(BIP84(2, 1), 'p2wpkh'), { path: BIP84(2, 1), fingerprint: MASTER_FINGERPRINT })))).toBe(hex.encode(ownScript(BIP84(2, 1), 'p2wpkh')))
+  })
+
+  it('refuses a refund to an address nobody proves to be the seed\'s: none named, a stranger\'s, one under another path, another key named', () => {
+    const stranger = new Uint8Array([0, 20, ...new Uint8Array(20).fill(5)])
+    const cases: Array<[string, Uint8Array]> = [
+      ['no origin at all', refundOf(ownScript(fresh, 'p2wpkh'))],
+      ['a stranger\'s script under an own path', refundOf(stranger, { path: fresh })],
+      ['an own script under another own path', refundOf(ownScript(fresh, 'p2wpkh'), { path: BIP84(8) })],
+      ['an own path with another key named', refundOf(ownScript(fresh, 'p2wpkh'), { path: fresh, named: publicKeyAt(BIP84(8)) })],
+      ['an origin of another seed', refundOf(ownScript(fresh, 'p2wpkh'), { path: fresh, fingerprint: MASTER_FINGERPRINT ^ 1 })],
+      ['a taproot origin on a native segwit script', refundOf(ownScript(fresh, 'p2wpkh'), { path: BIP86(7), kind: 'p2tr' })]
+    ]
+    for (const [name, payload] of cases) expect(signed(payload), name).toEqual({ ok: false, reason: 'payee' })
+  })
+
+  it('refuses a path that is no address of the seed\'s on this coin, the refund chain itself included', () => {
+    const own = ownScript(fresh, 'p2wpkh')
+    for (const path of [swapRefundPath('mainnet', 4), BIP84(7, 0, 1), "m/44'/0'/0'/0/7", "m/84'/0'/0'/0", "m/84'/0'/0'/0/7/1", "m/84/0/0/0/7"]) {
+      expect(signed(refundOf(own, { path })), path).toEqual({ ok: false, reason: 'payee' })
+    }
+  })
+
+  it('refuses two origins on the output, even when one of them is right', () => {
+    const tx = Transaction.fromPSBT(refundOf(ownScript(fresh, 'p2wpkh'), { path: fresh }), { allowUnknownInputs: true, allowUnknownOutputs: true, disableScriptCheck: true, allowUnknown: true })
+    const internal = publicKeyAt(BIP86(7)).subarray(1)
+    tx.updateOutput(0, { tapInternalKey: internal, tapBip32Derivation: [[internal, { hashes: [], der: { fingerprint: 0, path: [0x80000056, 0x80000000, 0x80000000, 0, 7] } }]] })
+    expect(signed(tx.toPSBT(0))).toEqual({ ok: false, reason: 'payee' })
+  })
+
+  it('is asked of the Crypto with a path, which it writes into the output for the signer, and the signer then signs', async () => {
+    const own = ownScript(fresh, 'p2wpkh')
+    const ready = await crypto.prepare(op(swap.refund(own), swap.index, fresh), source)
+    if (!ready.ok) throw new Error(`refused: ${ready.reason}`)
+    expect(paid(signBtcPayload(ready.request, signer))).toBe(hex.encode(own))
+    const taproot = await crypto.prepare(op(swap.refund(ownScript(BIP86(3), 'p2tr')), swap.index, BIP86(3)), source)
+    if (!taproot.ok) throw new Error(`refused: ${taproot.reason}`)
+    expect(paid(signBtcPayload(taproot.request, signer))).toBe(hex.encode(ownScript(BIP86(3), 'p2tr')))
+  })
+
+  it('is asked of the Crypto without a path for the address the call was made for, and the signer then signs for that one', async () => {
+    const ready = await prepared(swap.refund(home))
+    expect(paid(signBtcPayload(ready.request, signer))).toBe(hex.encode(home))
+  })
+
+  it('is refused by the Crypto for a path whose key does not pay the output, a path of another coin or shape, and a PSBT that already names an origin', async () => {
+    const own = ownScript(fresh, 'p2wpkh')
+    for (const path of [BIP84(8), BIP84(7, 0, 1), swapRefundPath('mainnet', 4), "m/44'/0'/0'/0/7", 'nonsense', BIP86(7)]) {
+      expect(await crypto.prepare(op(swap.refund(own), swap.index, path), source), path).toEqual({ ok: false, reason: 'bad-arguments' })
+    }
+    expect(await crypto.prepare(op(refundOf(own, { path: fresh }), swap.index, fresh), source)).toEqual({ ok: false, reason: 'bad-arguments' })
+    expect(await crypto.prepare(op(swap.refund(ownScript(BIP84(8), 'p2wpkh')), swap.index), source)).toEqual({ ok: false, reason: 'bad-arguments' })
+    expect(await crypto.prepare(op(swap.refund(own), swap.index, 7), source)).toEqual({ ok: false, reason: 'bad-arguments' })
+    expect(await crypto.prepare(op(swap.refund(own), swap.index, fresh, fresh), source)).toEqual({ ok: false, reason: 'bad-arguments' })
+  })
+
+  it('is refused by the Crypto, saying it failed, when the Account will not give the key of the path', async () => {
+    const stingy = createBtcCrypto({ publicKey: async (_scheme, path) => path === fresh ? null : publicKeyAt(path), getTransaction: async () => null })
+    expect(await stingy.prepare(op(swap.refund(ownScript(fresh, 'p2wpkh')), swap.index, fresh), source)).toEqual({ ok: false, reason: 'failed' })
   })
 })

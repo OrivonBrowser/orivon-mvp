@@ -2,7 +2,7 @@
 // rows (a library is a cache keyed by its hash, with no state and no switch). Each reads its name and version, how many Web3sites
 // use it, its size and the start of its hash, and is removed with two presses: a kept site keeps its linked file, and the copy is kept again at its next load.
 import { h, replaceChildren } from '../../shared/dom.js'
-import { letterTile } from '../../shared/letter-tile.js'
+import { serviceIcon } from '../../shared/service-icon.js'
 import { libraryFacts, removeLibraryWords } from '../library-words.js'
 import type { LibraryRow } from '../library-words.js'
 import type { PageContext, Reply, Snapshot, TypeInfo, TypeView } from '../types.js'
@@ -30,7 +30,7 @@ function libraryItem (row: LibraryRow, ctx: PageContext, removed: () => void): H
   const facts = h('span', { className: 'row-origin', textContent: libraryFacts(row) })
   facts.title = `sha256:${row.sha256}`
   return h('li', { className: 'irow library-row' },
-    letterTile(row.name, 'row-tile', 'div'),
+    serviceIcon(row.icon, row.name, 'row-tile', 'div'),
     h('div', { className: 'row-main' },
       h('span', { className: 'row-name library-name', textContent: `${row.name} ${row.version}` }),
       facts),

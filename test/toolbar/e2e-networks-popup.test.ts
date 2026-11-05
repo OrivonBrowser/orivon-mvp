@@ -48,6 +48,14 @@ async function cards (popup: Page): Promise<CardRead[]> {
   }))
 }
 
+/** The mark on each card, and whether the browser decoded it: a file the page may not load, or one that is not there, has no width. */
+async function marksOf (popup: Page): Promise<Array<{ readonly id: string, readonly drawn: boolean }>> {
+  return await evaluateRetrying(popup, () => Array.from(document.querySelectorAll<HTMLImageElement>('.card .card-mark')).map((mark) => ({
+    id: mark.closest<HTMLElement>('.card')?.dataset['id'] ?? '',
+    drawn: !mark.hidden && mark.complete && mark.naturalWidth > 0
+  })))
+}
+
 const cardOf = async (popup: Page, id: string): Promise<CardRead | undefined> => (await cards(popup)).find((card) => card.id === id)
 
 async function settingsFile (app: ElectronApplication): Promise<Record<string, unknown>> {
@@ -70,6 +78,9 @@ it('lists the four nodes in order, each with a status word and a switch, under a
     expect(read.map((card) => card.name)).toEqual(['Helios', 'IPFS node', 'Swarm node', 'Nym tunnel'])
     for (const card of read) expect(['Running', 'Starting', 'Syncing', 'Asleep', 'Off', 'Not running']).toContain(card.status)
     expect(await popup.locator('.card .switch').count()).toBe(4)
+    // Each card wears the mark of the service it is, drawn from a file this build bundles (the popup's CSP allows nothing else).
+    expect(await waitFor(async () => (await marksOf(popup)).every((mark) => mark.drawn) && (await marksOf(popup)).length === 4)).toBe(true)
+    expect((await marksOf(popup)).map((mark) => mark.id)).toEqual(['light-client', 'ipfs', 'swarm', 'nym'])
     // No node failed, so no card offers a report: the link is only on a card that failed (e2e-eth-light-client-status.test.ts).
     expect(await popup.locator('.card-report:visible').count()).toBe(0)
     expect(await chrome.locator('#networks-btn .networks-dot').getAttribute('data-dot')).toBe('none')

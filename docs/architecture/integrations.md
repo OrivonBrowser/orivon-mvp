@@ -64,6 +64,7 @@ widget `name` has the same 60-character bound as an integration's.
 | `background` | `true` asks to keep running with no tab of the site open. Its own grant, asked at install |
 | `uses` | Standard codes the integration calls: `{ code, optional?, why }`. Each is a grant the person sees at install |
 | `panel` | A page of the integration that the browser draws inside the confirmation of an operation it takes part in (section The panel) |
+| `icon` | An image drawn beside the name, as a path in the site's bundle (section The icon) |
 
 Every path is inside the site's own bundle; a path that leaves it is refused. A `hash` is 64
 lower-case hexadecimal digits.
@@ -257,6 +258,13 @@ person gave it, and a row can be switched off but never removed.
 | `builtin:ublock` | Extension (additive), `extension` | none | the extension: on while it is installed and enabled, off otherwise. Its switch in Integrations is the extension's own, and turning it on after the person removed the extension installs it again from the copy a new profile gets |
 | `builtin:std-<CODE>`, one for each official module | Standard (additive), `standard` | none: a standard defines a code | its row in the registry |
 
+**Marks.** A built-in row may name a mark, the id of a file the browser bundles (`IntegrationEntry.icon`, listed by row id in
+`src/main/integrations/builtins/marks.ts`, and never a path or an address). A service shows its own mark, taken from its
+project's own source, and a feature of Orivon's own shows Orivon's, never a third party's;
+`src/renderer/assets/integrations/README.md` records where each file came from and on what terms. The page draws a letter tile
+for a row that names none. An installed row has no mark and no declaration can set one, so a site cannot show the mark of a
+built-in beside its own name.
+
 A built-in row and the provider that answers for it carry one name, so the row in Integrations and the name in a question are the same: "Helios" for the Ethereum light client, "Orivon's ENS resolver" for ENS.
 
 A call of a code goes to the rows that provide it and are on, in the person's order. A row that asks answers no call
@@ -358,12 +366,24 @@ with the site's last integration the bundle is removed.
 A built-in is never removed. At each start the standards of the installed integrations are read again from their site's
 bundle into the live registry.
 
-**Deleting a site that added integrations.** The Delete of a site in Settings > Web3sites takes away what the site added. The
-armed Delete names it: 'Press again to delete. This also removes what <site> added to your browser: <names>.' The second press
-removes each integration through the removal above, after the site's own grants and choices and before its browser storage, so
-nothing it added runs on over data that is gone. A removal that is refused is named *integrations* among what the delete could
-not do, and the others are still removed. A site that added integrations but holds no permission and is not kept offline is
-not listed in Settings > Web3sites: its integrations are removed in the Integrations page.
+**Deleting a site that added integrations.** The armed Delete of a site in Settings > Web3sites lists each integration the site added
+to the browser and each extension it carried, one row each with a box that starts unticked: 'Press again to delete. What <site> added to
+your browser stays there unless you tick it:'. The second press deletes the site's data, permissions and offline copy, and removes only
+the ticked rows: an integration through the removal above, after the site's own grants and choices and before its browser storage, so
+nothing that goes runs on over data that is gone, and an extension through the removal the Extensions view uses. What was not ticked
+stays installed and keeps what it holds under its own name: its record, its code grants, its host, the files it runs from, what it asked
+the IPFS node to keep, and its wallet connection and address choices. What it uses that is filed under the site's origin is given back: a
+dashboard in use keeps the list it reads, when the site held it before the Delete (a list the person had switched off stays off), and an
+installed integration that takes a kind of link stays the active row. A library is no row of the question; it goes when no other row of its
+site is left in the browser, a widget counted, together with the version of the site the person kept the old one of and the files it ran
+from, and the line after the Delete names it only then. A site whose only install is a library has it swept by the same Delete. A widget is the exception: it
+runs as the site, so the site's permissions, storage and offline copy it used go with the site. A removal that is refused is named *integrations* or
+*extensions* among what the delete could not do, and the others are still removed; so is a node that did not let go of what a removed
+integration kept, which a second Delete cannot retry: the person is told, without a Try again, that clearing Cached files under Privacy
+reaches them and clears the whole IPFS store. When what a site's last integration left behind (libraries, files) could not be removed, Orivon
+tries again at its next start. An integration the site ran for itself alone, never
+added to the browser, ends with the site. A site that added integrations but holds no permission and is not kept offline is not listed
+in Settings > Web3sites: its integrations are removed in the Integrations page.
 
 ### Where an install starts
 
@@ -424,7 +444,7 @@ start, and a name under it answers 'Nothing here'.
 
 `orivon://integrations` is where the registry is read and changed. A sidebar lists the types, each with how many integrations
 it holds, and Health last; the main pane shows the chosen type with its rows under a heading for each key, in the person's
-order. A row shows its place, name, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
+order. A row shows its place, the mark of the service it is (a letter tile for a row with none), name, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
 switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down, and each
 exclusive or ordered key can go back to its built-in. A built-in can be switched off and never removed.
 
@@ -518,6 +538,27 @@ operation: the steps on a hardware device, its options, a QR code. `panel` names
 browser draws the frame (who asks, the Web3 Score), the facts it decoded from the payload itself,
 and the Reject and Confirm buttons; the panel fills the space between. It is sandboxed at the
 integration's own origin, it can reject, and it cannot confirm.
+
+## The icon
+
+`icon` names an image in the site's bundle that the browser may draw beside the integration's name,
+on its page in Settings and in the question that offers it. It is PNG, WebP or ICO, or SVG, at most
+64 KiB (`INTEGRATION_LIMITS.iconBytes`), and it is self-asserted, like `name`.
+
+- **The browser vets the file by its content.** It reads the bytes, never trusting the extension,
+  and refuses a file that is not one of those formats, is over the size, or is an SVG with anything
+  active in it (script, `foreignObject`, event attributes, a reference to another file or address).
+  A refused icon is not an error for the integration: it is drawn with the type's own mark. A value
+  that is not a path inside the bundle refuses the manifest, as any other path does; only a file
+  that fails the content check falls back to the type's own mark.
+- **It never takes a built-in's place.** An integration whose icon equals a built-in's mark, or
+  whose name equals a built-in's, is drawn with its type's own mark instead, never with its own
+  icon or the built-in's.
+- **Changing it is not a widening.** An update that changes only the icon asks nothing again; it
+  grants nothing.
+
+A catalogue feed entry has no icon: it names a site, and the icon is the one its declaration
+carries once the integration is offered ([`catalogue-feed.md`](catalogue-feed.md)).
 
 ## What older and newer browsers do
 

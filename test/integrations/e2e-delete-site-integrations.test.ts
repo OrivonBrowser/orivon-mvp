@@ -1,8 +1,10 @@
-// Deleting a site that added integrations to the browser. Settings > Web3sites names what the site added on its armed Delete, and
-// the second press takes the integrations away with the site's data: their rows and records, the code grants each held under
-// its own principal, the standard the site defined and the files it ran from. The offering site, the provider two of its
-// integrations point at and the standard it defines are the fixture of test/apps/integrations/score-site/. The integrations
-// are added by the real install, driven through the test hook, and answered in the panel.
+// Deleting a site that added integrations and carries an extension. Settings > Web3sites lists each of them on its armed Delete,
+// each with a box that starts unticked. The second press deletes the site's data and takes away only the ticked ones: their rows and
+// records, the code grants each held under its own principal, the standard the site defined and the files it ran from, and for the
+// extension its registration and load. What was not ticked stays installed, with its record, its code grants and the files it runs from. The offering site, the provider
+// two of its integrations point at and the standard it defines are the fixture of test/apps/integrations/score-site/, and the
+// extension is the package of test/apps/integrations/extension-carrier/ declared by the same site. They are added by the real
+// install, driven through the test hook, and answered in the panel.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-delete-site-integrations.test.ts
 import { createHash } from 'node:crypto'
@@ -15,6 +17,7 @@ import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
+import { readRegistry } from '../../src/main/extensions/registry-runner.js'
 import { moduleJson } from '../../src/standards/tests/module-fixture.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
@@ -22,13 +25,15 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, run
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { visit } from '../support/qa-helpers.js'
 import { askUseTracked, dismissMissingProviderSheet, readRows, registerBareSite, startAppServer } from './use-support.js'
-import { deleteButton } from '../support/web3site-data-support.js'
+import { deleteButton, removeChoice, removeChoices } from '../support/web3site-data-support.js'
 import { openWeb3site } from '../support/web3sites-support.js'
 import { devGrant, grantRequest, manifestOf, openSettings } from '../support/web3sites-kept-support.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { providerFiles, scoreSiteFiles } from '../apps/integrations/score-site/site.mjs'
+import { extensionCarrierFiles } from '../apps/integrations/extension-carrier/site.mjs'
+import { buildManifestCrx, makeRsaKeyPair } from '../extensions/store-crx-support.js'
 import { feedCid, feedText } from './catalogue-support.js'
 
 const SITE = 'scoresite.eth'
@@ -64,7 +69,22 @@ const bundleDirectory = (userData: string): string => join(userData, 'integratio
 const installedIds = (userData: string): string[] => [...new Set(readInstalledEntries(userData).map((entry) => entry.id))].sort()
 const codesOf = (userData: string, id: string): string[] => (codeGrantStorageFor(userData, false).read(principalOf(id)) ?? []).map((row) => `${row.code}.${row.group}`)
 
-it('[app:integration-remove-clears-grants] names what a site added on its armed Delete, and the second press removes the site\'s data and the integrations with it', async () => {
+const NAME = 'Carried blocker'
+
+const loadedExtensions = async (app: ElectronApplication): Promise<string[]> =>
+  await app.evaluate(({ session }) => session.defaultSession.extensions.getAllExtensions().map((extension) => extension.name))
+
+/** The score site, declaring besides its integrations the extension package `crx` (the extension-carrier fixture's declaration, added to the same manifest). */
+async function siteWithExtension (options: Parameters<typeof scoreSiteFiles>[0], crx: Uint8Array): Promise<Record<string, string | Uint8Array>> {
+  const base = scoreSiteFiles(options)
+  const carrier = extensionCarrierFiles({ crx, name: NAME })
+  const manifest = JSON.parse(base['.well-known/orivon.json'] as string) as { assets?: string[], integrations: unknown[] }
+  const declared = JSON.parse(carrier['.well-known/orivon.json'] as string) as { assets: string[], integrations: unknown[] }
+  const files = { ...base, '.well-known/orivon.json': JSON.stringify({ ...manifest, assets: [...manifest.assets ?? [], ...declared.assets], integrations: [...manifest.integrations, ...declared.integrations] }), 'blocker.crx': crx }
+  return await withDeclaredTree(files)
+}
+
+it('[app:integration-remove-clears-grants] [app:site-delete-keeps-what-it-added-unless-ticked] lists each integration and extension a site added on its armed Delete, unticked: the second press deletes the site and keeps them all, and a later one takes away only the ticked', async () => {
   await runPhase('delete-site-integrations', async (check) => {
     const module = moduleJson()
     module.code = TRADE
@@ -75,22 +95,28 @@ it('[app:integration-remove-clears-grants] names what a site added on its armed 
     let rig: Rig | undefined
     let app: ElectronApplication | undefined
     try {
-      const site = await withDeclaredTree(scoreSiteFiles({ scoreAddress: PROVIDER, feedUrl, standard, declare: ['score', 'catalogue', 'trade'] }))
+      const crx = buildManifestCrx({ manifest_version: 3, name: NAME, version: '1.0.0', host_permissions: ['https://a.example/*'] }, makeRsaKeyPair()).bytes
+      const site = await siteWithExtension({ scoreAddress: PROVIDER, feedUrl, standard, declare: ['score', 'catalogue', 'trade'] }, crx)
       rig = await startRig({ v1: site, provider: providerFiles(), feed }, {})
       app = await launchPhase(rig, { names: { [SITE]: 'v1', [PROVIDER]: 'provider' } })
       await stubNativeDialogs(app)
       const userData = profileOf(app)
       const chrome = findChrome(app)
+      const carried = (): number => readRegistry(userData).filter((entry) => entry.source.kind === 'site').length
 
       // The site is one the person has permissions for, so Settings > Web3sites lists it; what it added is installed through the real install.
-      await devGrant(app, grantRequest(ORIGIN, manifestOf('app.orivon.integrations.delete', 'Score site')))
-      await startInstall(app, ['score', 'catalogue', 'trade'])
+      const grant = grantRequest(ORIGIN, manifestOf('app.orivon.integrations.delete', 'Score site'))
+      await devGrant(app, grant)
+      await startInstall(app, ['score', 'catalogue', 'trade', 'blocker'])
       await waitQuestion(app, 90_000)
       await answerQuestion(app, 'Add to browser')
-      check('the install added three integrations', await waitFor(async () => (await hookState(app!)).outcomes[0]?.outcome === 'installed', 90_000))
+      await waitQuestion(app, 90_000)
+      await answerQuestion(app, 'Add extension')
+      check('the install added the three integrations and the extension', await waitFor(async () => (await hookState(app!)).outcomes[0]?.outcome === 'installed' && carried() === 1, 90_000))
       check(`three rows are installed (${JSON.stringify(installedIds(userData))})`, installedIds(userData).length === 3)
       check(`the provider holds a code grant under its own principal (${JSON.stringify(codesOf(userData, 'score'))})`, codesOf(userData, 'score').length === 1)
       check('the site\'s files are held for them', existsSync(join(bundleDirectory(userData), 'pin.json')))
+      check('and the extension runs', await waitFor(async () => (await loadedExtensions(app!)).includes(NAME)))
 
       const settings = await openSettings(app, chrome, '/apps')
       const row = await openWeb3site(settings, 'Score site')
@@ -99,15 +125,38 @@ it('[app:integration-remove-clears-grants] names what a site added on its armed 
       check('Delete is offered, and says nothing yet of what the site added', await remove.isEnabled() && await row.locator('#w3s-armed-integrations').count() === 0)
       await remove.click()
       const armed = row.locator('#w3s-armed-integrations')
-      check('the first press arms Delete and names what the site added', await waitFor(async () => /^Press again to delete\. This also removes what .+ added to your browser: Site score, Site catalogue, Trade\.$/.test((await armed.textContent().catch(() => null)) ?? ''), 15_000), String(await armed.textContent().catch(() => null)))
-      check('nothing is removed by the first press', installedIds(userData).length === 3 && codesOf(userData, 'score').length === 1)
+      check('the first press arms Delete and says what the site added stays unless ticked', await waitFor(async () => /^Press again to delete\. What .+ added to your browser stays there unless you tick it:$/.test((await armed.textContent().catch(() => null)) ?? ''), 15_000), String(await armed.textContent().catch(() => null)))
+      const rows = await removeChoices(row)
+      check(`it lists each integration and the extension, every box unticked (${JSON.stringify(rows)})`, JSON.stringify(rows) === JSON.stringify(['Site score (Web3 Score)|unticked', 'Site catalogue (catalogue)|unticked', 'Trade (standard)|unticked', `${NAME} (extension)|unticked`]))
+      check('nothing is removed by the first press', installedIds(userData).length === 3 && codesOf(userData, 'score').length === 1 && carried() === 1)
 
+      // Nothing ticked: the site's data goes, and everything it added stays.
       await remove.click()
       check('the second press deletes: the row leaves the list', await waitFor(async () => await settings.locator('li.w3s-site', { hasText: 'Score site' }).count() === 0, 60_000))
-      check(`the integrations are gone from the registry (${JSON.stringify(installedIds(userData))})`, await waitFor(() => installedIds(userData).length === 0, 15_000))
-      check('their records are gone', readStoredGrants(userData).length === 0)
-      check('so are the code grants each held', ['score', 'catalogue', 'trade'].every((id) => codesOf(userData, id).length === 0))
-      check('and the files the site ran from', !existsSync(bundleDirectory(userData)))
+      check('and the list says nothing was removed from the browser', /^Deleted .+: its files, browser storage, permissions and offline copy\.$/.test(await settings.locator('li.w3s-status').first().textContent() ?? ''))
+      check(`the three integrations are still installed (${JSON.stringify(installedIds(userData))})`, installedIds(userData).length === 3)
+      check('with their records and the code grant the provider held', readStoredGrants(userData).length === 3 && codesOf(userData, 'score').length === 1)
+      check('and the files they run from', existsSync(join(bundleDirectory(userData), 'pin.json')))
+      check('the extension is still registered and loaded', carried() === 1 && (await loadedExtensions(app)).includes(NAME))
+
+      // The site is given a permission again, and this time two of the four are ticked.
+      await devGrant(app, grant)
+      const again = await openWeb3site(settings, 'Score site')
+      await again.locator('.w3s-actions').waitFor()
+      const second = deleteButton(again)
+      await second.click()
+      await again.locator('#w3s-armed-integrations').waitFor()
+      await removeChoice(again, 'Site score').check()
+      await removeChoice(again, NAME).check()
+      check(`two boxes are ticked, and the others are not (${JSON.stringify(await removeChoices(again))})`, JSON.stringify(await removeChoices(again)) === JSON.stringify(['Site score (Web3 Score)|ticked', 'Site catalogue (catalogue)|unticked', 'Trade (standard)|unticked', `${NAME} (extension)|ticked`]))
+      await second.click()
+      check('the second press deletes: the row leaves the list', await waitFor(async () => await settings.locator('li.w3s-site', { hasText: 'Score site' }).count() === 0, 60_000))
+      check('and the list names what went with the site', (await settings.locator('li.w3s-status').first().textContent() ?? '').endsWith(` offline copy. Removed from your browser too: Site score, ${NAME}.`))
+      check(`the ticked integration is gone and the others stay (${JSON.stringify(installedIds(userData))})`, await waitFor(() => installedIds(userData).join() === `${ORIGIN}#catalogue,${ORIGIN}#trade`, 15_000))
+      check('its code grant went with it', codesOf(userData, 'score').length === 0)
+      check(`and its record, while the records of the two that stay are kept (${JSON.stringify(readStoredGrants(userData).map((grant) => grant.declarationId))})`, JSON.stringify(readStoredGrants(userData).map((grant) => grant.declarationId).sort()) === JSON.stringify(['catalogue', 'trade']))
+      check('the extension is unregistered and unloaded', await waitFor(async () => carried() === 0 && !(await loadedExtensions(app!)).includes(NAME), 30_000))
+      check('the files stay for the integrations that remain', existsSync(join(bundleDirectory(userData), 'pin.json')))
       check('the shell asked nothing more and opened no native message box', await questionGone(app) && (await noNativeDialogs(app)).length === 0)
     } finally {
       if (app !== undefined) await closeElectron(app)
@@ -164,9 +213,10 @@ it('[app:integration-remove-clears-grants] a visitor granted a code the site def
       const remove = deleteButton(row)
       await remove.click()
       await row.locator('#w3s-armed-integrations').waitFor()
+      await removeChoice(row, 'Trade').check()
       await remove.click()
       check('the Delete removed the site', await waitFor(async () => await settings.locator('li.w3s-site', { hasText: 'Score site' }).count() === 0, 60_000))
-      check('and its standard', await waitFor(() => installedIds(profileOf(app!)).length === 0, 15_000))
+      check('and its standard, which was ticked', await waitFor(() => installedIds(profileOf(app!)).length === 0, 15_000))
       const profile = profileOf(app)
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
 
