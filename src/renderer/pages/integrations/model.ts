@@ -10,7 +10,10 @@ export const rowKey = (row: Pick<IntegrationRow, 'id' | 'key'>): string => `${ro
 export function withIcons (snapshot: Snapshot): Snapshot {
   const icons = snapshot.icons
   if (icons === undefined) return snapshot
-  return { ...snapshot, rows: snapshot.rows.map((row) => !row.builtIn && Object.hasOwn(icons, row.id) ? { ...row, iconUrl: icons[row.id] } : row) }
+  return { ...snapshot, rows: snapshot.rows.map((row) => {
+    const iconUrl = row.builtIn || !Object.hasOwn(icons, row.id) ? undefined : icons[row.id]
+    return iconUrl === undefined ? row : { ...row, iconUrl }
+  }) }
 }
 
 /** The integrations of a type: one for each id, however many keys it answers. */
