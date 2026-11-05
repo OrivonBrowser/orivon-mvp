@@ -65,7 +65,7 @@ export interface InstallRunDeps extends InstallPlanDeps {
   /** Adds and updates the extensions a site carries, which the extension subsystem installs. Absent, a site's extension is refused as one this build cannot run. */
   readonly siteExtensions?: SiteExtensions | undefined
   /** Where the site is written down before its files are pinned, so an install cut short after the pin leaves a release owed, found at the next start. */
-  readonly owed?: Pick<ReleasesOwed, 'add'>
+  readonly owed?: ReleasesOwed
   /** Asks the update of the site's integrations that are installed already, when the files a new one needs are another version of the ones they run. */
   readonly updates?: { readonly beforeInstall: (hintedUrl: string, caller?: DialogCaller, signal?: AbortSignal, added?: PlanItem[]) => Promise<'updated' | 'kept' | 'cancelled' | 'none' | { readonly refused: Refusal }> }
 }
