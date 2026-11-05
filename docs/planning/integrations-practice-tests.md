@@ -5166,3 +5166,31 @@ PT-FX-79-2  The shield and the questions of a page a content.https server sent s
   Evidence:  A screenshot of both tabs' shields after step 2 and of the question in step 3 on each system
   Status:    open
 ````
+
+### FX-82 A THORChain swap is signed only when two independent THORNode operators agree on its vault
+
+````
+PT-FX-82-1  A swap through THORChain is not offered while the two operators name different vaults, and is signed once they agree
+  Added:     2026-11-05, FX-82, branch wip/int-FX-82
+  Check:     That with the THORNode mock serving two operators, a payment that can be made by swapping Bitcoin for Ether through THORChain has no THORChain route while the operators name different vaults (or one does not answer), that a leg quoted before the difference is refused at Pay with nothing signed, that the log says what each operator named, and that the same payment is a route and is signed once they agree
+  Why here:  The unit tests and the spec run the quorum with answers in memory and the mock over the client; only the running shell shows that the payment sheet drops the route, that Pay on a route quoted earlier ends with the notice and no signature sheet, and that a report carries the line that says why
+  Setup:     A test build of this branch (scripts/build-e2e.mjs), the setup of test/integrations/e2e-pay-routes-devnets.test.ts for a Bitcoin and Ether payment (a Bitcoin regtest node with a funded Account, anvil on chain id 1 and the light client on), the THORNode mock started with startThorchainMock() from test/support/devnets/thorchain-mock.ts in a scratch script that keeps it open, and the build launched with ORIVON_TEST_THORNODE_URL set to the two origins of mock.urls joined by a comma. A page of the tester's own that asks the browser to pay a small amount in Ether
+  Steps:     1. With both operators agreeing, ask for the payment and read the sheet: a THORChain route is listed. Close it. 2. Set operators[1].btcVault in the scratch script to another Bitcoin address and ask again. 3. Set it back and set operators[1].down to true, and ask again. 4. Set it back and ask again, so that the THORChain route is listed; with the sheet still open set operators[1].btcVault to another Bitcoin address, and press Pay on the THORChain route. 5. Open orivon://report, read the log, and send nothing. 6. Set every operator setting back and ask again, press Pay and Confirm the signature sheet
+  Expected:  Step 1: the THORChain route is listed. Steps 2 and 3: no THORChain route is listed, whatever else is. Step 4: the sheet is drawn again with 'Orivon could not prepare this payment. Nothing was sent.' and no signature sheet opens; the Bitcoin Account's coins are unspent. Step 5: the log holds a line from the THORChain node naming the chain and what each operator said (the first operator's address and the second's), and one naming the operator that did not answer. Step 6: the route is listed, the signature sheet shows the vault as the address paid, and the deposit is output 0 of the Bitcoin transaction
+  Failure:   A THORChain route in step 2 or 3: a vault one operator named was taken. A signature sheet in step 4: the deposit was built on a vault fewer than two operators vouch for. No line in the log in step 5: the disagreement is not recorded where a report finds it. No route in step 6: the operators are asked in a way that cannot agree, or the mock answers them differently
+  Evidence:  The sheet of steps 1, 2 and 4, the log lines of step 5, and the signature sheet of step 6
+  Status:    open
+````
+
+````
+PT-FX-82-2  The operators the browser lists name the same vaults THORChain shows, today
+  Added:     2026-11-05, FX-82, branch wip/int-FX-82
+  Check:     That the operators in src/payments/clients/thornode-operators.ts, asked for the inbound addresses at one moment, name the same Bitcoin and Ether vaults and the same router, that they are the ones the THORChain explorer lists, and that a swap through THORChain is offered with them
+  Why here:  The unit tests and the mock agree by construction; only the real operators show whether their answers are the same bytes at the same moment (vaults rotate, and an operator that lags names the last one), whether each answers inside the node's time limit, and whether the list holds two parties that are independent of each other
+  Setup:     A computer with a network; a build of this branch without ORIVON_TEST_THORNODE_URL, so the node asks the operators in the list; the THORChain explorer open in an ordinary browser; the seam that calls a code below the router (the spec test/integrations/e2e-thornode-net.test.ts shows how)
+  Steps:     1. Count the operators in the list and note who runs each. 2. Call inboundAddresses and read agreedBy for the BTC and the ETH entry. 3. Open each operator's /thorchain/inbound_addresses in an ordinary browser and compare the BTC and ETH address and the ETH router with the answer and with the explorer's. 4. Repeat step 2 five times over an hour, and again around a churn of THORChain's vaults if one is announced
+  Expected:  Step 1: at least two operators, run by different parties. Step 2: both operators in agreedBy of both entries. Step 3: the same addresses and router everywhere. Step 4: the entries stay agreed except for a short moment around a rotation, in which the chain has no vault and the log has the line that says what each operator named
+  Failure:   One operator in the list: no swap is ever offered. Operators in step 4 that stay apart for many minutes: one lags, and the list is wrong for a payment that cannot wait. A disagreement in step 3 that the browser did not log
+  Evidence:  The answer of step 2, each operator's page of step 3 and the explorer's, and the log lines of step 4
+  Status:    open
+````

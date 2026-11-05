@@ -224,7 +224,7 @@ it('refuses to sign a deposit when the node swaps the vault or the router since 
   expect((error as LegError).kind).toBe('refused')
 })
 
-it('offers no route and signs nothing while the two operators name different vaults, a different router, or one does not answer, and goes on once they agree', async () => {
+it('[app:pay-thorchain-needs-two-operators-on-the-vault] offers no route and signs nothing while the two operators name different vaults, a different router, or one does not answer, and goes on once they agree', async () => {
   const [, second] = mock.operators
   const facilitator = facilitatorOver(thornodeOver(REAL_NODE(MAINNET_VAULT)))
   const request = { from: ETH, to: BITCOIN_ASSET, amount: 2_000_000n }

@@ -5,7 +5,8 @@ main process. [`builtins.ts`](builtins.ts) is the list, `NETWORK_NODES`, one ent
 that answers for the row, and Orivon's own connection level for it. A node adds one entry. [`esplora-node.ts`](esplora-node.ts) is
 the Bitcoin node (`mempool.space (Bitcoin)`, `BTC_NET_0_1`, Connection L1) over [`../../protocols/esplora/`](../../protocols/esplora/).
 [`thornode-node.ts`](thornode-node.ts) is the THORChain node (`THORNode (ninerealms)`, `THORNODE_NET_0_1`, Connection L1) over
-[`../../payments/clients/thornode.ts`](../../payments/clients/thornode.ts); it answers the browser's own payments and no site.
+[`../../payments/clients/thornode-quorum.ts`](../../payments/clients/thornode-quorum.ts), which asks every operator of
+[`../../payments/clients/thornode-operators.ts`](../../payments/clients/thornode-operators.ts); it answers the browser's own payments and no site.
 [`boltz-node.ts`](boltz-node.ts) is the Lightning node (`Boltz (api.boltz.exchange)`, `BOLTZ_NET_0_1`, Connection L1) over
 [`../../payments/clients/boltz.ts`](../../payments/clients/boltz.ts); it answers the browser's own payments and no site. A swap it fails to
 make after the request may have reached Boltz is a `timeout`, never `unavailable`, so the router does not try another provider and make the swap twice.
@@ -55,7 +56,9 @@ only the site or app it is made for is looked at.
 **The THORChain node answers the browser's own payments.** Its code is `browserOnly`, so a site's ask for it never reaches the node
 (the router denies it, and the broker reads the ask as one for a code nothing defines). A quote sends the pair and the amount; the
 destination, the refund address and the memo go in only when the facilitator names them after the person has paid. What the node
-returns is a claim at Connection L1: the facilitator checks it.
+returns is a claim at Connection L1: the facilitator checks it. The vaults are the exception to taking one server's answer: every operator is asked and a chain has a vault only where all
+that answer name the same address and router, at least two answering (`agreedBy` says which); a disagreement or an operator that did not answer is logged, and with fewer than two
+operators the call is `unavailable`.
 
 **Health.** A node is failing after three failed calls inside ten minutes (no explorer could answer), and works again on its next
 answer (`node-conditions.ts`).
