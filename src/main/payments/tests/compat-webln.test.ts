@@ -255,7 +255,7 @@ describe('the payments kept to be read again', () => {
 })
 
 describe('through the gate every payment passes', () => {
-  function gate (over: { privateSession?: boolean, input?: boolean, grant?: 'allow' | 'off' } = {}) {
+  function gate (over: { privateSession?: boolean, input?: boolean, grant?: 'allow' | 'off', unprotected?: boolean } = {}) {
     const tab = { name: 'tab' }
     const state = { input: over.input !== false, spent: 0 }
     const notices: string[] = []
@@ -265,7 +265,7 @@ describe('through the gate every payment passes', () => {
       isTab: (sender) => sender === tab,
       personInput: () => state.input,
       spendInput: () => { state.input = false; state.spent += 1; return () => { state.input = true } },
-      servedUnprotected: async () => false,
+      servedUnprotected: async () => over.unprotected === true,
       sheet: { show: async (call) => { shown.push(call); return await new Promise<PaymentSheetResult>((resolve) => { finish = resolve }) } },
       notify: async (_tab, _origin, words) => { notices.push(words) },
       privateSession: over.privateSession === true,
@@ -295,6 +295,20 @@ describe('through the gate every payment passes', () => {
     w.close()
     await settle()
     expect(await w.status('asking')).toEqual({ ok: false, code: -32000, message: DENIED_WORDS })
+  })
+
+  it('opens the sheet marked unprotected for a page an unprotected mount served, as an orivon.pay call does, and unmarked for one that was checked', async () => {
+    const marked = gate({ unprotected: true })
+    expect(await marked.send()).toEqual({ ok: true, result: { id: 'pay_1' } })
+    await settle()
+    expect(marked.shown).toEqual([expect.objectContaining({ origin: SITE, unprotected: true })])
+    marked.close()
+    await settle()
+    const checked = gate()
+    await checked.send()
+    await settle()
+    expect(checked.shown).toEqual([expect.objectContaining({ origin: SITE, unprotected: false })])
+    checked.close()
   })
 
   it('refuses a site whose payments grant is off with the denied words, and draws no sheet and no notice', async () => {

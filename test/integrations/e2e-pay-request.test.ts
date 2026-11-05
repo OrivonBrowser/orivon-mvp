@@ -1,8 +1,8 @@
 // `orivon.pay` from a real page in the real shell: a request is taken only from a page whose script the person's own click started, the
 // site's right to ask for payments is asked once through the question every standard code draws, and a payment that the person did not
 // confirm ends one way, `denied`, whatever the reason. Where the sheet is drawn and what it shows is `e2e-pay-sheet.test.ts`'s. A page
-// that is not secure (plain http to a name that is not this computer, or an https name whose files an unprotected mount served: a `.eth`
-// name loaded through its `content.http` record) is answered `unavailable` before any of that.
+// that is not secure (plain http to a name that is not this computer) is answered `unavailable` before any of that. An https name whose files
+// an unprotected mount served (a `.eth` name loaded through its `content.http` record) reaches the sheet, which wears the Unprotected mark.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-pay-request.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -13,7 +13,9 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { DEFAULT_LOAD_ORDER, encodeLoadOrder, setMode } from '../../src/protocols/resolution/load-order.js'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
-import { confirmGone, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
+import { confirmGone, pressConfirmOnce, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
+import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
+import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { clickAddressBarRetrying, readShield } from '../support/e2e-helpers.js'
@@ -24,6 +26,7 @@ import { ddocSite, startRecordServer } from '../web3/record-server-support.js'
 import type { RecordServer } from '../web3/record-server-support.js'
 import { armButton, click, DENIED_MESSAGE, forgeUserActivation, payOutcome, seen, settled, statusOf } from './pay-support.js'
 import type { PaySeen } from './pay-support.js'
+import { paymentsEnv, view as paymentsInProgress } from './payments-support.js'
 import { NAMED_HOST_RULES, readRows, registerBareSite, startAppServer, underName } from './use-support.js'
 import type { AppServer } from './use-support.js'
 
@@ -63,8 +66,11 @@ let checkedRecord: RecordServer
 /** The same kind of server for a second name, with a page of its own: the title the spec waits on tells a name that has loaded from the tab it left. */
 let linkedRecord: RecordServer
 let tlsDir: string
+/** The chain the Account's funds are read from, so a sheet has routes and its Pay button can be pressed. */
+let rpc: RunningEthRpcFixture
 
 beforeAll(async () => {
+  rpc = await startEthRpcFixture()
   tlsDir = mkdtempSync(join(tmpdir(), 'orivon-pay-tls-'))
   const tls = selfSigned(tlsDir, ['127.0.0.1'])
   plainRecord = await startRecordServer({ files: { '/': named('plain record') } })
@@ -78,6 +84,7 @@ beforeAll(async () => {
     args: [NAMED_HOST_RULES, `--ignore-certificate-errors-spki-list=${tls.spki}`],
     seedProfile: async (profile: string) => { await writeFile(join(profile, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.loadOrder': order } })) },
     env: {
+      ...paymentsEnv(rpc.url),
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'unprotected.eth': { 'content.http': plainRecord.url }, 'protected.eth': { 'content.https': tlsRecord.url }, 'checked.eth': { 'content.http': checkedRecord.url, 'content.ddoc': checked.bundleHash }, 'linked.eth': { 'content.http': linkedRecord.url, 'content.ddoc': linked.bundleHash } }),
       ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1'
     }
@@ -89,7 +96,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await app.close().catch(() => {})
-  await Promise.all([...servers.map(async (server) => { await server.close() }), plainRecord.close(), tlsRecord.close(), checkedRecord.close(), linkedRecord.close()])
+  await Promise.all([...servers.map(async (server) => { await server.close() }), plainRecord.close(), tlsRecord.close(), checkedRecord.close(), linkedRecord.close(), rpc.close()])
   rmSync(tlsDir, { recursive: true, force: true })
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
@@ -225,26 +232,59 @@ it('[app:pay-needs-a-secure-page] answers unavailable, with no question and no s
   expect(await settled(here, local, 0)).toMatchObject({ error: 'denied' })
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:pay-needs-a-secure-page] answers unavailable, with no question and no sheet, to a call the person\'s click started on an https name whose files an unprotected mount served, and asks as usual when the server was reached over https', async () => {
+const buttonOf = async (sheet: Page): Promise<string> => ((await sheet.locator('.cs-confirm').textContent()) ?? '').trim()
+
+/** What the sheet shows of the page's files being unchecked: the mark's word and colour, the line under it, and the risk word. */
+async function readMark (sheet: Page): Promise<{ marks: string[], colour: string, line: string, risk: string }> {
+  return await sheet.evaluate(() => {
+    const marks = Array.from(document.querySelectorAll<HTMLElement>('.cs-facts .web3-mark'))
+    return {
+      marks: marks.map((mark) => `${mark.dataset['mark'] ?? ''}:${mark.textContent ?? ''}`),
+      colour: marks[0] === undefined ? '' : getComputedStyle(marks[0]).backgroundColor,
+      line: (document.querySelector('.cs-unprotected-line')?.textContent ?? '').trim(),
+      risk: (document.querySelector('.cs-risk')?.textContent ?? '').trim()
+    }
+  })
+}
+
+it('[app:pay-marks-an-unprotected-page] asks the person, then opens the sheet wearing the Unprotected mark for an https name whose files an unprotected mount served, and marks no sheet of a name reached over https', async () => {
   const plain = await openName('unprotected.eth', 'plain record', plainRecord)
   expect(plainRecord.requests.some((request) => request.method === 'GET' && request.path === '/')).toBe(true)
   expect((await readShield(chrome)).mark).toBe('Unprotected')
+  // The pointer is off the mark, whose hover tint is a darker red.
+  await chrome.mouse.move(5, 5)
+  const barColour = await chrome.evaluate(() => getComputedStyle(document.querySelector('#web3-mark') as HTMLElement).backgroundColor)
   await armButton(plain.site, plain.view)
   await click(plain.view)
-  expect(await settled(plain.site, plain.view, 0)).toMatchObject({ error: 'unavailable' })
-  await delay(ABSENCE_SETTLE_MS)
-  expect(await questionGone(app)).toBe(true)
+  // The site's right to ask is asked as for any page, and the sheet follows it.
+  await waitQuestion(app)
+  await answerQuestion(app, 'Allow on this site')
+  const marked = await waitConfirm(app)
+  const shown = await readMark(marked)
+  expect(shown.marks, 'the address bar\'s word, in the facts strip').toEqual(['Unprotected:Unprotected'])
+  expect(shown.colour, 'in the address bar\'s colour').toBe(barColour)
+  expect(shown.line).toContain('came over plain HTTP from a server nothing could check')
+  expect(shown.risk, 'the risk a red mark is shown at, which asks for two presses').toBe('High risk')
+  expect(await buttonOf(marked)).toBe('Pay with 1 (press twice)')
+  await pressConfirmOnce(marked)
+  await marked.waitForSelector('.cs-confirm.pressed')
+  expect(await buttonOf(marked), 'one press asks for the second and pays nothing').toBe('Press again to pay with 1')
+  expect((await paymentsInProgress(app)).items).toEqual([])
+  await pressReject(marked)
+  expect((await settled(plain.site, plain.view, 0)).ended).toEqual({ error: 'denied', message: DENIED_MESSAGE })
   expect(await confirmGone(app)).toBe(true)
-  expect(await noNativeDialogs(app)).toEqual([])
 
-  // The same kind of name loaded from a server over https is unchecked too, and the network cannot alter it: the same click asks the person.
+  // The same kind of name loaded from a server over https is unchecked too, and the network cannot alter it: its sheet wears no mark.
   const secure = await openName('protected.eth', 'tls record', tlsRecord)
   expect((await readShield(chrome)).mark).toBe('Web2')
   await armButton(secure.site, secure.view)
   await click(secure.view)
   await waitQuestion(app)
   await answerQuestion(app, 'Allow on this site')
-  await pressReject(await waitConfirm(app))
+  const unmarked = await waitConfirm(app)
+  expect(await readMark(unmarked)).toMatchObject({ marks: [], line: '', risk: 'Medium risk' })
+  expect(await buttonOf(unmarked), 'one press pays, as for any page').toBe('Pay with 1')
+  await pressReject(unmarked)
   expect((await settled(secure.site, secure.view, 0)).ended).toEqual({ error: 'denied', message: DENIED_MESSAGE })
 }, QA_TEST_TIMEOUT_MS)
 
@@ -260,7 +300,9 @@ it('[app:pay-needs-a-secure-page] asks as usual when the same plain-HTTP transpo
   expect(answered?.error, `how the page was answered: ${answered?.message ?? ''}`).toBeUndefined()
   await waitQuestion(app)
   await answerQuestion(app, 'Allow on this site')
-  await pressReject(await waitConfirm(app))
+  const sheet = await waitConfirm(app)
+  expect((await readMark(sheet)).marks, 'the files were checked, so the sheet is not marked').toEqual([])
+  await pressReject(sheet)
   expect((await settled(checked.site, checked.view, 0)).ended).toEqual({ error: 'denied', message: DENIED_MESSAGE })
 }, QA_TEST_TIMEOUT_MS)
 
