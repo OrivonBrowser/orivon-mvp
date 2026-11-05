@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('electron', () => ({}))
 vi.mock('../../shell/question/ask-question.js', () => ({ askQuestion: vi.fn() }))
 const loadedUnderOrigin = vi.fn(async (_origin: string, _tab?: number) => 'checked' as const)
-vi.mock('../../verifier/loaded-under-origin.js', () => ({ loadedUnderOrigin }))
+vi.mock('../../verifier/loaded-under-origin.js', () => ({ loadedUnderOrigin, onPlainHttp: () => false }))
+vi.mock('../../verifier/verifier-subsystem.js', () => ({ uncheckedSourceNow: () => undefined }))
 vi.mock('../../children/child-host.js', () => ({ isChildHostFor: (contents: { forChild?: boolean }) => contents.forChild === true }))
 
 const { codeGrantSubsystem } = await import('../code-grant-subsystem.js')
@@ -22,12 +23,13 @@ describe('codeGrantSubsystem', () => {
     expect(() => codeGrantSubsystem.afterReady?.(createSubsystemContext(fakeApp))).toThrow(/ctx\.broker/)
   })
 
-  it('publishes the asker once the broker and the standards are present', async () => {
+  it('publishes the asker, and the re-ask of a grant at its use, once the broker and the standards are present', async () => {
     const ctx = createSubsystemContext(fakeApp)
     publishBroker(ctx, stubBroker([]) as unknown as Broker)
     publishStandards(ctx, createStandardsService())
     await codeGrantSubsystem.afterReady?.(ctx)
     expect(ctx.askCodeGrant).toBeTypeOf('function')
+    expect(ctx.heldUse?.needed).toBeTypeOf('function')
   })
 
   it('refuses closed a question from an app\'s forked child while the app has no tab open, never drawing it in another site\'s tab', async () => {
@@ -56,6 +58,7 @@ describe('codeGrantSubsystem', () => {
     publishBroker(ctx, stubBroker([]) as unknown as Broker)
     await codeGrantSubsystem.afterReady?.(ctx)
     expect(ctx.askCodeGrant).toBeUndefined()
+    expect(ctx.heldUse).toBeUndefined()
   })
 
   it('is not marked critical -- an unwired question must never take the real browser down', () => {

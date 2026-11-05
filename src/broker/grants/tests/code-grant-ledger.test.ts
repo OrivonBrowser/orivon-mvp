@@ -476,6 +476,31 @@ describe('CodeGrantLedger persistence', () => {
     }])
   })
 
+  it('keeps a row as it is with the word of what the person confirmed, on disk too, and tells the listeners', () => {
+    const storage = memoryStorage()
+    const ledger = ledgerWith(storage, 7)
+    const told: string[] = []
+    ledger.onChange((principal) => { told.push(principal) })
+    ledger.grant(SITE, SCORE, ['read'], { duration: 'remembered', askedAtInstall: true, givenUnder: 'checked' })
+    ledger.grant(SITE, BTC, ['read'], { duration: 'this-time' })
+    told.length = 0
+    expect(ledger.setGivenUnder(SITE, SCORE, 'read', 'unchecked-http')).toBe(true)
+    expect(ledger.granted(SITE).find((row) => row.code === SCORE)).toEqual({ principal: SITE, code: SCORE, group: 'read', grantedAt: 7, duration: 'remembered', askedAtInstall: true, givenUnder: 'unchecked-http' })
+    expect(storage.files.get(SITE)).toEqual([{ code: SCORE, group: 'read', grantedAt: 7, askedAtInstall: true, givenUnder: 'unchecked-http' }])
+    expect(told).toEqual([SITE])
+    expect(ledger.setGivenUnder(SITE, BTC, 'read', 'unchecked-http'), 'a row for this time').toBe(true)
+    expect(ledger.granted(SITE).find((row) => row.code === BTC)).toMatchObject({ duration: 'this-time', givenUnder: 'unchecked-http' })
+  })
+
+  it('confirms nothing for a row that is not there, or a principal that holds none', () => {
+    const ledger = ledgerWith(memoryStorage())
+    ledger.grant(SITE, SCORE, ['read'], { duration: 'remembered', givenUnder: 'checked' })
+    expect(ledger.setGivenUnder(SITE, SCORE, 'write', 'unchecked-http')).toBe(false)
+    expect(ledger.setGivenUnder(OTHER, SCORE, 'read', 'unchecked-http')).toBe(false)
+    expect(ledger.setGivenUnder('not a principal', SCORE, 'read', 'unchecked-http')).toBe(false)
+    expect(ledger.granted(SITE)[0]?.givenUnder).toBe('checked')
+  })
+
   it('removes the file when the last remembered row goes', () => {
     const storage = memoryStorage()
     const ledger = ledgerWith(storage)

@@ -301,3 +301,52 @@ describe('what the Account door lets through', () => {
     await Promise.all(open)
   })
 })
+
+describe('a grant held while the files were checked, used by a page that came over plain HTTP', () => {
+  const held = (main: AccountCandidate, givenUnder: 'checked' | 'unchecked-http' = 'checked') =>
+    ({ principal: PRINCIPAL, origin: SITE, declarationHash: HASH, account: { entryId: main.entryId, accountId: main.accountId, label: main.label }, duration: 'remembered', givenUnder }) as const
+
+  it('is asked about once for the use, in the tab of the call, and answers the key when the person lets it stand', async () => {
+    const confirmUse = vi.fn(async () => true)
+    const { call, grants, main } = setup({ confirmUse })
+    grants.grant(held(main))
+    await call('accountGetKey', getKey(), served(SITE, SITE, 4))
+    expect(confirmUse).toHaveBeenCalledTimes(1)
+    expect(confirmUse).toHaveBeenCalledWith(SITE, PRINCIPAL, expect.objectContaining({ sender: 4 }), expect.any(AbortSignal))
+    expect(main.provider.keys).toHaveLength(1)
+  })
+
+  it('refuses with denied, takes the visit as declined and answers nothing from the account when the person took it back', async () => {
+    const confirmUse = vi.fn(async () => { grants.revoke(PRINCIPAL, SITE); return false })
+    const { call, grants, main, ask } = setup({ confirmUse })
+    grants.grant(held(main))
+    await expect(call('accountGetKey', getKey())).rejects.toMatchObject({ code: 'denied' })
+    expect(grants.declined(PRINCIPAL, SITE)).toBe(true)
+    await expect(call('accountGetKey', getKey())).rejects.toMatchObject({ code: 'denied' })
+    expect(confirmUse, 'the repeat is refused at once').toHaveBeenCalledTimes(1)
+    expect(ask).not.toHaveBeenCalled()
+    expect(main.provider.keys).toEqual([])
+  })
+
+  it('does not answer a call whose grant another call took back while it waited its turn, even when it was told it stands', async () => {
+    const { call, grants, main } = setup({ confirmUse: async () => { grants.revoke(PRINCIPAL, SITE); return true } })
+    grants.grant(held(main))
+    await expect(call('accountOperate', operate())).rejects.toMatchObject({ code: 'denied' })
+    expect(main.provider.keys).toEqual([])
+  })
+
+  it('lets the closed answer of a page that left reach the caller, and does not decline the visit for it', async () => {
+    const { fail } = await import('../../../broker/errors.js')
+    const { call, grants, main } = setup({ confirmUse: async () => { throw fail('closed', 'the question was withdrawn') } })
+    grants.grant(held(main))
+    await expect(call('accountGetKey', getKey())).rejects.toMatchObject({ code: 'closed' })
+    expect(grants.declined(PRINCIPAL, SITE)).toBe(false)
+  })
+
+  it('asks nothing of a grant it holds when the browser has no hold to ask with', async () => {
+    const { call, grants, main } = setup()
+    grants.grant(held(main))
+    await call('accountGetKey', getKey())
+    expect(main.provider.keys).toHaveLength(1)
+  })
+})

@@ -33,7 +33,9 @@ import { createAccountSpecificPrompt } from '../consent/account-specific-prompt.
 import { askCaller } from '../consent/ask-caller.js'
 import { softeningLookupFromContext } from '../consent/score-softening.js'
 import { scoreLevelOverrideFor } from '../dev/score-levels.js'
-import { loadedUnderOrigin } from '../verifier/loaded-under-origin.js'
+import { loadedUnderOrigin, onPlainHttp } from '../verifier/loaded-under-origin.js'
+import { uncheckedSourceNow } from '../verifier/verifier-subsystem.js'
+import { confirmAccountUse } from './held-account-specific.js'
 import { publishWallet } from './connect-hook.js'
 import { createWalletSite } from './site-wallet.js'
 import { createWalletConnect } from './wallet-connect.js'
@@ -137,6 +139,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
     prompt: createAccountSpecificPrompt({ softeningFor: softeningLookupFromContext(ctx, scoreLevelOverrideFor) }),
     notice: async (ask) => { await walletNotice(whyUnavailable(ctx), ask.origin, ask.caller, ask.signal) },
     loadedUnder: loadedUnderOrigin,
+    confirmUse: confirmAccountUse({ onPlainHttp, source: uncheckedSourceNow }),
     strike: (principal, reason) => {
       const lifetime = ctx.integrationHost?.lifetime
       if (lifetime === undefined) console.warn(`[integration-host] ${principal}: ${reason}`)

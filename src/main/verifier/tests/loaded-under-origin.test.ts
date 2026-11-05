@@ -11,8 +11,8 @@ vi.mock('electron', () => ({ webContents: { fromId: (id: number) => live.get(id)
 const provenance = vi.fn<(origin: string) => Promise<SiteProvenance | null>>()
 vi.mock('../verifier-subsystem.js', () => ({ siteProvenance: (origin: string) => provenance(origin) }))
 
-const { loadedUnderOrigin } = await import('../loaded-under-origin.js')
-const { documentLoads } = await import('../document-loads-store.js')
+const { loadedUnderOrigin, onPlainHttp } = await import('../loaded-under-origin.js')
+const { documentLoads, uncheckedHttpsIn } = await import('../document-loads-store.js')
 
 const CHECKED = { pointers: [], servedFrom: { source: 'ipfs', checks: 'verified' } } as unknown as SiteProvenance
 const PLAIN_HTTP = { pointers: [], servedFrom: { source: 'http', checks: 'unprotected' } } as unknown as SiteProvenance
@@ -94,5 +94,50 @@ describe('loadedUnderOrigin: how the page a grant is given on was loaded', () =>
     provenance.mockResolvedValue(null)
     const asking = open(`${SHOP}/`, undefined)
     expect(await loadedUnderOrigin(SHOP, asking.id)).toBeUndefined()
+  })
+})
+
+describe('onPlainHttp: whether a page about to use a grant came over plain HTTP', () => {
+  it('is true for the tab whose document a plain HTTP server served, and for another tab of the session that shows the origin, which the mount behind both is shared by', () => {
+    const plain = open(`${SHOP}/`, 'unchecked-http')
+    const sibling = open(`${SHOP}/other`, 'checked')
+    expect(onPlainHttp(SHOP, plain.id)).toBe(true)
+    expect(onPlainHttp(SHOP, sibling.id)).toBe(true)
+  })
+
+  it('is false for a session that shows no such document, another origin, a tab with no record, no tab, or a tab that is gone', () => {
+    const plain = open(`${SHOP}/`, 'unchecked-http')
+    const apart = open(`${SHOP}/`, 'checked', {})
+    const bare = open(`${SHOP}/`, undefined)
+    expect(onPlainHttp(SHOP, apart.id), 'a session of its own').toBe(false)
+    expect(onPlainHttp(OTHER, plain.id)).toBe(false)
+    expect(onPlainHttp(SHOP, undefined)).toBe(false)
+    expect(onPlainHttp(SHOP, 9999)).toBe(false)
+    expect(onPlainHttp(SHOP, bare.id), 'a sibling of the plain tab, which has no record of its own').toBe(true)
+    plain.gone = true
+    plain.emit('destroyed')
+    expect(onPlainHttp(SHOP, plain.id)).toBe(false)
+    expect(onPlainHttp(SHOP, bare.id), 'the plain tab is gone, so its session shows none').toBe(false)
+  })
+
+  it('is false once the tab commits a document that was checked', () => {
+    const asking = open(`${SHOP}/`, 'unchecked-http')
+    asking.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+    documentLoads.received(asking as never, `${SHOP}/`, 'checked')
+    asking.emit('did-navigate', {}, `${SHOP}/`)
+    expect(onPlainHttp(SHOP, asking.id)).toBe(false)
+  })
+})
+
+describe('uncheckedHttpsIn: whether a tab\'s own document came over HTTPS with nothing checking it', () => {
+  it('is true for the tab\'s own document at that origin alone, never for a sibling tab, another origin or a plain HTTP document', () => {
+    const server = open(`${SHOP}/`, 'unchecked-https')
+    const sibling = open(`${SHOP}/other`, 'checked')
+    const plain = open(`${SHOP}/plain`, 'unchecked-http')
+    expect(uncheckedHttpsIn(server as never, SHOP)).toBe(true)
+    expect(uncheckedHttpsIn(server as never, OTHER)).toBe(false)
+    expect(uncheckedHttpsIn(sibling as never, SHOP), 'a sibling tab\'s document decides nothing').toBe(false)
+    expect(uncheckedHttpsIn(plain as never, SHOP)).toBe(false)
+    expect(uncheckedHttpsIn(open(`${SHOP}/`, undefined) as never, SHOP), 'no record').toBe(false)
   })
 })

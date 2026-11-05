@@ -46,9 +46,14 @@ export function shownScoreOf (score: Web3Score | null, mix: Mix = NO_MIX): Shown
   return { judged: shown && mix.unlock, level: score.level, anyWarning: mix.warnings.length > 0, warnings: mix.warnings, badge: badgeOf(score) }
 }
 
-/** Of the tabs showing one origin, in any session, the first whose document a plain HTTP server served, else the first: a question about the origin is softened only if no tab shows it unprotected. */
-export function strictestTab<T> (tabs: readonly T[], unprotected: (tab: T) => boolean): T | undefined {
-  return tabs.find(unprotected) ?? tabs[0]
+/** Of the tabs showing one origin, in any session, the first whose document a server nothing checked sent (plain HTTP, or HTTPS), else the first: a question about the origin is softened only if no tab shows it from one. */
+export function strictestTab<T> (tabs: readonly T[], unchecked: (tab: T) => boolean): T | undefined {
+  return tabs.find(unchecked) ?? tabs[0]
+}
+
+/** `strictestTab` by the two records of how a tab's own document was served: a tab whose record is unchecked HTTPS counts as well as one whose record is plain HTTP. */
+export function strictestTabOn<T> (tabs: readonly T[], origin: string, loads: { readonly uncheckedHttpIn: (tab: T, origin: string) => boolean, readonly uncheckedHttpsIn: (tab: T, origin: string) => boolean }): T | undefined {
+  return strictestTab(tabs, (tab) => loads.uncheckedHttpIn(tab, origin) || loads.uncheckedHttpsIn(tab, origin))
 }
 
 export function createShellSoftening (deps: ShellSofteningDeps): SofteningLookup {

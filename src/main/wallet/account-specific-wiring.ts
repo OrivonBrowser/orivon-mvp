@@ -44,6 +44,8 @@ export interface AccountSpecificWiringDeps {
   /** Shows the wallet's notice for a window with no Account in the asking tab, and resolves once the person closed it. */
   readonly notice: (ask: AccountSpecificNoticeAsk) => Promise<void>
   readonly loadedUnder: (origin: string, tab?: number) => Promise<GrantedUnder | undefined>
+  /** Asks again about a grant already held when the page of tab `tab` came over plain HTTP (`./held-account-specific.ts`); `callerOf` is read only when there is something to ask. */
+  readonly confirmUse?: ((origin: string, principal: string, tab: number | undefined, callerOf: () => CodeGrantCaller, signal: AbortSignal) => Promise<boolean>) | undefined
   readonly strike: (principal: string, reason: string) => void
 }
 
@@ -102,6 +104,7 @@ export function createAccountSpecificSeat (deps: AccountSpecificWiringDeps): Acc
     )
   }
 
+  const { confirmUse } = deps
   const door = createAccountSpecificDoor({
     grants: deps.grants,
     facts: deps.running,
@@ -113,6 +116,7 @@ export function createAccountSpecificSeat (deps: AccountSpecificWiringDeps): Acc
     notice: async (origin, serves, signal) => { await deps.notice({ origin, caller: callerFor(serves), signal }) },
     sign,
     loadedUnder: deps.loadedUnder,
+    confirmUse: confirmUse === undefined ? undefined : async (origin, principal, serves, signal) => await confirmUse(origin, principal, serves.sender, () => callerFor(serves), signal),
     strike: deps.strike
   })
   return { offers: (principal) => door.offers(principal), call: async (call) => await door.call(call) }
