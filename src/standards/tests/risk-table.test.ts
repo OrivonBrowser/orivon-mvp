@@ -3,7 +3,7 @@ import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { CapabilityKind, IntegrationType, Pattern } from '../../contracts/index.js'
 import { MAX_PATTERNS } from '../../broker/policy/connect-preflight.js'
 import { effectiveRisk, SECTIONS } from '../floors.js'
-import { BACKGROUND_EXECUTION, BROAD_RISK, capabilityRisk, codeGroupRisk, hidAccessRow, integrationGrantRow, integrationGrantRisk, isBroadRisk } from '../risk-table.js'
+import { BACKGROUND_EXECUTION, BROAD_RISK, capabilityRisk, codeGroupRisk, hidAccessRow, integrationGrantRow, integrationGrantRisk, isBroadRisk, paymentRoutesRow } from '../risk-table.js'
 
 /** Every kind: a kind added to the contract without a row here fails to compile. */
 const KINDS: Record<CapabilityKind, true> = {
@@ -184,6 +184,14 @@ describe('integrationGrantRow', () => {
     expect(integrationGrantRisk('crypto')).toBe(BROAD_RISK)
     expect(integrationGrantRisk('address-list')).toBe(5)
     expect(integrationGrantRisk('payment')).toBe(6)
+  })
+
+  it('names the routes a payment integration offers, at the payment type\'s risk, and shortens a long list', () => {
+    expect(paymentRoutesRow(['swap ETH to USDC'])).toEqual({ risk: 6, words: 'Offers payment routes: swap ETH to USDC' })
+    expect(paymentRoutesRow(['swap ETH to USDC', 'bridge DAI to USDC']).words).toBe('Offers payment routes: swap ETH to USDC, bridge DAI to USDC')
+    expect(paymentRoutesRow(['a', 'b', 'c', 'd', 'e', 'f']).words).toBe('Offers payment routes: a, b, c, d and 2 more')
+    expect(paymentRoutesRow([])).toEqual(integrationGrantRow('payment'))
+    expect(isBroadRisk(paymentRoutesRow(['swap ETH to USDC']).risk)).toBe(false)
   })
 
   it('calls an integration that holds keys, carries traffic, replaces a page or acts on every site broad, and no other', () => {

@@ -24,6 +24,13 @@ export interface EthReceipt {
   readonly logs: readonly EthLog[]
 }
 
+/** What a mined transaction handed to the contract it called: its input data, and whether the built-in light client checked the answer. */
+export interface EthInput {
+  readonly transactionHash: string
+  readonly input: Uint8Array
+  readonly verified: boolean
+}
+
 /** The transaction an Ethereum signature is asked for: every field the Crypto would otherwise fill in, filled in here and bounded. */
 export interface EthTransaction {
   readonly from: string
@@ -53,6 +60,8 @@ export interface EthPort {
   isKnown: (txid: string, signal: AbortSignal) => Promise<boolean>
   /** The receipt of a transaction on the chain, and whether the built-in light client checked it; null while it is not mined. */
   receipt: (txid: string, chainId: number, signal: AbortSignal) => Promise<{ readonly receipt: EthReceipt, readonly verified: boolean } | null>
+  /** The input data of a transaction on the chain, read through the same light client as the receipt; null while the node does not know it. */
+  input: (txid: string, chainId: number, signal: AbortSignal) => Promise<EthInput | null>
 }
 
 export interface Coin {

@@ -1,0 +1,92 @@
+{
+  "format": "orivon-standard/1",
+  "code": "TESTSWAP_NET_0_1@testswap.eth",
+  "kind": "network-node",
+  "title": "Test Swap network",
+  "waitWords": "the Test Swap node",
+  "description": "What the Test Swap payment facilitator asks its own service: a price for swapping Ether into USDC, an order for one confirmed payment, and where an order stands. A fixture of Orivon's own tests; the service is a page that answers from a table.",
+  "groups": {
+    "prices": {
+      "words": "Ask Test Swap for a price",
+      "risk": 2,
+      "section": "read",
+      "learns": "the pair of assets and the amount asked",
+      "privacy": "which pair of assets is priced"
+    },
+    "orders": {
+      "words": "Tell Test Swap about a payment",
+      "risk": 4,
+      "section": "write",
+      "learns": "where the payment goes and where it comes back to",
+      "privacy": "the destination and the refund address of one payment"
+    }
+  },
+  "functions": {
+    "price": {
+      "group": "prices",
+      "args": [
+        {
+          "name": "request",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "from": { "kind": "string", "maxLength": 64 },
+              "to": { "kind": "string", "maxLength": 64 },
+              "amount": { "kind": "string", "maxLength": 60 }
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "input": { "kind": "string", "maxLength": 60 },
+          "fee": { "kind": "string", "maxLength": 60 }
+        }
+      },
+      "deadlineMs": 5000,
+      "effect": "network"
+    },
+    "open": {
+      "group": "orders",
+      "args": [
+        {
+          "name": "order",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "input": { "kind": "string", "maxLength": 60 },
+              "destination": { "kind": "string", "maxLength": 128 },
+              "refund": { "kind": "string", "maxLength": 128 }
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "order": { "kind": "string", "maxLength": 64 }
+        }
+      },
+      "deadlineMs": 5000,
+      "effect": "network"
+    },
+    "state": {
+      "group": "prices",
+      "args": [
+        { "name": "transaction", "type": { "kind": "string", "maxLength": 80 } }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "state": { "kind": "string", "maxLength": 16 },
+          "transaction": { "kind": "string", "maxLength": 80 }
+        },
+        "optional": ["transaction"]
+      },
+      "deadlineMs": 5000,
+      "effect": "network"
+    }
+  },
+  "behaviour": { "text": "price answers the Ether a swap into the amount of USDC asked takes, and the fee in USDC. open answers an order number. state is asked with the id of the person's deposit and answers waiting until the table names the transaction that paid, and then that payout, which carries the deposit's id.", "vectors": [] }
+}

@@ -1,0 +1,99 @@
+import { bytesToHex } from '@noble/hashes/utils.js'
+import { describe, expect, it } from 'vitest'
+import { encodeApprove, encodeDepositWithExpiry } from '../../wallet/eth/thorchain-calls.js'
+import { encodeTransfer } from '../../wallet/eth/eth-token-calls.js'
+import { PERMIT2 } from '../../wallet/eth/eth-known.js'
+import { readSteps } from '../facilitator-steps.js'
+import type { StepBounds } from '../facilitator-steps.js'
+
+const ROUTER = '0x1111111254EEB25477B68fb85Ed929f73A960582'
+const OTHER = '0x2222222222222222222222222222222222222222'
+const ATTACKER = '0x3333333333333333333333333333333333333333'
+const USDC = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
+const USDT = '0xdAC17F958D2ee523a2206206994597C13D831ec7'
+const ONE_ETH = 10n ** 18n
+
+const inEther: StepBounds = { from: { code: 'ETH_0_1', asset: 'ETH' }, input: ONE_ETH, contracts: [ROUTER, USDC], signs: 1 }
+const inToken: StepBounds = { from: { code: 'ETH_0_1', asset: 'USDC' }, input: 100_000_000n, contracts: [ROUTER, USDC], signs: 2 }
+
+const sign = (to: string, value: bigint, data: Uint8Array = new Uint8Array(), overrides: Record<string, unknown> = {}) =>
+  ({ kind: 'sign', standard: 'ETH_0_1', request: { chainId: 1, to, value: value.toString(), data: `0x${bytesToHex(data)}`, ...overrides } })
+
+const reason = (steps: unknown, bounds: StepBounds): string => { const read = readSteps(steps, bounds); return read.ok ? 'ok' : read.reason }
+
+describe('the steps a facilitator may ask the Account to sign', () => {
+  it('accepts a call to a contract the quote named that moves at most what the leg takes in, then a wait for the payout', () => {
+    const read = readSteps([sign(ROUTER, ONE_ETH, new Uint8Array([1, 2, 3])), { kind: 'wait' }], inEther)
+    expect(read).toMatchObject({ ok: true, waits: true })
+    if (!read.ok) return
+    expect(read.steps).toHaveLength(1)
+    expect(read.steps[0]?.to).toBe(ROUTER)
+    expect(read.steps[0]?.value).toBe(ONE_ETH)
+  })
+
+  it('accepts an approval of the token that goes in to a named spender for at most the leg\'s input, before the call', () => {
+    const read = readSteps([sign(USDC, 0n, encodeApprove(ROUTER, 100_000_000n)), sign(ROUTER, 0n, new Uint8Array([9]))], inToken)
+    expect(read.ok).toBe(true)
+  })
+
+  it('refuses the approval a hostile facilitator would ask after naming the token and its router: an unlimited one, one to a stranger, one to the token itself', () => {
+    expect(reason([sign(USDC, 0n, encodeApprove(ROUTER, 2n ** 256n - 1n)), sign(ROUTER, 0n)], inToken)).toBe('approval-too-high')
+    expect(reason([sign(USDC, 0n, encodeApprove(ATTACKER, 100n)), sign(ROUTER, 0n)], inToken)).toBe('approval-spender')
+    expect(reason([sign(USDC, 0n, encodeApprove(USDC, 100n)), sign(ROUTER, 0n)], inToken)).toBe('approval-spender')
+  })
+
+  it('refuses any other call on a pinned token: a transfer of the token that goes in, an approval of a token that comes out, a call on the coin\'s leg', () => {
+    expect(reason([sign(USDC, 0n, encodeTransfer(ATTACKER, 1n)), sign(ROUTER, 0n)], inToken)).toBe('token-call')
+    expect(reason([sign(USDC, 0n, encodeApprove(ROUTER, 1n))], { ...inEther, signs: 1 })).toBe('token-call')
+    expect(reason([sign(USDT, 0n, encodeApprove(ROUTER, 1n))], { ...inEther, contracts: [ROUTER, USDT] })).toBe('token-call')
+  })
+
+  it('refuses a contract the quote did not name, a zero address and an address that is not one', () => {
+    expect(reason([sign(ATTACKER, 1n)], inEther)).toBe('foreign-contract')
+    expect(reason([sign('0x0000000000000000000000000000000000000000', 1n)], inEther)).toBe('foreign-contract')
+    expect(reason([sign('router.eth', 1n)], inEther)).toBe('foreign-contract')
+  })
+
+  it('refuses more value than the leg takes in, in one request or across them, and any value when a token goes in', () => {
+    expect(reason([sign(ROUTER, ONE_ETH + 1n)], inEther)).toBe('value-too-high')
+    expect(reason([sign(ROUTER, ONE_ETH / 2n + 1n), sign(OTHER, ONE_ETH / 2n)], { ...inEther, contracts: [ROUTER, OTHER], signs: 2 })).toBe('value-too-high')
+    expect(reason([sign(USDC, 0n, encodeApprove(ROUTER, 1n)), sign(ROUTER, 1n)], inToken)).toBe('value-too-high')
+  })
+
+  it('refuses a request that is not a decimal value, calldata that is not hex or is too long', () => {
+    expect(reason([sign(ROUTER, 0n, new Uint8Array(), { value: '0x10' })], inEther)).toBe('bad-value')
+    expect(reason([sign(ROUTER, 0n, new Uint8Array(), { value: '-1' })], inEther)).toBe('bad-value')
+    expect(reason([sign(ROUTER, 0n, new Uint8Array(), { data: 'zz' })], inEther)).toBe('bad-data')
+    expect(reason([sign(ROUTER, 0n, new Uint8Array(4097))], inEther)).toBe('bad-data')
+  })
+
+  it('refuses a signature that is not a transaction on the chain of the coin that goes in', () => {
+    expect(reason([{ kind: 'sign', standard: 'ETH_0_1', typedData: {} }], inEther)).toBe('not-a-transaction')
+    expect(reason([{ kind: 'sign', standard: 'ETH_0_1', request: { message: 'hello' } }], inEther)).toBe('wrong-chain')
+    expect(reason([sign(ROUTER, 0n, new Uint8Array(), { chainId: 10 })], inEther)).toBe('wrong-chain')
+    expect(reason([{ ...sign(ROUTER, 0n), standard: 'BTC_0_1' }], inEther)).toBe('not-a-transaction')
+    expect(reason([sign(ROUTER, 0n)], { ...inEther, from: { code: 'BTC_0_1', asset: 'BTC' } })).toBe('not-a-transaction')
+  })
+
+  it('holds the number of signatures to what the quote said, and a wait to the end', () => {
+    expect(reason([sign(ROUTER, 0n), sign(ROUTER, 0n)], inEther)).toBe('count')
+    expect(reason([], inEther)).toBe('not-steps')
+    expect(reason('steps', inEther)).toBe('not-steps')
+    expect(reason([{ kind: 'wait' }, sign(ROUTER, 0n)], inEther)).toBe('wait-position')
+    expect(reason([sign(ROUTER, 0n), { kind: 'wait' }, { kind: 'wait' }], inEther)).toBe('wait-position')
+    expect(reason([{ kind: 'sign', request: undefined }], inEther)).toBe('not-a-transaction')
+  })
+
+  it('does not take a deposit-style call on the router for a token call', () => {
+    expect(reason([sign(ROUTER, ONE_ETH, encodeDepositWithExpiry(ROUTER, null, ONE_ETH, '=:ETH.ETH:0xabc', 99n))], inEther)).toBe('ok')
+  })
+
+  it('refuses Permit2, and any call that hands out a right over a holding on a contract the browser does not pin', () => {
+    const withPermit2: StepBounds = { ...inEther, contracts: [ROUTER, PERMIT2, OTHER] }
+    const selector = (hex: string, tail = 64): Uint8Array => Uint8Array.from(Buffer.from(hex + '00'.repeat(tail), 'hex'))
+    expect(reason([sign(PERMIT2, 0n, selector('87517c45', 4 * 32))], withPermit2)).toBe('token-call')
+    expect(reason([sign(PERMIT2, 0n, new Uint8Array([1]))], withPermit2)).toBe('token-call')
+    for (const hex of ['095ea7b3', '39509351', 'a22cb465', 'a9059cbb', '23b872dd', 'd505accf', '87517c45']) expect(reason([sign(OTHER, 0n, selector(hex))], withPermit2)).toBe('token-call')
+    expect(reason([sign(USDC, 0n, encodeApprove(PERMIT2, 100n)), sign(ROUTER, 0n)], { ...inToken, contracts: [ROUTER, USDC, PERMIT2] })).toBe('approval-spender')
+  })
+})
