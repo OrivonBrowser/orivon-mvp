@@ -240,6 +240,11 @@ describe('GNOSIS_NET_0_1', () => {
     expect(live).toEqual(['blockNumber', 'call', 'chainId', 'getTransactionReceipt'])
   })
 
+  it('says what a verified node cannot prove: a list of logs is not complete, and a block older than 8191 blocks may answer unavailable', () => {
+    expect(gnosis?.behaviour.text).toMatch(/not that the list is complete, so a balance that matters is read with call \(balanceOf\), not summed from logs/)
+    expect(gnosis?.behaviour.text).toMatch(/a block older than 8191 blocks \(about 11\.4 hours at 5-second slots\) cannot be proven, so a read at such a block may answer unavailable/)
+  })
+
   it('is answered by a provider, never by the core, and is not the browser\'s alone', () => {
     expect(registry.isBrowserOnly('GNOSIS_NET_0_1')).toBe(false)
     expect(registry.isCoreAnswered('GNOSIS_NET_0_1')).toBe(false)
