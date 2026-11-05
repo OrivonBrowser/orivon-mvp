@@ -218,12 +218,12 @@ describe('the person\'s answers', () => {
     expect(ctx.executors[0]?.started).toEqual([])
   })
 
-  it('leaves a later leg whose sheet was closed awaiting its signature, asks once, and asks again only when told', async () => {
-    const executor = fakeExecutor('fake', { start: (_input, call) => { if (call === 2) closes() } })
+  it('leaves a later leg whose sheet was closed on the tab and over the wallet\'s page awaiting its signature, and asks again only when told', async () => {
+    const executor = fakeExecutor('fake', { start: (_input, call) => { if (call === 2 || call === 3) closes() } })
     const ctx = rig({ executors: [executor] })
     ctx.runner.begin(planOf(TWO))
     await ctx.runner.settled()
-    expect(executor.started).toHaveLength(2)
+    expect(executor.started).toHaveLength(3)
     expect(ctx.runner.problems()).toMatchObject([{ reason: 'waiting-signature' }])
     expect(ctx.runner.view().items[0]).toMatchObject({ status: 'waiting', actions: ['ask-again'] })
     expect(JSON.parse(ctx.file()).payments[0].legs[1].state).toBe('awaiting-signature')
@@ -231,7 +231,7 @@ describe('the person\'s answers', () => {
     executor.script = {}
     expect(ctx.runner.askAgain(ctx.runner.view().items[0]?.id as string)).toBe(true)
     await ctx.runner.settled()
-    expect(executor.started).toHaveLength(3)
+    expect(executor.started).toHaveLength(4)
     expect(ctx.runner.view().items).toEqual([])
   })
 
@@ -246,14 +246,35 @@ describe('the person\'s answers', () => {
   })
 })
 
+describe('a later leg whose sheet on the tab closed with no answer', () => {
+  it('is asked over the wallet\'s page at once, so a page that cancels the sheet by navigating can neither park the payment nor ask its own request ahead of the leg', async () => {
+    const executor = fakeExecutor('fake', { start: (_input, call) => { if (call === 2) closes() } })
+    const ctx = rig({ executors: [executor] })
+    const begun = ctx.runner.begin(planOf(TWO))
+    await ctx.runner.settled()
+    expect(executor.started.map((input) => input.payer)).toEqual([{ origin: SITE, sender: 7 }, { origin: SITE, sender: 7 }, { origin: SITE, background: true }])
+    expect(begun.ok && await begun.outcome).toBe('paid')
+    expect(ctx.runner.problems()).toEqual([])
+  })
+
+  it('is no reason to move the first leg: with its sheet on the tab closed nothing was sent, and the payment ends', async () => {
+    const executor = fakeExecutor('fake', { start: (_input, call) => { if (call === 1) closes() } })
+    const ctx = rig({ executors: [executor] })
+    const begun = ctx.runner.begin(planOf(TWO))
+    await ctx.runner.settled()
+    expect(executor.started).toHaveLength(1)
+    expect(begun.ok && await begun.outcome).toBe('failed')
+  })
+})
+
 describe('a later leg that waited for its signature', () => {
   /** A two-leg payment whose second leg's sheet was closed: it is parked, awaiting the signature, with the leg and amounts of that moment. */
   async function parked (plan = planOf(TWO), options: Parameters<typeof rig>[0] = {}) {
-    const executor = fakeExecutor('fake', { start: (_input, call) => { if (call === 2) closes() } })
+    const executor = fakeExecutor('fake', { start: (_input, call) => { if (call === 2 || call === 3) closes() } })
     const ctx = rig({ executors: [executor], ...options })
     const begun = ctx.runner.begin(plan)
     await ctx.runner.settled()
-    expect(executor.started).toHaveLength(2)
+    expect(executor.started).toHaveLength(3)
     expect(ctx.runner.problems()).toMatchObject([{ reason: 'waiting-signature' }])
     executor.script = {}
     return { ctx, executor, begun, id: ctx.runner.view().items[0]?.id as string }
@@ -264,7 +285,7 @@ describe('a later leg that waited for its signature', () => {
     ctx.setFacilitatorOn(false)
     expect(ctx.runner.askAgain(id)).toBe(true)
     await ctx.runner.settled()
-    expect(executor.started).toHaveLength(2)
+    expect(executor.started).toHaveLength(3)
     expect(begun.ok && await begun.outcome).toBe('failed')
     expect(ctx.runner.problems()).toMatchObject([{ facilitator: 'fake', reason: 'no-executor' }])
   })
@@ -274,7 +295,7 @@ describe('a later leg that waited for its signature', () => {
     ctx.setRules({ ...NO_RULES, ethereum: [{ kind: 'never-custodial' }] })
     expect(ctx.runner.askAgain(id)).toBe(true)
     await ctx.runner.settled()
-    expect(executor.started).toHaveLength(2)
+    expect(executor.started).toHaveLength(3)
     expect(ctx.runner.problems()).toMatchObject([{ facilitator: 'fake', reason: 'rule-broken' }])
   })
 
@@ -287,8 +308,8 @@ describe('a later leg that waited for its signature', () => {
     await ctx.runner.settled()
     expect(ctx.facilitator.quotes).toHaveLength(1)
     expect(ctx.facilitator.prepared).toHaveLength(2)
-    expect(executor.started).toHaveLength(3)
-    expect(executor.started[2]?.leg.expiresAt).toBeGreaterThan(asked)
+    expect(executor.started).toHaveLength(4)
+    expect(executor.started[3]?.leg.expiresAt).toBeGreaterThan(asked)
     expect(begun.ok && await begun.outcome).toBe('paid')
   })
 
@@ -310,7 +331,7 @@ describe('a later leg that waited for its signature', () => {
     await ctx.runner.settled()
     expect(ctx.facilitator.prepared).toHaveLength(prepared)
     expect(ctx.facilitator.quotes).toEqual([])
-    expect(executor.started).toHaveLength(3)
+    expect(executor.started).toHaveLength(4)
   })
 })
 
@@ -348,6 +369,29 @@ describe('the deadline the site set', () => {
     expect(ctx.runner.problems()).toMatchObject([{ reason: 'deadline-passed' }])
   })
 
+  it('counts a deadline weeks away in turns its timer can hold, and wakes early without closing the sheet', async () => {
+    const LATE = NOW + 57 * 86_400_000
+    const delays: number[] = []
+    const fires: (() => void)[] = []
+    const open: boolean[] = []
+    const executor = fakeExecutor('fake', {
+      start: async (_input, _call, signal) => {
+        // The timer a runtime clamps to one millisecond wakes at once: the clock has not moved, so the sheet stays open.
+        fires.splice(0).forEach((fire) => { fire() })
+        open.push(!signal.aborted)
+        ctx.clock.at = LATE
+        fires.splice(0).forEach((fire) => { fire() })
+        open.push(!signal.aborted)
+      }
+    })
+    const ctx = rig({ executors: [executor], after: (ms, fire) => { delays.push(ms); fires.push(fire); return () => {} } })
+    ctx.runner.begin(planOf([legOf(true)], { deadlineAt: LATE }))
+    await ctx.runner.settled()
+    expect(Math.max(...delays)).toBeLessThanOrEqual(2_147_483_647)
+    expect(delays.length).toBeGreaterThan(1)
+    expect(open).toEqual([true, false])
+  })
+
   it('pays a payment whose last leg is signed before the deadline', async () => {
     const ctx = rig()
     const begun = ctx.runner.begin(planOf(TWO, { deadlineAt: DEADLINE }))
@@ -365,21 +409,21 @@ describe('the deadline the site set', () => {
   })
 
   it('ends a leg that waited for its signature when the deadline passed meanwhile, without asking it again', async () => {
-    const executor = fakeExecutor('fake', { start: (_input, call) => { if (call === 2) closes() } })
+    const executor = fakeExecutor('fake', { start: (_input, call) => { if (call === 2 || call === 3) closes() } })
     const ctx = rig({ executors: [executor] })
     ctx.runner.begin(planOf(TWO, { deadlineAt: DEADLINE }))
     await ctx.runner.settled()
-    expect(executor.started).toHaveLength(2)
+    expect(executor.started).toHaveLength(3)
     executor.script = {}
     ctx.clock.at = DEADLINE
     expect(ctx.runner.askAgain(ctx.runner.view().items[0]?.id as string)).toBe(true)
     await ctx.runner.settled()
-    expect(executor.started).toHaveLength(2)
+    expect(executor.started).toHaveLength(3)
     expect(ctx.runner.problems()).toMatchObject([{ reason: 'deadline-passed' }])
   })
 
   it('asks a parked Lightning leg whose quote ended without preparing it again', async () => {
-    const executor = fakeExecutor('fake', { start: (_input, call) => { if (call === 2) closes() } })
+    const executor = fakeExecutor('fake', { start: (_input, call) => { if (call === 2 || call === 3) closes() } })
     const ctx = rig({ executors: [executor] })
     ctx.runner.begin(planOf([legOf(false), legOf(true, 'fake', { mechanism: 'lightning' })]))
     await ctx.runner.settled()
@@ -389,11 +433,11 @@ describe('the deadline the site set', () => {
     expect(ctx.runner.askAgain(ctx.runner.view().items[0]?.id as string)).toBe(true)
     await ctx.runner.settled()
     expect(ctx.facilitator.prepared).toHaveLength(1)
-    expect(executor.started).toHaveLength(3)
+    expect(executor.started).toHaveLength(4)
   })
 
   it('keeps the deadline in the file, so a relaunch after it asks nothing', async () => {
-    const executor = fakeExecutor('fake', { start: (_input, call) => { if (call === 2) closes() } })
+    const executor = fakeExecutor('fake', { start: (_input, call) => { if (call === 2 || call === 3) closes() } })
     const first = rig({ executors: [executor] })
     first.runner.begin(planOf(TWO, { deadlineAt: DEADLINE }))
     await first.runner.settled()
@@ -406,6 +450,65 @@ describe('the deadline the site set', () => {
     await second.runner.settled()
     expect(after.started).toEqual([])
     expect(second.runner.problems()).toMatchObject([{ reason: 'deadline-passed' }])
+  })
+
+  describe('bytes signed and not yet sent', () => {
+    const gives = { abandon: (state: import('../executors/executor.js').LegState) => ({ ...state, phase: 'failed' as const, failure: 'the site stopped accepting the payment before it was sent' }) }
+
+    it('are not sent once the deadline has passed when the network does not know them: the leg ends with nothing sent, and the payee is not paid late', async () => {
+      const executor = fakeExecutor('fake', { ...gives, start: (_input, call) => { if (call === 1) ctx.clock.at = DEADLINE + 1 } })
+      const ctx = rig({ executors: [executor] })
+      const begun = ctx.runner.begin(planOf([legOf(true)], { deadlineAt: DEADLINE }))
+      await ctx.runner.settled()
+      expect(executor.abandoned).toHaveLength(1)
+      expect(executor.advanced).toEqual([])
+      expect(begun.ok && await begun.outcome).toBe('failed')
+      expect(begun.ok && await begun.txid).toBeUndefined()
+      expect(ctx.runner.problems()).toMatchObject([{ reason: 'deadline-passed' }])
+      expect(ctx.runner.view().items[0]).toMatchObject({ status: 'stopped', now: 'It stopped: the deadline the site set for this payment passed.' })
+    })
+
+    it('are not sent after a restart that crossed the deadline either', async () => {
+      const first = rig({ executors: [fakeExecutor('fake', { advance: (state) => { first.runner.stop(); return state } })] })
+      first.runner.begin(planOf([legOf(true)], { deadlineAt: DEADLINE }))
+      await first.runner.settled()
+      const after = fakeExecutor('fake', gives)
+      const second = rig({ dir: first.dir, executors: [after] })
+      second.clock.at = DEADLINE + 1
+      second.runner.resume()
+      await second.runner.settled()
+      expect(after.advanced).toEqual([])
+      expect(after.abandoned).toHaveLength(1)
+      expect(second.runner.problems()).toMatchObject([{ reason: 'deadline-passed' }])
+    })
+
+    it('go on as bytes the network holds when it already knows them', async () => {
+      const executor = fakeExecutor('fake', { abandon: (state) => state, start: (_input, call) => { if (call === 1) ctx.clock.at = DEADLINE + 1 } })
+      const ctx = rig({ executors: [executor] })
+      const begun = ctx.runner.begin(planOf([legOf(true)], { deadlineAt: DEADLINE }))
+      await ctx.runner.settled()
+      expect(begun.ok && await begun.outcome).toBe('paid')
+      expect(executor.advanced.length).toBeGreaterThan(0)
+    })
+
+    it('wait, sending nothing, while the network cannot say whether it holds them', async () => {
+      const executor = fakeExecutor('fake', { abandon: (state, call) => call < 3 ? undefined : gives.abandon(state), start: (_input, call) => { if (call === 1) ctx.clock.at = DEADLINE + 1 } })
+      const ctx = rig({ executors: [executor] })
+      ctx.runner.begin(planOf([legOf(true)], { deadlineAt: DEADLINE }))
+      await ctx.runner.settled()
+      expect(executor.abandoned).toHaveLength(3)
+      expect(executor.advanced).toEqual([])
+      expect(ctx.runner.problems()).toMatchObject([{ reason: 'deadline-passed' }])
+    })
+
+    it('are sent before the deadline as ever, and bytes already sent are not asked about', async () => {
+      const executor = fakeExecutor('fake', gives)
+      const ctx = rig({ executors: [executor] })
+      const begun = ctx.runner.begin(planOf([legOf(true)], { deadlineAt: DEADLINE }))
+      await ctx.runner.settled()
+      expect(begun.ok && await begun.outcome).toBe('paid')
+      expect(executor.abandoned).toEqual([])
+    })
   })
 
   it('does not end a refund that is due after the deadline', async () => {

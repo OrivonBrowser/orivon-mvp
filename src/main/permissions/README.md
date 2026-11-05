@@ -13,7 +13,8 @@
 - **One site**, off the address pill's shield and key (`d-0037`; a local file is named by its path, shows no Web3 Score, and has Turn off and Delete data): `site-info.ts` (pure, one row
   per declared capability), `site-switches.ts` (turn one capability off or on, re-validated
   against the manifest), `site-info-controller.ts` (the surface's one door to the broker and
-  loader; `load-choice-access.ts` is what it may ask the verifier about where a site loads from), `site-info-tunnel.ts` (the tunnel switches of a website or an installed app, read from the routes), `site-data-runner.ts` (Cookies and site data I/O) and `site-info-panel.ts`. The controller also
+  loader; `load-choice-access.ts` is what it may ask the verifier about where a site loads from), `site-info-tunnel.ts` (the tunnel switches of a website or an installed app, read from the routes), `site-data-runner.ts` (Cookies and site data I/O) and `site-info-panel.ts`. `site-trust-reader.ts` is the part of the controller that builds a page's trust:
+what the loader and the name's evidence show (`servedUnprotectedFor`, which stops there so that the payment gate, which asks it, never waits for a Web3 Score provider), then the providers' verdict. The controller also
 reports the update a moved name offers the installed app and takes the person's choice to apply it
 (`ADR-0056`). Its `siteSummaryFor` says whether the toolbar key wears a dot (`missing`: an app's declared capability is
 off, or the app was never let in), and an app never let in carries `SiteInfo.notLetIn` and has `reviewPermissions`

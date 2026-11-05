@@ -306,6 +306,22 @@ describe('holdTabForPayment: a tab kept for one payment', () => {
     expect(spec?.step).toBe('Step 1 of 2: sign the swap')
   })
 
+  it('marks the payment\'s own sheets, and only those, to give focus to the chrome when they close, so the page sees no focus come back between its legs', async () => {
+    const fake = fakeWindow()
+    const hold = holdTabForPayment(fake.window, 'a', { stepWords })
+    void openConfirmation(fake.window, 'a', SPEC, { ofPayment: true })
+    void openConfirmation(fake.window, 'a', SPEC, { payment: { frame: () => ({}), select: () => false, waive: () => false, payable: () => false, pay: () => {} } as never })
+    hold?.release()
+    void openConfirmation(fake.window, 'a', SPEC)
+    expect(sheets().map((recorded) => heldConfirmation(idOf(recorded))?.focusToChrome === true)).toEqual([true, true, false])
+  })
+
+  it('does not mark a payment\'s sheet when its tab is not held', () => {
+    const fake = fakeWindow()
+    void openConfirmation(fake.window, 'a', SPEC, { ofPayment: true })
+    expect(heldConfirmation(idOf(sheets()[0]))?.focusToChrome).not.toBe(true)
+  })
+
   it('puts no step on a request that is not the payment\'s, and none from a payment with one signature', async () => {
     const fake = fakeWindow()
     const hold = holdTabForPayment(fake.window, 'a', { stepWords: () => undefined })
@@ -326,14 +342,53 @@ describe('holdTabForPayment: a tab kept for one payment', () => {
     expect(heldConfirmation(idOf(sheets()[0]))?.spec.step).toBe('Step 1 of 2: sign the swap')
   })
 
-  it('ends by itself when the tab navigates to another document, and the sheets held back are then cancelled, never asked of the new page', async () => {
+  it('keeps the hold when the tab navigates to another document, and cancels the sheets held back, which the old page asked and the new one never is asked for', async () => {
     const fake = fakeWindow()
-    holdTabForPayment(fake.window, 'a', { stepWords })
+    const hold = holdTabForPayment(fake.window, 'a', { stepWords })
     const held = openConfirmation(fake.window, 'a', SPEC)
     expect(sheets()).toHaveLength(0)
     navigate(fake.contents.get('a') as FakeContents)
     await expect(held.answer).resolves.toBe('cancelled')
     expect(sheets()).toHaveLength(0)
+    expect(hold?.navigated()).toBe(true)
+  })
+
+  it('holds back what the page asks after it navigated, until the payment lets the tab go, so a page cannot end the hold by starting a navigation', async () => {
+    const fake = fakeWindow()
+    const hold = holdTabForPayment(fake.window, 'a', { stepWords })
+    navigate(fake.contents.get('a') as FakeContents)
+    const later = openConfirmation(fake.window, 'a', SPEC)
+    expect(sheets()).toHaveLength(0)
+    expect(covers()).toHaveLength(0)
+    void openConfirmation(fake.window, 'a', SPEC, { ofPayment: true })
+    expect(sheets()).toHaveLength(1)
+    expect(heldConfirmation(idOf(sheets()[0]))?.spec.step).toBe('Step 1 of 2: sign the swap')
+    hold?.release()
+    expect(sheets()).toHaveLength(2)
+    heldConfirmation(idOf(sheets()[1]))?.settle('reject')
+    await expect(later.answer).resolves.toBe('reject')
+    expect(holdTabForPayment(fake.window, 'a', { stepWords })).toBeDefined()
+  })
+
+  it('is the tab\'s contents that are held, so a tab moved to another window stays held', () => {
+    const first = fakeWindow()
+    const second = fakeWindow()
+    second.contents.set('a', first.contents.get('a') as FakeContents)
+    holdTabForPayment(first.window, 'a', { stepWords })
+    void openConfirmation(second.window, 'a', SPEC)
+    expect(sheets()).toHaveLength(0)
+    expect(holdTabForPayment(second.window, 'a', { stepWords })).toBeUndefined()
+  })
+
+  it('says it was navigated only for a main-frame navigation to another document', () => {
+    const fake = fakeWindow()
+    const hold = holdTabForPayment(fake.window, 'a', { stepWords })
+    expect(hold?.navigated()).toBe(false)
+    navigate(fake.contents.get('a') as FakeContents, { isMainFrame: true, isSameDocument: true })
+    navigate(fake.contents.get('a') as FakeContents, { isMainFrame: false, isSameDocument: false })
+    expect(hold?.navigated()).toBe(false)
+    navigate(fake.contents.get('a') as FakeContents)
+    expect(hold?.navigated()).toBe(true)
   })
 
   it('cancels the sheets held back when the tab\'s contents are destroyed', async () => {

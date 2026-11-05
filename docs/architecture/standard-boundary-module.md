@@ -40,7 +40,7 @@ only when a second, independent integration implements it.
 {
   "format": "orivon-standard/1",
   "code": "BTC_NET_0_1",            // no profile
-  "kind": "network-node",           // crypto | network-node | web3-score | name-resolution | data-gathering | account | core
+  "kind": "network-node",           // crypto | network-node | web3-score | name-resolution | data-gathering | account | payment | core
   "title": "Bitcoin network",
   "waitWords": "your Bitcoin node",   // completes the status line while a call is out: "Asking your Bitcoin node..."
   "description": "...",
@@ -325,6 +325,7 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 | `NOSTR_0_1` | crypto | `public-key` (addresses, risk 3): `getPublicKey`; `sign` (account, risk 8): `signEvent`; `encrypt` (account, risk 8): `nip44Encrypt`, `nip44Decrypt` | decoder `nostr-0-1`; the event's field is `createdAt`, because a name in the type language has no underscore |
 | `PASSWORD_0_1` | crypto | `list` (read, risk 4): `listForSite`; `reveal` (account, risk 9): `reveal`; `keep` (write, risk 6): `save`, `remove` | `browserOnly` as a whole; only the browser's password code calls it |
 | `ACCOUNT_0_1` | account | `identity` (read, risk 2): `accountTypes`, `accountList`, `accountGetKey`; `operate` (account, risk 10): `accountOperate`; `cipher` (account, risk 8): `accountCipher` | `browserOnly` as a whole; only the browser's wallet calls it, and the one provider is an installed Account. An account is named by an id in the provider's own words; the browser verifies every signature against the key it was given |
+| `FACILITATOR_0_1` | payment | `quote` (read, risk 2): `quote`; `prepare` (write, risk 4): `prepare`; `status` (read, risk 2): `status` | `browserOnly` as a whole; only the browser's payments call it, and the providers are the payment facilitators the person installed. `quote` carries the pair and the amount alone; `prepare` is called once the person has paid and carries where the leg's output goes; amounts are strings of base units. `status` is asked with the id of the person's deposit, and the payout it names counts only if it carries that id, in its input or in a log of a contract the quote named. The browser bounds every answer against the quote it asked for |
 | `DATA_GATHERING_0_1` | data-gathering | `gather` (risk 2, `browserOnly`): `mount`, `read`, `report`; `fetch` (risk 2): `fetch` | `keyedBy` the `recordType` argument, kind `record-type`; the `fetch` group is `coreAnswered` |
 
 **Wait words.** `waitWords` completes the status line: a module with `"your Ethereum node"` shows "Asking

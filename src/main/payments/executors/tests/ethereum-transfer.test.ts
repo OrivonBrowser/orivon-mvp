@@ -99,7 +99,7 @@ describe('an Ether transfer', () => {
     r.eth.world.receipts.set(state.txid, { receipt: receiptOf(state.txid, 1), verified: false })
     expect((await executor.advance(state, r.signal)).phase).toBe('broadcast')
     r.eth.world.receipts.set(state.txid, { receipt: receiptOf(state.txid, 1), verified: true })
-    expect((await executor.advance(state, r.signal)).phase).toBe('done')
+    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'done', delivered: ONE_TENTH.toString() })
   })
 
   it('a status-0 receipt never resolves done', async () => {
@@ -171,6 +171,40 @@ describe('an Ether transfer', () => {
     expect((await executor.advance(late, r.signal)).phase).toBe('broadcast')
   })
 
+  it('gives up a leg that was signed and never sent when the network does not know its bytes, sends nothing, and gives the nonce back', async () => {
+    const r = rig()
+    const executor = r.executor()
+    const state = await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)
+    const gone = await executor.abandon?.({ ...state, signedAt: NOW - REFUSAL_GRACE_MS - 1 }, r.signal)
+    expect(gone).toMatchObject({ phase: 'failed', txid: state.txid })
+    expect(gone?.failure).toMatch(/before it was sent/)
+    expect(r.eth.world.sent).toHaveLength(0)
+    expect((await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)).nonce).toBe(5)
+  })
+
+  it('leaves a signed leg alone that the network already holds, one that was sent, and one whose state it cannot read', async () => {
+    const r = rig()
+    const executor = r.executor()
+    const state = await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)
+    const late = { ...state, signedAt: NOW - REFUSAL_GRACE_MS - 1 }
+    r.eth.world.known.add(state.txid)
+    expect(await executor.abandon?.(late, r.signal)).toEqual(late)
+    r.eth.world.known.delete(state.txid)
+    const sent = await executor.advance(state, r.signal)
+    expect(sent.phase).toBe('broadcast')
+    expect(await executor.abandon?.(sent, r.signal)).toEqual(sent)
+    r.eth.port.isKnown = async () => { throw new PortError('unavailable') }
+    expect(await executor.abandon?.(late, r.signal)).toBeUndefined()
+  })
+
+  it('waits inside the grace for a leg the network does not know yet: a send that timed out may still show, and its nonce stays taken', async () => {
+    const r = rig()
+    const executor = r.executor()
+    const state = await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)
+    expect(await executor.abandon?.({ ...state, signedAt: NOW - REFUSAL_GRACE_MS }, r.signal)).toBeUndefined()
+    expect(await executor.abandon?.({ ...state, signedAt: NOW - REFUSAL_GRACE_MS - 1 }, r.signal)).toMatchObject({ phase: 'failed' })
+  })
+
   it('gives nonces out one at a time to payments started together, and keeps them across a restart', async () => {
     const r = rig()
     const executor = r.executor()
@@ -218,7 +252,7 @@ describe('a token transfer', () => {
     expect((await settle({ token: USDC, to: PAYEE, amount: 24_999_999n })).phase).toBe('failed')
     expect((await settle({ token: USDC, to: '0x3333333333333333333333333333333333333333', amount: 25_000_000n })).phase).toBe('failed')
     expect((await settle({ token: '0xdAC17F958D2ee523a2206206994597C13D831ec7', to: PAYEE, amount: 25_000_000n })).phase).toBe('failed')
-    expect((await settle({ token: USDC, to: PAYEE, amount: 25_000_000n })).phase).toBe('done')
+    expect(await settle({ token: USDC, to: PAYEE, amount: 25_000_000n })).toMatchObject({ phase: 'done', delivered: '25000000' })
   })
 
   it('refuses a token transfer when the address holds the tokens but not the fee', async () => {

@@ -10,7 +10,7 @@ import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
 import { isPinnedContract } from '../../../wallet/eth/tokens.js'
 import { parseAddress, toChecksumAddress } from '../../../wallet/sign-payloads/eth-address.js'
 import type { ConfirmedLeg, LegState } from './executor.js'
-import { failed, isAbsorbing, LegError, refuse, REFUSAL_GRACE_MS } from './executor.js'
+import { failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse, REFUSAL_GRACE_MS } from './executor.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import type { EthPort, EthReceipt, SignPort, EthTransaction } from './ports.js'
 import { PortError } from './ports.js'
@@ -119,7 +119,8 @@ function judge (state: LegState, receipt: EthReceipt, verified: boolean, testNet
     const moved = receipt.logs.some((log) => log.removed !== true && isTransferTo(log, token, state.expected.to, BigInt(state.expected.amount)))
     if (!moved) return failed(state, 'the token did not move to the payee')
   }
-  return { ...state, phase: 'done' }
+  // The receipt shows the signed amount reach the payee: it is what the next leg of a route may spend.
+  return { ...state, phase: 'done', delivered: state.expected.amount }
 }
 
 /** A leg the network will not carry: its nonce goes back to the ledger when it was the last one given out, so the next payment does not queue behind a gap. */
@@ -164,6 +165,16 @@ export async function advanceEthereum (deps: EthereumDeps, state: LegState, sign
   }
   const test = current.chainId !== undefined && current.chainId !== 1
   return judge(current, found.receipt, found.verified, test && deps.testNetworks()) ?? current
+}
+
+/** A leg signed and never sent: given up, its nonce handed back, when the network does not know the bytes; as it is when it does; undefined when that cannot be read. */
+export async function abandonEthereum (deps: EthereumDeps, state: LegState, signal: AbortSignal): Promise<LegState | undefined> {
+  if (state.phase !== 'signed') return state
+  // A send that timed out or a restart between a send and its save leaves the leg signed while the network may still be about to show it: inside the grace it waits.
+  if (deps.now() - (state.broadcastAt ?? state.signedAt) <= REFUSAL_GRACE_MS) return undefined
+  const known = await deps.eth.isKnown(state.txid, signal).catch(() => undefined)
+  if (known === undefined) return undefined
+  return known ? state : dropped(deps, state, NOT_SENT_FAILURE)
 }
 
 export function adoptEthereum (nonces: NonceLedger, state: LegState): void {

@@ -216,7 +216,8 @@ export function createShellWindow (ctx: SubsystemContext, services: ShellService
   wireSidePanel(win, { adopt: overlays.adopt, area: tabBounds })
   const entry: ShellWindow = {
     window: win, chrome, tabs, overlays, chromeHeight, shortcutsSuspended: () => fullscreen.tabId !== null, relayout: layoutAll,
-    siteTrustFor: async (url) => await panels.siteInfoController.siteTrustFor(url)
+    siteTrustFor: async (url) => await panels.siteInfoController.siteTrustFor(url),
+    servedUnprotected: async (url, webContentsId) => await panels.siteInfoController.servedUnprotectedFor(url, webContentsId)
   }
 
   const context: WindowContext = { window: entry, services }
