@@ -3,7 +3,8 @@ import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { BITCOIN_ASSET, ethereumAsset } from '../../../payments/assets.js'
 import { emptyTriageState } from '../../../wallet/address-groups.js'
 import type { BalanceQuery, BalanceSnapshot, ChainBalance } from '../../wallet/balances.js'
-import { createHoldings } from '../holdings.js'
+import { MNEMONIC, accountOffer, freshSources } from '../../../wallet/tests/fixtures.js'
+import { createHoldings, mainAccountName } from '../holdings.js'
 
 const SITE = 'https://shop.eth'
 const ready = (units: bigint): ChainBalance => ({ state: 'ready', units, badge: { kind: 'verified' } })
@@ -63,5 +64,20 @@ describe('what the person holds, for the planner', () => {
     const r = rig({ account: false })
     expect(await r.holdings(SITE)).toEqual([])
     expect(r.queries).toEqual([])
+  })
+})
+
+describe('the name of the Account that answers for a code', () => {
+  const serviceOf = (accounts: ReturnType<typeof freshSources>['accounts']) => ({ sources: async () => freshSources({ accounts }) })
+
+  it('is the first Account that can serve it, named as the wallet\'s pages name it', async () => {
+    const service = serviceOf([accountOffer('first', MNEMONIC, 'builtin:mnemonic', { label: 'Savings' }), accountOffer('second', MNEMONIC, 'builtin:mnemonic', { label: 'Spending', createdAt: 2 })])
+    expect(await mainAccountName(service, 'BTC_0_1')).toBe('Savings')
+  })
+
+  it('names the place of an Account an installed Account keeps, and none when no Account can serve the code', async () => {
+    const installed = serviceOf([accountOffer('a', MNEMONIC, 'builtin:mnemonic', { label: 'Vault', providerOrigin: 'https://vault.example' })])
+    expect(await mainAccountName(installed, 'BTC_0_1')).toBe('Vault from vault.example')
+    expect(await mainAccountName(serviceOf([]), 'BTC_0_1')).toBeUndefined()
   })
 })

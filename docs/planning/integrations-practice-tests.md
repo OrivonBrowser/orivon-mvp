@@ -5079,3 +5079,28 @@ PT-FX-76-1  A page that navigates itself while the first leg's sheet is open can
   Evidence:  A screenshot of the sheet after step 2 on each system, and the page's log of its events and answers
   Status:    open
 ````
+### FX-77 A THORChain deposit, a Uniswap swap and a Boltz lockup are not sent after the request's deadline, and a refund that waits for another Account says which Account signs it
+
+````
+PT-FX-77-1  A Boltz lockup signed and not sent before the site's deadline passed is never sent afterwards, and the coins never leave
+  Added:     2026-11-04, FX-77, branch wip/int-FX-77
+  Check:     That a Lightning payment whose lockup was signed and held, and which the browser takes up again only after the request's deadline, ends past its deadline with nothing sent, the coins still in the wallet, and the panel saying so
+  Why here:  The unit tests replay the held lockup against fakes of the node and of Boltz; only a stopped and restarted browser over a regtest chain shows that the file really holds the signed bytes, that the relaunch sends none of them, and that the panel reads as a person expects
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) with ORIVON_DEVNETS=1, the bitcoind regtest with Esplora of test/support/devnets and the Boltz regtest stand-in of test/integrations/e2e-pay-boltz-regtest.test.ts; a profile whose built-in Account is funded on regtest; a local page that calls orivon.pay for a Lightning invoice of 5,000 satoshis with a deadline a few minutes away
+  Steps:     1. Request the payment, confirm and sign the lockup, and stop the browser at once (before it is sent). 2. Wait until the deadline has passed, and a further ten minutes. 3. Start the browser again and open the wallet's popover. 4. Read the funds of the Account on the explorer
+  Expected:  Step 3: the payment reads 'It stopped: the deadline the site set for this payment passed.' and 'Nothing was sent.', with Dismiss offered and no signature sheet asked. Step 4: the lockup is not on the chain or in its mempool and the Account holds what it held before the payment
+  Failure:   A lockup on the chain after the deadline: the held bytes were sent late. 'A transaction was sent' on the card: the panel does not know the leg was given up before its first send. A signature sheet at step 3: the browser asked for something it must not
+  Evidence:  A screenshot of the popover at step 3 and the explorer's page of the Account
+  Status:    open
+
+PT-FX-77-2  A refund that falls due while another Account is main says which Account signed the swap and to make it main, and is signed once it is
+  Added:     2026-11-04, FX-77, branch wip/int-FX-77
+  Check:     That a Boltz refund due while another Account is the main Account names the Account the swap was made with, says to make it the main Account, signs nothing, and is signed once that Account is main again
+  Why here:  The unit tests replay the refusal with a wallet that answers another key; only a profile with two Accounts shows the name the person knows the Account by, that nothing is asked while the other Account is main, and that Ask again then signs the refund the network accepts
+  Setup:     The setup of PT-FX-77-1, a profile with a second Account of the built-in wallet with its own name, and the Boltz stand-in made to take the swap and never pay the invoice
+  Steps:     1. With the first Account main, request the payment, sign the lockup and mine a block. 2. Make the second Account the main Account. 3. Mine to the swap's refund height and open the payment in the popover. 4. Press Ask again and read the popover. 5. Make the first Account the main Account again, press Ask again, and sign the refund. 6. Mine one block and read the popover
+  Expected:  Step 3 and 4: the card reads that the refund waits for the first Account, by the name it has in the wallet, and to make it the main Account to sign the refund; no refund sheet opens. Step 5: the sheet opens and the refund goes out. Step 6: the card reads that the funds came back to the wallet
+  Failure:   The card reading 'your refund is waiting for your signature' with no Account named: the refusal is shown as an ordinary wait. A sheet at step 3 or 4: a refund was asked of the wrong Account's key. No Account name at step 3 for a payment made after this change: the swap did not keep the Account it was made with
+  Evidence:  A screenshot of the popover at steps 3, 4 and 6, and the sheet of step 5
+  Status:    open
+````

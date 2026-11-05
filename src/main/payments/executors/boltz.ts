@@ -18,11 +18,11 @@ import { buildSwapRefund, MAX_REFUND_FEE_RATE, REFUND_SEQUENCE } from '../../../
 import type { Lockup } from '../../../wallet/btc/swap-refund.js'
 import { classifySpend, readSpendingTransaction } from '../../../wallet/btc/swap-spend.js'
 import type { KeptSwap, BoltzSwapStore } from '../swap-store.js'
-import { advanceBitcoin, BITCOIN_CONFIRMATIONS, signPayment } from './bitcoin-transfer.js'
+import { abandonBitcoin, advanceBitcoin, BITCOIN_CONFIRMATIONS, signPayment } from './bitcoin-transfer.js'
 import type { BitcoinDeps } from './bitcoin-transfer.js'
 import type { BoltzPorts } from './boltz-ports.js'
 import type { ConfirmedLeg, LegExecutor, LegState, Payer } from './executor.js'
-import { failed, isAbsorbing, LegError, refuse } from './executor.js'
+import { failed, isAbsorbing, LegError, RefundAccountError, refuse } from './executor.js'
 
 export const BOLTZ_EXECUTOR_ID = 'boltz-swap'
 
@@ -240,6 +240,16 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
     return due ? { ...current, phase: 'refund-pending', refundAfterBlock: kept.record.timeoutBlockHeight } : current
   }
 
+  /** A lockup signed and never sent, once the site stops accepting the payment: given up and its swap let go when the node does not know the bytes (no coin is locked to a swap whose lockup the network never saw); as it is when it does; undefined when that cannot be read. */
+  async function abandon (state: LegState, signal: AbortSignal): Promise<LegState | undefined> {
+    const gone = await abandonBitcoin(bitcoinOf(deps.portsFor(state.payer)), state, signal)
+    if (state.phase === 'signed' && gone?.phase === 'failed') {
+      const kept = keptAt(state.expected.to)
+      if (kept !== null) deps.swaps.settle(kept.record.id)
+    }
+    return gone
+  }
+
   async function refund (state: LegState, payer: Payer, signal: AbortSignal): Promise<LegState> {
     if (state.phase !== 'refund-pending') return refuse('this leg has no refund due')
     const kept = keptAt(state.expected.to)
@@ -285,7 +295,7 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
       }
       // The refund is signed with the key the swap was made with: another main Account would sign a refund the swap's script does not accept.
       const key = await ports.sign.refundKey(record.refundIndex, payer, signal).catch((error: unknown) => { throw error instanceof LegError ? error : unavailable('the wallet could not give the refund key') })
-      if (bytesToHex(key) !== record.refundPublicKey) throw unavailable('the Account this swap was made with is not the main Bitcoin Account')
+      if (bytesToHex(key) !== record.refundPublicKey) throw new RefundAccountError(record.account)
       const estimate = await ports.btc.feeRate(signal).catch(() => null)
       const rate = estimate === null || !(estimate >= 1) ? FALLBACK_REFUND_RATE : Math.min(estimate, MAX_REFUND_FEE_RATE)
       const built = buildSwapRefund(rebuilt.tree, rebuilt.outputKey, lockup, payee.script, rate)
@@ -333,5 +343,5 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
     return { ...state, refundHex: bytesToHex(raw) }
   }
 
-  return { id: BOLTZ_EXECUTOR_ID, start, advance, adopt: () => {}, refund }
+  return { id: BOLTZ_EXECUTOR_ID, start, advance, adopt: () => {}, abandon, refund }
 }

@@ -27,6 +27,8 @@ export interface BoltzSourceDeps {
   readonly portsFor: (origin: string) => BoltzPorts
   /** The client of the service for the site at `origin`. */
   readonly clientFor: (origin: string) => BoltzClient
+  /** The name of the Account the refund keys are of: the main Account for Bitcoin. Left out, or undefined, a swap is kept without one. */
+  readonly accountName?: () => Promise<string | undefined>
 }
 
 export function boltzSource (deps: BoltzSourceDeps): FacilitatorSource {
@@ -46,7 +48,9 @@ export function boltzSource (deps: BoltzSourceDeps): FacilitatorSource {
           reserve: async () => {
             const index = deps.swaps.takeIndex()
             const publicKey = await deps.portsFor(origin).sign.refundKey(index, { origin }, AbortSignal.timeout(KEY_READ_MS))
-            return { index, publicKey }
+            // The key's own Account is the one the wallet answered with just now; a name that cannot be read only leaves the swap without one.
+            const account = await deps.accountName?.().catch((): undefined => undefined)
+            return { index, publicKey, ...(account === undefined ? {} : { account }) }
           }
         },
         swaps: deps.swaps

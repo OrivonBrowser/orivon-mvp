@@ -96,9 +96,10 @@ export interface LegExecutor {
   /** Takes back the nonce of a held state at a restart, so a payment started before the next one is mined never shares it. */
   adopt: (state: LegState) => void
   /**
-   * Only on an executor that sends the bytes it holds without a time of its own after which it will not: for a leg `signed` and not yet sent, whether the
-   * network has the bytes. Returns the leg `failed`, what it reserved given back, when the network does not know them; the state as it is when the network
-   * does (or the bytes were sent); undefined when that cannot be read. The runner asks before the first send of a payment the site no longer accepts.
+   * For a leg `signed` and not yet sent, whether the network has the bytes. Returns the leg `failed`, what it reserved given back, when the network does not
+   * know them; the state as it is when the network does (or the bytes were sent); undefined when that cannot be read, and inside the grace a node needs to show
+   * a pending transaction. The runner asks before the first send of a payment the site no longer accepts, so an executor that holds bytes to send has one;
+   * a time of its own after which it will not send does not replace it.
    */
   abandon?: (state: LegState, signal: AbortSignal) => Promise<LegState | undefined>
   /**
@@ -121,12 +122,23 @@ export class LegError extends Error {
   constructor (readonly kind: LegErrorKind, readonly reason: string) { super(reason) }
 }
 
+/**
+ * A refund only the Account its swap was made with can sign, asked while another Account is main: nothing was asked of the person and nothing is
+ * lost, and the refund waits until that Account is main again. `account` is the name that Account had when the swap was made; absent for a swap kept without one.
+ */
+export class RefundAccountError extends LegError {
+  constructor (readonly account?: string) { super('unavailable', 'the Account this swap was made with is not the main Bitcoin Account') }
+}
+
 export const refuse = (reason: string): never => { throw new LegError('refused', reason) }
 
 export const failed = (state: LegState, failure: string): LegState => ({ ...state, phase: 'failed', failure })
 
 /** Why a leg is given up before its first send, for the leg's own record. */
 export const NOT_SENT_FAILURE = 'the site stopped accepting the payment before it was sent'
+
+/** Why a deposit is given up before it was sent when the allowance ahead of it is already in the network's hands: that transaction was sent. */
+export const ALLOWANCE_SENT_FAILURE = 'the site stopped accepting the payment before the deposit was sent; its allowance was sent'
 
 /** How long a refusal of bytes the explorer does not know yet is waited out: the node may say "already known" before the explorer has indexed the transaction. */
 export const REFUSAL_GRACE_MS = 600_000

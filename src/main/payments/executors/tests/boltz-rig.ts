@@ -42,6 +42,8 @@ export type RefundAnswer = 'sign' | 'decline' | 'cancel' | 'elsewhere'
 
 export interface World {
   record: BoltzSwapRecord
+  /** The clock the executor reads; a test moves it past a grace or a deadline. */
+  now: number
   settled: string[]
   /** The kept swaps: the rig's one. */
   kept: BoltzSwapRecord | undefined
@@ -59,6 +61,10 @@ export interface World {
   deposits: string[]
   raws: Map<string, Uint8Array>
   confirmations: Map<string, number>
+  /** Makes the node's answer about a transaction fail. */
+  confirmationsDown: boolean
+  /** The address the wallet pays from and takes a refund to: the main Account's. */
+  address: string
   sent: Uint8Array[]
   sendError: PortError | null
   /** The confirmations a refund has once it is sent; 0 leaves it in the mempool. */
@@ -74,12 +80,13 @@ export interface World {
   signedRefund: Uint8Array | undefined
 }
 
-export function world (over: { network?: 'mainnet' | 'regtest', timeout?: number } = {}): World {
+export function world (over: { network?: 'mainnet' | 'regtest', timeout?: number, account?: string } = {}): World {
   const timeout = over.timeout ?? TIMEOUT
-  const record = recordOf({ invoice: INVOICE, network: over.network ?? 'mainnet' }, over.network ?? 'mainnet', timeout)
+  const made = recordOf({ invoice: INVOICE, network: over.network ?? 'mainnet' }, over.network ?? 'mainnet', timeout)
+  const record = over.account === undefined ? made : { ...made, account: over.account }
   return {
-    record, settled: [], kept: record, tip: TIP, rate: 12, word: 'transaction.confirmed', down: false, statusCalls: 0, historyCalls: 0,
-    coins: [{ txid: '11'.repeat(32), index: 0, sats: Number(FUNDS), address: OWN_ADDRESS }], utxos: [], history: [], deposits: [], raws: new Map(), confirmations: new Map(),
+    record, now: NOW, settled: [], kept: record, tip: TIP, rate: 12, word: 'transaction.confirmed', down: false, statusCalls: 0, historyCalls: 0,
+    coins: [{ txid: '11'.repeat(32), index: 0, sats: Number(FUNDS), address: OWN_ADDRESS }], utxos: [], history: [], deposits: [], raws: new Map(), confirmations: new Map(), confirmationsDown: false, address: OWN_ADDRESS,
     sent: [], sendError: null, refundConfirmations: 1, lockupSigns: 0, refundSigns: 0, refundPayers: [], refundPsbts: [], refundAnswer: 'sign', walletKeyAt: () => secp256k1.getPublicKey(REFUND_PRIVATE, true), signedRefund: undefined
   }
 }
@@ -97,7 +104,7 @@ function signRefund (psbt: Uint8Array, key: Uint8Array): Uint8Array {
 export function ports (w: World): BoltzPorts {
   return {
     btc: {
-      address: async () => OWN_ADDRESS,
+      address: async () => w.address,
       coins: async () => w.coins,
       feeRate: async () => w.rate,
       build: async (outputs) => {
@@ -114,7 +121,10 @@ export function ports (w: World): BoltzPorts {
         if (!w.confirmations.has(id)) w.confirmations.set(id, (readSpendingTransaction(raw)?.lockTime ?? 0) > 0 ? w.refundConfirmations : 0)
         return id
       },
-      confirmations: async (txid) => w.confirmations.get(txid) ?? null
+      confirmations: async (txid) => {
+        if (w.confirmationsDown) throw new PortError('unavailable')
+        return w.confirmations.get(txid) ?? null
+      }
     },
     sign: {
       ethereum: async () => { throw new Error('an Ethereum signature is not asked for a swap') },
@@ -179,7 +189,7 @@ export interface Rig {
 export function rig (over: Parameters<typeof world>[0] = {}): Rig {
   const w = world(over)
   const deps: BoltzExecutorDeps = {
-    now: () => NOW,
+    now: () => w.now,
     network: over.network ?? 'mainnet',
     swaps: { find: (address) => w.kept !== undefined && w.kept.address === address ? w.kept : undefined, settle: (id) => { w.settled.push(id) } },
     portsFor: () => ports(w)

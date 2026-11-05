@@ -48,7 +48,7 @@ import type { UniswapPorts } from './executors/uniswap.js'
 import { createCallPort } from './executors/uniswap-ports.js'
 import { createChannelFacilitators } from './channel-facilitators.js'
 import { createFacilitatorRegistry } from './facilitator-registry.js'
-import { createHoldings, firstHoldingsAccount } from './holdings.js'
+import { createHoldings, firstHoldingsAccount, mainAccountName } from './holdings.js'
 import { devPaymentsSeam, devReceiptsProvable, withDevQuoters } from './dev-fake-executor.js'
 import type { StoredPayment } from './in-progress-model.js'
 import { createPaymentRunner } from './runner.js'
@@ -122,7 +122,17 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
   const portsFor = (origin: string): ThorchainPorts => createThorchainPorts(routerDeps())(origin)
   const boltzPortsFor = (origin: string): BoltzPorts => createBoltzPorts(routerDeps())(origin)
   const boltzSwaps = openSwapStore({ ...(options.dir === undefined ? {} : { dir: options.dir }), now: options.now })
-  const boltz = { now: options.now, network: options.boltzNetwork ?? 'mainnet', swaps: boltzSwaps, portsFor: boltzPortsFor, clientFor: (origin: string) => createRouterBoltzClient(() => routerDeps().callInternal, origin) }
+  const boltz = {
+    now: options.now,
+    network: options.boltzNetwork ?? 'mainnet',
+    swaps: boltzSwaps,
+    portsFor: boltzPortsFor,
+    clientFor: (origin: string) => createRouterBoltzClient(() => routerDeps().callInternal, origin),
+    accountName: async (): Promise<string | undefined> => {
+      const readers = options.readers()
+      return readers === undefined ? undefined : await mainAccountName(readers.service, 'BTC_0_1')
+    }
+  }
   const nonces = createNonceLedger()
   const direct = { now: options.now, testNetworks: options.testNetworks, receiptsProvable: options.receiptsProvable, portsFor, nonces }
   const swaps = {
