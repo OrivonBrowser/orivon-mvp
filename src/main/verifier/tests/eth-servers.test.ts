@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { forgetSecrets, noteSecret, scrub } from '../../diagnostics/secret-scrub.js'
-import { DEFAULT_ENDPOINTS } from '../endpoints.js'
-import { effectiveEthServers, ethServersLine, noteEthSecrets, sameEthServers } from '../eth-servers.js'
+import { DEFAULT_ENDPOINTS, GNOSIS_ENDPOINTS } from '../endpoints.js'
+import { effectiveEthServers, effectiveGnosisServers, ethServersLine, noteEthSecrets, sameEthServers } from '../eth-servers.js'
 import type { EthServerValues } from '../eth-servers.js'
 
 const KEY = 'FAKE-KEY-0123456789abcdef'
@@ -49,6 +49,42 @@ describe('effectiveEthServers', () => {
 
   it('reads a line the way the store wrote it, with no blank line left', () => {
     expect(effectiveEthServers(own(`${INFURA}\n\n${HOME}\n`)).executionRpcs).toEqual([INFURA, HOME])
+  })
+})
+
+describe('effectiveGnosisServers', () => {
+  const GNOSIS_RPC = `https://gnosis.example.com/v1/${KEY}`
+
+  it('is Orivon\'s Gnosis servers, not Ethereum\'s, while they chose Orivon\'s', () => {
+    const servers = effectiveGnosisServers(orivon)
+    expect(servers.executionRpcs).toEqual(GNOSIS_ENDPOINTS.executionRpcs)
+    expect(servers.consensusRpc).toBe(GNOSIS_ENDPOINTS.consensusRpc)
+    expect(servers.executionRpcs).not.toEqual(DEFAULT_ENDPOINTS.executionRpcs)
+    expect(servers.own).toEqual({ execution: false, consensus: false })
+  })
+
+  it('replaces Orivon\'s Gnosis servers with the person\'s, field by field, and never adds to them', () => {
+    const rpcs = effectiveGnosisServers(own(`${GNOSIS_RPC}\n${HOME}`))
+    expect(rpcs.executionRpcs).toEqual([GNOSIS_RPC, HOME])
+    expect(rpcs.consensusRpc).toBe(GNOSIS_ENDPOINTS.consensusRpc)
+    expect(rpcs.localEndpoints).toEqual([HOME])
+    expect(rpcs.own).toEqual({ execution: true, consensus: false })
+    const beacon = effectiveGnosisServers(own('', 'http://127.0.0.1:5052/'))
+    expect(beacon.consensusRpc).toBe('http://127.0.0.1:5052')
+    expect(beacon.executionRpcs).toEqual(GNOSIS_ENDPOINTS.executionRpcs)
+    expect(beacon.own).toEqual({ execution: false, consensus: true })
+  })
+
+  it('notes the key in a Gnosis address for the log and report scrub, as an Ethereum one is', () => {
+    const seen: Array<[string, string]> = []
+    noteEthSecrets(effectiveGnosisServers(own(GNOSIS_RPC)), (secret, shown) => { seen.push([secret, shown]) })
+    expect(seen).toContainEqual([GNOSIS_RPC, 'https://gnosis.example.com/••••'])
+    expect(seen).toContainEqual([KEY, '••••'])
+  })
+
+  it('leaves the Ethereum servers as they were', () => {
+    expect(effectiveEthServers(orivon).executionRpcs).toEqual(DEFAULT_ENDPOINTS.executionRpcs)
+    expect(sameEthServers(effectiveEthServers(orivon), effectiveGnosisServers(orivon))).toBe(false)
   })
 })
 

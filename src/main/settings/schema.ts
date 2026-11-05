@@ -103,6 +103,10 @@ const SPECS = {
   'web3.ethRpcs': { kind: 'text', default: '', maxLength: MAX_RPCS * (MAX_ADDRESS_LENGTH + 1), check: isRpcList },
   // The person's beacon server, read only while the choice above is 'custom'; empty keeps Orivon's. Same care as above.
   'web3.ethBeacon': { kind: 'text', default: '', maxLength: MAX_ADDRESS_LENGTH, check: isEmptyOrBeaconUrl },
+  // The same three for Gnosis Chain's light client, which asks Orivon's servers or these, by the same rules and with the same care. The addresses are checked as an Ethereum server's are.
+  'web3.gnosisServers': { kind: 'enum', options: ['orivon', 'custom'], default: 'orivon', labels: { orivon: "Orivon's servers", custom: 'Your own servers' } },
+  'web3.gnosisRpcs': { kind: 'text', default: '', maxLength: MAX_RPCS * (MAX_ADDRESS_LENGTH + 1), check: isRpcList },
+  'web3.gnosisBeacon': { kind: 'text', default: '', maxLength: MAX_ADDRESS_LENGTH, check: isEmptyOrBeaconUrl },
   // Whether the node may ask a lookup service, as well as the IPFS network, who holds a site. Applied at once; read only while the IPFS node row is not Off.
   'web3.ipfsLookupService': { kind: 'bool', default: true },
   // Whether the Swarm node Orivon runs on this computer may start. Off stops it and a bzz:// address says Swarm is off. Applied at once.
