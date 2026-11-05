@@ -5,6 +5,7 @@ import { cpus, freemem, homedir, release, totalmem } from 'node:os'
 import { app, clipboard, net, screen } from 'electron'
 import type { WebContents } from 'electron'
 import { devModeEnabled } from '../dev/dev-mode.js'
+import { currentOzonePlatform, x11VulkanReading } from '../graphics/x11-vulkan-runner.js'
 import { ownFetch } from '../route/own-requests.js'
 import type { SubsystemContext } from '../registry.js'
 import type { ShellServices } from '../shell/shell-services.js'
@@ -71,9 +72,10 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       locale: app.getLocale(),
       session: process.env['XDG_SESSION_TYPE'] ?? '',
       desktop: process.env['XDG_CURRENT_DESKTOP'] ?? '',
-      ozone: app.commandLine.getSwitchValue('ozone-platform')
+      ozone: currentOzonePlatform()
     },
     gpuStatus: app.getGPUFeatureStatus(),
+    x11Vulkan: x11VulkanReading(),
     gpuInfo,
     displays: screen.getAllDisplays().map((display) => ({ width: display.size.width, height: display.size.height, scaleFactor: display.scaleFactor })),
     processes: app.getAppMetrics().map((metric) => ({ type: metric.type, workingSetKb: metric.memory.workingSetSize })),
@@ -129,7 +131,7 @@ export function reportDomainFor (services: ShellServices, ctx: SubsystemContext)
       markReported: (crashId, reportId) => { service?.markReported(crashId, reportId) }
     },
     sent: { all: () => sent.all(), add: (entry) => { sent.add(entry) }, remove: (reportId) => { sent.remove(reportId) } },
-    diagnostics: async () => buildDiagnostics(await readFacts(services, ctx)),
+    diagnostics: async (adapter) => buildDiagnostics(await readFacts(services, ctx), adapter),
     problemLine: (id) => service?.problemLineOf(id),
     logSource: (crash) => service?.logSourceOf(crash) ?? 'current',
     logLines: (source) => service?.logLinesFrom(source) ?? [],

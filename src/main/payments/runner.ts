@@ -6,9 +6,10 @@
 // that is due is asked over the wallet's activity page.
 import { randomBytes } from 'node:crypto'
 import { DIRECT_TRANSFER_ID } from '../../payments/facilitators/direct-transfer.js'
-import type { Facilitator, PreparedLeg } from '../../payments/facilitator.js'
-import type { PaymentRules, RuleContext, RuleKind } from '../../payments/rules.js'
-import type { Leg } from '../../payments/types.js'
+import type { Facilitator } from '../../payments/facilitator.js'
+import type { PaymentRules, RuleContext } from '../../payments/rules.js'
+import { isConfirmedPayment } from './confirmed-payment.js'
+import type { ConfirmedPayment } from './confirmed-payment.js'
 import { confirmedLeg, LegError, RefundAccountError } from './executors/executor.js'
 import type { LegExecutor, LegState, Payer } from './executors/executor.js'
 import { MAX_ACTIVE, MAX_PAYMENTS, readFile, fileText } from './in-progress-model.js'
@@ -21,33 +22,8 @@ import { paymentsViewOf } from './payments-view.js'
 import type { ProblemReason } from './payments-view.js'
 import type { PaymentsView } from '../wallet/wallet-popover-view.js'
 
-const CONFIRMED: unique symbol = Symbol('confirmed payment')
-
-/** What the code that holds the person's confirmation of a route hands the runner. */
-export interface PaymentPlan {
-  /** The paying site and the tab that asked: the tab is this launch's alone and is never written. */
-  readonly payer: Payer
-  readonly legs: readonly Leg[]
-  /** Where each leg's output goes, and the address a failed leg comes back to when its facilitator is told one. */
-  readonly details: readonly { readonly destination: string, readonly refund?: string }[]
-  /** The first leg as the facilitator prepared it after Pay. */
-  readonly first: PreparedLeg
-  readonly unit: { readonly symbol: string, readonly decimals: number }
-  readonly amount: string
-  readonly waived: readonly RuleKind[]
-  /** When the site stops accepting the payment: no leg is asked for its signature at or after it. */
-  readonly deadlineAt?: number
-}
-
-export interface ConfirmedPayment extends PaymentPlan { readonly [CONFIRMED]: true }
-
-/** Called by the code that holds the person's confirmation of a route, and by nothing that reads a message or a file. */
-export const confirmedPayment = (plan: PaymentPlan): ConfirmedPayment => ({ ...plan, details: plan.details.map((detail) => ({ ...detail, destination: UPPER_INVOICE.test(detail.destination) ? detail.destination.toLowerCase() : detail.destination })), [CONFIRMED]: true })
-
-/** A BOLT 11 invoice in the all-capitals form a QR code carries; it is kept in the lower case the stored file reads. */
-const UPPER_INVOICE = /^LN[A-Z0-9]{1,4090}$/
-
-export const isConfirmedPayment = (value: unknown): value is ConfirmedPayment => typeof value === 'object' && value !== null && (value as Record<symbol, unknown>)[CONFIRMED] === true
+export { confirmedPayment, isConfirmedPayment } from './confirmed-payment.js'
+export type { ConfirmedPayment, PaymentPlan } from './confirmed-payment.js'
 
 export type BeginResult =
   | { readonly ok: true, readonly id: string, readonly outcome: Promise<'paid' | 'failed'>, /** The transaction id of the last leg once the payment ended, for the receipt a page reads; undefined when it did not end paid. */ readonly txid: Promise<string | undefined>, /** The preimage the last leg ended with when it paid a Lightning invoice, for the receipt of that payment; undefined otherwise. */ readonly preimage: Promise<string | undefined> }

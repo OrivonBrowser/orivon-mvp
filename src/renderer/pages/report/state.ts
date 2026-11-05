@@ -3,6 +3,8 @@
 // from the choices, so the preview and the send cannot differ.
 import { internalBridge } from '../shared/bridge.js'
 import type { OrivonInternal } from '../shared/bridge.js'
+import { adapterClaim, probeAdapter } from '../shared/webgpu-probe.js'
+import type { AdapterProbe } from '../shared/webgpu-probe.js'
 
 export interface CrashRow {
   readonly id: string
@@ -90,6 +92,9 @@ export type TestKind = 'renderer' | 'main-error' | 'main-native'
 
 export const PREVIEW_DELAY_MS = 150
 
+/** How long the form waits for the page's own WebGPU adapter before it asks for the facts without one. */
+export const ADAPTER_WAIT_MS = 3_000
+
 export class ReportState {
   info: ReportInfo | null = null
   failed = false
@@ -108,7 +113,11 @@ export class ReportState {
    * `drafts` keeps the words typed for as long as the tab lives: a Report link elsewhere in Orivon loads an open report tab
    * again at the failure it is about, and a reload must not lose a half-written report.
    */
-  constructor (private readonly bridge: OrivonInternal = internalBridge(), private readonly drafts: DraftStore | undefined = tabStorage()) {
+  constructor (
+    private readonly bridge: OrivonInternal = internalBridge(),
+    private readonly drafts: DraftStore | undefined = tabStorage(),
+    private readonly probe: () => Promise<AdapterProbe> = async () => await probeAdapter(navigator as unknown as Parameters<typeof probeAdapter>[0], ADAPTER_WAIT_MS)
+  ) {
     Object.assign(this.choices, readDraft(drafts))
   }
 
@@ -146,7 +155,9 @@ export class ReportState {
 
   async load (preselect: Preselect | null): Promise<void> {
     try {
-      const reply = await this.bridge.request('report', { type: 'state' }) as ReportInfo | undefined
+      // The report states whether WebGPU works, which only a page can find out: this one asks, and main takes the outcome with the facts.
+      const adapter = adapterClaim(await this.probe())
+      const reply = await this.bridge.request('report', { type: 'state', ...(adapter === undefined ? {} : { adapter }) }) as ReportInfo | undefined
       if (reply === undefined) throw new Error('no answer')
       this.info = reply
       this.failed = false
