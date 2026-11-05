@@ -13,7 +13,7 @@
 //   4. the browser saw the person's click or key press in that tab, else `denied`: one input, one sheet;
 //   5. the site's right to ask, else `denied`; the call is still wanted (its budget has not ended) and the tab still shows the page, else nothing
 //      is shown.
-// The trust of the page the tab shows is read twice: as the call arrives, in the step the input was spent in, and again once the person has
+// The trust of the page the tab shows is read twice: as the call arrives, before anything is awaited, and again once the person has
 // answered. A page whose files an unprotected mount served (an https name loaded through plain HTTP with nothing checking the files) still reaches
 // the sheet, which marks it Unprotected and leaves the decision to the person; either read saying unprotected marks it, and a trust that cannot be
 // read counts as unprotected, so a script cannot clear the mark by reloading from a checked source while it waits. The call then answers with the

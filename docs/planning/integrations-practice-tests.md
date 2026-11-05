@@ -5180,4 +5180,15 @@ PT-FX-84-1  The payment sheet of a page a plain-HTTP server sent carries the red
   Failure:   A sheet without the plate or its line in step 2: the trust was not read as unprotected for this tab. A single press that pays in step 3: the sheet did not take the red rows' double press. A question or a sheet in step 6: the gate let a page whose own address is plain http through.
   Evidence:  A screenshot of the sheet in each theme on each system, the printed result of each step
   Status:    open
+
+PT-FX-84-2  A bitcoin: link and window.webln.sendPayment on the same unprotected page open the same marked sheet, on Windows and macOS
+  Added:     2026-11-05, FX-84, branch wip/int-FX-84
+  Check:     That a bitcoin: link the person follows on a page a plain-HTTP content.http server sent, and a window.webln.sendPayment call it makes, each open a payment sheet with the red Unprotected mark and its line, take two presses, and leave nothing paid when cancelled.
+  Why here:  The end-to-end specs draw each sheet on loopback names under a test resolver; only a real name with a real plain-HTTP record, with a real wallet protocol handler on each system, shows that the link reaches the sheet inside Orivon rather than a wallet application of the system.
+  Setup:     The setup of PT-FX-84-1, and on the page a bitcoin: link with an amount and a button that calls window.webln.sendPayment with a BOLT 11 invoice of a few thousand sats.
+  Steps:     1. Open the .eth name. 2. Follow the bitcoin: link and read the sheet. 3. Press Pay once if the sheet offers a route, and cancel. 4. Press the WebLN button, answer Allow on this site, and read the sheet. 5. Press Pay once and cancel.
+  Expected:  Step 2: the sheet opens inside Orivon at once, with no question, wearing the red Unprotected mark and its line. Step 3: the first press asks for another and pays nothing. Step 4: the sheet wears the same mark and line. Step 5: the same as step 3, and the page's call rejects with the words of a payment that was not made.
+  Failure:   A notice that Orivon could not start the payment, or no sheet, in step 2: the link was refused for the page's source. A sheet without the mark in step 2 or 4: the trust of the page was not read as unprotected on that path.
+  Evidence:  A screenshot of each sheet on each system
+  Status:    open
 ````

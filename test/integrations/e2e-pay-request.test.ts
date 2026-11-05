@@ -96,6 +96,18 @@ afterAll(async () => {
 
 const openName = async (name: string, title: string, record: RecordServer, checked = false): Promise<{ site: AppServer, view: Page }> => await openNameIn(app, chrome, name, title, record, checked)
 
+/** A link to an address on the chain in the page the person is looking at, in a place a real click reaches. */
+async function addBitcoinLink (view: Page): Promise<void> {
+  await view.evaluate((href: string) => {
+    const link = document.createElement('a')
+    link.id = 'bitcoin'
+    link.href = href
+    link.textContent = 'Pay'
+    link.style.cssText = 'position:fixed;left:20px;top:100px;width:200px;height:60px;display:block'
+    document.body.appendChild(link)
+  }, BITCOIN_LINK)
+}
+
 /** A fresh site: its own origin, so the answer about its right to ask never reaches another test. */
 async function newSite (id: string): Promise<{ site: AppServer, view: Page }> {
   const site = await startAppServer()
@@ -238,6 +250,20 @@ it('[app:pay-marks-an-unprotected-page] asks the person, then opens the sheet we
   expect((await settled(plain.site, plain.view, 0)).ended).toEqual({ error: 'denied', message: DENIED_MESSAGE })
   expect(await confirmGone(app)).toBe(true)
 
+  // A bitcoin: link the person follows on the same page is a payment that page starts, and its sheet wears the same mark: the link needs no right to ask, so no question comes first.
+  await addBitcoinLink(plain.view)
+  await plain.view.click('#bitcoin')
+  const linkSheet = await waitConfirm(app)
+  expect((await readConfirm(linkSheet)).asks).toBe('asks you to pay 0.001 BTC')
+  const linkShown = await readMark(linkSheet)
+  expect(linkShown.marks, 'the address bar\'s word, in the facts strip').toEqual(['Unprotected:Unprotected'])
+  expect(linkShown.line).toContain('came over plain HTTP from a server nothing could check')
+  expect(linkShown.risk).toBe('High risk')
+  expect(await questionGone(app)).toBe(true)
+  expect((await paymentsInProgress(app)).items).toEqual([])
+  await pressReject(linkSheet)
+  expect(await confirmGone(app)).toBe(true)
+
   // The same kind of name loaded from a server over https is unchecked too, and the network cannot alter it: its sheet wears no mark.
   const secure = await openName('protected.eth', 'tls record', tlsRecord)
   expect((await readShield(chrome)).mark).toBe('Web2')
@@ -274,14 +300,7 @@ it('[app:pay-needs-a-secure-page] opens the payment sheet for a bitcoin: link a 
   const linked = await openName('linked.eth', 'linked record', linkedRecord, true)
   expect((await readShield(chrome)).mark).not.toBe('Unprotected')
   // The link starts a navigation that commits nothing: the tab goes on showing the document that was checked, so neither the link nor a call after it is turned away.
-  await linked.view.evaluate((href: string) => {
-    const link = document.createElement('a')
-    link.id = 'bitcoin'
-    link.href = href
-    link.textContent = 'Pay'
-    link.style.cssText = 'position:fixed;left:20px;top:100px;width:200px;height:60px;display:block'
-    document.body.appendChild(link)
-  }, BITCOIN_LINK)
+  await addBitcoinLink(linked.view)
   await linked.view.click('#bitcoin')
   const sheet = await waitConfirm(app)
   const said = await readConfirm(sheet)

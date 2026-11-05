@@ -24,7 +24,8 @@ question and no sheet: anyone on the network can write its script and its addres
 plain HTTP with nothing checking them (a `.eth` name loaded through its `content.http` record) is not turned away. The
 person is asked as for any page, and the sheet opens with the red Unprotected mark the address bar shows for that
 page, a line saying its files came from a server nothing could check, and the risk of a rule set aside: Pay takes two
-presses. The person decides. `window.webln` follows the same path.
+presses. The person decides. `window.webln` and a `bitcoin:` link the person follows on such a page follow the same path: a
+link needs no right to ask, so its sheet opens at once, marked the same way.
 
 In this build `orivon.pay` works from a page and from a Worker that page started. A call from an app's child process
 answers `'unavailable'` at once.

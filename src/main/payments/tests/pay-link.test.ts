@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import type { PaymentRequest } from '../../../contracts/index.js'
 import { fail } from '../../../broker/errors.js'
 import { createLinkPayer } from '../pay-link.js'
+import { createPayRequests } from '../pay-request.js'
 import type { InternalBegin } from '../pay-request.js'
+import type { PaymentSheetResult } from '../pay-sheet.js'
 
 const MERCHANT = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4'
 const REQUEST: PaymentRequest = { amount: { value: '0.001', unit: 'BTC' }, accepts: [{ code: 'BTC_0_1', to: MERCHANT }], reference: 'Order: 1042' }
@@ -58,5 +60,48 @@ describe('a link\'s request handed to the payment gate', () => {
     }
     const { pay } = setup(async () => { throw new Error('boom') })
     await expect(pay({ tab: TAB, origin: 'https://shop.example' }, REQUEST)).resolves.toEqual({ kind: 'refused', why: 'failed' })
+  })
+})
+
+describe('a link on a page whose files nothing checked, through the real gate', () => {
+  /** The gate of `pay-request.ts` with a sheet that records what it was asked to show; `unprotected` is what the browser's trust says of the page the tab shows. */
+  function gate (unprotected: boolean, origin = 'https://shop.example') {
+    const shown: Array<{ origin: string, unprotected: boolean }> = []
+    const requests = createPayRequests({
+      isTab: (sender) => sender === TAB,
+      personInput: () => true,
+      spendInput: () => () => {},
+      servedUnprotected: async () => unprotected,
+      sheet: { show: async (call) => { shown.push({ origin: call.origin, unprotected: call.unprotected }); return await new Promise<PaymentSheetResult>(() => {}) } },
+      notify: async () => {},
+      privateSession: false,
+      now: () => 1_800_000_000_000,
+      randomId: () => 'pay_1',
+      log: () => {}
+    })
+    const pay = createLinkPayer({ requests, now: () => 1_800_000_000_000, stillOn: () => true, log: () => {} })
+    return { pay, shown, from: { tab: TAB, origin } }
+  }
+  const settle = async (): Promise<void> => { await new Promise((resolve) => setImmediate(resolve)) }
+
+  it('opens the sheet marked unprotected, which the sheet draws at the risk that takes two presses (ask-payment.test.ts)', async () => {
+    const { pay, shown, from } = gate(true)
+    await expect(pay(from, REQUEST)).resolves.toEqual({ kind: 'begun' })
+    await settle()
+    expect(shown).toEqual([{ origin: 'https://shop.example', unprotected: true }])
+  })
+
+  it('opens the sheet unmarked for a page whose files were checked', async () => {
+    const { pay, shown, from } = gate(false)
+    await expect(pay(from, REQUEST)).resolves.toEqual({ kind: 'begun' })
+    await settle()
+    expect(shown).toEqual([{ origin: 'https://shop.example', unprotected: false }])
+  })
+
+  it('still refuses a link on a page that is plain http to a name that is not this computer, as failed', async () => {
+    const { pay, shown, from } = gate(true, 'http://shop.example')
+    await expect(pay(from, REQUEST)).resolves.toEqual({ kind: 'refused', why: 'failed' })
+    await settle()
+    expect(shown).toEqual([])
   })
 })
