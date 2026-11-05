@@ -264,8 +264,8 @@ export function armedDeleteWords (site: Pick<SiteRow, 'display'>, status: SiteDa
 }
 
 /**
- * The ids of `ticked` that are still items of the site, split by kind as main's request takes them, and the names of what goes: the items, and a library
- * of the site when every integration listed was ticked, since a library goes with the last integration of its site.
+ * The ids of `ticked` that are still items of the site, split by kind as main's request takes them, and the names of what goes: the items, and the
+ * libraries of the site when no integration of it stays (every one listed was ticked, or it listed none), since a library goes with the last integration of its site.
  */
 export function removalOf (status: SiteDataStatus | undefined, ticked: ReadonlySet<string> | undefined): { readonly integrations: string[], readonly extensions: string[], readonly names: string[] } {
   const items = deleteItems(status)
@@ -273,7 +273,7 @@ export function removalOf (status: SiteDataStatus | undefined, ticked: ReadonlyS
   const integrations = chosen.filter((item) => item.kind === 'integration')
   const extensions = chosen.filter((item) => item.kind === 'extension')
   const listed = items.filter((item) => item.kind === 'integration').length
-  const libraries = listed > 0 && integrations.length === listed ? status?.libraries ?? [] : []
+  const libraries = integrations.length === listed ? status?.libraries ?? [] : []
   return {
     integrations: integrations.map((item) => item.id),
     extensions: extensions.map((item) => item.id),
@@ -287,9 +287,19 @@ export function deletedWords (site: Pick<SiteRow, 'display'>, removed: readonly 
   return removed.length === 0 ? base : `${base} Removed from your browser too: ${removed.join(', ')}.`
 }
 
+/** What the Delete cannot try again: the node that did not let go of files has forgotten who kept them, so only clearing the cache reaches them. */
+const FILES_KEPT = 'files kept through IPFS'
+const FILES_KEPT_WORDS = 'Orivon\'s IPFS node did not let go of files the site or a removed integration kept, and deleting again does not retry them: clearing Cached files under Privacy does.'
+
 /** What a delete that did not finish says, with the parts it could not remove. */
 export function deleteFailureWords (failed: readonly string[]): string {
-  return `Orivon could not delete everything: ${failed.length === 0 ? 'Orivon did not answer' : failed.join(', ')}. Try again.`
+  const retry = failed.filter((name) => name !== FILES_KEPT)
+  const stayed = retry.length < failed.length
+  if (!stayed || retry.length > 0) {
+    const first = `Orivon could not delete everything: ${retry.length === 0 ? 'Orivon did not answer' : retry.join(', ')}. Try again.`
+    return stayed ? `${first} ${FILES_KEPT_WORDS}` : first
+  }
+  return `Orivon deleted the site, but ${FILES_KEPT_WORDS}`
 }
 
 /** What a delete that main refused before it removed anything says, with the reason main gave. */

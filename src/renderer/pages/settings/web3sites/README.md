@@ -37,7 +37,9 @@ browser, or carries an extension, shows one row for each under the armed button,
 is not ticked stays in the browser, and the request names the ticked ones. The ticks are held in the part, not the DOM, so a
 redraw keeps them, and the wait is longer (`ARM_CHOICES_MS`) and starts over at each tick, so the rows can be read before the
 second press; a press made before the status arrived gets the longer wait once it brings rows. The line after the Delete names what
-was removed from the browser, a library of the site among it when every integration listed was ticked. Whether a tab of the site is open
+was removed from the browser, the libraries of the site among it when no integration listed stays (every one was ticked, or it listed
+none). A delete that failed only in *files kept through IPFS* offers no Try again, since a second delete finds nothing to retry, and
+says what reaches those files (Cached files under Privacy). Whether a tab of the site is open
 is asked when a panel opens, and main checks again at the delete, so a tab opened since is refused there and the panel
 then shows the note. After a delete the row leaves the list and the list says what was removed.
 

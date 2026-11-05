@@ -167,6 +167,7 @@ describe('the words of the data actions', () => {
     expect(deletedWords(SITE)).toBe('Deleted site.example: its files, browser storage, permissions and offline copy.')
     expect(deletedWords({ display: 'https://x.eth' })).toContain('x.eth')
     expect(deleteFailureWords(['permissions'])).toBe('Orivon could not delete everything: permissions. Try again.')
+    expect(deleteFailureWords([])).toBe('Orivon could not delete everything: Orivon did not answer. Try again.')
     expect(refusedWords('a tab is open')).toBe('Orivon did not delete anything: a tab is open.')
     expect(openFolderFailureWords('no such file')).toBe('Orivon could not open the folder: no such file.')
   })
@@ -189,6 +190,17 @@ describe('the question of an armed Delete', () => {
     expect(armedDeleteWords(site, undefined)).toBeUndefined()
   })
 
+  it('offers no Try again for files the IPFS node kept, which a second Delete cannot find, and says what can be done', () => {
+    const only = deleteFailureWords(['files kept through IPFS'])
+    expect(only).not.toContain('Try again')
+    expect(only).toContain('deleting again does not retry them')
+    expect(only).toContain('Cached files under Privacy')
+    const beside = deleteFailureWords(['permissions', 'files kept through IPFS'])
+    expect(beside).toContain('permissions. Try again.')
+    expect(beside).toContain('Cached files under Privacy')
+    expect(beside).not.toContain('files kept through IPFS.')
+  })
+
   it('words what was removed with the site', () => {
     expect(deletedWords(site, ['Site score', 'Carried blocker'])).toBe('Deleted scoresite.eth: its files, browser storage, permissions and offline copy. Removed from your browser too: Site score, Carried blocker.')
   })
@@ -209,9 +221,16 @@ describe('what a Delete removed from the browser besides what was ticked', () =>
     expect(removalOf(two, undefined).names).toEqual([])
   })
 
-  it('names no library of a site whose only item is an extension: nothing of the integrations went', () => {
+  it('names the library of a site whose only other item is an extension: no integration of it stays, so the library goes', () => {
     const extensionOnly = { ...two, providedIntegrations: [], providedExtensions: [item('abcdefghijklmnopabcdefghijklmnop', 'Carried blocker', 'extension')] } as SiteDataStatus
-    expect(removalOf(extensionOnly, new Set(['abcdefghijklmnopabcdefghijklmnop'])).names).toEqual(['Carried blocker'])
+    expect(removalOf(extensionOnly, new Set(['abcdefghijklmnopabcdefghijklmnop'])).names).toEqual(['Shared adder', 'Carried blocker'])
+    expect(removalOf(extensionOnly, new Set()).names).toEqual(['Shared adder'])
+  })
+
+  it('names the library of a site that added nothing else, which no ticked item would take', () => {
+    const libraryOnly = { ...two, providedIntegrations: [], providedExtensions: [] } as SiteDataStatus
+    expect(removalOf(libraryOnly, undefined).names).toEqual(['Shared adder'])
+    expect(deletedWords({ display: ORIGIN }, removalOf(libraryOnly, undefined).names)).toContain('Removed from your browser too: Shared adder.')
   })
 })
 
