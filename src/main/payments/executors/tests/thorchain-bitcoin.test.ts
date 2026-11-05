@@ -175,6 +175,8 @@ describe('a Bitcoin deposit to THORChain', () => {
     r.btc.world.confirmations.set(state.txid, 1)
     const next = await r.executor().advance(state, r.signal) as ThorchainState
     expect(next).toMatchObject({ phase: 'confirming', swap: { stage: 'swapping' } })
+    // The Bitcoin deposit being mined delivered nothing to the payout's destination yet.
+    expect(next.delivered).toBeUndefined()
     expect(r.chain.statusFor).toEqual([])
   })
 })

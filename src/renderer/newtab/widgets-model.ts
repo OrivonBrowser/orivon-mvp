@@ -81,3 +81,25 @@ export const hasRoom = (box: Box): boolean => box.width >= 1 && box.height >= 1
 export function sameBox (a: Box | null, b: Box): boolean {
   return a !== null && Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5 && Math.abs(a.width - b.width) < 0.5 && Math.abs(a.height - b.height) < 0.5
 }
+
+/** What the page knows of one cell's widget when it measures the cell again. */
+export interface CellState {
+  /** Main was asked to place it, and has not refused. */
+  readonly asked: boolean
+  /** Main answered with a placement. */
+  readonly placed: boolean
+  /** The place main was last told. */
+  readonly last: Box | null
+  /** The place main refused. */
+  readonly failed: Box | null
+}
+
+/** What to do for a cell that measures `box`: ask for its widget, tell main its place moved, or leave it. */
+export type CellStep = 'ask' | 'follow' | 'wait'
+
+/** A refused place is asked for again only when the cell has another size, so a widget main will not show is not asked for on every pass. */
+export function cellStep (cell: CellState, box: Box): CellStep {
+  if (!hasRoom(box)) return 'wait'
+  if (!cell.asked) return cell.failed !== null && cell.failed.width === box.width && cell.failed.height === box.height ? 'wait' : 'ask'
+  return cell.placed && !sameBox(cell.last, box) ? 'follow' : 'wait'
+}

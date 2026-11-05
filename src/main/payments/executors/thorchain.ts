@@ -11,7 +11,7 @@ import type { BtcNetwork } from '../../../wallet/btc/btc-address.js'
 import { abandonBitcoin, advanceBitcoin } from './bitcoin-transfer.js'
 import { adoptEthereum } from './ethereum-transfer.js'
 import type { ConfirmedLeg, LegExecutor, LegState } from './executor.js'
-import { failed, isAbsorbing, isConfirmedLeg, LegError, refuse } from './executor.js'
+import { failed, isAbsorbing, isConfirmedLeg, LegError, refuse, undelivered } from './executor.js'
 import { createNonceLedger } from './nonce-ledger.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import { advanceSwap } from './thorchain-outbound.js'
@@ -97,7 +97,7 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
     const stepped = await advanceBitcoin({ now: deps.now, btc: ports.btc, sign: ports.sign }, state, signal)
     const held: ThorchainState = { ...stepped, swap: state.swap }
     if (held.phase !== 'done') return held
-    const swapping: ThorchainState = { ...held, phase: 'confirming', swap: { ...state.swap, stage: 'swapping' } }
+    const swapping: ThorchainState = { ...undelivered(held), phase: 'confirming', swap: { ...state.swap, stage: 'swapping' } }
     return swapping
   }
 
