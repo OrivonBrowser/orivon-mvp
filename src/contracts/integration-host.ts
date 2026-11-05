@@ -24,7 +24,11 @@ export interface IntegrationCallContext {
   readonly depth: number
   /** Milliseconds since the epoch at which the call is over. A nested call inherits what is left. */
   readonly deadlineAt: number
-  /** Fires when the answer is no longer wanted: the deadline passed or the asker left. */
+  /**
+   * Fires when the answer is no longer wanted: the deadline passed or the asker left. For a function that streams
+   * its result, also when the asker cancels the stream or the stream is cut off for waiting too long between items,
+   * for running too long in all, or for an item or a final value the browser refused.
+   */
   readonly signal: AbortSignal
   /**
    * `orivon.use` for this call: what it asks carries the request this call
@@ -43,6 +47,22 @@ export interface IntegrationCallContext {
  * to the asker, so the router walks the person's order to the next provider;
  * the same holds for a failure a component returns. `'invalid'`, `'timeout'`
  * and `'limit'` come only from the browser's own checks.
+ *
+ * A function whose standard declares a stream (`result.kind` is `'stream'`)
+ * returns an async iterable instead, such as an async generator: each value it
+ * yields is an item, and the value it returns when it finishes is the final
+ * value. The browser reads it one item at a time, checks each item and the
+ * final value against the shapes the standard declares, and passes them on as
+ * the asker's `CodeStream`. `context.signal` fires when the asker cancels, when
+ * the stream waits too long for an item or runs too long in all, and the
+ * browser then calls the iterator's `return()`; items yielded after that are
+ * dropped. A function that throws before it has yielded its first item is
+ * answered `'unavailable'`, so the router walks on to the next provider; one
+ * that throws after an item has gone out ends the stream with `'unavailable'`
+ * and no other provider takes over, since that would splice two providers'
+ * answers. A stream function that returns a plain value, or a plain function
+ * that returns an iterable, gives an answer of the wrong shape, and the call
+ * ends `'invalid'` as it does for an item that breaks its shape.
  */
 export type IntegrationFunction = (
   context: IntegrationCallContext,
