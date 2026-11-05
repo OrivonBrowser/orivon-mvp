@@ -22,7 +22,8 @@ executors of the direct transfer, of the Boltz swap, of THORChain and of Uniswap
 | `thorchain-source.ts` | THORChain's row and `FacilitatorSource` |
 | `uniswap-source.ts` | Uniswap's row and `FacilitatorSource`: a coin and the pinned tokens, never the wrapped coin |
 | `holdings.ts` | `createHoldings`: balances read as `internal:payments` for the paying site; `firstHoldingsAccount` picks the Account the popover shows first; `mainAccountName` names the Account that answers for a code, which a Boltz swap keeps |
-| `runner.ts` | `createPaymentRunner`: carries a confirmed payment out leg by leg while the browser runs and takes it up again at the next launch; `confirmedPayment` is the only way to make what `begin` accepts |
+| `runner.ts` | `createPaymentRunner`: carries a confirmed payment out leg by leg while the browser runs and takes it up again at the next launch; it re-exports the names of `confirmed-payment.ts` |
+| `confirmed-payment.ts` | `PaymentPlan`, `ConfirmedPayment` and `confirmedPayment`, the only way to make what the runner's `begin` accepts (a Lightning invoice in the all-capitals form of a QR code is kept in lower case), and `isConfirmedPayment`, which `begin` asks |
 | `leg-states.ts` | the states of a leg and the only moves between them (`step`), and `eventForPhase`, which turns an executor's phase into a move |
 | `in-progress-model.ts` | the stored payment and leg, and the strict reading of the file (untrusted input; a record that does not fit is kept as text, a THORChain leg's swap included) |
 | `in-progress-store.ts` | `<userData>/payments/in-progress.json`, written whole and atomically; no folder, no file |
