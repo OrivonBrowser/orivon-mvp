@@ -147,7 +147,8 @@ function memoryEth (): { port: EthPort, sent: Uint8Array[], receipts: Map<string
     estimateGas: async () => 60_000,
     send: async (raw) => { world.sent.push(raw); return 'accepted' },
     isKnown: async () => false,
-    receipt: async (txid) => world.receipts.get(txid) ?? null
+    receipt: async (txid) => world.receipts.get(txid) ?? null,
+    input: async () => null
   }
   return { port, ...world }
 }
@@ -404,6 +405,10 @@ const anvilEth: EthPort = {
     const found = await rpc('eth_getTransactionReceipt', [txid]) as { transactionHash: string, status: string, blockNumber: string, logs: { address: string, topics: string[], data: string }[] } | null
     if (found === null) return null
     return { receipt: { transactionHash: found.transactionHash, status: Number(quantity(found.status)), blockNumber: Number(quantity(found.blockNumber)), logs: found.logs.map((log) => ({ address: log.address, topics: log.topics, data: hexToBytes(log.data.slice(2)) })) }, verified: true }
+  },
+  input: async (txid) => {
+    const found = await rpc('eth_getTransactionByHash', [txid]) as { hash: string, input: string } | null
+    return found === null ? null : { transactionHash: found.hash, input: hexToBytes(found.input.slice(2)), verified: true }
   }
 }
 

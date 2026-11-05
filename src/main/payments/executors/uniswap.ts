@@ -15,7 +15,7 @@ import { decodePermit2Allowance, encodePermit2Allowance, firstWord } from '../..
 import { PERMIT2 } from '../../../wallet/eth/eth-known.js'
 import { MSG_SENDER } from '../../../wallet/eth/uniswap-contracts.js'
 import type { PaymentPorts } from './direct-transfer.js'
-import { adoptEthereum, advanceEthereum } from './ethereum-transfer.js'
+import { abandonEthereum, adoptEthereum, advanceEthereum } from './ethereum-transfer.js'
 import type { EthereumDeps } from './ethereum-transfer.js'
 import type { ConfirmedLeg, LegExecutor, LegState, Payer } from './executor.js'
 import { isConfirmedLeg, LegError, refuse } from './executor.js'
@@ -231,6 +231,10 @@ export function createUniswapExecutor (deps: UniswapExecutorDeps): LegExecutor {
         if (error instanceof LegError && error.kind === 'refused') throw error
         return state
       }
+    },
+    async abandon (state, signal) {
+      if (state.executor !== UNISWAP_EXECUTOR_ID) return refuse('not a leg of Uniswap')
+      return await abandonEthereum(ethereumFor(state.payer), state, signal)
     },
     adopt: (state) => { adoptEthereum(nonces, state) }
   }

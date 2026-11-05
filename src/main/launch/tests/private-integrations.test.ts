@@ -19,6 +19,8 @@ import { readCachedRevocations, revocationsInForce, writeCachedRevocations } fro
 import { chooseHandler } from '../../integrations/link-scheme-rows.js'
 import { widgetRow } from '../../dashboard/tests/widget-fixtures.js'
 import { builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration } from '../../integrations/tests/support.js'
+import { ACCOUNT_KEYS_FILE, createAccountKeyPins } from '../../wallet/account-key-pins.js'
+import { readPrivateSource } from '../../integrations/private-follow.js'
 import { copyPrivateIntegrations } from '../private-integrations.js'
 
 const ORIGIN = 'https://site.example'
@@ -83,6 +85,48 @@ describe('the integrations a private session starts with', () => {
     expect(session.grants.list().map((record) => record.principal)).toEqual([principalOf(node)])
     expect(codeGrantStorageFor(into, true).read(principalOf(node))).toEqual([ROW])
     expect(messages).toEqual([])
+  })
+
+  it('record the folder they were copied from, and a window opened from a private one names the profile the first copy came from', () => {
+    install(node, 'IPFS_0_1', { allow: true })
+    copyPrivateIntegrations(from, into, { log })
+    expect(readPrivateSource(into)).toBe(from)
+    const grandchild = join(root, 'grandchild')
+    mkdirSync(grandchild, { recursive: true })
+    expect(copyPrivateIntegrations(into, grandchild, { log })).toEqual(['https://site.example#node'])
+    expect(readPrivateSource(grandchild)).toBe(from)
+  })
+
+  it('record no source when nothing was carried', () => {
+    install(node, 'IPFS_0_1', { allow: false })
+    copyPrivateIntegrations(from, into, { log })
+    expect(readPrivateSource(into)).toBeUndefined()
+  })
+
+  it('carry the keys an allowed Account answered first, so the private window holds it to them, and write none back', () => {
+    const descriptor = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
+    const ledger: AccountIntegration = { type: 'account', id: 'ledger', name: 'Ledger', descriptors: [descriptor] }
+    install(ledger, 'account', { allow: true, withCodes: false })
+    const name = 'one\nsecp256k1-ecdsa\nm/44\'/60\'/0\'/0/0'
+    const key = Uint8Array.from({ length: 33 }, (_unused, at) => at + 1)
+    createAccountKeyPins({ dir: join(from, 'wallet'), log }).put(principalOf(ledger), name, key)
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual(['https://site.example#ledger'])
+    const session = createAccountKeyPins({ dir: join(into, 'wallet'), writable: false, log })
+    expect(session.get(principalOf(ledger), name)).toEqual(key)
+    expect(messages).toEqual([])
+  })
+
+  it('carry no keys when no Account is carried, and go on without them when the file cannot be copied', () => {
+    install(node, 'IPFS_0_1', { allow: true })
+    createAccountKeyPins({ dir: join(from, 'wallet'), log }).put(principalOf(node), 'one\nsecp256k1-ecdsa\nm/1', Uint8Array.from({ length: 33 }, () => 2))
+    copyPrivateIntegrations(from, into, { log })
+    expect(existsSync(join(into, 'wallet', ACCOUNT_KEYS_FILE))).toBe(false)
+    const ledger: AccountIntegration = { type: 'account', id: 'ledger', name: 'Ledger', descriptors: [{ algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]] }
+    install(ledger, 'account', { allow: true, withCodes: false })
+    const copied = copyPrivateIntegrations(from, into, { log, copyFile: (source, target) => { if (target.endsWith(ACCOUNT_KEYS_FILE)) throw new Error('EBUSY'); copyFileSync(source, target) } })
+    expect(copied).toContain('https://site.example#ledger')
+    expect(existsSync(join(into, 'wallet', ACCOUNT_KEYS_FILE))).toBe(false)
+    expect(messages.some((message) => message.includes('keys installed Accounts answered first could not be copied'))).toBe(true)
   })
 
   it('keep the hid grant row of an allowed Account in its private copy', () => {
@@ -169,6 +213,20 @@ describe('the integrations a private session starts with', () => {
     expect(copyPrivateIntegrations(from, into, { log })).toEqual([clock.id])
     expect(open(into, true).entries().map((entry) => entry.id)).toEqual([clock.id])
     expect(open(into, true).entries()[0]?.widget).toEqual(clock.widget)
+    expect(messages).toEqual([])
+  })
+
+  it('never carry a payment integration, whatever its record says, nor its code grants', () => {
+    const swap: Integration = { type: 'payment', id: 'swap', name: 'Swap', legs: ['swap:ETH>USDC'] }
+    install(swap, 'payment')
+    install(node, 'IPFS_0_1', { allow: true })
+    open(from).change((entries) => ({ ok: true, entries: entries.map((entry) => entry.id === 'https://site.example#swap' ? { ...entry, privateWindows: true } : entry) }))
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual(['https://site.example#node'])
+    const session = open(into, true)
+    expect(session.entries().map((entry) => entry.id)).toEqual(['https://site.example#node'])
+    expect(session.entries().some((entry) => entry.type === 'payment')).toBe(false)
+    expect(session.grants.get(principalOf(swap))).toBeUndefined()
+    expect(existsSync(codesFile(into, principalOf(swap)))).toBe(false)
     expect(messages).toEqual([])
   })
 
@@ -454,5 +512,47 @@ describe('the groups a private session hands to their built-in', () => {
     copyPrivateIntegrations(into, second, { log })
     expect(handBackOf(second)).toEqual([{ type: 'crypto', key: 'BTC_0_1' }])
     expect(builtInStates(second)).toEqual(['builtin:btc:on'])
+  })
+})
+
+describe('the dashboard a private session starts with', () => {
+  const NEWTAB = builtIn('newtab', 'dashboard', 'dashboard')
+  const dashboard: Integration = { type: 'dashboard', id: 'home', name: 'Home', entry: 'home.html' }
+  const LIST = { code: 'INTEGRATION_LIST_0_1', group: 'read', grantedAt: 5, askedAtInstall: false }
+  const DASH = { id: `${ORIGIN}#home`, key: 'dashboard' }
+  const installedFile = (folder: string): string => join(folder, 'integrations', 'installed.json')
+  const handBackOf = (folder: string): unknown => existsSync(installedFile(folder)) ? (JSON.parse(readFileSync(installedFile(folder), 'utf8')) as { handBack?: unknown }).handBack : undefined
+
+  /** A profile with the built-in new tab and an installed dashboard that is allowed in private windows, in use or not. */
+  function profileWith (inUse: boolean, site: readonly (typeof LIST)[] | undefined): void {
+    install(dashboard, 'dashboard', { allow: true, withCodes: false, builtIns: [NEWTAB] })
+    if (inUse) expect(open(from).change((entries) => replaceActive(entries, DASH)).ok).toBe(true)
+    if (site !== undefined) nodeCodeGrantStorage(from).write(ORIGIN, site)
+  }
+
+  it('carries the dashboard in use when the profile still holds the list grant it was chosen with', () => {
+    profileWith(true, [LIST])
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([`${ORIGIN}#home`])
+    expect(handBackOf(into)).toBeUndefined()
+    expect(open(into, true).entries().map((entry) => `${entry.name}:${entry.state}`)).toEqual(['Home:on'])
+  })
+
+  it('leaves out the dashboard in use once the person took the list grant back, so the built-in new tab stands in', () => {
+    profileWith(true, undefined)
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([])
+    expect(handBackOf(into)).toEqual([{ type: 'dashboard', key: 'dashboard' }])
+    expect(messages.join('\n')).toContain(`${ORIGIN}#home`)
+  })
+
+  it('leaves it out when the site holds other grants but not the list, or the group is another', () => {
+    profileWith(true, [{ ...LIST, code: 'ETH_NET_0_1_READONLY' }, { ...LIST, group: 'other' }])
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([])
+    expect(handBackOf(into)).toEqual([{ type: 'dashboard', key: 'dashboard' }])
+  })
+
+  it('carries a dashboard that is not in use whatever the site holds, since a private window grants it nothing', () => {
+    profileWith(false, undefined)
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([`${ORIGIN}#home`])
+    expect(handBackOf(into)).toBeUndefined()
   })
 })

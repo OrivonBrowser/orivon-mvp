@@ -1,5 +1,5 @@
-// The views that show the widgets a page places. Each placement is a `WebContentsView` of the widget's own site, in that site's
-// ordinary session and with the preload every website gets, laid over the tab that placed it: kept inside the tab's area, moved
+// The views that show the widgets a page places. Each placement is a `WebContentsView` of the widget's own site, in the session
+// that site has in the placing tab (its tunnel choice included) and with the preload every website gets, laid over that tab: kept inside the tab's area, moved
 // when the page reports a new position (it scrolls), and stacked directly above the tab's page, so the question panel and the
 // sheets, which sit above the pages, stay above it. A placement ends with the page that made it.
 import { join } from 'node:path'
@@ -7,12 +7,15 @@ import type { BaseWindow, View, WebContents, WebContentsView } from 'electron'
 import { fail } from '../../broker/errors.js'
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { ShellWindow, WindowRegistry } from '../shell/window-registry.js'
+import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import { attachShown } from '../shell/attach-view.js'
-import { appTabArgsFor, makeTabView, partitionForTarget } from '../shell/tab-view.js'
+import { noteTabVisit } from '../shell/tab-tunnel-facts.js'
+import { appTabArgsFor, makeTabView, partitionForTab } from '../shell/tab-view.js'
 import type { AddedWidget } from './widget-entries.js'
 import { widgetUrl } from './widget-entries.js'
-import { PlacementBook, clampToArea, inWindow, meetsMinimum, samePage } from './widget-placement.js'
+import { PlacementBook, clampToArea, inWindow, meetsMinimum, samePage, showsEnough } from './widget-placement.js'
 import type { Placement, Rect, WidgetPlacer } from './widget-placement.js'
+import { markWidgetPage } from './widget-pages.js'
 
 /** A page that moves, resizes or changes tab settles within this long; the check below catches what no event announced. */
 const BACKSTOP_MS = 500
@@ -57,6 +60,8 @@ export function createWidgetHost (deps: WidgetHostDeps): WidgetHost {
   const appPreload = join(import.meta.dirname, '../preload/app.js')
   const book = new PlacementBook<WebContents>()
   const views = new Map<string, WebContentsView>()
+  /** The tunnel choice of the owner's tab each view was made under: a view follows its tab, so a view made under another choice is made again. */
+  const choices = new Map<string, TabTunnelChoice | undefined>()
   const parents = new WeakMap<View, View>()
   const watched = new Map<WebContents, Watched>()
   let backstop: ReturnType<typeof setInterval> | undefined
@@ -72,9 +77,15 @@ export function createWidgetHost (deps: WidgetHostDeps): WidgetHost {
   }
 
   function close (placement: Placement<WebContents>): void {
-    const view = views.get(placement.handle)
-    views.delete(placement.handle)
+    choices.delete(placement.handle)
     book.remove(placement.owner, placement.handle)
+    release(placement.handle)
+  }
+
+  /** Takes the view of a placement out of the window and closes its page. */
+  function release (handle: string): void {
+    const view = views.get(handle)
+    views.delete(handle)
     if (view === undefined) return
     detach(view)
     if (!view.webContents.isDestroyed()) view.webContents.close()
@@ -99,7 +110,7 @@ export function createWidgetHost (deps: WidgetHostDeps): WidgetHost {
       end(owner)
       return
     }
-    const live = new Set(deps.widgets().map((added) => added.id))
+    const live = new Map(deps.widgets().map((added) => [added.id, added]))
     for (const placement of book.of(owner)) if (!live.has(placement.widgetId)) close(placement)
     const found = deps.windows.findTab(owner)
     if (found === null) {
@@ -107,6 +118,8 @@ export function createWidgetHost (deps: WidgetHostDeps): WidgetHost {
       return
     }
     follow(owner, found.window)
+    const choice = found.window.tabs.record(found.tabId)?.tunnelChoice
+    for (const placement of book.of(owner)) if (choices.get(placement.handle) !== choice) remake(placement, live.get(placement.widgetId), choice)
     const tabView = found.window.tabs.record(found.tabId)?.view
     const parent = found.window.window.contentView
     const area = tabView !== undefined && parent.children.includes(tabView) && tabView.getVisible() ? tabView.getBounds() : null
@@ -114,8 +127,12 @@ export function createWidgetHost (deps: WidgetHostDeps): WidgetHost {
     for (const placement of book.of(owner)) {
       const view = views.get(placement.handle)
       if (view === undefined) continue
-      const clipped = area === null ? null : clampToArea(inWindow(placement.rect, area, owner.getZoomFactor()), area)
-      if (clipped === null) {
+      const zoom = owner.getZoomFactor()
+      const asked = area === null ? null : inWindow(placement.rect, area, zoom)
+      const clipped = area === null || asked === null ? null : clampToArea(asked, area)
+      const added = live.get(placement.widgetId)
+      // A page that places a widget mostly outside its area would leave a sliver of another site's page under the pointer, below what the widget needs.
+      if (clipped === null || asked === null || (added !== undefined && !showsEnough(clipped, added.widget, zoom))) {
         detach(view)
         continue
       }
@@ -170,11 +187,32 @@ export function createWidgetHost (deps: WidgetHostDeps): WidgetHost {
     backstop.unref()
   }
 
-  function makeView (url: string): WebContentsView {
-    const view = makeTabView(appPreload, partitionForTarget(url), appTabArgsFor(url, deps.broker()), { target: url })
+  /** The widget's page in the session its site has in a tab with `choice`: the tunnel the tab promises holds for the widget too. */
+  function makeView (url: string, choice: TabTunnelChoice | undefined): WebContentsView {
+    const partition = partitionForTab(url, choice)
+    const view = makeTabView(appPreload, partition, appTabArgsFor(url, deps.broker()), { target: url })
+    markWidgetPage(view.webContents)
+    noteTabVisit({ tunnelChoice: choice, partition }, url)
     keepOnPage(view.webContents, url)
     void view.webContents.loadURL(url).catch((error: unknown) => { console.warn('[widgets] a widget did not load:', error) })
     return view
+  }
+
+  /** Makes the placement's page again under the choice its tab has now, which a tab that keeps its view (the new tab) does not do by itself. */
+  function remake (placement: Placement<WebContents>, added: AddedWidget | undefined, choice: TabTunnelChoice | undefined): void {
+    const url = added === undefined ? null : widgetUrl(added)
+    if (url === null) {
+      close(placement)
+      return
+    }
+    release(placement.handle)
+    try {
+      views.set(placement.handle, makeView(url, choice))
+      choices.set(placement.handle, choice)
+    } catch (error) {
+      console.warn('[widgets] a widget could not follow its tab\'s tunnel:', error)
+      close(placement)
+    }
   }
 
   const stopRegistry = deps.onWidgetsChanged(() => { for (const owner of watched.keys()) syncSoon(owner) })
@@ -188,11 +226,14 @@ export function createWidgetHost (deps: WidgetHostDeps): WidgetHost {
     place (value, added, rect) {
       const owner = ownerOf(value)
       const url = widgetUrl(added)
-      if (url === null || deps.windows.findTab(owner) === null) throw fail('unavailable', 'no provider can answer this call now')
+      const found = deps.windows.findTab(owner)
+      if (url === null || found === null) throw fail('unavailable', 'no provider can answer this call now')
+      const choice = found.window.tabs.record(found.tabId)?.tunnelChoice
       const placement = book.place(owner, added.id, rect)
       if (placement === null) throw fail('limit', 'too many widgets in this page')
       try {
-        views.set(placement.handle, makeView(url))
+        views.set(placement.handle, makeView(url, choice))
+        choices.set(placement.handle, choice)
       } catch (error) {
         book.remove(owner, placement.handle)
         throw error

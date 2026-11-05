@@ -6,7 +6,7 @@
 // popover (code-guidelines.md Rule 2).
 
 import type { CapabilityKind, Manifest, Pattern } from '../../contracts/index.js'
-import { isLocalFileKey, isolationKeyFromUrl, originFromUrl } from '../../broker/policy/origin.js'
+import { isLocalFileKey, isolationKeyFromUrl } from '../../broker/policy/origin.js'
 import type { SubsystemContext } from '../registry.js'
 import type { AddOneReply } from '../integrations/install-entry-points.js'
 import { buildSiteInfo, emptySiteInfo } from './site-info.js'
@@ -27,29 +27,21 @@ import type { AddressPick } from '../wallet/site-choice.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import type { CodeUseRow } from './site-uses.js'
 import type { TurnOnResult } from './site-switches.js'
-import { buildSiteTrust, providerIdFor, sourceCapOf, withProviderVerdict } from '../browsing/site-trust.js'
-import type { SourceLevelFor } from '../browsing/site-trust.js'
-import { buildSiteLoading } from '../browsing/site-loading.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
-import type { LoadChoiceAccess } from './load-choice-access.js'
-import { placementOf } from '../browsing/site-home.js'
-import { shownAt } from '../browsing/shown-name.js'
+import { createSiteTrustReader } from './site-trust-reader.js'
+import type { SiteTrustSources } from './site-trust-reader.js'
 import { reasonText } from '../../trust/app-update-trust.js'
 import type { ApplyOutcome } from '../install/app-updates.js'
 import type { DialogCaller } from '../consent/request-grant.js'
-import type { SofteningFor } from '../consent/score-softening.js'
 import type { SiteTrust } from '../browsing/site-trust.js'
-import type { DeliveryLevel, PinCoverageEvidence } from '../../trust/delivery-ladder.js'
-import type { ScoreLevel } from '../../trust/website-level.js'
-import type { MixedVerdict } from '../../trust/score-mix.js'
-import type { PinRecord } from '../../broker/policy/pin.js'
-import type { NameEvidence } from '../verifier/name-evidence.js'
 import { canTunnel } from '../route/site-partition.js'
 import { isTemporaryRouteSession } from '../route/leaving-routes.js'
 import { parseProxyAddress } from '../settings/proxy-checks.js'
 import type { ProxyTestReply } from '../route/route-domain.js'
 import { extensionNamesForOrigin } from '../extensions/site-reach-runner.js'
 import type { ExtensionLister } from '../extensions/site-reach-runner.js'
+
+export type { SiteTrustSources } from './site-trust-reader.js'
 
 export interface SiteSummary {
   /** What the toolbar key's visibility switches on: true for every ordinary
@@ -75,38 +67,6 @@ export interface AppEntry {
 
 const NO_ENTRY: AppEntry = { notLetIn: () => undefined, askAgain: async () => true, changed: () => {} }
 
-/** The loader-adjacent facts `../browsing/site-trust.js` needs but does not
- * read itself (its own header: pure, no `electron-serve.js` import) --
- * `isOriginServedFromCacheSync`/`pinCoverageFor` real implementations live
- * in `../../loader/electron/serve.js`; injected here, defaulted at the
- * real construction site (`../shell/window.ts`), so this controller stays
- * testable against a fake rather than a live Electron session. */
-export interface SiteTrustSources {
-  readonly isOriginServedFromCacheSync: (origin: string) => boolean
-  /** Whether the origin's files are served from its pin; an app served from the verifier before its pin lands is in its own partition but not delivered from a cache. Defaults to `isOriginServedFromCacheSync`. */
-  readonly isOriginPinnedSync?: (origin: string) => boolean
-  readonly pinCoverageFor: (origin: string) => PinCoverageEvidence | undefined
-  /** How a `.eth` name led to this origin's content; undefined for any other origin. */
-  readonly nameEvidenceFor: (origin: string, pin: PinRecord | null, servedFromCache: boolean) => Promise<NameEvidence | undefined>
-  /** A developer-only Website level override for this origin, or `undefined` (`../dev/score-levels.ts`). */
-  readonly levelOverrideFor: (origin: string) => ScoreLevel | undefined
-  /** Whether this origin's high-risk rows are shown softened (`../consent/score-softening.ts`); the developer override alone when absent. */
-  readonly softeningFor?: SofteningFor
-  /** The same, for the Delivery level. */
-  readonly deliveryOverrideFor: (origin: string) => DeliveryLevel | undefined
-  /** The bundle hash of the DDOC hash tree a local origin serves in developer mode (`../dev/local-ddoc.ts`). */
-  readonly localDdocHashFor: (origin: string) => Promise<string | undefined>
-  /** The chosen Web3 Score provider's verdict (`../browsing/score-provider-client.ts`). */
-  readonly providerVerdictFor: (id: string | undefined, waitMs: number, origin?: string) => Promise<MixedVerdict>
-  /** Where the person chose each site loads from; without it nothing can be chosen. */
-  readonly loadChoices?: LoadChoiceAccess
-  /** The level of a source an installed integration brought, as the Web3 Score providers rate it; without it such a source counts as unrated. */
-  readonly sourceLevelFor?: SourceLevelFor
-}
-
-/** How long the popover and shield wait on a provider before showing the lookup as under way. */
-const PROVIDER_WAIT_MS = 3_000
-
 export interface StorageDeclaration {
   readonly filesQuotaBytes: number | undefined
   readonly codeVersion: string | undefined
@@ -131,7 +91,10 @@ export interface SiteInfoController {
   inSession: (info: SiteInfo, session: object | undefined) => SiteInfo
   /** `info` with the tunnel of the whole browser, for the popup's Browser-wide panel. Left as it is while routes are not running. Apart from `siteInfoFor` because the toolbar asks that on every tab change and has no use for it. */
   withBrowserTunnel: (info: SiteInfo) => SiteInfo
-  siteTrustFor: (url: string) => Promise<SiteTrust | null>
+  /** `webContentsId` is the tab the trust is shown for: the document it shows decides whether the Unprotected mark shows. */
+  siteTrustFor: (url: string, webContentsId?: number) => Promise<SiteTrust | null>
+  /** Whether the files of the page at `url` came from an unprotected mount (`../browsing/site-trust.ts`'s `servedUnprotected`), read without waiting for a Web3 Score provider. False for an address the verifier does not serve and nothing is known of; true for one it serves whose files nothing is known of. `webContentsId` is the tab whose own route the read follows. */
+  servedUnprotectedFor: (url: string, webContentsId?: number) => Promise<boolean>
   /** What the manifest and the pin declare about storage -- the two facts
    * `../permissions/site-data-runner.js`'s disk measurements need but
    * cannot read themselves (that file stays broker/loader-free). `null`
@@ -328,6 +291,8 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     }
   }
 
+  const trustReader = createSiteTrustReader(() => ctx.loader, trustSources)
+
   return {
     async siteSummaryFor (url) {
       const info = await siteInfoFor(url)
@@ -344,28 +309,9 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
 
     withBrowserTunnel: wide.withBrowserTunnel,
 
-    async siteTrustFor (url) {
-      const loader = ctx.loader
-      const origin = originFromUrl(url)
-      if (loader === undefined || origin === null) return null
-      const [pin, published] = await Promise.all([loader.pinFor(origin), loader.ddocFor(origin)])
-      const servedFromCache = (trustSources.isOriginPinnedSync ?? trustSources.isOriginServedFromCacheSync)(origin)
-      const [name, localDevHash] = await Promise.all([
-        trustSources.nameEvidenceFor(origin, pin, servedFromCache),
-        pin === null ? trustSources.localDdocHashFor(origin) : undefined
-      ])
-      const trust = buildSiteTrust(
-        origin, pin, servedFromCache, trustSources.pinCoverageFor(origin), published, Date.now(), name,
-        trustSources.levelOverrideFor(origin), trustSources.deliveryOverrideFor(origin), localDevHash
-      )
-      const choices = trustSources.loadChoices
-      const loading = name === undefined || choices === undefined ? undefined : buildSiteLoading(choices.get(origin), choices.order(), name, choices.installedRows?.())
-      const judgedId = providerIdFor(trust)
-      const { verdict, mix } = await trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin)
-      const at = shownAt(origin, judgedId, localDevHash !== undefined)
-      const cap = await sourceCapOf(name?.loadedFrom, trustSources.sourceLevelFor, PROVIDER_WAIT_MS)
-      return withProviderVerdict(loading === undefined ? trust : { ...trust, loading }, verdict, await placementOf(loader, origin, pin, trust.level.assessable, verdict, at, PROVIDER_WAIT_MS), mix, cap)
-    },
+    siteTrustFor: trustReader.trustFor,
+
+    servedUnprotectedFor: trustReader.servedUnprotectedFor,
 
     async storageDeclarationFor (url) {
       const origin = isolationKeyFromUrl(url)

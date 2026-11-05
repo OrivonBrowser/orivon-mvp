@@ -33,7 +33,8 @@ describe('the runnable gate', () => {
       { ...nodeDeclaration('n', ['BTC_NET_0_1']), hosting: 'component', module: 'n.wasm', hash: SHA },
       { type: 'account', id: 'a', name: 'A', descriptors: [] },
       { type: 'crypto', id: 'c', name: 'C', codes: ['ETH_0_1', 'NOSTR_0_1'], entry: 'crypto.html' },
-      { type: 'address-list', id: 'l', name: 'L', codes: ['ETH_0_1', 'BTC_0_1'], entry: 'list.html' }
+      { type: 'address-list', id: 'l', name: 'L', codes: ['ETH_0_1', 'BTC_0_1'], entry: 'list.html' },
+      { type: 'payment', id: 'p', name: 'P', legs: ['swap:ETH>USDC'] }
     ]
     for (const declaration of runnable) expect(checkDeclaration(declaration, CTX), declaration.type).toEqual([])
   })
@@ -41,7 +42,6 @@ describe('the runnable gate', () => {
   it('refuses every other type with the words of a build that cannot run it yet', () => {
     const others: Integration[] = [
       { type: 'data-gathering', id: 'd', name: 'D', records: ['arw'] },
-      { type: 'payment', id: 'p', name: 'P', legs: ['atomic-swap:BTC>XMR'] },
       { type: 'link-scheme', id: 'm', name: 'M', schemes: ['magnet'] }
     ]
     for (const declaration of others) {
@@ -337,8 +337,8 @@ describe('a logic integration that holds keys or addresses', () => {
 
 describe('a logic integration that holds neither', () => {
   it('may use a code that writes, and the prompt names it', () => {
-    const payment = withUses({ type: 'payment', id: 'p', name: 'P', legs: ['atomic-swap:BTC>XMR'] }, 'BTC_NET_0_1', 'IPFS_0_1')
-    expect(codesOf(payment)).toEqual(['not-runnable'])
+    const payment = withUses({ type: 'payment', id: 'p', name: 'P', legs: ['swap:ETH>USDC'] }, 'BTC_NET_0_1', 'IPFS_0_1')
+    expect(codesOf(payment)).toEqual([])
   })
 })
 

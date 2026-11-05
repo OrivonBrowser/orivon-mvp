@@ -31,6 +31,7 @@ vi.mock('../../sessions/web-request-owner.js', () => ({
     onBeforeSendHeaders: (_order: number, _filter: unknown, _matches: unknown, run: (typeof stamps.run)[number]) => { stamps.run.push(run); return { remove: vi.fn() } },
     onBeforeRequest: () => ({ remove: vi.fn() }),
     onCompleted: () => ({ remove: vi.fn() }),
+    onHeadersReceived: () => ({ remove: vi.fn() }),
     onResponseStarted: () => ({ remove: vi.fn() }),
     onErrorOccurred: () => ({ remove: vi.fn() })
   })

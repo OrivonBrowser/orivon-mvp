@@ -8,7 +8,7 @@ import { decodeAddress } from '../../../wallet/btc/btc-address.js'
 import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
 import { estimateVSize, readPsbt, viewInputsForFee, viewOutputs } from '../../../wallet/btc/psbt-inspect.js'
 import type { ConfirmedLeg, LegState, Payer } from './executor.js'
-import { failed, isAbsorbing, LegError, refuse, REFUSAL_GRACE_MS } from './executor.js'
+import { failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse, REFUSAL_GRACE_MS } from './executor.js'
 import type { BtcPort, SignPort } from './ports.js'
 import { PortError } from './ports.js'
 
@@ -92,7 +92,8 @@ export async function signPayment (deps: BitcoinDeps, request: { readonly payer:
   return { from, raw, txid: read.txid }
 }
 
-export async function advanceBitcoin (deps: BitcoinDeps, state: LegState, signal: AbortSignal): Promise<LegState> {
+/** `resend: false` leaves a transaction the node does not know unsent, for a leg that must not lock coins any more. */
+export async function advanceBitcoin (deps: BitcoinDeps, state: LegState, signal: AbortSignal, options: { readonly resend?: boolean } = {}): Promise<LegState> {
   if (isAbsorbing(state.phase)) return state
   const raw = hexToBytes(state.signedHex)
   let current = state
@@ -116,8 +117,18 @@ export async function advanceBitcoin (deps: BitcoinDeps, state: LegState, signal
   if (confirmations === null) {
     if (deps.now() - (current.broadcastAt ?? current.signedAt) > MEMPOOL_GIVE_UP_MS) return failed(current, 'the network dropped the payment')
     // The same bytes again: a node that forgot the transaction takes it back, and one that knows it says so.
-    if (!sent) await deps.btc.send(raw, signal).catch(() => undefined)
+    if (!sent && options.resend !== false) await deps.btc.send(raw, signal).catch(() => undefined)
     return current
   }
   return confirmations >= BITCOIN_CONFIRMATIONS ? { ...current, phase: 'done', delivered: current.expected.amount } : { ...current, phase: 'confirming' }
+}
+
+/** A leg signed and never sent: given up when the node does not know the bytes; as it is when it does; undefined when that cannot be read. */
+export async function abandonBitcoin (deps: BitcoinDeps, state: LegState, signal: AbortSignal): Promise<LegState | undefined> {
+  if (state.phase !== 'signed') return state
+  // A send that timed out or a restart between a send and its save leaves the leg signed while the network may still be about to show it: inside the grace it waits.
+  if (deps.now() - (state.broadcastAt ?? state.signedAt) <= REFUSAL_GRACE_MS) return undefined
+  const seen = await deps.btc.confirmations(state.txid, signal).then((count) => ({ count }), () => undefined)
+  if (seen === undefined) return undefined
+  return seen.count === null ? failed(state, NOT_SENT_FAILURE) : state
 }

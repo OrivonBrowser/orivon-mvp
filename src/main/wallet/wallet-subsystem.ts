@@ -13,13 +13,14 @@ import { publishAccountSpecific } from './account-specific-hook.js'
 import type { AccountSpecificGrants } from './account-specific-grant.js'
 import { createConnections } from './connections.js'
 import type { Connections } from './connections.js'
+import { accountKeyPinsOf } from './account-key-pins.js'
 import { Keystore } from './keystore.js'
 import { MNEMONIC_ACCOUNT_ID } from './builtins.js'
 import { createMnemonicAccount } from './mnemonic-account.js'
 import { createSignerSupervisor } from './signer-launch.js'
 import type { SignerSupervisor } from './signer-supervisor.js'
 import { SigningLog } from './signing-log.js'
-import { createTriageStore } from './triage-store.js'
+import { createTriageStore, privateSeparateStart } from './triage-store.js'
 import type { TriageStore } from './triage-store.js'
 import { exposeWalletForTests, testWalletPhrase } from './test-wallet-seam.js'
 import { walletHealth } from './wallet-health.js'
@@ -57,6 +58,8 @@ export function createWalletSubsystem (options: WalletSubsystemOptions = {}): Su
     name: 'wallet',
     afterReady: (ctx: SubsystemContext) => {
       const dir = join(ctx.app.getPath('userData'), 'wallet')
+      // The keys installed Accounts answered first are dropped with the Account itself, whether or not the wallet asks one this run.
+      accountKeyPinsOf(ctx)
       const borrowedFrom = ctx.privateSession ? ctx.privateKeystore : undefined
       const keystore = new Keystore({
         dir,
@@ -71,7 +74,7 @@ export function createWalletSubsystem (options: WalletSubsystemOptions = {}): Su
         privateSession: ctx.privateSession,
         allowedInPrivate: () => ctx.integrations?.entries().some((entry) => entry.id === MNEMONIC_ACCOUNT_ID) ?? false
       })
-      const triage = createTriageStore(ctx.privateSession ? {} : { dir })
+      const triage = createTriageStore(ctx.privateSession ? { separateFrom: privateSeparateStart() } : { dir })
       started = { keystore, account, signer, signingLog: new SigningLog(ctx.privateSession ? {} : { dir }), triage, connections: createConnections({ ...(ctx.privateSession ? {} : { dir }), triage }), accountSpecific: createAccountSpecificGrants(ctx.privateSession ? null : join(ctx.app.getPath('userData'), 'integrations', 'account-specific.json')) }
       publishAccountSpecific(started.accountSpecific)
       const first = createFirstLaunch({ keystore, privateSession: ctx.privateSession, testPhrase: options.testPhrase ?? testWalletPhrase })

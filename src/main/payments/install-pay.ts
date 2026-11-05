@@ -1,6 +1,7 @@
 // Wires `orivon.pay` to the running shell once it exists: the tabs come from the window registry, the person's own input from the
-// pop-up blocker's record of what the browser saw, the notice from the question panel. Publishes the host the control channel reads
-// (`ctx.payHost`). The payment sheet is given to it by whatever draws one; until one is, the person is told there is none.
+// pop-up blocker's record of what the browser saw, whether an unprotected mount served the page from the trust its window reads, the notice
+// from the question panel. Publishes the host the control channel reads (`ctx.payHost`). The payment sheet is given to it by whatever
+// draws one; until one is, the person is told there is none.
 // Tied to Electron through what it is given.
 import { randomBytes } from 'node:crypto'
 import type { WebContents } from 'electron'
@@ -19,7 +20,12 @@ export function installPay (ctx: SubsystemContext, shell: Pick<ShellServices, 'w
   const requests = createPayRequests({
     isTab: (sender) => shell.windows.findTab(sender as WebContents) !== null,
     personInput: (tab) => sitePopups.personInput(tab as WebContents),
-    spendInput: (tab) => { sitePopups.spendInput(tab as WebContents) },
+    spendInput: (tab) => sitePopups.spendInput(tab as WebContents),
+    // A tab that cannot be found, or a window that cannot say, is no proof that the files were checked.
+    servedUnprotected: async (tab, origin) => {
+      const owner = shell.windows.findTab(tab as WebContents)?.window
+      return owner?.servedUnprotected === undefined ? true : await owner.servedUnprotected(origin, (tab as WebContents).id)
+    },
     sheet,
     notify: async (tab, origin, words) => { await tell(tab, origin, { title: NOTICE_TITLE, message: words }) },
     privateSession: ctx.privateSession,

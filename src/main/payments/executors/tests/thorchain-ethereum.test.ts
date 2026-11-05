@@ -6,7 +6,7 @@ import { readRouterDeposit } from '../../../../wallet/eth/decoders/thorchain-rou
 import { readSignedTransaction } from '../../../../wallet/eth/eth-signed.js'
 import { decodeApprove } from '../../../../wallet/eth/thorchain-calls.js'
 import { createDirectTransferExecutor } from '../direct-transfer.js'
-import { confirmedLeg, LegError, REFUSAL_GRACE_MS } from '../executor.js'
+import { ALLOWANCE_SENT_FAILURE, confirmedLeg, LegError, REFUSAL_GRACE_MS } from '../executor.js'
 import { createNonceLedger } from '../nonce-ledger.js'
 import { PortError } from '../ports.js'
 import type { ThorchainState } from '../thorchain-state.js'
@@ -227,6 +227,46 @@ describe('a deposit and the time it is valid', () => {
     r.eth.port.isKnown = async () => { throw new PortError('unavailable') }
     expect(await executor.advance(state, r.signal)).toEqual(state)
     expect(r.eth.world.sent).toHaveLength(0)
+  })
+})
+
+describe('a deposit given up when the site stops accepting the payment', () => {
+  const request = { from: USDC, to: BITCOIN_ASSET, amount: SATS }
+
+  async function held (nonces = createNonceLedger()) {
+    const r = thorRig()
+    const executor = r.executor(nonces)
+    const state = await executor.start(await r.confirm(request, BTC_DESTINATION), r.signal) as ThorchainState
+    return { r, executor, state, nonces, late: { ...state, signedAt: NOW - REFUSAL_GRACE_MS - 1 } }
+  }
+
+  it('is failed with nothing sent when the network knows neither the deposit nor the allowance, and both nonces go back', async () => {
+    const { r, executor, state, nonces, late } = await held()
+    const gone = await executor.abandon?.(late, r.signal)
+    expect(gone).toMatchObject({ phase: 'failed', txid: state.txid, swap: state.swap })
+    expect(gone?.failure).toMatch(/before it was sent/)
+    expect(r.eth.world.sent).toHaveLength(0)
+    expect(await nonces.exclusive('1:' + ETH_ADDRESS.toLowerCase(), async (floor) => floor)).toBe(state.swap.approval?.nonce)
+  })
+
+  it('keeps the nonce of an allowance the network already holds, so the next payment does not take it', async () => {
+    const { r, executor, state, nonces, late } = await held()
+    r.eth.world.known.add(state.swap.approval?.txid ?? '')
+    const gone = await executor.abandon?.(late, r.signal)
+    expect(gone?.phase).toBe('failed')
+    expect(gone?.failure).toBe(ALLOWANCE_SENT_FAILURE)
+    expect(await nonces.exclusive('1:' + ETH_ADDRESS.toLowerCase(), async (floor) => floor)).toBe(state.nonce)
+  })
+
+  it('is left as it is when the network holds the deposit, and waits inside the grace and when the network cannot say', async () => {
+    const { r, executor, state, late } = await held()
+    expect(await executor.abandon?.({ ...state, signedAt: NOW - REFUSAL_GRACE_MS }, r.signal)).toBeUndefined()
+    r.eth.port.isKnown = async () => { throw new PortError('unavailable') }
+    expect(await executor.abandon?.(late, r.signal)).toBeUndefined()
+    r.eth.port.isKnown = async (txid) => txid === state.txid
+    expect(await executor.abandon?.(late, r.signal)).toEqual(late)
+    r.eth.port.isKnown = async (txid) => { if (txid === state.swap.approval?.txid) throw new PortError('unavailable'); return false }
+    expect(await executor.abandon?.(late, r.signal)).toBeUndefined()
   })
 })
 

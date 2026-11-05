@@ -16,6 +16,8 @@ import { isPayloadType } from '../../wallet/sign-payloads/index.js'
 import { canVerify, isPublicKey, SCHNORR_SCHEME, SIGNATURE_BYTES, verifySignature } from '../../wallet/verify-signature.js'
 import { MAX_SIGN_PAYLOAD_BYTES } from '../../protocols/account-signer/protocol.js'
 import { isVaultDescriptor, PASSWORD_ENTRY } from '../passwords/vault-account.js'
+import { createAccountKeyPins, scopedPins } from './account-key-pins.js'
+import type { KeyPins } from './account-key-pins.js'
 
 /** The code the wallet asks an Account through. */
 export { ACCOUNT_CODE } from '../../integrations/dependency-graph.js'
@@ -29,13 +31,14 @@ export interface IntegrationAccountDeps {
   readonly call: AccountCall
   /** Counts against the integration; the reason is a fixed word of this file, never taken from an answer. */
   readonly strike: (reason: string) => void
+  /** The keys this Account answered first, kept outside the provider so that a new provider for the same Account (an update, a restart) is held to them. Without it they are held in memory for this provider alone. */
+  readonly pins?: KeyPins
 }
 
 const WORD = /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,63}$/
 const MAX_ACCOUNTS = 64
 const MAX_TYPES = 16
 const MAX_PATH = 1024
-const MAX_KEYS_KEPT = 1024
 /** The most a NIP-44 conversation decrypts to and the most it encrypts. */
 const MAX_UTF8 = MAX_PLAINTEXT_BYTES
 const REFUSALS: readonly string[] = ['unknown-account', 'locked', 'needs-setup', 'unsupported', 'path-not-served', 'payload-too-large', 'rejected', 'not-removable', 'failed']
@@ -59,8 +62,8 @@ function isUtf8 (bytes: Uint8Array): boolean {
 }
 
 export function createIntegrationAccount (deps: IntegrationAccountDeps): AccountProvider {
-  /** The first public key read for each account, scheme and path. It is held to for as long as this Account stays as it was installed. */
-  const keys = new Map<string, Uint8Array>()
+  /** The first public key read for each account, scheme and path. It is held to for as long as this Account stays installed. */
+  const keys = deps.pins ?? scopedPins(createAccountKeyPins({ log: () => {} }), '')
 
   const descriptors = (): readonly AccountDescriptor[] => {
     const declaration = deps.entry()?.declaration
@@ -107,13 +110,12 @@ export function createIntegrationAccount (deps: IntegrationAccountDeps): Account
     const name = `${accountId}\n${scheme}\n${path}`
     const held = keys.get(name)
     if (held !== undefined && !sameBytes(held, publicKey)) {
+      keys.changed?.()
       deps.strike('answered another public key for a path it answered before')
       return refused('failed')
     }
-    if (held === undefined) {
-      if (keys.size >= MAX_KEYS_KEPT) keys.delete(keys.keys().next().value as string)
-      keys.set(name, publicKey.slice())
-    }
+    // A key that cannot be held is not believed: the next answer could be another one and nothing would say so.
+    if (held === undefined && !keys.put(name, publicKey)) return refused('failed')
     return { ok: true, publicKey: publicKey.slice() }
   }
 

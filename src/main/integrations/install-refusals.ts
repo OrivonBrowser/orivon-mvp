@@ -1,5 +1,6 @@
 // The words of every refusal an install makes, and a stable code for each so a page and a test can tell them apart.
 import type { IntegrationType, StandardCode } from '../../contracts/index.js'
+import type { LegRefusal } from '../../payments/declared-legs.js'
 import type { ModuleKind } from '../../standards/module-format.js'
 
 export type RefusalCode =
@@ -26,6 +27,7 @@ export type RefusalCode =
   | 'reserved-namespace'
   | 'unroutable-namespace'
   | 'account-reach'
+  | 'payment-route'
   | 'wallet-coin'
   | 'on-the-fly-coin'
   | 'dropped-integration'
@@ -166,6 +168,9 @@ export const accountKept = (): Refusal =>
 export const accountMixed = (): Refusal =>
   refusal('account-reach', 'An Account keeps all its keys in one place: here, on a device, or elsewhere through one transport.')
 
+export const accountDeviceReach = (): Refusal =>
+  refusal('account-reach', 'An Account that uses USB devices keeps every key on the device and reaches no network.')
+
 /** `codes` are the transports the Account's keys name, or the one a use went past. */
 export const accountReach = (codes: readonly StandardCode[]): Refusal =>
   refusal('account-reach', `An Account may reach only the one transport its keys need (${codes.join(', ')}).`)
@@ -173,6 +178,18 @@ export const accountReach = (codes: readonly StandardCode[]): Refusal =>
 export const accountTransportUnknown = (code: StandardCode): Refusal =>
   refusal('account-reach', `${code}, the transport this Account reaches its keys through, is not a network code this browser knows.`)
 
+export const paymentNoLegs = (): Refusal =>
+  refusal('payment-route', 'A payment integration names no route, so it has nothing to offer.')
+
+const LEG_WORDS: Readonly<Record<LegRefusal, (text: string) => string>> = {
+  form: (text) => `The route ${text} is not written as mechanism:FROM>TO, for example swap:ETH>USDC.`,
+  mechanism: (text) => `This version of Orivon can carry out swaps, atomic swaps and bridges for a third party, so it cannot offer ${text}.`,
+  asset: (text) => `This version of Orivon can pay from Ether or a token it knows, into a token it knows, so it cannot offer ${text}.`,
+  same: (text) => `The route ${text} starts and ends in the same asset.`
+}
+
+export const paymentLeg = (text: string, reason: LegRefusal): Refusal =>
+  refusal('payment-route', LEG_WORDS[reason](text))
 export const nameNotProven = (words: string): Refusal => refusal('not-proven', words)
 
 export const droppedIntegration = (name: string): Refusal =>

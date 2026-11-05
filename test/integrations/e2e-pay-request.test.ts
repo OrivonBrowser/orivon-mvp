@@ -1,17 +1,27 @@
 // `orivon.pay` from a real page in the real shell: a request is taken only from a page whose script the person's own click started, the
 // site's right to ask for payments is asked once through the question every standard code draws, and a payment that the person did not
 // confirm ends one way, `denied`, whatever the reason. Where the sheet is drawn and what it shows is `e2e-pay-sheet.test.ts`'s. A page
-// that is not secure (plain http to a name that is not this computer) is answered `unavailable` before any of that.
+// that is not secure (plain http to a name that is not this computer, or an https name whose files an unprotected mount served: a `.eth`
+// name loaded through its `content.http` record) is answered `unavailable` before any of that.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-pay-request.test.ts
+import { mkdtempSync, rmSync } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
+import { DEFAULT_LOAD_ORDER, encodeLoadOrder, setMode } from '../../src/protocols/resolution/load-order.js'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
 import { confirmGone, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { clickAddressBarRetrying, readShield } from '../support/e2e-helpers.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
-import { delay, waitFor } from '../support/smoke-helpers.mjs'
+import { selfSigned } from '../support/self-signed.js'
+import { delay, findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { ddocSite, startRecordServer } from '../web3/record-server-support.js'
+import type { RecordServer } from '../web3/record-server-support.js'
 import { armButton, click, DENIED_MESSAGE, forgeUserActivation, payOutcome, seen, settled, statusOf } from './pay-support.js'
 import type { PaySeen } from './pay-support.js'
 import { NAMED_HOST_RULES, readRows, registerBareSite, startAppServer, underName } from './use-support.js'
@@ -20,12 +30,43 @@ import type { AppServer } from './use-support.js'
 /** How long a question that must not appear is given to appear. */
 const ABSENCE_SETTLE_MS = 600
 
+/** A link to an address on the chain, with the amount it states. */
+const BITCOIN_LINK = 'bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?amount=0.001'
+
+/** How long a page named by a record is given to load. */
+const LOAD_TIMEOUT_MS = 60_000
+
+const named = (title: string): string => `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}</body>`
+
+/** The one script a hash tree can name for the page's calls: it runs what the spec last left on the window, since a tree cannot serve a script written afterwards. */
+const CHECKED_PAGE_SCRIPT = '(0, eval)(window.__orivonNext)'
+
 let app: ElectronApplication
 let chrome: Page
 const servers: AppServer[] = []
+/** The web servers the two `.eth` names of the secure-page spec point at: plain HTTP (the HTTP row is on) and TLS. */
+let plainRecord: RecordServer
+let tlsRecord: RecordServer
+/** The plain-HTTP server of a name that also gives a DDOC hash tree: its files are checked, though the transport is not. */
+let checkedRecord: RecordServer
+let tlsDir: string
 
 beforeAll(async () => {
-  const launched = await launchShell({ args: [NAMED_HOST_RULES] })
+  tlsDir = mkdtempSync(join(tmpdir(), 'orivon-pay-tls-'))
+  const tls = selfSigned(tlsDir, ['127.0.0.1'])
+  plainRecord = await startRecordServer({ files: { '/': named('plain record') } })
+  tlsRecord = await startRecordServer({ files: { '/': named('tls record') }, tls })
+  const checked = await ddocSite({ '/index.html': named('checked record'), '/__as-page-script.js': CHECKED_PAGE_SCRIPT })
+  checkedRecord = await startRecordServer({ files: { ...checked.files, '/': named('checked record') } })
+  const order = encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'http', 'on'))
+  const launched = await launchShell({
+    args: [NAMED_HOST_RULES, `--ignore-certificate-errors-spki-list=${tls.spki}`],
+    seedProfile: async (profile: string) => { await writeFile(join(profile, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.loadOrder': order } })) },
+    env: {
+      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'unprotected.eth': { 'content.http': plainRecord.url }, 'protected.eth': { 'content.https': tlsRecord.url }, 'checked.eth': { 'content.http': checkedRecord.url, 'content.ddoc': checked.bundleHash }, 'linked.eth': { 'content.http': checkedRecord.url, 'content.ddoc': checked.bundleHash } }),
+      ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1'
+    }
+  })
   app = launched.app
   chrome = launched.chrome
   await stubNativeDialogs(app)
@@ -33,9 +74,26 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await app.close().catch(() => {})
-  await Promise.all(servers.map(async (server) => { await server.close() }))
+  await Promise.all([...servers.map(async (server) => { await server.close() }), plainRecord.close(), tlsRecord.close(), checkedRecord.close()])
+  rmSync(tlsDir, { recursive: true, force: true })
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
+
+/** A `.eth` name whose record server serves the script the page's calls run in, as an app server does for a loopback site. */
+async function openName (name: string, title: string, record: RecordServer, checked = false): Promise<{ site: AppServer, view: Page }> {
+  const origin = `https://${name}`
+  await registerBareSite(app, origin, `pay-${name.replace('.eth', '')}`)
+  await clickAddressBarRetrying(chrome, name)
+  expect((await waitForTab(chrome, { title }, LOAD_TIMEOUT_MS)).ok).toBe(true)
+  expect(await waitFor(() => findViewShowing(app, chrome, `${origin}/`) !== undefined)).toBe(true)
+  const view = findViewShowing(app, chrome, `${origin}/`) as Page
+  await view.waitForLoadState('load')
+  // A checked tree serves only the files it names, so the script goes to the page through the one it names.
+  const setAsPageScript = checked
+    ? (js: string): void => { void view.evaluate((code: string) => { (window as unknown as { __orivonNext: string }).__orivonNext = code }, js) }
+    : (js: string): void => { record.set('/__as-page-script.js', { body: js, type: 'text/javascript' }) }
+  return { site: { origin, setAsPageScript, close: async () => {} }, view }
+}
 
 /** A fresh site: its own origin, so the answer about its right to ask never reaches another test. */
 async function newSite (id: string): Promise<{ site: AppServer, view: Page }> {
@@ -150,4 +208,75 @@ it('[app:pay-needs-a-secure-page] answers unavailable, with no question and no s
   await waitQuestion(app)
   await answerQuestion(app, 'Not now')
   expect(await settled(here, local, 0)).toMatchObject({ error: 'denied' })
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:pay-needs-a-secure-page] answers unavailable, with no question and no sheet, to a call the person\'s click started on an https name whose files an unprotected mount served, and asks as usual when the server was reached over https', async () => {
+  const plain = await openName('unprotected.eth', 'plain record', plainRecord)
+  expect(plainRecord.requests.some((request) => request.method === 'GET' && request.path === '/')).toBe(true)
+  expect((await readShield(chrome)).mark).toBe('Unprotected')
+  await armButton(plain.site, plain.view)
+  await click(plain.view)
+  expect(await settled(plain.site, plain.view, 0)).toMatchObject({ error: 'unavailable' })
+  await delay(ABSENCE_SETTLE_MS)
+  expect(await questionGone(app)).toBe(true)
+  expect(await confirmGone(app)).toBe(true)
+  expect(await noNativeDialogs(app)).toEqual([])
+
+  // The same kind of name loaded from a server over https is unchecked too, and the network cannot alter it: the same click asks the person.
+  const secure = await openName('protected.eth', 'tls record', tlsRecord)
+  expect((await readShield(chrome)).mark).toBe('Web2')
+  await armButton(secure.site, secure.view)
+  await click(secure.view)
+  await waitQuestion(app)
+  await answerQuestion(app, 'Allow on this site')
+  await pressReject(await waitConfirm(app))
+  expect((await settled(secure.site, secure.view, 0)).ended).toEqual({ error: 'denied', message: DENIED_MESSAGE })
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:pay-needs-a-secure-page] asks as usual when the same plain-HTTP transport carried a hash tree the name gave, since the files were checked', async () => {
+  const checked = await openName('checked.eth', 'checked record', checkedRecord, true)
+  expect(checkedRecord.requests.some((request) => request.method === 'GET' && request.path === '/')).toBe(true)
+  expect((await readShield(chrome)).mark).not.toBe('Unprotected')
+  await armButton(checked.site, checked.view)
+  await click(checked.view)
+  // A call the gate refused is told apart from a question that is slow to come: the page's own record of the call shows it.
+  await waitFor(async () => (await seen(checked.site, checked.view))[0]?.error !== undefined || (await questionGone(app)) === false)
+  const answered = (await seen(checked.site, checked.view))[0]
+  expect(answered?.error, `how the page was answered: ${answered?.message ?? ''}`).toBeUndefined()
+  await waitQuestion(app)
+  await answerQuestion(app, 'Allow on this site')
+  await pressReject(await waitConfirm(app))
+  expect((await settled(checked.site, checked.view, 0)).ended).toEqual({ error: 'denied', message: DENIED_MESSAGE })
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:pay-needs-a-secure-page] opens the payment sheet for a bitcoin: link a checked .eth page holds, and asks as usual for a payment the page then asks for', async () => {
+  const linked = await openName('linked.eth', 'checked record', checkedRecord, true)
+  expect((await readShield(chrome)).mark).not.toBe('Unprotected')
+  // The link starts a navigation that commits nothing: the tab goes on showing the document that was checked, so neither the link nor a call after it is turned away.
+  await linked.view.evaluate((href: string) => {
+    const link = document.createElement('a')
+    link.id = 'bitcoin'
+    link.href = href
+    link.textContent = 'Pay'
+    link.style.cssText = 'position:fixed;left:20px;top:100px;width:200px;height:60px;display:block'
+    document.body.appendChild(link)
+  }, BITCOIN_LINK)
+  await linked.view.click('#bitcoin')
+  const sheet = await waitConfirm(app)
+  const said = await readConfirm(sheet)
+  expect(said.asks).toBe('asks you to pay 0.001 BTC')
+  expect(said.asker).toContain('linked.eth')
+  await pressReject(sheet)
+  expect(await confirmGone(app)).toBe(true)
+  expect(await noNativeDialogs(app)).toEqual([])
+
+  await armButton(linked.site, linked.view)
+  await click(linked.view)
+  await waitFor(async () => (await seen(linked.site, linked.view))[0]?.error !== undefined || (await questionGone(app)) === false)
+  const answered = (await seen(linked.site, linked.view))[0]
+  expect(answered?.error, `how the page was answered: ${answered?.message ?? ''}`).toBeUndefined()
+  await waitQuestion(app)
+  await answerQuestion(app, 'Allow on this site')
+  await pressReject(await waitConfirm(app))
+  expect((await settled(linked.site, linked.view, 0)).ended).toEqual({ error: 'denied', message: DENIED_MESSAGE })
 }, QA_TEST_TIMEOUT_MS)

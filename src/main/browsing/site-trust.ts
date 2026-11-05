@@ -145,6 +145,16 @@ export function web3Score (trust: SiteTrust | null): Web3Score | null {
 }
 
 /**
+ * Whether the files of the page came from a web server over plain HTTP with nothing checking them: the page the Unprotected mark stands on, whatever
+ * level the page is shown at, since a developer's override of the level changes what is shown and not what anyone on the path could have written.
+ * A page whose files were checked against hashes its name gave is never one, over whichever transport they came, and a server over HTTPS is not either:
+ * it is unchecked, and it is served in a way the network cannot alter.
+ */
+export function servedUnprotected (trust: SiteTrust | null): boolean {
+  return trust?.server?.protected === false
+}
+
+/**
  * `connection` is `cached` for a cached app, which is neither claim (ADR-0007). Otherwise it is `insecure` for
  * an origin that is not `https://`, and for a page the verifier fetched over plain HTTP under an `https://` name
  * (`NameEvidence.plainHttp`), whatever checked its files afterwards: a DDOC tree vouches for the files, not for

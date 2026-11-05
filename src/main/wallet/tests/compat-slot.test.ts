@@ -65,6 +65,10 @@ describe('taking a connection back', () => {
       ask: async () => {},
       call: async () => null,
       holdQuestion: () => () => {},
+      payGrant: async () => await Promise.reject(new Error('window.ethereum asks for no payment')),
+      noticeSignal: () => new AbortController().signal,
+      declined: () => false,
+      decline: () => {},
       revoke: (code: string, group: string) => { revoked.push(`${code}/${group}`); return true }
     }
     const reply = await ctx.compat?.ethereum?.('https://dapp.example', { method: 'wallet_revokePermissions', params: [{ eth_accounts: {} }] }, tools)
@@ -97,6 +101,10 @@ describe('what feeds a page\'s events', () => {
       ask: async () => {},
       call: async () => [MINE],
       holdQuestion: () => () => {},
+      payGrant: async () => await Promise.reject(new Error('window.ethereum asks for no payment')),
+      noticeSignal: () => new AbortController().signal,
+      declined: () => false,
+      decline: () => {},
       revoke: () => true
     }
     return { ctx, compat, standards, grantListeners, connectionListeners, state, tools }

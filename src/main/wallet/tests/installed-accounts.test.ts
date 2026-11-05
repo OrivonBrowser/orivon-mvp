@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountDescriptor, AccountIntegration } from '../../../contracts/index.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { VAULT_DESCRIPTOR } from '../../passwords/vault-account.js'
+import { compressedPublicKey } from '../../../wallet/keys/secp256k1.js'
+import { createAccountKeyPins } from '../account-key-pins.js'
 import { createInstalledAccounts, LIST_TTL_MS, LIST_WAIT_MS } from '../installed-accounts.js'
 import type { InstalledAccountsDeps } from '../installed-accounts.js'
 
@@ -47,6 +49,33 @@ describe('the Accounts the person installed', () => {
     expect(accounts.sources()[0]?.provider).toBe(first)
     rows[0] = row('a', { declarationHash: 'hash-new' })
     expect(accounts.sources()[0]?.provider).not.toBe(first)
+  })
+
+  it('holds an Account to the first key it answered through a new declaration, a switch off and on, and a new set of Accounts over the same pins', async () => {
+    const pins = createAccountKeyPins({ log: () => {} })
+    const rows = [row('a')]
+    let key = compressedPublicKey(Uint8Array.from({ length: 32 }, (_unused, at) => at + 1))
+    const strike = vi.fn()
+    const start = (): ReturnType<typeof createInstalledAccounts> => createInstalledAccounts({
+      entries: () => rows,
+      revocationOf: () => undefined,
+      callFor: () => async (fn) => fn === 'accountGetKey' ? { ok: true, publicKey: key } : summary,
+      strike,
+      pins
+    })
+    const ask = async (accounts: ReturnType<typeof createInstalledAccounts>): Promise<unknown> =>
+      await accounts.sources()[0]?.provider.accountGetKey('one', { scheme: 'secp256k1-ecdsa', path: 'm/9\'/0\'/0\'/0/0' })
+    const accounts = start()
+    expect(await ask(accounts)).toMatchObject({ ok: true })
+    key = compressedPublicKey(Uint8Array.from({ length: 32 }, (_unused, at) => at + 90))
+    rows[0] = row('a', { declarationHash: 'hash-new' })
+    expect(await ask(accounts)).toEqual({ ok: false, reason: 'failed' })
+    rows[0] = row('a', { state: 'off' })
+    expect(accounts.sources()).toEqual([])
+    rows[0] = row('a')
+    expect(await ask(accounts)).toEqual({ ok: false, reason: 'failed' })
+    expect(await ask(start())).toEqual({ ok: false, reason: 'failed' })
+    expect(strike).toHaveBeenCalledTimes(3)
   })
 
   it('reads a list again only after its time to live, so the wallet does not call an Account for every read', async () => {

@@ -10,10 +10,11 @@ import { createExtensionEntries, restoreExtensionEntries } from '../extension-en
 const ID = 'abcdefghijklmnopabcdefghijklmnop'
 const PRINCIPAL = `chrome-extension://${ID}`
 
-function fakeService (options: { privateSession?: boolean, refuse?: boolean, builtIns?: boolean } = {}): Pick<IntegrationsService, 'change' | 'privateSession'> & { rows: () => readonly IntegrationEntry[] } {
+function fakeService (options: { privateSession?: boolean, refuse?: boolean, builtIns?: boolean, revoked?: string } = {}): Pick<IntegrationsService, 'change' | 'privateSession' | 'revocationFor'> & { rows: () => readonly IntegrationEntry[] } {
   let rows: readonly IntegrationEntry[] = options.builtIns === true ? extensionsSource().reduce<readonly IntegrationEntry[]>((entries, input) => { const edit = add(entries, input); return edit.ok ? edit.entries : entries }, []) : []
   return {
     privateSession: options.privateSession === true,
+    revocationFor: () => options.revoked,
     rows: () => rows,
     change: (edit: RegistryChange): ChangeResult => {
       if (options.refuse === true) return { ok: false, reason: 'not-saved' }
@@ -32,6 +33,25 @@ describe('the row of an installed extension', () => {
     const service = fakeService()
     createExtensionEntries(() => service).record(ENTRY)
     expect(service.rows()).toMatchObject([{ id: PRINCIPAL, principal: PRINCIPAL, type: 'extension', key: 'extension', name: 'Blocker', state: 'on', builtIn: false, uses: [{ code: 'ETH_NET_0_1_READONLY' }] }])
+  })
+
+  it('keeps the site and the file of a copy a site carries, for the list that names it', () => {
+    const service = fakeService()
+    const carrier = { origin: 'https://site.example', hash: 'ab'.repeat(32) }
+    createExtensionEntries(() => service).record({ ...ENTRY, carrier })
+    expect(service.rows()[0]).toMatchObject({ id: PRINCIPAL, carrier, state: 'on' })
+  })
+
+  it('is added off when the list names the copy it carries, so a row that must not run is never on', () => {
+    const service = fakeService({ revoked: 'It reads every page.' })
+    createExtensionEntries(() => service).record({ ...ENTRY, carrier: { origin: 'https://site.example', hash: 'ab'.repeat(32) } })
+    expect(service.rows()).toMatchObject([{ id: PRINCIPAL, state: 'off' }])
+  })
+
+  it('is on whatever the list names when no site carries the extension', () => {
+    const service = fakeService({ revoked: 'It reads every page.' })
+    createExtensionEntries(() => service).record(ENTRY)
+    expect(service.rows()).toMatchObject([{ id: PRINCIPAL, state: 'on' }])
   })
 
   it('is the same row after an update, with its new name and codes, and keeps the person\'s switch', () => {
@@ -82,7 +102,7 @@ describe('the row of an installed extension', () => {
 
   it('never throws, whatever the registry does', () => {
     const logged: string[] = []
-    const broken = { privateSession: false, change: () => { throw new Error('disk gone') } }
+    const broken = { privateSession: false, revocationFor: () => undefined, change: () => { throw new Error('disk gone') } }
     const entries = createExtensionEntries(() => broken, (line) => { logged.push(line) })
     expect(() => { entries.record(ENTRY); entries.setEnabled(ID, false); entries.forget(ID) }).not.toThrow()
     expect(logged).toHaveLength(3)
@@ -141,6 +161,14 @@ describe('the rows put back after a start', () => {
       { id: PRINCIPAL, name: 'Blocker', state: 'on', uses: [{ code: 'ETH_NET_0_1_READONLY' }] },
       { id: `chrome-extension://${other}`, name: 'registry name', state: 'off', uses: [] }
     ])
+  })
+
+  it('puts back the site and the file of a copy a site carries', async () => {
+    const service = fakeService({ revoked: 'It reads every page.' })
+    const hash = 'ab'.repeat(32)
+    const carried: InstalledExtension = { ...installed(ID, false), source: { kind: 'site', origin: 'https://site.example', declarationId: 'blocker', crxPath: 'blocker.crx', hash } }
+    await restoreExtensionEntries(createExtensionEntries(() => service), [carried], async () => facts('Blocker', []))
+    expect(service.rows()).toMatchObject([{ id: PRINCIPAL, state: 'off', carrier: { origin: 'https://site.example', hash } }])
   })
 
   it('puts the same rows back at every start, and gives uBlock Origin none of its own, since its built-in row stands for it', async () => {

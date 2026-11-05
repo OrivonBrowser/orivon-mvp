@@ -3,8 +3,8 @@
 
 import type { CapabilityRequest, WebsiteScore } from '../../contracts/index.js'
 import type { CodeGrantCaller, UseCtx } from '../use-contracts.js'
-import type { CompatEvent, CompatReply, CompatRequest } from './compat-validation.js'
-import type { PayCtx } from './pay-host.js'
+import type { CompatEvent, CompatReply, CompatRequest, WeblnRequest } from './compat-validation.js'
+import type { PayCtx, PayGrant } from './pay-host.js'
 
 /**
  * What `app.requestGrant`'s own dialog needs to know about the calling tab
@@ -86,14 +86,25 @@ export interface CompatTools {
   readonly ask: (codes: readonly string[], groups: readonly string[]) => Promise<void>
   /** Takes the frame's one place for an open question, as `ask` does while it waits, for a notice the shim shows in its stead; `limit` while another question holds it. Returns the release. */
   readonly holdQuestion: () => () => void
+  /** The signal a notice shown in a question's stead ends on: the page no longer waits (`abandoned`), or the question's own clock (`COMPAT_ASK_MS`) ran out. */
+  readonly noticeSignal: () => AbortSignal
+  /** Whether asking for `codes` and `groups` would draw nothing because the person already answered Not now (for these codes or for the visit) and nothing is granted in full. */
+  readonly declined: (codes: readonly string[], groups: readonly string[]) => boolean
+  /** Records a Not now for `codes` and `groups` and for the rest of the visit, as the person's own would be, when the page that asked is still on the origin: the mark a notice leaves in a question's stead. */
+  readonly decline: (codes: readonly string[], groups: readonly string[]) => void
   /** One call of a function of a granted code, as the origin's own `use.call`. */
   readonly call: (code: string, fn: string, args: readonly unknown[]) => Promise<unknown>
   /** Takes one group of a code back from the origin. */
   readonly revoke: (code: string, group: string) => boolean
+  /** The site's right to ask for payments (`PAY_0_1`'s `request` group), asked of the person once per site and held, as `pay.request` takes it; rejects `denied` when the person declined or declined earlier. */
+  readonly payGrant: () => Promise<PayGrant>
 }
 
 /** Answers one request of a shim. It throws nothing the page should read: an error of the shim is a reply with `ok: false`. */
 export type CompatHandler = (origin: string, request: CompatRequest, tools: CompatTools) => Promise<CompatReply>
+
+/** Answers one request of `window.webln`, as a handler does: a failure is a reply with `ok: false`. */
+export type WeblnHandler = (origin: string, request: WeblnRequest, tools: CompatTools) => Promise<CompatReply>
 
 /** Who is waiting for an event: the frame the wait came from, which the shim keeps at most one wait for. */
 export interface CompatWait {
@@ -106,9 +117,10 @@ export interface CompatWait {
  */
 export type CompatWaiter = (origin: string, wait: CompatWait, tools: CompatTools) => Promise<readonly CompatEvent[] | null>
 
-/** The shims main has installed, by the control method that reaches them (`compat.ethereum` is `ethereum`, `compat.bitcoin` is `bitcoin`, `compat.nostr` is `nostr`, `compat.awaitEvent` is `ethereumEvents`). Read live, like the rest of the context. */
+/** The shims main has installed, by the control method that reaches them (`compat.ethereum` is `ethereum`, `compat.bitcoin` is `bitcoin`, `compat.nostr` is `nostr`, `compat.webln` is `webln`, `compat.awaitEvent` is `ethereumEvents`). Read live, like the rest of the context. */
 export interface CompatHost {
   readonly ethereum?: CompatHandler | undefined
+  readonly webln?: WeblnHandler | undefined
   readonly bitcoin?: CompatHandler | undefined
   readonly nostr?: CompatHandler | undefined
   readonly ethereumEvents?: CompatWaiter | undefined

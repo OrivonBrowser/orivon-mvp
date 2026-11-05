@@ -10,7 +10,7 @@ facilitator of [`../../payments/facilitators/direct-transfer.ts`](../../payments
 `uniswap-source.ts` is the built-in Uniswap row (`builtin:uniswap`, "Uniswap (on-chain)"), appended the same way, and the facilitator of
 [`../../payments/facilitators/uniswap.ts`](../../payments/facilitators/uniswap.ts) over that site's reads, which include the one `eth_call` that prices a swap, read through the light client's proven read.
 `holdings.ts` asks the wallet's one balance reader for the first Account's balances, the pinned tokens included. `leg-scores.ts` rates the legs of the routes the planner composed. `executors/` holds the
-executors of the direct transfer, of the Boltz swap, of THORChain and of Uniswap and the ports they reach the world through. `boltz-source.ts` is the Boltz facilitator's row and source, and `swap-store.ts` keeps the swaps it made, so a refund survives a restart.
+executors of the direct transfer, of the Boltz swap, of THORChain and of Uniswap and the ports they reach the world through. `boltz-source.ts` is the Boltz facilitator's row and source, and `swap-store.ts` keeps the swaps it made, so a refund survives a restart. A payment integration the person installed is a facilitator too: `channel-facilitators.ts` makes one from each of the registry's installed payment rows and asks it through the router's internal door as `internal:payments` for the paying site, `facilitator-channel.ts` is the adapter that holds the quote and the steps in memory between the sheet and the executor, and `executors/facilitator-channel.ts` signs the steps it returned and calls a leg done only on a receipt that shows the output token paid to the destination.
 
 | File | Job |
 |---|---|
@@ -21,31 +21,36 @@ executors of the direct transfer, of the Boltz swap, of THORChain and of Uniswap
 | `payment-rules-settings.ts` | `createPaymentRulesSettings`: what the Integrations page may do with the rules, the store's checks plus the ones that need the browser's facts (a rule can name only a facilitator that has a row and a shielding protocol a facilitator that is on offers) |
 | `thorchain-source.ts` | THORChain's row and `FacilitatorSource` |
 | `uniswap-source.ts` | Uniswap's row and `FacilitatorSource`: a coin and the pinned tokens, never the wrapped coin |
-| `holdings.ts` | `createHoldings`: balances read as `internal:payments` for the paying site; `firstHoldingsAccount` picks the Account the popover shows first |
+| `holdings.ts` | `createHoldings`: balances read as `internal:payments` for the paying site; `firstHoldingsAccount` picks the Account the popover shows first; `mainAccountName` names the Account that answers for a code, which a Boltz swap keeps |
 | `runner.ts` | `createPaymentRunner`: carries a confirmed payment out leg by leg while the browser runs and takes it up again at the next launch; `confirmedPayment` is the only way to make what `begin` accepts |
 | `leg-states.ts` | the states of a leg and the only moves between them (`step`), and `eventForPhase`, which turns an executor's phase into a move |
 | `in-progress-model.ts` | the stored payment and leg, and the strict reading of the file (untrusted input; a record that does not fit is kept as text, a THORChain leg's swap included) |
 | `in-progress-store.ts` | `<userData>/payments/in-progress.json`, written whole and atomically; no folder, no file |
-| `prepare-later.ts` | what stands between a later leg and its signature: the earlier leg's delivery, a new quote, the rules of now, the facilitator's `prepare` held to what the payee is owed, and the checks a leg that waited for its signature meets again |
-| `payments-view.ts` | the panel as plain data, and Orivon's own words for every reason a payment stops |
-| `dev-fake-executor.ts` | the test build's fake facilitators and executors and `__orivonDevPayments`, which starts a payment over them |
-| `swap-store.ts` | `openSwapStore`: `<userData>/payments/boltz-swaps.json`, the swaps a Lightning payment made and the next refund key index; a swap is written before the person is asked to lock coins, and the index is written before it is handed out |
+| `prepare-later.ts` | what stands between a later leg and its signature: the earlier leg's delivery, a new quote, the rules of now, the facilitator's `prepare` held to what the payee is owed (a refusal of the payee itself ends the leg as a failed check, never retried, while a failed read of the chain for it is), and the checks a leg that waited for its signature meets again |
+| `payments-view.ts` | the panel as plain data, and Orivon's own words for every reason a payment stops, among them a refund that waits for the Account its swap was made with, by name |
+| `dev-fake-executor.ts` | the test build's fake facilitators and executors (a Lightning leg among them, whose receipt is a preimage) and `__orivonDevPayments`, which starts a payment over them |
+| `swap-store.ts` | `openSwapStore`: `<userData>/payments/boltz-swaps.json`, the swaps a Lightning payment made, each with the name of the Account its refund key is of (a swap kept without one is read without it, and its refund line names no Account), and the next refund key index; a swap is written before the person is asked to lock coins, and the index is written before it is handed out |
 | `boltz-source.ts` | the Boltz row (`builtin:boltz-swap`, "Boltz (built in)") and the `FacilitatorSource` of [`../../payments/facilitators/boltz.ts`](../../payments/facilitators/boltz.ts) over that site's reads, with the wallet's refund keys and the swap store |
 | `pay-request.ts` | `createPayRequests`: the gate a page's `orivon.pay` passes (and `beginInternal`, for a payment main built), the sheet or the notice that stands in for it, and the status a page polls |
 | `pay-offer.ts` | `readOffer`: a request read into what the sheet shows (each way to be paid with its checked address and invoice) and the `PaymentAsk` planning reads |
 | `pay-records.ts` | `createPayRecords`: the payments pages asked for, each readable by its origin alone, with the caps on records and long polls |
 | `pay-sheet.ts` | `PaymentSheet`, the one call that shows the routes and settles when the sheet is closed: types only |
-| `ask-payment.ts` | `createPaymentSheet`: plans the routes of an offer, keeps them ranked and drops those expected to end after the request's deadline, answers the sheet's select, waive and pay (refused once the deadline passed), quotes again at Pay, prepares the first leg and hands the route and the deadline to the runner, and holds the tab until the last leg's signature is asked |
+| `ask-payment.ts` | `createPaymentSheet`: plans the routes of an offer, keeps them ranked and drops those that would end after the request's deadline (a route of one leg by its expected time, a route with a later leg by its worst case), answers the sheet's select, waive (logged, through the console when no log was given) and pay (refused once the deadline passed), quotes again at Pay, has each later leg's facilitator answer for its payee, prepares the first leg (a first leg prepared for less than the payee is owed is not offered again) and hands the route and the deadline to the runner, and holds the tab until the last leg's signature is asked |
 | `payment-plan.ts` | `planRoutes`, `rankPlanned` and `sameSheet`: the routes of an ask over the services, the rules applied or set aside once, and whether a new quote still shows what the person saw |
 | `payment-routes.ts` | the words of a row: the path of the coins, fee, time, grade, the rule line, what a rule a route breaks says, and each leg's custody and "if it stops" lines |
 | `install-payment-sheet.ts` | `createShellPaymentSheet`: the shell's window, the tab's slot and the confirmation sheet behind `PaymentSheet` |
+| `compat-webln.ts` | `createWeblnCompat`: `window.webln.sendPayment` read as a payment: the invoice decoded and checked here (network, amount in whole satoshis, time left for a lockup to confirm), the ask built from the invoice's own amount, the gate entered through `beginInternal`, and the preimage checked against the invoice's payment hash before the page is told |
 | `pay-link.ts` | `createLinkPayer`: a payment that main builds for a `bitcoin:` link, shown in the same sheet as a page's `orivon.pay`, with no page waiting on the answer |
-| `install-pay.ts` | `installPay`: wires the gate to the shell's tabs, the pop-up blocker's record of the person's input and the question panel, and publishes `ctx.payHost` |
+| `install-pay.ts` | `installPay`: wires the gate to the shell's tabs, the pop-up blocker's record of the person's input, the trust the tab's window reads and the question panel, and publishes `ctx.payHost` |
 | `leg-scores.ts` | `createLegScores`: each leg's Web3 Score from the contracts its signatures are for, and the route's weakest-leg score; `legSubject`, `legSubjects` |
-| `executors/executor.ts` | `LegExecutor` (`start`, `advance`, `adopt`, `refund`), `LegState` (its `delivered` is what the leg put in the payee's or the next leg's hands, set by the executor when the leg is done), `ConfirmedLeg`, `LegError` |
+| `channel-facilitators.ts` | `createChannelFacilitators`: a facilitator for each installed payment row (never a built-in one) while the browser can check a receipt, the assets a row can start a route from, and the steps and status the executor asks for |
+| `facilitator-channel.ts` | `createChannelFacilitator`: the quote carries a pair and an amount, `prepare` the destination and refund address, and every answer is read as untrusted; a refused answer strikes the integration with fixed words |
+| `executors/facilitator-channel.ts` | `createChannelExecutor`: re-reads the steps against the quote, signs them through the Account, broadcasts itself, and ends the leg only on a verified receipt of the output token to the destination and, for a payout the facilitator names, only when it carries the person's deposit |
+| `executors/facilitator-payout.ts` | what a payout must show to count for a leg: the Transfer of the output token to the destination from a contract the quote named, and the deposit's id in a log that contract wrote or in the transaction's input |
+| `executors/executor.ts` | `LegExecutor` (`start`, `advance`, `adopt`, `refund`, and `abandon` on an executor that holds bytes to send), `LegState` (its `delivered` is what the leg put in the payee's or the next leg's hands, set by the executor when the leg is done), `ConfirmedLeg`, `LegError` |
 | `executors/direct-transfer.ts` | `createDirectTransferExecutor`: dispatches a leg to the Ethereum or the Bitcoin half |
 | `executors/ethereum-transfer.ts`, `executors/bitcoin-transfer.ts` | the two halves: the checks before a signature, the signature, the held bytes, and what done means |
-| `executors/boltz.ts` | `createBoltzExecutor`: checks the kept swap against the leg, locks the exact amount to the swap address, watches the service's word and the chain, ends on the preimage, and takes the coins back through the refund leaf once the time lock has passed |
+| `executors/boltz.ts` | `createBoltzExecutor`: checks the kept swap against the leg, locks the exact amount to the swap address, watches the service's word and the chain, ends on the preimage (before the time lock passed or after), never fails a leg whose lockup may be locked for a missed read, and takes the coins back through the refund leaf once the time lock has passed, signed with the key the swap was made with |
 | `executors/boltz-ports.ts`, `executors/boltz-router-ports.ts` | the chain reads, the service's status and the refund signature the Boltz executor needs, and the ports over the router's internal door (`BTC_NET_0_1`, `BOLTZ_NET_0_1`, `BTC_0_1`) that fill them |
 | `executors/nonce-ledger.ts` | Ethereum nonces given out one at a time per paying address and chain |
 | `executors/uniswap.ts` | `createUniswapExecutor`: prices again, lets Permit2 take exactly the cap when the input is a token, and signs the router call |
@@ -69,10 +74,15 @@ executor, and it never reads `symbol()` or `decimals()` from a chain.
 
 ## Design notes
 
-**A page's payment passes one gate, in this order, before anything about the person is read** (`pay-request.ts`): the sender is a normal tab
-(an app's hidden child host is not, and is answered `unavailable` with no sheet), the request reads, the tab has no sheet open (`limit`), the
-browser saw a click or key press in that tab and spends it (`denied`: one input, one sheet), and the site holds its right to ask. The call
-then answers with the payment's id and the sheet opens after it, so a page whose call timed out cannot ask again unaware of the first sheet.
+**A page's payment passes one gate, in this order** (`pay-request.ts`). The person's input is read and spent the moment the call arrives, before anything is awaited, so
+a pop-up in the window of the trust read cannot take the same click; a call refused before any sheet is shown, unless the person turned it down, gives the click back, so a page that falls back to opening a window on it may. The sender is a normal tab showing a secure page
+(an app's hidden child host is not a tab, a plain-`http:` page is not secure, and the files of an `https:` name that an unprotected mount served, a `.eth` name loaded
+through its `content.http` record, were open to anyone on the path: each is answered `unavailable` with no question and no sheet). The last is read from the record the tab keeps of the
+document it shows, and the records of the other tabs of its session at that origin, which the verifier's own word on its answers fills (`../verifier/document-loads.ts`), so the site's mount being made again cannot undo it; a tab with no record goes by the mount, through the trust of that tab,
+`servedUnprotected` in [`../browsing/site-trust.ts`](../browsing/site-trust.ts); a trust that cannot be read counts as unprotected. Then the request reads, the tab has no sheet open
+(`limit`), the browser saw a click or key press in that tab (`denied`: one input, one sheet), and the site holds its right to ask. The trust is read again once the person has
+answered, and the call is checked to be still wanted and the tab still on the page after each wait, so a page that was loaded from an unprotected source or has left meanwhile is
+shown no sheet. The call then answers with the payment's id and the sheet opens after it, so a page whose call timed out cannot ask again unaware of the first sheet.
 The input is the browser's record of what reached the tab, never `navigator.userActivation`, which the page can rewrite in its own world.
 
 **Every payment that ends unpaid before the person confirmed a route ends `denied`**, whether they closed the sheet, nothing could pay it or
@@ -97,7 +107,11 @@ reads the signed bytes again before keeping them.
 
 **Quote and prepare are split.** `quote` carries the pair and the amount and reads the chain and the going fee; it tells nobody who pays or
 who is paid, and it serves the ranking and every draw of the sheet. `prepare` runs after Pay (locally for the direct transfer, sending nothing),
-and a prepared leg that differs from the one shown in a fee, an amount or a contract draws the sheet again and waits for a new Pay.
+and a prepared leg that differs from the one shown in a fee, an amount or a contract draws the sheet again and waits for a new Pay. What the payee is owed holds at the
+first leg as at every other: a first leg prepared for less than the next leg takes in (or, for a route of one leg, than the output the person confirmed) is not drawn again
+as the quote but read again as a changed price, so a second Pay never starts a payment that pays the payee less. A facilitator may also answer for a payee before it is
+prepared (`checkDestination`, sending the address to no service), and Pay asks it for every later leg first, so a payee a later leg would refuse (a contract that cannot take
+THORChain's Ether, the zero address, a token contract) is refused while nothing has moved.
 
 **The payment sheet keeps its rows in main.** The sheet's page is sent text and opaque row ids (`r1`, `r2`, ...) and answers with one of
 those ids; a press for any other id, for a row main dimmed or for a row other than the selected one is dropped. A dimmed row can be selected
@@ -106,7 +120,10 @@ that fact with the payment, and the person's rules are never changed. A quote th
 Pay, and what the person pays is the sheet that was shown last: any change of the row, the rules or the price draws the sheet again and
 starts its guard over. A rule set aside once makes the press a double press. Each leg's signature is a sheet of its own (`Step 1 of 2: sign
 the swap`), asked by the runner with the facts of its bytes; the tab is held for the payment from Pay to the last leg's signature, so a
-request the page raises meanwhile is asked after the route, never as one of its steps.
+request the page raises meanwhile is asked after the route, never as one of its steps. Nothing the page does ends the hold: a navigation
+cancels the requests it had made, a request it raises afterwards is held in turn, and a payment parked for its signature keeps the tab, so no
+sheet of the page can be asked ahead of a leg's. The sheet is not drawn again over a document that replaced the asking one, and each sheet of a
+held tab returns the keyboard to the window's chrome when it closes, so the page's focus events tell it nothing of the legs.
 
 **A row ends at the shortened destination address.** The last leg pays the address the accept names (an invoice, for Lightning) and an
 earlier leg pays the person's own address; the full address is under Details, and the asker appears in the header alone.
@@ -140,10 +157,10 @@ a read that fails in that case leaves the leg as it was.
 
 **A payment in progress.** `runner.ts` keeps a payment's state in `in-progress.json` before the step the state describes, with the signed bytes
 of a leg in the same write that moves it to `broadcast`, so after a crash a leg is either sent again from the held bytes or asked for a signature
-nobody gave. A later leg is prepared when its turn comes, from what the earlier leg delivered, and goes on only if it pays the payee what was confirmed (`pays-less` otherwise); a leg that waited for its signature meets the facilitator, rule and quote checks again before it is asked. The request's deadline is kept with the payment: the runner asks no signature at or after it (`deadline-passed`). Its signature is asked on the paying tab while that
+nobody gave. A later leg is prepared when its turn comes, from what the earlier leg delivered, and goes on only if it pays the payee what was confirmed (`pays-less` otherwise); a leg that waited for its signature meets the facilitator, rule and quote checks again before it is asked. The request's deadline is kept with the payment: the runner asks no signature at or after it (`deadline-passed`). Held bytes are not sent once the deadline has passed unless the network already has them (`LegExecutor.abandon`, on every executor that holds bytes to send: it answers whether the network knows the txid, and a leg it does not know, past the grace a node needs to show a pending transaction, ends with what it reserved handed back, a nonce or a swap; when the network cannot say, or inside the grace, the leg waits and sends nothing; the time after which an executor will not send on its own, a THORChain deposit's ten minutes, a Uniswap quote's end, a Boltz invoice's, only ends a leg sooner). The deadline's timer is armed for at most the longest delay a timer counts and armed again when it wakes early. Its signature is asked on the paying tab while that
 tab is on the paying site; otherwise the call carries `background`, and the wallet asks over `orivon://wallet/activity`
-(`../wallet/asking-place.ts`). A no to a forward signature fails the payment; a closed sheet parks it until Ask again; a refund that is answered no
-stays `refund-pending` and is asked again at the next launch. `resumePayments()` takes the file up once the first window exists. The rules and the
+(`../wallet/asking-place.ts`), which is also where a later leg is asked at once when its sheet on the tab closed with no answer. A no to a forward signature fails the payment; a closed sheet parks it until Ask again; a refund that is answered no
+stays `refund-pending` and is asked again at the next launch; a refund due while another Account is main is not asked at all (`RefundAccountError`): it waits as `waiting-refund-account`, the panel names the Account the swap was made with and says to make it the main Account and press Ask again, and no way to sign with an Account that is not main exists; one whose lockup the chain shows claimed ends the payment paid. `resumePayments()` takes the file up once the first window exists. The rules and the
 fee pricing come from `providePaymentRules`; with none provided no rule is set. A private session has no file and no runner.
 
 **What done means.**
@@ -155,6 +172,17 @@ fee pricing come from `providePaymentRules`; with none provided no rule is set. 
 - Bitcoin: the leg is done at one confirmation, as the person's Bitcoin node reports it. A transaction the node does not know is sent again, and after
   three days unknown the leg is failed, so a page is never told "paid" for a transaction the mempool dropped. One block is *provisional*; the number
   to settle it is how often a one-block transaction was reorganised away in a season of use.
+
+**A leg of an installed facilitator is done when the person's node shows the output reach the destination for the person's deposit.** In the person's own
+transaction that is a Transfer log of the output token. In a transaction the facilitator's `status` names it is that Transfer too, sent by a contract the quote
+named (never a pinned token, and a quote that names Permit2, a router or quoter or batcher Orivon's decoders pin, or a pinned token other than the one paid in, is
+dropped), mined at a block no earlier than the person's, not the payout that ended another leg, and carrying the id of the person's own deposit transaction: whole
+in a topic or in the data of a log a contract the quote named wrote, or in the transaction's input. The input is read through the light client's proven read of
+`eth_getTransactionByHash` (`ports.eth.input`, the one read added for this, listed as proven in `eth-rpc-params.ts`) and counts only when the client checked it.
+Another payer's transfer to the same payee carries none of this, so it never ends the leg. A payout that does not carry the id leaves the leg `confirming`, and the
+runner raises its slow-payment card for a leg that does not end. The payouts that ended legs are read back from the file of payments at each launch, finished legs
+included, before any leg is carried on. A facilitator that pays by a contract of its own writes the deposit's id when it pays; one that pays from an account puts it
+in the payout's input.
 
 **A payment is made from the first address of the main group.** The holdings sum the first 20 main addresses of each chain; the executor checks the
 paying address's own balance before it asks for a signature and refuses when it does not hold enough, so a person whose funds sit on other

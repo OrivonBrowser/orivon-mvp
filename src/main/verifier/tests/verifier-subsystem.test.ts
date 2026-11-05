@@ -24,7 +24,7 @@ class FakeProcess extends EventEmitter {
 const electron = vi.hoisted(() => ({ forks: [] as unknown[], userData: '' }))
 const remove = vi.hoisted(() => vi.fn())
 const devNames = vi.hoisted(() => ({ names: [] as string[] }))
-const registered = vi.hoisted(() => ({ beforeRequest: [] as Array<(details: unknown, current: unknown) => Promise<unknown>>, beforeSendHeaders: 0, stamps: [] as Array<(details: unknown, current: { requestHeaders: Record<string, string> }) => Promise<{ requestHeaders: Record<string, string> }>> }))
+const registered = vi.hoisted(() => ({ headersReceived: [] as Array<{ order: number, filter: { urls: string[], types?: string[] } }>, beforeRequest: [] as Array<(details: unknown, current: unknown) => Promise<unknown>>, beforeSendHeaders: 0, stamps: [] as Array<(details: unknown, current: { requestHeaders: Record<string, string> }) => Promise<{ requestHeaders: Record<string, string> }>> }))
 
 vi.mock('electron', () => ({
   app: {
@@ -43,6 +43,7 @@ vi.mock('../../sessions/web-request-owner.js', () => ({
   webRequestOwnerFor: () => ({
     onBeforeSendHeaders: (_order: number, _filter: unknown, _matches: unknown, run: (typeof registered.stamps)[number]) => { registered.beforeSendHeaders += 1; registered.stamps.push(run); return { remove } },
     onBeforeRequest: (_order: number, _filter: unknown, _matches: unknown, run: (details: unknown, current: unknown) => Promise<unknown>) => { registered.beforeRequest.push(run); return { remove } },
+    onHeadersReceived: (order: number, filter: { urls: string[], types?: string[] }) => { registered.headersReceived.push({ order, filter }); return { remove } },
     onCompleted: () => ({ remove }),
     onResponseStarted: () => ({ remove }),
     onErrorOccurred: () => ({ remove })
@@ -95,6 +96,7 @@ describe('the verifier subsystem', () => {
     registered.beforeRequest.length = 0
     registered.beforeSendHeaders = 0
     registered.stamps.length = 0
+    registered.headersReceived.length = 0
     remove.mockClear()
     tabs.open = []
     delete process.env['ORIVON_ETH_LIGHT_CLIENT']
@@ -508,6 +510,18 @@ describe('the verifier subsystem', () => {
     expect(registered.beforeSendHeaders).toBe(1)
     expect(registered.beforeRequest).toHaveLength(1)
     expect(remove).not.toHaveBeenCalled()
+  })
+
+  it('listens, first among a session\'s handlers, to every answer the verifier gives a tab, a file as well as a page, on each session a website can load in', async () => {
+    await launch()
+    const { announceWebsiteSession } = await import('../../sessions/website-sessions.js')
+    announceWebsiteSession({} as never, 'nym')
+    expect(registered.headersReceived).toHaveLength(2)
+    for (const { order, filter } of registered.headersReceived) {
+      expect(order).toBe(0)
+      expect(filter.types, 'a file of an unprotected mount is heard as well as a page').toBeUndefined()
+      expect(filter.urls.every((url) => url.startsWith('https://*.'))).toBe(true)
+    }
   })
 
   it('marks the requests of the tunnel profile\'s session as a tunnel-profile website\'s and strips the mark from every other session\'s', async () => {

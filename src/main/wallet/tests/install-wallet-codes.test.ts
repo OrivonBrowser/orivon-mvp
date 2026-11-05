@@ -32,9 +32,10 @@ async function setup (options: { privateSession?: boolean, phrase?: boolean } = 
   }
   const signer = new SignerService()
   const supervisor = { unlock: async (id: string, hex: string) => signer.unlock(id, hex), request: async (id: string, job: never) => await signer.request(id, job), onStarting: () => () => {}, onGone: () => () => {}, processInfo: () => undefined }
-  const integrations = createIntegrationsService({ userData: profile(), privateSession: options.privateSession ?? false, log: () => {} })
+  const userData = profile()
+  const integrations = createIntegrationsService({ userData, privateSession: options.privateSession ?? false, log: () => {} })
   integrations.seedBuiltIns(describeBuiltins({ modules: OFFICIAL_MODULES }))
-  const ctx: SubsystemContext = createSubsystemContext({} as unknown as App)
+  const ctx: SubsystemContext = createSubsystemContext({ getPath: () => userData } as unknown as App)
   const standards = createStandardsService()
   publishStandards(ctx, standards)
   publishIntegrations(ctx, integrations)

@@ -75,7 +75,7 @@ lower-case hexadecimal digits.
 | `account` | Key holding and signing | `descriptors` (required), `hid?` | `page` |
 | `crypto` | One crypto code each; the browser keeps exactly one per code | `codes` | `page` |
 | `address-list` | Addresses for a crypto code | `codes` | `page` |
-| `payment` | Payment legs such as `atomic-swap:BTC>XMR` | `legs` | `page` |
+| `payment` | Payment legs such as `swap:ETH>USDC`, answered over `FACILITATOR_0_1` | `legs` | `page` |
 | `network-node` | Network codes, with fallback among the nodes the person has | `codes`, `local?`, `runner?` | `page` |
 | `tunnel` | A stream to host:port for the browser's own traffic | `kinds` (`tcp`, `udp`) | `page` |
 | `name-resolution` | The records of a namespace such as `.sol` | `namespaces` | `page` |
@@ -112,7 +112,7 @@ the person accepted it, never from the site's current manifest.
 
 | Group | Rows | Types, by what they are keyed on |
 |---|---|---|
-| Exclusive | One row is active; a row added beside an active one is idle | `crypto` per code, `tunnel` per scope, `dashboard` (not its `widget:<id>` keys), `link-scheme` per scheme |
+| Exclusive | One row is active; a row added beside an active one is idle, and an installed `dashboard` is idle whatever else is active, since only choosing it, after its question, makes it the dashboard | `crypto` per code, `tunnel` per scope, `dashboard` (not its `widget:<id>` keys), `link-scheme` per scheme |
 | Ordered | Tried in the person's order; a new row lands below the last | `network-node` per code, `name-resolution` per namespace, `data-gathering` per record type, `web3-score` |
 | Additive | Every row that is on is available | `account`, `address-list` per code, `payment`, `extension`, `library`, `standard`, `catalogue`, `search`, and a `dashboard` widget (`widget:<id>`) |
 
@@ -308,6 +308,7 @@ store of their own (`integrations/bundles/<originHash>/`). They are pinned once 
 | Search | The address is one a search can be made with: `https`, with `%s` where the search goes |
 | Standard | The module is among the site's files, hashes to the declaration's hash, validates, defines the declared code, and a WebAssembly decoder it carries passes its own vectors in the decoder host |
 | Network node | A node that runs as a page names its page (an entry), and one that runs as a component names its module. Either is started as a host of its own over the files already pinned for it, so its tests run against what would be added. The standards the site defines in the same install count beside the browser's own, so a node is tested against the code its site defines. A component's Worker is given no network in that host, and each socket it opens is refused, so its glue may name sockets and a test that needs an answer from the network is one the author marks `live` |
+| Payment | Every route it declares is one the browser's executors can carry out (a swap between a coin or a pinned token and a pinned token on Ethereum), it uses no code that reaches the person's keys or payments, every code it uses is defined beside it or by Orivon, and its page, started as a host of its own over the files just pinned, answers `FACILITATOR_0_1` as the standard says ('This version of Orivon can pay from Ether or a token it knows, into a token it knows, so it cannot offer atomic-swap:BTC>XMR.'). It is never carried into a private window |
 
 An integration that provides a code also runs the vectors of the module that defines it. The tests that passed are kept in
 the record and shown as 'Checked: N tests passed'. 'Verified implementation' needs every vector that ran to pass and at
@@ -458,6 +459,10 @@ What a list does, with no question to the person:
 - **At start and when a newer list arrives,** every installed row it names is `off`, and its health reads 'Turned off by
   Orivon: <reason>'. Its host, if one runs, leaves at once and the data it stored stays. A revoked active row of an exclusive
   group hands its place to the built-in beside it. A built-in is never named.
+- **An extension a Web3site carries is named by the file or the site it was added with.** A `hash` entry for the file its
+  declaration pinned, or an `origin` entry for the site, turns the extension off at start and when a newer list arrives, and
+  it is not loaded at the next start; turning it on is refused as for any revoked row, and removing it is allowed. An extension
+  from the store, a file or a folder has no site and no declaration, so the list names nothing of it.
 - **A revoked row is not switched on,** made the active one or added again. The router and the providers of the standards
   registry skip it. A standard whose code or module is named leaves the live registry at once.
 - **An install of a revoked integration is refused** with 'Orivon has turned this integration off: <reason>', before any

@@ -40,6 +40,7 @@ vi.mock('../../sessions/web-request-owner.js', () => ({
     onBeforeSendHeaders: () => ({ remove }),
     onBeforeRequest: (_order: number, _filter: unknown, _matches: unknown, run: (details: unknown, current: unknown) => Promise<unknown>) => { registered.beforeRequest.push(run); return { remove } },
     onCompleted: () => ({ remove }),
+    onHeadersReceived: () => ({ remove }),
     onResponseStarted: () => ({ remove }),
     onErrorOccurred: () => ({ remove })
   })

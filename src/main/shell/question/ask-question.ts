@@ -10,6 +10,7 @@
 import { dialog, type MessageBoxOptions } from 'electron'
 import { crossingAnchor, promptAnchor } from '../actions/prompt-anchor.js'
 import { requestSlot } from '../../overlays/tab-slots.js'
+import { isWidgetPage } from '../../dashboard/widget-pages.js'
 import type { ShellWindow, WindowRegistry } from '../window-registry.js'
 import { QUESTION_OVERLAY, QUESTION_SHEET_OVERLAY, holdQuestion, releaseQuestion } from './question-overlay.js'
 import { isPageKind, needsToolbar, normaliseSpec, type QuestionResult, type QuestionSpec } from './question-spec.js'
@@ -76,7 +77,8 @@ export function createAskQuestion (deps: AskQuestionDeps): AskQuestion {
   function resolveTab (target: QuestionTarget): { window: ShellWindow, tabId: string } | undefined | 'gone' {
     if (target.window !== undefined && target.tabId !== undefined) return { window: target.window, tabId: target.tabId }
     if (target.contents !== undefined) {
-      if (isDestroyed(target.contents)) return 'gone'
+      // A widget's page is in no tab: drawn over the tab in front, its question would read as that tab's own.
+      if (isDestroyed(target.contents) || isWidgetPage(target.contents)) return 'gone'
       const found = deps.windows.findTab(target.contents as never)
       if (found !== null) return found
     }

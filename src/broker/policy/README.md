@@ -3,7 +3,8 @@
 **What lives here.** The security-critical decisions, as pure functions: capability matching,
 private-address classification, path confinement, origin derivation, the update decision table.
 
-**What it depends on.** [`src/contracts/`](../../contracts/), types only.
+**What it depends on.** [`src/contracts/`](../../contracts/), types only, and `tldts` (a pure lookup in the public-suffix list,
+which `extension-permission-words.ts` asks whether a wildcard host names a whole top-level name).
 
 **What it must never import.** **`electron`, `node:fs`, `node:net`, `node:dns`, or anything
 that performs I/O.** This is what lets `createBroker({ dial, resolve, now, fs, keychain })` run
@@ -29,7 +30,9 @@ gate (code-guidelines Rule 3: one matcher, not two that can drift apart on the s
 **[`extension-permission-words.ts`](extension-permission-words.ts) is the one place the words for
 an extension's permissions live.** `PERMISSION_WORDS` and `hostWords` are read by
 `describeExtensionInstall`, the permission prompt and the details page, so the three never word
-one permission differently.
+one permission differently. `isAllSitesPattern` is also the one answer to 'does this reach every site': `<all_urls>`, a bare
+wildcard host, and a wildcard over a whole top-level name or public suffix (`*.com`, `*.eth`, `*.co.uk`, by `isSuffixWildcard`),
+which the site-access list refuses for the same reason.
 
 **[`extension-install-description.ts`](extension-install-description.ts) words the install question and nothing else.**
 It turns the manifest facts into rows (host access, API permissions, the standards an extension uses, the Web3 Score line) and

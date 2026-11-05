@@ -12,6 +12,7 @@ import type { IntegrationsService } from '../integrations/integrations-service.j
 import type { ExtensionFacts } from './extensions-view.js'
 import { readExtensionFacts } from './extensions-view-runner.js'
 import type { InstalledExtension } from './registry.js'
+import { carrierOf } from './revoked-extensions.js'
 
 const KEY = 'extension'
 export const principalOf = (id: string): string => `chrome-extension://${id}`
@@ -24,6 +25,8 @@ export interface ExtensionEntry {
   readonly installedAt: number
   /** The codes its manifest asks for. */
   readonly codes: readonly string[]
+  /** The site and the file's hash of a copy a Web3site carries: what the revocation list names the extension by. */
+  readonly carrier?: { readonly origin: string, readonly hash: string }
 }
 
 export interface ExtensionEntries {
@@ -36,7 +39,7 @@ export interface ExtensionEntries {
 }
 
 /** `service` is read at each change: the registry is published after the extensions start, so an install before that finds none and the start puts every row back. */
-export function createExtensionEntries (service: () => Pick<IntegrationsService, 'change' | 'privateSession'> | undefined, log: (message: string) => void = (message) => { console.warn(message) }): ExtensionEntries {
+export function createExtensionEntries (service: () => Pick<IntegrationsService, 'change' | 'privateSession' | 'revocationFor'> | undefined, log: (message: string) => void = (message) => { console.warn(message) }): ExtensionEntries {
   /** A row that is not there is nothing to log: only a row that exists and could not change is. */
   const apply = (what: string, edit: RegistryChange): void => {
     const held = service()
@@ -50,10 +53,13 @@ export function createExtensionEntries (service: () => Pick<IntegrationsService,
   }
   /** The edit of a switch: on the built-in row when the extension is one the build ships, else on the extension's own row. */
   const switched = (id: string, enabled: boolean): RegistryChange => (rows) => setState(rows, builtInRowOf(id) ?? { id: principalOf(id), key: KEY }, enabled ? 'on' : 'off')
+  /** Whether the list names the copy a site carries. Its row is then added off: the registry refuses any change that leaves a named row running. */
+  const named = (entry: ExtensionEntry): boolean =>
+    entry.carrier !== undefined && service()?.revocationFor({ origin: entry.carrier.origin, hashes: [entry.carrier.hash], codes: [] }) !== undefined
   return {
     record: (entry) => {
       if (builtInRowOf(entry.id) !== undefined) apply(entry.id, switched(entry.id, true))
-      else apply(entry.id, (rows) => addExtension(rows, { id: entry.id, name: entry.name, uses: entry.codes.map((code) => ({ code })), installedAt: entry.installedAt }))
+      else apply(entry.id, (rows) => addExtension(rows, { id: entry.id, name: entry.name, uses: entry.codes.map((code) => ({ code })), installedAt: entry.installedAt, ...(entry.carrier === undefined ? {} : { carrier: entry.carrier }), ...(named(entry) ? { off: true } : {}) }))
     },
     // A built-in row is never removed: the extension's going leaves it off.
     forget: (id) => { apply(id, builtInRowOf(id) === undefined ? (rows) => remove(rows, { id: principalOf(id), key: KEY }) : switched(id, false)) },
@@ -69,7 +75,8 @@ export async function restoreExtensionEntries (
 ): Promise<void> {
   for (const extension of installed) {
     const facts = await read(extension)
-    entries.record({ id: extension.id, name: facts.resolvedName === '' ? extension.name : facts.resolvedName, installedAt: extension.installedAt, codes: facts.manifestFacts?.requestedCodes ?? [] })
+    const carrier = carrierOf(extension.source)
+    entries.record({ id: extension.id, name: facts.resolvedName === '' ? extension.name : facts.resolvedName, installedAt: extension.installedAt, codes: facts.manifestFacts?.requestedCodes ?? [], ...(carrier === undefined ? {} : { carrier }) })
     if (!extension.enabled) entries.setEnabled(extension.id, false)
   }
 }

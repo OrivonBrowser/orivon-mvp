@@ -103,6 +103,23 @@ describe('parseRegistry: a publisher the model does not write', () => {
   })
 })
 
+describe('parseRegistry: the judgement kept with an extension', () => {
+  const carried = { ...BASE, source: { kind: 'site', origin: 'https://bisq.eth', declarationId: 'blocker', crxPath: 'blocker.crx', hash: 'a'.repeat(64) }, updater: { kind: 'site' } } as const
+
+  it('round-trips the level and the provider, and an entry with none stays without', () => {
+    const entries: InstalledExtension[] = [{ ...carried, judgement: { level: 3, by: 'Attila' } }, BASE]
+    expect(parseRegistry(serializeRegistry(entries))).toEqual({ entries, corrupt: false })
+  })
+
+  it('is read as none when it is not a level from 1 to 4 and a provider\'s name, rather than as a level nobody gave', () => {
+    for (const judgement of [{ level: 0, by: 'Attila' }, { level: 5, by: 'Attila' }, { level: 3.5, by: 'Attila' }, { level: '3', by: 'Attila' }, { level: 3 }, { level: 3, by: '' }, { level: 3, by: 7 }, 'L3', null, []]) {
+      const parsed = parseRegistry(JSON.stringify({ extensions: [{ ...carried, judgement }] }))
+      expect(parsed.corrupt).toBe(false)
+      expect(parsed.entries[0]).toEqual(carried)
+    }
+  })
+})
+
 describe('parseRegistry: corrupt input fails closed to empty, never throws', () => {
   const cases: ReadonlyArray<{ label: string, raw: string }> = [
     { label: 'not JSON at all', raw: 'this is not json{{{' },

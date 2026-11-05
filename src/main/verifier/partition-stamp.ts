@@ -8,6 +8,8 @@ import { NAVIGATION_HEADER, NAVIGATION_SECRET, PARTITION_HEADER, ROUTE_HEADER } 
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { RUN_LAST, webRequestOwnerFor } from '../sessions/web-request-owner.js'
 import type { LoadChoice, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
+import { documentLoads } from './document-loads-store.js'
+import { noteDocumentAnswer } from './document-loads.js'
 import { failedFiles } from './failed-files-store.js'
 import { noteCompletedFile } from './failed-files.js'
 import { originOf, requestPartition, withLoadChoice, withNavigation, withPartition, withRoute } from './partition.js'
@@ -71,5 +73,17 @@ export function installPartitionStamp (target: Session, tunnel: TunnelRoute | un
 export function installFileFailureWatch (target: Session): void {
   webRequestOwnerFor(target).onCompleted(verifiedHostFilter(), targetsVerifiedHost, (details) => {
     noteCompletedFile(failedFiles, details, (id) => { const found = webContents.fromId(id); return found === undefined || found.isDestroyed() ? undefined : found })
+  })
+}
+
+/**
+ * Notes, for each tab, how the verifier said the files of its page were served (`document-loads.ts`): from the answer to the tab's main frame, and from any
+ * later answer of an unprotected mount for the same origin, so no `types` narrows the filter. First among the handlers of a session and read from the answer
+ * as the network delivered it, so no handler after it can say it for the verifier.
+ */
+export function installDocumentLoadWatch (target: Session): void {
+  webRequestOwnerFor(target).onHeadersReceived(0, verifiedHostFilter(), targetsVerifiedHost, (details, current) => {
+    noteDocumentAnswer(documentLoads, details, (id) => { const found = webContents.fromId(id); return found === undefined || found.isDestroyed() ? undefined : found })
+    return current
   })
 }

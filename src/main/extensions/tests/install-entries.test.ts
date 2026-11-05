@@ -6,6 +6,7 @@ import AdmZip from 'adm-zip'
 import type { ExtensionEntries, ExtensionEntry } from '../extension-entries.js'
 import { installFromFile, installFromFolder, type CarriedScore } from '../install-runner.js'
 import { setEnabled, uninstall } from '../install-lifecycle.js'
+import { readRegistry } from '../registry-runner.js'
 import { ALWAYS_ALLOW, ALWAYS_DENY, FIXTURE_MANIFEST, fakeSession, withTempDir, writeFixtureFolder } from './install-runner-fixtures.js'
 
 function recorder (): ExtensionEntries & { readonly calls: string[], readonly recorded: ExtensionEntry[] } {
@@ -91,5 +92,47 @@ describe('the score line of the install question', () => {
 
   it('is not shown for a file other than the one it was given for', async () => {
     expect(await scoreLine(() => ({ score: { ...JUDGED, fileSha256: sha256(Buffer.from('another copy')) } }))).toBe('Web3 Score: not judged')
+  })
+})
+
+describe('the judgement an install keeps with the extension', () => {
+  const zipBytes = (): Buffer => {
+    const zip = new AdmZip()
+    zip.addFile('manifest.json', Buffer.from(JSON.stringify(FIXTURE_MANIFEST)))
+    return zip.toBuffer()
+  }
+  const sha256 = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
+
+  async function kept (options: (bytes: Buffer) => { readonly score?: CarriedScore }): Promise<unknown> {
+    let judgement: unknown
+    await withTempDir(async (root) => {
+      const bytes = zipBytes()
+      const path = join(root, 'carried.zip')
+      writeFileSync(path, bytes)
+      const { session } = fakeSession()
+      const userDataPath = join(root, 'userData')
+      const outcome = await installFromFile({ userDataPath, session, prompt: ALWAYS_ALLOW }, path, undefined, options(bytes))
+      if (!outcome.installed) throw new Error(outcome.reason)
+      judgement = readRegistry(userDataPath)[0]?.judgement
+    })
+    return judgement
+  }
+
+  it('is the level and the provider the question showed, for the copy it was given for', async () => {
+    expect(await kept((bytes) => ({ score: { level: 3, by: 'Attila', carrier: 'bisq.eth', fileSha256: sha256(bytes) } }))).toEqual({ level: 3, by: 'Attila' })
+  })
+
+  it('is none for an install the question showed no judgement for: no score, or a score given for other bytes', async () => {
+    expect(await kept(() => ({}))).toBeUndefined()
+    expect(await kept(() => ({ score: { level: 3, by: 'Attila', carrier: 'bisq.eth', fileSha256: sha256(Buffer.from('another copy')) } }))).toBeUndefined()
+  })
+
+  it('is none for a folder', async () => {
+    await withTempDir(async (root) => {
+      const { session } = fakeSession()
+      const userDataPath = join(root, 'userData')
+      expect((await installFromFolder({ userDataPath, session, prompt: ALWAYS_ALLOW }, writeFixtureFolder(root, FIXTURE_MANIFEST))).installed).toBe(true)
+      expect(readRegistry(userDataPath)[0]?.judgement).toBeUndefined()
+    })
   })
 })

@@ -44,7 +44,8 @@ describe('installFromSite: a copy a site carries, held to the hash its declarati
       const outcome = await installFromSite({ userDataPath, session, prompt: question.prompt }, declared(crx))
       if (!outcome.installed) throw new Error(outcome.reason)
       expect(outcome.entry.id).toBe(crx.id)
-      expect(question.asked.map((description) => description.title)).toEqual(['Add “Carried Blocker” to Orivon?'])
+      expect(question.asked.map((description) => description.title)).toEqual(['Add “Carried Blocker” from https://bisq.eth?'])
+      expect(question.asked[0]?.rows?.carried).toBe('Carried by: https://bisq.eth, not from the Chrome Web Store')
       expect(loaded.has(crx.id)).toBe(true)
       const [entry] = readRegistry(userDataPath)
       expect(entry?.source).toEqual({ kind: 'site', origin: ORIGIN, declarationId: 'blocker', crxPath: 'blocker.crx', hash: sha256(crx.bytes) })
@@ -110,7 +111,7 @@ describe('installFromSite: a copy a site carries, held to the hash its declarati
       const crx = buildCrx(archive.toBuffer(), dev)
       const question = asking(false)
       await installFromSite({ userDataPath: join(root, 'userData'), session, prompt: question.prompt }, declared(crx))
-      expect(question.asked[0]?.title).toBe('Add “Localized Blocker” to Orivon?')
+      expect(question.asked[0]?.title).toBe('Add “Localized Blocker” from https://bisq.eth?')
       expect(question.asked[0]?.message).toBe('Blocks things.')
     })
   })
@@ -144,7 +145,21 @@ describe('installFromSite: a copy a site carries, held to the hash its declarati
         const { session } = fakeSession()
         await installFromSite({ userDataPath: join(root, `userData-${String(lines.length)}`), session, prompt: async (description) => { lines.push(description.rows?.score ?? ''); return false } }, declared(crx, score === undefined ? {} : { score }))
       }
-      expect(lines).toEqual(['Web3 Score: L3 (Attila), for the copy bisq.eth carries', 'Web3 Score: not judged'])
+      expect(lines).toEqual(['Web3 Score: L3 (Attila), for the copy bisq.eth carries', 'Web3 Score: not judged, for the copy https://bisq.eth carries'])
+    })
+  })
+
+  it('keeps the judgement the question showed with the extension, level and provider, and none when the copy had none', async () => {
+    await withTempDir(async (root) => {
+      const crx = carriedCrx(MANIFEST, makeRsaKeyPair())
+      const kept: unknown[] = []
+      for (const score of [{ level: 3, by: 'Attila', carrier: 'bisq.eth' } as const, undefined]) {
+        const userDataPath = join(root, `userData-${String(kept.length)}`)
+        const { session } = fakeSession()
+        expect((await installFromSite({ userDataPath, session, prompt: ALWAYS_ALLOW }, declared(crx, score === undefined ? {} : { score }))).installed).toBe(true)
+        kept.push(readRegistry(userDataPath)[0]?.judgement)
+      }
+      expect(kept).toEqual([{ level: 3, by: 'Attila' }, undefined])
     })
   })
 
@@ -212,6 +227,21 @@ describe('updateFromSite: a new version arrives only under a new pinned hash, an
       const [entry] = readRegistry(ctx.userDataPath)
       expect(entry?.version).toBe('1.1.0')
       expect(entry?.source).toMatchObject({ kind: 'site', hash: sha256(next.bytes) })
+    })
+  })
+
+  it('judges again at an update: the new version\'s judgement replaces the old, and a version with none clears it', async () => {
+    await withTempDir(async (root) => {
+      const dev = makeRsaKeyPair()
+      const { session } = fakeSession()
+      const ctx: InstallContext = { userDataPath: join(root, 'userData'), session, prompt: ALWAYS_ALLOW }
+      const judged = (level: 1 | 2 | 3 | 4, by: string) => ({ score: { level, by, carrier: 'bisq.eth' } })
+      expect((await installFromSite(ctx, declared(carriedCrx(MANIFEST, dev), judged(3, 'Attila')))).installed).toBe(true)
+      expect(readRegistry(ctx.userDataPath)[0]?.judgement).toEqual({ level: 3, by: 'Attila' })
+      expect(await updateFromSite(ctx, declared(carriedCrx({ ...MANIFEST, version: '1.1.0' }, dev), judged(4, 'Kann')))).toMatchObject({ kind: 'updated' })
+      expect(readRegistry(ctx.userDataPath)[0]?.judgement).toEqual({ level: 4, by: 'Kann' })
+      expect(await updateFromSite(ctx, declared(carriedCrx({ ...MANIFEST, version: '1.2.0' }, dev)))).toMatchObject({ kind: 'updated' })
+      expect(readRegistry(ctx.userDataPath)[0]?.judgement).toBeUndefined()
     })
   })
 

@@ -37,6 +37,18 @@ describe('add', () => {
     expect(rowsOf(accepted(add(off, installed(cryptoDeclaration('second', ['XMR_0_1']), 'XMR_0_1'))), 'crypto', 'XMR_0_1')).toEqual(['FIRST:off', 'SECOND:on'])
   })
 
+  it('starts an installed dashboard idle, whatever else is on, so only choosing it makes it the dashboard', () => {
+    const newTab = builtIn('newtab', 'dashboard', 'dashboard')
+    const home = installed({ type: 'dashboard', id: 'home', name: 'Home', entry: 'home.html' }, 'dashboard')
+    const second = installed({ type: 'dashboard', id: 'second', name: 'Second', entry: 'home.html' }, 'dashboard', { origin: 'https://second.example' })
+    expect(rowsOf(seeded(newTab, home), 'dashboard', 'dashboard')).toEqual(['NEWTAB:on', 'Home:idle'])
+    const switchedOff = accepted(setState(seeded(newTab, home), { id: 'builtin:newtab', key: 'dashboard' }, 'off'))
+    expect(rowsOf(switchedOff, 'dashboard', 'dashboard')).toEqual(['NEWTAB:off', 'Home:idle'])
+    expect(rowsOf(accepted(add(switchedOff, second)), 'dashboard', 'dashboard')).toEqual(['NEWTAB:off', 'Home:idle', 'Second:idle'])
+    expect(activeFor(accepted(add(switchedOff, second)), 'dashboard', 'dashboard')).toBeUndefined()
+    expect(rowsOf(seeded(home), 'dashboard', 'dashboard')).toEqual(['Home:idle'])
+  })
+
   it('turns an additive row on, and makes the first address list of a code the default of that code', () => {
     const entries = seeded(
       installed(addressListDeclaration('first', ['BTC_0_1', 'ETH_0_1']), 'BTC_0_1'),
@@ -204,11 +216,11 @@ describe('setState', () => {
   })
 
   it('refuses ask in an exclusive group, and makes the row that was on idle when another goes on', () => {
-    const entries = seeded(installed({ type: 'dashboard', id: 'home', name: 'Home' }, 'dashboard'), installed({ type: 'dashboard', id: 'other', name: 'Other' }, 'dashboard'))
-    expect(rowsOf(entries, 'dashboard', 'dashboard')).toEqual(['Home:on', 'Other:idle'])
-    expect(setState(entries, { id: installedId('home'), key: 'dashboard' }, 'ask')).toEqual({ ok: false, reason: 'wrong-state' })
-    const next = accepted(setState(entries, { id: installedId('other'), key: 'dashboard' }, 'on'))
-    expect(rowsOf(next, 'dashboard', 'dashboard')).toEqual(['Home:idle', 'Other:on'])
+    const entries = seeded(installed(cryptoDeclaration('home', ['XMR_0_1']), 'XMR_0_1'), installed(cryptoDeclaration('other', ['XMR_0_1']), 'XMR_0_1'))
+    expect(rowsOf(entries, 'crypto', 'XMR_0_1')).toEqual(['HOME:on', 'OTHER:idle'])
+    expect(setState(entries, { id: installedId('home'), key: 'XMR_0_1' }, 'ask')).toEqual({ ok: false, reason: 'wrong-state' })
+    const next = accepted(setState(entries, { id: installedId('other'), key: 'XMR_0_1' }, 'on'))
+    expect(rowsOf(next, 'crypto', 'XMR_0_1')).toEqual(['HOME:idle', 'OTHER:on'])
   })
 
   it('refuses a row that does not exist', () => {
@@ -584,6 +596,8 @@ describe('a one-list type (data gathering)', () => {
 })
 
 describe('addExtension', () => {
+  const HASH_A = 'a'.repeat(64)
+  const HASH_B = 'b'.repeat(64)
   const ID = 'abcdefghijklmnopabcdefghijklmnop'
   const OTHER = 'ponmlkjihgfedcbaponmlkjihgfedcba'
   const PRINCIPAL = `chrome-extension://${ID}`
@@ -618,6 +632,22 @@ describe('addExtension', () => {
     const second = accepted(addExtension(first, { ...input, name: 'Blocker 2', uses: [], installedAt: 99 }))
     expect(second).toHaveLength(1)
     expect(second[0]).toMatchObject({ name: 'Blocker 2', uses: [], installedAt: 5, order: 0 })
+  })
+
+  it('keeps the site and the file hash of a copy a site carries, and takes the new hash with an update', () => {
+    const carrier = { origin: 'https://site.example', hash: HASH_A }
+    const first = accepted(addExtension(seeded(), { ...input, carrier }))
+    expect(first[0]).toMatchObject({ carrier })
+    const second = accepted(addExtension(first, { ...input, carrier: { origin: carrier.origin, hash: HASH_B } }))
+    expect(second[0]?.carrier).toEqual({ origin: carrier.origin, hash: HASH_B })
+    expect(accepted(addExtension(seeded(), input))[0]).not.toHaveProperty('carrier')
+  })
+
+  it('can add the row switched off, which an extension Orivon turned off needs, and leaves an existing row\'s switch alone', () => {
+    const off = accepted(addExtension(seeded(), { ...input, off: true }))
+    expect(off[0]?.state).toBe('off')
+    const on = accepted(addExtension(seeded(), input))
+    expect(accepted(addExtension(on, { ...input, off: true }))[0]?.state).toBe('on')
   })
 
   it('refuses what is not an extension id, an empty name, and a time that is not a time', () => {
