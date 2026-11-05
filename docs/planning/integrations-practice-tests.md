@@ -5273,3 +5273,17 @@ PT-IX-01-1  The status chip stands left of the level mark with an even gap, read
   Evidence:  A screenshot of the pill at each width in each theme on each system
   Status:    open
 ````
+### IX-07 One Web3 mark style that every surface imports, so a change in one place changes all
+
+````
+PT-IX-07-1  The mark and the shield look the same in the address bar, the Web3 Score card, the payment sheet, the question panel and the site info, in both themes, on Windows and macOS
+  Added:     2026-11-05, IX-07, branch wip/int-IX-07
+  Check:     That the Web2, Web2.5, Web3, Web? and Unprotected marks and the four level colours of the shield read the same on every surface that draws them, from the one stylesheet, on each system's own fonts and display
+  Why here:  The end-to-end specs and the pixel comparison run on Linux only; the stylesheet is shared by six entries, and only a person on Windows and on macOS sees whether the card's smaller mark (18px, with the dot's ring) and the bar's mark (20px) read as one style, and whether the colours hold in both themes
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a Web3 Score provider that scores a site at Level 3 or 4 (a fixture name will do), a plain http:// page served over a .eth name's content.http record for Unprotected, and the system theme switched between light and dark
+  Steps:     1. Open a standard https site and read the mark in the address bar. 2. Press the mark and read the Web3 Score card: the four level rows, each with its shield and its mark, and the gray Web? mark in the note. 3. Open a site scored Level 3 or 4 and read the bar's mark and the shield's colour. 4. Open the Unprotected page, press Pay to open the payment sheet, and read the red mark there and in the bar. 5. Open a question a site raises (an install or a code grant) from a scored site and read the shield beside the asker. 6. Open the site info on each page and read the shield. 7. Repeat in the other theme
+  Expected:  The same colours on every surface: Level 1 red, 2 orange, 3 yellow, 4 green; Web2 orange, Web2.5 yellow, Web3 green, Web? gray, Unprotected a solid red plate with white text and a white dot. The card's marks are two pixels lower than the bar's and carry the same ring round the dot; nothing else differs between the card and the bar
+  Failure:   A mark or a shield without its colour on one surface: that entry does not import the shared stylesheet. A mark in the card without the ring round its dot, or taller than the bar's: the card lost its small modifier
+  Evidence:  A screenshot of each surface in each theme on each system
+  Status:    open
+````
