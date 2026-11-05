@@ -5357,3 +5357,31 @@ PT-IX-03-1  A group lists the rows that serve its code as real rows, and one swi
   Evidence:  A screenshot of the page after steps 1, 2 and 3 on each system, and the screen reader's reading of the two Helios rows
   Status:    open
 ````
+
+### IX-04 Every integration row says what it uses
+
+````
+PT-IX-04-1  Built-in rows say which codes they use, and say so in amber when nothing answers one, on Windows and macOS
+  Added:     2026-11-05, IX-04, branch wip/int-IX-04
+  Check:     That the line "Uses ..." sits under the name of every row that uses a code, the same in Network nodes, Name resolution, Crypto and Address lists, that it names the code as the row declares it, and that it turns amber with "nothing answers it" when a needed code has no answer.
+  Why here:  The unit tests prove the facts and the words, and the end-to-end specs read the text at one window size. Only a run on each system shows how the line wraps or is cut at the system's text size, whether the amber reads on the system's theme, and that the rows of the three lists keep their edges with a second grey line.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and Helios on. Open orivon://integrations.
+  Steps:     1. Open Network nodes and read the Chainlink prices row. 2. Open Name resolution and read the ENS row. 3. Open Crypto and read Orivon Ethereum and Orivon Bitcoin. 4. Open Network nodes and switch Helios off, then read the Chainlink prices row, then Name resolution and read the ENS row. 5. Switch Helios on.
+  Expected:  Step 1: under "Built in" the grey line reads Uses ETH_NET_0_1_READONLY, and no line reads "through your Ethereum node". Step 2: the ENS row reads Uses ETH_NET_0_1_READONLY. Step 3: Orivon Ethereum reads Uses ETH_NET_0_1_READONLY and Orivon Bitcoin reads Uses BTC_NET_0_1_READONLY when there is one, in grey. Step 4: both rows read Uses ETH_NET_0_1_READONLY: nothing answers it, in amber, and their status reads Needs setup. Step 5: both lines go back to grey with no "nothing answers it".
+  Failure:   A row of one list with no line while the others have it: that list draws its rows its own way. The old words "through your Ethereum node" anywhere: the hand-written note is back. An amber line while the status of the row is Working, or the reverse: the list and the health read different facts.
+  Evidence:  A screenshot of each step on each system
+  Status:    open
+````
+
+````
+PT-IX-04-2  An integration chosen for another alone is named on its row, and the row goes back to the code when the chosen one stops answering, on Windows and macOS
+  Added:     2026-11-05, IX-04, branch wip/int-IX-04
+  Check:     That a row of an installed integration reads the name of the integration the person chose for it, not the code, that its page and its row say the same, and that a chosen integration that is switched off leaves the row reading the code with an amber line naming the one that stopped answering.
+  Why here:  The end-to-end spec drives the choice and the switch with the pointer on Linux. Only a person on each system sees the amber line at the system's text size beside the row's other lines, and reads whether the two places tell one story.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile, Helios on and a second Ethereum node installed (any node that provides ETH_NET_0_1_READONLY). An installed integration that uses ETH_NET_0_1_READONLY, with the person's grant for it. Open orivon://integrations.
+  Steps:     1. Open the integration's page, press Change under its use of the Ethereum network and choose the second node. 2. Go back to its type's list and read its row. 3. Switch the second node off and read the row, then open the integration's page. 4. Switch the second node on, and on the integration's page choose the browser default.
+  Expected:  Step 1: the use reads answered by the second node, and "Chosen for this integration alone." appears. Step 2: the row reads Uses and the name of the second node. Step 3: the row reads Uses ETH_NET_0_1_READONLY with an amber line "<node> is chosen for ETH_NET_0_1_READONLY but is not answering"; the page says answered by Helios and carries the same amber sentence. Step 4: the row reads Uses ETH_NET_0_1_READONLY with no amber line.
+  Failure:   The row naming the second node in step 3: the list ignores that the router no longer asks it. The row reading the code in step 2: the list does not read the integration's grant. An amber line on the row with none on the page, or the reverse: the two do not share their facts.
+  Evidence:  A screenshot of the row and of the page after each step on each system
+  Status:    open
+````

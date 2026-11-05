@@ -151,6 +151,32 @@ it('shows who an installed integration is, what it earned at install, what it ma
   }
 }, QA_TEST_TIMEOUT_MS * 2)
 
+it('says on the row in the list what the page of the integration says it uses: the code, the integration chosen for it alone, and a chosen one that stopped answering', async () => {
+  const { app, chrome } = await launch({ seedProfile: (dir: string) => { seedDesk(dir, { providerOverrides: { [READ]: 'builtin:spare-node' } }) } })
+  try {
+    const list = await openIntegrations(app, chrome, '/type/network-node')
+    const desk = list.locator('.irow', { hasText: 'Price desk' }).first()
+    const uses = async (): Promise<string[]> => await texts(desk, '.row-uses')
+    const lost = async (): Promise<string[]> => await texts(desk, '.row-uses-warn')
+    // A row says what it uses outside the note, whatever its type's list puts on the second line.
+    expect(await uses()).toEqual(['Uses Spare node, BTC_NET_0_1_READONLY when there is one'])
+    expect(await lost()).toEqual([])
+
+    // The chosen row is turned off: the router asks the browser-wide order again, and the row says so.
+    expect(await request(list, { type: 'setState', id: 'builtin:spare-node', key: READ, state: 'off' })).toEqual({ ok: true })
+    expect(await waitFor(async () => (await uses())[0] === 'Uses ETH_NET_0_1_READONLY, BTC_NET_0_1_READONLY when there is one')).toBe(true)
+    expect(await lost()).toEqual(['Spare node is chosen for ETH_NET_0_1_READONLY but is not answering'])
+
+    // The page of the integration reads the same facts.
+    const page = await openEntry(app, chrome, DESK_ID)
+    expect(await useLines(page)).toEqual(['Ethereum network (read) · answered by Helios', 'Bitcoin network · no provider yet'])
+    expect(await texts(page, '#section-uses .uses-warn')).toEqual(["Spare node is chosen for ETH_NET_0_1_READONLY but is not answering. The browser's order answers it instead."])
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
+
 it('reads the badge from what ran at install: verified, passed only refusals, passed some, and not checked', async () => {
   const states: Array<{ run?: typeof RAN, verification: string | undefined, chip: boolean }> = [
     { run: RAN, verification: 'Verified implementation · 12 tests passed at install', chip: true },
