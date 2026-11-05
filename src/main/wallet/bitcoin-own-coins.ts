@@ -55,7 +55,7 @@ export function paymentsOwnBitcoin (service: Pick<WalletService, 'siteAddress' |
 
 /**
  * A fresh address of the Account and list the wallet pays Bitcoin from, with the path it is derived at: an index no caller or group holds, kept
- * before it is returned. Null when the wallet cannot name one, and then nothing was handed out that a caller could use.
+ * before it is returned and listed for the balance, which reads it wherever its index lies. Null when the wallet cannot name one, and then nothing was handed out that a caller could use.
  */
 export function paymentsFreshBitcoin (service: Pick<WalletService, 'freshAddress' | 'accountOf'>): () => Promise<{ readonly address: string, readonly path: string } | null> {
   return async () => {

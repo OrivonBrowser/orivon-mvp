@@ -6,7 +6,7 @@
 // own failover would let a node lower in the order answer under the label of the first. A balance is 'verified' only when the
 // built-in light client says it checked every answer shown (`ProvenRead.proven`), never from a setting or a connection level.
 import type { TriageState } from '../../wallet/address-groups.js'
-import { MAIN_GROUP_ID, MAX_ADDRESSES, indexOf } from '../../wallet/address-groups.js'
+import { MAIN_GROUP_ID, MAX_ADDRESSES, indexOf, ownIndexesOf } from '../../wallet/address-groups.js'
 import { decodeBalancesOf, encodeBalancesOf, MULTICALL3 } from '../../wallet/eth/eth-token-calls.js'
 import type { PinnedToken } from '../../wallet/eth/tokens.js'
 import { MAINNET_CHAIN_ID, pinnedTokensOf, SEPOLIA_CHAIN_ID } from '../../wallet/eth/tokens.js'
@@ -117,12 +117,14 @@ interface Line {
 }
 
 /**
- * The indexes of the main addresses: the first `MAX_ADDRESSES` of the code, less every index a group other than the main one holds.
- * An index belongs to one group on every list and account, so leaving it out leaves out the address of any list there.
+ * The indexes the wallet reads for a code: the first `MAX_ADDRESSES`, then every index taken for the person's own receiving
+ * (`takeUnusedIndex`), wherever it lies, less every index a group other than the main one holds. An index belongs to one group on every
+ * list and account, so leaving it out leaves out the address of any list there. A site's separate address is never among them.
  */
 export function mainIndexes (triage: TriageState, code: string): number[] {
   const separate = new Set(triage.groups.filter((group) => group.id !== MAIN_GROUP_ID).flatMap((group) => indexOf(group, code) ?? []))
-  return Array.from({ length: MAX_ADDRESSES }, (_, index) => index).filter((index) => !separate.has(index))
+  const range = Array.from({ length: MAX_ADDRESSES }, (_, index) => index)
+  return [...new Set([...range, ...ownIndexesOf(triage, code)])].filter((index) => !separate.has(index))
 }
 
 /** Runs `work` over `items`, at most `width` at a time, stopping at the first failure. */

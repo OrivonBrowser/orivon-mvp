@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { MAX_ADDRESSES, allocateGroup, emptyTriageState } from '../../../wallet/address-groups.js'
+import { MAX_ADDRESSES, allocateGroup, counterOf, emptyTriageState, takeUnusedIndex } from '../../../wallet/address-groups.js'
 import type { TriageState } from '../../../wallet/address-groups.js'
 import type { CallTicket, TrackedCallInfo } from '../../standards/call-tracker.js'
 import type { ProvenRead } from '../../standards/builtin-providers/eth-net.js'
@@ -117,7 +117,41 @@ describe('the main indexes', () => {
   })
 })
 
+/** A state whose counter stood at `last` when an index was taken for the person's own receiving, so the index taken is `last`. */
+function withOwn (code: 'BTC_0_1', last: number): TriageState {
+  const taken = takeUnusedIndex({ ...emptyTriageState(), next: { [code]: last } }, code)
+  if (!taken.ok) throw new Error(taken.reason)
+  expect(counterOf(taken.state, code) - 1).toBe(last)
+  return taken.state
+}
+
+describe('the own indexes', () => {
+  it('follow the main range, and the address of a separate group allocated after them is not among them', () => {
+    const made = allocateGroup(withOwn('BTC_0_1', 25), { id: 'site', label: 'site', codes: ['BTC_0_1'] })
+    if (!made.ok) throw new Error(made.reason)
+    expect(mainIndexes(made.state, 'BTC_0_1')).toEqual([...Array.from({ length: MAX_ADDRESSES }, (_, at) => at), 25])
+    expect(mainIndexes(made.state, 'ETH_0_1')).toHaveLength(MAX_ADDRESSES)
+  })
+
+  it('count once when they lie in the main range, and not at all when a separate group holds the index', () => {
+    expect(mainIndexes(withOwn('BTC_0_1', 4), 'BTC_0_1')).toHaveLength(MAX_ADDRESSES)
+    const base = withOwn('BTC_0_1', 25)
+    const grouped: TriageState = { ...base, groups: [...base.groups, { id: 'odd', label: 'odd', indexes: { BTC_0_1: 25 } }] }
+    expect(mainIndexes(grouped, 'BTC_0_1')).toHaveLength(MAX_ADDRESSES)
+  })
+})
+
 describe('reading balances', () => {
+  it('adds up the coins at an address taken for the person\'s own receiving at index 25, which lies past the twenty main addresses', async () => {
+    const h = harness()
+    const triage = withOwn('BTC_0_1', 25)
+    const snapshot = await h.balances.read(h.query({ triage }))
+    expect(h.derived.filter(([code]) => code === 'BTC_0_1').map(([, index]) => index)).toContain(25)
+    expect(snapshot.bitcoin).toMatchObject({ state: 'ready', units: sumTo(MAX_ADDRESSES) + 26n })
+    expect(h.routed.filter((call) => call.fn === 'getUTXOs').map((call) => call.args[0])).toContain('btc25')
+  })
+
+
   it('asks as the internal principal it is given and shows the built-in read to the tracker under it', async () => {
     const h = harness()
     const snapshot = await h.balances.read(h.query())

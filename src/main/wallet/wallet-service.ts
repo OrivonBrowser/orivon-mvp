@@ -50,7 +50,8 @@ export interface WalletService {
   siteAddress: (principal: string, code: string) => Promise<SiteAddressResult>
   /**
    * An address of `code` that no caller or group holds, on the Account and the list `principal` is given: the code's next unused index,
-   * kept before it is returned, so it is never handed to anyone else. Its `groupId` is the principal's own, and the group does not hold it.
+   * kept before it is returned, so it is never handed to anyone else, and listed among the state's own indexes, so the balance reads it wherever it lies.
+   * Its `groupId` is the principal's own, and the group does not hold it.
    */
   freshAddress: (principal: string, code: string) => Promise<SiteAddressResult>
   /** The lists a caller may choose among for `code`, default first, as the account that would answer can derive them. */

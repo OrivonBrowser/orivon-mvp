@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  MAIN_GROUP_ID, MAX_ADDRESSES, allocateGroup, choiceFor, counterOf, emptyTriageState, ensureIndex, forgetAccountChoices, forgetAllSites, forgetSite, groupOf, indexOf,
-  isValidLabel, renameGroup, setSiteChoice, takeUnusedIndex
+  MAIN_GROUP_ID, MAX_ADDRESSES, MAX_OWN_INDEXES, allocateGroup, choiceFor, counterOf, emptyTriageState, ensureIndex, forgetAccountChoices, forgetAllSites, forgetSite, groupOf, indexOf,
+  isValidLabel, ownIndexesOf, renameGroup, setSiteChoice, takeUnusedIndex
 } from '../address-groups.js'
 import type { TriageEdit, TriageState } from '../address-groups.js'
 import { parseTriageState } from '../triage-state.js'
@@ -251,6 +251,23 @@ describe('an index taken for an address no group holds', () => {
     expect(taken.next).toEqual({ [ETH]: 1, [BTC]: 1 })
     expect(taken.groups).toEqual(base.groups)
     expect(taken.choices).toEqual(base.choices)
+  })
+
+  it('keeps every index it took, lowest first and per code, so the balance can read it wherever it lies', () => {
+    let state = group(ok(ensureIndex(emptyTriageState(), MAIN_GROUP_ID, BTC)), 'site', [BTC])
+    for (let taken = 0; taken < 3; taken++) state = ok(takeUnusedIndex(state, BTC))
+    state = ok(takeUnusedIndex(state, ETH))
+    expect(ownIndexesOf(state, BTC)).toEqual([MAX_ADDRESSES + 1, MAX_ADDRESSES + 2, MAX_ADDRESSES + 3])
+    expect(ownIndexesOf(state, ETH)).toEqual([0])
+    expect(ownIndexesOf(emptyTriageState(), BTC)).toEqual([])
+  })
+
+  it('is refused once a code has taken as many as the balance may read, and the state is left as it was', () => {
+    let state = ok(ensureIndex(emptyTriageState(), MAIN_GROUP_ID, BTC))
+    for (let taken = 0; taken < MAX_OWN_INDEXES; taken++) state = ok(takeUnusedIndex(state, BTC))
+    expect(ownIndexesOf(state, BTC)).toHaveLength(MAX_OWN_INDEXES)
+    expect(takeUnusedIndex(state, BTC)).toEqual({ ok: false, reason: 'too-many' })
+    expect(takeUnusedIndex(state, ETH).ok).toBe(true)
   })
 
   it('is refused for a code that is not one, and when the indexes of the code are used up', () => {
