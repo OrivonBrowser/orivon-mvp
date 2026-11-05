@@ -102,9 +102,30 @@ export interface UseRouter {
   call (call: UseCall, abandoned: AbortSignal): Promise<unknown>
 }
 
+/** What the person answered when asked again about grants a page whose document came over plain HTTP is about to use. */
+export interface HeldUseAnswer {
+  /** The person did not let the page keep what it asked about: Not now or any way out but a press of Load. Everything asked about is already taken back. */
+  readonly refused: boolean
+  /** The codes a group was taken back from, by a switch left off or by a refusal. */
+  readonly takenBack: readonly string[]
+}
+
+/**
+ * The re-ask of a code grant at its use: a grant given while a site's files were checked is asked about again when a page that came over plain
+ * HTTP, which anyone on the path can change, is about to use it. Main's: it knows how the page's document was served and which grants the load-time
+ * hold would ask about (`src/main/verifier/unchecked-source.ts`). The transport only puts the question where a frame has one open at a time.
+ */
+export interface HeldUse {
+  /** Whether a request for `codes` (narrowed to `groups` when the page narrowed) from this page asks anything. Synchronous, so a request that asks nothing takes no question place. */
+  readonly needed: (origin: string, caller: CodeGrantCaller, codes: readonly string[], groups: readonly string[] | undefined) => boolean
+  /** Puts the question and applies the answer: grants switched off or refused are taken back, the rest are kept as given under plain HTTP. Rejects `closed` when the page leaves or the question is withdrawn. */
+  readonly ask: (origin: string, codes: readonly string[], groups: readonly string[] | undefined, caller: CodeGrantCaller, abandoned: AbortSignal) => Promise<HeldUseAnswer>
+}
+
 /** What `use.request` and `use.call` need from main: its standards service, of which the transport reads only the router a page reaches. */
 export interface UseCtx {
   readonly askCodeGrant?: CodeGrantAsker | undefined
+  readonly heldUse?: HeldUse | undefined
   readonly standards?: { readonly useRouter: UseRouter } | undefined
 }
 
@@ -155,6 +176,11 @@ export interface BrokerUseMethods {
   holders (code: string): readonly string[]
   /** One group, or every group of the code when `group` is absent; whether anything was removed. */
   revoke (origin: string, code: string, group?: string): boolean
+  /**
+   * The person let a page that came over `under` keep a grant they gave while the files were checked: the row is kept as it is, with that word, so a load over that
+   * transport or a stronger one does not ask about it again. Main's alone, no transport calls it. Whether the row was there.
+   */
+  confirmGivenUnder (origin: string, code: string, group: string, under: GivenUnder): boolean
   granted (origin: string): readonly CodeGrant[]
   /**
    * Whether the site holds any code grant now, this-time or remembered. Synchronous and free of side effects, for the check made on

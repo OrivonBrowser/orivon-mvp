@@ -29,7 +29,7 @@ function stubUse (calls: BrokerCall[], overrides: Partial<BrokerUseMethods>): Br
     return implementation(origin, ...args)
   }) as BrokerUseMethods[K]
   return {
-    plan: member('plan'), grant: member('grant'), revoke: member('revoke'), granted: member('granted'), hasGrantsSync: member('hasGrantsSync'),
+    plan: member('plan'), grant: member('grant'), revoke: member('revoke'), confirmGivenUnder: member('confirmGivenUnder'), granted: member('granted'), hasGrantsSync: member('hasGrantsSync'),
     declineFor: member('declineFor'), handleFor: member('handleFor'), authorize: member('authorize'),
     handleForPrincipal: member('handleForPrincipal'), authorizePrincipal: member('authorizePrincipal'),
     grantPrincipal: member('grantPrincipal'), forgetPrincipal: member('forgetPrincipal'), endIntegrationVisit: member('endIntegrationVisit'), forgetCodeEverywhere: member('forgetCodeEverywhere'), holders: member('holders'),

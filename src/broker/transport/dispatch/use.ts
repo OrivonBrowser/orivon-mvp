@@ -1,7 +1,7 @@
 // use.request / use.call / use.cancel, split out of ../ipc.ts's dispatch() switch -- see ./id.ts's header for the seam this
 // and its siblings share. The rules these three enforce are in ../README.md section Design notes.
 
-import type { CodeGrantAnswer, CodeGrantCaller, CodeGrantPlan, UseCall, UseCtx } from '../../use-contracts.js'
+import type { CodeGrantAnswer, CodeGrantCaller, CodeGrantPlan, HeldUseAnswer, UseCall, UseCtx } from '../../use-contracts.js'
 import { fail, isOrivonErrorLike } from '../../errors.js'
 import type { Broker } from '../../broker-contracts.js'
 import { isUseCallParams, isUseCancelParams, isUseRequestParams, answerRuleBroken } from '../use-validation.js'
@@ -89,7 +89,33 @@ export async function askForCodes (broker: Broker, origin: string, params: UseRe
     broker.use.grant(origin, plan, answer, { declineLeftOff: true, ...(answer.givenUnder === undefined ? {} : { givenUnder: answer.givenUnder }) })
     if (answer.decision === 'not-now') throw fail('denied', 'the request was declined')
   }
+  if (principalKind(origin) !== 'extension') await askHeldAgain(broker, plan.origin, origin, params, ctx, frame, caller, abandoned)
   return plan
+}
+
+/**
+ * A code the person gave while the site's files were checked is asked about again when a page that came over plain HTTP asks for it: that page
+ * is one anyone on the path could have written. Main says whether there is anything to ask (`needed`), which costs no question place; the
+ * question takes the frame's place as any other does. A refusal answers as a Not now does, and a code taken back is not asked about again
+ * this visit, so a page cannot ask until the person gives in.
+ */
+async function askHeldAgain (broker: Broker, principal: string, origin: string, params: UseRequestParams, ctx: UseCtx | undefined, frame: object | null, caller: CodeGrantCaller, abandoned: AbortSignal): Promise<void> {
+  const held = ctx?.heldUse
+  if (held === undefined || !held.needed(origin, caller, params.codes, params.groups)) return
+  const release = openQuestion(frame, principal)
+  let answer: HeldUseAnswer
+  try {
+    answer = await held.ask(origin, params.codes, params.groups, caller, abandoned)
+  } catch (error) {
+    throw isOrivonErrorLike(error) ? error : fail('unavailable', 'the question was not answered')
+  } finally {
+    release()
+  }
+  if (!caller.stillOn(origin)) throw fail('closed', 'the page that asked has left')
+  for (const code of answer.takenBack) {
+    if (answer.refused || !broker.use.granted(origin).some((grant) => grant.code === code)) broker.use.declineFor(origin, code)
+  }
+  if (answer.refused) throw fail('denied', 'the request was declined')
 }
 
 /**
