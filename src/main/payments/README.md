@@ -21,7 +21,7 @@ executors of the direct transfer, of the Boltz swap, of THORChain and of Uniswap
 | `payment-rules-settings.ts` | `createPaymentRulesSettings`: what the Integrations page may do with the rules, the store's checks plus the ones that need the browser's facts (a rule can name only a facilitator that has a row and a shielding protocol a facilitator that is on offers) |
 | `thorchain-source.ts` | THORChain's row and `FacilitatorSource` |
 | `uniswap-source.ts` | Uniswap's row and `FacilitatorSource`: a coin and the pinned tokens, never the wrapped coin |
-| `holdings.ts` | `createHoldings`: the Ether and the pinned tokens read as `internal:payments` for the paying site, and the Bitcoin a payment can spend (the coins of the receive address it pays from and of its change address); `firstHoldingsAccount` picks the Account the popover shows first; `mainAccountName` names the Account that answers for a code, which a Boltz swap keeps |
+| `holdings.ts` | `createHoldings`: the Ether and the pinned tokens read as `internal:payments` for the paying site, and the Bitcoin a payment can spend (the coins of the receive address it pays from, of its change address and of the addresses the wallet took for the person's own receiving, a Boltz refund's); `firstHoldingsAccount` picks the Account the popover shows first; `mainAccountName` names the Account that answers for a code, which a Boltz swap keeps |
 | `runner.ts` | `createPaymentRunner`: carries a confirmed payment out leg by leg while the browser runs and takes it up again at the next launch; it re-exports the names of `confirmed-payment.ts` |
 | `confirmed-payment.ts` | `PaymentPlan`, `ConfirmedPayment` and `confirmedPayment`, the only way to make what the runner's `begin` accepts (a Lightning invoice in the all-capitals form of a QR code is kept in lower case), and `isConfirmedPayment`, which `begin` asks |
 | `leg-states.ts` | the states of a leg and the only moves between them (`step`), and `eventForPhase`, which turns an executor's phase into a move |
@@ -186,8 +186,10 @@ included, before any leg is carried on. A facilitator that pays by a contract of
 in the payout's input.
 
 **A payment is made from the first address of the main group.** The holdings count the Ether and the tokens of the first 20 main addresses of the chain, and the Bitcoin
-of the paying address and its change address alone, which is all a payment can build from: a coin at another address of the person's own, a Boltz refund's included,
-is in the wallet's total and not in the holdings, so the planner offers no route it could not pay. The balance reader is asked for Ethereum alone then
+of the paying address, its change address and the addresses the wallet took for the person's own receiving (a Boltz refund's, unless a separate group holds the index),
+which is all a payment can build from, so the planner offers no route it could not pay and a refunded coin funds the next payment. The payment that spends a
+refund's coin names its index to the sealed signer, which derives the key and signs only when it is the key the input's script pays to; the change still goes to the
+change address of the paying address. The balance reader is asked for Ethereum alone then
 (`BalanceQuery.chains`), so the Bitcoin addresses of the person's own, those taken for refunds among them, are not read twice on the site's allowance of calls. The executor checks the
 paying address's own balance before it asks for a signature and refuses when it does not hold enough, so a person whose funds sit on other
 addresses is told so after Pay.

@@ -52,7 +52,7 @@ main addresses, what they hold and the last things it signed, built by `wallet-s
 | `triage-store.ts` | `createTriageStore`: the address groups and counters in `<userData>/wallet/triage.json` (no loopback choice is written); a file it cannot read is set aside and its indexes kept; memory only in a private session, whose separate groups count from a random point at or above 2^30 (`privateSeparateStart`) |
 | `net-reads.ts` | `createNetReads`: the Crypto's chain, transaction and Bitcoin reads under `internal:wallet`, bound to the read-only codes and capped per site; its `broadcast` sends a payment the person just confirmed |
 | `wallet-decode.ts` | `createWalletDecoder`: the module's decoder run per call, with the Bitcoin decoder bound to the caller's addresses |
-| `btc-context.ts` | `btcContextOf`: the scripts the person owns (and the address a swap refund pays, which the Crypto proved) and the network, for the Bitcoin decoder |
+| `btc-context.ts` | `btcContextOf`: the scripts the person owns (the receive addresses of the own indexes a payment names and the address a swap refund pays, which the Crypto proved) and the network, for the Bitcoin decoder |
 | `operation-rating.ts` | `rateOperation`: the operation score shown on a sheet; "not rated" unless both the contract and the address that gains power have a score |
 | `confirm-facts.ts` | `factsFromLine`: a decoder's line as the sheet's headline, rows and chips; `withNotes` adds words that came with a request as rows of its own box |
 | `connections.ts` | `createConnections`: `<userData>/wallet/connections.json`, one `{principal, code, connectedAt, how, switchedOff}` per grant, `switchedOff` naming the groups the person took back; `forget(origin)` (the record and the address choices of the site and its integrations) and `forgetAllSites()`; memory only in a private session, and no page whose grants are not written is written |
@@ -211,8 +211,9 @@ and every index the triage state lists as taken for the person's own receiving (
 whatever its index), less every index a separate group holds, so no node sees a site's separate address beside the person's others.
 The list is what the wallet itself handed out, not a scan past the highest index taken: a scan would reach the separate addresses
 too. A code takes at most 100 such indexes (`MAX_OWN_INDEXES`, one more address on every read each), and past it the wallet refuses
-to give another rather than give an address the balance would not read. A payment spends from the address it was given and its change
-address alone, so coins at an own address beyond them are shown and counted, and are not spent by a payment. A caller that takes a chain's
+to give another rather than give an address the balance would not read. A payment spends from the address it was given, its change
+address and the receive address at each of those own indexes no separate group holds (`WalletService.ownIndexes`): only the payments principal, only on the
+built-in mnemonic Account, and only for an index an input of the transaction names, so a site, an integration and another Account never spend them. A caller that takes a chain's
 amount from another reader names the chains it wants (`chains`), and the others are neither derived nor asked; a read of some chains is a flight of its
 own that waits for the others of the account and network, so the addresses are never asked twice. It takes the
 principal it reads as from its caller, walks the person's order of nodes with the router's provider option and labels the

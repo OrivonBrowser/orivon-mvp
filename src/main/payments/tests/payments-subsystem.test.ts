@@ -288,7 +288,7 @@ describe('the Boltz executor the services build', () => {
 })
 
 describe('what the person holds for a payment, after a refund went to an address of their own', () => {
-  it('counts the coins a payment can spend and not the refund\'s, so the planner does not fund a route from them, while the wallet\'s total counts both', async () => {
+  it('counts the refund\'s coins beside the payment address\'s and its change, so the planner funds a route from them, and the wallet\'s total reads the refund\'s too', async () => {
     const wallet = await walletFixture()
     expect(await wallet.service.siteAddress(PAYMENTS_PRINCIPAL, 'BTC_0_1')).toMatchObject({ ok: true })
     expect(wallet.triage.edit((state) => allocateGroup(state, { id: 'site', label: 'site', codes: ['BTC_0_1'] }))).toMatchObject({ ok: true })
@@ -320,7 +320,7 @@ describe('what the person holds for a payment, after a refund went to an address
     try {
       const r = services({ readers: () => readers, callInternal: () => callInternal, triage: wallet.triage.state })
       const held = await r.services.holdings(SITE)
-      expect(held).toEqual([{ asset: { code: 'BTC_0_1', asset: 'BTC' }, balance: 47_000n }])
+      expect(held).toEqual([{ asset: { code: 'BTC_0_1', asset: 'BTC' }, balance: 947_000n }])
 
       const account = await firstHoldingsAccount(wallet.service)
       if (account === undefined) throw new Error('no account')
@@ -330,8 +330,8 @@ describe('what the person holds for a payment, after a refund went to an address
 
       const route = (): ReturnType<typeof quoter> => quoter('thorchain', [pair(BTC_ASSET, USDC)], (request) => [quoted(request, { input: 100_000n })])
       const planned = async (holdings: typeof held) => (await composeRoutes({ ask: ASK, supported: SUPPORTED, now: PLAN_NOW, quoters: [route()], holdings })).routes
-      expect(await planned(held)).toEqual([])
-      expect((await planned([hold(BTC_ASSET, 940_000n)])).length).toBeGreaterThan(0)
+      expect((await planned(held)).length).toBeGreaterThan(0)
+      expect(await planned([hold(BTC_ASSET, 47_000n)])).toEqual([])
     } finally {
       publishWalletReaders(undefined)
     }
