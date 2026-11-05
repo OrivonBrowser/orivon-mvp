@@ -264,7 +264,8 @@ describe('through the gate every payment passes', () => {
     const requests = createPayRequests({
       isTab: (sender) => sender === tab,
       personInput: () => state.input,
-      spendInput: () => { state.input = false; state.spent += 1 },
+      spendInput: () => { state.input = false; state.spent += 1; return () => { state.input = true } },
+      servedUnprotected: async () => false,
       sheet: { show: async (call) => { shown.push(call); return await new Promise<PaymentSheetResult>((resolve) => { finish = resolve }) } },
       notify: async (_tab, _origin, words) => { notices.push(words) },
       privateSession: over.privateSession === true,
