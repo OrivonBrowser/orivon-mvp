@@ -5166,3 +5166,31 @@ PT-FX-79-2  The shield and the questions of a page a content.https server sent s
   Evidence:  A screenshot of both tabs' shields after step 2 and of the question in step 3 on each system
   Status:    open
 ````
+
+### S11-30 The GNOSIS_NET_0_1 official module
+
+````
+PT-S11-30-1  The live vectors of GNOSIS_NET_0_1 pass against a real Gnosis Chain node
+  Added:     2026-11-05, S11-30, branch wip/int-S11-30
+  Check:     Every vector marked live in src/standards/official/gnosis-net-0-1.json passes when a conformance run includes live vectors against a real Gnosis Chain node, in particular the chain id 100 and the call of a token contract's decimals
+  Why here:  The unit tests run the vectors that need no network and check the shape of every answer; the live ones need a real Gnosis Chain node, and the token contract and the chain id in the vectors cannot be checked without the network
+  Setup:     A network connection. A script that loads src/standards/official/gnosis-net-0-1.json and calls runConformance with includeLive true, with an invoke that sends each function as the JSON-RPC method of the same name (eth_chainId, eth_blockNumber, eth_getTransactionReceipt, eth_call) to a Gnosis Chain node the tester picks, and turns each answer into the shape of the function (an integer for chainId, bytes for the data of call)
+  Steps:     1. Run the script. 2. Read the report: ran, passed and the failures with their reasons. 3. Point the same script at a node of another chain (Ethereum mainnet, or the Chiado test network) and read the report again
+  Expected:  Step 2: no failure. chainId answers 100 and call answers the data 0x...12 (decimals 18) with revert null. Step 3: the chainId vector fails with "answered 1, expected 100" (or the other chain's id)
+  Failure:   The call vector fails on a Gnosis node: the token contract in the vector no longer answers decimals 18, and the vector needs another contract. The chainId vector passes on another chain: the vector no longer pins the chain
+  Evidence:  The two conformance reports, as text
+  Status:    open
+````
+
+````
+PT-S11-30-2  A page's ask for the Gnosis code reads in Gnosis words and is answered null while nothing provides it, on Windows and macOS
+  Added:     2026-11-05, S11-30, branch wip/int-S11-30
+  Check:     That the question a page's orivon.use('GNOSIS_NET_0_1_READONLY') draws names the read group in the module's words, that Allow answers the page null, and that the sheet that follows names the Gnosis network and its code
+  Why here:  The unit tests check the words and the answer in pieces; only a real build on each system shows the question and the sheet drawn from the module's own words, and the Standards list holding the module
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a local page with a button that calls orivon.use('GNOSIS_NET_0_1_READONLY') and logs what it resolves with
+  Steps:     1. Open orivon://integrations and select Standards. 2. Open the local page and press the button. 3. Read the question, then press Allow. 4. Read the page's log, then the sheet that opens
+  Expected:  Step 1: a row named Gnosis network, in the list of Standards. Step 3: the question lists one row, "Read the Gnosis blockchain: balances, transactions and contract data", at the colour of a read of risk 2, and no row that sends a transaction. Step 4: the page logged null; the sheet names the site, the Gnosis network and GNOSIS_NET_0_1
+  Failure:   No Gnosis row at step 1: the build does not hold the module. A row about sending a transaction in step 3: the read-only profile does not hold only the read group. A handle instead of null: something answers the code, which no provider does yet
+  Evidence:  A screenshot of the Standards list, the question and the sheet on each system, and the page's log
+  Status:    open
+````

@@ -314,6 +314,7 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 | `IPFS_0_1` | network-node | `read` (risk 2): `get`, `stat`; `store` (write, risk 4): `add`, `pin`, `unpin`, `pins` | decoder `ipfs-store` |
 | `SWARM_0_1` | network-node | `read` (risk 2): `get` | |
 | `ETH_NET_0_1` | network-node | `read` (risk 2): `chainId` to `getProof`; `broadcast` (write, risk 4): `sendRawTransaction` | profile `READONLY` keeps `read` |
+| `GNOSIS_NET_0_1` | network-node | `read` (risk 2): `chainId`, `blockNumber`, `getBalance`, `getTransactionCount`, `getCode`, `call`, `getLogs`, `getTransactionReceipt`; `broadcast` (write, risk 4): `sendRawTransaction` | profile `READONLY` keeps `read`; chain id 100, amounts are xDAI as hexadecimal strings of wei; `call` follows no CCIP-Read and answers `data` or `revert` |
 | `BTC_NET_0_1` | network-node | `read` (risk 2): `getUTXOs`, `getTransaction`, `getAddressHistory`, `estimateFees`, `getBlockHeight`, `addressActivity`; `broadcast` (write, risk 4): `broadcastTransaction` | profile `READONLY` keeps `read` |
 | `BTC_PRICE_0_1`, `ETH_PRICE_0_1` | network-node | `read` (risk 2): `price` | |
 | `BOLTZ_NET_0_1` | network-node | `quote` (read, risk 2): `pairs`; `swap` (write, risk 4): `createSubmarine`; `status` (read, risk 2): `swapStatus` | `browserOnly`: only the browser's own payments call it; amounts are whole satoshis |
