@@ -3,6 +3,7 @@
 // redraw is announced when an answer changes what a read would give. Electron-free: the providers, the clock and the announcement
 // come in.
 import type { Principal } from '../../broker/policy/principal.js'
+import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import type { IntegrationGrant } from '../../integrations/grant-record.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { IntegrationIdentity } from '../../trust/integration-subject.js'
@@ -57,7 +58,7 @@ export function identityOfEntry (entry: IntegrationEntry, grantOf: (principal: P
   if (entry.carrier !== undefined) return { kind: 'file', hash: entry.carrier.hash }
   const grant = entry.principal === undefined ? undefined : grantOf(entry.principal)
   if (grant === undefined) return undefined
-  return identityOfInstalled({ type: grant.type, declarationId: grant.declarationId, declarationHash: grant.declarationHash, bundleHash: grant.bundleHash, fileHash: entry.declaration?.hash })
+  return identityOfInstalled({ type: grant.type, declarationId: grant.declarationId, declarationHash: grant.declarationHash, bundleHash: grant.bundleHash, fileHash: entry.declaration?.hash, codeless: entry.declaration !== undefined && effectiveHosting(entry.declaration) === 'data' && entry.declaration.hash === undefined })
 }
 
 interface Outcome {

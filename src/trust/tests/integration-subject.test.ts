@@ -137,9 +137,17 @@ describe('isIntegrationId', () => {
   })
 })
 
+describe('the documented declaration vector', () => {
+  it('files the documented web3-score declaration under the documented hash', async () => {
+    const { declarationHashOf } = await import('../../loader/manifest/integrations.js')
+    const hash = declarationHashOf({ type: 'web3-score', id: 'scores', name: 'Scores', address: 'https://scores.example/score' })
+    expect(hash).toBe('178575d7ba578c7387236d75704f77c23155252ec0ef19afe20b80db576d3665')
+  })
+})
+
 describe('identityOfInstalled', () => {
   const OTHER = 'cd'.repeat(32)
-  const installed = (over: Partial<InstalledIntegration>): InstalledIntegration => ({ type: 'network-node', declarationId: 'quotes', declarationHash: OTHER, bundleHash: BUNDLE, fileHash: undefined, ...over })
+  const installed = (over: Partial<InstalledIntegration>): InstalledIntegration => ({ type: 'network-node', declarationId: 'quotes', declarationHash: OTHER, bundleHash: BUNDLE, fileHash: undefined, codeless: false, ...over })
   const idOf = (over: Partial<InstalledIntegration>): string | undefined => {
     const identity = identityOfInstalled(installed(over))
     return identity === undefined ? undefined : integrationIdOf(identity)
@@ -168,6 +176,12 @@ describe('identityOfInstalled', () => {
     expect(idOf({ type: 'catalogue', bundleHash: undefined })).toBe(`integration:decl:${OTHER}`)
     expect(idOf({ type: 'search', bundleHash: undefined })).toBe(`integration:decl:${OTHER}`)
     expect(idOf({ type: 'link-scheme', bundleHash: undefined })).toBe(`integration:decl:${OTHER}`)
+  })
+
+  it('files a codeless integration by its declaration even when its site\'s bundle was pinned', () => {
+    expect(idOf({ type: 'web3-score', codeless: true })).toBe(`integration:decl:${OTHER}`)
+    expect(idOf({ type: 'catalogue', codeless: true, bundleHash: undefined })).toBe(`integration:decl:${OTHER}`)
+    expect(idOf({ type: 'search', codeless: true, declarationHash: undefined })).toBe(`integration:${HEX}#quotes`)
   })
 
   it('goes on to the next form when one is malformed, and to none when every one is', () => {

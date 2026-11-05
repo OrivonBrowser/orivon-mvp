@@ -275,14 +275,18 @@ update of the site. An integration is filed under the identifier of what it is, 
 | Installed with its site's bundle pinned | `integration:<64 hex>#<declaration id>`: the bundle hash without its `sha256:`, a `#`, and the id its declaration gives it (lower-case letters, digits, `.`, `_` and `-`, at most 64 characters, the first a letter or a digit) |
 | A library or an extension: one file pinned by its own hash | `sha256:<64 hex>`: the SHA-256 of that file |
 | A component or a standard with a file of its own, installed without its site's bundle pinned | `sha256:<64 hex>`: the SHA-256 of that file |
-| Only data (a score provider, a catalogue, a search, a link scheme: no code bundle and no file) | `integration:decl:<64 hex>`: the SHA-256 of its declaration's canonical JSON |
+| Only data (a score provider, a catalogue, a search, a link scheme: no code bundle and no file) | `integration:decl:<64 hex>`: the SHA-256 of its declaration as Orivon's manifest reader returns it (see below), even when its site's bundle was pinned |
 | Shipped with Orivon | `integration:builtin:<name>`: `builtin:` and the name of its row, in the characters of a declaration id |
 
-Which one an integration has is the first of these that fits, in this order: a library or an extension is its file; any other
-integration whose site's bundle was pinned is that bundle's, so a component that also names its own file is filed by the
+Which one an integration has is the first of these that fits, in this order: a library or an extension is its file; one with no
+code (data only, no file of its own) is its declaration, even when its site's bundle was pinned, so that its identifier does not
+depend on what else the install held or change at an update of the site; any other integration whose site's bundle was pinned is that bundle's, so a component that also names its own file is filed by the
 bundle, as the other integrations of its site are; one with only a file of its own is that file; one with neither is its
-declaration. The canonical JSON of a declaration is the declaration with the keys of every object in UTF-16 code-unit order
-and no white space, the text a module is hashed as: a reformatted declaration keeps its identifier, and an edited one has
+declaration. The hashed declaration is the one Orivon's manifest reader returns for the type: only the keys the type defines (a key it does
+not know is dropped), the values as read. Its canonical JSON has the keys of every object in UTF-16 code-unit order and no
+white space, the text a module is hashed as. For `{"type":"web3-score","id":"scores","name":"Scores","address":"https://scores.example/score"}` the text is
+`{"address":"https://scores.example/score","id":"scores","name":"Scores","type":"web3-score"}` and the identifier is
+`integration:decl:178575d7ba578c7387236d75704f77c23155252ec0ef19afe20b80db576d3665`. A provider hashes the declaration as the reader would return it, not the raw manifest entry: a reformatted declaration keeps its identifier, and an edited one has
 another. An integration none of these names has no identifier and is not filed. The identifier sits in the bucket of its
 SHA-256 like any other, and a value that breaks its form is not another identifier and is not looked up.
 

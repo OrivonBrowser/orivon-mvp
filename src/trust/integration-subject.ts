@@ -49,11 +49,14 @@ export interface InstalledIntegration {
   readonly bundleHash: string | undefined
   /** The `hash` the declaration gives for its own file (a library, an extension, a component or a standard's module). */
   readonly fileHash: string | undefined
+  /** Whether the declaration is only data: it is hosted as data and names no file of its own. Such an integration is its declaration, whatever bundle its site pinned. */
+  readonly codeless: boolean
 }
 
 /**
  * The identity an installed integration is judged under, or undefined when none of its forms is well formed. A library and an
- * extension are their one file, which sites share; any other integration whose site's bundle was pinned is that bundle's, so a
+ * extension are their one file, which sites share; one with no code is its declaration, even when its site's bundle was
+ * pinned, so its identifier does not depend on what else the install held; any other integration whose site's bundle was pinned is that bundle's, so a
  * component that also names its own file is filed by the bundle; one with only its file is filed by the file; and one with
  * neither is its declaration, which is all of it.
  */
@@ -61,6 +64,7 @@ export function identityOfInstalled (installed: InstalledIntegration): Integrati
   const own: IntegrationIdentity | undefined = installed.fileHash === undefined ? undefined : { kind: 'file', hash: installed.fileHash }
   const ordered: (IntegrationIdentity | undefined)[] = [
     installed.type === 'library' || installed.type === 'extension' ? own : undefined,
+    installed.codeless && installed.declarationHash !== undefined ? { kind: 'declaration', hash: installed.declarationHash } : undefined,
     installed.bundleHash === undefined ? undefined : { kind: 'pinned', bundleHash: installed.bundleHash, declarationId: installed.declarationId },
     own,
     installed.declarationHash === undefined ? undefined : { kind: 'declaration', hash: installed.declarationHash }

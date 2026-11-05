@@ -45,6 +45,8 @@ describe('identityOfEntry', () => {
     const [score] = seeded(installed(web3Score, 'web3-score'))
     const [lib] = seeded(installed(library, 'library'))
     const scoreGrant = grantFor(web3Score)
+    const pinnedScoreGrant = grantFor(web3Score, ORIGIN, { bundleHash: BUNDLE })
+    expect(identityOfEntry(score as IntegrationEntry, grants(pinnedScoreGrant))).toEqual({ kind: 'declaration', hash: pinnedScoreGrant.declarationHash })
     const libGrant = grantFor(library, ORIGIN, { bundleHash: BUNDLE })
     expect(identityOfEntry(score as IntegrationEntry, grants(scoreGrant))).toEqual({ kind: 'declaration', hash: scoreGrant.declarationHash })
     expect(identityOfEntry(lib as IntegrationEntry, grants(libGrant))).toEqual({ kind: 'file', hash: FILE })
