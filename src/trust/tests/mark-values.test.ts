@@ -75,7 +75,9 @@ describe('markLabel', () => {
     ['ended by a space', 'Audited '],
     ['holding a bidirectional control', 'Au‮d'],
     ['mixing Latin and Cyrillic', 'Wеb'],
-    ['mixing Latin and Greek', 'Audιt']
+    ['mixing Latin and Greek', 'Audιt'],
+    ['mixing Cyrillic and Greek', 'Прιвет'],
+    ['stacking combining marks', 'A' + '\u030D'.repeat(11)]
   ])('refuses a label %s', (_why, label) => {
     expect(markLabel(label)).toBeUndefined()
   })
@@ -102,7 +104,18 @@ describe('reservedWordsIn', () => {
     ['Ｗｅｂ３', ['web3']],
     ['Not unprotected', ['unprotected']],
     ['Web3 warning', ['web3', 'warning']],
-    ['Web2 Web3', ['web2', 'web3']]
+    ['Web2 Web3', ['web2', 'web3']],
+    ['\u051C\u0415\u0412' + '3', ['web3']],
+    ['\u051C\u0395\u0392' + '3', ['web3']],
+    ['\u13D4\u13AC\u13F4' + '3', ['web3']],
+    ['Web\u01B7', ['web3']],
+    ['Web\u2010' + '3', ['web3']],
+    ['Web\u2011' + '3', ['web3']],
+    ['Web\u2013' + '3', ['web3']],
+    ['Web\u2212' + '3', ['web3']],
+    ['Web/3', ['web3']],
+    ['\u2757', ['!']],
+    ['\u01C3', ['!']]
   ])('reads %j as %j', (label, words) => {
     expect(reservedWordsIn(label)).toEqual(words)
   })

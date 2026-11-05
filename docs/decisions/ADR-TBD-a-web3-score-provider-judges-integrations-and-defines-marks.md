@@ -32,7 +32,7 @@ at most 12 characters of plain text with no control, bidirectional or zero-width
 most 1 KiB in a closed command grammar with bounded numbers on a 24 by 24 view box, and nothing is CSS, markup or an
 address. A new mark's label may not be or contain a word the client draws itself (`web2`, `web2.5`, `web3`, `web?`,
 `unprotected`, `warning`, an exclamation mark) after compatibility folding, unless the mark restyles that graded mark. Ink
-that does not reach 4.5:1 on the mark's 13% plate in both themes leaves the mark in the file and draws the client's own look.
+that does not reach 4.5:1 on the mark's 13% plate in both themes leaves the mark in the file: a restyle then keeps the client's own look for its grade, and an added mark is not drawn.
 
 A client always draws the graded mark the level gives, in the provider's restyle of that grade when the file has one that
 reads. A mark an evaluation names that is not a restyle is drawn beside it, never in its place. A restyle never dresses a
@@ -65,9 +65,10 @@ string would run.
 
 Every addition is optional in version 1, and a reader ignores what it does not know, so an older client and a newer provider
 (or the reverse) keep working. The unit that a verdict names is the thing a person decides to install. The two ways to
-spoof a trust mark are to word one like Orivon's and to draw one like it, and the format closes both without a rule about who
-may publish: reserved words, a plate that is only ever a tint (never the solid red of Unprotected), and a grade that only the
-level chooses.
+spoof a trust mark are to word one like Orivon's and to draw one like it. The format closes the first without a rule about who
+may publish: reserved words read through lookalike letters and separators, and a grade that only the level chooses. It does
+not close the second: an icon's shape and tone are not checked, so the plate that is only ever a tint (never the solid red of
+Unprotected) and a client that shows a provider's marks with the provider's name are the defence.
 
 ## Consequences
 
@@ -76,6 +77,9 @@ level chooses.
   site. A client that asks about every installed integration at once discloses a larger pattern than one that asks about the
   integration in view.
 - An integration with nothing pinned (a declaration that only gives data) has no identifier here and cannot be filed.
+- The 4.5:1 rule measures over white and `#2b2c31`, which is *provisional*: a mark that passes on white reads 3.1 to 4.2:1 on
+  the light chrome surfaces. It is settled when Orivon's own graded inks reach 4.5:1 on the light chrome surface; the rule then
+  measures over that surface.
 - Orivon's own Web3 mark in the light theme reads at 4.49:1 on white, a hair under the 4.5:1 a provider's mark is held to. The
   rule binds a provider's marks; it is not a claim about Orivon's.
 - A provider's authoring tool must learn the subject, the identifier forms, warnings, security and `marks.json` before it can

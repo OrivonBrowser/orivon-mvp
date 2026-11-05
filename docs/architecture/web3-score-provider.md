@@ -161,23 +161,29 @@ back in its own form: a provider chooses colours, a label and a shape, never mar
 - `id` is a lower-case word: `a` to `z`, then `a` to `z`, `0` to `9` and `-`, at most 24 characters. It is unique in the file.
   An evaluation names a mark by it.
 - `label` is 1 to 12 characters, drawn as plain text. A client reads it in Unicode form C. It holds no control,
-  bidirectional or zero-width character, no space at either end, and no Latin letters mixed with Cyrillic or Greek ones.
+  bidirectional or zero-width character, no space at either end, no run of three combining marks, and no mix of Latin,
+  Cyrillic and Greek letters, which draw as each other.
 - `tone` is `#rrggbb`, in either letter case: the colour of the mark's dot, and of its plate at a 13% tint.
 - `ink` is `{ "light", "dark" }`, each `#rrggbb`: the colour of the label in the light and in the dark theme. The ink must
   reach a contrast ratio of 4.5:1 on the plate, the tone at a 13% tint over white for `light` and over `#2b2c31` for `dark`.
-  A mark whose ink falls short stays in the file and is drawn in the client's own look instead.
+  The two grounds are *provisional*: settled when Orivon's own graded inks reach 4.5:1 on the light chrome surface, and the
+  rule then measures over that surface. A restyle whose ink falls short leaves the client's own look for that grade; an added
+  mark whose ink falls short is not drawn. Either stays in the file.
 - `icon` is `{ "path": "<d>" }`: one SVG path of at most 1,024 characters, for a view box of 24 by 24 that the client
   chooses. It begins with a move, and uses the commands `M m L l H h V v C c S s Q q T t A a Z z` with plain decimal
   numbers, none past 100 (360 for an arc's rotation), no exponent and no plus sign. A client draws it in the mark's tone and
-  writes it back as commands and numbers alone.
+  writes it back as commands and numbers alone. The shape of an icon is not checked, so a provider can draw a glyph that
+  resembles the client's own, in any tone: a client shows a provider's marks with that provider's name.
 - `note` is at most 300 characters of plain text, for a person.
 - `restyles` is `web2`, `web25` or `web3`: the mark is how this provider draws that graded mark (Web2, Web2.5 or Web3).
   At most one mark restyles each.
 
 A label may not be, or contain, a word the client draws itself: `web2`, `web2.5`, `web3`, `web?`, `unprotected`,
 `warning`, or an exclamation mark. It is compared after Unicode compatibility folding, lower-casing, and dropping accents,
-spaces, dots, hyphens and underscores, so "Web 3", "WEB-3" and a "Web3" with an accent on the e are all `web3`. A mark that restyles a graded mark may carry
-that mark's own word and no other. Web?, Unprotected and the red "!" that marks a warning are the client's: no mark
+every character that is not a letter, a digit, "?" or "!", and reading a letter that draws as one of a reserved word's
+characters (Cyrillic, Greek, Cherokee, small capitals, ezh, and the characters that look like "!" or "?") as that character,
+so "Web 3", "WEB-3", "Web/3", a "Web3" with an accent on the e and the same word wholly in Cyrillic letters are all `web3`.
+A mark that restyles a graded mark may carry that mark's own word and no other. Web?, Unprotected and the red "!" that marks a warning are the client's: no mark
 restyles or adds them.
 
 A client rejects the whole file for a missing or malformed field, a value that breaks a rule above, a repeated `id`, or
@@ -240,7 +246,8 @@ know a type never asks for it, so a provider may add types without breaking an o
 A provider may publish operation, connection and integration subjects now; this build of Orivon reads `website`
 buckets, for an installed integration `connection` buckets ([Connection levels](#connection-levels)), and
 for the contract a confirmation concerns `operation` buckets ([Operation scores](#operation-scores)). It reads a
-website's operations and connections from inside its evaluation, and no other operation bucket.
+website's operations and connections from inside its evaluation, and no other operation bucket. This build of Orivon does not fetch `P/marks.json` and draws only its own marks; it reads an
+evaluation's `mark` and uses nothing of it yet.
 
 ### Connection identifiers
 

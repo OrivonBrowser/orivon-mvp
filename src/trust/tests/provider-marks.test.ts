@@ -144,6 +144,19 @@ describe('parseMarks: the words Orivon draws itself', () => {
     expect(malformed(parseMarks(file([mark({ label })])))).toMatch(/word Orivon draws itself/)
   })
 
+  const LOOKALIKES = [
+    '\u051C\u0415\u0412' + '3', '\u051C\u0395\u0392' + '3', '\u13D4\u13AC\u13F4' + '3', 'Web\u01B7',
+    'Web\u2010' + '3', 'Web\u2011' + '3', 'Web\u2013' + '3', 'Web\u2212' + '3', 'Web/3', '\u2757', '\u01C3'
+  ]
+
+  it.each(LOOKALIKES)('refuses %j as an added mark', (label) => {
+    expect(malformed(parseMarks(file([mark({ label })])))).toMatch(/word Orivon draws itself|not plain text/)
+  })
+
+  it.each(LOOKALIKES)('refuses %j as a restyle of Web2', (label) => {
+    expect(malformed(parseMarks(file([mark({ label, restyles: 'web2' })])))).toMatch(/word Orivon draws itself|not plain text/)
+  })
+
   it('refuses a label that carries a Cyrillic letter to pass for Latin', () => {
     expect(parseMarks(file([mark({ label: 'Wеb3' })])).kind).toBe('malformed')
   })
