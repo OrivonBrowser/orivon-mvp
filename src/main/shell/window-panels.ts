@@ -1,9 +1,10 @@
 // The toolbar popovers one window owns: the Available networks list and the
 // site-info card, and what they need to open one from the other. Built once per
 // window and handed to the overlay host, which closes them with every overlay.
-import { app, clipboard, session, type BaseWindow } from 'electron'
+import { app, clipboard, session, webContents, type BaseWindow } from 'electron'
 import { deleteLocalFileData } from '../local-files/delete-local-file-data.js'
 import { isOriginPinnedSync, isOriginServedFromCacheSync, pinCoverageFor } from '../../loader/electron/serve.js'
+import { documentLoads, uncheckedHttpsIn } from '../verifier/document-loads-store.js'
 import { installedSources } from '../verifier/installed-sources.js'
 import { sourceLevelOf } from '../verifier/source-level.js'
 import { loadChoices, loadOrderInUse, siteWorkersDropped, verifierNameEvidence } from '../verifier/verifier-subsystem.js'
@@ -57,6 +58,18 @@ export interface WindowPanels {
   readonly siteInfoController: SiteInfoController
 }
 
+/** Whether the tab `id` shows a document of `origin` that an unprotected mount served, or another tab of its session does. */
+function documentServedUnprotected (id: number, origin: string): boolean {
+  const tab = webContents.fromId(id)
+  return tab !== undefined && !tab.isDestroyed() && documentLoads.uncheckedHttpIn(tab, origin)
+}
+
+/** Whether the tab `id` shows a document of `origin` that a server sent over HTTPS and nothing checked, or that a node's unproven word chose. Its own document only: another tab's decides nothing for it. */
+function documentServedUnchecked (id: number, origin: string): boolean {
+  const tab = webContents.fromId(id)
+  return tab !== undefined && !tab.isDestroyed() && uncheckedHttpsIn(tab, origin)
+}
+
 export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirname }: WindowPanelsDeps): WindowPanels {
   // The site-info popup's own door
   // (site-info-controller.ts's own header). `isOriginServedFromCacheSync`/`pinCoverageFor`/`verifierNameEvidence`
@@ -66,7 +79,7 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
   // `scoreLevelOverrideFor`/`deliveryLevelOverrideFor` (`../dev/score-levels.ts`)
   // and `localDdocHashFor` (`../dev/local-ddoc.ts`) are developer-only: no-ops
   // outside developer mode.
-  const siteInfoController = createSiteInfoController(ctx, { isOriginServedFromCacheSync, isOriginPinnedSync, pinCoverageFor, nameEvidenceFor: verifierNameEvidence, levelOverrideFor: scoreLevelOverrideFor, softeningFor: softeningFromContext(ctx, scoreLevelOverrideFor), deliveryOverrideFor: deliveryLevelOverrideFor, localDdocHashFor, providerVerdictFor: services.scoreProvider.verdictFor, loadChoices: { get: (origin) => loadChoices().get(origin), setFrom: (origin, row) => loadChoices().setFrom(origin, row), setCrossCheck: (origin, on) => loadChoices().setCrossCheck(origin, on), order: loadOrderInUse, installedRows: installedSources.rows, workersDropped: siteWorkersDropped }, sourceLevelFor: sourceLevelOf(ctx) },
+  const siteInfoController = createSiteInfoController(ctx, { isOriginServedFromCacheSync, isOriginPinnedSync, pinCoverageFor, nameEvidenceFor: verifierNameEvidence, levelOverrideFor: scoreLevelOverrideFor, softeningFor: softeningFromContext(ctx, scoreLevelOverrideFor), deliveryOverrideFor: deliveryLevelOverrideFor, localDdocHashFor, providerVerdictFor: services.scoreProvider.verdictFor, loadChoices: { get: (origin) => loadChoices().get(origin), setFrom: (origin, row) => loadChoices().setFrom(origin, row), setCrossCheck: (origin, on) => loadChoices().setCrossCheck(origin, on), order: loadOrderInUse, installedRows: installedSources.rows, workersDropped: siteWorkersDropped }, sourceLevelFor: sourceLevelOf(ctx), documentServedUnprotected, documentServedUnchecked },
     async (key) => await deleteLocalFileData({ broker: ctx.broker, userDataPath: app.getPath('userData'), clearPartition: async (partition) => { await session.fromPartition(partition).clearData() } }, key),
     // The first visit is built after the windows, so it is read at the moment of use.
     { notLetIn: (origin) => firstVisitNow()?.notLetIn(origin), declaredBy: (origin) => firstVisitNow()?.declaredBy(origin), askAgain: async (origin) => await firstVisitNow()?.askAgain(origin) ?? false, changed: announceEntryChange },

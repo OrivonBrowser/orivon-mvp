@@ -48,6 +48,11 @@ function findOne (card: HealthCard, code: string, ctx: PageContext): HTMLElement
   return button(card, 'find-one', 'btn small', 'Find one', () => { command(ctx, 'findOne', { code }) })
 }
 
+/** 'Report this problem' opens the report page at a note main makes of this failure; main finds the row by its id and decides, so a row that has recovered opens nothing. */
+function reportProblem (card: HealthCard, ctx: PageContext): HTMLElement {
+  return button(card, 'report', 'btn small', 'Report this problem', () => { command(ctx, 'reportProblem', { id: card.row.id }) })
+}
+
 function remove (card: HealthCard, ctx: PageContext): HTMLElement {
   const armed = isArmed(removeKey(card.row))
   return button(card, 'remove', armed ? 'btn danger small armed' : 'btn danger small', armed ? 'Press again to remove' : 'Remove',
@@ -68,6 +73,7 @@ function cardItem (card: HealthCard, ctx: PageContext): HTMLElement {
         details(card, ctx),
         card.goBack.length > 0 ? useBuiltIn(card, ctx) : null,
         card.findCode === null ? null : findOne(card, card.findCode, ctx),
+        card.report ? reportProblem(card, ctx) : null,
         card.remove ? remove(card, ctx) : null)))
   item.dataset['id'] = row.id
   return item
@@ -75,7 +81,7 @@ function cardItem (card: HealthCard, ctx: PageContext): HTMLElement {
 
 export const healthView: PageView = {
   render: (root, _place, ctx) => {
-    const cards = problemRows(ctx.snapshot).map((row) => healthCard(row, ctx.snapshot, ctx.isPrivate, ctx.canFindOne))
+    const cards = problemRows(ctx.snapshot).map((row) => healthCard(row, ctx.snapshot, ctx.isPrivate, ctx.canFindOne, ctx.canReportProblem))
     replaceChildren(root,
       h('h2', { className: 'type-title', textContent: 'Health' }),
       h('p', { className: 'type-blurb', textContent: 'What is not working, and what you can do about it.' }),

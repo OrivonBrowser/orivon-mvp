@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('../../shell/question/ask-question.js', () => ({ askQuestion: vi.fn() }))
 vi.mock('../../shell/navigation-hold.js', () => ({ holdNavigation: vi.fn() }))
 
-const { watchCaller } = await import('../ask-caller.js')
+const { tabIdOf, watchCaller } = await import('../ask-caller.js')
 
 class Contents extends EventEmitter {
   destroyed = false
@@ -70,5 +70,16 @@ describe('watchCaller', () => {
     const plain = watchCaller(tab({}))
     expect(plain.signal.aborted).toBe(false)
     expect(() => { plain.dispose() }).not.toThrow()
+  })
+})
+
+describe('tabIdOf', () => {
+  it('is the web contents id of the calling tab, and undefined for a caller that names none', () => {
+    expect(tabIdOf(tab({ id: 7 }))).toBe(7)
+    expect(tabIdOf(tab({}))).toBeUndefined()
+    expect(tabIdOf(tab({ id: '7' }))).toBeUndefined()
+    expect(tabIdOf(tab(undefined))).toBeUndefined()
+    expect(tabIdOf({ window: () => undefined, stillOn: () => true })).toBeUndefined()
+    expect(tabIdOf(undefined)).toBeUndefined()
   })
 })

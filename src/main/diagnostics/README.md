@@ -82,7 +82,7 @@ Nym code here, so another host that runs a library can ask for it.
 **A failure that is not a crash is a note, and what else it said is a log line.** A node that does not start, a site's files
 that could not be checked or a page that could not be saved shows the person words and leaves no crash record, so a report
 could not be about it. The code that shows such a failure calls `noteProblem` from [`problem-hook.ts`](problem-hook.ts) with
-the area (`ipfs-node`, `light-client`, `app-setup`, `app-install`, `load`, `page-tools`, `update`, `import`, `startup`), the words it showed, a short reason code and, apart, the detail (`failureDetail` makes it from a caught error), and opens
+the area (`ipfs-node`, `light-client`, `app-setup`, `app-install`, `load`, `page-tools`, `update`, `import`, `startup`, `integration`), the words it showed, a short reason code and, apart, the detail (`failureDetail` makes it from a caught error), and opens
 `orivon://report` at `problemReportPath(id)` when the person asks to report it: a sheet notes its failure as it is shown, and its
 Report this problem button, which names no note (only main knows which the sheet is about), opens the form there. The hook is filled when diagnostics starts and
 does nothing before and in a unit test, so a failure surface imports it and not the service, as the cards that report a

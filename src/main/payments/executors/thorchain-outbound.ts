@@ -22,8 +22,8 @@ export interface OutboundDeps {
   readonly ports: ThorchainPorts
 }
 
-/** What a transaction on the destination chain shows of the swap. */
-export type Seen = 'paid' | 'refunded'
+/** What a transaction on the destination chain shows of the swap: the payout, with the amount that arrived, or the refund. */
+export type Seen = { readonly kind: 'paid', readonly amount: bigint } | { readonly kind: 'refunded' }
 
 const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((byte, at) => byte === b[at])
 const sameText = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
@@ -38,7 +38,7 @@ function outboundId (out: OutTx): string | undefined {
   return out.chain === 'ETH' ? `0x${hex}` : hex
 }
 
-const kindOf = (memo: string, state: ThorchainState): Seen | undefined => {
+const kindOf = (memo: string, state: ThorchainState): Seen['kind'] | undefined => {
   if (sameText(memo, `OUT:${memoIdOf(state)}`)) return 'paid'
   return sameText(memo, `REFUND:${memoIdOf(state)}`) ? 'refunded' : undefined
 }
@@ -53,11 +53,12 @@ async function bitcoinSeen (ports: ThorchainPorts, id: string, state: ThorchainS
   if (seen === 'paid' && payout.chain === 'BTC') {
     const to = decodeAddress(payout.destination)?.script
     const least = BigInt(payout.minimum)
-    return to !== undefined && tx.outputs.some((output) => sameBytes(output.script, to) && output.amount >= least) ? 'paid' : undefined
+    const paid = to === undefined ? undefined : tx.outputs.find((output) => sameBytes(output.script, to) && output.amount >= least)
+    return paid === undefined ? undefined : { kind: 'paid', amount: paid.amount }
   }
   if (seen === 'refunded' && source === 'BTC') {
     const scripts = refundTo.map((address) => decodeAddress(address)?.script).filter((script): script is Uint8Array => script !== undefined)
-    return tx.outputs.some((output) => output.amount > 0n && scripts.some((script) => sameBytes(output.script, script))) ? 'refunded' : undefined
+    return tx.outputs.some((output) => output.amount > 0n && scripts.some((script) => sameBytes(output.script, script))) ? { kind: 'refunded' } : undefined
   }
   return undefined
 }
@@ -74,8 +75,8 @@ async function ethereumSeen (ports: ThorchainPorts, id: string, state: Thorchain
     const out = readTransferOut(log)
     const seen = out === null ? undefined : kindOf(out.memo, state)
     if (out === null || seen === undefined || bounced.some((failure) => failure.to === out.to && failure.memo === out.memo)) continue
-    if (seen === 'paid' && payout.chain === 'ETH' && sameText(out.to, payout.destination) && out.asset === (payout.token?.toLowerCase() ?? null) && out.amount >= BigInt(payout.minimum)) return 'paid'
-    if (seen === 'refunded' && source === 'ETH' && refundTo.some((address) => sameText(address, out.to)) && out.asset === (deposit?.asset?.toLowerCase() ?? null) && out.amount > 0n) return 'refunded'
+    if (seen === 'paid' && payout.chain === 'ETH' && sameText(out.to, payout.destination) && out.asset === (payout.token?.toLowerCase() ?? null) && out.amount >= BigInt(payout.minimum)) return { kind: 'paid', amount: out.amount }
+    if (seen === 'refunded' && source === 'ETH' && refundTo.some((address) => sameText(address, out.to)) && out.asset === (deposit?.asset?.toLowerCase() ?? null) && out.amount > 0n) return { kind: 'refunded' }
   }
   return undefined
 }
@@ -96,8 +97,8 @@ export async function advanceSwap (deps: OutboundDeps, state: ThorchainState, si
   let refunded = false
   for (const out of status.outTxs.slice(0, MAX_OUT_TXS)) {
     const seen = await seenOn(deps.ports, out, state, signal)
-    if (seen === 'paid') return { ...state, phase: 'done' }
-    if (seen === 'refunded') refunded = true
+    if (seen?.kind === 'paid') return { ...state, phase: 'done', delivered: seen.amount.toString() }
+    if (seen?.kind === 'refunded') refunded = true
   }
   return refunded ? { ...failed(state, 'THORChain could not finish the swap and sent the deposit back, less its fees'), swap: state.swap } : state
 }

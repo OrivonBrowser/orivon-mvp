@@ -1,5 +1,5 @@
 // The Available networks popup's one door: gathers what the four nodes say (the verifier host's light client, the IPFS
-// node, the Swarm node, the Nym tunnel), builds the view from it, notes a card that failed so a report can be about it,
+// node, the Swarm node, the Nym tunnel), builds the view from it, notes a card or an integration that failed so a report can be about it,
 // and moves a card's switch by the setting Settings uses for the same thing, so the two never disagree. Electron-free:
 // every source comes in.
 
@@ -13,6 +13,7 @@ import type { ProcessInfo } from '../verifier/process-supervisor.js'
 import type { LightClientView } from '../verifier/status-view.js'
 import { LOG_AGAIN_MS } from '../diagnostics/problem-notes.js'
 import { noteProblem, problemReportPath } from '../diagnostics/problem-hook.js'
+import { integrationNotes } from '../integrations/integration-problems.js'
 import { problemOf } from './networks-problems.js'
 import { buildNetworksView, dotOf } from './networks-view.js'
 import type { Dot, IntegrationFacts, NetworkCard, NetworkFacts, NetworkId, NetworksView, NodeFacts, ProcessFacts } from './networks-view.js'
@@ -119,7 +120,7 @@ export interface NetworksSource {
   readonly dot: () => Dot
   /** Where each node stands, for a bug report: the word on its card, its tone and its switch. Nothing is measured and no problem is noted. */
   readonly states: () => ReadonlyArray<Pick<NetworkCard, 'id' | 'status' | 'tone' | 'on'>>
-  /** Where a report about a card's failure opens: the note main made when the view last said the card failed, never one the caller names. Undefined for something that is not a card. */
+  /** Where a report about a failure opens: the note main made when the view last said the card (a node's, or an integration's by its row id) failed, never one the caller names. Undefined for something that is neither. */
   readonly reportPath: (id: unknown) => string | undefined
   /** Moves a card's switch. False when the card cannot be switched now, or the setting refused the value. */
   readonly setSwitch: (id: unknown, on: unknown) => boolean
@@ -202,6 +203,12 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
     }
   }
 
+  /** The view with the cards of the integrations that failed flagged once a report about each was noted; an integration that works again is forgotten. */
+  function noteIntegrations (read: NetworkFacts, view: NetworksView): NetworksView {
+    integrationNotes.sync(read.integrations, read.now)
+    return { ...view, integrations: view.integrations.map((card) => integrationNotes.has(card.id) ? { ...card, canReport: true as const } : card) }
+  }
+
   /** What the last change left: the dot, until a node or a switch changes. A push of every window reads it, so it is never built from the nodes again meanwhile (the light client's view can read a file). */
   let dot: Dot | undefined
   let watching = false
@@ -225,7 +232,7 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
       const read = facts(env.metrics())
       const view = buildNetworksView(read)
       noteFailures(read, view)
-      return view
+      return noteIntegrations(read, view)
     },
     dot: () => {
       // Watching starts with the first read, once Nym and the rest are there to be watched, and then lasts.
@@ -237,7 +244,7 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
       return dot
     },
     states: () => buildNetworksView(facts([])).cards.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
-    reportPath: (id) => isNetworkId(id) ? problemReportPath(noted.get(id)?.id) : undefined,
+    reportPath: (id) => isNetworkId(id) ? problemReportPath(noted.get(id)?.id) : integrationNotes.reportPath(id),
     setSwitch: (id, on) => {
       if (!isNetworkId(id) || typeof on !== 'boolean') return false
       const card = buildNetworksView(facts([])).cards.find((candidate) => candidate.id === id)

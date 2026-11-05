@@ -30,8 +30,10 @@ describe('a swap paid out on Ethereum', () => {
     const r = thorRig()
     const { state, executor } = await deposited(r, request, ETH_DESTINATION)
     r.chain.status = status([out('ETH', OUT_ID)])
-    r.eth.world.receipts.set(`0x${OUT_ID}`, { receipt: routerReceipt(`0x${OUT_ID}`, [payoutLog(ROUTER, { memo: `OUT:${memoIdOf(state)}`, amount: BigInt(state.swap.payout.minimum) })]), verified: true })
-    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'done' })
+    // THORChain pays out what it swapped, which can be more than the least confirmed: what the next leg may spend is what arrived.
+    const paid = BigInt(state.swap.payout.minimum) + 7n
+    r.eth.world.receipts.set(`0x${OUT_ID}`, { receipt: routerReceipt(`0x${OUT_ID}`, [payoutLog(ROUTER, { memo: `OUT:${memoIdOf(state)}`, amount: paid })]), verified: true })
+    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'done', delivered: paid.toString() })
     expect(r.chain.statusFor).toEqual([state.txid])
   })
 
@@ -106,8 +108,9 @@ describe('a swap paid out on Bitcoin', () => {
     const r = thorRig()
     const { state, executor } = await deposited(r, request, BTC_DESTINATION)
     r.chain.status = status([out('BTC', OUT_ID)])
-    r.chain.bitcoin.set(OUT_ID, bitcoinOut({ amount: BigInt(state.swap.payout.minimum), memo: `OUT:${memoIdOf(state)}` }))
-    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'done' })
+    const paid = BigInt(state.swap.payout.minimum) + 11n
+    r.chain.bitcoin.set(OUT_ID, bitcoinOut({ amount: paid, memo: `OUT:${memoIdOf(state)}` }))
+    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'done', delivered: paid.toString() })
   })
 
   it('is not done on a node\'s word: another payee, another memo, a short amount, no memo, two memos, no confirmation, a txid that is not the one asked', async () => {

@@ -36,6 +36,7 @@ import type { RunRefusal } from './run-refusals.js'
 import { offerRestart } from './restart-offer.js'
 import type { RestartOffer } from './restart-offer.js'
 import { createTurns } from './turns.js'
+import { usesBesideStandards } from './uses-beside.js'
 import type { Turns } from './turns.js'
 
 export interface InstallRunDeps extends InstallPlanDeps {
@@ -311,13 +312,14 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
     const checked = await checkAll(deps, plan, items, bundle, pin)
     if ('refusal' in checked) return done(refused(checked.refusal))
     const connection = bundle !== undefined && items.some((item) => item.declaration.type === 'network-node') ? await connectionOf(deps, bundle.tree.root) : 'not rated'
-    const shown: PromptItem[] = items.filter((item) => !item.asksNothing).map((item) => ({
+    const beside = usesBesideStandards(deps.standards, items, checked.modules)
+    const shown: PromptItem[] = beside.items.filter((item) => !item.asksNothing).map((item) => ({
       id: item.id,
       name: item.declaration.name,
       type: item.declaration.type,
       grants: item.grants,
       uses: item.uses,
-      titles: titlesOf(deps.standards, item.uses),
+      titles: titlesOf(beside.standards, item.uses),
       conformance: checked.reports.get(item.id),
       ...(item.declaration.type === 'network-node' ? { connection } : {})
     }))
@@ -332,7 +334,7 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
     handedOver = items.some((item) => item.declaration.type !== 'library')
     try {
       const publisher = deps.publisher === undefined ? undefined : await deps.publisher(plan.origin, request.signal)
-      const result = await write(deps, { plan, items, answers: new Map(answer.items.map((given) => [given.id, given])), bundle, pin, checked, publisher }, undo)
+      const result = await write(deps, { plan, items: beside.items, answers: new Map(answer.items.map((given) => [given.id, given])), bundle, pin, checked, publisher }, undo)
       if (result.outcome !== 'installed') await takeBack(undo)
       return done(result, items)
     } catch (error) {

@@ -9,6 +9,9 @@ const run = promisify(execFile)
 export const DEFAULT_IMAGE = process.env['ORIVON_ESPLORA_IMAGE'] ?? 'blockstream/esplora:latest'
 const CONTAINER_PORT = 80
 const NAME_PREFIX = 'orivon-devnet-esplora'
+/** Blocks of payments, each at every fee rate (satoshis per virtual byte), that the node's estimator needs to answer for the next block and the day. */
+const FEE_ROUNDS = 12
+const FEE_RATES = [2, 5, 10, 20]
 
 export interface BitcoindEsplora {
   /** The explorer's REST API, `http://127.0.0.1:<port>/api`. */
@@ -17,6 +20,12 @@ export interface BitcoindEsplora {
   mine: (blocks: number) => Promise<readonly string[]>
   /** Sends `sats` to `address` from the node's wallet and answers the transaction id (not yet mined). */
   fund: (address: string, sats: number) => Promise<string>
+  /**
+   * Gives the node the history a fee estimate is made from. A fresh regtest chain has none, so its explorer answers `/fee-estimates` with no
+   * target at all, as a node that cannot estimate does. Mine past coinbase maturity (101 blocks) first; call it before the first read of the fees:
+   * the explorer keeps an answer for a minute.
+   */
+  seedFees: () => Promise<void>
   /** `bitcoin-cli` in the container, for anything else. */
   cli: (...args: string[]) => Promise<string>
   /** Removes the container; safe to call twice. */
@@ -70,6 +79,13 @@ export async function startBitcoindEsplora (options: { readonly image?: string, 
         return hashes
       },
       fund: async (address, sats) => await cli('sendtoaddress', address, (sats / 100_000_000).toFixed(8)),
+      seedFees: async () => {
+        const payee = await cli('getnewaddress', '', 'bech32')
+        for (let round = 0; round < FEE_ROUNDS; round += 1) {
+          for (const rate of FEE_RATES) await cli('-named', 'sendtoaddress', `address=${payee}`, 'amount=0.0005', `fee_rate=${String(rate)}`)
+          await cli('generatetoaddress', '1', miner)
+        }
+      },
       stop
     }
   } catch (error) {

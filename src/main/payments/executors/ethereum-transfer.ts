@@ -119,7 +119,8 @@ function judge (state: LegState, receipt: EthReceipt, verified: boolean, testNet
     const moved = receipt.logs.some((log) => log.removed !== true && isTransferTo(log, token, state.expected.to, BigInt(state.expected.amount)))
     if (!moved) return failed(state, 'the token did not move to the payee')
   }
-  return { ...state, phase: 'done' }
+  // The receipt shows the signed amount reach the payee: it is what the next leg of a route may spend.
+  return { ...state, phase: 'done', delivered: state.expected.amount }
 }
 
 /** A leg the network will not carry: its nonce goes back to the ledger when it was the last one given out, so the next payment does not queue behind a gap. */

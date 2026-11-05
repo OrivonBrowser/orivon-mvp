@@ -2,7 +2,8 @@
 // its name, its type, how it is doing and the buttons that fit it; the amber dot of the sidebar; the IPFS node turned Off
 // in the Loading view, which makes a card with Details; an installed integration that cannot answer, with 'Use the
 // built-in instead' on a second press; one Orivon turned off, with the reason and Remove and no way to switch it on; and
-// the words when nothing is wrong. The rows are described through the dev hook, under a code the browser ships no
+// the words when nothing is wrong; and, on the card of an installed integration that failed, a Report this problem
+// button that opens the report page at that failure. The rows are described through the dev hook, under a code the browser ships no
 // provider of, so the specs' rows stand alone in their group.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integrations-health.test.ts
@@ -16,7 +17,9 @@ import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support
 import { ALL_BUILT_INS, CODE, MINE, SITE, describeBuiltIns, installedRow, openIntegrations, redraw, seedInstalled, turnOff } from '../support/integrations-page-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { answerQuestion, questionGone, readQuestion, waitQuestion } from '../support/question-support.js'
-import { waitFor } from '../support/smoke-helpers.mjs'
+import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
+import { seam } from './channel-support.js'
+import { launchSites } from './lifetime-support.js'
 import { leaveBitcoinUnprovided } from './use-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
@@ -208,3 +211,34 @@ it('says everything is working once nothing is wrong, and a row the person switc
     await closeElectron(app)
   }
 }, QA_TEST_TIMEOUT_MS)
+
+it('offers Report this problem on the card of an installed integration that failed, and opens the report page at that problem', async () => {
+  const run = await launchSites({ nodeBackground: false })
+  try {
+    const { app } = run
+    const id = `${run.nodeOrigin}#node`
+    // Three missed deadlines, counted at once through the test build's seam, make the installed node fail.
+    for (let miss = 0; miss < 3; miss++) await seam(app, 'strike', run.node, 'deadline')
+    const page = await openIntegrations(app, findChrome(app), '/health')
+    expect(await waitFor(async () => (await cardIds(page)).includes(id))).toBe(true)
+    expect(await card(page, id).locator('.card-words').textContent()).toBe('Failing: did not answer 3 times')
+    expect(await waitFor(async () => (await buttons(page, id)).includes('Report this problem'))).toBe(true)
+
+    await card(page, id).getByRole('button', { name: /^Report this problem/ }).click()
+    expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://report/problem/') && !w.isClosed()), 15_000)).toBe(true)
+    const report = app.windows().find((w) => w.url().startsWith('orivon://report/problem/') && !w.isClosed()) as Page
+    await report.waitForSelector('#report-what')
+    const noted = /^orivon:\/\/report\/problem\/([0-9a-f]{16})\/?$/.exec(report.url())?.[1]
+    expect(noted, report.url()).toBeDefined()
+    expect(await waitFor(async () => (await report.inputValue('#report-crash')) === noted, 10_000)).toBe(true)
+    // The chosen problem is the integration's, in words that name neither it nor its site.
+    const label = await report.locator('#report-crash option:checked').textContent() ?? ''
+    expect(label.startsWith('An integration you installed (network node): Failing.')).toBe(true)
+    expect(label).toContain('(integration,')
+    expect(label).not.toContain('Chain node')
+    expect(label).not.toContain(new URL(run.nodeOrigin).host)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await run.close()
+  }
+}, QA_TEST_TIMEOUT_MS * 3)

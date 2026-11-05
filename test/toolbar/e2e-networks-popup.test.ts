@@ -1,7 +1,8 @@
 // The Available networks popup in the running shell: it lists the four nodes Orivon runs on this computer, each with
 // its status and a switch; a switch writes the setting Settings uses for the same thing, so Settings shows it moved;
 // the light client's switch is fixed while the run forces it off; and the dot on the toolbar button says nothing runs
-// while no node does. The popup's lifecycle (Escape, a click away, reopening after a crash) is in
+// while no node does; an installed integration that failed has a card with a Report this problem link that opens the report
+// page at that failure. The popup's lifecycle (Escape, a click away, reopening after a crash) is in
 // e2e-toolbar-popups.test.ts. Set ORIVON_UI_SHOTS_DIR to also write screenshots in both colour schemes.
 // RUN THIS WITH:
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/toolbar/e2e-networks-popup.test.ts
@@ -13,7 +14,9 @@ import { assertNoElectronSurvivors, closeElectron } from '../support/launch-elec
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { shoot } from '../support/auth-support.js'
 import { savedLoadOrder } from '../support/load-order-support.js'
-import { evaluateRetrying, waitFor } from '../support/smoke-helpers.mjs'
+import { evaluateRetrying, findChrome, waitFor } from '../support/smoke-helpers.mjs'
+import { seam } from '../integrations/channel-support.js'
+import { integrationCardsOf, launchSites } from '../integrations/lifetime-support.js'
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
@@ -142,3 +145,37 @@ it('moves the IPFS, Swarm and Nym switches by the settings Settings uses, and Se
     await closeElectron(app)
   }
 }, QA_TEST_TIMEOUT_MS)
+
+it('offers a report on the card of an installed integration that failed, and opens the report page at that problem', async () => {
+  const run = await launchSites({ nodeBackground: false })
+  try {
+    const { app } = run
+    const chrome = findChrome(app)
+    // Three missed deadlines, counted at once through the test build's seam, make the installed node fail.
+    for (let miss = 0; miss < 3; miss++) await seam(app, 'strike', run.node, 'deadline')
+    const popup = await openPopup(app, chrome)
+    expect(await waitFor(async () => (await integrationCardsOf(popup)).length === 1)).toBe(true)
+    const link = popup.locator('#integrations .integration-card .card-report')
+    expect(await waitFor(async () => await link.isVisible())).toBe(true)
+    expect(await link.textContent()).toBe('Report this problem')
+    // The nodes run, so only the integration's card offers a report.
+    expect(await popup.locator('.card-report:visible').count()).toBe(1)
+
+    await link.click()
+    expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://report/problem/') && !w.isClosed()), 15_000)).toBe(true)
+    const report = app.windows().find((w) => w.url().startsWith('orivon://report/problem/') && !w.isClosed()) as Page
+    await report.waitForSelector('#report-what')
+    const noted = /^orivon:\/\/report\/problem\/([0-9a-f]{16})\/?$/.exec(report.url())?.[1]
+    expect(noted, report.url()).toBeDefined()
+    expect(await waitFor(async () => (await report.inputValue('#report-crash')) === noted, 10_000)).toBe(true)
+    // The chosen problem is the integration's, in words that name neither it nor its site.
+    const label = await report.locator('#report-crash option:checked').textContent() ?? ''
+    expect(label.startsWith('An integration you installed (network node): Failing.')).toBe(true)
+    expect(label).toContain('(integration,')
+    expect(label).not.toContain('Chain node')
+    expect(label).not.toContain(new URL(run.nodeOrigin).host)
+    expect(await waitFor(() => popupOf(app) === undefined, 10_000)).toBe(true)
+  } finally {
+    await run.close()
+  }
+}, QA_TEST_TIMEOUT_MS * 3)

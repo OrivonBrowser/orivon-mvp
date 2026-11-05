@@ -40,7 +40,16 @@ describe('createCodeGrantAsker', () => {
     const answer = await createCodeGrantAsker({ plan: (origin) => planOf(origin, [entry('ETH_NET_0_1', ['read'])]), show, loadedUnder })(ORIGIN, asked, caller, new AbortController().signal)
     expect(answer).toEqual({ ...allow, givenUnder: 'unchecked-https' })
     expect(order).toEqual(['read', 'show'])
-    expect(loadedUnder).toHaveBeenCalledWith(ORIGIN)
+    expect(loadedUnder).toHaveBeenCalledWith(ORIGIN, caller)
+  })
+
+  it('reads the load of the tab the question is drawn in, which is the site\'s own tab for a page nobody sees', async () => {
+    const hidden: CodeGrantCaller = { window: () => undefined, stillOn: () => true }
+    const sitesTab: CodeGrantCaller = { window: () => undefined, stillOn: () => true, id: 'tab' }
+    const loadedUnder = vi.fn(async (_origin: string, _caller: CodeGrantCaller) => 'unchecked-http' as const)
+    const answer = await createCodeGrantAsker({ plan: (origin) => planOf(origin, [entry('ETH_NET_0_1', ['read'])]), show: async () => allow, inTab: () => sitesTab, loadedUnder })(ORIGIN, asked, hidden, new AbortController().signal)
+    expect(loadedUnder).toHaveBeenCalledWith(ORIGIN, sitesTab)
+    expect(answer).toEqual({ ...allow, givenUnder: 'unchecked-http' })
   })
 
   it('records nothing when the source of the page is not known, or cannot be read', async () => {

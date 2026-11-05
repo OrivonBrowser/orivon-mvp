@@ -6,6 +6,7 @@ import { BITCOIN_ASSET, ethereumAsset } from '../../../payments/assets.js'
 import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
 import { BTC_DESTINATION, ETH_DESTINATION, ROUTER } from '../../../payments/facilitators/tests/thorchain-support.js'
 import { NO_RULES } from '../../../payments/rules.js'
+import { REFUSAL_GRACE_MS } from '../executors/executor.js'
 import type { LegExecutor } from '../executors/executor.js'
 import { PAYER } from '../executors/tests/rig.js'
 import { deposited, NOW, out, payoutLog, routerReceipt, status, thorRig } from '../executors/tests/thorchain-rig.js'
@@ -24,8 +25,13 @@ const OUT_ID = 'ab'.repeat(32)
 const dirOf = (): string => mkdtempSync(join(tmpdir(), 'orivon-thorchain-run-'))
 const stored = (dir: string): { payments: { legs: { state: string, held?: { txid: string, swap?: { stage: string } } }[] }[], unreadable: string[] } => JSON.parse(readFileSync(join(dir, IN_PROGRESS_FILE), 'utf8'))
 
-function runnerOver (executor: LegExecutor, dir: string): PaymentRunner {
-  return createPaymentRunner({
+/** A runner that is still polling after this many waits is stopped, so a payment that never ends fails its test instead of spinning. */
+const RUNAWAY_TICKS = 200
+
+/** `now` is the runner's clock; `tick` runs at every wait between polls, as the world moves on. */
+function runnerOver (executor: LegExecutor, dir: string, options: { readonly now?: () => number, readonly tick?: (n: number) => void } = {}): PaymentRunner {
+  let ticks = 0
+  const runner: PaymentRunner = createPaymentRunner({
     dir,
     privateSession: false,
     executorFor: (facilitatorId) => facilitatorId === THORCHAIN_ID ? executor : undefined,
@@ -34,10 +40,11 @@ function runnerOver (executor: LegExecutor, dir: string): PaymentRunner {
     rules: () => NO_RULES,
     ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount }),
     tabIsLive: () => true,
-    now: () => NOW,
-    delay: async () => { await Promise.resolve() },
+    now: options.now ?? (() => NOW),
+    delay: async () => { ticks += 1; options.tick?.(ticks); if (ticks > RUNAWAY_TICKS) runner.stop(); await Promise.resolve() },
     log: () => {}
   })
+  return runner
 }
 
 describe('a THORChain leg carried by the runner across a restart', () => {
@@ -71,6 +78,39 @@ describe('a THORChain leg carried by the runner across a restart', () => {
     expect(second.problems()).toEqual([])
     expect(second.view().items).toEqual([])
     expect(stored(dir)).toEqual({ version: 1, payments: [], unreadable: [] })
+  })
+})
+
+describe('a THORChain deposit signed and not yet sent when the site stops accepting the payment', () => {
+  const DEADLINE = NOW + 180_000
+  const sentOf = (r: ReturnType<typeof thorRig>): number => r.eth.world.sent.length + r.btc.world.sent.length
+
+  it.each([
+    ['Bitcoin into Ether', { from: BITCOIN_ASSET, to: ETH, amount: 10n ** 17n }, ETH_DESTINATION],
+    ['Ether into Bitcoin', { from: ETH, to: BITCOIN_ASSET, amount: 50_000n }, BTC_DESTINATION],
+    ['USDC into Bitcoin, with its allowance', { from: USDC, to: BITCOIN_ASSET, amount: 50_000n }, BTC_DESTINATION]
+  ])('is not sent after the deadline, and the leg ends past it with nothing sent: %s', async (_name, request, destination) => {
+    const r = thorRig()
+    const dir = dirOf()
+    const confirmed = await r.confirm(request, destination)
+    const real = r.executor()
+    // The first launch signs the deposit and stops before the first send.
+    const first: PaymentRunner = runnerOver({ ...real, advance: async (state) => { first.stop(); return state } }, dir)
+    first.begin(confirmedPayment({ payer: PAYER, legs: [confirmed.leg], details: [{ destination }], first: confirmed.prepared, unit: { symbol: 'USD', decimals: 2 }, amount: '25.00', waived: [], deadlineAt: DEADLINE }))
+    await first.settled()
+    expect(stored(dir).payments[0]?.legs[0]).toMatchObject({ state: 'broadcast', held: { phase: 'signed' } })
+    expect(sentOf(r)).toBe(0)
+
+    // The next launch is after the deadline, and inside the grace a send that timed out may still show: nothing is sent either way.
+    const seen: number[] = []
+    const second = runnerOver(r.executor(), dir, { now: () => DEADLINE + 1, tick (n) { seen.push(sentOf(r)); if (n === 2) r.clock.now = NOW + REFUSAL_GRACE_MS + 1 } })
+    second.resume()
+    await second.settled()
+    expect(seen.length).toBeGreaterThan(0)
+    expect(sentOf(r)).toBe(0)
+    expect(stored(dir).payments[0]?.legs[0]).toMatchObject({ state: 'failed', held: { phase: 'failed', swap: { stage: 'deposit' } } })
+    expect(second.problems()).toMatchObject([{ reason: 'deadline-passed' }])
+    expect(second.view().items[0]).toMatchObject({ status: 'stopped', now: 'It stopped: the deadline the site set for this payment passed.', ifItStops: 'Nothing was sent.' })
   })
 })
 

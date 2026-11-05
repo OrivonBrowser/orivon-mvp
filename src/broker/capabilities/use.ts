@@ -131,6 +131,8 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
       return group === undefined ? ledger.revokeCode(principal, code) > 0 : ledger.revoke(principal, code, group)
     },
 
+    confirmGivenUnder: (origin, code, group, under) => ledger.setGivenUnder(canonical(origin), code, group, under),
+
     granted: (origin) => ledger.granted(canonical(origin)),
 
     hasGrantsSync: (origin) => ledger.holdsAny(canonical(origin)),

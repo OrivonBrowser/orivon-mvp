@@ -6,7 +6,8 @@ import { isCapabilityKind } from '../../broker/policy/request-grant.js'
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { CapabilityKind, Pattern } from '../../contracts/index.js'
 import { grantKey, isBroadGrant } from '../consent/broad-grants.js'
-import type { DialogCaller } from '../consent/request-grant.js'
+import { withOriginTurn } from '../consent/request-grant.js'
+import type { DialogCaller, PendingGrantPrompts } from '../consent/request-grant.js'
 import { HELD_TRANSPORTS } from '../../protocols/resolution/walk.js'
 import type { HeldTransport } from '../../protocols/resolution/walk.js'
 import { askAboutUncheckedSource } from '../consent/unchecked-source-prompt.js'
@@ -30,11 +31,30 @@ export interface UncheckedSourceDeps<Tab extends Reloadable> {
   readonly heldKinds?: readonly HeldGrantSource[]
 }
 
+/** How a question put to a page that is about to use grants ended: `refused` is a Not now or any way out but Load, `withdrawn` a page that left or a request that gave up. */
+export type UseOutcome = 'kept' | 'refused' | 'withdrawn'
+
+export interface UseAnswer {
+  readonly outcome: UseOutcome
+  /** The rows taken back, by a switch left off or by a refusal. */
+  readonly dropped: readonly HeldRow[]
+}
+
 export interface UncheckedSource {
   /** The transports over which a load of `origin` from a source nothing can check is held: it holds a broad grant that has not been confirmed over that transport. None when it holds no such grant. */
   readonly holds: (origin: string) => readonly HeldTransport[]
   /** The host held a load and says so: asks, in a tab showing the site, unless that is being done or the person just said Not now to a file. */
   readonly held: (notice: Omit<SourceHeldNotice, 'type'>) => Promise<void>
+  /**
+   * The rows `wanted` names that a page whose document came over plain HTTP is asked about before it uses them: the rows the hold asks about over that transport
+   * and the person has not confirmed. Synchronous, because a request that asks nothing must not wait.
+   */
+  readonly heldAtUse: (origin: string, wanted: (key: string) => boolean) => readonly HeldRow[]
+  /**
+   * Asks about them in `caller`'s tab with the question the load asks, once per site at a time and looked at again when the turn comes. A press of Load
+   * takes back what was switched off and keeps the rest as given under plain HTTP; Not now, or any way out of the question, takes back all of it.
+   */
+  readonly askAtUse: (origin: string, caller: DialogCaller, wanted: (key: string) => boolean, signal: AbortSignal) => Promise<UseAnswer>
 }
 
 interface BroadGrant {
@@ -108,6 +128,31 @@ export function createUncheckedSource<Tab extends Reloadable> (deps: UncheckedSo
     return othersOf(origin, transport).filter(({ row }) => !confirmed.includes(row.key))
   }
 
+  const heldAtUse = (origin: string, wanted: (key: string) => boolean): readonly HeldRow[] => unconfirmedOthers(origin, 'http').filter(({ row }) => wanted(row.key)).map(({ row }) => row)
+
+  /** The sites a question about a use is open for, one at a time. */
+  const usePrompts: PendingGrantPrompts = new Map()
+
+  async function askAtUse (origin: string, caller: DialogCaller, wanted: (key: string) => boolean, signal: AbortSignal): Promise<UseAnswer> {
+    const withdrawn: UseAnswer = { outcome: 'withdrawn', dropped: [] }
+    return await withOriginTurn(origin, usePrompts, async () => {
+      // The turn came: an answer given meanwhile, to this question or the load's, may have settled what is left.
+      const asked = unconfirmedOthers(origin, 'http').filter(({ row }) => wanted(row.key))
+      if (asked.length === 0) return { outcome: 'kept' as const, dropped: [] }
+      const facts: UncheckedSourceFacts = { origin, name: new URL(origin).host, server: 'its server', scheme: 'http', grants: [], others: asked.map(({ row }) => row) }
+      const answer = await askAboutUncheckedSource(caller, facts, signal)
+      if (signal.aborted || !caller.stillOn(origin)) return withdrawn
+      const dropped = answer.load ? asked.filter(({ row }) => answer.dropped.includes(row.key)) : asked
+      for (const { row, kind } of dropped) await kind.revoke(origin, row.key)
+      if (answer.load) for (const { row, kind } of asked) if (!dropped.some((gone) => gone.row === row)) kind.seen(origin, row.key)
+      return { outcome: answer.load ? 'kept' as const : 'refused' as const, dropped: dropped.map(({ row }) => row) }
+    }, signal).catch((error: unknown) => {
+      // A request that gave up while it waited for its turn withdrew the question.
+      if (signal.aborted) return withdrawn
+      throw error
+    })
+  }
+
   const holdsOver = (origin: string, transport: HeldTransport): boolean => unconfirmed(origin, transport).length > 0 || unconfirmedOthers(origin, transport).length > 0
 
   const reload = (origin: string): void => {
@@ -159,6 +204,8 @@ export function createUncheckedSource<Tab extends Reloadable> (deps: UncheckedSo
   }
 
   return {
+    heldAtUse,
+    askAtUse,
     holds: (origin) => HELD_TRANSPORTS.filter((transport) => holdsOver(origin, transport)),
     held: async function held (notice) {
       const origin = `https://${notice.host}`

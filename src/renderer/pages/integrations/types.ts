@@ -17,6 +17,8 @@ export interface RowHealth {
   readonly code?: string
   /** When a failing row started to fail (milliseconds since the epoch). */
   readonly since?: number
+  /** Set on a row that needs setup because Orivon could not start it. */
+  readonly startFailed?: true
 }
 
 export interface IntegrationRow {
@@ -86,6 +88,8 @@ export interface PageContext {
   readonly isPrivate: boolean
   readonly canAddFromSite: boolean
   readonly canFindOne: boolean
+  /** Whether this build can open a report about an integration that failed. */
+  readonly canReportProblem: boolean
   /** Whether this build can look for a source of a record type nobody gathers. */
   readonly canFindSource: boolean
   /** One request to the integrations domain in main, `type` first. */

@@ -372,6 +372,7 @@ describe('the question', () => {
     const kind = {
       held: () => present ? [{ key: 'account-specific:p', words: 'Use Main for its own coin', detail: 'Account (specific)', risk: 8, icon: 'code-network' }] : [],
       revoke: () => {},
+      seen: () => {},
       onChange: (listener: (origin: string) => void) => { told = listener; return () => {} }
     }
     createUncheckedSource({ broker: rig.broker, choices, tabsOn: () => [], callerFor: () => ({ id: 'tab' }) as unknown as DialogCaller, heldKinds: [kind] })

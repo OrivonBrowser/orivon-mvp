@@ -8,15 +8,15 @@ import { limitOf, swapMemo } from '../../../payments/facilitators/thorchain-memo
 import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
 import type { SwapQuoteRequest } from '../../../payments/clients/thornode.js'
 import type { BtcNetwork } from '../../../wallet/btc/btc-address.js'
-import { advanceBitcoin } from './bitcoin-transfer.js'
+import { abandonBitcoin, advanceBitcoin } from './bitcoin-transfer.js'
 import { adoptEthereum } from './ethereum-transfer.js'
 import type { ConfirmedLeg, LegExecutor, LegState } from './executor.js'
-import { failed, isAbsorbing, isConfirmedLeg, LegError, refuse } from './executor.js'
+import { failed, isAbsorbing, isConfirmedLeg, LegError, refuse, undelivered } from './executor.js'
 import { createNonceLedger } from './nonce-ledger.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import { advanceSwap } from './thorchain-outbound.js'
 import { bitcoinDepositRefusal, startBitcoinDeposit } from './thorchain-bitcoin.js'
-import { advanceEthereumDeposit, startEthereumDeposit } from './thorchain-ethereum.js'
+import { abandonEthereumDeposit, advanceEthereumDeposit, startEthereumDeposit } from './thorchain-ethereum.js'
 import type { ThorchainPorts } from './thorchain-ports.js'
 import { DEPOSIT_VALID_MS, isThorchainState, THORCHAIN_EXECUTOR_ID } from './thorchain-state.js'
 import type { SwapPayout, ThorchainState } from './thorchain-state.js'
@@ -97,7 +97,7 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
     const stepped = await advanceBitcoin({ now: deps.now, btc: ports.btc, sign: ports.sign }, state, signal)
     const held: ThorchainState = { ...stepped, swap: state.swap }
     if (held.phase !== 'done') return held
-    const swapping: ThorchainState = { ...held, phase: 'confirming', swap: { ...state.swap, stage: 'swapping' } }
+    const swapping: ThorchainState = { ...undelivered(held), phase: 'confirming', swap: { ...state.swap, stage: 'swapping' } }
     return swapping
   }
 
@@ -118,6 +118,14 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
         if (error instanceof LegError && error.kind === 'refused') throw error
         return state
       }
+    },
+    async abandon (state, signal) {
+      if (!isThorchainState(state)) return refuse('not a leg of THORChain')
+      if (state.phase !== 'signed' || state.swap.stage !== 'deposit') return state
+      const ports = deps.portsFor(state.payer)
+      if (state.network === 'ethereum') return await abandonEthereumDeposit(ethereumFor(ports), state, signal)
+      const gone = await abandonBitcoin({ now: deps.now, btc: ports.btc, sign: ports.sign }, state, signal)
+      return gone === undefined ? undefined : { ...gone, swap: state.swap }
     },
     adopt: (state) => { adoptEthereum(nonces, state) }
   }

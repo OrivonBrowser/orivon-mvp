@@ -296,6 +296,16 @@ describe('the health of an installed integration with a host', () => {
     expect(of(entryOf(w).id)).toEqual({ status: 'needs-setup', reason: 'no Bitcoin node' })
   })
 
+  it('keeps the mark that Orivon could not start the host, which a person\'s own setup never carries', () => {
+    const w = withNode()
+    const of = healthOver(w)
+    const principal = entryOf(w).principal as string
+    w.hosted.set(principal, { status: 'needs-setup', reason: 'Could not start in the background', startFailed: true })
+    expect(of(entryOf(w).id)).toEqual({ status: 'needs-setup', reason: 'Could not start in the background', startFailed: true })
+    w.hosted.set(principal, { status: 'needs-setup', reason: 'Too many integrations run in the background' })
+    expect(of(entryOf(w).id)).toEqual({ status: 'needs-setup', reason: 'Too many integrations run in the background' })
+  })
+
   it('still needs setup for a use nothing answers when its host says nothing', () => {
     const w = world()
     w.entries = seeded(...describeBuiltins({ modules: [] }), installed({ type: 'crypto', id: 'coin', name: 'COIN', codes: ['XMR_0_1'], uses: [{ code: 'XMR_NET_0_1' }] } as never, 'XMR_0_1'))

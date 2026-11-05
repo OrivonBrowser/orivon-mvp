@@ -1,0 +1,33 @@
+// The mark that a plan is one the person confirmed. `begin` takes nothing else, and no message and no file can make one.
+import type { PreparedLeg } from '../../payments/facilitator.js'
+import type { RuleKind } from '../../payments/rules.js'
+import type { Leg } from '../../payments/types.js'
+import type { Payer } from './executors/executor.js'
+
+const CONFIRMED: unique symbol = Symbol('confirmed payment')
+
+/** What the code that holds the person's confirmation of a route hands the runner. */
+export interface PaymentPlan {
+  /** The paying site and the tab that asked: the tab is this launch's alone and is never written. */
+  readonly payer: Payer
+  readonly legs: readonly Leg[]
+  /** Where each leg's output goes, and the address a failed leg comes back to when its facilitator is told one. */
+  readonly details: readonly { readonly destination: string, readonly refund?: string }[]
+  /** The first leg as the facilitator prepared it after Pay. */
+  readonly first: PreparedLeg
+  readonly unit: { readonly symbol: string, readonly decimals: number }
+  readonly amount: string
+  readonly waived: readonly RuleKind[]
+  /** When the site stops accepting the payment: no leg is asked for its signature at or after it. */
+  readonly deadlineAt?: number
+}
+
+export interface ConfirmedPayment extends PaymentPlan { readonly [CONFIRMED]: true }
+
+/** Called by the code that holds the person's confirmation of a route, and by nothing that reads a message or a file. */
+export const confirmedPayment = (plan: PaymentPlan): ConfirmedPayment => ({ ...plan, details: plan.details.map((detail) => ({ ...detail, destination: UPPER_INVOICE.test(detail.destination) ? detail.destination.toLowerCase() : detail.destination })), [CONFIRMED]: true })
+
+/** A BOLT 11 invoice in the all-capitals form a QR code carries; it is kept in the lower case the stored file reads. */
+const UPPER_INVOICE = /^LN[A-Z0-9]{1,4090}$/
+
+export const isConfirmedPayment = (value: unknown): value is ConfirmedPayment => typeof value === 'object' && value !== null && (value as Record<symbol, unknown>)[CONFIRMED] === true
