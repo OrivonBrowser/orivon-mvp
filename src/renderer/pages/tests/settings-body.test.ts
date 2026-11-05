@@ -88,6 +88,7 @@ describe('a section body', () => {
   it('is not kept when drawing it failed', () => {
     const { host, content } = setup()
     const broken: Section = { id: 'broken', title: 'Broken', rows: [], body: () => { throw new Error('no') } }
+    expect(() => host.show(broken)).toThrow('no')
     expect(content.kids).toEqual([])
     expect(() => host.show(broken)).toThrow('no')
   })
