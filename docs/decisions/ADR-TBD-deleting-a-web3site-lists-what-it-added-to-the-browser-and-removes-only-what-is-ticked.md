@@ -57,8 +57,12 @@ it would from its own page, with nothing of its own running or granted.
 - The rest of the Delete spares what a kept integration holds, and what a ticked one still holds while its removal has not run: the files
   it asked the IPFS node to keep, and its wallet connection and address choices, are not forgotten with the site's, because forgetting an
   address choice while the grant stays would hand the integration the main address. They are forgotten after the removal that took the
-  integration, and a removal the node's refusal left with files is named *files kept through IPFS*, without a Try again: the node
-  has forgotten who kept them, so a second Delete finds nothing to retry, and clearing cached files reaches them.
+  integration, and a removal the node's refusal left with files is told without a Try again: Orivon's record of which partition each
+  principal kept files in is retired even when the node refuses (`partitions.retire`), so a second Delete finds no principal that kept
+  anything. Clearing Cached files under Privacy reaches them, and it clears the whole IPFS store, other sites' and integrations' files included.
+- The libraries, the files and the kept version of a site go in a step of their own after the removals (*libraries and files its
+  integrations left*). When it could not finish, the person is told Orivon tries again at its next start, which it does for every site that
+  holds only libraries or the files it ran from; the words go on the list when the site has left it, since its panel goes with it.
 - A kept widget starts over like the site's next visit, since it runs as the site and the site's data is what the Delete removes.
 - The wait for the second press is longer for a site that has rows, and each tick starts it over.
 - A kept extension keeps looking at the site it came from for new versions, as it did before; the site's data being gone does not
