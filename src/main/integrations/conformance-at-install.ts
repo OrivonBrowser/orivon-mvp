@@ -8,7 +8,7 @@ import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { providesOf } from '../../integrations/dependency-graph.js'
 import { runConformance } from '../../standards/conformance.js'
 import type { ConformanceInvoke, ConformanceReport } from '../../standards/conformance.js'
-import type { StandardModule } from '../../standards/module-format.js'
+import { streamingFunctions, type StandardModule } from '../../standards/module-format.js'
 import { createStandardRegistry } from '../../standards/registry.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import { validateModule } from '../../standards/validate-module.js'
@@ -16,7 +16,7 @@ import { MAX_DECODER_BYTES, checkWasmLimits } from '../../standards/wasm-limits.
 import type { DecoderRunner } from '../standards/decoder-runner.js'
 import { notRunnable } from './install-refusals.js'
 import type { PageIntegration, StartedNode } from './node-hosting.js'
-import { conformanceFailed, decoderFailed, decoderUnchecked, fileMissing, moduleHash, moduleInvalid, moduleWrongCode, nodeNotStarted, nodeNotStopped, nodeUnchecked } from './run-refusals.js'
+import { componentStreams, conformanceFailed, decoderFailed, decoderUnchecked, fileMissing, moduleHash, moduleInvalid, moduleWrongCode, nodeNotStarted, nodeNotStopped, nodeUnchecked } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 
 /** The most bytes a module's file may have. Official ones are a few kilobytes. */
@@ -117,6 +117,9 @@ export async function checkProvides (declaration: Integration, name: string, dep
   for (const code of providesOf(declaration)) {
     const module = deps.registry.lookup(code)
     if (module === null) continue
+    // A component's export answers one value, so a function that streams is one it cannot answer: no test of it can pass, and the person would be asked to add a provider the router can only ever skip.
+    const streaming = effectiveHosting(declaration) === 'component' ? streamingFunctions(module, deps.registry.groupsFor(code)) : []
+    if (streaming[0] !== undefined) return { refusal: componentStreams(name, code, streaming[0]) }
     const invoke = deps.invokeFor?.(declaration, code)
     // A page or component cannot be reached in a build with no way to invoke it, so its vectors would blame the publisher.
     if (invoke === undefined && module.behaviour.vectors.length > 0 && ['page', 'component'].includes(effectiveHosting(declaration) ?? '')) {
