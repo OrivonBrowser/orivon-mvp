@@ -5192,6 +5192,9 @@ PT-FX-82-2  The operators the browser lists name the same vaults THORChain shows
   Expected:  Step 1: at least two operators, run by different parties. Step 2: both operators in agreedBy of both entries. Step 3: the same addresses and router everywhere, and each operator's address answering without a key or a sign-in. Step 4: the entries stay agreed except for a short moment around a rotation, in which the chain has no vault and the log has the line that says what each operator named
   Failure:   One operator in the list: no swap is ever offered. Liquify's address asking for a key, or the two operators found to be one party: the second operator is no check, and the list is wrong. Operators in step 4 that stay apart for many minutes: one lags, and the list is wrong for a payment that cannot wait. A disagreement in step 3 that the browser did not log
   Evidence:  The answer of step 2, each operator's page of step 3 and the explorer's, and the log lines of step 4
+  Status:    open
+````
+
 ### FX-84 orivon.pay from a page a plain-HTTP content.http server sent opens the payment sheet marked Unprotected
 
 ````
