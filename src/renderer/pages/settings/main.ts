@@ -5,9 +5,10 @@
 import { gearIcon } from '../shared/icons.js'
 import { h, replaceChildren } from '../shared/dom.js'
 import { onArmEnded } from '../shared/armed.js'
+import { BodyHost, pageTitle } from './body-host.js'
 import type { Row, Section } from './model.js'
 import { groupLabelFor, NAV_ICON } from './nav.js'
-import { pathFor, placeFor } from './router.js'
+import { pathFor, placeFor, rowFromHash } from './router.js'
 import { renderRow } from './rows.js'
 import { searchRows } from './search.js'
 import { sectionsFor } from './sections/index.js'
@@ -21,6 +22,10 @@ const nav = h('ul', { className: 'nav-list' })
 const content = h('main', { className: 'content', tabIndex: -1 })
 const search = h('input', { className: 'text search', type: 'search', placeholder: 'Search settings', autocomplete: 'off', spellcheck: false })
 search.setAttribute('aria-label', 'Search settings')
+const bodies = new BodyHost(content, {
+  push: (path) => { history.pushState(null, '', path) },
+  replace: (path) => { history.replaceState(null, '', path) }
+})
 
 // Set once the state has loaded: some sections are built from what main reports.
 let sections: readonly Section[] = []
@@ -104,7 +109,14 @@ function render (): void {
   const focusKey = active instanceof HTMLElement ? active.dataset['focusKey'] : undefined
   // A control that keeps its nodes across redraws (`data-keep-focus`) takes the keyboard back by reference.
   const kept = document.activeElement instanceof HTMLElement && document.activeElement.closest('[data-keep-focus]') !== null ? document.activeElement : null
+  const title = pageTitle(current, query !== '')
+  if (document.title !== title) document.title = title
   renderNav()
+  // A section with a body keeps its own element: the redraw leaves it, and the keyboard in it, alone.
+  if (query === '' && bodies.show(current)) {
+    highlight = null
+    return
+  }
   replaceChildren(content, query === '' ? renderSectionBody(current) : renderSearchBody(query))
   const byKey = focusKey === undefined ? null : content.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(focusKey)}"]`)
   // A keyed switch that is gone (an item switched off for good) leaves the keyboard nowhere, never on another card's switch.
@@ -123,11 +135,14 @@ function render (): void {
   }
 }
 
-/** Shows a section, optionally scrolled to and marking one of its rows. */
-function go (section: Section, rowId?: string): void {
+/** Shows a section, optionally scrolled to and marking one of its rows, or at a place of its own when it has a body. */
+function go (section: Section, rowId?: string, rest = ''): void {
   current = section
   search.value = ''
-  if (location.pathname !== pathFor(section)) history.pushState(null, '', pathFor(section))
+  const target = pathFor(section, rest)
+  const here = section.body === undefined ? location.pathname : `${location.pathname}${location.search}${location.hash}`
+  if (here !== target) history.pushState(null, '', target)
+  bodies.arrive(section, rest)
   highlight = rowId ?? null
   render()
   if (rowId === undefined) content.scrollTop = 0
@@ -135,8 +150,8 @@ function go (section: Section, rowId?: string): void {
 
 /** An address ending `#<row id>` (Clear browsing data's shortcut) shows that row, marks it and gives it the keyboard. The hash is then dropped, so asking for the same row again is a new navigation. */
 function showRowFromHash (): void {
-  const id = decodeURIComponent(location.hash.slice(1))
-  if (id === '') return
+  const id = rowFromHash(current, location.hash)
+  if (id === null) return
   history.replaceState(null, '', location.pathname)
   const found = sections.flatMap((section) => section.rows.filter(isShown).map((row) => ({ section, row }))).find(({ row }) => row.id === id)
   if (found === undefined) return
@@ -147,7 +162,9 @@ function showRowFromHash (): void {
 async function start (): Promise<void> {
   await state.load()
   sections = sectionsFor(state)
-  current = placeFor(location.pathname, sections).section
+  const first = placeFor(location.pathname, sections, location.search, location.hash)
+  current = first.section
+  bodies.arrive(first.section, first.rest)
   search.addEventListener('input', render)
   search.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && search.value !== '') {
@@ -163,7 +180,9 @@ async function start (): Promise<void> {
     }
   })
   window.addEventListener('popstate', () => {
-    current = placeFor(location.pathname, sections).section
+    const back = placeFor(location.pathname, sections, location.search, location.hash)
+    current = back.section
+    bodies.arrive(back.section, back.rest)
     search.value = ''
     render()
   })
@@ -208,8 +227,7 @@ async function start (): Promise<void> {
   document.addEventListener('focusout', () => { setTimeout(renderUnlessBusy) })
   onArmEnded(renderUnlessBusy)
 
-  const place = placeFor(location.pathname, sections)
-  if (place.canonicalPath !== null) history.replaceState(null, '', place.canonicalPath)
+  if (first.canonicalPath !== null) history.replaceState(null, '', first.canonicalPath)
 
   document.getElementById('app')?.append(
     h('div', { className: 'layout' },
