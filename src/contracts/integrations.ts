@@ -96,9 +96,11 @@ export interface IntegrationBase {
    * Lower-case letters, digits and hyphens, starting with a letter, at most
    * `INTEGRATION_LIMITS.idLength`. Unique within the manifest: it names this
    * entry in the grants the integration holds and in the person's order of
-   * preference. A `link-scheme` entry of a manifest may not start its id with
-   * `links-`: that is the id the browser gives the row it makes for an app
-   * the person chose, and a manifest that uses it has the entry skipped.
+   * preference. The id of a `link-scheme` entry may not start with `links-`:
+   * that is the start of the id the browser gives the row it makes for an app
+   * the person chose. A fresh read of a manifest skips such an entry, and a
+   * manifest the browser pinned may still list it: the browser neither offers
+   * nor installs it.
    */
   readonly id: string
   /**
