@@ -230,10 +230,12 @@ is dropped and its ports are closed. The types and their validators are in
 |---|---|---|
 | `call { id, code, fn, args, depth, deadlineAt }` | to the document | Answer this call. It carries what `context` carries and nothing about the asker. |
 | `cancel { id }` | to the document | The answer is no longer wanted: the deadline passed or the asker left. |
-| `reply { id, ok, value \| code }` | from the document | The answer to a `call`, or the code the function threw. |
+| `reply { id, ok, value \| code }` | from the document | The answer to a `call`, or the code the function threw. With `stream: true` and no value, the function returned an async iterable and the document holds it. |
+| `pull { id }`, `step { id, ok, done, value \| code }` | to the document, from the document | The read of a stream the document answered a `call` with: the next item (`done` false), or with `done` the final value, or the code the stream failed with. One read at a time. |
 | `ready { provides, tunnel? }` | from the document | The codes `provide` has run for. It narrows the declaration's codes and never widens them. `tunnel` says `provideTunnel` has run. |
-| `use { id, codes, groups? }`, `call-code { id, code, fn, args, serving? }` | from the document | The integration's `use` and the calls of its handles. |
+| `use { id, codes, groups? }`, `call-code { id, code, fn, args, serving?, stream? }` | from the document | The integration's `use` and the calls of its handles. With `stream`, a call of a function that streams its result: no `answer` comes back, and the document reads the stream with `pull`. |
 | `answer { id, ok, value \| code }` | to the document | The answer to a `use` or a `call-code`. |
+| `pull { id }`, `cancel { id }`, `step { id, ok, done, value \| code }` | from the document, to the document | A stream the document opened with a `call-code` with `stream`: each `pull` is one read and its `step` the answer (a refusal of the call is the answer to the first `pull`); `cancel` ends the stream. |
 | `tunnel-open { id, host, port, isolation }`, `tunnel-opened { id, ok }` | to the document, from the document | A connection routed through a tunnel integration, and whether the document opened it. The stream's bytes are on a port of their own. |
 
 - **Who speaks is the port.** A message that names a caller, an origin, a declaration, a depth, a deadline or a party is refused
@@ -252,6 +254,13 @@ is dropped and its ports are closed. The types and their validators are in
 - **A call to `ETH_NET_0_1.call` never asks for an off-chain lookup.** The channel sets `options.ccipRead` to `false` whatever the
   integration wrote: a lookup is an address the contract chose, and reading the chain is free for any consumer only while a node reaches
   nothing but the chain.
+- **A stream is read one item at a time, by the side that wants it.** An async iterable a provided function returns is held by the document
+  and read by the browser's `pull`, one at a time; the router's iterator giving it back, the asker leaving or the host going is a `cancel`,
+  which fires the function's `signal` and gives the iterable back. A stream the integration asks for is opened by the browser through its own
+  router, read by the integration's `pull`s, and ended by its `cancel`, the host going, the call it is made inside ending, its grant being taken
+  back (the next read is `'denied'`) or the longest time a stream may run. A stream holds one of the 32 places of its direction until it ends, and a
+  step that is not plain data within the size a stream may carry is struck and ends it. The deadline of a call does not end a stream; the router's
+  idle time and its longest time do.
 - **Every wait ends.** A call to the document has a timer at its deadline; a request of the integration is withdrawn when the
   call it serves ends; at most 32 calls are in flight each way; the integration's requests are metered with a burst of 128 and 64 a second;
   and when the host exits every call in either direction ends. A reply to a call that has ended is dropped, and one to an id never

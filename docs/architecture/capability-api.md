@@ -541,6 +541,11 @@ if (net) {
   runs too long, is `'timeout'`; an item or a stream past its bytes is `'limit'`. `cancel()` (or leaving a
   `for await` loop) ends the iteration with no error and rejects `result` `'closed'`, and reaches the provider.
   A stream takes no input once started, and counts as one call in flight until it ends.
+- A stream is read as the page reads it: the provider is asked for an item when the loop asks and not before, so a slow
+  reader holds nothing back in the browser, and `result` settles as the reads reach the end, so a page that awaits `result`
+  without reading the items sees it pending. The browser ends a stream, and tells the provider, when its page leaves or
+  closes, when the person takes the use back (the next read is `'denied'`) and when it has run its longest. A read of a stream
+  that is over is `'closed'`.
 - `orivon.use` works in a Worker exactly as in the page.
 
 **Limits** (`USE_LIMITS`, `./standards.js`):
@@ -819,7 +824,11 @@ and that page, and no other document, has `window.orivonIntegration` (`OrivonInt
 - `provideTunnel(open)` exists only on a `tunnel` integration.
 
 A function the integration provides is handed a context with the depth of the chain, its deadline, a
-signal and a `use` bound to the call it serves, and the arguments the standard defines; never the site, never the request it serves. The
+signal and a `use` bound to the call it serves, and the arguments the standard defines; never the site, never the request it serves.
+A function the standard declares as streaming returns an async iterable (an async generator is one): each value it yields is an
+item and the value it returns is the final value, and it is read one item at a time as the asker reads; the signal fires and the
+iterable is given back when the stream is cancelled. A handle of the integration's own `use` (the surface's, or the context's)
+gives a `CodeStream` for a function that streams, as the page's does. The
 section "The page-hosted API" of [`integration-hosting.md`](integration-hosting.md) has the rules.
 
 ### `connectSecure`'s TLS options
