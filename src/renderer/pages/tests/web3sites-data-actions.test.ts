@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ARM_CHOICES_MS, ARM_MS, STATUS_POLL_MS, Web3sitesPart } from '../settings/web3sites/web3sites-part.js'
-import { armedDeleteWords, dataBusyWords, deleteFailureWords, deleteItems, deletedWords, exportFailureWords, exportedWords, importedWords, importFailureWords, noExportWords, noFolderWords, noImportWords, openFolderFailureWords, refusedWords, removalOf } from '../settings/web3sites/web3sites-model.js'
+import { armedDeleteWords, dataBusyWords, deleteFailureWords, deletedWithFailuresWords, deleteItems, deletedWords, exportFailureWords, exportedWords, importedWords, importFailureWords, noExportWords, noFolderWords, noImportWords, openFolderFailureWords, refusedWords, removalOf } from '../settings/web3sites/web3sites-model.js'
 import type { SiteDataStatus, SiteRow } from '../settings/web3sites/web3sites-model.js'
 import type { OrivonInternal } from '../shared/bridge.js'
 
@@ -190,15 +190,18 @@ describe('the question of an armed Delete', () => {
     expect(armedDeleteWords(site, undefined)).toBeUndefined()
   })
 
-  it('offers no Try again for files the IPFS node kept, which a second Delete cannot find, and says what can be done', () => {
-    const only = deleteFailureWords(['files kept through IPFS'])
-    expect(only).not.toContain('Try again')
-    expect(only).toContain('deleting again does not retry them')
-    expect(only).toContain('Cached files under Privacy')
-    const beside = deleteFailureWords(['permissions', 'files kept through IPFS'])
-    expect(beside).toContain('permissions. Try again.')
-    expect(beside).toContain('Cached files under Privacy')
-    expect(beside).not.toContain('files kept through IPFS.')
+  it('offers no Try again for what main says a second delete does not retry, and tells it in main\'s words', () => {
+    const later = 'Orivon could not remove the files, and tries again the next time it starts.'
+    expect(deleteFailureWords([], [later])).toBe(`Orivon deleted the site. ${later}`)
+    expect(deleteFailureWords([], [later])).not.toContain('Try again')
+    expect(deleteFailureWords(['permissions'], [later])).toBe(`Orivon could not delete everything: permissions. Try again. ${later}`)
+    expect(deleteFailureWords([])).toBe('Orivon could not delete everything: Orivon did not answer. Try again.')
+  })
+
+  it('words a site that left the list although a part stayed: what failed, and what main says of the rest', () => {
+    const later = 'It tries again the next time it starts.'
+    expect(deletedWithFailuresWords(SITE, [], [later])).toBe(`Deleted site.example, but not everything. ${later}`)
+    expect(deletedWithFailuresWords(SITE, ['integrations'], [later])).toBe(`Deleted site.example, but not everything. Orivon could not remove: integrations. ${later}`)
   })
 
   it('words what was removed with the site', () => {
@@ -231,6 +234,57 @@ describe('what a Delete removed from the browser besides what was ticked', () =>
     const libraryOnly = { ...two, providedIntegrations: [], providedExtensions: [] } as SiteDataStatus
     expect(removalOf(libraryOnly, undefined).names).toEqual(['Shared adder'])
     expect(deletedWords({ display: ORIGIN }, removalOf(libraryOnly, undefined).names)).toContain('Removed from your browser too: Shared adder.')
+  })
+})
+
+describe('Web3sitesPart Delete that did not finish', () => {
+  const later = 'Orivon could not remove the libraries and files, and tries again the next time it starts.'
+
+  /** A part whose list answers with the site until `gone` is called (or the delete answered, when `leaves`), and whose delete answers `reply`. */
+  function unfinished (reply: unknown, leaves = false) {
+    let listed = true
+    const request = vi.fn(async (domain: string, command: { type: string }) => {
+      if (domain === 'apps') return { apps: listed ? [SITE] : [], identity: 'keychain' }
+      if (command.type === 'delete') { if (leaves) listed = false; return reply }
+      return { busy: null, filesFolder: 'none', private: false }
+    })
+    return { apps: new Web3sitesPart({ request } as unknown as OrivonInternal, () => {}), gone: () => { listed = false } }
+  }
+
+  async function pressTwice (apps: Web3sitesPart): Promise<void> {
+    await apps.fetch()
+    await apps.loadStatus(ORIGIN)
+    await apps.pressDelete(ORIGIN)
+    await apps.pressDelete(ORIGIN)
+  }
+
+  it('shows the words on the site\'s panel while the site is still listed, and says nothing on the list', async () => {
+    const { apps } = unfinished({ ok: false, failed: [], later: [later] })
+    await pressTwice(apps)
+    expect(apps.dataProblem.get(ORIGIN)).toBe(`Orivon deleted the site. ${later}`)
+    expect(apps.deleted.get('permissions')).toBeUndefined()
+  })
+
+  it('moves the words to the list when the site leaves it, since its panel goes with it', async () => {
+    const { apps } = unfinished({ ok: false, failed: ['integrations'], later: [later] }, true)
+    await pressTwice(apps)
+    expect(apps.deleted.get('permissions')).toBe(`Deleted site.example, but not everything. Orivon could not remove: integrations. ${later}`)
+    expect(apps.dataProblem.get(ORIGIN)).toBeUndefined()
+  })
+
+  it('moves the words to the list when the list is read after the site left, not only in the same press', async () => {
+    const { apps, gone } = unfinished({ ok: false, failed: [], later: [later] })
+    await pressTwice(apps)
+    gone()
+    await apps.fetch()
+    expect(apps.deleted.get('permissions')).toBe(`Deleted site.example, but not everything. ${later}`)
+  })
+
+  it('says nothing of an unfinished delete once the site is deleted again', async () => {
+    const { apps } = unfinished({ ok: false, failed: [], later: [later] })
+    await pressTwice(apps)
+    await apps.pressDelete(ORIGIN)
+    expect(apps.dataProblem.get(ORIGIN)).toBeUndefined()
   })
 })
 

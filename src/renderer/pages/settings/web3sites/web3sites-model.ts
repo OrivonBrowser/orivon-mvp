@@ -287,19 +287,20 @@ export function deletedWords (site: Pick<SiteRow, 'display'>, removed: readonly 
   return removed.length === 0 ? base : `${base} Removed from your browser too: ${removed.join(', ')}.`
 }
 
-/** What the Delete cannot try again: the node that did not let go of files has forgotten who kept them, so only clearing the cache reaches them. */
-const FILES_KEPT = 'files kept through IPFS'
-const FILES_KEPT_WORDS = 'Orivon\'s IPFS node did not let go of files the site or a removed integration kept, and deleting again does not retry them: clearing Cached files under Privacy does.'
+/**
+ * What a delete that did not finish says. `failed` names the parts a second delete can retry, `later` is what main says of the ones it does not
+ * (each a whole sentence: what stayed and what can be done), so the words of the latter are never copied here.
+ */
+export function deleteFailureWords (failed: readonly string[], later: readonly string[] = []): string {
+  if (failed.length === 0 && later.length === 0) return 'Orivon could not delete everything: Orivon did not answer. Try again.'
+  if (failed.length === 0) return `Orivon deleted the site. ${later.join(' ')}`
+  return [`Orivon could not delete everything: ${failed.join(', ')}. Try again.`, ...later].join(' ')
+}
 
-/** What a delete that did not finish says, with the parts it could not remove. */
-export function deleteFailureWords (failed: readonly string[]): string {
-  const retry = failed.filter((name) => name !== FILES_KEPT)
-  const stayed = retry.length < failed.length
-  if (!stayed || retry.length > 0) {
-    const first = `Orivon could not delete everything: ${retry.length === 0 ? 'Orivon did not answer' : retry.join(', ')}. Try again.`
-    return stayed ? `${first} ${FILES_KEPT_WORDS}` : first
-  }
-  return `Orivon deleted the site, but ${FILES_KEPT_WORDS}`
+/** The line at the top of a list for a site whose delete did not finish and which has left the list all the same: it cannot be tried again from there. */
+export function deletedWithFailuresWords (site: Pick<SiteRow, 'display'>, failed: readonly string[], later: readonly string[] = []): string {
+  const rest = failed.length === 0 ? [] : [`Orivon could not remove: ${failed.join(', ')}.`]
+  return [`Deleted ${domainOf(site)}, but not everything.`, ...rest, ...later].join(' ')
 }
 
 /** What a delete that main refused before it removed anything says, with the reason main gave. */

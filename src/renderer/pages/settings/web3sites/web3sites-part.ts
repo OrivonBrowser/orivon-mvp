@@ -5,7 +5,7 @@
 import type { OrivonInternal } from '../../shared/bridge.js'
 import { coalesce } from '../../shared/coalesce.js'
 import type { SettingsPart } from '../settings-parts.js'
-import { dataBusyWords, deletedWords, deleteFailureWords, deleteItems, exportedWords, exportFailureWords, domainOf, importedWords, importFailureWords, listOf, openFolderFailureWords, refusedWords, removalOf } from './web3sites-model.js'
+import { dataBusyWords, deletedWithFailuresWords, deletedWords, deleteFailureWords, deleteItems, exportedWords, exportFailureWords, domainOf, importedWords, importFailureWords, listOf, openFolderFailureWords, refusedWords, removalOf } from './web3sites-model.js'
 import type { CapabilityRow, ExportReply, IdentityStorage, ImportOutcome, ImportReply, SiteDataStatus, SiteList, SiteRow, SiteTunnel } from './web3sites-model.js'
 
 /** A second press after this long starts over. */
@@ -51,6 +51,8 @@ export class Web3sitesPart implements SettingsPart {
   readonly imported = new Map<string, ImportOutcome>()
   /** What the last delete in each list removed, in words, shown at the top of that list. */
   readonly deleted = new Map<SiteList, string>()
+  /** The deletes that did not finish, by origin, until the site is seen leaving the list (its words then go to the list) or is deleted again. */
+  private readonly unfinished = new Map<string, { readonly site: SiteRow, readonly failed: readonly string[], readonly later: readonly string[] }>()
   private armTimer: ReturnType<typeof setTimeout> | undefined
   private pollTimer: ReturnType<typeof setTimeout> | undefined
   private loading = false
@@ -90,6 +92,14 @@ export class Web3sitesPart implements SettingsPart {
         this.failed = false
         this.identity = reply.identity
         for (const origin of [...this.open]) if (!reply.apps.some((site) => site.origin === origin)) this.open.delete(origin)
+        // A site whose permissions and offline copy went leaves the list although a part could not be removed: its panel goes with it, so the words go to the list.
+        for (const [origin, left] of [...this.unfinished]) {
+          if (reply.apps.some((site) => site.origin === origin)) continue
+          this.unfinished.delete(origin)
+          this.deleted.set(listOf(left.site), deletedWithFailuresWords(left.site, left.failed, left.later))
+          this.dataProblem.delete(origin)
+          this.dataStatus.delete(origin)
+        }
       } while (this.again)
     } finally {
       this.loading = false
@@ -240,6 +250,7 @@ export class Web3sitesPart implements SettingsPart {
     if (this.armedDelete !== origin) {
       this.armedDelete = origin
       this.ticked.delete(origin)
+      this.unfinished.delete(origin)
       this.dataProblem.delete(origin)
       this.exported.delete(origin)
       this.imported.delete(origin)
@@ -256,7 +267,8 @@ export class Web3sitesPart implements SettingsPart {
     this.notify()
     try {
       const remove = integrations.length + extensions.length === 0 ? {} : { remove: { integrations, extensions } }
-      const reply = await this.bridge.request('web3siteData', { type: 'delete', origin, ...remove }) as { ok?: unknown, failed?: unknown, refused?: unknown } | undefined
+      const reply = await this.bridge.request('web3siteData', { type: 'delete', origin, ...remove }) as { ok?: unknown, failed?: unknown, later?: unknown, refused?: unknown } | undefined
+      this.unfinished.delete(origin)
       if (reply?.ok === true) {
         if (site !== undefined) this.deleted.set(listOf(site), deletedWords(site, names))
         this.open.delete(origin)
@@ -266,7 +278,10 @@ export class Web3sitesPart implements SettingsPart {
         await this.loadStatus(origin)
         if (dataBusyWords(this.dataStatus.get(origin)?.busy ?? null) === undefined) this.dataProblem.set(origin, refusedWords(reply.refused))
       } else {
-        this.dataProblem.set(origin, deleteFailureWords(Array.isArray(reply?.failed) ? reply.failed.filter((name): name is string => typeof name === 'string') : []))
+        const wordsOf = (value: unknown): string[] => Array.isArray(value) ? value.filter((each): each is string => typeof each === 'string') : []
+        const left = { failed: wordsOf(reply?.failed), later: wordsOf(reply?.later) }
+        if (site !== undefined) this.unfinished.set(origin, { site, ...left })
+        this.dataProblem.set(origin, deleteFailureWords(left.failed, left.later))
       }
     } catch {
       this.dataProblem.set(origin, deleteFailureWords([]))
