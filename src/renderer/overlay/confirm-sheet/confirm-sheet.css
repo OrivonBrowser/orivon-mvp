@@ -49,6 +49,12 @@ body[data-overlay='confirm-sheet'] .cs-payload-caption { margin: 0 0 6px; font-s
 body[data-overlay='confirm-sheet'] .cs-payload-rows { font: 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 body[data-overlay='confirm-sheet'] .cs-payload-rows dt { color: var(--wink-dim); }
 
+/* A page whose files nothing checked: the address bar's solid red plate with white ink (styles/toolbar.css), and the words that say what it means. */
+body[data-overlay='confirm-sheet'] .cs-unprotected { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+body[data-overlay='confirm-sheet'] .cs-unprotected .web3-mark { display: inline-flex; align-items: center; gap: 5px; flex: none; height: 20px; padding: 0 8px 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; line-height: 1; white-space: nowrap; color: #fff; background: #dc2626; }
+body[data-overlay='confirm-sheet'] .cs-unprotected .web3-mark::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #fff; }
+body[data-overlay='confirm-sheet'] .cs-unprotected-line { flex: 1 1 260px; min-width: 0; margin: 0; font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere; }
+
 body[data-overlay='confirm-sheet'] .cs-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 body[data-overlay='confirm-sheet'] .cs-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
 body[data-overlay='confirm-sheet'] .cs-chip .icon { width: 13px; height: 13px; flex: none; }

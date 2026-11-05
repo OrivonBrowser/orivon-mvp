@@ -4906,28 +4906,28 @@ PT-FX-64-3  A hidden integration page that calls window.print() raises no print 
   Status:    open
 ````
 
-### FX-73 orivon.pay is answered unavailable to a page whose files an unprotected mount served, as to a plain-HTTP page
+### FX-73 orivon.pay reads whether an unprotected mount served the page, from the document the tab shows
 
 ````
-PT-FX-73-1  A .eth Web3site that has only a content.http record cannot ask for a payment, on Windows and macOS
-  Added:     2026-11-04, FX-73, branch wip/int-FX-73
-  Check:     With the HTTP row on in Load sites from, a click on the Pay button of a .eth Web3site that has only a content.http record is answered unavailable by orivon.pay with no question and no sheet, while the same site served from a content.https record asks the person.
+PT-FX-73-1  A .eth Web3site that has only a content.http record is marked Unprotected where it asks for a payment, on Windows and macOS
+  Added:     2026-11-04, FX-73, branch wip/int-FX-73; reworded 2026-11-05, FX-84, branch wip/int-FX-84
+  Check:     With the HTTP row on in Load sites from, the address bar's mark of a .eth Web3site that has only a content.http record reads Unprotected, and the payment sheet its Pay button opens carries the same mark; PT-FX-84-1 walks the sheet itself.
   Why here:  The end-to-end spec names its sites with a test resolver and servers on loopback; only a real name with a real plain-HTTP record, reached over the network of each system, shows that the Unprotected mark the person sees and the payment gate read the same route.
   Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the HTTP row set to On in Settings, Load sites from; a .eth name (or a test fixture name) whose only record is content.http naming a static page with a button that calls orivon.pay for 25 USD in USDC and prints how the call ended; the same page behind a content.https record on a second name.
-  Steps:     1. Open the content.http name and read the mark in the address bar. 2. Press the Pay button and watch for a question, a sheet or a notice for ten seconds. 3. Open the content.https name and press the button. 4. Answer Not now.
-  Expected:  Step 1: the mark reads Unprotected. Step 2: the page prints unavailable at once and nothing is drawn. Step 3: the question for the right to ask for payments is drawn. Step 4: the call ends as denied.
-  Failure:   A question, a sheet or a notice in step 2: the page's mount was not read as unprotected for this tab. No question in step 3: the gate refuses a server reached over https.
-  Evidence:  The printed result of each step and a screenshot of the address bar in step 1 and of the question in step 3
+  Steps:     1. Open the content.http name and read the mark in the address bar. 2. Press the Pay button, answer Allow on this site, and read the sheet. 3. Cancel the sheet. 4. Open the content.https name and press the button; answer Allow on this site, and read the sheet. 5. Cancel the sheet.
+  Expected:  Step 1: the mark reads Unprotected. Step 2: the sheet carries a red Unprotected mark. Step 3: the call ends as denied. Step 4: the sheet carries no Unprotected mark. Step 5: the call ends as denied.
+  Failure:   A sheet with no mark in step 2: the page's mount was not read as unprotected for this tab. A mark in step 4: the gate marks a server reached over https.
+  Evidence:  The printed result of each step and a screenshot of the address bar in step 1 and of the sheet in steps 2 and 4
   Status:    open
 
 PT-FX-73-2  A page loaded over plain HTTP stays refused after the site is loaded again from a checked source, on Windows and macOS
   Added:     2026-11-04, FX-73, branch wip/int-FX-73
-  Check:     A .eth Web3site document that came over plain HTTP is answered unavailable by orivon.pay on a click, though by then the same name has been loaded in another tab from a record whose files are checked.
+  Check:     A .eth Web3site document that came over plain HTTP opens the payment sheet marked Unprotected on a click, though by then the same name has been loaded in another tab from a record whose files are checked.
   Why here:  The unit tests set the record of the tab's document and the site's mount apart by hand; only two real tabs on the real network of each system show that the answer follows the document the first tab runs and not the mount the second tab made.
   Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) with both a content.http record and a contenthash record whose files are checked, and a page with a button that calls orivon.pay for 25 USD in USDC and prints how the call ended; the HTTP row On, and the IPFS row Off in Settings, Load sites from.
-  Steps:     1. Open the name in a first tab and read the mark in the address bar. 2. Set the IPFS row to On and first in the order, and open the name in a second tab. 3. Go back to the first tab, without reloading it, and press the Pay button. 4. Reload the first tab and press the button again.
-  Expected:  Step 1: the mark reads Unprotected. Step 2: the second tab loads from the checked record. Step 3: the page prints unavailable at once and nothing is drawn. Step 4: the question for the right to ask for payments is drawn.
-  Failure:   A question or a sheet in step 3: the gate read the site's current mount and not the document the first tab runs. No question in step 4: the reload was not recorded as a checked load.
+  Steps:     1. Open the name in a first tab and read the mark in the address bar. 2. Set the IPFS row to On and first in the order, and open the name in a second tab. 3. Go back to the first tab, without reloading it, press the Pay button, answer Allow on this site, read the sheet and cancel it. 4. Reload the first tab and press the button again.
+  Expected:  Step 1: the mark reads Unprotected. Step 2: the second tab loads from the checked record. Step 3: the sheet carries a red Unprotected mark. Step 4: the sheet opens with no mark.
+  Failure:   A sheet with no mark in step 3: the gate read the site's current mount and not the document the first tab runs. A mark in step 4: the reload was not recorded as a checked load.
   Evidence:  The printed result of steps 3 and 4 and a screenshot of the address bar in steps 1 and 2
   Status:    open
 ````
@@ -5164,5 +5164,20 @@ PT-FX-79-2  The shield and the questions of a page a content.https server sent s
   Expected:  Step 1: Website Level 1 with the Web2 mark, naming the server. Step 2: the second tab reads the level the provider gave, from the checked files. Step 3: the first tab's shield and site info still read Level 1 and the server, and the risk-7 row is shown in full, with the double press and without the softening.
   Failure:   The first tab's shield reading the level of the second tab: the shield followed the mount the site holds. An amber row with one press in step 3: the question was softened by the mount the second tab made.
   Evidence:  A screenshot of both tabs' shields after step 2 and of the question in step 3 on each system
+  Status:    open
+````
+
+### FX-84 orivon.pay from a page a plain-HTTP content.http server sent opens the payment sheet marked Unprotected
+
+````
+PT-FX-84-1  The payment sheet of a page a plain-HTTP server sent carries the red Unprotected mark and takes two presses, and a plain http:// page is still turned away, on Windows and macOS
+  Added:     2026-11-05, FX-84, branch wip/int-FX-84
+  Check:     That a .eth name whose only reachable record is content.http (the HTTP row on) opens a payment sheet with the red Unprotected mark the address bar shows and a line saying its files came from a server nothing could check, that Pay on it takes two presses, that Cancel leaves nothing paid, and that a page whose own address is plain http:// to another computer is answered unavailable with no question and no sheet.
+  Why here:  The end-to-end spec draws the sheet on loopback sites under a test resolver and reads its text; only a real name with a real plain-HTTP record on each system shows whether the mark, the line and the second press read as a warning to a person, and whether the sheet's header holds the mark without cutting the origin.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, the HTTP row set to On in Settings, Load sites from, and some holdings in the Account; a .eth name (or a test fixture name) whose only record is content.http naming a static page with a button that calls orivon.pay for 25 USD in USDC; the same page served as http://<a name on the local network> on a second computer or a hosts-file name.
+  Steps:     1. Open the .eth name and read the mark in the address bar. 2. Press the Pay button, answer Allow on this site, wait for the sheet's guard, and read the sheet in the light theme and again in the dark theme. 3. Press Pay once and read the button, then wait out the window for the second press. 4. On a fresh sheet press Pay twice within the window, and reject the first signature that is asked. 5. Press Cancel on a fresh sheet. 6. Open the plain http:// page and press its button.
+  Expected:  Step 1: the mark reads Unprotected. Step 2: the sheet's facts strip shows a solid red Unprotected plate with white text, the same word and colour as the address bar, and under it the line that the page's files came over plain HTTP from a server nothing could check; the strip's stripe and risk word are red (High risk); in both themes the plate and the line are readable and the origin is not cut off. Step 3: the first press changes the button to ask for another press and pays nothing; it goes back after the window. Step 4: the second press within the window starts the payment. Step 5: the page ends as denied and nothing is paid. Step 6: the page prints unavailable at once and no question or sheet appears.
+  Failure:   A sheet without the plate or its line in step 2: the trust was not read as unprotected for this tab. A single press that pays in step 3: the sheet did not take the red rows' double press. A question or a sheet in step 6: the gate let a page whose own address is plain http through.
+  Evidence:  A screenshot of the sheet in each theme on each system, the printed result of each step
   Status:    open
 ````

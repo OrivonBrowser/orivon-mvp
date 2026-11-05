@@ -3,7 +3,7 @@
 - **Status:** proposed
 - **Date:** 2026-10-29
 - **Type:** architecture
-- **Decided by:** the owner for the shape (the site says how it can be paid, the browser and the person choose how); AI recommendation accepted by default for the single answer to an unpaid payment and for where the call can be made from
+- **Decided by:** the owner for the shape (the site says how it can be paid, the browser and the person choose how) and for the sheet that a page whose files nothing checked is shown (2026-11-05); AI recommendation accepted by default for the single answer to an unpaid payment and for where the call can be made from; the conductor's reading of the risk-colour rule for the two presses on that sheet, *provisional*
 
 ## Decision
 
@@ -18,6 +18,13 @@ A payment that ends unpaid after its sheet was shown ends one way, and only when
 rejects `'denied'`, and `status()` reads `'asking'` until then and `'denied'` after. This covers Cancel, Escape, nothing
 that could pay, and a private window. `'unavailable'` is kept for a caller that cannot be shown a sheet at all (not a
 normal tab's page), and `'limit'` for a second payment from a tab whose first still has its sheet open.
+
+A page whose own address is plain `http:` to a name that is not this computer is answered `'unavailable'` as well, with no
+question and no sheet: anyone on the network can write its script and its address. An `https:` name whose files came over
+plain HTTP with nothing checking them (a `.eth` name loaded through its `content.http` record) is not turned away. The
+person is asked as for any page, and the sheet opens with the red Unprotected mark the address bar shows for that
+page, a line saying its files came from a server nothing could check, and the risk of a rule set aside: Pay takes two
+presses. The person decides. `window.webln` follows the same path.
 
 In this build `orivon.pay` works from a page and from a Worker that page started. A call from an app's child process
 answers `'unavailable'` at once.
@@ -44,6 +51,10 @@ answer it, and a change there costs every site that already calls it.
   (`errors.ts`).
 - **A card entry in `accepts`.** Rejected: a card is a way the person may pay (a source leg a facilitator could offer), never a way
   the site receives, so it has no place in `accepts`; every entry names a standard code.
+- **Answer `'unavailable'` to a page whose files nothing checked, as to a plain-`http:` page.** Rejected: the page's
+  address is the person's own to read, the mark is already on the toolbar, and a refusal leaves a site that is served
+  only from its plain-HTTP record unable to take a payment at all. The sheet says what could be wrong and the person
+  weighs it against what they are paying for.
 - **Work from every context that has `orivon`, a child process included.** Rejected for now: a child process of an app
   reaches the browser from the app's hidden host, which belongs to no tab, so it has no page to show a sheet in and no
   click to borrow. Looking up the page that started it, or using any page's click, would let a payment start with no
@@ -70,10 +81,16 @@ against this contract breaks.
   rejects. The `'failed'` outcome is a carve-out from "every unpaid pay answers `'denied'`": it applies only after the
   person confirmed a route, which the page already knows.
 - A ported app whose payment code runs in a child process cannot pay until the limit above is lifted.
+- A script that anyone on the path wrote can name a payee of its own on the sheet of an Unprotected page. The sheet's
+  mark, its line and the second press, and the payee in full under Details, are what the person has to catch it with.
+- The two presses are *provisional*: they follow from reading the mark's red as a red sheet, which takes the
+  confirmation red rows take, and no owner decision sets them. A site whose people pay from its plain-HTTP record and
+  find the second press a loss, or a report of a payment sent to a payee an Unprotected page swapped in, would settle
+  whether the sheet should ask for more or less.
 
 ## Reversibility
 
 - **Cost to reverse:** expensive once a site calls it: the names and the single answer to an unpaid payment are what a
   site is written against.
 - **What would make us revisit:** the first ported app whose payment logic must run in a child process (widen the
-  callers); a site that must tell a failed payment from a late one (refine the code of a failed payment).
+  callers); the two presses on an Unprotected page's sheet, as above; a site that must tell a failed payment from a late one (refine the code of a failed payment).

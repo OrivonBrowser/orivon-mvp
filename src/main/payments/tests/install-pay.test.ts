@@ -10,8 +10,12 @@ import { sitePopups } from '../../site-settings/site-popups.js'
 import { SiteSettingsStore } from '../../site-settings/site-settings-store.js'
 import { TabInteraction } from '../../site-settings/tab-interaction.js'
 import { installPay } from '../install-pay.js'
+import type { PaymentSheet } from '../pay-sheet.js'
 
 const SITE = 'https://shop.example'
+const TICK = async (): Promise<void> => { await new Promise((resolve) => setImmediate(resolve)) }
+/** A sheet that is closed at once, and records whether it was told the page was unprotected. */
+const closingSheet = (): PaymentSheet & { readonly show: ReturnType<typeof vi.fn> } => ({ show: vi.fn(async () => ({ kind: 'closed' as const })) })
 const TO = '0x52908400098527886E0F7030069857D2E4169EE7'
 const REQUEST: PaymentRequest = { amount: { value: '25.00', unit: 'USD' }, accepts: [{ code: 'ETH_0_1', asset: 'USDC', to: TO }] }
 
@@ -33,10 +37,11 @@ function rig () {
   sitePopups.watch(tab as never)
   const ctx = { privateSession: false } as unknown as SubsystemContext
   const shell = { windows: { findTab: (sender: unknown) => sender === tab ? { window: { servedUnprotected: async (origin: string, id?: number) => { asked.push(id); return unprotectedOrigins.has(origin) } } } : null } }
-  const requests = installPay(ctx, shell as never, vi.fn(async () => {})) as PayHost
+  const sheet = closingSheet()
+  const requests = installPay(ctx, shell as never, vi.fn(async () => {}), sheet) as PayHost
   const grant = vi.fn(async () => ({ signal: new AbortController().signal, release: vi.fn() }))
   const begin = async () => await requests.begin({ origin: SITE, request: REQUEST, sender: tab, stillOn: () => true, grant, abandoned: new AbortController().signal })
-  return { tab, begin, grant, unprotectedOrigins, asked }
+  return { tab, begin, grant, unprotectedOrigins, asked, sheet }
 }
 
 describe('installPay: the input the browser saw', () => {
@@ -54,32 +59,40 @@ describe('installPay: the input the browser saw', () => {
 })
 
 describe('installPay: the trust the window reads', () => {
-  it('refuses a page its window says an unprotected mount served, and gives the click back', async () => {
-    const { tab, begin, grant, unprotectedOrigins } = rig()
+  it('marks the sheet of a page its window says an unprotected mount served, and not that of one it says was checked', async () => {
+    const { tab, begin, grant, unprotectedOrigins, sheet } = rig()
     tab.input()
     unprotectedOrigins.add(SITE)
-    await expect(begin()).rejects.toMatchObject({ code: 'unavailable' })
-    expect(grant).not.toHaveBeenCalled()
-    expect(sitePopups.personInput(tab as never), 'a call turned away before any sheet gives the click back').toBe(true)
+    await expect(begin()).resolves.toMatchObject({ id: expect.stringMatching(/^pay_/) })
+    await TICK()
+    expect(grant).toHaveBeenCalledTimes(1)
+    expect(sheet.show).toHaveBeenLastCalledWith(expect.objectContaining({ origin: SITE, unprotected: true }))
+    await TICK()
     unprotectedOrigins.clear()
     tab.input()
     await expect(begin()).resolves.toMatchObject({ id: expect.stringMatching(/^pay_/) })
+    await TICK()
+    expect(sheet.show).toHaveBeenLastCalledWith(expect.objectContaining({ origin: SITE, unprotected: false }))
   })
 
   it('asks about the tab that asked, so the read follows that tab\'s own route and not another tab\'s', async () => {
     const { tab, begin, asked } = rig()
     tab.input()
     await begin()
-    expect(asked, 'when the call arrives and again once the person has answered').toEqual([tab.id, tab.id])
+    expect(asked, 'once the person has answered').toEqual([tab.id])
   })
 
-  it('refuses when the tab is in a window that cannot say', async () => {
+  it('marks the sheet when the tab is in a window that cannot say', async () => {
     const tab = new FakeTab()
     const ctx = { privateSession: false } as unknown as SubsystemContext
     const shell = { windows: { findTab: (sender: unknown) => sender === tab ? { window: {} } : null } }
-    const requests = installPay(ctx, shell as never, vi.fn(async () => {})) as PayHost
+    const sheet = closingSheet()
+    const requests = installPay(ctx, shell as never, vi.fn(async () => {}), sheet) as PayHost
     const grant = vi.fn(async () => ({ signal: new AbortController().signal, release: vi.fn() }))
-    await expect(requests.begin({ origin: SITE, request: REQUEST, sender: tab, stillOn: () => true, grant, abandoned: new AbortController().signal })).rejects.toMatchObject({ code: 'unavailable' })
-    expect(grant).not.toHaveBeenCalled()
+    sitePopups.watch(tab as never)
+    tab.input()
+    await expect(requests.begin({ origin: SITE, request: REQUEST, sender: tab, stillOn: () => true, grant, abandoned: new AbortController().signal })).resolves.toMatchObject({ id: expect.stringMatching(/^pay_/) })
+    await TICK()
+    expect(sheet.show).toHaveBeenCalledWith(expect.objectContaining({ unprotected: true }))
   })
 })
