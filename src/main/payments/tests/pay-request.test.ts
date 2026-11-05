@@ -241,11 +241,21 @@ describe('the gate, in order', () => {
     expect(w.shown[0]).toMatchObject({ unprotected: false })
   })
 
-  it('marks the sheet when only the read at arrival could not be read', async () => {
+  it('marks the sheet when only the read at arrival could not be read, though the read after the answer says the page was checked', async () => {
     const w = setup()
     w.trust.unreadableOn = [0]
     await expect(w.begin()).resolves.toMatchObject({ id: 'pay_1' })
     await tick()
+    expect(w.trust.reads, 'the read at arrival and the read after the answer').toHaveLength(2)
+    expect(w.shown[0]).toMatchObject({ unprotected: true })
+  })
+
+  it('marks the sheet when only the read after the answer could not be read, though the read at arrival says the page was checked', async () => {
+    const w = setup()
+    w.trust.unreadableOn = [1]
+    await expect(w.begin()).resolves.toMatchObject({ id: 'pay_1' })
+    await tick()
+    expect(w.trust.reads).toHaveLength(2)
     expect(w.shown[0]).toMatchObject({ unprotected: true })
   })
 

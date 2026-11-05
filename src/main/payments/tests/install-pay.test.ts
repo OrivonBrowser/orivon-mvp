@@ -21,7 +21,10 @@ const REQUEST: PaymentRequest = { amount: { value: '25.00', unit: 'USD' }, accep
 
 class FakeTab extends EventEmitter {
   readonly id = 41
-  isDestroyed (): boolean { return false }
+  private gone = false
+  isDestroyed (): boolean { return this.gone }
+  /** The tab's contents go: they say so while they are being destroyed, and are destroyed once they have. */
+  destroy (): void { this.emit('destroyed'); this.gone = true }
   input (type = 'mouseDown'): void { this.emit('input-event', {}, { type }) }
 }
 
@@ -112,6 +115,18 @@ describe('installPay: the trust the window reads', () => {
     await TICK()
     expect(sheet.show).not.toHaveBeenCalled()
     expect(tab.listenerCount('did-navigate')).toBe(navigations)
+  })
+
+  it('ends the call closed, with no sheet, when the tab\'s contents are destroyed while the question is open', async () => {
+    const { tab, begin, grant, sheet } = rig()
+    tab.input()
+    grant.mockImplementationOnce(async () => {
+      tab.destroy()
+      return { signal: new AbortController().signal, release: vi.fn() }
+    })
+    await expect(begin()).rejects.toMatchObject({ code: 'closed' })
+    await TICK()
+    expect(sheet.show).not.toHaveBeenCalled()
   })
 
   it('marks the sheet when the tab is in a window that cannot say', async () => {

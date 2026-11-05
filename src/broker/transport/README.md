@@ -151,7 +151,7 @@ has decided to show a sheet. The payload holds no origin, tab or permission, and
 written by whoever is on the way to it, and with the script the address a payment is made to; the browser's gate (`src/main/payments/pay-request.ts`) checks the
 same line again, so a payment main builds for a page is held to it too. The gate reads one more thing the transport cannot: whether the files of a page under an `https:`
 name came over plain HTTP with nothing checking them (a `.eth` name loaded through its `content.http` record), from the browser's own trust for that tab, read as the call arrives and again once the question is
-answered, either read marking the sheet, and the payment ends `closed` if the tab commits another document (a reload included) between the call and the sheet's answer. Such a page is not turned away: the sheet wears the red Unprotected mark and takes two presses, and the person decides.
+answered, either read marking the sheet. The payment also belongs to the document that made the call: a commit of another document in the tab (a reload included) before the call has its id ends it `closed` with no sheet, a payment already begun reads `denied`, and a sheet that is open is withdrawn. Such a page is not turned away: the sheet wears the red Unprotected mark and takes two presses, and the person decides.
 
 **The site's right to ask is drawn here and held by the host.** `grant` asks the person through the question `use.request` draws (one
 question per frame at a time, an answer recorded only while the page is still on its origin) for the `request` group of `PAY_0_1`,

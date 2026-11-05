@@ -260,6 +260,8 @@ it('[app:pay-marks-an-unprotected-page] asks the person, then opens the sheet we
   expect(linkShown.line).toContain('came over plain HTTP from a server nothing could check')
   expect(linkShown.risk).toBe('High risk')
   expect(await questionGone(app)).toBe(true)
+  // This fixture's Account holds no bitcoin, so the link's sheet has no route and its button reads plain Pay with nothing to press: the two presses are proven on the sheets above and in e2e-webln.
+  expect(await buttonOf(linkSheet)).toBe('Pay')
   expect((await paymentsInProgress(app)).items).toEqual([])
   await pressReject(linkSheet)
   expect(await confirmGone(app)).toBe(true)
