@@ -188,9 +188,12 @@ it('[app:ethfs-0-1-stores-nothing-the-person-did-not-confirm] sends nothing when
   expect(rejected.read.headline).toMatch(/^Store 1 file on EthFS with 2 transactions$/)
   expect(ethfs.sent.length).toBe(before)
 
-  // The same folder file again is already on the chain: nothing to sign and no sheet.
-  const again = await runCode(where.server, where.view, CODE, [{ fn: 'uploadFile', args: ['site/index.html', encode('<h1>stored on Ethereum</h1>'), { type: 'text/html' }] }], { groups: where.groups })
-  expect(valueOf(again, 0)).toMatchObject({ state: 'nothing-to-send', steps: [], files: [{ filename: 'site/index.html', published: 'already' }] })
+  // A file the chain already holds (the bytes of a mainnet file under its own name) is nothing to sign: no sheet.
+  const snake = MAINNET_FILES.find((file) => file.filename === 'snake.svg')
+  if (snake === undefined) throw new Error('the vectors lack snake.svg')
+  const svg = Buffer.from(Buffer.from([...snake.sliceCodes.values()][0]?.subarray(1) ?? []).toString('latin1'), 'base64')
+  const again = await runCode(where.server, where.view, CODE, [{ fn: 'uploadFile', args: ['snake.svg', bytesOf(svg), { type: 'image/svg+xml' }] }], { groups: where.groups })
+  expect(valueOf(again, 0)).toMatchObject({ state: 'nothing-to-send', steps: [], files: [{ filename: 'snake.svg', pointer: snake.pointer, published: 'already' }] })
   expect(await confirmGone(app)).toBe(true)
   expect(ethfs.sent.length).toBe(before)
 
