@@ -74,7 +74,7 @@ describe('the Helios card', () => {
 
   it('is Off with its switch off when the person switched it off, and Off with the switch fixed when the run forces it', () => {
     expect(card(buildNetworksView(facts({ lightClient: { view: VIEW({ state: 'off' }), enabled: false, forcedOff: false } })), 'light-client')).toMatchObject({ status: 'Off', on: false, disabled: false })
-    expect(card(buildNetworksView(facts({ lightClient: { view: VIEW({ state: 'off' }), enabled: true, forcedOff: true } })), 'light-client')).toMatchObject({ status: 'Off', on: false, disabled: true, note: expect.stringContaining('started with the light client switched off') as string })
+    expect(card(buildNetworksView(facts({ lightClient: { view: VIEW({ state: 'off' }), enabled: true, forcedOff: true } })), 'light-client')).toMatchObject({ status: 'Off', on: false, disabled: true, note: expect.stringContaining('started with Helios switched off') as string })
   })
 })
 
