@@ -57,6 +57,8 @@ const isIndex = (value: unknown): value is number => typeof value === 'number' &
 /** The distinct indexes of a request's `ownIndexes`, or null when the value is not a list of at most `MAX_OWN_INDEXES_PER_REQUEST` of them. Absent is an empty list. */
 export function readOwnIndexes (value: unknown): readonly number[] | null {
   if (value === undefined) return []
-  if (!Array.isArray(value) || value.length > MAX_OWN_INDEXES_PER_REQUEST || !value.every(isIndex)) return null
-  return [...new Set<number>(value)]
+  if (!Array.isArray(value) || value.length > MAX_OWN_INDEXES_PER_REQUEST) return null
+  // By place: `every` and `some` pass over a hole in the list, which the spread that follows would turn into an undefined index.
+  for (let at = 0; at < value.length; at += 1) if (!isIndex((value as unknown[])[at])) return null
+  return [...new Set<number>(value as number[])]
 }

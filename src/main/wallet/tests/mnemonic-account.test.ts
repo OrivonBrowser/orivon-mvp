@@ -175,7 +175,9 @@ describe('a signature', () => {
 
   it('is refused before the signer is asked when the own indexes are not a short list of indexes, so the signer is not left unanswered', async () => {
     const { account, id, calls } = await accountWith()
-    for (const ownIndexes of [7, [-1], [1.5], [2 ** 31], ['1'], Array.from({ length: 101 }, (_, at) => at)]) expect(await account.accountOperate(id, request({ ownIndexes })), JSON.stringify(ownIndexes).slice(0, 20)).toEqual({ ok: false, reason: 'failed' })
+    const holed: number[] = []
+    holed[1] = 1
+    for (const ownIndexes of [holed, new Array<number>(2), 7, [-1], [1.5], [2 ** 31], ['1'], Array.from({ length: 101 }, (_, at) => at)]) expect(await account.accountOperate(id, request({ ownIndexes })), JSON.stringify(ownIndexes).slice(0, 20)).toEqual({ ok: false, reason: 'failed' })
     expect(calls).toEqual([])
   })
 

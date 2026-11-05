@@ -4,6 +4,9 @@ import { MAX_SIGN_PAYLOAD_BYTES, isFromSigner, isToSigner } from '../protocol.js
 const ENTROPY = '00'.repeat(16)
 const get = { kind: 'get-key', scheme: 'secp256k1-ecdsa', path: 'm/44\'/60\'/0\'/0/0' }
 const sign = { kind: 'sign', scheme: 'secp256k1-ecdsa', path: 'm/9\'', payloadType: 'digest-ecdsa', payload: new Uint8Array(32), context: { chain: 'eip155:1' } }
+// A list with a hole: `.every` and `.some` skip it, and the Account's spread turns it into `undefined`.
+const sparse: number[] = []
+sparse[1] = 1
 const cipher = { kind: 'nip44', direction: 'encrypt', path: 'm/44\'/1237\'/0\'/0/0', peerPublicKey: new Uint8Array(32), payload: new Uint8Array(3) }
 
 describe('what the signer acts on', () => {
@@ -42,6 +45,8 @@ describe('what the signer acts on', () => {
     ['an own index that is a fraction', { type: 'request', id: 1, accountId: 'a', job: { ...sign, ownIndexes: [0.5] } }],
     ['an own index in the hardened range', { type: 'request', id: 1, accountId: 'a', job: { ...sign, ownIndexes: [2 ** 31] } }],
     ['an own index that is text', { type: 'request', id: 1, accountId: 'a', job: { ...sign, ownIndexes: ['1'] } }],
+    ['own indexes with a hole in the list', { type: 'request', id: 1, accountId: 'a', job: { ...sign, ownIndexes: sparse } }],
+    ['own indexes whose first place is empty', { type: 'request', id: 1, accountId: 'a', job: { ...sign, ownIndexes: new Array<number>(3) } }],
     ['101 own indexes', { type: 'request', id: 1, accountId: 'a', job: { ...sign, ownIndexes: Array.from({ length: 101 }, (_, at) => at) } }],
     ['a context word that is not text', { type: 'request', id: 1, accountId: 'a', job: { ...sign, context: { chain: 1 } } }],
     ['a cipher direction of another word', { type: 'request', id: 1, accountId: 'a', job: { ...cipher, direction: 'both' } }],

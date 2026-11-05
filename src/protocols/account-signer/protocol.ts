@@ -52,7 +52,13 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const isId = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 const isText = (value: unknown, limit: number): value is string => typeof value === 'string' && value !== '' && value.length <= limit
 const isBytes = (value: unknown, limit: number): value is Uint8Array => value instanceof Uint8Array && value.byteLength <= limit
-const isIndexList = (value: unknown): boolean => Array.isArray(value) && value.length <= MAX_OWN_INDEXES_PER_REQUEST && value.every((index) => typeof index === 'number' && Number.isSafeInteger(index) && index >= 0 && index < 2 ** 31)
+const isOwnIndex = (value: unknown): boolean => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value < 2 ** 31
+/** By place: `every` passes over a hole in the list, and a hole is no index. */
+function isIndexList (value: unknown): boolean {
+  if (!Array.isArray(value) || value.length > MAX_OWN_INDEXES_PER_REQUEST) return false
+  for (let at = 0; at < value.length; at += 1) if (!isOwnIndex((value as unknown[])[at])) return false
+  return true
+}
 
 function isJob (job: unknown): job is SignerJob {
   if (!isRecord(job)) return false

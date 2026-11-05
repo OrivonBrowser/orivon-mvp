@@ -12,6 +12,8 @@ describe('the own indexes a request names', () => {
   it('are null for anything that is not a list of at most the most a wallet keeps of whole indexes below the hardened range', () => {
     const full = Array.from({ length: MAX_OWN_INDEXES_PER_REQUEST }, (_, at) => at)
     expect(readOwnIndexes(full)).toEqual(full)
-    for (const bad of [null, 7, '1', {}, [...full, 100], [-1], [1.5], [Number.NaN], [2 ** 31], [Number.MAX_SAFE_INTEGER + 1], ['1'], [null], [[1]]]) expect(readOwnIndexes(bad), JSON.stringify(bad)).toBeNull()
+    const holed: number[] = []
+    holed[1] = 1
+    for (const bad of [holed, new Array<number>(2), null, 7, '1', {}, [...full, 100], [-1], [1.5], [Number.NaN], [2 ** 31], [Number.MAX_SAFE_INTEGER + 1], ['1'], [null], [[1]]]) expect(readOwnIndexes(bad), JSON.stringify(bad)).toBeNull()
   })
 })
