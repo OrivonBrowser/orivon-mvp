@@ -47,9 +47,9 @@ function message (error: unknown): string {
 }
 
 function notSyncedReason (state: LightClientState): string {
-  if (state.state !== 'failed') return 'the light client is still syncing; reload in a moment'
+  if (state.state !== 'failed') return 'Helios is still syncing; reload in a moment'
   const retry = state.retryAt === undefined ? '' : `; it tries again in ${String(Math.max(1, Math.ceil((state.retryAt - Date.now()) / 1000)))} s`
-  return `the light client failed: ${state.reason}${retry}`
+  return `Helios failed: ${state.reason}${retry}`
 }
 
 async function finalizedTimestamp (helios: Helios): Promise<number | undefined> {

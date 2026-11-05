@@ -1,6 +1,6 @@
 // The Available networks popup in the running shell: it lists the four nodes Orivon runs on this computer, each with
 // its status and a switch; a switch writes the setting Settings uses for the same thing, so Settings shows it moved;
-// the light client's switch is fixed while the run forces it off; and the dot on the toolbar button says nothing runs
+// Helios's switch is fixed while the run forces it off; and the dot on the toolbar button says nothing runs
 // while no node does; an installed integration that failed has a card with a Report this problem link that opens the report
 // page at that failure. The popup's lifecycle (Escape, a click away, reopening after a crash) is in
 // e2e-toolbar-popups.test.ts. Set ORIVON_UI_SHOTS_DIR to also write screenshots in both colour schemes.
@@ -75,7 +75,7 @@ it('lists the four nodes in order, each with a status word and a switch, under a
     expect(await popup.locator('h1').textContent()).toBe('Available networks')
     expect(await popup.locator('.subtitle').textContent()).toContain('so pages load without a company\'s server in between')
     const read = await cards(popup)
-    expect(read.map((card) => card.name)).toEqual(['Ethereum light client', 'IPFS node', 'Swarm node', 'Nym tunnel'])
+    expect(read.map((card) => card.name)).toEqual(['Helios', 'IPFS node', 'Swarm node', 'Nym tunnel'])
     for (const card of read) expect(['Running', 'Starting', 'Syncing', 'Asleep', 'Off', 'Not running']).toContain(card.status)
     expect(await popup.locator('.card .switch').count()).toBe(4)
     // Each card wears the mark of the service it is, drawn from a file this build bundles (the popup's CSP allows nothing else).
@@ -92,11 +92,11 @@ it('lists the four nodes in order, each with a status word and a switch, under a
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('says the light client is off and fixes its switch while the run forces it off', async () => {
+it('says Helios is off and fixes its switch while the run forces it off', async () => {
   const { app, chrome } = await launchShell()
   try {
     const popup = await openPopup(app, chrome)
-    expect(await cardOf(popup, 'light-client')).toMatchObject({ status: 'Off', on: false, disabled: true, note: expect.stringContaining('started with the light client switched off') as string })
+    expect(await cardOf(popup, 'light-client')).toMatchObject({ status: 'Off', on: false, disabled: true, note: expect.stringContaining('started with Helios switched off') as string })
   } finally {
     await closeElectron(app)
   }

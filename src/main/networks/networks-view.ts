@@ -6,6 +6,7 @@ import type { IntegrationHealth } from '../../integrations/health.js'
 import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
 import { markOf } from '../integrations/builtins/marks.js'
 import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
+import { HELIOS_NAME } from '../integrations/builtins/network-nodes.js'
 import { MNEMONIC_ACCOUNT_ID } from '../wallet/builtins.js'
 import type { NymState } from '../route/nym-status.js'
 import type { LightClientView } from '../verifier/status-view.js'
@@ -180,9 +181,9 @@ export function processMetrics (process: ProcessFacts | undefined, now: number):
 function lightClientCard (facts: NetworkFacts['lightClient'], now: number): NetworkCard {
   const { view } = facts
   const on = facts.enabled && !facts.forcedOff
-  const base = { id: 'light-client', name: 'Ethereum light client', on, disabled: facts.forcedOff, does: 'Proves what a .eth name points to on this computer before its page loads, so nobody has to be trusted to say.' } as const
+  const base = { id: 'light-client', name: HELIOS_NAME, on, disabled: facts.forcedOff, does: 'Helios, the Ethereum light client, proves what a .eth name points to on this computer before its page loads, so nobody has to be trusted to say.' } as const
   if (!on) {
-    return { ...base, status: 'Off', tone: 'idle', note: facts.forcedOff ? 'This run was started with the light client switched off, so the switch cannot change it.' : 'Switched off: no .eth name loads.', metrics: [] }
+    return { ...base, status: 'Off', tone: 'idle', note: facts.forcedOff ? 'This run was started with Helios switched off, so the switch cannot change it.' : 'Switched off: no .eth name loads.', metrics: [] }
   }
   const metrics = (running: boolean): Metric[] => [
     ...(view.block === undefined ? [] : [{ label: 'Latest verified block', value: view.block.toLocaleString('en-US') }]),

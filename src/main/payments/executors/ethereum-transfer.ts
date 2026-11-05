@@ -45,7 +45,7 @@ export async function startEthereum (deps: EthereumDeps, input: ConfirmedLeg, as
   const amount = leg.output
   if (leg.input !== amount || prepared.input !== amount || prepared.output !== amount) return refuse('the amounts of the leg do not match')
   if (asset.test && !deps.testNetworks()) return refuse('test networks are off')
-  if (!asset.test && !deps.receiptsProvable()) return refuse('the payment could not be checked: the light client is off')
+  if (!asset.test && !deps.receiptsProvable()) return refuse('the payment could not be checked: Helios, the Ethereum light client, is off')
   const payee = payeeOf(input.destination)
   const expectedTo = asset.kind === 'token' ? asset.token.contract : payee
   if (!sameAddress(prepared.target, expectedTo)) return refuse('the prepared leg is not for this payee')
