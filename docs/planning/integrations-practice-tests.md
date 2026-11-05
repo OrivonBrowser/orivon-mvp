@@ -5205,6 +5205,9 @@ PT-S11-31a-3  The gnosis network refuses to start without a checkpoint, with a m
   Expected:  Every line starts with `ok` and the exit status is 0: gnosis is built in with chain id 100, it refuses no checkpoint, a malformed checkpoint and the zero checkpoint with a message that says it has no built-in checkpoint, an unknown network is refused, and mainnet still starts from its own checkpoint
   Failure:   A `FAIL` line naming gnosis: the class started, or started from a zero root, which the sync would then ask a server to bootstrap
   Evidence:  The output
+  Status:    open
+````
+
 ### S11-01 The contract names an AI agent type and streamed code results; until a build runs the type, a site that declares one is shown it and refused
 
 ````
