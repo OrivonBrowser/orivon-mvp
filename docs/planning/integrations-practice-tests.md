@@ -5012,6 +5012,21 @@ PT-FX-67-2  An extension a Web3site carries that the revocation list names is no
   Status:    open
 ````
 
+
+### FX-75 A Boltz leg whose coins are locked always reaches its refund or its end: one missed read never fails it, a crowded swap address never blocks the refund, a late claim ends it paid, the refund key is the swap's own, a lapsed invoice is never locked again
+
+````
+PT-FX-75-1  A Lightning leg Boltz never pays is taken back by the refund the person signs once the refund height is reached
+  Added:     2026-11-04, FX-75, branch wip/int-FX-75
+  Check:     That a payment whose lockup is mined and which Boltz never pays reaches its refund height, asks the person for the refund signature, sends a refund that confirms, and ends refunded, with the payment never shown as failed on the way
+  Why here:  The unit tests replay each missed read, a crowded swap address and a late claim against fakes of the node and of Boltz; only a regtest chain with a stand-in for Boltz shows that the refund the wallet signs is accepted at the height, that the sheet is found with no tab open, and that the panel reads as a person expects while the leg waits
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) with ORIVON_DEVNETS=1, the bitcoind regtest with Esplora of test/support/devnets, and the Boltz regtest stand-in of test/integrations/e2e-pay-boltz-regtest.test.ts made to take the swap and never pay the invoice; a profile whose built-in Account is funded on regtest; a local page that calls orivon.pay for a Lightning invoice of 5,000 satoshis
+  Steps:     1. Request the payment, confirm and sign the lockup, then close the page's tab. 2. Mine one block so the lockup confirms, and read the payment in the wallet's popover. 3. Mine to the swap's refund height. 4. Read the sheet that opens over orivon://wallet/activity (payee and amount), decline it once, read the payment in the popover, press Ask again, then sign it. 5. Mine one block. 6. Read the payment in the popover and the explorer's page of the refund
+  Expected:  Step 2: the payment reads as paying, never as stopped. Step 3: the payment reads 'Now: your refund is waiting for your signature' and not before the height. Step 4: the sheet is anchored on the wallet's page with the asker line 'A payment in progress', reads the person's own address and an amount a fee below the lockup; declining keeps the payment waiting for the refund with Ask again offered, and signing sends it. Step 5 and 6: the payment reads that the funds came back to the wallet, and the explorer shows the refund paying the person's own address
+  Failure:   A payment shown as stopped (the network did not carry a step) at step 2 or 3: a missed read ended a leg whose coins are locked. No refund sheet after the height: the leg did not become refund-pending. A refund the network refuses: the height, the sequence or the key is not the swap's
+  Evidence:  A screenshot of the popover at steps 2, 3 and 6, the sheet of step 4, and the explorer's page of the refund
+  Status:    open
+````
 ### FX-76 The payment sheet keeps its tab held across a navigation the page starts, the page learns nothing from focus about a failed leg, a lowered first leg is not offered again, and a later leg's payee is checked before any funds move
 
 ````
