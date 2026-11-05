@@ -3,6 +3,7 @@
 **What lives here.** What makes the shared local-node host ([`../local-node/`](../local-node/)) a Swarm
 light node (Rust, `wasm32-wasip2`, transpiled by jco): [`kind.ts`](kind.ts) is its `NodeKind`,
 [`config.ts`](config.ts) writes its YAML and arguments, [`readiness.ts`](readiness.ts) counts its peers,
+[`chain-mapper.ts`](chain-mapper.ts) and [`chain-import.ts`](chain-import.ts) answer its reads of the chain,
 and [`protocol.ts`](protocol.ts) is the Swarm node's name and the notices main and the verifier host
 exchange about it. The node serves Bee's HTTP API on a loopback port; the Swarm protocol reads chunks from
 that endpoint and verifies every one of them, so nothing here is trusted for content. Everything that does
@@ -13,7 +14,8 @@ the idle stop and the backoff) is shared: see the local-node README.
 in ([`../local-node/`](../local-node/)) is the part tied to Electron. The main process's side is
 [`../../main/verifier/`](../../main/verifier/) (`swarm-node-subsystem.ts`).
 
-**What it depends on.** [`../local-node/`](../local-node/) (the kind interface and the protocol types).
+**What it depends on.** [`../local-node/`](../local-node/) (the kind interface and the protocol types) and
+[`../../shim/wasi-p2/`](../../shim/wasi-p2/) (`jco-output.ts`, which names the node's one import of the browser).
 
 **What it must never import.** `electron`, and [`src/main/`](../../main/) beyond types.
 
@@ -26,6 +28,42 @@ session, to its port ([`../../main/sessions/local-node-port-gate.ts`](../../main
 so no page can time it. A DNS name an attacker points at 127.0.0.1 is not caught by that URL filter. It
 serves reads only (no upload endpoint works without a postage batch, and the node has none). A reply from a
 resolver's address is not matched to a query by the host; the node checks its own transaction ids.
+The node asks the chain for nine functions and can ask as often as it likes: main serves the nine and nothing
+else, at most eight at a time, and the router's bucket for the browser's own calls bounds the rate. What it asks
+reaches a provider as a call of the browser, never of a page. `eth_sendRawTransaction` is one of the nine, so a
+compromised node can broadcast a transaction signed with its own key, which is the only key it holds; the
+browser signs nothing for it.
+
+**How the node reaches the chain.** The component has no HTTP client and Orivon serves no `wasi:http`, so Ant's
+chain client (`blockchain-rpc-endpoint`, the URL being only the sign that a chain is configured) answers through
+the node's one import of the browser, `orivon:node/chain` ([`resources/wit/orivon-node.wit`](../../../resources/wit/orivon-node.wit)):
+a JSON-RPC request as text in, the response as text out, or a reason. [`chain-import.ts`](chain-import.ts) is the
+function the glue calls; [`chain-mapper.ts`](chain-mapper.ts) turns the request into a call of one function of
+`GNOSIS_NET_0_1` (the shape of `ETH_NET_0_1`, so `eth_blockNumber` is `blockNumber`, and so on for `eth_chainId`,
+`eth_getBalance`, `eth_getTransactionCount`, `eth_getCode`, `eth_call`, `eth_getLogs`, `eth_getTransactionReceipt` and
+`eth_sendRawTransaction`) and the answer back into a response. It is pure: what answers the call is an argument, which
+a test replaces. In the browser it is [`../../main/verifier/node-chain-answerer.ts`](../../main/verifier/node-chain-answerer.ts),
+reached by a `chain-call` message from the utility process, and it makes the call through the standards' router as the
+browser itself; while no provider answers `GNOSIS_NET_0_1`, every call is `unavailable`, which the node reads as "no
+chain configured". Any other method, a malformed request and a batch answer a JSON-RPC error that is never `-32000`:
+the node reads that code as "this source cannot cover the request" and sends it again to its own URL, which for a
+transaction is a second broadcast. A failure of the call answers an error that names the failure's code in words.
+
+**A call waits on the node's one thread.** The component runs on one thread and the import suspends it through
+JSPI, so while a call is pending the node serves nothing: its API, its network and its timers wait. Measured with
+the real node and a call held for two and for five seconds: a request to `/health` made one second into the hold was
+answered when the call ended, a chunk read that was in flight finished, and the peers did not fall (the count
+stayed at the node's 250 once it had warmed; before that it swings by tens from one second to the next, with a hold or
+without). A call is therefore bounded: the import answers a reason after `CHAIN_CALL_TIMEOUT_MS`
+(20 seconds, *provisional*), main stops the call at the same moment, and an answer that comes later is dropped. A
+transaction is sent once and never retried by the host; after a timeout the reason says it may have been sent.
+
+**`eth_getLogs` is bounded by the node, not split.** `ETH_NET_0_1` refuses a range over 1024 blocks and the mapper
+refuses it the same way, in words that name the range. The node narrows its scan window when a source refuses a
+range, so no request is split here and no block is read twice. The wallet's history scan (rediscovering batches and
+the chequebook) starts at the xBZZ contract's first block and, at 1024 blocks a window, is tens of thousands of calls
+that the node makes one after the other; the node's `--gnosis-logs-rpc-url`, empty, turns it off. Whether it runs is the product
+config's choice, not this folder's.
 
 **Ready means eight peers.** The node reports `listening` once its API answers and `ready` once `/peers`
 (or `/topology`, or the `peer_set_size` its log prints when the API has no count) shows `READY_PEERS`
@@ -40,4 +78,7 @@ the WASI host serves on IPv4 only, so the node's resolver is refused its IPv6 se
 after the start.
 
 **Test seams.** `ORIVON_SWARM_NODE_LIVE=1` runs the real node
-([`test/web3/e2e-swarm-node-live.test.ts`](../../../test/web3/e2e-swarm-node-live.test.ts), never in CI).
+([`test/web3/e2e-swarm-node-live.test.ts`](../../../test/web3/e2e-swarm-node-live.test.ts), never in CI). With
+`ORIVON_SWARM_NODE_DIR` naming a build that has the chain import, it also starts that node under Node with JSPI, a chain
+endpoint that does not resolve and an answerer that reads from one public Gnosis RPC (`ORIVON_SWARM_NODE_CHAIN_RPC`), and holds
+one chain call for five seconds, or for each figure of `ORIVON_SWARM_NODE_HOLDS_MS` (0 is a control), reading the peers every second.
