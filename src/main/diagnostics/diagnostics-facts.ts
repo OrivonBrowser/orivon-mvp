@@ -2,11 +2,15 @@
 // read. Every field is a plain number, a flag, or a short name; there is no address, path or free text in it, except the
 // words Orivon itself showed for a failure it noted (problem-notes.ts) and the status word of each node it runs, and the
 // notice lists the groups (docs/privacy/notice.md, "Bug reports you send"). Pure, so the shape is tested.
+import type { X11Reading } from '../graphics/x11-vulkan.js'
 import { SETTINGS } from '../settings/schema.js'
 import type { SettingKey } from '../settings/schema.js'
 import { newest } from './crash-records.js'
 import type { CrashKind, CrashRecord } from './crash-records.js'
 import type { ProblemNote } from './problem-notes.js'
+import { gpuDevicesOf, gpuFeaturesOf } from './gpu-reading.js'
+import { webGpuState, x11VulkanReadingOf } from './webgpu-state.js'
+import type { AdapterReading, WebGpuReason, WebGpuStateName } from './webgpu-state.js'
 
 export type Channel = 'development' | 'source' | 'appimage' | 'linux-package' | 'windows' | 'macos'
 
@@ -99,6 +103,8 @@ export interface DiagnosticsFacts {
   }
   /** `app.getGPUFeatureStatus()`. */
   readonly gpuStatus: unknown
+  /** What the setting that gives an X11 session WebGPU did in this run. */
+  readonly x11Vulkan: X11Reading
   /** `app.getGPUInfo('basic')`, or undefined when it rejected. */
   readonly gpuInfo: unknown
   readonly displays: readonly DisplayReading[]
@@ -122,7 +128,14 @@ export interface DiagnosticsFacts {
 export interface Diagnostics {
   readonly app: { readonly commit: string, readonly channel: Channel, readonly electron: string, readonly chromium: string, readonly node: string, readonly v8: string, readonly packaged: boolean, readonly uptimeSec: number }
   readonly system: DiagnosticsFacts['system']
-  readonly gpu: { readonly features: Readonly<Record<string, string>>, readonly devices: ReadonlyArray<{ readonly vendorId: number, readonly deviceId: number, readonly driverVersion: string, readonly active: boolean }> }
+  readonly gpu: {
+    readonly features: Readonly<Record<string, string>>
+    readonly devices: ReadonlyArray<{ readonly vendorId: number, readonly deviceId: number, readonly driverVersion: string, readonly active: boolean }>
+    /** Whether WebGPU works and why not: main cannot ask for an adapter, so a working computer reads `unknown` unless the page that asked for the report got one. */
+    readonly webgpu: { readonly state: WebGpuStateName, readonly reason: WebGpuReason }
+    /** The X11 setting for WebGPU: whether this run drew through Vulkan because it was on at the start, and the last time Orivon turned it off by itself (a fixed word for why). */
+    readonly x11Vulkan: X11Reading
+  }
   readonly displays: ReadonlyArray<{ readonly width: number, readonly height: number, readonly scale: number }>
   readonly processes: ReadonlyArray<{ readonly type: string, readonly count: number, readonly memoryMb: number }>
   readonly browser: DiagnosticsFacts['browser']
@@ -141,7 +154,7 @@ export const RECENT_CRASHES = 10
 /** The settings a report states, as values only: a switch or one of a fixed list of choices, never an address, a path or text a person typed. `web3.*` joins whichever of its settings is a switch or a choice. */
 export const REPORTED_SETTINGS: readonly SettingKey[] = [
   'appearance.theme', 'privacy.cookies', 'privacy.globalPrivacyControl', 'privacy.doNotTrack', 'privacy.httpsOnly', 'privacy.secureDns',
-  'performance.memorySaver', 'performance.energySaver', 'startup.mode', 'spellcheck.enabled', 'developer.tools', 'extensions.developerMode', 'updates.check', 'consent.softenForLevel4', 'wallet.connectAtLevel4',
+  'performance.memorySaver', 'performance.energySaver', 'graphics.webgpuOnX11', 'startup.mode', 'spellcheck.enabled', 'developer.tools', 'extensions.developerMode', 'updates.check', 'consent.softenForLevel4', 'wallet.connectAtLevel4',
   'network.route.kind', 'network.nym.enabled', 'network.tunnel.everywhere',
   ...(Object.keys(SETTINGS) as SettingKey[]).filter((key) => key.startsWith('web3.') && (SETTINGS[key].kind === 'bool' || SETTINGS[key].kind === 'enum'))
 ]
@@ -155,24 +168,6 @@ export function reportedSettings (get: (key: SettingKey) => unknown): Record<str
   return values
 }
 
-function record (value: unknown): Record<string, unknown> {
-  return typeof value === 'object' && value !== null ? value as Record<string, unknown> : {}
-}
-
-function gpuDevices (info: unknown): Diagnostics['gpu']['devices'] {
-  const list = record(info)['gpuDevice']
-  if (!Array.isArray(list)) return []
-  return list.map((entry) => {
-    const device = record(entry)
-    return {
-      vendorId: typeof device['vendorId'] === 'number' ? device['vendorId'] : 0,
-      deviceId: typeof device['deviceId'] === 'number' ? device['deviceId'] : 0,
-      driverVersion: typeof device['driverVersion'] === 'string' ? device['driverVersion'] : '',
-      active: device['active'] === true
-    }
-  })
-}
-
 function groupProcesses (readings: readonly ProcessReading[]): Diagnostics['processes'] {
   const groups = new Map<string, { count: number, kb: number }>()
   for (const reading of readings) {
@@ -182,12 +177,21 @@ function groupProcesses (readings: readonly ProcessReading[]): Diagnostics['proc
   return [...groups].map(([type, { count, kb }]) => ({ type, count, memoryMb: Math.round(kb / 1024) }))
 }
 
-export function buildDiagnostics (facts: DiagnosticsFacts): Diagnostics {
-  const features = Object.fromEntries(Object.entries(record(facts.gpuStatus)).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterReading): Diagnostics {
+  const features = gpuFeaturesOf(facts.gpuStatus)
+  const devices = gpuDevicesOf(facts.gpuInfo)
+  const { platform, session, ozone } = facts.system
+  const { x11Vulkan } = facts
+  const webgpu = webGpuState({ platform, session, ozone, features, devices, adapter, x11Vulkan: x11VulkanReadingOf(x11Vulkan) })
   return {
     app: { commit: facts.commit, channel: facts.channel, ...facts.versions, packaged: facts.packaged, uptimeSec: Math.round(facts.uptimeSec) },
     system: facts.system,
-    gpu: { features, devices: gpuDevices(facts.gpuInfo) },
+    gpu: {
+      features,
+      devices: (devices ?? []).map(({ vendorId, deviceId, driverVersion, active }) => ({ vendorId: vendorId ?? 0, deviceId: deviceId ?? 0, driverVersion, active })),
+      webgpu: { state: webgpu.state, reason: webgpu.reason },
+      x11Vulkan
+    },
     displays: facts.displays.map((display) => ({ width: display.width, height: display.height, scale: display.scaleFactor })),
     processes: groupProcesses(facts.processes),
     browser: facts.browser,
