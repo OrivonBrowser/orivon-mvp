@@ -29,7 +29,7 @@ it('keeps the body, its keyboard and a deep link with a query and a hash through
     await page.getByText('This extension is not installed').waitFor()
     expect(await currentPlace(page)).toBe('Extensions')
 
-    const body = await page.evaluateHandle(() => document.querySelector('.section-body'))
+    const body = await page.evaluateHandle(() => document.querySelector('.section-body') as Element)
     await page.locator('.add-from-site button', { hasText: 'Add from a site' }).focus()
     const focused = await page.evaluateHandle(() => document.activeElement)
     await page.evaluate(() => {

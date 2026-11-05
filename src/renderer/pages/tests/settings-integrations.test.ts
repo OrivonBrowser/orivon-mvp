@@ -58,7 +58,7 @@ function fakeDocument (): void {
   vi.stubGlobal('document', {
     createElement: (tag: string): FakeNode & { append: (...nodes: unknown[]) => void, setAttribute: (name: string, value: string) => void, removeAttribute: (name: string) => void } => {
       const node = {
-        tag, attrs: {}, children: [] as unknown[], dataset: {}, className: '', textContent: '', href: '',
+        tag, attrs: {} as Record<string, string>, children: [] as unknown[], dataset: {} as Record<string, string>, className: '', textContent: '', href: '',
         append: (...nodes: unknown[]) => { node.children.push(...nodes) },
         setAttribute: (name: string, value: string) => { node.attrs[name] = value },
         removeAttribute: (name: string) => { delete node.attrs[name] }
