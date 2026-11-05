@@ -50,6 +50,11 @@ export function schemesChosenFor (entries: readonly IntegrationEntry[], origin: 
   return [...schemes].filter((scheme) => chosenOrigin(entries, scheme) === origin)
 }
 
+/** Every scheme `origin` was chosen for by a row the browser made to remember the choice: not one an installed integration of it is the active row of. */
+export function choiceSchemesFor (entries: readonly IntegrationEntry[], origin: string): string[] {
+  return schemesChosenFor(entries, origin).filter((scheme) => { const row = chosenRow(entries, scheme); return row !== undefined && isChoiceRow(row) })
+}
+
 /** A line per scheme that has an app chosen, to tell whether the choices changed. */
 export function choicesSignature (entries: readonly IntegrationEntry[]): string {
   return entries.filter((row) => row.type === TYPE && chosenRow(entries, row.key) === row).map((row) => `${row.key}=${row.origin ?? ''}`).sort().join('\n')
