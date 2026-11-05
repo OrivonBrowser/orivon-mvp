@@ -13,11 +13,12 @@
 //   4. the browser saw the person's click or key press in that tab, else `denied`: one input, one sheet;
 //   5. the site's right to ask, else `denied`; the call is still wanted (its budget has not ended) and the tab still shows the page, else nothing
 //      is shown.
-// Then the trust of the page the tab shows is read, once, after the person has answered. A page whose files an unprotected mount served (an https
-// name loaded through plain HTTP with nothing checking the files) still reaches the sheet, which marks it Unprotected and leaves the decision to the
-// person; a trust that cannot be read counts as unprotected. The call then answers with the payment's id, and the sheet opens after it. Every
-// payment that ends unpaid before the person confirmed a route ends the same way, `denied`, whether they closed the sheet, nothing could pay it or
-// the window is private; the sheet alone tells the person why.
+// The trust of the page the tab shows is read twice: as the call arrives, in the step the input was spent in, and again once the person has
+// answered. A page whose files an unprotected mount served (an https name loaded through plain HTTP with nothing checking the files) still reaches
+// the sheet, which marks it Unprotected and leaves the decision to the person; either read saying unprotected marks it, and a trust that cannot be
+// read counts as unprotected, so a script cannot clear the mark by reloading from a checked source while it waits. The call then answers with the
+// payment's id, and the sheet opens after it. Every payment that ends unpaid before the person confirmed a route ends the same way, `denied`,
+// whether they closed the sheet, nothing could pay it or the window is private; the sheet alone tells the person why.
 
 import { fail } from '../../broker/errors.js'
 import { isSecurePageOrigin } from '../../broker/policy/origin.js'
@@ -42,7 +43,8 @@ export interface PayRequestDeps {
   readonly spendInput: (tab: object) => () => void
   /**
    * Whether the files of the page `origin` that `tab` shows came from an unprotected mount: a web server over plain HTTP with nothing checking
-   * them, which anyone on the path could have rewritten whatever its name. Read once the person has answered the site's question, never remembered.
+   * them, which anyone on the path could have rewritten whatever its name. Read as the call arrives and again once the person has answered the site's
+   * question, never remembered.
    */
   readonly servedUnprotected: (tab: object, origin: string) => Promise<boolean>
   /** The payment sheet. Absent, the person is told there is none and the payment ends unpaid. */
@@ -143,10 +145,13 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
     try {
       // The input counted as the person's when the call arrived: the trust read in between can take longer than the window an input lasts.
       if (!call.fresh) throw fail('denied', 'orivon.pay needs a click or key press in the page')
+      // The page the call came from, read before the first wait: a script can reload the tab while the person is asked, and the page the tab shows then is not the one that asked.
+      const arrival = unprotected(tab, origin)
       grant = await call.grant()
       if (gone(call)) throw fail('closed', 'the page that asked has left')
-      // The question can take as long as the person likes, and the tab may have loaded the same name from another source meanwhile.
-      marked = await unprotected(tab, origin)
+      // The question can take as long as the person likes, and the tab may have loaded the same name from another source meanwhile. Either page unprotected marks the sheet.
+      const answered = await unprotected(tab, origin)
+      marked = answered || await arrival
       // The read takes a round trip to the verifier, in which the page can have gone.
       if (gone(call)) throw fail('closed', 'the page that asked has left')
       record = records.open(origin)

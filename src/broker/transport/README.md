@@ -150,8 +150,8 @@ has decided to show a sheet. The payload holds no origin, tab or permission, and
 (`isSecurePageOrigin` in [`../policy/origin.ts`](../policy/origin.ts): `https:`, a local file, or `http:` to `localhost` or a loopback address pass). Its script is
 written by whoever is on the way to it, and with the script the address a payment is made to; the browser's gate (`src/main/payments/pay-request.ts`) checks the
 same line again, so a payment main builds for a page is held to it too. The gate reads one more thing the transport cannot: whether the files of a page under an `https:`
-name came over plain HTTP with nothing checking them (a `.eth` name loaded through its `content.http` record), from the browser's own trust for that tab once the question is
-answered. Such a page is not turned away: the sheet wears the red Unprotected mark and takes two presses, and the person decides.
+name came over plain HTTP with nothing checking them (a `.eth` name loaded through its `content.http` record), from the browser's own trust for that tab, read as the call arrives and again once the question is
+answered, either read marking the sheet. Such a page is not turned away: the sheet wears the red Unprotected mark and takes two presses, and the person decides.
 
 **The site's right to ask is drawn here and held by the host.** `grant` asks the person through the question `use.request` draws (one
 question per frame at a time, an answer recorded only while the page is still on its origin) for the `request` group of `PAY_0_1`,

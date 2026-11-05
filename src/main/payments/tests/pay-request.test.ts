@@ -39,13 +39,14 @@ function setup (over: { privateSession?: boolean, noSheet?: boolean } = {}) {
   }
   let counter = 0
   /** What the browser's trust for the page the tab shows says: whether an unprotected mount served it, and the reads made of it. */
-  const trust = { unprotected: false, unreadable: false, during: () => {}, reads: [] as Array<{ tab: unknown, origin: string }> }
+  const trust = { unprotected: false, unreadable: false, unreadableOn: [] as number[], during: (_read: number) => {}, reads: [] as Array<{ tab: unknown, origin: string }> }
   const requests = createPayRequests({
     isTab: (sender) => sender === tab,
     servedUnprotected: async (read, origin) => {
+      const index = trust.reads.length
       trust.reads.push({ tab: read, origin })
-      trust.during()
-      if (trust.unreadable) throw new Error('the trust of the page could not be read')
+      trust.during(index)
+      if (trust.unreadable || trust.unreadableOn.includes(index)) throw new Error('the trust of the page could not be read')
       return trust.unprotected
     },
     personInput: () => input.fresh,
@@ -107,7 +108,7 @@ describe('the gate, in order', () => {
     w.trust.unprotected = true
     await expect(w.begin()).resolves.toMatchObject({ id: 'pay_1' })
     await tick()
-    expect(w.trust.reads).toEqual([{ tab: w.tab, origin: SITE }])
+    expect(w.trust.reads, 'once as the call arrives and once as the question is answered').toEqual([{ tab: w.tab, origin: SITE }, { tab: w.tab, origin: SITE }])
     expect(w.grant, 'the site\'s right to ask is asked as for any page').toHaveBeenCalledTimes(1)
     expect(w.sheet.show).toHaveBeenCalledTimes(1)
     expect(w.shown[0]).toMatchObject({ origin: SITE, tab: w.tab, unprotected: true })
@@ -205,21 +206,52 @@ describe('the gate, in order', () => {
     await expect(w.begin()).resolves.toBeDefined()
   })
 
-  it('marks the sheet by the trust read once the question is answered, which is what the tab shows by then', async () => {
+  it('marks the sheet when the page the call came from was unprotected, though the tab shows a checked one by the time the question is answered', async () => {
+    const w = setup()
+    w.trust.unprotected = true
+    w.grant.mockImplementationOnce(async () => { w.trust.unprotected = false; return w.granted })
+    await expect(w.begin()).resolves.toMatchObject({ id: 'pay_1' })
+    await tick()
+    expect(w.trust.reads).toHaveLength(2)
+    expect(w.shown[0]).toMatchObject({ unprotected: true })
+  })
+
+  it('marks the sheet when the tab shows an unprotected page by the time the question is answered, though the page the call came from was checked', async () => {
     const w = setup()
     w.grant.mockImplementationOnce(async () => { w.trust.unprotected = true; return w.granted })
     await expect(w.begin()).resolves.toMatchObject({ id: 'pay_1' })
     await tick()
-    expect(w.trust.reads).toHaveLength(1)
+    expect(w.trust.reads).toHaveLength(2)
     expect(w.shown[0]).toMatchObject({ unprotected: true })
-    w.close()
+  })
+
+  it('leaves the sheet unmarked when the page the call came from and the page the tab shows by the time of the answer were both checked', async () => {
+    const w = setup()
+    await expect(w.begin()).resolves.toMatchObject({ id: 'pay_1' })
     await tick()
-    w.trust.unprotected = true
-    w.grant.mockImplementationOnce(async () => { w.trust.unprotected = false; return w.granted })
+    expect(w.trust.reads).toHaveLength(2)
+    expect(w.shown[0]).toMatchObject({ unprotected: false })
+  })
+
+  it('marks the sheet when only the read at arrival could not be read', async () => {
+    const w = setup()
+    w.trust.unreadableOn = [0]
+    await expect(w.begin()).resolves.toMatchObject({ id: 'pay_1' })
+    await tick()
+    expect(w.shown[0]).toMatchObject({ unprotected: true })
+  })
+
+  it('reads the trust at arrival for a call that reaches the question and for no other', async () => {
+    const w = setup()
+    w.input.fresh = false
+    await expect(w.begin()).rejects.toMatchObject({ code: 'denied' })
+    await expect(w.begin({ request: { ...REQUEST, amount: { value: '25', unit: 'GBP' } } })).rejects.toMatchObject({ code: 'invalid' })
+    expect(w.trust.reads).toEqual([])
     w.input.fresh = true
-    await expect(w.begin()).resolves.toMatchObject({ id: 'pay_2' })
-    await tick()
-    expect(w.shown[1]).toMatchObject({ unprotected: false })
+    await w.begin()
+    w.input.fresh = true
+    await expect(w.begin()).rejects.toMatchObject({ code: 'limit' })
+    expect(w.trust.reads).toHaveLength(2)
   })
 
   it('shows nothing for a page that left while the question was open', async () => {
@@ -231,10 +263,10 @@ describe('the gate, in order', () => {
   it('shows nothing for a page that left while the trust was read, and releases the right and the tab', async () => {
     const w = setup()
     let present = true
-    w.trust.during = () => { present = false }
+    w.trust.during = (read) => { if (read === 1) present = false }
     await expect(w.begin({ stillOn: () => present })).rejects.toMatchObject({ code: 'closed' })
     await tick()
-    expect(w.trust.reads).toHaveLength(1)
+    expect(w.trust.reads).toHaveLength(2)
     expect(w.sheet.show).not.toHaveBeenCalled()
     expect(w.notices).toEqual([])
     expect(w.granted.release).toHaveBeenCalledTimes(1)
@@ -483,6 +515,15 @@ describe('an offer main built itself passes the same gate', () => {
     await expect(w.requests.beginInternal(internal(w))).resolves.toMatchObject({ id: 'pay_1' })
     await tick()
     expect(w.shown[0]).toMatchObject({ origin: SITE, unprotected: true })
+  })
+
+  it('marks the sheet for the page the call came from, though a checked page is shown by the time the question is answered', async () => {
+    const w = setup()
+    w.trust.unprotected = true
+    w.grant.mockImplementationOnce(async () => { w.trust.unprotected = false; return w.granted })
+    await expect(w.requests.beginInternal(internal(w))).resolves.toMatchObject({ id: 'pay_1' })
+    await tick()
+    expect(w.shown[0]).toMatchObject({ unprotected: true })
   })
 
   it('is refused when the site\'s right is not held, with no sheet', async () => {
