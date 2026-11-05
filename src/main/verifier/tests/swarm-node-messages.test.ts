@@ -32,6 +32,22 @@ describe('isFromNode', () => {
   })
 })
 
+describe('isFromNode, for a call of the chain', () => {
+  it('accepts one that names a function and carries a few arguments', () => {
+    expect(isFromNode({ type: 'chain-call', id: 4, fn: 'getLogs', args: [{ fromBlock: '0x1' }] })).toBe(true)
+    expect(isFromNode({ type: 'chain-call', id: 0, fn: 'chainId', args: [] })).toBe(true)
+  })
+
+  it.each([
+    { type: 'chain-call', id: -1, fn: 'chainId', args: [] }, { type: 'chain-call', id: 1.5, fn: 'chainId', args: [] }, { type: 'chain-call', fn: 'chainId', args: [] },
+    { type: 'chain-call', id: 1, fn: 7, args: [] }, { type: 'chain-call', id: 1, args: [] }, { type: 'chain-call', id: 1, fn: 'x'.repeat(41), args: [] },
+    { type: 'chain-call', id: 1, fn: 'chainId' }, { type: 'chain-call', id: 1, fn: 'chainId', args: 'none' }, { type: 'chain-call', id: 1, fn: 'chainId', args: [1, 2, 3, 4, 5] },
+    { type: 'chain-reply', id: 1, ok: true, value: 1 }
+  ])('refuses %j', (message) => {
+    expect(isFromNode(message)).toBe(false)
+  })
+})
+
 describe('failure', () => {
   it('cuts a text to what main accepts, keeping a short one as it is', () => {
     expect(isFromNode(failure('run', 'y'.repeat(100_000)))).toBe(true)
