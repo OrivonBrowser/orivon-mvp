@@ -90,6 +90,20 @@ describe('the ports over the standards', () => {
     await expect(rig(() => null, async () => ({ value: { transactionHash: TXID, logs: 'no' }, proven: true })).ports.eth.receipt(TXID, 1, signal)).rejects.toBeInstanceOf(PortError)
   })
 
+  it('reads the input of a transaction through the light client for the chain, and says whether it proved it', async () => {
+    const found = { hash: TXID, input: Uint8Array.of(7, 8), blockNumber: 10 }
+    const r = rig(() => null, async () => ({ value: found, proven: true }))
+    expect(await r.ports.eth.input(TXID, 1, signal)).toEqual({ transactionHash: TXID, input: Uint8Array.of(7, 8), verified: true })
+    expect(await r.ports.eth.input(TXID, 11155111, signal)).toMatchObject({ verified: true })
+    expect(r.reads.map((read) => [read.fn, (read.options as { network?: string }).network])).toEqual([['getTransaction', undefined], ['getTransaction', 'sepolia']])
+    for (const read of r.reads) expect(read.options).toMatchObject({ caller: PAYMENTS_PRINCIPAL, onBehalfOf: SITE })
+    await expect(r.ports.eth.input(TXID, 5, signal)).rejects.toBeInstanceOf(PortError)
+    expect(await rig(() => null, async () => ({ value: null, proven: false })).ports.eth.input(TXID, 1, signal)).toBeNull()
+    expect(await rig(() => null, async () => ({ value: found, proven: false })).ports.eth.input(TXID, 1, signal)).toMatchObject({ verified: false })
+    await expect(rig(() => null, async () => { throw failing('unavailable') }).ports.eth.input(TXID, 1, signal)).rejects.toBeInstanceOf(PortError)
+    await expect(rig(() => null, async () => ({ value: { hash: TXID, input: 'no' }, proven: true })).ports.eth.input(TXID, 1, signal)).rejects.toBeInstanceOf(PortError)
+  })
+
   it('tells a refused send from one whose outcome is unknown and from one that sent nothing', async () => {
     const kind = async (code: string): Promise<unknown> => (await rig(() => failing(code)).ports.eth.send(Uint8Array.of(1), signal).catch((error: PortError) => error.kind))
     expect(await kind('invalid')).toBe('rejected')

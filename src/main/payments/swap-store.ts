@@ -19,6 +19,8 @@ const MAX_UNREADABLE = 8
 const MAX_RAW_ENTRY = 16_384
 /** The highest index a hardened-free child key takes. */
 const MAX_INDEX = 0x7fffffff
+/** The longest Account name a record keeps. */
+const MAX_ACCOUNT_CHARS = 120
 
 /** A swap record with the one field the store adds. */
 export type KeptSwap = BoltzSwapRecord & { readonly settledAt?: number }
@@ -54,14 +56,16 @@ const ADDRESS = /^[a-z0-9]{14,90}$/
 /** One record, checked field by field; a field this version does not know is dropped. */
 export function readSwap (value: unknown): KeptSwap | undefined {
   if (!isObject(value)) return undefined
-  const { id, network, createdAt, invoice, paymentHash, invoiceSats, refundIndex, refundPublicKey, claimPublicKey, timeoutBlockHeight, expectedAmount, address, internalKey, merkleRoot, outputKey, claimLeaf, refundLeaf, settledAt } = value
+  const { id, network, createdAt, invoice, paymentHash, invoiceSats, refundIndex, refundPublicKey, account, claimPublicKey, timeoutBlockHeight, expectedAmount, address, internalKey, merkleRoot, outputKey, claimLeaf, refundLeaf, settledAt } = value
   if (typeof id !== 'string' || !ID.test(id) || (network !== 'mainnet' && network !== 'regtest') || !natural(createdAt)) return undefined
   if (typeof invoice !== 'string' || !INVOICE.test(invoice) || !hexOf(paymentHash, 32) || !natural(invoiceSats) || invoiceSats < 1) return undefined
   if (!natural(refundIndex, MAX_INDEX) || typeof refundPublicKey !== 'string' || !KEY.test(refundPublicKey) || typeof claimPublicKey !== 'string' || !KEY.test(claimPublicKey)) return undefined
   if (!natural(timeoutBlockHeight, 2_000_000_000) || timeoutBlockHeight < 1 || !natural(expectedAmount) || expectedAmount < 1) return undefined
   if (typeof address !== 'string' || !ADDRESS.test(address) || !hexOf(internalKey, 32) || !hexOf(merkleRoot, 32) || !hexOf(outputKey, 32) || !leafOf(claimLeaf) || !leafOf(refundLeaf)) return undefined
   if (settledAt !== undefined && !natural(settledAt)) return undefined
-  return { id, network: network as BoltzNetwork, createdAt, invoice, paymentHash, invoiceSats, refundIndex, refundPublicKey, claimPublicKey, timeoutBlockHeight, expectedAmount, address, internalKey, merkleRoot, outputKey, claimLeaf, refundLeaf, ...(settledAt === undefined ? {} : { settledAt }) }
+  // The name only words a line for the person: one that does not fit is dropped, and the swap stays readable, for its refund never depends on it.
+  const named = typeof account === 'string' && account !== '' && account.length <= MAX_ACCOUNT_CHARS ? account : undefined
+  return { id, network: network as BoltzNetwork, createdAt, invoice, paymentHash, invoiceSats, refundIndex, refundPublicKey, ...(named === undefined ? {} : { account: named }), claimPublicKey, timeoutBlockHeight, expectedAmount, address, internalKey, merkleRoot, outputKey, claimLeaf, refundLeaf, ...(settledAt === undefined ? {} : { settledAt }) }
 }
 
 interface Loaded {

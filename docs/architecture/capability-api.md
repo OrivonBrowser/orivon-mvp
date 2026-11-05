@@ -635,10 +635,35 @@ process settles it). `orivon.pay` works from a page and from a Worker the page i
 fork, spawn, exec) or from a thread such a child started rejects `'unavailable'` at once, with no sheet, and borrows
 no page's click. Widening this is additive.
 
-**In this build** a page in a tab has `orivon.pay`, and the browser checks the request, the click, the site's permission and the
-one-sheet-per-tab rule before anything is shown. The sheet that lists the routes is not built: where it will be, the
-person reads a notice that says nothing was sent, and the payment ends `'denied'` like any other unpaid close. A Worker
-the page started has `orivon.pay` too: its call reaches the page's own `orivon.pay` when it arrives, so it needs the same
+**In this build** a page in a tab has `orivon.pay`, and the browser checks the request, the click, the site's permission, that the
+page is a secure one (`https:`, a local file or this computer: a call from a plain-`http:` page to another name rejects
+`'unavailable'`) and the one-sheet-per-tab rule before anything is shown.
+
+- **The sheet** lists the routes that can pay the request from what the person's Account holds, ranked, as numbered rows. Each row
+  names the path of the coins, the fee, the time and the lowest Web3 Score of its steps (or "not rated"), and opens into its steps,
+  each with who holds the funds, its time limit, who can stop it and what happens if it stops. A request's `deadline` is kept: no row
+  that is expected to end after it is listed, and Pay pressed once it has passed pays nothing. A route that breaks a rule the person
+  set is listed last and dimmed, and "Pay without the rule this once" sets the rule aside for that payment. A private window
+  shows a notice and sends nothing. A `bitcoin:` link the person clicks opens the same sheet.
+- **Pay signs nothing.** The route the person picked is handed to the runner, and each step is a signature sheet of its own with its
+  own Confirm and the words "Step n of m", asked for the facts of the bytes to sign. A price that changed between the sheet and Pay
+  draws the sheet again.
+- **The routes** are the built-in facilitators and the ones the person installed. The built-in ones are the direct transfer (Ether, the
+  pinned tokens USDC, USDT, DAI and WETH on Ethereum, and Bitcoin on-chain), Uniswap (Ether, USDC or DAI into USDC, USDT or DAI), THORChain (Bitcoin for Ether or USDC, and either of them for Bitcoin) and Boltz (Bitcoin into a Lightning invoice, with the
+  refund the person signs if the service does not pay). A route of several steps is planned over these and carried out step by
+  step: a later step is prepared when its turn comes, from what the step before it delivered, and is not signed if that is less than
+  it was prepared for. An integration of the type payment can add facilitators: the browser asks it for quotes with the pair and
+  the amount alone, gives it the addresses only after Pay, and signs, sends and judges every step itself.
+- **A confirmed payment goes on without the page.** It is carried out while the browser runs and taken up again at the next launch;
+  a signature that has no tab to be asked on is asked over the wallet's page ("A payment in progress"), the wallet's popover lists
+  "Payments in progress" with each step, what it waits for and what happens if it stops, and a swap that was locked and not paid out is
+  taken back by a refund the person signs after its time limit.
+- **The person's rules and order** (never custodial, a fee limit, prefer Lightning, only these facilitators, always shield through) and
+  the order of the facilitators are set in Integrations under Payments.
+- **The receipt** names the entry that was paid and the transaction of the step that paid the site, or the Lightning preimage, which
+  the browser checks against the invoice's payment hash.
+
+A Worker the page started has `orivon.pay` too: its call reaches the page's own `orivon.pay` when it arrives, so it needs the same
 click, still recent, and the Worker's handle carries the payment's `id`, `status()`, `close()` and a `done` and `closed`
 that settle in the Worker when the page's do. A payment asked for from an app's hidden child host is answered
 `'unavailable'` by the browser, with no sheet and no tab's click, for the host is no tab.
@@ -734,6 +759,37 @@ per tab and site, so a client that fires several requests at login is answered a
 window, a request that would ask shows the notice that says why instead, is `denied` when the person closes it or the question's time
 runs out, and a close is remembered as a Not now would be: a repeat is `denied` at once, with no notice. A cut by the clock leaves no
 mark, so a repeat draws a fresh notice.
+
+### Compatibility shims: `window.webln` over the payment sheet
+
+A site that offers Lightning finds a wallet through `window.webln`. Orivon offers the one method a payment needs, `sendPayment`, as a
+**shim over `orivon.pay`**: the invoice becomes a payment the person confirms on the payment sheet, through the same gate, and
+the shim gives a page nothing `orivon.pay` would not.
+
+- **Where it exists.** In the main world of an ordinary tab's top frame, installed before the page's first script runs, writable and
+  configurable; a frame below the top frame and an extension's own page get none.
+- **What a call means.**
+
+| Call | Answer |
+|---|---|
+| `enable()` | Resolves with nothing and asks nothing; the site's right to ask for payments is asked at its first `sendPayment` |
+| `sendPayment(paymentRequest)` | A payment, below; resolves `{ preimage }` |
+| `getInfo`, `keysend`, `makeInvoice`, `signMessage`, `verifyMessage`, `lnurl` | Rejects `not supported`, asking and drawing nothing |
+
+- **A payment.** The call needs the person's own click or key press in the tab, spent as `orivon.pay`'s is, and the site's
+  `PAY_0_1` right to ask, asked once per site and taken back with the same switch. Main decodes the invoice: it must be a main-network
+  BOLT 11 invoice with a signature that verifies, a payment hash, an amount in whole satoshis, and time left to cover the lockup of a
+  Boltz swap to confirm; otherwise the call is rejected, before any question or sheet, with words that say which. The ask is built in
+  main from the invoice's own amount, written in Bitcoin to eight places, with one way to be paid: the invoice. The sheet shows that
+  amount and the ways to pay it; what the invoice's description says is the page's word and is not shown.
+- **The answer.** The preimage the payment ended with is returned only if its SHA-256 is the invoice's payment hash. A payment the
+  person did not confirm (Cancel, Escape, no route, a site turned away, a private window, whose person is also told on the sheet or
+  the notice) rejects with `The payment was not made.`, and one the person confirmed that did not complete with `The payment did not
+  complete.`; neither says which route, leg or asset it was, and so neither tells a page what the person holds.
+- **Long payments.** A swap can wait for a block, so the page's call starts the payment and then follows it with long polls, as
+  `orivon.pay`'s handle does; the call settles when the payment does.
+- **Lightning has no code of its own in this build.** The payment is asked under `PAY_0_1`, and the other methods of the standard are
+  not supported because no Lightning node of the person's answers behind this browser.
 
 ### `window.orivonIntegration`: the other side of `orivon.use`
 

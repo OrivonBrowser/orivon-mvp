@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_PLACEMENTS, PlacementBook, clampToArea, inWindow, meetsMinimum, readRect, samePage } from '../widget-placement.js'
+import { MAX_PLACEMENTS, MIN_SHOWN_PX, PlacementBook, clampToArea, inWindow, meetsMinimum, readRect, samePage, showsEnough } from '../widget-placement.js'
 
 const AREA = { x: 0, y: 80, width: 1000, height: 600 }
 
@@ -58,12 +58,58 @@ describe('inWindow', () => {
 })
 
 describe('meetsMinimum', () => {
+  it('never lets a page ask for under 48 pixels, whatever the widget declares', () => {
+    expect(meetsMinimum({ x: 0, y: 0, width: 2, height: 2 }, {})).toBe(false)
+    expect(meetsMinimum({ x: 0, y: 0, width: 48, height: 48 }, {})).toBe(true)
+  })
+
   it('compares each side with what the widget needs, and asks nothing of a widget that says nothing', () => {
     const rect = { x: 0, y: 0, width: 200, height: 100 }
     expect(meetsMinimum(rect, {})).toBe(true)
     expect(meetsMinimum(rect, { minWidth: 200, minHeight: 100 })).toBe(true)
     expect(meetsMinimum(rect, { minWidth: 201 })).toBe(false)
     expect(meetsMinimum(rect, { minHeight: 101 })).toBe(false)
+  })
+})
+
+describe('showsEnough', () => {
+  const WEATHER = { minWidth: 120, minHeight: 80 }
+  const shown = (width: number, height: number) => ({ x: 0, y: 0, width, height })
+
+  it('accepts a widget shown whole, and one cut to at least what it needs', () => {
+    expect(showsEnough(shown(300, 200), WEATHER, 1)).toBe(true)
+    expect(showsEnough(shown(120, 80), WEATHER, 1)).toBe(true)
+    expect(showsEnough(shown(250, 170), {}, 1)).toBe(true)
+  })
+
+  it('refuses a widget cut below its declared minimum on either side, which the page\'s asked rectangle never showed', () => {
+    expect(showsEnough(shown(119, 200), WEATHER, 1)).toBe(false)
+    expect(showsEnough(shown(300, 79), WEATHER, 1)).toBe(false)
+    expect(showsEnough(shown(100, 100), WEATHER, 1)).toBe(false)
+  })
+
+  it('refuses a sliver of any widget, whatever it declares: a few pixels of another site\'s page under the pointer', () => {
+    expect(MIN_SHOWN_PX).toBe(48)
+    expect(showsEnough(shown(2, 2), {}, 1)).toBe(false)
+    expect(showsEnough(shown(47, 200), {}, 1)).toBe(false)
+    expect(showsEnough(shown(300, 47), {}, 1)).toBe(false)
+    expect(showsEnough(shown(48, 48), {}, 1)).toBe(true)
+  })
+
+  it('refuses a small widget whole too, since a page can ask for any size', () => {
+    expect(showsEnough(shown(30, 20), {}, 1)).toBe(false)
+    expect(showsEnough(shown(48, 48), {}, 1)).toBe(true)
+  })
+
+  it('takes the declared minimum in the page\'s own pixels, so a zoomed page shows what the page placed', () => {
+    expect(showsEnough(shown(150, 100), WEATHER, 0.5)).toBe(true)
+    expect(showsEnough(shown(59, 100), WEATHER, 0.5)).toBe(false)
+    expect(showsEnough(shown(480, 320), WEATHER, 2)).toBe(true)
+    expect(showsEnough(shown(230, 320), WEATHER, 2)).toBe(false)
+  })
+
+  it('counts the rounding of a box that does not start on a whole pixel', () => {
+    expect(showsEnough(shown(47, 48), {}, 1)).toBe(false)
   })
 })
 

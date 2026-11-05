@@ -28,6 +28,8 @@ interface Held {
   readonly settle: (answer: ConfirmAnswer) => void
   /** Set on a payment sheet: the routes it draws are main's, and a row is named by the id main sent. */
   readonly control?: PaymentControl | undefined
+  /** Set on a sheet of a payment on a tab held for it: when it closes, focus goes to the window's chrome and the page behind it sees none come back. */
+  readonly focusToChrome?: boolean | undefined
   /** Where the sheet is in its life; read again at every show, so a tab switch away and back keeps it. */
   phase: ConfirmPhase
   failure: string | undefined
@@ -37,9 +39,9 @@ interface Held {
 const held = new Map<string, Held>()
 
 /** Holds a spec until it is answered or ends; returns its id. */
-export function holdConfirmation (window: ShellWindow, spec: ConfirmSpec, settle: (answer: ConfirmAnswer) => void, control?: PaymentControl): string {
+export function holdConfirmation (window: ShellWindow, spec: ConfirmSpec, settle: (answer: ConfirmAnswer) => void, control?: PaymentControl, options: { readonly focusToChrome?: boolean } = {}): string {
   const id = randomBytes(12).toString('hex')
-  held.set(id, { id, window, spec, settle, control, phase: 'ask', failure: undefined })
+  held.set(id, { id, window, spec, settle, control, focusToChrome: options.focusToChrome, phase: 'ask', failure: undefined })
   return id
 }
 
@@ -115,7 +117,7 @@ function closeId (command: unknown): string | undefined {
 const WINDOW_EVENTS = ['focus', 'restore', 'show', 'leave-full-screen'] as const
 
 export function createConfirmSheet (now: () => number = Date.now): (win: OverlayWindow) => OverlayHandler {
-  return ({ window, close, send, viewBounds, focusView }) => {
+  return ({ window, close, send, viewBounds, focusView, returnFocusToChrome }) => {
     let shownId: string | null = null
     let gate: ConfirmGate | null = null
     let unwatch: () => void = () => {}
@@ -191,6 +193,7 @@ export function createConfirmSheet (now: () => number = Date.now): (win: Overlay
         // A show draws the page afresh, which has no strip: a question still open is cancelled.
         strips.end()
         shownId = entry.id
+        if (entry.focusToChrome === true) returnFocusToChrome?.()
         const spec = specOf(entry)
         gate = createConfirmGate({ now, doublePress: needsTwoPresses(spec) })
         gate.show()

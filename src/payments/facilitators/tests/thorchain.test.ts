@@ -255,7 +255,29 @@ describe('prepare', () => {
     expect(reads).toEqual([ETH_DESTINATION])
     expect(await facilitator.prepare(toEther, { destination: '0x7777777777777777777777777777777777777777' })).toMatchObject({ target: BTC_VAULT })
     const broken = setup({ code: async () => { throw new Error('no node') } })
-    await expect(broken.facilitator.prepare(await legOf(broken.facilitator, request(BITCOIN_ASSET, ETH, 10n ** 16n)), { destination: ETH_DESTINATION })).rejects.toMatchObject({ reason: 'destination' })
+    await expect(broken.facilitator.prepare(await legOf(broken.facilitator, request(BITCOIN_ASSET, ETH, 10n ** 16n)), { destination: ETH_DESTINATION })).rejects.toMatchObject({ reason: 'unchecked' })
+  })
+
+  it('says before any funds move why a later leg\'s payee is refused, with the checks prepare makes and no word to the node', async () => {
+    const reads: string[] = []
+    const holds = new Map<string, Uint8Array>([[ETH_DESTINATION, Uint8Array.of(0x60, 0x80)]])
+    const { node, facilitator } = setup({ code: async (address) => { reads.push(address); return holds.get(address) ?? new Uint8Array() } })
+    const toEther = await legOf(facilitator, request(BITCOIN_ASSET, ETH, 10n ** 16n))
+    const toBitcoin = await legOf(facilitator, request(ETH, BITCOIN_ASSET, 100_000n))
+    const asked = node.quotes.length
+    const check = async (leg: Leg, destination: string): Promise<string | undefined> => await facilitator.checkDestination?.(leg, destination)
+    expect(await check(toEther, ETH_DESTINATION)).toMatch(/2300-gas stipend/)
+    for (const destination of [BTC_DESTINATION, 'nope', '0x0000000000000000000000000000000000000000', '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', '']) {
+      expect(await check(toEther, destination), destination).toBeDefined()
+    }
+    expect(await check(toEther, '0x7777777777777777777777777777777777777777')).toBeUndefined()
+    expect(await check(toBitcoin, ETH_DESTINATION)).toBeDefined()
+    expect(await check(toBitcoin, BTC_DESTINATION)).toBeUndefined()
+    expect(await check({ ...toEther, facilitator: 'builtin:other' }, '0x7777777777777777777777777777777777777777')).toBeDefined()
+    expect(node.quotes.length).toBe(asked)
+    expect(reads).toContain(ETH_DESTINATION)
+    const broken = setup({ code: async () => { throw new Error('no node') } })
+    expect(await broken.facilitator.checkDestination?.(await legOf(broken.facilitator, request(BITCOIN_ASSET, ETH, 10n ** 16n)), ETH_DESTINATION)).toMatch(/could not be checked/)
   })
 
   it('does not read the code of a destination whose payout is not Ether', async () => {

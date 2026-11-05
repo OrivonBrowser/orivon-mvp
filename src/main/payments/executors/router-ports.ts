@@ -151,6 +151,15 @@ export function createRouterPorts (deps: RouterPortsDeps): (origin: string) => P
         const proven = await deps.provenRead('getTransactionReceipt', [txid], { caller: PAYMENTS_PRINCIPAL, onBehalfOf: origin, signal, deadlineMs: READ_MS, ...(network === undefined ? {} : { network }) }).catch(() => { throw readFailed() })
         const receipt = receiptOf(proven.value)
         return receipt === null ? null : { receipt, verified: proven.proven }
+      },
+      async input (txid, chainId, signal) {
+        const network = networkOf(chainId)
+        if (network === null) throw unavailable()
+        const proven = await deps.provenRead('getTransaction', [txid], { caller: PAYMENTS_PRINCIPAL, onBehalfOf: origin, signal, deadlineMs: READ_MS, ...(network === undefined ? {} : { network }) }).catch(() => { throw readFailed() })
+        if (proven.value === null) return null
+        const found = proven.value as { hash?: unknown, input?: unknown }
+        if (typeof found.hash !== 'string') throw unavailable()
+        return { transactionHash: found.hash, input: bytesOf(found.input), verified: proven.proven }
       }
     }
 

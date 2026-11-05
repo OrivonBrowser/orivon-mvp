@@ -7,7 +7,6 @@ import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import type { BrowserTunnelTab } from '../permissions/site-info.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import type { TunnelKind } from '../route/route-state.js'
-import type { TabRecord } from './tab-types.js'
 import type { WindowRegistry } from './window-registry.js'
 
 /**
@@ -17,7 +16,7 @@ import type { WindowRegistry } from './window-registry.js'
  * twin, which has no storage on disk to remove. A record that cannot be saved is logged, without the address, and never undoes
  * the navigation that committed.
  */
-export function noteTabVisit (record: TabRecord, url: string): void {
+export function noteTabVisit (record: { readonly tunnelChoice?: TabTunnelChoice | undefined, readonly partition?: string | undefined }, url: string): void {
   if (record.tunnelChoice === undefined) return
   const profile = siteProfileOf(record.partition)
   const origin = originFromUrl(url)

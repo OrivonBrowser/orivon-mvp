@@ -8,6 +8,7 @@ import type { Server } from 'node:https'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { TLSSocket } from 'node:tls'
 import { isDnsLabel } from '../../resolution/dns-name.js'
+import { loadedUnderOf } from '../../resolution/loaded-under.js'
 import { IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, rootId } from '../../resolution/records.js'
 import type { GatheredFile } from '../../resolution/providers.js'
 import { MAX_ADDRESS_NAME } from '../../address.js'
@@ -15,7 +16,7 @@ import type { ProtocolAddresses } from '../../address.js'
 import type { ProtocolRegistry } from '../../registry.js'
 import { contentTypeFor } from '../../../loader/serve/content-type.js'
 import { parseRange } from '../../../loader/serve/range.js'
-import { CONTENT_ROOT_HEADER, FAILURE_HEADER, HELD_FAILURE, NAVIGATION_HEADER, PARTITION_HEADER } from '../../../loader/fetch/content-root.js'
+import { CONTENT_ROOT_HEADER, FAILURE_HEADER, HELD_FAILURE, LOADED_UNDER_HEADER, NAVIGATION_HEADER, PARTITION_HEADER } from '../../../loader/fetch/content-root.js'
 import type { RunCertificate } from './certificate.js'
 import { ERROR_PAGE_CSP, renderErrorPage } from './error-pages.js'
 import type { ErrorPage, SourceOffer } from './error-pages.js'
@@ -226,6 +227,9 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     if (site.root !== undefined && 'identity' in site.root && !IDENTITY_TEXT.test(site.root.identity)) throw new ResolutionError('unverifiable', 'the source named its content in a way a score provider cannot file it', true)
     root = site.root === undefined ? undefined : rootId(site.root)
     servedByNode = site.servedFrom?.source === 'ipfs-node'
+    // On every answer that serves a file, so the shell can tell how the document it shows was served after the site's mount has been made again, and learn
+    // when a file of that document came from a mount nothing checked.
+    const loadedUnder: Record<string, string> = { [LOADED_UNDER_HEADER]: loadedUnderOf(site) }
     // A worker outlives the load that registered it and answers later loads, checked ones included: only bytes a check covered may become one.
     const checks = site.servedFrom?.checks
     if (req.headers['service-worker'] === 'script' && (checks === 'unchecked' || checks === 'unprotected')) {
@@ -242,7 +246,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     // A site being compared with a second source is sent a file whole the first time, even to a browser that has it, since only a file sent is compared.
     const forComparison = unchanged && crossCheck?.wants(url.pathname) === true && req.method === 'GET' && req.headers.range === undefined && expectedLeaf === undefined && typeof expected !== 'string'
     if (unchanged && !forComparison) {
-      res.writeHead(304, { etag, 'cache-control': 'no-cache', 'content-security-policy': SERVED_CONTENT_CSP }).end()
+      res.writeHead(304, { etag, 'cache-control': 'no-cache', 'content-security-policy': SERVED_CONTENT_CSP, ...loadedUnder }).end()
       return
     }
     // A page's file is read again when nothing answered. The page itself is not, since its error page offers Try again and the person's own request starts anew; nor is an install's read, which has its own way to try again.
@@ -258,7 +262,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     if (forComparison && (file.listing === true || file.size > MAX_BUFFERED_BYTES)) {
       crossCheck?.passOver(url.pathname)
       await release(file)
-      res.writeHead(304, { etag, 'cache-control': 'no-cache', 'content-security-policy': SERVED_CONTENT_CSP }).end()
+      res.writeHead(304, { etag, 'cache-control': 'no-cache', 'content-security-policy': SERVED_CONTENT_CSP, ...loadedUnder }).end()
       return
     }
     const common: Record<string, string> = {
@@ -269,7 +273,8 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
       // Revalidated every time: a name can point elsewhere tomorrow, and the root CID says whether it has.
       'cache-control': etag === undefined ? 'no-store' : 'no-cache',
       'content-security-policy': file.listing === true ? `${ERROR_PAGE_CSP}; ${SERVED_CONTENT_CSP}` : SERVED_CONTENT_CSP,
-      ...(etag === undefined ? {} : { etag })
+      ...(etag === undefined ? {} : { etag }),
+      ...loadedUnder
     }
     const range = file.listing === true ? { kind: 'none' as const } : parseRange(req.headers.range ?? null, file.size)
     if (range.kind === 'unsatisfiable') {

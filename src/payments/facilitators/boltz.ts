@@ -48,6 +48,8 @@ export interface RefundKey {
   readonly index: number
   /** 33 bytes, compressed. */
   readonly publicKey: Uint8Array
+  /** The name of the Account the key is of, as the wallet's pages name it; left out when the key source cannot tell. */
+  readonly account?: string
 }
 
 export interface RefundKeySource {
@@ -65,6 +67,8 @@ export interface BoltzSwapRecord {
   readonly invoiceSats: number
   readonly refundIndex: number
   readonly refundPublicKey: string
+  /** The name of the Account the refund key is of, for the line that tells the person which Account to make main; absent from a swap kept without it. */
+  readonly account?: string
   readonly claimPublicKey: string
   readonly timeoutBlockHeight: number
   readonly expectedAmount: number
@@ -188,6 +192,7 @@ export function createBoltzFacilitator (deps: BoltzDeps): Facilitator {
         invoiceSats: Number(invoiceSats),
         refundIndex: refund.index,
         refundPublicKey: hex.encode(refund.publicKey),
+        ...(refund.account === undefined ? {} : { account: refund.account }),
         claimPublicKey: swap.claimPublicKey,
         timeoutBlockHeight: swap.timeoutBlockHeight,
         expectedAmount: swap.expectedAmount,

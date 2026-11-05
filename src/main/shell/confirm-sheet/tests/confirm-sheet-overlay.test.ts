@@ -14,17 +14,18 @@ const { slotClosed } = await import('../../../overlays/tab-slots.js')
 const clock = { at: 100_000 }
 const advance = (ms: number): void => { clock.at += ms }
 
-function setup (spec = SPEC) {
+function setup (spec = SPEC, held: { control?: undefined, toChrome?: boolean } = {}) {
   const base = new EventEmitter()
   const sent: unknown[] = []
   const overlaySent: unknown[] = []
   const closes: number[] = []
   const window = { window: base, overlays: { send: (_name: string, event: unknown) => { overlaySent.push(event) } } }
   const answers: string[] = []
-  const handler = createConfirmSheet(() => clock.at)({ window, services: {}, send: (event: unknown) => { sent.push(event) }, close: () => { closes.push(clock.at) } } as never)
-  const id = holdConfirmation(window as never, spec, (answer) => { answers.push(answer) })
+  const toChrome: number[] = []
+  const handler = createConfirmSheet(() => clock.at)({ window, services: {}, send: (event: unknown) => { sent.push(event) }, close: () => { closes.push(clock.at) }, returnFocusToChrome: () => { toChrome.push(clock.at) } } as never)
+  const id = holdConfirmation(window as never, spec, (answer) => { answers.push(answer) }, held.control, held.toChrome === true ? { focusToChrome: true } : undefined)
   const view = handler.show?.({ id }) as { id: string, phase: string, doublePress: boolean } | undefined
-  return { handler, id, view, sent, overlaySent, closes, answers, base, window }
+  return { handler, id, view, sent, overlaySent, closes, answers, base, window, toChrome }
 }
 
 /** The sheet shown, drawn, and past its guard. */
@@ -50,6 +51,16 @@ describe('the sheet\'s overlay', () => {
     expect(other.show?.({ id: setup().id })).toBeUndefined()
     expect(other.show?.({ id: 'nope' })).toBeUndefined()
     expect(other.show?.(null)).toBeUndefined()
+  })
+})
+
+describe('where focus goes when the sheet closes', () => {
+  it('goes to the window\'s chrome for the sheet of a tab held for a payment, so the page sees no focus come back after a route or a leg', () => {
+    expect(setup(SPEC, { toChrome: true }).toChrome).toHaveLength(1)
+  })
+
+  it('goes back to the page for any other sheet', () => {
+    expect(setup().toChrome).toEqual([])
   })
 })
 
