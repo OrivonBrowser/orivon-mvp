@@ -6,20 +6,23 @@ import { documentLoads } from './document-loads-store.js'
 import { loadedUnder } from './name-evidence.js'
 import { siteProvenance } from './verifier-subsystem.js'
 
-/** Whether the document the tab `id` shows at `origin`, or one shown by another tab of its session, was served by a plain HTTP server nothing checked. */
-function documentServedOverPlainHttp (id: number, origin: string): boolean {
+/** How the document the tab `id` shows at `origin` was served, or undefined when the tab shows none of that origin or nothing is known of it. */
+function documentShownBy (id: number, origin: string): GivenUnder | undefined {
   const tab = webContents.fromId(id)
-  return tab !== undefined && !tab.isDestroyed() && documentLoads.uncheckedHttpIn(tab, origin)
+  if (tab === undefined || tab.isDestroyed()) return undefined
+  const own = documentLoads.shown(tab)
+  return own?.origin === origin ? own.under : undefined
 }
 
 /**
  * Whether Orivon checked the files of `origin`'s page, or undefined for a site the verifier does not serve (a grant then records no load). `tab` is the web contents id of the
- * tab that asked: when the document it shows was served over plain HTTP the answer is that, whatever the mount the site holds says by now, since that mount is made again as other
- * tabs and pages ask. A tab with no record of its document, and a call that names no tab, are read by the mount.
+ * tab that asked: the answer is how the document it shows was served, whatever the mount the site holds says by now, since that mount is made again as other tabs and pages ask.
+ * A document another tab of the session shows decides nothing here. A tab with no record of its document, and a call that names no tab, are read by the mount.
  */
 export async function loadedUnderOrigin (origin: string, tab?: number): Promise<GivenUnder | undefined> {
   if (!servedByVerifier(origin)) return undefined
-  if (tab !== undefined && documentServedOverPlainHttp(tab, origin)) return 'unchecked-http'
+  const shown = tab === undefined ? undefined : documentShownBy(tab, origin)
+  if (shown !== undefined) return shown
   const provenance = await siteProvenance(origin)
   return provenance === null ? undefined : loadedUnder(provenance)
 }

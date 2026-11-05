@@ -42,11 +42,11 @@ describe('loadedUnderOrigin: how the page a grant is given on was loaded', () =>
     expect(await loadedUnderOrigin(SHOP, asking.id)).toBe('unchecked-http')
   })
 
-  it('is unchecked-http when another tab of the same session shows a document of the origin that a plain HTTP server served', async () => {
-    provenance.mockResolvedValue(CHECKED)
+  it('is what the asking tab\'s own document was served as, even when another tab of the same session shows a document of the origin that a plain HTTP server served', async () => {
+    provenance.mockResolvedValue(PLAIN_HTTP)
     open(`${SHOP}/`, 'unchecked-http')
     const asking = open(`${SHOP}/other`, 'checked')
-    expect(await loadedUnderOrigin(SHOP, asking.id)).toBe('unchecked-http')
+    expect(await loadedUnderOrigin(SHOP, asking.id)).toBe('checked')
   })
 
   it('is read from the mount for a tab with no record, which is how a page is read that the verifier did not label', async () => {
@@ -67,7 +67,7 @@ describe('loadedUnderOrigin: how the page a grant is given on was loaded', () =>
     expect(await loadedUnderOrigin(SHOP, closed.id)).toBe('checked')
   })
 
-  it('is read from the mount when the unprotected document is of another origin, or of another session', async () => {
+  it('is read from the mount when the asking tab shows a document of another origin', async () => {
     provenance.mockResolvedValue(CHECKED)
     open(`${OTHER}/`, 'unchecked-http')
     open(`${SHOP}/`, 'unchecked-http', {})

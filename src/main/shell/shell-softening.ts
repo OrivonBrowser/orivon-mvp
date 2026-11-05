@@ -13,7 +13,7 @@ import type { QuestionBadge } from './question/question-rows.js'
 export interface ShellSofteningDeps {
   /** The trust the shield would show for an origin as the tab `tab` shows it, from any window; `undefined` when there is no window to ask. The tab's document decides, not the mount the site holds now. */
   readonly siteTrustFor: (origin: string, tab: number) => Promise<SiteTrust | null> | undefined
-  /** The web contents id of the tab showing `origin` that the person sees first, which a prompt for the origin is about; undefined when no tab shows it. */
+  /** The web contents id of the tab showing `origin` that decides a prompt for the origin (`strictestTab`); undefined when no tab shows it. */
   readonly tabOn: (origin: string) => number | undefined
   /** `consent.softenForLevel4`. */
   readonly enabled: () => boolean
@@ -44,6 +44,11 @@ export function shownScoreOf (score: Web3Score | null, mix: Mix = NO_MIX): Shown
   if (score === null) return undefined
   const shown = score.judgedBy !== undefined && !score.overridden && !score.pending && !score.unreachable
   return { judged: shown && mix.unlock, level: score.level, anyWarning: mix.warnings.length > 0, warnings: mix.warnings, badge: badgeOf(score) }
+}
+
+/** Of the tabs showing one origin, in any session, the first whose document a plain HTTP server served, else the first: a question about the origin is softened only if no tab shows it unprotected. */
+export function strictestTab<T> (tabs: readonly T[], unprotected: (tab: T) => boolean): T | undefined {
+  return tabs.find(unprotected) ?? tabs[0]
 }
 
 export function createShellSoftening (deps: ShellSofteningDeps): SofteningLookup {

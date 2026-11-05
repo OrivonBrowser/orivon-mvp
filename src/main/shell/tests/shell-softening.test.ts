@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { SiteTrust, Web3Score } from '../../browsing/site-trust.js'
 import { NO_MIX } from '../../../trust/score-mix.js'
 import type { Mix } from '../../../trust/score-mix.js'
-import { badgeOf, createShellSoftening, shownScoreOf } from '../shell-softening.js'
+import { badgeOf, createShellSoftening, shownScoreOf, strictestTab } from '../shell-softening.js'
 
 const SITE = 'https://site.eth'
 const TAB = 31
@@ -139,5 +139,17 @@ describe('createShellSoftening', () => {
   it('leaves the badge out when no window can say, and while the provider is being asked', async () => {
     expect((await softening(undefined)(SITE, true)).badge).toBeUndefined()
     expect((await softening(trust({ level: 2, judged: false, status: 'pending', pending: true }))(SITE, true)).badge).toBeUndefined()
+  })
+})
+
+describe('strictestTab', () => {
+  it('picks a tab whose document a plain HTTP server served, even one in another session than the first tab', () => {
+    const tabs = [{ id: 1, session: 'private' }, { id: 2, session: 'main' }]
+    expect(strictestTab(tabs, (tab) => tab.session === 'main')?.id).toBe(2)
+  })
+
+  it('picks the first tab when none is unprotected, and none when there is no tab', () => {
+    expect(strictestTab([{ id: 1 }, { id: 2 }], () => false)?.id).toBe(1)
+    expect(strictestTab([], () => true)).toBeUndefined()
   })
 })
