@@ -221,7 +221,7 @@ export function createOutboundStreams (deps: OutboundStreamsOptions): OutboundSt
         stream.end(true)
         step(id, { ok: false, code: codeOf(error) })
       }
-    })()
+    })().catch((error: unknown) => { console.error('[integration-host] a stream read could not be answered:', error) })
   }
 
   return {

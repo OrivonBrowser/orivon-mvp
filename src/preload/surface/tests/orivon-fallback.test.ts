@@ -26,6 +26,7 @@ vi.mock('electron', () => ({
 
 const { exposeOrivon } = await import('../orivon.js')
 const { installStreamBuilders } = await import('../main-world-streams.js')
+const { installCodeStreamBuilder } = await import('../main-world-code-stream.js')
 const { installOrivon } = await import('../main-world-socket.js')
 
 /** `orivon.test.ts`'s own `installViaFakeMainWorld` -- only this file's "does NOT fall back" test needs it. */
@@ -126,15 +127,15 @@ describe('exposeOrivon -- the fail-closed fallback covers BOTH "absent" and "thr
     expect(net.connect).toBeUndefined()
   })
 
-  // installOrivon takes the stream builders off the window in the turn that installed them: with anything between the
-  // two calls, or the order reversed, it finds no slot and every net method that builds a stream rejects 'denied'.
-  it('serialises installStreamBuilders and then installOrivon, back to back', () => {
+  // installOrivon takes the stream builders and the code-stream builder off the window in the turn that installed them: with anything
+  // between the calls, or the order reversed, it finds no slot and every net method or code function that builds a stream rejects 'denied'.
+  it('serialises installStreamBuilders, installCodeStreamBuilder and then installOrivon, back to back', () => {
     executeInMainWorld = vi.fn()
 
     exposeOrivon()
 
     const funcs = (executeInMainWorld as ReturnType<typeof vi.fn>).mock.calls.map((call) => (call[0] as { func: unknown }).func)
-    expect(funcs).toEqual([installStreamBuilders, installOrivon])
+    expect(funcs).toEqual([installStreamBuilders, installCodeStreamBuilder, installOrivon])
   })
 
   it('does NOT fall back when executeInMainWorld exists and succeeds', () => {
