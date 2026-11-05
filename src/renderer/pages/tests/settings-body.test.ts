@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BodyHost, pageTitle } from '../settings/body-host.js'
-import type { Section, SectionBody, SectionNav } from '../settings/model.js'
+import type { Section, SectionBody, SectionNav, SectionPlace } from '../settings/model.js'
 import { listedSections } from '../settings/sections/index.js'
 
 class FakeContent {
@@ -188,6 +188,46 @@ describe('the places of a section body', () => {
     navs['places']?.scrollToTop()
     expect(content.scrollTop).toBe(0)
     expect(scrollTo).not.toHaveBeenCalled()
+  })
+})
+
+describe('the sidebar places of a section body', () => {
+  const link = (id: string, current = false): SectionPlace => ({ id, label: id, rest: `/${id}`, current })
+
+  it('are none until the body gives some, and the last list it gave after', () => {
+    const { host, bodyOf, navs } = setup()
+    const places = bodyOf('places')
+    expect(host.placesOf(places)).toEqual([])
+    host.show(places)
+    expect(host.placesOf(places)).toEqual([])
+    navs['places']?.places([link('a', true), link('b')])
+    expect(host.placesOf(places).map((place) => place.id)).toEqual(['a', 'b'])
+    navs['places']?.places([link('c')])
+    expect(host.placesOf(places).map((place) => place.id)).toEqual(['c'])
+  })
+
+  it('tell the page to draw the sidebar again each time they change', () => {
+    const { content, bodyOf, navs } = setup()
+    const told = vi.fn()
+    const host = new BodyHost(content as unknown as HTMLElement, { push: vi.fn(), replace: vi.fn() }, told)
+    const places = bodyOf('places')
+    host.show(places)
+    navs['places']?.places([link('a')])
+    navs['places']?.places([])
+    expect(told).toHaveBeenCalledTimes(2)
+  })
+
+  it('belong to the section on show: another section has none, and a body that was left cannot give any', () => {
+    const { host, bodyOf, navs } = setup()
+    const places = bodyOf('places')
+    host.show(places)
+    const old = navs['places']
+    old?.places([link('a')])
+    expect(host.placesOf(bodyOf('other'))).toEqual([])
+    host.show(PLAIN)
+    expect(host.placesOf(places)).toEqual([])
+    old?.places([link('late')])
+    expect(host.placesOf(places)).toEqual([])
   })
 })
 

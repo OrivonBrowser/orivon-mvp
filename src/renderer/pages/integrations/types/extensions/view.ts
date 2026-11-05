@@ -59,6 +59,7 @@ function extensionContext (): PageContext {
   return {
     request: async <T>(type: string, body?: object) => await page.request<T>(type, body),
     navigate: (path) => { latest?.navigate(path) },
+    address: () => latest?.address() ?? '',
     refresh: () => { dirty = true; latest?.repaint() },
     developerMode: page.developerMode,
     isPrivate: page.isPrivate,

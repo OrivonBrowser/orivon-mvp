@@ -6,7 +6,7 @@ import { internalBridge } from '../../../../shared/bridge.js'
 import { h, replaceChildren } from '../../../../shared/dom.js'
 import { closeIcon, keyboardIcon, pencilIcon, puzzleIcon } from '../../../../shared/icons.js'
 import { letterTile } from '../../../../shared/letter-tile.js'
-import { pathFor } from '../router.js'
+import { partsOf, pathFor } from '../router.js'
 import type { ExtensionView, PageContext } from '../types.js'
 import { describeCommand, noticeFor, rowKey } from './shortcuts-model.js'
 import type { CommandRow, ExtensionGroup, Notice, Recorded, ShortcutsReply } from './shortcuts-model.js'
@@ -31,10 +31,10 @@ function caps (keys: readonly string[]): HTMLElement {
   return h('span', { className: 'sc-keys' }, ...keys.map((key) => h('kbd', { textContent: key })))
 }
 
-const here = (): boolean => location.pathname.startsWith(pathFor('shortcuts'))
+const here = (ctx: PageContext): boolean => partsOf(ctx.address()).pathname.startsWith(pathFor('shortcuts'))
 
 function redraw (): void {
-  if (latest !== null && data !== null && here()) draw(latest.root, latest.ctx, data)
+  if (latest !== null && data !== null && here(latest.ctx)) draw(latest.root, latest.ctx, data)
 }
 
 function startListening (ctx: PageContext, id: string, command: CommandRow): void {
@@ -142,8 +142,8 @@ function skeleton (): HTMLElement {
 }
 
 /** Scrolls to the card the address names, once, and outlines it for a moment. */
-function showTarget (root: HTMLElement): void {
-  const id = location.hash.slice(1)
+function showTarget (root: HTMLElement, ctx: PageContext): void {
+  const id = partsOf(ctx.address()).hash.slice(1)
   if (!EXTENSION_ID.test(id) || outlined === id) return
   const target = root.querySelector<HTMLElement>(`#sc-${id}`)
   if (target === null) return
@@ -157,7 +157,7 @@ function draw (root: HTMLElement, ctx: PageContext, reply: ShortcutsReply): void
   replaceChildren(root, reply.extensions.length === 0
     ? emptyState(reply)
     : h('div', { className: 'sc-list' }, ...reply.extensions.map((group) => card(group, ctx))))
-  showTarget(root)
+  showTarget(root, ctx)
   // Kept until the person does something else: the page redraws again when the new key reaches the list.
   if (focusRow !== null && listening === null) {
     const target = [...root.querySelectorAll<HTMLElement>('[data-row]')].find((element) => element.dataset['row'] === focusRow)
@@ -174,7 +174,7 @@ function wire (ctx: PageContext): void {
   document.addEventListener('keydown', forget, true)
   document.addEventListener('pointerdown', forget, true)
   internalBridge().onEvent((topic, payload) => {
-    if (topic !== 'extensions.shortcut-recorded' || data === null || latest === null || !here()) return
+    if (topic !== 'extensions.shortcut-recorded' || data === null || latest === null || !here(latest.ctx)) return
     const recorded = payload as Recorded
     const key = rowKey(recorded.extensionId, recorded.name)
     if (listening === key) listening = null
@@ -186,7 +186,7 @@ function wire (ctx: PageContext): void {
   })
   // A click anywhere but the listening field gives the key back to the page.
   document.addEventListener('pointerdown', (event) => {
-    if (listening === null || latest === null || !here()) return
+    if (listening === null || latest === null || !here(latest.ctx)) return
     if (event.target instanceof Element && event.target.closest('.sc-recording') !== null) return
     stopListening(latest.ctx)
   })

@@ -4,8 +4,10 @@ import type { DetailsPayload, ExtensionRow } from './state.js'
 export interface PageContext {
   /** One request to the extensions domain in main, `type` first. */
   request: <T>(type: string, body?: object) => Promise<T>
-  /** A path of this page, such as `/details?id=<id>`. */
+  /** A path of this UI, such as `pathFor('details', id)`. */
   navigate: (path: string) => void
+  /** The address now: path, query and hash, as a link to it would read. */
+  address: () => string
   /** Draws the view again with fresh data, keeping what it shows until the data arrives. */
   refresh: () => void
   developerMode: boolean

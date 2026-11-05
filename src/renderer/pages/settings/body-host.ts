@@ -2,7 +2,7 @@
 // redraws: it is drawn once per visit, left alone while it is on the page, and
 // undone when the person leaves the section.
 import { h } from '../shared/dom.js'
-import type { Section, SectionNav } from './model.js'
+import type { Section, SectionNav, SectionPlace } from './model.js'
 import { pathFor, restOf } from './router.js'
 
 /** Where the page writes an address, so the host needs no browser. */
@@ -15,6 +15,7 @@ interface Visit {
   readonly section: Section
   readonly element: HTMLElement
   readonly listeners: Set<(rest: string) => void>
+  places: readonly SectionPlace[]
   unmount: () => void
 }
 
@@ -29,7 +30,13 @@ export class BodyHost {
   private visit: Visit | null = null
   private rest = ''
 
-  constructor (private readonly content: HTMLElement, private readonly address: BodyAddress) {}
+  /** `onPlaces` runs when the body gives the sidebar a new list of its places. */
+  constructor (private readonly content: HTMLElement, private readonly address: BodyAddress, private readonly onPlaces: () => void = () => {}) {}
+
+  /** The places the body of `section` has given the sidebar, none unless that body is the one on show. */
+  placesOf (section: Section): readonly SectionPlace[] {
+    return this.visit?.section === section ? this.visit.places : []
+  }
 
   /** The address now names `rest` in `section`. A mounted body hears of it, unless it was the one that moved. */
   arrive (section: Section, rest: string): void {
@@ -56,7 +63,7 @@ export class BodyHost {
   }
 
   private enter (section: Section, mount: NonNullable<Section['body']>): Visit {
-    const visit: Visit = { section, element: h('section', { className: 'section section-body' }), listeners: new Set(), unmount: () => {} }
+    const visit: Visit = { section, element: h('section', { className: 'section section-body' }), listeners: new Set(), places: [], unmount: () => {} }
     this.visit = visit
     // A body that outlives its visit (a timer, an answer that arrives late) must not move the address of a section the person left.
     const alive = (): boolean => this.visit === visit
@@ -74,7 +81,12 @@ export class BodyHost {
       },
       go: (rest) => { move(rest, this.address.push) },
       replace: (rest) => { move(rest, this.address.replace) },
-      scrollToTop: () => { if (alive()) this.content.scrollTop = 0 }
+      scrollToTop: () => { if (alive()) this.content.scrollTop = 0 },
+      places: (places) => {
+        if (!alive()) return
+        visit.places = places
+        this.onPlaces()
+      }
     }
     // Attached before it is drawn, so a first draw can focus, scroll to a hash and measure.
     this.content.replaceChildren(visit.element)
