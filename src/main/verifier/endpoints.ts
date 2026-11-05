@@ -5,6 +5,8 @@
 // beacon API are contacted only while the light client runs: it starts on demand,
 // sleeps after 10 minutes idle, and starts at launch only when its checkpoint is over 7 days old.
 
+import { CHAIN_PARAMS } from '../../protocols/verifier-host/chain-params.js'
+
 export const DEFAULT_ENDPOINTS = {
   // Each answer is proven, so any of these may serve a request; the first is the fastest measured.
   executionRpcs: ['https://eth.drpc.org', 'https://rpc.mevblocker.io', 'https://ethereum-rpc.publicnode.com'],
@@ -28,19 +30,33 @@ export const DEFAULT_ENDPOINTS = {
  * `checkpointBeaconApis` when the host starts (testnet-config.ts), the shipped one standing when they cannot be asked: a test network's consensus
  * server bootstraps only a checkpoint finalized minutes ago, so the shipped one is the fallback and the age bound. Sepolia's beacon server is
  * Lodestar's because publicnode serves no light-client data for it. `checkpointBeaconApis` are the two that scripts/refresh-eth-checkpoint.mjs
- * asks for each, and `genesisSeconds` the time of the network's first slot; a test keeps the script's values and these the same.
+ * asks for each, and `genesisSeconds` the time of the network's first slot (`chain-params.ts` holds it; a test keeps the script's values and these the same).
  */
 export const TESTNET_ENDPOINTS = {
   sepolia: {
     executionRpcs: ['https://ethereum-sepolia-rpc.publicnode.com', 'https://rpc.sepolia.ethpandaops.io'],
     consensusRpc: 'https://lodestar-sepolia.chainsafe.io',
     checkpointBeaconApis: ['https://lodestar-sepolia.chainsafe.io', 'https://ethereum-sepolia-beacon-api.publicnode.com'],
-    genesisSeconds: 1_655_733_600
+    genesisSeconds: CHAIN_PARAMS.sepolia.genesisSeconds
   },
   hoodi: {
     executionRpcs: ['https://ethereum-hoodi-rpc.publicnode.com', 'https://rpc.hoodi.ethpandaops.io', 'https://hoodi.drpc.org'],
     consensusRpc: 'https://ethereum-hoodi-beacon-api.publicnode.com',
     checkpointBeaconApis: ['https://ethereum-hoodi-beacon-api.publicnode.com', 'https://lodestar-hoodi.chainsafe.io'],
-    genesisSeconds: 1_742_213_400
+    genesisSeconds: CHAIN_PARAMS.hoodi.genesisSeconds
   }
+} as const
+
+/**
+ * The servers Gnosis Chain's light client asks, only while something needs Gnosis (the Swarm node reads its chain). The same trust as
+ * DEFAULT_ENDPOINTS: availability only, every answer proven. Both consensus servers serve every light-client route, so each also vouches
+ * for the checkpoint; the execution servers are in the order of how far back their proofs reach, widest first, because a server refuses a
+ * proof for a block older than its window (32 to 750 blocks of 5 s). The release ships no Gnosis checkpoint, since one would be past its age at
+ * install (`chain-params.ts`): at each start, and whenever the one held has aged out, the root both `checkpointBeaconApis` give is fetched
+ * (gnosis-checkpoint.ts), or the one the person's own beacon server gives.
+ */
+export const GNOSIS_ENDPOINTS = {
+  executionRpcs: ['https://gnosis-rpc.publicnode.com', 'https://rpc.gnosischain.com', 'https://rpc.gnosis.gateway.fm'],
+  consensusRpc: 'https://rpc-gbc.gnosischain.com',
+  checkpointBeaconApis: ['https://rpc-gbc.gnosischain.com', 'https://gnosis-beacon-api.publicnode.com']
 } as const
