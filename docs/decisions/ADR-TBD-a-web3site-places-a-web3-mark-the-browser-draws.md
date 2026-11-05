@@ -23,11 +23,10 @@ raised are decided as follows.
    shadow root on a `<span>` it creates inside it. The element stays a plain unknown tag: `customElements` is `null` in
    the isolated world, so it cannot be defined there. The root is never on the page's own element, which a page can have
    registered as a custom element first (then `ElementInternals.shadowRoot` returns the root, and the page can read and
-   alter it) or pre-filled with a declarative closed root (which `attachShadow` adopts without an error). The mark is
-   drawn with `::before` content, images or canvas, not DOM text or SVG text, and the host's own rules carry nothing
-   that depends on the result. A user-origin `!important` sheet fixes `display`, `filter`, `opacity`, `transform`,
+   alter it) or pre-filled with a declarative closed root (which `attachShadow` adopts without an error). A user-origin
+   `!important` sheet fixes `display`, `filter`, `opacity`, `transform`,
    `scale`, `rotate`, `translate`, `clip-path`, `mask-image`, `mix-blend-mode`, `visibility`, `content-visibility`,
-   `pointer-events` and `zoom` on the element and the span. The browser's own mark module draws it; no fourth copy of
+   `pointer-events` and `zoom` on the element and the span. The browser's own mark module draws it; no second copy of
    the mark's look is made.
 2. **Grant.** The page's `trust.score` grant, the one `orivon.trust.websiteScore` needs. No new capability kind. Without
    the grant the element draws the neutral mark (Web?), no provider is asked and no event fires. A page with no manifest
@@ -53,8 +52,8 @@ raised are decided as follows.
    `{ graded: 'web3' | 'web25' | 'web2' | 'unscored', level?: 1-4, provider?: name, providerMarks?: [{ id, label }] }`,
    through `orivon.trust.mark(of)` and the `orivon-mark-change` event on the element. A provider's styling never changes
    that shape. The closed root protects the drawing, not the result: the page cannot restyle, redraw or read the pixels
-   through the DOM, and can read the same verdict by the two doors above. This is hardening of the drawing, and the grant
-   is the gate.
+   through the DOM. A granted page reads the same verdict through `orivon.trust.mark` and the event, so this is hardening
+   of the drawing, and the grant is the gate.
 7. **Spoofing.** A drawn look-alike is not prevented: no pixel property proves a mark real. A real mark is checkable by
    action. A click, Enter or Space the person makes on it (`isTrusted`) opens a browser card; a mark that opens nothing is
    not the browser's. A person can also ask the page's Web3 Score page to pulse every real mark. A page can always hide,
@@ -68,8 +67,8 @@ raised are decided as follows.
 9. **Bounds.** Subject at most 2048 characters; at most 64 distinct subjects resolved per document (*provisional*: settled
    by the most marks a real page places, Explore asks about sixty); lookups share the origin's allowance with
    `websiteScore`; the observer is throttled; identical subjects are looked up once per document; a change of `size` or
-   `mark` asks nothing, and a change of `of` names a new subject that counts against the 64; top frame of a tab only. A lookup follows the tab's route as a page's `websiteScore` does, a private
-   window and a tunnel included.
+   `mark` asks nothing, and a change of `of` names a new subject that counts against the 64; top frame of a tab only. A
+   lookup follows the tab's route as a page's `websiteScore` does, a private window and a tunnel included.
 10. **Providers' marks.** Data only, as `ADR-TBD-a-web3-score-provider-judges-integrations-and-defines-marks` settles: typed
     values the client writes back, never CSS or an address. A provider's mark reaches the page only as an `id` and a plain
     `label` of at most 12 characters in `providerMarks`.
