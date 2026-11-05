@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_MARKS, MARKS_SUBJECT, MAX_MARKS, parseMarks, resolveMark } from '../provider-marks.js'
+import { MIN_CONTRAST, plateContrast } from '../mark-values.js'
+import { DEFAULT_MARKS, MARKS_SUBJECT, MAX_MARKS, addedOf, lookOf, parseMarks, resolveMark, restyleOf } from '../provider-marks.js'
 import type { MarksParse, ProviderMarks } from '../provider-marks.js'
 
 const mark = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -248,5 +249,52 @@ describe('resolveMark', () => {
   it('gives a style of the values that draw it and nothing else', () => {
     expect(Object.keys(resolveMark(marks, 'audited', 'web3').graded).sort()).toEqual(['icon', 'id', 'ink', 'label', 'note', 'tone'])
     expect(Object.keys(resolveMark(marks, 'audited', 'web3').added ?? {}).sort()).toEqual(['icon', 'id', 'ink', 'label', 'note', 'tone'])
+  })
+})
+
+/** Every surface a mark is drawn on: the page and card surfaces, the address pill and the toolbar, and the same in a private window. */
+const LIGHT_SURFACES = ['#ffffff', '#f4f4f8', '#ebebf1', '#f2f2f7', '#e4e4eb', '#ece6f5']
+const DARK_SURFACES = ['#17181c', '#1e1f24', '#2b2c31', '#35294b']
+
+describe('Orivon\'s own graded marks', () => {
+  it.each(Object.values(DEFAULT_MARKS))('read at 4.5:1 or more on every surface they are drawn on: $label', (look) => {
+    for (const surface of LIGHT_SURFACES) expect([surface, plateContrast(look.tone, look.ink.light, surface) >= MIN_CONTRAST]).toEqual([surface, true])
+    for (const surface of DARK_SURFACES) expect([surface, plateContrast(look.tone, look.ink.dark, surface) >= MIN_CONTRAST]).toEqual([surface, true])
+  })
+})
+
+describe('lookOf: how the provider that judged a page draws it', () => {
+  const web3 = mark({ id: 'web3', label: 'Web3', restyles: 'web3', tone: '#16a34a', ink: { light: '#14532d', dark: '#bbf7d0' } })
+  const web25 = mark({ id: 'halfway', label: 'Web2.5', restyles: 'web25' })
+  const set = parsed([web3, web25, mark()])
+
+  it('restyles the graded mark of the grade the provider gave and the page shows', () => {
+    expect(lookOf('P', set, undefined, 4, 4)).toEqual({ by: 'P', graded: expect.objectContaining({ id: 'web3', label: 'Web3' }), added: undefined })
+    expect(lookOf('P', set, undefined, 3, 2)?.graded?.id).toBe('halfway')
+  })
+
+  it('adds the mark the evaluation names beside the graded one, never in its place', () => {
+    const look = lookOf('P', set, 'audited', 4, 4)
+    expect(look?.graded?.id).toBe('web3')
+    expect(look?.added?.id).toBe('audited')
+  })
+
+  it('draws a page shown at another grade than the provider gave with Orivon\'s mark, and still adds the named mark', () => {
+    expect(lookOf('P', set, undefined, 4, 2)).toBeUndefined()
+    expect(lookOf('P', set, 'audited', 4, 2)).toEqual({ by: 'P', graded: undefined, added: expect.objectContaining({ id: 'audited' }) })
+  })
+
+  it('draws nothing of the provider when its set has no restyle for the grade and the evaluation names no mark', () => {
+    expect(lookOf('P', set, undefined, 1, 1)).toBeUndefined()
+    expect(lookOf('P', undefined, 'audited', 4, 4)).toBeUndefined()
+    expect(lookOf('P', set, 'unknown', 1, 1)).toBeUndefined()
+  })
+
+  it('does not add a restyle as a second mark, nor a mark whose ink does not read', () => {
+    expect(addedOf(set, 'web3')).toBeUndefined()
+    const unreadable = parsed([mark({ id: 'faint', ink: { light: '#e0e0e0', dark: '#2a2a2a' }, tone: '#d0d0d0' })])
+    expect(unreadable.marks[0]?.readable).toBe(false)
+    expect(addedOf(unreadable, 'faint')).toBeUndefined()
+    expect(restyleOf(parsed([mark({ id: 'faint', restyles: 'web3', ink: { light: '#e0e0e0', dark: '#2a2a2a' }, tone: '#d0d0d0', label: 'Web3' })]), 'web3')).toBeUndefined()
   })
 })
