@@ -16,7 +16,7 @@ import { TYPE_READERS } from './integration-types.js'
 import { describeValue, extraKey, isRecord, reject } from './manifest.js'
 
 /** The parity guard (scripts/check-manifest-parity.mjs) reads these lists against `contracts/integrations.ts`. */
-const INTEGRATION_BASE_KEYS = ['id', 'name', 'hosting', 'entry', 'module', 'hash', 'export', 'onTheFly', 'background', 'uses', 'panel']
+const INTEGRATION_BASE_KEYS = ['id', 'name', 'hosting', 'entry', 'module', 'hash', 'export', 'onTheFly', 'background', 'uses', 'panel', 'icon']
 const INTEGRATION_USE_KEYS = ['code', 'optional', 'why']
 const ACCOUNT_ALGORITHM_KEYS = ['mode', 'scheme', 'capabilities']
 const ACCOUNT_KEY_KEYS = ['keyList', 'held', 'transport']
