@@ -19,7 +19,10 @@ warnings, the lowest level).
 An integration is filed under the identifier of what runs, not of the site that offers it:
 
 - `integration:<64 hex of its site's bundle hash>#<declaration id>` for an integration installed with its site's bundle pinned;
-- `sha256:<64 hex>` of its own file for a library, an extension or a component;
+- `sha256:<64 hex>` of its own file for a library or an extension, and for a component or a standard installed with no
+  bundle pinned (one with a bundle pinned is filed by the bundle, as the other integrations of its site are);
+- `integration:decl:<64 hex>`, the SHA-256 of its declaration's canonical JSON, for an integration that is only data (a score
+  provider, a catalogue, a search, a link scheme): a declaration is all of its content, so it names it exactly;
 - `integration:builtin:<name>` for an integration Orivon ships, where `<name>` is the name of its row. *Provisional*: it
   holds until Orivon's built-in integrations are published as packages beside the others, and they are then identified by
   bundle hash like any other. Nothing else about a built-in differs: subject, scale, marks and how the verdict is shown make
@@ -76,7 +79,8 @@ Unprotected) and a client that shows a provider's marks with the provider's name
 - A lookup per integration discloses its bucket to the provider; `marks.json` is one fixed file for everyone and names no
   site. A client that asks about every installed integration at once discloses a larger pattern than one that asks about the
   integration in view.
-- An integration with nothing pinned (a declaration that only gives data) has no identifier here and cannot be filed.
+- Every integration has an identifier, but one whose declaration changes in any way has another one: a data-only integration
+  is filed by its whole declaration, so a provider's verdict does not outlive an edit to it.
 - The 4.5:1 rule measures over white and `#2b2c31`, which is *provisional*: a mark that passes on white reads 3.1 to 4.2:1 on
   the light chrome surfaces. It is settled when Orivon's own graded inks reach 4.5:1 on the light chrome surface; the rule then
   measures over that surface.
