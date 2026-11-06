@@ -85,6 +85,28 @@ describe('what the ENS resolver reports of a name', () => {
     expect(lines).toEqual(['Asking Only node for the latest Ethereum block'])
   })
 
+  it('does not let a node that was given up on write over the line of the node asked next', async () => {
+    const sleep = async (ms: number): Promise<void> => await new Promise((resolve) => setTimeout(resolve, ms))
+    // The first node ignores the abort and proves its block after its share of the time, while the second is still reading.
+    const late: Eip1193Provider = {
+      request: async ({ method }) => {
+        if (method === 'eth_getBlockByNumber') { await sleep(300); return { number: toHex(BLOCK + 1n) } }
+        throw new Error(`unexpected ${method}`)
+      }
+    }
+    const slowCall: Eip1193Provider = { request: async (args) => { if (args.method === 'eth_call') await sleep(300); return await node().request(args) } }
+    const lines: string[] = []
+    const resolver = createEnsResolver({ ethNet: () => [heliosEntry(late), { id: 'n2', name: 'dRPC', proven: false, provider: slowCall }], ccipRequest: noCcip, budgetMs: () => 400 })
+    await resolver.resolve('vitalik.eth', undefined, (line) => { lines.push(line) })
+    await sleep(150)
+    expect(lines).toEqual([
+      'Asking Helios for the latest Ethereum block',
+      'Helios did not answer; asking the next Ethereum node',
+      'Asking dRPC for the latest Ethereum block',
+      'Reading the records at block 21,234,567 (dRPC does not prove it)'
+    ])
+  })
+
   it('works when nobody watches the load', async () => {
     const resolver = createEnsResolver({ ethNet: () => [heliosEntry(node())], ccipRequest: noCcip })
     expect(await resolver.resolve('vitalik.eth')).toHaveLength(1)

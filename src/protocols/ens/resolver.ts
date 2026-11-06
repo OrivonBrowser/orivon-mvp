@@ -309,10 +309,12 @@ export function createEnsResolver (options: EnsResolverOptions): NameResolver {
     const viaNode = entry.followsOffchain === true
     let offchain = false
     signal.throwIfAborted()
-    report?.(`Asking ${entry.name} for the latest Ethereum block`)
-    const block = await provenBlock(entry.provider, { signal, deadlineAt, ...(report !== undefined && { report }) })
+    // A node that was given up on may still answer, and a line of its is no longer the load's: only this attempt's own signal lets it speak.
+    const say = (line: string): void => { if (!signal.aborted) report?.(line) }
+    say(`Asking ${entry.name} for the latest Ethereum block`)
+    const block = await provenBlock(entry.provider, { signal, deadlineAt, ...(report !== undefined && { report: say }) })
     const reading = `Reading the records at block ${block.toLocaleString('en-US')} (${entry.proven ? `proven by ${entry.name}` : `${entry.name} does not prove it`})`
-    report?.(reading)
+    say(reading)
     const resolverCall = (follow: boolean) => {
       const client = createPublicClient({
         // The provider is local; it retries its own upstream requests, and a
@@ -327,11 +329,11 @@ export function createEnsResolver (options: EnsResolverOptions): NameResolver {
                 if (++budget.queries > MAX_CCIP_QUERIES) throw new Error(`more than ${String(MAX_CCIP_QUERIES)} offchain queries for one name`)
                 // The gateway is a host the resolver contract named; its address, which may carry a key or the request itself, is not shown.
                 const gateway = parameters.urls[0] === undefined ? undefined : hostOf(parameters.urls[0])
-                report?.(gateway === undefined ? 'Following an offchain lookup' : `Following an offchain lookup at ${gateway}`)
+                say(gateway === undefined ? 'Following an offchain lookup' : `Following an offchain lookup at ${gateway}`)
                 try {
                   return await options.ccipRequest(parameters, signal)
                 } finally {
-                  report?.(reading)
+                  say(reading)
                 }
               }
             }
