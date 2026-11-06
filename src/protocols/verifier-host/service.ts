@@ -19,7 +19,7 @@ import { startTunnelProtocols } from './tunnel-protocols.js'
 import { NodeLinks } from './node-link.js'
 import { SourceConsent } from './gateway-consent.js'
 import { ETH_TEST_NETWORKS, MAX_FORGET_SITES, MAX_LOAD_ROWS } from './protocol.js'
-import type { EthNetwork, EthProviderEntry, FromHost, HostLoadChoice, LoadChoice, NameResolverEntry, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
+import type { EthProviderEntry, FromHost, HostLoadChoice, LoadChoice, NameResolverEntry, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
 import type { CheckpointRenewal, ClientLane, LightClientPace } from './light-client/light-client.js'
 import { paceOn } from './pace.js'
@@ -47,6 +47,8 @@ import { PartitionSlots } from '../gateways/partition-slots.js'
 import { FETCHES_PER_PARTITION, recordFetch } from './record-fetch.js'
 import type { EthSource } from './eth-rpc.js'
 import { testnetSources } from './testnets.js'
+import { gnosisSources } from './gnosis-source.js'
+import type { LightClientNetwork } from './chain-params.js'
 import { createCheckpointAsker } from './checkpoint-asker.js'
 
 /** What a tunnel's websites are served from. `codeSites` is the table the reads of a principal's code mount in, with a cap of its own, so a principal that reads many CIDs evicts no website's proven mount, and a share of the proofs for each principal, so one that asks for names nobody serves holds one proof and not all four. */
@@ -56,6 +58,8 @@ export interface LightClient {
   /** Throws a ResolutionError `not-synced` while the client cannot yet prove anything. */
   readonly provider: Eip1193Provider
   status: () => LightClientState
+  /** Gives the client back: its timers, its WebAssembly and its place among the process's clients. Absent for a client that lives as long as the host. */
+  readonly stop?: () => Promise<void>
 }
 
 export interface HostDeps {
@@ -195,8 +199,10 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
 
   const checkpointAsker = createCheckpointAsker(deps.post)
   const testnetSourceOf = testnetSources(config, deps, checkpointAsker)
-  /** What answers a page's read of Ethereum on a route: a test build's endpoint when it names one, else the light client of that route. A test network has its own (`testnets.ts`). */
-  const ethSourceOf = (tunnel: TunnelRoute | undefined, network: EthNetwork | undefined): EthSource => {
+  const gnosisSourceOf = gnosisSources(config, deps, checkpointAsker)
+  /** What answers a page's read of Ethereum on a route: a test build's endpoint when it names one, else the light client of that route. A test network has its own (`testnets.ts`), and so has Gnosis Chain (`gnosis-source.ts`). */
+  const ethSourceOf = (tunnel: TunnelRoute | undefined, network: LightClientNetwork | undefined): EthSource => {
+    if (network === 'gnosis') return gnosisSourceOf(tunnel)
     if (network !== undefined && network !== 'mainnet') return ETH_TEST_NETWORKS.includes(network) ? testnetSourceOf(network, tunnel) : offEthSource(`${String(network)} is not a network this browser reads`)
     if (config.fixtureEthRpc !== undefined && deps.fixturesAllowed) return fixtureEthSource(config.fixtureEthRpc, tunnel === undefined ? deps.fetch : deps.routedFetch(tunnel))
     return tunnel === undefined ? eth : tunnelSet(tunnel).eth

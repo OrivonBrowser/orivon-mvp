@@ -158,6 +158,11 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
   Object.defineProperty(globalThis, 'WebSocket', { value: undefined, configurable: true, writable: true })
 
   let state: LightClientState = { state: 'starting' }
+  /** Set by `stop`: nothing is scheduled, started or reported after it. */
+  let stopped = false
+  /** The timer of the next refresh, and of the next try after a failed start, so `stop` can take them back. */
+  let refreshTimer: ReturnType<typeof setTimeout> | undefined
+  let retryTimer: ReturnType<typeof setTimeout> | undefined
   let helios: Helios | undefined
   let markSynced: () => void = () => {}
   let synced = new Promise<void>((resolve) => { markSynced = resolve })
@@ -178,6 +183,7 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
   let lastMeasuredAt = Number.NEGATIVE_INFINITY
 
   const setState = (next: LightClientState): void => {
+    if (stopped) return
     state = next
     report({ type: 'status', status: next })
   }
@@ -255,7 +261,9 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
    * would wrongly schedule the NEXT retry a full minute out too, defeating
    * the fast-retry this function exists to give. */
   const scheduleRefresh = (client: Helios, delayMs: number): void => {
+    if (stopped) return
     const timer = setTimeout(() => {
+      if (stopped) return
       recheckClock().then(async () => { await refreshHead(client) }).then(
         () => { scheduleRefresh(client, REFRESH_MS) },
         (error: unknown) => {
@@ -282,6 +290,7 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
       )
     }, delayMs)
     timer.unref()
+    refreshTimer = timer
     // A checkpoint is asked for on the ordinary REFRESH_MS cadence only,
     // never on a fast retry: it is a bonus the shell persists for next
     // launch, not something worth re-asking for every REFRESH_RETRY_MS
@@ -341,7 +350,11 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
     try {
       await dropWrongChain()
       const checkpoint = await checkpointForAttempt()
-      const client = await makeClient({ executionRpc: names.execution, consensusRpc: names.consensus, checkpoint })
+      const client = await makeClient({ executionRpc: names.execution, consensusRpc: names.consensus, checkpoint, ...(config.build !== undefined && { build: config.build }) })
+      if (stopped) {
+        await client.destroy().catch(() => {})
+        return
+      }
       helios = client
       await withTimeout(client.waitSynced(), SYNC_TIMEOUT_MS, 'syncing')
       await refreshHead(client)
@@ -350,6 +363,7 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
       const failed = helios
       helios = undefined
       await failed?.destroy().catch(() => {})
+      if (stopped) return
       const behind = clockBehind(error)
       const headAgeSeconds = outOfSync(error)
       const ahead = headAgeSeconds !== undefined
@@ -374,22 +388,40 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
       // Only a failure that is the person's servers' is put on them: a clock, or Orivon's own server, may be why the rest fail.
       const theirs = plain === undefined && (noneOfTheChain || noOwnCheckpoint || trouble !== undefined || (config.ownServers?.consensus === true && bootstrapFetchFailed(error)))
       setState({ state: 'failed', reason, retryAt: Date.now() + delay, ...(bootstrapMissing(error) && { bootstrapMissing: true as const }), ...(theirs && { ownServersFailed: true as const }) })
-      setTimeout(() => { void run(attempt + 1) }, delay).unref()
+      retryTimer = setTimeout(() => { void run(attempt + 1) }, delay)
+      retryTimer.unref()
     }
   }
   let begun = false
   const begin = (): void => {
-    if (begun) return
+    if (begun || stopped) return
     begun = true
     void run(0)
   }
   if (pace.startAfterMs <= 0) begin()
   else setTimeout(begin, pace.startAfterMs).unref()
 
+  /** Gives the client back: no timer is left, the client is destroyed and its lane is taken from the dispatcher. Afterwards every request is `unavailable` and nothing is reported. */
+  const stop = async (): Promise<void> => {
+    if (stopped) return
+    stopped = true
+    clearTimeout(refreshTimer)
+    clearTimeout(retryTimer)
+    const at = lanes.indexOf(lane)
+    if (at >= 0) lanes.splice(at, 1)
+    const client = helios
+    helios = undefined
+    state = { state: 'off' }
+    markSynced()
+    await client?.destroy().catch(() => {})
+  }
+
   return {
     status: () => state,
+    stop,
     provider: {
       request: async (args) => {
+        if (stopped) throw new ResolutionError('unavailable', 'the light client has stopped')
         begin()
         // A failed client retries on its own schedule, so waiting here would only delay the answer.
         if (state.state === 'starting' || state.state === 'syncing') await withTimeout(synced, pace.syncWaitMs, 'syncing').catch(() => {})

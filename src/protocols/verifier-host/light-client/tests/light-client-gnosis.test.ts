@@ -6,7 +6,7 @@ import { startHeliosLightClient } from '../light-client.js'
 import type { LightClient } from '../../service.js'
 import { resetHeliosClock } from '../clock.js'
 
-// See light-client.test.ts for why Helios is mocked. No build has a Gnosis client yet, so each test plugs a fake one into the table and takes it out.
+// See light-client.test.ts for why Helios is mocked. Each test plugs a fake Gnosis client into the table in place of the real build's factory, which the table gets back after it.
 vi.mock('@a16z/helios', () => ({ createHeliosProvider: vi.fn() }))
 const { createHeliosProvider } = await import('@a16z/helios')
 
@@ -29,6 +29,7 @@ function fakeHelios (): Helios {
 }
 
 const table = CLIENT_FACTORIES as unknown as Record<string, ClientFactory | undefined>
+const shipped = table.gnosis
 const originalFetch = globalThis.fetch
 const originalWebSocket = globalThis.WebSocket
 
@@ -37,7 +38,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  table.gnosis = undefined
+  table.gnosis = shipped
   resetHeliosClock()
   vi.useRealTimers()
   vi.mocked(createHeliosProvider).mockReset()
@@ -57,6 +58,7 @@ const answerWith = (id: string): Response => new Response(JSON.stringify({ jsonr
 
 describe('startHeliosLightClient -- Gnosis Chain', () => {
   it('does not start where this build has no client for the chain, and says which chain', () => {
+    table.gnosis = undefined
     expect(() => startHeliosLightClient(GNOSIS, (async () => answerWith('0x64')) as never, () => {}, 'direct', undefined, async () => FRESH)).toThrow('this build has no light client for Gnosis Chain')
     expect(createHeliosProvider).not.toHaveBeenCalled()
   })
@@ -158,3 +160,87 @@ describe('startHeliosLightClient -- Gnosis Chain', () => {
     })
   })
 })
+
+describe('startHeliosLightClient -- stopping a client', () => {
+  const clientOf = (): { helios: Helios, asked: string[], destroy: ReturnType<typeof vi.fn<() => Promise<void>>> } => {
+    const base = fakeHelios()
+    const asked: string[] = []
+    const destroy = vi.fn<() => Promise<void>>(async () => {})
+    return { helios: { request: async (args) => { asked.push(args.method); return await base.request(args) }, waitSynced: base.waitSynced, destroy }, asked, destroy }
+  }
+  const NOT_USED = 'no client of this process uses'
+
+  it('destroys the client, says it is off and refuses what it is asked afterwards, in words', async () => {
+    const { helios, destroy } = clientOf()
+    table.gnosis = vi.fn(async () => helios)
+    const client = startHeliosLightClient(GNOSIS, (async () => answerWith('0x64')) as never, () => {}, 'direct', undefined, async () => FRESH)
+    await settled(client, 'synced')
+    await client.stop?.()
+    expect(destroy).toHaveBeenCalledTimes(1)
+    expect(client.status()).toEqual({ state: 'off' })
+    await expect(client.provider.request({ method: 'eth_blockNumber' })).rejects.toThrow('the light client has stopped')
+  })
+
+  it('takes its lane from the dispatcher, so the names it gave Helios lead nowhere', async () => {
+    const { helios } = clientOf()
+    const factory = vi.fn<ClientFactory>(async () => helios)
+    table.gnosis = factory
+    const client = startHeliosLightClient(GNOSIS, (async () => answerWith('0x64')) as never, () => {}, 'direct', undefined, async () => FRESH)
+    await settled(client, 'synced')
+    const { consensusRpc } = factory.mock.calls[0]?.[0] as ClientOptions
+    await expect(globalThis.fetch(new Request(`${consensusRpc}/eth/v1/beacon/headers/finalized`))).resolves.toBeInstanceOf(Response)
+    await client.stop?.()
+    await expect(globalThis.fetch(new Request(`${consensusRpc}/eth/v1/beacon/headers/finalized`))).rejects.toThrow(NOT_USED)
+  })
+
+  it('leaves no timer behind: the head is not refreshed and nothing is reported afterwards', async () => {
+    const { helios, asked } = clientOf()
+    table.gnosis = vi.fn(async () => helios)
+    const reports: unknown[] = []
+    const client = startHeliosLightClient(GNOSIS, (async () => answerWith('0x64')) as never, (message) => { reports.push(message) }, 'direct', undefined, async () => FRESH)
+    await settled(client, 'synced')
+    await client.stop?.()
+    const [heard, calls] = [reports.length, asked.length]
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    expect(reports).toHaveLength(heard)
+    expect(asked).toHaveLength(calls)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('stops the tries of a client that failed to start', async () => {
+    const factory = vi.fn<ClientFactory>(async () => { throw new Error('the glue could not be loaded') })
+    table.gnosis = factory
+    const client = startHeliosLightClient(GNOSIS, (async () => answerWith('0x64')) as never, () => {}, 'direct', undefined, async () => FRESH)
+    await settled(client, 'failed')
+    await client.stop?.()
+    const tries = factory.mock.calls.length
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    expect(factory.mock.calls).toHaveLength(tries)
+    expect(client.status()).toEqual({ state: 'off' })
+  })
+
+  it('destroys a client that finished starting after the stop, and never reports it', async () => {
+    const { helios, destroy } = clientOf()
+    let finish: (value: Helios) => void = () => {}
+    table.gnosis = vi.fn(async () => await new Promise<Helios>((resolve) => { finish = resolve }))
+    const reports: Array<{ type: string, status?: { state: string } }> = []
+    const client = startHeliosLightClient(GNOSIS, (async () => answerWith('0x64')) as never, (message) => { reports.push(message as never) }, 'direct', undefined, async () => FRESH)
+    await vi.waitFor(() => { expect(vi.mocked(table.gnosis as ClientFactory)).toHaveBeenCalled() })
+    await client.stop?.()
+    finish(helios)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(destroy).toHaveBeenCalledTimes(1)
+    expect(client.status()).toEqual({ state: 'off' })
+    expect(reports.some((report) => report.status?.state === 'synced')).toBe(false)
+  })
+
+  it('may be called twice', async () => {
+    const { helios, destroy } = clientOf()
+    table.gnosis = vi.fn(async () => helios)
+    const client = startHeliosLightClient(GNOSIS, (async () => answerWith('0x64')) as never, () => {}, 'direct', undefined, async () => FRESH)
+    await settled(client, 'synced')
+    await Promise.all([client.stop?.(), client.stop?.()])
+    expect(destroy).toHaveBeenCalledTimes(1)
+  })
+})
+

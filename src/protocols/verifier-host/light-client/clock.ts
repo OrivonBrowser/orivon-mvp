@@ -76,8 +76,11 @@ export async function measureClockLead (servers: readonly string[], fetch: WebFe
   return clockLead(readings.filter((reading): reading is ClockReading => reading !== undefined), origins.length)
 }
 
+/** The name Gnosis Chain's build gives the frames of its glue (`gnosis-build.ts`), which is loaded from bytes and so has no path under `node_modules`. */
+export const GNOSIS_FRAME = 'orivon-helios-gnosis'
+
 /** Where Helios's own frames show in a stack: its WebAssembly glue reads the time from there. */
-const HELIOS_FRAME = /[\\/]@a16z[\\/]helios[\\/]/
+const HELIOS_FRAME = new RegExp(`[\\\\/]@a16z[\\\\/]helios[\\\\/]|[\\\\/]${GNOSIS_FRAME}[\\\\/]`)
 
 let lead = 0
 /** What `Date.now` was before this file wrapped it, and the wrapper that replaced it. */

@@ -7,7 +7,8 @@ import type { ContentIdentity, ContentRoot, PointerStep, RecordType } from '../r
 import type { DdocReport, ServedFrom } from '../resolution/providers.js'
 import type { LoadRow } from '../resolution/load-order.js'
 import type { HeldTransport } from '../resolution/walk.js'
-import type { LocalNodeState } from '../local-node/protocol.js'
+import type { LocalNodeState, PinnedFile } from '../local-node/protocol.js'
+import type { LightClientNetwork } from './chain-params.js'
 import type { CheckpointFound, CheckpointGiven, CheckpointWanted } from './checkpoint-protocol.js'
 import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from './gather-protocol.js'
 import type { DnslinkValuesAnswer, NameOwnerAnswer, PublisherRequest } from './name-owner-protocol.js'
@@ -65,6 +66,12 @@ export type EthNetwork = typeof ETH_NETWORKS[number]
 export type EthTestNetwork = Exclude<EthNetwork, 'mainnet'>
 export const ETH_TEST_NETWORKS: readonly EthTestNetwork[] = ['sepolia', 'hoodi']
 
+/** How long Gnosis Chain's light client keeps running after the last read of the chain (`gnosis-source.ts`), which the shell's words for it repeat. */
+export const GNOSIS_IDLE_MS = 5 * 60_000
+
+/** What a read of Gnosis Chain is answered while its light client is off and no reason is at hand. */
+export const GNOSIS_OFF_REASON = 'the Gnosis Chain light client is off'
+
 /** What a read of a test network is answered while the person has them off. */
 export const TESTNETS_OFF_REASON = 'test networks are off'
 
@@ -78,6 +85,15 @@ export type TunnelRoute = 'nym' | 'socks5' | 'integration'
  */
 export type FetchRoute = 'direct' | TunnelRoute
 
+/**
+ * The files of a light client's package: the directory they are in and the size and SHA-256 each must have. The host reads each file
+ * once, hashes it and runs those bytes (`light-client/gnosis-build.ts`); a file that differs is refused, whatever is in the directory.
+ */
+export interface ClientBuild {
+  readonly directory: string
+  readonly files: readonly PinnedFile[]
+}
+
 export interface LightClientConfig {
   /** Asked in order: a request that fails or errors goes to the next. */
   readonly executionRpcs: readonly string[]
@@ -85,7 +101,9 @@ export interface LightClientConfig {
   /** A finalized beacon block root, chosen by the shell. */
   readonly checkpoint: string
   /** The chain the servers and the checkpoint are of (`chain-params.ts`: an Ethereum network, or `gnosis`). Absent: mainnet. */
-  readonly network?: EthNetwork | 'gnosis'
+  readonly network?: LightClientNetwork
+  /** Where the files of the client's package are, for a chain whose client is not the npm package (Gnosis Chain's). */
+  readonly build?: ClientBuild
   /**
    * Of the addresses above, those the person named that are on this computer or their home network (`localhost`, or a loopback or
    * private address literal). They are reached by `local-rpc-fetch.ts` and by nothing else, never through a proxy or a tunnel; the host
@@ -256,6 +274,15 @@ export interface HostConfig extends NameResolverConfig {
     readonly off?: Readonly<Partial<Record<EthTestNetwork, string>>>
     readonly fixtureRpcs?: Readonly<Partial<Record<EthTestNetwork, string>>>
   }
+  /**
+   * Gnosis Chain's light client, which a read that names `gnosis` starts and the host stops again after a while with none. `client`: the servers, the files
+   * of its build and the network; its checkpoint is `NO_CHECKPOINT`, because the client asks main for a fresh one each time it starts (`checkpoint-wanted`) and starts from no other.
+   * `off`: why it cannot run, in words for the page.
+   */
+  readonly gnosis?: {
+    readonly client?: LightClientConfig
+    readonly off?: string
+  }
 }
 
 export type LightClientState =
@@ -323,8 +350,8 @@ export interface EthAnsweredBy {
   readonly provider: 'helios' | 'fixture'
   readonly proven: boolean
   readonly block?: number
-  /** The test network the answer is of; left out for mainnet. */
-  readonly network?: EthTestNetwork
+  /** The network the answer is of (a test network, or Gnosis Chain); left out for mainnet. */
+  readonly network?: EthTestNetwork | 'gnosis'
 }
 
 export type EthRpcReply =
@@ -399,8 +426,8 @@ export type HostRequest =
   | { readonly kind: 'swarm-get', readonly reference: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }
   /** Deletes the Swarm chunks and followed feed updates the host keeps on disk under the partition keys `sites` (at most `MAX_FORGET_SITES`; `chunkStoreKeys` makes them): a Delete of a site. Answered once the rows are gone. */
   | { readonly kind: 'swarm-forget', readonly sites: readonly string[] }
-  /** A read of Ethereum a page asked for, answered by the light client of the route, or `eth_sendRawTransaction`, sent once to one execution server of that route and never retried (`light-client/single-send.ts`). `ccipRead` false: an `eth_call` that needs an offchain lookup answers its revert data instead of following it. `network`: absent is mainnet; a test network is answered by its own light client, and only while test networks are on. */
-  | { readonly kind: 'eth-rpc', readonly method: string, readonly params: readonly unknown[], readonly route?: TunnelRoute, readonly ccipRead?: boolean, readonly network?: EthNetwork }
+  /** A read of Ethereum a page asked for, answered by the light client of the route, or `eth_sendRawTransaction`, sent once to one execution server of that route and never retried (`light-client/single-send.ts`). `ccipRead` false: an `eth_call` that needs an offchain lookup answers its revert data instead of following it. `network`: absent is mainnet; a test network is answered by its own light client, and only while test networks are on, and `gnosis` by Gnosis Chain's. */
+  | { readonly kind: 'eth-rpc', readonly method: string, readonly params: readonly unknown[], readonly route?: TunnelRoute, readonly ccipRead?: boolean, readonly network?: LightClientNetwork }
   /** The records of a top-level-domain name (`vitalik.eth`) a page asked for, read the way a load of the name reads them and never more: a name's resolver and its records, not an Ethereum call a page chooses. */
   | { readonly kind: 'name-records', readonly name: string, readonly route?: TunnelRoute }
   | PublisherRequest
@@ -474,6 +501,8 @@ export type FromHost =
   | { readonly type: 'reply', readonly id: number, readonly ok: true, readonly value: unknown }
   | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly message: string }
   | { readonly type: 'status', readonly status: LightClientState }
+  /** What Gnosis Chain's light client is doing (the shared route's one): `off` when it was never started or has stopped after a while with no read. Sent when it changes. */
+  | { readonly type: 'gnosis-status', readonly status: LightClientState }
   | CheckpointFound
   | { readonly type: 'ipns-sequence', readonly key: string, readonly sequence: string }
   | { readonly type: 'swarm-feed-index', readonly feed: string, readonly index: string }
