@@ -1,6 +1,7 @@
 // The document a file is previewed in. It is drawn in an iframe with `sandbox=""` (an opaque origin, no script, no form, no popup)
-// and, inside the document itself, a policy that admits nothing but data: and inline style, so a file from the chain can be looked
-// at and does nothing. Scripts of a page do not run in the preview. Pure: it builds text.
+// and, inside the document itself, a policy that admits nothing but data: and inline style. A policy does not govern where a frame
+// goes (a meta refresh, an anchor, a preconnect), so no document here contains markup the file supplies: text and a page's source
+// are escaped, a picture and a font are data: addresses. Pure: it builds text.
 
 /** The most characters of a text shown; the rest is a download. */
 export const TEXT_LIMIT = 64 * 1024
@@ -8,6 +9,7 @@ export const TEXT_LIMIT = 64 * 1024
 export const PREVIEW_LIMIT = 2 * 1024 * 1024
 
 const POLICY = "default-src 'none'; img-src data:; media-src data:; font-src data:; style-src 'unsafe-inline'"
+const HTML_NOTE = 'Shown as its source, not drawn: a page can send a visitor elsewhere. It runs when it is opened as an eth:// address.'
 const META = `<meta http-equiv="Content-Security-Policy" content="${POLICY}">`
 const STYLE = '<style>html{color-scheme:light dark}body{margin:0;padding:12px;font:14px/1.5 system-ui,sans-serif}pre{margin:0;white-space:pre-wrap;word-break:break-word;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace}img{max-width:100%;height:auto;display:block;margin:0 auto}.s{font-size:28px;line-height:1.3;margin:0 0 12px}.n{font-size:13px;opacity:.7;margin:0 0 6px}</style>'
 
@@ -30,14 +32,15 @@ function base64Of (bytes) {
  * @returns {{ srcdoc: string, note: string } | null}  null when the kind has no preview
  */
 export function previewDocument (bytes, mime, kind) {
-  if (bytes.length > PREVIEW_LIMIT && kind !== 'text') return null
-  const decoder = new TextDecoder('utf-8')
+  if (bytes.length > PREVIEW_LIMIT && kind !== 'text' && kind !== 'html') return null
   switch (kind) {
     case 'text':
+    case 'html':
     case 'manifest': {
-      const text = decoder.decode(bytes.subarray(0, TEXT_LIMIT))
       const cut = bytes.length > TEXT_LIMIT
-      return { srcdoc: `${META}${STYLE}<pre>${escapeHtml(text)}</pre>`, note: cut ? `The first ${TEXT_LIMIT / 1024} KB of the text are shown.` : '' }
+      const text = new TextDecoder('utf-8').decode(bytes.subarray(0, TEXT_LIMIT), { stream: cut })
+      const notes = [kind === 'html' ? HTML_NOTE : '', cut ? `The first ${TEXT_LIMIT / 1024} KB of the text are shown.` : '']
+      return { srcdoc: `${META}${STYLE}<pre>${escapeHtml(text)}</pre>`, note: notes.filter((note) => note !== '').join(' ') }
     }
     case 'image':
     case 'svg':
@@ -46,12 +49,6 @@ export function previewDocument (bytes, mime, kind) {
       const face = `@font-face{font-family:Preview;src:url(data:${mime};base64,${base64Of(bytes)})}`
       const specimen = '<p class="n">Aa Bb Cc 0123456789</p><p class="s" style="font-family:Preview">The quick brown fox jumps over the lazy dog</p><p class="s" style="font-family:Preview">{ } [ ] ( ) =&gt; === !== -&gt; &lt;= &gt;= ::</p>'
       return { srcdoc: `${META}${STYLE}<style>${face}</style>${specimen}`, note: '' }
-    }
-    case 'html': {
-      const html = decoder.decode(bytes)
-      const doctype = /^\s*<!doctype[^>]*>/i.exec(html)
-      const at = doctype === null ? 0 : doctype[0].length
-      return { srcdoc: `${html.slice(0, at)}${META}${html.slice(at)}`, note: 'Shown without its scripts. The page runs when it is opened as an eth:// address.' }
     }
     default:
       return null

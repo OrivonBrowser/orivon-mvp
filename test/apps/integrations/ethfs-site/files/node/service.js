@@ -15,6 +15,7 @@ const REFUSED_AS = {
   mismatch: 'unavailable',
   'bad-answer': 'unavailable',
   'not-found': 'invalid',
+  'not-a-file': 'invalid',
   'bad-name': 'invalid',
   empty: 'invalid',
   taken: 'invalid',

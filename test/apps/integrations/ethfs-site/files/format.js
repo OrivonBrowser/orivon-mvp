@@ -24,6 +24,13 @@ export function shortPointer (pointer) {
   return /^0x[0-9a-fA-F]{40}$/.test(pointer) ? `${pointer.slice(0, 10)}...${pointer.slice(-6)}` : pointer
 }
 
+const UNSAFE = /[\p{Cc}\p{Cf}\u2028\u2029]/gu
+
+/** A name from a file the page does not trust, with every control and format character spelled out as \u{...}, so it shows as what it is. @param {string} text */
+export function visible (text) {
+  return text.replace(UNSAFE, (character) => `\\u{${(character.codePointAt(0) ?? 0).toString(16)}}`)
+}
+
 /** @param {number} count @param {string} one @param {string} [many] */
 export function plural (count, one, many = `${one}s`) {
   return `${count} ${count === 1 ? one : many}`
