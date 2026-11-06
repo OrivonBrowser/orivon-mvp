@@ -27,7 +27,7 @@ export interface MixedScoreClient {
   readonly operationFor: (id: string | undefined, waitMs?: number, origin?: string) => Promise<OperationMix>
   /** The first provider in the order that has rated that connection, from what the providers last settled; asks no one. Undefined when none has, and after `forget`. */
   readonly connectionKnown: (id: string, origin?: string) => { readonly level: number, readonly by: string } | undefined
-  /** The first provider in the order that judged that integration, from what the providers last settled; asks no one. Undefined when none has, and after `forget`. */
+  /** The first provider in the order that judged that integration, from what the providers last settled; asks no one. Undefined when none has, while the first provider in the order is still being asked for the first time (what it says may overturn a later one's word, so none is shown yet), and after `forget`. */
   readonly integrationKnown: (identity: IntegrationIdentity, origin?: string) => IntegrationKnown | undefined
   /** The first provider's own name; its address when its description cannot be read; undefined with none on. Never throws. */
   readonly providerName: (origin?: string) => Promise<string | undefined>
@@ -98,7 +98,8 @@ export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient 
       return undefined
     },
     integrationKnown (identity, origin) {
-      return integrationKnownOf(asked(mixOn()).clients.flatMap((client) => client.integrationSettled(identity, origin) ?? []))
+      const { clients: asking } = asked(mixOn())
+      return integrationKnownOf(asking.flatMap((client) => client.integrationSettled(identity, origin) ?? []), asking[0]?.integrationPending(identity, origin) === true)
     }
   }
 }

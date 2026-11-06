@@ -6288,3 +6288,17 @@ PT-IX-10-1  The Web3, Web2.5, Web2 and Web? marks on the rows and pages of Setti
   Evidence:  A screenshot of a list and of an integration's page in each theme on each system, and the tooltip of a judged and of an unjudged row
   Status:    open
 ````
+### IXF-09b An integration's mark waits for the person's first provider, and a long list does not keep asking
+
+````
+PT-IXF-09b-1  With a slow first provider, an installed integration's row reads as still being asked until the first provider answers, and then shows the first provider's warning, on Windows and macOS
+  Added:     2026-11-06, IXF-09b, branch wip/int-IXF-09b
+  Check:     That while the first Web3 Score provider in the person's order has not yet answered for an installed integration, its row in Settings, Integrations shows no Web3 mark and no level from the second provider, only that it is still being asked, and that when the first answers with a warning the row shows that warning, named, and the first provider's level
+  Why here:  The unit tests fake both providers and the clock. Only a real second provider that answers at once and a real first provider that answers late show that no redraw in between draws the second provider's mark as the verdict, and that the page is drawn again when the late answer comes, without the person leaving it
+  Setup:     A test build of this branch together with the build step that draws the Web3 mark on the rows of Integrations, on a Windows and a macOS computer, each with a fresh profile; one installed integration; two Web3 Score providers the tester serves, the first in Settings, Web3 Score judging the integration at Level 2 with a warning of malware and answering each request only after 20 seconds, the second judging it at Level 4 with a mark of its own and answering at once; web3.scoreMix on
+  Steps:     1. Open Settings, Integrations, and read the integration's row at once, then every 5 seconds for 40 seconds, without leaving the page. 2. Close the page and open it again, and read the row during the first 5 seconds. 3. Turn the first provider off in Settings, Web3 Score, open the page again and read the row
+  Expected:  Step 1: for the first 20 seconds the row says it is still being asked, with no Web3 mark and no level; then, with no action by the tester, it shows the first provider's level 2, the warning of malware named after the first provider, and not the second provider's mark. Step 2: the row shows the first provider's level and warning at once, from what was answered. Step 3: the row shows the second provider's level 4 and its mark, named after it
+  Failure:   The second provider's mark or level on the row during the first 20 seconds: a later provider's word is drawn before the first has answered. The row still saying it is being asked after the 20 seconds with no action: the page was not drawn again when the first answered. The row asking again every few seconds after both answered: the page keeps asking
+  Evidence:  A screenshot of the row during the wait, after the late answer, and at step 3 on each system
+  Status:    open
+````

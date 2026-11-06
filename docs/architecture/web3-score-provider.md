@@ -548,8 +548,10 @@ What follows bounds this build of Orivon, not the standard.
 - **Never waited for.** A list of integrations is drawn at once from what the providers last settled; a row with no settled
   verdict reads as still being asked, and the list is drawn again when an answer changes what it shows, so opening it never waits
   on a provider. At most four rows are asked at a time. Answers are kept for 10 minutes and a failure for 1, as for a site, and
-  the last verdict a provider settled for an integration stays (the most recent 256) while it cannot be asked, until its next
-  answer replaces it. An integration none of whose identifiers is well formed, a placeholder row and a widget are not asked about.
+  the last verdict a provider settled for an integration stays (the most recent 2048, more than a profile can hold rows) while it
+  cannot be asked, until its next answer replaces it. While the first provider in the person's order has yet to answer for a row,
+  the row reads as still being asked even if a later provider has answered, since the first may yet warn or judge it otherwise;
+  once the first has answered, with a verdict, with no score or with no answer, a later provider's verdict is shown, named. An integration none of whose identifiers is well formed, a placeholder row and a widget are not asked about.
 - **A report says why a row has no verdict.** For each integration the bug report's technical details state whether a provider
   judged it, the level, which provider in the person's order gave the verdict shown (a place in the order, never a name), what the
   integration is filed under, when the answer came, and otherwise the reason: not answered yet, no score, no provider reached, no

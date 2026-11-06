@@ -253,6 +253,112 @@ describe('one integration, mixed', () => {
     })
   })
 
+  describe('while the first provider in the order is still being asked', () => {
+    const flush = async (): Promise<void> => { await new Promise<void>((resolve) => { setTimeout(resolve, 0) }) }
+
+    /** The two providers as `files` say; the first one's answers wait between `hold()` and `release()`. */
+    function slowFirst (files: Record<string, FetchedJson>, state: { sources: ScoreSource[], mix: boolean } = { sources: [FIRST, SECOND], mix: true }) {
+      let gate: Promise<void> | undefined
+      let open = (): void => {}
+      const clock = { t: 0 }
+      const client = createMixedScoreClient({
+        sources: () => state.sources,
+        mixOn: () => state.mix,
+        isDevEthName: () => false,
+        fetchJson: async (url) => { if (gate !== undefined && url.startsWith(FIRST.address)) await gate; return files[url] ?? { kind: 'missing' } },
+        now: () => clock.t
+      })
+      return { client, clock, state, hold: () => { gate = new Promise<void>((resolve) => { open = resolve }) }, release: () => { open(); gate = undefined } }
+    }
+
+    it('knows nothing of the integration, though the second provider settled a level, and then shows the first one\'s word with its warning', async () => {
+      const files = { ...judge(FIRST.address, 'Attila', { trustlessity: { level: 3 }, warnings: [{ kind: 'malware' }] }), ...judge(SECOND.address, 'Kann', { trustlessity: { level: 4 }, mark: 'kann-seal' }) }
+      const { client, hold, release } = slowFirst(files)
+      hold()
+      const asking = client.integrationFor(SWAP)
+      await flush()
+      expect(client.integrationKnown(SWAP)).toBeUndefined()
+      release()
+      await asking
+      expect(client.integrationKnown(SWAP)).toMatchObject({ level: 3, by: 'Attila', warnings: [{ by: 'Attila', kind: 'malware' }] })
+      expect(client.integrationKnown(SWAP)).not.toHaveProperty('mark')
+    })
+
+    it('shows the second provider, named, once the first could not be reached, or has no score for it', async () => {
+      const second = judge(SECOND.address, 'Kann', { trustlessity: { level: 4 } })
+      const down = slowFirst({ ...second, [`${FIRST.address}/provider.json`]: { kind: 'failed', reason: 'down' } })
+      down.hold()
+      const askingDown = down.client.integrationFor(SWAP)
+      await flush()
+      expect(down.client.integrationKnown(SWAP)).toBeUndefined()
+      down.release()
+      await askingDown
+      expect(down.client.integrationKnown(SWAP)).toMatchObject({ level: 4, by: 'Kann' })
+
+      const none = slowFirst({ ...judge(FIRST.address, 'Attila', undefined), ...second })
+      none.hold()
+      const askingNone = none.client.integrationFor(SWAP)
+      await flush()
+      expect(none.client.integrationKnown(SWAP)).toBeUndefined()
+      none.release()
+      await askingNone
+      expect(none.client.integrationKnown(SWAP)).toMatchObject({ level: 4, by: 'Kann' })
+    })
+
+    it('keeps showing what the first provider settled while it is asked again', async () => {
+      const files = { ...judge(FIRST.address, 'Attila', { trustlessity: { level: 3 } }), ...judge(SECOND.address, 'Kann', { trustlessity: { level: 4 } }) }
+      const { client, clock, hold } = slowFirst(files)
+      await client.integrationFor(SWAP)
+      clock.t = 11 * 60_000
+      hold()
+      void client.integrationFor(SWAP)
+      await flush()
+      expect(client.integrationKnown(SWAP)).toMatchObject({ level: 3, by: 'Attila' })
+    })
+
+    it('keeps showing the second provider, named, while a first one that could not be reached is asked again', async () => {
+      const files: Record<string, FetchedJson> = { ...judge(SECOND.address, 'Kann', { trustlessity: { level: 4 } }), [`${FIRST.address}/provider.json`]: { kind: 'failed', reason: 'down' } }
+      const { client, clock, hold } = slowFirst(files)
+      await client.integrationFor(SWAP)
+      expect(client.integrationKnown(SWAP)).toMatchObject({ level: 4, by: 'Kann' })
+      clock.t = 61_000
+      hold()
+      void client.integrationFor(SWAP)
+      await flush()
+      expect(client.integrationKnown(SWAP)).toMatchObject({ level: 4, by: 'Kann' })
+    })
+
+    it('shows the first provider\'s word once it settled, and the next one\'s when the first is turned off', async () => {
+      const files = { ...judge(FIRST.address, 'Attila', { trustlessity: { level: 3 } }), ...judge(SECOND.address, 'Kann', { trustlessity: { level: 4 } }) }
+      const { client, state } = slowFirst(files)
+      await client.integrationFor(SWAP)
+      expect(client.integrationKnown(SWAP)).toMatchObject({ level: 3, by: 'Attila' })
+      state.sources = [SECOND]
+      expect(client.integrationKnown(SWAP)).toMatchObject({ level: 4, by: 'Kann' })
+    })
+
+    it('knows nothing when a provider not yet asked is put above one that settled the integration', async () => {
+      const files = { ...judge(FIRST.address, 'Attila', { trustlessity: { level: 3 } }), ...judge(SECOND.address, 'Kann', { trustlessity: { level: 4 } }) }
+      const { client, state } = slowFirst(files, { sources: [SECOND], mix: true })
+      await client.integrationFor(SWAP)
+      expect(client.integrationKnown(SWAP)).toMatchObject({ level: 4, by: 'Kann' })
+      state.sources = [FIRST, SECOND]
+      expect(client.integrationKnown(SWAP)).toBeUndefined()
+    })
+
+    it('asks the first provider alone when mixing is off, and waits for it', async () => {
+      const files = { ...judge(FIRST.address, 'Attila', { trustlessity: { level: 3 } }), ...judge(SECOND.address, 'Kann', { trustlessity: { level: 4 } }) }
+      const { client, hold, release } = slowFirst(files, { sources: [FIRST, SECOND], mix: false })
+      hold()
+      const asking = client.integrationFor(SWAP)
+      await flush()
+      expect(client.integrationKnown(SWAP)).toBeUndefined()
+      release()
+      await asking
+      expect(client.integrationKnown(SWAP)).toMatchObject({ level: 3, by: 'Attila' })
+    })
+  })
+
   it('keeps what a provider settled while it cannot be asked, and stops knowing what a provider turned off, mixing off or forgetting leaves out', async () => {
     const files = judge(FIRST.address, 'Attila', { trustlessity: { level: 3 } })
     const state = { sources: [FIRST], mix: true }
