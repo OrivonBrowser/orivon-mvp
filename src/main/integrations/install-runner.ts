@@ -55,6 +55,8 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly restartOffer?: RestartOffer
   /** Asks, once an installed Crypto or AI agent is added beside the one in use, whether it should take its place. Absent in a build that has none to ask for, which asks nothing. */
   readonly replaceOffer?: (rows: readonly EntryRef[], caller: DialogCaller | undefined, signal: AbortSignal | undefined) => Promise<void>
+  /** The person's switch for AI agents. Adding an AI agent turns it on, and the question says so while it is off. Absent, an agent is added with the switch as it is. */
+  readonly agentSwitch?: { readonly isOn: () => boolean, readonly turnOn: () => void }
   /** Starts the host of a page node for its tests. Absent, a page node cannot be tested and is refused. */
   readonly nodes?: NodeHosting | undefined
   /** How well connected the content a node runs from is, by the hash it will be pinned under; absent, the question says "Not rated". Never asked for an integration that is not a node. */
@@ -259,7 +261,8 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
 }
 
 async function askAbout (deps: InstallRunDeps, request: InstallRunRequest, plan: InstallPlan, shown: readonly PromptItem[]): Promise<PromptAnswer> {
-  const content = describeInstall({ origin: plan.origin, score: plan.score, items: shown })
+  const turnsAgentsOn = deps.agentSwitch?.isOn() === false && shown.some((item) => item.type === 'ai-agent')
+  const content = describeInstall({ origin: plan.origin, score: plan.score, items: shown, ...(turnsAgentsOn ? { turnsAgentsOn } : {}) })
   return readInstallAnswer(content, await deps.ask(request.caller, content.question, request.signal))
 }
 
@@ -362,6 +365,8 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
       const publisher = deps.publisher === undefined ? undefined : await deps.publisher(plan.origin, request.signal)
       const result = await write(deps, { plan, items: beside.items, answers: new Map(answer.items.map((given) => [given.id, given])), bundle, pin, checked, publisher }, undo)
       if (result.outcome !== 'installed') await takeBack(undo)
+      // Whoever adds an agent has chosen to have one: the question said so, and its Add turns them on.
+      else if (items.some((item) => item.declaration.type === 'ai-agent')) deps.agentSwitch?.turnOn()
       return done(result, items)
     } catch (error) {
       console.warn(`[integrations] an install was taken back: ${String(error)}`)

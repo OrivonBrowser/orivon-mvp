@@ -100,7 +100,7 @@ describe('the runnable gate', () => {
   })
 
   it('lets in an AI agent that names its page, which has no network of its own and reaches the world only through the codes it uses', () => {
-    const agent: Integration = { type: 'ai-agent', id: 'helper', name: 'Helper', entry: 'agent.html' }
+    const agent: Integration = { type: 'ai-agent', id: 'helper', name: 'Helper', entry: 'agent.html', panel: 'panel.html' }
 
     expect(checkDeclaration(agent, CTX)).toEqual([])
     expect(checkDeclaration({ ...agent, hosting: 'page' }, CTX)).toEqual([])
@@ -108,13 +108,25 @@ describe('the runnable gate', () => {
   })
 
   it('refuses an AI agent that names no page, and one hosted another way, with the words of a build that cannot run it', () => {
-    const agent: Integration = { type: 'ai-agent', id: 'helper', name: 'Helper', entry: 'agent.html' }
+    const agent: Integration = { type: 'ai-agent', id: 'helper', name: 'Helper', entry: 'agent.html', panel: 'panel.html' }
     const { entry: _entry, ...pageless } = agent
 
     expect(codesOf(pageless as Integration)).toEqual(['no-page'])
     expect(codesOf({ ...agent, hosting: 'component', module: 'a.wasm', hash: SHA })).toEqual(['not-runnable'])
     expect(codesOf({ ...agent, hosting: 'data' })).toEqual(['not-runnable'])
     expect(checkDeclaration({ ...agent, hosting: 'component', module: 'a.wasm', hash: SHA }, CTX)[0]?.words).toBe('This version of Orivon cannot run AI agent integrations yet.')
+  })
+
+  it('refuses an AI agent that names no panel, or a panel outside its bundle, saying the person could never open it', () => {
+    const agent: Integration = { type: 'ai-agent', id: 'helper', name: 'Helper', entry: 'agent.html', panel: 'panel.html' }
+    const { panel: _panel, ...unopenable } = agent
+    const refusals = checkDeclaration(unopenable as Integration, CTX)
+    expect(refusals.map((refusal) => refusal.code)).toEqual(['no-page'])
+    expect(refusals[0]?.words).toBe('Helper names no page to ask it through, so it could not be opened and cannot be added.')
+    const outside = checkDeclaration({ ...agent, panel: 'data:text/html,hello' }, CTX)
+    expect(outside.map((refusal) => refusal.code)).toEqual(['no-page'])
+    expect(outside[0]?.words).toContain('not a file of its own site')
+    expect(checkDeclaration({ ...agent, panel: 'panel/ask.html' }, CTX)).toEqual([])
   })
 
   it('refuses a tunnel that carries only datagrams, because no opener for them exists', () => {
