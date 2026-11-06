@@ -144,12 +144,12 @@ describe('the file', () => {
     expect(open(userData).rules()).toEqual(NO_RULES)
   })
 
-  it('drops a rule that does not hold and a type it does not know, and keeps the rest', () => {
+  it('reads the rules that hold, and leaves a rule that does not, a type it does not know and a list that is no list in the file, never in force', () => {
     const userData = profile()
     const logged: string[] = []
     write(userData, JSON.stringify({ version: 1, rules: { ethereum: [never, { kind: 'max-fee', limit: '0', unit: 'USD' }, { kind: 'never-custodial' }], monero: [never], lightning: 'no' } }))
     const store = createPaymentRulesStore({ path: paymentRulesPath(userData), log: (message) => { logged.push(message) } })
     expect(store.rules()).toEqual({ ...NO_RULES, ethereum: [never] })
-    expect(logged.join('\n')).toContain('did not hold')
+    expect(logged.join('\n')).toContain('4 records')
   })
 })
