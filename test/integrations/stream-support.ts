@@ -78,7 +78,7 @@ function running (app: ElectronApplication, rig: Rig): StreamRun {
     consumer: async (id, codes = [STREAM_CODE]) => {
       const opened = await openSite(app, findChrome(app), id, codes.map((code) => ({ code, groups: ['watch'] })))
       servers.push(opened.site)
-      await watchUnhandled(opened.site, opened.view)
+      watchUnhandled(opened.view)
       return opened
     },
     close: async () => {
@@ -108,23 +108,29 @@ export interface RunOptions {
   readonly watchResult?: boolean
 }
 
-/** Listens, on the page, for a promise that rejected with nobody to take it: the spec reads what it heard with `unhandled`. */
-export async function watchUnhandled (site: AppServer, view: Page): Promise<void> {
-  await pageCall(site, view, () => {
-    const page = window as unknown as { __unhandled?: string[] }
-    if (page.__unhandled !== undefined) return
-    page.__unhandled = []
-    window.addEventListener('unhandledrejection', (event) => { page.__unhandled?.push(String((event.reason as { code?: string } | null)?.code ?? event.reason)) })
-  })
+/** What each page raised since it was last watched: an uncaught error or a promise that rejected with nobody to take it. */
+const raised = new WeakMap<Page, string[]>()
+
+/**
+ * Starts keeping what `view` raises, from now: the browser reports to Playwright every unhandled rejection of the page, whichever world
+ * of it raised it, so a stream or a result nobody reads cannot hide one. Watching a page again starts the count over.
+ */
+export function watchUnhandled (view: Page): void {
+  const heard = raised.get(view)
+  if (heard !== undefined) {
+    heard.length = 0
+    return
+  }
+  const fresh: string[] = []
+  raised.set(view, fresh)
+  view.on('pageerror', (error) => { fresh.push(error.message) })
 }
 
-/** What `watchUnhandled` heard; a page that is not listening is an error, not an empty list, so a check on it cannot pass for nothing. */
-export async function unhandled (site: AppServer, view: Page): Promise<string[]> {
-  return await pageCall(site, view, () => {
-    const heard = (window as unknown as { __unhandled?: string[] }).__unhandled
-    if (heard === undefined) throw new Error('the page is not listening for unhandled rejections')
-    return [...heard]
-  })
+/** What `view` raised since it was watched. A page nobody watches is an error, not an empty list, so a check on it cannot pass for nothing. */
+export function unhandled (view: Page): string[] {
+  const heard = raised.get(view)
+  if (heard === undefined) throw new Error('this page is not being watched for unhandled rejections')
+  return [...heard]
 }
 
 /**

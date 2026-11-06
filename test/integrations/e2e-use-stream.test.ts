@@ -126,7 +126,7 @@ it('[app:use-stream-falls-back-before-first-item] a provider that fails before i
 
 it('[app:use-stream-unread-leaves-no-rejection] a stream that fails, one that is cancelled and one whose result nobody reads raise no unhandled rejection in the page', async () => {
   await run.reset()
-  await watchUnhandled(asker.site, asker.view)
+  watchUnhandled(asker.view)
   await run.setMode('a', 'drop')
   await ask('unread-failure', 'count', [1, 3])
   expect((await runWhen(asker.site, asker.view, 'unread-failure', ended)).loop).toBe('error:unavailable')
@@ -140,9 +140,9 @@ it('[app:use-stream-unread-leaves-no-rejection] a stream that fails, one that is
   await ask('unread-timeout', 'slow', [30_000])
   expect((await runWhen(asker.site, asker.view, 'unread-timeout', ended)).loop).toBe('error:timeout')
 
-  // The page's own handler is given every turn it needs before it is read: a rejection nobody took is reported on the turn after it happened.
+  // A rejection nobody took is reported on the turn after it happened, so the page is given time before what it raised is read.
   await new Promise<void>((resolve) => { setTimeout(resolve, 500) })
-  expect(await unhandled(asker.site, asker.view)).toEqual([])
+  expect(unhandled(asker.view)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
 // Last: the site that asks is opened in the tab in front, and the pages before it are gone from it.
@@ -160,7 +160,7 @@ it('[app:use-stream-denied-after-revoke] taking the use back in the site info en
   expect(read.loop).toBe('error:denied')
   expect(read.result).toEqual({ ok: false, code: 'denied' })
   await nodeWhen(run, 'a', (state) => state.cancelled.includes('trickle'))
-  expect(await unhandled(revoker.site, revoker.view)).toEqual([])
+  expect(unhandled(revoker.view)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
 /** Switches off the one use the site holds on the Uses page of the site info, as the person's switch does. */

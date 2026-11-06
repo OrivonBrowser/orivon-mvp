@@ -29,7 +29,7 @@ const ask = async (key: string, fn: string, args: readonly unknown[], options: P
 
 it('[app:use-stream-through-an-integration] an integration that asks for a stream, inside the call it answers or on its own behalf, reads it with for await in its host document and streams what it read, and the page that asked reads the numbers in order and then the final value', async () => {
   await run.reset()
-  await watchUnhandled(asker.site, asker.view)
+  watchUnhandled(asker.view)
 
   const shape = await ask('inside', 'pipe', [4, 20], { watchResult: true })
   expect(shape).toEqual({ promise: false, iterable: true, sealed: true })
@@ -46,12 +46,12 @@ it('[app:use-stream-through-an-integration] an integration that asks for a strea
   const pipe = await nodeWhen(run, 'pipe', (state) => state.left.length === 2)
   expect(pipe.started).toEqual(['pipe', 'pipeOwn'])
   expect((await nodeWhen(run, 'a', (state) => state.left.length === 2)).started).toEqual(['trickle', 'trickle'])
-  expect(await unhandled(asker.site, asker.view)).toEqual([])
+  expect(unhandled(asker.view)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:use-stream-cancel-crosses-an-integration] leaving the loop of a stream that crosses an integration ends the integration\'s own stream and reaches the page that answers the source', async () => {
   await run.reset()
-  await watchUnhandled(asker.site, asker.view)
+  watchUnhandled(asker.view)
 
   await ask('early', 'pipe', [1000, 100], { leaveAfter: 2, watchResult: true })
   const early = await runWhen(asker.site, asker.view, 'early', (seen) => ended(seen) && seen.result !== 'pending')
@@ -69,5 +69,5 @@ it('[app:use-stream-cancel-crosses-an-integration] leaving the loop of a stream 
   expect((await runWhen(asker.site, asker.view, 'explicit', ended)).loop, 'the loop ends with no error').toBe('done')
   await nodeWhen(run, 'pipe', (state) => state.cancelled.includes('pipeOwn') && state.left.includes('pipeOwn'))
   await nodeWhen(run, 'a', (state) => state.cancelled.filter((fn) => fn === 'trickle').length === 2 && state.left.filter((fn) => fn === 'trickle').length === 2)
-  expect(await unhandled(asker.site, asker.view)).toEqual([])
+  expect(unhandled(asker.view)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
