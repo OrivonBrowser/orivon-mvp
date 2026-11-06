@@ -265,7 +265,7 @@ project's own source, and a feature of Orivon's own shows Orivon's, never a thir
 for a row that names none. An installed row has no mark and no declaration can set one, so a site cannot show the mark of a
 built-in beside its own name.
 
-**The Web3 mark.** Between its name and how it is doing, every row of the types listed by the page's own rows, built-in or installed, wears the Web3 mark the Web3 Score providers earned the
+**The Web3 mark.** Between its name and how it is doing, every row, built-in or installed, wears the Web3 mark the Web3 Score providers earned the
 integration (`src/main/integrations/integration-marks.ts`): the graded mark of the level the first provider that judged it gave,
 in that provider's look of it, with the mark the evaluation names beside it and the red "!" when a provider warns; Web? while the
 providers are being asked and when none judged it. A placeholder row and a widget wear none, for neither is an integration's
