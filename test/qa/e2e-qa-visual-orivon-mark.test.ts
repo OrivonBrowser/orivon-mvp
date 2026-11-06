@@ -21,7 +21,7 @@ import { facesWhen } from '../web3/orivon-mark-support.js'
 /** The address text of a fixture page: its port changes on every run. */
 const FIXTURE_ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 24 }
 /** The card names the placing page, whose port changes on every run. */
-const CARD_ORIGIN: Rect = { x: 224, y: 140, width: 370, height: 60 }
+const CARD_ORIGIN: Rect = { x: 190, y: 246, width: 340, height: 26 }
 const CARD = 'overlay=mark-card'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
@@ -115,7 +115,7 @@ for (const scheme of SCHEMES) {
           await press(view, 'warned')
           check('a press on the warned mark opens the card', await waitFor(async () => await popupSized(app, CARD), 10_000))
           await state(check, app, `orivon-mark-card-warned-${scheme}`, {
-            expected: 'The same card for the warned subject: a Web2.5 mark with a red "!", the line "Orion judged this Level 3.", and under the Subject and Placed by lines a list with one item naming the warning, "Orion warns: phishing" or the same in the card\'s words. Nothing overflows or is cut off.',
+            expected: 'The same card for the warned subject: a Web2.5 mark with a red "!", the line "Orion judged this Level 3.", and under the Subject and Placed by lines a faint red box with one item, "Warning from Orion: phishing". Nothing overflows or is cut off.',
             action: 'Pressed the mark a provider warns about.',
             ignore: [FIXTURE_ADDRESS, CARD_ORIGIN]
           })

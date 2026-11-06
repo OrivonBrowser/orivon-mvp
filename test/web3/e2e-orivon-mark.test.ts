@@ -70,6 +70,19 @@ async function eventsOf (page: Page): Promise<Array<{ id: string, detail: { grad
   return await page.evaluate(() => (window as unknown as { __events: never[] }).__events)
 }
 
+/** The card's text once it holds `expected`, or what it held when the time ran out; '' when no card page was found. */
+async function cardText (app: ElectronApplication, expected: string, timeoutMs = 8_000): Promise<string> {
+  const until = Date.now() + timeoutMs
+  let text = ''
+  while (Date.now() < until) {
+    const card = app.windows().find((page) => page.url().includes(CARD))
+    text = card === undefined ? '' : await card.evaluate(() => document.body.innerText).catch(() => '')
+    if (text.includes(expected)) break
+    await delay(150)
+  }
+  return text
+}
+
 /** Everything a press on a mark needs: the centre of its left end, which the closed root's button fills. */
 async function pressMark (page: Page, name: string): Promise<void> {
   const box = await page.locator(`#${name}`).boundingBox()
@@ -194,20 +207,17 @@ it('[app:mark-element-draws-what-the-providers-judged] [app:mark-element-needs-t
 
         await pressMark(view, 'web3')
         check('[app:mark-press-opens-the-browsers-card] the person\'s press on the mark opens the browser\'s card', await waitFor(async () => await popoverShown(app, CARD), 10_000))
-        const card = app.windows().find((page) => page.url().includes(CARD))
-        if (card !== undefined) await waitFor(async () => (await card.evaluate(() => document.body.innerText)).includes(PROVIDER_NAME), 5_000)
-        const cardText = card === undefined ? '' : await card.evaluate(() => document.body.innerText)
-        check(`[app:mark-press-opens-the-browsers-card] it names the subject as written, the provider and the placing page (${cardText.replaceAll('\n', ' | ')})`,
-          cardText.includes(L4) && cardText.includes(`${PROVIDER_NAME} judged this Level 4`) && cardText.includes(granted.origin))
-        await card?.keyboard.press('Escape').catch(() => undefined)
+        const judgedText = await cardText(app, `${PROVIDER_NAME} judged this Level 4`)
+        check(`[app:mark-press-opens-the-browsers-card] it names the subject as written, the provider and the placing page (${judgedText.replaceAll('\n', ' | ')})`,
+          judgedText.includes(L4) && judgedText.includes(`${PROVIDER_NAME} judged this Level 4`) && judgedText.includes(granted.origin))
+        await app.windows().find((page) => page.url().includes(CARD))?.keyboard.press('Escape').catch(() => undefined)
         check('[app:mark-press-opens-the-browsers-card] Escape closes it', await waitFor(async () => !await popoverShown(app, CARD), 5_000))
 
         await pressMark(view, 'unjudged')
         await waitFor(async () => await popoverShown(app, CARD), 10_000)
-        const neutralCard = app.windows().find((page) => page.url().includes(CARD))
-        const neutralText = neutralCard === undefined ? '' : await neutralCard.evaluate(() => document.body.innerText)
+        const neutralText = await cardText(app, 'No Web3 Score provider has judged this subject')
         check(`[app:mark-press-opens-the-browsers-card] a gray Web? mark opens a card too, which says no provider judged it (${neutralText.replaceAll('\n', ' | ')})`, neutralText.includes('No Web3 Score provider has judged this subject'))
-        await neutralCard?.keyboard.press('Escape').catch(() => undefined)
+        await app.windows().find((page) => page.url().includes(CARD))?.keyboard.press('Escape').catch(() => undefined)
         await waitFor(async () => !await popoverShown(app, CARD), 5_000)
 
         // A subject past the bound is drawn Web?, and a repeated subject costs nothing.
