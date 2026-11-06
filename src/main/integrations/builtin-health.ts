@@ -17,7 +17,7 @@ import type { LightClientView } from '../verifier/status-view.js'
 import { MNEMONIC_ACCOUNT_ID } from '../wallet/builtins.js'
 import type { AccountHealth } from '../wallet/wallet-health.js'
 import { isNetworkNodeRow } from '../network-nodes/builtins.js'
-import { HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from './builtins/network-nodes.js'
+import { GNOSIS_LIGHT_CLIENT_ID, HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from './builtins/network-nodes.js'
 import { loadOrderOf } from './builtins/loading.js'
 import { NYM_ID, SOCKS5_ID } from './builtins/tunnels.js'
 
@@ -26,7 +26,7 @@ export type HealthSettingKey = 'web3.lightClient' | 'web3.swarmNode' | 'network.
 /** Where the built-ins read what is true now. Each is read when a row's health is asked, so nothing here goes stale. */
 export interface HealthSources {
   readonly settings: { readonly get: (key: HealthSettingKey) => unknown }
-  readonly lightClient: { readonly view: () => Pick<LightClientView, 'state' | 'summary'>, readonly forcedOff: () => boolean }
+  readonly lightClient: { readonly view: () => Pick<LightClientView, 'state' | 'summary' | 'gnosis'>, readonly forcedOff: () => boolean }
   readonly ipfs: { readonly state: () => LocalNodeState }
   readonly swarm: { readonly state: () => LocalNodeState }
   readonly nym: { readonly state: () => NymState }
@@ -116,6 +116,18 @@ function lightClientHealth (sources: HealthSources): Own {
   }
 }
 
+/** Gnosis Chain's client runs only while something reads the chain, so a client that is off works: it starts at the next read. */
+function gnosisHealth (sources: HealthSources): Own {
+  if (sources.settings.get('web3.lightClient') !== true) return needsSetup(TURNED_OFF)
+  if (sources.lightClient.forcedOff()) return needsSetup('Turned off for this run')
+  const client = sources.lightClient.view().gnosis
+  switch (client?.state) {
+    case 'starting': case 'syncing': return STARTING
+    case 'failed': return failing(client.summary)
+    case 'off': case 'synced': case undefined: return WORKING
+  }
+}
+
 function nymHealth (sources: HealthSources): Own {
   if (sources.settings.get('network.nym.enabled') !== true) return needsSetup(TURNED_OFF)
   const state = sources.nym.state()
@@ -145,6 +157,7 @@ function ownHealth (entry: IntegrationEntry, sources: HealthSources): Own {
     case IPFS_NODE_ID: return nodeHealth(ipfsEnabled(sources), sources.ipfs.state(), IPFS_TURNED_OFF)
     case SWARM_NODE_ID: return nodeHealth(sources.settings.get('web3.swarmNode') === true, sources.swarm.state())
     case HELIOS_ID: return lightClientHealth(sources)
+    case GNOSIS_LIGHT_CLIENT_ID: return gnosisHealth(sources)
     case NYM_ID: return nymHealth(sources)
     case SOCKS5_ID: return sources.settings.get('network.route.kind') === 'socks5' ? socks5Health(sources) : WORKING
     case MNEMONIC_ACCOUNT_ID: return sources.wallet?.account() ?? WORKING

@@ -6,13 +6,19 @@ export const BUCKET_CAPACITY = 64
 export const REFILL_PER_SECOND = 8
 /** Codes whose bucket holds more: a page that lists sites asks the Web3 Score about some sixty of them on one load. */
 const BURST_BY_CODE: Readonly<Record<string, number>> = { WEB3_SCORE_0_1: 128 }
-/**
- * Codes whose bucket holds more for the browser's own calls, which a page never makes: the browser reads a site from a source that runs as a page one
- * 1 MiB chunk at a time, so one load of a few hundred files or of a file of a few hundred MiB must not stop midway. A page that asks for the same code keeps the default.
- */
-const INTERNAL_BURST_BY_CODE: Readonly<Record<string, number>> = { DATA_GATHERING_0_1: 1024 }
 
-interface Bucket { tokens: number, at: number, capacity: number }
+/** What a bucket holds and how fast it refills; a refill left out is `REFILL_PER_SECOND`. */
+interface Allowance { readonly burst: number, readonly perSecond?: number }
+
+/**
+ * Codes whose bucket is larger for the browser's own calls, which a page never makes. The browser reads a site from a source that runs as a page one
+ * 1 MiB chunk at a time, so one load of a few hundred files or of a file of a few hundred MiB must not stop midway. The Swarm node reads Gnosis Chain's
+ * history window after window, one call at a time, as fast as the light client answers (a read of its state answers in milliseconds), and a refusal makes it
+ * narrow its window and ask again. A page that asks for the same code keeps the default.
+ */
+const INTERNAL_BY_CODE: Readonly<Record<string, Allowance>> = { DATA_GATHERING_0_1: { burst: 1024 }, GNOSIS_NET_0_1: { burst: 256, perSecond: 64 } }
+
+interface Bucket { tokens: number, at: number, capacity: number, perSecond: number }
 
 export interface RateBuckets {
   /** Spends one call from the bucket of `key`, whose size depends on the module code and on whether the browser's own code asks; false when it is empty. */
@@ -24,9 +30,10 @@ export function createRateBuckets (now: () => number): RateBuckets {
 
   function take (key: string, moduleCode: string, internal: boolean): boolean {
     const time = now()
-    const capacity = (internal ? INTERNAL_BURST_BY_CODE[moduleCode] : undefined) ?? BURST_BY_CODE[moduleCode] ?? BUCKET_CAPACITY
-    const bucket = buckets.get(key) ?? { tokens: capacity, at: time, capacity }
-    bucket.tokens = Math.min(bucket.capacity, bucket.tokens + Math.max(0, time - bucket.at) * REFILL_PER_SECOND / 1000)
+    const own = internal ? INTERNAL_BY_CODE[moduleCode] : undefined
+    const capacity = own?.burst ?? BURST_BY_CODE[moduleCode] ?? BUCKET_CAPACITY
+    const bucket = buckets.get(key) ?? { tokens: capacity, at: time, capacity, perSecond: own?.perSecond ?? REFILL_PER_SECOND }
+    bucket.tokens = Math.min(bucket.capacity, bucket.tokens + Math.max(0, time - bucket.at) * bucket.perSecond / 1000)
     bucket.at = time
     if (bucket.tokens < 1) {
       buckets.set(key, bucket)
@@ -41,7 +48,7 @@ export function createRateBuckets (now: () => number): RateBuckets {
   /** A bucket that has refilled completely is the same as no bucket. */
   function sweep (time: number): void {
     for (const [key, bucket] of buckets) {
-      if (bucket.tokens + Math.max(0, time - bucket.at) * REFILL_PER_SECOND / 1000 >= bucket.capacity) buckets.delete(key)
+      if (bucket.tokens + Math.max(0, time - bucket.at) * bucket.perSecond / 1000 >= bucket.capacity) buckets.delete(key)
     }
   }
 

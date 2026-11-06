@@ -44,7 +44,7 @@ function the glue calls; [`chain-mapper.ts`](chain-mapper.ts) turns the request 
 `eth_sendRawTransaction`) and the answer back into a response. It is pure: what answers the call is an argument, which
 a test replaces. In the browser it is [`../../main/verifier/node-chain-answerer.ts`](../../main/verifier/node-chain-answerer.ts),
 reached by a `chain-call` message from the utility process, and it makes the call through the standards' router as the
-browser itself; while no provider answers `GNOSIS_NET_0_1`, every call is `unavailable`, which the node reads as "no
+browser itself; while nothing answers `GNOSIS_NET_0_1` (the browser's own Gnosis Chain light client has no checkpoint, or is switched off), every call is `unavailable`, which the node reads as "no
 chain configured". Any other method, a malformed request and a batch answer a JSON-RPC error that is never `-32000`:
 the node reads that code as "this source cannot cover the request" and sends it again to its own URL, which for a
 transaction is a second broadcast. A failure of the call answers an error that names the failure's code in words.

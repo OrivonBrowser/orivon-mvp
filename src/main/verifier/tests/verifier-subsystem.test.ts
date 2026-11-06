@@ -26,6 +26,9 @@ const remove = vi.hoisted(() => vi.fn())
 const devNames = vi.hoisted(() => ({ names: [] as string[] }))
 const registered = vi.hoisted(() => ({ headersReceived: [] as Array<{ order: number, filter: { urls: string[], types?: string[] } }>, beforeRequest: [] as Array<(details: unknown, current: unknown) => Promise<unknown>>, beforeSendHeaders: 0, stamps: [] as Array<(details: unknown, current: { requestHeaders: Record<string, string> }) => Promise<{ requestHeaders: Record<string, string> }>> }))
 
+/** The files of Gnosis Chain's light client are read from the disk, which a test on fake time cannot wait for. */
+vi.mock('../gnosis-client.js', () => ({ gnosisClientFiles: [], locateGnosisClient: async () => ({ ok: false, reason: 'the files are not in a test' }) }))
+
 vi.mock('electron', () => ({
   app: {
     on: vi.fn(),
