@@ -72,7 +72,7 @@ describe('a removal while grants.json cannot be used', () => {
     const made = rig({ userData, site: { integrations: [scoreDeclaration()] } })
     const steps: string[] = []
     const gone = await removeIntegration({ integrations: made.integrations, bundles: made.bundles, registry: made.registry, use: { ...made.use, forgetPrincipal: () => { steps.push('forget') } }, endHost: async () => { steps.push('end') }, forgetKept: async () => { steps.push('kept') }, refuseStarts: () => {}, allowStarts: () => {} }, `${ORIGIN}#score`)
-    expect(gone).toEqual({ ok: false, reason: 'list-unreadable' })
+    expect(gone).toEqual({ ok: false, reason: 'list-unreadable', words: blockedWords(['grants.json']) })
     expect(steps).toEqual([])
     expect(made.integrations.entries().filter((entry) => !entry.builtIn).map((entry) => entry.id)).toEqual([`${ORIGIN}#score`])
     expect(textOf(userData, 'installed.json')).toBe(rows)

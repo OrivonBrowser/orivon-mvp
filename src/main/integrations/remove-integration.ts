@@ -8,6 +8,7 @@ import type { LiveRegistry } from '../standards/live-registry.js'
 import type { IntegrationBundles } from './integration-bundles.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { isChoiceRow } from './link-scheme-rows.js'
+import { blockedWords } from './blocked-lists.js'
 import type { ReleasesOwed } from './releases-owed.js'
 import type { UpdateKept } from './update-kept.js'
 
@@ -16,10 +17,11 @@ export type RemoveRefusal = 'unknown' | 'built-in' | 'private-session' | 'host-r
 
 export type RemoveResult =
   | { readonly ok: true, readonly bundleReleased: boolean, readonly keptFilesRemain?: true }
-  | { readonly ok: false, readonly reason: RemoveRefusal }
+  /** `words` is set for `list-unreadable`: what Orivon cannot use and the ways out (`blockedWords`). */
+  | { readonly ok: false, readonly reason: RemoveRefusal, readonly words?: string }
 
 export interface RemoveDeps {
-  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'loadedWholeFor' | 'holdsUnreadable' | 'uninstall'> & Partial<Pick<IntegrationsService, 'blockedFiles' | 'noteBlocked'>>
+  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'loadedWholeFor' | 'holdsUnreadable' | 'uninstall' | 'blockedFiles' | 'noteBlocked'>
   readonly bundles: Pick<IntegrationBundles, 'release' | 'holdsFiles'>
   readonly registry: Pick<LiveRegistry, 'uninstall'>
   readonly use: Pick<BrokerUseMethods, 'forgetPrincipal' | 'forgetCodeEverywhere'>
@@ -39,6 +41,12 @@ export interface RemoveDeps {
 
 const refused = (reason: RemoveRefusal): RemoveResult => ({ ok: false, reason })
 
+/** The removal refused because a file of the registry cannot be used, with the words that say which and the ways out. */
+const listUnreadable = (integrations: Pick<IntegrationsService, 'blockedFiles' | 'noteBlocked'>): RemoveResult => {
+  integrations.noteBlocked()
+  return { ok: false, reason: 'list-unreadable', words: blockedWords(integrations.blockedFiles()) }
+}
+
 const REFUSALS: Readonly<Record<string, RemoveRefusal>> = { 'built-in': 'built-in', 'private-session': 'private-session', 'unknown-entry': 'unknown', 'list-unreadable': 'list-unreadable' }
 const refusalOf = (reason: string): RemoveRefusal => REFUSALS[reason] ?? 'not-saved'
 
@@ -49,10 +57,7 @@ const refusalOf = (reason: string): RemoveRefusal => REFUSALS[reason] ?? 'not-sa
 export async function removeIntegration (deps: RemoveDeps, id: string, known?: ReadonlySet<string>): Promise<RemoveResult> {
   if (deps.integrations.privateSession) return refused('private-session')
   // Before the host is ended and the code grants are forgotten: the rows and the record that would go with them cannot be written, so nothing moves. An id the registry does not hold may be one the file holds.
-  if ((deps.integrations.blockedFiles?.() ?? []).length > 0) {
-    deps.integrations.noteBlocked?.()
-    return refused('list-unreadable')
-  }
+  if (deps.integrations.blockedFiles().length > 0) return listUnreadable(deps.integrations)
   const first = deps.integrations.entries().find((entry) => entry.id === id)
   if (first === undefined) return refused('unknown')
   if (first.builtIn) return refused('built-in')
@@ -60,7 +65,7 @@ export async function removeIntegration (deps: RemoveDeps, id: string, known?: R
   // row of its site.
   if (first.widget !== undefined) {
     const gone = deps.integrations.uninstall(id)
-    if (!gone.ok) return refused(refusalOf(gone.reason))
+    if (!gone.ok) return gone.reason === 'list-unreadable' ? listUnreadable(deps.integrations) : refused(refusalOf(gone.reason))
     return { ok: true, bundleReleased: first.origin !== undefined && await releaseIfLast(deps, first.origin, known) === 'released' }
   }
   const { principal, origin, declaration } = first
@@ -99,7 +104,7 @@ async function removeHosted (deps: RemoveDeps, id: string, principal: Principal,
     }
   }
   const removed = deps.integrations.uninstall(id)
-  if (!removed.ok) return refused(refusalOf(removed.reason))
+  if (!removed.ok) return removed.reason === 'list-unreadable' ? listUnreadable(deps.integrations) : refused(refusalOf(removed.reason))
   if (declaration?.type === 'standard') deps.registry.uninstall(declaration.code, { official: false, host: origin })
   // Only now: the row is unlisted and the grants are gone, so nothing can start the host again while the node is asked. A node that cannot
   // be asked does not stop the removal: the forget names the partitions anew before it rejects, so a reinstall finds nothing, and a
@@ -149,7 +154,7 @@ export async function releaseWithoutTurn (deps: Pick<RemoveDeps, 'integrations' 
   const left = leavings(deps, origin)
   if (left === 'stays') return 'stays'
   if (left.length > 0 || await deps.bundles.holdsFiles(origin)) return undefined
-  if (!deps.integrations.loadedWholeFor(origin)) return 'stays'
+  if (!deps.integrations.loadedWholeFor(origin) || deps.integrations.blockedFiles().length > 0) return 'stays'
   deps.owed?.drop(origin)
   return 'released'
 }
@@ -201,8 +206,8 @@ export async function releaseIfLast (deps: Pick<RemoveDeps, 'integrations' | 'bu
   const stuck = (): Release => addedSince || deps.owed === undefined || deps.owed.add(origin) === false ? 'unfinished' : 'stuck'
   // A site that holds a library added since is taken off the list before anything else is done, so that no start releases it; false when it cannot come off.
   const offTheList = (): boolean => !addedSince || deps.owed?.drop(origin) !== false
-  if (!deps.integrations.loadedWholeFor(origin)) {
-    // A row that was not read may be the site's own (the rows of every other site were read whole when each row left out was kept and names a
+  if (!deps.integrations.loadedWholeFor(origin) || deps.integrations.blockedFiles().length > 0) {
+    // A file the rows are written to cannot be used, or a row that was not read may be the site's own (the rows of every other site were read whole when each row left out was kept and names a
     // site), so nothing is removed. A site that seems to hold libraries or files is owed the release, which a start that reads its rows whole
     // makes, and the answer says it was not made: the Delete must not tell that the libraries went.
     if (left.length === 0 && !await deps.bundles.holdsFiles(origin)) return 'stays'

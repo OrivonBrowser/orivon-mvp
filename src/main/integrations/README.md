@@ -9,10 +9,11 @@ checks, keeps and announces every change. The model, the changes and the record'
 |---|---|
 | `stored-file.ts` | reads a JSON file of the stores as untrusted text; a file that cannot be used is copied beside itself as `<name>.corrupt` (`<name>.corrupt-<n>` when one is there, so an earlier copy is never overwritten) when a store reads it to keep it (the readers that only look never copy); the store then leaves the file as it is for the run, and one over the size limit is left alone; the log gives the name of a parse error and its position, never the text around it; `corruptCopiesOf` lists the copies beside a path, newest first |
 | `entry-codec.ts` | how a built-in's choices and an installed row are written and read back; an installed row is rebuilt from its pinned declaration and must hash to the hash it carries |
-| `registry-store.ts` | `integrations/builtins.json` and `integrations/installed.json`; a file there that cannot be used as a whole is copied and listed in `blockedFiles`, and `save` throws before it writes either file; `readInstalledNamespacesBeforeReady` for the verifier's start, which drops each row that is off, revoked, reserved or not routable |
+| `registry-store.ts` | `integrations/builtins.json` and `integrations/installed.json`; a file there that cannot be used as a whole is copied and listed in `blockedFiles`, and `save` throws before it writes either file (`records` tells a change that would record something from one that would not); `readInstalledNamespacesBeforeReady` for the verifier's start, which drops each row that is off, revoked, reserved or not routable |
 | `unread-rows.ts` | what `installed.json` holds that this build does not understand: the rows it cannot read (a newer build wrote them, or a hand edit left them), the keys of a row it reads that it does not know, and the keys of the file it does not know, each as the file has it and written back in its place by every save; the sites, ids and principals the unread rows name count as held |
 | `kept-list.ts` | the part of that the wallet's stores share (`keystore-file.ts`, `account-key-pins.ts`, `account-specific-grant.ts`): over a list or an object of records, the items that are not read as written, the keys of a readable one that are not known, and the keys of the file, kept in place by every save; the kept items are never records of the store |
-| `blocked-lists.ts` | the words of a file of the registry that is there and cannot be used (`blockedWords`: which file, what stops, the two ways out), the fixed words of its report note (`BLOCKED_SUMMARY`, no path) and `noteBlocked` |
+| `blocked-lists.ts` | the words of a file of the registry that is there and cannot be used (`blockedWords`: which file, what stops, the two ways out), the card of each file with the cost of a new list (`blockedItem`), the fixed words of its report note (`BLOCKED_SUMMARY`, no path) and `noteBlocked` |
+| `set-aside-list.ts` | "Start with a new list": renames a blocked file to `<name>.set-aside-<time>` once a copy of its bytes is found beside it |
 | `grant-store.ts` | `integrations/grants.json`, the record of what the person accepted, by principal; a file that cannot be used as a whole is copied, read as empty and never written over (`blocked`); the records it cannot read are kept as the file has them and only hold (`unread-grants.ts`) |
 | `unread-grants.ts` | what `grants.json` holds that this build does not understand, kept by the rules `unread-rows.ts` keeps `installed.json` by: the records it cannot read, the keys of a record it reads that it does not know, and the keys of the file; the sites, principals and bundle a kept record names |
 | `held-principal.ts` | `holdsPrincipal`: whether an integration is held for a principal, installed here or named by a row or a grant record this build cannot read; a site's own integration run on the fly and a Delete's forget of its code grants both ask it |
@@ -117,14 +118,21 @@ carries, and makes the principal and the id the row names; its name and scope co
 Anything else is dropped and counted in the log, never the whole file. A file that is not JSON, or is another
 version, reads as empty and is copied to `<name>.corrupt` first, and is never written over: whether or not a copy could be made, the
 store blocks writes for the run, so the first install or grant does not replace what a newer version of Orivon wrote (and reads whole) or what the
-person could mend. `IntegrationsService.blockedFiles()` lists the files; while one is listed `install`, `change` and `uninstall` answer
-`list-unreadable` before anything moves (a removal also when `grants.json` is the one, so no record is left for a reinstall to inherit), an install
-is refused at its plan, before the question, with `blockedWords`, and a record of an address that is not kept is held in memory as it always is.
-The page shows the words in a banner over every view but Health, whose first card has them with a Report this problem button, the report note is made at the start and at each refusal, and the way out is true:
-the version that wrote the file reads it, and a file moved out of the profile folder is not there at the next start. No grant or choice is made
-"this time only" for these files: an answer that has to be recorded in one is refused, since an install held in memory would leave a row for the next
-start with no record. A restart sets the file aside again without a second copy (a copy of the same bytes is not made twice), and `settlePins` skips
-every site while the file is not read whole, so the keys pinned for an Account in it are not forgotten.
+person could mend. `IntegrationsService.blockedFiles()` lists the files. While one is listed a change answers `list-unreadable` before anything moves
+when it would record something in a file (`RegistryStore.records`: a built-in's place or switch, a row of a kept address); `wouldRefuse` says so without
+making it, which a question that precedes a change asks first (the dashboard in use, a Crypto, a new-tab widget). A change that records nothing is held in
+memory as it always is: a row of a loopback or plain-http address, an extension's row. A removal is refused up front, also when `grants.json` is the one, and
+carries the words (`RemoveResult.words`), so a Delete tells it in its own sentence, with no Try again. An install of a kept address is refused at its plan,
+before the question, with `blockedWords`. `releaseIfLast` and `releaseWithoutTurn` release nothing and forget nothing while any of the files is listed. While
+`installed.json` is listed every site holds something unread and no principal can be told apart, so a Delete spares what it would forget. While
+`builtins.json` is listed the built-ins run as the build ships them, and the words say so. The page shows the words in a banner over every view but
+Health, whose first card has them with a Report this problem button, the report note is made at the start and at each refusal, and the ways out are true:
+the version that wrote the file reads it, and Health's "Start with a new list" (a second press) moves the file to `<name>.set-aside-<time>` after checking
+that a copy of its bytes stands beside it (`set-aside-list.ts`), so the next start finds none. The stores are read once, so this run goes on as it
+was and the card says that a restart is needed; "Show the file" opens the folder through the page's own IPC, which names the file and never a path. No
+grant or choice is made "this time only" for these files: an answer that has to be recorded in one is refused, since an install held in memory would
+leave a row for the next start with no record. A restart sets the file aside again without a second copy (a copy of the same bytes is not made twice), and
+`settlePins` skips every site while the file is not read whole, so the keys pinned for an Account in it are not forgotten.
 
 **A change is kept before it is announced.** `IntegrationsService` writes the files and only then swaps the rows and
 tells the listeners, so a disk that refuses the change (`not-saved`) leaves the registry as it was. Whatever edit is

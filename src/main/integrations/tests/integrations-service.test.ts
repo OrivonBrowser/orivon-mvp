@@ -261,7 +261,8 @@ describe('the changes a person makes', () => {
 
   it('are not made while a file of the registry is there and cannot be read, and the registry stays as it was', () => {
     const userData = profile()
-    mkdirSync(join(userData, 'integrations', 'builtins.json'), { recursive: true })
+    mkdirSync(join(userData, 'integrations'), { recursive: true })
+    writeFileSync(join(userData, 'integrations', 'builtins.json'), JSON.stringify({ version: 2, entries: [] }))
     const service = open(userData)
     service.seedBuiltIns([IPFS, HELIOS])
     const before = service.entries()

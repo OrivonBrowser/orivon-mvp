@@ -2,6 +2,7 @@
 // for each installed one, and the one place a change is checked, kept and announced. Published as `ctx.integrations`.
 // Plain TypeScript over the stores. A private session starts from the copies it was given, holds every change in memory,
 // and refuses the changes that would make it a different registry: installs, removals and the private-windows switch.
+import { join } from 'node:path'
 import type { IntegrationType } from '../../contracts/index.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { add, removeIntegration, setPrivateWindows } from '../../integrations/registry-edit.js'
@@ -11,13 +12,15 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { EMPTY_REVOCATIONS, indexRevocations } from '../../integrations/revocations.js'
 import type { RevocationList, RevocationSubject } from '../../integrations/revocations.js'
 import { leavesRevokedRowRunning, revocationReasonOf, turnOffRevoked } from '../../integrations/revoked-rows.js'
-import { noteBlocked } from './blocked-lists.js'
-import type { BlockedFile } from './blocked-lists.js'
+import { blockedItem, noteBlocked } from './blocked-lists.js'
+import type { BlockedFile, BlockedItem } from './blocked-lists.js'
 import type { BuiltInChoice } from './entry-codec.js'
 import { GrantStore } from './grant-store.js'
 import { choiceKey, choicesToKeep, privateView, repaired, withBuiltIns } from './registry-assembly.js'
 import { RegistryStore, isKept } from './registry-store.js'
-import { GRANTS_FILE } from './stored-file.js'
+import { setAsideList } from './set-aside-list.js'
+import type { SetAsideResult } from './set-aside-list.js'
+import { GRANTS_FILE, INTEGRATIONS_DIR } from './stored-file.js'
 import type { Log } from './stored-file.js'
 
 /**
@@ -52,11 +55,20 @@ export interface IntegrationsService {
   readonly grants: GrantStore
   /**
    * The files of the registry that are there and this build cannot use as a whole, left as they are for the run: while one is listed no change is made that it
-   * would have to record (an install, a removal, a built-in's place or switch), and a record of an address that is not kept is held in memory only. Fixed for the life of the process.
+   * would have to record (an install, a removal, a built-in's place or switch), and a change that records nothing (a row of an address that is not kept) is held in
+   * memory only. Fixed for the life of the process, also once a file was set aside: the new list is used from the next start.
    */
   blockedFiles: () => readonly BlockedFile[]
   /** Notes the blocked state for a report and returns the id of the note; undefined when nothing is blocked or diagnostics made no note. */
   noteBlocked: () => string | undefined
+  /** What the Health view shows for each blocked file: its words, and the name it was moved to once it was. */
+  blockedItems: () => readonly BlockedItem[]
+  /** Where a blocked file is, absolute (under its new name once it was set aside): for the control that shows the file. Undefined for a file that is not blocked. */
+  blockedPath: (file: BlockedFile) => string | undefined
+  /** Sets a blocked file aside (`set-aside-list.ts`) so the next start begins a new one; nothing in this run changes. */
+  startNewList: (file: BlockedFile, at: number) => SetAsideResult | { readonly ok: false, readonly reason: 'not-blocked', readonly detail: string }
+  /** Why `edit` would be refused, without making it and without asking anything; undefined when `change` would make it. For a question that must not be asked for a change that cannot be made. */
+  wouldRefuse: (edit: RegistryChange) => ChangeRefusal | undefined
   /** The rows as everything else reads them: a row of an integration that waits for the person to accept its publisher is off whatever state the person left it in, and is back in that state once they accept. */
   entries: () => readonly IntegrationEntry[]
   /** The rows a call of this type and key walks, in the person's order. */
@@ -122,6 +134,8 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     return files
   }
   const noted = (): string | undefined => noteBlocked(blockedFiles())
+  /** The name each blocked file was moved to in this run. */
+  const movedAside = new Map<BlockedFile, string>()
   if (blockedFiles().length > 0) {
     log(`[integrations] ${blockedFiles().join(', ')} cannot be used, so nothing is written over it and no integration is changed in this run`)
     noted()
@@ -150,18 +164,31 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     }
   }
 
+  /** Why `edit` may not be made, looking at what the registry may never do and at the files it would have to write; undefined when it may. */
+  const refusalOf = (edit: RegistryEdit | RegistryReplacement): ChangeRefusal | undefined => {
+    const unusable = !privateSession && store.blockedFiles.length > 0
+    // Before the edit is looked at: a row the registry does not hold may be one the file holds.
+    if (unusable && !edit.ok) { noted(); return 'list-unreadable' }
+    if (!edit.ok) return edit.reason
+    const next = edit.entries
+    if (rows.some((entry) => entry.builtIn && findEntry(next, entry) === undefined)) return 'built-in'
+    if (leavesRevokedRowRunning(next, revoked)) return 'not-switchable'
+    if (privateSession && !sameRows(rows, next)) return 'private-session'
+    if (next.some((entry) => !entry.builtIn && !rows.some((row) => row.id === entry.id) && holdsId(entry.id))) return 'duplicate'
+    if (!privateSession && next.filter(isKept).length > rows.filter(isKept).length && !store.fits(next)) return 'full'
+    // A change that records nothing (a row of a loopback address, an extension) is held in memory as it always is.
+    if (unusable && store.records({ choices: choicesToKeep(rows, remembered), installed: rows }, { choices: choicesToKeep(next, remembered), installed: next })) { noted(); return 'list-unreadable' }
+    return undefined
+  }
+
   /** Checks `edit` against what the registry may never do, keeps it, and tells the listeners. */
   const apply = (edit: RegistryEdit | RegistryReplacement): ChangeResult => {
-    // Before the edit is looked at: a row the registry does not hold may be one the file holds.
-    if (!privateSession && store.blockedFiles.length > 0) { noted(); return refused('list-unreadable') }
+    const why = refusalOf(edit)
+    if (why !== undefined) return refused(why)
     if (!edit.ok) return refused(edit.reason)
     const next = edit.entries
-    if (rows.some((entry) => entry.builtIn && findEntry(next, entry) === undefined)) return refused('built-in')
-    if (leavesRevokedRowRunning(next, revoked)) return refused('not-switchable')
-    if (privateSession && !sameRows(rows, next)) return refused('private-session')
-    if (next.some((entry) => !entry.builtIn && !rows.some((row) => row.id === entry.id) && holdsId(entry.id))) return refused('duplicate')
-    if (!privateSession && next.filter(isKept).length > rows.filter(isKept).length && !store.fits(next)) return refused('full')
-    if (!privateSession) {
+    // While a file cannot be used the change records nothing (`refusalOf` said so): it is held in memory and no file is written.
+    if (!privateSession && store.blockedFiles.length === 0) {
       const choices = choicesToKeep(next, remembered)
       try {
         store.save(choices, next)
@@ -189,7 +216,7 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     privateSession,
     loadedWholeFor: (origin) => store.readWholeFor(origin) && grants.readWholeFor(origin),
     roomForRows: () => Math.min(store.roomForRows(), grants.roomForRecords()),
-    holdsUnreadable: (origin) => store.unreadOrigins.has(origin) || grants.holdsUnreadable(origin),
+    holdsUnreadable: (origin) => store.holdsUnreadable(origin) || grants.holdsUnreadable(origin),
     holdsUnreadableId: holdsId,
     unreadPrincipalsOf: (origin) => {
       const rows = store.unreadPrincipalsOf(origin)
@@ -199,6 +226,15 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     grants,
     blockedFiles,
     noteBlocked: noted,
+    blockedItems: () => blockedFiles().map((file) => blockedItem(file, movedAside.get(file))),
+    blockedPath: (file) => blockedFiles().includes(file) ? join(options.userData, INTEGRATIONS_DIR, movedAside.get(file) ?? file) : undefined,
+    startNewList: (file, at) => {
+      if (!blockedFiles().includes(file)) return { ok: false, reason: 'not-blocked', detail: `${file} can be used, so it is not moved.` }
+      const done = movedAside.has(file) ? { ok: true as const, movedTo: movedAside.get(file) ?? '' } : setAsideList(options.userData, file, at)
+      if (done.ok) movedAside.set(file, done.movedTo)
+      return done
+    },
+    wouldRefuse: (edit) => refusalOf(edit(rows)),
     entries: visible,
     providersFor: (type, key) => providersFor(visible(), type, key),
     onChange: (listener) => {

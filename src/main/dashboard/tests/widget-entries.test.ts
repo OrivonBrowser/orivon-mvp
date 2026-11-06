@@ -4,6 +4,7 @@ import { activeFor } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { FirstManifest } from '../../../loader/first-visit.js'
 import type { RegistryChange } from '../../integrations/integrations-service.js'
+import { blockedWords } from '../../integrations/blocked-lists.js'
 import { addedWidgets, createWidgetAdder, widgetQuestion, widgetUrl } from '../widget-entries.js'
 import { builtinRow, installedRow } from './dashboard-fixtures.js'
 import { CLOCK, WEATHER, WIDGET_SITE, widgetRow } from './widget-fixtures.js'
@@ -16,7 +17,7 @@ const manifest = (widgets: Manifest['widgets']): FirstManifest => ({
   content: undefined
 })
 
-function rig (read: FirstManifest, answer = 1, privateSession = false, unreadable: (id: string) => boolean = () => false) {
+function rig (read: FirstManifest, answer = 1, privateSession = false, unreadable: (id: string) => boolean = () => false, refusal: 'list-unreadable' | undefined = undefined) {
   let rows: readonly IntegrationEntry[] = [builtinRow(), installedRow({ state: 'idle' })]
   const asked: unknown[] = []
   const adder = createWidgetAdder({
@@ -24,8 +25,11 @@ function rig (read: FirstManifest, answer = 1, privateSession = false, unreadabl
     integrations: {
       privateSession,
       holdsUnreadableId: unreadable,
+      blockedFiles: () => refusal === undefined ? [] : ['installed.json'] as const,
+      wouldRefuse: () => refusal,
       entries: () => rows,
       change: (edit: RegistryChange) => {
+        if (refusal !== undefined) return { ok: false, reason: refusal }
         const result = edit(rows)
         if (!result.ok) return { ok: false, reason: result.reason }
         rows = result.entries
@@ -83,7 +87,7 @@ describe('the widgets of a site, read from its manifest', () => {
 
   it('are not added in a private window, and the site is not even read', async () => {
     const read = vi.fn()
-    const adder = createWidgetAdder({ loader: { readManifest: read }, integrations: { privateSession: true, entries: () => [], holdsUnreadableId: () => false, change: vi.fn() as never }, ask: vi.fn() as never, now: () => 1 })
+    const adder = createWidgetAdder({ loader: { readManifest: read }, integrations: { privateSession: true, entries: () => [], holdsUnreadableId: () => false, blockedFiles: () => [], wouldRefuse: () => undefined, change: vi.fn() as never }, ask: vi.fn() as never, now: () => 1 })
     expect(await adder.add(WIDGET_SITE, 'widget:weather')).toMatchObject({ outcome: 'refused' })
     expect(read).not.toHaveBeenCalled()
   })
@@ -105,5 +109,26 @@ describe('the address of a widget', () => {
 
   it('is asked about without granting the site anything', () => {
     expect(widgetQuestion(WEATHER, WIDGET_SITE).message).toMatch(/Your new tab shows it\. It runs as that site/)
+  })
+})
+
+describe('a widget added while a file of the registry cannot be used', () => {
+  it('is refused before the question, with the words of the way out, and is not added', async () => {
+    const { adder, asked, rows } = rig(manifest([WEATHER]), 1, false, () => false, 'list-unreadable')
+    expect(await adder.add(WIDGET_SITE, 'widget:weather')).toEqual({ outcome: 'refused', words: blockedWords(['installed.json']) })
+    expect(asked).toEqual([])
+    expect(rows().some((entry) => entry.widget !== undefined)).toBe(false)
+  })
+
+  it('says the same, never "could not add it", when the registry refuses after the question', async () => {
+    let calls = 0
+    const flaky = createWidgetAdder({
+      loader: { readManifest: async () => manifest([WEATHER]) },
+      integrations: { privateSession: false, holdsUnreadableId: () => false, blockedFiles: () => ['installed.json'], wouldRefuse: () => { calls += 1; return undefined }, entries: () => [], change: () => ({ ok: false, reason: 'list-unreadable' }) },
+      ask: async () => ({ response: 1, checkboxChecked: false }),
+      now: () => 42
+    })
+    expect(await flaky.add(WIDGET_SITE, 'widget:weather')).toEqual({ outcome: 'refused', words: blockedWords(['installed.json']) })
+    expect(calls).toBe(1)
   })
 })

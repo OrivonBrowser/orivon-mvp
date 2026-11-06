@@ -4,12 +4,12 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { setState } from '../../../integrations/registry-edit.js'
-import { BLOCKED_SUMMARY, blockedWords } from '../blocked-lists.js'
+import { BLOCKED_SUMMARY, blockedItem, blockedWords } from '../blocked-lists.js'
 import { GrantStore, GrantStoreError } from '../grant-store.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { RegistryStore, RegistryStoreError } from '../registry-store.js'
-import { LOOPBACK, builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration, profile } from './support.js'
+import { LOOPBACK, builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration, profile, seeded } from './support.js'
 
 const quiet = (): void => {}
 const open = (userData: string): IntegrationsService => createIntegrationsService({ userData, privateSession: false, log: quiet })
@@ -120,14 +120,39 @@ describe('installed.json that a newer version wrote', () => {
 })
 
 describe('the store of installed.json and builtins.json', () => {
+  const choice = { id: 'builtin:ipfs-node', key: 'IPFS_0_1', state: 'off' as const, order: 0 }
+
   it('throws before it writes either file while one cannot be used', () => {
     const userData = with_({ 'builtins.json': '{ not json' })
     const store = new RegistryStore(userData, { writable: true, log: quiet })
     store.load()
     expect(store.blockedFiles).toEqual(['builtins.json'])
     expect(() => { store.save([], []) }).toThrow(RegistryStoreError)
+    expect(() => { store.save([choice], []) }).toThrow(RegistryStoreError)
     expect(textOf(userData, 'builtins.json')).toBe('{ not json')
     expect(existsSync(pathOf(userData, 'installed.json'))).toBe(false)
+  })
+
+  it('tells a change that records something from one that records nothing', () => {
+    const store = new RegistryStore(with_({ 'builtins.json': '{ not json' }), { writable: true, log: quiet })
+    store.load()
+    const local = installed(nodeDeclaration('mine', ['IPFS_0_1']), 'IPFS_0_1', LOOPBACK)
+    const kept = installed(nodeDeclaration('mine', ['IPFS_0_1']), 'IPFS_0_1')
+    const rowsOf = (...inputs: Parameters<typeof seeded>) => seeded(...inputs)
+    expect(store.records({ choices: [], installed: [] }, { choices: [], installed: rowsOf(local) })).toBe(false)
+    expect(store.records({ choices: [], installed: [] }, { choices: [], installed: rowsOf(kept) })).toBe(true)
+    expect(store.records({ choices: [], installed: [] }, { choices: [choice], installed: [] })).toBe(true)
+  })
+
+  it('holds every site and every principal unread while installed.json cannot be used, and none while it can', () => {
+    const blocked = new RegistryStore(with_({ 'installed.json': NEWER }), { writable: true, log: quiet })
+    blocked.load()
+    expect(blocked.holdsUnreadable('https://anywhere.example')).toBe(true)
+    expect(blocked.unreadPrincipalsOf('https://anywhere.example')).toEqual({ principals: [], unnamed: true })
+    const fine = new RegistryStore(with_({ 'builtins.json': '{ not json' }), { writable: true, log: quiet })
+    fine.load()
+    expect(fine.holdsUnreadable('https://anywhere.example')).toBe(false)
+    expect(fine.unreadPrincipalsOf('https://anywhere.example')).toEqual({ principals: [], unnamed: false })
   })
 })
 
@@ -144,7 +169,16 @@ describe('grants.json that cannot be used', () => {
     expect(readFileSync(`${pathOf(userData, 'grants.json')}.corrupt`, 'utf8')).toBe('not json at all')
   })
 
-  it('holds a record of an address that is not kept for this run, and leaves the file as it is', () => {
+  it('refuses a record of a kept address though a copy of the file was made, and the file a newer version wrote is left as it is', () => {
+    const userData = with_({ 'grants.json': NEWER_GRANTS })
+    const store = new GrantStore(userData, { writable: true, log: quiet })
+    expect(() => { store.put(grantFor(monero)) }).toThrow(GrantStoreError)
+    expect(store.get(grantFor(monero).principal)).toBeUndefined()
+    expect(textOf(userData, 'grants.json')).toBe(NEWER_GRANTS)
+    expect(readFileSync(`${pathOf(userData, 'grants.json')}.corrupt`, 'utf8')).toBe(NEWER_GRANTS)
+  })
+
+  it('holds a record of an address that is not kept for this run, which is a control: it records nothing either way', () => {
     const userData = with_({ 'grants.json': NEWER_GRANTS })
     const store = new GrantStore(userData, { writable: true, log: quiet })
     const local = grantFor(monero, LOOPBACK)
@@ -180,17 +214,38 @@ describe('grants.json that cannot be used', () => {
     expect(noted.map((each) => each.code)).toEqual(['list-unreadable'])
     const words = blockedWords(['grants.json'])
     expect(words).toContain('integrations/grants.json')
-    expect(words).toContain('move integrations/grants.json out of the profile folder')
-    expect(words).toContain('open the version of Orivon that wrote it')
+    expect(words).toContain('Start with a new list')
+    expect(words).toContain('open the version of Orivon that can read it')
     expect(words).not.toContain('Try again')
   })
 })
 
 describe('the words of a blocked file', () => {
-  it('say what is kept, what stops, and the two ways out, for one file and for several', () => {
-    expect(blockedWords(['installed.json'])).toBe('Orivon cannot use the list of integrations you installed (integrations/installed.json): another version of Orivon wrote it, or it cannot be read. Orivon leaves it as it is and writes nothing over it, so no integration is added, changed or removed until then. To go on, open the version of Orivon that wrote it, or quit Orivon, move integrations/installed.json out of the profile folder to start with a new one, and start Orivon again.')
+  it('say what is kept, what stops, and the two ways out, for one file and for several, without leading with the other version', () => {
+    const one = blockedWords(['installed.json'])
+    expect(one).toBe('Orivon cannot use the list of integrations you installed (integrations/installed.json): another version of Orivon wrote it, or it is cut or damaged. Orivon leaves it as it is and writes nothing over it. The integrations you installed are left out of this run, and none can be added, changed or removed. To go on, open the version of Orivon that can read it, or start with a new list: in Integrations, Health, "Start with a new list" sets it aside, and Orivon uses a new list after you quit it and start it again. A new list may forget the Account key pins and the records it kept for them.')
     const both = blockedWords(['installed.json', 'grants.json'])
-    expect(both).toContain('the list of integrations you installed and the record of what you allowed each of them (integrations/installed.json and integrations/grants.json): another version of Orivon wrote them, or they cannot be read')
-    expect(both).toContain('move integrations/installed.json and integrations/grants.json out of the profile folder to start with new ones')
+    expect(both).toContain('the list of integrations you installed and the record of what you allowed each of them (integrations/installed.json and integrations/grants.json): another version of Orivon wrote them, or they are cut or damaged')
+    expect(both).toContain('start with new lists')
+    expect(both).not.toContain('Try again')
+  })
+
+  it('say that the built-ins run as shipped while builtins.json is blocked, and never that nothing changed', () => {
+    const words = blockedWords(['builtins.json'])
+    expect(words).toContain('run as Orivon ships them, so one you turned off may run until the list is mended')
+    expect(words).not.toMatch(/nothing (has )?changed|no integration is changed/)
+  })
+
+  it('give a card for each file the full cost of a new list: what it stops listing and what it may forget', () => {
+    for (const file of ['installed.json', 'grants.json', 'builtins.json'] as const) {
+      const item = blockedItem(file)
+      expect(item.path).toBe(`integrations/${file}`)
+      expect(item.confirm).toContain(`integrations/${file}.set-aside-`)
+      expect(item.confirm).toContain('stops listing')
+      expect(item.confirm).toContain('may forget')
+      expect(item.confirm).toContain('Press again')
+    }
+    expect(blockedItem('installed.json').confirm).toContain('Account key pins')
+    expect(blockedItem('installed.json', 'installed.json.set-aside-1')).toMatchObject({ movedTo: 'installed.json.set-aside-1', moved: expect.stringContaining('start it again') })
   })
 })

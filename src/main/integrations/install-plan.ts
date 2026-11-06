@@ -197,7 +197,7 @@ export type InstallPlanResult =
 
 export interface InstallPlanDeps {
   readonly loader: Pick<Loader, 'readManifest'> & Partial<Pick<Loader, 'pinFor'>>
-  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'revocationFor' | 'holdsUnreadableId' | 'roomForRows'> & Partial<Pick<IntegrationsService, 'blockedFiles'>>
+  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'revocationFor' | 'holdsUnreadableId' | 'roomForRows' | 'blockedFiles' | 'noteBlocked'>
   readonly standards: StandardsRead
   readonly softeningFor: SofteningLookup
   readonly now: () => number
@@ -340,8 +340,11 @@ export async function buildInstallPlan (deps: InstallPlanDeps, request: InstallP
   if (read.kind === 'website') return { ok: false, refusal: noIntegrations(request.hintedUrl) }
   const origin = read.canonicalOrigin
   // Before the question: a file that cannot be written would take the answer and lose it, or write over what the version that made the file can read.
-  const blocked = deps.integrations.blockedFiles?.() ?? []
-  if (blocked.length > 0 && isPersistableOrigin(origin)) return { ok: false, refusal: listUnreadable(blockedWords(blocked)) }
+  const blocked = deps.integrations.blockedFiles()
+  if (blocked.length > 0 && isPersistableOrigin(origin)) {
+    deps.integrations.noteBlocked()
+    return { ok: false, refusal: listUnreadable(blockedWords(blocked)) }
+  }
   const declared = read.manifest.integrations ?? []
   if (declared.length === 0) return { ok: false, refusal: noIntegrations(origin) }
   const missing = (request.ids ?? []).find((id) => !declared.some((declaration) => declaration.id === id))

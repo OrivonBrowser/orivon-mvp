@@ -9,6 +9,7 @@ import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import type { Loader } from '../../loader/index.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import type { DialogCaller } from '../consent/request-grant.js'
+import { blockedWords } from '../integrations/blocked-lists.js'
 import { privateWindow, unreadableEntry } from '../integrations/install-refusals.js'
 import type { AddOneReply } from '../integrations/install-entry-points.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
@@ -61,7 +62,7 @@ export function widgetQuestion (widget: IntegrationWidget, origin: string): Ques
 
 export interface WidgetAdderDeps {
   readonly loader: Pick<Loader, 'readManifest'>
-  readonly integrations: Pick<IntegrationsService, 'change' | 'entries' | 'privateSession' | 'holdsUnreadableId'>
+  readonly integrations: Pick<IntegrationsService, 'change' | 'entries' | 'privateSession' | 'holdsUnreadableId' | 'wouldRefuse' | 'blockedFiles'>
   readonly ask: (caller: DialogCaller | undefined, spec: QuestionSpec) => Promise<QuestionResult>
   readonly now: () => number
 }
@@ -85,10 +86,14 @@ export function createWidgetAdder (deps: WidgetAdderDeps): WidgetAdder {
       const id = `${read.canonicalOrigin}#${rowId}`
       if (deps.integrations.entries().some((entry) => entry.id === id)) return refused(`${widget.name} is already added.`)
       if (deps.integrations.holdsUnreadableId(id)) return refused(unreadableEntry(widget.name).words)
+      const edit = (entries: readonly IntegrationEntry[]) => addWidget(entries, { origin: read.canonicalOrigin, widget, installedAt: deps.now() })
+      // Before the question: a widget that cannot be written down would be asked about for nothing.
+      if (deps.integrations.wouldRefuse(edit) === 'list-unreadable') return refused(blockedWords(deps.integrations.blockedFiles()))
       const answer = await deps.ask(caller, widgetQuestion(widget, read.canonicalOrigin))
       if (answer.response !== ADD) return { outcome: 'cancelled' }
-      const added = deps.integrations.change((entries) => addWidget(entries, { origin: read.canonicalOrigin, widget, installedAt: deps.now() }))
-      return added.ok ? { outcome: 'installed' } : refused('Orivon could not add it.')
+      const added = deps.integrations.change(edit)
+      if (added.ok) return { outcome: 'installed' }
+      return refused(added.reason === 'list-unreadable' ? blockedWords(deps.integrations.blockedFiles()) : 'Orivon could not add it.')
     }
   }
 }

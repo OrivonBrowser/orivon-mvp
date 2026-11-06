@@ -35,6 +35,12 @@ export interface InstalledFile {
   readonly handBack: readonly GroupRef[]
 }
 
+/** What a save is given: the choices for the built-ins and the rows. */
+export interface Saved {
+  readonly choices: readonly BuiltInChoice[]
+  readonly installed: readonly IntegrationEntry[]
+}
+
 /** The change could not be kept. */
 export class RegistryStoreError extends Error {}
 
@@ -150,6 +156,11 @@ export class RegistryStore {
     return this.#unreadOrigins
   }
 
+  /** Whether a row this build could not read may be the site `origin`'s: one names it, or the whole list cannot be used and may hold anything. */
+  holdsUnreadable (origin: string): boolean {
+    return this.#blocked.has(INSTALLED_FILE) || this.#unreadOrigins.has(origin)
+  }
+
   /** The ids of the rows this build could not read, as the file wrote them: an integration with one of these ids is in the browser already. */
   get unreadIds (): ReadonlySet<string> {
     return new Set(this.#layout.unread.flatMap((row) => row.id === undefined ? [] : [row.id]))
@@ -160,6 +171,8 @@ export class RegistryStore {
    * should (a widget, which runs as its site, needs none). With one that does, nothing may be concluded about which principals of the site are not installed.
    */
   unreadPrincipalsOf (origin: string): { readonly principals: readonly string[], readonly unnamed: boolean } {
+    // A list this build cannot use may name any integration of any site, so none can be told from the ones that are not installed.
+    if (this.#blocked.has(INSTALLED_FILE)) return { principals: [], unnamed: true }
     const rows = this.#layout.unread.filter((row) => row.origins.includes(origin))
     return { principals: [...new Set(rows.flatMap((row) => row.principals))], unnamed: rows.some((row) => row.unnamed) }
   }
@@ -202,6 +215,15 @@ export class RegistryStore {
     const composed = composeInstalled(installed.filter(isKept), this.#layout)
     this.#write(INSTALLED_FILE, composed.text)
     this.#layout = composed.layout
+  }
+
+  /**
+   * Whether saving `to` would record anything that saving `from` does not: a built-in's place or switch, a row of a kept address. A row that survives
+   * no restart (a loopback or plain-http address, an extension) records nothing, so a change that leaves both the same can be held in memory
+   * while a file cannot be used.
+   */
+  records (from: Saved, to: Saved): boolean {
+    return serializeBuiltInChoices(from.choices) !== serializeBuiltInChoices(to.choices) || composeInstalled(from.installed.filter(isKept), this.#layout).text !== composeInstalled(to.installed.filter(isKept), this.#layout).text
   }
 
   #read (name: BlockedFile): StoredFile {
