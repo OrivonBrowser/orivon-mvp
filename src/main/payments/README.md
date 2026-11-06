@@ -21,7 +21,7 @@ executors of the direct transfer, of the Boltz swap, of THORChain and of Uniswap
 | `payment-rules-settings.ts` | `createPaymentRulesSettings`: what the Integrations page may do with the rules, the store's checks plus the ones that need the browser's facts (a rule can name only a facilitator that has a row and a shielding protocol a facilitator that is on offers) |
 | `thorchain-source.ts` | THORChain's row and `FacilitatorSource` |
 | `uniswap-source.ts` | Uniswap's row and `FacilitatorSource`: a coin and the pinned tokens, never the wrapped coin |
-| `holdings.ts` | `createHoldings`: the Ether and the pinned tokens read as `internal:payments` for the paying site, and the Bitcoin a payment can spend (the coins of the receive address it pays from and of its change address); `firstHoldingsAccount` picks the Account the popover shows first; `mainAccountName` names the Account that answers for a code, which a Boltz swap keeps |
+| `holdings.ts` | `createHoldings`: the Ether and the pinned tokens read as `internal:payments` for the paying site, and the Bitcoin a payment can spend (the coins of the receive address it pays from, of its change address and of the addresses the wallet took for the person's own receiving, a Boltz refund's); `firstHoldingsAccount` picks the Account the popover shows first; `mainAccountName` names the Account that answers for a code, which a Boltz swap keeps |
 | `runner.ts` | `createPaymentRunner`: carries a confirmed payment out leg by leg while the browser runs and takes it up again at the next launch; it re-exports the names of `confirmed-payment.ts` |
 | `confirmed-payment.ts` | `PaymentPlan`, `ConfirmedPayment` and `confirmedPayment`, the only way to make what the runner's `begin` accepts (a Lightning invoice in the all-capitals form of a QR code is kept in lower case), and `isConfirmedPayment`, which `begin` asks |
 | `leg-states.ts` | the states of a leg and the only moves between them (`step`), and `eventForPhase`, which turns an executor's phase into a move |
@@ -190,11 +190,16 @@ included, before any leg is carried on. A facilitator that pays by a contract of
 in the payout's input.
 
 **A payment is made from the first address of the main group.** The holdings count the Ether and the tokens of the first 20 main addresses of the chain, and the Bitcoin
-of the paying address and its change address alone, which is all a payment can build from: a coin at another address of the person's own, a Boltz refund's included,
-is in the wallet's total and not in the holdings, so the planner offers no route it could not pay. The holdings do not ask the balance reader for Bitcoin at
-all (`BalanceQuery.chains` names Ethereum alone): only the spendable reader reads Bitcoin, and it reads the paying address and its change address and no other. The executor checks the
-paying address's own balance before it asks for a signature and refuses when it does not hold enough, so a person whose funds sit on other
-addresses is told so after Pay.
+of the paying address, its change address and the addresses the wallet took for the person's own receiving (a Boltz refund's, unless a separate group holds the index),
+which is all a payment can build from, so the planner offers no route it could not pay and a refunded coin funds the next payment. The payment that spends a
+refund's coin names its index to the sealed signer, which derives the key and signs only when it is the key the input's script pays to; the change still goes to the
+change address of the paying address. The holdings do not ask the balance reader for Bitcoin at
+all (`BalanceQuery.chains` names Ethereum alone): only the spendable reader reads Bitcoin, and it reads the paying address, its change address and those refund addresses and no other. The coins counted are the largest ones one payment can prove and fit: the
+funding transaction of each P2WPKH input is read for the build, at most 25 of them (the bound counts a Taproot input's transaction too, though the build reads none for it), and a transaction has at most 100 inputs, so the holdings and the
+executor take the same set (`buildableCoins`) and count no coin that one build cannot prove or fit. The network fee is not reserved, so a payment of the whole sum can still be refused when the build adds it. A refund address that cannot be read, because the node did
+not answer, the limit on the paying site's reads was reached or the 16 reads in flight that the payments share across sites were taken, holds nothing in that read; the paying address and its change address must be read or the read fails.
+Each node read has its own deadline, and the holdings' whole read of the coins has one budget of the same length: a refund address a slow node has not answered by then holds nothing, and the paying address and its change address must still be read. The executor reads the same coins before it asks for a signature and refuses when they do not hold
+enough, so a person whose funds sit on addresses a payment cannot spend is told so after Pay.
 
 **A leg is rated for the contracts its signatures are for, and the word is the quoter's.** `leg-scores.ts` takes the contract from `Leg.target` and the chain
 from the asset the person spends, and for a token swapped through the Uniswap router adds Permit2, whose allowance to the router the leg signs and which outlives the swap; it asks the person's providers for the operation score of each contract's CAIP-10 account (the lookup a confirmation uses, with the same

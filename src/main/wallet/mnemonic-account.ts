@@ -4,6 +4,7 @@ import { bytesToHex } from '@noble/hashes/utils.js'
 import type { AccountDescriptor } from '../../contracts/index.js'
 import { CIPHER_SCHEME } from '../../wallet/account.js'
 import type { AccountProvider, AccountRefusal, AccountSummary, CipherRequest, CipherResult, KeyRequest, KeyResult, RemoveResult, SignRequest, SignResult } from '../../wallet/account.js'
+import { readOwnIndexes } from '../../wallet/btc/btc-paths.js'
 import { offersCipher } from '../../wallet/descriptor.js'
 import { keyListMatches } from '../../wallet/key-list.js'
 import { entropyFromPhrase } from '../../wallet/keys/mnemonic.js'
@@ -137,7 +138,9 @@ export function createMnemonicAccount (deps: MnemonicAccountDeps): AccountProvid
       if ((chain !== undefined && request.context?.chain !== chain) || (network !== undefined && request.context?.network !== network)) return refused('unsupported')
       if ((request.context?.chain !== undefined && !isWord(request.context.chain)) || (request.context?.network !== undefined && !isWord(request.context.network))) return refused('unsupported')
       const context = { ...(isWord(request.context?.chain) ? { chain: request.context.chain } : {}), ...(isWord(request.context?.network) ? { network: request.context.network } : {}) }
-      const outcome = await call(accountId, { kind: 'sign', scheme: request.scheme, path: request.path, payloadType: request.payloadType, payload: request.payload, context })
+      const ownIndexes = readOwnIndexes(request.ownIndexes)
+      if (ownIndexes === null) return refused('failed')
+      const outcome = await call(accountId, { kind: 'sign', scheme: request.scheme, path: request.path, payloadType: request.payloadType, payload: request.payload, context, ...(ownIndexes.length === 0 ? {} : { ownIndexes }) })
       if (!outcome.ok) return failure(outcome)
       return 'result' in outcome && outcome.result.kind === 'sign' ? { ok: true, signature: outcome.result.signature } : refused('failed')
     },

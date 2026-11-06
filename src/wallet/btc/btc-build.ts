@@ -3,7 +3,7 @@
 import { hex } from '@scure/base'
 import { Transaction } from '@scure/btc-signer'
 import { decodeAddress, dustLimit, encodeAddress, inputVBytes, outputVBytes, scriptKind, scriptOfKey, xOnlyOf, type BtcNetwork } from './btc-address.js'
-import { btcPath, KIND_OF_PURPOSE, parseBtcPath, schemeOfPurpose, type BtcPath } from './btc-paths.js'
+import { btcPath, KIND_OF_PURPOSE, parseBtcPath, readOwnIndexes, schemeOfPurpose, type BtcPath } from './btc-paths.js'
 import { selectCoins } from './coin-select.js'
 import { attachProof, MAX_PSBT_INPUTS, MAX_PSBT_OUTPUTS, pathSegments } from './psbt-inspect.js'
 
@@ -16,6 +16,11 @@ export interface BuildDeps {
   readonly publicKey: (scheme: string, path: string) => Promise<Uint8Array | null>
   /** The bytes of a transaction by id, from the Bitcoin network read; null when unknown. */
   readonly getTransaction: (txid: string) => Promise<Uint8Array | null>
+  /**
+   * Receive indexes of the account, beside the site's own, whose coins the person's payment may spend. Given to the payments caller alone, from
+   * the addresses the wallet took for the person's own receiving; a caller given none builds from the two addresses of its own index.
+   */
+  readonly ownIndexes?: readonly number[]
 }
 
 export const MIN_FEE_RATE = 0.1
@@ -28,6 +33,27 @@ const MAX_SATS = 2_100_000_000_000_000
 const BASE_VBYTES = 11
 const SEQUENCE_REPLACEABLE = 0xfffffffd
 const TXID = /^[0-9a-f]{64}$/
+
+/**
+ * The coins one payment can be built from, of the `coins` held: the largest ones whose funding transactions a build proves (`MAX_PROOF_READS` of
+ * them, a transaction counted once for all the coins it funds) and that one transaction has room for (`MAX_PSBT_INPUTS`). A payment built from
+ * these always has the proof of each input, and a sum of these is what a build can pay, so a planner that counts them counts no coin that one build
+ * cannot prove or fit (the network fee is not reserved). The largest first; coins of the same size by their outpoint, so the same coins are chosen whatever order they come in.
+ */
+export function buildableCoins<T extends Pick<CoinArg, 'txid' | 'index' | 'sats'>> (coins: readonly T[]): T[] {
+  const ordered = [...coins].sort((a, b) => b.sats - a.sats || (`${a.txid}:${String(a.index)}` < `${b.txid}:${String(b.index)}` ? -1 : 1))
+  const proven = new Set<string>()
+  const kept: T[] = []
+  for (const coin of ordered) {
+    if (kept.length >= MAX_PSBT_INPUTS) break
+    if (!proven.has(coin.txid)) {
+      if (proven.size >= MAX_PROOF_READS) continue
+      proven.add(coin.txid)
+    }
+    kept.push(coin)
+  }
+  return kept
+}
 
 export interface RecipientArg { readonly script: Uint8Array, readonly amount: bigint }
 export interface CoinArg { readonly txid: string, readonly index: number, readonly sats: number, readonly address: string }
@@ -63,9 +89,9 @@ export function dataScriptOf (data: Uint8Array): Uint8Array {
 }
 
 /**
- * The key behind each coin, when the coin pays to one of the two addresses the site chose: its receive address and the
- * change address at the same index. A coin anywhere else in the account is refused, so a build never tells a site
- * whether an address it names belongs to the person.
+ * The key behind each coin, when the coin pays to one of the two addresses the site chose (its receive address and the
+ * change address at the same index) or, for a caller given `deps.ownIndexes`, to the receive address at one of those. A coin
+ * anywhere else in the account is refused, so a build never tells a site whether an address it names belongs to the person.
  */
 async function ownCoins (coins: readonly CoinArg[], from: BtcPath, network: BtcNetwork, change: Key, deps: BuildDeps): Promise<OwnCoin[] | null> {
   const kind = KIND_OF_PURPOSE[from.purpose]
@@ -75,10 +101,22 @@ async function ownCoins (coins: readonly CoinArg[], from: BtcPath, network: BtcN
   const keys = new Map<string, Key>([[hex.encode(change.script), change]])
   if (receiveKey !== null && receiveScript !== null) keys.set(hex.encode(receiveScript), { parts: receiveParts, publicKey: receiveKey, script: receiveScript })
   const own: OwnCoin[] = []
+  let widened = false
   for (const coin of coins) {
     const decoded = decodeAddress(coin.address)
     if (decoded === null || decoded.network !== network || scriptKind(decoded.script) !== kind) return null
-    const key = keys.get(hex.encode(decoded.script))
+    let key = keys.get(hex.encode(decoded.script))
+    if (key === undefined && !widened) {
+      // The keys of the extra indexes are asked for once, and only when a coin is not at the site's own two addresses.
+      widened = true
+      for (const index of readOwnIndexes(deps.ownIndexes) ?? []) {
+        const parts: BtcPath = { ...from, chain: 0, index }
+        const publicKey = await deps.publicKey(schemeOfPurpose(from.purpose), btcPath(parts))
+        const script = publicKey === null ? null : scriptOfKey(publicKey, kind)
+        if (publicKey !== null && script !== null && !keys.has(hex.encode(script))) keys.set(hex.encode(script), { parts, publicKey, script })
+      }
+      key = keys.get(hex.encode(decoded.script))
+    }
     if (key === undefined) return null
     own.push({ coin, ...key })
   }

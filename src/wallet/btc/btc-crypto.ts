@@ -7,7 +7,7 @@ import { BTC_PSBT, BTC_BIP322, BTC_SWAP_REFUND } from '../sign-payloads/btc.js'
 import { decodeAddress, encodeAddress, networkAccepts, scriptKind, scriptOfKey, type BtcNetwork } from './btc-address.js'
 import { BTC_CODE, parseFormat, swapRefundPath, type BtcFormat } from './btc-address-lists.js'
 import { buildTransaction, MAX_DATA_BYTES, MAX_PROOF_READS, type BuildDeps, type BuildInput, type CoinArg, type RecipientArg } from './btc-build.js'
-import { btcPath, coinOf, ECDSA_SCHEME, KIND_OF_PURPOSE, parseBtcPath, schemeOfPurpose } from './btc-paths.js'
+import { btcPath, coinOf, ECDSA_SCHEME, KIND_OF_PURPOSE, parseBtcPath, readOwnIndexes, sameAccount, schemeOfPurpose } from './btc-paths.js'
 import { messagePayload } from './message-frame.js'
 import { attachProof, derivationsOf, MAX_PSBT_BYTES, readPsbt, viewInputsForFee } from './psbt-inspect.js'
 import { inspectSwapRefund, withRefundPayee } from './swap-refund.js'
@@ -112,13 +112,30 @@ export function createBtcCrypto (deps: BuildDeps): BtcCrypto {
     }
   }
 
+  /** The indexes of `deps.ownIndexes` that an input of the PSBT names the receive key of, in the request's own account: all the signer is asked to sign beside the request's index. */
+  const refundIndexesNamedBy = (tx: NonNullable<ReturnType<typeof readPsbt>>, from: SigningSource): number[] => {
+    const allowed = new Set(readOwnIndexes(deps.ownIndexes) ?? [])
+    const requested = parseBtcPath(from.path)
+    if (allowed.size === 0 || requested === null) return []
+    const named = new Set<number>()
+    for (let at = 0; at < tx.inputsLength; at += 1) {
+      const origins = derivationsOf(tx.getInput(at))
+      for (const entry of [...origins.ecdsa, ...origins.taproot]) {
+        const parts = parseBtcPath(entry.path)
+        if (parts !== null && parts.chain === 0 && sameAccount(parts, requested) && allowed.has(parts.index)) named.add(parts.index)
+      }
+    }
+    return [...named].sort((a, b) => a - b)
+  }
+
   const prepareTransaction = async (args: readonly PlainValue[], from: SigningSource, network: BtcNetwork): Promise<PrepareResult> => {
     const psbt = args[0]
     if (args.length !== 1 || !(psbt instanceof Uint8Array) || psbt.length > MAX_PSBT_BYTES) return refuse('bad-arguments')
     const tx = readPsbt(psbt)
     if (tx === null) return refuse('bad-arguments')
     await fillProofs(tx)
-    return { ok: true, request: { scheme: schemeFor(from), path: from.path, payloadType: BTC_PSBT, payload: tx.toPSBT(0), context: contextFor(network) } }
+    const named = refundIndexesNamedBy(tx, from)
+    return { ok: true, request: { scheme: schemeFor(from), path: from.path, payloadType: BTC_PSBT, payload: tx.toPSBT(0), context: contextFor(network), ...(named.length === 0 ? {} : { ownIndexes: named }) } }
   }
 
   /**
