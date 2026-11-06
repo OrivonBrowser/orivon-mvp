@@ -88,6 +88,19 @@ describe('what a Delete does with the libraries of a site that holds a record th
     expect(forgetSite).not.toHaveBeenCalled()
   })
 
+  it.each(['builtins.json', 'grants.json'])('lets go of no shared copy of any site while %s cannot be used at all', async (blocked) => {
+    const userData = profileWith('{"version":1,"grants":[]}')
+    expect(createIntegrationsService({ userData, privateSession: false, log: () => {} }).change((rows) => add(rows, installed(adder, keysOf(adder)[0] ?? '', ORIGIN))).ok).toBe(true)
+    writeFileSync(join(userData, 'integrations', blocked), '{"version":2}')
+    const service = createIntegrationsService({ userData, privateSession: false, log: () => {} })
+    expect(service.blockedFiles()).toEqual([blocked])
+    expect(service.holdsUnreadable(ORIGIN)).toBe(false)
+    const named = namedLibraries(service, ORIGIN, [`${ORIGIN}#adder`])
+    const forgetSite = vi.fn(async () => {})
+    await sharedLibrariesStep({ integrations: () => service, libraries: () => ({ forgetSite }), chosen: [], named }).run(ORIGIN)
+    expect(forgetSite).not.toHaveBeenCalled()
+  })
+
   it('names it and lets go of its copy once no record is kept', async () => {
     const service = withLibrary(record(''))
     const named = namedLibraries(service, ORIGIN, [`${ORIGIN}#adder`])

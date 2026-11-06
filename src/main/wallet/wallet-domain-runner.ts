@@ -72,6 +72,7 @@ export function walletDomainFor (ctx: SubsystemContext, services: Pick<ShellServ
         const result = ctx.integrations?.change((entries) => makeDefault(entries, { id: listId, key: code }))
         return result?.ok === true ? true : result?.reason === 'list-unreadable' ? 'list-unreadable' : false
       },
+      defaultRefused: (code, listId) => ctx.integrations?.wouldRefuse((entries) => makeDefault(entries, { id: listId, key: code })) === 'list-unreadable',
       favicon: (origin) => faviconOf(services.windows, origin),
       display: formatOriginForDisplay
     },

@@ -73,7 +73,7 @@ export function noteSparedByKeptRows (integrations: Pick<IntegrationsService, 'h
 }
 
 export interface SharedLibrariesDeps {
-  readonly integrations: () => Pick<IntegrationsService, 'entries' | 'privateSession' | 'holdsUnreadable'> | undefined
+  readonly integrations: () => Pick<IntegrationsService, 'entries' | 'privateSession' | 'holdsUnreadable' | 'blockedFiles'> | undefined
   readonly libraries: () => Pick<LibraryStore, 'forgetSite'> | undefined
   /** The ids of the integrations the person ticked. */
   readonly chosen: readonly string[]
@@ -91,7 +91,8 @@ export function sharedLibrariesStep (deps: SharedLibrariesDeps): DeleteStep {
     name: 'shared libraries',
     run: async (origin) => {
       const registry = deps.integrations()
-      if (registry?.holdsUnreadable(origin) === true) return
+      // A file of the registry that cannot be used makes the removal of an integration of the site refuse; the copy it uses is not taken away before that is known.
+      if (registry?.holdsUnreadable(origin) === true || (registry?.blockedFiles().length ?? 0) > 0) return
       await deps.libraries()?.forgetSite(origin, sparedCopies(registry, origin, deps.chosen, deps.named))
     }
   }

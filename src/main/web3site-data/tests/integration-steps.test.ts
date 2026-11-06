@@ -312,7 +312,7 @@ describe('the shared libraries a Delete lets go of', () => {
   const withLibrary = (): IntegrationEntry[] => [...profile(), { ...row(`${ORIGIN}#adder`, 'library', 'adder'), declaration: { type: 'library', id: 'adder', name: 'adder', hash: 'a'.repeat(64) } } as unknown as IntegrationEntry]
   const stepOf = (held: boolean, forgetSite: (origin: string, spare?: ReadonlySet<string>) => Promise<void>, chosen: readonly string[] = [SCORE, DASH, FEED]) => {
     const entries = withLibrary()
-    const registry = { entries: () => entries, privateSession: false, holdsUnreadable: () => held }
+    const registry = { entries: () => entries, privateSession: false, holdsUnreadable: () => held, blockedFiles: () => [] }
     const named = namedLibraries(registry, ORIGIN, [`${ORIGIN}#adder`])
     return { named, step: sharedLibrariesStep({ integrations: () => registry, libraries: () => ({ forgetSite }), chosen, named }) }
   }
