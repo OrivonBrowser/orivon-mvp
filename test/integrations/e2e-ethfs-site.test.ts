@@ -308,8 +308,9 @@ it('shows a page kept on chain as its source and sends the frame nowhere, and sp
 
   // A name the manifest lists is shown with its hidden characters spelled out, so it cannot read as another.
   await go('#/uploads')
-  await view.waitForSelector('section.upload .tree', { timeout: 30_000 })
-  const names = await view.locator('section.upload .node-name').allTextContents()
+  // The newest upload is the first on the list; an upload the person turned down before is listed too, and its tree is ready sooner.
+  await view.waitForSelector('section.upload:first-child .tree', { timeout: 30_000 })
+  const names = await view.locator('section.upload:first-child .node-name').allTextContents()
   expect(names).toContain('photo\\u{202e}gpj.exe')
   expect(names.join('')).not.toContain('\u202e')
   expect(await noNativeDialogs(app)).toEqual([])
