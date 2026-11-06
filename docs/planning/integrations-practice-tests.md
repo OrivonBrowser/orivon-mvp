@@ -5546,6 +5546,19 @@ PT-FX-94-3  A grants file of an integration that runs for one site, which the br
   Status:    open
 ````
 
+````
+PT-FX-94-4  A wallet whose saved accounts the browser cannot use says so on the accounts page and on its row, and removing an account takes every record of its id with it, on Windows and macOS
+  Added:     2026-11-06, FX-94, branch wip/int-FX-94
+  Check:     With every account record of the profile's wallet/keystore.json changed so that the browser cannot read it, the accounts page lists none and says how many are kept, and the row of the built-in Account on orivon://integrations needs setup in words that say the saved accounts could not be read; and with a second record that repeats the id of a readable account, removing that account leaves neither record in the file.
+  Why here:  The unit tests call the keystore and the health directly; only the real pages show the notice and the row in the words a person reads, and only a real keyring shows that the readable account still opens after a removal rewrote the file around the records it keeps.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the system's keyring unlocked. Open orivon://wallet, create a second account, quit. Keep a copy of wallet/keystore.json. First file: change "words" to 36 in every account record. Second file (from the copy): copy the whole record of the first account to after the second and change its "label" to "Repeat" and the first character of its "sealed" to another letter.
+  Steps:     1. With the first file, start the browser, open orivon://wallet and then orivon://integrations, and read the row of the built-in Account. 2. Quit, put the second file in place, start the browser, open orivon://wallet and remove the first account. 3. Quit and read wallet/keystore.json.
+  Expected:  Step 1: the accounts page lists no account and says that two saved accounts are in a form this version cannot use and stay in the file; the row needs setup with the words "the saved accounts could not be read by this version of Orivon (2 kept as they are)". Step 2: the page lists the two accounts and no "Repeat". Step 3: keystore.json holds the second account only, with no record labelled "Repeat".
+  Failure:   The page listing no account and saying nothing in step 1: the kept accounts are invisible. The record "Repeat" in the file in step 3: a second key can take the id over at the next start. A file named keystore.json.unreadable-<time>: a record set the whole file aside.
+  Evidence:  A screenshot of the accounts page and of the row in step 1, the text of keystore.json after step 3 and the listing of the folder, on each system
+  Status:    open
+````
+
 ### FX-98 The small stores of the registry and the verifier keep every record this build cannot read, and a forget takes everything under its key
 
 ````
@@ -5584,15 +5597,6 @@ PT-FX-98-3  Code storage stops, and a Delete says so, while code-partitions.json
   Expected:  Step 1 or 2: the report lists one line that says code storage is stopped because the file of the code partitions cannot be used and that clearing the cached data starts it again. Step 2: the Delete says it could not finish a step of the fixture site's code. Step 3: the file is exactly as typed. Step 4: the file has no "version":3 and the report no longer lists the line after a Delete of the fixture site.
   Failure:   The file rewritten in step 3: a save wrote over a file of a version this build does not know. A Delete that ends with no word about code in step 2: the store named a partition from generation 0 and reused the name a Delete retired. The line still listed after step 4: the clear did not replace the file.
   Evidence:  The text of verifier/code-partitions.json before step 1, after step 3 and after step 4, the lines of orivon://report and a screenshot of the Delete's answer in step 2, on each system
-````
-PT-FX-94-4  A wallet whose saved accounts the browser cannot use says so on the accounts page and on its row, and removing an account takes every record of its id with it, on Windows and macOS
-  Added:     2026-11-06, FX-94, branch wip/int-FX-94
-  Check:     With every account record of the profile's wallet/keystore.json changed so that the browser cannot read it, the accounts page lists none and says how many are kept, and the row of the built-in Account on orivon://integrations needs setup in words that say the saved accounts could not be read; and with a second record that repeats the id of a readable account, removing that account leaves neither record in the file.
-  Why here:  The unit tests call the keystore and the health directly; only the real pages show the notice and the row in the words a person reads, and only a real keyring shows that the readable account still opens after a removal rewrote the file around the records it keeps.
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the system's keyring unlocked. Open orivon://wallet, create a second account, quit. Keep a copy of wallet/keystore.json. First file: change "words" to 36 in every account record. Second file (from the copy): copy the whole record of the first account to after the second and change its "label" to "Repeat" and the first character of its "sealed" to another letter.
-  Steps:     1. With the first file, start the browser, open orivon://wallet and then orivon://integrations, and read the row of the built-in Account. 2. Quit, put the second file in place, start the browser, open orivon://wallet and remove the first account. 3. Quit and read wallet/keystore.json.
-  Expected:  Step 1: the accounts page lists no account and says that two saved accounts are in a form this version cannot use and stay in the file; the row needs setup with the words "the saved accounts could not be read by this version of Orivon (2 kept as they are)". Step 2: the page lists the two accounts and no "Repeat". Step 3: keystore.json holds the second account only, with no record labelled "Repeat".
-  Failure:   The page listing no account and saying nothing in step 1: the kept accounts are invisible. The record "Repeat" in the file in step 3: a second key can take the id over at the next start. A file named keystore.json.unreadable-<time>: a record set the whole file aside.
-  Evidence:  A screenshot of the accounts page and of the row in step 1, the text of keystore.json after step 3 and the listing of the folder, on each system
   Status:    open
 ````
+
