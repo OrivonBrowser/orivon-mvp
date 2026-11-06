@@ -84,7 +84,8 @@ describe('Bitcoin: the planner and the executor agree on the fee', () => {
         }
       }
     }
-  })
+    // About a thousand payments are planned and built, one per amount across the boundary: more than five seconds on a loaded machine.
+  }, 60_000)
 
   it('offers no more than the executor would build when the rate is a whole number, for any payee', async () => {
     // The planner prices the payee at the largest output; a smaller payee leaves the executor room the planner did not count, never the other way.
