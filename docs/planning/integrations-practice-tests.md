@@ -6127,3 +6127,97 @@ PT-S11-21c-3  A node whose wallet holds coins spends nothing by itself, over hal
   Evidence:  The explorer's list for the address, the report's block, the fixture page's three results and the node's log around the end of step 2
   Status:    open
 ````
+### S11-26c A metered call that ends with no report counts the most it could have used, its input included
+
+````
+PT-S11-26c-1  A request that names one token of output and carries a large input, cancelled after its first item, is counted for the input the service billed
+  Added:     2026-11-06, S11-26c, branch wip/int-S11-26c
+  Check:     That the count of such a call is at or above the input tokens the person's service billed for it, and that the bound is reached by cancelling and never by reading to the end
+  Why here:  The tests count against a model that answers from a script and a bound worked out from bytes. Only a real service shows what it bills for the same request (its own tokenizer, its own framing, a prompt it adds), and that a cancelled call is billed for the whole input
+  Setup:     A build of this branch on Windows, macOS and Linux with a real AI model connected by key, a bare site on a loopback address that holds the respond group of LLM_0_1 under a daily budget of 1,000,000 through the developer-only grant, a page with a Send button that calls handle.respond with maxOutputTokens 1 and a prompt of 300 KiB of ordinary English text, reads one item and cancels, and the service's own usage page or request log
+  Steps:     1. Press Send once. 2. Read the input tokens the service billed for that request. 3. Read orivon://report, technical details, for the entry of LLM_0_1 and respond. 4. Repeat with a prompt of 300 KiB of Chinese text and with a prompt of 300 KiB of random base64
+  Expected:  Step 3 and 4: used is at or above the input tokens billed in step 2 for each prompt, and below that figure plus 8,192 plus 1,500
+  Failure:   A count below the billed input tokens: the bytes of a request are not an upper bound of its tokens for that text, which is the claim the count rests on. A count more than a few thousand above the bytes of the request: something other than the request is being counted
+  Evidence:  The input tokens the service billed for each prompt, the used figure of the report for each, and the size of each prompt in bytes, on each system
+  Status:    open
+
+PT-S11-26c-2  The most one image is counted at, 50,000, is at or above what each connected service bills for the largest image it accepts
+  Added:     2026-11-06, S11-26c, branch wip/int-S11-26c
+  Check:     That the ceiling stated in the module for one image is not below what OpenAI, Anthropic and Gemini bill for an image of the sizes that bill the most, and that the documented figures it was set from still hold
+  Why here:  The ceiling was set from each vendor's documentation, read on one day, and the documentation of image tokens is rewritten as models change. Only a real call with a real picture of the largest accepted size shows what is billed today, and only a model the person has actually connected is worth checking
+  Setup:     The setup of PT-S11-26c-1, with a connection of each service the person has a key for, a PNG of 8000 by 8000 pixels, one of 2048 by 768, and one of 1 by 1, and in each service's own model list the oldest and the newest vision model
+  Steps:     1. For each service, model and picture, send one request with that picture alone and maxOutputTokens 1, and note the input tokens the service reports. 2. Send the same request from a page, cancel it after its first item, and note the figure the report shows for that holder
+  Expected:  Step 1: no input token figure above 50,000 for a picture alone, whatever the service. Step 2: the report's used figure at or above the figure of step 1 for the same call
+  Failure:   A figure above 50,000 for one picture: the ceiling does not hold for that model, and the module's number and the table of the decision record are raised. A used figure under the billed one: the images are counted below what they cost
+  Evidence:  The service, model, picture size, billed input tokens and the report's figure, one row each
+  Status:    open
+
+PT-S11-26c-3  What a hosted service adds to a call that the request does not show is within the 1,000 the browser adds
+  Added:     2026-11-06, S11-26c, branch wip/int-S11-26c
+  Check:     That the input tokens a hosted service bills for a request that offers tools exceed the tokens of the request's own text by no more than the overhead the browser declares for the connection
+  Why here:  The 804 tokens of the largest prompt for tools come from a vendor page. Only a real request with a tool, compared with the same request counted by the service's own token counter, shows what the service adds today for the models the person uses
+  Setup:     The setup of PT-S11-26c-1, with one tool whose parameters are the empty object, and the service's own counter of input tokens where it has one
+  Steps:     1. Send one request with the text "hi" and no tool, reading the input tokens the service reports. 2. Send the same request with the one tool and read the figure again. 3. Subtract the two, and subtract from the second the tokens the tool's own name, description and parameters come to by the service's counter
+  Expected:  Step 3: at most 1,000 for every model of every hosted connection tried
+  Failure:   More than 1,000: a service adds more than the browser counts, and the declared overhead is raised for that kind of connection
+  Evidence:  The service, model and the three figures
+  Status:    open
+````
+### S11-17 A site previews a folder it kept in a tab that says Preview, reaches nothing and leaves nothing behind: the real node serves it, the real network sees nothing of it, and the real disk keeps no trace
+
+````
+PT-S11-17-1  The folder a person built is previewed on every system, and a script in it that tries every way out is seen by no machine on the network
+  Added:     2026-11-06, S11-17, branch wip/int-S11-17
+  Check:     That a preview opened from a real site, over the real IPFS node, shows the folder's page, style sheet and images on Windows, macOS and Linux, and that a script in the folder which tries fetch, a WebSocket, an image, a form, a navigation, a new window and WebRTC to a machine on the same network and to a public address leaves no packet from the browser to either
+  Why here:  The e2e spec counts connections to a server on loopback, and loopback is the one address a stricter proxy rule treats on its own. Only a capture on the network card, over a real route, shows that nothing leaves, UDP and DNS included, on the three systems' network stacks
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on each system with a fresh profile and the bundled IPFS node. A packet capture running on the card the computer uses (Wireshark or tcpdump) with a filter on every address except the capture's own machine. A second computer on the network running a listener on TCP 8080 and UDP 3478 and printing what reaches it. A bare site on a loopback address that holds the read, store and preview groups of IPFS_0_2 and builds a folder of a page, a style sheet, an image and a script that tries, one after another, a fetch, an XHR, a WebSocket, an EventSource, a beacon, an image, a script, a frame, a form post, a navigation and window.open to http://<the second computer>:8080 and to https://example.com, and a WebRTC connection with the second computer as its STUN server (stun:<the second computer>:3478)
+  Steps:     1. Start the capture. 2. Open the site, import the folder and press the button that calls previewOpen. 3. Wait until the folder's script reports it has finished. 4. Stop the capture and read the listener's output
+  Expected:  Step 2: a tab opens right of the site's with the folder's page drawn with its style and image. Step 3: every attempt reports refused, denied or silent. Step 4: the listener prints nothing, and the capture holds no packet to the second computer or to any address of example.com, and no DNS query for either name, from the browser's processes
+  Failure:   A packet to the second computer or a query for the public name: the preview has a way out that the loopback test could not see, and which one is told by the first packet's kind (TCP is a request, UDP is WebRTC, a DNS query is a hint or a navigation). A folder that does not draw: the preview's address is not served as the published one is
+  Evidence:  The capture's summary for step 4 with the listener's output, and a screenshot of the preview on each system
+  Status:    open
+
+PT-S11-17-2  A preview works with the network cable out, and the folder a person stops keeping is no longer shown
+  Added:     2026-11-06, S11-17, branch wip/int-S11-17
+  Check:     That a preview is served from the files on this computer and from nothing else: with every network off it still shows the whole folder, and once the site unpins the folder the next load of any of its files shows the page that says it is no longer kept, though the node still holds the blocks
+  Why here:  The e2e spec stands a fixture in for the node, which keeps its blocks for ever. Only the real node shows what a read does for a block it lacks and a folder it no longer pins, and only a machine with its network off shows that nothing was fetched
+  Setup:     A test build of this branch on one system with the bundled IPFS node and a fresh profile. A bare site with the read, store and preview groups of IPFS_0_2 and a page with buttons for import, previewOpen and unpin. A folder of twenty files, one of 3 MiB
+  Steps:     1. Import the folder and press previewOpen. 2. Switch the computer's network off (flight mode or the cable). 3. Reload the preview and follow three of its links. 4. In the site's tab press unpin, then reload the preview. 5. Switch the network on and reload the preview again
+  Expected:  Step 3: every page and file draws as in step 1. Step 4: the preview draws the page that says its files are no longer kept on this computer and asks to close the tab; none of the folder's text is on it. Step 5: the same page, with no packet sent to a gateway or a peer for the folder
+  Failure:   A file that draws at step 4: the check of the pin is not made for each file, or is held too long. A preview that asks the network at step 3: a block the node lacks is fetched, which the preview must not do
+  Evidence:  Screenshots of steps 3, 4 and 5, and the node's log for the three steps
+  Status:    open
+
+PT-S11-17-3  Nothing a preview stored is on the disk after its tab closes, and a preview is not brought back by a restart
+  Added:     2026-11-06, S11-17, branch wip/int-S11-17
+  Check:     That a preview's local and session storage, cookies, IndexedDB and caches live in memory only: after the tab closes, and after the browser quits, a search of the profile folder for the text the folder stored finds nothing, and the next start restores no preview and files none in History
+  Why here:  The e2e spec reads the storage of the next preview in the same run. Only the profile folder on disk shows that nothing was written there, and only a real quit and start show that the session restore and History skip the tab
+  Setup:     A test build of this branch on each system with a fresh profile. A folder whose script writes the text PREVIEW-MARKER-7f3a into local storage, a cookie, an IndexedDB database and a cache
+  Steps:     1. Import the folder and open its preview, wait for the script to report it has written. 2. Search the profile folder for PREVIEW-MARKER-7f3a, including the binary files. 3. Close the preview and search again. 4. Open the preview again, quit the browser and search again. 5. Start the browser and read the tabs and History
+  Expected:  Steps 2, 3 and 4: no file holds the marker. Step 5: no preview tab, and no History row for the folder's address
+  Failure:   A file that holds the marker: the session is not in memory, or something wrote its storage out; the file's name says which. A restored preview: the session restore or the closed-tabs list does not skip it
+  Evidence:  The search commands with their output at each step, and the tabs and History after step 5
+  Status:    open
+
+PT-S11-17-4  The tab, the address bar and the report say what a preview is to someone reading them, in both themes and in a narrow window
+  Added:     2026-11-06, S11-17, branch wip/int-S11-17
+  Check:     That a person can tell, from the tab strip and the address bar alone, that a tab is a preview of a folder that is not published, in light, dark and the system's high-contrast theme, with a long and a short window, and that the report lets someone who says a preview did not open find out why
+  Why here:  The screenshots are taken at one window size. Only a person's eyes, on the three systems' title bars and scaling, tell whether "Preview" and "Not published" are read before the page's own title, and whether the report's lines answer the question
+  Setup:     A test build of this branch on each system, with the setup of PT-S11-17-1. A site that can open a preview, open a third one while two are open, open one for a folder it never imported, and open one for another site's folder
+  Steps:     1. Open a preview and read the tab and the address bar at the usual window size, then at 500 pixels wide. 2. Switch to dark and to the high-contrast theme and read them again. 3. Press the buttons for a third preview, a never-imported folder and another site's folder. 4. Close the preview. 5. Open orivon://report, make the report and read the lines that start with [ipfs-preview]
+  Expected:  Step 1 and 2: the tab reads "Preview" and the short form, the bar shows the eye mark, "Preview" and the short form, and "Not published" while there is room; no lock, shield or Install. Step 3: the third preview is refused with the limit and the other two with the answer for a folder not kept. Step 5: a line for each preview opened, each refusal with its reason (a site holds at most 2 previews open, the folder is not one the site keeps) and the close with seconds, files served and requests refused; no content id, no site name and no path
+  Failure:   A tab that reads as the folder's own page name: the frame draws the page's title. A report line with a content id or an origin: the report leaks what the page chose. A missing line: the case cannot be debugged from a report
+  Evidence:  Screenshots at step 1 and 2 on each system, and the text of the report's lines
+  Status:    open
+
+PT-S11-17-5  A site asks to show a preview in words a person reads, at a low risk, and an installed provider of IPFS_0_2 never sees the call
+  Added:     2026-11-06, S11-17, branch wip/int-S11-17
+  Check:     That the question a site draws when it asks for IPFS_0_2 lists the preview as its own line, "Show you a preview of a site it keeps on this computer", below the line for keeping files in risk, that allowing read and keep alone leaves the site with no way to open a preview, and that with an integration installed that declares IPFS_0_2 a preview still opens and the integration's log shows no call of previewOpen
+  Why here:  The unit tests hold the group's words, its risk and the routing, and the e2e spec holds the handle. Only the real question shows whether the line reads plainly to a person and sits where a person looks for what costs more, and only a real installed integration shows that the router never hands it the call
+  Setup:     A test build of this branch with a fresh profile. A bare site that asks for IPFS_0_2 with the groups read, store and preview and has a button for previewOpen. An installed integration of the network-node type that declares IPFS_0_2 and writes every call it is asked to a log
+  Steps:     1. Open the site and read the question. 2. Allow read and store only and press the button for previewOpen. 3. In the site's grants allow preview as well and press the button again. 4. Read the integration's log
+  Expected:  Step 1: three lines, the preview's reading "Show you a preview of a site it keeps on this computer" and marked less risky than the line for keeping files. Step 2: the page has no previewOpen to call and no tab opens. Step 3: the preview opens beside the site's tab. Step 4: the log holds calls of get or pins at most, never previewOpen
+  Failure:   A preview that opens at step 2: the group is not asked apart from keeping files. A previewOpen in the log: the router asks an installed provider for a group only the browser answers. A line that names the folder, the node or the word core: the words are not for a person
+  Evidence:  Screenshots of the question and of the grants after step 3, and the integration's log
+  Status:    open
+````

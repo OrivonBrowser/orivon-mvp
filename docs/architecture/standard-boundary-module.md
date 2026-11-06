@@ -64,14 +64,17 @@ characters) and is never one of the reserved names below, because pages name gro
 letters and digits, at most 32 characters.
 
 **Meter.** A group that spends something of the person's, such as a billed model, may declare a `meter`:
-`{ "unit": "tokens", "used": ["usage.inputTokens", "usage.outputTokens"], "bound": "request.maxOutputTokens", "boundDefault": 4000 }`.
+`{ "unit": "tokens", "used": ["usage.inputTokens", "usage.outputTokens"], "bound": "request.maxOutputTokens", "boundDefault": 4000, "input": { "arg": "request", "perBlob": 5000 } }`.
 `unit` is a word from a short list (`tokens`). `used` lists one to four paths into a function's final value (the value of a
 function that does not stream) whose fields, all whole numbers of at least zero, add up to what a call used; `bound` is a path into
 the arguments naming the most a call may use, and `boundDefault` (a whole number up to one billion) is that most when the request
-leaves the field out. Every function of the group counts against the meter unless it says `"unmetered": true`, which is how a
+leaves the field out. A stream item that holds the `used` fields is a running total of the call so far. The optional `input` names the argument
+that holds a call's input and what each run of bytes in it (an image) counts as, whatever its length; a call that ends without a report counts as its
+`bound` plus its input, a token for each byte of the argument written as JSON and `perBlob` for each run of bytes, plus what its provider declares it
+adds to every call, and never less than the largest running total its stream delivered. Every function of the group counts against the meter unless it says `"unmetered": true`, which is how a
 group lists what it offers (the names of its models, say) without spending; a metered group has at least one function that
-counts. Each counting function must declare the `used` fields in its final value (optional ones may be left out by a provider)
-and the `bound` field in its arguments, and the browser checks both when it reads the module. The browser, not the provider,
+counts. Each counting function must declare the `used` fields in its final value (optional ones may be left out by a provider),
+the `bound` field in its arguments and the `input` argument, and the browser checks all three when it reads the module. The browser, not the provider,
 counts: a grant of a metered group carries a daily budget in the unit (below), and a call that finds the day's budget spent
 fails `limit` with the reason `budget` before any provider is asked.
 
@@ -209,7 +212,7 @@ SHA-256 or without vectors, or on a core-answered module or group; a decoder fil
 vector naming a function the module does not have or a number of arguments outside what the function
 takes; a required argument after an optional one; a group id that is a reserved name; a `meter` that is malformed, names a
 unit not on the list, or names a path that is not an integer field of at least zero in the final value of every function it counts
-(or an argument path for its `bound`); a metered group in which no function counts; an `unmetered` function in a group that is not
+(or an argument path for its `bound`) or an argument the function does not take (for its `input`); a metered group in which no function counts; an `unmetered` function in a group that is not
 metered.
 
 Validation does not decide who may define the code (above) or whether an integration implements it
@@ -325,7 +328,8 @@ rated" otherwise).
   budget in the meter's unit (the person's number, else the browser's default), counted per holder, code and group for the
   local calendar day and kept across a restart. After the rate bucket and before any provider is asked, the router opens the
   holder's budget; one already reached fails the call `'limit'` with the reason `budget`. A call counts the usage its answer
-  reports (a stream's final value), else the most its request allowed (`bound`, or `boundDefault`): so an answer without usage,
+  reports (a stream's final value), else the most it could have used (`bound`, or `boundDefault`, plus its `input`, plus what the provider adds to every
+  call, and at least the largest running total its stream sent): so an answer without usage,
   one with usage that is not whole numbers of at least zero, a failure after the provider began, a deadline, a cancelled
   stream and a cut-off one all count that most, and a call no provider took up (`'unavailable'` from each) counts nothing.
   A call under way when the budget is crossed finishes; the next is refused. The count is of the module's code, however a
@@ -395,11 +399,11 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 |---|---|---|---|
 | `WEB3_SCORE_0_1` | web3-score | `read` (score, risk 2): `websiteScore` | wait words "your Web3 Score provider" |
 | `IPFS_0_1` | network-node | `read` (risk 2): `get`, `stat`; `store` (write, risk 4): `add`, `pin`, `unpin`, `pins` | decoder `ipfs-store` |
-| `IPFS_0_2` | network-node | the functions of `IPFS_0_1`, and in `store` (write, risk 4) `importBegin`, `importChunk` and `importEnd`, which keep a folder the page built as a CAR | decoder `ipfs-store` |
+| `IPFS_0_2` | network-node | the functions of `IPFS_0_1`, and in `store` (write, risk 4) `importBegin`, `importChunk` and `importEnd`, which keep a folder the page built as a CAR, and in `preview` (read, risk 2, answered by the browser alone) `previewOpen`, which shows a kept folder in a sealed preview tab | decoder `ipfs-store` |
 | `SWARM_0_1` | network-node | `read` (risk 2): `get` | |
 | `ETH_NET_0_1` | network-node | `read` (risk 2): `chainId` to `getProof`; `broadcast` (write, risk 4): `sendRawTransaction` | profile `READONLY` keeps `read` |
 | `GNOSIS_NET_0_1` | network-node | `read` (risk 2): `chainId`, `blockNumber`, `getBalance`, `getTransactionCount`, `getCode`, `call`, `getLogs`, `getTransactionReceipt`; `broadcast` (write, risk 4): `sendRawTransaction` | profile `READONLY` keeps `read`; chain id 100, amounts are xDAI as hexadecimal strings of wei; `call` follows no CCIP-Read and answers `data` or `revert` |
-| `LLM_0_1` | network-node | `respond` (read, risk 5): `models`, `respond` | `respond` streams: items `text`, `reasoning`, a whole `toolCall` and `usage`, then a `stopReason` and the total usage; a call carries 1 MiB in all, images included; `respond` is metered in tokens (the input and output tokens its final value reports, else the request's `maxOutputTokens`, else 8192), so a grant of it, a site's or an integration's, carries a daily budget; `models` is not counted |
+| `LLM_0_1` | network-node | `respond` (read, risk 5): `models`, `respond` | `respond` streams: items `text`, `reasoning`, a whole `toolCall` and `usage`, then a `stopReason` and the total usage; a call carries 1 MiB in all, images included; `respond` is metered in tokens (the input and output tokens its final value reports, else the most it could have used: the request's `maxOutputTokens`, else 8192, which is also all a request naming none is answered with, plus its input, plus what the provider adds to every call), so a grant of it, a site's or an integration's, carries a daily budget; `models` is not counted |
 | `WEB_FETCH_0_1` | core | `read` (risk 5): `fetchText` | `coreAnswered`: only the browser answers it. One GET of an https address (443 only), answered as the final address, the status, the content type and the text of the page, at most 2 MiB read and 100,000 characters answered (`truncated` says either cut it), with `trust` always `untrusted`; the person is asked before the first read of each website; no site is offered it, an integration is; wait words "your web page reader" |
 | `BTC_NET_0_1` | network-node | `read` (risk 2): `getUTXOs`, `getTransaction`, `getAddressHistory`, `estimateFees`, `getBlockHeight`, `addressActivity`; `broadcast` (write, risk 4): `broadcastTransaction` | profile `READONLY` keeps `read` |
 | `BTC_PRICE_0_1`, `ETH_PRICE_0_1` | network-node | `read` (risk 2): `price` | |
@@ -474,7 +478,7 @@ that tunnel.
 - **`IPFS_0_1`** and **`SWARM_0_1`** read a file up to 4 MiB with every block checked. `stat` measures a file by
   reading it, so a folder, and a file past the read limit, are `unavailable` here, so a provider after this one in the person's order may measure them. `add`, `pin`, `unpin` and `pins` are
   `unavailable` wherever the node does not keep files. A site has one pin running or waiting at a time: a second is `limit`; a pin or add the space shared by every site cannot hold is `unavailable`, so a provider after this one may take it.
-  `IPFS_0_2` is `IPFS_0_1` and an import of a folder: the page names an id of its own choice, says how many bytes the CAR has, sends it in chunks of at most 960 KiB and ends the import. The browser holds the chunks in memory (a site two imports open, the computer eight and three CARs' worth of declared bytes, an import nothing is sent to for two minutes dropped), checks that the header names one root, hands the CAR to the node whole and answers the root only when it is the one the header names and the node serves it. Both codes are answered by the same node, since a major version 0 code is satisfied only by its own minor version.
+  `IPFS_0_2` is `IPFS_0_1` and an import of a folder: the page names an id of its own choice, says how many bytes the CAR has, sends it in chunks of at most 960 KiB and ends the import. The browser holds the chunks in memory (a site two imports open, the computer eight and three CARs' worth of declared bytes, an import nothing is sent to for two minutes dropped), checks that the header names one root, hands the CAR to the node whole and answers the root only when it is the one the header names and the node serves it. `previewOpen`, the one function of the `preview` group, takes the content id of what the site kept and opens a preview tab beside the site's own ([`src/main/preview/`](../../src/main/preview/README.md)). The group is `coreAnswered`: a core provider of the browser answers it, and no installed integration that declares `IPFS_0_2` is ever asked for it, since a preview is a tab of the browser's own and what it reads is the caller's space on this computer. A person allows it apart from `store`. Both codes are answered by the same node, since a major version 0 code is satisfied only by its own minor version.
 
 The browser rates the connection of what it ships itself, and `connectionLine` words it "Connection L2 - Orivon"
 for the view that lists providers: the light client 2, the ENS resolver that reads through it 2, the IPFS node 3, the
