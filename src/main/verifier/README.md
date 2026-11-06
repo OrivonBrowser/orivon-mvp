@@ -252,9 +252,9 @@ answer: while the file is of another version, unreadable, too large or not usabl
 removal of a profile's storage and a Delete ask the node and end in an error that says code storage stopped, never in success. A Delete that could not retire writes the principal in
 `verifier/code-forgets-owed.json` (the list the registry keeps its releases owed in, `../integrations/releases-owed.ts`), and `createForgetsPayer` makes those forgets once, at the first start of the host
 that can name partitions again, for every principal of the site, before any request goes through (`afterOwed` of [`kept-in-the-node.ts`](kept-in-the-node.ts) lifts the gate afterwards, and the
-payer asks the node without the wait, `beforeSettled`); it keeps the debt while the file is still unusable. Only a stopped store owes: a generation this build cannot read for one partition
+payer asks the node without the wait, `beforeSettled`, and gives up after `OWED_PAY_MS` with a log line, so the gate is not held past a request's own wait: what is left stays owed); it keeps the debt while the file is still unusable. Only a stopped store owes: a generation this build cannot read for one partition
 fails that principal's Delete (`PartitionUnnamed`) and owes nothing. Clear data deletes both files. While the file of the load choices is left as it is, `get` answers with the check across sources on, and `forget`, `forgetConfirmedGrants` and `forgetAll`
-refuse with an error and owe the forget (`../integrations/choices-owed.ts`, `load-choices-owed.json`), made at the first load that reads the file.
+refuse with an error and owe the forget (`../integrations/choices-owed.ts`, `load-choices-owed.json`), made at the first load that reads the file; a load that finds no file, or starts over bytes that are not JSON, drops the debt, since the choice it was to take out is not there.
 `createCodeFilesForgetter` is the per-principal forget (unpin every pin, then retire), called by the Delete of a site for each
 principal of it. It does not follow the site's profile, because a site may have kept in a profile it has left: it lists and
 unpins the principal's partition outside any profile and in every profile in `PROFILES` (`route/site-partition.ts`), by
