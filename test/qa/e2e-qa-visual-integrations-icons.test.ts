@@ -8,7 +8,7 @@
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { runPhase } from '../support/e2e-helpers.js'
-import { ALL_BUILT_INS, describeBuiltIns, openIntegrations } from '../support/integrations-page-support.js'
+import { ALL_BUILT_INS, describeBuiltIns, openIntegrations, scrollSidebarTo } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
@@ -23,6 +23,9 @@ afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 /** The lines nested under Integrations: Network nodes to Libraries, then Health after its hairline. */
 const LINES = 17
+
+/** Tall enough for the section's line and all seventeen nested lines to stand in the sidebar at once. */
+const TALL = { width: 1280, height: 900 }
 
 async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec): Promise<void> {
   checkState(check, await captureState(app, name, spec))
@@ -52,14 +55,14 @@ for (const scheme of SCHEMES) {
     try {
       await runPhase('visual state of the icons of the Integrations sidebar', async (check) => {
         await describeBuiltIns(app, ALL_BUILT_INS)
-        await prepareWindow(app)
+        await prepareWindow(app, TALL)
         const page = await openIntegrations(app, chrome)
         checkGlyphs(check, await nestedGlyphs(page), await sectionShape(page))
-        await page.locator('.nav-item.current').evaluate((link) => { link.scrollIntoView({ block: 'start' }) })
+        await scrollSidebarTo(page, '.nav-item.current')
         await page.mouse.move(1230, 420)
         await state(check, app, `integrations-icons-${scheme}`, {
           expected: 'orivon://settings/integrations is open on "Network nodes". In the Settings sidebar the section "Integrations" is highlighted, with a small network glyph (three squares joined by a bar) before its name, and under it, indented, one line for each type, each with a small outline glyph before its label and, at the right end, a small count except for Loading, Libraries and Health: Network nodes (the same network glyph, highlighted as the selected line), Name resolution (an at sign), Loading (a numbered list), Scores (a shield with a tick), Tunnel (an arch), Catalogue (an open book), Search (a magnifying glass), Dashboard (four panels), Link schemes (a chain link), Payments (a card), Standards (a badge with a tick), Accounts (a round-headed key), Crypto (two coins), Address lists (a book with a person), Extensions (a puzzle piece), Libraries (four books on a shelf), a hairline, and Health (a pulse line). All glyphs have one size, one stroke weight and the colour of their label (the accent colour on the selected line), readable on this theme. Labels start at one edge and nothing overlaps or is cut. The content shows the title "Network nodes" with its rows.',
-          action: 'Described three built-ins for one code, opened orivon://settings/integrations at the usual window size and scrolled the sidebar so that the Integrations section stands at its top.'
+          action: 'Described three built-ins for one code, made the window 1280 by 900, opened orivon://settings/integrations and scrolled the sidebar list so that the Integrations section stands at its top.'
         })
       })
     } finally {
