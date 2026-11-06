@@ -444,7 +444,7 @@ start, and a name under it answers 'Nothing here'.
 ## The page
 
 The Integrations section of Settings, `orivon://settings/integrations`, is where the registry is read and changed. Settings' own
-sidebar lists the types under the section's name, each with how many integrations it holds, and Health last; the content shows the
+sidebar lists the types under the section's name, each with an icon of its own and how many integrations it holds, and Health last; the content shows the
 chosen type with its rows under a heading for each key, in the person's order, across the full width. Every place is below the
 section (`/integrations/type/<type>`, `/entry/<id>`, `/health`, `/loading`), and `orivon://integrations/...` and
 `orivon://extensions/...` open the matching place there. The `integrations` and `extensions` domains answer the Settings page, so

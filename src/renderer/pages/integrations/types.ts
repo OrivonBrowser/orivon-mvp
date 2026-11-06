@@ -186,6 +186,8 @@ export interface SidebarItem {
   readonly id: string
   readonly label: string
   readonly place: Place
+  /** Draws the line's glyph, a new element at each call; the sidebar sizes it. */
+  readonly icon: () => SVGSVGElement
   /** A number shown beside the label; null shows none. */
   count?: (snapshot: Snapshot) => number | null
   /** True draws the amber dot. */

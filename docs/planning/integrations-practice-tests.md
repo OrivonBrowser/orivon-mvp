@@ -5440,3 +5440,18 @@ PT-IX-09d-1  A provider's verdict on a Standard's built-in row shows in the list
   Evidence:  A screenshot of the row and the report preview's line, on each system
   Status:    open
 ````
+
+### IX-05 Each Integrations section has an icon of its own
+
+````
+PT-IX-05-1  Every type under Integrations in the Settings sidebar reads by its icon, and the section's own mark is not the puzzle of Extensions, in both themes, at the sizes a display scales to, on Windows and macOS
+  Added:     2026-11-06, IX-05, branch wip/int-IX-05
+  Check:     That each of the seventeen lines nested under Integrations (Network nodes, Name resolution, Loading, Scores, Tunnel, Catalogue, Search, Dashboard, Link schemes, Payments, Standards, Accounts, Crypto, Address lists, Extensions, Libraries, Health) shows a small icon before its label that a person can tell apart from its neighbours and that fits what the line holds, that Settings marks the Integrations section itself with the network glyph (not the puzzle that Extensions wears), and that the icons keep their size, weight and colour on the marked line, on a line with a count or the amber dot, and where the sidebar is a strip at the narrow widths.
+  Why here:  The end-to-end and visual specs check that every line draws a 16 by 16 glyph that no other line draws, and compare pixels on Linux at one display scale; only a person on each system sees whether sixteen pixels of stroke stay legible at the display scales Windows and macOS use (100%, 125%, 150%, 200%), whether a glyph is soft or too thin beside the system's own text, and whether the picture says what the line does.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; one installed integration that fails, or a built-in switched off, so Health carries its dot; the light and the dark theme in turn; the display scale changed between steps where the system allows it.
+  Steps:     1. Open orivon://settings/integrations and read the sidebar from Integrations down to Health. 2. Press Payments, then Libraries, then Health, and read the marked line each time. 3. Look at the Integrations line and the Extensions line side by side. 4. Narrow the window to 600 px and read the strip around the marked line. 5. Change the display scale (or zoom the page to 200%) and read the sidebar again. 6. Repeat steps 1 to 5 in the other theme.
+  Expected:  Step 1: every line has an icon in the colour of its label, all of one size and stroke weight, none drawn twice (Network nodes shares the section's network glyph on purpose), and each says what the line holds: a network, an at sign, a numbered list, a shield with a tick, an arch, an open book, a magnifying glass, a dashboard of panels, a chain link, a card, a badge with a tick, a key, coins, an address book, a puzzle piece, books on a shelf, a pulse. Step 2: the marked line's icon takes the accent colour with its label, and the count or the amber dot sits at the right without moving the icon. Step 3: the section wears the network glyph and Extensions the puzzle. Step 4: the strip shows icon and label of each line in one row, none cut except at the strip's ends. Step 5: the icons scale with the text and stay sharp.
+  Failure:   A line with no icon, or a gap where one should be: its glyph did not draw. Two lines drawn the same: a line was given a neighbour's glyph. An icon in a fixed black or grey on the dark theme: it lost the label's colour. An icon pushed small or out of line by a count: the icon lost its fixed size.
+  Evidence:  A screenshot of the sidebar in each theme at 100% and at 200% on each system, and of the strip at 600 px
+  Status:    open
+````

@@ -19,6 +19,12 @@ describe('placeLinks', () => {
     expect(links.at(-1)?.id).toBe('health')
   })
 
+  it('hands each place the icon of its sidebar line', () => {
+    const links = placeLinks(SIDEBAR, { view: 'type', type: 'network-node' }, SNAPSHOT)
+    const items = SIDEBAR.filter((item) => item !== 'separator')
+    expect(links.map((link) => link.icon)).toEqual(items.map((item) => item.icon))
+  })
+
   it('marks exactly one place as current, and the Extensions type for every place under its list', () => {
     const current = (place: Place): string[] => placeLinks(SIDEBAR, place, SNAPSHOT).filter((link) => link.current).map((link) => link.id)
     expect(current({ view: 'type', type: 'network-node' })).toEqual(['network-node'])
