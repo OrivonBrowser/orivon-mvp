@@ -168,14 +168,16 @@ export function btcWorld (): { world: BtcWorld, port: BtcPort, sign: Pick<SignPo
       const destination = first === undefined ? other.script : world.payTo(other.script)
       const spent = world.pick(coins, paid)
       const funds = spent.length === 0 ? BTC_FUNDS : spent.reduce((sum, coin) => sum + BigInt(coin.sats), 0n)
-      if (funds < paid + world.feeSats) throw new LegError('refused', 'the wallet cannot cover the payment from these coins')
+      if (funds < paid) throw new LegError('refused', 'the wallet cannot cover the payment from these coins')
+      // The fake wallet charges `feeSats`, or what the coins leave over when that is less, so that coins which barely cover a payment still build one.
+      const fee = funds - paid < world.feeSats ? funds - paid : world.feeSats
       const tx = new Transaction({ allowUnknownOutputs: true, allowUnknownInputs: true, lockTime: 0, disableScriptCheck: true })
       for (const coin of spent.length === 0 ? [fundedCoin(1)] : spent) {
         const made = funding([{ script: own.script, amount: BigInt(coin.sats) }], world.salts.get(coin.txid) ?? 1)
         tx.addInput({ txid: made.txid, index: 0, sequence: 0xfffffffd, witnessUtxo: { script: own.script, amount: BigInt(coin.sats) }, nonWitnessUtxo: made.raw })
       }
       tx.addOutput({ script: destination, amount: paid })
-      tx.addOutput({ script: own.script, amount: funds - paid - world.feeSats })
+      if (funds - paid - fee > 0n) tx.addOutput({ script: own.script, amount: funds - paid - fee })
       const built = { bytes: tx.toPSBT(0) }
       return { psbt: built.bytes, changeAddress: world.changeAddress }
     },
