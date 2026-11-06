@@ -14,6 +14,7 @@ import type { ConnectOffer, WalletConnect } from '../wallet/wallet-connect.js'
 import { askCaller, holdCaller } from './ask-caller.js'
 import { ALLOW_ON_THIS_SITE, NOT_NOW, ONLY_THIS_TIME, codeGrantQuestion, describeCodeGrant } from './code-grant-words.js'
 import type { CodeGrantRow, FactsOf } from './code-grant-words.js'
+import { budgetOf } from './daily-budget.js'
 import type { CodeGrantShow } from './code-grant-request.js'
 import { formatOriginForDisplay } from './grant-prompt-origin.js'
 import type { SofteningLookup } from './score-softening.js'
@@ -33,14 +34,21 @@ export interface CodeGrantPromptDeps {
   readonly wallet?: WalletConnect | undefined
 }
 
-/** The groups each code is answered for, from the rows and the ids of the ones left on. */
-function groupsOf (rows: readonly CodeGrantRow[], on: (index: number) => boolean): CodeGrantAnswer['groups'] {
-  const groups = new Map<string, string[]>()
+/**
+ * The groups each code is answered for, from the rows and the ids of the ones left on, with the daily budget the panel settled for each metered
+ * one (`amounts`, by the row's id). A number that is no budget throws, so the answer is refused whole and nothing is recorded.
+ */
+function groupsOf (rows: readonly CodeGrantRow[], on: (index: number) => boolean, amounts?: Readonly<Record<string, number>>): CodeGrantAnswer['groups'] {
+  const groups = new Map<string, { left: string[], budgets: Record<string, number> }>()
   rows.forEach((row, index) => {
     if (row.group === undefined || !on(index)) return
-    groups.set(row.code, [...(groups.get(row.code) ?? []), row.group])
+    const held = groups.get(row.code) ?? { left: [], budgets: {} }
+    held.left.push(row.group)
+    const budget = row.budgeted === true ? budgetOf(amounts, `r${String(index)}`) : undefined
+    if (budget !== undefined) held.budgets[row.group] = budget
+    groups.set(row.code, held)
   })
-  return [...groups].map(([code, left]) => ({ code, groups: left }))
+  return [...groups].map(([code, { left, budgets }]) => ({ code, groups: left, ...(Object.keys(budgets).length === 0 ? {} : { budgets }) }))
 }
 
 export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensionsOnSite = async () => [], refreshConnections = async () => {}, factsOf, wallet }: CodeGrantPromptDeps): CodeGrantShow {
@@ -53,7 +61,7 @@ export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensions
     if (signal.aborted || !caller.stillOn(origin)) throw fail('closed', 'the page that asked has left')
 
     const display = formatOriginForDisplay(origin)
-    const content = describeCodeGrant(display, plan, factsOf, { enabled: true, firstPriorityLevel4: softening.level === 4, anyWarning: (softening.warnings ?? []).length > 0 })
+    const content = describeCodeGrant(display, plan, factsOf, { enabled: true, firstPriorityLevel4: softening.level === 4, anyWarning: (softening.warnings ?? []).length > 0 }, 'site')
     if (content.rows.length === 0) return { decision: 'this-time', groups: [] }
     // A wallet that cannot say what it would give is no wallet for this question: the plain one is asked.
     const offer = wallet === undefined ? undefined : await withinOffer(wallet.offer(origin, display, content.rows, { unlock: softening.unlock === true, autoConnectOn: softening.autoConnect === true }), signal)
@@ -71,7 +79,7 @@ export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensions
       if (result.response === NOT_NOW) return { decision: 'not-now', groups: [] }
       if (result.response !== ONLY_THIS_TIME && result.response !== ALLOW_ON_THIS_SITE) throw fail('closed', 'the question was closed without an answer')
       const chosen = new Set(result.chosen ?? [])
-      const groups = groupsOf(content.rows, (index) => chosen.has(`r${String(index)}`))
+      const groups = groupsOf(content.rows, (index) => chosen.has(`r${String(index)}`), result.amounts)
       const walletCodes = groups.map((entry) => entry.code).filter(isWalletConnectCode)
       const answer: CodeGrantAnswer = { decision: result.response === ONLY_THIS_TIME ? 'this-time' : 'remembered', groups }
       if (offer !== undefined && walletCodes.length > 0) {
