@@ -31,8 +31,8 @@ export interface SignStep {
 
 /** Why an answer's steps were refused; each is a fixed word of this file, and none is taken from the answer. */
 export type StepRefusal =
-  | 'not-steps' | 'count' | 'wait-position' | 'not-a-transaction' | 'wrong-chain' | 'foreign-contract' | 'bad-value' | 'value-too-high'
-  | 'token-call' | 'approval-too-high' | 'approval-spender' | 'bad-data'
+  | 'not-steps' | 'count' | 'wait-position' | 'not-a-transaction' | 'wrong-chain' | 'foreign-contract' | 'bad-value' | 'value-too-high' | 'early-value' | 'early-call'
+  | 'token-call' | 'approval-too-high' | 'approval-spender' | 'approval-spenders' | 'bad-data'
 
 /** What the quote fixed for the leg. */
 export interface StepBounds {
@@ -114,8 +114,13 @@ function tokenCallRefusal (to: string, data: Uint8Array, bounds: StepBounds, inT
 /**
  * The steps a facilitator answered for a leg, held to what the quote fixed. `signs` requests that are transactions, then at most one
  * wait for the facilitator to pay out; a wait anywhere else is refused, because the browser keeps one signed transaction between runs
- * and nothing else. The coin that goes in is moved by the requests together for no more than the leg takes in; a token that goes in
- * is moved by the contracts that were named, never by value.
+ * and nothing else. The coin that goes in is moved by the last request alone, for no more than the leg takes in: an earlier request is sent and
+ * waited for on its own, and one whose send is of unknown outcome ends the payment with that coin moved. A token that goes in is moved by the
+ * contracts that were named, never by value, and by the last request alone as well: every earlier request is an approval of that token, for no more than
+ * the leg takes in, because any other call on a named contract could pull the token with an allowance already held, and the payment could then end with
+ * the token in the facilitator's hands. Every approval of the token, the last request's included, names the same spender (a reset to zero and a second
+ * approval for the same one pass), so that no two spenders can each pull the whole input. The rule for the earlier requests is *provisional*: a facilitator
+ * that needs another earlier call, shown not to move the token, would settle it.
  */
 export function readSteps (raw: unknown, bounds: StepBounds): StepsRead {
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_SIGN_STEPS + 1) return refuse('not-steps')
@@ -125,6 +130,8 @@ export function readSteps (raw: unknown, bounds: StepBounds): StepsRead {
   const steps: SignStep[] = []
   let waits = false
   let moved = 0n
+  let signs = 0
+  let spender: string | undefined
   for (const [at, item] of raw.entries()) {
     const step = record(item)
     if (step === undefined) return refuse('not-steps')
@@ -146,11 +153,23 @@ export function readSteps (raw: unknown, bounds: StepBounds): StepsRead {
     if (value > MAX_UNITS) return refuse('bad-value')
     moved += value
     if (inToken === undefined ? moved > bounds.input : value !== 0n) return refuse('value-too-high')
+    if (value !== 0n && signs < bounds.signs - 1) return refuse('early-value')
+    signs += 1
     const text = request['data']
     if (typeof text !== 'string' || !HEX_DATA.test(text) || (text.length - 2) / 2 > MAX_STEP_DATA_BYTES) return refuse('bad-data')
     const data = hexToBytes(text.slice(2))
     const token = tokenCallRefusal(to, data, bounds, inToken)
     if (token !== undefined) return refuse(token)
+    if (inToken !== undefined) {
+      const approval = sameAddress(to, inToken) ? decodeApprove(data) : null
+      if (approval === null) {
+        if (signs < bounds.signs) return refuse('early-call')
+      } else {
+        // One spender for every approval of the token, the last request's included: two spenders could each pull the whole input.
+        if (spender !== undefined && !sameAddress(spender, approval.spender)) return refuse('approval-spenders')
+        spender = approval.spender
+      }
+    }
     steps.push({ chainId: asset.chainId, to, value, data })
   }
   return steps.length === bounds.signs ? { ok: true, steps, waits } : refuse('count')

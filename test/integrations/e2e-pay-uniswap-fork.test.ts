@@ -139,7 +139,7 @@ const facilitator = createUniswapFacilitator({
   ethereumFees: async () => await ports.eth.fees(signal),
   call: async (to, data) => await call(to, data).catch(() => null)
 })
-const executor = (): ReturnType<typeof createUniswapExecutor> => createUniswapExecutor({ now: NOW, receiptsProvable: () => true, portsFor: () => ports })
+const executor = (): ReturnType<typeof createUniswapExecutor> => createUniswapExecutor({ now: NOW, monotonic: () => performance.now(), receiptsProvable: () => true, portsFor: () => ports })
 
 async function confirm (request: LegRequest, destination: string): Promise<ConfirmedLeg> {
   const [quoted] = await facilitator.quote(request)

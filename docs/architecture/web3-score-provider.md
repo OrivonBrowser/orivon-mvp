@@ -259,7 +259,8 @@ buckets, for an installed integration `connection` buckets ([Connection levels](
 `integration` buckets ([How Orivon uses an answer](#how-orivon-uses-an-answer)), and
 for the contract a confirmation concerns `operation` buckets ([Operation scores](#operation-scores)). It reads a
 website's operations and connections from inside its evaluation, and no other operation bucket. It also reads each chosen
-provider's `P/marks.json` ([below](#pmarksjson)) and draws the verdicts that provider gave with it.
+provider's `P/marks.json` ([below](#pmarksjson)) and draws the verdicts that provider gave with it, keeping an
+evaluation's `mark` with the verdict so that the mark it names is drawn.
 
 ### Connection identifiers
 

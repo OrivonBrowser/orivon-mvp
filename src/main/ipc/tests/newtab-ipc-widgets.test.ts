@@ -27,7 +27,7 @@ const widgets: NewTabWidgets = {
 }
 const background = { current: () => ({ kind: 'none' }), onChange: () => () => {} } as unknown as BackgroundStore
 let published: NewTabWidgets | undefined = widgets
-registerNewTabIpc(DASHBOARD_URL, {} as WindowRegistry, { load: async () => {}, getAll: () => [] } as unknown as BookmarkStore, new FeaturedStore(null), background, () => undefined, () => published)
+registerNewTabIpc(DASHBOARD_URL, {} as WindowRegistry, { load: async () => {}, getAll: () => [] } as unknown as BookmarkStore, new FeaturedStore(null), background, { shown: () => null, onChange: () => () => {}, ask: () => {} }, () => undefined, () => published)
 
 function dispatch (frameUrl: string, isTopFrame: boolean, command: unknown, contents: Partial<WebContents> = {}): unknown {
   const handler = handlers.get(NEWTAB_COMMAND_CHANNEL)

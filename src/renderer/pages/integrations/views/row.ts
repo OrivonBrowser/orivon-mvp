@@ -7,7 +7,7 @@ import { markChips } from '../../shared/integration-mark-view.js'
 import { serviceIcon } from '../../shared/service-icon.js'
 import { openRowMenu } from '../../shared/row-menu.js'
 import type { MenuItem } from '../../shared/row-menu.js'
-import { BLOCK_LIST_TITLE, healthWords, offersControls, rowKey, showsRemove, turnedOffWords } from '../model.js'
+import { BLOCK_LIST_TITLE, healthWords, offersControls, placeKey, rowKey, showsRemove, turnedOffWords } from '../model.js'
 import { pathFor } from '../router.js'
 import { VERIFIED_WORDS } from '../wallet-words.js'
 import type { IntegrationGroup, IntegrationRow, PageContext, RowParts } from '../types.js'
@@ -16,7 +16,7 @@ import { arm, isArmed, press } from './two-press.js'
 
 const DOT_BY_STATUS = { working: 'ok', starting: 'idle', 'needs-setup': 'warn', 'needs-ok': 'warn', failing: 'danger', off: 'idle' } as const
 
-function nameCell (row: IntegrationRow, ctx: PageContext, parts: RowParts): HTMLElement {
+function nameCell (row: IntegrationRow, ctx: PageContext, parts: RowParts, place: string): HTMLElement {
   const href = pathFor({ view: 'entry', id: row.id })
   const link = h('a', {
     className: 'row-name',
@@ -24,7 +24,7 @@ function nameCell (row: IntegrationRow, ctx: PageContext, parts: RowParts): HTML
     textContent: row.name,
     onclick: (event: MouseEvent) => { event.preventDefault(); ctx.navigate(href) }
   })
-  link.dataset['focus'] = `${rowKey(row)}:name`
+  link.dataset['focus'] = `${place}:name`
   const origin = row.builtIn ? 'Built in' : (row.site ?? '')
   const words = parts.words?.(row)
   return h('div', { className: 'row-main' }, link,
@@ -32,7 +32,7 @@ function nameCell (row: IntegrationRow, ctx: PageContext, parts: RowParts): HTML
     h('span', { className: row.builtIn ? 'row-origin built-in' : 'row-origin', textContent: words === undefined ? origin : [words, origin].filter((part) => part !== '').join(' · ') }),
     parts.words !== undefined || row.note === undefined ? null : h('span', { className: 'row-note muted', textContent: `· ${row.note}` }),
     row.verified === true ? h('span', { className: 'row-verified', textContent: VERIFIED_WORDS }) : null,
-    blockListCell(row, ctx))
+    blockListCell(row, ctx, place))
 }
 
 /** What the Web3 Score providers say of the integration, between its name and how it is doing. */
@@ -50,19 +50,19 @@ function healthCell (row: IntegrationRow): HTMLElement {
   return cell
 }
 
-export function switchCell (row: IntegrationRow, ctx: PageContext): HTMLElement {
+export function switchCell (row: IntegrationRow, ctx: PageContext, place: string = rowKey(row)): HTMLElement {
   const input = h('input', {
     type: 'checkbox',
     checked: row.state !== 'off',
     onchange: () => { command(ctx, 'setState', { id: row.id, key: row.key, state: input.checked ? 'on' : 'off' }) }
   })
   input.setAttribute('aria-label', `${row.name} is ${row.state === 'off' ? 'off' : 'on'}`)
-  input.dataset['focus'] = `${rowKey(row)}:switch`
+  input.dataset['focus'] = `${place}:switch`
   return h('label', { className: 'switch' }, input, h('span', { className: 'track' }))
 }
 
 /** A Web3 Score provider's "Use its block list", under its name, with what the browser holds of the list. Only a row that is on, since a provider that is not asked gives no list. */
-function blockListCell (row: IntegrationRow, ctx: PageContext): HTMLElement | null {
+function blockListCell (row: IntegrationRow, ctx: PageContext, place: string): HTMLElement | null {
   const list = row.blockList
   if (list === undefined || row.state !== 'on') return null
   const input = h('input', {
@@ -71,7 +71,7 @@ function blockListCell (row: IntegrationRow, ctx: PageContext): HTMLElement | nu
     onchange: () => { command(ctx, 'setScoreFilter', { id: row.id, on: input.checked }) }
   })
   input.setAttribute('aria-label', `${BLOCK_LIST_TITLE}: ${row.name}, ${list.on ? 'on' : 'off'}`)
-  input.dataset['focus'] = `${rowKey(row)}:filter`
+  input.dataset['focus'] = `${place}:filter`
   return h('label', { className: 'check row-filter' }, input,
     h('span', { textContent: BLOCK_LIST_TITLE }),
     list.note === undefined ? null : h('span', { className: 'muted', textContent: `· ${list.note}` }))
@@ -80,11 +80,11 @@ function blockListCell (row: IntegrationRow, ctx: PageContext): HTMLElement | nu
 export const defaultBadge = (): HTMLElement => h('span', { className: 'badge ok default-badge', textContent: 'Default' })
 
 /** The active row of an exclusive group reads Default; the others offer Make default. */
-function activeCell (row: IntegrationRow, ctx: PageContext): HTMLElement {
-  return row.state === 'on' ? defaultBadge() : defaultButton(row, ctx)
+function activeCell (row: IntegrationRow, ctx: PageContext, place: string): HTMLElement {
+  return row.state === 'on' ? defaultBadge() : defaultButton(row, ctx, place)
 }
 
-export function defaultButton (row: IntegrationRow, ctx: PageContext): HTMLElement {
+export function defaultButton (row: IntegrationRow, ctx: PageContext, place: string = rowKey(row)): HTMLElement {
   const button = h('button', {
     className: 'btn small',
     type: 'button',
@@ -92,12 +92,12 @@ export function defaultButton (row: IntegrationRow, ctx: PageContext): HTMLEleme
     onclick: () => { command(ctx, 'makeDefault', { id: row.id, key: row.key }) }
   })
   button.setAttribute('aria-label', `Make ${row.name} the default`)
-  button.dataset['focus'] = `${rowKey(row)}:default`
+  button.dataset['focus'] = `${place}:default`
   return button
 }
 
 /** The way out of a row Orivon turned off, on the row itself: Remove, then the second press. */
-function removeCell (row: IntegrationRow, ctx: PageContext): HTMLElement {
+function removeCell (row: IntegrationRow, ctx: PageContext, place: string): HTMLElement {
   const armed = isArmed(removeKey(row))
   const button = h('button', {
     className: armed ? 'btn danger small armed' : 'btn danger small',
@@ -106,18 +106,18 @@ function removeCell (row: IntegrationRow, ctx: PageContext): HTMLElement {
     onclick: () => { press(removeKey(row), () => { command(ctx, 'remove', { id: row.id }) }) }
   })
   button.setAttribute('aria-label', armed ? `Confirm removing ${row.name}` : `Remove ${row.name}`)
-  button.dataset['focus'] = `${rowKey(row)}:remove`
+  button.dataset['focus'] = `${place}:remove`
   return button
 }
 
-function controls (row: IntegrationRow, group: IntegrationGroup, ctx: PageContext, parts: RowParts): HTMLElement {
+function controls (row: IntegrationRow, group: IntegrationGroup, ctx: PageContext, parts: RowParts, place: string): HTMLElement {
   // A row Orivon turned off has no switch, Default or Make default: it cannot be turned on again.
-  if (!offersControls(row)) return h('div', { className: 'row-control' }, showsRemove(row, ctx.isPrivate) ? removeCell(row, ctx) : null)
-  if (parts.control !== undefined) return h('div', { className: 'row-control' }, ...parts.control(row, group, ctx))
-  if (group.kind === 'exclusive') return h('div', { className: 'row-control' }, activeCell(row, ctx))
+  if (!offersControls(row)) return h('div', { className: 'row-control' }, showsRemove(row, ctx.isPrivate) ? removeCell(row, ctx, place) : null)
+  if (parts.control !== undefined) return h('div', { className: 'row-control' }, ...parts.control(row, group, ctx, place))
+  if (group.kind === 'exclusive') return h('div', { className: 'row-control' }, activeCell(row, ctx, place))
   return h('div', { className: 'row-control' },
-    group.keepsDefault ? (row.isDefault ? defaultBadge() : defaultButton(row, ctx)) : null,
-    switchCell(row, ctx))
+    group.keepsDefault ? (row.isDefault ? defaultBadge() : defaultButton(row, ctx, place)) : null,
+    switchCell(row, ctx, place))
 }
 
 function menuItems (row: IntegrationRow, group: IntegrationGroup, rows: readonly IntegrationRow[], ctx: PageContext): MenuItem[] {
@@ -134,7 +134,7 @@ function menuItems (row: IntegrationRow, group: IntegrationGroup, rows: readonly
 
 export const removeKey = (row: Pick<IntegrationRow, 'id'>): string => `remove:${row.id}`
 
-function menuCell (row: IntegrationRow, group: IntegrationGroup, rows: readonly IntegrationRow[], ctx: PageContext): HTMLElement {
+function menuCell (row: IntegrationRow, group: IntegrationGroup, rows: readonly IntegrationRow[], ctx: PageContext, place: string): HTMLElement {
   if (isArmed(removeKey(row)) && !showsRemove(row, ctx.isPrivate)) {
     const confirm = h('button', {
       className: 'btn danger small armed',
@@ -143,40 +143,46 @@ function menuCell (row: IntegrationRow, group: IntegrationGroup, rows: readonly 
       onclick: () => { press(removeKey(row), () => { command(ctx, 'remove', { id: row.id }) }) }
     })
     confirm.setAttribute('aria-label', `Confirm removing ${row.name}`)
-    confirm.dataset['focus'] = `${rowKey(row)}:menu`
+    confirm.dataset['focus'] = `${place}:menu`
     return confirm
   }
   const button = h('button', { className: 'btn icon', type: 'button', onclick: () => {
     const box = button.getBoundingClientRect()
     openRowMenu(menuItems(row, group, rows, ctx), { x: box.right, y: box.bottom + 4, alignRight: true }, () => {
-      document.querySelector<HTMLElement>(`[data-focus="${CSS.escape(`${rowKey(row)}:menu`)}"]`)?.focus({ preventScroll: true })
+      document.querySelector<HTMLElement>(`[data-focus="${CSS.escape(`${place}:menu`)}"]`)?.focus({ preventScroll: true })
     }, `${row.name} actions`)
   } }, moreIcon())
   button.setAttribute('aria-label', `More for ${row.name}`)
   button.setAttribute('aria-haspopup', 'menu')
-  button.dataset['focus'] = `${rowKey(row)}:menu`
+  button.dataset['focus'] = `${place}:menu`
   return button
 }
 
-function gripCell (row: IntegrationRow, group: IntegrationGroup, rows: readonly IntegrationRow[]): HTMLElement | null {
+function gripCell (row: IntegrationRow, group: IntegrationGroup, rows: readonly IntegrationRow[], place: string, served: boolean): HTMLElement | null {
   if (group.kind !== 'ordered') return null
+  // A row listed here because it serves the key has its place under its own key: the column stays, with nothing to grab.
+  if (served) return h('div', { className: 'row-lead' })
   const grip = h('button', { className: 'drag-grip', type: 'button', title: 'Drag, or press Alt+Up / Alt+Down' }, gripIcon())
   grip.setAttribute('aria-label', `Move ${row.name}, now ${String(rows.findIndex((each) => each.id === row.id) + 1)} of ${String(rows.length)}`)
-  grip.dataset['focus'] = `${rowKey(row)}:grip`
+  grip.dataset['focus'] = `${place}:grip`
   return h('div', { className: 'row-lead' }, grip, h('span', { className: 'row-pos', textContent: String(row.order + 1) }))
 }
 
-/** A row's `li`. `rows` are the rows of its group in order; `parts` is what the type's own view changes. */
-export function integrationRow (row: IntegrationRow, group: IntegrationGroup, rows: readonly IntegrationRow[], ctx: PageContext, parts: RowParts = {}): HTMLElement {
-  const className = row.turnedOff !== undefined ? 'irow off turned-off' : row.state === 'off' ? 'irow off' : 'irow'
-  const item = h('li', { className },
-    gripCell(row, group, rows),
+/**
+ * A row's `li`. `rows` are the rows of its group in order; `parts` is what the type's own view changes. `served` is a row of
+ * another key that serves this group: the one stored row again, with every control acting on it and none that places it.
+ */
+export function integrationRow (row: IntegrationRow, group: IntegrationGroup, rows: readonly IntegrationRow[], ctx: PageContext, parts: RowParts = {}, served = false): HTMLElement {
+  const place = placeKey(row, group)
+  const base = row.turnedOff !== undefined ? 'irow off turned-off' : row.state === 'off' ? 'irow off' : 'irow'
+  const item = h('li', { className: served ? `${base} served-row` : base },
+    gripCell(row, group, rows, place, served),
     serviceIcon(row.icon, row.name, 'row-tile', 'div'),
-    nameCell(row, ctx, parts),
+    nameCell(row, ctx, parts, place),
     markCell(row),
     healthCell(row),
-    controls(row, group, ctx, parts),
-    menuCell(row, group, rows, ctx))
-  item.dataset['rowKey'] = rowKey(row)
+    controls(row, group, ctx, parts, place),
+    menuCell(row, group, rows, ctx, place))
+  item.dataset['rowKey'] = place
   return item
 }
