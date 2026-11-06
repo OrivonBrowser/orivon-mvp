@@ -5439,3 +5439,5 @@ PT-IX-03-1  A group lists the rows that serve its code as real rows, and one swi
   Expected:  Step 1: Helios is a row in both groups, with a grip and a number in the first and neither in the second. Step 2: Helios switches off, focus stays on its switch, and the second group reads Nobody provides this yet because a row that is off serves nothing. Step 3: the switch is on again, focus stays on it, and the second group lists Helios again. Step 4: both menus offer Details; only the first offers moves, and the second row has no Remove because Helios is built in. Step 5: the group reads Nobody provides this yet with a Find one button.
   Failure:   A dashed box reading Answered by Helios, or no row in the second group in step 1: the old box is back. A second group that does not follow the first in step 2 or 3: the two places are not one stored row. Focus lost in step 2 or 3: the two copies are keyed alike. A grip on the second copy: a drag could place the row under a key it is not stored under.
   Evidence:  A screenshot of the page after steps 1, 2 and 3 on each system, and the screen reader's reading of the two Helios rows
+  Status:    open
+````
