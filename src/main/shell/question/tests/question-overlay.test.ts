@@ -103,6 +103,58 @@ describe('the question handler', () => {
     })
   })
 
+  describe('a question with a link', () => {
+    const LINKED = normaliseSpec({ kind: 'consent', message: 'Allow?', buttons: ['Allow', 'Cancel'], cancelId: 1, guarded: [0], link: 'Open a preview' })
+    const linkRig = () => {
+      const linked = vi.fn()
+      const clock = { now: 1000 }
+      const window = {} as unknown as ShellWindow
+      const close = vi.fn()
+      const handler = createQuestionPanel(QUESTION_OVERLAY, () => clock.now)({ window, close, send: vi.fn() } as unknown as OverlayWindow)
+      const results: QuestionResult[] = []
+      const id = holdQuestion(window, LINKED, (result) => { results.push(result) }, undefined, linked)
+      return { clock, handler, results, id, linked, close }
+    }
+
+    it('does what the asker said when the link is pressed, and leaves the question open', () => {
+      const r = linkRig()
+      r.handler.show?.({ id: r.id })
+      r.handler.request({ type: 'drawn', id: r.id })
+      r.clock.now += GUARD_MS
+      expect(r.handler.request({ type: 'link', id: r.id })).toBe(true)
+      expect(r.linked).toHaveBeenCalledTimes(1)
+      expect(r.results).toEqual([])
+      expect(r.close).not.toHaveBeenCalled()
+    })
+
+    it('ignores a press inside the guard, before the page drew, within the guard of a key, for another question, or with anything else in the report', () => {
+      const r = linkRig()
+      r.handler.show?.({ id: r.id })
+      r.clock.now += GUARD_MS * 10
+      expect(r.handler.request({ type: 'link', id: r.id })).toBeUndefined()
+      r.handler.request({ type: 'drawn', id: r.id })
+      r.clock.now += GUARD_MS - 1
+      expect(r.handler.request({ type: 'link', id: r.id })).toBeUndefined()
+      r.clock.now += 1
+      r.handler.key?.({ key: 'Tab', isAutoRepeat: false })
+      r.handler.key?.({ key: 'Tab', isAutoRepeat: false })
+      expect(r.handler.request({ type: 'link', id: r.id })).toBeUndefined()
+      r.clock.now += GUARD_MS
+      expect(r.handler.request({ type: 'link', id: 'another' })).toBeUndefined()
+      expect(r.handler.request({ type: 'link', id: r.id, extra: true })).toBeUndefined()
+      expect(r.linked).not.toHaveBeenCalled()
+    })
+
+    it('has no link to press on a question that carries none', () => {
+      const r = rig()
+      r.handler.show?.({ id: r.id })
+      draw(r)
+      r.clock.now += GUARD_MS
+      expect(r.handler.request({ type: 'link', id: r.id })).toBeUndefined()
+      expect(r.results).toEqual([])
+    })
+  })
+
   it('ignores a guarded button until the page has drawn, however long since the show', () => {
     const r = rig()
     r.handler.show?.({ id: r.id })

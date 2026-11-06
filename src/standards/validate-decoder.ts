@@ -13,6 +13,8 @@ const MAX_DECODER_VECTORS = 64
 const MAX_FACT_LINES = 8
 const MAX_FACT_LINE_CHARS = 200
 const MAX_BEHAVIOUR_VECTORS = 200
+/** The longest behaviour text: room for a module whose groups run to several paragraphs of what each function answers. */
+const MAX_BEHAVIOUR_TEXT = 4000
 
 /** Whether `value` is a bundle-relative path that stays inside the bundle. */
 function isBundlePath (value: unknown): boolean {
@@ -86,7 +88,7 @@ export interface ArgCount {
 export function checkBehaviour (behaviour: unknown, argCounts: ReadonlyMap<string, ArgCount>, errors: string[]): void {
   const spec = strictObject(behaviour, 'behaviour', ['text', 'vectors'], [], errors)
   if (spec === null) return
-  if (Object.hasOwn(spec, 'text')) checkText(spec.text, 'behaviour.text', 2000, errors)
+  if (Object.hasOwn(spec, 'text')) checkText(spec.text, 'behaviour.text', MAX_BEHAVIOUR_TEXT, errors)
   if (!Array.isArray(spec.vectors) || spec.vectors.length > MAX_BEHAVIOUR_VECTORS) {
     errors.push(`behaviour.vectors: must be a list of at most ${MAX_BEHAVIOUR_VECTORS} entries`)
     return

@@ -60,6 +60,7 @@ function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider
     verifierIpfsAdd: vi.fn(async () => unavailable),
     verifierIpfsPin: vi.fn(async () => unavailable),
     verifierIpfsPins: vi.fn(async () => unavailable),
+    verifierIpfsPublish: vi.fn(async () => unavailable),
     verifierIpfsImport: vi.fn(async () => unavailable),
     verifierSwarmGet: vi.fn(async () => unavailable),
     verifierRecordFetch: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([9]), identity: `arw:${'A'.repeat(43)}` }))
@@ -85,8 +86,8 @@ describe('installing the standards', () => {
     expect(standards.providers.providersFor('DATA_GATHERING_0_1')).toHaveLength(0)
     expect(standards.providers.coreFor('DATA_GATHERING_0_1')).toHaveLength(1)
     expect(standards.useRouter.hasProvider('DATA_GATHERING_0_1', SITE)).toBe(true)
-    // The preview group of IPFS_0_2 is the browser's alone: its provider is a core one, beside the ordinary IPFS provider that answers the other groups.
-    expect(standards.providers.coreFor('IPFS_0_2').map((provider) => provider.id)).toEqual(['builtin-ipfs-preview'])
+    // The preview, publish and address groups of IPFS_0_2 are the browser's alone: their providers are core ones, beside the ordinary IPFS provider that answers the other groups.
+    expect(standards.providers.coreFor('IPFS_0_2').map((provider) => provider.id)).toEqual(['builtin-ipfs-preview', 'builtin-ipfs-announce'])
     expect(standards.providers.providersFor('IPFS_0_2').map((provider) => provider.id)).toEqual(['builtin-ipfs'])
     expect(standards.providers.providersFor('WEB_FETCH_0_1')).toHaveLength(0)
     expect(standards.providers.coreFor('WEB_FETCH_0_1')).toHaveLength(1)
@@ -103,6 +104,17 @@ describe('installing the standards', () => {
     expect(standards.providers.coreFor('PAY_0_1')).toHaveLength(0)
     expect(standards.useRouter.hasProvider('PAY_0_1', SITE)).toBe(false)
     expect(await code(standards.useRouter.call(call('PAY_0_1', 'request'), never))).toBe('unavailable')
+  })
+
+  it('answers the publish and address groups through the browser\'s own provider, which announces nothing while no relay is set', async () => {
+    const { standards, verifier } = setup()
+    const code = async (promise: Promise<unknown>): Promise<string> => await promise.then(() => 'resolved', (error: { code?: string }) => error.code ?? 'other')
+    const cid = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+    expect(standards.useRouter.hasProvider('IPFS_0_2', SITE)).toBe(true)
+    expect(await code(standards.useRouter.call(call('IPFS_0_2', 'provide', [cid]), never))).toBe('unavailable')
+    expect(await code(standards.useRouter.call(call('IPFS_0_2', 'keyCreate', ['site']), never))).toBe('unavailable')
+    expect(await code(standards.useRouter.call(call('IPFS_0_2', 'provide', ['not a content id']), never))).toBe('invalid')
+    expect(verifier.verifierIpfsPublish).not.toHaveBeenCalled()
   })
 
   it('refuses to run before the standards have started, and a second time', () => {

@@ -408,6 +408,61 @@ describe('IPFS_0_2', () => {
   })
 })
 
+describe('IPFS_0_2 publishing', () => {
+  const cid = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+
+  it('holds the announce and the name in two groups of their own that only the browser answers, at a high risk', () => {
+    expect([...registry.functionsFor('IPFS_0_2', ['publish'])].sort()).toEqual(['provide', 'published', 'unprovide'])
+    expect([...registry.functionsFor('IPFS_0_2', ['address'])].sort()).toEqual(['keyCreate', 'namePublish'])
+    for (const group of ['publish', 'address']) {
+      expect(registry.isCoreAnswered('IPFS_0_2', group)).toBe(true)
+      expect(registry.riskOf('IPFS_0_2', group)).toBe(6)
+      expect(registry.riskOf('IPFS_0_2', group) as number).toBeGreaterThan(registry.riskOf('IPFS_0_2', 'store') as number)
+    }
+  })
+
+  it('takes a content id of 200 characters and a key label of 64, and no more', () => {
+    expect(registry.checkCall('IPFS_0_2', 'provide', [cid]).ok).toBe(true)
+    expect(registry.checkCall('IPFS_0_2', 'provide', ['x'.repeat(201)]).ok).toBe(false)
+    expect(registry.checkCall('IPFS_0_2', 'provide', []).ok).toBe(false)
+    expect(registry.checkCall('IPFS_0_2', 'unprovide', [cid]).ok).toBe(true)
+    expect(registry.checkCall('IPFS_0_2', 'published', []).ok).toBe(true)
+    expect(registry.checkCall('IPFS_0_2', 'published', [cid]).ok).toBe(false)
+    expect(registry.checkCall('IPFS_0_2', 'keyCreate', ['x'.repeat(64)]).ok).toBe(true)
+    expect(registry.checkCall('IPFS_0_2', 'keyCreate', ['x'.repeat(65)]).ok).toBe(false)
+    expect(registry.checkCall('IPFS_0_2', 'namePublish', ['site', cid]).ok).toBe(true)
+    expect(registry.checkCall('IPFS_0_2', 'namePublish', ['site']).ok).toBe(false)
+  })
+
+  it('answers every verdict as a value: ok with what was announced, and each refusal with its own words and nothing else', () => {
+    expect(registry.checkResult('IPFS_0_2', 'provide', { verdict: 'ok', blocks: 3, bytes: 1200 }).ok).toBe(true)
+    expect(registry.checkResult('IPFS_0_2', 'provide', { verdict: 'exclude', paths: ['private/key.txt'] }).ok).toBe(true)
+    expect(registry.checkResult('IPFS_0_2', 'provide', { verdict: 'ask-agent', kinds: ['secret', 'location'] }).ok).toBe(true)
+    expect(registry.checkResult('IPFS_0_2', 'provide', { verdict: 'dismissed' }).ok).toBe(true)
+    expect(registry.checkResult('IPFS_0_2', 'provide', { verdict: 'declined' }).ok).toBe(true)
+    expect(registry.checkResult('IPFS_0_2', 'provide', { verdict: 'unscanned', reason: 'unavailable' }).ok).toBe(true)
+    expect(registry.checkResult('IPFS_0_2', 'provide', { verdict: 'allowed' }).ok).toBe(false)
+    expect(registry.checkResult('IPFS_0_2', 'provide', { verdict: 'ask-agent', kinds: ['a made up kind'] }).ok).toBe(false)
+    expect(registry.checkResult('IPFS_0_2', 'provide', { verdict: 'unscanned', reason: 'a made up reason' }).ok).toBe(false)
+    expect(registry.checkResult('IPFS_0_2', 'provide', { verdict: 'exclude', paths: Array.from({ length: 101 }, () => 'a') }).ok).toBe(false)
+    expect(registry.checkResult('IPFS_0_2', 'namePublish', { verdict: 'ok', name: 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8', sequence: 1, peers: 2 }).ok).toBe(true)
+    expect(registry.checkResult('IPFS_0_2', 'namePublish', { verdict: 'dismissed' }).ok).toBe(true)
+  })
+
+  it('lists what a site keeps with where each folder is held, whether it is announced and the names that point at it', () => {
+    const site = { cid, held: 'this-computer', announced: 'yes', names: ['k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'] }
+    expect(registry.checkResult('IPFS_0_2', 'published', { relay: 'set', reachable: true, sites: [site] }).ok).toBe(true)
+    expect(registry.checkResult('IPFS_0_2', 'published', { relay: 'none', reachable: false, sites: [] }).ok).toBe(true)
+    expect(registry.checkResult('IPFS_0_2', 'published', { relay: 'maybe', reachable: false, sites: [] }).ok).toBe(false)
+    expect(registry.checkResult('IPFS_0_2', 'published', { relay: 'set', reachable: true, sites: [{ ...site, held: 'a pinning service' }] }).ok).toBe(false)
+    expect(registry.checkResult('IPFS_0_2', 'published', { relay: 'set', reachable: true, sites: [{ ...site, announced: 'maybe' }] }).ok).toBe(false)
+  })
+
+  it('confirms no call by itself: the browser asks the person at the announce, not at each call', () => {
+    for (const fn of ['provide', 'unprovide', 'published', 'keyCreate', 'namePublish']) expect(registry.needsConfirmation('IPFS_0_2', fn), fn).toBe(false)
+  })
+})
+
 describe('NAMES_0_1', () => {
   const name = 'bisq.eth'
   const result = (records: number, extra: object = {}) => registry.checkResult('NAMES_0_1', 'resolve', {
