@@ -213,6 +213,8 @@ export interface DiagnosticsFacts {
     readonly appSockets: readonly AppSocketReading[]
     readonly metered: readonly MeteredReading[]
     readonly settings: Readonly<Record<string, string | boolean>>
+    /** How many of the servers each light client asks the person named in Settings: counts only, never an address. */
+    readonly ownServers: OwnServers
   }
   readonly networks: readonly NetworkReading[]
   readonly integrationScores: readonly IntegrationScoreReading[]
@@ -256,6 +258,29 @@ export interface Diagnostics {
 
 /** How many local crash records a report lists. */
 export const RECENT_CRASHES = 10
+
+/** How many addresses of their own the person named for one chain's light client, in each field. */
+export interface OwnServerCount {
+  readonly execution: number
+  readonly beacon: number
+}
+
+export interface OwnServers {
+  readonly ethereum: OwnServerCount
+  readonly gnosis: OwnServerCount
+}
+
+const addressLines = (text: unknown): number => typeof text === 'string' ? text.split('\n').filter((line) => line.trim() !== '').length : 0
+
+/** The person's own servers for one chain, as a light client asks them: none while Orivon's are chosen, whatever the address settings still hold. */
+function ownServerCount (get: (key: SettingKey) => unknown, chain: 'eth' | 'gnosis'): OwnServerCount {
+  if (get(`web3.${chain}Servers`) !== 'custom') return { execution: 0, beacon: 0 }
+  return { execution: addressLines(get(`web3.${chain}Rpcs`)), beacon: addressLines(get(`web3.${chain}Beacon`)) }
+}
+
+export function reportedOwnServers (get: (key: SettingKey) => unknown): OwnServers {
+  return { ethereum: ownServerCount(get, 'eth'), gnosis: ownServerCount(get, 'gnosis') }
+}
 
 /** The settings a report states, as values only: a switch or one of a fixed list of choices, never an address, a path or text a person typed. `web3.*` joins whichever of its settings is a switch or a choice. */
 export const REPORTED_SETTINGS: readonly SettingKey[] = [

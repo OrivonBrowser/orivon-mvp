@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appSocketReadings, buildDiagnostics, channelOf, meteredReadings, REPORTED_APPS, REPORTED_METERED, REPORTED_SETTINGS, reportedSettings, siteAnswerCounts } from '../diagnostics-facts.js'
+import { appSocketReadings, buildDiagnostics, channelOf, meteredReadings, REPORTED_APPS, REPORTED_METERED, REPORTED_SETTINGS, reportedOwnServers, reportedSettings, siteAnswerCounts } from '../diagnostics-facts.js'
 import type { DiagnosticsFacts } from '../diagnostics-facts.js'
 import type { CrashRecord } from '../crash-records.js'
 import { CRASH, FACTS } from './report-fixtures.js'
@@ -11,7 +11,7 @@ describe('buildDiagnostics', () => {
     expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
-    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'metered', 'settings'])
+    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'metered', 'settings', 'ownServers'])
   })
 
   it('lists the problems noted in the run as they were noted: the words shown, the code, the times and the count, and nothing else', () => {
@@ -239,6 +239,21 @@ describe('reportedSettings', () => {
   it('reports whether Gnosis Chain\'s servers are Orivon\'s or the person\'s, and never an address of theirs', () => {
     expect(REPORTED_SETTINGS).toContain('web3.gnosisServers')
     for (const key of ['web3.gnosisRpcs', 'web3.gnosisBeacon']) expect(REPORTED_SETTINGS).not.toContain(key)
+  })
+
+  it('counts the servers the person named for each chain, and carries no address', () => {
+    const values: Record<string, string> = {
+      'web3.ethServers': 'custom', 'web3.ethRpcs': 'https://eth.example/FAKE-KEY-1\nhttp://127.0.0.1:8545\n', 'web3.ethBeacon': '',
+      'web3.gnosisServers': 'custom', 'web3.gnosisRpcs': 'https://gnosis.example/FAKE-KEY-2', 'web3.gnosisBeacon': 'https://beacon.example/FAKE-KEY-3'
+    }
+    const counts = reportedOwnServers((key) => values[key])
+    expect(counts).toEqual({ ethereum: { execution: 2, beacon: 0 }, gnosis: { execution: 1, beacon: 1 } })
+    expect(JSON.stringify(counts)).not.toContain('FAKE-KEY')
+  })
+
+  it('counts none while Orivon\'s servers are chosen, whatever addresses the settings still hold', () => {
+    const values: Record<string, string> = { 'web3.ethServers': 'orivon', 'web3.ethRpcs': 'https://eth.example/k', 'web3.gnosisServers': 'orivon', 'web3.gnosisRpcs': 'https://gnosis.example/k', 'web3.gnosisBeacon': 'https://beacon.example' }
+    expect(reportedOwnServers((key) => values[key])).toEqual({ ethereum: { execution: 0, beacon: 0 }, gnosis: { execution: 0, beacon: 0 } })
   })
 
   it('reads values only, and skips anything that is not a string or a flag', () => {
