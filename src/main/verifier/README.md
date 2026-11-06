@@ -22,7 +22,7 @@ start of the host through `configureVerifier` and applied at once: see below); t
 import `electron`; the rest are `<name>.ts` decisions ([`../README.md`](../README.md)), and
 [`unchecked-source.ts`](unchecked-source.ts) among them is handed the broker, the tabs and the way a question is put in a tab.
 
-**What it depends on.** [`../diagnostics/host-fork.ts`](../diagnostics/host-fork.ts) (how a utility process is forked, with its output piped to the log), [`../../protocols/`](../../protocols/) (`verifier-host/protocol.ts`,
+**What it depends on.** [`../diagnostics/host-fork.ts`](../diagnostics/host-fork.ts) (how a utility process is forked, with its output piped to the log), [`../diagnostics/load-hook.ts`](../diagnostics/load-hook.ts) and [`../loading-screen/load-progress-store.ts`](../loading-screen/load-progress-store.ts) (where the steps of a load go, `load-progress-events.ts`), [`../../protocols/`](../../protocols/) (`verifier-host/protocol.ts`,
 `verifier-host/swarm-chunk-files.ts`, `verifier-host/swarm-chunk-sites.ts`, `builtin.ts`, `resolution/`, `ens/record-keys.ts`), [`../dev/eth-resolver.ts`](../dev/eth-resolver.ts),
 [`../../broker/`](../../broker/) (`grants/node-ledger-storage.ts`'s atomic write,
 `policy/pin.ts`, `policy/principal.ts`), [`../../loader/fetch/`](../../loader/fetch/) (`verifier-origin.ts`,
@@ -50,6 +50,8 @@ on, which imports only Node and the broker's address policy) and the types of `e
 **Owner stream.** `ens-ipfs`.
 
 ## Design notes
+
+**The steps of a load arrive as `load-progress` and are checked whole.** [`load-steps-check.ts`](load-steps-check.ts) (called by `isFromHost`) takes the message only when it holds the keys it names and no other, a host the verifier serves in its lowercase spelling, a partition that is an origin, and `LoadSteps` within every limit `LoadProgress` keeps (at most `MAX_LOAD_STEPS` steps, `by`, `label` and `detail` within their lengths and free of control and bidi characters, the stages in their fixed order, a fraction from 0 to 1, an end time only on a step that ended); it checks them against the constants of `progress.ts` itself, and a snapshot the core made always passes (an empty name or label is filled, text is cleaned and cut). A message that fails is dropped and the log says so once, without the host or what a step said (`HostSupervisor.dropped`): the host sends one at every change of a load, so a host that got it wrong would otherwise fill the log. The accepted steps go to the store [`../loading-screen/load-progress-store.ts`](../loading-screen/load-progress-store.ts) through `loadProgressEvents`, which also fills the reader a bug report tells the loads that ended by.
 
 **The checkpoint rule is written twice, on purpose.** [`checkpoint-fetch.ts`](checkpoint-fetch.ts) decides, from the
 servers' answers, whether a fresh checkpoint may be used (every server answers, all give the same finalized head, the

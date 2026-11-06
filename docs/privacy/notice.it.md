@@ -196,7 +196,7 @@ sono attivi, l'apertura degli indirizzi `.eth.limo` come nomi `.eth`, quale tunn
 cartella; per ciascuno dei quattro nodi che Orivon esegue sul tuo computer (il light client di Ethereum, il nodo IPFS, il nodo Swarm e il
 tunnel Nym), la parola che la sua scheda mostra nell'elenco delle reti disponibili (`Running`, `Starting`, `Syncing`, `Asleep`, `Off` o
 `Not running`), se conta come funzionante, ancora in avvio, in errore o nessuno di questi, e se hai attivato il nodo, mai un indirizzo o un
-messaggio; e gli ultimi dieci problemi registrati da
+messaggio; per ciascuno degli ultimi venti caricamenti di un nome terminati, il tipo di nome (`.eth`, `ipfs:`, `bzz:` o installato, mai il nome o la pagina), se è riuscito o fallito, quanto è durato e, per ciascun passaggio, la parte del caricamento a cui appartiene, come è finito e quanto è durato, con chi lo ha eseguito solo quando è qualcosa che ogni Orivon ha già integrato, mai una riga detta da un passaggio; e gli ultimi dieci problemi registrati da
 Orivon (tipo, ora, processo, motivo, codice di uscita), senza i loro messaggi o indirizzi; e i problemi
 che Orivon ha notato da quando si è avviato e che non sono arresti anomali, fino a 30 (un nodo che non si
 è avviato, i file di un sito che non è stato possibile verificare): per ciascuno, la parte di Orivon che

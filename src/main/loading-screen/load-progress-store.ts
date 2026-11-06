@@ -1,0 +1,118 @@
+// The steps of the loads the verifier host reports, kept for the loading screen to draw and, once a load ends, for a bug report to tell. The
+// host sends the whole list each time (`load-progress`, `host-messages.ts` checks it), so the store keeps the latest and never grows past its caps.
+
+import { BUILTIN_PROTOCOLS, BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { namespacesOf } from '../../protocols/protocol.js'
+import { BUILTIN_ROW_IDS, rowNameOf } from '../../protocols/resolution/load-order.js'
+import type { LoadSteps } from '../../protocols/resolution/progress.js'
+import type { LoadReading } from '../diagnostics/diagnostics-facts.js'
+
+/** How long the steps of a load that ended are kept: a screen that opens a moment after the load ended still reads them. */
+export const KEPT_AFTER_END_MS = 60_000
+/** The most loads kept at once, the one told of longest ago dropped first. */
+export const MAX_KEPT_LOADS = 64
+/** The most ended loads a report tells. */
+export const REPORTED_LOADS = 20
+
+/** What a report may say a step was done by: the resolvers and rows of the load order every Orivon has, in the words their steps carry. */
+const BUILT_IN_BY: ReadonlySet<string> = new Set(['Orivon', 'ENS', 'IPFS', 'IPNS', 'Swarm', ...BUILTIN_ROW_IDS.map((id) => rowNameOf(id))])
+const BUILT_IN_NAMESPACES: ReadonlySet<string> = new Set(BUILTIN_PROTOCOLS.flatMap(namespacesOf))
+const INSTALLED = 'installed'
+
+type Listener = (steps: LoadSteps) => void
+
+interface Kept {
+  readonly steps: LoadSteps
+  /** When main was told the load ended; absent while it goes. */
+  readonly endedAt?: number
+}
+
+/** A report's words for a load that ended: the kind of name, the outcome and the time each step took, and nothing the load named or said. */
+function readingOf (host: string, steps: LoadSteps): LoadReading {
+  const namespace = BUILTIN_ADDRESSES.servedName(host)?.namespace
+  const total = steps.steps.reduce((most, step) => Math.max(most, step.endedMs ?? step.startedMs), 0)
+  return {
+    namespace: namespace !== undefined && BUILT_IN_NAMESPACES.has(namespace) ? namespace : INSTALLED,
+    outcome: steps.ended ?? 'failed',
+    ms: Math.round(total),
+    steps: steps.steps.map((step) => ({ stage: step.stage, by: BUILT_IN_BY.has(step.by) ? step.by : INSTALLED, state: step.state, ms: Math.round(Math.max(0, (step.endedMs ?? total) - step.startedMs)) }))
+  }
+}
+
+export class LoadProgressStore {
+  /** In the order each load was last told, longest ago first. */
+  private readonly kept = new Map<string, Kept>()
+  private readonly listeners = new Map<string, Set<Listener>>()
+  private ended: LoadReading[] = []
+
+  constructor (private readonly now: () => number = Date.now) {}
+
+  /** The latest message of the load of `host` in `partition`, as the verifier host sent it and main checked it. */
+  record (host: string, partition: string, steps: LoadSteps): void {
+    const key = keyOf(host, partition)
+    this.forgetExpired()
+    const before = this.kept.get(key)
+    // A message of an earlier load, or one that follows the end of this one, is late: the screen never goes back.
+    if (before !== undefined && (steps.startedAt < before.steps.startedAt || (steps.startedAt === before.steps.startedAt && before.endedAt !== undefined))) return
+    this.kept.delete(key)
+    this.kept.set(key, { steps, ...(steps.ended !== undefined && { endedAt: this.now() }) })
+    for (const oldest of this.kept.keys()) {
+      if (this.kept.size <= MAX_KEPT_LOADS) break
+      this.kept.delete(oldest)
+    }
+    if (steps.ended !== undefined) this.ended = [readingOf(host, steps), ...this.ended].slice(0, REPORTED_LOADS)
+    for (const listener of [...this.listeners.get(key) ?? []]) tell(listener, steps)
+  }
+
+  /** The steps kept for the load of `host` in `partition`, while it goes and for `KEPT_AFTER_END_MS` after it ended. */
+  latest (host: string, partition: string): LoadSteps | undefined {
+    this.forgetExpired()
+    return this.kept.get(keyOf(host, partition))?.steps
+  }
+
+  /** Tells `listener` the steps kept now for `host` in `partition`, if any, and each message after; returns the unsubscribe. */
+  onLoadProgress (host: string, partition: string, listener: Listener): () => void {
+    const key = keyOf(host, partition)
+    const set = this.listeners.get(key) ?? new Set<Listener>()
+    this.listeners.set(key, set)
+    set.add(listener)
+    const kept = this.latest(host, partition)
+    if (kept !== undefined) tell(listener, kept)
+    return () => {
+      set.delete(listener)
+      if (set.size === 0 && this.listeners.get(key) === set) this.listeners.delete(key)
+    }
+  }
+
+  /** The last `REPORTED_LOADS` loads that ended, newest first, in a report's words. */
+  readings (): readonly LoadReading[] {
+    return this.ended
+  }
+
+  private forgetExpired (): void {
+    const now = this.now()
+    for (const [key, { endedAt }] of this.kept) {
+      if (endedAt !== undefined && now - endedAt >= KEPT_AFTER_END_MS) this.kept.delete(key)
+    }
+  }
+}
+
+/** Host names and partitions hold no space, so a space cannot join two pairs into one key. */
+const keyOf = (host: string, partition: string): string => `${host} ${partition}`
+
+function tell (listener: Listener, steps: LoadSteps): void {
+  try {
+    listener(steps)
+  } catch (error) {
+    console.error('[loading-screen] a watcher of a load failed:', error)
+  }
+}
+
+const store = new LoadProgressStore()
+
+/** Keeps what the verifier host said of a load. */
+export const recordLoadProgress = (host: string, partition: string, steps: LoadSteps): void => { store.record(host, partition, steps) }
+/** The steps of the load of `host` in `partition`, now and as they change: what the loading screen draws. Returns the unsubscribe. */
+export const onLoadProgress = (host: string, partition: string, listener: Listener): (() => void) => store.onLoadProgress(host, partition, listener)
+/** The last loads that ended, in a report's words. */
+export const loadReadings = (): readonly LoadReading[] => store.readings()

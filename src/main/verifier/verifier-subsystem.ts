@@ -32,6 +32,7 @@ import { setLaunchRules } from './launch-rules.js'
 import { ListeningGate } from './listening-gate.js'
 import { resetFirstContacts } from './first-contact-sessions.js'
 import { announceNameSchemeChange } from './name-scheme-events.js'
+import { loadProgressEvents } from './load-progress-events.js'
 import { asksBeaconServers, ethTestSeam, exposeVerifierStart, noteVerifierListening, verifierStartDelayMs } from './test-seam.js'
 import { VerifierStore } from './verifier-store.js'
 import { lightClientLog } from './status-view.js'
@@ -445,9 +446,8 @@ export const verifierSubsystem: Subsystem = {
         },
         ipnsSequence: (key, sequence) => { verifierStore().saveIpnsSequence(key, sequence) },
         swarmFeedIndex: (feed, index) => { verifierStore().saveSwarmFeedIndex(feed, index) },
-        nameScheme: (name, scheme) => {
-          if (verifierStore().recordNameScheme(name, scheme)) announceNameSchemeChange()
-        },
+        nameScheme: (name, scheme) => { if (verifierStore().recordNameScheme(name, scheme)) announceNameSchemeChange() },
+        ...loadProgressEvents(),
         nodeTraffic: (name, active, bytes) => { ledger.record(name, active, bytes) },
         ...hostAsks.events((reply) => { host.send(reply) }),
         sourceHeld: (notice) => {
