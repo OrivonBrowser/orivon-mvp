@@ -7,7 +7,8 @@ A **Crypto** implements one crypto code and holds no key (`crypto.ts`: `CryptoPr
 Account can do is the contract's `AccountDescriptor` (`descriptor.ts` adds the checks its shape does not carry),
 written in the one path grammar of `key-list.ts`, which every reader of a derivation path uses. `compatibility.ts`
 says whether a descriptor can serve a Crypto and a list may be used with them. `address-groups.ts` holds the
-derivation state and its edits, `triage-state.ts` reads the file that state is kept in, and `triage.ts` is the view:
+derivation state and its edits (among them `takeUnusedIndex`, which gives an address no group holds and keeps its index in the
+state's `ownIndexes`), `triage-state.ts` reads the file that state is kept in, and `triage.ts` is the view:
 `compatibleAccounts`, `listsFor` and `siteAddressFor`. `signing-log-entry.ts` is the line the signing log keeps, `verify-signature.ts` checks a signature against the public key an Account first gave for a path (which payload types the browser can recompute the digest of, and which it refuses), `account-label.ts` makes a label an Account chose for an account safe to show, and
 `plain-wire.ts` is the JSON wire for the plain data a Crypto keeps between `prepare` and `finish` and answers as a result, the form an installed Crypto's host speaks it in, and `sign-payloads/by-code.ts` the payload types a request for each crypto code may name (a digest type is on none of them). `sign-payloads/index.ts` is the one list of payload types an Account signs, and `sign-payloads/handlers.ts` is the map from each type to the handler the signer process signs through (`digest.ts` signs 32 bytes nobody decoded, and refuses every path a built-in list serves). [`nostr/`](nostr/README.md) is the Nostr coin: the
 Crypto of `NOSTR_0_1`, NIP-44 version 2, the decoder and the list of NIP-06. [`eth/`](eth/README.md) is the Ethereum coin: the

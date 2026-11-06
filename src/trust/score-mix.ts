@@ -129,3 +129,26 @@ export function mixedVerdict (ordered: readonly ProviderVerdict[], mixOn: boolea
   const verdict = shown ?? TELLING_ORDER.map((status) => considered.find((candidate) => candidate.status === status)).find((found) => found !== undefined) ?? OFF
   return { verdict, first, mix: mixVerdicts(ordered, mixOn, names) }
 }
+
+/** What the providers last settled about one integration, as the provider whose word is shown gave it. */
+export interface IntegrationKnown {
+  readonly level: number
+  readonly by: string
+  /** The id of the shown provider's own mark, when its evaluation names one; never another provider's. */
+  readonly mark?: string
+  /** Every provider's warnings, each named, as for a website. */
+  readonly warnings: readonly MixWarning[]
+  /** The lowest Security level any provider gave. */
+  readonly security: MixSecurity | null
+}
+
+/** The first provider in the order that judged the integration, with every provider's warnings and the lowest Security level; undefined when none did. `settled` are the verdicts the providers last settled, in the person's order. */
+export function integrationKnownOf (settled: readonly ProviderVerdict[]): IntegrationKnown | undefined {
+  const judged = settled.filter(isJudged)
+  const lead = judged[0]
+  if (lead === undefined) return undefined
+  const { shown, warnings, security } = mixVerdicts(judged, true)
+  if (shown === null) return undefined
+  const mark = lead.evaluation.mark
+  return { level: shown.level, by: shown.by, ...(mark === undefined ? {} : { mark }), warnings, security }
+}

@@ -1,5 +1,6 @@
 // What the main process and the account signer say to each other over its parent port. Plain data only: it is
 // structured-cloned. `unlock` is the one message that carries a secret, and nothing the signer sends back does.
+import { MAX_OWN_INDEXES_PER_REQUEST } from '../../wallet/account.js'
 import type { AccountRefusal, CipherDirection } from '../../wallet/account.js'
 
 /** The name Electron gives the process, which a crash record shows. */
@@ -18,7 +19,7 @@ const ENTROPY_HEX = /^(?:[0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{48}|[0-9a-f]{56}|[0-
 
 export type SignerJob =
   | { readonly kind: 'get-key', readonly scheme: string, readonly path: string }
-  | { readonly kind: 'sign', readonly scheme: string, readonly path: string, readonly payloadType: string, readonly payload: Uint8Array, readonly context: { readonly chain?: string, readonly network?: string } }
+  | { readonly kind: 'sign', readonly scheme: string, readonly path: string, readonly payloadType: string, readonly payload: Uint8Array, readonly context: { readonly chain?: string, readonly network?: string }, readonly ownIndexes?: readonly number[] }
   | { readonly kind: 'nip44', readonly direction: CipherDirection, readonly path: string, readonly peerPublicKey: Uint8Array, readonly payload: Uint8Array }
 
 export type ToSigner =
@@ -51,6 +52,13 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const isId = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 const isText = (value: unknown, limit: number): value is string => typeof value === 'string' && value !== '' && value.length <= limit
 const isBytes = (value: unknown, limit: number): value is Uint8Array => value instanceof Uint8Array && value.byteLength <= limit
+const isOwnIndex = (value: unknown): boolean => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value < 2 ** 31
+/** By place: `every` passes over a hole in the list, and a hole is no index. */
+function isIndexList (value: unknown): boolean {
+  if (!Array.isArray(value) || value.length > MAX_OWN_INDEXES_PER_REQUEST) return false
+  for (let at = 0; at < value.length; at += 1) if (!isOwnIndex((value as unknown[])[at])) return false
+  return true
+}
 
 function isJob (job: unknown): job is SignerJob {
   if (!isRecord(job)) return false
@@ -59,7 +67,8 @@ function isJob (job: unknown): job is SignerJob {
     const context = job['context']
     return isText(job['scheme'], MAX_WORD_CHARS) && isText(job['path'], MAX_PATH_CHARS) && isText(job['payloadType'], MAX_WORD_CHARS) &&
       isBytes(job['payload'], MAX_SIGN_PAYLOAD_BYTES) &&
-      isRecord(context) && Object.keys(context).every((key) => (key === 'chain' || key === 'network') && isText(context[key], MAX_WORD_CHARS))
+      isRecord(context) && Object.keys(context).every((key) => (key === 'chain' || key === 'network') && isText(context[key], MAX_WORD_CHARS)) &&
+      (job['ownIndexes'] === undefined || isIndexList(job['ownIndexes']))
   }
   if (job['kind'] === 'nip44') {
     return (job['direction'] === 'encrypt' || job['direction'] === 'decrypt') && isText(job['path'], MAX_PATH_CHARS) &&

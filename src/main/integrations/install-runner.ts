@@ -65,7 +65,7 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly publisher?: PublisherReader
   /** Adds and updates the extensions a site carries, which the extension subsystem installs. Absent, a site's extension is refused as one this build cannot run. */
   readonly siteExtensions?: SiteExtensions | undefined
-  /** Where a site that holds no row is written down before its files are pinned, so an install cut short after the pin leaves a release owed, found at the next start. */
+  /** Where a site that holds no row, the rows read whole, is written down before its files are pinned, so an install cut short after the pin leaves a release owed, found at the next start; the entry comes off the list before the rows are added. */
   readonly owed?: ReleasesOwed
   /** Asks the update of the site's integrations that are installed already, when the files a new one needs are another version of the ones they run. */
   readonly updates?: { readonly beforeInstall: (hintedUrl: string, caller?: DialogCaller, signal?: AbortSignal, added?: PlanItem[]) => Promise<'updated' | 'kept' | 'cancelled' | 'none' | { readonly refused: Refusal }> }
@@ -225,12 +225,12 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
   }
   // The person chose to keep something from this site, a library alone included, so nothing it was owed before may be released by what they
   // kept. It comes off the list before the rows are written, so a crash between the two leaves no library beside an entry; the entry is
-  // written again if the rows are not, and the install is refused when the list cannot be saved without the site.
+  // written again if the rows are not. A site that cannot come off the list refuses the install, whatever it adds: a start releases every
+  // library a listed site holds, so a row added beside the entry would be read as a leftover for as long as the entry stays. Only a site that
+  // is on the list is refused (`add` says when an entry was not saved).
   const wasOwed = deps.owed?.list().includes(plan.origin) === true
-  if (wasOwed && deps.owed?.drop(plan.origin) === false) {
-    deps.owed.add(plan.origin)
-    return refused(notSaved())
-  }
+  const dropped = wasOwed && deps.owed?.drop(plan.origin) === true
+  if (wasOwed && !dropped) return refused(notSaved())
   let written = false
   try {
     const result = deps.integrations.change((rows) => {
@@ -248,7 +248,7 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
     written = result.ok
     if (!result.ok) return refused(result.reason === 'duplicate' ? alreadyAdded(items.map((item) => item.declaration.name).join(', ')) : notSaved())
   } finally {
-    if (wasOwed && !written) deps.owed?.add(plan.origin)
+    if (dropped && !written) deps.owed?.add(plan.origin)
   }
   if (deps.libraries !== undefined && bundle !== undefined) {
     // Once the bundle is pinned its staging is gone, so the module is read from the pin; a bundle that was not pinned is still staged.

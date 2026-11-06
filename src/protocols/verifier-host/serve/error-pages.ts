@@ -21,7 +21,7 @@ const PAGES: Readonly<Record<ErrorPage, { status: number, title: string, lead: s
   'not-synced': {
     status: 503,
     title: 'Cannot verify this name yet',
-    lead: "Orivon's Ethereum light client is not following the chain yet, so it cannot prove what this name points to. Nothing unverified is shown in the meantime."
+    lead: "Helios, Orivon's Ethereum light client, is not following the chain yet, so it cannot prove what this name points to. Nothing unverified is shown in the meantime."
   },
   unverifiable: {
     status: 502,

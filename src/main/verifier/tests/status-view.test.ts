@@ -19,17 +19,17 @@ describe('lightClientView', () => {
     expect(view.checkpoint).toBe('Checkpoint 3 hours old, last verified on this computer.')
   })
 
-  it("says when the light client is allowing for a clock that is behind, and how far", () => {
+  it("says when Helios is allowing for a clock that is behind, and how far", () => {
     const sentence = (clockLeadMs: number): string => lightClientView(facts({ lightClient: { state: 'synced', block: 1, at: NOW + clockLeadMs, clockLeadMs } }), NOW).summary
-    expect(sentence(45_000)).toContain("This computer's clock is 45 seconds behind the servers', and the light client allows for it.")
+    expect(sentence(45_000)).toContain("This computer's clock is 45 seconds behind the servers', and Helios allows for it.")
     expect(sentence(5 * 60_000)).toContain('is 5 minutes behind')
     expect(sentence(3 * 3_600_000)).toContain('is 3 hours behind')
     expect(lightClientView(facts({ lightClient: { state: 'synced', block: 1, at: NOW } }), NOW).summary).not.toContain('clock')
   })
 
-  it("says when the light client is allowing for a clock that is ahead, and how far", () => {
+  it("says when Helios is allowing for a clock that is ahead, and how far", () => {
     const sentence = (clockLeadMs: number): string => lightClientView(facts({ lightClient: { state: 'synced', block: 1, at: NOW + clockLeadMs, clockLeadMs } }), NOW).summary
-    expect(sentence(-45_000)).toContain("This computer's clock is 45 seconds ahead of the servers', and the light client allows for it.")
+    expect(sentence(-45_000)).toContain("This computer's clock is 45 seconds ahead of the servers', and Helios allows for it.")
     expect(sentence(-5 * 60_000)).toContain('is 5 minutes ahead of')
     expect(sentence(-3 * 3_600_000)).toContain('is 3 hours ahead of')
     expect(sentence(-45_000)).not.toContain('behind')
@@ -111,7 +111,7 @@ describe('lightClientView', () => {
       future: /dated after this computer's clock, which may be set behind/,
       'too-old': /older than a checkpoint may be, which suggests this computer's clock is ahead/,
       'too-few-servers': /fewer than two/,
-      'no-bootstrap': /would not start the light client from any recent finalized block/
+      'no-bootstrap': /would not start Helios from any recent finalized block/
     } as const
     for (const [problem, pattern] of Object.entries(reasons)) {
       const view = lightClientView(facts({ checkpoint: stale, checkpointFetchProblem: problem as keyof typeof reasons }), NOW)
@@ -121,10 +121,10 @@ describe('lightClientView', () => {
     }
   })
 
-  it('says a checkpoint the beacon server would not start the light client from is not used, and what was tried', () => {
+  it('says a checkpoint the beacon server would not start Helios from is not used, and what was tried', () => {
     const view = lightClientView(facts({ checkpoint: { ok: false, problem: 'not-served', source: 'release', ageSeconds: 86_400 }, checkpointFetchProblem: 'unreachable' }), NOW)
     expect(view.state).toBe('failed')
-    expect(view.checkpoint).toBe('No usable checkpoint: the beacon server would not start the light client from the newest checkpoint (shipped with this release). A fresh one could not be fetched from the beacon servers: a beacon server did not answer. Installing a newer release brings one too.')
+    expect(view.checkpoint).toBe('No usable checkpoint: the beacon server would not start Helios from the newest checkpoint (shipped with this release). A fresh one could not be fetched from the beacon servers: a beacon server did not answer. Installing a newer release brings one too.')
     expect(view.summary).toBe('Not running: the beacon server would not start it from the checkpoint it was given, and no other is at hand. A fresh one could not be fetched: a beacon server did not answer.')
     expect(lightClientView(facts({ checkpoint: { ok: false, problem: 'not-served', source: 'release', ageSeconds: 86_400 } }), NOW).checkpoint).toMatch(/\(shipped with this release\)\. Opening a \.eth name asks two beacon servers for a fresh one\./)
   })
@@ -292,12 +292,12 @@ describe('the servers the person named', () => {
     }
   })
 
-  it('says "your beacon server" where the beacon server would not start the light client', () => {
+  it('says "your beacon server" where the beacon server would not start Helios', () => {
     const refused = { ok: false, problem: 'not-served', source: 'release', ageSeconds: 86_400 } as const
     expect(lightClientView(facts({ checkpoint: refused, ownServers: { execution: false, consensus: true } }), NOW).summary).toBe('Not running: your beacon server would not start it from the checkpoint it was given, and no other is at hand.')
-    expect(lightClientView(facts({ checkpoint: refused, ownServers: { execution: false, consensus: true } }), NOW).checkpoint).toMatch(/^No usable checkpoint: your beacon server would not start the light client from the newest checkpoint/)
-    expect(checkpointProblem(refused, 'no-bootstrap', true)).toMatch(/your beacon server would not start the light client from any recent finalized block/)
-    expect(checkpointProblem(refused, 'no-bootstrap')).toMatch(/the beacon server would not start the light client from any recent finalized block/)
+    expect(lightClientView(facts({ checkpoint: refused, ownServers: { execution: false, consensus: true } }), NOW).checkpoint).toMatch(/^No usable checkpoint: your beacon server would not start Helios from the newest checkpoint/)
+    expect(checkpointProblem(refused, 'no-bootstrap', true)).toMatch(/your beacon server would not start Helios from any recent finalized block/)
+    expect(checkpointProblem(refused, 'no-bootstrap')).toMatch(/the beacon server would not start Helios from any recent finalized block/)
     expect(checkpointProblem({ ok: false, problem: 'too-old', source: 'this-install', ageSeconds: 20 * 86_400, skippedUnserved: true }, undefined, true)).toMatch(/^a newer checkpoint has no bootstrap on your beacon server/)
   })
 })

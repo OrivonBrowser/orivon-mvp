@@ -126,6 +126,18 @@ describe('pageList', () => {
     expect(pageList(seeded(installed(cryptoDeclaration('coin'), 'XMR_0_1')), MODULES).rows[0]).not.toHaveProperty('note')
   })
 
+  it('sends the mark of a built-in row, and none for an installed one', () => {
+    const rows = pageList(seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1_READONLY', { icon: 'helios' }), builtIn('plain', 'network-node', 'IPFS_0_1'), installed(nodeDeclaration('drpc', ['ETH_NET_0_1_READONLY']), 'ETH_NET_0_1_READONLY')), MODULES).rows
+    expect(rows.map((row) => row.icon)).toEqual(['helios', undefined, undefined])
+    expect(rows[1]).not.toHaveProperty('icon')
+  })
+
+  it('does not send a mark an installed row somehow holds', () => {
+    const smuggled = seeded(installed(cryptoDeclaration('coin'), 'XMR_0_1')).map((entry) => ({ ...entry, icon: 'helios' }))
+    expect(smuggled).toHaveLength(1)
+    expect(pageList(smuggled, MODULES).rows[0]).not.toHaveProperty('icon')
+  })
+
   it('offers the way back only when the group is not at the built-in already', () => {
     const before = pageList(entries, MODULES).groups.find((group) => group.key === 'IPFS_0_1')
     expect(before?.canGoBack).toBe(false)

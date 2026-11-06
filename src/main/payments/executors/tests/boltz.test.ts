@@ -10,49 +10,11 @@ import { validInvoice } from '../../../../payments/lightning/tests/invoice-build
 import type { BoltzPorts } from '../boltz-ports.js'
 import { createBoltzExecutor, PAID_WORDS, STATUS_BACKOFF_MS } from '../boltz.js'
 import type { LegState } from '../executor.js'
-import { LegError, RefundAccountError } from '../executor.js'
+import { RefundAccountError } from '../executor.js'
 import { PortError } from '../ports.js'
-import { BACKGROUND, claimOf, INVOICE, NOW, OWN_ADDRESS, PAYER, PREIMAGE, rig, STRANGER_ADDRESS, TIMEOUT } from './boltz-rig.js'
+import { BACKGROUND, claimOf, FRESH_OK, INVOICE, NOW, OWN_ADDRESS, PAYER, PREIMAGE, rig, STRANGER_ADDRESS, TIMEOUT } from './boltz-rig.js'
 import type { Rig } from './boltz-rig.js'
-
-const refusal = async (promise: Promise<unknown>): Promise<LegError> => {
-  const error: unknown = await promise.then(() => undefined, (caught: unknown) => caught)
-  expect(error).toBeInstanceOf(LegError)
-  return error as LegError
-}
-
-/** The swap script's output of the signed lockup. */
-function lockupVout (r: Rig, state: LegState): number {
-  const made = readSignedBitcoinTransaction(hexToBytes(state.signedHex))
-  return made?.outputs.findIndex((output) => bytesToHex(output.script) === `5120${r.w.record.outputKey}`) ?? -1
-}
-
-/** A leg started and sent: the lockup is signed, broadcast and in the node's mempool, held as the runner would hold it. */
-async function sent (r: Rig): Promise<{ state: LegState, executor: ReturnType<Rig['executor']> }> {
-  const executor = r.executor()
-  const started = await executor.start(await r.confirm(), r.signal)
-  const state = await executor.advance(started, r.signal)
-  expect(state.phase).toBe('confirming')
-  return { state, executor }
-}
-
-/** The lockup mined: the node lists it as unspent and knows its bytes. */
-function mine (r: Rig, state: LegState, depth = 1): void {
-  r.w.confirmations.set(state.txid, depth)
-  r.w.history = [state.txid]
-  r.w.utxos = [{ txid: state.txid, index: lockupVout(r, state), sats: r.w.record.expectedAmount }]
-  r.w.raws.set(state.txid, hexToBytes(state.signedHex))
-}
-
-/** Boltz claims through the claim leaf, which puts the preimage on chain. */
-function claim (r: Rig, state: LegState, preimage = PREIMAGE): string {
-  const raw = claimOf(r.w, state.txid, lockupVout(r, state), preimage)
-  const id = readSpendingTransaction(raw)?.txid ?? ''
-  r.w.history = [state.txid, id]
-  r.w.raws.set(id, raw)
-  r.w.utxos = []
-  return id
-}
+import { claim, due, lockupVout, mine, refusal, sent } from './boltz-steps.js'
 
 const HOUR = 3_600_000
 const unreadable = async (): Promise<never> => { throw new PortError('unavailable') }
@@ -369,15 +331,6 @@ describe('the refund height', () => {
 })
 
 describe('the refund', () => {
-  async function due (r: Rig): Promise<{ state: LegState, executor: ReturnType<Rig['executor']> }> {
-    const { state, executor } = await sent(r)
-    mine(r, state)
-    r.w.tip = TIMEOUT
-    const pending = await executor.advance(state, r.signal)
-    expect(pending.phase).toBe('refund-pending')
-    return { state: pending, executor }
-  }
-
   it('spends exactly the lockup at the record\'s height with the sequence that lets it count, and pays the person\'s own address', async () => {
     const r = rig()
     const { state, executor } = await due(r)
@@ -395,6 +348,14 @@ describe('the refund', () => {
     expect(r.w.refundSigns).toBe(1)
     expect(r.w.settled).toEqual([r.w.record.id])
     expect(r.w.confirmations.has(sentRefund?.txid ?? '')).toBe(true)
+  })
+
+  it('pays the address that funded the lockup, and names no path, when the wallet has no fresh address to give', async () => {
+    const r = rig()
+    const { state, executor } = await due(r)
+    await executor.refund?.(state, PAYER, r.signal)
+    expect(r.w.refundPayeePaths).toEqual([undefined])
+    expect(r.w.updates).toEqual([])
   })
 
   it('asks over the wallet\'s page, as a payment in progress, when no tab is open', async () => {
@@ -435,22 +396,24 @@ describe('the refund', () => {
     expect(r.w.refundSigns).toBe(0)
   })
 
-  it('is not signed when the lockup is gone from the node\'s list, and ends paid when Boltz claimed it', async () => {
-    const r = rig()
+  it('is not signed when the lockup is gone from the node\'s list, and ends paid when Boltz claimed it, with no address taken', async () => {
+    const r = rig({ fresh: FRESH_OK })
     const { state, executor } = await due(r)
     r.w.utxos = []
     expect((await refusal(executor.refund?.(state, PAYER, r.signal) ?? Promise.resolve())).kind).toBe('unavailable')
     claim(r, state)
     expect((await executor.refund?.(state, PAYER, r.signal))?.phase).toBe('done')
     expect(r.w.refundSigns).toBe(0)
+    expect([r.w.freshAsks, r.w.taken]).toEqual([0, 0])
   })
 
-  it('is not signed when the lockup holds another value than the record says', async () => {
-    const r = rig()
+  it('is not signed when the lockup holds another value than the record says, with no address taken', async () => {
+    const r = rig({ fresh: FRESH_OK })
     const { state, executor } = await due(r)
     r.w.utxos = [{ txid: state.txid, index: lockupVout(r, state), sats: r.w.record.expectedAmount - 1 }]
     expect((await refusal(executor.refund?.(state, PAYER, r.signal) ?? Promise.resolve())).kind).toBe('unavailable')
     expect(r.w.refundSigns).toBe(0)
+    expect([r.w.freshAsks, r.w.taken]).toEqual([0, 0])
   })
 
   it('is refused when the wallet returns a refund that pays someone else', async () => {
@@ -541,8 +504,8 @@ describe('the refund', () => {
     expect(r.w.settled).toEqual([r.w.record.id])
   })
 
-  it('is not signed when the main Bitcoin Account is not the one the swap was made with, and says which Account that is, and is signed when it is main again', async () => {
-    const r = rig({ account: 'Savings' })
+  it('is not signed when the main Bitcoin Account is not the one the swap was made with, and says which Account that is, takes no address of the wallet\'s, and is signed when it is main again', async () => {
+    const r = rig({ account: 'Savings', fresh: FRESH_OK })
     const { state, executor } = await due(r)
     const swapsKey = r.w.walletKeyAt
     r.w.walletKeyAt = () => new Uint8Array([2, ...new Uint8Array(32).fill(1)])
@@ -552,19 +515,22 @@ describe('the refund', () => {
     expect((refused as RefundAccountError).account).toBe('Savings')
     expect(r.w.refundSigns).toBe(0)
     expect(r.w.sent).toHaveLength(1)
+    expect([r.w.freshAsks, r.w.taken, r.w.updates]).toEqual([0, 0, []])
     r.w.walletKeyAt = swapsKey
     expect((await executor.refund?.(state, PAYER, r.signal))?.phase).toBe('refunded')
     expect(r.w.refundSigns).toBe(1)
+    expect([r.w.freshAsks, r.w.taken]).toEqual([1, 1])
   })
 
-  it('names no Account for a swap kept without one, and is still not signed', async () => {
-    const r = rig()
+  it('names no Account for a swap kept without one, and is still not signed, with no address taken', async () => {
+    const r = rig({ fresh: FRESH_OK })
     const { state, executor } = await due(r)
     r.w.walletKeyAt = () => new Uint8Array([2, ...new Uint8Array(32).fill(1)])
     const refused = await refusal(executor.refund?.(state, PAYER, r.signal) ?? Promise.resolve())
     expect(refused).toBeInstanceOf(RefundAccountError)
     expect((refused as RefundAccountError).account).toBeUndefined()
     expect(r.w.refundSigns).toBe(0)
+    expect([r.w.freshAsks, r.w.taken]).toEqual([0, 0])
   })
 
   it('refuses a leg that is not waiting on a refund', async () => {

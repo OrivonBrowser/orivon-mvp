@@ -79,8 +79,8 @@ function startEns (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch'],
   if (config.fixtures !== undefined && deps.fixturesAllowed) resolvers.push(createFixtureResolver(config.fixtures, deps.post))
   const { lightClient } = config
   if (lightClient === undefined) {
-    resolvers.push(offResolver(config.lightClientOff ?? 'the Ethereum light client is not running, so no .eth name can be verified'))
-    return { protocol: defineProtocol(ENS, { resolvers }), eth: offEthSource(config.lightClientOff ?? 'the Ethereum light client is not running') }
+    resolvers.push(offResolver(config.lightClientOff ?? 'Helios, the Ethereum light client, is not running, so no .eth name can be verified'))
+    return { protocol: defineProtocol(ENS, { resolvers }), eth: offEthSource(config.lightClientOff ?? 'Helios, the Ethereum light client, is not running') }
   }
   const reach = lightClientFetch(lightClient, fetch, deps.localFetch, 'the light client')
   if ('off' in reach) {

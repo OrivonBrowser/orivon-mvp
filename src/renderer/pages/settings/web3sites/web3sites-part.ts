@@ -5,7 +5,7 @@
 import type { OrivonInternal } from '../../shared/bridge.js'
 import { coalesce } from '../../shared/coalesce.js'
 import type { SettingsPart } from '../settings-parts.js'
-import { dataBusyWords, deletedWithFailuresWords, deletedWords, deleteFailureWords, deleteItems, exportedWords, exportFailureWords, domainOf, importedWords, importFailureWords, listOf, openFolderFailureWords, refusedWords, removalOf } from './web3sites-model.js'
+import { dataBusyWords, deletedWithFailuresWords, deletedWords, deleteFailureWords, exportedWords, exportFailureWords, domainOf, importedWords, hasDeleteQuestion, importFailureWords, listOf, openFolderFailureWords, refusedWords, removalOf } from './web3sites-model.js'
 import type { CapabilityRow, ExportReply, IdentityStorage, ImportOutcome, ImportReply, SiteDataStatus, SiteList, SiteRow, SiteTunnel } from './web3sites-model.js'
 
 /** A second press after this long starts over. */
@@ -135,10 +135,10 @@ export class Web3sitesPart implements SettingsPart {
     try {
       const reply = await this.bridge.request('web3siteData', { type: 'status', origin }) as SiteDataStatus | undefined
       if (reply !== undefined) {
-        const hadItems = deleteItems(this.dataStatus.get(origin)).length > 0
+        const hadItems = hasDeleteQuestion(this.dataStatus.get(origin))
         this.dataStatus.set(origin, reply)
         // A Delete pressed before the question had its items waited as long as one with nothing to read: the rows now shown get the time they need.
-        if (this.armedDelete === origin && !hadItems && deleteItems(reply).length > 0) this.arm(origin)
+        if (this.armedDelete === origin && !hadItems && hasDeleteQuestion(reply)) this.arm(origin)
       }
     } catch {
       this.dataStatus.delete(origin)
@@ -232,7 +232,7 @@ export class Web3sitesPart implements SettingsPart {
 
   /** How long the armed Delete of a site waits for its second press. */
   private armWait (origin: string): number {
-    return deleteItems(this.dataStatus.get(origin)).length === 0 ? ARM_MS : ARM_CHOICES_MS
+    return hasDeleteQuestion(this.dataStatus.get(origin)) ? ARM_CHOICES_MS : ARM_MS
   }
 
   private arm (origin: string): void {
@@ -268,12 +268,12 @@ export class Web3sitesPart implements SettingsPart {
     clearTimeout(this.armTimer)
     this.armedDelete = null
     const site = this.sites?.find((row) => row.origin === origin)
-    const { integrations, extensions, names } = removalOf(this.dataStatus.get(origin), this.ticked.get(origin))
+    const { integrations, extensions, libraries, names } = removalOf(this.dataStatus.get(origin), this.ticked.get(origin))
     this.ticked.delete(origin)
     this.deleting.add(origin)
     this.notify()
     try {
-      const remove = integrations.length + extensions.length === 0 ? {} : { remove: { integrations, extensions } }
+      const remove = integrations.length + extensions.length + libraries.length === 0 ? {} : { remove: { integrations, extensions, libraries } }
       const reply = await this.bridge.request('web3siteData', { type: 'delete', origin, ...remove }) as { ok?: unknown, failed?: unknown, later?: unknown, refused?: unknown } | undefined
       this.unfinished.delete(origin)
       if (reply?.ok === true) {

@@ -4,6 +4,7 @@ import { bucketOf } from '../score-provider-client.js'
 import type { FetchedJson } from '../score-provider-client.js'
 import { SCORE_STANDARD } from '../../../trust/score-provider.js'
 import type { ScoreSource } from '../../../trust/score-mix.js'
+import type { IntegrationIdentity } from '../../../trust/integration-subject.js'
 
 const ID = 'sha256:26054c511f3394b66c6a022a48d82e559d637ac4b111657482ec6b7a7447fbcf'
 const ok = (body: unknown): FetchedJson => ({ kind: 'ok', body })
@@ -179,5 +180,95 @@ describe('the connection of an installed integration, mixed', () => {
     expect(client.connectionKnown(PINNED)).toEqual({ level: 2, by: 'Kann' })
     client.forget()
     expect(client.connectionKnown(PINNED)).toBeUndefined()
+  })
+})
+
+describe('one integration, mixed', () => {
+  const HEX = 'ef'.repeat(32)
+  const SWAP: IntegrationIdentity = { kind: 'pinned', bundleHash: `sha256:${HEX}`, declarationId: 'swap-quotes' }
+  const SWAP_ID = `integration:${HEX}#swap-quotes`
+  const SIBLING: IntegrationIdentity = { kind: 'pinned', bundleHash: `sha256:${HEX}`, declarationId: 'catalogue' }
+
+  /** A provider that names itself `name` and judges `SWAP` as `evaluation` says, or has no verdict on it. */
+  function judge (address: string, name: string, evaluation: Record<string, unknown> | undefined): Record<string, FetchedJson> {
+    const files: Record<string, FetchedJson> = { [`${address}/provider.json`]: ok({ standard: SCORE_STANDARD, name, bucketHexChars: 2 }) }
+    if (evaluation !== undefined) {
+      const bucket = bucketOf(SWAP_ID, 2)
+      files[`${address}/integration/${bucket}.json`] = ok({ standard: SCORE_STANDARD, subject: 'integration', bucket, entries: [{ id: SWAP_ID, name: 'Quotes', evaluated: '2026-11-05', ...evaluation }] })
+    }
+    return files
+  }
+
+  it('shows the first provider in the order that judged it, named, with its mark', async () => {
+    const files = { ...judge(FIRST.address, 'Attila', { trustlessity: { level: 3 }, mark: 'audited' }), ...judge(SECOND.address, 'Kann', { trustlessity: { level: 1 }, mark: 'kann-seal' }) }
+    const mixed = await clientOf(files, { sources: [FIRST, SECOND], mix: true }).client.integrationFor(SWAP)
+    expect(mixed.mix.shown).toEqual({ level: 3, by: 'Attila' })
+    expect(mixed.mix.disagreeing).toEqual([{ by: 'Kann', level: 1 }])
+    expect(mixed.verdict).toMatchObject({ status: 'judged', evaluation: { mark: 'audited' } })
+  })
+
+  it('shows the second provider when the first has no verdict on it, and nothing when none has', async () => {
+    const { client } = clientOf({ ...judge(FIRST.address, 'Attila', undefined), ...judge(SECOND.address, 'Kann', { trustlessity: { level: 2 } }) }, { sources: [FIRST, SECOND], mix: true })
+    expect((await client.integrationFor(SWAP)).mix.shown).toEqual({ level: 2, by: 'Kann' })
+    const none = clientOf(judge(FIRST.address, 'Attila', undefined), { sources: [FIRST], mix: true })
+    expect((await none.client.integrationFor(SWAP)).mix.shown).toBeNull()
+  })
+
+  it('asks the first provider alone when mixing is off, so a second one learns nothing', async () => {
+    const { client, asked } = clientOf({ ...judge(FIRST.address, 'Attila', undefined), ...judge(SECOND.address, 'Kann', { trustlessity: { level: 2 } }) }, { sources: [FIRST, SECOND], mix: false })
+    expect((await client.integrationFor(SWAP)).mix.shown).toBeNull()
+    expect(asked.some((url) => url.startsWith(SECOND.address))).toBe(false)
+  })
+
+  it('asks no one about an integration with no identity', async () => {
+    const { client, asked } = clientOf(judge(FIRST.address, 'Attila', { trustlessity: { level: 3 } }), { sources: [FIRST], mix: true })
+    expect((await client.integrationFor(undefined)).verdict).toEqual({ status: 'not-assessable', address: FIRST.address })
+    expect(asked).toEqual([])
+  })
+
+  it('knows, without asking, what the providers last settled: nothing before it is asked, then the first provider that judged it', async () => {
+    const state = { sources: [FIRST, SECOND], mix: true }
+    const { client, asked } = clientOf({ ...judge(FIRST.address, 'Attila', undefined), ...judge(SECOND.address, 'Kann', { trustlessity: { level: 2 }, mark: 'kann-seal' }) }, state)
+    expect(client.integrationKnown(SWAP)).toBeUndefined()
+    await client.integrationFor(SWAP)
+    const asks = asked.length
+    expect(client.integrationKnown(SWAP)).toEqual({ level: 2, by: 'Kann', mark: 'kann-seal', warnings: [], security: null })
+    expect(asked).toHaveLength(asks)
+    expect(client.integrationKnown(SIBLING)).toBeUndefined()
+  })
+
+  it('unions the warnings of every provider and takes the lowest Security level, though the first provider\'s level is the one shown', async () => {
+    const files = {
+      ...judge(FIRST.address, 'Attila', { trustlessity: { level: 4 }, security: { level: 3 } }),
+      ...judge(SECOND.address, 'Kann', { trustlessity: { level: 2 }, warnings: [{ kind: 'drainer' }], security: { level: 1, note: 'signs blind' } })
+    }
+    const { client } = clientOf(files, { sources: [FIRST, SECOND], mix: true })
+    await client.integrationFor(SWAP)
+    expect(client.integrationKnown(SWAP)).toEqual({
+      level: 4,
+      by: 'Attila',
+      warnings: [{ by: 'Kann', kind: 'drainer' }],
+      security: { by: 'Kann', level: 1, note: 'signs blind', answered: 2 }
+    })
+  })
+
+  it('keeps what a provider settled while it cannot be asked, and stops knowing what a provider turned off, mixing off or forgetting leaves out', async () => {
+    const files = judge(FIRST.address, 'Attila', { trustlessity: { level: 3 } })
+    const state = { sources: [FIRST], mix: true }
+    const { client, clock } = clientOf(files, state)
+    await client.integrationFor(SWAP)
+    files[`${FIRST.address}/provider.json`] = { kind: 'failed', reason: 'down' }
+    clock.t = 11 * 60_000
+    expect((await client.integrationFor(SWAP)).verdict).toMatchObject({ status: 'judged' })
+    expect(client.integrationKnown(SWAP)).toMatchObject({ level: 3, by: 'Attila' })
+    state.sources = []
+    expect(client.integrationKnown(SWAP)).toBeUndefined()
+    state.sources = [FIRST]
+    expect(client.integrationKnown(SWAP)).toBeUndefined()
+    files[`${FIRST.address}/provider.json`] = ok({ standard: SCORE_STANDARD, name: 'Attila', bucketHexChars: 2 })
+    await client.integrationFor(SWAP)
+    expect(client.integrationKnown(SWAP)).toMatchObject({ level: 3 })
+    client.forget()
+    expect(client.integrationKnown(SWAP)).toBeUndefined()
   })
 })

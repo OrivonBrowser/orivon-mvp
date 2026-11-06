@@ -37,6 +37,7 @@ export const REQUIRED_CONTRACT_FILES = [
   'limits.ts',
   'ipc.ts',
   'trust.ts',
+  'mark.ts',
   'standards.ts',
   'pay.ts',
   'integration-host.ts',

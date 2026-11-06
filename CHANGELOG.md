@@ -17,6 +17,24 @@ What an app that runs on Orivon must now do differently. One line per behaviour,
 now do and which ports to recheck. CI requires a line here for a row of that page that is rewritten or removed, and for a change to the
 public surface of `src/contracts/` (named `contracts/<file>`).
 
+- **`webgpu-asked-per-site`**: new row. A website whose page calls `navigator.gpu.requestAdapter()` is now asked under the address bar, and a Block or a closed question gives it `null`, as on a computer without WebGPU. A page whose own fallback runs on `null` needs no change; an installed app that holds grants is not asked, and a private window is asked when there is an adapter to give. Recheck: any port that uses WebGPU.
+
+### Added
+
+- **The Web3 / Web2 switch and the tunnel button on Orivon's own pages**: on `orivon://settings` and the others, the switch shows all the time and the tunnel button is drawn, reading as it does on a new tab; its popup is the Browser-wide panel alone.
+- **A website asks before it gets WebGPU**: "wants to use your graphics card for WebGPU", with Block and Grant WebGPU, kept per site in Settings, Sites. On an X11 session, granting also turns on "Use the graphics card for WebGPU on X11" and offers Restart Orivon, which reopens the site by its origin (your tabs and windows too when Orivon continues where it left off, and no site for a tab with a tunnel of its own). The bug report counts the sites allowed and blocked, never which.
+
+### Changed
+
+- **Split view has no ring**: the purple line round the pane in use is gone and the panes meet the edges of their area; the lit tab in the strip shows which one you are in, and the gap between the panes is the toolbar's colour.
+- **New-tab pictures keep their own colours**: nothing dark lies over the Orivon picture or your own any more; the text on it has a soft shadow instead.
+
+### Fixed
+
+- **A strong password fills the password and its confirmation, and nothing else,** on sign-up pages with no `<form>` or with each box in layers of its own: a PIN after them, a login in the page's header and the current-password box of a change-password form stay as they were, also from the password button. A press on the sign-in list under a box that grows or moves as it takes the focus no longer opens the list again with another password before the click lands. A press that fills nothing leaves a line in the bug report saying why.
+- **The top of the window no longer goes blank when Explore asks for Web3 Score data on a first search.** The question comes up while the page still loads, and Chromium then counted the tab strip and toolbar as covered by the loading screen, so they stopped drawing until the window moved or the tab changed. The loading screen now stops one pixel short of the window's right edge, which Chromium does not count as covering them, and a repair that still finds them hidden shows them again and says so in the bug report.
+- **Restart Orivon from an AppImage** starts the AppImage file again, for the Settings rows that restart and for the WebGPU offer; it quit before and never came back, because the program it named sat in a mount that ends with the process.
+
 ## [0.1.0] - 2026-11-05
 
 Release, published 2026-11-05. [Release page](https://github.com/OrivonBrowser/orivon-mvp/releases/tag/v0.1.0).

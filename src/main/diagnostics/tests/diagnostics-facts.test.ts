@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appSocketReadings, buildDiagnostics, channelOf, REPORTED_APPS, REPORTED_SETTINGS, reportedSettings } from '../diagnostics-facts.js'
+import { appSocketReadings, buildDiagnostics, channelOf, REPORTED_APPS, REPORTED_SETTINGS, reportedSettings, siteAnswerCounts } from '../diagnostics-facts.js'
 import type { DiagnosticsFacts } from '../diagnostics-facts.js'
 import type { CrashRecord } from '../crash-records.js'
 import { CRASH, FACTS } from './report-fixtures.js'
@@ -8,7 +8,7 @@ describe('buildDiagnostics', () => {
   const diagnostics = buildDiagnostics(FACTS)
 
   it('has the groups the notice describes, in order, and nothing else', () => {
-    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'recentCrashes', 'problems'])
+    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
     expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'settings'])
@@ -22,6 +22,17 @@ describe('buildDiagnostics', () => {
   it('states where each node Orivon runs stood: its id, the word on its card, its tone and its switch, and nothing else', () => {
     expect(diagnostics.networks).toEqual(FACTS.networks)
     for (const reading of diagnostics.networks) expect(Object.keys(reading)).toEqual(['id', 'status', 'tone', 'on'])
+  })
+
+  it('states what the providers said of each integration: the row for a built-in and none for an installed one, the type, what it is filed under, the outcome, and the lead, level and time when judged', () => {
+    expect(diagnostics.integrationScores).toEqual(FACTS.integrationScores)
+    expect(Object.keys(diagnostics.integrationScores[0] ?? {})).toEqual(['row', 'type', 'filedBy', 'outcome', 'lead', 'level', 'at'])
+    expect(Object.keys(diagnostics.integrationScores[1] ?? {})).toEqual(['row', 'type', 'filedBy', 'outcome', 'at'])
+  })
+
+  it('copies only those fields of an integration\'s reading, so a reader that knows more cannot put a site, a name or an identifier in a report', () => {
+    const wider = { row: 'installed', type: 'catalogue', filedBy: 'declaration', outcome: 'no-score', origin: 'https://private.example', name: 'My feed', id: `integration:decl:${'ab'.repeat(32)}`, by: 'My provider' }
+    expect(buildDiagnostics({ ...FACTS, integrationScores: [wider] }).integrationScores).toEqual([{ row: 'installed', type: 'catalogue', filedBy: 'declaration', outcome: 'no-score' }])
   })
 
   it('copies only those four fields of a reading, so a reader that knows more cannot put it in a report', () => {
@@ -45,7 +56,32 @@ describe('buildDiagnostics', () => {
   })
 
   it('has no devices when the graphics report is unavailable', () => {
-    expect(buildDiagnostics({ ...FACTS, gpuInfo: undefined, gpuStatus: undefined }).gpu).toEqual({ features: {}, devices: [], webgpu: { state: 'unknown', reason: 'unknown' }, x11Vulkan: { onAtStart: false, revert: null } })
+    expect(buildDiagnostics({ ...FACTS, gpuInfo: undefined, gpuStatus: undefined }).gpu).toEqual({ features: {}, devices: [], webgpu: { state: 'unknown', reason: 'unknown' }, x11Vulkan: { onAtStart: false, revert: null }, webgpuSites: { default: 'ask', allowed: 2, blocked: 1 } })
+  })
+
+  describe('the WebGPU question', () => {
+    it('states the default and how many sites are allowed and blocked, as numbers and a word, never which sites', () => {
+      expect(diagnostics.gpu.webgpuSites).toEqual({ default: 'ask', allowed: 2, blocked: 1 })
+      expect(Object.keys(diagnostics.gpu.webgpuSites)).toEqual(['default', 'allowed', 'blocked'])
+      expect(buildDiagnostics({ ...FACTS, webgpuSites: { default: 'block', allowed: 0, blocked: 0 } }).gpu.webgpuSites).toEqual({ default: 'block', allowed: 0, blocked: 0 })
+    })
+
+    it('counts the answers of one kind and no other', () => {
+      const entries = [
+        { origin: 'https://a.example', kind: 'webgpu', value: 'allow' }, { origin: 'https://b.example', kind: 'webgpu', value: 'allow' },
+        { origin: 'https://c.example', kind: 'webgpu', value: 'block' }, { origin: 'https://a.example', kind: 'camera', value: 'allow' },
+        { origin: 'https://d.example', kind: 'camera', value: 'block' }
+      ]
+      expect(siteAnswerCounts(entries, 'webgpu')).toEqual({ allowed: 2, blocked: 1 })
+      expect(siteAnswerCounts(entries, 'camera')).toEqual({ allowed: 1, blocked: 1 })
+      expect(siteAnswerCounts(entries, 'midi')).toEqual({ allowed: 0, blocked: 0 })
+      expect(siteAnswerCounts([], 'webgpu')).toEqual({ allowed: 0, blocked: 0 })
+    })
+
+    it('puts no origin in the report', () => {
+      const text = JSON.stringify(buildDiagnostics(FACTS).gpu)
+      expect(text).not.toMatch(/https?:/)
+    })
   })
 
   describe('the X11 setting for WebGPU', () => {
@@ -62,6 +98,14 @@ describe('buildDiagnostics', () => {
       expect(x11({ onAtStart: true, revert: null }).gpu.webgpu).toEqual({ state: 'unavailable', reason: 'x11-vulkan-no-adapter' })
       expect(x11({ onAtStart: false, revert: REVERT }).gpu.webgpu).toEqual({ state: 'unavailable', reason: 'x11-vulkan-reverted' })
       expect(x11({ onAtStart: false, revert: null }).gpu.webgpu).toEqual({ state: 'unavailable', reason: 'x11' })
+    })
+
+    it('gives the same state and reason whatever the WebGPU default is: only the sentence on orivon://gpu depends on it, and a report carries no sentence', () => {
+      const reading = (webgpuSites: DiagnosticsFacts['webgpuSites']): ReturnType<typeof buildDiagnostics> =>
+        buildDiagnostics({ ...FACTS, system: { ...FACTS.system, session: 'x11', ozone: 'x11' }, gpuStatus: { webgpu: 'enabled', gpu_compositing: 'enabled' }, webgpuSites }, { kind: 'none' })
+      for (const sites of [{ default: 'ask', allowed: 0, blocked: 0 }, { default: 'block', allowed: 0, blocked: 0 }]) {
+        expect(reading(sites).gpu.webgpu).toEqual({ state: 'unavailable', reason: 'x11' })
+      }
     })
 
     it('reports the setting among the settings it states', () => {

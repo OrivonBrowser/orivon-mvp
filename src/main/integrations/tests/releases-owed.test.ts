@@ -1,12 +1,21 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { writeFileAtomic } from '../../../broker/adapters/atomic-write.js'
 import { RELEASES_OWED_FILE, createReleasesOwed } from '../releases-owed.js'
+
+vi.mock('../../../broker/adapters/atomic-write.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../broker/adapters/atomic-write.js')>()
+  return { ...actual, writeFileAtomic: vi.fn(actual.writeFileAtomic) }
+})
 
 const folders: string[] = []
 const folder = (): string => { const made = mkdtempSync(join(tmpdir(), 'orivon-owed-')); folders.push(made); return made }
-afterEach(() => { for (const made of folders.splice(0)) rmSync(made, { recursive: true, force: true }) })
+afterEach(() => {
+  vi.mocked(writeFileAtomic).mockClear()
+  for (const made of folders.splice(0)) rmSync(made, { recursive: true, force: true })
+})
 const fileOf = (userData: string): string => join(userData, 'integrations', RELEASES_OWED_FILE)
 
 describe('the releases a site is owed', () => {
@@ -74,5 +83,69 @@ describe('the releases a site is owed', () => {
     for (let index = 0; index < 600; index += 1) owed.add(`https://site${String(index)}.example`)
     expect(owed.list().length).toBeLessThanOrEqual(500)
     expect(owed.list().at(-1)).toBe('https://site599.example')
+  })
+})
+
+describe('what the list says when the file cannot be written', () => {
+  const unwritable = (userData: string): void => {
+    rmSync(join(userData, 'integrations'), { recursive: true, force: true })
+    writeFileSync(join(userData, 'integrations'), 'a file where the folder goes')
+  }
+
+  it('does not list a site whose add was not saved, and says so, since a restart would not find it', () => {
+    const userData = folder()
+    const owed = createReleasesOwed({ userData, log: () => {} })
+    expect(owed.add('https://kept.example')).toBe(true)
+    unwritable(userData)
+    expect(owed.add('https://lost.example')).toBe(false)
+    expect(owed.list()).toEqual(['https://kept.example'])
+  })
+
+  it('keeps listing a site whose drop was not saved, so memory and the file say the same', () => {
+    const userData = folder()
+    const owed = createReleasesOwed({ userData, log: () => {} })
+    owed.add('https://a.example')
+    owed.add('https://b.example')
+    unwritable(userData)
+    expect(owed.drop('https://a.example')).toBe(false)
+    expect(owed.list()).toEqual(['https://a.example', 'https://b.example'])
+  })
+
+  it('says a site is owed when it already was, and that it is not when it already was not, whatever the file does', () => {
+    const userData = folder()
+    const owed = createReleasesOwed({ userData, log: () => {} })
+    owed.add('https://a.example')
+    unwritable(userData)
+    expect(owed.add('https://a.example')).toBe(true)
+    expect(owed.drop('https://never.example')).toBe(true)
+  })
+
+  it('says a site is not owed when its origin is not one a list can hold', () => {
+    const owed = createReleasesOwed({ userData: undefined })
+    expect(owed.add('')).toBe(false)
+    expect(owed.add('x'.repeat(5000))).toBe(false)
+    expect(owed.list()).toEqual([])
+  })
+
+  it('tries a failed save once more, so one busy moment does not leave the site unlisted', () => {
+    const userData = folder()
+    const owed = createReleasesOwed({ userData, log: () => {} })
+    vi.mocked(writeFileAtomic).mockImplementationOnce(() => { throw new Error('busy') })
+    expect(owed.add('https://a.example')).toBe(true)
+    expect(JSON.parse(readFileSync(fileOf(userData), 'utf8'))).toEqual({ version: 1, origins: ['https://a.example'] })
+    vi.mocked(writeFileAtomic).mockImplementationOnce(() => { throw new Error('busy') })
+    expect(owed.drop('https://a.example')).toBe(true)
+    expect(JSON.parse(readFileSync(fileOf(userData), 'utf8'))).toEqual({ version: 1, origins: [] })
+  })
+
+  it('gives up after the second failure, and leaves the list as it was', () => {
+    const userData = folder()
+    const owed = createReleasesOwed({ userData, log: () => {} })
+    owed.add('https://a.example')
+    vi.mocked(writeFileAtomic).mockClear()
+    vi.mocked(writeFileAtomic).mockImplementationOnce(() => { throw new Error('read-only') }).mockImplementationOnce(() => { throw new Error('read-only') })
+    expect(owed.add('https://b.example')).toBe(false)
+    expect(vi.mocked(writeFileAtomic)).toHaveBeenCalledTimes(2)
+    expect(owed.list()).toEqual(['https://a.example'])
   })
 })

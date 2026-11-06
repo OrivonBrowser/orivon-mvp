@@ -37,7 +37,7 @@ describe('lightClientConfig', () => {
 
   it('starts nothing, and says why, while the person has the light client off', async () => {
     const config = await lightClientConfig({ switchedOff: true, renewing: undefined, renewal: renewal(ok), servers: orivon })
-    expect(config).toEqual({ lightClient: undefined, lightClientOff: 'the Ethereum light client is switched off, so no .eth name can be verified' })
+    expect(config).toEqual({ lightClient: undefined, lightClientOff: 'Helios, the Ethereum light client, is switched off, so no .eth name can be verified' })
   })
 
   it('waits for a checkpoint being renewed before it chooses one', async () => {
@@ -51,8 +51,8 @@ describe('lightClientConfig', () => {
   it('starts nothing when no checkpoint can be used, naming the person\'s beacon server when it is the one that refused', async () => {
     const refused: CheckpointChoice = { ok: false, problem: 'not-served', source: 'release', ageSeconds: 3600 }
     const mine = effectiveEthServers({ choice: 'custom', rpcs: '', beacon: 'https://beacon.example.com' })
-    expect((await lightClientConfig({ switchedOff: false, renewing: undefined, renewal: renewal(refused), servers: orivon })).lightClientOff).toMatch(/^the Ethereum light client cannot start: the beacon server would not start/)
-    expect((await lightClientConfig({ switchedOff: false, renewing: undefined, renewal: renewal(refused), servers: mine })).lightClientOff).toMatch(/^the Ethereum light client cannot start: your beacon server would not start/)
+    expect((await lightClientConfig({ switchedOff: false, renewing: undefined, renewal: renewal(refused), servers: orivon })).lightClientOff).toMatch(/^Helios, the Ethereum light client, cannot start: the beacon server would not start/)
+    expect((await lightClientConfig({ switchedOff: false, renewing: undefined, renewal: renewal(refused), servers: mine })).lightClientOff).toMatch(/^Helios, the Ethereum light client, cannot start: your beacon server would not start/)
   })
 
   it('logs one masked line naming the person\'s servers, and none for Orivon\'s', async () => {

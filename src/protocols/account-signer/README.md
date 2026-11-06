@@ -10,7 +10,7 @@ talks to it).
 |---|---|
 | [`entry.ts`](entry.ts) | The process: takes messages on its parent port and posts replies. Its first import is `sealed.ts` |
 | [`sealed.ts`](sealed.ts), [`seal.ts`](seal.ts) | The runtime seal: removes `fetch`, `WebSocket`, `EventSource`, `XMLHttpRequest`, `process.getBuiltinModule`, `process.binding`, `process._linkedBinding` and `process.dlopen`, and makes `require` refuse a network or process-spawning built-in, the `_http_*` and `_tls_*` aliases, `inspector` and `electron`. `ready` says whether it holds |
-| [`protocol.ts`](protocol.ts) | What main and this process say to each other, and the guards both sides apply. `unlock` is the one message that carries a secret; no reply does |
+| [`protocol.ts`](protocol.ts) | What main and this process say to each other, and the guards both sides apply. `unlock` is the one message that carries a secret; no reply does. A `sign` job may name `ownIndexes` (a short list of whole indexes), which only a Bitcoin PSBT payload reads |
 | [`service.ts`](service.ts) | The work apart from the process: seeds as bytes, `get-key`, `sign` through the payload handlers, `nip44`. A key is derived for one call and zeroed |
 
 **Tied to Electron.** Disposable. [`entry.ts`](entry.ts) uses `process.parentPort`, which only a utility process has; every

@@ -3,6 +3,7 @@
 // site that may look up names gets records and no way to make an Ethereum read of its own choosing.
 
 import { fail } from '../../../broker/errors.js'
+import { ENS_NAME } from '../../integrations/builtins/name-resolution.js'
 import type { CodeProvider } from '../standard-router.js'
 import { codeFailureCode, failedWith, msLeft, routeOriginOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
 
@@ -11,7 +12,7 @@ export const ENS_PROVIDER_ID = 'builtin-ens'
 export function createEnsNamesProvider (verifier: BuiltinVerifier, env: BuiltinEnvironment): CodeProvider {
   return {
     id: ENS_PROVIDER_ID,
-    name: "Orivon's ENS resolver",
+    name: ENS_NAME,
     where: 'this computer',
     codes: ['NAMES_0_1'],
     keys: ['.eth'],

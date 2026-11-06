@@ -4,10 +4,11 @@
     <meta charset="UTF-8" />
     <!-- Same shape as newtab/index.html's CSP: no network requests of its
          own -- every fact on this page comes over IPC (orivonNetworks.*),
-         never a fetch. -->
+         never a fetch. img-src is the bundled marks of the services, as
+         files of this build or data: addresses made from them. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'"
     />
     <title>Available networks</title>
     <link rel="stylesheet" href="./style.css" />
