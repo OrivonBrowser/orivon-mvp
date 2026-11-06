@@ -4,12 +4,13 @@ import { readLook } from '../provider-look.js'
 const style = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
   id: 'audited', label: 'Audited', tone: '#2563eb', ink: { light: '#1e3a8a', dark: '#bfdbfe' }, icon: undefined, note: undefined, ...overrides
 })
-const look = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({ by: 'A provider', graded: undefined, added: style(), ...overrides })
+const look = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({ by: 'A provider', level: 4, graded: undefined, added: style(), ...overrides })
 
 describe('readLook: a look that crossed a process boundary', () => {
   it('reads a look whole', () => {
     expect(readLook(look({ graded: style({ id: 'web3', label: 'Web3', icon: 'M 12 2 L 22 22 Z', note: 'Its own.' }) }))).toEqual({
       by: 'A provider',
+      level: 4,
       graded: { id: 'web3', label: 'Web3', tone: '#2563eb', ink: { light: '#1e3a8a', dark: '#bfdbfe' }, icon: 'M 12 2 L 22 22 Z', note: 'Its own.' },
       added: { id: 'audited', label: 'Audited', tone: '#2563eb', ink: { light: '#1e3a8a', dark: '#bfdbfe' }, icon: undefined, note: undefined }
     })
@@ -20,6 +21,7 @@ describe('readLook: a look that crossed a process boundary', () => {
     ['a string', 'x'],
     ['an array', []],
     ['a look with neither mark', look({ added: undefined })],
+    ['a level that is not 1 to 4', look({ level: 5 })],
     ['a provider with no name', look({ by: '' })],
     ['a provider name that is not plain text', look({ by: 'A‮provider' })],
     ['a provider name past 80 characters', look({ by: 'a'.repeat(81) })],

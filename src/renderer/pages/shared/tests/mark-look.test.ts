@@ -82,7 +82,7 @@ describe('paintLook: a provider\'s mark on an element', () => {
 })
 
 describe('paintAddedMark: the chip beside the graded mark', () => {
-  const look = (added: MarkStyle | undefined): ProviderLook => ({ by: 'A provider', graded: undefined, added })
+  const look = (added: MarkStyle | undefined): ProviderLook => ({ by: 'A provider', level: 4, graded: undefined, added })
 
   it('hides the chip when the provider added no mark', () => {
     const chip = mark()

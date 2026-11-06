@@ -64,15 +64,16 @@ describe('shownScoreOf', () => {
 
 const GRADED = { id: 'web3', label: 'Web3', tone: '#16a34a', ink: { light: '#14532d', dark: '#bbf7d0' }, icon: undefined, note: undefined }
 const ADDED = { id: 'audited', label: 'Audited', tone: '#2563eb', ink: { light: '#1e3a8a', dark: '#bfdbfe' }, icon: undefined, note: undefined }
-const LOOK = { by: 'Attila', graded: GRADED, added: ADDED }
+const LOOK = { by: 'Attila', level: 4 as const, graded: GRADED, added: ADDED }
 
 describe('badgeOf', () => {
   it('carries the look of the provider that judged the level', () => {
     expect(badgeOf({ ...SCORE, look: LOOK })).toEqual({ level: 4, by: 'Attila', look: LOOK })
   })
 
-  it('names the provider whose look is drawn when the level shown is not its own', () => {
+  it('names the provider whose look is drawn only where the level shown is the one it gave', () => {
     expect(badgeOf({ ...SCORE, judgedBy: undefined, look: LOOK })).toEqual({ level: 4, by: 'Attila', look: LOOK })
+    expect(badgeOf({ ...SCORE, judgedBy: undefined, level: 2, look: LOOK })).toEqual({ level: 2, look: LOOK })
   })
 
   it('gives a developer override no look', () => {

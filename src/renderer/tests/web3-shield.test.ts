@@ -106,14 +106,14 @@ describe('shieldLabel', () => {
 })
 
 describe('shieldLabel, for a verdict a provider draws in its own marks', () => {
-  const look = { by: 'Attila', graded: { id: 'web3', label: 'Verified', tone: '#16a34a', ink: { light: '#14532d', dark: '#bbf7d0' }, icon: undefined, note: undefined }, added: { id: 'audited', label: 'Audited', tone: '#2563eb', ink: { light: '#1e3a8a', dark: '#bfdbfe' }, icon: undefined, note: undefined } }
+  const look = { by: 'Attila', level: 4 as const, graded: { id: 'web3', label: 'Verified', tone: '#16a34a', ink: { light: '#14532d', dark: '#bbf7d0' }, icon: undefined, note: undefined }, added: { id: 'audited', label: 'Audited', tone: '#2563eb', ink: { light: '#1e3a8a', dark: '#bfdbfe' }, icon: undefined, note: undefined } }
 
   it('names the provider whose mark is drawn, the wording it gave the graded mark and the mark it added', () => {
     expect(shieldLabel(score({ level: 4, judgedBy: 'Attila', look }))).toBe('Website level 4 (Web3), judged by Attila (its mark: Verified), marked Audited')
   })
 
-  it('names the provider even where the level shown is not its own, as the mark it added states its judgement', () => {
-    expect(shieldLabel(score({ level: 2, look: { ...look, graded: undefined } }))).toBe('Website level 2 (Web2.5), judged by Attila, marked Audited')
+  it('does not say judged by of a level the provider did not give, and names the level it did', () => {
+    expect(shieldLabel(score({ level: 2, look: { ...look, level: 1, graded: undefined } }))).toBe('Website level 2 (Web2.5), marked Audited by Attila (it says L1)')
   })
 
   it('leaves a graded mark restyled with its own word as it was', () => {

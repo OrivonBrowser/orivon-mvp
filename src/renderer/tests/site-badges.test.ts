@@ -63,6 +63,7 @@ describe('the Web mark in the address bar', () => {
   it('draws the provider\'s look on the mark and its added chip, names the provider, and hands the look to the card', async () => {
     const look = {
       by: 'Attila',
+      level: 4 as const,
       graded: { id: 'web3', label: 'Web3', tone: '#7c3aed', ink: { light: '#4c1d95', dark: '#ddd6fe' }, icon: undefined, note: undefined },
       added: { id: 'audited', label: 'Audited', tone: '#0369a1', ink: { light: '#0c4a6e', dark: '#bae6fd' }, icon: undefined, note: undefined }
     }

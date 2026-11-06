@@ -9,13 +9,15 @@
  * The file is fetched by hand from https://www.unicode.org/Public/security/latest/confusables.txt, so a build never
  * reaches the network. Plain Node, no dependencies (Rule 8).
  */
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isInvokedDirectly } from './cli.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 export const OUTPUT = join(here, '..', 'src', 'trust', 'confusables.json')
+
+export const NOTICE = join(here, '..', 'src', 'trust', 'confusables.LICENSE.txt')
 
 const SOURCE = 'https://www.unicode.org/Public/security/latest/confusables.txt'
 const LICENCE = 'Unicode License v3, https://www.unicode.org/license.txt'
@@ -57,6 +59,10 @@ if (isInvokedDirectly(import.meta.url)) {
   if (input === undefined) {
     console.error('usage: node scripts/gen-confusables.mjs [--check] <path to confusables.txt>')
     process.exit(2)
+  }
+  if (!existsSync(NOTICE)) {
+    console.error(`${NOTICE} is missing: Unicode's licence requires its notice with the data`)
+    process.exit(1)
   }
   const rendered = renderConfusables(parseConfusables(readFileSync(input, 'utf8')))
   if (check) {
