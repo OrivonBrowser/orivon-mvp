@@ -284,11 +284,11 @@ describe.skipIf(!LIVE)('the IPFS node, live', () => {
     const block = async (cid: string, headers: Record<string, string>): Promise<Response> =>
       await fetch(`${base}/ipfs/${cid}?format=raw`, { headers: { accept: 'application/vnd.ipld.raw', ...headers }, signal: AbortSignal.timeout(10_000) })
     const post = async (body: Uint8Array, headers: Record<string, string>): Promise<Response> =>
-      await fetch(`${base}/orivon/import`, { method: 'POST', headers: { ...headers, 'content-type': 'application/vnd.ipld.car' }, body, signal: AbortSignal.timeout(60_000) })
+      await fetch(`${base}/orivon/import`, { method: 'POST', headers: { ...headers, 'content-type': 'application/vnd.ipld.car' }, body: new Uint8Array(body), signal: AbortSignal.timeout(60_000) })
     try {
       expect(await start()).toBeUndefined()
       const health = await fetch(`${base}/health`)
-      expect(health.headers.get('x-orivon-node-features')?.split(',')).toEqual(expect.arrayContaining(manifest.features ?? []))
+      expect(health.headers.get('x-orivon-node-features')?.split(',')).toEqual(expect.arrayContaining([...(manifest.features ?? [])]))
 
       // A CAR without the root's links is not the folder it names: nothing is kept and the node says so.
       const rootBlock = dag.blocks.get(root) as Uint8Array

@@ -187,7 +187,7 @@ export async function ipfsImport (request: Extract<HostRequest, { kind: 'ipfs-im
   const ready = await prepare(deps, partition, route, 'car', cancelled)
   if (isFailure(ready)) return ready
   try {
-    const send = async (): Promise<Response> => await ready.write(`${ready.endpoint}/orivon/import`, { method: 'POST', headers: { ...ready.headers, 'content-type': 'application/vnd.ipld.car' }, body: bytes, signal: ready.signal })
+    const send = async (): Promise<Response> => await ready.write(`${ready.endpoint}/orivon/import`, { method: 'POST', headers: { ...ready.headers, 'content-type': 'application/vnd.ipld.car' }, body: new Uint8Array(bytes), signal: ready.signal })
     const response = await deps.pinTurns.run(partition, send, ready.signal)
     if (response === undefined) return fail('limit', 'this site already has a pin or an import running or waiting: the node keeps one thing at a time, and a site has one turn')
     // A 400 is the node saying the CAR is not a complete folder under its root: the page's to fix.

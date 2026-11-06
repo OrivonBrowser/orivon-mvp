@@ -22,9 +22,9 @@ describe('the verdict on every official function', () => {
     }
   })
 
-  it('sends out through the three reads whose argument picks the party it reaches', () => {
+  it('sends out through the reads whose argument picks the party it reaches', () => {
     const sends = Object.entries(OFFICIAL_FUNCTION_REACH).filter(([, reach]) => reach === 'sends').map(([key]) => key).sort()
-    expect(sends).toEqual(['IPFS_0_1.get', 'IPFS_0_1.stat', 'NAMES_0_1.resolve', 'SWARM_0_1.get'])
+    expect(sends).toEqual(['IPFS_0_1.get', 'IPFS_0_1.stat', 'IPFS_0_2.get', 'IPFS_0_2.stat', 'NAMES_0_1.resolve', 'SWARM_0_1.get'])
   })
 
   it('has the prompt\'s words for every group that is not free, and for no other', () => {
