@@ -76,6 +76,8 @@ export interface PaymentsServices {
   readonly executorIds: () => ReadonlySet<string>
   /** The ports of the executors for the site at `origin`. */
   readonly portsFor: (origin: string) => PaymentPorts
+  /** Whether `address` holds code on the chain the Ethereum reads of the site at `origin` answer on, proven by the light client; null when it cannot be read. Carries the address alone. */
+  readonly codeAt: (origin: string, address: string, signal: AbortSignal) => Promise<boolean | null>
   /** The rules the person set per payment type: what a ranking judges a route by. */
   readonly rules: () => PaymentRules
   /** The person's order of facilitators, most preferred first: what a ranking prefers a route by. */
@@ -102,6 +104,8 @@ export interface PaymentsOptions {
   /** Whether a mainnet receipt can be proven (the built-in light client is on). */
   readonly receiptsProvable: () => boolean
   readonly now: () => number
+  /** A clock a step of the wall clock cannot move (`performance.now`): the executors measure the grace after a send on it as well as on `now`. */
+  readonly monotonic: () => number
   /** Counts a malformed answer against the installed integration behind `principal`. */
   readonly strike?: (principal: string, reason: string) => void
   /** Where the rules are kept. Without it they are kept in memory only. */
@@ -149,15 +153,16 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     }
   }
   const refundAddress = refundAddressOf(options.readers)
-  const nonces = createNonceLedger()
-  const direct = { now: options.now, testNetworks: options.testNetworks, receiptsProvable: options.receiptsProvable, portsFor, nonces }
+  const nonces = createNonceLedger(options.now)
+  const direct = { now: options.now, monotonic: options.monotonic, testNetworks: options.testNetworks, receiptsProvable: options.receiptsProvable, portsFor, nonces }
   const swaps = {
     now: options.now,
+    monotonic: options.monotonic,
     nonces,
     receiptsProvable: options.receiptsProvable,
     portsFor: (origin: string): UniswapPorts => ({ ...portsFor(origin), call: createCallPort(options.provenRead() ?? noProvenRead, origin) })
   }
-  const channel = createChannelFacilitators({ entries: options.entries, callInternal: options.callInternal, strike: options.strike ?? (() => undefined), now: options.now, receiptsProvable: options.receiptsProvable })
+  const channel = createChannelFacilitators({ entries: options.entries, callInternal: options.callInternal, strike: options.strike ?? (() => undefined), now: options.now, receiptsProvable: options.receiptsProvable, ethereumFees: async (origin, signal) => await portsFor(origin).eth.fees(signal ?? new AbortController().signal).catch((): null => null) })
   const registry = createFacilitatorRegistry({
     entries: options.entries,
     installed: channel,
@@ -167,8 +172,8 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
   const executors = new Map<string, LegExecutor>([
     [DIRECT_TRANSFER_ID, createDirectTransferExecutor(direct)],
     [UNISWAP_ID, createUniswapExecutor(swaps)],
-    [BOLTZ_FACILITATOR_ID, createBoltzExecutor({ now: options.now, network: boltz.network, swaps: boltzSwaps, portsFor: boltzPortsFor, refundAddress })],
-    [THORCHAIN_ID, createThorchainExecutor({ now: options.now, receiptsProvable: options.receiptsProvable, portsFor, nonces })]
+    [BOLTZ_FACILITATOR_ID, createBoltzExecutor({ now: options.now, monotonic: options.monotonic, network: boltz.network, swaps: boltzSwaps, portsFor: boltzPortsFor, refundAddress })],
+    [THORCHAIN_ID, createThorchainExecutor({ now: options.now, monotonic: options.monotonic, receiptsProvable: options.receiptsProvable, portsFor, nonces })]
   ])
   const payoutClaims = new Set<string>()
   const channelExecutors = new Map<string, LegExecutor>()
@@ -176,7 +181,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     if (!channel.isInstalled(facilitatorId)) return undefined
     const have = channelExecutors.get(facilitatorId)
     if (have !== undefined) return have
-    const made = createChannelExecutor({ now: options.now, receiptsProvable: options.receiptsProvable, portsFor, nonces, claims: payoutClaims, stepsOf: channel.stepsOf, statusOf: channel.statusOf }, facilitatorId)
+    const made = createChannelExecutor({ now: options.now, monotonic: options.monotonic, receiptsProvable: options.receiptsProvable, portsFor, nonces, claims: payoutClaims, stepsOf: channel.stepsOf, statusOf: channel.statusOf }, facilitatorId)
     channelExecutors.set(facilitatorId, made)
     return made
   }
@@ -210,6 +215,13 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     executorFor: (facilitatorId) => options.privateSession ? undefined : executors.get(facilitatorId) ?? channelExecutorFor(facilitatorId),
     executorIds: () => new Set([...executors.values()].map((executor) => executor.id).concat(CHANNEL_EXECUTOR_ID)),
     portsFor,
+    codeAt: async (origin, address, signal) => {
+      try {
+        return (await portsFor(origin).code(address, signal)).length > 0
+      } catch {
+        return null
+      }
+    },
     rules: rules.rules,
     priority: registry.priority,
     ruleSettings,
@@ -289,6 +301,7 @@ export const paymentsSubsystem: Subsystem = {
       testNetworks: () => environment?.testNetworks() ?? false,
       receiptsProvable: () => devReceiptsProvable() || (environment?.receiptsProvable() ?? false),
       now: Date.now,
+      monotonic: () => performance.now(),
       strike: (principal, reason) => { ctx.integrationHost?.lifetime.strike(principal, 'malformed', reason) },
       rules: createPaymentRulesStore({ path: ctx.privateSession ? null : paymentRulesPath(ctx.app.getPath('userData')), noteProblem: (problem) => { noteProblem({ area: 'payments', ...problem }) } }),
       ...(ctx.privateSession ? {} : { dir: join(ctx.app.getPath('userData'), 'payments') }),

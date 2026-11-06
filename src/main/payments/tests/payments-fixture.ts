@@ -91,6 +91,7 @@ export interface Fake extends LegExecutor {
   readonly refunds: LegState[]
   readonly adopted: LegState[]
   readonly abandoned: LegState[]
+  readonly released: LegState[]
   script: Script
 }
 
@@ -104,6 +105,7 @@ export function fakeExecutor (id = 'fake', script: Script = {}): Fake {
     refunds: [],
     adopted: [],
     abandoned: [],
+    released: [],
     script,
     async start (input, signal) {
       fake.started.push(input)
@@ -121,7 +123,8 @@ export function fakeExecutor (id = 'fake', script: Script = {}): Fake {
       if (fake.script.refund !== undefined) return fake.script.refund(state, fake.refunds.length)
       return { ...state, phase: 'refunded' }
     },
-    adopt: (state) => { fake.adopted.push(state) }
+    adopt: (state) => { fake.adopted.push(state) },
+    release: (state) => { fake.released.push(state) }
   }
   if (script.abandon !== undefined) {
     fake.abandon = async (state) => {

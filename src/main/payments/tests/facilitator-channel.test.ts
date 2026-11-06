@@ -5,9 +5,12 @@ import { PERMIT2 } from '../../../wallet/eth/eth-known.js'
 import { encodeApprove } from '../../../wallet/eth/thorchain-calls.js'
 import { UNISWAP_DEPLOYMENTS } from '../../../wallet/eth/uniswap-contracts.js'
 import { ATTACKER, channelRig, CONTRACT, DAI, DAI_INPUT, ETH_INPUT, OUTPUT, preparedFor, quoteFor, ROW, USDC, wireAsset } from '../executors/tests/channel-rig.js'
-import { ETH_ADDRESS, NOW, PAYEE } from '../executors/tests/rig.js'
+import { ETH_ADDRESS, FEES, NOW, PAYEE } from '../executors/tests/rig.js'
+import { ethereumAsset } from '../../../payments/assets.js'
+import { FeeUnreadable } from '../../../payments/facilitator.js'
 import { createChannelMemory, legKey, readStatus, stepsKey, stepWords } from '../facilitator-channel.js'
 
+const ETH = ethereumAsset('mainnet', 'ETH')
 const UNISWAP_ROUTER = UNISWAP_DEPLOYMENTS[0]?.router ?? ''
 const THORCHAIN_ROUTER = THORCHAIN_ROUTERS[0]?.contract ?? ''
 
@@ -38,6 +41,27 @@ describe('the facilitator an installed payment integration is', () => {
     expect(Object.keys(leg ?? {})).not.toContain('provider')
     const checked = (await r.confirm()).leg
     expect(checked).toMatchObject({ facilitator: ROW.id, provider: 'https://testswap.eth', score: 'not-rated' })
+  })
+
+  it('states the gas of its signatures from the browser\'s own cap for each and the going fee, whatever the answer says of it', async () => {
+    const r = channelRig()
+    r.world.quote = () => [quoteFor('ETH', { network: { kind: 'gas', asset: wireAsset('ETH'), amount: '0' } })]
+    expect((await r.facilitator.quote(r.request()))[0]?.network).toEqual({ kind: 'gas', asset: ETH, amount: 500_000n * FEES.maxFeePerGas })
+    r.world.from = 'DAI'
+    r.world.quote = () => [quoteFor('DAI')]
+    expect((await r.facilitator.quote(r.request('DAI')))[0]?.network).toEqual({ kind: 'gas', asset: ETH, amount: 2n * 500_000n * FEES.maxFeePerGas })
+  })
+
+  it('offers no leg while the fee node does not answer, since the gas of its signatures could not be reserved', async () => {
+    const r = channelRig()
+    r.eth.world.fees = null
+    await expect(r.facilitator.quote(r.request())).rejects.toBeInstanceOf(FeeUnreadable)
+  })
+
+  it('offers no leg while the node asks a fee above what the browser pays', async () => {
+    const r = channelRig()
+    r.eth.world.fees = { maxFeePerGas: 10n ** 12n, maxPriorityFeePerGas: 1n }
+    await expect(r.facilitator.quote(r.request())).rejects.toBeInstanceOf(FeeUnreadable)
   })
 
   it('drops a leg for another pair, a mechanism or pair it did not declare, and counts both against it', async () => {
@@ -160,6 +184,12 @@ describe('what is asked of the facilitator after Pay', () => {
     r.world.prepare = () => hostile(CONTRACT, DAI_INPUT)
     await expect(r.facilitator.prepare(leg, { destination: PAYEE })).resolves.toBeDefined()
     expect(r.world.strikes).toEqual([stepWords('approval-too-high'), stepWords('approval-too-high'), stepWords('approval-spender')])
+  })
+
+  it('words a second spender of its own, and not as a spender its quote did not name', () => {
+    expect(stepWords('approval-spenders')).toMatch(/more than one spender/)
+    expect(stepWords('approval-spender')).toMatch(/did not name/)
+    expect(stepWords('approval-spenders')).not.toBe(stepWords('approval-spender'))
   })
 
   it('refuses steps that sign a message, that go to another contract, or that are more or fewer than the quote said', async () => {

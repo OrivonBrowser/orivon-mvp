@@ -1,7 +1,8 @@
 // A THORNode in memory for the tests of the THORChain facilitator and its executor: it prices a swap by a rate with some slippage that
 // grows with the size, records every request, and can be made to lie about the memo, the router, the vault or the pauses.
-import type { InboundAddress, SwapQuote, SwapQuoteRequest } from '../../clients/thornode.js'
+import type { SwapQuote, SwapQuoteRequest } from '../../clients/thornode.js'
 import { ThornodeError } from '../../clients/thornode.js'
+import type { AgreedVault } from '../../clients/thornode-quorum.js'
 import type { ThorchainDeps, ThornodeReads } from '../thorchain.js'
 import { swapMemo } from '../thorchain-memo.js'
 import { thorAssetOf } from '../thorchain-assets.js'
@@ -24,14 +25,15 @@ export interface Node {
   /** Every quote request, in order. */
   readonly quotes: SwapQuoteRequest[]
   inbound: number
-  vaults: InboundAddress[]
+  vaults: AgreedVault[]
   /** Changes the quote the node gives. */
   shape: (quote: SwapQuote, request: SwapQuoteRequest) => SwapQuote
   down: boolean
   reads: ThornodeReads
 }
 
-export const vault = (chain: 'BTC' | 'ETH', over: Partial<InboundAddress> = {}): InboundAddress => ({
+/** A vault two operators named, unless `over` says otherwise. */
+export const vault = (chain: 'BTC' | 'ETH', over: Partial<AgreedVault> = {}): AgreedVault => ({
   chain,
   address: chain === 'BTC' ? BTC_VAULT : ETH_VAULT,
   router: chain === 'ETH' ? ROUTER : null,
@@ -43,6 +45,7 @@ export const vault = (chain: 'BTC' | 'ETH', over: Partial<InboundAddress> = {}):
   gasRateUnits: chain === 'BTC' ? 'satsperbyte' : 'gwei',
   outboundFee: 1000n,
   dustThreshold: chain === 'BTC' ? 1000n : 1000n,
+  agreedBy: ['First', 'Second'],
   ...over
 })
 
@@ -98,5 +101,15 @@ export function createNode (): Node {
 }
 
 export function deps (node: Node, over: Partial<ThorchainDeps> = {}): ThorchainDeps {
-  return { now: () => NOW, receiptsProvable: () => true, ethereumChain: async () => 1, bitcoinNetwork: 'mainnet', thornode: node.reads, code: async () => new Uint8Array(), ...over }
+  return {
+    now: () => NOW,
+    receiptsProvable: () => true,
+    ethereumChain: async () => 1,
+    ethereumFees: async () => ({ maxFeePerGas: 30_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n }),
+    bitcoinFeeRate: async () => 10,
+    bitcoinNetwork: 'mainnet',
+    thornode: node.reads,
+    code: async () => new Uint8Array(),
+    ...over
+  }
 }

@@ -4,14 +4,18 @@
 // fee is the inputs less the outputs, never below THORChain's rate. The finished transaction is read once more before it is kept.
 
 import { bytesToHex } from '@noble/hashes/utils.js'
+import { heldDepositDoubt } from '../../../payments/facilitators/thorchain-checks.js'
 import { MAX_OP_RETURN_BYTES } from '../../../payments/facilitators/thorchain-memo.js'
 import { btcRateInBounds, MAX_BTC_FEE_RATE } from '../../../payments/fees.js'
+import { bitcoinCovers, heldCoinsOf } from '../../../payments/network-fee.js'
 import { decodeAddress } from '../../../wallet/btc/btc-address.js'
 import { dataScriptOf } from '../../../wallet/btc/btc-build.js'
 import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
 import { estimateVSize, readPsbt, viewInputsForFee, viewOutputs } from '../../../wallet/btc/psbt-inspect.js'
-import type { ConfirmedLeg } from './executor.js'
-import { LegError, refuse } from './executor.js'
+import { advanceBitcoin } from './bitcoin-transfer.js'
+import type { ConfirmedLeg, Graces } from './executor.js'
+import { LegError, refuse, refuseFee, sentLately, stampSend } from './executor.js'
+import { PortError } from './ports.js'
 import type { Coin } from './ports.js'
 import type { ThorchainPorts } from './thorchain-ports.js'
 import { DEPOSIT_VALID_MS, THORCHAIN_EXECUTOR_ID } from './thorchain-state.js'
@@ -32,6 +36,8 @@ export interface BitcoinDepositPlan {
 
 export interface BitcoinDepositDeps {
   readonly now: () => number
+  /** See `BitcoinDeps`. */
+  readonly graces: Graces
   readonly ports: ThorchainPorts
 }
 
@@ -84,22 +90,26 @@ export function checkDeposit (built: { readonly psbt: Uint8Array, readonly chang
 }
 
 /**
- * Whether a deposit still held, not yet known to the network, may be sent: the vault is read again, because one named long ago may be retired
- * since and funds sent to a retired vault are lost. `stop` says why not; `wait` is a read that failed, so nothing is decided now. A
- * transaction the network already knows is let through, which covers a crash between the send and the save.
+ * Whether a deposit still held, not yet known to the network, may be sent: the vault is read again from the operators, because one named long ago
+ * may be retired since and funds sent to a retired vault are lost, and it is sent only while they still name it. `stop` says why not; `wait` is a
+ * read that failed, operators that do not agree for now, or a stop inside the grace of a send that may have been made (a grace after the last send
+ * recorded, or after signing when none is, and after the executor began: the bytes may be about to show), so nothing is decided and nothing is sent. A transaction the network already knows is let through, which covers a crash between the send and the save.
  */
 export async function bitcoinDepositRefusal (deps: BitcoinDepositDeps, state: ThorchainState, signal: AbortSignal): Promise<{ readonly stop: string } | { readonly wait: true } | undefined> {
   if (state.phase !== 'signed') return undefined
   const seen = await deps.ports.btc.confirmations(state.txid, signal).catch(() => undefined)
   if (seen === undefined) return { wait: true }
   if (seen !== null) return undefined
+  const doubt = await heldDoubt(deps, state, signal)
+  return doubt !== undefined && 'stop' in doubt && sentLately(state, deps.graces) ? { wait: true } : doubt
+}
+
+async function heldDoubt (deps: BitcoinDepositDeps, state: ThorchainState, signal: AbortSignal): Promise<{ readonly stop: string } | { readonly wait: true } | undefined> {
+  // Waiting for the operators ends here too: a deposit signed too long ago is never sent.
+  if (deps.now() - state.signedAt > DEPOSIT_VALID_MS) return { stop: 'the deposit was signed too long ago to be sent' }
   const listed = await deps.ports.thornode.inboundAddresses(signal).catch(() => undefined)
   if (listed === undefined) return { wait: true }
-  const vault = listed.find((entry) => entry.chain === 'BTC')
-  if (vault === undefined || vault.address !== state.expected.to) return { stop: 'THORChain no longer lists the vault the deposit pays' }
-  if (vault.halted || vault.globalTradingPaused || vault.chainTradingPaused) return { stop: 'THORChain has paused trading on this chain' }
-  if (deps.now() - state.signedAt > DEPOSIT_VALID_MS) return { stop: 'the deposit was signed too long ago to be sent' }
-  return undefined
+  return heldDepositDoubt(listed, { chain: 'BTC', vault: state.expected.to, payoutChain: state.swap.payout.chain })
 }
 
 export async function startBitcoinDeposit (deps: BitcoinDepositDeps, input: ConfirmedLeg, plan: BitcoinDepositPlan, payout: SwapPayout, signal: AbortSignal): Promise<ThorchainState> {
@@ -114,7 +124,11 @@ export async function startBitcoinDeposit (deps: BitcoinDepositDeps, input: Conf
   const rate = Math.max(wallet, plan.gasRate)
   if (!btcRateInBounds(rate)) return refuse('THORChain asks a fee rate above what Orivon pays')
   const coins = await ports.btc.coins(from, signal)
-  if (coins.reduce((sum, coin) => sum + BigInt(coin.sats), 0n) < plan.amountSats) return refuse('the paying address does not hold enough for this payment')
+  // The same selection the wallet's build makes, with the vault and the memo's data output the build will be asked for, at the rate it will be asked at.
+  const held = heldCoinsOf(coins)
+  const vault = decodeAddress(plan.vault)
+  if (vault === null) return refuse('the vault is not a Bitcoin address')
+  if (held === undefined || !bitcoinCovers(held, plan.amountSats, rate, vault.script, [dataScriptOf(memo)])) return refuseFee()
 
   const built = await ports.buildDeposit([{ address: plan.vault, amountSats: Number(plan.amountSats) }, { data: bytesToHex(memo) }], rate, coins, payer, signal)
   const checked = checkDeposit(built, plan, coins)
@@ -136,4 +150,18 @@ export async function startBitcoinDeposit (deps: BitcoinDepositDeps, input: Conf
     signedAt: deps.now(),
     swap: { stage: 'deposit', source: 'BTC', payout, refundTo: checked.spentFrom }
   }
+}
+
+/**
+ * One step forward of a Bitcoin deposit the network may not know yet. `advanceBitcoin` stamps a send that timed out or that the node took, and a later doubt
+ * waits out the grace after that stamp. A send that failed any other way but a refusal (`unavailable` sent nothing, by the router's account) is stamped here
+ * as well, as the Ethereum deposit's allowance is: the stamp only makes a later doubt wait one grace before it ends the deposit unsent. A send the node refused
+ * is no send and stamps nothing, so a deposit it keeps refusing is ended unsent a grace after its signature.
+ */
+export async function advanceBitcoinDeposit (deps: BitcoinDepositDeps, state: ThorchainState, signal: AbortSignal): Promise<ThorchainState> {
+  let refused = false
+  const send = deps.ports.btc.send
+  const btc = { ...deps.ports.btc, send: async (raw: Uint8Array, at: AbortSignal) => await send(raw, at).catch((error: unknown) => { refused = error instanceof PortError && error.kind === 'rejected'; throw error }) }
+  const stepped = await advanceBitcoin({ now: deps.now, graces: deps.graces, btc, sign: deps.ports.sign }, state, signal)
+  return { ...(stepped.phase === 'signed' && !refused ? stampSend(deps.graces, stepped) : stepped), swap: state.swap }
 }

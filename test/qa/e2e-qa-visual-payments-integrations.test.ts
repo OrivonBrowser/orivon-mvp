@@ -1,13 +1,13 @@
 // Visual QA of the Payments type page of orivon://integrations: the facilitators in the person's order with a grip, a switch and a
 // menu each, then the rules for each payment type, first all off and then with some on (a fee limit typed, a facilitator named by a
-// chip). Each in light and in dark, audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/
-// for a reader (npm run qa:report lists them). The rules are seeded in the profile folder, as the page leaves them.
+// chip), and the card of a type whose rule this version cannot read. Each in light and in dark, audited, compared with a machine-local
+// pixel baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them). The rules are seeded in the profile folder, as the page leaves them.
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { ElectronApplication, Page } from 'playwright'
+import type { ElectronApplication, Locator, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { runPhase } from '../support/e2e-helpers.js'
 import { builtIn, describeBuiltIns, openIntegrations } from '../support/integrations-page-support.js'
@@ -45,6 +45,21 @@ function seedRules (dir: string): void {
     }
   }))
 }
+
+/** The rules file of a newer version: Ethereum keeps never-custodial, and a fee rule that holds a member this version does not know; Lightning never custodial. */
+function seedUnreadRule (dir: string): void {
+  mkdirSync(join(dir, 'payments'), { recursive: true })
+  writeFileSync(join(dir, 'payments', 'rules.json'), JSON.stringify({
+    version: 1,
+    rules: {
+      ethereum: [{ kind: 'never-custodial' }, { kind: 'max-fee', limit: '5', unit: 'USD', perHour: true }],
+      lightning: [{ kind: 'never-custodial' }]
+    }
+  }))
+}
+
+/** The card of the payment type with this title. */
+const cardOf = (page: Page, title: string): Locator => page.locator('.rule-card').filter({ has: page.locator('.rule-card-title', { hasText: new RegExp(`^${title}$`) }) })
 
 async function open (app: ElectronApplication, chrome: Page): Promise<Page> {
   await describeBuiltIns(app, [builtIn(OTHER, 'payment', 'payment')])
@@ -84,6 +99,27 @@ for (const scheme of SCHEMES) {
         await state(check, app, `integrations-payments-rules-${scheme}`, {
           expected: 'orivon://integrations is open on the Payments type, scrolled so that the heading "Rules" and its sentence are at the top of the pane. Below them the card "Ethereum payments": "Never use custodial routes" with its switch on, "Spend at most [5] USD in fees" with the number 5 in a small field and its switch on, "Prefer Lightning" with its switch off, "Only these facilitators" with its switch on and a chip under it for every facilitator, "Direct transfer (built in)" drawn pressed (tinted, with the accent colour on its words) and the others drawn plain, and "Always shield through" with the dim words "No shielding facilitator installed" and a dim switch. The card "Bitcoin on-chain" follows with only "Prefer Lightning" on, and the card "Lightning" begins at the bottom edge of the window with its title and the top of its first line (the rest of that card is below the fold). A switch that is on is clearly different from one that is off, and the chip of "Direct transfer (built in)" under the switch that is on in the Ethereum card is tinted while the others are plain. In the Bitcoin card the chips are dim, as their switch is off. Nothing overlaps or is cut at a side, and the dim text is readable in this colour scheme.',
           action: 'Opened the Payments type of orivon://integrations on a profile that holds rules for three payment types, and scrolled to the rules.',
+          audit: { verticalScroll: 'allow' }
+        })
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it(`the Payments page says a rule this version cannot read is not off, and keeps the rules it can read (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme, seedProfile: seedUnreadRule })
+    try {
+      await runPhase('visual state of the Payments rules with a rule that cannot be read', async (check) => {
+        const page = await open(app, chrome)
+        check('the Ethereum card says one rule cannot be read', await waitFor(async () => (await cardOf(page, 'Ethereum payments').locator('.rule-unread').count()) === 1, 20_000))
+        check('the Lightning card says nothing of the kind', (await cardOf(page, 'Lightning').locator('.rule-unread').count()) === 0)
+        await page.locator('.payment-rules').scrollIntoViewIfNeeded()
+        await page.evaluate(() => { document.querySelector('.payment-rules .group-head')?.scrollIntoView({ block: 'start' }) })
+        await page.mouse.move(1230, 420)
+        await state(check, app, `integrations-payments-rules-unread-${scheme}`, {
+          expected: 'orivon://integrations is open on the Payments type, scrolled so that the heading "Rules" is at the top of the pane. The card "Ethereum payments" has, under its title and above its rows, a small dimmed note reading "1 rule you set for Ethereum payments cannot be read by this version, so every route of it is treated as breaking a rule. To pay, choose to pay without the rule once." and wrapped inside the card without clipping; its row "Never use custodial routes" has its switch on and the other rows are off. The card "Lightning" has no note and "Never use custodial routes" on. Nothing is cut off or overlapping.',
+          action: 'Opened the Payments type of orivon://integrations on a profile whose rules file holds a fee rule with a member this version does not know, and scrolled to the rules.',
           audit: { verticalScroll: 'allow' }
         })
       })

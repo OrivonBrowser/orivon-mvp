@@ -17,11 +17,35 @@ describe('the file of payments in progress', () => {
     expect(read.layout.kept).toEqual([])
   })
 
+  it('writes a leg that states a network fee, and reads it back without the statement', () => {
+    const priced = legOf(true, 'fake', { network: { kind: 'gas', asset: { code: 'ETH_0_1', asset: 'ETH' }, amount: 1_000_000_000n } })
+    const stated = paymentOf({ legs: [storedLeg({ leg: priced })] })
+    expect(fileText([stated])).not.toContain('network')
+    const read = readFile(fileText([stated]), KNOWN)
+    expect(read.layout.kept).toEqual([])
+    expect(read.payments[0]?.legs[0]?.leg).toEqual(legOf(true))
+  })
+
   it('reads back the deadline of a payment, and a payment with none', () => {
     const late = paymentOf({ id: '0123456789abcdef', deadlineAt: NOW + 600_000, legs: broadcast.legs })
     expect(readFile(fileText([late, broadcast]), KNOWN).payments).toEqual([late, broadcast])
     expect(readFile(fileText([late]), KNOWN).payments[0]?.deadlineAt).toBe(NOW + 600_000)
     expect(readFile(fileText([broadcast]), KNOWN).payments[0]).not.toHaveProperty('deadlineAt')
+  })
+
+  it('reads back the step a leg sent before it ended, and keeps a record whose step is not one this version names as unreadable', () => {
+    const sent = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'rejected', sent: 'allowance' }), storedLeg({ leg: legOf(true) })] })
+    expect(readFile(fileText([sent]), KNOWN).payments).toEqual([sent])
+    const text = JSON.parse(fileText([sent]))
+    text.payments[0].legs[0].sent = 'a service said this'
+    const read = readFile(JSON.stringify(text), KNOWN)
+    expect(read.payments).toEqual([])
+    expect(read.layout.kept).toHaveLength(1)
+  })
+
+  it('reads back a leg that stopped for a network fee its address could not cover', () => {
+    const stopped = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'fee-not-covered' }), storedLeg({ leg: legOf(true) })] })
+    expect(readFile(fileText([stopped]), KNOWN).payments).toEqual([stopped])
   })
 
   it('keeps a record it cannot read as text, with the rest of the file intact', () => {
@@ -113,6 +137,14 @@ describe('the file of payments in progress', () => {
     const preimage = 'cd'.repeat(32)
     expect(readHeld({ ...heldOf(), preimage }, KNOWN)).toEqual(heldOf({ preimage }))
     for (const bad of ['cd', 'CD'.repeat(32), 5, null]) expect(readHeld({ ...heldOf(), preimage: bad }, KNOWN)).toBeUndefined()
+  })
+
+  it('keeps when a send was last tried and when the transaction was last seen, as whole numbers, and reads nothing else in their place', () => {
+    expect(readHeld({ ...heldOf(), broadcastAt: 1_700_000_000_000, seenAt: 1_700_000_100_000 }, KNOWN)).toEqual(heldOf({ broadcastAt: 1_700_000_000_000, seenAt: 1_700_000_100_000 }))
+    for (const bad of [-1, 1.5, '5', null, Number.NaN]) {
+      expect(readHeld({ ...heldOf(), seenAt: bad }, KNOWN)).toBeUndefined()
+      expect(readHeld({ ...heldOf(), broadcastAt: bad }, KNOWN)).toBeUndefined()
+    }
   })
 })
 

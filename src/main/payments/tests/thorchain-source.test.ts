@@ -17,13 +17,14 @@ const ETH = { code: 'ETH_0_1', asset: 'ETH' }
 const BTC_VAULT = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4'
 const ROUTER = '0xD37BbE5744D730a1d98d8DC97c42F0Ca46aD7146'
 
-const vault = (chain: string, address: string, router: string | null): unknown => ({ chain, address, router, halted: false, globalTradingPaused: false, chainTradingPaused: false, chainLpActionsPaused: false, gasRate: '3', gasRateUnits: 'satsperbyte', outboundFee: '1000', dustThreshold: '1000' })
+const vault = (chain: string, address: string, router: string | null): unknown => ({ chain, address, router, halted: false, globalTradingPaused: false, chainTradingPaused: false, chainLpActionsPaused: false, gasRate: '3', gasRateUnits: 'satsperbyte', outboundFee: '1000', dustThreshold: '1000', agreedBy: ['First', 'Second'] })
 
 /** What the node standard answers, in the text form it uses on the wire: two units of Ether out for each unit of Bitcoin in. */
 function node (asked: Array<{ principal: string, code: string, fn: string, args: readonly unknown[], onBehalfOf?: string }>) {
   return (async (principal: string, code: string, fn: string, args: readonly unknown[], options: { onBehalfOf?: string }) => {
     asked.push({ principal, code, fn, args, ...(options.onBehalfOf === undefined ? {} : { onBehalfOf: options.onBehalfOf }) })
     if (fn === 'chainId') return 1
+    if (fn === 'estimateFees') return { fast: 5 }
     if (fn === 'inboundAddresses') return [vault('BTC', BTC_VAULT, null), vault('ETH', '0x4444444444444444444444444444444444444444', ROUTER)]
     if (fn === 'quote') {
       const amount = BigInt((args[0] as { amount: string }).amount)
@@ -46,6 +47,7 @@ function services (over: Partial<PaymentsOptions> = {}) {
     testNetworks: () => false,
     receiptsProvable: () => true,
     now: () => 1_800_000_000_000,
+    monotonic: () => 0,
     ...over
   }
   return { services: createPaymentsServices(options), asked }
@@ -64,7 +66,8 @@ describe('THORChain among the payment facilitators', () => {
     expect(facilitator?.id).toBe(THORCHAIN_ID)
     const quoted = await facilitator?.quote({ from: BTC, to: ETH, amount: 10n ** 17n })
     expect(quoted).toHaveLength(1)
-    expect(quoted?.[0]).toMatchObject({ mechanism: 'swap', custody: 'network' })
+    // The deposit is a Bitcoin payment with a memo: the quote states the rate it is built at, the higher of the wallet's (5) and the vault's (3), and the memo's room.
+    expect(quoted?.[0]).toMatchObject({ mechanism: 'swap', custody: 'network', network: { kind: 'bitcoin', rate: 5, dataBytes: 80 } })
     const reads = r.asked.filter((call) => call.code === 'THORNODE_NET_0_1')
     expect(reads.map((call) => call.fn)).toContain('quote')
     for (const call of reads) expect(call).toMatchObject({ principal: 'internal:payments', onBehalfOf: SITE })

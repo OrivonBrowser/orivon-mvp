@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { BOLTZ_FACILITATOR_ID } from '../../../payments/facilitators/boltz.js'
 import { NO_RULES } from '../../../payments/rules.js'
+import type { PaymentRules } from '../../../payments/rules.js'
 import { rawMembers, rawRows } from '../../integrations/unread-rows.js'
 import { LegError } from '../executors/executor.js'
 import type { LegState } from '../executors/executor.js'
@@ -13,7 +14,7 @@ import type { StoreProblem } from '../kept-file.js'
 import { SWAP_NOT_FOUND_WORDS, SWAPS_WAIT_WORDS, swapInCopyWords } from '../payments-view.js'
 import { createPaymentRunner } from '../runner.js'
 import type { RunnerDeps } from '../runner.js'
-import { fakeExecutor, fakeFacilitator, heldOf, legOf, NOW, paymentOf, planOf, storedLeg } from './payments-fixture.js'
+import { closes, fakeExecutor, fakeFacilitator, heldOf, legOf, NOW, paymentOf, planOf, storedLeg } from './payments-fixture.js'
 import type { Fake } from './payments-fixture.js'
 
 const idOf = (n: number): string => (900 + n).toString(16).padStart(16, '0')
@@ -21,7 +22,7 @@ const idOf = (n: number): string => (900 + n).toString(16).padStart(16, '0')
 const future = (n: number): string => `{ "id": "${idOf(n)}",  "legs": "newer", "amount": 25.00 , "extra": [ 1.0 ] }`
 const TOP = ', "newer": { "x": [1, 2.0] }'
 
-function rig (options: { dir?: string, executors?: Fake[], swapsFile?: RunnerDeps['swapsFile'], delay?: RunnerDeps['delay'] } = {}) {
+function rig (options: { dir?: string, executors?: Fake[], swapsFile?: RunnerDeps['swapsFile'], delay?: RunnerDeps['delay'], rules?: () => PaymentRules } = {}) {
   const dir = options.dir ?? mkdtempSync(join(tmpdir(), 'orivon-runner-unread-'))
   const executors = options.executors ?? [fakeExecutor()]
   const notes: StoreProblem[] = []
@@ -33,7 +34,7 @@ function rig (options: { dir?: string, executors?: Fake[], swapsFile?: RunnerDep
     executorFor: (id) => executors.find((executor) => executor.id === id),
     knownExecutors: new Set(executors.map((executor) => executor.id)),
     facilitatorFor: (id) => id === facilitator.id ? facilitator : undefined,
-    rules: () => NO_RULES,
+    rules: options.rules ?? (() => NO_RULES),
     ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount }),
     tabIsLive: () => true,
     now: () => NOW,
@@ -228,5 +229,36 @@ describe('the file of Lightning swaps, as the runner sees it', () => {
       expect(seen.problems).toMatchObject([{ reason: 'swap-in-copy' }])
       expect(ctx.logs.filter((line) => line.includes('a refund that is due was not signed'))).toEqual([])
     })
+  })
+})
+
+describe('a rule this version cannot read, as the runner meets it', () => {
+  async function parkedAtSecondLeg (waived: boolean, rules: () => PaymentRules) {
+    const executor = fakeExecutor('fake', { start: (_input, call) => { if (call === 2 || call === 3) closes() } })
+    const ctx = rig({ executors: [executor], rules })
+    ctx.runner.begin(planOf([legOf(false), legOf(true)], waived ? { waived: ['unread'] } : {}))
+    await ctx.runner.settled()
+    expect(executor.started).toHaveLength(3)
+    executor.script = {}
+    return { ...ctx, executor, id: ctx.runner.view().items[0]?.id as string }
+  }
+
+  it('stops a leg that waited for its signature, and does not ask it', async () => {
+    let rules: PaymentRules = NO_RULES
+    const { runner, executor, id } = await parkedAtSecondLeg(false, () => rules)
+    rules = { ...NO_RULES, ethereum: [{ kind: 'unread' }] }
+    expect(runner.askAgain(id)).toBe(true)
+    await runner.settled()
+    expect(executor.started).toHaveLength(3)
+    expect(runner.problems()).toMatchObject([{ facilitator: 'fake', reason: 'rule-broken' }])
+  })
+
+  it('asks it once the person set that rule aside for the payment', async () => {
+    let rules: PaymentRules = NO_RULES
+    const { runner, executor, id } = await parkedAtSecondLeg(true, () => rules)
+    rules = { ...NO_RULES, ethereum: [{ kind: 'unread' }] }
+    expect(runner.askAgain(id)).toBe(true)
+    await runner.settled()
+    expect(executor.started.length).toBeGreaterThan(3)
   })
 })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ALLOWANCE_SENT_FAILURE, NOT_SENT_FAILURE } from '../executors/executor.js'
-import { ifItStopsWords, MAX_UNREADABLE_SHOWN, nowWords, paymentsViewOf, PAYMENTS_FILE_WORDS, reasonWords, SWAP_NOT_FOUND_WORDS, SWAPS_WAIT_WORDS, swapInCopyWords, UNREAD_PAYMENT_IF_IT_STOPS, UNREAD_PAYMENT_WORDS } from '../payments-view.js'
+import { feeAssetWords, ifItStopsWords, MAX_UNREADABLE_SHOWN, nowWords, paymentsViewOf, PAYMENTS_FILE_WORDS, reasonWords, stopWords, SWAP_NOT_FOUND_WORDS, SWAPS_WAIT_WORDS, swapInCopyWords, UNREAD_PAYMENT_IF_IT_STOPS, UNREAD_PAYMENT_WORDS } from '../payments-view.js'
 import type { StopReason } from '../in-progress-model.js'
 import type { ParkReason } from '../payments-view.js'
 import { heldOf, legOf, paymentOf, storedLeg } from './payments-fixture.js'
@@ -52,6 +52,17 @@ describe('the words of a payment in progress', () => {
     expect(paymentsViewOf([allowance], none).items[0]?.ifItStops).toBe('A transaction was sent: its outcome is in your wallet\'s activity.')
     const dropped = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'network-failed', held: heldOf({ phase: 'failed', failure: 'the network dropped the payment' }) }), storedLeg({ leg: legOf(true) })] })
     expect(paymentsViewOf([dropped], none).items[0]?.ifItStops).toBe('A transaction was sent: its outcome is in your wallet\'s activity.')
+  })
+
+  it('names what a leg sent ahead of its own transaction, whether or not its own went out', () => {
+    const none_ = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'rejected', sent: 'allowance' }), storedLeg({ leg: legOf(true) })] })
+    expect(paymentsViewOf([none_], none).items[0]?.ifItStops).toBe('An allowance was sent, and the payment itself was not: its outcome is in your wallet\'s activity.')
+    const step = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'network-failed', sent: 'step' }), storedLeg({ leg: legOf(true) })] })
+    expect(paymentsViewOf([step], none).items[0]?.ifItStops).toBe('An earlier transaction was sent, and the payment itself was not: its outcome is in your wallet\'s activity.')
+    const both = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'network-failed', sent: 'allowance', held: heldOf({ phase: 'failed' }) }), storedLeg({ leg: legOf(true) })] })
+    expect(paymentsViewOf([both], none).items[0]?.ifItStops).toBe('A transaction was sent, with an allowance ahead of it: its outcome is in your wallet\'s activity.')
+    const parked = paymentOf({ legs: [storedLeg({ state: 'done', held: heldOf({ phase: 'done' }) }), storedLeg({ leg: legOf(true), state: 'awaiting-signature', sent: 'allowance' })] })
+    expect(ifItStopsWords(parked.legs[1] as never)).toBe('If it stops: an allowance was sent for this step and the step itself was not')
   })
 
   it('shows a record it could not read as a card to dismiss, and shows nothing of what it held', () => {
@@ -154,7 +165,18 @@ describe('the words of a payment in progress', () => {
   })
 
   it('has Orivon\'s own sentence for every reason and every state, and never a service\'s text', () => {
-    for (const reason of ['rejected', 'interrupted', 'check-failed', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund', 'waiting-refund-account', 'slow', 'unreadable', 'waiting-swaps-file', 'swap-not-found', 'swap-in-copy'] as const) expect(reasonWords(reason)).toMatch(/^[a-z]/)
+    for (const reason of ['rejected', 'interrupted', 'check-failed', 'fee-not-covered', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund', 'waiting-refund-account', 'address-held', 'slow', 'unreadable', 'waiting-swaps-file', 'swap-not-found', 'swap-in-copy'] as const) expect(reasonWords(reason)).toMatch(/^[a-z]/)
     for (const state of ['quoted', 'awaiting-signature', 'broadcast', 'confirming', 'done', 'failed', 'refund-pending', 'refunded'] as const) expect(nowWords(storedLeg({ state }), 0).length).toBeGreaterThan(0)
+  })
+
+  it('names the coin a network fee is paid in by the chain a leg leaves from, in the words of a stop for it', () => {
+    const bitcoin = legOf(true, 'fake', { from: { code: 'BTC_0_1', asset: 'BTC' } })
+    const sepolia = legOf(false, 'fake', { from: { code: 'ETH_0_1', asset: 'ETH@sepolia' } })
+    expect(feeAssetWords(bitcoin)).toBe('Bitcoin')
+    expect(feeAssetWords(legOf(false))).toBe('Ether')
+    expect(feeAssetWords(sepolia)).toBe('Ether on Sepolia')
+    expect(stopWords(storedLeg({ leg: bitcoin, state: 'failed', stop: 'fee-not-covered' }))).toBe('the paying address did not hold enough for a step and its network fee, which is paid in Bitcoin, so nothing more was sent')
+    expect(stopWords(storedLeg({ state: 'failed', stop: 'check-failed' }))).toBe(reasonWords('check-failed'))
+    expect(stopWords(storedLeg({ state: 'failed' }))).toBe(reasonWords('check-failed'))
   })
 })

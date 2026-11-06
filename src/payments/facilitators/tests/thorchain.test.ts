@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { BITCOIN_ASSET, ethereumAsset } from '../../assets.js'
 import { checkQuotedLeg } from '../../check-quote.js'
-import { changesOnPrepare } from '../../facilitator.js'
+import { APPROVAL_GAS, DEPOSIT_GAS_LIMIT, MAX_BTC_FEE_RATE, TOKEN_DEPOSIT_GAS } from '../../fees.js'
+import { changesOnPrepare, FeeUnreadable } from '../../facilitator.js'
 import type { Leg, LegRequest } from '../../types.js'
 import { MAX_QUOTE_CALLS, THORCHAIN_ID, THORCHAIN_ORIGIN, ThorchainRefusal, createThorchainFacilitator } from '../thorchain.js'
+import { MAX_OP_RETURN_BYTES } from '../thorchain-memo.js'
 import { BTC_DESTINATION, ETH_DESTINATION, LIMITS, NOW, OWN_BTC, ROUTER, BTC_VAULT, createNode, deps, vault } from './thorchain-support.js'
 import type { Node } from './thorchain-support.js'
 
@@ -231,7 +233,22 @@ describe('prepare', () => {
     await expect(facilitator.prepare(leg, { destination: ETH_DESTINATION })).rejects.toMatchObject({ reason: 'halted' })
     node.vaults = [vault('BTC'), vault('ETH')]
     node.down = true
-    await expect(facilitator.prepare(leg, { destination: ETH_DESTINATION })).rejects.toBeInstanceOf(ThorchainRefusal)
+    await expect(facilitator.prepare(leg, { destination: ETH_DESTINATION })).rejects.toMatchObject({ reason: 'vault' })
+  })
+
+  it('offers no route, and refuses a leg quoted before, while fewer than two operators name the vaults', async () => {
+    const { node, facilitator } = setup()
+    const leg = await legOf(facilitator, request(BITCOIN_ASSET, ETH, 10n ** 16n))
+    for (const [name, vaults] of [
+      ['an operator alone names the deposit chain', [vault('BTC', { agreedBy: ['First'] }), vault('ETH')]],
+      ['the operators differ on the deposit chain', [vault('BTC', { address: null, router: null, agreedBy: [] }), vault('ETH')]],
+      ['the operators differ on the payout chain', [vault('BTC'), vault('ETH', { address: null, router: null, agreedBy: [] })]],
+      ['one operator named twice', [vault('BTC', { agreedBy: ['First', 'First'] }), vault('ETH')]]
+    ] as const) {
+      node.vaults = [...vaults]
+      expect(await facilitator.quote(request(BITCOIN_ASSET, ETH, 10n ** 16n)), name).toEqual([])
+      await expect(facilitator.prepare(leg, { destination: ETH_DESTINATION }), name).rejects.toMatchObject({ reason: 'disagreement', message: expect.stringMatching(/operators do not agree/) })
+    }
   })
 
   it('refuses a destination that is not an address of the chain it pays out on, or that could not give the funds back', async () => {
@@ -300,5 +317,50 @@ describe('prepare', () => {
     const { facilitator } = setup()
     const leg = await legOf(facilitator, request(ETH, BITCOIN_ASSET, 100_000n))
     await expect(facilitator.prepare({ ...leg, input: leg.input + 1n }, { destination: BTC_DESTINATION })).rejects.toMatchObject({ reason: 'amount' })
+  })
+})
+
+describe('the network fee of the deposit a quote is for', () => {
+  const FEE_CAP = 30_000_000_000n
+  const gas = (units: bigint): { kind: 'gas', asset: typeof ETH, amount: bigint } => ({ kind: 'gas', asset: ETH, amount: units * FEE_CAP })
+
+  it('is the most gas the Ether deposit may be given, at the fee cap, in Ether', async () => {
+    const leg = await legOf(setup().facilitator, request(ETH, BITCOIN_ASSET, 100_000n))
+    expect(leg.network).toEqual(gas(DEPOSIT_GAS_LIMIT))
+  })
+
+  it('is the gas of the allowance and the deposit for a token, in Ether', async () => {
+    const leg = await legOf(setup().facilitator, request(USDC, BITCOIN_ASSET, 100_000n))
+    expect(leg.network).toEqual(gas(TOKEN_DEPOSIT_GAS + APPROVAL_GAS))
+  })
+
+  it.each([
+    ['the rate of the wallet when it is above THORChain\'s', 10, 3n, 10],
+    ['the rate of THORChain when it is above the wallet\'s', 2, 7n, 7],
+    ['the rate of the wallet, rounded up to a whole satoshi per virtual byte', 10.2, 3n, 11],
+    ['the rate of the wallet when THORChain names none', 4, null, 4]
+  ])('is, for a Bitcoin deposit, %s, with the memo\'s data output', async (_name, wallet, listed, rate) => {
+    const node = createNode()
+    node.vaults = [vault('BTC', { gasRate: listed }), vault('ETH')]
+    const leg = await legOf(createThorchainFacilitator(deps(node, { bitcoinFeeRate: async () => wallet })), request(BITCOIN_ASSET, ETH, 10n ** 16n))
+    expect(leg.network).toEqual({ kind: 'bitcoin', rate, dataBytes: MAX_OP_RETURN_BYTES })
+  })
+
+  it('offers no Ether deposit while the going fee cannot be read or is above what the browser pays, and says the fee could not be read', async () => {
+    for (const fees of [null, { maxFeePerGas: 10n ** 12n, maxPriorityFeePerGas: 1n }]) {
+      await expect(createThorchainFacilitator(deps(createNode(), { ethereumFees: async () => fees })).quote(request(ETH, BITCOIN_ASSET, 100_000n))).rejects.toBeInstanceOf(FeeUnreadable)
+    }
+  })
+
+  it('offers no Bitcoin deposit while the rate cannot be read or is above what the browser pays, and says the fee could not be read', async () => {
+    for (const rate of [null, MAX_BTC_FEE_RATE + 1, 0]) {
+      await expect(createThorchainFacilitator(deps(createNode(), { bitcoinFeeRate: async () => rate })).quote(request(BITCOIN_ASSET, ETH, 10n ** 16n))).rejects.toBeInstanceOf(FeeUnreadable)
+    }
+  })
+
+  it('does not look at the fee of the chain a deposit does not leave from', async () => {
+    const wrong = { ethereumFees: async () => null }
+    expect(await createThorchainFacilitator(deps(createNode(), wrong)).quote(request(BITCOIN_ASSET, ETH, 10n ** 16n))).toHaveLength(1)
+    expect(await createThorchainFacilitator(deps(createNode(), { bitcoinFeeRate: async () => null })).quote(request(ETH, BITCOIN_ASSET, 100_000n))).toHaveLength(1)
   })
 })

@@ -5,14 +5,20 @@
 
 import type { BtcNetwork } from '../../wallet/btc/btc-address.js'
 import { MAINNET_CHAIN_ID } from '../../wallet/eth/tokens.js'
-import type { InboundAddress, SwapQuote, SwapQuoteRequest } from '../clients/thornode.js'
+import { ethereumAsset, NATIVE_SYMBOL } from '../assets.js'
+import type { SwapQuote, SwapQuoteRequest } from '../clients/thornode.js'
+import type { AgreedVault } from '../clients/thornode-quorum.js'
+import { FeeUnreadable } from '../facilitator.js'
 import type { Facilitator, PrepareDetails, PreparedLeg } from '../facilitator.js'
-import type { AssetRef, Leg, LegRequest, QuotedLeg } from '../types.js'
+import { btcPricedRate, btcRateInBounds, ethFeesInBounds } from '../fees.js'
+import { gasReserve } from '../gas-reserve.js'
+import type { EthFees } from '../fees.js'
+import type { AssetRef, Leg, LegRequest, NetworkCost, QuotedLeg } from '../types.js'
 import { isUnits } from '../units.js'
 import { fromThorUnits, quantized, thorPairOf, toThorUnits, toThorUnitsCeil } from './thorchain-assets.js'
 import type { ThorAsset } from './thorchain-assets.js'
 import { contractRefusal, destinationRefusal, ethereumRouter, quoteRefusal, vaultsFor } from './thorchain-checks.js'
-import { expectedFor, limitOf } from './thorchain-memo.js'
+import { expectedFor, limitOf, MAX_OP_RETURN_BYTES } from './thorchain-memo.js'
 
 export const THORCHAIN_ID = 'builtin:thorchain'
 export const THORCHAIN_ORIGIN = 'orivon://thorchain'
@@ -30,7 +36,7 @@ const SECOND_MARGIN_BPS = 150n
 const IF_IT_FAILS = 'THORChain sends a swap it cannot finish back to the address your deposit came from, less its fees. A deposit under its minimum may not come back at all. Nothing leaves your wallet until you confirm each signature.'
 const FALLBACK_SECONDS = { BTC: 3600, ETH: 900 }
 
-export type ThorchainRefusalReason = 'leg' | 'destination' | 'amount' | 'halted' | 'quote' | 'memo' | 'unchecked'
+export type ThorchainRefusalReason = 'leg' | 'destination' | 'amount' | 'halted' | 'vault' | 'disagreement' | 'quote' | 'memo' | 'unchecked'
 
 /** A leg that is not prepared. The message is for the person's log. */
 export class ThorchainRefusal extends Error {
@@ -41,7 +47,8 @@ export class ThorchainRefusal extends Error {
 /** What the facilitator reads of THORChain, one call each; main implements it over the THORNode standard. */
 export interface ThornodeReads {
   quote: (request: SwapQuoteRequest, signal?: AbortSignal) => Promise<SwapQuote>
-  inboundAddresses: (signal?: AbortSignal) => Promise<readonly InboundAddress[]>
+  /** The vaults the operators agree on, each with the operators that named it. */
+  inboundAddresses: (signal?: AbortSignal) => Promise<readonly AgreedVault[]>
 }
 
 export interface ThorchainDeps {
@@ -50,6 +57,10 @@ export interface ThorchainDeps {
   readonly receiptsProvable: () => boolean
   /** The chain id the wallet's Ethereum reads answer on, or null. */
   readonly ethereumChain: (signal?: AbortSignal) => Promise<number | null>
+  /** What the Ethereum node says a transaction should pay now, or null: the gas of an Ether or token deposit is reserved at it, and without it there is no such deposit to offer. */
+  readonly ethereumFees: (signal?: AbortSignal) => Promise<EthFees | null>
+  /** Satoshis per virtual byte for the next block or two, or null: a Bitcoin deposit is built at it or at THORChain's rate, whichever is higher. */
+  readonly bitcoinFeeRate: (signal?: AbortSignal) => Promise<number | null>
   /** The network Bitcoin addresses are for: `mainnet` as shipped. */
   readonly bitcoinNetwork: BtcNetwork
   readonly thornode: ThornodeReads
@@ -76,6 +87,24 @@ export function createThorchainFacilitator (deps: ThorchainDeps): Facilitator {
     return await deps.ethereumChain(signal).catch(() => null) === MAINNET_CHAIN_ID ? pair : undefined
   }
 
+  /**
+   * What the deposit costs the network, as the executor will pay it: the most gas an Ether deposit may be given, or the allowance and the deposit of a token, at the fee
+   * cap, in Ether; or the rate a Bitcoin deposit is built at, which is the wallet's or THORChain's if that is higher, with the memo's data output at its largest.
+   * A `FeeUnreadable` when the going fee cannot be read or is above what the browser pays: such a deposit is not offered.
+   */
+  async function networkOf (from: ThorAsset, vaultRate: bigint | null, signal: AbortSignal | undefined): Promise<NetworkCost> {
+    if (from.chain === 'ETH') {
+      const fees = await deps.ethereumFees(signal).catch((): null => null)
+      if (!ethFeesInBounds(fees)) throw new FeeUnreadable()
+      return { kind: 'gas', asset: ethereumAsset('mainnet', NATIVE_SYMBOL), amount: gasReserve({ kind: 'router-deposit', input: from.kind === 'ether' ? 'coin' : 'token' }, fees) }
+    }
+    const wallet = await deps.bitcoinFeeRate(signal).catch((): null => null)
+    if (!btcRateInBounds(wallet)) throw new FeeUnreadable()
+    const rate = Math.max(wallet, vaultRate === null ? 0 : Number(vaultRate))
+    if (!btcRateInBounds(rate)) throw new FeeUnreadable()
+    return { kind: 'bitcoin', rate: btcPricedRate(rate), dataBytes: MAX_OP_RETURN_BYTES }
+  }
+
   async function quoteLeg (request: LegRequest, pair: { from: ThorAsset, to: ThorAsset }, signal: AbortSignal | undefined): Promise<QuotedLeg | undefined> {
     const { from, to } = pair
     const limit = toThorUnitsCeil(to, request.amount)
@@ -83,6 +112,7 @@ export function createThorchainFacilitator (deps: ThorchainDeps): Facilitator {
     const required = expectedFor(limit)
     const read = vaultsFor(await deps.thornode.inboundAddresses(signal), pair, deps.bitcoinNetwork)
     if ('refusal' in read) return undefined
+    const network = await networkOf(from, read.vault.gasRate, signal)
     const ask = async (amount: bigint): Promise<SwapQuote> => await deps.thornode.quote({ from: from.notation, to: to.notation, amount }, signal)
     let spent = quantized(from, probeOf(from))
     let quote = await ask(spent)
@@ -103,6 +133,7 @@ export function createThorchainFacilitator (deps: ThorchainDeps): Facilitator {
       input,
       output,
       fee: { asset: request.to, amount: fromThorUnits(to, quote.fees.total) },
+      network,
       expiresAt: quote.expiresAt,
       duration: secondsOf(quote, from.chain),
       custody: 'network',
@@ -134,7 +165,8 @@ export function createThorchainFacilitator (deps: ThorchainDeps): Facilitator {
         const pair = await usable(request.from, request.to, signal)
         const leg = pair === undefined ? undefined : await quoteLeg(request, pair, signal)
         return leg === undefined ? [] : [leg]
-      } catch {
+      } catch (error) {
+        if (error instanceof FeeUnreadable) throw error
         return []
       }
     },
@@ -152,8 +184,10 @@ export function createThorchainFacilitator (deps: ThorchainDeps): Facilitator {
       if (unusable !== undefined) throw new ThorchainRefusal(unusable.reason, unusable.text)
       const amount = toThorUnits(from, leg.input)
       if (amount <= 0n || fromThorUnits(from, amount) !== leg.input) throw new ThorchainRefusal('amount', 'THORChain counts eight decimals and this amount has more')
-      const read = vaultsFor(await deps.thornode.inboundAddresses(signal).catch(() => []), pair, deps.bitcoinNetwork)
-      if ('refusal' in read) throw new ThorchainRefusal('halted', read.refusal)
+      const listed = await deps.thornode.inboundAddresses(signal).catch(() => undefined)
+      if (listed === undefined) throw new ThorchainRefusal('vault', 'the vaults could not be confirmed by two THORChain operators')
+      const read = vaultsFor(listed, pair, deps.bitcoinNetwork)
+      if ('refusal' in read) throw new ThorchainRefusal(read.disagreement === true ? 'disagreement' : 'halted', read.refusal)
       const request: SwapQuoteRequest = { from: from.notation, to: to.notation, amount, destination: details.destination }
       const quote = await deps.thornode.quote(request, signal).catch(() => { throw new ThorchainRefusal('quote', 'THORChain could not quote this swap') })
       const refused = quoteRefusal(quote, { from, to, amount, destination: details.destination, now: deps.now() }, read.vault)

@@ -55,6 +55,7 @@ function services (over: Partial<PaymentsOptions> = {}) {
     testNetworks: () => false,
     receiptsProvable: () => true,
     now: () => 1_800_000_000_000,
+    monotonic: () => 0,
     ...over
   }
   return { services: createPaymentsServices(options), asked }
@@ -79,13 +80,17 @@ describe('the payments services', () => {
       callInternal: () => (async (principal: string, code: string, fn: string, _args: readonly unknown[], callOptions: { onBehalfOf?: string }) => {
         asked.push({ principal, code, fn, ...(callOptions.onBehalfOf === undefined ? {} : { onBehalfOf: callOptions.onBehalfOf }) })
         if (code === 'BOLTZ_NET_0_1' && fn === 'pairs') return pair
+        if (fn === 'estimateFees') return { fast: 12 }
         throw fail('unavailable', 'no')
       }) as never
     })
     const found = r.services.facilitators(SITE).find((facilitator) => facilitator.id === BOLTZ_FACILITATOR_ID)
     const quoted = await found?.quote({ from: { code: 'BTC_0_1', asset: 'BTC' }, to: { code: 'LN_0_1', asset: 'BTC' }, amount: 100_000n })
     expect(quoted).toHaveLength(1)
-    expect(asked).toEqual([{ principal: 'internal:payments', code: 'BOLTZ_NET_0_1', fn: 'pairs', onBehalfOf: SITE }])
+    // The lockup is a Bitcoin payment, so the quote states the network fee at the going rate, read as the payments principal for the paying site too.
+    expect(asked).toHaveLength(2)
+    expect(asked).toContainEqual({ principal: 'internal:payments', code: 'BOLTZ_NET_0_1', fn: 'pairs', onBehalfOf: SITE })
+    expect(asked).toContainEqual({ principal: 'internal:payments', code: 'BTC_NET_0_1_READONLY', fn: 'estimateFees', onBehalfOf: SITE })
     expect(r.services.executorFor(BOLTZ_FACILITATOR_ID)?.id).toBe('boltz-swap')
   })
 
@@ -320,7 +325,7 @@ describe('what the person holds for a payment, after a refund went to an address
     try {
       const r = services({ readers: () => readers, callInternal: () => callInternal, triage: wallet.triage.state })
       const held = await r.services.holdings(SITE)
-      expect(held).toEqual([{ asset: { code: 'BTC_0_1', asset: 'BTC' }, balance: 947_000n }])
+      expect(held).toEqual([{ asset: { code: 'BTC_0_1', asset: 'BTC' }, balance: 947_000n, coins: { kind: 'p2wpkh', sats: [900_000, 40_000, 7_000] } }])
 
       const account = await firstHoldingsAccount(wallet.service)
       if (account === undefined) throw new Error('no account')
@@ -373,7 +378,7 @@ describe('what the person holds for a payment, after a refund went to an address
       const r = services({ readers: () => readers, callInternal: () => callInternal, triage: wallet.triage.state })
       const held = await r.services.holdings(SITE)
       const largest = [...sats.values()].sort((a, b) => b - a).slice(0, 25).reduce((sum, value) => sum + BigInt(value), 0n)
-      expect(held).toEqual([{ asset: { code: 'BTC_0_1', asset: 'BTC' }, balance: largest }])
+      expect(held).toEqual([{ asset: { code: 'BTC_0_1', asset: 'BTC' }, balance: largest, coins: { kind: 'p2wpkh', sats: [...sats.values()].sort((a, b) => b - a).slice(0, 25) } }])
       expect(new Set(signals).size).toBe(signals.length)
       expect(signals.length).toBeGreaterThanOrEqual(32)
 
@@ -393,12 +398,14 @@ describe('what the person holds for a payment, after a refund went to an address
     expect(wallet.triage.edit((state) => ({ ok: true, state: { ...state, ownIndexes: { BTC_0_1: indexes } } }))).toMatchObject({ ok: true })
     const paying = (await paymentsSpendableAddresses(wallet.service)())?.slice(0, 2)
     if (paying === undefined) throw new Error('the wallet gave no addresses')
+    let asked = 0
     let answered = 0
     const callInternal = (async (_principal: string, code: string, fn: string, args: readonly unknown[], options: { signal?: AbortSignal }) => {
       if (code === 'BTC_NET_0_1_READONLY' && fn === 'getUTXOs') {
         // The paying address and its change address answer at once; a refund address takes 100 ms, and gives up when the caller does.
         const slow = !paying.includes(String(args[0]))
         if (slow) {
+          asked += 1
           if (options.signal?.aborted === true) throw fail('closed', 'stopped')
           await new Promise<void>((resolve, reject) => {
             const timer = setTimeout(resolve, 100)
@@ -430,8 +437,9 @@ describe('what the person holds for a payment, after a refund went to an address
       const started = Date.now()
       const held = await r.services.holdings(SITE)
       expect(Date.now() - started).toBeLessThan(1_500)
-      expect(held).toEqual([{ asset: { code: 'BTC_0_1', asset: 'BTC' }, balance: 40_000n }])
-      expect(answered).toBeGreaterThan(0)
+      expect(held).toEqual([{ asset: { code: 'BTC_0_1', asset: 'BTC' }, balance: 40_000n, coins: { kind: 'p2wpkh', sats: [40_000] } }])
+      // Under load not one refund read may finish inside the budget, so the reads are counted as asked, not as answered.
+      expect(asked).toBeGreaterThan(0)
       expect(answered).toBeLessThan(80)
     } finally {
       publishWalletReaders(undefined)

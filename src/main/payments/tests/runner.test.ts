@@ -1,17 +1,17 @@
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { NO_RULES } from '../../../payments/rules.js'
 import type { PaymentRules } from '../../../payments/rules.js'
-import { LegError } from '../executors/executor.js'
+import { AddressHeldError, FEE_NOT_COVERED_WORDS, FeeNotCovered, HELD_UNSENT_WORDS, LegError } from '../executors/executor.js'
 import { IN_PROGRESS_FILE } from '../in-progress-store.js'
 import { createPaymentRunner } from '../runner.js'
 import type { RunnerDeps } from '../runner.js'
 import { closes, fakeExecutor, fakeFacilitator, legOf, NOW, planOf, rejects, SITE } from './payments-fixture.js'
 import type { Fake } from './payments-fixture.js'
 
-function rig (options: { dir?: string, executors?: Fake[], rules?: PaymentRules, live?: () => boolean, privateSession?: boolean, facilitator?: ReturnType<typeof fakeFacilitator>, facilitatorOff?: boolean, after?: RunnerDeps['after'] } = {}) {
+function rig (options: { dir?: string, executors?: Fake[], rules?: PaymentRules, live?: () => boolean, privateSession?: boolean, facilitator?: ReturnType<typeof fakeFacilitator>, facilitatorOff?: boolean, after?: RunnerDeps['after'], logs?: string[] } = {}) {
   const dir = options.dir ?? mkdtempSync(join(tmpdir(), 'orivon-payments-'))
   const executors = options.executors ?? [fakeExecutor()]
   const facilitator = options.facilitator ?? fakeFacilitator()
@@ -31,7 +31,7 @@ function rig (options: { dir?: string, executors?: Fake[], rules?: PaymentRules,
     now: () => clock.at,
     delay: async () => { await Promise.resolve() },
     ...(options.after === undefined ? {} : { after: options.after }),
-    log: () => {}
+    log: (message) => { options.logs?.push(message) }
   }
   const runner = createPaymentRunner(deps)
   return { runner, dir, executors, facilitator, deps, clock, setLive: (next: () => boolean) => { live = next }, setRules: (next: PaymentRules) => { rules = next }, setFacilitatorOn: (on: boolean) => { facilitatorOn = on }, file: (): string => readFileSync(join(dir, IN_PROGRESS_FILE), 'utf8') }
@@ -297,20 +297,6 @@ describe('a later leg that waited for its signature', () => {
     await ctx.runner.settled()
     expect(executor.started).toHaveLength(3)
     expect(ctx.runner.problems()).toMatchObject([{ facilitator: 'fake', reason: 'rule-broken' }])
-  })
-
-  it('is not asked either when a rule appears that this version cannot read, and is asked once the person set it aside for the payment', async () => {
-    const { ctx, executor, id } = await parked()
-    ctx.setRules({ ...NO_RULES, ethereum: [{ kind: 'unread' }] })
-    expect(ctx.runner.askAgain(id)).toBe(true)
-    await ctx.runner.settled()
-    expect(executor.started).toHaveLength(3)
-    expect(ctx.runner.problems()).toMatchObject([{ facilitator: 'fake', reason: 'rule-broken' }])
-    const waived = await parked(planOf(TWO, { waived: ['unread'] }), {})
-    waived.ctx.setRules({ ...NO_RULES, ethereum: [{ kind: 'unread' }] })
-    expect(waived.ctx.runner.askAgain(waived.id)).toBe(true)
-    await waived.ctx.runner.settled()
-    expect(waived.executor.started.length).toBeGreaterThan(3)
   })
 
   it('is quoted and prepared again when its quote ran out while it waited, and the signature asked is for the new leg', async () => {
@@ -589,5 +575,221 @@ describe('what is allowed in', () => {
     expect(ctx.runner.begin({ ...planOf(TWO), legs: [], details: [] })).toEqual({ ok: false, reason: 'invalid' })
     expect(ctx.runner.begin(planOf(TWO, { payer: { origin: SITE } }))).toEqual({ ok: false, reason: 'invalid' })
     expect(ctx.runner.begin(planOf(TWO, { amount: 'twenty' }))).toEqual({ ok: false, reason: 'invalid' })
+  })
+})
+
+describe('a payment whose network fee the paying address cannot cover when its turn comes', () => {
+  it('ends a first leg with a reason of its own, logs the executor\'s words with the coin the fee is paid in, and keeps a record that tells the person', async () => {
+    const logs: string[] = []
+    const executor = fakeExecutor('fake', { start: () => { throw new FeeNotCovered() } })
+    const ctx = rig({ executors: [executor], logs })
+    const begun = ctx.runner.begin(planOf(TWO))
+    await ctx.runner.settled()
+    expect(begun.ok && await begun.outcome).toBe('failed')
+    expect(executor.started).toHaveLength(1)
+    expect(logs.join('\n')).toContain(FEE_NOT_COVERED_WORDS)
+    expect(logs.join('\n')).toContain('the network fee is paid in Ether')
+    expect(ctx.runner.view().items[0]).toMatchObject({ status: 'stopped', now: expect.stringMatching(/the paying address did not hold enough for a step and its network fee, which is paid in Ether, so nothing more was sent/), ifItStops: 'Nothing was sent.', actions: ['dismiss'] })
+    expect(ctx.runner.view().items[0]?.now).not.toMatch(/a check before a step failed/)
+    expect(JSON.parse(ctx.file()).payments[0].legs[0]).toMatchObject({ state: 'failed', stop: 'fee-not-covered' })
+    expect(ctx.runner.problems()).toMatchObject([{ reason: 'fee-not-covered' }])
+  })
+
+  it('ends a later leg the same way after the funds of the first moved, naming the coin of that leg, and a refusal of another kind still reads as a failed check', async () => {
+    const logs: string[] = []
+    const executor = fakeExecutor('fake', { start: (_input, call) => { if (call >= 2) throw new FeeNotCovered() } })
+    const ctx = rig({ executors: [executor], logs })
+    ctx.runner.begin(planOf(TWO))
+    await ctx.runner.settled()
+    expect(logs.join('\n')).toContain('the network fee is paid in Ether')
+    expect(JSON.parse(ctx.file()).payments[0].legs[1]).toMatchObject({ state: 'failed', stop: 'fee-not-covered' })
+    expect(ctx.runner.view().items[0]?.now).toMatch(/which is paid in Ether/)
+
+    const plain = rig({ executors: [fakeExecutor('fake', { start: (_input, call) => { if (call >= 2) throw new LegError('refused', 'the price moved') } })] })
+    plain.runner.begin(planOf(TWO))
+    await plain.runner.settled()
+    expect(JSON.parse(plain.file()).payments[0].legs[1]).toMatchObject({ state: 'failed', stop: 'check-failed' })
+  })
+})
+
+describe('a payment whose address another payment holds unsent', () => {
+  it('ends a first leg with a reason of its own, says why in the log, does not try it again, and keeps the record that tells the person', async () => {
+    const logs: string[] = []
+    const executor = fakeExecutor('fake', { start: () => { throw new AddressHeldError() } })
+    const ctx = rig({ executors: [executor], logs })
+    const begun = ctx.runner.begin(planOf(TWO))
+    await ctx.runner.settled()
+    expect(begun.ok && await begun.outcome).toBe('failed')
+    expect(executor.started).toHaveLength(1)
+    expect(logs.join('\n')).toContain(HELD_UNSENT_WORDS)
+    // The payment did not begin and the person is told in the panel: a payment waiting for another is no fault of any service, so no health row reads it.
+    expect(ctx.runner.problems()).toEqual([])
+    expect(ctx.runner.view().items[0]).toMatchObject({ status: 'stopped', now: expect.stringContaining('another payment from the same address'), ifItStops: 'Nothing was sent.', actions: ['dismiss'] })
+    expect(JSON.parse(ctx.file()).payments[0].legs[0]).toMatchObject({ state: 'failed', stop: 'address-held' })
+    expect(ctx.runner.dismiss(ctx.runner.view().items[0]?.id as string)).toBe(true)
+    expect(ctx.runner.view().items).toEqual([])
+  })
+
+  it('words a leg that waits for the address as a wait for an earlier payment, not as a request for a signature', async () => {
+    let finish: () => void = () => {}
+    let words: string | undefined
+    const executor = fakeExecutor('fake', {
+      start: async (input) => {
+        input.waiting?.(true)
+        words = ctx.runner.view().items[0]?.now
+        await new Promise<void>((resolve) => { finish = resolve })
+        input.waiting?.(false)
+      }
+    })
+    const ctx = rig({ executors: [executor] })
+    ctx.runner.begin(planOf([legOf(true)]))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(words).toBe('Now: waiting for an earlier payment from this address to be sent')
+    expect(ctx.runner.view().items[0]?.legs[0]?.icon).toBe('waiting')
+    finish()
+    await ctx.runner.settled()
+    expect(ctx.runner.view().items).toEqual([])
+  })
+
+  it('parks a later leg with that reason, in the words of the panel, until the person asks again', async () => {
+    const logs: string[] = []
+    const executor = fakeExecutor('fake', { start: (_input, call) => { if (call === 2) throw new AddressHeldError() } })
+    const ctx = rig({ executors: [executor], logs })
+    ctx.runner.begin(planOf(TWO))
+    await ctx.runner.settled()
+    expect(executor.started).toHaveLength(2)
+    expect(logs.join('\n')).toContain(HELD_UNSENT_WORDS)
+    expect(ctx.runner.problems()).toMatchObject([{ facilitator: 'fake', reason: 'address-held' }])
+    expect(ctx.runner.view().items[0]).toMatchObject({ status: 'waiting', now: expect.stringContaining('another payment from the same address') })
+  })
+})
+
+describe('a leg that sent a transaction of its own before it ended', () => {
+  const sends = (step: 'allowance' | 'step' = 'allowance') => (input: { sent?: (step: 'allowance' | 'step') => void }): void => { input.sent?.(step) }
+
+  it('keeps its record and says what was sent when an attempt sent an allowance, the next could not begin for the address, and the person was told "Nothing was sent" before', async () => {
+    const executor = fakeExecutor('fake', {
+      start: (input, call) => {
+        if (call === 1) { sends()(input); throw new LegError('unavailable', 'the allowance was not mined') }
+        throw new AddressHeldError()
+      }
+    })
+    const ctx = rig({ executors: [executor] })
+    const begun = ctx.runner.begin(planOf(TWO))
+    await ctx.runner.settled()
+    expect(begun.ok && await begun.outcome).toBe('failed')
+    expect(executor.started).toHaveLength(2)
+    expect(ctx.runner.view().items[0]).toMatchObject({ status: 'stopped', ifItStops: expect.stringMatching(/An allowance was sent/) })
+    expect(ctx.runner.view().items[0]?.ifItStops).not.toMatch(/Nothing was sent/)
+    expect(JSON.parse(ctx.file()).payments[0].legs[0]).toMatchObject({ state: 'failed', stop: 'address-held', sent: 'allowance' })
+  })
+
+  it.each([
+    ['declined', (): never => { throw new LegError('declined', 'no') }, 'rejected'],
+    ['refused', (): never => { throw new LegError('refused', 'the price moved') }, 'check-failed'],
+    ['unavailable', (): never => { throw new LegError('unavailable', 'the network did not answer') }, 'network-failed']
+  ] as const)('keeps its record, and says what was sent, when the swap was %s after an allowance went out', async (_name, fail, stop) => {
+    const executor = fakeExecutor('fake', { start: (input) => { sends()(input); fail() } })
+    const ctx = rig({ executors: [executor] })
+    const begun = ctx.runner.begin(planOf([legOf(true)]))
+    await ctx.runner.settled()
+    expect(begun.ok && await begun.outcome).toBe('failed')
+    expect(ctx.runner.view().items[0]).toMatchObject({ status: 'stopped', ifItStops: expect.stringMatching(/An allowance was sent, and the payment itself was not/) })
+    expect(JSON.parse(ctx.file()).payments[0].legs[0]).toMatchObject({ state: 'failed', stop, sent: 'allowance' })
+    expect(ctx.runner.dismiss(ctx.runner.view().items[0]?.id as string)).toBe(true)
+  })
+
+  it('leaves no record for a leg that sent nothing, as before', async () => {
+    const ctx = rig({ executors: [fakeExecutor('fake', { start: rejects })] })
+    ctx.runner.begin(planOf([legOf(true)]))
+    await ctx.runner.settled()
+    expect(ctx.runner.view().items).toEqual([])
+  })
+
+  it('names an earlier transaction of an installed facilitator\'s steps on a parked later leg, which is not one that moved nothing', async () => {
+    const executor = fakeExecutor('fake', { start: (input, call) => { if (call >= 2) { sends('step')(input); closes() } } })
+    const ctx = rig({ executors: [executor] })
+    ctx.runner.begin(planOf(TWO))
+    await ctx.runner.settled()
+    expect(ctx.runner.view().items[0]).toMatchObject({ status: 'waiting', ifItStops: expect.stringMatching(/an earlier transaction was sent for this step/) })
+  })
+
+  it('keeps the record at the next launch of a payment that never had its signature but sent an allowance, ended and saying so, and drops one that sent nothing', async () => {
+    const first = rig({ executors: [fakeExecutor('fake', { start: (input) => { sends()(input); first.runner.stop(); throw new LegError('cancelled', 'closed') } })] })
+    first.runner.begin(planOf([legOf(true)]))
+    await first.runner.settled()
+    expect(JSON.parse(first.file()).payments[0].legs[0]).toMatchObject({ state: 'awaiting-signature', sent: 'allowance' })
+
+    const after = fakeExecutor()
+    const second = rig({ dir: first.dir, executors: [after] })
+    second.runner.resume()
+    await second.runner.settled()
+    expect(after.started).toEqual([])
+    expect(second.runner.view().items[0]).toMatchObject({ status: 'stopped', ifItStops: expect.stringMatching(/An allowance was sent/) })
+
+    const bare = rig({ executors: [fakeExecutor('fake', { start: () => { bare.runner.stop(); throw new LegError('cancelled', 'closed') } })] })
+    bare.runner.begin(planOf([legOf(true)]))
+    await bare.runner.settled()
+    const reopened = rig({ dir: bare.dir, executors: [fakeExecutor()] })
+    reopened.runner.resume()
+    await reopened.runner.settled()
+    expect(reopened.runner.view().items).toEqual([])
+  })
+})
+
+describe('what the health row reads of a payment that waits for an address', () => {
+  it('lists a later leg that is parked for the address and not a first leg that ended for it', async () => {
+    const first = rig({ executors: [fakeExecutor('fake', { start: () => { throw new AddressHeldError() } })] })
+    first.runner.begin(planOf(TWO))
+    await first.runner.settled()
+    expect(first.runner.problems()).toEqual([])
+
+    const later = rig({ executors: [fakeExecutor('fake', { start: (_input, call) => { if (call === 2) throw new AddressHeldError() } })] })
+    later.runner.begin(planOf(TWO))
+    await later.runner.settled()
+    expect(later.runner.problems()).toMatchObject([{ facilitator: 'fake', reason: 'address-held' }])
+  })
+})
+
+describe('a signed leg the runner ends without a step of its own', () => {
+  it('lets the executor go of it when its bytes could not be saved, so nothing it kept for the leg outlives it', async () => {
+    if (process.platform === 'win32' || process.getuid?.() === 0) return
+    const executor = fakeExecutor('fake')
+    const ctx = rig({ executors: [executor] })
+    executor.script.start = () => { chmodSync(ctx.dir, 0o500) }
+    try {
+      const begun = ctx.runner.begin(planOf([legOf(true)]))
+      await ctx.runner.settled()
+      expect(begun.ok && await begun.outcome).toBe('failed')
+    } finally { chmodSync(ctx.dir, 0o700) }
+    expect(executor.advanced).toEqual([])
+    expect(executor.released).toHaveLength(1)
+    expect(executor.released[0]).toMatchObject({ phase: 'signed' })
+  })
+
+  it('lets the executor go of it when a step refuses it', async () => {
+    const executor = fakeExecutor('fake', { advance: () => { throw new LegError('refused', 'the network is not the one that was confirmed') } })
+    const ctx = rig({ executors: [executor] })
+    const begun = ctx.runner.begin(planOf([legOf(true)]))
+    await ctx.runner.settled()
+    expect(begun.ok && await begun.outcome).toBe('failed')
+    expect(executor.released).toHaveLength(1)
+  })
+
+  it('does not let go of a leg that goes on, or that a step could not read', async () => {
+    const walk: Record<string, 'broadcast' | 'confirming' | 'done'> = { signed: 'broadcast', broadcast: 'confirming', confirming: 'done' }
+    const executor = fakeExecutor('fake', {
+      advance: (state, call) => {
+        if (call === 1) throw new LegError('unavailable', 'no answer')
+        const phase = walk[state.phase]
+        return phase === undefined ? state : { ...state, phase, ...(phase === 'done' ? { delivered: state.expected.amount } : {}) }
+      }
+    })
+    const ctx = rig({ executors: [executor] })
+    const begun = ctx.runner.begin(planOf([legOf(true)]))
+    await ctx.runner.settled()
+    expect(begun.ok && await begun.outcome).toBe('paid')
+    expect(executor.released).toEqual([])
   })
 })

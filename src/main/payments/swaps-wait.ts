@@ -2,7 +2,7 @@
 import { BOLTZ_FACILITATOR_ID } from '../../payments/facilitators/boltz.js'
 import type { StoredPayment } from './in-progress-model.js'
 import { isFinishedState } from './leg-states.js'
-import type { SwapsFile } from './runner.js'
+import type { SwapsFile } from './runner-types.js'
 
 /** The payments whose current leg needs its record in the file of swaps while the file cannot be read now. */
 export function waitingOnSwaps (payments: readonly StoredPayment[], swapsFile: SwapsFile | undefined): Set<string> {
