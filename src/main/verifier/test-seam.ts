@@ -5,18 +5,22 @@
 // proves that by looking for __orivonDevEthFixtures in the output.
 
 import { ETH_NETWORKS } from '../../protocols/verifier-host/protocol.js'
-import type { EthNetwork, EthRpcReply, EthTestNetwork } from '../../protocols/verifier-host/protocol.js'
+import type { EthNetwork, EthRpcReply, EthTestNetwork, FetchRoute } from '../../protocols/verifier-host/protocol.js'
+import type { LoadSteps } from '../../protocols/resolution/progress.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true
 
 // `var`, not `let`/`const`: TypeScript requires it for a `declare global` augmentation.
 declare global {
-  var __orivonDevEthFixtures: { readonly fixtures: EthFixtures, listening: boolean, start?: () => void, idle?: () => void, ethRpc?: EthRpcAsker } | undefined
+  var __orivonDevEthFixtures: { readonly fixtures: EthFixtures, listening: boolean, start?: () => void, idle?: () => void, ethRpc?: EthRpcAsker, loadProgress?: LoadProgressTeller } | undefined
 }
 
 /** A read of Ethereum on `network`, asked of the verifier host as a wallet would, for a suite that has no page to ask it with (a page names no network). */
 export type EthRpcAsker = (network: EthNetwork, method: string, params: readonly unknown[]) => Promise<EthRpcReply>
+
+/** What the verifier host's `load-progress` message does in main: the steps of the load of `host` in `partition` over `route`, as a host that reports them. */
+export type LoadProgressTeller = (host: string, partition: string, route: FetchRoute, steps: LoadSteps) => void
 
 /** A fixture name's content: its contenthash, or an object of its records keyed `contenthash` and the ENS text keys. */
 export type EthFixtures = Readonly<Record<string, string | Readonly<Record<string, string>>>>
@@ -105,6 +109,15 @@ export function exposeVerifierStart (start: () => void, idle: () => void, ethRpc
   globalThis.__orivonDevEthFixtures.start = start
   globalThis.__orivonDevEthFixtures.idle = idle
   globalThis.__orivonDevEthFixtures.ethRpc = ethRpc
+}
+
+/**
+ * Test builds only: lets a suite tell main the steps of a load as the verifier host would, for a state a fixture cannot hold still (a source
+ * that failed while the next is tried, a question waiting), so the loading screen is read in it through the whole of main's path.
+ */
+export function exposeLoadProgress (tell: LoadProgressTeller): void {
+  if (!SEAM_ENABLED || ethTestSeam() === undefined || globalThis.__orivonDevEthFixtures === undefined) return
+  globalThis.__orivonDevEthFixtures.loadProgress = tell
 }
 
 /** Lets a test build's suite see when the verifier can answer, rather than guess with a delay. */

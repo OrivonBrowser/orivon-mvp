@@ -4,7 +4,7 @@
 import { addressOf } from '../target.js'
 import { el } from '../dom.js'
 import { fileHash } from '../router.js'
-import { shortPointer } from '../format.js'
+import { shortPointer, visible } from '../format.js'
 import { countTree, filenameOf } from '../tree.js'
 
 /** @type {Record<string, { text: string, tone: string }>} */
@@ -32,7 +32,7 @@ export function treeView (root, { showRoot = true } = {}) {
     badges.push({ node, badge })
     const counts = node.type === 'folder' ? countTree(node) : null
     return el('span', { class: 'node-row' },
-      el('span', { class: 'node-name', text: node.type === 'folder' ? `${node.name}/` : node.name }),
+      el('span', { class: 'node-name', text: visible(node.type === 'folder' ? `${node.name}/` : node.name) }),
       counts !== null && el('span', { class: 'muted', text: `${counts.files} ${counts.files === 1 ? 'file' : 'files'}${counts.folders > 0 ? `, ${counts.folders} ${counts.folders === 1 ? 'folder' : 'folders'}` : ''}` }),
       named || node.status !== 'unchecked' ? badge : el('span', { class: 'muted', text: 'by address' }),
       node.pointer !== '' && el('a', { class: 'mono node-address', href: fileHash(node.pointer), title: addressOf(node.pointer), text: shortPointer(node.pointer) }),

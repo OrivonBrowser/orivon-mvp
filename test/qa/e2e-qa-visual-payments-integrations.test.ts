@@ -78,7 +78,8 @@ for (const scheme of SCHEMES) {
       await runPhase('visual state of the Payments rules', async (check) => {
         const page = await open(app, chrome)
         check('the rule of Ethereum is drawn on', await waitFor(async () => await page.locator('.rule-card', { hasText: 'Ethereum payments' }).locator('.rule-limit').inputValue() === '5', 20_000))
-        await page.locator('.payment-rules').scrollIntoViewIfNeeded()
+        // A change of the registry draws the rules section again, which detaches the element a locator is scrolling to: the scroll is made
+        // inside the page, in one step, and the pane keeps its place through later redraws.
         await page.evaluate(() => { document.querySelector('.payment-rules .group-head')?.scrollIntoView({ block: 'start' }) })
         await page.mouse.move(1230, 420)
         await state(check, app, `integrations-payments-rules-${scheme}`, {

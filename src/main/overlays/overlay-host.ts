@@ -61,6 +61,8 @@ interface Slot {
   pending: Promise<OverlayReady> | null
   queued: unknown[]
   open: boolean
+  /** The handler's `closed` hook is running: what it sends reaches a page that is ready, though the overlay is no longer open. */
+  closing: boolean
   anchor: OverlayAnchor | undefined
   height: number
   returnTo: FocusTarget | undefined
@@ -93,7 +95,7 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
   for (const def of deps.defs) {
     if (slots.has(def.name)) throw new Error(`overlay "${def.name}" is declared twice`)
     slots.set(def.name, {
-      def, handler: null, view: null, pageReady: false, awaitingReply: false, pending: null, queued: [], open: false,
+      def, handler: null, view: null, pageReady: false, awaitingReply: false, pending: null, queued: [], open: false, closing: false,
       anchor: undefined, height: def.height?.initial ?? DEFAULT_HEIGHT.initial, returnTo: undefined, lastBlurCloseAt: 0, focusTaken: false, attachWhenReady: false, idleTimer: null
     })
   }
@@ -293,7 +295,8 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
       recordPopoverShown(view.id, false)
     }
     if (reason === 'blur') slot.lastBlurCloseAt = Date.now()
-    try { slot.handler?.closed?.(reason) } catch (error) { console.error('[overlay] closed hook failed', error) }
+    slot.closing = true
+    try { slot.handler?.closed?.(reason) } catch (error) { console.error('[overlay] closed hook failed', error) } finally { slot.closing = false }
     // The hook may have shown this overlay again (the next of a queue): its view and focus are in use now.
     if (slot.open) return
     if (slot.def.keep === 'fresh' || disposed) {
@@ -381,9 +384,10 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
 
   function send (name: string, event: unknown): void {
     const slot = slots.get(name)
-    if (slot === undefined || !slot.open || slot.view === null) return
+    if (slot === undefined || (!slot.open && !slot.closing) || slot.view === null) return
     if (slot.pageReady && !slot.awaitingReply) slot.view.send(OVERLAY_EVENT_CHANNEL, { type: 'event', event })
-    else if (slot.queued.length < QUEUE_LIMIT) slot.queued.push(event)
+    // A closing overlay's page that cannot hear yet has nothing to be told: what waits is for the next show.
+    else if (slot.open && slot.queued.length < QUEUE_LIMIT) slot.queued.push(event)
   }
 
   const unregisterTheme = onThemeUpdated(() => {

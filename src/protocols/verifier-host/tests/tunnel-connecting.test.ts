@@ -63,6 +63,23 @@ describe('the wait for a tunnel, listed by the loads that leave through it', () 
     expect(endedSteps(spied.posted, 'second.eth')?.map((step) => step.stage)).toEqual(['name', 'content', 'page'])
   })
 
+  it('tells main the route each load travels, so one name opened direct and through a tunnel is two loads', async () => {
+    const spied = deps()
+    const host = await startHost(config(), spied)
+    running.push(host)
+    expect(await load(host.port, 'first.eth', undefined)).toBe(200)
+    expect(await load(host.port, 'first.eth', 'nym')).toBe(200)
+    expect(await load(host.port, 'first.eth', 'socks5')).toBe(200)
+    const routes = new Set(spied.posted.flatMap((message) => message.type === 'load-progress' && message.host === 'first.eth' ? [message.route] : []))
+    expect([...routes].sort()).toEqual(['direct', 'nym', 'socks5'])
+    const stagesOf = (route: string): readonly string[] | undefined => {
+      const last = spied.posted.filter((message) => message.type === 'load-progress' && message.route === route && message.steps.ended !== undefined).at(-1)
+      return last?.type === 'load-progress' ? last.steps.steps.map((step) => step.stage) : undefined
+    }
+    expect(stagesOf('direct')).toEqual(['name', 'content', 'page'])
+    expect(stagesOf('nym')).toEqual(['route', 'name', 'content', 'page'])
+  })
+
   it('lists it for the first load while the whole browser is on the tunnel, and for no load after', async () => {
     const spied = deps()
     const host = await startHost(config({ front: { port: 1, username: 'u', password: 'p' } }), spied)

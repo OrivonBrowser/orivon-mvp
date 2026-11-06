@@ -198,9 +198,17 @@ describe('loadingScreenFor', () => {
     expect(mine.loadingScreenFor(`https://${CID}.ipfs.orivon/`)?.title).toBe('Loading from IPFS')
   })
 
-  it('is undefined when the protocol declares none', () => {
+  it('gives a plain Loading, with no line under it, when the protocol serving the name declares none', () => {
     const bare = new ProtocolAddresses([describeProtocol({ id: 'plain', schemes: ['plain'], topLevelDomains: [] })])
-    expect(bare.loadingScreenFor(`https://${CID}.plain.orivon/`)).toBeUndefined()
+    expect(bare.loadingScreenFor(`https://${CID}.plain.orivon/`)).toEqual({ title: 'Loading' })
+    expect(bare.loadingScreenFor(`https://plain.orivon/${CID}/`)).toEqual({ title: 'Loading' })
+  })
+
+  it('gives a name of a namespace an installed integration brought the plain Loading', () => {
+    const mine = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    mine.learnNamespaces(installedNamesDescriptor(['.sol']))
+    expect(mine.loadingScreenFor('https://site.sol/docs/')).toEqual({ title: 'Loading' })
+    expect(mine.loadingScreenFor('https://site.nope/')).toBeUndefined()
   })
 
   it('is undefined for a URL that is not a served address', () => {
