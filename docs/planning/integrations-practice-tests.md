@@ -5505,3 +5505,31 @@ PT-FX-90-6  An update of a site whose integration the browser cannot read is hel
   Evidence:  A screenshot of the entry and of the report on each system, and the listing of integrations/bundles before and after
   Status:    open
 ````
+
+### FX-96 Every payments store keeps each record this build cannot read through every save
+
+````
+PT-FX-96-1  Records of the Lightning swaps file, the payments file and the rules file that this build cannot read are in the files byte for byte after a payment ends and the browser quits, and the Payments view names them, on Windows and macOS
+  Added:     2026-11-06, FX-96, branch wip/int-FX-96
+  Check:     After payments/boltz-swaps.json, payments/in-progress.json and payments/rules.json are given records this build cannot read (typed with Windows line ends, a byte order mark at the start of one file, and non-ASCII text in a record), a payment is made and ends, a rule is set and the browser is quit: each record is in its file exactly as typed, with the keys of the file this build does not know, and the Payments view and orivon://report name how many each file keeps.
+  Why here:  The unit tests and the e2e spec write the files from Node on one system; only a real profile on each system shows that line ends, a byte order mark and non-ASCII text come through the browser's own read and its atomic write unchanged, and that the view and the report show what a person reads.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a Lightning payment ready to make on regtest as in PT-FX-83-1, the browser quit. In payments/boltz-swaps.json, payments/in-progress.json and payments/rules.json (make a rule first in Settings, then quit) add four records of the form {"id": "future-1",  "legs": "newer", "pad": 1.0 } with two spaces after the comma, a different id and a record with a word that has a u with a diaeresis in it (the city Zurich), to the "swaps" list of the swaps file, the "payments" list of the payments file and the list of one payment type under "rules" in the rules file, and a top-level key "newer": {"a": [1, 2.0]} to each. Keep a copy of each file. Save one file with Windows line ends and one with a byte order mark.
+  Steps:     1. Start the browser and open the Payments view. 2. Read the view and open orivon://report. 3. Make the Lightning payment and let it end. 4. Set another rule in Settings. 5. Quit the browser and compare each file with its copy.
+  Expected:  Step 2: the view names four saved payments it could not read, and one entry that the file of Lightning swaps holds four records this version cannot read; the report has an entry for each of the three files with the count and no path. Step 3: the payment ends as it would without the records. Step 5: the records and the key "newer" of each file are exactly as typed, in the order typed, line ends and byte order mark included; only the payment, its swap and the rules differ.
+  Failure:   A record missing, reformatted ("1.0" written "1") or reordered in step 5: a save wrote what it understood. A file with the records of another file or a single record: the save kept only some. The payment refused in step 3 with the files readable: the records were taken for the person's own. A report entry with a path in it.
+  Evidence:  Each file before step 1 and after step 5 with a byte comparison, and a screenshot of the Payments view and the report on each system
+  Status:    open
+````
+
+````
+PT-FX-96-2  A Lightning refund that is due while the swaps file is locked waits, says why, and goes on by itself within a minute of the lock being released, on Windows and macOS
+  Added:     2026-11-06, FX-96, branch wip/int-FX-96
+  Check:     With a swap whose refund is due and payments/boltz-swaps.json locked so the browser cannot read it, the payment in the Payments view is not asked again, is not shown as stopped, and says it waits for the file of swaps; once the lock is released the refund is asked for within a minute and the browser needs no restart; the refund key index of the swap is not used for another swap.
+  Why here:  The unit tests block the file with a folder in its place; only a real lock on each system, and a minute of real time, show that the waiting payment is polled and takes up the refund by itself, and what the person reads meanwhile.
+  Setup:     The profile of PT-FX-83-1 at the step where a swap's refund is due and not yet asked (step 3 there), the browser running. Keep a copy of payments/boltz-swaps.json.
+  Steps:     1. Quit the browser, lock payments/boltz-swaps.json as in PT-FX-90-4 and start the browser. 2. Open the Payments view and read the payment. 3. Open orivon://report. 4. Release the lock and wait a minute without touching the browser. 5. Read the Payments view and confirm the refund sheet when it appears. 6. Make a second swap and compare its refund key index in the file with the first.
+  Expected:  Step 2: the payment reads that it waits for the file of Lightning swaps, that the file is read again every minute and what to do if it stays so, and offers no Ask again. Step 3: an entry names the file as unreadable. Step 4: within about a minute the refund sheet is asked. Step 5: the refund goes to the person's own address as in PT-FX-83-1. Step 6: the index of the second swap is higher than the first's.
+  Failure:   The payment parked, or reading "a check failed", with an Ask again that does nothing: a refusal because the file could not be read was taken for a swap that is not kept. No sheet after step 4 until a restart: the file was not read again, or the waiting payment was not polled. The same index twice in step 6: a refund key was handed out again.
+  Evidence:  A screenshot of the payment in step 2, the report entry and the refund sheet in step 5 on each system
+  Status:    open
+````

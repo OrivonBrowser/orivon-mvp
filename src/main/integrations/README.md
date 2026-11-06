@@ -324,7 +324,18 @@ library that would move the pin is refused. An update that needs the site's file
 Known limit: only the keys of the record itself are kept. A record's nested objects (a grant item, a use, the conformance run) are rebuilt from the fields
 this build knows, so a key a newer build added inside one is lost at the first change of that record that is written.
 
-**Stores under `src/main` that still erase what they cannot read on the next save.** Each is an open item; none is changed by the two stores above.
+**The payments stores keep what they cannot read.** The Boltz swaps file (`payments/swap-store.ts`), the file of payments in progress
+(`payments/in-progress-model.ts`, `in-progress-store.ts`) and the payment rules file (`payments/payment-rules-store.ts`) read their lists with
+`scanKept` and write them with `composeKept` ([`kept-list.ts`](kept-list.ts)): a record this build cannot read, a repeat of a readable id, and a record past the
+number it holds stay in the file as it was written, in its place, through every save, and so do the keys of the file and of a record it does not know. No
+count drops one. A write that would pass the size the file is read at is refused and says so in a report note. A kept
+record never refunds, sends, retries or counts toward a budget. Taking out a record this build can read takes its repeats with it, so a restart does not bring
+one back. A file that cannot be read as a whole is renamed under a free name (`kept-file.ts`'s `moveAside`), and one that can be neither read nor set aside is
+left as it is, blocks writes, and says so; the swaps file is read again once a minute, and a refund that waits on it is not parked. A refund key index a swap
+spent is never handed out again, whatever the file says. Each store notes how many records it keeps (code `kept-records`), and the Payments view names the
+records of the payments file and a swap whose refund cannot run. Known limit: a rule kept as unreadable does not hold the payments it would have bound.
+
+**Stores under `src/main` that still erase what they cannot read on the next save.** Each is an open item; none is changed by the stores above.
 The list is what was read, not every store: a store in neither this table nor the paragraph after it was not read, and its absence says nothing about whether it
 is safe. A store is named after the table as keeping what it cannot read only when its file was read for that.
 `file:line` is where the item is dropped on load and where the file is written whole; "aside" says whether a file that cannot be read as a whole is
@@ -332,9 +343,6 @@ copied or renamed beside itself first.
 
 | Store (record) | Dropped at / written at | What the next save would lose |
 |---|---|---|
-| `payments/swap-store.ts` (a Boltz swap and its refund index) | `:122-123` / `:174` | records past the 8 kept as text (cut at `MAX_RAW_ENTRY`), the file's other keys; a lost record is a refund not found. Aside: renamed (`:155`); a file that can be neither read nor renamed is left as it is and nothing is written over it |
-| `payments/in-progress-model.ts` (an in-progress payment leg) | `:313` / `in-progress-store.ts:65` | the same: past 8 kept as text, cut; other keys. Aside: renamed (`in-progress-store.ts:51`) |
-| `payments/payment-rules-store.ts` (a payment rule) | `:79-82`, `:74` / `:121` | a rule that does not hold, or all of them when `rules` is not an object. Aside: copied (`:111`) |
 | `wallet/account-key-pins.ts` (the keys pinned for an installed Account) | `:76-78`, `pinsOf :86-89` / `:142` | a principal's pins that do not parse or lie past the cap; the Account then answers a new key as a first one. Aside: renamed (`:126`) |
 | `wallet/account-specific-grant.ts` (an Account (specific) grant) | `:137`, `trim :143` / `:114` | a grant that does not hold or lies past the cap; a file that cannot be parsed starts empty and is written over, with no copy (`:128-141`) |
 | `libraries/library-store.ts` (the index of shared libraries) | `:95-99` / `:171`, `sweep :112` | an index of another version reads as empty, and the sweep removes every `<sha256>.wasm` beside it: the files go, not only the records. No copy |
