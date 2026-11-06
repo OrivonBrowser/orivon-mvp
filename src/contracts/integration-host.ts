@@ -42,7 +42,8 @@ export interface IntegrationCallContext {
    * - Never throws and returns nothing. A line that breaks a rule below, a line after the call ended and a flood of lines are
    *   dropped without a word.
    * - Plain text. The browser shows it attributed to this integration, under the row or resolver name the person knows it
-   *   by, never as the browser's own words; markup, control characters and direction overrides are removed, not rendered.
+   *   by, never as the browser's own words; markup is shown as the characters it is written in and never rendered, and
+   *   control characters and direction overrides are removed.
    * - At most 100 characters; a longer line is cut with an ellipsis. `detail` replaces the last line, so only the latest is
    *   kept, and `fraction`, when given, is how far along the call is, between 0 and 1: any other number is ignored.
    * - Merged to the screen's rate: lines come as often as the integration likes, the screen takes the latest a few times a

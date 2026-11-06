@@ -157,7 +157,7 @@ call is doing now, and what is taking the time. It is always present. A call tha
 background task, a check the person does not watch) gets one that does nothing, and the integration is never told which it has, so it
 cannot behave differently for a screen that is watched. It never throws and returns nothing: a line that breaks a rule below, a line
 after the call ended and a flood of lines are dropped without a word. The line is plain text, shown under the integration's own row or
-resolver name and never as the browser's own words; markup, control characters and direction overrides are removed, not rendered. It is
+resolver name and never as the browser's own words; markup is shown as the characters it is written in and never rendered, and control characters and direction overrides are removed. It is
 cut to 100 characters with an ellipsis. Each line replaces the last, so only the latest is kept, and `fraction` is how far along the
 call is, between 0 and 1 (any other number is ignored). The screen takes the latest line a few times a second, so a line replaced
 before it was shown is never shown.
