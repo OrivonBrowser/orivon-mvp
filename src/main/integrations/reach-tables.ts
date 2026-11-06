@@ -124,6 +124,7 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'IPFS_0_2.importBegin': 'writes',
   'IPFS_0_2.importChunk': 'writes',
   'IPFS_0_2.importEnd': 'writes',
+  'IPFS_0_2.previewOpen': 'writes',
   'NAMES_0_1.resolve': 'sends',
   'NOSTR_0_1.getPublicKey': 'free',
   'NOSTR_0_1.signEvent': 'free',

@@ -366,7 +366,7 @@ describe('IPFS_0_1', () => {
 describe('IPFS_0_2', () => {
   it('holds every function of IPFS_0_1 in the same groups, and the three of an import in the store group', () => {
     expect([...registry.functionsFor('IPFS_0_2', ['read'])].sort()).toEqual(['get', 'stat'])
-    expect([...registry.functionsFor('IPFS_0_2', ['store'])].sort()).toEqual(['add', 'importBegin', 'importChunk', 'importEnd', 'pin', 'pins', 'unpin'])
+    expect([...registry.functionsFor('IPFS_0_2', ['store'])].sort()).toEqual(['add', 'importBegin', 'importChunk', 'importEnd', 'pin', 'pins', 'previewOpen', 'unpin'])
     expect(registry.riskOf('IPFS_0_2', 'store')).toBe(4)
     expect(registry.needsConfirmation('IPFS_0_2', 'importEnd')).toBe(false)
   })
@@ -385,6 +385,15 @@ describe('IPFS_0_2', () => {
     expect(registry.checkResult('IPFS_0_2', 'importEnd', { cid: 'bafy' }).ok).toBe(false)
     expect(registry.checkResult('IPFS_0_2', 'importBegin', { chunkBytes: 983_040 }).ok).toBe(true)
     expect(registry.checkResult('IPFS_0_2', 'importChunk', { received: 33_554_432 }).ok).toBe(true)
+  })
+
+  it('opens a preview of a content id with no confirmation and answers a boolean', () => {
+    expect(registry.needsConfirmation('IPFS_0_2', 'previewOpen')).toBe(false)
+    expect(registry.checkCall('IPFS_0_2', 'previewOpen', ['bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi']).ok).toBe(true)
+    expect(registry.checkCall('IPFS_0_2', 'previewOpen', []).ok).toBe(false)
+    expect(registry.checkCall('IPFS_0_2', 'previewOpen', ['x'.repeat(201)]).ok).toBe(false)
+    expect(registry.checkResult('IPFS_0_2', 'previewOpen', true).ok).toBe(true)
+    expect(registry.checkResult('IPFS_0_2', 'previewOpen', { opened: true }).ok).toBe(false)
   })
 })
 
