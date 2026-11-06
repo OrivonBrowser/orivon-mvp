@@ -122,7 +122,7 @@ describe('the keys an installed Account first answered', () => {
 describe('the store of a process', () => {
   function context (userData: string, entries: () => Array<{ principal?: string }>, privateSession = false) {
     const listeners = new Set<() => void>()
-    const ctx = { app: { getPath: () => userData }, privateSession, integrations: { entries, onChange: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } } } } as unknown as SubsystemContext
+    const ctx = { app: { getPath: () => userData }, privateSession, integrations: { entries, loadedWholeFor: () => true, unreadPrincipalsOf: () => ({ principals: [], unnamed: false }), onChange: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } } } } as unknown as SubsystemContext
     return { ctx, changed: () => { for (const listener of listeners) listener() } }
   }
 
