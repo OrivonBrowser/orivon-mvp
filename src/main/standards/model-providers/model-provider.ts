@@ -5,13 +5,18 @@
 import { fail } from '../../../broker/errors.js'
 import type { CallLedger, LedgerOutcome } from './call-ledger.js'
 import { isLocalConnection } from './connection.js'
+import { PLAN_KIND } from './plan-connection.js'
 import type { ModelConnection } from './connection.js'
 import type { CredentialVault } from './credential-vault.js'
 import { classifyFailure, failureError, failureKindOf } from './failure-kinds.js'
 import { guardedFetch } from './guarded-fetch.js'
 import type { Fetch } from './guarded-fetch.js'
 import type { ModelHealth } from './model-health.js'
-import { ADDED_TOKENS } from './model-types.js'
+import { PLAN_ADDED_TOKENS } from './plan-connection.js'
+import { renewingFetch } from './plan-fetch.js'
+import { createOutputCut, cutUsage } from './plan-output.js'
+import type { PlanSessions } from './plan-sessions.js'
+import { ADDED_TOKENS, DEFAULT_OUTPUT_TOKENS } from './model-types.js'
 import type { ModelEntry, ModelFinal, ModelItem, ModelRequest } from './model-types.js'
 import type { PiRunner } from './pi-bridge.js'
 import { capabilityProblem, itemProblem, requestProblem } from './request-rules.js'
@@ -30,6 +35,8 @@ export interface ModelProviderDeps {
   readonly ledger: CallLedger
   readonly health: ModelHealth
   readonly runner: PiRunner
+  /** The sign-ins of the connections that sign in, instead of holding a key. */
+  readonly plan?: PlanSessions
   /** The `fetch` that reaches the connection's address: the person's route for a service, a direct one for a server of this computer. */
   readonly fetchFor: (connection: ModelConnection) => Fetch
   readonly partiesOf: (context: ProviderContext) => ServedParties | undefined
@@ -39,10 +46,19 @@ export interface ModelProviderDeps {
 export function createModelProvider (deps: ModelProviderDeps): CodeProvider {
   const { connection } = deps
   const local = isLocalConnection(connection)
+  const signsIn = connection.kind === PLAN_KIND
+  /** The plan's route takes no output limit, so the provider keeps the request's own (`plan-output.ts`). */
+  const keepsLimit = signsIn
+  const { plan } = deps
   const listed = (): readonly ModelEntry[] => deps.models?.() ?? connection.models
 
   /** The key to make a request with, or why the connection cannot be asked now. */
   async function keyFor (): Promise<string> {
+    // The sign-in of a plan is never read as a key: without the means to renew it the connection cannot be asked.
+    if (signsIn) {
+      if (plan === undefined) throw failureError('auth')
+      return await plan.accessFor(connection.id)
+    }
     const key = await deps.vault.get(connection.id)
     if (key !== undefined) return key
     if (local) return KEYLESS
@@ -57,7 +73,8 @@ export function createModelProvider (deps: ModelProviderDeps): CodeProvider {
 
   async function * respond (request: ModelRequest, context: ProviderContext): AsyncGenerator<ModelItem, ModelFinal> {
     const started = deps.now()
-    const guard = guardedFetch(deps.fetchFor(connection), connection.baseUrl)
+    const reach = deps.fetchFor(connection)
+    const guard = guardedFetch(!signsIn || plan === undefined ? reach : renewingFetch(reach, async (rejected) => await plan.renew(connection.id, rejected)), connection.baseUrl)
     const controller = new AbortController()
     let timedOut = false
     let outcome: LedgerOutcome = 'cancelled'
@@ -68,7 +85,15 @@ export function createModelProvider (deps: ModelProviderDeps): CodeProvider {
     if (context.signal.aborted) stop()
     const timer = setTimeout(() => { timedOut = true; stop() }, Math.max(0, context.deadlineAt - started))
     let mapped: AsyncGenerator<ModelItem, ModelFinal> | undefined
+    let waited = false
+    const limit = request.maxOutputTokens ?? DEFAULT_OUTPUT_TOKENS
+    const cut = keepsLimit ? createOutputCut(limit) : undefined
     try {
+      // A plan that is spent is left alone: nothing is sent, and the router goes on before the first item, to another provider only if the person allowed it.
+      if (connection.billing === 'subscription' && deps.health.paused(connection.id)) {
+        waited = true
+        throw failureError('usage-limit')
+      }
       const problem = requestProblem(request)
       if (problem !== undefined) {
         outcome = 'invalid'
@@ -94,7 +119,16 @@ export function createModelProvider (deps: ModelProviderDeps): CodeProvider {
         }
         const wrong = itemProblem(step.value)
         if (wrong !== undefined) throw new PiStreamFailure('the library sent an item the code does not have', usage)
-        yield step.value
+        const kept = cut === undefined ? step.value : cut.admit(step.value)
+        if (kept !== undefined) yield kept
+        if (cut?.reached === true) {
+          // The route takes no limit, so the limit is kept here: the request is stopped upstream and the call ends as `length`.
+          stop()
+          usage = cutUsage(request, limit, cut.received)
+          outcome = 'length'
+          deps.health.answered(connection.id)
+          return { stopReason: 'length', usage }
+        }
       }
     } catch (error) {
       if (outcome === 'invalid') throw error
@@ -109,7 +143,7 @@ export function createModelProvider (deps: ModelProviderDeps): CodeProvider {
       })
       outcome = kind
       // A model this connection does not list says nothing about the connection; one it lists and the service refuses does.
-      if (kind !== 'model-unavailable' || guard.count() > 0) deps.health.failed(connection.id, kind)
+      if (!waited && (kind !== 'model-unavailable' || guard.count() > 0)) deps.health.failed(connection.id, kind)
       throw known === undefined ? failureError(kind) : error
     } finally {
       clearTimeout(timer)
@@ -126,7 +160,7 @@ export function createModelProvider (deps: ModelProviderDeps): CodeProvider {
     where: local ? 'this computer' : 'the service you connected',
     codes: [MODEL_CODE],
     billing: connection.billing,
-    meterOverhead: ADDED_TOKENS,
+    meterOverhead: signsIn ? PLAN_ADDED_TOKENS : ADDED_TOKENS,
     async call (_code, fn, args, context) {
       if (fn === 'models') {
         await keyFor()

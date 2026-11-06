@@ -110,6 +110,22 @@ export interface PublishScanReading {
   readonly answers: Readonly<Record<string, number>>
 }
 
+/** What announcing and naming did in this run, as a report states it: counts and fixed words only, never a content id, a key, a name or the relay's address. */
+export interface PublishingReading {
+  /** Whether the person has set a relay the node publishes through. */
+  readonly relaySet: boolean
+  /** Announces by how each ended: the verdict of the check, the person's Not now, or the way it failed. */
+  readonly announces: Readonly<Record<string, number>>
+  readonly withdrawals: Readonly<Record<string, number>>
+  readonly keys: Readonly<Record<string, number>>
+  readonly names: Readonly<Record<string, number>>
+  readonly lists: Readonly<Record<string, number>>
+  /** The verdicts of the check before publishing by kind, for the calls that reached it. */
+  readonly verdicts: Readonly<Record<string, number>>
+  /** What the person answered to the sheet that asks for their yes, and the yes kept from before. */
+  readonly sheet: Readonly<Record<string, number>>
+}
+
 /** One model connection, as a report states it: kinds, counts and fixed words, never a name, an address, a key or what was asked. */
 export interface ModelReading {
   /** The kind of service it speaks to, such as `openai-compatible`. */
@@ -129,6 +145,21 @@ export interface ModelReading {
   readonly outcomes: Readonly<Record<string, number>>
   readonly inputTokens: number
   readonly outputTokens: number
+  /** For a connection that signs in: `signed-in`, `signed-out` or `unknown` (not read yet). Absent for one that holds a key. */
+  readonly signIn?: string
+  /** What a connection to a program on this computer adds: where the program was found (a kind of place, never a path), its version, how its login read, and the sessions it holds. */
+  readonly program?: ProgramReading
+}
+
+/** The state of the program behind a connection that runs one, in fixed words and counts. */
+export interface ProgramReading {
+  readonly pathKind: string
+  readonly version: string
+  readonly login: string
+  readonly plan: string
+  readonly sessions: number
+  /** Requests the program's own tool bridge turned away, by the reason (a fixed word). */
+  readonly bridgeRefused: Readonly<Record<string, number>>
 }
 
 /** The pages the browser read for integrations, as a report states them: counts, fixed words, the websites read and who asked, never an address past the website or a word of a page. */
@@ -137,6 +168,18 @@ export interface WebFetchReading {
   readonly answers: { readonly allowed: number, readonly unreadable: number, readonly blocked: boolean }
   /** One entry for each integration and website, the most recent first: reads, how each ended (a fixed word) and the bytes taken. */
   readonly reads: ReadonlyArray<{ readonly caller: string, readonly origin: string, readonly reads: number, readonly outcomes: Readonly<Record<string, number>>, readonly bytes: number }>
+}
+
+/** The Swarm node's chain and key, as a report states them: fixed words and counts, never an address, a key or a password. */
+export interface SwarmNodeReading {
+  /** Whether the node is configured with a chain, which turns on its light mode (a wallet, stamps). */
+  readonly chainConfigured: boolean
+  /** Where its key stands: `kept` (sealed by the system's secret store), `session` (this run only: nothing could seal it) or `unused` (no start has asked yet). */
+  readonly key: 'kept' | 'session' | 'unused'
+  /** Whether a key an earlier version left in plain hex is still kept unprotected on this computer: a start with no secret store leaves it, and the first start with one seals it. */
+  readonly plainLeft: boolean
+  /** Its calls for the chain in this run, by function and by how each ended (`ok` or a failure's code). */
+  readonly chainCalls: Readonly<Record<string, Readonly<Record<string, number>>>>
 }
 
 export interface ExtensionReading {
@@ -252,12 +295,16 @@ export interface DiagnosticsFacts {
     readonly metered: readonly MeteredReading[]
     readonly aiAgent: AgentReading
     readonly settings: Readonly<Record<string, string | boolean>>
+    /** How many of the servers each light client asks the person named in Settings: counts only, never an address. */
+    readonly ownServers: OwnServers
   }
   readonly networks: readonly NetworkReading[]
   readonly integrationScores: readonly IntegrationScoreReading[]
   readonly models: readonly ModelReading[]
   readonly webFetch: WebFetchReading
   readonly publishScan: PublishScanReading
+  readonly publishing: PublishingReading
+  readonly swarmNode: SwarmNodeReading
   readonly crashes: readonly CrashRecord[]
   /** The failures noted in this run, newest first. */
   readonly problems: readonly ProblemNote[]
@@ -289,6 +336,10 @@ export interface Diagnostics {
   readonly webFetch: WebFetchReading
   /** What the scans before publishing found and what the person answered, as counts. */
   readonly publishScan: PublishScanReading
+  /** What announcing and naming sites did, as counts. */
+  readonly publishing: PublishingReading
+  /** The Swarm node's chain and key when the report was made. */
+  readonly swarmNode: SwarmNodeReading
   readonly recentCrashes: ReadonlyArray<{ readonly kind: CrashKind, readonly at: string, readonly process: string, readonly reason: string, readonly exitCode: number | null }>
   /** What Orivon noticed go wrong in this run and showed the person, in the words it showed, with a short reason code. */
   readonly problems: readonly ProblemNote[]
@@ -298,6 +349,29 @@ export interface Diagnostics {
 
 /** How many local crash records a report lists. */
 export const RECENT_CRASHES = 10
+
+/** How many addresses of their own the person named for one chain's light client, in each field. */
+export interface OwnServerCount {
+  readonly execution: number
+  readonly beacon: number
+}
+
+export interface OwnServers {
+  readonly ethereum: OwnServerCount
+  readonly gnosis: OwnServerCount
+}
+
+const addressLines = (text: unknown): number => typeof text === 'string' ? text.split('\n').filter((line) => line.trim() !== '').length : 0
+
+/** The person's own servers for one chain, as a light client asks them: none while Orivon's are chosen, whatever the address settings still hold. */
+function ownServerCount (get: (key: SettingKey) => unknown, chain: 'eth' | 'gnosis'): OwnServerCount {
+  if (get(`web3.${chain}Servers`) !== 'custom') return { execution: 0, beacon: 0 }
+  return { execution: addressLines(get(`web3.${chain}Rpcs`)), beacon: addressLines(get(`web3.${chain}Beacon`)) }
+}
+
+export function reportedOwnServers (get: (key: SettingKey) => unknown): OwnServers {
+  return { ethereum: ownServerCount(get, 'eth'), gnosis: ownServerCount(get, 'gnosis') }
+}
 
 /** The settings a report states, as values only: a switch or one of a fixed list of choices, never an address, a path or text a person typed. `web3.*` joins whichever of its settings is a switch or a choice. */
 export const REPORTED_SETTINGS: readonly SettingKey[] = [
@@ -330,6 +404,11 @@ const counted = (record: Readonly<Record<string, number>>): Record<string, numbe
 /** The scan reading, restated field by field: a reader that knows more cannot put it in a report. */
 function publishScanStated ({ scans, files, bytes, clean, blocked, incomplete, notScanned, findings, answers }: PublishScanReading): PublishScanReading {
   return { scans, files, bytes, clean, blocked, incomplete, notScanned: counted(notScanned), findings: counted(findings), answers: counted(answers) }
+}
+
+/** The publishing reading, restated field by field: a reader that knows more cannot put it in a report. */
+function publishingStated ({ relaySet, announces, withdrawals, keys, names, lists, verdicts, sheet }: PublishingReading): PublishingReading {
+  return { relaySet, announces: counted(announces), withdrawals: counted(withdrawals), keys: counted(keys), names: counted(names), lists: counted(lists), verdicts: counted(verdicts), sheet: counted(sheet) }
 }
 
 /** The agent's fields and no others, so a reader that knows more cannot put it in a report. */
@@ -365,9 +444,11 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent) },
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
-    models: facts.models.map(({ kind, billing, local, models, state, reason, calls, outcomes, inputTokens, outputTokens }) => ({ kind, billing, local, models, state, reason, calls, outcomes: { ...outcomes }, inputTokens, outputTokens })),
+    models: facts.models.map(({ kind, billing, local, models, state, reason, calls, outcomes, inputTokens, outputTokens, signIn, program }) => ({ kind, billing, local, models, state, reason, calls, outcomes: { ...outcomes }, inputTokens, outputTokens, ...(signIn === undefined ? {} : { signIn }), ...(program === undefined ? {} : { program: { pathKind: program.pathKind, version: program.version, login: program.login, plan: program.plan, sessions: program.sessions, bridgeRefused: { ...program.bridgeRefused } } }) })),
     webFetch: { answers: { ...facts.webFetch.answers }, reads: facts.webFetch.reads.map(({ caller, origin, reads, outcomes, bytes }) => ({ caller, origin, reads, outcomes: { ...outcomes }, bytes })) },
     publishScan: publishScanStated(facts.publishScan),
+    publishing: publishingStated(facts.publishing),
+    swarmNode: { chainConfigured: facts.swarmNode.chainConfigured, key: facts.swarmNode.key, plainLeft: facts.swarmNode.plainLeft, chainCalls: Object.fromEntries(Object.entries(facts.swarmNode.chainCalls).map(([fn, outcomes]) => [fn, { ...outcomes }])) },
     recentCrashes: newest(facts.crashes, RECENT_CRASHES).map(({ kind, at, process, reason, exitCode }) => ({ kind, at, process, reason, exitCode })),
     problems: facts.problems
   }

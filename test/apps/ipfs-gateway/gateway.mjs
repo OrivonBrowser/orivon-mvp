@@ -16,6 +16,16 @@ import { sha256 } from 'multiformats/hashes/sha2'
 
 const HOST = '127.0.0.1'
 
+/**
+ * The part of the network a published site reaches, as one object that several fixture nodes share: the blocks of every root a node announces
+ * and the IPNS records it publishes. A node given `network` serves what another announced, as a peer that found it through the relay would;
+ * a node with none has no peer to announce to, as a node with no relay has none.
+ * @returns {{ blocks: Map<string, Uint8Array>, records: Map<string, Uint8Array>, announced: Map<string, string[]> }}
+ */
+export function createFixtureNetwork () {
+  return { blocks: new Map(), records: new Map(), announced: new Map() }
+}
+
 /** One varint of a CAR and the offset after it. */
 function readVarint (bytes, from) {
   let value = 0
@@ -76,7 +86,7 @@ async function readCar (bytes) {
 
 /**
  * @param {Record<string, Record<string, string | Uint8Array> | string>} sites site name -> path -> content (text, or bytes for a binary file); a string is a site whose root is that one file
- * @param {{ importCapBytes?: number, dnslinks?: Record<string, string>, ipnsKeys?: string[], blockDelayMs?: number, linkBytesPerSecond?: number, hang?: boolean, features?: string, tls?: { cert: string, key: string } }} [options] `features`: what `GET /health` advertises in `x-orivon-node-features` (`add,pin` for a node that can add and keep content; unset, for a node without those features, none), and with `add`, `pin` or `car` the node's `/orivon/*` requests are answered (`car` imports a CAR whole, over `importCapBytes` bytes of blocks it answers 507); `dnslinks`: DNS name -> the site whose root its DNSLink names; `ipnsKeys`: sites to publish under a fresh signed IPNS key each (`keys` names them); `blockDelayMs`: how long each block answer waits, as a slow gateway's do; `linkBytesPerSecond`: a link of that speed shared by every block answer, so each is sent only after the ones before it, as one slow connection would; `hang`: answer nothing at all, as a dead gateway behind a proxy does; `tls`: serve over HTTPS with this certificate and key (`url` then starts with `https://`), as a gateway an installed integration names must be
+ * @param {{ network?: ReturnType<typeof createFixtureNetwork>, importCapBytes?: number, dnslinks?: Record<string, string>, ipnsKeys?: string[], blockDelayMs?: number, linkBytesPerSecond?: number, hang?: boolean, features?: string, tls?: { cert: string, key: string } }} [options] `features`: what `GET /health` advertises in `x-orivon-node-features` (`add,pin` for a node that can add and keep content; unset, for a node without those features, none), and with `add`, `pin` or `car` the node's `/orivon/*` requests are answered (`car` imports a CAR whole, over `importCapBytes` bytes of blocks it answers 507); `provide`/`ipns` in `features` answer the node's announce and name routes, and `network` is where an announce and a name go (see `createFixtureNetwork`); `dnslinks`: DNS name -> the site whose root its DNSLink names; `ipnsKeys`: sites to publish under a fresh signed IPNS key each (`keys` names them); `blockDelayMs`: how long each block answer waits, as a slow gateway's do; `linkBytesPerSecond`: a link of that speed shared by every block answer, so each is sent only after the ones before it, as one slow connection would; `hang`: answer nothing at all, as a dead gateway behind a proxy does; `tls`: serve over HTTPS with this certificate and key (`url` then starts with `https://`), as a gateway an installed integration names must be
  */
 export async function startFixtureGateway (sites, options = {}) {
   /** @type {Map<string, Uint8Array>} */
@@ -117,6 +127,20 @@ export async function startFixtureGateway (sites, options = {}) {
   const tampered = new Set()
   /** @type {Map<string, Set<string>>} partition key -> the CIDs it has pinned */
   const pinned = new Map()
+  /** @type {Map<string, Map<string, number | null>>} partition key -> the CIDs it announces, and when a peer took the record */
+  const provided = new Map()
+  /** @type {Map<string, Map<string, { key: Awaited<ReturnType<typeof generateKeyPair>>, name: string, cid: string | null, sequence: number | null, published: number | null }>>} partition key -> its IPNS keys by label */
+  const partitionKeys = new Map()
+  const { network } = options
+  /** The root and every block the root reaches, in the order a walk finds them. */
+  const dagOf = (root) => {
+    const order = [root]
+    for (const cid of order) {
+      const data = blocks.get(cid)
+      if (data !== undefined && CID.parse(cid).code === dagPb.code) for (const link of dagPb.decode(data).Links) if (!order.includes(link.Hash.toString())) order.push(link.Hash.toString())
+    }
+    return order
+  }
   /** The CID the next add answers instead of the one its bytes have, as a node that names content wrongly would. */
   let nextAddLie
   let nextImportLie
@@ -195,6 +219,68 @@ export async function startFixtureGateway (sites, options = {}) {
       json(200, { pins: [...kept].map((cid) => ({ cid, blocks: 1, bytes: sizeOf(cid) })) })
       return
     }
+    const provide = /^\/orivon\/provide\/([^/]+)$/.exec(url.pathname)
+    if (provide !== null && features.includes('provide')) {
+      const cid = CID.parse(provide[1]).toString()
+      const own = provided.get(partition) ?? new Map()
+      provided.set(partition, own)
+      if (req.method === 'DELETE') {
+        if (!own.delete(cid)) { res.writeHead(404).end('not provided'); return }
+        if (network !== undefined) {
+          for (const block of network.announced.get(cid) ?? []) network.blocks.delete(block)
+          network.announced.delete(cid)
+        }
+        json(200, { cid, provided: false })
+        return
+      }
+      if (req.method === 'POST') {
+        if (!kept.has(cid)) { res.writeHead(404).end('not pinned'); return }
+        if (network === undefined) { res.writeHead(503).end('this node has no DHT to announce on'); return }
+        const reached = dagOf(cid)
+        for (const block of reached) network.blocks.set(block, blocks.get(block))
+        network.announced.set(cid, reached)
+        own.set(cid, Date.now())
+        json(202, { cid, blocks: reached.length, bytes: reached.reduce((sum, block) => sum + sizeOf(block), 0) })
+        return
+      }
+    }
+    if (url.pathname === '/orivon/provided' && req.method === 'GET' && features.includes('provide')) {
+      json(200, { provided: [...(provided.get(partition) ?? new Map())].map(([cid, announced]) => ({ cid, announced })), reachable: network !== undefined, capRoots: 1024 })
+      return
+    }
+    if (url.pathname === '/orivon/ipns/keys' && features.includes('ipns')) {
+      const own = partitionKeys.get(partition) ?? new Map()
+      partitionKeys.set(partition, own)
+      if (req.method === 'GET') {
+        json(200, { keys: [...own].map(([label, row]) => ({ label, name: row.name, cid: row.cid, sequence: row.sequence, published: row.published })) })
+        return
+      }
+      if (req.method === 'POST') {
+        const { label } = JSON.parse(body.toString('utf8'))
+        if (typeof label !== 'string' || !/^[A-Za-z0-9_.-]{1,64}$/.test(label)) { res.writeHead(400).end('bad label'); return }
+        if (!own.has(label)) {
+          const key = await generateKeyPair('Ed25519')
+          own.set(label, { key, name: CID.createV1(0x72, key.publicKey.toMultihash()).toString(base36), cid: null, sequence: null, published: null })
+        }
+        json(200, { label, name: own.get(label).name })
+        return
+      }
+    }
+    if (url.pathname === '/orivon/ipns/publish' && req.method === 'POST' && features.includes('ipns')) {
+      const { label, cid: asked } = JSON.parse(body.toString('utf8'))
+      const row = partitionKeys.get(partition)?.get(label)
+      const cid = CID.parse(asked).toString()
+      if (row === undefined) { res.writeHead(404).end('no such key'); return }
+      if (!kept.has(cid)) { res.writeHead(404).end('not pinned'); return }
+      if (network === undefined) { res.writeHead(504).end('no peer took the record'); return }
+      const sequence = (row.sequence ?? 0) + 1
+      const record = marshalIPNSRecord(await createIPNSRecord(row.key, `/ipfs/${cid}`, BigInt(sequence), 60 * 60 * 1000))
+      ipnsRecords.set(row.name, record)
+      network.records.set(row.name, record)
+      Object.assign(row, { cid, sequence, published: Date.now() })
+      json(200, { name: row.name, cid, sequence, validUntil: Date.now() + 60 * 60 * 1000, peers: 1 })
+      return
+    }
     res.writeHead(404).end('no such request')
   }
 
@@ -212,7 +298,7 @@ export async function startFixtureGateway (sites, options = {}) {
     }
     const ipns = /^\/ipns\/([^/]+)$/.exec(url.pathname)
     if (ipns !== null && url.searchParams.get('format') === 'ipns-record') {
-      const record = ipnsRecords.get(ipns[1])
+      const record = ipnsRecords.get(ipns[1]) ?? network?.records.get(ipns[1])
       if (record === undefined) { res.writeHead(404).end('not found'); return }
       res.writeHead(200, { 'content-type': 'application/vnd.ipfs.ipns-record' }).end(Buffer.from(record))
       return
@@ -220,7 +306,7 @@ export async function startFixtureGateway (sites, options = {}) {
     const raw = /^\/ipfs\/([^/]+)$/.exec(url.pathname)
     if (raw !== null && url.searchParams.get('format') === 'raw') {
       const key = CID.parse(raw[1]).toString()
-      const block = blocks.get(key)
+      const block = blocks.get(key) ?? network?.blocks.get(key)
       if (block === undefined) { res.writeHead(404).end('not found'); return }
       const scheduled = failures.get(key)
       if (scheduled !== undefined && scheduled.times > 0) {
@@ -282,6 +368,9 @@ export async function startFixtureGateway (sites, options = {}) {
     lieOnNextImport: (cid) => { nextImportLie = cid },
     /** The CIDs a partition key has pinned. */
     pinsOf: (partition) => [...(pinned.get(partition) ?? [])],
+    /** The CIDs a partition key announces, and the labels of the IPNS keys it holds. */
+    announcedBy: (partition) => [...(provided.get(partition)?.keys() ?? [])],
+    keyLabelsOf: (partition) => [...(partitionKeys.get(partition)?.keys() ?? [])],
     /** Makes the node hold pins for a partition key before the browser starts, as if a page had kept them in an earlier run. */
     holdPins: (partition, cids) => { const kept = pinned.get(partition) ?? new Set(); for (const cid of cids) kept.add(CID.parse(cid).toString()); pinned.set(partition, kept) },
     /** The CID of the block holding this site's file, which is what a refusal of it names. */

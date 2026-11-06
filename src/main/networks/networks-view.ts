@@ -109,7 +109,8 @@ export interface NetworkFacts {
   }
   /** `enabled` is the node being the IPFS source; `gatewaysOn` is the gateways row being On, which is what an Off node means for the person. */
   readonly ipfs: NodeFacts & { readonly enabled: boolean, readonly gatewaysOn: boolean }
-  readonly swarm: NodeFacts & { readonly enabled: boolean }
+  /** `plainKeyLeft`: a key an earlier version left in plain hex is still on this computer, because no secret store has sealed it yet. */
+  readonly swarm: NodeFacts & { readonly enabled: boolean, readonly plainKeyLeft?: boolean }
   readonly nym: {
     /** The person's switch (`network.nym.enabled`). */
     readonly enabled: boolean
@@ -225,8 +226,18 @@ function ipfsOffNote (gatewaysOn: boolean): string {
     : `Switched off: ipfs:// pages load from the next IPFS row in ${LOAD_ORDER_PLACE.words}.`
 }
 
+/** What the Swarm node's card adds while a key from an earlier version is kept unprotected. */
+const PLAIN_KEY_NOTE = 'A key from an earlier version is still kept unprotected on this computer until Orivon can seal it with the system\'s secret store.'
+
+const withKeyNote = (card: NetworkCard, facts: { readonly plainKeyLeft?: boolean }): NetworkCard =>
+  facts.plainKeyLeft === true ? { ...card, note: card.note === undefined ? PLAIN_KEY_NOTE : `${card.note} ${PLAIN_KEY_NOTE}` } : card
+
 /** The card of an IPFS or Swarm node: the two differ in their words, their switch and whether they count peers. */
-function nodeCard (kind: 'ipfs' | 'swarm', facts: NodeFacts & { readonly enabled: boolean, readonly gatewaysOn?: boolean }, now: number): NetworkCard {
+function nodeCard (kind: 'ipfs' | 'swarm', facts: NodeFacts & { readonly enabled: boolean, readonly gatewaysOn?: boolean, readonly plainKeyLeft?: boolean }, now: number): NetworkCard {
+  return withKeyNote(nodeCardOf(kind, facts, now), facts)
+}
+
+function nodeCardOf (kind: 'ipfs' | 'swarm', facts: NodeFacts & { readonly enabled: boolean, readonly gatewaysOn?: boolean }, now: number): NetworkCard {
   const ipfs = kind === 'ipfs'
   const base = {
     id: kind,

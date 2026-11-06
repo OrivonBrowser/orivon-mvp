@@ -14,7 +14,7 @@ import { IS_TEST_BUILD, ingestBaseUrl, modeInputsFromEnv, testOverrides } from '
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import { BUILD_COMMIT } from './build-commit.js'
 import { agentReading, refreshAgentReading } from './agent-hook.js'
-import { appSocketReadings, buildDiagnostics, meteredReadings, reportedSettings, siteAnswerCounts } from './diagnostics-facts.js'
+import { appSocketReadings, buildDiagnostics, meteredReadings, reportedOwnServers, reportedSettings, siteAnswerCounts } from './diagnostics-facts.js'
 import type { DiagnosticsFacts } from './diagnostics-facts.js'
 import { currentChannel, diagnostics } from './diagnostics-runner.js'
 import { readDumpBase64 } from './dump-files.js'
@@ -23,6 +23,8 @@ import { networkReadings } from './network-hook.js'
 import { modelReadings } from './model-hook.js'
 import { webFetchReading } from './web-fetch-hook.js'
 import { publishScanReading } from './publish-scan-hook.js'
+import { publishingReading } from './publishing-hook.js'
+import { swarmNodeReading } from './swarm-node-hook.js'
 import type { Post } from './report-channel.js'
 import { reportDomain } from './report-domain.js'
 import type { TestKind } from './report-domain.js'
@@ -104,13 +106,16 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       appSockets: readAppSockets(broker),
       metered: readMetered(broker),
       aiAgent: agentReading(),
-      settings: reportedSettings((key) => services.settings.get(key))
+      settings: reportedSettings((key) => services.settings.get(key)),
+      ownServers: reportedOwnServers((key) => services.settings.get(key))
     },
     networks: networkReadings(),
     integrationScores: integrationScoreReadings(),
     models: modelReadings(),
     webFetch: webFetchReading(),
     publishScan: publishScanReading(),
+    publishing: publishingReading(),
+    swarmNode: swarmNodeReading(),
     crashes: diagnostics()?.crashes() ?? [],
     problems: diagnostics()?.problems() ?? []
   }

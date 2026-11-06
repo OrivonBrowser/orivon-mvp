@@ -2,13 +2,17 @@
 // default Gnosis servers, so it needs the network. The files of the light client are the ones the build pins, in the directory ORIVON_GNOSIS_LIGHT_CLIENT_DIR
 // names (a build not published yet) or in resources/gnosis-light-client once `npm run fetch-local-nodes` has put them there. WXDAI's `decimals()` answers 18, the
 // chain id is 100, a read at a recent block is proven, and the time each function took is printed, which is what the router's rates and the Swarm node's bound on a
-// chain call are sized from. Needs the e2e build first.
+// chain call are sized from. The logs of a recent range of WXDAI's `Transfer` are proven present, the receipt of a transaction taken from them is proven against its
+// block, and a send that cannot be valid (signed for another chain by a key that holds nothing) is refused by the chain and comes back as the module's refusal, never
+// as a failure that invites a second send. A valid transaction is never sent. Needs the e2e build first.
 //
 //   node scripts/build-e2e.mjs && ORIVON_LIVE_ETH=1 ORIVON_GNOSIS_LIGHT_CLIENT_DIR=<directory> node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-gnosis-net-live.test.ts
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
+import { keccak256 } from 'viem'
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
 import { assertNoElectronSurvivors, launchElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
@@ -26,6 +30,9 @@ const POSTAGE = '0x45a1502382541Cd610CC9068e88727426b696293'
 const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'
 /** The first read starts the client, which fetches a checkpoint and syncs: the page's own call is given until its deadline for it. */
 const FIRST_READ_MS = 90_000
+/** An amount of wei as the module writes it, and a hash: what a page reads on either chain. */
+const QUANTITY = /^0x(?:0|[1-9a-f][0-9a-f]*)$/
+const HASH = /^0x[0-9a-f]{64}$/
 
 let app: ElectronApplication
 let chrome: Page
@@ -136,6 +143,53 @@ describe.skipIf(!LIVE)('Gnosis Chain read through the light client, live', () =>
     expect(first.ms).toBeLessThan(FIRST_READ_MS)
   }, FIRST_READ_MS + 60_000)
 
+  it('proves the logs of a recent range and the receipt of a transaction in them, and refuses a send that cannot be valid, and times each', async () => {
+    const { site, view } = await openSite(app, chrome, 'gnosis-live-proofs', [{ code: CODE, groups: ['read', 'broadcast'] }])
+    servers.push(site)
+    const head = ((await runCode(site, view, CODE, [{ fn: 'blockNumber' }])).steps[0] as { value: number }).value
+    const from = head - 40
+
+    const logs = await timed(site, view, { fn: 'getLogs', args: [{ fromBlock: `0x${from.toString(16)}`, toBlock: `0x${head.toString(16)}`, address: [WXDAI], topics: [TRANSFER] }] })
+    expect(logs.outcome).toMatchObject({ ok: true })
+    const list = (logs.outcome as { value: Array<{ address: string, blockNumber: number, transactionHash: string, logIndex: number, topics: string[] }> }).value
+    expect(list.length, 'a token with a transfer in nearly every block has logs in forty blocks').toBeGreaterThan(0)
+    for (const log of list) {
+      expect(log.address.toLowerCase()).toBe(WXDAI)
+      expect(log.blockNumber).toBeGreaterThanOrEqual(from)
+      expect(log.blockNumber).toBeLessThanOrEqual(head)
+    }
+
+    // The receipt of a transaction taken from those logs: the newest one, in the block the log says.
+    const chosen = list[list.length - 1]!
+    const receipt = await timed(site, view, { fn: 'getTransactionReceipt', args: [chosen.transactionHash] })
+    expect(receipt.outcome).toMatchObject({ ok: true, value: { transactionHash: chosen.transactionHash, blockNumber: chosen.blockNumber } })
+    // The forms of the module: an amount of wei a hexadecimal string, gas and block numbers integers, hashes 0x and hexadecimal.
+    const told = (receipt.outcome as { value: { blockHash: string, gasUsed: number, effectiveGasPrice: string, logs: Array<{ logIndex: number, blockNumber: number, transactionHash: string, topics: string[] }> } }).value
+    expect(told.effectiveGasPrice, 'a gas price is a hexadecimal quantity').toMatch(QUANTITY)
+    expect(Number.isSafeInteger(told.gasUsed), 'gas used is an integer').toBe(true)
+    expect(told.blockHash).toMatch(HASH)
+    expect(told.logs.length).toBeGreaterThan(0)
+    for (const log of [...told.logs, ...list]) {
+      expect(Number.isSafeInteger(log.logIndex), 'a log index is an integer').toBe(true)
+      expect(Number.isSafeInteger(log.blockNumber), 'a block number is an integer').toBe(true)
+      expect(log.transactionHash).toMatch(HASH)
+      for (const topic of log.topics) expect(topic).toMatch(HASH)
+    }
+
+    // A transaction signed for Ethereum by a key made now, which holds nothing on any chain: Gnosis Chain's servers refuse it for both reasons. It is sent to one server, once, and the
+    // refusal is the module's `invalid`: a failure that said `timeout` or `unavailable` would tell a page it may send the same bytes again.
+    const sender = privateKeyToAccount(generatePrivateKey())
+    const raw = await sender.signTransaction({ type: 'legacy', chainId: 1, nonce: 0, gas: 21_000n, gasPrice: 1_000_000_000n, to: '0x000000000000000000000000000000000000dEaD', value: 0n })
+    const sentAt = Date.now()
+    const sent = await timed(site, view, { fn: 'sendRawTransaction', args: [bytesOf(Buffer.from(raw.slice(2), 'hex'))] })
+    expect(sent.outcome, `the refusal of a transaction that cannot be valid (${String(Date.now() - sentAt)} ms)`).toEqual({ ok: false, code: 'invalid' })
+    // A receipt is proven present by its block's receipts root; the client has no proof that a transaction is absent, so for the refused one a page is told no provider can answer and is never given a receipt.
+    const after = await runCode(site, view, CODE, [{ fn: 'getTransactionReceipt', args: [keccak256(raw)] }])
+    expect(after.steps, 'a receipt was given for the refused transaction').toEqual([{ ok: false, code: 'unavailable' }])
+    console.log(`[live] times: ${JSON.stringify({ getLogs40: { logs: list.length, ms: logs.ms }, getTransactionReceipt: { ms: receipt.ms }, sendRawTransactionRefused: { ms: sent.ms } })}`)
+  }, 240_000)
+
+  // Last: the dense window below leaves the host fetching receipts for a while after the page's call gave up, which would delay a test that came after it.
   it('answers the other reads of the module, and times each', async () => {
     const { site, view } = await openSite(app, chrome, 'gnosis-live-reads', [{ code: CODE, groups: ['read', 'broadcast'] }])
     servers.push(site)
@@ -148,11 +202,17 @@ describe.skipIf(!LIVE)('Gnosis Chain read through the light client, live', () =>
       { fn: 'call', args: [{ to: WXDAI, data: bytesOf(DECIMALS) }] }
     ]
     const results: Record<string, { ok: boolean, ms: number }> = {}
+    const values: Record<string, unknown> = {}
     for (const step of steps) {
       const { outcome, ms } = await timed(site, view, step)
       results[step.fn] = { ok: outcome.ok, ms }
       expect(outcome, step.fn).toMatchObject({ ok: true })
+      values[step.fn] = (outcome as { value?: unknown }).value
     }
+    // The forms of the module, which a page reading Ethereum is also given: a balance is a hexadecimal string, a count and a block number integers.
+    expect(values['getBalance'], 'a balance is a hexadecimal quantity').toMatch(QUANTITY)
+    expect(Number.isSafeInteger(values['getTransactionCount']), 'a transaction count is an integer').toBe(true)
+    expect(Number.isSafeInteger(values['blockNumber']), 'a block number is an integer').toBe(true)
     const chainId = await runCode(site, view, CODE, [{ fn: 'chainId' }])
     expect(chainId.steps).toEqual([{ ok: true, value: 100 }])
     const block = (await runCode(site, view, CODE, [{ fn: 'blockNumber' }])).steps[0] as { ok: true, value: number }

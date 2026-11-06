@@ -66,8 +66,9 @@ function rig (options: { active?: string, kiosk?: boolean, chromeVisible?: boole
   const idShown = (): string => shown.at(-1)?.view?.['id'] as string
   const press = (button: number, id = idShown()): void => { handlers.get(shown.at(-1)?.overlay ?? '')?.request({ id, button }) }
   const drawn = (id = idShown()): void => { handlers.get(shown.at(-1)?.overlay ?? '')?.request({ type: 'drawn', id }) }
+  const link = (id = idShown()): void => { handlers.get(shown.at(-1)?.overlay ?? '')?.request({ type: 'link', id }) }
   return {
-    window, contents, ask, shown, closes, native, tabs, press, idShown, drawn,
+    window, contents, ask, shown, closes, native, tabs, press, idShown, drawn, link,
     activate: (id: string) => { active = id },
     closeTab: (id: string) => { openTabs.delete(id) },
     closeWindow: () => { windowGone = true },
@@ -91,6 +92,28 @@ describe('askQuestion', () => {
     await vi.advanceTimersByTimeAsync(GUARD_MS)
     r.press(0)
     expect(await answer).toEqual({ clicked: true, response: 0, checkboxChecked: false })
+  })
+
+  it('draws a link only when the asker says what it does, and does that when the link is pressed', async () => {
+    const r = rig()
+    const linked = vi.fn()
+    const spec: QuestionSpec = { ...CONSENT, link: 'Open a preview' }
+    const withLink = r.ask({ contents: r.contents }, spec, { onLink: linked })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(r.shown[0]?.view).toMatchObject({ link: 'Open a preview' })
+    r.drawn()
+    await vi.advanceTimersByTimeAsync(GUARD_MS)
+    r.link()
+    expect(linked).toHaveBeenCalledTimes(1)
+    r.press(0)
+    expect(await withLink).toEqual({ clicked: true, response: 0, checkboxChecked: false })
+    const without = r.ask({ contents: r.contents }, spec)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(r.shown[1]?.view).not.toHaveProperty('link')
+    r.drawn()
+    await vi.advanceTimersByTimeAsync(GUARD_MS)
+    r.press(0)
+    await without
   })
 
   it('ignores the accepting button inside the guard, and resolves a cancel with the cancel index', async () => {

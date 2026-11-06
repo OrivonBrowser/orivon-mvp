@@ -11,6 +11,8 @@ import type { ApiShape, ConnectionKind } from './connection-kinds.js'
 import type { Catalogue } from './model-lists.js'
 import { DEFAULT_OUTPUT_TOKENS } from './model-types.js'
 import type { ModelEntry, ModelMessage, ModelRequest } from './model-types.js'
+import { PLAN_KIND } from './plan-connection.js'
+import { planRequestBody } from './plan-request.js'
 import type { PiEvent } from './stream-mapping.js'
 
 /** What the service is told of the browser: its name alone, never the platform or a version of the library. */
@@ -22,8 +24,14 @@ const NO_AMBIENT = { env: async () => await Promise.resolve(undefined), fileExis
 /** The provider of an OpenAI-compatible service, whatever it runs (a hosted API, Ollama, llama.cpp, vLLM). */
 const OPENAI_COMPATIBLE_COMPAT = { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, supportsUsageInStreaming: true, maxTokensField: 'max_tokens' } as const
 
-/** What a kind's service does not take of what the library sends by default. */
-const COMPAT: Readonly<Partial<Record<ConnectionKind, object>>> = { xai: { supportsLongCacheRetention: false } }
+/**
+ * What a kind's service does not take of what the library sends by default. The plan's route takes no output limit, no long cache retention and no
+ * developer role; `plan-request.ts` removes what is left that it rejects.
+ */
+const COMPAT: Readonly<Partial<Record<ConnectionKind, object>>> = {
+  xai: { supportsLongCacheRetention: false },
+  [PLAN_KIND]: { supportsMaxOutputTokens: false, supportsLongCacheRetention: false, supportsDeveloperRole: false }
+}
 
 /** What the library knows of the models of the services it has a catalogue for: their windows, output limits and whether they read pictures. */
 interface CatalogueModel { readonly id: string, readonly name: string, readonly contextWindow: number, readonly maxTokens: number, readonly input: readonly string[] }
@@ -194,6 +202,7 @@ export function createPiRunner (): PiRunner {
         signal: call.signal,
         maxRetries: 0,
         maxTokens,
+        ...(call.connection.kind === PLAN_KIND ? { onPayload: planRequestBody } : {}),
         ...(call.request.conversationId === undefined || !KINDS[call.connection.kind].cacheHint ? {} : { sessionId: call.request.conversationId })
       })
       for await (const event of events) {

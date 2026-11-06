@@ -7,12 +7,18 @@ import { PinMismatch, readPinned } from '../../local-node/pinned-file.js'
 import type { ClientBuild } from '../protocol.js'
 import type { ClientFactory, ClientOptions, Helios } from './client-factories.js'
 import { GNOSIS_FRAME } from './clock.js'
+import { inRpcForm } from './rpc-form.js'
 
 export const GNOSIS_GLUE = 'index.js'
 export const GNOSIS_WASM = 'index_bg.wasm'
 
-/** The glue's frames carry this name in a stack, which is how `clock.ts` knows Helios is the one asking the time. */
-const SOURCE_URL = `file:///${GNOSIS_FRAME}/${GNOSIS_GLUE}`
+/**
+ * The `data:` URL the glue is imported from. V8 names every frame of a module by its URL and ignores a `sourceURL` comment in one, so the name `clock.ts`
+ * looks for in a stack, to know that Helios is the one asking the time, is a parameter of the URL itself.
+ */
+export function glueModuleUrl (source: Buffer): string {
+  return `data:text/javascript;name=${GNOSIS_FRAME};base64,${source.toString('base64')}`
+}
 
 /** The Helios client of the package, as its glue exports it: methods named in snake case, each taking and giving what Helios's TypeScript wrapper hands it. */
 type Client = Readonly<Record<string, (...args: unknown[]) => unknown>>
@@ -24,7 +30,7 @@ interface Glue {
 
 /** What a test replaces. */
 export interface GnosisSeams {
-  /** Imports the glue source as a module; the default imports a `data:` URL made of the bytes that were hashed. */
+  /** Imports the glue source as a module; the default imports a `data:` URL made of the bytes that were hashed (`glueModuleUrl`). */
   readonly importGlue?: (source: Buffer) => Promise<unknown>
   readonly compile?: (bytes: Buffer) => Promise<WebAssembly.Module>
 }
@@ -66,7 +72,7 @@ function answerOf (shape: Shape, answer: unknown): unknown {
   return shape === 'maps' ? (answer as readonly unknown[]).map(objectOf) : answer
 }
 
-/** The client, behind the request shape the light client uses. Every failure is an `Error` whose text is the client's. */
+/** The client, behind the request shape the light client uses. Every answer is written as the JSON-RPC writes it (`inRpcForm`), and every failure is an `Error` whose text is the client's. */
 export class GnosisProvider implements Helios {
   readonly #client: Client
   readonly #chainId: string
@@ -87,7 +93,7 @@ export class GnosisProvider implements Helios {
       const fn = this.#client[name]
       if (fn === undefined) throw new Error(`method not supported: ${method}`)
       const given = Array.isArray(params) ? params as unknown[] : []
-      return answerOf(shape, await fn.apply(this.#client, Array.from({ length: count }, (_, index) => given[index])))
+      return inRpcForm(method, answerOf(shape, await fn.apply(this.#client, Array.from({ length: count }, (_, index) => given[index]))))
     } catch (error) {
       throw new Error(String(error))
     }
@@ -121,9 +127,8 @@ export async function loadGnosisBuild (build: ClientBuild, seams: GnosisSeams = 
   const glue = await readPinned(build.directory, build.files, GNOSIS_GLUE)
   const wasm = await readPinned(build.directory, build.files, GNOSIS_WASM)
   const compile = seams.compile ?? (async (bytes: Buffer) => await WebAssembly.compile(bytes as unknown as Uint8Array<ArrayBuffer>))
-  const importGlue = seams.importGlue ?? (async (source: Buffer) => await import(/* @vite-ignore */ `data:text/javascript;base64,${source.toString('base64')}`) as unknown)
-  // The comment gives the glue's frames a name of their own, which `clock.ts` reads; a data: URL otherwise names them by the whole file.
-  const module = glueOf(await importGlue(Buffer.concat([glue, Buffer.from(`\n//# sourceURL=${SOURCE_URL}\n`)])))
+  const importGlue = seams.importGlue ?? (async (source: Buffer) => await import(/* @vite-ignore */ glueModuleUrl(source)) as unknown)
+  const module = glueOf(await importGlue(glue))
   module.initSync({ module: await compile(wasm) })
   return {
     start: (options) => new GnosisProvider(new module.EthereumClient(options.executionRpc, undefined, options.consensusRpc, 'gnosis', options.checkpoint, 'config'))

@@ -1,0 +1,162 @@
+// The program's output, one JSON object a line, read for the few facts a session needs: the text it streams, the tool calls it makes, what it
+// spent, how it ended and why it failed. Anything else it prints is ignored, so a field it adds later changes nothing here.
+import { classifyFailure } from '../model-providers/failure-kinds.js'
+import type { FailureKind } from '../model-providers/failure-kinds.js'
+import type { StopReason } from '../model-providers/model-types.js'
+import { BRIDGE_SERVER_NAME, BRIDGE_TOOL_PREFIX } from './limits.js'
+
+export type CliEvent = Record<string, unknown>
+
+const isRecord = (value: unknown): value is CliEvent => typeof value === 'object' && value !== null && !Array.isArray(value)
+const num = (value: unknown): number => typeof value === 'number' && Number.isFinite(value) ? value : 0
+
+/** A line of output as an event, or undefined when it is not a JSON object. */
+export function parseLine (line: string): CliEvent | undefined {
+  if (!line.startsWith('{')) return undefined
+  try {
+    const parsed: unknown = JSON.parse(line)
+    return isRecord(parsed) ? parsed : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Why the first event a session prints is not what was asked for, or undefined when it is: no API key, no tools but the bridge's, the bridge connected. */
+export function startupProblem (init: CliEvent, expectedTools: ReadonlySet<string>, version: string): string | undefined {
+  if (init['apiKeySource'] !== 'none') return 'the program reports an API key behind its login'
+  const tools = Array.isArray(init['tools']) ? init['tools'] : undefined
+  if (tools === undefined || tools.length !== expectedTools.size || !tools.every((tool) => typeof tool === 'string' && expectedTools.has(tool))) return 'the program lists tools other than the bridge\'s'
+  const servers = Array.isArray(init['mcp_servers']) ? init['mcp_servers'] : []
+  const bridge = servers.filter(isRecord).find((server) => server['name'] === BRIDGE_SERVER_NAME)
+  if (servers.length !== 1 || bridge?.['status'] !== 'connected') return 'the program did not connect to the bridge alone'
+  if (init['claude_code_version'] !== undefined && init['claude_code_version'] !== version) return 'the program is not the version that was checked'
+  return undefined
+}
+
+export interface StreamedText {
+  readonly kind: 'text' | 'reasoning'
+  readonly text: string
+}
+
+/** The text a `stream_event` carries, when it carries any. */
+export function streamedText (event: CliEvent): StreamedText | undefined {
+  const inner = event['event']
+  if (event['type'] !== 'stream_event' || !isRecord(inner) || inner['type'] !== 'content_block_delta' || !isRecord(inner['delta'])) return undefined
+  const delta = inner['delta']
+  if (delta['type'] === 'text_delta' && typeof delta['text'] === 'string') return { kind: 'text', text: delta['text'] }
+  if (delta['type'] === 'thinking_delta' && typeof delta['thinking'] === 'string') return { kind: 'reasoning', text: delta['thinking'] }
+  return undefined
+}
+
+/** The bytes a `stream_event` carries of what the model is writing: text, thinking or the input of a tool call, as the program prints them. */
+export function streamedBytes (event: CliEvent): number {
+  const inner = event['event']
+  if (event['type'] !== 'stream_event' || !isRecord(inner) || inner['type'] !== 'content_block_delta' || !isRecord(inner['delta'])) return 0
+  const delta = inner['delta']
+  const written = delta['type'] === 'text_delta' ? delta['text'] : delta['type'] === 'thinking_delta' ? delta['thinking'] : delta['type'] === 'input_json_delta' ? delta['partial_json'] : undefined
+  return typeof written === 'string' ? Buffer.byteLength(written) : 0
+}
+
+/** The message a `stream_event` starts, if it starts one: its id and the count at its start, which holds every token the model reads for it. */
+export function startedMessage (event: CliEvent): { readonly id: string, readonly usage: MessageUsage } | undefined {
+  const inner = event['event']
+  if (event['type'] !== 'stream_event' || !isRecord(inner) || inner['type'] !== 'message_start' || !isRecord(inner['message'])) return undefined
+  const id = inner['message']['id']
+  return typeof id === 'string' ? { id, usage: readUsage(isRecord(inner['message']['usage']) ? inner['message']['usage'] : {}) } : undefined
+}
+
+/** What a message used, as the program counts it: the input is every token the model read (fresh, written to the cache and read from it, the program's own system prompt among them). */
+export interface MessageUsage {
+  readonly input: number
+  readonly output: number
+  readonly cached: number
+}
+
+function readUsage (usage: CliEvent): MessageUsage {
+  return { input: num(usage['input_tokens']) + num(usage['cache_creation_input_tokens']) + num(usage['cache_read_input_tokens']), output: num(usage['output_tokens']), cached: num(usage['cache_read_input_tokens']) }
+}
+
+/**
+ * The count of a message when its stream ends: the `message_delta` event. The `assistant` event of the same message carries the count as it was when
+ * its first block was written, so a message that is mostly a tool call reads far too few output tokens there (32 against 61 in the program's own run).
+ */
+export function finalUsage (event: CliEvent): MessageUsage | undefined {
+  const inner = event['event']
+  if (event['type'] !== 'stream_event' || !isRecord(inner) || inner['type'] !== 'message_delta' || !isRecord(inner['usage'])) return undefined
+  return readUsage(inner['usage'])
+}
+
+/** A count never falls as a message is written, so of two readings of one message the larger of each field is the later. */
+export function laterUsage (before: MessageUsage | undefined, after: MessageUsage): MessageUsage {
+  return before === undefined ? after : { input: Math.max(before.input, after.input), output: Math.max(before.output, after.output), cached: Math.max(before.cached, after.cached) }
+}
+
+export interface AssistantMessage {
+  readonly id: string
+  readonly usage: MessageUsage
+  /** The ids of the bridge's tools the message calls. */
+  readonly toolUses: readonly string[]
+  /** The text blocks of the message, whole. */
+  readonly texts: readonly string[]
+  /** The bytes the model wrote in the blocks it holds: text, thinking, and the name and input of each tool call. */
+  readonly bytes: number
+}
+
+/** The bytes the model wrote in a block of a message. */
+function blockBytes (block: CliEvent): number {
+  if (block['type'] === 'text' && typeof block['text'] === 'string') return Buffer.byteLength(block['text'])
+  if (block['type'] === 'thinking' && typeof block['thinking'] === 'string') return Buffer.byteLength(block['thinking'])
+  if (block['type'] === 'tool_use') return Buffer.byteLength(typeof block['name'] === 'string' ? block['name'] : '') + Buffer.byteLength(JSON.stringify(block['input'] ?? {}))
+  return 0
+}
+
+/** A whole message of the model, as the program prints it when the message is complete or a block of it is. */
+export function assistantMessage (event: CliEvent): AssistantMessage | undefined {
+  const message = event['message']
+  if (event['type'] !== 'assistant' || !isRecord(message) || typeof message['id'] !== 'string') return undefined
+  const usage = isRecord(message['usage']) ? message['usage'] : {}
+  const blocks = Array.isArray(message['content']) ? message['content'].filter(isRecord) : []
+  return {
+    id: message['id'],
+    usage: readUsage(usage),
+    toolUses: blocks.filter((block) => block['type'] === 'tool_use' && typeof block['id'] === 'string' && typeof block['name'] === 'string' && block['name'].startsWith(BRIDGE_TOOL_PREFIX)).map((block) => block['id'] as string),
+    texts: blocks.filter((block) => block['type'] === 'text' && typeof block['text'] === 'string').map((block) => block['text'] as string),
+    bytes: blocks.reduce((sum, block) => sum + blockBytes(block), 0)
+  }
+}
+
+export interface CliResult {
+  readonly failed: boolean
+  readonly stop: StopReason
+  readonly status: number | undefined
+  /** What the program said, kept for classifying a failure and never shown. */
+  readonly said: string
+  readonly usage: MessageUsage
+}
+
+/** The event that ends an answer. */
+export function cliResult (event: CliEvent): CliResult | undefined {
+  if (event['type'] !== 'result') return undefined
+  const usage = isRecord(event['usage']) ? event['usage'] : {}
+  const stop = event['stop_reason']
+  const subtype = event['subtype']
+  return {
+    failed: event['is_error'] === true || (typeof subtype === 'string' && subtype.startsWith('error')),
+    stop: stop === 'max_tokens' ? 'length' : stop === 'refusal' ? 'refused' : 'end',
+    status: typeof event['api_error_status'] === 'number' ? event['api_error_status'] : undefined,
+    said: typeof event['result'] === 'string' ? event['result'] : '',
+    usage: readUsage(usage)
+  }
+}
+
+const SIGNED_OUT = /not logged in|please run \/login|\/login|invalid api key|oauth token has expired|authentication_error|invalid authentication|credentials/
+const PLAN_SPENT = /usage limit|limit reached|out of (?:extra )?usage|hit your (?:\w+ )?limit|weekly limit|session limit|5-hour limit|credit balance|resets? at/
+
+/** The kind of a failure from what the program said, its exit and its error output. Nothing of this text leaves the function. */
+export function claudeFailureKind (evidence: { status?: number | undefined, said?: string | undefined, errors?: string | undefined, timedOut?: boolean | undefined }): FailureKind {
+  const text = `${evidence.said ?? ''}\n${evidence.errors ?? ''}`.toLowerCase()
+  if (evidence.timedOut === true) return 'timeout'
+  if (PLAN_SPENT.test(text) && evidence.status !== 401) return 'usage-limit'
+  if (evidence.status === 401 || SIGNED_OUT.test(text)) return 'auth'
+  return classifyFailure({ ...(evidence.status === undefined ? {} : { status: evidence.status }), message: text })
+}

@@ -406,6 +406,13 @@ describe('validateModule: behaviour', () => {
     expectRefusedWith((m) => { m.behaviour.vectors[1].expect = { kind: 'error', code: 'boom' } }, 'code')
   })
 
+  it('takes a behaviour text of 4000 characters and refuses one of 4001', () => {
+    const module = moduleJson()
+    module.behaviour.text = 'x'.repeat(4000)
+    expect(validateModule(module).ok).toBe(true)
+    expectRefusedWith((m) => { m.behaviour.text = 'x'.repeat(4001) }, 'behaviour.text')
+  })
+
   it('refuses too many vectors', () => {
     expectRefusedWith((m) => { m.behaviour.vectors = Array.from({ length: 201 }, () => ({ fn: 'getBlockHeight', args: [], expect: { kind: 'shape' } })) }, 'vectors')
   })

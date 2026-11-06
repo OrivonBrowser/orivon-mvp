@@ -62,7 +62,7 @@ function lineSink (onLine: (line: string) => void): OutputStream {
 export async function startNode (kind: NodeKind, config: LocalNodeConfig, deps: NodeServiceDeps): Promise<RunningNode> {
   const post = (message: FromNode): void => { deps.post(message.type === 'failed' ? failure(message.stage, message.message) : message) }
   try {
-    await kind.prepare(config.dataDir, config.apiPort)
+    await kind.prepare(config.dataDir, config.apiPort, config.secret)
   } catch (error) {
     post({ type: 'failed', stage: 'start', message: `could not prepare the data directory: ${describe(error)}` })
     throw error

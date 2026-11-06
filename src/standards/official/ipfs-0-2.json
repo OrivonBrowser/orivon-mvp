@@ -4,7 +4,7 @@
   "kind": "network-node",
   "title": "IPFS",
   "waitWords": "your IPFS node",
-  "description": "Read files from IPFS, keep files and whole folders on this computer through the IPFS node, and look at a kept folder as a page before anything is published.",
+  "description": "Read files from IPFS, keep files and whole folders on this computer through the IPFS node, look at a kept folder as a page, and publish it to the IPFS network under a lasting address.",
   "groups": {
     "read": {
       "words": "Read files from IPFS",
@@ -26,6 +26,22 @@
       "section": "read",
       "learns": "nothing: the browser alone answers this group, and a preview reads only files the site already keeps, in that site's own space on this computer",
       "privacy": "that a preview of a folder it keeps opened on this computer, and nothing of what you do in it",
+      "coreAnswered": true
+    },
+    "publish": {
+      "words": "Publish files from this computer to the IPFS network",
+      "risk": 6,
+      "section": "write",
+      "learns": "which folders the site announces and when, and the files it keeps, held in that site's own space on this computer; it never learns of another site's folders",
+      "privacy": "that this computer serves these files to the relay you set and to the peers that fetch them; an announce cannot be taken back",
+      "coreAnswered": true
+    },
+    "address": {
+      "words": "Keep a lasting IPFS address for your site",
+      "risk": 6,
+      "section": "write",
+      "learns": "the keys the site makes and the names they publish, held in that site's own space on this computer, and the folder each name points at",
+      "privacy": "that this computer publishes records under these names to the relay you set and to peers; a record can be replaced but not taken back",
       "coreAnswered": true
     }
   },
@@ -292,6 +308,278 @@
       },
       "deadlineMs": 15000,
       "effect": "local"
+    },
+    "provide": {
+      "group": "publish",
+      "args": [
+        {
+          "name": "cid",
+          "type": {
+            "kind": "string",
+            "maxLength": 200
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "verdict": {
+            "kind": "enum",
+            "values": [
+              "ok",
+              "exclude",
+              "ask-agent",
+              "dismissed",
+              "declined",
+              "unscanned"
+            ]
+          },
+          "blocks": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          },
+          "bytes": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          },
+          "paths": {
+            "kind": "array",
+            "items": {
+              "kind": "string",
+              "maxLength": 1024
+            },
+            "maxItems": 100
+          },
+          "kinds": {
+            "kind": "array",
+            "items": {
+              "kind": "enum",
+              "values": [
+                "secret",
+                "location",
+                "image-metadata",
+                "source-map",
+                "other-server",
+                "limit",
+                "unreadable"
+              ]
+            },
+            "maxItems": 8
+          },
+          "reason": {
+            "kind": "enum",
+            "values": [
+              "invalid",
+              "not-kept",
+              "unavailable",
+              "cancelled"
+            ]
+          }
+        },
+        "optional": [
+          "blocks",
+          "bytes",
+          "paths",
+          "kinds",
+          "reason"
+        ]
+      },
+      "deadlineMs": 60000,
+      "effect": "network"
+    },
+    "unprovide": {
+      "group": "publish",
+      "args": [
+        {
+          "name": "cid",
+          "type": {
+            "kind": "string",
+            "maxLength": 200
+          }
+        }
+      ],
+      "result": {
+        "kind": "boolean"
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    },
+    "published": {
+      "group": "publish",
+      "args": [],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "relay": {
+            "kind": "enum",
+            "values": [
+              "none",
+              "set"
+            ]
+          },
+          "reachable": {
+            "kind": "boolean"
+          },
+          "sites": {
+            "kind": "array",
+            "maxItems": 256,
+            "items": {
+              "kind": "object",
+              "fields": {
+                "cid": {
+                  "kind": "string",
+                  "maxLength": 200
+                },
+                "held": {
+                  "kind": "enum",
+                  "values": [
+                    "this-computer"
+                  ]
+                },
+                "announced": {
+                  "kind": "enum",
+                  "values": [
+                    "no",
+                    "pending",
+                    "yes"
+                  ]
+                },
+                "names": {
+                  "kind": "array",
+                  "items": {
+                    "kind": "string",
+                    "maxLength": 100
+                  },
+                  "maxItems": 16
+                }
+              }
+            }
+          }
+        }
+      },
+      "deadlineMs": 15000,
+      "effect": "local"
+    },
+    "keyCreate": {
+      "group": "address",
+      "args": [
+        {
+          "name": "label",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "label": {
+            "kind": "string",
+            "maxLength": 64
+          },
+          "name": {
+            "kind": "string",
+            "maxLength": 100
+          }
+        }
+      },
+      "deadlineMs": 30000,
+      "effect": "local"
+    },
+    "namePublish": {
+      "group": "address",
+      "args": [
+        {
+          "name": "label",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        },
+        {
+          "name": "cid",
+          "type": {
+            "kind": "string",
+            "maxLength": 200
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "verdict": {
+            "kind": "enum",
+            "values": [
+              "ok",
+              "exclude",
+              "ask-agent",
+              "dismissed",
+              "declined",
+              "unscanned"
+            ]
+          },
+          "name": {
+            "kind": "string",
+            "maxLength": 100
+          },
+          "sequence": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          },
+          "peers": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          },
+          "paths": {
+            "kind": "array",
+            "items": {
+              "kind": "string",
+              "maxLength": 1024
+            },
+            "maxItems": 100
+          },
+          "kinds": {
+            "kind": "array",
+            "items": {
+              "kind": "enum",
+              "values": [
+                "secret",
+                "location",
+                "image-metadata",
+                "source-map",
+                "other-server",
+                "limit",
+                "unreadable"
+              ]
+            },
+            "maxItems": 8
+          },
+          "reason": {
+            "kind": "enum",
+            "values": [
+              "invalid",
+              "not-kept",
+              "unavailable",
+              "cancelled"
+            ]
+          }
+        },
+        "optional": [
+          "name",
+          "sequence",
+          "peers",
+          "paths",
+          "kinds",
+          "reason"
+        ]
+      },
+      "deadlineMs": 60000,
+      "effect": "network"
     }
   },
   "decoder": {
@@ -299,7 +587,7 @@
     "id": "ipfs-store"
   },
   "behaviour": {
-    "text": "The functions of IPFS_0_1, meaning the same, and a way to keep a whole folder. get answers the bytes of the file the content id and the optional path name, at most 4 MiB, checked against the content id; a larger file is refused with limit. stat answers its size and whether it is a file or a directory. add stores bytes (at most 1 MiB together with the name) in the calling site's own space and answers their content id; pin fetches every block of a content id into the same space and keeps them from being evicted, and answers the bytes held; unpin releases them; pins lists the pinned content ids. A folder goes in as a CAR (v1) in three steps. importBegin opens an import under an id the site chooses (1 to 64 letters, digits, hyphens or underscores) and declares the bytes it will send, at most 32 MiB; a site holds at most 2 imports open, and one left idle for 2 minutes is dropped. importChunk sends the next part, at most 960 KiB, and answers the bytes received so far; a chunk past the declared size is limit. importEnd needs every declared byte, checks that the CAR names one root, that every block matches its content id and that the blocks are exactly those under the root, keeps them pinned in the site's own space and answers the root's content id and the bytes kept. A refusal ends the import. An id another site opened is as unknown as one never opened (invalid). Nothing is announced to peers. A node that cannot import answers unavailable. previewOpen, in a group of its own that only the browser answers (an installed integration is never asked), opens a tab in front, beside the site's own, that shows a folder or file the site kept, and answers true. The tab is marked as a preview that is not published, has no orivon object and reaches nothing: it reads the site's own space on this computer and nowhere else, and all it stored is gone when it closes. A content id the site has not kept is invalid, as one never imported; a site holds at most 2 previews open (limit).",
+    "text": "The functions of IPFS_0_1, meaning the same, and a way to keep a whole folder. get answers the bytes of the file the content id and the optional path name, at most 4 MiB, checked against the content id; a larger file is refused with limit. stat answers its size and whether it is a file or a directory. add stores bytes (at most 1 MiB together with the name) in the calling site's own space and answers their content id; pin fetches every block of a content id into the same space and keeps them from being evicted, and answers the bytes held; unpin releases them; pins lists the pinned content ids. A folder goes in as a CAR (v1) in three steps. importBegin opens an import under an id the site chooses (1 to 64 letters, digits, hyphens or underscores) and declares the bytes it will send, at most 32 MiB; a site holds at most 2 imports open, and one left idle for 2 minutes is dropped. importChunk sends the next part, at most 960 KiB, and answers the bytes received so far; a chunk past the declared size is limit. importEnd needs every declared byte, checks that the CAR names one root, that every block matches its content id and that the blocks are exactly those under the root, keeps them pinned in the site's own space and answers the root's content id and the bytes kept. A refusal ends the import. An id another site opened is as unknown as one never opened (invalid). Nothing is announced to peers. A node that cannot import answers unavailable. previewOpen, in a group of its own that only the browser answers (an installed integration is never asked), opens a tab in front, beside the site's own, that shows a folder or file the site kept, and answers true. The tab is marked as a preview that is not published, has no orivon object and reaches nothing: it reads the site's own space on this computer and nowhere else, and all it stored is gone when it closes. A content id the site has not kept is invalid, as one never imported; a site holds at most 2 previews open (limit). publish and address, in groups only the browser answers (an installed integration is never asked), need a relay set in Settings: with none, provide, namePublish and keyCreate answer unavailable and nothing is announced. provide announces a folder the site keeps, namePublish points an IPNS name at one, unprovide stops announcing it (false when it was not announced) and published lists the folders the site keeps. They act only on the site's own space: a content id it has not kept, a key it did not make, and text that is no content id or label (1 to 64 letters, digits, dots, hyphens or underscores) are invalid. Before an announce the browser scans the files and asks the person, in a sheet it draws, once for each site and folder. A refusal is the answer, never an error: verdict ok, with blocks and bytes (provide) or name, sequence and peers (namePublish); exclude, with paths to leave out; ask-agent, with the kinds of finding; dismissed, the scan sheet closed; declined, the person chose Not now; unscanned, with a reason, when the files could not be read. Only ok announces. namePublish scans and asks too when the folder is not announced yet. An announce cannot be taken back: other computers keep what they fetched, and unprovide only stops this computer announcing it. published answers relay (none or set, which is how to learn why an announce was unavailable), reachable, whether peers can reach this computer now, and for each folder held (this-computer, reachable only while Orivon runs), announced (no, pending or yes) and the names whose newest record points at it.",
     "vectors": [
       {
         "fn": "get",
@@ -476,6 +764,65 @@
       {
         "fn": "previewOpen",
         "args": [
+          "not a content id"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "provide",
+        "args": [
+          "not a content id"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "unprovide",
+        "args": [
+          "not a content id"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "published",
+        "args": [],
+        "expect": {
+          "kind": "shape"
+        }
+      },
+      {
+        "fn": "keyCreate",
+        "args": [
+          "not a label!"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "namePublish",
+        "args": [
+          "not a label!",
+          "bafkreibm6jg3ux5qumhcn2b3flc3tyu6dmlb4xa7u5bf44yegnrjhc4yeq"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "namePublish",
+        "args": [
+          "site",
           "not a content id"
         ],
         "expect": {
