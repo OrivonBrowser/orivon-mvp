@@ -152,7 +152,7 @@ export function runCommand (id: CommandId, target: ShellWindow, deps: CommandDep
     case 'siteSettings.open': tabs.openInternal('settings', '/sites'); return
     case 'about.open': tabs.openInternal('about'); return
     case 'report.open': tabs.openInternal('report'); return
-    case 'extensions.open': tabs.openInternal('integrations', extensionsPath()); return
+    case 'extensions.open': tabs.openInternal('settings', extensionsPath()); return
     case 'extensions.menu': toggleExtensionsMenu(target, services.isPrivate && services.extensionsLoaded.count() === 0); return
     case 'import.open': tabs.openInternal('import'); return
     case 'app.quit': deps.quit(); return

@@ -11,7 +11,7 @@ const optionalString = (value: unknown): boolean => value === undefined || typeo
 function isAsker (value: unknown): boolean {
   if (!isRecord(value)) return false
   if (value['kind'] === 'internal') return typeof value['label'] === 'string'
-  return value['kind'] === 'site' && typeof value['origin'] === 'string' && (value['scoreLevel'] === null || LEVELS.includes(value['scoreLevel'])) && optionalString(value['provider'])
+  return value['kind'] === 'site' && typeof value['origin'] === 'string' && (value['scoreLevel'] === null || LEVELS.includes(value['scoreLevel'])) && optionalString(value['provider']) && (value['look'] === undefined || isRecord(value['look']))
 }
 
 function isOperationScore (value: unknown): boolean {

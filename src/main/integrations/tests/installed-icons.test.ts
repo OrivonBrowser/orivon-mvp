@@ -1,0 +1,136 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it, vi } from 'vitest'
+import type { Integration } from '../../../contracts/index.js'
+import { INTEGRATION_LIMITS } from '../../../contracts/index.js'
+import { createInstalledIcons } from '../installed-icons.js'
+import type { FetchedBundle, IntegrationBundles } from '../integration-bundles.js'
+import { icoOf, pngOf, svgOf, text } from './icon-fixtures.js'
+import { ORIGIN, builtIn, seeded, installed } from './support.js'
+
+type Files = Record<string, Uint8Array>
+
+/** Bundles holding `files` for the pinned tree and for the fetched one, answering as the store does: nothing for a missing file or one over the cap. */
+function bundlesOver (files: Files, tree: string | null = 'tree-1'): Pick<IntegrationBundles, 'pinnedHash' | 'readFile' | 'readFetched'> & { readonly reads: string[] } {
+  const reads: string[] = []
+  const read = async (path: string, max: number | undefined): Promise<Uint8Array | undefined> => {
+    reads.push(path)
+    const bytes = files[path]
+    return bytes === undefined || (max !== undefined && bytes.byteLength > max) ? undefined : bytes
+  }
+  return {
+    reads,
+    pinnedHash: async () => tree ?? undefined,
+    readFile: async (_origin, path, max) => await read(path, max),
+    readFetched: async (_bundle, path, max) => await read(path, max)
+  }
+}
+
+const withIcon = (id: string, name: string, icon: string | undefined): Integration => ({ type: 'search', id, name, url: 'https://search.example/?q=%s', ...(icon === undefined ? {} : { icon }) })
+const GOOD = pngOf(32, 32)
+const fetched = {} as FetchedBundle
+
+describe('createInstalledIcons.urlsFor', () => {
+  const rows = (...declarations: Integration[]) => seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), ...declarations.map((declaration) => installed(declaration, 'search')))
+
+  it('gives an installed integration the data URL of its good icon, once for each id', async () => {
+    const icons = createInstalledIcons(bundlesOver({ 'icon.png': GOOD }))
+    const urls = await icons.urlsFor(rows(withIcon('a', 'Acme search', 'icon.png')))
+    expect([...urls.keys()]).toEqual([`${ORIGIN}#a`])
+    expect(urls.get(`${ORIGIN}#a`)).toBe(`data:image/png;base64,${Buffer.from(GOOD).toString('base64')}`)
+  })
+
+  it('gives nothing to an integration that names no icon, to a built-in, and when no files are pinned for the site', async () => {
+    const files = bundlesOver({ 'icon.png': GOOD })
+    expect((await createInstalledIcons(files).urlsFor(rows(withIcon('a', 'Acme', undefined)))).size).toBe(0)
+    expect(files.reads).toEqual([])
+    expect((await createInstalledIcons(bundlesOver({ 'icon.png': GOOD }, null)).urlsFor(rows(withIcon('a', 'Acme', 'icon.png')))).size).toBe(0)
+  })
+
+  it.each([
+    ['an SVG with a script', text(svgOf('<script>alert(1)</script>'))],
+    ['an SVG that loads an address', text(svgOf('<image href="https://a.example/x.png"/>'))],
+    ['a file that is not an image', text('<html>not an icon</html>')],
+    ['a bitmap too large to decode', pngOf(50_000, 50_000)],
+    ['a file over the size the contract allows', new Uint8Array(INTEGRATION_LIMITS.iconBytes + 1)],
+    ['a file that is not there', undefined]
+  ])('draws no icon for %s', async (_label, bytes) => {
+    const icons = createInstalledIcons(bundlesOver(bytes === undefined ? {} : { 'icon.png': bytes }))
+    expect((await icons.urlsFor(rows(withIcon('a', 'Acme search', 'icon.png')))).size).toBe(0)
+  })
+
+  it('never draws the mark of a built-in beside an installed integration, byte for byte or re-indented', async () => {
+    const mark = readFileSync(new URL('../../../renderer/assets/integrations/helios.png', import.meta.url))
+    const svg = readFileSync(new URL('../../../renderer/assets/integrations/ens.svg', import.meta.url), 'utf8')
+    const icons = createInstalledIcons(bundlesOver({ 'helios.png': mark, 'ens.svg': text(svg), 'ens-spaced.svg': text(svg.replace(/></g, '>\n  <')) }))
+    expect((await icons.urlsFor(rows(withIcon('a', 'Feed', 'helios.png'), withIcon('b', 'Other feed', 'ens.svg'), withIcon('c', 'Third feed', 'ens-spaced.svg')))).size).toBe(0)
+  })
+
+  it('never draws any icon beside the name of a built-in or of a service a mark stands for', async () => {
+    const icons = createInstalledIcons(bundlesOver({ 'icon.png': GOOD }))
+    for (const name of ['Helios', 'HELIOS', 'Orivon', 'ENS', 'Ethereum', 'IPFS']) expect((await icons.urlsFor(rows(withIcon('a', name, 'icon.png')))).size, name).toBe(0)
+    expect((await icons.urlsFor(rows(withIcon('a', 'Heliosphere', 'icon.png')))).size).toBe(1)
+  })
+
+  it('reads each file of each pinned tree once, and again for a tree pinned later', async () => {
+    const files = bundlesOver({ 'icon.png': GOOD })
+    const icons = createInstalledIcons(files)
+    const list = rows(withIcon('a', 'Acme', 'icon.png'), withIcon('b', 'Beta', 'icon.png'))
+    await icons.urlsFor(list)
+    await icons.urlsFor(list)
+    expect(files.reads).toEqual(['icon.png'])
+    let tree = 'tree-1'
+    const moving = { ...files, pinnedHash: async () => tree }
+    const later = createInstalledIcons(moving)
+    await later.urlsFor(list)
+    tree = 'tree-2'
+    await later.urlsFor(list)
+    expect(files.reads.length).toBe(3)
+  })
+
+  it('reads again a file that could not be read', async () => {
+    const files = bundlesOver({})
+    const icons = createInstalledIcons(files)
+    const list = rows(withIcon('a', 'Acme', 'icon.png'))
+    await icons.urlsFor(list)
+    await icons.urlsFor(list)
+    expect(files.reads).toEqual(['icon.png', 'icon.png'])
+  })
+
+  it('draws no icon, and does not throw, when the files cannot be read', async () => {
+    const failing = { ...bundlesOver({ 'icon.png': GOOD }), readFile: vi.fn(async () => { throw new Error('disk gone') }) }
+    expect((await createInstalledIcons(failing).urlsFor(rows(withIcon('a', 'Acme', 'icon.png')))).size).toBe(0)
+  })
+
+  it('asks for no more bytes than the contract allows', async () => {
+    const readFile = vi.fn(async () => GOOD)
+    await createInstalledIcons({ ...bundlesOver({}), readFile }).urlsFor(rows(withIcon('a', 'Acme', 'icon.png')))
+    expect(readFile).toHaveBeenCalledWith(ORIGIN, 'icon.png', INTEGRATION_LIMITS.iconBytes)
+  })
+
+  it('draws an ICO and a plain SVG', async () => {
+    const icons = createInstalledIcons(bundlesOver({ 'a.ico': icoOf(pngOf(16, 16)), 'b.svg': text(svgOf()) }))
+    expect((await icons.urlsFor(rows(withIcon('a', 'Acme', 'a.ico'), withIcon('b', 'Beta', 'b.svg')))).size).toBe(2)
+  })
+})
+
+describe('createInstalledIcons.fromFetched', () => {
+  const entries = seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'))
+
+  it('gives the data URL of the good icon a declaration names, from the files just fetched', async () => {
+    const url = await createInstalledIcons(bundlesOver({ 'icon.png': GOOD })).fromFetched(fetched, withIcon('a', 'Acme', 'icon.png'), entries)
+    expect(url).toBe(`data:image/png;base64,${Buffer.from(GOOD).toString('base64')}`)
+  })
+
+  it('gives nothing for a declaration with no icon, and none for an icon that fails or takes a built-in\'s name', async () => {
+    const icons = createInstalledIcons(bundlesOver({ 'icon.png': GOOD, 'bad.svg': text(svgOf('<script/>')), 'big.bin': new Uint8Array(INTEGRATION_LIMITS.iconBytes + 1) }))
+    expect(await icons.fromFetched(fetched, withIcon('a', 'Acme', undefined), entries)).toBeUndefined()
+    expect(await icons.fromFetched(fetched, withIcon('a', 'Acme', 'bad.svg'), entries)).toBeUndefined()
+    expect(await icons.fromFetched(fetched, withIcon('a', 'Acme', 'big.bin'), entries)).toBeUndefined()
+    expect(await icons.fromFetched(fetched, withIcon('a', 'Helios', 'icon.png'), entries)).toBeUndefined()
+  })
+
+  it('draws no icon when the file cannot be read', async () => {
+    const failing = { ...bundlesOver({}), readFetched: async () => { throw new Error('staging gone') } }
+    expect(await createInstalledIcons(failing).fromFetched(fetched, withIcon('a', 'Acme', 'icon.png'), entries)).toBeUndefined()
+  })
+})

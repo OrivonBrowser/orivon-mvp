@@ -22,6 +22,7 @@ import type { InstallPlan, InstallPlanDeps, InstallPlanRequest, PlanItem } from 
 import { describeInstall, fits, readInstallAnswer } from './install-prompt.js'
 import type { ItemAnswer, PromptAnswer, PromptItem } from './install-prompt.js'
 import type { Refusal } from './install-refusals.js'
+import type { InstalledIcons } from './installed-icons.js'
 import type { FetchedBundle, IntegrationBundles, PinResult } from './integration-bundles.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { withAskEachTime } from './link-scheme-rows.js'
@@ -46,6 +47,8 @@ import type { Turns } from './turns.js'
 export interface InstallRunDeps extends InstallPlanDeps {
   readonly integrations: IntegrationsService
   readonly bundles: IntegrationBundles
+  /** Vets the icon a declaration names, for the question that offers it. Absent, the question shows none. */
+  readonly icons?: Pick<InstalledIcons, 'fromFetched'>
   readonly registry: Pick<LiveRegistry, 'install' | 'uninstall'>
   readonly use: Pick<BrokerUseMethods, 'grantPrincipal' | 'forgetPrincipal' | 'forgetCodeEverywhere'>
   readonly provider: ProviderCheckDeps
@@ -349,7 +352,10 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
     if ('refusal' in checked) return done(refused(checked.refusal))
     const connection = bundle !== undefined && items.some((item) => item.declaration.type === 'network-node') ? await connectionOf(deps, bundle.tree.root) : 'not rated'
     const beside = usesBesideStandards(deps.standards, items, checked.modules)
-    const shown: PromptItem[] = beside.items.filter((item) => !item.asksNothing).map((item) => ({
+    const asked = beside.items.filter((item) => !item.asksNothing)
+    // Only a question about one integration shows an icon: with several there is no one name for it to stand beside.
+    const icon = asked.length === 1 && bundle !== undefined && asked[0] !== undefined ? await deps.icons?.fromFetched(bundle, asked[0].declaration, deps.integrations.entries()) : undefined
+    const shown: PromptItem[] = asked.map((item) => ({
       id: item.id,
       name: item.declaration.name,
       type: item.declaration.type,
@@ -357,7 +363,8 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
       uses: item.uses,
       titles: titlesOf(beside.standards, item.uses),
       conformance: checked.reports.get(item.id),
-      ...(item.declaration.type === 'network-node' ? { connection } : {})
+      ...(item.declaration.type === 'network-node' ? { connection } : {}),
+      ...(icon === undefined ? {} : { icon })
     }))
     if (!fits(shown)) {
       const alone = shown.find((item) => !fits([item]))

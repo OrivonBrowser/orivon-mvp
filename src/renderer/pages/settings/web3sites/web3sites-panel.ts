@@ -61,7 +61,7 @@ function permissionRows (site: SiteRow, part: Web3sitesPart): HTMLElement[] {
 /** For a site chosen to open some kind of link: where that choice is made for every site. */
 function linkSchemesNote (site: SiteRow, part: Web3sitesPart): HTMLElement | null {
   if (site.linkSchemes.length === 0) return null
-  const open = h('button', { className: 'link-btn', type: 'button', textContent: 'Integrations, under Link schemes', onclick: () => { void part.openLinkSchemes() } })
+  const open = h('button', { className: 'link-btn', type: 'button', textContent: 'Integrations, under Link schemes', onclick: () => { part.openLinkSchemes() } })
   open.dataset['focusKey'] = `${site.origin}|link-schemes`
   open.dataset['action'] = 'open-link-schemes'
   return h('p', { className: 'muted w3s-links' }, 'Which app opens each kind of link is set in ', open, '.')

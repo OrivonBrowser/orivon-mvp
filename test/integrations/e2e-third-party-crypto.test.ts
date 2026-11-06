@@ -121,7 +121,7 @@ const group = (page: Page, heading: string) => page.locator('section.group', { h
 const row = (page: Page, name: string) => page.locator('.irow', { hasText: name })
 const makeDefault = (page: Page, name: string) => row(page, name).getByRole('button', { name: `Make ${name} the default` })
 
-/** Opens orivon://integrations at `path`, drawn again from the registry, runs `work` on it and closes its tab, so the tab of the site in front shows again. */
+/** Opens orivon://settings/integrations at `path`, drawn again from the registry, runs `work` on it and closes its tab, so the tab of the site in front shows again. */
 async function onIntegrations<T> (path: string, ready: string, work: (page: Page) => Promise<T>): Promise<T> {
   const page = await openIntegrations(app, chrome, path)
   await page.waitForSelector(ready)
@@ -131,7 +131,7 @@ async function onIntegrations<T> (path: string, ready: string, work: (page: Page
   try {
     return await work(page)
   } finally {
-    await closeSiteTab(app, chrome, tab, 'orivon://integrations')
+    await closeSiteTab(app, chrome, tab, 'orivon://settings')
   }
 }
 

@@ -170,7 +170,7 @@ export function integrationRow (row: IntegrationRow, group: IntegrationGroup, ro
   const base = row.turnedOff !== undefined ? 'irow off turned-off' : row.state === 'off' ? 'irow off' : 'irow'
   const item = h('li', { className: served ? `${base} served-row` : base },
     gripCell(row, group, rows, place, served),
-    serviceIcon(row.icon, row.name, 'row-tile', 'div'),
+    serviceIcon(row.icon, row.name, 'row-tile', 'div', row.iconUrl),
     nameCell(row, ctx, parts, place),
     healthCell(row),
     controls(row, group, ctx, parts, place),
