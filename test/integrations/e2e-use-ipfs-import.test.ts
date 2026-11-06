@@ -15,7 +15,7 @@ import { buildDag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
-import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { bytesOf, openSite, runCode, textOf, verifierListening } from './code-support.js'
 import type { AppServer } from './code-support.js'
 
@@ -66,6 +66,8 @@ async function newSite (id: string): Promise<{ site: AppServer, view: Page }> {
   return opened
 }
 
+/** The tab shows one site at a time: a site opened after another has the tab, so a site is shown again before it is asked anything. */
+const shown = async (opened: { readonly site: AppServer }): Promise<Page> => await visit(app, chrome, `${opened.site.origin}/`)
 const cidOf = async (bytes: Uint8Array): Promise<string> => CID.createV1(raw.code, await sha256.digest(bytes)).toString()
 const importsAsked = (): number => node.requests.filter((request) => request === '/orivon/import').length
 
@@ -102,18 +104,19 @@ it('[app:ipfs-code-import-folder] keeps a folder the page built as a CAR sent in
   // An import belongs to the site that began it: another site's id is its own, and it cannot add to or finish this one.
   const first = await newSite('ipfs-import-first')
   const second = await newSite('ipfs-import-second')
-  const began = await runCode(first.site, first.view, CODE, [{ fn: 'importBegin', args: ['shared-id', car.length] }, { fn: 'importChunk', args: ['shared-id', bytesOf(chunks[0] as Uint8Array)] }])
+  const began = await runCode(first.site, await shown(first), CODE, [{ fn: 'importBegin', args: ['shared-id', car.length] }, { fn: 'importChunk', args: ['shared-id', bytesOf(chunks[0] as Uint8Array)] }])
   expect(began.steps.map((step) => step.ok)).toEqual([true, true])
-  const intruder = await runCode(second.site, second.view, CODE, [{ fn: 'importChunk', args: ['shared-id', bytesOf(chunks[1] as Uint8Array)] }, { fn: 'importEnd', args: ['shared-id'] }])
+  const intruder = await runCode(second.site, await shown(second), CODE, [{ fn: 'importChunk', args: ['shared-id', bytesOf(chunks[1] as Uint8Array)] }, { fn: 'importEnd', args: ['shared-id'] }])
   expect(intruder.steps).toEqual([{ ok: false, code: 'invalid' }, { ok: false, code: 'invalid' }])
-  const finished = await runCode(first.site, first.view, CODE, [...chunks.slice(1).map((chunk) => ({ fn: 'importChunk', args: ['shared-id', bytesOf(chunk)] })), { fn: 'importEnd', args: ['shared-id'] }])
+  const finished = await runCode(first.site, await shown(first), CODE, [...chunks.slice(1).map((chunk) => ({ fn: 'importChunk', args: ['shared-id', bytesOf(chunk)] })), { fn: 'importEnd', args: ['shared-id'] }])
   expect(finished.steps.at(-1)).toEqual({ ok: true, value: { cid: root, bytes: keptBytes } })
   expect(importsAsked()).toBe(2)
 
   // A CAR that does not hold the whole folder under its root is refused as a bad request, and one that stops short of its bytes is too.
   const rootBlock = dag.blocks.get(root) as Uint8Array
   const partial = carOf([dag.root], [[dag.root, rootBlock]])
-  const incomplete = await runCode(site, view, CODE, [
+  const again = await shown({ site })
+  const incomplete = await runCode(site, again, CODE, [
     { fn: 'importBegin', args: ['partial', partial.length] },
     { fn: 'importChunk', args: ['partial', bytesOf(partial)] },
     { fn: 'importEnd', args: ['partial'] },
@@ -125,13 +128,13 @@ it('[app:ipfs-code-import-folder] keeps a folder the page built as a CAR sent in
 
   // The node is trusted to store, not to name: a root other than the CAR's is never handed to the page.
   node.lieOnNextImport(await cidOf(Buffer.from('other content than the CAR holds')))
-  const lied = await runCode(site, view, CODE, [{ fn: 'importBegin', args: ['lied', car.length] }, ...chunks.map((chunk) => ({ fn: 'importChunk', args: ['lied', bytesOf(chunk)] })), { fn: 'importEnd', args: ['lied'] }])
+  const lied = await runCode(site, again, CODE, [{ fn: 'importBegin', args: ['lied', car.length] }, ...chunks.map((chunk) => ({ fn: 'importChunk', args: ['lied', bytesOf(chunk)] })), { fn: 'importEnd', args: ['lied'] }])
   expect(lied.steps.at(-1)).toEqual({ ok: false, code: 'unavailable' })
 
   // A node of an older build does not advertise the import: the CAR is never sent to it, and the page is told it cannot.
   node.setFeatures('add,pin')
   const before = importsAsked()
-  const older = await runCode(site, view, CODE, [{ fn: 'importBegin', args: ['older', car.length] }, ...chunks.map((chunk) => ({ fn: 'importChunk', args: ['older', bytesOf(chunk)] })), { fn: 'importEnd', args: ['older'] }])
+  const older = await runCode(site, again, CODE, [{ fn: 'importBegin', args: ['older', car.length] }, ...chunks.map((chunk) => ({ fn: 'importChunk', args: ['older', bytesOf(chunk)] })), { fn: 'importEnd', args: ['older'] }])
   expect(older.steps.at(-1)).toEqual({ ok: false, code: 'unavailable' })
   expect(importsAsked()).toBe(before)
   node.setFeatures('add,pin,car')
