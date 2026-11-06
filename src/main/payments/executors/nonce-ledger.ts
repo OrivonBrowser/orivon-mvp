@@ -52,8 +52,11 @@ export interface NonceLedger {
   floorOf: (key: string) => number
   /** Whether a hold is in force on `nonce` of `key`. */
   heldAt: (key: string, nonce: number) => boolean
-  /** The nonces of `key` a hold is in force on, lowest first. */
-  heldNonces: (key: string) => readonly number[]
+  /**
+   * The holds in force on `key`, lowest nonce first, each with the probe it carries. A signer that does not queue tells its own holds from a payment's by the probe it gave: the
+   * ledger keeps it for the nonce until the hold ends, and a hold made again for the nonce afterwards has none of the earlier one's.
+   */
+  holdsOf: (key: string) => ReadonlyArray<{ readonly nonce: number, readonly settled?: HoldOptions['settled'] }>
   /**
    * Whether the work of a run for `key` is going on: it was let past the earlier runs and the holds, and has not ended. It may have read the nonce it will sign at and
    * not yet taken it, so nothing else signs for `key` meanwhile. A run that still waits is not working.
@@ -257,7 +260,9 @@ export function createNonceLedger (clock: () => number = () => performance.now()
     hold (key, nonce, until, options = {}) {
       if (holds.size >= MAX_KEYS && !holds.has(key)) holds.delete(holds.keys().next().value as string)
       const nonces = holds.get(key) ?? new Map<number, Hold>()
-      const before = nonces.get(nonce)
+      // A hold that ran out is gone, though nothing has looked at the key since: what it carried (its transaction, its probe, its gap) is not the new hold's.
+      const found = nonces.get(nonce)
+      const before = found !== undefined && found.until > now() ? found : undefined
       const txid = options.txid ?? before?.txid
       const settled = options.settled ?? before?.settled
       nonces.set(nonce, { until, ...txid === undefined ? {} : { txid }, ...settled === undefined ? {} : { settled }, ...before?.gap === undefined ? {} : { gap: before.gap } })
@@ -270,9 +275,9 @@ export function createNonceLedger (clock: () => number = () => performance.now()
       soonest(key)
       return holds.get(key)?.has(nonce) === true
     },
-    heldNonces (key) {
+    holdsOf (key) {
       soonest(key)
-      return [...holds.get(key)?.keys() ?? []].sort((a, b) => a - b)
+      return [...holds.get(key)?.entries() ?? []].sort(([a], [b]) => a - b).map(([nonce, hold]) => ({ nonce, ...hold.settled === undefined ? {} : { settled: hold.settled } }))
     },
     working: (key) => running.has(key),
     behind (key, nonce, missing) {

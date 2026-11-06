@@ -74,6 +74,15 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
     return true
   }
 
+  /**
+   * Whose hold the ledger has on the nonce of `slot`: this door's (its probe is the slot's), none, or another's. A hold the ledger let go on the person's word or by time, and
+   * that a payment made again, is another's though this door still has the slot.
+   */
+  function whose (slot: Slot): 'ours' | 'none' | 'other' {
+    const hold = nonces.holdsOf(slot.key).find((candidate) => candidate.nonce === slot.nonce)
+    return hold === undefined ? 'none' : hold.settled === slot.settled ? 'ours' : 'other'
+  }
+
   /** Drops a sheet that was left open past its time: the ledger dropped its hold, and nothing was signed. */
   function dropExpired (slot: Slot): void {
     for (let at = slot.entries.length - 1; at >= 0; at -= 1) {
@@ -84,6 +93,10 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
 
   /** Gives the ledger the hold of `slot` as its transactions ask for it: the longest, with the newest signed transaction's id. */
   function holdSlot (slot: Slot): void {
+    if (whose(slot) === 'other') {
+      forget(slot)
+      return
+    }
     const until = Math.max(...slot.entries.map((entry) => entry.until))
     const txid = [...slot.entries].reverse().find((entry) => entry.txid !== undefined)?.txid
     if (holders.size >= MAX_OPEN && !holders.has(idOf(slot.key, slot.nonce))) holders.delete(holders.keys().next().value as string)
@@ -101,7 +114,7 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
       return
     }
     forget(slot)
-    nonces.unhold(slot.key, slot.nonce)
+    if (whose(slot) === 'ours') nonces.unhold(slot.key, slot.nonce)
   }
 
   /** Whether a block has the nonce of `slot`, the node still knows a transaction signed at it, or its grace is not over. A node that cannot be asked keeps the hold. */
@@ -144,8 +157,8 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
   /** Puts a transaction that is to be signed at `nonce` among the ones this door holds the address for, after the ones it already holds there. */
   function enter (key: string, request: Pick<SiteNonceRequest, 'address' | 'origin'>, nonce: number): { readonly slot: Slot, readonly entry: Placed } {
     const held = holders.get(idOf(key, nonce))
-    // A nonce the ledger no longer holds (the person let it go, or it ran out) took the door's earlier transactions at it with it.
-    const slot: Slot = held !== undefined && nonces.heldAt(key, nonce)
+    // A nonce the ledger no longer holds for this door (the person let it go, or it ran out) took the door's earlier transactions at it with it.
+    const slot: Slot = held !== undefined && whose(held) === 'ours'
       ? held
       : { key, address: request.address, nonce, entries: [], failing: false, settled: async (signal) => await settle(slot, signal) }
     dropExpired(slot)
@@ -155,8 +168,8 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
     return { slot, entry }
   }
 
-  /** Whether the ledger holds `key` for something other than this door: a payment's run that may have read a nonce it has not taken, or a payment's hold on a nonce. */
-  const foreign = (key: string): boolean => nonces.working(key) || nonces.heldNonces(key).some((nonce) => !holders.has(idOf(key, nonce)))
+  /** Whether the ledger holds `key` for something other than this door: a payment's run that may have read a nonce it has not taken, or a hold of a payment on a nonce. */
+  const foreign = (key: string): boolean => nonces.working(key) || nonces.holdsOf(key).some((hold) => hold.settled === undefined || holders.get(idOf(key, hold.nonce))?.settled !== hold.settled)
 
   /** Whether every nonce from `from` up to, not including, `to` is held. It stops at the first that is not, so a nonce far above costs nothing. */
   function heldUpTo (key: string, from: number, to: number): boolean {
@@ -166,7 +179,7 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
 
   /** Whether a transaction on this holder's nonce is what a wait for `key` waits for: the transaction the ledger names, or a sheet that is open when it names none. */
   const holderOf = (key: string, txid: string | undefined): AddressHolder =>
-    [...holders.values()].some((slot) => slot.key === key && nonces.heldAt(key, slot.nonce) && slot.entries.some((entry) => entry.until > nonces.now() && (txid === undefined ? !entry.signed : entry.txid === txid))) ? 'site' : 'other'
+    [...holders.values()].some((slot) => slot.key === key && whose(slot) === 'ours' && slot.entries.some((entry) => entry.until > nonces.now() && (txid === undefined ? !entry.signed : entry.txid === txid))) ? 'site' : 'other'
 
   return {
     async claim (request: SiteNonceRequest): Promise<SiteNonceClaim> {

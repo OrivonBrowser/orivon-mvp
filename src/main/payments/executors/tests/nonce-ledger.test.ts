@@ -507,18 +507,35 @@ describe('the floor read without waiting', () => {
 })
 
 describe('what a signer that does not queue may read of a key', () => {
-  it('lists the nonces held for a key, lowest first, and not the ones that ran out', () => {
+  it('lists the holds of a key, lowest nonce first, with the probe each carries, and not the ones that ran out', () => {
     const time = fakeTime(5)
     const ledger = createNonceLedger(time.now, time.after)
-    expect(ledger.heldNonces('k')).toEqual([])
-    ledger.hold('k', 9, time.now() + 90_000)
+    const probe = async (): Promise<boolean> => false
+    expect(ledger.holdsOf('k')).toEqual([])
+    ledger.hold('k', 9, time.now() + 90_000, { settled: probe })
     ledger.hold('k', 7, time.now() + 1_000)
     ledger.hold('other', 3, time.now() + 90_000)
-    expect(ledger.heldNonces('k')).toEqual([7, 9])
+    expect(ledger.holdsOf('k')).toEqual([{ nonce: 7 }, { nonce: 9, settled: probe }])
     time.advance(1_000)
-    expect(ledger.heldNonces('k')).toEqual([9])
+    expect(ledger.holdsOf('k')).toEqual([{ nonce: 9, settled: probe }])
     ledger.unhold('k', 9)
-    expect(ledger.heldNonces('k')).toEqual([])
+    expect(ledger.holdsOf('k')).toEqual([])
+    ledger.hold('k', 9, time.now() + 90_000)
+    expect(ledger.holdsOf('k')).toEqual([{ nonce: 9 }])
+  })
+
+  it('does not hand what a hold that ran out carried to the hold set at its nonce afterwards, though nothing looked at the key in between', () => {
+    const time = fakeTime(5)
+    const ledger = createNonceLedger(time.now, time.after)
+    const probe = async (): Promise<boolean> => false
+    ledger.hold('k', 7, time.now() + 1_000, { settled: probe, txid: '0xold' })
+    time.advance(1_001)
+    ledger.hold('k', 7, time.now() + 90_000)
+    expect(ledger.holdsOf('k')).toEqual([{ nonce: 7 }])
+    expect(ledger.holdOn('0xold')).toBeUndefined()
+    ledger.hold('k', 7, time.now() + 90_000, { txid: '0xnew' })
+    ledger.hold('k', 7, time.now() + 90_000)
+    expect(ledger.holdOn('0xnew')).toBeDefined()
   })
 
   it('says a key is working from the moment its work is let past the queue and the holds until the work ends, and not while it only waits', async () => {

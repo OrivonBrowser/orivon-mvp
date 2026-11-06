@@ -225,6 +225,45 @@ describe('a nonce the page names while a payment of the address is going on or h
     expect(await turn.signs()).toBe(7)
   })
 
+  it('is not signed at a nonce a payment holds after the person let go of the site\'s hold on it, and the site\'s late word does not let go of the payment\'s hold', async () => {
+    const w = await world(7)
+    w.fixture.auto.answer = 'confirm'
+    const first = await w.send() as Uint8Array
+    w.pool(first)
+    w.ledger.letGo(txidOf(first))
+    const turn = await w.insideTurn()
+    expect(turn.read.nonce).toBe(7)
+    expect(await turn.signs()).toBe(7)
+    expect(await codeOf(w.fixture.call('ETH_0_1', 'signTransaction', [named(7)], { tab: w.tab, deadlineMs: 800 }))).toBe('limit')
+    expect(w.fixture.operate).toHaveBeenCalledTimes(1)
+    w.door.sent(ETH_ADDRESS_0, first, 'not-sent')
+    expect(w.ledger.heldAt(KEY, 7)).toBe(true)
+  })
+
+  it('is not signed at a nonce that a payment holds with a probe of its own after the person let go of the site\'s hold on it', async () => {
+    const w = await world(7)
+    w.fixture.auto.answer = 'confirm'
+    const first = await w.send() as Uint8Array
+    w.pool(first)
+    w.ledger.letGo(txidOf(first))
+    w.ledger.take(KEY, 7)
+    w.ledger.hold(KEY, 7, w.time.now() + 90_000, { txid: `0x${'7'.repeat(64)}`, settled: async () => false })
+    expect(await codeOf(w.fixture.call('ETH_0_1', 'signTransaction', [named(7)], { tab: w.tab, deadlineMs: 800 }))).toBe('limit')
+    expect(w.fixture.operate).toHaveBeenCalledTimes(1)
+  })
+
+  it('is not signed at a nonce a payment holds after the hold of a sheet nobody answered ran out, and that sheet\'s late end does not let go of the payment\'s hold', async () => {
+    const w = await world(7)
+    const claim = await w.door.claim({ chainId: 1, origin: SITE, address: ETH_ADDRESS_0, latest: async () => 7, signal: new AbortController().signal, waiting: () => {} })
+    w.time.advance(UNCONFIRMED_HOLD_MS + 1)
+    w.inFlight(7)
+    w.fixture.auto.answer = 'confirm'
+    expect(await codeOf(w.fixture.call('ETH_0_1', 'signTransaction', [named(7)], { tab: w.tab, deadlineMs: 800 }))).toBe('limit')
+    expect(w.fixture.sheets).toHaveLength(0)
+    claim.unsigned()
+    expect(w.ledger.heldAt(KEY, 7)).toBe(true)
+  })
+
   it('goes at once when only its own earlier transactions hold the address, which is a speed-up, a cancel or the next transaction of an app', async () => {
     const w = await world(7)
     w.fixture.auto.answer = 'confirm'
