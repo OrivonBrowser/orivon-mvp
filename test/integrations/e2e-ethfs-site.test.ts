@@ -186,6 +186,8 @@ it('plans a folder before anything is asked, stores it after one confirmation, a
 
   // What this browser remembers only says where to start: with its record gone, the same folder opens from its manifest, by name, as a tree of addresses.
   await view.evaluate(() => { localStorage.clear() })
+  await go('#/open')
+  await view.waitForSelector('#open-target')
   await go('#/uploads')
   await view.waitForSelector('.empty')
   expect(await textOf('.empty')).toContain('Nothing uploaded from this browser yet')
