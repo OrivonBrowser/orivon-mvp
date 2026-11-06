@@ -126,7 +126,7 @@ export function sparedNoter (pastCapOnly: (origin: string) => boolean = () => fa
 }
 
 export interface SharedLibrariesDeps {
-  readonly integrations: () => Pick<IntegrationsService, 'entries' | 'privateSession' | 'holdsUnreadable'> | undefined
+  readonly integrations: () => Pick<IntegrationsService, 'entries' | 'privateSession' | 'holdsUnreadable' | 'blockedFiles'> | undefined
   readonly libraries: () => Pick<LibraryStore, 'forgetSite' | 'list'> | undefined
   /** The ids of the integrations the person ticked. */
   readonly chosen: readonly string[]
@@ -142,7 +142,8 @@ const NO_ROOM_TO_FORGET = 'The list of shared libraries had no room to record th
 /**
  * The step that takes the site out of the users of the shared copies it was served, sparing those of the libraries that stay installed. A site that
  * holds a row this build cannot read is left as it is: that row may be one of its libraries, or an integration that uses one, and its copy is not
- * told from the others. A list with no room to protect what dropping the site takes out keeps those entries with no site (`forgetSite`); one that cannot be written at
+ * told from the others. While a file of the registry cannot be used no library is removed, so every installed library's copy is spared and the site leaves the
+ * others. A list with no room to protect what dropping the site takes out keeps those entries with no site (`forgetSite`); one that cannot be written at
  * all is not changed, and the person is told so and where the copies are listed, never that the Delete finished.
  */
 export function sharedLibrariesStep (deps: SharedLibrariesDeps): DeleteStep {
@@ -157,11 +158,17 @@ export function sharedLibrariesStep (deps: SharedLibrariesDeps): DeleteStep {
         if (libraries?.list().some((copy) => copy.usedBy.includes(origin) && !staying.has(copy.sha256)) === true) deps.spared(origin)
         return
       }
-      try {
-        await libraries?.forgetSite(origin, sparedCopies(registry, origin, deps.chosen, deps.named))
-      } catch (error) {
-        throw error instanceof NoRoomToProtect ? new Told(NO_ROOM_TO_FORGET) : error
+      const forget = async (spare: ReadonlySet<string>): Promise<void> => {
+        try {
+          await libraries?.forgetSite(origin, spare)
+        } catch (error) {
+          throw error instanceof NoRoomToProtect ? new Told(NO_ROOM_TO_FORGET) : error
+        }
       }
+      // A file of the registry that cannot be used makes every removal refuse, so each library the site has stays installed whatever the question named: its copy is
+      // spared, and the site still leaves the users of every copy no installed library keeps. Nothing is spared for a row that may be unread, so `spared` is not called.
+      if ((registry?.blockedFiles().length ?? 0) > 0) return await forget(sparedCopies(registry, origin, [], new Set()))
+      await forget(sparedCopies(registry, origin, deps.chosen, deps.named))
     }
   }
 }
@@ -282,7 +289,7 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
  * The two kinds of step that can spare what a row this build cannot read may own, built over one `sparedNoter`: a Delete that spares in both says
  * so once. The runner builds them through here, so the report cannot lose the note by wiring one of them to nothing.
  */
-export function stepsThatSpare (deps: Omit<IntegrationStepsDeps, 'spared'> & { readonly pastCapOnly: (origin: string) => boolean }, shared: Pick<SharedLibrariesDeps, 'libraries' | 'named'>): { readonly integration: IntegrationSteps, readonly sharedLibraries: DeleteStep } {
+export function stepsThatSpare (deps: Omit<IntegrationStepsDeps, 'spared' | 'integrations'> & { readonly pastCapOnly: (origin: string) => boolean, readonly integrations: () => (Pick<IntegrationsService, 'unreadPrincipalsOf'> & NonNullable<ReturnType<SharedLibrariesDeps['integrations']>>) | undefined }, shared: Pick<SharedLibrariesDeps, 'libraries' | 'named'>): { readonly integration: IntegrationSteps, readonly sharedLibraries: DeleteStep } {
   const spared = sparedNoter(deps.pastCapOnly)
   return {
     integration: integrationSteps({ ...deps, spared }),

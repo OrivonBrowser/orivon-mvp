@@ -1,7 +1,7 @@
 // A JSON file of the integrations stores, read as untrusted text: the person can edit it, a crash can cut it, a later
 // build can have written a newer version of it. A file that is there but cannot be used is copied beside itself, so
 // whatever the person could mend is not lost when the store writes the file again.
-import { closeSync, existsSync, fsyncSync, lstatSync, openSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { accessSync, closeSync, constants, fsyncSync, lstatSync, openSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 
@@ -130,16 +130,34 @@ function parseFailure (error: unknown): string {
   return `${error instanceof Error ? error.name : 'not JSON'}${at === undefined ? '' : ` at position ${at}`}`
 }
 
-const copyName = (path: string, n: number): string => n === 0 ? `${path}.corrupt` : `${path}.corrupt-${String(n)}`
+/** What a stamp is made of, and what is left of a name after `prefix` and no stamp: nothing, or a number (`.corrupt`, `.corrupt-<n>`). */
+const STAMP_SUFFIX = /^[0-9A-Za-z_-]*$/
+const NUMBER_SUFFIX = /^(?:-[0-9]+)?$/
+
+/**
+ * The names in the folder of `path` that a copy of it made by `copyBeside` can have: `prefix`, then only what a stamp is made of, or, when `stamped` is false, nothing or a
+ * number (a `.bak` or a `.corrupt-mine` the person made is no copy of ours). The one place the names are told, so what the copier counts and what is listed cannot differ.
+ */
+function copyNamesBeside (path: string, prefix: string, stamped: boolean): string[] {
+  const suffix = stamped ? STAMP_SUFFIX : NUMBER_SUFFIX
+  return readdirSync(dirname(path)).filter((name) => name.startsWith(prefix) && suffix.test(name.slice(prefix.length)))
+}
+
+const corruptPrefix = (path: string): string => `${basename(path)}.corrupt`
 
 /** The copies `readStoredFile` made beside `path` of files it could not use, newest first. Only the names it writes are looked for. */
 export function corruptCopiesOf (path: string): string[] {
+  let names: string[]
+  try {
+    names = copyNamesBeside(path, corruptPrefix(path), false)
+  } catch {
+    return []
+  }
   const found: Array<{ readonly copy: string, readonly at: number, readonly n: number }> = []
-  for (let n = 0; n < MAX_COPIES; n += 1) {
-    const copy = copyName(path, n)
-    if (!existsSync(copy)) continue
+  for (const name of names) {
+    const copy = join(dirname(path), name)
     try {
-      found.push({ copy, at: statSync(copy).mtimeMs, n })
+      found.push({ copy, at: statSync(copy).mtimeMs, n: Number(/-(\d+)$/.exec(name)?.[1] ?? 0) })
     } catch {
       // A copy that cannot be looked at is not listed.
     }
@@ -158,24 +176,72 @@ function holdsBytes (copy: string, bytes: Buffer): boolean {
 }
 
 /**
- * Whether the name `name` beside `path` can be a copy of it that a store made: it is `prefix` and then only what a stamp or a number is made of (a `.bak` the person made is no
- * copy of ours), it is a plain file, not a link, and it is not the file itself under another name (a hard link changes with the file), and it holds exactly `bytes`.
+ * Writes the entries of the folder at `dir` to disk, so a new name or a rename in it survives a crash right after. Best effort: Windows cannot open a folder, and
+ * some filesystems refuse, and the entry is there already.
  */
-function isCopyHolding (path: string, prefix: string, name: string, bytes: Buffer): boolean {
-  if (!isCopyName(name, prefix)) return false
+export function fsyncFolder (dir: string): void {
+  let fd: number
   try {
-    const copy = join(dirname(path), name)
-    const info = lstatSync(copy)
+    fd = openSync(dir, 'r')
+  } catch {
+    return
+  }
+  try {
+    fsyncSync(fd)
+  } catch {
+    // Nothing to undo: only the durability of the entry across a crash in the next moments is lost.
+  } finally {
+    closeSync(fd)
+  }
+}
+
+/**
+ * Whether the name `name` beside `path` can hold a copy of it before any byte is read: a plain file, not a link, not the file itself under another name (a hard link changes
+ * with the file), of `size` bytes. `isCopyHolding` and `noCopyCause` both ask it, so they count the same.
+ */
+function mayHoldCopy (path: string, name: string, size: number): boolean {
+  try {
+    const info = lstatSync(join(dirname(path), name))
     const original = statSync(path)
-    return info.isFile() && !(info.ino === original.ino && info.dev === original.dev) && holdsBytes(copy, bytes)
+    return info.isFile() && !(info.ino === original.ino && info.dev === original.dev) && info.size === size
   } catch {
     return false
   }
 }
 
-const isCopyName = (name: string, prefix: string): boolean => name.startsWith(prefix) && /^[0-9A-Za-z_-]*$/.test(name.slice(prefix.length))
+/** Whether the name `name` beside `path` is a copy of it that a store made, holding exactly `bytes`. */
+const isCopyHolding = (path: string, name: string, bytes: Buffer): boolean => mayHoldCopy(path, name, bytes.length) && holdsBytes(join(dirname(path), name), bytes)
 
-/** Writes `bytes` to a file at `copy` that does not exist yet, flushes it to the disk and reads it back; throws EEXIST when the name is taken, and leaves no copy that does not hold the bytes. */
+/** Why no copy of a file can be made beside it. `gone` is a file that is not there any more. */
+export type NoCopyCause = 'gone' | 'too-large' | 'unreadable' | 'copies-used-up' | 'not-written'
+
+/**
+ * Why a copy of the file at `path` cannot be made beside it, without making or reading one; undefined when one can. A file that is gone, past the size read, not a
+ * file or not readable, and a folder whose names for copies are all taken by copies of other bytes. A copy that is there and of the same size is not looked into
+ * (`mayHoldCopy`): the press that needs it checks the bytes.
+ */
+export function noCopyCause (path: string): NoCopyCause | undefined {
+  let size: number
+  try {
+    const info = statSync(path)
+    if (!info.isFile()) return 'unreadable'
+    if (info.size > MAX_FILE_BYTES) return 'too-large'
+    accessSync(path, constants.R_OK)
+    size = info.size
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'gone' : 'unreadable'
+  }
+  let names: string[]
+  try {
+    names = copyNamesBeside(path, corruptPrefix(path), false)
+  } catch {
+    return 'unreadable'
+  }
+  if (names.length < MAX_COPIES) return undefined
+  return names.some((name) => mayHoldCopy(path, name, size)) ? undefined : 'copies-used-up'
+}
+
+/** Writes `bytes` to a file at `copy` that does not exist yet, flushes it and its folder to the disk and reads it back; throws EEXIST when the name is taken, and leaves no copy that does not hold the bytes. */
 export function writeCopy (copy: string, bytes: Buffer): void {
   const fd = openSync(copy, 'wx', 0o600)
   try {
@@ -192,19 +258,34 @@ export function writeCopy (copy: string, bytes: Buffer): void {
     rmSync(copy, { force: true })
     throw new Error('the copy does not hold the bytes of the file')
   }
+  fsyncFolder(dirname(copy))
+}
+
+/**
+ * The name of the copy of the file at `path` that stands beside it already under `prefix` (and `stamp`, as `copyBeside` reads the two): a plain file, not a link, not the
+ * file itself under another name, holding the same bytes. Undefined when none does, when the file is past the size read, or when the folder cannot be listed. Writes nothing.
+ */
+export function copyHolding (path: string, prefix: string, stamp: string): string | undefined {
+  try {
+    if (statSync(path).size > MAX_FILE_BYTES) return undefined
+    const bytes = readFileSync(path)
+    return copyNamesBeside(path, prefix, stamp !== '').find((name) => isCopyHolding(path, name, bytes))
+  } catch {
+    return undefined
+  }
 }
 
 /**
  * Keeps a copy of the file at `path` beside it, named `prefix` and `stamp`, and leaves the file where it is: the one copier of the stores. A file beside it that holds the
- * same bytes is the copy (an earlier start made it), a name that other bytes, a folder or a file that cannot be read stands at is passed over for a numbered one, a copy is
- * written to the disk and read back before it counts, and one that cannot be made throws. Returns the name of the copy.
+ * same bytes is the copy (an earlier start made it; `copyHolding`), a name that other bytes, a folder or a file that cannot be read stands at is passed over for a numbered
+ * one, a copy is written to the disk with its folder and read back before it counts, and one that cannot be made throws. Returns the name of the copy.
  */
 export function copyBeside (path: string, prefix: string, stamp: string): string {
   if (statSync(path).size > MAX_FILE_BYTES) throw new Error('the file is too large to copy')
   const bytes = readFileSync(path)
   const folder = dirname(path)
-  const have = readdirSync(folder).filter((name) => isCopyName(name, prefix))
-  const same = have.find((name) => isCopyHolding(path, prefix, name, bytes))
+  const have = copyNamesBeside(path, prefix, stamp !== '')
+  const same = have.find((name) => isCopyHolding(path, name, bytes))
   if (same !== undefined) return same
   if (have.length >= MAX_COPIES) throw new Error('the copies beside it are used up')
   for (let n = 0; n < MAX_COPIES; n += 1) {
@@ -219,10 +300,18 @@ export function copyBeside (path: string, prefix: string, stamp: string): string
   throw new Error('the copies beside it are used up')
 }
 
+/**
+ * Keeps a copy of the file at `path` beside it under the names `readStoredFile` gives its copies (`<name>.corrupt`, then `<name>.corrupt-<n>`), so `corruptCopiesOf`
+ * finds it; a copy of the same bytes that stands there is the copy. Returns the name of the copy, written to disk. Throws when none can be made.
+ */
+export function copyOfUnusable (path: string): string {
+  return copyBeside(path, corruptPrefix(path), '')
+}
+
 /** Copies the file at `path` beside itself (`corruptCopiesOf` lists the copies), and says whether the copy was made: a store writes over the file only when it was. */
 export function setAside (path: string, why: string, log: Log, cause: Unusable = 'not-json', ownNote = false): StoredFile {
   try {
-    copyBeside(path, `${basename(path)}.corrupt`, '')
+    copyOfUnusable(path)
     log(`[integrations] ${path} ${why}; a copy is kept beside it`)
     return { kind: 'unreadable', kept: true, cause }
   } catch (error) {

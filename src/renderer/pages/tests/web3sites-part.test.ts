@@ -220,6 +220,29 @@ describe('Web3sitesPart.forgetLink', () => {
   })
 })
 
+describe('Web3sitesPart.forgetLink when main refuses', () => {
+  const answering = (reply: unknown) => vi.fn(async (_domain: string, command: { type: string }): Promise<unknown> => command.type === 'list' ? { apps: [], identity: 'keychain' } : reply)
+
+  it('keeps the words main gave for the kind of link until the next press', async () => {
+    const request = answering({ ok: false, reason: 'list-unreadable', detail: 'Orivon cannot use your choices for the built-in integrations.' })
+    const part = new Web3sitesPart({ request } as unknown as OrivonInternal, () => {})
+    await part.forgetLink('https://torrent.example', 'magnet')
+    expect(part.linkRefused.get('https://torrent.example|magnet')).toBe('Orivon cannot use your choices for the built-in integrations.')
+    request.mockImplementation(async (_domain: string, command: { type: string }) => command.type === 'list' ? { apps: [], identity: 'keychain' } : { ok: true })
+    await part.forgetLink('https://torrent.example', 'magnet')
+    expect(part.linkRefused.size).toBe(0)
+  })
+
+  it('says a plain refusal, or a request that failed, in words of its own', async () => {
+    const part = new Web3sitesPart({ request: answering({ ok: false }) } as unknown as OrivonInternal, () => {})
+    await part.forgetLink('https://torrent.example', 'magnet')
+    expect(part.linkRefused.get('https://torrent.example|magnet')).toBe('Orivon could not take that back. Try again.')
+    const closed = new Web3sitesPart({ request: vi.fn(async (_domain: string, command: { type: string }) => { if (command.type === 'list') return { apps: [], identity: 'keychain' }; throw new Error('closed') }) } as unknown as OrivonInternal, () => {})
+    await closed.forgetLink('https://torrent.example', 'magnet')
+    expect(closed.linkRefused.get('https://torrent.example|magnet')).toBe('Orivon could not take that back. Try again.')
+  })
+})
+
 describe('Web3sitesPart.openLinkSchemes', () => {
   it('shows the Link schemes list of Integrations in the Settings page itself, and asks main for nothing', () => {
     const request = vi.fn(async () => undefined)

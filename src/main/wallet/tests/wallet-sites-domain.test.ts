@@ -42,7 +42,7 @@ async function rig (options: { privateSession?: boolean, extraLists?: readonly A
   const revoked: Array<[string, string]> = []
   const icons = new Map<string, string>()
   const asked: QuestionSpec[] = []
-  const state = { answer: CANCELLED, revokeFails: false, groups: ['addresses'] }
+  const state = { answer: CANCELLED, revokeFails: false, groups: ['addresses'], defaultRefused: false }
   const installed = options.installedAccount
   const base: WalletService = installed === undefined
     ? fixture.service
@@ -92,7 +92,8 @@ async function rig (options: { privateSession?: boolean, extraLists?: readonly A
         revoked.push([origin, code])
         holding.get(code)?.delete(origin)
       },
-      setDefault: (code, listId) => integrations.change((entries) => makeDefault(entries, { id: listId, key: code })).ok,
+      setDefault: (code, listId) => state.defaultRefused ? 'list-unreadable' : integrations.change((entries) => makeDefault(entries, { id: listId, key: code })).ok,
+      defaultRefused: (code, listId) => state.defaultRefused || integrations.wouldRefuse((entries) => makeDefault(entries, { id: listId, key: code })) === 'list-unreadable',
       favicon: (origin) => icons.get(origin) ?? null,
       display: (origin) => origin.replace('https://', '')
     }
@@ -438,6 +439,18 @@ describe('the default list', () => {
     expect(listing.cryptos.find((panel: Reply) => panel.code === ETH).lists.map((list: Reply) => list.id)[0]).toBe(LEGACY)
   })
 
+  it('refuses before the question, with the reason, when a file of the registry cannot be used, and changes nothing', async () => {
+    const r = await rig()
+    await r.join(site('a'))
+    const before = await r.addressOf(site('a'))
+    r.state.answer = PRESSED
+    r.state.defaultRefused = true
+    expect(await r.send({ type: 'lists.setDefault', code: ETH, listId: LEGACY })).toEqual({ ok: false, reason: 'list-unreadable' })
+    expect(r.asked).toEqual([])
+    r.state.defaultRefused = false
+    expect(await r.addressOf(site('a'))).toBe(before)
+  })
+
   it('does not ask when the list is already the default', async () => {
     const r = await rig()
     expect(await r.send({ type: 'lists.setDefault', code: ETH, listId: METAMASK })).toEqual({ ok: true })
@@ -607,7 +620,7 @@ describe('before the wallet is ready', () => {
     const domain = walletDomain({
       keystore: r.keystore, privateSession: false, allowedInPrivate: () => true, vault: () => undefined, clipboard: { copy: async () => await Promise.resolve(true) },
       ask: async () => await Promise.resolve(CANCELLED), serving: async () => [], forget: () => {}, lockSigner: () => {},
-      sites: { service: () => undefined, triage: r.triage, connections: r.connections, signingLog: r.log, holders: () => [], groupsOf: () => [], revoke: () => {}, setDefault: () => false, favicon: () => null, display: (origin) => origin }
+      sites: { service: () => undefined, triage: r.triage, connections: r.connections, signingLog: r.log, holders: () => [], groupsOf: () => [], revoke: () => {}, setDefault: () => false, defaultRefused: () => false, favicon: () => null, display: (origin) => origin }
     })
     for (const type of ['addresses.list', 'connections.list', 'log.read']) expect(await domain.handle({ type }, caller())).toEqual({ ok: false, reason: 'unavailable' })
   })

@@ -70,7 +70,7 @@ describe('the step that forgets where the site was chosen to take links', () => 
     const forgotten: string[] = []
     const schemesOf = vi.fn(() => ['mailto', 'magnet'])
     const deps = {
-      schemes: { choicesOf: vi.fn(() => choices), forget: (scheme: string) => { forgotten.push(scheme) }, schemesOf },
+      schemes: { choicesOf: vi.fn(() => choices), forget: (scheme: string) => { forgotten.push(scheme); return true }, schemesOf },
       forgetDevices: vi.fn(),
       forgetRoute: vi.fn(),
       resetSettings: vi.fn()

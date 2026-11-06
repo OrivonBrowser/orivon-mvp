@@ -40,6 +40,8 @@ export interface NetworksEnv {
     readonly rows: () => readonly LoadRow[]
     /** Moves the two IPFS rows and leaves every other row and the order as they are. False when the registry refused. */
     readonly useIpfsSource: (source: 'node' | 'gateways') => boolean
+    /** Whether a file of the registry cannot be used, so the change above would be refused: the IPFS card holds its switch and says why. */
+    readonly unusable?: () => boolean
     readonly onChange: (listener: () => void) => () => void
   }
   readonly settings: {
@@ -176,7 +178,7 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
       now: now(),
       integrations: env.integrations?.list() ?? [],
       lightClient: { view: env.lightClient.view(), enabled: env.settings.get('web3.lightClient') === true, forcedOff: env.lightClient.forcedOff(), ...(lightProcess === undefined ? {} : { process: lightProcess }) },
-      ipfs: { ...node(env.ipfs, 'ipfs-node', SERVICE_NAMES.ipfs), enabled: order.find((row) => row.id === 'ipfs-node')?.mode !== 'off', gatewaysOn: order.some((row) => row.id === 'ipfs-gateways' && row.mode === 'on') },
+      ipfs: { ...node(env.ipfs, 'ipfs-node', SERVICE_NAMES.ipfs), enabled: order.find((row) => row.id === 'ipfs-node')?.mode !== 'off', gatewaysOn: order.some((row) => row.id === 'ipfs-gateways' && row.mode === 'on'), ...(env.loadOrder.unusable?.() === true ? { unusable: true } : {}) },
       swarm: { ...node(env.swarm, 'swarm-node', SERVICE_NAMES.swarm), enabled: env.settings.get('web3.swarmNode') === true },
       nym: { enabled: env.settings.get('network.nym.enabled') === true, ...(env.settings.isHeld?.('network.nym.enabled') === true ? { held: true } : {}), inUse: kind === 'nym' || env.nym.usedByRoutes?.() === true, ...insteadOf(kind, integration), state: env.nym.state(), tunnels: env.nym.tunnels(), ...(nymProcess === undefined ? {} : { process: nymProcess }) }
     }

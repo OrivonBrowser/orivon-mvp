@@ -14,12 +14,21 @@ export interface TunnelOfTable {
 /** Starts telling main how a page load stands: the steps it has, and each change after. */
 export type ProgressPost = (progress: LoadProgress, host: string, partition: string) => void
 
+/**
+ * How long after its mount is over a load nobody claimed is still the page load's. The request for a tab's document reaches the host over TLS,
+ * and the first visit's read of the manifest, started by the same navigation, can be over before it does; a read of the shell's own that came
+ * before the navigation is over by longer than this.
+ */
+export const JUST_OVER_MS = 3_000
+
 /** What the wait for a tunnel that has answered nothing yet says: the first connection through it is the slow one. */
 const CONNECTING_WORDS = 'Opening the first connection; this can take a minute or more'
 
 export class PageLoadSteps {
   /** The loads a page load claimed, whose steps `post` tells main. */
   private readonly claimed = new WeakSet<LoadProgress>()
+  /** When the mount of a load nobody had claimed was over. */
+  private readonly over = new WeakMap<LoadProgress, number>()
 
   /**
    * `post`: tells main of a claimed load. Absent: nothing is recorded (the reads of a principal's code are no page load).
@@ -32,30 +41,33 @@ export class PageLoadSteps {
     return this.post !== undefined && wanted ? new LoadProgress() : NO_PROGRESS
   }
 
-  /** Whether a page load claimed `progress`. */
-  isClaimed (progress: LoadProgress): boolean {
-    return this.claimed.has(progress)
-  }
-
   /** Starts telling main how `progress` stands, once. */
   claim (progress: LoadProgress, host: string, partition: string): LoadProgress {
     if (!this.claimed.has(progress)) {
       this.claimed.add(progress)
+      this.over.delete(progress)
       this.post?.(progress, host, partition)
     }
     return progress
   }
 
+  /** Whether a page load takes `progress` as its own: a load that has not ended, and not one whose mount nobody claimed was over for longer than `JUST_OVER_MS`. */
+  private takable (progress: LoadProgress): boolean {
+    if (progress.snapshot().ended !== undefined) return false
+    const over = this.over.get(progress)
+    return over === undefined || Date.now() - over <= JUST_OVER_MS
+  }
+
   /**
    * The record a page load is served, with the steps it lists its document in: those of the mount it starts or joins, claimed while the
-   * mount still goes so that main sees each step as it comes, and once it ended, the steps a shell read recorded on its own. A load a page
-   * load already ended is not told again: this document starts a load of its own, which has the page step only. A name that fails is told
-   * once, as the failure of the page load that found it.
+   * mount still goes so that main sees each step as it comes, and for `JUST_OVER_MS` after a mount nobody claimed is over. A load past that
+   * or ended is not told again: this document starts a load of its own, which has the page step only and begins now, since the steps of the
+   * earlier one began before the navigation. A name that fails is told once, as the failure of the page load that found it.
    */
   async forDocument<Record extends { readonly progress?: LoadProgress }> (progress: LoadProgress | undefined, settled: Promise<Record>, host: string, partition: string): Promise<Record> {
     if (this.post === undefined) return await settled
     const recording = progress !== undefined && progress !== NO_PROGRESS ? progress : undefined
-    const live = recording !== undefined && recording.snapshot().ended === undefined ? this.claim(recording, host, partition) : undefined
+    const live = recording !== undefined && this.takable(recording) ? this.claim(recording, host, partition) : undefined
     let record: Record
     try {
       record = await settled
@@ -64,9 +76,15 @@ export class PageLoadSteps {
       throw error
     }
     const kept = record.progress
-    const told = kept !== undefined && this.claimed.has(kept) && kept.snapshot().ended !== undefined
-    const mine = live ?? (kept !== undefined && !told ? this.claim(kept, host, partition) : this.claim(new LoadProgress(), host, partition))
+    const mine = live ?? this.claim(kept !== undefined && this.takable(kept) ? kept : new LoadProgress(), host, partition)
     return mine === kept ? record : { ...record, progress: mine }
+  }
+
+  /** A mount is over. One no page load claimed has its tunnel wait let go of, and is noted as over, for `takable`. */
+  finished (progress: LoadProgress, stopConnecting: () => void): void {
+    if (this.claimed.has(progress)) return
+    stopConnecting()
+    this.over.set(progress, Date.now())
   }
 
   /**

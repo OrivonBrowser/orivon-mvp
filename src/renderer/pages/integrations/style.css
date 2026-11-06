@@ -169,6 +169,11 @@
   .blocked-file p { margin: 0; overflow-wrap: anywhere; }
   .blocked-file code { font-size: 13px; }
   .blocked-file-confirm { color: var(--wink-strong); }
+  /* The files a new list set aside, below the cards: kept, and listed. */
+  .set-aside { display: grid; gap: 8px; margin-top: 26px; }
+  .set-aside-title { margin: 0; font-size: 15px; font-weight: 600; }
+  .set-aside p { margin: 0; font-size: 14px; }
+  .set-aside .blocked-files { margin-top: 2px; }
 
   /* Add from a site, top right. */
   .add-from-site { display: grid; justify-items: end; gap: 6px; }

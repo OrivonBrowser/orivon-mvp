@@ -214,4 +214,51 @@ for (const scheme of SCHEMES) {
       await closeElectron(app)
     }
   }, QA_TEST_TIMEOUT_MS)
+
+  it(`orivon://integrations/health says to move a file by hand when Orivon has no copy of it to keep, and offers no new list (${scheme})`, async () => {
+    const large = (dir: string): void => {
+      mkdirSync(join(dir, 'integrations'), { recursive: true })
+      writeFileSync(join(dir, 'integrations', 'installed.json'), ' '.repeat(8 * 1024 * 1024 + 1))
+    }
+    const { app, chrome } = await launchShell({ scheme, seedProfile: large })
+    try {
+      await runPhase('visual state of a list kept as it is that cannot be copied', async (check) => {
+        await describeBuiltIns(app, ALL_BUILT_INS)
+        const page = await openIntegrations(app, chrome, '/health')
+        check('the entry says to move the file by hand', await waitFor(async () => (await page.locator('.blocked-file-by-hand').count()) === 1))
+        await page.evaluate(() => { window.scrollTo(0, 0) })
+        await page.mouse.move(1270, 20)
+        await state(check, app, `integrations-health-list-kept-by-hand-${scheme}`, {
+          expected: `orivon://integrations/health is open with "Health" selected and an amber dot after its name. The first framed card has a round letter tile at the left and the bold title "Your integrations are kept as they are", and under its paragraph of words a thin line separates one entry for the file: "integrations/installed.json" in a monospace face and a grey "· the list of integrations you installed". Under it a paragraph of whole words reads: "${blockedItem('installed.json', undefined, 'too-large').byHand}" Under the paragraph one small button "Show the file" and no "Start with a new list" button. At the bottom of the card, one small button "Report this problem". The words wrap inside the card, the cards share the same left and right edges, and nothing overlaps or is cut.`,
+          action: 'Started a profile whose integrations/installed.json is larger than the 8 MB Orivon reads, so no copy of it is made, and opened Health.'
+        })
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it(`orivon://integrations/health lists the files a new list set aside, with their copy, after Orivon starts again (${scheme})`, async () => {
+    const bytes = JSON.stringify({ version: 2, entries: [{ id: `${SITE}#newer`, origin: SITE, future: true }] })
+    const kept = (dir: string): void => {
+      mkdirSync(join(dir, 'integrations'), { recursive: true })
+      writeFileSync(join(dir, 'integrations', 'installed.json.set-aside-20260101T000000Z'), bytes)
+      writeFileSync(join(dir, 'integrations', 'installed.json.corrupt'), bytes)
+    }
+    const { app, chrome } = await launchShell({ scheme, seedProfile: kept })
+    try {
+      await runPhase('visual state of the Health view that lists a file set aside', async (check) => {
+        const page = await openIntegrations(app, chrome, '/health')
+        check('the file set aside is listed', await waitFor(async () => (await page.locator('.set-aside .blocked-file').count()) === 1))
+        await page.evaluate(() => { const content = document.querySelector('.content'); content?.scrollTo(0, content.scrollHeight) })
+        await page.mouse.move(1270, 20)
+        await state(check, app, `integrations-health-set-aside-${scheme}`, {
+          expected: 'orivon://integrations/health is open and scrolled to its end: "Health" is selected with an amber dot in the types down the left, a column of framed cards of rows that need setup ends above the smaller bold heading "Lists you started over from", and under that heading a grey paragraph reads "Orivon kept each of these files when you started with a new list. The version of Orivon that can read one can use it again once you name it back. Orivon never deletes them.", and under a thin line one entry: "integrations/installed.json.set-aside-20260101T000000Z" in a monospace face, a grey line "A copy of it stands beside it: installed.json.corrupt" with the name in a monospace face, and one small button "Show the file". No card has a switch. The words wrap inside the page and nothing overlaps or is cut.',
+          action: 'Started a profile that holds a file set aside by an earlier start and the copy of its bytes, with no list that cannot be used, and opened Health.'
+        })
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
 }

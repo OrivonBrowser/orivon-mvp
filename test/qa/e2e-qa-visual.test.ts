@@ -129,7 +129,7 @@ for (const scheme of SCHEMES) {
         await (dashboardOf(app) as Page).waitForLoadState('load')
         await (dashboardOf(app) as Page).waitForSelector('html[data-settled="1"]')
         await state(check, app, `dashboard-startup-${scheme}`, {
-          expected: 'New-tab dashboard: wallpaper, the Orivon mark and name, a search box, then an "Orivon Featured" row of five tiles (Explore, WebTorrent, ASGARDEX, Ledger Wallet, The Lounge) that have icons and labels, then a "Widgets" heading with the one dim sentence "No widgets yet. Web3sites can offer widgets: add one from the site\'s info panel." under it, and no other block under that; a small pill button with a bug icon and the text "Report a bug" in the bottom left corner of the page, under the rows and over none of them; in a window too short for the rows, the lower part is cut at the window edge and scrolls; one tab titled "New Tab" in the strip; toolbar with back, forward and reload dimmed.',
+          expected: 'New-tab dashboard: wallpaper, the Orivon mark and name, a search box, then an "Orivon Featured" row of five tiles (Explore, WebTorrent, ASGARDEX, Ledger Wallet, The Lounge) that have icons and labels, then a "Widgets" heading with the one dim sentence "No widgets yet. Web3sites can offer widgets: add one from the site\'s info panel." under it, and no other block under that; a small pill button with a bug icon and the text "Report a bug" in the bottom left corner of the page, under the rows and over none of them; in a window too short for the rows, the lower part is cut at the window edge and scrolls; one tab titled "New Tab" in the strip; toolbar with back and forward dimmed and reload enabled.',
           action: 'Launched a fresh profile and waited for the dashboard to load and draw its rows.'
         })
 
@@ -161,7 +161,7 @@ for (const scheme of SCHEMES) {
         await chrome.click('#web3-score-btn')
         expect(await popupSized(app, 'overlay=web3-score')).toBe(true)
         await state(check, app, `web3-score-card-${scheme}`, {
-          expected: 'A card under the shield at the left of the address bar, headed "Web3 Score" beside a grey shield: one sentence on what the shield shows, then four rows, Level 1 to Level 4, each with a shield in its colour (red, orange, yellow, green), a Web2, Web2.5, Web2.5 or Web3 mark and one line of meaning; a note led by a gray "Web?" mark on a Level 2 site no provider has scored yet; a note on which levels this computer checks, and two links, "Choose a score provider" and "How scores work". Nothing is cut and the card sits inside the window.',
+          expected: 'A card under the shield at the left of the address bar, headed "Web3 Score" beside a grey shield: one sentence on what the shield shows, then four rows, Level 1 to Level 4, each with a shield in its colour (red, orange, yellow, green), a Web2, Web2.5, Web2.5 or Web3 mark and one line of meaning; one note under the rows, "Orivon checks Levels 1 and 2 on this computer. Levels 3 and 4 come from the score provider you choose; until it has judged a site, the mark reads" followed by a small gray "Web?" mark and a full stop; and two links, "Choose a score provider" and "How scores work". Nothing is cut and the card sits inside the window.',
           action: 'Clicked the shield button on the new tab.'
         })
         await chrome.click('#web3-score-btn')
@@ -204,7 +204,7 @@ for (const scheme of SCHEMES) {
           expected: 'orivon://history is open with its search box and buttons, and an empty-state message because nothing was visited.',
           action: 'Opened orivon://history on a fresh profile.'
         })
-        const extensionsPage = await openInternal(app, chrome, 'integrations', '/type/extension')
+        const extensionsPage = await openInternal(app, chrome, 'settings', '/integrations/type/extension')
         await extensionsPage.waitForSelector('.ext-view .ext-list')
         await state(check, app, `extensions-page-empty-${scheme}`, {
           expected: 'The Extensions type of orivon://settings/integrations is open: the Settings sidebar with Extensions marked under Integrations, the title "Extensions" and its line, the tabs "My extensions" and "Keyboard shortcuts", the "Developer mode" switch and the "Install from file" button, and one card for uBlock Origin with the chip "Built in", the line "Off." and a "Turn on" button, since no extension is installed on a fresh profile that has not been given the one Orivon ships.',
