@@ -5441,3 +5441,31 @@ PT-IX-03-1  A group lists the rows that serve its code as real rows, and one swi
   Evidence:  A screenshot of the page after steps 1, 2 and 3 on each system, and the screen reader's reading of the two Helios rows
   Status:    open
 ````
+
+### LP-03 Built-in resolvers and sources say what they are doing
+
+````
+PT-LP-03-1  A real load of vitalik.eth on a fresh profile says which Ethereum node is asked and the block it proved, then names the IPFS source, in order, with the time ticking, on Windows and macOS
+  Added:     2026-11-06, LP-03, branch wip/int-LP-03
+  Check:     That the loading screen of a real .eth load shows the name step's line in the words of the node the person chose (Helios syncing, then the block it proved), then the content step of the IPFS source by its row name with its own line, in that order, with each step's time counting up every second, and that no line shows an address, a path, a query or a key.
+  Why here:  The unit tests prove each provider's lines against fakes and a fake clock. Only a real run shows the light client's first sync on a fresh profile taking seconds, the real block number moving, the lines reading in order at the screen's size, and the node's own wait for a block it has to look up.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile, Helios on and Orivon's IPFS node on. Open a new tab and type vitalik.eth, then watch the loading screen from its first frame until the page shows (a screen recording is enough).
+  Steps:     1. Read the current step while the name resolves. 2. Read it again once the light client has proved a block. 3. Read the current step once the name has resolved and the IPFS source is loading. 4. Reload the tab while it is still loading, then read the screen after the page shows.
+  Expected:  Step 1: the step is ENS, its line reads Helios is syncing with the Ethereum network with the seconds so far, or Asking Helios for the latest Ethereum block, and its time counts up each second. Step 2: the line reads Reading the records at block N (proven by Helios), N within a few blocks of the chain's head on a block explorer. Step 3: the step is the IPFS row's name (IPFS Orivon's IPFS node), its line names Orivon's IPFS node and, when the root is checked first, its bytes and 1 block checked; the ENS step is listed as done before it. Step 4: nothing of a previous load's lines remains on the new load, and after the page shows no line is left on the screen.
+  Failure:   A line naming 127.0.0.1, a port, https://, a ? or a long key: a provider said an address. The ENS line still reading Asking Helios after the block was proved: the report did not reach the node. A count that stops rising while blocks are fetched, or a screen that updates more than four times a second: the pace is not kept. Blocks counting up while the document itself is fetched are not shown by this build, since the content step ends when the source is mounted and the document is the next step's; that is not a failure of this entry.
+  Evidence:  A screen recording of the load on each system, and the read of the three lines above
+  Status:    open
+````
+
+````
+PT-LP-03-2  The first load through a tunnel that has not carried anything yet lists the wait for it first
+  Added:     2026-11-06, LP-03, branch wip/int-LP-03
+  Check:     That a page load in a tunnel's profile, started before the tunnel has carried a request, lists Connecting through the tunnel's name as its first step, running while the tunnel comes up, and ends it when the tunnel carries its first request; that a second load through the same tunnel lists none; and that the step does not outlive a load that failed.
+  Why here:  The unit tests use a meter that carries when told to. Only a real Nym or SOCKS5 tunnel shows how long the first connection takes (a minute or more for Nym), which request is the first it carries, and what the screen reads while the name and the tunnel are both being waited on.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and Nym switched on in Settings under Tunnels; then the same with a SOCKS5 proxy of your own that is not running. Open a site in the tunnel's profile that loads from IPFS.
+  Steps:     1. Open the site the first time after starting the browser and read the ruler and the current step from the first frame. 2. Wait for the page, then open another site in the same profile. 3. With the proxy not running, open a site in its profile and wait for the error page.
+  Expected:  Step 1: the ruler starts with Connection, the step is Nym with the line Opening the first connection; this can take a minute or more, and it reads connected once the first request is carried, while the Name step runs beside it. Step 2: the second load lists no Connection step. Step 3: the load fails, the Connection step reads stopped, and nothing is left running.
+  Failure:   A Connection step on the second load: the meter was not marked up. A Connection step that stays running after the page shows: it is not ended with the mount. The tunnel named as the wrong one: the table was given another's name.
+  Evidence:  A screenshot of the first frame, one after a minute, and the page after step 2, on each system
+  Status:    open
+````

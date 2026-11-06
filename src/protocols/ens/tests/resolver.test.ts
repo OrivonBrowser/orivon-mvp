@@ -223,6 +223,22 @@ describe('the ENS resolver', () => {
     expect(response).toContain('feed')
   })
 
+  it('says which host an offchain lookup goes to, and returns to the block it reads at, without the lookup address', async () => {
+    const gateway = 'https://gateway.example/{sender}/{data}.json?key=secret'
+    const query = { sender: RESOLVER_ADDRESS, urls: [gateway], data: '0xabcdef' } as const
+    const callData = encodeFunctionData({ abi: batchGatewayAbi, functionName: 'query', args: [[query]] })
+    const offchain = revert(encodeErrorResult({ abi: universalResolverAbi, errorName: 'OffchainLookup', args: [UNIVERSAL_RESOLVER, ['x-batch-gateway:true'], callData, '0x12345678', '0x99'] }))
+    const final = answering(IPFS_CONTENTHASH, 'name.offchain.eth')
+    const p = provider((call) => {
+      if (call.data.startsWith('0x12345678')) return final(call)
+      throw offchain
+    })
+    const lines: string[] = []
+    await resolverOf({ provider: p, ccipRequest: async () => '0xfeed' }).resolve('name.offchain.eth', undefined, (line) => { lines.push(line) })
+    const reading = 'Reading the records at block 20,000,000 (proven by Helios)'
+    expect(lines).toEqual(['Asking Helios for the latest Ethereum block', reading, 'Following an offchain lookup at gateway.example', reading])
+  })
+
   it('makes at most its budget of offchain queries, however many a batch names', async () => {
     const queries = Array.from({ length: 40 }, (_, i) => ({ sender: RESOLVER_ADDRESS, urls: [`https://g${String(i)}.example/{data}`], data: '0xab' } as const))
     const callData = encodeFunctionData({ abi: batchGatewayAbi, functionName: 'query', args: [queries] })

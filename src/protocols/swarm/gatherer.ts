@@ -4,7 +4,9 @@
 import { CID } from 'multiformats/cid'
 import { ResolutionError } from '../resolution/records.js'
 import type { NameRecord, PointerStep } from '../resolution/records.js'
-import type { DataGatherer, DdocReport, GatherRange, GatheredFile, MountedSite, Refusal } from '../resolution/providers.js'
+import type { DataGatherer, DdocReport, GatherRange, GatheredFile, MountHints, MountedSite, Refusal } from '../resolution/providers.js'
+import { PieceTally } from '../resolution/piece-tally.js'
+import { rowWordsOf } from '../resolution/load-order.js'
 import { pathSegments } from '../resolution/path-segments.js'
 import { firstStep } from '../resolution/pointer-chain.js'
 import { BlockCache, NO_BLOCK_MEMORY } from '../gateways/cache.js'
@@ -55,7 +57,14 @@ export interface SwarmGathererOptions {
   readonly memory?: BlockMemory
   /** Where a chunk read from the node is checked against its address (the store behind `memory` has its own). Unset, in the thread that reads it. */
   readonly checker?: ChunkChecker
+  /** How a load that is watched names this source in the lines it reports, in the words a person reads. Unset: the node by its row's name. */
+  readonly sourceName?: string
+  /** The clock the pace of those lines follows. Default: the system's. */
+  readonly now?: () => number
 }
+
+/** What Swarm's pieces are called in a progress line. */
+const CHUNKS = { one: 'chunk', many: 'chunks' } as const
 
 const DEFAULT_INDEX_DOCUMENT = 'index.html'
 /** A media type, optionally with a charset: nothing a header could be split on. */
@@ -142,18 +151,34 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
   return {
     id: 'swarm',
     supports: (records) => swarmRecord(records) !== undefined,
-    async mount (name, records, signal = new AbortController().signal, partition?: string): Promise<MountedSite> {
+    async mount (name, records, signal = new AbortController().signal, partition?: string, hints?: MountHints): Promise<MountedSite> {
       const record = swarmRecord(records)
       if (record === undefined) throw new ResolutionError('unsupported', `no record of ${name} names Swarm content`)
       if (deps === undefined) throw new ResolutionError('unavailable', 'this build has no Swarm node to load from yet, so Swarm content cannot be opened')
       const startedAt = Date.now()
+      const report = hints?.report
+      const sourceNamed = options.sourceName ?? rowWordsOf('swarm-node')?.source ?? 'your Swarm node'
+      const pieces = report === undefined ? undefined : new PieceTally(report, CHUNKS, () => sourceNamed, options.now)
       const node = startNode(options.beforeMount, signal)
       const fromDisk = newTally()
-      if (options.holdMounts === true) await node.ready(signal, fromDisk)
+      let saidWaiting = false
+      /** Says once that the node is still starting, when it is: a read that finds it ready says nothing. */
+      const sayWaiting = (on: NodeStart): void => {
+        if (report === undefined || saidWaiting || !on.waiting()) return
+        saidWaiting = true
+        report(`Waiting for ${sourceNamed} to start`)
+      }
+      if (options.holdMounts === true) {
+        sayWaiting(node)
+        await node.ready(signal, fromDisk)
+      }
       const sourceOf = (tally: Tally, waitingOn: NodeStart): ChunkSource => {
-        const ready = async (reader: AbortSignal): Promise<void> => { await waitingOn.ready(reader, tally) }
+        const ready = async (reader: AbortSignal): Promise<void> => {
+          sayWaiting(waitingOn)
+          await waitingOn.ready(reader, tally)
+        }
         const checking: ChunkDeps = { ...deps, checker: tallied(options.checker ?? CHECK_HERE, tally.checks) }
-        return partition === undefined ? new ChunkSource(checking, NO_BLOCK_MEMORY, '', ready) : new ChunkSource(checking, counted(memory, tally), partition, ready)
+        return partition === undefined ? new ChunkSource(checking, NO_BLOCK_MEMORY, '', ready, pieces) : new ChunkSource(checking, counted(memory, tally), partition, ready, pieces)
       }
       const source = sourceOf(fromDisk, node)
       const refusals: Refusal[] = []
@@ -183,6 +208,8 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
           }
         }
         // Nothing usable is kept, so the answer is the network's, and the node has to be there to give it.
+        report?.(`Asking ${sourceNamed} for the newest update of a feed`)
+        sayWaiting(node)
         await node.ready(signal, fromDisk)
         const resolved = await resolveFeed(feed, deps, options.feedIndexes, signal, onRefusal)
         if (keeping !== undefined && partition !== undefined) keeping.keep(feed, partition, resolved)
@@ -192,6 +219,7 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
       let root = rootOf(record)
       const pointers: PointerStep[] = [firstStep(name, record)]
       let indexDocument = DEFAULT_INDEX_DOCUMENT
+      report?.(`Reading the site's index from ${sourceNamed}`)
       for (let hops = 0; ; hops++) {
         const entry = await lookup(root, '/', loaderFor(signal), limits.maxNodesPerLookup, false)
         const feed = feedOf(entry?.metadata)
@@ -204,6 +232,7 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
         pointers.push(resolved.step)
         root = resolved.root
       }
+      pieces?.flush()
       options.log?.(`swarm: a site mounted in ${String(Date.now() - startedAt)} ms (${nodeNote(fromDisk)}, ${String(pointers.length - 1)} feeds followed${keptNote(fromKept)}${fromDisk.checks.describe()}${diskNote(fromDisk.chunks)})`)
       let failedResource: string | undefined
 
@@ -252,6 +281,8 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
             file = await openUnchecked(path, range, openSignal, sourceOf(fileDisk, waitingOn), sourceOf(fromDisk, waitingOn))
           } catch (error) {
             return noteFailure(error, path)
+          } finally {
+            pieces?.flush()
           }
           const body = file.body
           const openedAt = Date.now()
@@ -267,6 +298,8 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
                 if (read >= LOGGED_FILE_BYTES) options.log?.(`swarm: a file read, ${String(read)} bytes in ${String(Date.now() - openedAt)} ms${fileDisk.waitedMs === undefined ? '' : `, ${nodeNote(fileDisk)}`}${fileDisk.checks.describe()}${diskNote(fileDisk.chunks)}`)
               } catch (error) {
                 noteFailure(error, path)
+              } finally {
+                pieces?.flush()
               }
             })()
           }

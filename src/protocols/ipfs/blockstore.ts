@@ -13,16 +13,23 @@ import { BlockCache } from '../gateways/cache.js'
 import type { BlockMemory } from '../gateways/cache.js'
 import type { Fetch, GatewayPool } from '../gateways/gateways.js'
 import type { IpfsLimits } from './limits.js'
+import type { PieceTally } from '../resolution/piece-tally.js'
 
 export class BlockSource {
+  private readonly served: ((gateway: string) => void) | undefined
+
   constructor (
     private readonly fetch: Fetch,
     private readonly pool: GatewayPool,
     readonly limits: IpfsLimits,
     private readonly cache: BlockMemory = new BlockCache(),
     /** The partition the blocks are kept in and fetched for, which holds its share of the pool's slots; none when empty. */
-    private readonly partition = ''
-  ) {}
+    private readonly partition = '',
+    /** Counts each block this source takes from a gateway, for a load whose steps are listed; absent for one nobody watches. */
+    private readonly tally?: PieceTally
+  ) {
+    this.served = tally === undefined ? undefined : (gateway) => { tally.answeredBy(gateway) }
+  }
 
   /** Throws a ResolutionError: `unsupported` for a CID this build cannot
    * verify at all, `unverifiable` once a gateway has lied or a block
@@ -32,13 +39,15 @@ export class BlockSource {
     const cached = this.cache.recall(this.partition, key)
     if (cached !== undefined) return cached
 
-    const deps: FetchDeps = { fetch: this.fetch, pool: this.pool, limits: this.limits, ...(this.partition !== '' && { partition: this.partition }) }
+    const deps: FetchDeps = { fetch: this.fetch, pool: this.pool, limits: this.limits, ...(this.partition !== '' && { partition: this.partition }), ...(this.served !== undefined && { served: this.served }) }
     const shared = this.cache.share(this.partition, key, async (sharedSignal, sharedOnRefusal) => {
       const bytes = await fetchVerifiedBlock(cid, deps, sharedSignal, sharedOnRefusal)
       this.cache.remember(this.partition, key, bytes)
       return bytes
     })
-    return await shared.join(signal, onRefusal)
+    const bytes = await shared.join(signal, onRefusal)
+    this.tally?.add(bytes.length)
+    return bytes
   }
 }
 

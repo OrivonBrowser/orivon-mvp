@@ -29,6 +29,39 @@ describe('a route with a declared profile', () => {
     expect(route.firstWait(10_000)).toBe(route.wait(10_000))
   })
 
+  it('tells whoever waits for it the first time it carries a request, once', () => {
+    const route = new RouteMeter(TUNNEL_PROFILE)
+    const heard: string[] = []
+    expect(route.carried()).toBe(false)
+    route.whenCarried(() => { heard.push('first') })
+    route.whenCarried(() => { heard.push('second') })
+    route.observeFirstByte(1_000)
+    route.observeFirstByte(1_000)
+    route.markUp()
+    expect(route.carried()).toBe(true)
+    expect(heard).toEqual(['first', 'second'])
+  })
+
+  it('tells a listener that comes after the route is up at once, and one that stopped waiting never', () => {
+    const route = new RouteMeter(TUNNEL_PROFILE)
+    const heard: string[] = []
+    const stop = route.whenCarried(() => { heard.push('stopped') })
+    stop()
+    route.markUp()
+    route.whenCarried(() => { heard.push('late') })
+    expect(heard).toEqual(['late'])
+  })
+
+  it('goes up even when a listener throws', () => {
+    const route = new RouteMeter(TUNNEL_PROFILE)
+    const heard: string[] = []
+    route.whenCarried(() => { throw new Error('a watcher broke') })
+    route.whenCarried(() => { heard.push('after') })
+    route.markUp()
+    expect(route.carried()).toBe(true)
+    expect(heard).toEqual(['after'])
+  })
+
   it('never goes under the floor it declared, and a fast route is not stretched', () => {
     const fast = new RouteMeter({ id: 'quick', roundTripMs: 50, coldStartMs: 0, bytesPerSecond: 1e9 })
     expect(fast.wait(10_000)).toBe(10_000)
