@@ -195,9 +195,10 @@ it('lists installed extensions with their updater sentence, toggles one off, rem
     expect(await settings.locator('#row-apps-extensions-pin-new input[type="checkbox"]').isChecked()).toBe(false)
     await shoot(settings, 'settings-apps')
     await settings.fill('input.search', 'addons')
-    await waitFor(async () => (await settings.locator('.hit').count()) === 3)
-    // The two Extensions rows of Web3sites, and the Extensions button's row in Appearance.
-    expect(await settings.locator('.hit').count()).toBe(3)
+    await waitFor(async () => (await settings.locator('.hit').count()) === 4)
+    // The two Extensions rows of Web3sites, the Extensions button's row in Appearance and the Extensions place of Integrations.
+    expect(await settings.locator('.hit').count()).toBe(4)
+    expect(await settings.locator('.hit .hit-section', { hasText: /^Integrations$/ }).count()).toBe(1)
     await settings.fill('input.search', '')
   } finally {
     await closeElectronApp(app)
