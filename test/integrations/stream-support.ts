@@ -118,8 +118,13 @@ export async function watchUnhandled (site: AppServer, view: Page): Promise<void
   })
 }
 
+/** What `watchUnhandled` heard; a page that is not listening is an error, not an empty list, so a check on it cannot pass for nothing. */
 export async function unhandled (site: AppServer, view: Page): Promise<string[]> {
-  return await pageCall(site, view, () => [...((window as unknown as { __unhandled?: string[] }).__unhandled ?? [])])
+  return await pageCall(site, view, () => {
+    const heard = (window as unknown as { __unhandled?: string[] }).__unhandled
+    if (heard === undefined) throw new Error('the page is not listening for unhandled rejections')
+    return [...heard]
+  })
 }
 
 /**

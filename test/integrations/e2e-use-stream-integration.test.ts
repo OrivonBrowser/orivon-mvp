@@ -8,7 +8,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { PIPE_CODE, STREAM_CODE, cancelRun, ended, launchStreams, nodeWhen, runWhen, startRun, unhandled } from './stream-support.js'
+import { PIPE_CODE, STREAM_CODE, cancelRun, ended, launchStreams, nodeWhen, runWhen, startRun, unhandled, watchUnhandled } from './stream-support.js'
 import type { StreamRun } from './stream-support.js'
 
 let run: StreamRun
@@ -29,6 +29,7 @@ const ask = async (key: string, fn: string, args: readonly unknown[], options: P
 
 it('[app:use-stream-through-an-integration] an integration that asks for a stream, inside the call it answers or on its own behalf, reads it with for await in its host document and streams what it read, and the page that asked reads the numbers in order and then the final value', async () => {
   await run.reset()
+  await watchUnhandled(asker.site, asker.view)
 
   const shape = await ask('inside', 'pipe', [4, 20], { watchResult: true })
   expect(shape).toEqual({ promise: false, iterable: true, sealed: true })
@@ -50,6 +51,7 @@ it('[app:use-stream-through-an-integration] an integration that asks for a strea
 
 it('[app:use-stream-cancel-crosses-an-integration] leaving the loop of a stream that crosses an integration ends the integration\'s own stream and reaches the page that answers the source', async () => {
   await run.reset()
+  await watchUnhandled(asker.site, asker.view)
 
   await ask('early', 'pipe', [1000, 100], { leaveAfter: 2, watchResult: true })
   const early = await runWhen(asker.site, asker.view, 'early', (seen) => ended(seen) && seen.result !== 'pending')

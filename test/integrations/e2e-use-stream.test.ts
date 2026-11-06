@@ -12,7 +12,7 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { callCode, closeSiteInfo, openSiteInfo } from './use-support.js'
-import { STREAM_CODE, cancelRun, ended, launchStreams, nodeWhen, readRun, runWhen, startRun, unhandled } from './stream-support.js'
+import { STREAM_CODE, cancelRun, ended, launchStreams, nodeWhen, readRun, runWhen, startRun, unhandled, watchUnhandled } from './stream-support.js'
 import type { StreamRun } from './stream-support.js'
 
 let run: StreamRun
@@ -126,6 +126,7 @@ it('[app:use-stream-falls-back-before-first-item] a provider that fails before i
 
 it('[app:use-stream-unread-leaves-no-rejection] a stream that fails, one that is cancelled and one whose result nobody reads raise no unhandled rejection in the page', async () => {
   await run.reset()
+  await watchUnhandled(asker.site, asker.view)
   await run.setMode('a', 'drop')
   await ask('unread-failure', 'count', [1, 3])
   expect((await runWhen(asker.site, asker.view, 'unread-failure', ended)).loop).toBe('error:unavailable')
