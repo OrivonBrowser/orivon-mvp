@@ -131,8 +131,10 @@ export async function reportedAgent (app: ElectronApplication, chrome: Page): Pr
   await page.waitForSelector('#report-what')
   let last: AgentReport | undefined
   expect(await waitFor(async () => {
-    const text = await page.locator('#report-preview').textContent()
-    const report = JSON.parse(text ?? '{}') as { diagnostics?: { browser?: { aiAgent?: AgentReport } } }
+    const text = (await page.locator('#report-preview').textContent()) ?? ''
+    // The preview is empty until main has built the report, which it does shortly after the page loads.
+    if (text.trim() === '') return false
+    const report = JSON.parse(text) as { diagnostics?: { browser?: { aiAgent?: AgentReport } } }
     last = report.diagnostics?.browser?.aiAgent
     return last !== undefined
   })).toBe(true)

@@ -50,7 +50,12 @@ async function reached (run: (config: { kinds: readonly Kind[], ports: unknown, 
 }
 
 it('[app:ai-agent-panel-beside-page-framed-by-browser] [app:ai-agent-off-by-default-stop-and-switch-end-its-work] the AI agent is off in a fresh profile, adding it turns agents on, its panel opens beside the page under the browser\'s frame in every window with no network, and Stop and the switch end its work', async () => {
-  await runPhase('ai-agent-panel', async (check) => {
+  await runPhase('ai-agent-panel', async (record) => {
+    // Each check is also printed as it is made, so a step that throws later still leaves the verdicts before it.
+    const check = (name: string, pass: boolean, detail?: string): void => {
+      console.log(`${pass ? 'ok    ' : 'NOT OK'} ${name}`)
+      record(name, pass, detail)
+    }
     let rig: Rig | undefined
     let app: ElectronApplication | undefined
     try {
