@@ -126,6 +126,7 @@ describe('Bitcoin after a swap: the planner reserves the payment at a rate above
   }
 
   it('is paid by the executor at a rate that rose within the margin, and refused at one far above it, with that holding', async () => {
+    expect(laterLegRate(RATE), 'the payment is priced above the rate read').toBeGreaterThan(RATE)
     const need = await least()
     expect(need).toBeGreaterThan(0)
     expect(await offeredAfterSwap(rig(), [need - 1])).toBe(false)

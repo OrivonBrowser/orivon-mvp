@@ -157,6 +157,7 @@ describe('a fee that rises before a later leg', () => {
   it('is paid by the executor wherever the fee has risen within what was reserved, and refused above it before anything is signed', async () => {
     // After the first leg the paying address holds what the leg delivered and the Ether the plan kept back for this one.
     const within = RESERVE / 26_250n
+    expect(within, 'the reserve admits a fee above the one read').toBeGreaterThan(FEES.maxFeePerGas)
     for (const [maxFeePerGas, paid] of [[FEES.maxFeePerGas, true], [within, true], [within + 1n, false]] as const) {
       const r = rig()
       r.eth.world.coin = amount + RESERVE
