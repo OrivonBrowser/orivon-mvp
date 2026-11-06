@@ -224,6 +224,85 @@ describe('the nonce ledger', () => {
     })
   })
 
+  describe('a payment queued behind another payment\'s turn', () => {
+    /** A turn of `k` that lasts until `finish` is called. */
+    function turn () {
+      const time = fakeTime()
+      const ledger = createNonceLedger(time.now, time.after)
+      let finish: () => void = () => {}
+      const running = ledger.exclusive('k', async () => { await new Promise<void>((resolve) => { finish = resolve }) })
+      return { time, ledger, running, finish: () => { finish() } }
+    }
+    const outcomeOf = async (run: Promise<unknown>): Promise<string> => await run.then(() => 'began', (caught: unknown) => caught instanceof AddressHeldError ? 'held' : (caught as LegError).kind)
+
+    it('tells that it waits while it is queued and that it does not at its turn', async () => {
+      const { ledger, running, finish } = turn()
+      await later(5)
+      const events: string[] = []
+      const queued = ledger.exclusive('k', async () => { events.push('turn') }, undefined, (waiting) => { events.push(waiting ? 'waits' : 'does not wait') })
+      await later(5)
+      expect(events).toEqual(['waits'])
+      finish()
+      await running
+      await queued
+      expect(events).toEqual(['waits', 'does not wait', 'turn'])
+    })
+
+    it('ends by the longest a payment waits, counted from its call, and leaves the turn it waited for undisturbed', async () => {
+      const { time, ledger, running, finish } = turn()
+      await later(5)
+      const calls: boolean[] = []
+      let began = false
+      const queued = outcomeOf(ledger.exclusive('k', async () => { began = true }, undefined, (waiting) => { calls.push(waiting) }))
+      await later(5)
+      time.advance(HOLD_WAIT_MS - 1)
+      await later(5)
+      expect(calls).toEqual([true])
+      time.advance(1)
+      expect(await queued).toBe('held')
+      expect(calls).toEqual([true, false])
+      expect(began).toBe(false)
+      finish()
+      await running
+      expect(await ledger.exclusive('k', async () => 'free')).toBe('free')
+    })
+
+    it('counts the time it was queued against the wait for a hold it then meets, with no stop in what it tells', async () => {
+      const { time, ledger, running, finish } = turn()
+      await later(5)
+      const calls: boolean[] = []
+      const queued = outcomeOf(ledger.exclusive('k', async () => 'began', undefined, (waiting) => { calls.push(waiting) }))
+      await later(5)
+      time.advance(HOLD_WAIT_MS - 30_000)
+      ledger.take('k', 5)
+      ledger.hold('k', 5, time.now() + 600_000)
+      finish()
+      await running
+      await later(5)
+      expect(calls).toEqual([true])
+      time.advance(29_999)
+      await later(5)
+      expect(calls).toEqual([true])
+      time.advance(1)
+      expect(await queued).toBe('held')
+      expect(calls).toEqual([true, false])
+    })
+
+    it('leaves at once, as a payment that is cancelled, with nothing told after', async () => {
+      const { ledger, running, finish } = turn()
+      await later(5)
+      const cancel = new AbortController()
+      const calls: boolean[] = []
+      const queued = outcomeOf(ledger.exclusive('k', async () => 'began', cancel.signal, (waiting) => { calls.push(waiting) }))
+      await later(5)
+      cancel.abort()
+      expect(await queued).toBe('unavailable')
+      expect(calls).toEqual([true, false])
+      finish()
+      await running
+    })
+  })
+
   it('tells when it starts and stops waiting, whichever way the wait ends', async () => {
     const time = fakeTime()
     const ledger = createNonceLedger(time.now, time.after)

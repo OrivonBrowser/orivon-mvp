@@ -1,17 +1,20 @@
 // Ethereum nonces are given out one at a time for each paying address and chain. A payment holds its place from the moment it reads
 // the nonce until the signature is made or refused, so two tabs paying at once sign one after the other, and the second reads the
-// first's nonce as used. A nonce that was used stays used here until the chain's own count passes it. A payment signed and held unsent
-// can hold its address: a payment begun from it meanwhile waits, before it reads the nonce, for the hold to be let go or to run out
-// (but for two minutes at most from its call), since a later nonce taken behind an unsent one is stuck if that one never goes.
+// first's nonce as used. A sequence of sends and receipt waits (a swap's allowances and its swap, the steps of an installed facilitator) is one
+// place: it is held through all of them, and what it depends on is read inside it. A nonce that was used stays used here until the chain's
+// own count passes it. A payment signed and held unsent, or a deposit sent and not yet in a block, can hold its address: a payment begun from it
+// meanwhile waits, before it reads the nonce, for the hold to be let go or to run out; and a payment queued behind another's place waits for that
+// place to end. Either wait is two minutes at most from the call, since a later nonce taken behind an unsent one is stuck if that one never goes.
 
 import { AddressHeldError, LegError } from './executor.js'
 
 export interface NonceLedger {
   /**
-   * Runs `work` alone for `key`, after every earlier run for `key` has ended; `floor` is the lowest nonce the earlier payments left free. While a hold on
-   * `key` is in force it waits for the hold to be let go or to run out, for at most `HOLD_WAIT_MS` from this call (then it throws `AddressHeldError`), and for
-   * no longer than `signal` allows (then it throws `unavailable`, at once, also while it is queued behind earlier runs, which go on undisturbed). Nothing is
-   * signed meanwhile. `waiting` is told `true` when it starts to wait for a hold and `false` when it stops.
+   * Runs `work` alone for `key`, after every earlier run for `key` has ended; `floor` is the lowest nonce the earlier payments left free. It waits for
+   * the earlier runs and, while a hold on `key` is in force, for the hold to be let go or to run out: for at most `HOLD_WAIT_MS` from this call in all
+   * (then it throws `AddressHeldError`, and the run it waited for goes on undisturbed), and for no longer than `signal` allows (then it throws
+   * `unavailable`, at once, also while it is queued). Nothing is signed meanwhile. `waiting` is told `true` when it starts to wait, for a run or for a
+   * hold, and `false` when it stops.
    */
   exclusive: <T>(key: string, work: (floor: number) => Promise<T>, signal?: AbortSignal, waiting?: (waiting: boolean) => void) => Promise<T>
   /** Records that `nonce` is spoken for. */
@@ -75,34 +78,30 @@ export function createNonceLedger (now: () => number = Date.now, after: After = 
     })
   }
 
-  async function waitForHolds (key: string, signal: AbortSignal | undefined, began: number, waiting: ((waiting: boolean) => void) | undefined): Promise<void> {
-    let told = false
-    try {
-      for (;;) {
-        const until = soonest(key)
-        if (until === undefined) return
-        if (signal?.aborted === true) throw new LegError('unavailable', 'the payment was cancelled while it waited for an earlier one from this address to be sent')
-        const patience = began + HOLD_WAIT_MS - now()
-        if (patience <= 0) throw new AddressHeldError()
-        if (!told) { told = true; waiting?.(true) }
-        await pause(key, Math.min(until - now(), patience), signal)
-      }
-    } finally {
-      if (told) waiting?.(false)
+  async function waitForHolds (key: string, signal: AbortSignal | undefined, began: number, tell: (waiting: boolean) => void): Promise<void> {
+    for (;;) {
+      const until = soonest(key)
+      if (until === undefined) return
+      if (signal?.aborted === true) throw new LegError('unavailable', 'the payment was cancelled while it waited for an earlier one from this address to be sent')
+      const patience = began + HOLD_WAIT_MS - now()
+      if (patience <= 0) throw new AddressHeldError()
+      tell(true)
+      await pause(key, Math.min(until - now(), patience), signal)
     }
   }
 
-  /** Resolves with `true` if `signal` aborts before `turn` ends; its listener is gone once either has happened. */
-  async function leftBefore (turn: Promise<unknown>, signal: AbortSignal): Promise<boolean> {
+  /** How a wait for `turn` ended: the turn ended, `signal` aborted, or `ms` passed. The listener and the timer are gone once any has happened. */
+  async function behind (turn: Promise<unknown>, signal: AbortSignal | undefined, ms: number): Promise<'ended' | 'aborted' | 'late'> {
     let leave: () => void = () => {}
-    const aborted = new Promise<boolean>((resolve) => {
-      if (signal.aborted) { resolve(true); return }
-      const onAbort = (): void => { resolve(true) }
-      signal.addEventListener('abort', onAbort, { once: true })
-      leave = () => { signal.removeEventListener('abort', onAbort) }
+    const interrupted = new Promise<'aborted' | 'late'>((resolve) => {
+      if (signal?.aborted === true) { resolve('aborted'); return }
+      const onAbort = (): void => { resolve('aborted') }
+      signal?.addEventListener('abort', onAbort, { once: true })
+      const cancel = after(Math.max(0, ms), () => { resolve('late') })
+      leave = () => { signal?.removeEventListener('abort', onAbort); cancel() }
     })
     try {
-      return await Promise.race([turn.then(() => false), aborted])
+      return await Promise.race([turn.then(() => 'ended' as const), interrupted])
     } finally {
       leave()
     }
@@ -113,12 +112,25 @@ export function createNonceLedger (now: () => number = Date.now, after: After = 
       const began = now()
       const earlier = tails.get(key)
       const run = (async (): Promise<Awaited<ReturnType<typeof work>>> => {
-        // A payment cancelled while it is queued leaves at once; the runs ahead of it go on, and the ones behind wait for them (below).
-        if (earlier !== undefined) {
-          if (signal === undefined) await earlier
-          else if (await leftBefore(earlier, signal)) throw new LegError('unavailable', 'the payment was cancelled before it was signed')
+        let told = false
+        const tell = (on: boolean): void => {
+          if (on === told) return
+          told = on
+          waiting?.(on)
         }
-        await waitForHolds(key, signal, began, waiting)
+        try {
+          // A payment cancelled while it is queued leaves at once; the runs ahead of it go on, and the ones behind wait for them (below). One queued longer than
+          // a payment waits for a hold ends the same way: it is not begun, and says why.
+          if (earlier !== undefined) {
+            tell(true)
+            const left = await behind(earlier, signal, began + HOLD_WAIT_MS - now())
+            if (left === 'aborted') throw new LegError('unavailable', 'the payment was cancelled before it was signed')
+            if (left === 'late') throw new AddressHeldError()
+          }
+          await waitForHolds(key, signal, began, tell)
+        } finally {
+          tell(false)
+        }
         return await work(next.get(key) ?? 0)
       })()
       const tail = Promise.all([earlier, run.catch(() => undefined)]).then(() => undefined)

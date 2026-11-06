@@ -129,12 +129,12 @@ export class LegError extends Error {
   constructor (readonly kind: LegErrorKind, readonly reason: string) { super(reason) }
 }
 
-/** Why a payment waits for an address that another payment signed and has not sent yet, in Orivon's own words. */
-export const HELD_UNSENT_WORDS = 'an earlier payment from this address is signed and not sent yet'
+/** Why a payment waits for an address that another payment has not sent from yet (signed and held, or still being made), in Orivon's own words. */
+export const HELD_UNSENT_WORDS = 'an earlier payment from this address was not sent yet'
 
 /**
- * A payment could not begin because an earlier one from its address was still signed and unsent after the longest the ledger waits for it: nothing of
- * this leg was signed. The runner ends a first leg with its own reason, keeps its record and logs why, and parks a later one, so the person is told why and
+ * A payment could not begin because an earlier one from its address was still not sent after the longest the ledger waits for it, whether that one was held
+ * signed and unsent or its turn was still under way: nothing of this leg was signed. The runner ends a first leg with its own reason, keeps its record and logs why, and parks a later one, so the person is told why and
  * not that the network failed.
  */
 export class AddressHeldError extends LegError {
