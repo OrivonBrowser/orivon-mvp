@@ -29,6 +29,8 @@ import { typeWords } from './install-refusals.js'
 import { integrationNotes, integrationProblem } from './integration-problems.js'
 import { forgetHandler, sweepIdleChoices } from './link-scheme-rows.js'
 import { isVerifiedImplementation } from '../../integrations/grant-record.js'
+import { withMarks } from './integration-marks.js'
+import type { MarkFacts } from './integration-marks.js'
 import { defaultHealth, pageList, withBlockLists, withVerified } from './page-rows.js'
 import type { BlockListFacts, ModuleFacts } from './page-rows.js'
 
@@ -101,6 +103,8 @@ export interface IntegrationsDomainDeps {
   readonly paymentRules?: PaymentRulesSettings
   /** The per-provider switch "Use its block list". `set` answers whether the setting took it. Without it the rows have no switch. */
   readonly scoreFilters?: BlockListFacts & { readonly set: (id: string, on: boolean) => boolean }
+  /** What the Web3 Score providers say of each integration, as the mark its row wears. Without it the rows wear none. */
+  readonly marks?: MarkFacts
 }
 
 interface Request {
@@ -189,7 +193,8 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const entries = service.entries()
           const verified = new Set(entries.filter((row) => row.principal !== undefined && isVerifiedImplementation(service.grants.get(row.principal)?.conformance)).map((row) => row.id))
           const listed = withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf), (id) => verified.has(id))
-          return { ...(deps.scoreFilters === undefined ? listed : withBlockLists(listed, deps.scoreFilters)), ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }) }
+          const marked = deps.marks === undefined ? listed : withMarks(listed, entries, deps.marks)
+          return { ...(deps.scoreFilters === undefined ? marked : withBlockLists(marked, deps.scoreFilters)), ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }) }
         }
         case 'setScoreMix': {
           if (typeof request.on !== 'boolean') return INVALID
