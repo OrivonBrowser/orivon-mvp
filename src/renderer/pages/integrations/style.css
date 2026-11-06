@@ -194,6 +194,7 @@
 .dashboard-choice-off { color: var(--wdanger-text); font-size: 12.5px; }
 
 /* Models */
+.models [hidden] { display: none !important; }
 .models-add { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 12px; }
 .models-sheet:not(:empty) { margin: 0 0 16px; }
 .model-sheet .sheet-note { margin: 0; max-width: 720px; }

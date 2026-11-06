@@ -46,7 +46,7 @@ export class ModelsPane {
     this.fallback.setAttribute('aria-label', FALLBACK_TITLE)
     this.fallback.dataset['focus'] = 'models:fallback'
     this.fallback.addEventListener('change', () => { void this.setFallback(this.fallback.checked) })
-    this.slot.addEventListener('keydown', (event) => { if (event.key === 'Escape') { event.stopPropagation(); this.closeSheet() } })
+    this.slot.addEventListener('keydown', (event) => { if (event.key === 'Escape') { event.stopPropagation(); this.dismissSheet() } })
     this.head.append(h('h2', { className: 'type-title', textContent: 'Models' }), h('p', { className: 'type-blurb', textContent: MODELS_BLURB }))
     const fallback = h('section', { className: 'models-fallback' }, h('label', { className: 'check' }, this.fallback, h('span', { className: 'models-fallback-text' }, h('strong', { textContent: FALLBACK_TITLE }), h('span', { className: 'muted', textContent: FALLBACK_WORDS }))))
     this.element = h('div', { className: 'models' }, this.head, this.buttons, this.notice, this.slot, this.empty, this.rows, this.others, this.privateNote, fallback, this.live)
@@ -97,9 +97,19 @@ export class ModelsPane {
     this.notice.textContent = words ?? ''
   }
 
+  /** Takes the sheet away and draws the button that opened it as it was. */
   private closeSheet (): void {
+    const was = this.open
     this.open = null
     this.slot.replaceChildren()
+    if (was !== null && this.active) this.render()
+  }
+
+  /** The person left the sheet: the keyboard goes back to the button that opened it. */
+  private dismissSheet (): void {
+    const name = this.open?.name
+    this.closeSheet()
+    if (name !== undefined) this.focusOn(`models:add:${name}`, false)
   }
 
   private openSheet (name: SheetName): void {
@@ -110,11 +120,12 @@ export class ModelsPane {
     const sheet = SHEETS[name]({
       client: this.client,
       list,
-      close: () => { this.closeSheet() },
+      close: () => { this.dismissSheet() },
       connected: (words) => { this.closeSheet(); this.say(words, 'ok'); void this.load() }
     })
     this.open = { name, sheet }
     this.slot.replaceChildren(sheet.element)
+    this.render()
     sheet.focus()
   }
 
@@ -135,8 +146,8 @@ export class ModelsPane {
     busy: (id) => this.busy.has(id),
     move: (id, direction) => { void this.move(id, direction) },
     act: (id, action) => { void this.act(id, action) },
-    ask: (id) => { this.asking.add(id); this.render() },
-    cancel: (id) => { this.asking.delete(id); this.render() },
+    ask: (id) => { this.asking.add(id); this.render(); this.focusOn(`model:${id}:keep`, true) },
+    cancel: (id) => { this.asking.delete(id); this.render(); this.focusOn(`model:${id}:remove`, false) },
     remove: (id) => { void this.remove(id) }
   }
 
@@ -168,6 +179,11 @@ export class ModelsPane {
     const name = this.list?.rows.find((row) => row.id === id)?.name ?? 'The connection'
     this.asking.delete(id)
     if (await this.request(id, 'remove', {})) this.say(`Removed ${name}.`, 'ok')
+  }
+
+  /** Puts the keyboard on a control of the page: the safe answer of a question, scrolled into view, or the button that asked it. */
+  private focusOn (key: string, scroll: boolean): void {
+    this.element.querySelector<HTMLElement>(`[data-focus="${CSS.escape(key)}"]`)?.focus({ preventScroll: !scroll })
   }
 
   private signatureOf (model: RowModel): string {

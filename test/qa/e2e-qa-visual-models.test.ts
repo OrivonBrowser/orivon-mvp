@@ -83,6 +83,7 @@ for (const scheme of SCHEMES) {
         await placeFirst(running.app, home.id)
         await placeFirst(running.app, work.id)
         check('the two connections are listed', await waitFor(async () => await page.locator('.model-row').count() === 2))
+        check('the words for no connection are gone', !await page.locator('.models .empty-state').isVisible())
         expect((await running.chat(asker, 'script:plain')).final?.stopReason).toBe('end')
         check('the first connection shows the call it answered', await waitFor(async () => /^1 call today/.test(await rowOf(page, GOOD_NAMES[0]).locator('.model-usage').textContent() ?? '')))
         await state(check, running.app, `integration-models-connections-${scheme}`, {

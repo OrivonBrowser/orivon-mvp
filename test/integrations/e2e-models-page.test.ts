@@ -78,6 +78,7 @@ const placeAt = async (name: string, index: number): Promise<void> => {
 }
 
 it('[app:models-page-starts-empty-and-says-how-to-connect] with no connection the page says none is connected, offers the ways to connect one, names the rows of other integrations that also answer, and keeps the setting about who pays off', async () => {
+  expect(await page.locator('.models .empty-state').isVisible()).toBe(true)
   expect(await page.locator('.models .empty-state').textContent()).toContain('No model is connected')
   expect(await page.locator('.model-row').count()).toBe(0)
   const buttons = await page.locator('.models-add button').allTextContents()
@@ -92,6 +93,7 @@ it('[app:models-page-connects-an-api-key-and-never-shows-it-again] a key typed i
   const sheet = await openSheet(page, 'Add an API key')
   expect(await sheet.textContent()).toMatch(/never shown again/)
   expect(await sheet.locator('input[type=password]').count()).toBe(1)
+  expect(await sheet.locator('[aria-label="Address of the server"]').isVisible(), 'a hosted service has its own address: none is asked').toBe(false)
   await sheet.locator('button', { hasText: 'Cancel' }).click()
   await sheetOf(page).waitFor({ state: 'detached' })
 
@@ -112,6 +114,7 @@ it('[app:models-page-connects-an-api-key-and-never-shows-it-again] a key typed i
   expect(row).toContain('Connected')
   expect(row).toContain('Claude Fixture')
   expect(row).toContain('No calls today')
+  expect(await page.locator('.models .empty-state').isVisible(), 'the words for no connection are gone once there is one').toBe(false)
   expect(anthropic.requests.at(-1)?.headers['x-api-key'], 'the service was asked with the key').toBe(FIXTURE_KEY)
 
   expect(await page.content(), 'the key is nowhere in the page').not.toContain(FIXTURE_KEY)
@@ -125,6 +128,7 @@ it('[app:models-page-connects-an-api-key-and-never-shows-it-again] a key typed i
 it('[app:models-page-connects-a-server-on-this-computer-directly] the sheet of a server says it is reached directly, refuses an address that is neither this computer nor a home network before asking it anything, and connects one on loopback with no key and no charge', async () => {
   const sheet = await openSheet(page, 'Add a server on this computer')
   expect(await sheet.textContent()).toMatch(/directly/)
+  expect(await sheet.locator('[aria-label="Address of the server"]').isVisible(), 'a server is asked for its address').toBe(true)
   await sheet.locator('button', { hasText: 'Cancel' }).click()
 
   ollama.requests.length = 0
@@ -208,8 +212,8 @@ it('[app:models-page-says-how-a-connection-fails-in-words] a spent balance, a ke
   openai.requests.length = 0
   const broken = await run.chat(asker, 'script:plain')
   expect(broken.error).toBe('unavailable')
-  const failing = await textWhen(async () => await healthOf(page, ANTHROPIC), /^Failing since \d\d:\d\d/)
-  expect(failing).toMatch(/^Failing since \d\d:\d\d: the provider is asked too often or is busy$/)
+  const failing = await textWhen(async () => await healthOf(page, ANTHROPIC), /^Failing since (?:\d{4}-\d\d-\d\d )?\d\d:\d\d/)
+  expect(failing).toMatch(/^Failing since (?:\d{4}-\d\d-\d\d )?\d\d:\d\d: the provider is asked too often or is busy$/)
   expect(openai.requests.filter((request) => request.method === 'POST'), 'an answer that had begun is not repeated elsewhere').toHaveLength(0)
   await rowOf(page, ANTHROPIC).locator('button', { hasText: 'Check again' }).click()
   await textWhen(async () => await healthOf(page, ANTHROPIC), /^Connected$/)
@@ -256,7 +260,7 @@ it('[app:models-page-connects-the-persons-own-claude-code] the sheet looks for t
   expect(await waitFor(async () => (await rowNames(page))[0] === 'Claude Code')).toBe(true)
   expect((await run.chat(asker, 'script:plan-limit')).final?.stopReason, 'the call walked on to the next connection').toBe('end')
   const spent = await textWhen(async () => await healthOf(page, 'Claude Code'), /Usage limit reached/)
-  expect(spent).toMatch(/^Usage limit reached\. Orivon does not know when it lifts and asks again at \d\d:\d\d\.$/)
+  expect(spent).toMatch(/^Usage limit reached\. Orivon does not know when it lifts and asks again at (?:\d{4}-\d\d-\d\d )?\d\d:\d\d\.$/)
   expect(await buttonsOf(page, 'Claude Code')).toEqual(['Try again now', 'Disconnect'])
   await rowOf(page, 'Claude Code').locator('button', { hasText: 'Try again now' }).click()
   await textWhen(async () => await healthOf(page, 'Claude Code'), /^Usage limit reached\. Orivon asks again with the next call\.$/)
@@ -277,8 +281,10 @@ it('[app:models-page-remove-asks-once-and-takes-the-key-away] Remove says what i
   const question = await rowOf(page, OLLAMA).locator('.model-ask').textContent()
   expect(question).toMatch(/deletes its address and any key from this computer/)
   expect(question).toMatch(/place in the order/)
+  expect(await page.evaluate(() => document.activeElement?.textContent), 'the keyboard is on the safe answer').toBe('Keep it')
   await rowOf(page, OLLAMA).locator('.model-ask button', { hasText: 'Keep it' }).click()
   expect(await rowOf(page, OLLAMA).locator('.model-ask').count()).toBe(0)
+  expect(await page.evaluate(() => document.activeElement?.textContent), 'and goes back to the button that asked').toBe('Remove')
   expect(await connections()).toHaveLength(3)
 
   const anthropicId = await idOf(ANTHROPIC)
