@@ -118,7 +118,7 @@ it('shows every rule off, keeps the ones turned on in the profile, and shows the
     // A fee limit is typed first, then turned on; an amount that is not above zero is said in words and the switch stays off.
     await card(page, 'Bitcoin on-chain').locator('.rule-limit').fill('0')
     await switchOf(page, 'Bitcoin on-chain', 'in fees').click()
-    expect(await waitFor(async () => (await page.locator('.banner.error').textContent()) === FEE_WORDS)).toBe(true)
+    expect(await waitFor(async () => (await page.locator('.banner.error:not(.blocked)').textContent()) === FEE_WORDS)).toBe(true)
     expect(await isOn(page, 'Bitcoin on-chain', 'in fees')).toBe(false)
     await card(page, 'Ethereum payments').locator('.rule-limit').fill('4.50')
     await drawn(page, async () => { await switchOf(page, 'Ethereum payments', 'in fees').click() })
@@ -147,7 +147,7 @@ it('shows every rule off, keeps the ones turned on in the profile, and shows the
     }
     expect(named).toEqual([DIRECT_ID])
     await chipOf(DIRECT).click()
-    expect(await waitFor(async () => (await page.locator('.banner.error').textContent()) === 'Keep at least one facilitator, or turn this rule off.')).toBe(true)
+    expect(await waitFor(async () => (await page.locator('.banner.error:not(.blocked)').textContent()) === 'Keep at least one facilitator, or turn this rule off.')).toBe(true)
     expect(rulesOnDisk(profile)['lightning']).toEqual([{ kind: 'only-facilitators', ids: [DIRECT_ID] }])
     expect(mainOutput(first.app)).not.toContain('uncaught exception')
   } finally {

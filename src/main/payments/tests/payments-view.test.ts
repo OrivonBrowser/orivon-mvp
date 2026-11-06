@@ -115,6 +115,12 @@ describe('the words of a payment in progress', () => {
     expect(item?.now).toContain('boltz-swaps.json.unreadable-1')
   })
 
+  it('names the copy of a swaps file that is left where it is in the row of that file only, since the copies row says what the file no longer holds', () => {
+    const view = paymentsViewOf([], { ...none, swapsBlocked: true, swapsCanSetAside: true, asideSwaps: ['boltz-swaps.json.unreadable-1'] })
+    expect(view.items.map((item) => [item.id, item.actions])).toEqual([['swaps-file', ['set-aside']]])
+    expect(view.items[0]?.now).toContain('copy beside it')
+  })
+
   it('names the copies of the swaps file that were set aside, once, with nothing to press and without promising a refund', () => {
     const view = paymentsViewOf([], { ...none, asideSwaps: ['boltz-swaps.json.unreadable-1', 'boltz-swaps.json.unreadable-2'] })
     expect(view.items.map((item) => [item.id, item.actions])).toEqual([['swaps-aside', []]])

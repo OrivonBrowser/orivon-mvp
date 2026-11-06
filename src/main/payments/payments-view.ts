@@ -297,12 +297,13 @@ export function paymentsViewOf (payments: readonly StoredPayment[], context: Vie
     return { id: `unreadable-${String(at)}`, title: `A saved payment (${String(at + 1)}${id})`, status: 'stopped', legs: [], now: `${room ? ROOM_PAYMENT_WORDS : UNREAD_PAYMENT_WORDS}${tail}`, ifItStops: room ? ROOM_PAYMENT_IF_IT_STOPS : UNREAD_PAYMENT_IF_IT_STOPS, actions: ['dismiss'] }
   })
   const kept = context.keptSwaps ?? 0
+  // A file left where it is names its copy in its own row; the copies are listed apart only once the file is read or set aside.
   const aside = context.asideSwaps ?? []
   const notes: PaymentItemView[] = [
     ...(context.fileBlocked === true ? [{ id: 'payments-file', title: 'Saved payments', status: 'stopped' as const, legs: [], now: context.fileCanSetAside === true ? PAYMENTS_FOREIGN_WORDS : PAYMENTS_FILE_WORDS, ifItStops: context.fileCanSetAside === true ? PAYMENTS_FOREIGN_IF_IT_STOPS : 'Nothing was done with it.', actions: context.fileCanSetAside === true ? ['set-aside' as const] : [] }] : []),
     ...(context.swapsBlocked === true ? [{ id: 'swaps-file', title: 'Lightning swaps', status: 'stopped' as const, legs: [], now: context.swapsCanSetAside === true ? SWAPS_FOREIGN_WORDS : SWAPS_BLOCKED_NOTE, ifItStops: context.swapsCanSetAside === true ? SWAPS_FOREIGN_IF_IT_STOPS : 'Nothing was done with it.', actions: context.swapsCanSetAside === true ? ['set-aside' as const] : [] }] : []),
     ...(kept === 0 ? [] : [{ id: 'kept-swaps', title: 'Lightning swaps', status: 'stopped' as const, legs: [], now: keptSwapsWords(kept), ifItStops: KEPT_SWAPS_IF_IT_STOPS, actions: [] }]),
-    ...(aside.length === 0 ? [] : [{ id: 'swaps-aside', title: 'Lightning swaps', status: 'stopped' as const, legs: [], now: asideSwapsWords(aside), ifItStops: ASIDE_SWAPS_IF_IT_STOPS, actions: [] }])
+    ...(aside.length === 0 || context.swapsBlocked === true ? [] : [{ id: 'swaps-aside', title: 'Lightning swaps', status: 'stopped' as const, legs: [], now: asideSwapsWords(aside), ifItStops: ASIDE_SWAPS_IF_IT_STOPS, actions: [] }])
   ]
   return { items: [...items, ...unreadable, ...notes], active: payments.filter((payment) => isActive(payment)).length }
 }
