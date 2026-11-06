@@ -33,8 +33,8 @@ export function updateWords (update: EntryDetail['update']): string {
 export const heldBackWords = (update: EntryDetail['update']): string | undefined =>
   update.heldBack === undefined ? undefined : `A newer version of the site is not applied. ${update.heldBack}`
 
-/** 'Web3 Score L3 · Attila'. */
-export const scoreWords = (score: LevelFact): string => `Web3 Score L${String(score.level)} · ${score.by}`
+/** "Site's Web3 Score L3 · Attila": the score of the site that offered the integration, which is not the integration's own mark. */
+export const scoreWords = (score: LevelFact): string => `Site's Web3 Score L${String(score.level)} · ${score.by}`
 
 /** 'Ethereum network (read) · answered by Helios', or that the browser itself answers, or that nothing does. */
 export function useLine (use: DetailUse): string {

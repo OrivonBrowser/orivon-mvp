@@ -36,7 +36,7 @@ export function rowsOf (read: ConfirmText): Record<string, string> {
   return Object.fromEntries([...read.shellRows, ...read.payloadRows].map((row) => row.split(/: (.*)/s).slice(0, 2) as [string, string]))
 }
 
-/** Starts the call that draws the series' sheet, reads it, answers it, and returns what the page came to with the sheet as read. */
+/** Starts the call that plans the series, whose record then draws the sheet; reads the sheet, answers it, and returns what the page came to (the record, awaiting its confirmation) with the sheet as read. */
 export async function uploadWithSheet (app: ElectronApplication, where: Where, calls: readonly CodeStep[], answer: 'confirm' | 'reject'): Promise<{ run: CodeRun, read: ConfirmText }> {
   const pending = runCode(where.server, where.view, ETHFS, calls, { groups: where.groups })
   const sheet = await waitConfirm(app)
@@ -47,13 +47,13 @@ export async function uploadWithSheet (app: ElectronApplication, where: Where, c
   return { run: await pending, read }
 }
 
-/** Asks `uploadStatus` until the upload is no longer sending, and returns its last progress. */
+/** Asks `uploadStatus` until the upload is no longer awaiting its confirmation or sending, and returns its last progress. */
 export async function uploadEnded (where: Where, id: string, timeoutMs = 60_000): Promise<any> { // eslint-disable-line @typescript-eslint/no-explicit-any
   let progress: any // eslint-disable-line @typescript-eslint/no-explicit-any
   const ended = await waitFor(async () => {
     const run = await runCode(where.server, where.view, ETHFS, [{ fn: 'uploadStatus', args: [id] }], { groups: where.groups })
     progress = valueOf(run, 0)
-    return progress?.state !== undefined && progress.state !== 'sending'
+    return progress?.state !== undefined && progress.state !== 'sending' && progress.state !== 'awaiting-confirmation'
   }, timeoutMs)
   expect(ended, 'the upload ends').toBe(true)
   return progress

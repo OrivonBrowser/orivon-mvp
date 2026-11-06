@@ -130,7 +130,8 @@ it('[app:ethfs-0-1-uploads-a-folder-after-one-confirmation] shows the whole seri
   const { run, read } = await uploadWithSheet(app, where, [{ fn: 'uploadFolder', args: ['site', files] }], 'confirm')
   const progress = valueOf(run, 0)
   expect(steps(run)[0]).toMatchObject({ ok: true })
-  expect(progress.state).toBe('sending')
+  // The call answered once the series was planned; the sheet was asked by the record it made.
+  expect(progress.state).toBe('awaiting-confirmation')
   expect(progress.files.map((file: { filename: string }) => file.filename)).toEqual(['site/index.html', 'site/css/app.css', 'site/css/.ethfs-folder.json', 'site/.ethfs-folder.json'])
   const total = progress.steps.length
 
@@ -179,13 +180,16 @@ it('[app:ethfs-0-1-uploads-a-folder-after-one-confirmation] shows the whole seri
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:ethfs-0-1-stores-nothing-the-person-did-not-confirm] sends nothing when the person rejects, asks nothing for what the chain already holds, and stops sending what is cancelled', async () => {
+it('[app:ethfs-0-1-stores-nothing-the-person-did-not-confirm] sends nothing when the person rejects, asks nothing for what the chain already holds, refuses a second upload from the account while one is sent, and stops sending what is cancelled', async () => {
   const where = await site('ethfs-refusal', ['read', 'write'])
   const before = ethfs.sent.length
   const rejected = await uploadWithSheet(app, where, [{ fn: 'uploadFile', args: ['rejected/a.txt', encode('never stored')] }, { fn: 'pointerOf', args: ['rejected/a.txt'] }], 'reject')
-  expect(steps(rejected.run)[0]).toEqual({ ok: false, code: 'denied' })
+  expect(steps(rejected.run)[0]).toMatchObject({ ok: true })
   expect(steps(rejected.run)[1]).toMatchObject({ ok: true, value: null })
   expect(rejected.read.headline).toMatch(/^Store 1 file on EthFS with 2 transactions$/)
+  const declined = await uploadEnded(where, valueOf(rejected.run, 0).id)
+  expect(declined.state).toBe('cancelled')
+  expect(declined.steps.map((step: { state: string }) => step.state)).toEqual(['skipped', 'skipped'])
   expect(ethfs.sent.length).toBe(before)
 
   // A file the chain already holds (the bytes of a mainnet file under its own name) is nothing to sign: no sheet.
@@ -197,11 +201,21 @@ it('[app:ethfs-0-1-stores-nothing-the-person-did-not-confirm] sends nothing when
   expect(await confirmGone(app)).toBe(true)
   expect(ethfs.sent.length).toBe(before)
 
+  // A name ending in .gz is read back as gzip, so it is stored only through the gzip option: the page is refused before anything is planned or asked.
+  const zipped = await runCode(where.server, where.view, CODE, [{ fn: 'uploadFile', args: ['backup.tar.gz', encode('plain')] }, { fn: 'uploadFolder', args: ['pack', [{ path: 'a.js.gz', bytes: encode('x') }]] }], { groups: where.groups })
+  expect(steps(zipped).map((step) => step.code)).toEqual(['invalid', 'invalid'])
+  expect(await confirmGone(app)).toBe(true)
+
   // A transaction that is sent and not mined holds the rest of the series back; cancelling leaves it where it is and sends no more.
   ethfs.hold = true
   const slow = await uploadWithSheet(app, where, [{ fn: 'uploadFile', args: ['slow/b.txt', encode('slow')] }], 'confirm')
   const id = valueOf(slow.run, 0).id as string
   expect(await waitFor(async () => ethfs.sent.length === before + 1, 20_000)).toBe(true)
+  // A second upload from the same account would sign the nonces the first still holds: it is refused, with no sheet, while the first is sent.
+  const second = await runCode(where.server, where.view, CODE, [{ fn: 'uploadFile', args: ['slow/c.txt', encode('second')] }], { groups: where.groups })
+  expect(steps(second)[0]).toEqual({ ok: false, code: 'limit' })
+  expect(await confirmGone(app)).toBe(true)
+  expect(ethfs.sent.length).toBe(before + 1)
   const cancelled = await runCode(where.server, where.view, CODE, [{ fn: 'uploadCancel', args: [id] }, { fn: 'uploadStatus', args: [id] }, { fn: 'uploadCancel', args: [id] }], { groups: where.groups })
   expect(steps(cancelled).map((step) => step.value === undefined ? step.code : typeof step.value === 'object' ? 'status' : step.value)).toEqual([true, 'status', false])
   const status = valueOf(cancelled, 1)

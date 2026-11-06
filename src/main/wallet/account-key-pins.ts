@@ -14,9 +14,11 @@ import { holdsPrincipal } from '../integrations/held-principal.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import { NO_KEPT, composeKept, keepsName, keepsUnreadable, scanKept, writtenList, writtenMembers } from '../integrations/kept-list.js'
 import type { KeptLayout, KeptShape } from '../integrations/kept-list.js'
-import { ACCOUNT_KEYS_FILE, GRANTS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR, WALLET_DIR, copyBeside, corruptCopiesOf, isRecord } from '../integrations/stored-file.js'
+import { ACCOUNT_KEYS_FILE, ACCOUNT_KEYS_NOT_COPIED, GRANTS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR, WALLET_DIR, copyBeside, corruptCopiesOf, isRecord } from '../integrations/stored-file.js'
 import type { StoreProblem } from '../integrations/stored-file.js'
 import { unknownMembers } from '../integrations/unread-rows.js'
+import { copiesBeside, setAside } from './keystore-aside.js'
+import type { StartAgainResult } from './keystore-aside.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import type { SubsystemContext } from '../registry.js'
 
@@ -34,7 +36,13 @@ const UNREAD_WORDS = 'the keys saved for this Account are in a form this version
 const LIMIT_WORDS = 'the list of Accounts that keys are saved for is full, so no key is trusted for this one; remove an Account you no longer use, and restart Orivon'
 const BLOCKED_REPORT = 'The file of keys saved for installed Accounts could not be used and was left as it is, so no Account key is trusted until it can be.'
 const SPARED_REPORT = 'Saved keys of Accounts that are no longer installed are kept for now, because a file of the installed integrations cannot be fully read. Nothing uses them.'
-const BLOCKED_WORDS = 'the file of keys saved for installed Accounts could not be used and was left as it is, so no Account key is trusted until it can be; restart Orivon, and if this stays, move wallet/account-keys.json out of the profile folder'
+/** What a row of the Integrations page says when the file could not be read at all: a restart may help. */
+const READ_WORDS = 'the file of keys saved for installed Accounts could not be read and was left as it is, so no Account key is trusted until it can be; restart Orivon, and if this stays, check that wallet/account-keys.json in your profile folder can be opened'
+const FORM_WORDS = 'the file of keys saved for installed Accounts is not one this version of Orivon can read, so it was left as it is and no Account key is trusted; open the Wallet page to set it aside and start again, or use the version of Orivon that wrote it'
+const FORM_NO_COPY_WORDS = 'the file of keys saved for installed Accounts is not one this version of Orivon can read, so it was left as it is, and no copy of it could be kept, so do not delete it; open the Wallet page to set it aside and start again, or use the version of Orivon that wrote it; if setting it aside fails, check that the wallet folder of your profile can be written'
+const PRIVATE_WORDS = 'this private window was not given a copy of the keys saved for installed Accounts that it can use, so no Account key is trusted in it; use the Account in a normal window'
+/** What a copy of the file is called, followed by a time. */
+export const PINS_ASIDE_PREFIX = `${ACCOUNT_KEYS_FILE}.unreadable-`
 
 /** The keys held for one Account, by the name of an account, a scheme and a path. */
 export interface KeyPins {
@@ -66,6 +74,17 @@ export interface AccountKeyPins {
   setSpared: (count: number) => void
   /** How many Accounts that are no longer installed have their keys kept for now. */
   sparedCount: () => number
+  /** Why the file is left as it is, or undefined when it can be used (or there is none). `form`: it is there and is not one this version reads; `copy` names the copy kept beside it, and is missing when none could be made. `read`: it could not be read. */
+  blocked: () => PinsBlock | undefined
+  /** The copies of a file of keys that stand beside it, by name. */
+  asides: () => readonly string[]
+  /** Moves a file of keys this build cannot read out of the way, keeping it, so that the Accounts are held to the first key each answers from then on. Only when the file still cannot be read, and never in a private session. */
+  startAgain: () => StartAgainResult
+}
+
+export interface PinsBlock {
+  readonly cause: 'form' | 'read'
+  readonly copy?: string
 }
 
 export interface AccountKeyPinsOptions {
@@ -94,7 +113,7 @@ interface Loaded {
   readonly changed: Set<string>
   readonly layout: Layout
   /** A file is there that this build cannot use, because it could not be read or is not one it reads: nothing is written over it and no Account is held to a key. */
-  readonly blocked?: boolean
+  readonly blocked?: PinsBlock
 }
 
 interface Pinned {
@@ -178,7 +197,7 @@ export function createAccountKeyPins (options: AccountKeyPinsOptions = {}): Acco
   const now = options.now ?? Date.now
   const maxChars = options.maxFileChars ?? MAX_FILE_CHARS
 
-  const empty = (blocked = false): Loaded => ({ held: new Map(), changed: new Set(), layout: { pins: NO_KEPT, changed: NO_KEPT }, ...(blocked ? { blocked } : {}) })
+  const empty = (blocked?: PinsBlock): Loaded => ({ held: new Map(), changed: new Set(), layout: { pins: NO_KEPT, changed: NO_KEPT }, ...(blocked === undefined ? {} : { blocked }) })
 
   function load (from: string): Loaded {
     const path = join(from, ACCOUNT_KEYS_FILE)
@@ -189,7 +208,7 @@ export function createAccountKeyPins (options: AccountKeyPinsOptions = {}): Acco
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return empty()
       log(`[wallet] the keys held for installed Accounts could not be read, and nothing is written over them: ${(error as Error).message}`)
       options.noteProblem?.({ summary: BLOCKED_REPORT, code: 'account-keys-blocked', detail: 'the file could not be read' })
-      return empty(true)
+      return empty({ cause: 'read' })
     }
     const loaded = parse(text, maxChars)
     if (loaded !== undefined) {
@@ -203,27 +222,29 @@ export function createAccountKeyPins (options: AccountKeyPinsOptions = {}): Acco
     // A file that is not one this version reads is a file of a newer version, a cut or an edited one: what it holds cannot be told, so no Account is held to a key,
     // a copy is kept beside it, and nothing is written over it.
     if (!writable) {
-      log('[wallet] the copy of the keys held for installed Accounts was not one this version reads, and is not used')
-      return empty(true)
+      const notCopied = text === ACCOUNT_KEYS_NOT_COPIED
+      log(notCopied ? '[wallet] the profile\'s keys held for installed Accounts could not be copied for this private window, so none is used' : '[wallet] the copy of the keys held for installed Accounts was not one this version reads, and is not used')
+      options.noteProblem?.({ summary: BLOCKED_REPORT, code: 'account-keys-blocked', detail: notCopied ? 'the profile\'s file could not be copied for this private window' : 'the copy given to this private window is not one this version reads' })
+      return empty({ cause: 'form' })
     }
     try {
-      const copy = copyBeside(path, `${ACCOUNT_KEYS_FILE}.unreadable-`, String(now()))
+      const copy = copyBeside(path, PINS_ASIDE_PREFIX, String(now()))
       log(`[wallet] the file of keys held for installed Accounts is not one this version reads; it is left as it is, with a copy kept as ${copy}, and no Account is held to a key until it can be used`)
       options.noteProblem?.({ summary: BLOCKED_REPORT, code: 'account-keys-blocked', detail: 'the file is not one this version reads; a copy was kept' })
+      return empty({ cause: 'form', copy })
     } catch (error) {
       log(`[wallet] the file of keys held for installed Accounts is not one this version reads and no copy of it could be kept, and nothing is written over it: ${(error as Error).message}`)
       options.noteProblem?.({ summary: BLOCKED_REPORT, code: 'account-keys-blocked', detail: 'the file is not one this version reads; no copy could be kept' })
+      return empty({ cause: 'form' })
     }
-    return empty(true)
   }
 
   const loaded = dir === undefined ? empty() : load(dir)
-  const { held, changed } = loaded
-  let { layout } = loaded
+  let { held, changed, layout, blocked } = loaded
 
   function save (): boolean {
     if (dir === undefined || !writable) return true
-    if (loaded.blocked === true) return false
+    if (blocked !== undefined) return false
     try {
       mkdirSync(dir, { recursive: true, mode: 0o700 })
       const composed = serialize(held, changed, layout)
@@ -245,7 +266,38 @@ export function createAccountKeyPins (options: AccountKeyPinsOptions = {}): Acco
     if (keepsUnreadable(layout.pins, principal)) return UNREAD_WORDS
     // They can be read but lie past the limit of Accounts the file is read up to: a key put beside them would be read as a second entry of the same Account.
     if (keepsName(layout.pins, principal)) return LIMIT_WORDS
-    return loaded.blocked === true ? BLOCKED_WORDS : undefined
+    if (blocked === undefined) return undefined
+    if (!writable) return PRIVATE_WORDS
+    return blocked.cause === 'read' ? READ_WORDS : blocked.copy === undefined ? FORM_NO_COPY_WORDS : FORM_WORDS
+  }
+
+  /** Whether the file at `path` is one this version reads now. */
+  function reads (path: string): boolean {
+    try {
+      return parse(readFileSync(path, 'utf8'), maxChars) !== undefined
+    } catch {
+      return false
+    }
+  }
+
+  function startAgain (): StartAgainResult {
+    if (dir === undefined || !writable || blocked?.cause !== 'form') return { ok: false, reason: 'not-blocked' }
+    const path = join(dir, ACCOUNT_KEYS_FILE)
+    const aside = setAside(path, dir, blocked.copy, PINS_ASIDE_PREFIX, () => reads(path), now())
+    if (aside.kind === 'failed') {
+      log(`[wallet] the file of keys held for installed Accounts could not be set aside: ${String(aside.error)}`)
+      return { ok: false, reason: 'not-moved' }
+    }
+    // Moved: every Account starts with no key held. Mended, or moved out by hand: the file is read as it now is.
+    const next = aside.kind === 'moved' ? empty() : load(dir)
+    held = next.held
+    changed = next.changed
+    layout = next.layout
+    blocked = next.blocked
+    told.clear()
+    if (aside.kind === 'usable') return { ok: false, reason: 'not-blocked' }
+    log(`[wallet] the file of keys held for installed Accounts was set aside by the person and is kept as ${aside.copy}`)
+    return { ok: true, copy: aside.copy }
   }
 
   return {
@@ -256,6 +308,9 @@ export function createAccountKeyPins (options: AccountKeyPinsOptions = {}): Acco
       spared = count
     },
     sparedCount: () => spared,
+    blocked: () => blocked,
+    asides: () => dir === undefined || !writable ? [] : copiesBeside(dir, PINS_ASIDE_PREFIX),
+    startAgain,
     pinned: () => [...new Set([...held.keys(), ...changed, ...[...layout.pins.kept, ...layout.changed.kept].flatMap((each) => isIntegration(each.name) ? [each.name] : [])])],
     put (principal, name, key) {
       if (name === '' || name.length > MAX_NAME) return false

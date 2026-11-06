@@ -267,6 +267,15 @@ for a row that names none. An installed row has no mark: the icon its declaratio
 the site's own files, and never takes a built-in's mark (section The icon), so a site cannot show the mark of a built-in
 beside its own name.
 
+**The Web3 mark.** Between its name and how it is doing, every row, built-in or installed, wears the Web3 mark the Web3 Score providers earned the
+integration (`src/main/integrations/integration-marks.ts`): the graded mark of the level the first provider that judged it gave,
+in that provider's look of it, with the mark the evaluation names beside it and the red "!" when a provider warns; Web? while the
+providers are being asked and when none judged it. A placeholder row and a widget wear none, for neither is an integration's
+code; nor does a card of the Extensions type or a shared copy under Libraries, whose lists the extensions domain draws, in this build. The mark rides on each row `list` answers and the page draws it again when an answer lands, so opening the section never
+waits on a provider. The page of an integration shows the same mark beside its name, with the offering site's own score
+below it, worded as the site's. The rule is that of [the Web3 Score provider](web3-score-provider.md): no built-in is
+exempt.
+
 A built-in row and the provider that answers for it carry one name, so the row in Integrations and the name in a question are the same: "Helios" for the Ethereum light client, "Orivon's ENS resolver" for ENS.
 
 A call of a code goes to the rows that provide it and are on, in the person's order. A row that asks answers no call
@@ -448,11 +457,11 @@ start, and a name under it answers 'Nothing here'.
 ## The page
 
 The Integrations section of Settings, `orivon://settings/integrations`, is where the registry is read and changed. Settings' own
-sidebar lists the types under the section's name, each with how many integrations it holds, and Health last; the content shows the
+sidebar lists the types under the section's name, each with an icon of its own and how many integrations it holds, and Health last; the content shows the
 chosen type with its rows under a heading for each key, in the person's order, across the full width. Every place is below the
 section (`/integrations/type/<type>`, `/entry/<id>`, `/health`, `/loading`), and `orivon://integrations/...` and
 `orivon://extensions/...` open the matching place there. The `integrations` and `extensions` domains answer the Settings page, so
-the Settings document can call them; main checks every field of each call again. A row shows its place, the mark of the service it is (a letter tile for a row with none), name, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
+the Settings document can call them; main checks every field of each call again. A row shows its place, the mark of the service it is (a letter tile for a row with none), name, the Web3 mark the providers gave it, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
 switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down, and each
 exclusive or ordered key can go back to its built-in. A built-in can be switched off and never removed.
 
@@ -574,15 +583,23 @@ names a file it does not serve is refused as it is for `panel`.
   their kin), an event attribute, a link or `url()` that is not a `#fragment` of the file, an
   `@import`, an entity or a DOCTYPE that names a file, a processing instruction, a backslash or a
   character reference (either could spell the rest past the checks), or text that is not UTF-8. The browser refuses such an SVG rather
-  than rasterising it. A refused icon is not an error for the integration: it is added, the question
+  than rasterising it. An SVG is also bound in the work it takes to draw. It may name at most 16 things in its own file
+  (`href="#a"`, `url(#a)`), because a chain of such names repeats a drawing inside a drawing and the work grows as the product
+  of the repeats: ten groups of ten `<use>` make ten billion shapes in two KiB. It may hold no `<pattern>`, `<filter>`, `<mask>`,
+  `<marker>` or `<image>`, which draw their content again for each element that names them (an image can name the file it is in), and no style sheet that names a shape of the
+  file, because one rule names it for every element it matches. A picture over any of these is refused as one with anything active in it is. A refused icon is not an error for the integration: it is added, the question
   draws nothing beside its title and the Integrations page draws the letter tile. A value that is not a path inside the bundle refuses the manifest, as any
   other path does.
 - **It never takes a built-in's place.** An icon whose bytes equal a mark the browser bundles (an
-  SVG is compared without its whitespace), and any icon beside a name that equals a built-in's
-  name, the name of a service a mark stands for or a name the browser reads records from, is not
-  drawn: the page draws the letter tile and the question nothing. Names are compared by their letters and digits, so capitals,
-  spacing and punctuation do not change the result. A picture that only looks like a built-in's
-  mark, with other bytes, is not caught: the check is on content, not on appearance.
+  SVG is compared without its whitespace), and any icon beside a name that draws as a built-in's
+  name, the name of a service a mark stands for or a name the browser reads records from, or that holds
+  the name of a service or a source as a word or a run of words ("Ledger Connect" holds "Ledger"), is not
+  drawn: the page draws the letter tile and the question nothing. Names are read as Unicode's table of
+  lookalikes reads them (`src/trust/confusables.ts`), in lower case and as typed, and compared by their letters and digits, so capitals,
+  accents, spacing, punctuation, another alphabet's letter that draws the same (a Cyrillic "e" in "Helios") and a width of letter
+  do not change the result; "Lens" holds no "ENS", for a word is cut at anything that is not a letter or a digit. A picture that only looks like a built-in's
+  mark, with other bytes, is not caught under a name of its own: the check on the picture is on content, not on appearance, and
+  it is the name that stands in the way.
   `src/main/integrations/builtins/mark-digests.ts` holds the digests of the bundled marks, and a
   unit test fails when a file of the marks' folders is missing from it.
 - **The question shows it for one integration.** A question that adds several integrations at once

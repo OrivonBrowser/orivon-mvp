@@ -6,11 +6,14 @@
 export const MARK_ID = /^[a-z][a-z0-9-]{0,23}$/
 export const MAX_LABEL = 12
 export const MAX_NOTE = 300
+/** The most characters an icon path may have as Orivon writes it back, which is the form every later read sees. */
 export const MAX_ICON_PATH = 1024
+/** The most characters of a path that are read at all, so a longer text is refused unread. A path written back differs in length from the one sent (a space between values, no blanks or trailing zeros), and MAX_ICON_PATH bounds that form. */
+const MAX_ICON_SOURCE = 2 * MAX_ICON_PATH
 /** Ink on the plate must reach this against the surface, the WCAG ratio for small text. */
 export const MIN_CONTRAST = 4.5
-/** The 13% tint of the tone the plate is drawn with over the surface. */
-const PLATE_TINT = 0.13
+/** The tints of the tone the plate is drawn with over the surface: at rest, and under the pointer on the address bar's button (web3-marks.css). */
+export const PLATE_TINTS: readonly [number, number] = [0.13, 0.22]
 /**
  * The surfaces ink is measured on: the darkest light surface a mark is drawn on (the toolbar's, `--wchrome`) and the lightest
  * dark one (the address pill in a private window), so a mark that reads on its plate here reads on every other surface.
@@ -63,19 +66,19 @@ function linear (channel: number): number {
 
 const luminance = ([red, green, blue]: Rgb): number => 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
 
-/** The WCAG contrast ratio of `ink` on the plate: `tone` at the plate's tint over `surface`. All three are `#rrggbb`. */
-export function plateContrast (tone: string, ink: string, surface: string): number {
+/** The WCAG contrast ratio of `ink` on the plate: `tone` at `tint` (the one at rest unless one is given) over `surface`. All three colours are `#rrggbb`. */
+export function plateContrast (tone: string, ink: string, surface: string, tint: number = PLATE_TINTS[0]): number {
   const [surfaceRed, surfaceGreen, surfaceBlue] = rgbOf(surface)
   const [toneRed, toneGreen, toneBlue] = rgbOf(tone)
-  const tinted = (under: number, over: number): number => under * (1 - PLATE_TINT) + over * PLATE_TINT
+  const tinted = (under: number, over: number): number => under * (1 - tint) + over * tint
   const plate = luminance([tinted(surfaceRed, toneRed), tinted(surfaceGreen, toneGreen), tinted(surfaceBlue, toneBlue)])
   const text = luminance(rgbOf(ink))
   return (Math.max(plate, text) + 0.05) / (Math.min(plate, text) + 0.05)
 }
 
-/** Whether a mark's ink reads on its plate in both themes. */
+/** Whether a mark's ink reads on its plate in both themes, at rest and under the pointer. */
 export const isReadable = (tone: string, ink: { readonly light: string, readonly dark: string }): boolean =>
-  plateContrast(tone, ink.light, LIGHT_SURFACE) >= MIN_CONTRAST && plateContrast(tone, ink.dark, DARK_SURFACE) >= MIN_CONTRAST
+  PLATE_TINTS.every((tint) => plateContrast(tone, ink.light, LIGHT_SURFACE, tint) >= MIN_CONTRAST && plateContrast(tone, ink.dark, DARK_SURFACE, tint) >= MIN_CONTRAST)
 
 /** Arguments in one group of each path command; the commands are SVG's, with no exponent form and no unit. */
 const ARGUMENTS: Readonly<Record<string, number>> = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7, Z: 0 }
@@ -86,10 +89,11 @@ const MAX_ROTATION = 360
 /**
  * One SVG path `d` for a 24 by 24 view box, or undefined. Only SVG's path commands and plain decimal numbers of a bounded
  * size are read; the path is written back as commands and numbers alone, one group to a command, so nothing else a provider
- * sent survives.
+ * sent survives. The bound is on what is written back (MAX_ICON_PATH), so a path read once is read again, unchanged, from
+ * what was stored.
  */
 export function iconPathOf (value: unknown): string | undefined {
-  if (typeof value !== 'string' || value.length === 0 || value.length > MAX_ICON_PATH) return undefined
+  if (typeof value !== 'string' || value.length === 0 || value.length > MAX_ICON_SOURCE) return undefined
   const at = { i: 0 }
   const skip = (): void => {
     while (at.i < value.length && ' \t\n\r,'.includes(value.charAt(at.i))) at.i++
@@ -136,5 +140,6 @@ export function iconPathOf (value: unknown): string | undefined {
     if (command === 'M') command = 'L'
     else if (command === 'm') command = 'l'
   }
-  return out.length > 0 ? out.join(' ') : undefined
+  const written = out.join(' ')
+  return written.length > 0 && written.length <= MAX_ICON_PATH ? written : undefined
 }

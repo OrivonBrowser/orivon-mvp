@@ -81,8 +81,8 @@ export function createWalletSubsystem (options: WalletSubsystemOptions = {}): Su
       publishAccountSpecific(started.accountSpecific)
       const first = createFirstLaunch({ keystore, privateSession: ctx.privateSession, testPhrase: options.testPhrase ?? testWalletPhrase })
       walletHealth.publish(() => {
-        const blocked = keystore.blocked()?.cause
-        return { outcome: first.outcome(), accounts: keystore.list(), kept: keystore.unusableCount(), ...(blocked === undefined ? {} : { blocked }) }
+        const blocked = keystore.blocked()
+        return { outcome: first.outcome(), accounts: keystore.list(), kept: keystore.unusableCount(), ...(blocked === undefined ? {} : { blocked: blocked.cause, copied: blocked.copy !== undefined }) }
       })
       keystore.onChange(walletHealth.changed)
       exposeWalletForTests(keystore, first.outcome, { account, signer })

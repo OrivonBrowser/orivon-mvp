@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto'
 import { INTEGRATION_LIMITS } from '../../contracts/index.js'
 import { isBuiltinSourceName } from '../../protocols/resolution/records.js'
+import { skeletonOf } from '../../trust/confusables.js'
 import { sniffImageType, toDataUrl } from '../browsing/favicon-format.js'
 import type { SniffedImageType } from '../browsing/favicon-format.js'
 import { BUILTIN_MARK_DIGESTS } from './builtins/mark-digests.js'
@@ -14,7 +15,7 @@ const DRAWN: ReadonlySet<SniffedImageType> = new Set(['image/png', 'image/webp',
 /** A bitmap past this on a side is refused: a few KiB of PNG can declare a picture that takes gigabytes to decode. */
 const MAX_SIDE = 1024
 
-export type IconRefusal = 'too-large' | 'not-an-image' | 'active-content' | 'too-many-pixels'
+export type IconRefusal = 'too-large' | 'not-an-image' | 'active-content' | 'too-many-pixels' | 'too-complex'
 
 export type IconVerdict =
   | { readonly ok: true, readonly url: string, readonly digest: string }
@@ -83,6 +84,35 @@ const SVG_ACTIVE: readonly RegExp[] = [
   /\\|&#/
 ]
 
+/**
+ * How many things in its own file an SVG may name (`href="#a"`, `url(#a)`). A name is an edge along which one drawing is repeated inside
+ * another, and the work of drawing grows as the product of the repeats along a chain of them, so a bound on the edges is a bound on
+ * the work: with this many, the product stays in the hundreds, whatever the size of the file.
+ */
+export const MAX_FRAGMENT_REFERENCES = 16
+
+/** The elements that draw their content again for each element that names them, and that may name others in turn: a file with one is refused, whatever its size. */
+const SVG_FANOUT = /<\s*(?:[^\s<>/:="']+:)?(?:pattern|filter|mask|marker|image)\b/i
+
+/** What names something in the file: a link to a fragment, or a `url()` of one. */
+const SVG_REFERENCE = /(?:\b(?:href|src)\s*=\s*["']\s*#|url\s*\(\s*["']?\s*#)/gi
+
+/** The opening of a style sheet; everything after it is read for a name, in one pass, so the work stays linear in the size of the file. */
+const SVG_STYLE_OPEN = /<\s*(?:[^\s<>/:="']+:)?style\b/i
+
+/**
+ * Whether drawing `svg` could take more work than a picture the size of an icon needs. The vetting of what it may hold (`SVG_ACTIVE`) lets it name
+ * shapes of its own, and a chain of such names repeats a drawing inside a drawing: ten groups of ten `<use>` make ten billion shapes in two KiB.
+ * A style sheet that names a shape is refused outright, because one rule names it for every element the selector matches, which no count of the
+ * text can bound.
+ */
+function svgTooComplex (svg: string): boolean {
+  if (SVG_FANOUT.test(svg)) return true
+  const opened = svg.search(SVG_STYLE_OPEN)
+  if (opened >= 0 && /url\s*\(/i.test(svg.slice(opened))) return true
+  return (svg.match(SVG_REFERENCE) ?? []).length > MAX_FRAGMENT_REFERENCES
+}
+
 /** The text of an SVG, or undefined when it is not UTF-8. */
 function svgText (bytes: Uint8Array): string | undefined {
   try {
@@ -101,7 +131,8 @@ export function digestOf (bytes: Uint8Array): string {
 
 /**
  * The `data:` URL `bytes` may be drawn as, or why not. Never a type the contract does not name, never a file over the
- * contract's size, never an SVG that holds anything active, never a bitmap too large to decode.
+ * contract's size, never an SVG that holds anything active or could take more work to draw than an icon needs, never a bitmap
+ * too large to decode.
  */
 export function vetIcon (bytes: Uint8Array): IconVerdict {
   if (bytes.byteLength > INTEGRATION_LIMITS.iconBytes) return refuse('too-large')
@@ -111,6 +142,7 @@ export function vetIcon (bytes: Uint8Array): IconVerdict {
     const text = svgText(bytes)
     if (text === undefined) return refuse('not-an-image')
     if (SVG_ACTIVE.some((pattern) => pattern.test(text))) return refuse('active-content')
+    if (svgTooComplex(text)) return refuse('too-complex')
   } else if (type === 'image/png' ? !sizeOk(pngSize(bytes)) : type === 'image/webp' ? !sizeOk(webpSize(bytes)) : !icoSizeOk(bytes)) {
     return refuse('too-many-pixels')
   }
@@ -118,18 +150,62 @@ export function vetIcon (bytes: Uint8Array): IconVerdict {
   return url === null ? refuse('not-an-image') : { ok: true, url, digest: digestOf(bytes) }
 }
 
-/** A name as it is compared: letters and digits only, in lower case, so spacing and punctuation make no second name. */
-export const comparableName = (name: string): string => name.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+/** What `text` draws as, cut into words: its skeleton (Unicode's table of lookalikes) without accents, in lower case, cut at anything that is not a letter or a digit. */
+const wordsDrawn = (text: string): string[] => skeletonOf(text).replace(/\p{M}/gu, '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word !== '')
 
-/** The names an installed integration may not carry beside its own icon: every built-in's name and the services their marks stand for. */
-export function builtInNamesOf (builtIns: readonly { readonly name: string }[], markIds: Iterable<string>): ReadonlySet<string> {
-  return new Set([...builtIns.map((row) => row.name), ...markIds].map(comparableName))
+/** The table is case-sensitive (a capital I reads as an l), so a name is read as it is and in lower case, and either reading may be the one a person sees. */
+const readingsOf = (name: string): readonly [string[], string[]] => {
+  const typed = name.normalize('NFKC')
+  return [wordsDrawn(typed), wordsDrawn(typed.toLowerCase())]
 }
 
 /**
- * Whether drawing `digest` beside `name` would put a built-in's identity on an installed integration: its icon is a
- * built-in's mark, or its name is a built-in's.
+ * Every name `name` could be taken for: what it draws as, and what each run of its words draws as, in either reading. A run of words joins
+ * them with nothing between, so "Led ger" and "L.e.d.g.e.r Pro" hold "ledger" as "Ledger Connect" does. A word ends at anything that is not
+ * a letter or a digit once the table has read the name, so "Lens" holds no "ens", and a "|" that draws as an "l" is one.
  */
-export function takesBuiltInPlace (name: string, digest: string, builtInNames: ReadonlySet<string>): boolean {
-  return BUILTIN_MARK_DIGESTS.has(digest) || builtInNames.has(comparableName(name)) || isBuiltinSourceName(name)
+function namesWithin (name: string): ReadonlySet<string> {
+  const within = new Set<string>()
+  for (const words of readingsOf(name)) {
+    for (let from = 0; from < words.length; from++) {
+      let run = ''
+      for (let to = from; to < words.length; to++) {
+        run += words[to]
+        within.add(run)
+      }
+    }
+  }
+  return within
+}
+
+/** The names an installed integration may not carry beside its own icon: `whole` holds the ones it may not equal, `words` the ones it may not hold as a word or a run of words either. */
+export interface BuiltInNames {
+  readonly whole: ReadonlySet<string>
+  readonly words: ReadonlySet<string>
+}
+
+const keysOf = (names: Iterable<string>): string[] => [...names].flatMap((name) => readingsOf(name).map((words) => words.join(''))).filter((key) => key !== '')
+
+/**
+ * The names an installed integration may not carry beside its own icon, each as it draws. A built-in row's name is a title that ordinary words
+ * share ("Account", "Names", "Torrent"), so only a name that draws as the whole of it is refused; the services the marks stand for are refused
+ * as a word or a run too.
+ */
+export function builtInNamesOf (builtIns: readonly { readonly name: string }[], markIds: Iterable<string>): BuiltInNames {
+  return { whole: new Set(keysOf(builtIns.map((row) => row.name))), words: new Set(keysOf(markIds)) }
+}
+
+/**
+ * Whether drawing `digest` beside `name` would put a built-in's identity on an installed integration: its icon is a built-in's mark, or its name
+ * draws as a built-in's, or holds the name of a service a mark stands for as a word. The icon is not judged by how it looks: a mark with one byte
+ * changed has another digest, so it is the name that has to stand in the way.
+ */
+export function takesBuiltInPlace (name: string, digest: string, builtIn: BuiltInNames): boolean {
+  if (BUILTIN_MARK_DIGESTS.has(digest)) return true
+  const named = (key: string): boolean => builtIn.words.has(key) || isBuiltinSourceName(key)
+  if (keysOf([name]).some((key) => builtIn.whole.has(key) || named(key))) return true
+  for (const key of namesWithin(name)) {
+    if (named(key)) return true
+  }
+  return false
 }

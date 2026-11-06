@@ -3,6 +3,7 @@
 // that load only: any other navigation, a failure or a stop takes it away.
 import type { WebContents } from 'electron'
 import type { LoadingScreen } from '../../protocols/protocol.js'
+import type { FetchRoute } from '../../protocols/verifier-host/protocol.js'
 import type { requestSlot } from '../overlays/tab-slots.js'
 import type { ShellWindow } from '../shell/window-registry.js'
 
@@ -21,6 +22,8 @@ export interface LoadingScreenDeps {
   readonly screenFor: (url: string) => LoadingScreen | undefined
   /** Builds the overlay's view ahead of its show, so the screen appears with its page ready. */
   readonly prewarm: (window: ShellWindow) => void
+  /** How the tab's requests for `url` leave: the route its load is told under, which is the tab's own (a tab opened through a tunnel loads the same name apart from one that is not). */
+  readonly routeOf: (url: string, contents: WebContents) => FetchRoute
   /** A first visit to an app owns this tab's cover (`../app-setup/`): the protocol's own screen would replace its words. */
   readonly claimed?: (contents: WebContents) => boolean
 }
@@ -39,6 +42,10 @@ export function watchLoadingScreen (contents: WebContents, deps: LoadingScreenDe
   let cover: Cover | undefined
   // The previous page's own `dom-ready` can land after the new navigation started: only a commit of the new one lets it count.
   let committed = false
+  // Where the navigation is now: a redirect moves it (`ipfs.orivon/<name>` to the name's own origin), and the steps of the load are reported under that host.
+  let target = ''
+  // When the navigation began, kept through its redirects: the cover follows the load that started with it, never one a kept mount reports from before.
+  let began = 0
 
   const withdraw = (): void => {
     if (timer !== undefined) clearTimeout(timer)
@@ -57,7 +64,7 @@ export function watchLoadingScreen (contents: WebContents, deps: LoadingScreenDe
       tabId: found.tabId,
       slot: 'cover',
       overlay: LOADING_SCREEN_OVERLAY,
-      payload: { url },
+      payload: { url, startedAt: began, route: deps.routeOf(url, contents) },
       closed: () => {
         mine.ended = true
         if (cover === mine) cover = undefined
@@ -72,6 +79,8 @@ export function watchLoadingScreen (contents: WebContents, deps: LoadingScreenDe
     const found = deps.findTab(contents)
     if (found === null) return
     committed = false
+    target = details.url
+    began = Date.now()
     deps.prewarm(found.window)
     if (timer !== undefined) clearTimeout(timer)
     timer = undefined
@@ -79,11 +88,15 @@ export function watchLoadingScreen (contents: WebContents, deps: LoadingScreenDe
     if (cover !== undefined) { show(details.url); return }
     timer = setTimeout(() => {
       timer = undefined
-      show(details.url)
+      show(target)
     }, SHOW_AFTER_MS)
   })
   contents.on('did-redirect-navigation', (details) => {
-    if (details.isMainFrame && deps.screenFor(details.url) === undefined) withdraw()
+    if (!details.isMainFrame) return
+    if (deps.screenFor(details.url) === undefined) { withdraw(); return }
+    if (details.url === target) return
+    target = details.url
+    if (cover !== undefined) show(target)
   })
   contents.on('did-navigate', () => { committed = true })
   contents.on('dom-ready', () => { if (committed) withdraw() })

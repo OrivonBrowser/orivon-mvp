@@ -46,7 +46,7 @@ optionally one block list and one set of marks.
 | Field | Required | Meaning |
 |---|---|---|
 | `standard` | yes | Exactly `orivon-web3-score/1` |
-| `name` | yes | 1 to 80 characters. Shown beside every level this provider judges |
+| `name` | yes | 1 to 80 characters. Shown beside every level this provider judges. A client shows the name with "(as it names itself)" after it when the name holds Orivon's, or reads as the name of another provider the person has on (case, spacing, accents and letters that look alike make no second name), so a provider cannot be credited as the browser or as another provider |
 | `bucketHexChars` | yes | 1 or 2: how many hex characters name a bucket (16 or 256 buckets). A client refuses any other value, for the reason section What the provider learns gives |
 | `about` | no | An address where a person reads who runs the provider and how it judges |
 
@@ -163,15 +163,16 @@ back in its own form: a provider chooses colours, a label and a shape, never mar
 - `label` is 1 to 12 characters, drawn as plain text. A client reads it in Unicode form C. It holds no control,
   bidirectional or zero-width character, no space at either end, no run of three combining marks, and no mix of Latin,
   Cyrillic and Greek letters, which draw as each other.
-- `tone` is `#rrggbb`, in either letter case: the colour of the mark's dot, and of its plate at a 13% tint.
+- `tone` is `#rrggbb`, in either letter case: the colour of the mark's dot, and of its plate at a 13% tint (22% under the pointer, on the address bar's button).
 - `ink` is `{ "light", "dark" }`, each `#rrggbb`: the colour of the label in the light and in the dark theme. The ink must
-  reach a contrast ratio of 4.5:1 on the plate, the tone at a 13% tint over white for `light` and over `#2b2c31` for `dark`.
-  The ratio is measured on the plate over the surfaces a mark is drawn on, which differ from white: the grounds are `#e4e4eb`
-  for `light`, the darkest of the light surfaces, and `#35294b` for `dark`, the lightest of the dark ones, and a mark that
-  reads there reads on every other. Orivon's own graded inks reach the same ratio. A restyle whose ink falls short leaves the
+  reach a contrast ratio of 4.5:1 on the plate, the tone at a 13% tint over `#e4e4eb` for `light`, the darkest of the light
+  surfaces a mark is drawn on, and over `#35294b` for `dark`, the lightest of the dark ones, and again at the 22% tint the
+  plate is drawn at under the pointer (the lower of the two ratios counts); a mark that reads there reads on every other.
+  Orivon's own graded inks reach the same ratio. A restyle whose ink falls short leaves the
   client's own look for that grade; an added mark whose ink falls short is not drawn. Either stays in the file.
-- `icon` is `{ "path": "<d>" }`: one SVG path of at most 1,024 characters, for a view box of 24 by 24 that the client
-  chooses. It begins with a move, and uses the commands `M m L l H h V v C c S s Q q T t A a Z z` with plain decimal
+- `icon` is `{ "path": "<d>" }`: one SVG path for a view box of 24 by 24 that the client chooses, of at most 1,024
+  characters as the client writes it back (a space between values, no blanks, no trailing zeros), which is how it reads it on
+  every later start; a path whose written-back form is longer is refused, however short it was sent. It begins with a move, and uses the commands `M m L l H h V v C c S s Q q T t A a Z z` with plain decimal
   numbers, none past 100 (360 for an arc's rotation), no exponent and no plus sign. A client draws it in the mark's tone and
   writes it back as commands and numbers alone. The shape of an icon is not checked, so a provider can draw a glyph that
   resembles the client's own, in any tone: a client shows a provider's marks with that provider's name.
@@ -184,7 +185,11 @@ A label may not be, or contain, a word the client draws itself: `web2`, `web2.5`
 every character that is not a letter, a digit, "?" or "!", and reading each character as the one Unicode's table of
 characters that look alike (UTS #39, the "confusables" data) reads it as, with the small capitals and the ornamental
 "!" and "?" that table leaves out, so "Web 3", "WEB-3", "Web/3", a "Web3" with an accent on the e and the same word wholly
-in Cyrillic letters are all `web3`.
+in Cyrillic letters are all `web3`. Two characters that draw as one letter read as it, in the label and in the reserved
+word alike: `vv` and `uu` for `w`, `cl` for `d`, `ri` for `n`, `lo` for `b`, `rn` for `m` (so "Waming" is `warning`), and the
+punctuation that draws a letter (`\/\/`, `\X/`, `\^/` for `w`, `|\|` for `n`, `|_|` for `u`), so "VVeb3", "Vveb3"
+and `\/\/eb3` are `web3` as well. The pairs are the ones in common use, not every one that could be drawn: a label drawn some other way is not
+refused by this rule, and what remains is the provider's name beside every mark it draws.
 A mark that restyles a graded mark may carry that mark's own word and no other. Web?, Unprotected and the red "!" that marks a warning are the client's: no mark
 restyles or adds them.
 
@@ -538,11 +543,20 @@ What follows bounds this build of Orivon, not the standard.
   site; with `web3.scoreMix` off only the first provider is asked. A built-in is judged like any other integration and is not
   rated by Orivon for its mark: with no provider's verdict it has none. This is the mark of the integration; the connection
   level above, and the cap it puts on a page a source loaded, are unchanged.
+- **Rows and pages wear the verdict.** Every row of Integrations in Settings, built-in or installed, and the page of one
+  integration, wears the graded mark of the level the first provider that judged it gave (Web3, Web2.5 or Web2), in that
+  provider's own look of it once its `marks.json` is read, with the chip of the mark the evaluation names beside it and the red
+  "!" when a provider warns. Web? is drawn while the providers are still being asked and when none judged the integration, and
+  its tooltip says which. The tooltip and the accessible name of every mark name the level and the provider that gave it. The
+  installed integration's site may have a score of its own; the page words it as the site's, in a chip apart from the mark, and
+  never as the integration's. A question whose asker is an integration would draw the same mark the same way; no question in this build has one.
 - **Never waited for.** A list of integrations is drawn at once from what the providers last settled; a row with no settled
   verdict reads as still being asked, and the list is drawn again when an answer changes what it shows, so opening it never waits
   on a provider. At most four rows are asked at a time. Answers are kept for 10 minutes and a failure for 1, as for a site, and
-  the last verdict a provider settled for an integration stays (the most recent 256) while it cannot be asked, until its next
-  answer replaces it. An integration none of whose identifiers is well formed, a placeholder row and a widget are not asked about.
+  the last verdict a provider settled for an integration stays (the most recent 2048, more than a profile can hold rows) while it
+  cannot be asked, until its next answer replaces it. While the first provider in the person's order has yet to answer for a row,
+  the row reads as still being asked even if a later provider has answered, since the first may yet warn or judge it otherwise;
+  once the first has answered, with a verdict, with no score or with no answer, a later provider's verdict is shown, named. An integration none of whose identifiers is well formed, a placeholder row and a widget are not asked about.
 - **A report says why a row has no verdict.** For each integration the bug report's technical details state whether a provider
   judged it, the level, which provider in the person's order gave the verdict shown (a place in the order, never a name), what the
   integration is filed under, when the answer came, and otherwise the reason: not answered yet, no score, no provider reached, no

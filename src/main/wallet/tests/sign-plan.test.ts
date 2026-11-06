@@ -141,14 +141,25 @@ describe('a series signing through the wallet', () => {
     expect(fixture.operate).not.toHaveBeenCalled()
   })
 
-  it('asks nothing else of the wallet for the EthFS node: an address, the chain or a single transaction is denied', async () => {
+  it('asks nothing else of the wallet for the EthFS node but the address a series is signed from: the chain or a single transaction is denied', async () => {
     const fixture = await walletFixture()
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     const ask = async (fn: string, args: unknown[]): Promise<string> => await codeOf(fixture.router.callInternal(ETHFS_PRINCIPAL, 'ETH_0_1', fn, args, { onBehalfOf: SITE, sender: 4 }))
-    expect(await ask('getAddresses', [])).toBe('denied')
     expect(await ask('chainId', [])).toBe('denied')
     expect(await ask('signTransaction', [(await series(1))[0]])).toBe('denied')
     expect(fixture.sheets).toEqual([])
+  })
+
+  it('answers the EthFS node the address a series for the site is signed from, which is the From of the sheet', async () => {
+    const fixture = await walletFixture()
+    fixture.auto.answer = 'confirm'
+    fixture.newTab(4)
+    const answered = await fixture.router.callInternal(ETHFS_PRINCIPAL, 'ETH_0_1', 'getAddresses', [], { onBehalfOf: SITE, sender: 4 }) as string[]
+    expect(answered).toHaveLength(1)
+    expect(answered[0]).toMatch(/^0x[0-9a-fA-F]{40}$/)
+    await sign(fixture, await series(1), { sender: 4 })
+    expect(JSON.stringify(fixture.sheets[0]?.spec.facts)).toContain(answered[0])
+    expect(fixture.sheets).toHaveLength(1)
   })
 })

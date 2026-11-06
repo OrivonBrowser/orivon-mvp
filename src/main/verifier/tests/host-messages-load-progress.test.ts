@@ -10,7 +10,7 @@ const CONTENT: LoadStep = { stage: 'content', by: "IPFS Orivon's IPFS node", lab
 
 /** A message as the host posts it, `steps` over the design's two-step example. */
 const message = (steps: object = {}, rest: object = {}): Record<string, unknown> =>
-  ({ type: 'load-progress', host: 'vitalik.eth', partition: 'https://vitalik.eth', steps: { startedAt: 1_700_000_000_000, steps: [NAME, CONTENT], ...steps }, ...rest })
+  ({ type: 'load-progress', host: 'vitalik.eth', partition: 'https://vitalik.eth', route: 'direct', steps: { startedAt: 1_700_000_000_000, steps: [NAME, CONTENT], ...steps }, ...rest })
 
 const withStep = (step: Partial<Record<keyof LoadStep, unknown>>, index = 1): Record<string, unknown> =>
   message({ steps: [NAME, { ...CONTENT, ...step }].slice(0, index + 1) })
@@ -118,7 +118,14 @@ describe('isFromHost load-progress', () => {
     expect(isFromHost(message({ steps: 'many' }))).toBe(false)
     expect(isFromHost(message({ steps: [null] }))).toBe(false)
     expect(isFromHost(message({ steps: { length: 1 } }))).toBe(false)
-    expect(isFromHost({ type: 'load-progress', host: 'vitalik.eth', partition: 'https://vitalik.eth' })).toBe(false)
+    expect(isFromHost({ type: 'load-progress', host: 'vitalik.eth', partition: 'https://vitalik.eth', route: 'direct' })).toBe(false)
+  })
+
+  it('needs the route the load travels, and only a route the host knows', () => {
+    for (const route of ['direct', 'nym', 'socks5', 'integration']) expect(isFromHost(message({}, { route }))).toBe(true)
+    for (const route of [undefined, '', 'tor', 'Direct', 'direct ', 0, null, ['direct']]) expect(isFromHost(message({}, { route }))).toBe(false)
+    const { route: _route, ...without } = message() as Record<string, unknown>
+    expect(isFromHost(without)).toBe(false)
   })
 
   it('accepts every host the server serves: a name with a leading underscore, or any other character a host line holds', () => {
@@ -179,7 +186,7 @@ describe('what structured cloning carries beside the fields', () => {
 })
 
 describe('a snapshot the host makes is a message main accepts', () => {
-  const accepted = (progress: LoadProgress): boolean => isFromHost({ type: 'load-progress', host: 'vitalik.eth', partition: 'https://vitalik.eth', steps: progress.snapshot() })
+  const accepted = (progress: LoadProgress): boolean => isFromHost({ type: 'load-progress', host: 'vitalik.eth', partition: 'https://vitalik.eth', route: 'direct', steps: progress.snapshot() })
 
   it('with steps the core cleaned: an empty name, control characters, bidi marks, loose whitespace, a cut text', () => {
     let tick = 1_700_000_000_000
