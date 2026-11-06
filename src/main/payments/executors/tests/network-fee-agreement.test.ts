@@ -1,5 +1,5 @@
 // The planner offers a route and the executor refuses it at the same holding: the two ask one question, so they may not differ at the boundary. For gas the planner reserves the
-// most the executor would sign, so a route that is offered is never refused at Pay for the fee, and the executor refuses before any transaction of the leg when it is not covered.
+// most the executor would sign, so a route that is offered is refused at Pay for the fee only when it has risen past what was reserved, and the executor refuses before any transaction of the leg when it is not covered.
 import { describe, expect, it } from 'vitest'
 import { BITCOIN_ASSET, directSupportedAssets, ethereumAsset } from '../../../../payments/assets.js'
 import { composeRoutes } from '../../../../payments/compose.js'

@@ -1,5 +1,5 @@
 // What the planner reserves for the gas of a payment is the most the executor would ever sign for it, and the executor, once the person presses Pay, estimates and refuses
-// before any transaction of the leg when the whole leg is not covered at what it will sign. So a route that is offered is never refused at Pay for a fee, and nothing is paid
+// before any transaction of the leg when the whole leg is not covered at what it will sign. So a route that is offered is refused at Pay for a fee only when it has risen past what was reserved, and nothing is paid
 // for a step the rest cannot follow. Each case drives the real planner and the real executor over one world, across the boundary.
 import { describe, expect, it } from 'vitest'
 import { directSupportedAssets, ethereumAsset } from '../../../../payments/assets.js'
