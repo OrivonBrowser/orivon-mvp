@@ -259,8 +259,8 @@ rated" otherwise).
   bucket empty is refused `'limit'`. The browser's own internal calls that serve a request (`load of
   bisq.eth`, or `fetch for app.example` for a page's fetch of a record) have a bucket of the same size for each principal, request and code, larger for two codes
   that the browser's own work reads in bulk (`DATA_GATHERING_0_1`, a source read a chunk at a time, and `BTC_NET_0_1`, which a payment reads once for each address it may spend from,
-  twice, for the holdings and for the executor: 256); one that serves none is not metered. The browser's own calls on a code are also limited to 16 in flight
-  whichever request they serve, so the payment reads of one site (four at a time) leave room for those of three others.
+  three times, for the sheet, for the plan again at Pay and for the executor: 384, which is 3 x 102); one that serves none is not metered. The 16 calls in flight are counted for each internal principal and code, shared by every request and site
+  they serve, so the payment reads of one site (four at a time) leave room for those of three other sites only while no leg read or broadcast is in flight.
 - **Answers.** The router checks the answer against the declared shape and refuses a wrong one `'invalid'`
   without asking another provider. `ETH_NET_0_1.call` must also set exactly one of `data`, `revert` and
   `offchainLookup`, which the type language cannot say.

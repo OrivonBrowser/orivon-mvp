@@ -1,7 +1,7 @@
 // The coins the wallet's Bitcoin Crypto can spend for the payments: the coins of the receive address the person pays from and of the change
 // address at the same index, which is where its change goes, and the coins at the addresses the wallet took for the person's own receiving
 // (a Boltz refund's). A coin still in the pool is not offered, and neither is one anywhere else, or one beyond what a single payment can
-// prove and fit. The holdings and the executor read them the same way, so the planner offers no payment the build would refuse.
+// prove and fit. The holdings and the executor read them the same way, so the planner counts no coin that one build cannot prove or fit (the network fee is not reserved).
 import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import { MAX_OWN_INDEXES } from '../../wallet/address-groups.js'
 import { buildableCoins } from '../../wallet/btc/btc-build.js'

@@ -70,9 +70,9 @@ describe('the bucket of the browser\'s own reads of the Bitcoin node', () => {
     return createStandardRouter({ registry: registry.asView(), providers: { providersFor: (code) => code === NET ? [recording()] : [], coreFor: () => [] }, now: () => 5_000 })
   }
 
-  it('holds a burst of two reads of every address a payment may spend, so the holdings and the executor\'s read of the same coins both fit', async () => {
+  it('holds a burst of three reads of every address a payment may spend, so the sheet, the plan again at Pay and the executor all fit', async () => {
     const router = frozen()
-    const reads = 2 * (MAX_OWN_INDEXES + 2)
+    const reads = 3 * (MAX_OWN_INDEXES + 2)
     let allowed = 0
     for (let at = 0; at < 2 * reads; at += 1) {
       const answer = await router.callInternal('internal:payments', NET, 'getBlockHeight', [], { onBehalfOf: SITE }).catch((error: { code?: string }) => error.code)

@@ -216,7 +216,7 @@ to give another rather than give an address the balance would not read. A paymen
 address and the receive address at each of those own indexes no separate group holds (`WalletService.ownIndexes`): only the payments principal, only on the
 built-in mnemonic Account, and only for an index an input of the transaction names, so a site, an integration and another Account never spend them. A payment that
 spends a refund's coin together with a coin of the paying address puts both in one transaction, and anyone who reads the chain, the payee and Boltz among them, can
-then tell that the two addresses belong to one wallet. The refund already links its address to the payment that funded the lockup; this links it to the paying address as well. The person does not choose
+then tell that the two addresses belong to one wallet. The refund already links its address to the payment that funded the lockup; this links it to the paying address as well. In this build the person does not choose
 which coins a payment spends. A caller that takes a chain's
 amount from another reader names the chains it wants (`chains`), and the others are neither derived nor asked; a read of some chains is a flight of its
 own that waits for the others of the account and network, so the addresses are never asked twice. It takes the

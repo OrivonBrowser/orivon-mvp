@@ -105,6 +105,8 @@ export interface PaymentsOptions {
   readonly dir?: string
   /** `regtest` only while a test build points Boltz at a loopback server. */
   readonly boltzNetwork?: BoltzNetwork
+  /** The budget of one read of the Bitcoin a payment can spend, and of each node call in it, in milliseconds; 15 seconds when left out. */
+  readonly bitcoinReadMs?: number
 }
 
 const COIN_READ_MS = 15_000
@@ -187,9 +189,13 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
       const readers = options.readers()
       const callInternal = options.callInternal()
       if (readers === undefined || callInternal === undefined) return undefined
-      return await paymentsSpendableBitcoin(readers.service, (paying) => async (fn, args) =>
-        await callInternal(PAYMENTS_PRINCIPAL, 'BTC_NET_0_1_READONLY', fn, args, { onBehalfOf: paying, signal: AbortSignal.timeout(COIN_READ_MS) })
-      )(origin)
+      // The sheet waits for the holdings, the Ethereum routes with them: one budget for the whole read, and each call is bounded as well. A refund address
+      // that the budget ran out before is read as holding nothing, and the paying address and its change address, which are read first, must be read.
+      const budgetMs = options.bitcoinReadMs ?? COIN_READ_MS
+      return await paymentsSpendableBitcoin(readers.service, (paying) => {
+        const whole = AbortSignal.timeout(budgetMs)
+        return async (fn, args) => await callInternal(PAYMENTS_PRINCIPAL, 'BTC_NET_0_1_READONLY', fn, args, { onBehalfOf: paying, signal: AbortSignal.any([AbortSignal.timeout(budgetMs), whole]) })
+      })(origin)
     }
   })
   return {

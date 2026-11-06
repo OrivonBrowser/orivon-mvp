@@ -195,10 +195,10 @@ which is all a payment can build from, so the planner offers no route it could n
 refund's coin names its index to the sealed signer, which derives the key and signs only when it is the key the input's script pays to; the change still goes to the
 change address of the paying address. The holdings do not ask the balance reader for Bitcoin at
 all (`BalanceQuery.chains` names Ethereum alone): only the spendable reader reads Bitcoin, and it reads the paying address, its change address and those refund addresses and no other. The coins counted are the largest ones one payment can prove and fit: the
-funding transaction of each input is read for the build, at most 25 of them, and a transaction has at most 100 inputs, so the holdings and the
-executor take the same set (`buildableCoins`) and never offer a payment the build would refuse. A refund address that cannot be read, because the node did
-not answer or the limit on the paying site's reads was reached, holds nothing in that read; the paying address and its change address must be read or the read fails.
-Each node read has its own deadline. The executor reads the same coins before it asks for a signature and refuses when they do not hold
+funding transaction of each P2WPKH input is read for the build, at most 25 of them (the bound counts a Taproot input's transaction too, though the build reads none for it), and a transaction has at most 100 inputs, so the holdings and the
+executor take the same set (`buildableCoins`) and count no coin that one build cannot prove or fit. The network fee is not reserved, so a payment of the whole sum can still be refused when the build adds it. A refund address that cannot be read, because the node did
+not answer, the limit on the paying site's reads was reached or the 16 reads in flight that the payments share across sites were taken, holds nothing in that read; the paying address and its change address must be read or the read fails.
+Each node read has its own deadline, and the holdings' whole read of the coins has one budget of the same length: a refund address a slow node has not answered by then holds nothing, and the paying address and its change address must still be read. The executor reads the same coins before it asks for a signature and refuses when they do not hold
 enough, so a person whose funds sit on addresses a payment cannot spend is told so after Pay.
 
 **A leg is rated for the contracts its signatures are for, and the word is the quoter's.** `leg-scores.ts` takes the contract from `Leg.target` and the chain

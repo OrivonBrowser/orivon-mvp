@@ -37,8 +37,8 @@ const TXID = /^[0-9a-f]{64}$/
 /**
  * The coins one payment can be built from, of the `coins` held: the largest ones whose funding transactions a build proves (`MAX_PROOF_READS` of
  * them, a transaction counted once for all the coins it funds) and that one transaction has room for (`MAX_PSBT_INPUTS`). A payment built from
- * these always has the proof of each input, and a sum of these is what a build can pay, so a planner that counts them offers nothing the build
- * would refuse. The largest first; coins of the same size by their outpoint, so the same coins are chosen whatever order they come in.
+ * these always has the proof of each input, and a sum of these is what a build can pay, so a planner that counts them counts no coin that one build
+ * cannot prove or fit (the network fee is not reserved). The largest first; coins of the same size by their outpoint, so the same coins are chosen whatever order they come in.
  */
 export function buildableCoins<T extends Pick<CoinArg, 'txid' | 'index' | 'sats'>> (coins: readonly T[]): T[] {
   const ordered = [...coins].sort((a, b) => b.sats - a.sats || (`${a.txid}:${String(a.index)}` < `${b.txid}:${String(b.index)}` ? -1 : 1))

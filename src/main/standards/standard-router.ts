@@ -124,9 +124,11 @@ const BURST_BY_CODE: Readonly<Record<string, number>> = { WEB3_SCORE_0_1: 128 }
  */
 const INTERNAL_BURST_BY_CODE: Readonly<Record<string, number>> = {
   DATA_GATHERING_0_1: 1024,
-  // A payment reads the coins at each address it may spend from (at most the paying address, its change address and 100 the wallet took for refunds), once
-  // for the holdings and once more for the executor, on the paying site's bucket: 2 x 102 reads. The code of the module, which its `BTC_NET_0_1_READONLY` profile shares.
-  BTC_NET_0_1: 256
+  // A payment reads the coins at each address it may spend from (the paying address, its change address and at most 100 the wallet took for refunds, 102) on the paying
+  // site's bucket: once for the sheet, once more when Pay plans the routes again because the quote ran short, and once for the executor, 3 x 102 reads and some to spare.
+  // The calls in flight are limited apart, to `USE_LIMITS.inFlightPerCode` for each internal principal and code, whichever site they serve.
+  // The code of the module, which its `BTC_NET_0_1_READONLY` profile shares.
+  BTC_NET_0_1: 384
 }
 
 /** Whether `provider` answers the functions of `group` of the module `moduleCode`. */
