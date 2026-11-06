@@ -29,7 +29,7 @@ const LABEL_OF: Readonly<Record<MarkGrade, string>> = { web3: MARK_LABELS.web3, 
  * (5 + 14 - 2 pixels), so a mark with none ends in an empty item that takes the same room less the row's own gap (17 - 6).
  */
 export const FACE_CSS = `
-:host { display: block; font: 11px system-ui, sans-serif; }
+:host { display: block; }
 .row { display: flex; align-items: center; gap: 6px; width: 100%; height: 100%; overflow: hidden; }
 .row:not(.warns)::after { content: ''; flex: none; width: 11px; }
 .row > .web3-mark { flex: none; }

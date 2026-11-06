@@ -379,6 +379,11 @@ it('[app:mark-element-draws-what-the-providers-judged] [app:mark-element-needs-t
         check(`[app:mark-element-draws-what-the-providers-judged] a mark a provider warns about has the box of one it does not, as wide as its content, as narrow as the page makes it, and as wide scrolled (${JSON.stringify(boxes)})`,
           same && natural > 20 && natural < 190)
 
+        // The label is real text a page can find; the "!" is generated content and matches nothing.
+        const found = await fitView.evaluate(() => [window.find('Web2.5'), (getSelection()?.removeAllRanges(), window.find('!'))])
+        check('[app:mark-element-draws-what-the-providers-judged] window.find reaches the drawn label and never matches the warning "!" (' + JSON.stringify(found) + ')',
+          found[0] === true && found[1] === false)
+
         // A page that swallows every click and key before the mark hears it: no card opens, the mark stays, and the next page's press still works.
         const swallowView = await visit(app, chrome, `${granted.origin}/swallow`)
         await facesWhen(swallowView, (found) => byId(found, 'swallowed')?.mark === 'Web3')
