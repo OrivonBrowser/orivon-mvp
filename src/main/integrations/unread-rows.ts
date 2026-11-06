@@ -161,7 +161,7 @@ function writtenPrincipal (item: unknown): { readonly principal: string, readonl
   return parsed?.kind === 'integration' ? { principal: item['principal'], origin: parsed.origin } : undefined
 }
 
-/** The sites `named` name, each as the registry would spell it and, when it differs, as written. What is not a text of a sane length, or parses to no origin, names no site. */
+/** The sites `named` name, each as the registry would spell it and, when it differs, as written; what is not a text of a sane length, or parses to no origin, names none. */
 export function spellingsOf (named: readonly unknown[]): string[] {
   const origins = new Set<string>()
   for (const site of named) {
@@ -174,7 +174,7 @@ export function spellingsOf (named: readonly unknown[]): string[] {
   return [...origins]
 }
 
-/** The sites a row names, by its origin, by the start of its id and by the principal it writes, each as the registry would spell it and, when it differs, as written. */
+/** The sites a row names, by its origin, by the start of its id and by the principal it writes, each as the registry would spell it and, when it differs, as written. A name that parses to no origin names no site. */
 function originsOf (item: unknown): string[] {
   if (!isRecord(item)) return []
   const { origin, id } = item

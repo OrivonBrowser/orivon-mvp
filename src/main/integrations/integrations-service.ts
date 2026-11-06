@@ -35,13 +35,19 @@ export interface IntegrationsService {
    * as the files have them and name other sites. Nothing may be concluded from a row or a record that is missing when it is false. Fixed for the life of the process.
    */
   loadedWholeFor: (origin: string) => boolean
-  /** How many more rows (and records of grants.json) the registry may hold: each file reads and writes at most 1024. The items this build cannot read, which it keeps as they are, do not count. */
+  /**
+   * How many more rows (and records of grants.json) the registry may hold. installed.json reads and writes at most 1024 rows, and the rows this build cannot read, which it
+   * keeps as they are, do not count; grants.json holds at most 1024 records, the ones this build cannot read counting as the others do.
+   */
   roomForRows: () => number
-  /** Whether a row of installed.json or a record of grants.json that this build could not read may be the site `origin`'s: one names it, or one names no site and may be anyone's. The site holds something here whatever `entries` and `grants` say. */
+  /**
+   * Whether a row of installed.json or a record of grants.json that this build could not read may be the site `origin`'s: one names it, or a row names no site and may be anyone's.
+   * The site holds something here whatever `entries` and `grants` say.
+   */
   holdsUnreadable: (origin: string) => boolean
   /** Whether a row or a grant record this build could not read is kept under `id`: an integration with that id is in the browser already, and a change that writes another is refused. */
   holdsUnreadableId: (id: string) => boolean
-  /** The principals the rows and grant records kept for the site `origin` name (an item that names no site is every site's), and whether one of them names none although it should: then which principals of the site are not installed cannot be told. */
+  /** The principals the rows (a row that names no site is every site's) and grant records kept for the site `origin` name, and whether one of them names none although it should: then which principals of the site are not installed cannot be told. */
   unreadPrincipalsOf: (origin: string) => { readonly principals: readonly string[], readonly unnamed: boolean }
   /** What the person accepted for each installed integration. In a private session it changes in memory only. */
   readonly grants: GrantStore
