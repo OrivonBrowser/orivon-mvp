@@ -598,7 +598,7 @@ describe('the integrations domain: the load order', () => {
     const ask = domainOver(service)
     const rows = [{ id: 'http', mode: 'on' }, { id: 'owner', mode: 'on' }, { id: 'ipfs-node', mode: 'ask' }]
     expect(await ask({ type: 'arrangeLoading', rows })).toEqual({ ok: true })
-    expect(loadOrderOf(service.entries())).toEqual([{ id: 'http', mode: 'on' }, { id: 'owner', mode: 'on' }, { id: 'swarm-node', mode: 'on' }, { id: 'ipfs-gateways', mode: 'ask' }, { id: 'https', mode: 'on' }, { id: 'ipfs-node', mode: 'ask' }])
+    expect(loadOrderOf(service.entries())).toEqual([{ id: 'http', mode: 'on' }, { id: 'owner', mode: 'on' }, { id: 'swarm-node', mode: 'on' }, { id: 'ethfs', mode: 'on' }, { id: 'ipfs-gateways', mode: 'ask' }, { id: 'https', mode: 'on' }, { id: 'ipfs-node', mode: 'ask' }])
   })
 
   it('refuses to arrange a row that is not there, a mode its row does not allow, and a request that is no list of rows', async () => {

@@ -321,7 +321,7 @@ describe('the ENS resolver', () => {
       const log: string[] = []
       const records = await resolverOf({ provider: p, ccipRequest: noCcip, log: (m) => log.push(m) }).resolve('vitalik.eth')
       expect(records.map((r) => r.type)).toEqual(['contenthash', 'ipfs', 'arw', 'https', 'link'])
-      expect(p.calls).toHaveLength(1 + 9)
+      expect(p.calls).toHaveLength(1 + 10)
       expect(new Set(p.calls.map((c) => c.block))).toEqual(new Set([toHex(PROVEN)]))
       expect(log).toHaveLength(1)
       expect(log[0]).toContain('vitalik.eth')

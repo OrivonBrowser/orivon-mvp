@@ -129,7 +129,7 @@ describe('the EthFS row on a profile stored before it existed', () => {
 
   it('puts it right after the Swarm node wherever that stands', () => {
     const base = withBuiltIns([], withoutEthfs, new Map(), () => {})
-    for (const [id, key, to] of [['builtin:load-https', 'https', 0], ['builtin:load-owner', 'owner', 5]] as const) {
+    for (const [id, key, to] of [['builtin:load-https', 'https', 0], ['builtin:load-owner', 'contenthash', 5]] as const) {
       const moved = moveInList(base, { id, key }, to)
       if (!moved.ok) throw new Error(`refused: ${moved.reason}`)
       const ids = idsOf(withBuiltIns([], described, keptBy(moved.entries), () => {}))
