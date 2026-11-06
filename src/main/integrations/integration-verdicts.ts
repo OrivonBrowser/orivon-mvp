@@ -45,8 +45,8 @@ export interface IntegrationVerdictsDeps {
 const ASKS_AT_ONCE = 4
 /** How long answers that land close together are held to be announced as one change. */
 const ANNOUNCE_AFTER_MS = 100
-/** How many rows' last outcomes are remembered for a report. */
-const OUTCOMES_KEPT = 512
+/** How many rows' last outcomes are remembered, for a report and for the reason a row has no verdict: more than a profile stores rows (1024) and the built-ins together, since a list asks for all of them on each redraw and a row whose outcome was evicted is asked for again. */
+const OUTCOMES_KEPT = 2048
 /** The most rows a report lists: the ones without a verdict first, since they are what it is asked about. */
 export const REPORTED_VERDICTS = 60
 
@@ -110,10 +110,12 @@ export function createIntegrationVerdicts (deps: IntegrationVerdictsDeps): Integ
   }
 
   async function ask (id: string, identity: IntegrationIdentity): Promise<void> {
+    const asking = deps.scores.integrationFor(identity)
+    // Compared with what a read gives while the lookup is under way, since a redraw in the meantime drew that: a first provider that has not answered yet holds back the rest.
     const before = JSON.stringify(judgementFor(id, identity))
     let outcome: Outcome
     try {
-      outcome = outcomeOf(await deps.scores.integrationFor(identity), now())
+      outcome = outcomeOf(await asking, now())
     } catch {
       outcome = { why: 'no-answer', at: now() }
     }

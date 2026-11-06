@@ -6,6 +6,9 @@
 export const POLL_MS = 2000
 export const POLL_RETRIES = 4
 
+/** The states in which the series is not over: it waits for the person's confirmation, or it is being sent. */
+const GOING = new Set(['sending', 'awaiting-confirmation'])
+
 /**
  * @typedef {{ id: string, state: string, [field: string]: any }} UploadState
  * @typedef {'ended' | 'stopped' | 'unknown'} Ending  `unknown`: the progress cannot be read now, and the series may still be sending
@@ -27,7 +30,7 @@ export async function followUpload ({ first, status, wait, stopped, onState, pol
   let state = first
   let failures = 0
   onState(state, false)
-  while (state.state === 'sending' && !stopped()) {
+  while (GOING.has(state.state) && !stopped()) {
     await wait(pollMs)
     if (stopped()) return { ending: 'stopped', state }
     try {

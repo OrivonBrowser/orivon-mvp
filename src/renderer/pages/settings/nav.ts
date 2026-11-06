@@ -3,7 +3,8 @@
 // sections/index.ts's ordering, so a new section only has to be added to one
 // list of icons and one map of groups, not worked into the drawing code.
 import { h } from '../shared/dom.js'
-import { accessibilityIcon, appearanceIcon, appsIcon, bugIcon, compassIcon, developerIcon, downloadIcon, fileIcon, gaugeIcon, homeIcon, infoIcon, keyboardIcon, keyIcon, mapPinIcon, privacyIcon, profilesIcon, puzzleIcon, searchGlassIcon, slidersIcon, tabsIcon, tunnelIcon, webIcon } from '../shared/icons.js'
+import { accessibilityIcon, appearanceIcon, appsIcon, bugIcon, compassIcon, developerIcon, downloadIcon, fileIcon, gaugeIcon, homeIcon, infoIcon, keyboardIcon, keyIcon, mapPinIcon, privacyIcon, profilesIcon, searchGlassIcon, slidersIcon, tabsIcon, tunnelIcon, webIcon } from '../shared/icons.js'
+import { networkTreeIcon } from '../shared/integration-icons.js'
 import type { Section, SectionPlace } from './model.js'
 import { pathFor } from './router.js'
 
@@ -28,7 +29,7 @@ export const NAV_ICON: Readonly<Record<string, () => SVGSVGElement>> = {
   passwords: keyIcon,
   addresses: mapPinIcon,
   apps: appsIcon,
-  integrations: puzzleIcon,
+  integrations: networkTreeIcon,
   web3: webIcon,
   performance: gaugeIcon,
   shortcuts: keyboardIcon,

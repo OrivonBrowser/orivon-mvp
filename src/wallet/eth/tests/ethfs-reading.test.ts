@@ -106,6 +106,24 @@ describe('the facts of a series', () => {
     expect(reading?.warnings).toEqual([])
   })
 
+  it('says on a rollup that the fee is of the gas alone and that the data fee comes on top, and says no such thing on Ethereum', async () => {
+    const { planned } = await series()
+    const rowsOn = (chainId: number): Record<string, string> => {
+      const reading = readEthPlan(planned.map((tx, at) => payload(tx, 10 + at, { chainId })), FROM)
+      return Object.fromEntries((reading?.rows ?? []).map((row) => [row.label, row.value]))
+    }
+    const ethereum = rowsOn(1)
+    expect(ethereum['Fee']).toMatch(/^up to .* ETH in all$/)
+    expect(ethereum['Data fee']).toBeUndefined()
+    for (const chainId of [10, 8453, 11155420, 84532, 7777777, 999999999, 360, 11011]) {
+      const rows = rowsOn(chainId)
+      expect(rows['Fee'], String(chainId)).toMatch(/ in all for gas$/)
+      expect(rows['Data fee'], String(chainId)).toContain('Extra')
+      expect(rows['Data fee'], String(chainId)).toContain('on top of the fee above')
+    }
+    for (const chainId of [11155111, 17000]) expect(rowsOn(chainId)['Data fee']).toBeUndefined()
+  })
+
   it('shows only the first names of many files', async () => {
     const files = Array.from({ length: 6 }, (_, i) => {
       const upload = encodeUpload(new TextEncoder().encode(`file ${String(i)}`), `f${String(i)}.txt`)

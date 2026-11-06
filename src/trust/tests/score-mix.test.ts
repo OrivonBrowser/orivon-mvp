@@ -259,12 +259,23 @@ describe('integrationKnownOf: what the providers last settled about one integrat
   })
 
   it('has no warning and no Security level when no provider gave one', () => {
-    expect(integrationKnownOf([judged('Attila', 2)])).toEqual({ level: 2, by: 'Attila', warnings: [], security: null })
+    expect(integrationKnownOf([judged('Attila', 2)])).toEqual({ level: 2, by: 'Attila', address: 'https://Attila.example/score', warnings: [], security: null })
+  })
+
+  it('names the address of the provider that is shown, which is where its marks are looked up', () => {
+    expect(integrationKnownOf([noScore('Attila'), judged('Kann', 3)])?.address).toBe('https://Kann.example/score')
   })
 
   it('shows a warning from a provider that judged the integration lower than the one shown', () => {
     const known = integrationKnownOf([judged('Attila', 4), judged('Kann', 1, warns('phishing'))])
     expect(known).toMatchObject({ level: 4, by: 'Attila' })
     expect(known?.warnings).toEqual([{ by: 'Kann', kind: 'phishing' }])
+  })
+
+  it('knows nothing while the first provider in the order is still being asked, whatever a later one judged', () => {
+    expect(integrationKnownOf([judged('Kann', 4)], true)).toBeUndefined()
+    expect(integrationKnownOf([judged('Kann', 4, warns('phishing')), judged('Third', 1)], true)).toBeUndefined()
+    expect(integrationKnownOf([judged('Kann', 4)], false)).toMatchObject({ level: 4, by: 'Kann' })
+    expect(integrationKnownOf([judged('Kann', 4)])).toMatchObject({ level: 4, by: 'Kann' })
   })
 })
