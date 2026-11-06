@@ -1,7 +1,7 @@
 // A JSON file of the integrations stores, read as untrusted text: the person can edit it, a crash can cut it, a later
 // build can have written a newer version of it. A file that is there but cannot be used is copied beside itself, so
 // whatever the person could mend is not lost when the store writes the file again.
-import { copyFileSync, readFileSync, statSync } from 'node:fs'
+import { constants, copyFileSync, readFileSync, statSync } from 'node:fs'
 
 export type Log = (message: string) => void
 
@@ -19,6 +19,8 @@ export const ACCOUNT_KEYS_FILE = 'account-keys.json'
 
 /** A file larger than this is neither read nor set aside: nothing the stores keep comes near it. */
 export const MAX_FILE_BYTES = 8 * 1024 * 1024
+/** How many copies of unusable files may stand beside a file; past it nothing is copied and the store must not write over the file. */
+const MAX_COPIES = 64
 
 export type StoredFile =
   | { readonly kind: 'absent' }
@@ -53,16 +55,42 @@ export function readStoredFile (path: string, version: number, log: Log, options
   try {
     parsed = JSON.parse(text)
   } catch (error) {
-    return keep ? setAside(path, `is not usable: ${String(error)}`, log) : unkept(path, `is not usable: ${String(error)}`, log)
+    const why = `is not usable: ${parseFailure(error)}`
+    return keep ? setAside(path, why, log) : unkept(path, why, log)
   }
   if (!isRecord(parsed) || parsed.version !== version) return keep ? setAside(path, 'is not a file of a version this build reads', log) : unkept(path, 'is not a file of a version this build reads', log)
   if (options.list !== undefined && !Array.isArray(parsed[options.list])) return keep ? setAside(path, `holds no list of ${options.list}`, log) : unkept(path, `holds no list of ${options.list}`, log)
   return { kind: 'read', file: parsed, text }
 }
 
+/** What a failed parse says of a file: that it is not JSON, and where. The message of the error quotes the text around the failure, which can be a label or an id. */
+function parseFailure (error: unknown): string {
+  const at = /position (\d+)/.exec(error instanceof Error ? error.message : '')?.[1]
+  return `${error instanceof Error ? error.name : 'not JSON'}${at === undefined ? '' : ` at position ${at}`}`
+}
+
+/**
+ * Copies the file to `<name>.corrupt`, or to the first `<name>.corrupt-<n>` that is free: a copy made earlier is never overwritten, and a copy of the same bytes is not
+ * made twice. Throws when none can be made.
+ */
+function copyAside (path: string): void {
+  const bytes = readFileSync(path)
+  for (let n = 0; n < MAX_COPIES; n += 1) {
+    const copy = n === 0 ? `${path}.corrupt` : `${path}.corrupt-${String(n)}`
+    try {
+      copyFileSync(path, copy, constants.COPYFILE_EXCL)
+      return
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+      if (bytes.equals(readFileSync(copy))) return
+    }
+  }
+  throw new Error('the copies beside it are used up')
+}
+
 function setAside (path: string, why: string, log: Log): StoredFile {
   try {
-    copyFileSync(path, `${path}.corrupt`)
+    copyAside(path)
     log(`[integrations] ${path} ${why}; a copy is kept beside it`)
     return { kind: 'unreadable', kept: true }
   } catch (error) {

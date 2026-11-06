@@ -11,12 +11,15 @@ export interface WalletFacts {
   /** What the first start decided; undefined until it has. */
   readonly outcome: FirstLaunchOutcome | undefined
   readonly accounts: readonly Pick<KeystoreAccountInfo, 'locked' | 'persisted'>[]
+  /** How many saved accounts the keystore file keeps that this version cannot use (`Keystore.keptCount`). */
+  readonly kept?: number
 }
 
 export const NO_KEYRING_WORDS = 'no OS keyring'
 const NOT_SAVED_WORDS = 'the account could not be saved'
 const LOCKED_WORDS = 'the OS keyring is locked'
 const UNREADABLE_WORDS = 'the saved accounts could not be read'
+const keptWords = (kept: number): string => `the saved accounts could not be read by this version of Orivon (${String(kept)} kept as they are)`
 
 /** The Account's health from the facts. A private runtime makes no account: it works unless every account it was lent reads locked. */
 export function accountHealth (facts: WalletFacts): AccountHealth {
@@ -27,7 +30,9 @@ export function accountHealth (facts: WalletFacts): AccountHealth {
   if (accounts.length > 0) return accounts.every((account) => account.locked) ? { status: 'needs-setup', reason: LOCKED_WORDS } : { status: 'working' }
   switch (outcome.kind) {
     case 'needs-setup': return { status: 'needs-setup', reason: outcome.reason === 'no-keyring' ? NO_KEYRING_WORDS : NOT_SAVED_WORDS }
-    case 'existing': return outcome.opening === 'existing' ? { status: 'working' } : { status: 'needs-setup', reason: UNREADABLE_WORDS }
+    case 'existing':
+      if (outcome.opening !== 'existing') return { status: 'needs-setup', reason: UNREADABLE_WORDS }
+      return (facts.kept ?? 0) > 0 ? { status: 'needs-setup', reason: keptWords(facts.kept ?? 0) } : { status: 'working' }
     default: return { status: 'working' }
   }
 }

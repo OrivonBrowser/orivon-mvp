@@ -2,7 +2,7 @@
 // either closed, with the words that say how to open it, or read-only.
 import { h, replaceChildren } from '../../shared/dom.js'
 import type { PageContext, WalletView } from '../types.js'
-import { PRIVATE_HOW, PRIVATE_READ_ONLY, PRIVATE_WORDS } from '../words.js'
+import { PRIVATE_HOW, PRIVATE_READ_ONLY, PRIVATE_WORDS, unreadableAccountsWords } from '../words.js'
 import { accountCard, cancelRename } from './card.js'
 import { cancelCreate, createPanel, startCreate } from './create.js'
 import { hideReveal } from './reveal.js'
@@ -33,6 +33,7 @@ export const accountsView: WalletView = {
     replaceChildren(content,
       header(ctx),
       ctx.isPrivate ? h('p', { className: 'muted', textContent: PRIVATE_READ_ONLY }) : null,
+      ctx.unreadable > 0 ? h('p', { className: 'banner info', textContent: unreadableAccountsWords(ctx.unreadable) }) : null,
       createPanel(ctx),
       none ? h('p', { className: 'empty', textContent: ctx.isPrivate ? 'This account list is empty.' : 'No accounts yet. Create one, or import a recovery phrase.' }) : null,
       rows.length === 0 ? null : h('ul', { className: 'accounts' }, ...rows.map((account) => accountCard(account, ctx))))

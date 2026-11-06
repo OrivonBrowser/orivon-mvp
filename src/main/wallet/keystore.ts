@@ -39,7 +39,7 @@ export interface KeystoreAccountInfo {
 /** What opening found: nothing yet, a keystore, a keystore that was unusable and is now beside itself, or one it could not read and left alone. */
 export type KeystoreOpening = 'private' | 'first-start' | 'existing' | 'set-aside' | 'unreadable'
 
-export type KeystoreRefusal = 'private-session' | 'no-keyring' | 'unreadable-file' | 'too-many' | 'invalid-phrase' | 'invalid-label' | 'not-saved' | 'unknown-account'
+export type KeystoreRefusal = 'private-session' | 'no-keyring' | 'unreadable-file' | 'too-many' | 'too-large' | 'invalid-phrase' | 'invalid-label' | 'not-saved' | 'unknown-account'
 export type CreateResult = { readonly ok: true, readonly account: KeystoreAccountInfo } | { readonly ok: false, readonly reason: KeystoreRefusal }
 export type RemoveOutcome = { readonly ok: true } | { readonly ok: false, readonly reason: KeystoreRefusal }
 export type PhraseResult = { readonly ok: true, readonly phrase: string } | { readonly ok: false, readonly reason: 'private-session' | 'unknown-account' | 'locked' }
@@ -61,6 +61,9 @@ export interface KeystoreOptions {
 
 /** What a file looks like from outside, so that a rewrite of it (an atomic one included) is told from no change. */
 const stampOf = (info: { readonly size: number, readonly mtimeMs: number, readonly ino: number }): string => `${String(info.size)}:${String(info.mtimeMs)}:${String(info.ino)}`
+
+/** The file would be larger than a start reads, so the next start would set the whole keystore aside. */
+class KeystoreTooLarge extends Error {}
 
 const validLabel = (label: unknown): label is string => typeof label === 'string' && label.trim() !== '' && label.length <= MAX_LABEL && !CONTROL_CHARACTERS.test(label)
 
@@ -105,6 +108,11 @@ export class Keystore {
     }))
   }
 
+  /** How many records of the file this build keeps all the same without using: unreadable ones, repeats of an id, and those past the limit. They are never listed. */
+  keptCount (): number {
+    return this.#layout.kept.length
+  }
+
   onChange (listener: () => void): () => void {
     this.#listeners.add(listener)
     return () => { this.#listeners.delete(listener) }
@@ -127,7 +135,7 @@ export class Keystore {
       if (!validLabel(input.label)) return refused('invalid-label')
       const state = await this.open()
       if (state === 'unreadable') return refused('unreadable-file')
-      if (this.#held.length + this.#layout.kept.length >= MAX_ACCOUNTS) return refused('too-many')
+      if (this.#filed() >= MAX_ACCOUNTS) return refused('too-many')
       if (!await this.hasKeyring()) return refused('no-keyring')
       return await this.#add((this.#options.newPhrase ?? newPhrase)(input.bits ?? 128), input.label, true)
     })
@@ -141,8 +149,9 @@ export class Keystore {
       if (phrase === null) return refused('invalid-phrase')
       if (!validLabel(input.label)) return refused('invalid-label')
       const state = await this.open()
-      if (this.#held.length + this.#layout.kept.length >= MAX_ACCOUNTS) return refused('too-many')
       const persist = input.memoryOnly !== true && state !== 'unreadable' && await this.hasKeyring()
+      // The limit is the file's: an account that lives in memory is written nowhere.
+      if (persist && this.#filed() >= MAX_ACCOUNTS) return refused('too-many')
       return await this.#add(phrase, input.label, persist, input.backedUp === true)
     })
   }
@@ -173,7 +182,8 @@ export class Keystore {
       if (current === undefined) return refused('unknown-account')
       // The records of the file that repeat the id go with the account: left there, the next one would be read as the account of that id.
       const layout = current.sealed === undefined ? this.#layout : dropKept<StoredAccount>(this.#layout, (account) => account.id === id).layout
-      if (!this.#keep(this.#held.filter((each) => each.id !== id), current.sealed !== undefined, layout)) return refused('not-saved')
+      const failed = this.#keep(this.#held.filter((each) => each.id !== id), current.sealed !== undefined, layout)
+      if (failed !== undefined) return refused(failed)
       this.#locked.delete(id)
       return { ok: true }
     })
@@ -249,21 +259,27 @@ export class Keystore {
     if (updated.label === current.label && updated.backedUp === current.backedUp) return { ok: true, account: info() }
     // A write rewrites the file under the keyring as it is now, so it asks again whether that keyring is real.
     if (current.sealed !== undefined && !await this.hasKeyring()) return refused('no-keyring')
-    if (!this.#keep(this.#held.map((each) => each.id === id ? updated : each), current.sealed !== undefined)) return refused('not-saved')
+    const failed = this.#keep(this.#held.map((each) => each.id === id ? updated : each), current.sealed !== undefined)
+    if (failed !== undefined) return refused(failed)
     return { ok: true, account: info() }
   }
 
-  /** Holds `next` and tells the listeners, after writing the file when the change touches a sealed account. False, with nothing held, when the file could not be written. */
-  #keep (next: readonly Held[], writes: boolean, layout: KeptLayout = this.#layout): boolean {
+  /** The accounts the file holds: the sealed ones. */
+  #filed (): number {
+    return this.#held.filter((account) => account.sealed !== undefined).length
+  }
+
+  /** Holds `next` and tells the listeners, after writing the file when the change touches a sealed account. The reason, with nothing held, when the file could not be written. */
+  #keep (next: readonly Held[], writes: boolean, layout: KeptLayout = this.#layout): 'not-saved' | 'too-large' | undefined {
     try {
       if (writes) this.#write(next, layout)
     } catch (error) {
       this.#log(`[wallet] the keystore could not be written: ${String(error)}`)
-      return false
+      return error instanceof KeystoreTooLarge ? 'too-large' : 'not-saved'
     }
     this.#held = next
     this.#announce()
-    return true
+    return undefined
   }
 
   async #add (phrase: string, label: string, persist: boolean, backedUp = false): Promise<CreateResult> {
@@ -278,7 +294,7 @@ export class Keystore {
         this.#write(next)
       } catch (error) {
         this.#log(`[wallet] an account could not be kept: ${String(error)}`)
-        return refused('not-saved')
+        return refused(error instanceof KeystoreTooLarge ? 'too-large' : 'not-saved')
       }
     }
     this.#held = next
@@ -293,6 +309,8 @@ export class Keystore {
       ? []
       : [{ id: account.id, label: account.label, createdAt: account.createdAt, words: account.words, backedUp: account.backedUp, sealed: account.sealed }])
     const composed = composeKeystore(accounts, layout)
+    // A file past what a start reads is moved aside whole at the next one, every account with it.
+    if (Buffer.byteLength(composed.text) > MAX_FILE_BYTES) throw new KeystoreTooLarge('the keystore would be larger than a start reads')
     mkdirSync(this.#options.dir, { recursive: true, mode: 0o700 })
     writeFileAtomic(this.#path, composed.text, 0o600)
     this.#layout = composed.layout
