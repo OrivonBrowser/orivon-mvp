@@ -186,7 +186,7 @@ it('[app:ai-agent-panel-beside-page-framed-by-browser] [app:ai-agent-off-by-defa
       await holdCall(app, SLOW_SITE)
       check('the fresh agent has a call in flight', await waitFor(async () => (await scoreCalls(running)).filter((call) => call.address === SLOW_SITE && !call.aborted).length > 0 && (await scoreCalls(running)).filter((call) => call.address === SLOW_SITE).length > before, 30_000))
       await pressAgentSwitch(running, chrome)
-      check('the switch off is stored', await waitFor(() => storedSetting(userData, 'ai.agent') === false, 20_000))
+      check('the switch off is stored (the file keeps no value for the default)', await waitFor(() => storedSetting(userData, 'ai.agent') !== true, 20_000))
       check('it withdraws the request at the router', await slowCallsWithdrawn(app))
       check('and ends the agent\'s host and its panel', await waitFor(async () => (await live(running)).length === 0 && (await hostPages(running)).length === 0 && panelPages(running).length === 0, 30_000))
       const offText = await waitFor(async () => ((await overlay.locator('.sp-notice-text').textContent()) ?? '').includes('AI agents are off'), 20_000)
