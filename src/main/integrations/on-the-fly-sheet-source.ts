@@ -39,6 +39,6 @@ export function onTheFlySheetSource (deps: OnTheFlySheetDeps): SheetEntrySource 
 export function onTheFlySheetSourceFor (ctx: Pick<SubsystemContext, 'onTheFly' | 'showNotice'>): SheetEntrySource {
   return onTheFlySheetSource({
     onTheFly: () => ctx.onTheFly,
-    refused: (name) => { ctx.showNotice?.({ title: `${name} was not chosen`, message: 'Orivon could not save this choice, because the file that keeps it cannot be written. The site\'s own integration will not run.' }) }
+    refused: (name) => { ctx.showNotice?.({ title: `${name} was not chosen`, message: 'Orivon could not save this choice, because the file that keeps these choices cannot be changed safely, or holds an entry for this site that this version of Orivon cannot read. The site\'s own integration will not run.' }) }
   })
 }

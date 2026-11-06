@@ -17,7 +17,7 @@ import { holdsPrincipal } from '../held-principal.js'
 import type { IntegrationBundles } from '../integration-bundles.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import { createOnTheFlyChoices } from '../on-the-fly-choices.js'
-import type { OnTheFlyChoice } from '../on-the-fly-choices.js'
+import type { OnTheFlyChoice, OnTheFlyChoices } from '../on-the-fly-choices.js'
 import { SCORE_WAIT_MS, createOnTheFly, declarationCheck } from '../on-the-fly.js'
 import type { OnTheFlyDeps, OnTheFlyOffer } from '../on-the-fly.js'
 import { OTHER_ORIGIN, ORIGIN, profile } from './support.js'
@@ -478,6 +478,47 @@ describe('forgetting', () => {
     expect(r.otf.providersFor('BTC_PRICE_0_1', NODE, none)).toEqual([])
     await r.otf.forget(ORIGIN)
     expect(r.calls.filter((call) => call.startsWith('forget'))).toEqual([])
+  })
+
+  describe('when the file of the choices is left as it is', () => {
+    /** The store as it answers then: it knows no choice, and refuses a forget. */
+    function stuck (): { readonly choices: OnTheFlyChoices, readonly block: () => void } {
+      const real = createOnTheFlyChoices(null)
+      let blocked = false
+      const refuse = (): never => { throw new Error('the file is left as it is') }
+      return {
+        block: () => { blocked = true },
+        choices: {
+          ...real,
+          ofSite: (origin) => blocked ? [] : real.ofSite(origin),
+          sites: () => blocked ? [] : real.sites(),
+          forget: (origin, declarationId) => { if (blocked) refuse(); real.forget(origin, declarationId) },
+          forgetAll: () => { if (blocked) refuse(); real.forgetAll() }
+        }
+      }
+    }
+
+    it('forget still ends the hosts that run and takes back their grants, and reports the forget of the choices unfinished', async () => {
+      const { choices, block } = stuck()
+      const r = rig({ choices })
+      await chosen(r)
+      await r.otf.prepare(NODE)
+      block()
+      await expect(r.otf.forget(ORIGIN)).rejects.toThrow('left as it is')
+      expect(r.calls).toContain(`end ${NODE}`)
+      expect(r.calls).toContain(`forget ${NODE}`)
+    })
+
+    it('forgetAll ends the hosts that run, takes back their grants, and reports the forget unfinished', async () => {
+      const { choices, block } = stuck()
+      const r = rig({ choices })
+      await chosen(r)
+      await r.otf.prepare(NODE)
+      block()
+      await expect(r.otf.forgetAll()).rejects.toThrow('left as it is')
+      expect(r.calls).toContain(`end ${NODE}`)
+      expect(r.calls).toContain(`forget ${NODE}`)
+    })
   })
 
   it('forgetAll takes every site\'s choices and endAll keeps them', async () => {

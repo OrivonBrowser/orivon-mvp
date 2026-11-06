@@ -277,11 +277,22 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
     if (failures.length > 0) throw failures[0]
   }
 
-  /** Forgets the site's choices, ends its hosts and takes back every grant its integrations were given, whatever fails first being reported once the rest was tried. */
+  /**
+   * Forgets the site's choices, ends its hosts and takes back every grant its integrations were given, whatever fails first being reported once the rest was tried. While the
+   * file of the choices is left as it is, the integrations it holds for the site are not known, so the grants of those that run are taken back and the store owes the rest
+   * (`released`); the forget of the choices is then reported as unfinished.
+   */
   async function forget (origin: string): Promise<void> {
-    const principals = deps.choices.ofSite(origin).flatMap((choice) => integrationPrincipal(origin, choice.declarationId) ?? [])
+    const principals = new Set<Principal>([
+      ...deps.choices.ofSite(origin).flatMap((choice) => integrationPrincipal(origin, choice.declarationId) ?? []),
+      ...[...running].flatMap(([principal, held]) => held.origin === origin ? [principal] : [])
+    ])
     const failures: unknown[] = []
-    deps.choices.forget(origin)
+    try {
+      deps.choices.forget(origin)
+    } catch (error) {
+      failures.push(error)
+    }
     try {
       // A start in flight finishes first, so the end below sees it.
       await inTurn(origin, async () => {})
@@ -405,7 +416,11 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
           failures.push(error)
         }
       }
-      deps.choices.forgetAll()
+      try {
+        deps.choices.forgetAll()
+      } catch (error) {
+        failures.push(error)
+      }
       if (failures.length > 0) throw failures[0]
     },
 

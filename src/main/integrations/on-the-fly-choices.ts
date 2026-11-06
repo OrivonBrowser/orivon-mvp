@@ -14,6 +14,7 @@ import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 import { parseStandardCode } from '../../broker/policy/standard-code.js'
 import { DebouncedWriter } from '../storage/debounced-writer.js'
+import { ALL_SITES, createChoicesOwed } from './choices-owed.js'
 import { isRecord, mustLeave, readStoredFile } from './stored-file.js'
 import type { Log } from './stored-file.js'
 import { NO_KEPT, keepsName, scanKept, writtenMembers } from './kept-list.js'
@@ -35,6 +36,7 @@ const CHOICE_KEYS: ReadonlySet<string> = new Set(['declarationId', 'declarationH
 const FILE_KEYS: ReadonlySet<string> = new Set(['version', SITES_KEY])
 const STORE = 'on-the-fly-choices'
 const CHOICES_FILE = 'on-the-fly.json'
+const OWED_FILE = 'on-the-fly-owed.json'
 const WORDS = { area: STORE, what: 'The integrations chosen to run on the fly' } as const
 
 export interface OnTheFlyChoice {
@@ -49,6 +51,11 @@ export interface OnTheFlyChoice {
   readonly keys?: readonly string[]
 }
 
+export interface OnTheFlyChoicesOptions {
+  /** Told, before a forget that was owed while the file was left as it is is made, which declarations of the site it takes out, so that whoever holds something for them lets go of it. */
+  readonly released?: (origin: string, declarationIds: readonly string[]) => void
+}
+
 export interface OnTheFlyChoices {
   /** True when the choices are kept on disk. */
   readonly persistent: boolean
@@ -57,9 +64,9 @@ export interface OnTheFlyChoices {
   get: (origin: string, declarationId: string) => OnTheFlyChoice | undefined
   /** Keeps the choice, replacing the site's choice for the same declaration. False when it is not one this store would read back, when the file is left as it is, and when the file holds an entry for the site that this build cannot read, which a choice is never written over. */
   put: (choice: OnTheFlyChoice) => boolean
-  /** Forgets one integration of one site, or all of the site's when `declarationId` is absent: everything the file holds under that name goes, what this build cannot read of it included. */
+  /** Forgets one integration of one site, or all of the site's when `declarationId` is absent: everything the file holds under that name goes, what this build cannot read of it included. Throws while the file is left as it is: the forget is written down and made at the first start that reads it. */
   forget: (origin: string, declarationId?: string) => void
-  /** Forgets every site, whatever the file holds under it. Members of the file that name no site stay. */
+  /** Forgets every site, whatever the file holds under it. Members of the file that name no site stay. Throws while the file is left as it is, as `forget` does. */
   forgetAll: () => void
   /** Every site with a choice. */
   sites: () => readonly string[]
@@ -122,8 +129,9 @@ const siteShape = (read: KeptShape<Site>['read'], write: KeptShape<Site>['write'
   limit: { max: MAX_CHOICE_SITES, keep: 'last' }
 })
 
-export function createOnTheFlyChoices (filePath: string | null, logTo: Log = (message) => { console.warn(message) }): OnTheFlyChoices {
+export function createOnTheFlyChoices (filePath: string | null, logTo: Log = (message) => { console.warn(message) }, options: OnTheFlyChoicesOptions = {}): OnTheFlyChoices {
   const log = prefixed(logTo, STORE)
+  const debts = createChoicesOwed(filePath, { store: 'on-the-fly-owed', what: 'The forgets owed to the integrations chosen to run on the fly', file: OWED_FILE }, logTo)
   /** Insertion order is write order, so the first key is the site written longest ago. A site with only items this build cannot read has no choices. */
   const sites = new Map<string, Site>()
   let layout: KeptLayout = NO_KEPT
@@ -183,6 +191,61 @@ export function createOnTheFlyChoices (filePath: string | null, logTo: Log = (me
     const count = counts.unread + counts.over
     if (count > 0) log(`${String(count)} entries of the integrations chosen to run on the fly cannot be read by this build, or are past the room it has, and are kept as the file has them`)
     noteStore(WORDS, undefined, counts, CHOICES_FILE)
+    if (filePath !== null) debts.pay(payOwed)
+  }
+
+  /** The declarations of the site that a forget takes out: the one named, or every one the file holds for the site, those this build cannot read included. */
+  function declarationsOf (origin: string, declarationId?: string): string[] {
+    if (declarationId !== undefined) return [declarationId]
+    const held = sites.get(origin)
+    return [...(held?.choices.map((choice) => choice.declarationId) ?? []), ...(held?.layout.kept.flatMap((each) => each.name === undefined ? [] : [each.name]) ?? [])]
+  }
+
+  function forgetNow (origin: string, declarationId?: string): void {
+    const held = sites.get(origin)
+    if (declarationId === undefined) {
+      if (held === undefined && !keepsName(layout, origin)) return
+      sites.delete(origin)
+      layout = withoutNamed(layout, (name) => name === origin)
+      writer?.schedule()
+      return
+    }
+    if (held === undefined) return
+    const choices = held.choices.filter((choice) => choice.declarationId !== declarationId)
+    const inner = withoutNamed(held.layout, (name) => name === declarationId)
+    if (choices.length === held.choices.length && inner === held.layout) return
+    if (choices.length === 0 && inner.kept.length === 0) sites.delete(origin)
+    else sites.set(origin, { ...held, choices, layout: inner })
+    writer?.schedule()
+  }
+
+  function forgetEverySite (): void {
+    if (sites.size === 0 && !keepsNamed(layout, isOrigin)) return
+    sites.clear()
+    layout = withoutNamed(layout, isOrigin)
+    writer?.schedule()
+  }
+
+  /** Makes a forget written down while the file was left as it is: `released` first, then the forget and the write at once, since it is owed until the file holds it. */
+  function payOwed (entry: string): void {
+    if (entry === ALL_SITES) {
+      for (const origin of sites.keys()) options.released?.(origin, declarationsOf(origin))
+      forgetEverySite()
+    } else {
+      const space = entry.indexOf(' ')
+      const origin = space < 0 ? entry : entry.slice(0, space)
+      const declarationId = space < 0 ? undefined : entry.slice(space + 1)
+      options.released?.(origin, declarationsOf(origin, declarationId))
+      forgetNow(origin, declarationId)
+    }
+    writeNow()
+  }
+
+  /** A forget that the file being left as it is keeps from being made: it is written down, and refused so that whoever asked says it did not finish. */
+  function refuseWhileBlocked (entry: string): void {
+    if (!blocked) return
+    const written = debts.owe(entry)
+    throw new Error(`the file that keeps the integrations chosen to run on the fly cannot be changed safely, so this was ${written ? 'written down, and is made at the first start that can read the file' : 'not forgotten, and could not be written down either'}`)
   }
 
   /** Forgets the sites written longest ago past the cap, except the ones that hold items this build cannot read, and what the file kept under their names. */
@@ -229,28 +292,14 @@ export function createOnTheFlyChoices (filePath: string | null, logTo: Log = (me
     },
     forget: (origin, declarationId) => {
       load()
-      const held = sites.get(origin)
-      if (declarationId === undefined) {
-        if (held === undefined && !keepsName(layout, origin)) return
-        sites.delete(origin)
-        layout = withoutNamed(layout, (name) => name === origin)
-        writer?.schedule()
-        return
-      }
-      if (held === undefined) return
-      const choices = held.choices.filter((choice) => choice.declarationId !== declarationId)
-      const inner = withoutNamed(held.layout, (name) => name === declarationId)
-      if (choices.length === held.choices.length && inner === held.layout) return
-      if (choices.length === 0 && inner.kept.length === 0) sites.delete(origin)
-      else sites.set(origin, { ...held, choices, layout: inner })
-      writer?.schedule()
+      refuseWhileBlocked(declarationId === undefined ? origin : `${origin} ${declarationId}`)
+      forgetNow(origin, declarationId)
     },
     forgetAll: () => {
       load()
-      if (sites.size === 0 && !keepsNamed(layout, isOrigin)) return
-      sites.clear()
-      layout = withoutNamed(layout, isOrigin)
-      writer?.schedule()
+      refuseWhileBlocked(ALL_SITES)
+      debts.clear()
+      forgetEverySite()
     },
     sites: () => {
       load()

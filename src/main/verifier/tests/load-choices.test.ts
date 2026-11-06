@@ -135,13 +135,13 @@ describe('LoadChoicesStore', () => {
 
   describe('a file the person may have edited', () => {
     it.each([
-      ['not JSON', '{'],
-      ['another version', JSON.stringify({ version: 2, sites: { [SITE]: { from: 'https' } } })],
-      ['no sites', JSON.stringify({ version: 1 })],
-      ['sites as a list', JSON.stringify({ version: 1, sites: [] })]
-    ])('starts empty from %s', (_name, contents) => {
+      ['not JSON', '{', false],
+      ['another version', JSON.stringify({ version: 2, sites: { [SITE]: { from: 'https' } } }), true],
+      ['no sites', JSON.stringify({ version: 1 }), true],
+      ['sites as a list', JSON.stringify({ version: 1, sites: [] }), true]
+    ])('starts with no choice from %s, and compares the sources when the file is left as it is', (_name, contents, doubt) => {
       vi.spyOn(console, 'warn').mockImplementation(() => {})
-      expect(new LoadChoicesStore(tempFile(contents)).get(SITE)).toEqual({ crossCheck: false })
+      expect(new LoadChoicesStore(tempFile(contents)).get(SITE)).toEqual({ crossCheck: doubt })
     })
 
     it('starts empty from a missing file', () => {
@@ -729,13 +729,14 @@ describe('an entry this build cannot read', () => {
       const file = tempFile(text)
       const lines: string[] = []
       const store = new LoadChoicesStore(file, undefined, (line) => { lines.push(line) })
-      expect(store.get(SITE)).toEqual({ crossCheck: false })
+      expect(store.get(SITE)).toEqual({ crossCheck: true })
       expect(store.setFrom(SITE, 'https')).toBe(false)
       expect(store.setCrossCheck(SITE, true)).toBe(false)
       expect(store.refusalOf(SITE)).toContain('cannot be changed safely')
       store.confirmGrants(SITE, ['k'], 'https')
-      store.forget(SITE)
-      store.forgetAll()
+      expect(() => { store.forget(SITE) }).toThrow('written down')
+      expect(() => { store.forgetConfirmedGrants(SITE) }).toThrow('written down')
+      expect(() => { store.forgetAll() }).toThrow('written down')
       await store.flush()
       expect(readFileSync(`${file}.corrupt`, 'utf8')).toBe(text)
       expect(textOf(file)).toBe(text)
@@ -750,9 +751,9 @@ describe('an entry this build cannot read', () => {
       chmodSync(file, 0o000)
       try {
         const store = new LoadChoicesStore(file, undefined, () => {})
-        expect(store.get(SITE)).toEqual({ crossCheck: false })
+        expect(store.get(SITE)).toEqual({ crossCheck: true })
         expect(store.setFrom(SITE, 'swarm-node')).toBe(false)
-        store.forgetAll()
+        expect(() => { store.forgetAll() }).toThrow('written down')
         await store.flush()
         expect(noted[0]).toEqual(expect.objectContaining({ area: 'load-choices', code: 'blocked' }))
         expect(noted[0]?.summary).toContain('could not be read, which a restart may mend')
@@ -760,7 +761,7 @@ describe('an entry this build cannot read', () => {
         chmodSync(file, 0o600)
       }
       expect(textOf(file)).toBe(text)
-      expect(new LoadChoicesStore(file, undefined, () => {}).get(SITE)).toEqual({ from: 'https', crossCheck: true })
+      expect(new LoadChoicesStore(file, undefined, () => {}).get(SITE)).toEqual({ crossCheck: false })
     })
 
     it('is not written over when no copy could be made, and no choice is taken for this run only', async () => {
@@ -772,10 +773,10 @@ describe('an entry this build cannot read', () => {
       expect(store.setFrom(SITE, 'https')).toBe(false)
       expect(store.setCrossCheck(SITE, true)).toBe(false)
       store.confirmGrants(SITE, ['k'], 'https')
-      store.forgetAll()
+      expect(() => { store.forgetAll() }).toThrow('written down')
       await store.flush()
       expect(textOf(file)).toBe(text)
-      expect(store.get(SITE)).toEqual({ crossCheck: false })
+      expect(store.get(SITE)).toEqual({ crossCheck: true })
       expect(store.confirmedGrants(SITE, 'https')).toEqual([])
       expect(lines.join('\n')).toContain('no copy could be kept')
       expect(lines.every((line) => line.startsWith('[load-choices]'))).toBe(true)

@@ -66,7 +66,7 @@ describe('an entry for a site that this build cannot read at all', () => {
     expect(textOf(file)).toContain(entry)
     expect(textOf(file)).not.toContain('"https k"')
     expect(noted.filter((each) => each.code === 'grants-kept')).toHaveLength(1)
-    expect(noted.find((each) => each.code === 'grants-kept')?.summary).toContain('also holds its source and cross-check')
+    expect(noted.find((each) => each.code === 'grants-kept')?.summary).toContain('cannot tell what it holds apart')
     store.forget('https://odd.eth')
     await store.flush()
     expect(textOf(file)).not.toContain('odd.eth')

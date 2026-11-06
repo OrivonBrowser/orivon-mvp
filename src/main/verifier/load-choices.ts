@@ -10,13 +10,15 @@
 // that cannot be told apart is kept and said so. A file that cannot be used as a whole is left as it is, except bytes that are not JSON, which start an
 // empty store once their copy is read back.
 import { mkdirSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { dirname, join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { isRowId } from '../../protocols/resolution/load-order.js'
 import type { TableSource } from '../../protocols/resolution/load-order.js'
 import { HELD_TRANSPORTS } from '../../protocols/resolution/walk.js'
 import type { HeldTransport } from '../../protocols/resolution/walk.js'
 import type { HostLoadChoice, LoadChoice } from '../../protocols/verifier-host/protocol.js'
+import { ALL_SITES, createChoicesOwed } from '../integrations/choices-owed.js'
+import type { ChoicesOwed } from '../integrations/choices-owed.js'
 import { NO_KEPT, keepsName, scanKept, writtenMembers } from '../integrations/kept-list.js'
 import type { Kept, KeptLayout, KeptShape } from '../integrations/kept-list.js'
 import { addCounts, composeReplacing, countKept, fileText, keepsNamed, noteStore, prefixed, unreadMembersOf, valueOfMember, withExtras, withoutNamed, writtenElements } from '../integrations/kept-stores.js'
@@ -46,12 +48,16 @@ const ENTRY_KEYS: ReadonlySet<string> = new Set(['from', 'crossCheck', 'confirme
 const FILE_KEYS: ReadonlySet<string> = new Set(['version', SITES_KEY])
 const STORE = 'load-choices'
 const LOAD_CHOICES_FILE = 'load-choices.json'
+const OWED_FILE = 'load-choices-owed.json'
 const WORDS = { area: STORE, what: 'The site load choices' } as const
 const GRANTS = 'confirmedGrants'
 
 const NO_GRANTS: readonly string[] = []
 
 const NO_CHOICE: LoadChoice = { crossCheck: false }
+
+/** What is chosen when the file is left as it is and so cannot be told: no source, and the comparison on, since a site compared is never less safe than one that is not. */
+const IN_DOUBT: LoadChoice = { crossCheck: true }
 
 /** `origin` is the site that changed, or null when many did. */
 export type LoadChoiceListener = (origin: string | null) => void
@@ -89,7 +95,7 @@ const keptConfirmations = (value: unknown): string[] => Array.isArray(value) ? [
 
 /** Whether the key of a member of an entry this build does not know is about grants: a newer build's list of confirmations is named like the one this build writes. */
 const GRANT_LIKE = /grant|confirm/i
-const isGrantLike = (key: string): boolean => key === GRANTS || GRANT_LIKE.test(key)
+const isGrantLike = (key: string): boolean => key === GRANTS || (GRANT_LIKE.test(key) && !/^(from|source|crossCheck|compare)/i.test(key))
 
 /** The members of the entry that this build cannot read and that are about the choice of a source, not the confirmations. */
 const choiceMembers = (stored: Stored): [string, string][] => [...stored.rest ?? []].filter(([key]) => !isGrantLike(key))
@@ -207,12 +213,15 @@ export class LoadChoicesStore {
   /** The file is there and could be neither read nor copied beside itself: nothing is written over it. */
   private blocked = false
   private loaded = false
+  private debts: ChoicesOwed | undefined
 
   /** `knownRow` says whether a row is one of the load order's now: the registry's data-gathering rows. Without it any row id the table can spell is. */
   private readonly log: Log
+  private readonly sink: Log
 
   constructor (private readonly filePath: string | null, private readonly knownRow: (row: string) => boolean = isRowId, log: Log = (message) => { console.warn(message) }) {
     this.log = prefixed(log, STORE)
+    this.sink = log
     this.writer = filePath === null ? null : new DebouncedWriter(async () => { this.writeNow() })
   }
 
@@ -223,6 +232,7 @@ export class LoadChoicesStore {
   /** The choice for a site; `{ crossCheck: false }` when it has none. A cross-check this build cannot read counts as on. */
   get (origin: string): LoadChoice {
     this.load()
+    if (this.blocked) return IN_DOUBT
     const stored = this.sites.get(origin)
     if (stored === undefined) return NO_CHOICE
     // A source the person removed since they chose it is no choice: the site follows their order again.
@@ -278,6 +288,7 @@ export class LoadChoicesStore {
    */
   forget (origin: string): void {
     this.load()
+    this.refuseWhileBlocked(origin)
     const stored = this.sites.get(origin)
     const named = keepsName(this.layout, origin)
     if (!named && (stored === undefined || !holdsChoices(stored))) return
@@ -292,12 +303,13 @@ export class LoadChoicesStore {
    */
   forgetConfirmedGrants (origin: string): void {
     this.load()
+    this.refuseWhileBlocked(origin)
     const stored = this.sites.get(origin)
     const item = this.layout.kept.find((each) => each.name === origin)
     const keptEntry = item?.record as Entry | undefined
     if (item !== undefined && keptEntry === undefined) {
       this.log('an entry this build cannot read holds the site, so its confirmations are not told apart from the rest of it and it is kept')
-      noteProblem({ area: STORE, summary: `${WORDS.what}: the confirmations of a site were not forgotten, because the entry that holds them also holds its source and cross-check and this build cannot read it.`, code: 'grants-kept', detail: LOAD_CHOICES_FILE })
+      noteProblem({ area: STORE, summary: `${WORDS.what}: the entry for a site was kept whole, because this build cannot read it and cannot tell what it holds apart: any confirmations in it were not forgotten.`, code: 'grants-kept', detail: LOAD_CHOICES_FILE })
     }
     const splits = keptEntry !== undefined && holdsGrants(keptEntry[1])
     const ownHolds = stored !== undefined && holdsGrants(stored)
@@ -321,6 +333,8 @@ export class LoadChoicesStore {
   /** Forgets everything remembered, for every site, whatever the file holds under it: what this build cannot read of a site goes with it. Members of the file that name no site stay. */
   forgetAll (): void {
     this.load()
+    this.refuseWhileBlocked(ALL_SITES)
+    this.owed().clear()
     const named = keepsNamed(this.layout, isOrigin)
     if (this.sites.size === 0 && !named) return
     const choicesChanged = named || [...this.sites.values()].some(holdsChoices)
@@ -346,6 +360,33 @@ export class LoadChoicesStore {
     const rest = withoutGrants(stored)
     const kept = this.layout.kept.flatMap((each) => each !== item ? [each] : isEmpty(rest) ? [] : [{ ...each, text: `${JSON.stringify(origin)}:${entryText(rest)}`, record: [origin, rest] as Entry }])
     return { ...this.layout, kept }
+  }
+
+  /** The forgets this store owes, kept beside its file and made at the first load that reads the file. */
+  private owed (): ChoicesOwed {
+    this.debts ??= createChoicesOwed(this.filePath, { store: 'load-choices-owed', what: 'The forgets owed to the site load choices', file: OWED_FILE }, this.sink)
+    return this.debts
+  }
+
+  /** A forget that the file being left as it is keeps from being made is written down for the first start that reads it, and refused so that whoever asked says it did not finish. */
+  private refuseWhileBlocked (entry: string): void {
+    if (!this.blocked) return
+    const written = this.owed().owe(entry)
+    throw new Error(`the file that keeps the site load choices cannot be changed safely, so this was ${written ? 'written down, and is made at the first start that can read the file' : 'not forgotten, and could not be written down either'}`)
+  }
+
+  /** Makes the forgets written down while the file could not be read, and writes the file at once, since a forget is owed until the file holds it. */
+  private payOwed (): void {
+    if (this.filePath === null) return
+    this.owed().pay((entry) => {
+      if (entry === ALL_SITES) {
+        this.forgetAll()
+      } else {
+        this.forget(entry)
+        this.forgetConfirmedGrants(entry)
+      }
+      this.writeNow()
+    })
   }
 
   /** Why a choice for the site is not taken, in words the person reads, or undefined when it is: the file is left as it is, or it holds an entry for the site that this build cannot read and a new choice would replace. */
@@ -406,6 +447,7 @@ export class LoadChoicesStore {
     const counts = addCounts(countKept(scanned.layout), { unread: holding, over: 0 })
     if (counts.unread + counts.over > 0) this.log(`${String(counts.unread + counts.over)} site load choices hold something this build cannot read, or are past the room it has; the file keeps it as it has it`)
     noteStore(WORDS, undefined, counts, LOAD_CHOICES_FILE)
+    this.payOwed()
   }
 
   /** Forgets the origins written longest ago past the cap, except the ones that hold members of the file this build cannot read, and what the file kept under the names it forgets. */
