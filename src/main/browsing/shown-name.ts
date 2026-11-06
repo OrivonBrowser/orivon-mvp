@@ -45,6 +45,7 @@ export function shownAt (origin: string, judgedId: string | undefined, localDev:
       const reference = parseReference(served.name)
       return isJudgedContent(judgedId, reference === undefined ? undefined : referenceCid(reference)) ? { kind: 'own-address' } : UNNAMED
     }
+    case 'eth:': return judgedId === `ethfs:${served.name.slice(2)}` ? { kind: 'own-address' } : UNNAMED
     default: return served.namespace.startsWith('.') ? { kind: 'name', name: served.name } : UNNAMED
   }
 }

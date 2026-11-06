@@ -55,3 +55,11 @@ export function grantFor (declaration: Integration, origin = ORIGIN, extra: Part
     ...extra
   }
 }
+
+/** `count` distinct widget rows of `origin`: the cheapest rows that read back as rows, for a registry that is full. */
+export function widgetRows (count: number, origin = ORIGIN): IntegrationEntry[] {
+  return Array.from({ length: count }, (_, index) => ({
+    id: `${origin}#widget:w${String(index)}`, type: 'dashboard', key: `widget:w${String(index)}`, origin, builtIn: false, name: `W${String(index)}`, scope: 'browser', state: 'on', order: 0,
+    widget: { id: `w${String(index)}`, name: `W${String(index)}`, entry: 'w.html' }, installedAt: 1
+  }) as IntegrationEntry)
+}

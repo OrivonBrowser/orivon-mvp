@@ -1,6 +1,6 @@
 // Brings the shell's own pages to life once the shared services exist: the
 // channel they speak on, and the changes they hear about while open.
-import { app, session } from 'electron'
+import { app, session, shell } from 'electron'
 import { copyAddressesLogged, copyAddressLogged } from '../os/address-clipboard-runner.js'
 import { allLocalPartitions } from '../local-files/partition.js'
 import { devModeEnabled } from '../dev/dev-mode.js'
@@ -267,6 +267,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       },
       accountSetup: { accounts: async (id) => await setupAccounts(accountSetup, id), open: (id, caller) => openAccountSetup(accountSetup, caller.contents, id) },
       revocationOf: (entry) => integrations.revocationOf(entry) ?? devTurnedOffOf(entry),
+      iconsOf: async (entries) => await ctx.integrationInstall?.icons.urlsFor(entries) ?? new Map(),
       paymentRules: livePaymentRules,
       scoreMix: { get: () => services.settings.get('web3.scoreMix'), set: (on) => services.settings.set('web3.scoreMix', on).ok },
       scoreFilters: {
@@ -304,6 +305,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       // The sheet opens in the tab of the Integrations page that asked; the catalogues are published after the pages start, so they are read at the press.
       findSource: (recordType, caller) => { ctx.catalogue?.findSource(recordType, dialogCallerFor(caller.contents)).catch((error: unknown) => { console.error('[integrations] the sheet that finds a source failed:', error) }) },
       openReport: (path, caller) => { services.windows.findOwner(caller.contents)?.tabs.openInternal('report', path) },
+      showFile: (path) => { shell.showItemInFolder(path) },
       ...(health === undefined ? {} : { healthOf: health.healthOf }),
       ...librariesFacts(ctx),
       ...detailDeps(ctx)

@@ -8,12 +8,13 @@
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integrations-health.test.ts
 import type { ElectronApplication, Page } from 'playwright'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'
 import { serializeRevocations } from '../../src/integrations/revocations.js'
-import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
+import { blockedItem, blockedWords } from '../../src/main/integrations/blocked-lists.js'
+import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
 import { ALL_BUILT_INS, CODE, MINE, SITE, describeBuiltIns, installedRow, namesUnder, openIntegrations, redraw, seedInstalled, turnOff } from '../support/integrations-page-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { answerQuestion, questionGone, readQuestion, waitQuestion } from '../support/question-support.js'
@@ -240,5 +241,134 @@ it('offers Report this problem on the card of an installed integration that fail
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await run.close()
+  }
+}, QA_TEST_TIMEOUT_MS * 3)
+
+/** What a newer Orivon wrote: a list of a version this build does not read, holding one entry. */
+const NEWER_INSTALLED = JSON.stringify({ version: 2, entries: [{ id: `${SITE}#newer`, origin: SITE, future: true }] })
+const seedNewerList = (dir: string): void => {
+  mkdirSync(join(dir, 'integrations'), { recursive: true })
+  writeFileSync(join(dir, 'integrations', 'installed.json'), NEWER_INSTALLED)
+}
+
+it('keeps a list another version wrote: says so over a view and in a card of Health, refuses a change with the way out, opens a report, and leaves the file as it was across a relaunch', async () => {
+  const words = blockedWords(['installed.json'])
+  const first = await launch({ seedProfile: seedNewerList })
+  const profile = profileDirOf(first.app) ?? ''
+  try {
+    const page = await openIntegrations(first.app, first.chrome)
+    const banner = page.locator('.banner.error.blocked')
+    expect(await waitFor(async () => await banner.isVisible())).toBe(true)
+    expect(await banner.textContent()).toBe(words)
+    expect(words).toContain('"Start with a new list"')
+    expect(words).not.toContain('Try again')
+    expect(await page.locator('.nav-sub', { hasText: 'Health' }).locator('.dot.warn').count()).toBe(1)
+
+    // Health says it in its first card, with the report button, and not twice.
+    await openHealth(page)
+    expect(await banner.isVisible()).toBe(false)
+    // The card of the kept list leads; the browser's own integrations that cannot run in this profile have cards after it.
+    expect((await cardIds(page))[0]).toBe('blocked')
+    expect(await page.locator('.health-ok').count()).toBe(0)
+    expect(await card(page, 'blocked').locator('.card-name').textContent()).toBe('Your integrations are kept as they are')
+    expect(await card(page, 'blocked').locator('.card-words').textContent()).toBe(words)
+    expect(await buttons(page, 'blocked')).toEqual(['Start with a new list…', 'Show the file', 'Report this problem'])
+
+    // A change of the registry is refused with the words, and the row is what it was.
+    const listed = await request(page, { type: 'list' }) as { blocked?: string, rows: Array<{ id: string, key: string, state: string }> }
+    expect(listed.blocked).toBe(words)
+    const alpha = listed.rows.find((row) => row.id === 'builtin:alpha-feed') as { id: string, key: string, state: string }
+    expect(await request(page, { type: 'setState', id: alpha.id, key: alpha.key, state: 'off' })).toEqual({ ok: false, reason: 'list-unreadable', detail: words })
+    const after = await request(page, { type: 'list' }) as { rows: Array<{ id: string, state: string }> }
+    expect(after.rows.find((row) => row.id === alpha.id)?.state).toBe(alpha.state)
+
+    await card(page, 'blocked').getByRole('button', { name: /^Report this problem/ }).click()
+    expect(await waitFor(() => first.app.windows().some((w) => w.url().startsWith('orivon://report/problem/') && !w.isClosed()), 15_000)).toBe(true)
+    const report = first.app.windows().find((w) => w.url().startsWith('orivon://report/problem/') && !w.isClosed()) as Page
+    await report.waitForSelector('#report-what')
+    const noted = /^orivon:\/\/report\/problem\/([0-9a-f]{16})\/?$/.exec(report.url())?.[1]
+    expect(noted, report.url()).toBeDefined()
+    expect(await waitFor(async () => (await report.inputValue('#report-crash')) === noted, 10_000)).toBe(true)
+    const label = await report.locator('#report-crash option:checked').textContent() ?? ''
+    expect(label).toContain('Orivon could not use a file of the integrations you installed, so it left the file as it is and changed no integration.')
+    expect(label).not.toContain('installed.json')
+
+    // The file is the one a newer version wrote, and the copy of it is beside it.
+    const file = join(profile, 'integrations', 'installed.json')
+    expect(readFileSync(file, 'utf8')).toBe(NEWER_INSTALLED)
+    expect(readFileSync(`${file}.corrupt`, 'utf8')).toBe(NEWER_INSTALLED)
+    expect(mainOutput(first.app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(first.app, { keepProfile: true })
+  }
+
+  const file = join(profile, 'integrations', 'installed.json')
+  expect(readFileSync(file, 'utf8')).toBe(NEWER_INSTALLED)
+  const second = await launch({ reuseProfile: profile })
+  try {
+    const page = await openIntegrations(second.app, second.chrome, '/health')
+    expect(await waitFor(async () => (await cardIds(page)).includes('blocked'))).toBe(true)
+    expect(readFileSync(file, 'utf8')).toBe(NEWER_INSTALLED)
+    expect(existsSync(`${file}.corrupt`)).toBe(true)
+    expect(mainOutput(second.app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(second.app)
+  }
+}, QA_TEST_TIMEOUT_MS * 3)
+
+it('starts with a new list on a second press: the confirmation says what it costs, the old file is moved beside itself and kept, this run still changes nothing, and the next start uses a new list', async () => {
+  const item = blockedItem('installed.json')
+  const first = await launch({ seedProfile: seedNewerList })
+  const profile = profileDirOf(first.app) ?? ''
+  const file = join(profile, 'integrations', 'installed.json')
+  let movedTo = ''
+  try {
+    const page = await openIntegrations(first.app, first.chrome, '/health')
+    const line = page.locator('.blocked-file[data-file="installed.json"]')
+    expect(await waitFor(async () => await line.isVisible())).toBe(true)
+    expect(await line.locator('code').textContent()).toBe('integrations/installed.json')
+    expect(await line.locator('.blocked-file-confirm').count()).toBe(0)
+
+    // The first press shows what it costs and moves nothing; Cancel takes it away.
+    await line.getByRole('button', { name: /^Start with a new list…/ }).click()
+    expect(await waitFor(async () => (await line.locator('.blocked-file-confirm').textContent()) === item.confirm)).toBe(true)
+    expect(item.confirm).toContain('Account key pins')
+    expect(readFileSync(file, 'utf8')).toBe(NEWER_INSTALLED)
+    await line.getByRole('button', { name: /^Cancel/ }).click()
+    expect(await waitFor(async () => (await line.locator('.blocked-file-confirm').count()) === 0)).toBe(true)
+    expect(readFileSync(file, 'utf8')).toBe(NEWER_INSTALLED)
+
+    // The second press moves the file.
+    await line.getByRole('button', { name: /^Start with a new list…/ }).click()
+    await line.getByRole('button', { name: /^Start with a new list:/ }).click()
+    expect(await waitFor(async () => (await line.locator('.blocked-file-moved').count()) === 1)).toBe(true)
+    const moved = await line.locator('.blocked-file-moved').textContent() ?? ''
+    movedTo = /called (installed\.json\.set-aside-\S+)\. Quit/.exec(moved)?.[1] ?? ''
+    expect(movedTo, moved).toMatch(/^installed\.json\.set-aside-\d{8}T\d{6}Z$/)
+    expect(moved).toContain('Quit Orivon and start it again to use a new list. Until then nothing is changed.')
+    expect(await line.getByRole('button', { name: /^Start with a new list/ }).count()).toBe(0)
+    expect(existsSync(file)).toBe(false)
+    expect(readFileSync(join(profile, 'integrations', movedTo), 'utf8')).toBe(NEWER_INSTALLED)
+    expect(readFileSync(`${file}.corrupt`, 'utf8')).toBe(NEWER_INSTALLED)
+
+    // This run still cannot record anything: the lists were read once.
+    const alpha = ((await request(page, { type: 'list' })) as { rows: Array<{ id: string, key: string }> }).rows.find((row) => row.id === 'builtin:alpha-feed') as { id: string, key: string }
+    expect(await request(page, { type: 'setState', id: alpha.id, key: alpha.key, state: 'off' })).toMatchObject({ ok: false, reason: 'list-unreadable' })
+    expect(existsSync(file)).toBe(false)
+    expect(mainOutput(first.app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(first.app, { keepProfile: true })
+  }
+
+  const second = await launch({ reuseProfile: profile })
+  try {
+    const page = await openIntegrations(second.app, second.chrome, '/health')
+    expect(await page.locator('.blocked-file').count()).toBe(0)
+    expect(await page.locator('.banner.error.blocked').isVisible()).toBe(false)
+    expect(((await request(page, { type: 'list' })) as { blocked?: string }).blocked).toBeUndefined()
+    expect(readFileSync(join(profile, 'integrations', movedTo), 'utf8')).toBe(NEWER_INSTALLED)
+    expect(mainOutput(second.app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(second.app)
   }
 }, QA_TEST_TIMEOUT_MS * 3)

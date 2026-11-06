@@ -18,6 +18,7 @@ import type { DiagnosticsFacts } from './diagnostics-facts.js'
 import { currentChannel, diagnostics } from './diagnostics-runner.js'
 import { readDumpBase64 } from './dump-files.js'
 import { integrationScoreReadings } from './integration-score-hook.js'
+import { loadReadings } from './load-hook.js'
 import { networkReadings } from './network-hook.js'
 import type { Post } from './report-channel.js'
 import { reportDomain } from './report-domain.js'
@@ -92,6 +93,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
     },
     networks: networkReadings(),
     integrationScores: integrationScoreReadings(),
+    loads: loadReadings(),
     crashes: diagnostics()?.crashes() ?? [],
     problems: diagnostics()?.problems() ?? []
   }

@@ -21,6 +21,21 @@ export interface RowHealth {
   readonly startFailed?: true
 }
 
+/** Who a use is answered through: the browser-wide order, or the one integration named for the row alone. */
+export type UseVia =
+  | { readonly kind: 'browser' }
+  | { readonly kind: 'integration', readonly id: string, readonly name: string }
+
+/** One code a row uses, and whether anything answers it for the row. */
+export interface RowUse {
+  readonly code: string
+  readonly optional: boolean
+  readonly via: UseVia
+  readonly answered: boolean
+  /** The name of a row chosen for this one alone that the router passes over now, so the browser-wide order answers. */
+  readonly notAnswering?: string
+}
+
 export interface IntegrationRow {
   readonly id: string
   readonly key: string
@@ -42,6 +57,10 @@ export interface IntegrationRow {
   readonly note?: string
   /** The id of the bundled mark a built-in shows beside its name (`pages/shared/service-icon.ts`); never set on an installed row. */
   readonly icon?: string
+  /** The codes the row uses, each with who answers it for the row. Absent for a row that uses none. */
+  readonly uses?: readonly RowUse[]
+  /** The `data:` URL of the icon an installed integration names, vetted by main (`Snapshot.icons`, set on the row by `withIcons`); never set on a built-in. */
+  readonly iconUrl?: string
   /** A Web3 Score provider's block list: whether it is used, and what the browser holds of it. Absent in a build without the switch. */
   readonly blockList?: { readonly on: boolean, readonly note?: string }
   /** An installed Crypto or Address list whose tests at install all passed. */
@@ -81,6 +100,30 @@ export interface Snapshot {
   readonly gaps: readonly IntegrationGap[]
   /** Whether every Web3 Score provider that is on is asked; absent when this build has no switch for it. */
   readonly scoreMix?: boolean
+  /** The words that say a file of the registry is there and cannot be used, and the way out; absent while every file can be used. */
+  readonly blocked?: string
+  /** Each file of the registry that cannot be used, for the card that offers a new list; absent while every file can be used. */
+  readonly blockedFiles?: readonly BlockedFileInfo[]
+  /** The vetted icon of each installed integration that has one, as a `data:` URL by row id. */
+  readonly icons?: Readonly<Record<string, string>>
+}
+
+/** A file of the registry that this build cannot use, as main describes it. */
+export interface BlockedFileInfo {
+  /** The file's name (`installed.json`): the page names the file in a request, main knows where it is. */
+  readonly file: string
+  /** What the file holds. */
+  readonly what: string
+  /** Where the file is below the profile folder. */
+  readonly path: string
+  /** What the second press does and what it may forget. */
+  readonly confirm: string
+  /** The name the file was moved to; the new list is used from the next start. */
+  readonly movedTo?: string
+  /** What the card says once the file was moved. */
+  readonly moved?: string
+  /** Whether this build can show the file in the system's file manager. */
+  readonly canShow: boolean
 }
 
 /** Why main did not do what was asked, as it answers. */
@@ -216,6 +259,10 @@ export interface DetailUse {
   readonly browserDefault?: string
   readonly options: ReadonlyArray<{ readonly id: string, readonly name: string }>
   readonly changeable: boolean
+  /** The browser itself answers every group the integration was granted of the code. */
+  readonly byBrowser?: true
+  /** The name of a row chosen for this integration alone that the router passes over now. */
+  readonly notAnswering?: string
 }
 
 export interface DetailGrant {
@@ -245,7 +292,7 @@ export interface EntryDetail {
   readonly grants: readonly DetailGrant[]
   readonly uses: readonly DetailUse[]
   readonly usedBy: ReadonlyArray<{ readonly site: string, readonly grantedAt: number }>
-  readonly update: { readonly hash?: string, readonly installedAt: number }
+  readonly update: { readonly hash?: string, readonly installedAt: number, readonly heldBack?: string }
   readonly privateWindows: { readonly settable: boolean, readonly allowed: boolean, readonly words: string }
   readonly turnedOffByOrivon?: string
   readonly removable: boolean

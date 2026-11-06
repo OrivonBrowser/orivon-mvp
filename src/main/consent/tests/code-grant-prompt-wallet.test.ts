@@ -122,6 +122,17 @@ describe('a question the person is asked', () => {
     expect(settled).toMatchObject([['asked', { decision: 'this-time', groups: [{ code: 'ETH_0_1', groups: ['addresses', 'sign'] }] }]])
   })
 
+  it('offers this time only, and gives the page no grant to keep, while what the person switched off could not be read', async () => {
+    const { wallet, settled } = fakeWallet({ thisTimeOnly: true })
+    askQuestion.mockResolvedValueOnce(pressed(2))
+    const answer = await createCodeGrantPrompt({ factsOf, softeningFor: lookup(unlocked), wallet })(ORIGIN, plan(['ETH_0_1', ['addresses', 'sign']]), caller(), signal())
+
+    expect(specOf().buttons).toEqual(['Not now', 'Only this time'])
+    expect(specOf().detail).toContain('this time only')
+    expect(answer).toMatchObject({ decision: 'this-time' })
+    expect(settled).toMatchObject([['asked', { decision: 'this-time' }]])
+  })
+
   it('offers the accounts as the pick-one instead of the lists, each named with where it is kept, and hands the wallet the pick as an account', async () => {
     const accounts = { code: 'ETH_0_1', selected: 'a0', offers: [{ id: 'a0', label: 'Main account', where: 'this computer', address: '0x9858…Eda94' }, { id: 'a1', label: 'Savings', where: 'acct.example', address: null }] }
     const lists = { code: 'ETH_0_1', selected: 'x', offers: [{ id: 'x', label: 'X', address: null }, { id: 'y', label: 'Y', address: null }] }

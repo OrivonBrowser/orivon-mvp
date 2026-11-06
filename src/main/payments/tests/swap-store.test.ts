@@ -1,10 +1,14 @@
-import { chmodSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { BoltzSwapRecord } from '../../../payments/facilitators/boltz.js'
 import { BIP84, BIP86, ownAddress } from '../../../wallet/btc/tests/psbt-fixtures.js'
-import { MAX_SWAPS, openSwapStore, SWAP_ASIDE_PREFIX, SWAP_FILE } from '../swap-store.js'
+import { MAX_SWAPS, openSwapStore, SWAP_ASIDE_PREFIX, SWAP_FILE, SWAP_READ_AGAIN_MS, SWAPS_BLOCKED_WORDS } from '../swap-store.js'
+import type { SwapStoreProblem } from '../swap-store.js'
+
+/** Whether the system can be made to refuse a file or a folder to its owner: a root user and Windows cannot. */
+const canRefuseAccess = process.platform !== 'win32' && process.getuid?.() !== 0
 
 const dirOf = (): string => mkdtempSync(join(tmpdir(), 'orivon-boltz-swaps-'))
 
@@ -226,7 +230,7 @@ describe('keeping the address a refund pays once the swap is made', () => {
     expect(store.find(record(1).address)).toEqual(record(1, change))
   })
 
-  it('leaves the record as it was, and throws, when the file cannot be written', async () => {
+  it.skipIf(!canRefuseAccess)('leaves the record as it was, and throws, when the file cannot be written', async () => {
     const dir = dirOf()
     const store = open(dir)
     await store.save(record(1))
@@ -247,6 +251,42 @@ describe('a file that cannot be read', () => {
     const store = open(dir)
     expect(store.find(record(1).address)).toBeUndefined()
     expect(readdirSync(dir).filter((name) => name.startsWith(SWAP_ASIDE_PREFIX))).toHaveLength(1)
+  })
+
+  it.skipIf(!canRefuseAccess)('is left as it is when it cannot be set aside: the store writes nothing over it, and says so', async () => {
+    const dir = dirOf()
+    const text = '{"version":9'
+    writeFileSync(join(dir, SWAP_FILE), text)
+    const logged: string[] = []
+    chmodSync(dir, 0o500)
+    let store: ReturnType<typeof openSwapStore>
+    try {
+      store = openSwapStore({ dir, now: () => 1_800_000_000_000, log: (message) => { logged.push(message) } })
+    } finally {
+      chmodSync(dir, 0o700)
+    }
+    expect(logged.join('\n')).toContain('could not be set aside')
+    await expect(store.save(record(1))).rejects.toThrow('nothing is written over it')
+    expect(() => store.takeIndex()).toThrow('nothing is written over it')
+    expect(readFileSync(join(dir, SWAP_FILE), 'utf8')).toBe(text)
+  })
+
+  it.skipIf(!canRefuseAccess)('is left as it is when it cannot be read either, since it is not known what it holds', async () => {
+    const dir = dirOf()
+    const text = JSON.stringify({ version: 2, nextIndex: 3, swaps: [record(1)], unreadable: [] })
+    const path = join(dir, SWAP_FILE)
+    writeFileSync(path, text)
+    const logged: string[] = []
+    chmodSync(path, 0o000)
+    let store: ReturnType<typeof openSwapStore>
+    try {
+      store = openSwapStore({ dir, now: () => 1_800_000_000_000, log: (message) => { logged.push(message) } })
+    } finally {
+      chmodSync(path, 0o600)
+    }
+    expect(logged.join('\n')).toContain('could not be read')
+    await expect(store.save(record(2))).rejects.toThrow('nothing is written over it')
+    expect(readFileSync(path, 'utf8')).toBe(text)
   })
 
   it('does not give out a refund key a set-aside file had used', () => {
@@ -298,5 +338,95 @@ describe('a file that cannot be read', () => {
     text.swaps[0].extra = 'x'
     writeFileSync(join(dir, SWAP_FILE), JSON.stringify(text))
     expect(open(dir).find(record(1).address)).toEqual(record(1))
+  })
+})
+
+describe('a file that cannot be read now', () => {
+  const SWAPS = JSON.stringify({ version: 2, nextIndex: 3, swaps: [record(1)], unreadable: [] })
+  const path = (dir: string): string => join(dir, SWAP_FILE)
+  /** A folder where the file should be: reading it fails the way a file another program holds open fails, on every system. */
+  const lock = (dir: string): void => { mkdirSync(path(dir)) }
+  const unlock = (dir: string, text: string): void => {
+    rmSync(path(dir), { recursive: true })
+    writeFileSync(path(dir), text)
+  }
+
+  it('is read again later in the run, no sooner than the wait, and the store then opens as it would have at the start', async () => {
+    const dir = dirOf()
+    lock(dir)
+    let at = 1_800_000_000_000
+    const logged: string[] = []
+    const store = openSwapStore({ dir, now: () => at, log: (message) => { logged.push(message) } })
+    expect(store.blocked()).toContain('could not be read')
+    expect(store.find(record(1).address)).toBeUndefined()
+    unlock(dir, SWAPS)
+    at += SWAP_READ_AGAIN_MS - 1
+    expect(store.find(record(1).address)).toBeUndefined()
+    expect(store.blocked()).toBeDefined()
+    at += 1
+    expect(store.find(record(1).address)).toEqual(record(1))
+    expect(store.blocked()).toBeUndefined()
+    expect(logged.join('\n')).toContain('can be read again')
+    expect(store.takeIndex()).toBe(3)
+    await store.save(record(2))
+    expect(JSON.parse(readFileSync(path(dir), 'utf8')).swaps.map((swap: { id: string }) => swap.id)).toEqual([record(1).id, record(2).id])
+  })
+
+  it('stays as it is, and is tried again at the next wait, while it still cannot be read', async () => {
+    const dir = dirOf()
+    lock(dir)
+    let at = 1_800_000_000_000
+    const store = openSwapStore({ dir, now: () => at, log: () => {} })
+    at += SWAP_READ_AGAIN_MS
+    expect(store.blocked()).toBeDefined()
+    await expect(store.save(record(1))).rejects.toThrow('nothing is written over it')
+    expect(() => store.takeIndex()).toThrow('nothing is written over it')
+    expect(readdirSync(dir)).toEqual([SWAP_FILE])
+    unlock(dir, SWAPS)
+    at += SWAP_READ_AGAIN_MS
+    expect(store.find(record(1).address)).toEqual(record(1))
+  })
+
+  it('keeps a refund index a failed take had spent, whatever the file says when it is read again', () => {
+    const dir = dirOf()
+    lock(dir)
+    let at = 1_800_000_000_000
+    const store = openSwapStore({ dir, now: () => at, log: () => {} })
+    for (let spent = 0; spent < 6; spent += 1) expect(() => store.takeIndex()).toThrow()
+    unlock(dir, JSON.stringify({ version: 2, nextIndex: 3, swaps: [], unreadable: [] }))
+    at += SWAP_READ_AGAIN_MS
+    expect(store.takeIndex()).toBe(6)
+  })
+
+  it('notes the problem for a report in fixed words, when it is found and each time something is refused for it, and a healthy store notes nothing', async () => {
+    const dir = dirOf()
+    lock(dir)
+    const notes: SwapStoreProblem[] = []
+    const store = openSwapStore({ dir, now: () => 1_800_000_000_000, log: () => {}, noteProblem: (problem) => { notes.push(problem) } })
+    expect(notes).toHaveLength(1)
+    expect(notes[0]).toMatchObject({ summary: SWAPS_BLOCKED_WORDS, code: 'swaps-unreadable' })
+    await expect(store.save(record(1))).rejects.toThrow()
+    expect(() => store.takeIndex()).toThrow()
+    expect(notes).toHaveLength(3)
+    expect(SWAPS_BLOCKED_WORDS).toContain('writes nothing over it')
+    expect(notes.map((note) => note.summary).join('\n')).not.toContain(dir)
+    const healthy: SwapStoreProblem[] = []
+    const fine = openSwapStore({ dir: dirOf(), now: () => 1, log: () => {}, noteProblem: (problem) => { healthy.push(problem) } })
+    expect(fine.blocked()).toBeUndefined()
+    await fine.save(record(1))
+    expect(healthy).toEqual([])
+  })
+
+  it.skipIf(!canRefuseAccess)('notes a file it could not set aside under a code of its own', () => {
+    const dir = dirOf()
+    writeFileSync(path(dir), '{"version":9')
+    const notes: SwapStoreProblem[] = []
+    chmodSync(dir, 0o500)
+    try {
+      openSwapStore({ dir, now: () => 1_800_000_000_000, log: () => {}, noteProblem: (problem) => { notes.push(problem) } })
+    } finally {
+      chmodSync(dir, 0o700)
+    }
+    expect(notes).toMatchObject([{ code: 'swaps-not-set-aside' }])
   })
 })

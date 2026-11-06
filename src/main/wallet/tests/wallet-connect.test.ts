@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
 import { choiceFor, MAIN_GROUP_ID } from '../../../wallet/address-groups.js'
-import { createConnections } from '../connections.js'
+import { CONNECTIONS_FILE, createConnections } from '../connections.js'
 import { shortAddress } from '../address-views.js'
 import { createWalletConnect } from '../wallet-connect.js'
 import { applyChoices } from '../site-choice.js'
@@ -17,7 +20,25 @@ async function connected () {
   return { ...fixture, connections, connect }
 }
 
+const blockedDirs: string[] = []
+afterEach(() => { for (const dir of blockedDirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
+
 describe('whether a question is answered without being drawn', () => {
+  it('is not, and is for this time only, while what the person switched off could not be read', async () => {
+    const fixture = await walletFixture()
+    const dir = mkdtempSync(join(tmpdir(), 'wallet-connect-'))
+    blockedDirs.push(dir)
+    mkdirSync(join(dir, CONNECTIONS_FILE))
+    const connections = createConnections({ dir, triage: fixture.triage, log: () => {} })
+    const connect = createWalletConnect({ service: fixture.service, triage: fixture.triage, connections })
+    const offer = await connect.offer(SITE, 'shop.example', WALLET_ROWS, UNLOCKED)
+    expect(offer?.silent).toBe(false)
+    expect(offer?.thisTimeOnly).toBe(true)
+    const readable = await (await connected()).connect.offer(SITE, 'shop.example', WALLET_ROWS, UNLOCKED)
+    expect(readable?.silent).toBe(true)
+    expect(readable?.thisTimeOnly).toBeUndefined()
+  })
+
   it('is, for a Level 4 site that asks only for wallet codes, and not when one row is a network or a store of files (the whole plan is then asked)', async () => {
     const { connect } = await connected()
     expect((await connect.offer(SITE, 'shop.example', WALLET_ROWS, UNLOCKED))?.silent).toBe(true)

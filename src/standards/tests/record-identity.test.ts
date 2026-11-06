@@ -23,6 +23,7 @@ describe('a record that names content by its hash fixes the identity', () => {
     expect(named('arw', { kind: 'arweave', id: ARWEAVE_ID }, { identity: `arw:${ARWEAVE_ID}` })).toEqual({ ok: true, fixed: true })
     expect(named('magnet', { kind: 'magnet', infohash: HEX_64, version: 2 }, { identity: `btmh:1220${HEX_64}` })).toEqual({ ok: true, fixed: true })
     expect(named('magnet', { kind: 'magnet', infohash: HEX_40, version: 1 }, { identity: `btih:${HEX_40}` })).toEqual({ ok: true, fixed: true })
+    expect(named('ethfs', { kind: 'ethfs', pointer: `0x${HEX_40}` }, { identity: `ethfs:${HEX_40}` })).toEqual({ ok: true, fixed: true })
   })
 
   it('refuses another identity of the same kind, even one a provider rated', () => {
@@ -31,6 +32,8 @@ describe('a record that names content by its hash fixes the identity', () => {
     expect(named('bzz', { kind: 'swarm', cid: SWARM_CID }, { kind: 'swarm', cid: OTHER_SWARM }).ok).toBe(false)
     expect(named('arw', { kind: 'arweave', id: ARWEAVE_ID }, { identity: `arw:${OTHER_ARWEAVE}` }).ok).toBe(false)
     expect(named('magnet', { kind: 'magnet', infohash: HEX_64, version: 2 }, { identity: `btmh:1220${'cd'.repeat(32)}` }).ok).toBe(false)
+    expect(named('ethfs', { kind: 'ethfs', pointer: `0x${HEX_40}` }, { identity: `ethfs:${'ef'.repeat(20)}` }).ok).toBe(false)
+    expect(named('ethfs', { kind: 'ethfs', pointer: `0x${HEX_40}` }, { identity: `ethfs:0x${HEX_40}` }).ok).toBe(false)
   })
 
   it('refuses a report of another kind than the record names, whatever the form', () => {

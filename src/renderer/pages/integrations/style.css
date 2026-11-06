@@ -73,6 +73,8 @@
   .row-name:hover { text-decoration: underline; }
   .row-origin { color: var(--wink-dim); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row-verified { color: var(--wok-text); font-size: 12.5px; }
+  .row-uses, .row-uses-warn { color: var(--wink-dim); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .uses-warn, .row-uses-warn { color: var(--wwarn-text); }
   .row-health { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 190px; min-width: 0; color: var(--wink-dim); font-size: 13px; }
   .row-health > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row-filter { justify-self: start; align-items: center; gap: 6px; margin-top: 4px; color: var(--wink-dim); font-size: 12.5px; }
@@ -145,6 +147,15 @@
   .card-type { font-size: 12.5px; }
   .card-state { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: 14px; overflow-wrap: anywhere; }
   .card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+  /* The card of a list kept as it is says a paragraph: the dot stays at the first line, beside the words. */
+  .health-card.kept .card-state { flex-wrap: nowrap; align-items: flex-start; }
+  .health-card.kept .dot { margin-top: 6px; }
+  /* The files of a list kept as it is: where each is, and the two buttons that take the person out of it. */
+  .blocked-files { list-style: none; display: grid; gap: 10px; margin: 4px 0 0; padding: 0; }
+  .blocked-file { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--wborder); font-size: 14px; }
+  .blocked-file p { margin: 0; overflow-wrap: anywhere; }
+  .blocked-file code { font-size: 13px; }
+  .blocked-file-confirm { color: var(--wink-strong); }
 
   /* Add from a site, top right. */
   .add-from-site { display: grid; justify-items: end; gap: 6px; }

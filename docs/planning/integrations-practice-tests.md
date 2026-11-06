@@ -375,14 +375,14 @@ PT-P2-05-1  Real ENS text records are read in one proven call at one block
 ````
 
 ````
-PT-P2-05-2  An offchain (CCIP-Read) name with several content.* records loads within the 18-query budget and the mount deadline
+PT-P2-05-2  An offchain (CCIP-Read) name with several content.* records loads within the 20-query budget and the mount deadline
   Added:     2026-10-23, P2-05, branch wip/int-P2-05
-  Check:     A name whose resolver is offchain and which carries several content.* records resolves with at most 18 offchain queries, within the time a mount waits
+  Check:     A name whose resolver is offchain and which carries several content.* records resolves with at most 20 offchain queries, within the time a mount waits
   Why here:  The budget and the deadline are checked against fakes in unit tests; a real gateway's batch size and latency are not
   Setup:     A test build with the light client on and the network reachable. An offchain-resolved .eth name (a subname served by a CCIP-Read gateway) with content.ipfs, content.https and at least two more content.* records
   Steps:     1. Launch through node scripts/run-headless.mjs, wait for synced. 2. Open the name and time it. 3. Count the requests the host log shows going to the gateway for this name
-  Expected:  The page loads in the time a mount waits; the gateway saw at most 18 queries; every content.* record is listed
-  Failure:   An unavailable page with a message naming more than 18 offchain queries: the gateway batches more than the budget allows and the budget in resolver.ts is too small for this resolver. A timeout: the multicall is slower offchain than the records are worth, so read the log for the step that waited
+  Expected:  The page loads in the time a mount waits; the gateway saw at most 20 queries; every content.* record is listed
+  Failure:   An unavailable page with a message naming more than 20 offchain queries: the gateway batches more than the budget allows and the budget in resolver.ts is too small for this resolver. A timeout: the multicall is slower offchain than the records are worth, so read the log for the step that waited
   Evidence:  The host log lines with the query count, and the time to load
   Status:    open
 ````
@@ -5495,5 +5495,556 @@ PT-IX-03-1  A group lists the rows that serve its code as real rows, and one swi
   Expected:  Step 1: Helios is a row in both groups, with a grip and a number in the first and neither in the second. Step 2: Helios switches off, focus stays on its switch, and the second group reads Nobody provides this yet because a row that is off serves nothing. Step 3: the switch is on again, focus stays on it, and the second group lists Helios again. Step 4: both menus offer Details; only the first offers moves, and the second row has no Remove because Helios is built in. Step 5: the group reads Nobody provides this yet with a Find one button.
   Failure:   A dashed box reading Answered by Helios, or no row in the second group in step 1: the old box is back. A second group that does not follow the first in step 2 or 3: the two places are not one stored row. Focus lost in step 2 or 3: the two copies are keyed alike. A grip on the second copy: a drag could place the row under a key it is not stored under.
   Evidence:  A screenshot of the page after steps 1, 2 and 3 on each system, and the screen reader's reading of the two Helios rows
+  Status:    open
+````
+### FX-88 An integration row this build cannot read is kept, byte for byte, through every save of the registry
+
+````
+PT-FX-88-1  A row of an integration that this build cannot read is still in the file after the browser changed the registry, and its site is not released, on Windows and macOS
+  Added:     2026-11-06, FX-88, branch wip/int-FX-88
+  Check:     After a row of the profile's installed.json is made unreadable to this build, installing, switching off and removing other integrations leaves the row in the file exactly as it was, and deleting its site does not remove the site's files.
+  Why here:  The unit tests change the registry over a temporary folder; only a real profile on each system, written by two runs of the browser, shows the file still holds the row after the first run saved, and that the second run, which reads the file again, leaves the site's files where they are.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares one integration (a Web3 Score provider or a search engine); the site opened once and given a permission, so that Settings > Web3sites lists it, and its integration added to the browser, then the browser quit. In the profile folder, open integrations/installed.json in a text editor and change the word "type" of the site's row to "teleport" (the row is then one this build cannot read), keeping a copy of that row's text.
+  Steps:     1. Start the browser and open the Integrations page. 2. Install a second integration from another site, switch it off and remove it. 3. Quit the browser and read installed.json. 4. Start the browser, open Settings > Web3sites, open the first site's row and press Delete, then again, with every box unticked. 5. Quit the browser and read installed.json and the folder integrations/bundles. 6. Put the word "type" back in the row and start the browser.
+  Expected:  Step 1: the first site's integration is not listed. Step 3: the file holds the row exactly as it was typed, with its spacing and the word "teleport", beside the rows of the integration that is installed. Step 4: the Delete finishes and says nothing about libraries or files. Step 5: the row is still in the file, and the first site's folder is still under integrations/bundles. Step 6: the first site's integration is listed again, on, with everything it had.
+  Failure:   The row missing from the file after step 3 or 5: a save wrote only the rows it could read. The site's folder gone after step 4: the release treated the site as one that holds nothing. The integration listed with other settings in step 6: the row was rewritten, not kept.
+  Evidence:  The row's text before step 1 and after steps 3 and 5 on each system, and a screenshot of the Integrations page in step 6
+  Status:    open
+````
+
+````
+PT-FX-88-2  A key the browser does not know on an integration's row stays through a switch, and the site cannot add the integration of a row the browser cannot read again, on Windows and macOS
+  Added:     2026-11-06, FX-88, branch wip/int-FX-88
+  Check:     After installed.json is edited by hand, a row that the browser can read keeps an added key through switching the integration off and on, a row the browser cannot read is refused when its site offers the same integration, and neither row is changed in the file.
+  Why here:  The unit tests write and read the file over a temporary folder; only the browser quit and started on each system, with a real site offering the integration again, shows the file as the person would find it and the words the refusal gives.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares two integrations, a search engine and a Web3 Score provider, both added to the browser, then the browser quit. In integrations/installed.json add the member "futureKey": {"a": [1, 2]} to the search engine's row, and change the word "type" of the Web3 Score provider's row to "teleport"; keep a copy of both rows' text.
+  Steps:     1. Start the browser, open the Integrations page, switch the search engine off and on again, and quit the browser. 2. Read installed.json. 3. Start the browser and open the site again, so that it offers its integrations. 4. Quit the browser and read installed.json.
+  Expected:  Step 1: the search engine is listed and switches; the Web3 Score provider is not listed. Step 2: the search engine's row still holds "futureKey": {"a": [1, 2]} and the provider's row is exactly as typed. Step 3: the offer is refused with the words "This version of Orivon cannot read the entry it holds for" followed by the provider's name, and no question is asked. Step 4: the file is as it was after step 2.
+  Failure:   "futureKey" missing in step 2: the row was written from the keys the browser knows. A second row of the provider, or the original gone, in step 4: the browser added the integration over the row it could not read.
+  Evidence:  Both rows' text after steps 2 and 4 on each system, and a screenshot of the refusal in step 3
+  Status:    open
+````
+````
+PT-FX-88-3  A site that holds a row the browser cannot read keeps its libraries and its files through a Delete, and another site is still released, on Windows and macOS
+  Added:     2026-11-06, FX-88, branch wip/int-FX-88
+  Check:     After installed.json is edited by hand so that the library row of one site is one the browser cannot read, Delete of that site, with its integration ticked, leaves the site's library copies and files in place, and Delete of another site that left files behind still releases them.
+  Why here:  The unit tests use fakes of the library store and of the files folder; only the real folders of a profile on each system show the copies and the files still there after the Delete, and the Delete of the second site releasing its own.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; two .eth names (or test fixture names), the first whose manifest declares an integration and a library, the second an integration and a library, all added to the browser, then the browser quit. In integrations/installed.json change the word "type" of the first site's library row (its id ends with the library's id) to "teleport"; keep a copy of its text and of the folder of the library copies.
+  Steps:     1. Start the browser and open Settings, Web3sites. 2. Press Delete on the first site, read the question, tick the site's integration and confirm. 3. Quit the browser and read installed.json and the folder of library copies. 4. Start the browser and press Delete on the second site, tick its integration and confirm. 5. Quit the browser and look at the folder of the second site's files and of the library copies.
+  Expected:  Step 2: the question lists the integration and names no library; the Delete finishes and says nothing about libraries or files. Step 3: the library's row is in the file exactly as typed, the first site's integration is gone from the file, and every library copy is still in its folder. Step 5: the second site's files folder is gone, and so is the copy of its library.
+  Failure:   A library named in step 2, or a copy missing in step 3: the Delete let go of what a row it cannot read may need. The second site's folder still there in step 5: the rows of the other site were treated as unread.
+  Evidence:  The question in step 2 as a screenshot, the row's text and the list of copies after step 3 on each system
+  Status:    open
+````
+
+````
+PT-FX-88-4  A row the browser cannot read that names no site holds every site through a Delete, and the report says what the browser kept, on Windows and macOS
+  Added:     2026-11-06, FX-88, branch wip/int-FX-88
+  Check:     After installed.json is edited by hand to hold a row that names no site, Delete of any site with its integration ticked leaves the site's library copies and files in place, the row stays exactly as typed, and orivon://report lists a note that says the browser kept a row it cannot read.
+  Why here:  The unit tests use fakes of the library store and of the files folder; only the real folders of a profile on each system show the copies and the files still there, and only the report page shows the note a person would send.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares an integration and a library, both added to the browser, then the browser quit. In integrations/installed.json add a last element to the list "entries": {"type": "teleport"}, and, as a second case, {"id": "x.eth#y", "origin": "x.eth", "type": "teleport"}; keep a copy of both texts and of the folder of the library copies.
+  Steps:     1. Start the browser and open orivon://report. 2. Open Settings, Web3sites, press Delete on the site, tick its integration and confirm. 3. Quit the browser and read installed.json and the folder of library copies and of the site's files. 4. Remove both elements from installed.json, start the browser and press Delete on the site again.
+  Expected:  Step 1: the report lists a note that the browser kept 2 installed integration entries it cannot read. Step 2: the question names no library and the Delete finishes. Step 3: both rows are in the file exactly as typed, and the library copy and the site's files are still in their folders. Step 4: the site is no longer listed, or the Delete finishes and says what it removed.
+  Failure:   The library copy or the files gone after step 2: a row that names no site was read as no one's. A note missing in step 1: the kept rows are only in the log.
+  Evidence:  The report in step 1 as a screenshot, and both rows' text and the list of copies after step 3 on each system
+  Status:    open
+````
+### FX-90 A grant record this build cannot read is kept, byte for byte, through every save of grants.json, and holds its site and its principal
+
+````
+PT-FX-90-1  A record of what the person accepted that this build cannot read is still in grants.json after the browser changed the registry, and its site's files stay when the site is deleted, on Windows and macOS
+  Added:     2026-11-06, FX-90, branch wip/int-FX-90
+  Check:     After the record of an integration in the profile's grants.json is made unreadable to this build, installing, switching off and removing other integrations leaves the record in the file exactly as it was, and deleting its site does not remove the site's files.
+  Why here:  The unit tests change the stores over a temporary folder; only a real profile on each system, written by two runs of the browser, shows the file still holds the record after the first run saved, and that the second run, which reads the file again, leaves the site's files where they are.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares one integration that asks for a permission (a Web3 Score provider), the site opened once and given a permission, so that Settings > Web3sites lists it, and its integration added to the browser, then the browser quit. In the profile folder keep a copy of integrations/installed.json and replace its rows with an empty list ("entries": []). In integrations/grants.json change the number after "grantedAt" in the site's record to the word "yesterday" in quotes, and add after it the key "future": {"a": [1.0, 2]}, keeping a copy of the record's text.
+  Steps:     1. Start the browser and open the Integrations page. 2. Install a second integration from another site, switch it off and remove it. 3. Quit the browser and read grants.json. 4. Start the browser, open Settings > Web3sites, open the first site's row and press Delete with every box unticked. 5. Quit the browser and read grants.json and the folder integrations/bundles. 6. Put the copy of installed.json back and the number back after "grantedAt", and start the browser.
+  Expected:  Step 1: the first site's integration is not listed. Step 3: the file holds the record exactly as it was typed, with its spacing, the word "yesterday" and the key "future". Step 4: the Delete finishes and says nothing about libraries or files. Step 5: the record is still in the file, and the first site's folder is still under integrations/bundles. Step 6: the first site's integration is listed, on, with every permission it had.
+  Failure:   The record missing from the file after step 3 or 5: a save wrote only the records it could read. The site's folder gone after step 4: the Delete treated the site as one that holds nothing. The integration listed with fewer permissions in step 6: the record was rewritten, not kept.
+  Evidence:  The record's text before step 1 and after steps 3 and 5 on each system, and a screenshot of the Integrations page in step 6
+  Status:    open
+````
+
+````
+PT-FX-90-2  A site cannot add the integration whose record the browser cannot read, and the record is not changed, on Windows and macOS
+  Added:     2026-11-06, FX-90, branch wip/int-FX-90
+  Check:     With a record in grants.json that the browser cannot read and no row for it, the site's offer of the same integration is refused in words that say the browser cannot read what it holds, and the file is left as it was.
+  Why here:  The unit tests refuse in the store and in the install plan over a temporary folder; only a real site offering the integration on each system shows the words the person reads and that no second record is written beside the first.
+  Setup:     The setup of PT-FX-90-1, with the browser quit.
+  Steps:     1. Start the browser and open the .eth name so that it offers its integration. 2. Open the Integrations page and press Add from a site for the same name. 3. Read the notice. 4. Quit the browser and read grants.json.
+  Expected:  Step 2: the integration is not offered for adding, or is refused. Step 3: the notice says that this version of Orivon cannot read the entry it holds for the integration's name, and that the entry is left as it is. Step 4: the record is exactly as typed in the setup and no second record is beside it.
+  Failure:   A second record in step 4, or the first gone: the install wrote over the record it could not read. An integration listed after step 2: it was added without the record that grants its permissions.
+  Evidence:  A screenshot of the notice on each system, and the text of grants.json after step 4
+  Status:    open
+````
+
+````
+PT-FX-90-3  A site that offers other files is not updated or added to while the browser holds a record it cannot read that runs from the files now pinned, on Windows and macOS
+  Added:     2026-11-06, FX-90, branch wip/int-FX-90
+  Check:     With a record in grants.json that the browser cannot read and that names the bundle the site's integrations run from, an update of the site to other files, and the adding of another of its integrations from other files, are refused in words that say an integration the browser cannot read runs another version of the files, and the pinned files and the record are left as they were.
+  Why here:  The unit tests refuse in the install and the update over a temporary folder and a stub of the site; only a real site that changes its files between two visits, on each system, shows the words the person reads and that the files on disk under the profile are the same afterwards.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares two integrations that run from its files, the first added to the browser and the browser quit. In integrations/grants.json add after the first record a copy of it with a new "principal" and "declarationId", the word "yesterday" in quotes after "grantedAt", and the key "future": 1. Then change one file of the site and its version, so that the site offers other files.
+  Steps:     1. Start the browser, open the Integrations page and wait for the update check of the site, or press Check for updates. 2. Read the notice. 3. Press Add from a site for the second integration. 4. Read the notice. 5. Quit the browser and compare integrations/bundles and grants.json with their copies from before step 1.
+  Expected:  Steps 2 and 4: the notice says that an integration of the site that this version of Orivon cannot read runs another version of its files, so the files are left as they are. Step 5: the folder of the site under integrations/bundles and the file grants.json are the same as before.
+  Failure:   The site's files replaced in step 5: the pin moved under a record that runs from the old files, so after an upgrade that integration would be refused. The second integration listed after step 3.
+  Evidence:  A screenshot of each notice on each system, and the listing of integrations/bundles before and after
+  Status:    open
+````
+
+````
+PT-FX-90-4  A file of Lightning swaps that the browser can neither read nor set aside is not written over, is named in the report, and is read again once it can be, on Windows and macOS
+  Added:     2026-11-06, FX-90, branch wip/int-FX-90
+  Check:     When the profile's payments/boltz-swaps.json is not one the browser reads and the browser cannot move it aside (or cannot open it at all), the report page says so and the file is not written over; a refund that falls due says the same cause; and once the file can be read again, within a minute and without a restart, Lightning payments work.
+  Why here:  The unit tests refuse the read and the rename with a folder in the file's place and a folder whose mode forbids it; only a real system shows the failure a locked file gives on Windows and macOS, that the report page lists it, and that releasing the lock is enough.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a Lightning payment ready to make, the browser quit. Replace payments/boltz-swaps.json with the text {"version":9 and lock it: on Windows keep it open in a program that does not share it (the browser then cannot read it either), on macOS lock it with chflags uchg (the browser reads it but cannot rename it).
+  Steps:     1. Start the browser. 2. Open the page orivon://report and read the entries for payments. 3. Ask for a Lightning payment that needs a swap. 4. Release the lock and, after a minute, ask for the payment again. 5. Quit the browser and read the file.
+  Expected:  Step 2: an entry says that Orivon could not read or set aside its file of Lightning swaps, that it writes nothing over it, and that Lightning payments and refunds wait. Step 3: the payment is not started and says the swaps could not be kept. Step 4: with the lock released on macOS the file is set aside and the payment starts; on Windows the file is read, is not a file of swaps, and is set aside. Step 5: nothing of {"version":9 was written over; a copy of it is beside the swaps file.
+  Failure:   The file holds a new swaps file in step 5 while it was locked: the browser wrote over what it could not read, and a refund of an earlier swap could not be found. The payment still refused after step 4: the read was not tried again. The entry missing from the report page: the cause is known only to the console.
+  Evidence:  The report entry and the text of the file after step 5, on each system
+  Status:    open
+````
+
+````
+PT-FX-90-5  While the file of site connections cannot be read, a connect is asked and holds for this time only, and Delete and Clear data say they failed, on Windows and macOS
+  Added:     2026-11-06, FX-90, branch wip/int-FX-90
+  Check:     With the profile's wallet/connections.json neither readable nor movable aside, a site rated Level 4 that asks for a wallet code is asked about it (not connected without a question), the question offers only Only this time, a Delete of the site and Clear data's site settings report the wallet step as failed and forget nothing, and the file is the same afterwards.
+  Why here:  The unit tests put a folder where the file is, which fails the read on every system; only a real locked file on each system shows the question the person is asked, the buttons it draws and the report of the Delete.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a site rated Level 4 by the first Web3 Score provider that asks for an Ethereum address and signing, connected once with the automatic connection on, and then the group Sign switched off for it in the site info; the browser quit. Lock wallet/connections.json as in PT-FX-90-4 and keep a copy of it.
+  Steps:     1. Start the browser and open the site so that it asks for the Ethereum code. 2. Read the question. 3. Press Only this time. 4. In Settings > Web3sites press Delete for the site with every box unticked and read the result. 5. In Settings > Clear data choose Site settings and permissions and read the result. 6. Quit the browser, release the lock and compare the file with its copy.
+  Expected:  Step 2: the question is drawn, says Orivon could not read which connections were switched off and that an answer holds for this time only, and has only Not now and Only this time. Step 3: the site is connected for this visit, and not at the next one. Steps 4 and 5: each says the wallet connections were not forgotten and names the step; neither says it is done. Step 6: the file is the same as the copy; after a restart without the lock the group Sign is still off for the site.
+  Failure:   The site connected without a question in step 1: the switch-off was taken as not set. A button that remembers the answer in step 2. A Delete or Clear data that says it is done in step 4 or 5, and the site connecting again after a restart: its records were never removed.
+  Evidence:  A screenshot of the question and of each result on each system, and the file before and after
+  Status:    open
+````
+
+````
+PT-FX-90-6  An update of a site whose integration the browser cannot read is held back without a question, and says so once, and a record whose bundle hash is in a new form still stops the files from moving, on Windows and macOS
+  Added:     2026-11-06, FX-90, branch wip/int-FX-90
+  Check:     With a record in grants.json that the browser cannot read and that names the bundle the site's integrations run from, the update check of the site asks nothing, the site's entry on the Integrations page says the update is held back, orivon://report has one entry for it, and the same holds when the record's bundle hash is not text; adding another integration of the site from other files is refused.
+  Why here:  The unit tests plan the update and the install over a temporary folder; only a real site that changes its files, on each system, shows that no question is drawn on each check, the line on the entry, the one report entry and the files on disk afterwards.
+  Setup:     The setup of PT-FX-90-3. For a second run, change the record's "bundleHash" to an object such as {"cid": "bafy"}.
+  Steps:     1. Start the browser and wait for the update check of the site, or press Check for updates, three times. 2. Open the site's entry on the Integrations page and read the Updates section. 3. Open orivon://report and read the entries for integrations. 4. Add another integration of the site. 5. Quit the browser and compare integrations/bundles and grants.json with their copies from before step 1.
+  Expected:  Step 1: no question is drawn. Step 2: the section says the update is held back because an integration this version cannot read runs the files now kept. Step 3: one entry for it, however many checks ran. Step 4: refused in the words of PT-FX-90-3. Step 5: the same files and the same grants.json.
+  Failure:   A question on any check, accepted and then refused: the person is asked again every time. No line on the entry and no report entry: nobody can tell why the site did not update. The files moved in the second run: a hash in a form this version does not read was taken as naming no files.
+  Evidence:  A screenshot of the entry and of the report on each system, and the listing of integrations/bundles before and after
+  Status:    open
+````
+### FX-97 The shared-library index never removes a file it cannot account for
+
+````
+PT-FX-97-1  The shared copies of libraries are still on disk, and the index is not changed, after the browser starts with an index it cannot read, on Windows and macOS
+  Added:     2026-11-06, FX-97, branch wip/int-FX-97
+  Check:     With the index of the shared libraries replaced by one of another version, starting the browser removes none of the copies beside it, writes nothing over the index, says on the Libraries page and in the report that the list cannot be read and what can be done, offers no removal, and a site that declares the library still loads from its own file.
+  Why here:  The unit tests start the store over a temporary folder; only a real profile on each system, started twice, shows the copies still in the folder after a start that used to sweep them, that a pinned site loads while the store holds nothing, and what the page and the report read.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; the library-a site of test/apps/integrations served from the fixture gateway of test/apps/ipfs-gateway/gateway.mjs, pinned once by visiting it and answering Grant all, then the browser quit. In the profile's libraries folder there is one .wasm file named by its hash and an index.json; change the number after "version" in index.json from 1 to 2 and keep a copy of the file.
+  Steps:     1. Start the browser and open orivon://integrations, Libraries. 2. Open ipfs://<library-a root>. 3. Open orivon://report and read the list of problems. 4. Quit the browser and list the libraries folder. 5. Compare index.json with the copy. 6. Put the number back to 1 and start the browser, open Libraries again.
+  Expected:  Step 1: the page says the list of libraries cannot be read, that the browser leaves the file and the copies beside it as they are and keeps no new library, and that closing the browser and mending the file or moving it out of the folder leaves the copies either way; it does not say "Nothing here yet" and has no Remove button. Step 2: the page title reads "library ok 42 <hash>". Step 3: a problem for libraries says the list could not be read and that one copy is left in place. Step 4: the .wasm file is there with its size, and beside the index there is an index.json.corrupt. Step 5: index.json is the same as the copy. Step 6: the list shows the library with the site that uses it.
+  Failure:   The .wasm file gone in step 4: the sweep took the copies of an index it could not read, and every integration that runs one would have to fetch it again. A new index.json in step 5: the browser wrote over a file it could not read. The title missing in step 2: a site could not load while the store held nothing. "Nothing here yet" in step 1, or no problem in step 3: the person and the report could not tell a store that cannot work from an empty one. No words on what to do in step 1: the person is left with a page that says there is a problem and no way out.
+  Evidence:  The listing of the libraries folder before step 1 and after step 4, the problem in step 3, and a screenshot of the Libraries list in steps 1 and 6, on each system
+  Status:    open
+````
+
+````
+PT-FX-97-2  The copies in the libraries folder stay after the index is moved away and the browser has kept a new copy, across two more starts, on Windows and macOS
+  Added:     2026-11-06, FX-97, branch wip/int-FX-97
+  Check:     When index.json is moved out of the shared libraries folder, no start removes a copy that lies there, the Libraries page shows the copies that lie there and the list does not show, the browser lists the copies it keeps afterwards, and the copies that lay in the folder are written into the new index as inherited.
+  Why here:  The unit tests start the store over a temporary folder; only a real profile on each system shows the files still in the folder after two more real starts, with the names the system gave them, and what the page reads of them.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; the library-a site of test/apps/integrations served from the fixture gateway of test/apps/ipfs-gateway/gateway.mjs, pinned once by visiting it and answering Grant all, then the browser quit. In the libraries folder copy the .wasm file to a file named by 64 times the letter a followed by .wasm. Move index.json to the desktop.
+  Steps:     1. Start the browser and open orivon://integrations, Libraries. 2. Open ipfs://<library-a root> and wait a minute. 3. Quit the browser and list the libraries folder. 4. Start the browser and quit it, twice, and list the folder again. 5. Open the new index.json. 6. Start the browser and open Libraries.
+  Expected:  Step 1: the list is empty, and the page says that 2 copies are in the folder and not in the list, with the space they take and a button to remove them; it does not say "Nothing here yet". Step 3: both .wasm files are there, and there is a new index.json. Step 4: both .wasm files are still there. Step 5: the list of copies names library-a, and a member "inherited" names the hash of 64 letters a and no other. Step 6: the list shows library-a, and the page says that one copy is in the folder and not in the list.
+  Failure:   The file named by 64 letters a gone in step 3 or 4: a start removed a copy that lay beside an index the browser did not read. "Nothing here yet" in step 1: the copies on disk are invisible to the person. No "inherited" member in step 5, or one naming the hash of library-a: the new index did not record the copies that lay beside it, or listed one it keeps.
+  Evidence:  The listing of the libraries folder in steps 3 and 4, the text of the new index.json, and a screenshot of the Libraries page in steps 1 and 6, on each system
+  Status:    open
+````
+
+````
+PT-FX-97-3  Copies in the libraries folder that the list does not show are removed only by the person, after a second press, on Windows and macOS
+  Added:     2026-11-06, FX-97, branch wip/int-FX-97
+  Check:     The Libraries page counts the copies in the folder that the list does not show and the space they take, removes none of them at the first press of Remove all, removes all of them and no copy the list shows at the second press, and says "Nothing here yet" only afterwards.
+  Why here:  The unit tests call the store and draw the view with a stand-in page; only the real page on each system shows the words, the button, the second press and the folder after it.
+  Setup:     The setup of PT-FX-97-2, with the browser quit.
+  Steps:     1. Start the browser and open Libraries. 2. Press Remove all once and read the button and the folder. 3. Press the button again. 4. Quit the browser and list the folder.
+  Expected:  Step 1: the page names the number of copies and their size. Step 2: the button reads "Press again to remove 2" and both .wasm files are still in the folder. Step 3: the page says "Removed 2 copies that the list did not show." above the list, and then "Nothing here yet". Step 4: no .wasm file is in the folder, and no index.json was made for it.
+  Failure:   A file gone after step 2: one press removed what the person did not confirm. "Nothing here yet" in step 1: the page hid copies that take disk. A file left after step 3, or the page unchanged: the removal did not run. No words after step 3, or words that give a count other than the files that went: the person cannot tell what the press did.
+  Evidence:  The page in steps 1 and 3 and the listing of the folder after steps 2 and 4, on each system
+  Status:    open
+````
+
+````
+PT-FX-97-4  A list of libraries nearly as large as the browser reads says so, says that removing a library frees little of it, and gives the way out that works, on Windows and macOS
+  Added:     2026-11-06, FX-97, branch wip/int-FX-97
+  Check:     With index.json grown to within a few bytes of 8 MB by a member the browser does not know, the Libraries page says the list is full and that nothing in the window empties the rest, the report names it at start, no new library is kept, and the one way the page gives (close the browser, move index.json out of the folder, start again) lets the next visit keep the library.
+  Why here:  The unit tests build the file in memory; only a real profile on each system shows the page words and the folder through the way out the page names.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the library-a site pinned as in PT-FX-97-1, then the browser quit. Delete the .wasm file, empty the list of libraries in index.json ("libraries":[]) and add after it a member "filler" holding letters, so that the file is 8388500 bytes long.
+  Steps:     1. Start the browser and open Libraries. 2. Open orivon://report. 3. Open ipfs://<library-a root>. 4. Quit the browser, move index.json to the desktop and start the browser. 5. Open ipfs://<library-a root> and wait a minute. 6. Open Libraries.
+  Expected:  Step 1: the page says the list of libraries is full, that removing a library from it frees little of it, and that closing the browser, moving index.json out of the folder and starting again is the way. Step 2: a problem for libraries says the file is nearly as large as this version reads. Step 3: the site loads, and the folder gets no .wasm file. Step 5: the site loads. Step 6: the list shows library-a.
+  Failure:   A page that says to remove a library to make room: it would not. No words on how to go on: the person cannot use the store again. A .wasm file in step 3: the copy was written with no entry to list it, because the full list was not asked before the file was written.
+  Evidence:  A screenshot of the page in step 1, the problem in step 2 and the listing of the folder after steps 3 and 5, on each system
+  Status:    open
+````
+### FX-94 The wallet's keystore, key pins, Account (specific) grants and signing log keep every record this build cannot read through every save
+
+````
+PT-FX-94-1  An account of the wallet that the browser cannot read stays in keystore.json, byte for byte, and the accounts it can read keep working, on Windows and macOS
+  Added:     2026-11-06, FX-94, branch wip/int-FX-94
+  Check:     With one account record in the profile's wallet/keystore.json that the browser cannot read between two it can, the Wallet page lists the two, a rename and a removal of a listed account leave the unreadable record in the file exactly as it was, and no keystore.json.unreadable-* file appears.
+  Why here:  The unit tests use a fake keyring over a temporary folder; only a real profile on each system, whose keyring seals the phrases, shows that the real keyring still opens the readable accounts after the file was saved around a record it cannot read, and that the sealed bytes of that record are copied untouched.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the system's keyring unlocked. Open orivon://wallet, create a second account beside Main account, quit. In wallet/keystore.json copy the whole text of the second account, put the copy between the two accounts, change its "id" to "future" and its "words" to 36, and add after "sealed" the key "kdf": [1.0, 2]. Keep a copy of the file.
+  Steps:     1. Start the browser and open orivon://wallet. 2. Rename the second account. 3. Press Show phrase on Main account and confirm, then close the phrase. 4. Remove the second account. 5. Quit the browser, read keystore.json and list the folder wallet.
+  Expected:  Step 1: the page lists Main account and the second account, and no third. Step 3: the phrase of Main account is shown. Step 5: keystore.json holds the copied record exactly as typed, with its spacing, between the places the accounts it can read had; the second account is gone from it; the folder holds no file whose name starts with keystore.json.unreadable.
+  Failure:   A file named keystore.json.unreadable-<time> in step 5, or the page showing no accounts in step 1: the one record set the whole file aside. The record missing or its "kdf" key gone in step 5: a save wrote only what it could read. A third account listed in step 1: a record the browser cannot read was shown as an account.
+  Evidence:  The text of keystore.json before step 1 and after step 5, the listing of the folder, and a screenshot of the wallet page in step 1, on each system
+  Status:    open
+````
+
+````
+PT-FX-94-2  An installed Account whose held key the browser cannot read is held to no key until it is removed, and the entry stays in the file meanwhile, on Windows and macOS
+  Added:     2026-11-06, FX-94, branch wip/int-FX-94
+  Check:     With the entry for an installed Account in the profile's wallet/account-keys.json written so that the browser cannot read it, the Account answers no address, the other Accounts' entries and the keys of the file it does not know stay as typed after the browser saves, and removing the Account takes its entry out and lets it be held to a new first key.
+  Why here:  The unit tests call the key store directly; only a real installed Account answering over its channel on each system shows that it is refused rather than held to whatever key it answers first, and what the person reads when it is.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a test fixture Account (an Account integration that answers a public key) installed and used once, for instance by opening its address on orivon://wallet, so that wallet/account-keys.json holds its entry, then the browser quit. In the file change one letter of the hex of its key to "z", and add after the last member of the file the key "future": {"a": [1.0, 2]}. Keep a copy of the file.
+  Steps:     1. Start the browser and open orivon://wallet. 2. Open the fixture Account's address. 3. Mark Main account backed up, if it is not, so that the browser saves. 4. Quit the browser and read account-keys.json. 5. Start the browser, remove the fixture Account and install it again, and open its address. 6. Quit the browser and read account-keys.json.
+  Expected:  Step 2: the address is not shown, and the row of the fixture Account on orivon://integrations needs setup, in words that say its saved keys are in a form this version cannot read and to remove the Account and add it again. Step 4: the entry of the fixture Account is exactly as edited, with the "z", and the key "future" is exactly as typed. Step 5: the address is shown. Step 6: the entry holds the key the Account now answered, without the "z", and the key "future" is still there.
+  Failure:   An address shown in step 2: the Account was held to the first key it answered, so a key the person had checked could be replaced. The entry missing in step 4, or the file renamed to account-keys.json.unreadable-<time>: the entry was dropped or the whole file set aside. The entry still holding the "z" after step 5: removing the Account did not take its entry out.
+  Evidence:  The text of account-keys.json before step 1 and after steps 4 and 6, and a screenshot of the row of the fixture Account in step 2, on each system
+  Status:    open
+````
+
+````
+PT-FX-94-3  A grants file of an integration that runs for one site, which the browser can neither read nor copy, is not written over, and the signing log keeps a line it cannot read through a cut, on Windows and macOS
+  Added:     2026-11-06, FX-94, branch wip/int-FX-94
+  Check:     When integrations/account-specific.json is not one the browser reads and a copy of it cannot be made, an Account use the person remembers holds for the run and the file is the same afterwards; and a line of wallet/signing-log.jsonl that the browser cannot read is still in the file, with the bytes it had, after the browser cuts the log back.
+  Why here:  The unit tests refuse the copy with a folder where the copy should be and cut a log of a few lines; only a real system shows the failure a locked file gives on Windows and macOS, and a log of ten thousand lines cut back by a real run.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, the browser quit. Replace integrations/account-specific.json with the text {"version":9 and make a folder named account-specific.json.corrupt beside it. In wallet/signing-log.jsonl make 10100 lines: copies of one line the browser wrote, except the 5000th, which is the text {"outcome":"escrowed"}, so that the file passes the limit by a hundred lines with its next line.
+  Steps:     1. Start the browser and let a site's integration that runs for one site ask to use an Account; choose Remember. 2. Use the Account once more on the same visit. 3. Cause one signature, so that the log gets its next line. 4. Quit the browser, read account-specific.json and open the signing log.
+  Expected:  Step 1: the question is asked and answered. Step 2: the integration uses the Account without asking again. Step 4: account-specific.json holds {"version":9 exactly. The signing log holds 10000 lines, the 5000th line of the old file among them exactly as typed, and the other lines are the bytes they were.
+  Failure:   account-specific.json holding a new file in step 4: the browser wrote over what it could not read. The line with "escrowed" missing from the signing log, or the log with other than 10000 lines: the cut dropped the line it could not read or rewrote the lines.
+  Evidence:  The text of account-specific.json and the line count of the signing log and the line with "escrowed" after step 4, on each system
+  Status:    open
+````
+
+````
+PT-FX-94-4  A wallet whose saved accounts the browser cannot use says so on the accounts page and on its row, and removing an account takes every record of its id with it, on Windows and macOS
+  Added:     2026-11-06, FX-94, branch wip/int-FX-94
+  Check:     With every account record of the profile's wallet/keystore.json changed so that the browser cannot read it, the accounts page lists none and says how many are kept, and the row of the built-in Account on orivon://integrations needs setup in words that say the saved accounts could not be read; and with a second record that repeats the id of a readable account, removing that account leaves neither record in the file.
+  Why here:  The unit tests call the keystore and the health directly; only the real pages show the notice and the row in the words a person reads, and only a real keyring shows that the readable account still opens after a removal rewrote the file around the records it keeps.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the system's keyring unlocked. Open orivon://wallet, create a second account, quit. Keep a copy of wallet/keystore.json. First file: change "words" to 36 in every account record. Second file (from the copy): copy the whole record of the first account to after the second and change its "label" to "Repeat" and the first character of its "sealed" to another letter.
+  Steps:     1. With the first file, start the browser, open orivon://wallet and then orivon://integrations, and read the row of the built-in Account. 2. Quit, put the second file in place, start the browser, open orivon://wallet and remove the first account. 3. Quit and read wallet/keystore.json.
+  Expected:  Step 1: the accounts page lists no account and says that two saved accounts are in a form this version cannot use and stay in the file; the row needs setup with the words "the saved accounts could not be read by this version of Orivon (2 kept as they are)". Step 2: the page lists the two accounts and no "Repeat". Step 3: keystore.json holds the second account only, with no record labelled "Repeat".
+  Failure:   The page listing no account and saying nothing in step 1: the kept accounts are invisible. The record "Repeat" in the file in step 3: a second key can take the id over at the next start. A file named keystore.json.unreadable-<time>: a record set the whole file aside.
+  Evidence:  A screenshot of the accounts page and of the row in step 1, the text of keystore.json after step 3 and the listing of the folder, on each system
+  Status:    open
+````
+
+````
+PT-FX-94-5  Accounts the wallet keeps beside the listed ones fill its limit, a new account is refused in words that say so, and the question to remove an account says that a record of it by another version stays, on Windows and macOS
+  Added:     2026-11-06, FX-94, branch wip/int-FX-94
+  Check:     With wallet/keystore.json holding 70 accounts the browser can read, it lists 64; after one is removed a new account is refused with words that say the accounts it keeps but does not list count against the limit, and after enough are removed a new account is made, listed after a restart, and shows its recovery phrase. With a record of a listed account's id that the browser cannot read, the question to remove it says that the record stays and can be removed with the other version.
+  Why here:  The unit tests use a fake keyring; only a real keyring on each system shows that the phrase of the account made after the removals opens after a restart, and the real question shows the words in full.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the system's keyring unlocked. Open orivon://wallet, create an account, quit. In wallet/keystore.json copy the record of that account 69 times and give every copy an "id" of its own (the same "sealed" is fine). Keep a copy of the file. For the second part, add to the file a record {"id": <the id of the first account>, "words": 36, "sealed": "AAAA", "kdf": "v2"}.
+  Steps:     1. Start the browser, open orivon://wallet and count the accounts. 2. Remove one account and press Create account. 3. Remove six more and press Create account, name it, and write its recovery phrase down from the page. 4. Quit, start the browser, open orivon://wallet and open the new account's recovery phrase. 5. With the file of the second part, press Remove on the first account, read the question and cancel it.
+  Expected:  Step 1: 64 accounts. Step 2: refused, with words that say the saved accounts it keeps but does not list here are counted and that removing an account makes room. Step 3: the account is made. Step 4: it is listed and the phrase shown is the one written down. Step 5: the question says that a record of the account that another version of Orivon wrote stays in the file and can be removed with that version.
+  Failure:   The new account missing after the restart in step 4: it was written beyond the accounts the browser reads, and its phrase can no longer be shown. No refusal in step 2, or "This browser already holds as many accounts as it can" when fewer than 64 are listed: the words do not say what fills the limit. No sentence about the record in step 5: the person is not told that the removal leaves it.
+  Evidence:  A screenshot of the refusal in step 2 and of the question in step 5, and the count of records in keystore.json after step 3, on each system
+  Status:    open
+````
+
+````
+PT-FX-94-6  Removing an installed Account takes its saved keys with it even when a file of the integrations holds something the browser cannot read, and a record of the integration that runs for one site takes its Account use with it when the site is deleted, on Windows and macOS
+  Added:     2026-11-06, FX-94, branch wip/int-FX-94
+  Check:     With a row the browser cannot read in integrations/installed.json that names no integration, removing an installed Account and installing it again lets its first answer be held as the new first key, the page shows no "answered a different key", and the saved keys of the other Accounts stay; and with a record in integrations/account-specific.json that the browser cannot read and that names a site and an integration, Delete for the site takes the record out of the file.
+  Why here:  The unit tests call the stores; only the real Integrations page, Remove and Delete show that the removal reaches the keys and the record in a running browser, and that an Account whose key changed after a device reset starts clean.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a test fixture Account installed and used once so that wallet/account-keys.json holds its entry, a second fixture Account the same way, the browser quit. Add to installed.json a row {"future": true} and to account-specific.json (create it with {"version":1,"grants":[]}) the record {"principal": "integration:<the fixture site's origin>#future", "origin": "<the fixture site's origin>", "scope": "all"}. Keep copies.
+  Steps:     1. Start the browser. 2. Remove the first fixture Account on orivon://integrations, make the fixture answer another key, and install it again. 3. Open its address. 4. Delete the fixture site's data from the Web3sites page. 5. Quit the browser and read account-keys.json and account-specific.json.
+  Expected:  Step 3: the address is shown and the row does not say the Account answered a different key. Step 5: account-keys.json holds the new key of the first Account, the entry of the second Account as it was, and the keys of the file it does not know; account-specific.json no longer holds the record.
+  Failure:   "Answered a different key" on the row in step 3: removing the Account left its old key because a file of the integrations was in doubt. The entry of the second Account missing: a removal of one Account erased the keys of the others. The record still in account-specific.json: a newer version of Orivon would find a grant the person deleted.
+  Evidence:  The text of account-keys.json and account-specific.json before step 1 and after step 5, and a screenshot of the row in step 3, on each system
+  Status:    open
+````
+````
+PT-FX-94-7  A wallet whose keystore file is of a version the browser does not read keeps it, creates and imports nothing over it, and offers one way out that keeps a copy and says where it is, on Windows and macOS
+  Added:     2026-11-06, FX-94, branch wip/int-FX-94
+  Check:     With the profile's wallet/keystore.json at "version": 2, the browser leaves the file as it is with a copy beside it, the accounts page lists no account, says so and offers no Create account or Import, the Account's row on orivon://integrations needs setup in words that say to open the Wallet page, and Set the saved accounts aside and start again (two presses) moves the file onto its copy, names the copy, and lets an account be made whose phrase opens after a restart.
+  Why here:  The unit tests use a fake keyring over a temporary folder; only a real profile on each system shows that the real keyring seals the new account beside the kept file, that the move works on a file a newer version wrote, and what the person reads on the page and on the row.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the system's keyring unlocked. Open orivon://wallet, create a second account, quit. Keep a copy of wallet/keystore.json, then change "version": 1 in it to "version": 2.
+  Steps:     1. Start the browser, open orivon://wallet and then orivon://integrations, and read the row of the built-in Account. 2. On orivon://wallet press Set the saved accounts aside and start again, read the question, cancel it, and read the folder wallet. 3. Press it again and press the second button twice. 4. Press Create account, write the words down and confirm. 5. Quit, start the browser, open orivon://wallet and show the phrase of the new account. 6. Quit and read the folder wallet.
+  Expected:  Step 1: the accounts page lists no account, says the file was left as it is and names its copy, and shows no Create account or Import; the row needs setup. Step 2: keystore.json is unchanged and one file named keystore.json.unreadable-<time>-<digits> holds the same bytes. Step 3: the page lists no account and says a file of saved accounts is kept in the wallet folder, naming it. Step 5: the phrase shown is the one written down. Step 6: keystore.json holds the new account only, and the file named keystore.json.unreadable-* holds the edited text exactly.
+  Failure:   A new account in step 1 or an Import that works: the browser wrote over a file a newer version wrote, or took it for a first start. Two copies after the cancelled question in step 2: a copy is made at every look. No file with the edited text in step 6: the move lost the file. The phrase in step 5 not the one written down: the account was written beyond what a start reads.
+  Evidence:  A screenshot of the accounts page in steps 1 and 3, the listing of the folder wallet in steps 2 and 6, and the text of the copy
+  Status:    open
+````
+
+````
+PT-FX-94-8  A file of the keys of installed Accounts that the browser does not read holds every Account to no key until it can be used, the file is the same afterwards, and a copy stands beside it, on Windows and macOS
+  Added:     2026-11-06, FX-94, branch wip/int-FX-94
+  Check:     With wallet/account-keys.json at "version": 2 and an installed Account pinned in it, the Account answers no address, even when it answers another key than the one the file holds; the file is the same after the browser saves other things, a copy of it stands beside it, and the row of the Account says to restart and, if this stays, to move the file out of the profile folder; after the file is moved away, the Account is held to the first key it answers.
+  Why here:  The unit tests call the key store directly; only a real installed Account on each system shows that the browser refuses the key it answers rather than believing it as the first, that the row says why, and that the file survives a run with other saves.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a test fixture Account (an Account integration that answers a public key) installed and used once so that wallet/account-keys.json holds its entry, the browser quit. Change "version": 1 in the file to "version": 2 and keep a copy. Make the fixture answer another key than before.
+  Steps:     1. Start the browser and open the fixture Account's address on orivon://wallet. 2. Rename Main account. 3. Open orivon://integrations and read the row of the fixture Account. 4. Quit and read wallet/account-keys.json and the folder wallet. 5. Move account-keys.json out of the profile folder, start the browser and open the fixture Account's address.
+  Expected:  Step 1: no address is shown. Step 3: the row needs setup, in words that say the file of saved keys could not be used and was left as it is, to restart, and if this stays to move wallet/account-keys.json out of the profile folder. Step 4: account-keys.json holds the edited text exactly and one file named account-keys.json.unreadable-<time> holds the same bytes. Step 5: the address is shown, and the file holds the key the Account now answers.
+  Failure:   An address in step 1: the Account was held to the first key it answered, so the key the person had checked was replaced silently. A new account-keys.json in step 4 with no version 2 text: the file was renamed and carried on empty. Two copies of the same bytes: a copy is made at every start.
+  Evidence:  The text of account-keys.json and the folder listing before step 1 and after steps 4 and 5, and a screenshot of the row in step 3, on each system
+  Status:    open
+````
+
+````
+PT-FX-94-9  A site that asks to sign with an Account that needs setup is told so, and the sheet says so when the Account turns to need setup after Confirm, on Windows and macOS
+  Added:     2026-11-06, FX-94, branch wip/int-FX-94
+  Check:     With the saved keys of an installed Account in a form the browser does not read, a site's request for an address or a signature with that Account fails with words that say the Account needs setup and where to read why, opens no sheet and signs nothing.
+  Why here:  The unit tests run the call path over fakes; only a running browser shows what the site receives and that no sheet opens for an Account that cannot answer.
+  Setup:     The setup of PT-FX-94-8, with the fixture Account chosen for the site by Settings, and a page of the tester's own that calls the Ethereum code for its address and then asks to sign a message.
+  Steps:     1. Open the page and ask for the address. 2. Ask to sign a message. 3. Read orivon://integrations.
+  Expected:  Steps 1 and 2: the page receives an error that says the Account needs setup before it can answer and to open the Integrations page and read the row of the Account; no sheet opens. Step 3: the row says why.
+  Failure:   A bare "no provider can answer this call now": the reason did not reach the page. A sheet in step 2: a key was believed that the browser could not check.
+  Evidence:  The error the page received, and a screenshot of the row
+  Status:    open
+````
+### FX-89 A payment route is offered only when what the person holds also covers the network fee the build will need
+
+````
+PT-FX-89-1  A Bitcoin payment of the whole sum an Account holds is not offered, one that leaves room for the fee is, and the sheet says why the first is not, on Windows and macOS
+  Added:     2026-11-06, FX-89, branch wip/int-FX-89
+  Check:     That the sheet offers a Bitcoin way to pay only when the coins the Account holds also cover the transaction's fee, so no offered payment is refused after Pay for want of it, and that when a way is left out for the fee alone the sheet says so in words that are true of what the person holds
+  Why here:  The unit tests give the planner a holding and the executor fake coins, and pin that the two agree at the satoshi. Only a real profile holding real coins on a real chain shows the sheet's own words beside the ways it offers, that the node's fee rate the sheet priced is the rate the build then used, and that the payment offered at the edge is accepted by the network and not refused after the confirmation sheet
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile whose built-in Account holds exactly one confirmed coin of 60,000 satoshis at its receive address, on signet or on mainnet with a small sum; a page of the tester's own that asks the browser to pay in Bitcoin, with an address of the tester's, and lets the tester set the amount
+  Steps:     1. Ask for a payment of 60,000 satoshis (0.0006 Bitcoin) and read the sheet. 2. Ask for 59,900 satoshis and read the sheet. 3. Ask for 50,000 satoshis, read the sheet, confirm it, and open the transaction in a block explorer
+  Expected:  Steps 1 and 2 (at any fee rate of a satoshi per virtual byte or more): the sheet offers no Bitcoin way, and its notice reads that nothing the person holds can pay this and its network fee right now, naming Bitcoin as covering the amount and not the fee. Step 3 (at a fee rate under 80 satoshis per virtual byte): the sheet offers the payment, shows a network fee, and the transaction is accepted and pays 50,000 satoshis to the tester's address with the change coming back to the Account
+  Failure:   A Bitcoin way offered at step 1 or 2 and refused after Pay (the sheet closes with the Account's coins not enough for the payment and its fee): the planner priced less than the build needed. No way offered at step 3 while the Account holds far more than the amount and the fee: the planner priced more than the build needs. A notice at step 1 that reads there is nothing to pay with, or that names another asset: the words do not say what is true
+  Evidence:  A screenshot of the sheet at steps 1, 2 and 3 on each system, the explorer's page of the transaction at step 3, and the fee rate the explorer shows against the rate the sheet's fee line implies
+  Status:    open
+
+PT-FX-89-2  A token is not offered to a person who holds it and no Ether for the gas, and is offered once the Ether is there, on Windows and macOS
+  Added:     2026-11-06, FX-89, branch wip/int-FX-89
+  Check:     That the sheet leaves out a USDC payment while the Account holds no Ether to pay the gas with, names USDC as covering the amount and the network fee as paid in ETH (Ethereum), and offers it once the Account holds the gas, so a token payment is never offered and then refused after Pay for want of Ether
+  Why here:  The unit tests give the planner holdings and pin the gas reserve to the wei; only a running shell with the person's own Ethereum node shows that the fee cap the sheet priced is the cap the executor then signs under, that the Ether read counts the same Account that holds the token, and that the notice reads naturally beside a route that is offered
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile whose built-in Account holds 30 USDC and no Ether (a test network with test networks switched on in the developer setting, or mainnet with a small sum); a page of the tester's own that asks the browser to pay 25 USDC to an address of the tester's
+  Steps:     1. Ask for the payment and read the sheet. 2. Send 0.01 Ether to the Account, wait for the browser to show it in the wallet's popover, and ask for the payment again. 3. Confirm the payment and read the transaction on a block explorer
+  Expected:  Step 1: no way to pay with USDC, and the notice reads that nothing the person holds can pay this and its network fee right now, that what is held in USDC (Ethereum) covers the amount but not the network fee, paid in ETH (Ethereum). Step 2: the sheet offers the payment with a network fee in Ether. Step 3: the transfer is mined, the payee holds 25 USDC, and the Account has paid the gas in Ether under the fee cap the sheet showed
+  Failure:   A USDC way offered at step 1 and refused after Pay for want of Ether: the planner did not ask for the gas. No way offered at step 2 although the Ether covers the gas: the reserve is larger than the cap the executor signs under, or the Ether is not read for the same Account. A notice at step 1 that names USDC as the asset the fee is paid in: the words do not say what is true
+  Evidence:  A screenshot of the sheet at steps 1 and 2 on each system, and the explorer's page of the transaction at step 3
+  Status:    open
+
+PT-FX-89-3  An Ether payment to a contract is offered only when the Account also holds the gas a contract may need, and nothing of the payment but the payee reaches a node before Pay, on Windows and macOS
+  Added:     2026-11-06, FX-89, branch wip/int-FX-89
+  Check:     That the sheet reads one thing about the payee before Pay, the code at its address, reserves the gas a contract may need when the payee holds code, leaves the payment out while the Account holds the amount and a plain transfer's gas and not that, says so in the words for a fee, and offers it once the Account holds the reserve, so no payment to a contract is offered and then refused after Pay for want of gas; and that the payment's gas is never estimated, nor the paying address or the amount sent anywhere, until Pay is pressed
+  Why here:  The unit tests give the planner a node and pin that the planner reserves what the executor will sign; only a running shell with a node of the tester's own that logs its requests shows which requests the sheet makes before Pay, that the reserve is a cap the executor then signs under, and that the sheet does not wait on the read of the code past a person's patience
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile whose built-in Account holds a small sum of Ether on a test network with test networks switched on in the developer setting, and an Ethereum node of the tester's own first in the person's order that logs every request it receives; a contract of the tester's own on that network that accepts Ether and does some work when it does (a Safe wallet does), and a page of the tester's own that asks the browser to pay 0.001 Ether to it
+  Steps:     1. Ask for the payment and read the node's log without confirming. 2. Fund the Account with exactly the amount and 26,250 gas at the fee cap, ask again, and read the sheet. 3. Fund it with the 123,750 gas more a contract may need at that cap (150,000 in all), ask again, confirm the payment and read the transaction on a block explorer
+  Expected:  Step 1: the log holds the read of the going fee and one read of the code at the contract's address, and no gas estimate, no call carrying the paying address and no request naming the amount. Step 2: no way to pay, and the notice reads that what is held in ETH (Ethereum) covers the amount but not the network fee, paid in ETH (Ethereum). Step 3: the sheet offers the payment, the transfer is mined and the contract holds the 0.001 Ether, and the node's log shows the estimate of the payment only after the confirmation
+  Failure:   A way offered at step 2 and refused after Pay (the sheet closes with the stop for a network fee not covered): the planner reserved less than the executor will sign. No way offered at step 3 although the Account holds the amount and 150,000 gas at the fee cap: the reserve is larger than the cap. An estimate, or a request carrying the paying address or the amount, in the log at step 1: something is asked of a node before consent. The sheet waiting more than a few seconds before it draws: the read of the code holds up the plan
+  Evidence:  A screenshot of the sheet at steps 2 and 3 on each system, the node's log at steps 1 and 3, the gas used and the fee cap of the transaction on the explorer at step 3
+  Status:    open
+````
+### FX-104 A list of installed integrations or of grants that cannot be used is never written over: nothing starts empty
+
+````
+PT-FX-104-1  A list of installed integrations that another version wrote is kept as it is for the whole run, the Integrations page says so and what to do, and an offered integration is refused in the same words, on Windows and macOS
+  Added:     2026-11-06, FX-104, branch wip/int-FX-104
+  Check:     With integrations/installed.json holding a list of a version this build does not read, the Integrations page shows the words that name the file and the way out above every view and in a card of Health, a site's offer of an integration is refused in those words with no question drawn, and the file is the bytes it was, with a copy beside it, after the browser quit and was started again.
+  Why here:  The unit tests and the e2e specs seed the file in a temporary profile and read the words from the page's own data; only a real profile on each system, started twice, shows the file untouched by the second start, the banner and the card as a person reads them, and that the Report this problem button opens the report page at this problem.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a .eth name (or a test fixture name) whose manifest declares one integration, the site opened once and its integration added to the browser, then the browser quit. In the profile folder keep a copy of integrations/installed.json, then replace its text with {"version":2,"entries":[{"id":"https://site.example#other","future":true}]} and keep a copy of that text.
+  Steps:     1. Start the browser and open orivon://integrations. 2. Read the top of the page, open Health and read its card. 3. Press Report this problem. 4. Open the .eth name so that it offers its integration and press Add from a site on the Integrations page. 5. Quit the browser, compare integrations/installed.json with its copy, and list the folder integrations. 6. Start the browser again and open Health. 7. Quit the browser, start it again, open Health, press Start with a new list for the list of integrations you installed, read what it says, press Cancel, press Start with a new list again and then press the second time to confirm, and read the card. 8. Press Show the file. 9. Quit the browser, list the folder integrations, and start the browser.
+  Expected:  Step 2: a red banner over the first view says that Orivon cannot use the list of integrations you installed (integrations/installed.json), that it leaves the file as it is and writes nothing over it, and that to go on you open the version of Orivon that can read it, or start with a new list from Health, which Orivon uses after you quit it and start it again; Health has no banner, and its first card is titled "Your integrations are kept as they are" with the same words and the button Report this problem; the Health item has an amber dot. Step 3: the report page opens with a problem selected whose words say Orivon could not use a file of the integrations you installed, and they name no path. Step 4: no question is drawn and the page shows the same words, never "Try again". Step 5: installed.json is exactly the text typed in the setup, and the folder holds installed.json.corrupt with the same text. Step 6: the banner and the card are there again, and no second copy of the file was made. Step 7: the first press asks nothing of the disk and shows what this version stops listing (the integrations you installed) and what it may forget (the Account key pins and the records kept for them); Cancel closes it with nothing moved; the second press moves integrations/installed.json to integrations/installed.json.set-aside- and the time, and the card says that the old file is now called that and that Orivon is to be quit and started again. Step 8: the file manager shows the set-aside file selected, in the integrations folder of the profile. Step 9: the folder holds installed.json.corrupt and installed.json.set-aside-<time> with the typed text and no installed.json yet or a new one with the version this build writes; after the start the page lists the browser's own integrations, no banner, and the offered integration can be added.
+  Failure:   installed.json with other text in step 5: a save wrote over what it could not read, and the integration the first list held is lost to the version that wrote it. A banner missing or a Try again in step 4: the person is not told. The report page naming the path or a file of the profile: the report leaks a path. A move in step 7 after the first press or after Cancel: the confirmation was not a second press. A banner in step 9: the file was still in the profile folder. A Show the file that opens nothing or a folder other than the profile's integrations folder.
+  Evidence:  The text of installed.json before step 1 and after step 5, the listing of the folder integrations after steps 5 and 9, and a screenshot of the banner, of the card in Health, of the confirmation, of the card once the file was moved and of the report page, on each system
+  Status:    open
+````
+
+````
+PT-FX-104-2  A record of what the person allowed that cannot be read is kept as it is, a removal and a grant switch are refused in words, and the integration that was removed is still listed, on Windows and macOS
+  Added:     2026-11-06, FX-104, branch wip/int-FX-104
+  Check:     With integrations/grants.json changed to text that is not JSON, removing an installed integration, switching what it may do and adding another are refused in the words that name integrations/grants.json, nothing of the registry changes, and grants.json is the bytes it was after the browser quit.
+  Why here:  The unit tests refuse in the service over a temporary folder; only a real run on each system shows that a removal which was pressed does not take the integration's row and its site's files before the refusal, and that the person reads the way out in the page rather than a failed button.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; two .eth names (or test fixture names) that each declare one integration, both added to the browser, then the browser quit. Replace integrations/grants.json with the text "not json at all" and keep a copy.
+  Steps:     1. Start the browser and open orivon://integrations. 2. Open the first installed integration and press Remove, then read what the page says. 3. Switch off one of its permissions in its page. 4. Open the second .eth name and press Add from a site for its other integration. 5. Quit the browser, read integrations/grants.json, compare integrations/installed.json with its copy from before step 1 and list the folder integrations/bundles.
+  Expected:  Step 1: a banner and the Health card say that Orivon cannot use the record of what you allowed each of them (integrations/grants.json) and what to do. Steps 2 to 4: each is refused in those words, and none says Try again. The first integration is still listed after step 2, with every permission it had. Step 5: grants.json is exactly the text typed, installed.json is the bytes it was, and the folders of both sites are still under integrations/bundles.
+  Failure:   The integration gone from the list or from installed.json after step 2: the removal began before it found it could not record the loss of its permissions. grants.json holding a new file in step 5: the browser wrote over a record it could not read. A button that fails with no words.
+  Evidence:  A screenshot of the page after steps 2 and 4, and the text of grants.json and the listing of integrations/bundles after step 5, on each system
+  Status:    open
+````
+
+````
+PT-FX-104-3  A site's Delete, a built-in's switch and a new-tab widget are refused in words while a file of the registry cannot be used, and a new list for it is used after a restart, on Windows and macOS
+  Added:     2026-11-06, FX-104, branch wip/int-FX-104
+  Check:     With integrations/builtins.json changed to a version this build does not read, Delete of a site with an installed integration and Clear data say they could not finish and why, a built-in's switch and a dashboard choice are refused before any question, and Start with a new list for builtins.json is used from the next start with the built-ins as Orivon ships them.
+  Why here:  The unit tests and the e2e spec drive the service and the Health card over a temporary profile; only a real run on each system shows the sentences in Settings, the shell dialogs that the questions would have drawn, and that Show the file opens the file manager at the right folder.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; one .eth name (or a test fixture name) that declares one integration, its integration added to the browser and the site's data kept, one installed dashboard from another site, then the browser quit. Replace integrations/builtins.json with the text {"version":2,"entries":[]} and keep a copy.
+  Steps:     1. Start the browser and open orivon://integrations, then Health: read the card for the built-in choices. 2. Switch a built-in integration off. 3. Choose the installed dashboard to use for the new tab page. 4. In Settings, Web3sites, Delete the site with its integration ticked, and read what the page says. 5. Press Start with a new list for the built-in choices twice, and read the card. 6. Quit the browser, compare integrations/builtins.json.set-aside-<time> with the copy, and start the browser. 7. Open Health and switch a built-in off.
+  Expected:  Step 1: the card says that Orivon cannot use your choices for the built-in integrations (integrations/builtins.json), that the built-ins run as Orivon ships them so one you turned off may run until the list is mended, and that none of your choices about them can be changed. Steps 2 and 3: refused in those words, with no question drawn and no permission asked for the dashboard's site. Step 4: the page says that Orivon could not remove the integrations you chose, so they are still installed, and gives the words with the way out, and never says Try again; the integration is still listed. Step 5: the second press moves the file and the card says to quit and start again. Step 6: the set-aside file holds the text typed, and after the start no banner is shown. Step 7: the switch is made and the choice is kept after another restart.
+  Failure:   A question drawn in step 3, or the dashboard's site listed as allowed afterwards: a permission was given for a change that could not be saved. Try again in step 4: the person is told to retry what cannot succeed. A banner after step 6: the file was not moved. A built-in that was off before and is on in step 1 without any word saying so: the shipped state is not described.
+  Evidence:  A screenshot of the card in step 1, of the page after step 4 and of the card after step 5, and the listing of the folder integrations after step 6, on each system
+  Status:    open
+````
+### IX-06c An installed integration shows its own icon, vetted by the browser
+
+````
+PT-IX-06c-1  Icons made by real tools are drawn, in the question and on the page, on Windows and macOS
+  Added:     2026-11-05, IX-06c, branch wip/int-IX-06c
+  Check:     That an icon exported by a design tool or a favicon generator, in each of the four formats the contract names, is accepted by the browser's check and drawn crisply beside the integration in the question and on orivon://integrations, in both themes
+  Why here:  The end-to-end spec builds its PNG byte by byte and its SVG by hand. Only files from real tools show whether the check, which reads headers and looks for active content in text, refuses something an ordinary export carries (a DOCTYPE, metadata, a style block, an embedded font reference, a very small WebP) and whether each system draws a data URL of each format sharply at 28 px and 32 px.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. A site served at a .eth name (or the icon-site fixture of test/apps/integrations/icon-site/ extended by hand) that declares one search engine per file, each naming one icon: a PNG exported at 64 px from Figma, a WebP made with cwebp, an ICO from a favicon generator holding 16, 32 and 48 px images, an SVG exported by Inkscape (with its sodipodi and metadata elements), an SVG exported by Illustrator (with its DOCTYPE-free prolog and generator comment), an SVG run through SVGO, and a 60 KiB PNG.
+  Steps:     1. Add each engine in turn from its own question and read the picture beside the title. 2. Open orivon://integrations, choose Search, and read each row's tile. 3. Open one engine's page and read its header. 4. Switch the system theme between light and dark and read the tiles again. 5. Repeat steps 1 to 4 for an SVG that links a font or a picture by address (a stock export that kept a link) and for a PNG of 70 KiB.
+  Expected:  Steps 1 to 4: every file of the first group is drawn beside its engine, square on its tile, not stretched or blurred, in the question at 28 px and on the page at 32 and 44 px, and the ICO shows one of its images. Step 5: the two files are not drawn and their engines show a letter tile; the engines are still added.
+  Failure:   A letter tile for a file of the first group: the check refuses something an ordinary export contains, and the entry should say which tool and which construct, so the check can be narrowed with a unit test for it. A broken-image icon: the data URL was handed to the page in a form it cannot draw. An icon of an SVG drawn with a missing font or picture: the file was not vetted as the check says.
+  Evidence:  A screenshot of the question, the Search list and one engine's page in each theme on each system, and the list of files that were refused with the tool that made them
+  Status:    open
+````
+
+````
+PT-IX-06c-2  A set of hostile icons runs nothing, reaches no address and is never drawn beside a built-in's name
+  Added:     2026-11-05, IX-06c, branch wip/int-IX-06c
+  Check:     That a site cannot use its icon to run a script in the browser's pages, make the browser fetch an address, or look like a built-in, however it writes the file
+  Why here:  The unit tests cover the constructs the check was written to find. Only a person who writes new ones, against the real renderer with its content policy, can find a spelling the text check misses, and only a real run shows that even a file that got through would not run or fetch when drawn as an image.
+  Setup:     A test build of this branch on a Linux, Windows and macOS computer, each with a fresh profile, and a local server that logs every request. A site at a .eth name whose files hold twenty SVGs, each declared as the icon of an engine of its own: a script, a script in another namespace, an onload attribute spelled with entities, a style that imports or fetches a url at the logging server, an image or use with an href at the logging server, an href with a leading control character, a CSS escape, a DOCTYPE with an external entity, an animate on href, a foreignObject with a form, and the same with a BOM, with UTF-16 text, and with a very long attribute. Also the ENS mark copied byte for byte, the same re-indented, and the same with one colour changed; and an engine named Helios, one named hel1os, and one named Helios with a trailing space.
+  Steps:     1. Add each engine and read the question and the page row. 2. Read the logging server's requests. 3. Open the developer tools of orivon://integrations and of the question panel, if the build offers them, and read the console. 4. Look at the copy of the ENS mark with one colour changed.
+  Expected:  Step 1: no hostile file is drawn, no engine named Helios (in any spelling that compares equal) shows a picture, and the byte-for-byte and re-indented ENS copies show a letter tile; every engine is still added. Step 2: the logging server saw no request from the browser for any icon. Step 3: no script ran and the console holds no policy violation from an icon. Step 4: it is drawn (the check is on content, not on appearance), and the entry records that the lookalike is the limit of the check.
+  Failure:   A hostile file drawn: the check has a hole, and the spelling goes into a unit test with the fix. A request at the logging server: something fetched an address, which is a fault in the check and in the renderer's content policy alike. A picture beside the name hel1os is expected; beside Helios it is a hole.
+  Evidence:  The list of files and what each did, the logging server's request log, and a screenshot of the Search list on each system
+  Status:    open
+````
+### IX-04 Every integration row says what it uses
+
+````
+PT-IX-04-1  Built-in rows say which codes they use, and say so in amber when nothing answers one, on Windows and macOS
+  Added:     2026-11-05, IX-04, branch wip/int-IX-04
+  Check:     That the line "Uses ..." sits under the name of every row that uses a code, the same in Network nodes, Name resolution, Crypto and Address lists, that it names the code as the row declares it, and that it turns amber with "nothing answers it" when a needed code has no answer.
+  Why here:  The unit tests prove the facts and the words, and the end-to-end specs read the text at one window size. Only a run on each system shows how the line wraps or is cut at the system's text size, whether the amber reads on the system's theme, and that the rows of the three lists keep their edges with a second grey line.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and Helios on. Open orivon://integrations.
+  Steps:     1. Open Network nodes and read the Chainlink prices row. 2. Open Name resolution and read the ENS row. 3. Open Crypto and read Orivon Ethereum and Orivon Bitcoin. 4. Open Network nodes and switch Helios off, then read the Chainlink prices row, then Name resolution and read the ENS row. 5. Switch Helios on.
+  Expected:  Step 1: under "Built in" the grey line reads Uses ETH_NET_0_1_READONLY, and no line reads "through your Ethereum node". Step 2: the ENS row reads Uses ETH_NET_0_1_READONLY. Step 3: Orivon Ethereum reads Uses ETH_NET_0_1_READONLY and Orivon Bitcoin reads Uses BTC_NET_0_1_READONLY when there is one, in grey. Step 4: both rows read Uses ETH_NET_0_1_READONLY: nothing answers it, in amber, and their status reads Needs setup. Step 5: both lines go back to grey with no "nothing answers it".
+  Failure:   A row of one list with no line while the others have it: that list draws its rows its own way. The old words "through your Ethereum node" anywhere: the hand-written note is back. An amber line while the status of the row is Working, or the reverse: the list and the health read different facts.
+  Evidence:  A screenshot of each step on each system
+  Status:    open
+````
+
+````
+PT-IX-04-2  An integration chosen for another alone is named on its row, and the row goes back to the code when the chosen one stops answering, on Windows and macOS
+  Added:     2026-11-05, IX-04, branch wip/int-IX-04
+  Check:     That a row of an installed integration reads the name of the integration the person chose for it, not the code, that its page and its row say the same, and that a chosen integration that is switched off leaves the row reading the code with an amber line naming the one that stopped answering.
+  Why here:  The end-to-end spec drives the choice and the switch with the pointer on Linux. Only a person on each system sees the amber line at the system's text size beside the row's other lines, and reads whether the two places tell one story.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile, Helios on and a second Ethereum node installed (any node that provides ETH_NET_0_1_READONLY). An installed integration that uses ETH_NET_0_1_READONLY, with the person's grant for it. Open orivon://integrations.
+  Steps:     1. Open the integration's page, press Change under its use of the Ethereum network and choose the second node. 2. Go back to its type's list and read its row. 3. Switch the second node off and read the row, then open the integration's page. 4. Switch the second node on, and on the integration's page choose the browser default.
+  Expected:  Step 1: the use reads answered by the second node, and "Chosen for this integration alone." appears. Step 2: the row reads Uses and the name of the second node. Step 3: the row reads Uses ETH_NET_0_1_READONLY with an amber line "<node> is chosen for ETH_NET_0_1_READONLY but is not answering"; the page says answered by Helios and carries the same amber sentence. Step 4: the row reads Uses ETH_NET_0_1_READONLY with no amber line.
+  Failure:   The row naming the second node in step 3: the list ignores that the router no longer asks it. The row reading the code in step 2: the list does not read the integration's grant. An amber line on the row with none on the page, or the reverse: the two do not share their facts.
+  Evidence:  A screenshot of the row and of the page after each step on each system
+  Status:    open
+````
+### IX-13c The EthFS integration: ETHFS_0_1 reads and writes files through the browser-wide Ethereum standards
+
+````
+PT-IX-13c-1  A folder is stored on Sepolia from a real page with one confirmation and reads back verified, on Windows and macOS
+  Added:     2026-11-05, IX-13c, branch wip/int-IX-13c
+  Check:     That a page granted the write group of ETHFS_0_1 stores a two-file folder on Sepolia with the built-in Account, that the one sheet matches what is then sent, and that the folder reads back from the chain through the page.
+  Why here:  The end-to-end specs run the real shell against a model of the FileStore and against the real FileStore bytecode on a local node; only a real window on each system shows the sheet read as a person reads it, a real node's fee and nonce, and a real Sepolia block time under the sending of the series.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and internet, Settings > Developer "Ethereum test networks in the wallet" on and the node (Your own servers) set to a Sepolia execution server, so the chain id the browser reads is 11155111; the Account holding a throwaway phrase funded with a few Sepolia ether (never a real one); a test page on loopback whose script calls orivon.use("ETHFS_0_1") and uploadFolder("pt-13c-<unique>", [index.html, css/app.css]).
+  Steps:     1. Open the test page and allow ETHFS_0_1 with the write group. 2. Press the page's upload button and read the sheet: its headline, the Files, Transactions, Gas, Fee, Nonces and Kept rows. 3. Press Sign all. 4. Watch the page's progress (uploadStatus) until it ends. 5. Read both files back with readFile and the manifest "pt-13c-<unique>/.ethfs-folder.json". 6. Press the upload button again.
+  Expected:  Step 2: one sheet, "Store 4 files on EthFS with N transactions", with the first three filenames and "and 1 more" (the sheet cuts the list), an "All under" row naming the folder every file sits under, N as the sum of the chunks and the four files, nonces in a run from the account's count, and a row that says it is public and cannot be removed. Step 3: no second sheet. Step 4: the steps go waiting, sent, mined one after the other and the upload ends done. Step 5: the same bytes, and a manifest listing css and index.html. Step 6: no sheet; the page is told nothing-to-send.
+  Failure:   A second sheet, or a sheet that lists a different number of transactions from the ones the node then shows for the account: the series is not the one that was signed. A step stuck at sent: the browser waits for a receipt it cannot read. A read that differs: the plan and the store disagree.
+  Evidence:  A screenshot of the sheet and of the page's progress on each system, and the transaction hashes of the account on a Sepolia explorer
+  Status:    open
+````
+
+````
+PT-IX-13c-2  An upload that is rejected, cancelled or refused leaves nothing behind and says why in the report
+  Added:     2026-11-05, IX-13c, branch wip/int-IX-13c
+  Check:     That Reject sends nothing, that uploadCancel stops a running upload after the transaction already sent, and that a chain without EthFS (Hoodi) is refused with a reason a person can read in orivon://report.
+  Why here:  The unit and end-to-end specs read the page's answers; the reason a person is given when something goes wrong is in the report page, and only a run with the real window shows that the line is there and says what to do.
+  Setup:     The build and test page of PT-IX-13c-1, and a second profile whose Ethereum node is a Hoodi execution server (chain id 560048).
+  Steps:     1. Start an upload of a 60,000-byte file and press Reject on the sheet; read the account's nonce on an explorer. 2. Start it again, press Sign all, and call uploadCancel from the page after the first step shows sent. 3. Read uploadStatus. 4. Open orivon://report and read the lines that start with "ethfs:". 5. In the Hoodi profile, start an upload and read the page's answer, then orivon://report.
+  Expected:  Step 1: the page is told it was denied and the nonce has not moved. Step 3: the state is cancelled, the first step sent or mined and every later one skipped, and the account's nonce rose by the number of steps that were sent. Step 4: the line "ethfs: uploadFile failed as denied" for the Reject, which is the person's answer and no fault, no line for the cancel, and a line for any step that stopped on its own. Step 5: the page gets invalid, and the report says the chain has no EthFS.
+  Failure:   A nonce that moved after Reject, or a step sent after the cancel: the series was not held to what the person answered. A Hoodi upload that asks for a signature: the chain list does not hold.
+  Evidence:  The page's printed answers, the report text and the explorer's nonce before and after
+  Status:    open
+````
+### IX-13d The EthFS Web3site: upload files and folders, see the tree of your uploads, browse what is already on EthFS
+
+````
+PT-IX-13d-1  The EthFS site uploads a folder on Sepolia and shows its tree, on Windows and macOS
+  Added:     2026-11-06, IX-13d, branch wip/int-IX-13d
+  Check:     That the site, run from its recipe in a real window, plans a picked folder, stores it with the one sheet, and then shows the tree of the upload read back from the chain with every node on chain.
+  Why here:  The end-to-end spec runs the real shell on a modelled chain with a file chooser driven by the test; only a real window on each system shows the system's own folder chooser giving the folder's relative paths, the plan and the sheet read as a person reads them, and a real Sepolia block time under the progress bar.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and internet, Settings > Developer "Ethereum test networks in the wallet" on and the node set to a Sepolia execution server; the Account holding a throwaway phrase funded with a few Sepolia ether (never a real one); the site served from its recipe in the ports checkout (orivon-port run ethfs, then the name it maps) and opened in the browser; a folder of five small files, one inside a sub-folder.
+  Steps:     1. Open the site and allow EthFS with the write group. 2. On Upload, press Choose a folder, pick the folder, and read the plan: the names, the addresses, the transactions and the gas. 3. Press Upload, read the sheet and press Sign all. 4. Watch the page's progress until it says Done. 5. Press See it in Your uploads and wait for the badges. 6. Press an address in the tree. 7. Open the site in another profile that has never uploaded, go to Open, and type the folder's name followed by /.ethfs-folder.json.
+  Expected:  Step 2: the folder's name is the name on EthFS, the table lists five files and the manifests, and the addresses are eth:// addresses. Step 3: one sheet whose headline and transaction count equal the plan's; no second sheet. Step 4: the progress counts the transactions mined and ends Done. Step 5: every node says On chain. Step 6: the file opens with the address it was planned at, in a frame that runs nothing. Step 7: the tree of the folder lists the same names, each by its address.
+  Failure:   A plan whose count differs from the sheet's: the page and the browser plan differently. A node that says The name holds another file for a name that was free: the lookup and the manifest disagree. An upload page that cannot read the folder's paths on one system: the chooser gives the page no relative path there.
+  Evidence:  A screenshot of the plan, the sheet and the tree on each system, and the account's transaction hashes on a Sepolia explorer
+  Status:    open
+````
+
+````
+PT-IX-13d-2  Every example of Explore EthFS opens verified from a real mainnet node, or says why it cannot
+  Added:     2026-11-06, IX-13d, branch wip/int-IX-13d
+  Check:     That each of the listed mainnet files opens by its pointer through a real Ethereum node, with the bytes held against the pointer, and that the preview is the kind the file is.
+  Why here:  The end-to-end spec opens the three examples whose bytes the vectors hold; the other fifteen are only on mainnet, and only a run against a real node shows that each is read, unwrapped and drawn as the list says.
+  Setup:     A real build of this branch on one computer with internet and its Ethereum node set to a public mainnet server; the site served from its recipe.
+  Steps:     1. Open Explore EthFS and press Open on each of the eighteen cards in turn. 2. For each, read the Kind and Size rows and the preview. 3. Press Show as stored on a gzipped script, then Undo the wrapping. 4. Press Download on a font and on the PDF. 5. Press Open eth:// address on one file.
+  Expected:  Step 2: each opens with its address, the size on its card, the kind its title implies (a script as text, a font specimen, a picture, a page shown without its scripts, and for the PDF a line that it is downloaded, not previewed). Step 3: the stored text is shown, then the unpacked file. Step 4: a file with the right extension is saved. Step 5: the browser answers the eth:// address in whichever way this build handles the scheme, and the site's own tab is not changed.
+  Failure:   A card that says it cannot be read for a file on the list: the list holds a file the library cannot verify. A preview that runs a script or loads from the network: the frame is not sandboxed.
+  Evidence:  The list of cards with the result of each, and a screenshot of one picture, one font and one page
+  Status:    open
+````
+
+````
+PT-IX-13d-3  The copy of EthFS the site carries reads for the site alone in a browser that has no EthFS of its own, and refuses to store
+  Added:     2026-11-06, IX-13d, branch wip/int-IX-13d
+  Check:     That a fork without the built-in EthFS offers the site's own copy, that choosing it lets the site read a file with every byte checked, that the site is told plainly that storing needs the EthFS built into Orivon, and that nothing is signed.
+  Why here:  The unit tests answer the copy against a model of the FileStore, and the end-to-end spec uses the built-in; the sealed host that runs the copy, its sheet and its end with the last tab of the site are only seen in a real window.
+  Setup:     A real build of this branch with the built-in EthFS switched off in Settings > Integrations (or a build without it), the site published once to a name or served as a Web3site with its manifest, and a Sepolia or mainnet Ethereum node set.
+  Steps:     1. Open the site and allow EthFS. 2. Read the sheet that says the browser has none, and choose Use the site's own EthFS. 3. Open an example by pointer. 4. On Upload, pick one small file and press Upload. 5. Close the site's last tab and look for a host under Settings > Integrations.
+  Expected:  Step 2: the site's own copy is offered first and selected, with the Ethereum node as its only use. Step 3: the file opens, checked against its address. Step 4: the page says that storing did not start, because either no Ethereum node can be asked or the EthFS answering is this site's own copy, which only reads, and that storing needs the EthFS built into Orivon; no sheet of signatures opens and the account's nonce does not move. Step 5: the host is gone within seconds.
+  Failure:   A sheet to sign transactions: the copy was given the signing it must not have. A file that opens with other bytes than the pointer names: the copy does not hold the check. A host that stays: the copy outlives the site.
+  Evidence:  A screenshot of the sheet in step 2 and the page's message in step 4
+  Status:    open
+````
+### IX-13b EthFS as a loading source: eth:// addresses, a content.ethfs record and an eth:// contenthash load verified from Ethereum
+
+````
+PT-IX-13b-1  A real EthFS page opens from its eth:// address through Helios, on Windows and macOS
+  Added:     2026-11-05, IX-13b, branch wip/int-IX-13b
+  Check:     That a page stored on Ethereum mainnet in EthFS opens from `eth://0x<pointer>` when Helios, the real light client, is the node that answers, with every chunk read and proven through it, and that the page shown is the one the file holds.
+  Why here:  The end-to-end spec answers from a page that holds a small chain; only the real light client shows that `eth_getCode` of a data contract of up to 24,575 bytes is proven and returned whole, how long a first read takes on a real network, and that the bytes are the file's own.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile, internet reachable, Helios on and synced (Available networks shows it synced). An HTML file already stored in EthFS on mainnet (a name ending in .html on the EthFS website's file list) and its pointer: read it with `lookupPointer` from src/protocols/ethfs/lookup.ts in a scratch spec over any mainnet node, or take the File's address from the explorer.
+  Steps:     1. Type `eth://0x<pointer>` in the address bar. 2. Read the loading screen while it loads. 3. When the page shows, open its site info. 4. Reload. 5. Type the pointer in capitals after `0x` (`eth://0x` plus the digits in upper case) and press Enter.
+  Expected:  Step 1: the tab shows the page and the address bar reads `eth://0x<pointer>` in lower case. Step 2: the screen says "Loading from Ethereum" and that every byte is checked against the address. Step 3: "Loaded from" names EthFS Files on Ethereum as verified, and the Web3 mark is the one of a page whose files were checked. Step 4: the same page, faster or as fast. Step 5: the same page, at the lower-case address.
+  Failure:   A page of garbled characters: the stored text is wrapped in a way the reader does not undo (the file is raw base64 or gzip the reader read as the page, or the reverse). An error page "Cannot verify this site": a chunk failed its check, which should never happen on mainnet and means the reader or the node is wrong. "Cannot check this site right now" with Helios synced: the read did not reach Helios. A mixed-case address that does not load: the address is not read in its one spelling.
+  Evidence:  A screenshot of steps 1 to 3 on each system, and the seconds the first load took
+  Status:    open
+````
+
+````
+PT-IX-13b-2  A .eth name that carries an EthFS record loads in Orivon and in no other way, with the row in the order the person sets
+  Added:     2026-11-05, IX-13b, branch wip/int-IX-13b
+  Check:     That a `.eth` name whose `content.ethfs` text record (and, in a second run, whose contenthash set to the UTF-8 bytes of `eth://0x<pointer>`) names an EthFS file loads it in Orivon through the real resolver, that the ENS app and a gateway do not open it, and that the row of the order decides when it is tried.
+  Why here:  The fixture resolver of the end-to-end spec writes the record; only a name on mainnet shows that the real Universal Resolver returns the text record and the contenthash bytes as the decoders read them, and that the ENS app's own refusal of an unknown contenthash is what a visitor with another browser sees.
+  Setup:     A real build of this branch with Helios synced, a `.eth` name the tester owns, the pointer of an HTML file stored in EthFS, and the ENS app open in another browser. The name's resolver is ENS's public resolver.
+  Steps:     1. Set `content.ethfs` to `eth://0x<pointer>` on the name in the ENS app and open the name in Orivon. 2. Open the name in the other browser through a gateway (`<name>.eth.limo`). 3. Clear the text record and set the contenthash to the UTF-8 bytes of `eth://0x<pointer>` with a tool that writes raw contenthash bytes, then open the name in Orivon again. 4. In Integrations under Loading set the EthFS row to Off and open the name. 5. Set it to Ask and open the name. 6. Press the offered button.
+  Expected:  Step 1: the page opens at the name, with "Loaded from" naming EthFS Files on Ethereum and the record `content.ethfs`. Step 2: the gateway shows nothing for the name. Step 3: the page opens, with "Loaded from" naming the Site Owner Default record. Step 4: the page does not load and the error page says the name points to content this version cannot load and verify, or that the owner's record could not be loaded. Step 5: the page stops at a question page that says Ethereum nodes would be asked and would see which file is opened, with a button "Load from Ethereum once". Step 6: the page loads once, and the next load asks again.
+  Failure:   A name that does not load in step 1: the text record is not read, or the key is spelled differently from `content.ethfs`. A page in step 2: a gateway reads the record, which this note assumes it does not. The page loads in step 4: the row is not honoured. An offer that says "peers" or names a network other than Ethereum: the words of the row were not used.
+  Evidence:  A screenshot of the site info in steps 1 and 3, and of the question page in step 5
+  Status:    open
+````
+
+````
+PT-IX-13b-3  The EthFS row reads right, in both themes and on both systems, and says what is missing when no Ethereum node is on
+  Added:     2026-11-05, IX-13b, branch wip/int-IX-13b
+  Check:     That the new row of Load sites from reads as one of the others (badge, name, note, three modes, grip), that the table still fits, and that with Helios off and no installed node the row says it needs setup and an `eth://` address says plainly why nothing is shown.
+  Why here:  The visual baselines hold the pixels of the table at one size; only a person tells whether the wording of the note and of the error page is understood by someone who has never heard of EthFS, and whether the row sits in the right place in a narrow window.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile; Settings > Web3 with Helios switched off; the light theme and the dark theme in turn.
+  Steps:     1. Open orivon://integrations/loading and read the row between Swarm and the public gateways. 2. Narrow the window to 600 pixels and read it again. 3. Open orivon://integrations, Health, and read the card for the row. 4. Type `eth://0x` followed by 40 zeros and press Enter. 5. Switch Helios on, wait for it to sync, and repeat step 4. 6. Repeat step 1 in the other theme.
+  Expected:  Step 1: a row with the EthFS badge, "Files on Ethereum", a note that says it is verified and that the Ethereum node you use sees which file you open, and On, Ask and Off with On chosen. Step 2: the note goes under the name and nothing scrolls sideways. Step 3: the card says Needs setup: no Ethereum node. Step 4: the tab says it cannot check this site right now and shows nothing from Ethereum. Step 5: the tab says "Nothing here". Step 6: the row reads the same.
+  Failure:   A note cut or wrapped over the controls: the row is wider than its column. A Health card that says nothing is wrong with Helios off: the row does not use the Ethereum read it needs. A page of any content in step 4: a file was shown with no node to read it from.
+  Evidence:  A screenshot of steps 1, 3 and 4 in each theme on each system
+  Status:    open
+````
+
+````
+PT-IX-13b-4  A file of many chunks loads inside the time a mount is given, and a tunnel keeps the read to its own light client
+  Added:     2026-11-05, IX-13b, branch wip/int-IX-13b
+  Check:     That an EthFS page of about 200,000 bytes (nine chunks of up to 24,575 bytes) loads through Helios in a time a person waits for, that the loading screen stays up until it is complete, and that with a tunnel on for the site no installed Ethereum node is asked.
+  Why here:  The end-to-end spec reads a file of a few small chunks from a table; only a real light client shows how long proving nine data contracts takes, whether the mount's budget is enough, and whether the route of a tunnel keeps the read to the tunnel's own light client.
+  Setup:     A real build of this branch with Helios synced and the Nym or SOCKS5 tunnel set up in Settings > Tunnels; an installed Ethereum node as the first provider, with its own request log; an EthFS HTML file of about 200,000 bytes on mainnet (a bundled single-file site), and its pointer.
+  Steps:     1. Open `eth://0x<pointer>` with no tunnel and the installed node second, and time it. 2. Reload and time it. 3. Put the installed node first and open it again, and read the node's request log. 4. Turn the site's tunnel on from the tunnel button and open the address again, and read the node's log. 5. Turn the tunnel off.
+  Expected:  Step 1: the page loads within the time the screen showed progress for, and not before it is whole. Step 2: no slower. Step 3: the node's log holds `getBlock` once and `getCode` for the file and for each of its nine chunks, all at one block. Step 4: the page loads through the tunnel's own light client, and the installed node's log has no new request. Step 5: the next load reads as in step 3.
+  Failure:   A page cut short or a timeout page for a file that mainnet holds: the mount's budget is too short for the number of chunks. Requests in the installed node's log in step 4: the route of the tunnel does not keep an installed node out of the read. `getCode` at different blocks: the read is not pinned.
+  Evidence:  The seconds of steps 1 and 2 and the node's request log of steps 3 and 4
   Status:    open
 ````

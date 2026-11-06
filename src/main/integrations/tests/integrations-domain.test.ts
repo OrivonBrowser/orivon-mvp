@@ -80,6 +80,22 @@ describe('the integrations domain: what it lists', () => {
     expect(list.groups.find((group) => group.key === 'IPFS_0_1')).toMatchObject({ heading: 'IPFS · IPFS_0_1', kind: 'ordered', empty: false })
   })
 
+  it('sends the icons main vetted by row id, and none when there are none or the read fails', async () => {
+    const service = withMine()
+    const id = service.entries().find((row) => !row.builtIn)?.id ?? ''
+    const url = 'data:image/png;base64,iVBORw0KGgo='
+    const iconsOf = vi.fn(async () => new Map([[id, url]]))
+    expect((await listOf(domainOver(service, { iconsOf }))).icons).toEqual({ [id]: url })
+    expect(iconsOf).toHaveBeenCalledWith(service.entries())
+    expect(await listOf(domainOver(service))).not.toHaveProperty('icons')
+    expect(await listOf(domainOver(service, { iconsOf: async () => new Map() }))).not.toHaveProperty('icons')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const failing = await listOf(domainOver(service, { iconsOf: async () => { throw new Error('disk gone') } }))
+    expect(failing).not.toHaveProperty('icons')
+    expect(failing.rows.length).toBeGreaterThan(0)
+    warn.mockRestore()
+  })
+
   it('marks an installed Crypto or Address list whose tests at install all passed as verified, and nothing else', async () => {
     const service = open()
     const verified = cryptoDeclaration('verified', ['NOSTR_0_1'])
@@ -581,7 +597,7 @@ describe('the integrations domain: the load order', () => {
     const service = seededLoading()
     const ask = domainOver(service)
     expect(await ask({ type: 'moveInList', id: 'builtin:load-https', key: 'https', toIndex: 1 })).toEqual({ ok: true })
-    expect(idsOf(service)).toEqual(['owner', 'https', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'http'])
+    expect(idsOf(service)).toEqual(['owner', 'https', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'http'])
   })
 
   it('refuses a place that is no place, a row that is not there, and an id or key that is no text', async () => {
@@ -604,7 +620,7 @@ describe('the integrations domain: the load order', () => {
     const ask = domainOver(service)
     const rows = [{ id: 'http', mode: 'on' }, { id: 'owner', mode: 'on' }, { id: 'ipfs-node', mode: 'ask' }]
     expect(await ask({ type: 'arrangeLoading', rows })).toEqual({ ok: true })
-    expect(loadOrderOf(service.entries())).toEqual([{ id: 'http', mode: 'on' }, { id: 'owner', mode: 'on' }, { id: 'swarm-node', mode: 'on' }, { id: 'ipfs-gateways', mode: 'ask' }, { id: 'https', mode: 'on' }, { id: 'ipfs-node', mode: 'ask' }])
+    expect(loadOrderOf(service.entries())).toEqual([{ id: 'http', mode: 'on' }, { id: 'owner', mode: 'on' }, { id: 'swarm-node', mode: 'on' }, { id: 'ethfs', mode: 'on' }, { id: 'ipfs-gateways', mode: 'ask' }, { id: 'https', mode: 'on' }, { id: 'ipfs-node', mode: 'ask' }])
   })
 
   it('refuses to arrange a row that is not there, a mode its row does not allow, and a request that is no list of rows', async () => {

@@ -145,7 +145,7 @@ export function channelRig (settings = { receiptsProvable: true }) {
     return world.status(args[0] as string)
   }
   let row: IntegrationEntry | undefined = ROW
-  const facilitator: Facilitator = createChannelFacilitator({ entry: () => row, call, memory, now: () => world.now, strike: (reason) => { world.strikes.push(reason) } })
+  const facilitator: Facilitator = createChannelFacilitator({ entry: () => row, call, memory, now: () => world.now, strike: (reason) => { world.strikes.push(reason) }, ethereumFees: async () => eth.world.fees })
   const origins: string[] = []
   const deps = (over: Partial<ChannelExecutorDeps> = {}): ChannelExecutorDeps => ({
     now: () => world.now,

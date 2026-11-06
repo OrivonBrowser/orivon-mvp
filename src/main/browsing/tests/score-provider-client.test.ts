@@ -41,6 +41,7 @@ describe('bucketOf', () => {
     expect(bucketOf('arw:7hY2dQxLwq0tZ5Nf_3vKpB8mR1cJ4sEoUaGiTkWnXyA', 8)).toBe('68d3be4e')
     expect(bucketOf(`btmh:1220${'0123456789abcdef'.repeat(4)}`, 8)).toBe('26e6b79d')
     expect(bucketOf('btih:0123456789abcdef0123456789abcdef01234567', 8)).toBe('4f44e2c6')
+    expect(bucketOf('ethfs:0123456789abcdef0123456789abcdef01234567', 8)).toBe('5386d69d')
   })
 })
 

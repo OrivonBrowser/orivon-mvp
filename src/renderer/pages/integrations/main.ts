@@ -27,6 +27,8 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
   const adding = addFromSite()
   const notice = h('div', { className: 'banner error', role: 'alert', hidden: true })
   const banner = h('div', { className: 'banner info', role: 'status', textContent: PRIVATE_WORDS, hidden: true })
+  /** Over every view but Health, which says the same in its first card: the words are main's, with the file and the way out. */
+  const blocked = h('div', { className: 'banner error blocked', role: 'alert', hidden: true })
   const content = h('div', { className: 'view' })
   const live = h('p', { className: 'visually-hidden', role: 'status' })
   live.setAttribute('aria-live', 'polite')
@@ -79,6 +81,8 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
     const current = drawnPlace()
     host.places(placeLinks(SIDEBAR, current, state.snapshot))
     banner.hidden = !state.isPrivate
+    blocked.hidden = state.snapshot.blocked === undefined || current.view === 'health'
+    blocked.textContent = state.snapshot.blocked ?? ''
     adding.update(ctx)
     const id = pathFor(current)
     if (shown !== null && shown.id !== id) shown.leave?.()
@@ -145,7 +149,7 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
     h('header', { className: 'integrations-head' },
       h('div', { className: 'integrations-head-text' }, h('h2', { textContent: 'Integrations' }), h('p', { className: 'intro', textContent: SUBTITLE })),
       adding.element),
-    h('div', { className: 'pane' }, notice, banner, content),
+    h('div', { className: 'pane' }, notice, blocked, banner, content),
     live)
   void start()
 
