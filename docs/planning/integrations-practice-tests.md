@@ -5399,14 +5399,14 @@ PT-S11-31c-6  A website opened in a tunnel's profile is told in words that Gnosi
 ````
 
 ````
-PT-S11-31c-7  A page's log query over a window that holds blob transactions is answered and proven, and a window over a busy token is cut at the call's deadline rather than hanging
+PT-S11-31c-7  A page's log query over a window that holds blob transactions is answered and proven, and a window over a busy token is refused in words rather than left to hang
   Added:     2026-11-06, S11-31c, branch wip/int-S11-31c
-  Check:     That getLogs of GNOSIS_NET_0_1 over the last 40 blocks of the wrapped xDAI token and over 1024 blocks of the postage stamp contract answers a list whose every log is in a proven receipt, although some of those blocks hold blob transactions, and that the same query over 1024 blocks of the wrapped xDAI token (a transfer in nearly every block) answers a timeout in words, with the page and the browser still working
+  Check:     That getLogs of GNOSIS_NET_0_1 over the last 40 blocks of the wrapped xDAI token and over 1024 blocks of the postage stamp contract answers a list whose every log is in a proven receipt, although some of those blocks hold blob transactions, and that the same query over 1024 blocks of the wrapped xDAI token (a transfer in nearly every block) is rejected with words that ask for a smaller range of blocks, with the page and the browser still working
   Why here:  The unit tests check the receipt rules on constructed blocks. Only the live chain shows the receipts its servers send (a blob gas price of 1 gwei, a blob gas used of 0 on a plain transaction) being accepted, and how long a window of 1024 blocks really takes to prove
   Setup:     The setup of PT-S11-31c-1 on a Windows and a macOS computer, and a page with a button for each of the three queries that logs the count of logs, the time it took and the code of a failure
   Steps:     1. Press the first button (the last 40 blocks of 0xe91d153e0b41518a2ce8dd3d7944fa863463a97d, topic 0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef). 2. Press the second (1024 blocks of 0x45a1502382541Cd610CC9068e88727426b696293, no topic). 3. Press the third (1024 blocks of the first address, the same topic). 4. Press the first button again
-  Expected:  Step 1: a list of logs in about 3 seconds. Step 2: a list in about 3 seconds. Step 3: a timeout after the call's 30 seconds, the Settings row still following the chain. Step 4: the list as in step 1
-  Failure:   An unavailable at step 1 or 2 naming a receipt: a rule of the receipt check refuses what the servers send, and the report holds the reason. A page or a browser that does not answer after step 3: the work of the abandoned window is not stopped
+  Expected:  Step 1: a list of logs in about 3 seconds. Step 2: a list in about 3 seconds. Step 3: a failure with the code limit and a message that ends "ask a smaller range of blocks", within a few seconds, and the Settings row still following the chain. Step 4: the list as in step 1
+  Failure:   An unavailable at step 1 or 2 naming a receipt: a rule of the receipt check refuses what the servers send, and the report holds the reason. A page or a browser that does not answer after step 3: the work of the refused window is still running
   Evidence:  The page's log with the counts and the times, on each system
   Status:    open
 ````
@@ -6100,7 +6100,7 @@ PT-S11-31d-1  The Gnosis light client's WebAssembly build loads on Windows and m
   Why here:  The live spec is opt-in and reaches the public Gnosis servers; node scripts/ci/cross-os.mjs runs the shell's smoke and screenshots on GitHub's runners and loads neither the build nor the chain. Only a Windows computer and a Mac show whether the WebAssembly compiles there, whether the connection to the servers works behind that system's network stack, and how long each call takes on slower disks and an antivirus
   Setup:     A Windows computer and a Mac on an ordinary home connection, this repository's checkout and its dependencies installed as docs/development/setup.md says. The three files of the pinned build in resources/gnosis-light-client (node scripts/fetch-local-nodes.mjs once the release pins them, otherwise the folder holding them named in ORIVON_GNOSIS_LIGHT_CLIENT_DIR). Then node scripts/build-e2e.mjs
   Steps:     1. Run the live spec: on macOS ORIVON_LIVE_ETH=1 ORIVON_REQUIRE_GNOSIS_BUILD=1 node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-gnosis-net-live.test.ts; on Windows the same in PowerShell with $env:ORIVON_LIVE_ETH='1'; $env:ORIVON_REQUIRE_GNOSIS_BUILD='1' first. 2. Keep the lines that begin with [live]. 3. Open Settings, Web3, and read the row for Gnosis Chain. 4. Run the spec again ten minutes later, so a fresh checkpoint is fetched
-  Expected:  Three tests pass. The first read, which starts the client, answers within 90 seconds (on Linux it takes 4 seconds). A balance, a count, a code and a call each answer within 2 seconds (Linux: 60 to 350 ms). The logs of 41 blocks of WXDAI answer within 15 seconds (Linux: 2 to 4 seconds), the receipt within 3 seconds (Linux: 250 ms), the refused send within 3 seconds with the code invalid (Linux: 190 ms). The query over 1024 blocks of the quiet contract answers within 20 seconds (Linux: 3 to 6 seconds); the one over 1024 blocks of WXDAI is expected to hit the 30 second deadline as it does on Linux. Settings shows the client as synced, then off after ten idle minutes
+  Expected:  Three tests pass. The first read, which starts the client, answers within 90 seconds (on Linux it takes 4 seconds). A balance, a count, a code and a call each answer within 2 seconds (Linux: 60 to 350 ms). The logs of 41 blocks of WXDAI answer within 15 seconds (Linux: 2 to 4 seconds), the receipt within 3 seconds (Linux: 250 ms), the refused send within 3 seconds with the code invalid (Linux: 190 ms). The query over 1024 blocks of the quiet contract answers within 20 seconds (Linux: 3 to 6 seconds); the one over 1024 blocks of WXDAI is refused with the code limit and words that ask for a smaller range of blocks, within 3 seconds (Linux: 1.3 seconds), and the one over 64 blocks of WXDAI answers with its logs within 15 seconds (Linux: 4 seconds). Settings shows the client as synced, then off after ten idle minutes
   Failure:   A message that a file of the build is missing, or whose hash is not the pinned one: the build in the folder is not the pinned one. A WebAssembly compile or instantiate error in the log: the build does not load on that system. A first read answered unavailable with "no recent Gnosis Chain checkpoint could be fetched": the servers are not reachable from that network, which is not a defect of the build; say which network. Times several times the Linux ones with every call passing: the system is slow with the build, and the deadlines of the module need a look
   Evidence:  The [live] lines and the pass or fail of the three tests on each system, the row of Settings, and the main process log lines about the Gnosis light client
   Status:    open
@@ -6521,5 +6521,46 @@ PT-S11-31e-3  A private window held to Nym shows the Gnosis Chain choice locked 
   Expected:  Step 2: the choice reads Orivon's servers, is greyed and does not change; no list shows. Step 3: ownServers holds gnosis execution 2 and beacon 0, ethereum 0 and 0, web3.gnosisServers is "custom", and neither address nor key appears
   Failure:   A control that changes in step 2: the held setting is not locked in this window. An address or key in the file: the report carries a setting it should only count
   Evidence:  A screenshot of the locked choice on each system and the search's output
+  Status:    open
+````
+
+### S11-31g A wide log query on Gnosis Chain is answered within the call's time or refused in words that ask for a smaller range, and the report counts how log reads end
+
+````
+PT-S11-31g-1  A range of Gnosis Chain logs that cannot be checked in the call's time is refused in words that ask for a smaller range, at once and never as a timeout, on Windows and macOS
+  Added:     2026-11-06, S11-31g, branch wip/int-S11-31g
+  Check:     That getLogs of GNOSIS_NET_0_1 over 1024 blocks of the wrapped xDAI token (a transfer in nearly every block) is rejected with the code limit and words that ask for a smaller range of blocks within a few seconds, with no log in the answer, that the same query over 64 blocks then answers with every log, and that the browser and the page keep working throughout
+  Why here:  The unit tests give the pieces a pace made up in the test; only a Windows computer and a Mac, with their own disks, antivirus and network stacks, show how long a block of logs really takes to check there and so which ranges are answered and which are refused
+  Setup:     The setup of PT-S11-31c-1 on a Windows and a macOS computer, and the page of PT-S11-31c-7 with a fourth button for 64 blocks of the first address with the same topic, which logs the count of logs, the time it took, and the code and message of a failure
+  Steps:     1. Press the first button of the page (the last 40 blocks of 0xe91d153e0b41518a2ce8dd3d7944fa863463a97d, topic 0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef) once, so the client has started. 2. Press the third (1024 blocks of the same address and topic). 3. Press the fourth (64 blocks). 4. Press the third again at once. 5. Open Settings, Web3, and read the row for Gnosis Chain
+  Expected:  Step 2: a failure with the code limit and a message that ends "ask a smaller range of blocks", in about 1 to 3 seconds (Linux: 1.3 seconds), and no list. Step 3: a list of about 600 logs in about 4 seconds (Linux: 4.2 seconds). Step 4: the same failure as step 2, within the same time, or an answer if the range holds few transfers at that moment. Step 5: the row follows the chain
+  Failure:   A call that ends at the 30 second deadline: the range was not refused in time and the page is told a bare timeout. A list at step 2 with fewer logs than the chain holds: a part was given as the whole. A failure at step 3: a range the client can check is refused, so the pace is read too slowly on that system; keep the page's times. Words that do not ask for a smaller range: the message did not reach the page
+  Evidence:  The page's log with the counts, the times, and the code and message of each failure, on each system
+  Status:    open
+````
+
+````
+PT-S11-31g-2  A range of Ethereum logs that is dense is refused in the same words, and a range with few logs is answered, from a page on Windows and macOS
+  Added:     2026-11-06, S11-31g, branch wip/int-S11-31g
+  Check:     That a log query through the page's Ethereum provider over 128 blocks of a token with a transfer in every block is rejected with the code limit and words that ask for a smaller range of blocks, within about ten seconds and with no log, and that the query over 1024 blocks of the deposit contract (a few logs) is answered with every log
+  Why here:  A block of Ethereum holds about five times the work of one of Gnosis Chain, so the same limits are measured again: only the real chain on a Windows computer and a Mac shows that the first piece and the pace keep the answer inside the call's time on slower disks
+  Setup:     A test build of this branch on a Windows and a macOS computer with the Ethereum light client on (Settings, Web3), and a page that grants itself the Ethereum provider and logs the result or the error of eth_getLogs for a filter it is given
+  Steps:     1. Ask for the logs of 0xdAC17F958D2ee523a2206206994597C13D831ec7 with topic 0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef over the last 128 blocks. 2. Ask for the logs of 0x00000000219ab540356cBB839Cbe05303d7705Fa over the last 1024 blocks. 3. Ask for the first filter over the last 16 blocks
+  Expected:  Step 1: an error whose message asks for a smaller range of blocks, in under ten seconds (Linux: 5.6 seconds). Step 2: a list of about a hundred logs, in about 12 seconds (Linux: 13 seconds). Step 3: a list of logs, each with a block hash, in about 3 to 6 seconds
+  Failure:   A call that ends at the deadline with no words: the range was not refused in time. A list at step 1: the range was answered, and the times of the call show whether the pace held. An error at step 2: a range of few logs is refused, so the pace is read too slowly on that system
+  Evidence:  The page's log with the counts and the times, on each system
+  Status:    open
+````
+
+````
+PT-S11-31g-3  The bug report counts how log reads ended and holds no address, topic or range, on Windows and macOS
+  Added:     2026-11-06, S11-31g, branch wip/int-S11-31g
+  Check:     That after PT-S11-31g-1 the preview of orivon://report shows, under browser.logReads, a count for gnosis of reads answered in pieces, refused for a range too slow to check and refused for a range over 1024 blocks, and that the report holds neither the token's address, the topic nor a block number of the ranges asked
+  Why here:  The unit tests check the counters and the report's fixed shape; only a saved report from a session that read the chain shows the numbers agreeing with what the person did, and that nothing a page asked leaves in the file
+  Setup:     The session of PT-S11-31g-1, still open, with the page's buttons pressed once each as the steps there say, and one call with a range over 1024 blocks added
+  Steps:     1. Open orivon://report in the same window, type a description and read the preview. 2. Save the report and search the file for the token's address, for the topic, and for the block number the page logged
+  Expected:  Step 1: logReads.gnosis shows split 2 (the 40 and the 64 blocks, each checked in pieces), tooSlow 2 (the two refusals), tooWide 1 (the range over 1024 blocks), and answered, tooLarge and failed 0, and ethereum all 0 on a session that read no Ethereum logs. Step 2: none of the three is in the file
+  Failure:   A count that does not match the buttons pressed: a read ends in a way the counter does not see. An address, a topic or a block number in the file: the report carries what a page asked, which it must not
+  Evidence:  The preview's logReads block and the search's output, on each system
   Status:    open
 ````

@@ -5,7 +5,7 @@ import { ASK_SMALLER_RANGE, LOG_RANGE_TOO_LARGE, LOG_RANGE_TOO_SLOW } from './et
 
 /** The first piece, small so that the first measurement of a dense range is cheap; a range of this many blocks or fewer is one piece. */
 export const FIRST_PIECE_BLOCKS = 16
-/** The widest piece: what a piece holds in memory at once (about 250 kB of receipts and block for each block that holds a log). */
+/** The widest piece: what a piece holds in memory at once (about 0.26 MB of receipts and block for each block that holds a log on Gnosis Chain, 1.7 MB on Ethereum) and asks of a server's quota. */
 export const MAX_PIECE_BLOCKS = 256
 /** The narrowest piece the pace asks for, unless fewer blocks are left. */
 export const MIN_PIECE_BLOCKS = 4
