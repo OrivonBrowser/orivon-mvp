@@ -125,7 +125,7 @@ export function fundedCoin (salt: number, sats = Number(BTC_FUNDS)): Coin {
 export interface BtcWorld {
   rate: number | null
   coins: Coin[]
-  /** The coins the wallet spends from those it is given, for a payment of `needed` satoshis: the first one unless a test says otherwise. A wallet that cannot cover `needed` with them refuses. */
+  /** The coins the wallet spends from those it is given, for a payment of `needed` satoshis: the first ones that cover it and the fee the rate asks, unless a test says otherwise. A wallet that cannot cover `needed` with them refuses. */
   pick: (coins: readonly Coin[], needed: bigint) => readonly Coin[]
   /** The whole transaction by its id, for the reads of a spender and of the transactions it spends from. */
   raws: Map<string, Uint8Array>
@@ -154,9 +154,21 @@ export interface BtcWorld {
   signInputs: (outpoints: string[]) => string[]
 }
 
+/** The coins, in the order given, up to the first that leaves the payment of `needed` and the fee the rate asks (for the widest payee script) covered; all of them when none does. */
+function firstCovering (coins: readonly Coin[], needed: bigint, rate: number): readonly Coin[] {
+  const chosen: Coin[] = []
+  let funds = 0n
+  for (const coin of coins) {
+    chosen.push(coin)
+    funds += BigInt(coin.sats)
+    if (funds >= needed + BigInt(Math.ceil(rate * (11 + 68 * chosen.length + 9 + 34)))) break
+  }
+  return chosen
+}
+
 export function btcWorld (): { world: BtcWorld, port: BtcPort, sign: Pick<SignPort, 'bitcoin'> } {
   const world: BtcWorld = {
-    rate: 12, coins: [fundedCoin(1)], pick: (coins) => coins.slice(0, 1), raws: new Map(), readDown: false, salts: new Map([[fundedCoin(1).txid, 1], [fundedCoin(2).txid, 2]]), feeSats: 2_000n, sent: [], attempts: [], signs: 0,
+    rate: 12, coins: [fundedCoin(1)], pick: (coins, needed) => firstCovering(coins, needed, world.rate ?? 1), raws: new Map(), readDown: false, salts: new Map([[fundedCoin(1).txid, 1], [fundedCoin(2).txid, 2]]), feeSats: 2_000n, sent: [], attempts: [], signs: 0,
     confirmations: new Map(), outspends: new Map(), outspendDown: false, outspendReads: 0, sendError: null, declines: false, changeAddress: BTC_ADDRESS, payTo: (script) => script, tamperOutputs: (outputs) => outputs, signInputs: (outpoints) => outpoints
   }
   const port: BtcPort = {

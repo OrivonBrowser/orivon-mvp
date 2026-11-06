@@ -50,12 +50,12 @@ export function roomFor (payments: readonly StoredPayment[], log: (message: stri
 /**
  * What stays of a payment that ended. Nothing, when it moved nothing or was paid. Its record, until the person dismisses it, when it stopped after funds moved or a
  * transaction was sent, when it ended for want of an address or for an earlier send from it, and when it was paid after the site was told it failed (`late`): the site may
- * ask again, and only the record tells the person it was paid.
+ * ask again, and only the record tells the person it was paid. `silent` is a payment whose stop is told by the log alone: its reason does not keep a record.
  */
-export function recordAfterEnd (payment: StoredPayment, paid: boolean): 'late' | 'kept' | 'none' {
+export function recordAfterEnd (payment: StoredPayment, paid: boolean, silent = false): 'late' | 'kept' | 'none' {
   if (paid) return payment.legs.some(isLatePaid) ? 'late' : 'none'
   const moved = payment.legs.some((leg) => leg.held !== undefined || leg.state === 'done' || leg.sent !== undefined)
-  const told = payment.legs.some((leg) => leg.state === 'failed' && leg.stop !== undefined && TOLD_BY_RECORD.has(leg.stop))
+  const told = !silent && payment.legs.some((leg) => leg.state === 'failed' && leg.stop !== undefined && TOLD_BY_RECORD.has(leg.stop))
   return moved || told ? 'kept' : 'none'
 }
 
@@ -80,9 +80,15 @@ export function adoptEnded (payments: readonly StoredPayment[], executorFor: (fa
 export function letGo (payment: StoredPayment, executorFor: (facilitatorId: string, paymentId: string) => LegExecutor | undefined, log: (message: string) => void): void {
   for (const stored of payment.legs) {
     if (stored.held === undefined || !(isKept(stored) || isTriedSend(stored))) continue
-    executorFor(stored.leg.facilitator, payment.id)?.release?.(stored.held)
+    executorFor(stored.leg.facilitator, payment.id)?.release?.(stored.held, true)
     log(`[payments] payment ${payment.id} was dismissed: ${isWatched(stored) ? 'the watch of its swap ends' : 'its Bitcoin send no longer holds back the coins of a new payment'}`)
   }
+}
+
+/** What a step that outlasted the Dismiss of its payment found, for the log, since the payment is gone: a send a node shows, or a refund that is due. The step is let go either way. */
+export function logOutlasted (paymentId: string, next: LegState, log: (message: string) => void): void {
+  if (next.phase === 'confirming' || next.phase === 'done') log(`[payments] payment ${paymentId}: dismissed while a step found its send shown`)
+  else if (next.phase === 'refund-pending') log(`[payments] payment ${paymentId}: dismissed while a step found its refund due`)
 }
 
 export interface SwapWatchContext {

@@ -119,9 +119,10 @@ export interface LegExecutor {
   /**
    * The runner ended a leg it holds without a step of this executor's (its state could not be saved, or a step refused it), or the person dismissed its payment, including
    * while a step of it was waiting on a node: whatever the executor kept in memory because the leg was signed and unsent, or sent and not shown, is let go, so the address is
-   * not held for a leg that will never be sent, and a swap whose lockup is let go is settled.
+   * not held for a leg that will never be sent. `dismissed` is true when the person dismissed the payment: a swap whose lockup is let go then is settled, and so is one of a leg
+   * that sent nothing; the swap of a leg that was sent and is let go for another reason stays unsettled, since coins may be locked in it.
    */
-  release?: (state: LegState) => void
+  release?: (state: LegState, dismissed?: boolean) => void
   /**
    * Only on an executor whose failed leg is kept and read again with no limit of time: a Bitcoin send given up as one that may still arrive (`may-arrive`), and a swap whose lockup
    * was given up and whose coins come back by the person's own signature (`watched-lockup`). One read of the chain for such a leg. For a send: `confirming` when a node shows it,

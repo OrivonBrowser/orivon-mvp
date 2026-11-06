@@ -7,7 +7,7 @@ import type { FeeWait } from './payments-view.js'
 
 export type FeeStop =
   | { readonly log: string, readonly wait: FeeWait }
-  | { readonly log: string, readonly end: StopReason }
+  | { readonly log: string, readonly end: StopReason, readonly silent?: true }
 
 /** The decision for a refusal at leg `at` of `payment`, or undefined when the refusal is not about the network fee. */
 export function feeStopOf (error: unknown, payment: StoredPayment, at: number): FeeStop | undefined {
@@ -19,5 +19,6 @@ export function feeStopOf (error: unknown, payment: StoredPayment, at: number): 
     return { log: `[payments] step ${String(at + 1)} of ${String(payment.legs.length)} stopped and waits: ${error.reason}; the steps before it were sent and what they delivered is at the paying address${feeIn}`, wait }
   }
   const sent = stored.sent === undefined ? 'before anything was sent' : 'after an earlier transaction of its first step was sent'
-  return { log: `[payments] a payment stopped ${sent}: ${error.reason}${feeIn}`, end: error instanceof FeeNotCovered ? 'fee-not-covered' : 'check-failed' }
+  // A fee that cannot be read or is too high is no check that failed, and the log tells it: nothing of the payment stays for the person when nothing moved.
+  return { log: `[payments] a payment stopped ${sent}: ${error.reason}${feeIn}`, ...(error instanceof FeeNotCovered ? { end: 'fee-not-covered' as const } : { end: 'check-failed' as const, silent: true as const }) }
 }

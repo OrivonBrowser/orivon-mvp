@@ -207,6 +207,8 @@ describe('a payment begun while an earlier send from the same address is unresol
 
   it('is refused, with words that say why, when the coin of the first one cannot pay it', async () => {
     const { r, executor } = await held()
+    // A wallet that spends the first coin of the pool alone: it is the coin of the first send that cannot pay, so the payment is built from another and does not replace the first.
+    r.btc.world.pick = (coins) => coins.slice(0, 1)
     const error: unknown = await second(r, executor, 1_100_000n).then(() => undefined, (caught: unknown) => caught)
     expect((error as Error).message).toBe(UNRESOLVED_REFUSAL)
     expect(r.btc.world.signs).toBe(1)
