@@ -102,7 +102,7 @@ for (const scheme of SCHEMES) {
         await page.locator('#section-actions').evaluate((section) => { section.scrollIntoView({ block: 'end' }) })
         await page.mouse.move(1230, 420)
         await state(check, app, `integrations-entry-kept-remove-${scheme}`, {
-          expected: 'orivon://integrations is open on the page of "Price desk", scrolled to its end. The last section, headed "Actions", holds one line of grey text across its width, "A record this version of Orivon cannot read runs from the files of this site. Removing this integration leaves those files as they are, and adding it back is refused while the site serves other files.", and under it the small red-outlined button "Remove". The sentence wraps inside the pane, is whole and does not touch the button; nothing overlaps or is cut.',
+          expected: 'orivon://integrations is open on the page of "Price desk", scrolled to its end. The last section, which has no heading of its own, holds a paragraph of grey text across its width, "A record this version of Orivon cannot read runs from the files of this site. Removing this integration leaves those files as they are, and adding it back is refused while the site serves other files.", and under it the small red-outlined button "Remove". The sentence wraps inside the pane, is whole and does not touch the button; nothing overlaps or is cut.',
           action: 'Started with an installed network node and a grants.json that also holds a record this version cannot read, naming the same site and a bundle, opened the node\'s page and scrolled to its end.'
         })
       })

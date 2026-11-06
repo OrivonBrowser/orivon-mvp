@@ -27,7 +27,7 @@ import type { ChangeRefusal, IntegrationsService } from './integrations-service.
 import type { RemoveRefusal, RemoveResult } from './remove-integration.js'
 import { typeWords } from './install-refusals.js'
 import { integrationNotes, integrationProblem } from './integration-problems.js'
-import { keptSiteWords } from './kept-words.js'
+import { KEPT_RECORDS_NOTE, keptSiteWords } from './kept-words.js'
 import { forgetHandler, sweepIdleChoices } from './link-scheme-rows.js'
 import { isVerifiedImplementation } from '../../integrations/grant-record.js'
 import { defaultHealth, pageList, withBlockLists, withVerified } from './page-rows.js'
@@ -132,9 +132,6 @@ function loadRowsOf (value: unknown): LoadRow[] | undefined {
   }
   return rows
 }
-
-/** The words of the report note for a site records this version cannot read are kept for: fixed, with no site name. */
-export const KEPT_RECORDS_NOTE = 'Records this version of Orivon cannot read are kept for a site and hold its integrations'
 
 const INVALID: DomainReply = { ok: false, reason: 'invalid-request' }
 const reply = (refusal: ChangeRefusal): DomainReply => ({ ok: false, reason: refusal })

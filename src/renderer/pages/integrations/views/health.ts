@@ -1,6 +1,6 @@
 // 'Health': a card for each integration that is not working, with what the person can do about it. An integration that
 // works has no card; with none, the page says everything is working. What a card offers is worked out in `model.ts`
-// (`healthCard`); this file only draws it. Below the cards, a site that records this version of Orivon cannot read are kept for says
+// (`healthCard`); this file only draws it. Above the cards, a site that records this version of Orivon cannot read are kept for says
 // what they hold and offers to set them aside, which main does after copying the file.
 import { h, replaceChildren } from '../../shared/dom.js'
 import { serviceIcon } from '../../shared/service-icon.js'
@@ -140,8 +140,8 @@ export const healthView: PageView = {
       cards.length === 0 && kept.length === 0
         ? h('p', { className: 'health-ok', textContent: 'Everything is working.' })
         : null,
-      cards.length === 0 ? null : h('ul', { className: 'health-cards', role: 'list' }, ...cards.map((card) => cardItem(card, ctx))),
-      kept.length === 0 ? null : h('ul', { className: 'health-cards health-kept', role: 'list' }, ...kept.map((site) => keptItem(site, ctx))))
+      kept.length === 0 ? null : h('ul', { className: 'health-cards health-kept', role: 'list' }, ...kept.map((site) => keptItem(site, ctx))),
+      cards.length === 0 ? null : h('ul', { className: 'health-cards', role: 'list' }, ...cards.map((card) => cardItem(card, ctx))))
   },
   leave: () => { asideDone = undefined }
 }

@@ -322,7 +322,7 @@ record names is held, not installed: the registry change that follows a start en
 (`keptPrincipal`). A kept record whose bundle hash cannot be read as text counts as naming the site's current pin, so an install or update of anything but a
 library that would move the pin is refused. An update that needs the site's files while a kept record names a bundle is refused before any question
 (`planUpdate`), and the entry's Updates section says where it stands (`IntegrationUpdates.heldBack`, and a report note `update-held-back`).
-The person is told what holds a site and has a way out that works. The Health view lists each site a kept record names (`GrantStore.keptSites`, the
+The person is told what holds a site and has a way out that works. The report hears of the kept records at the start, and of each site when the Health view lists it (`grants-kept`, one note however often). The Health view lists each site a kept record names (`GrantStore.keptSites`, the
 words of `kept-words.ts`) with a button that sets its records aside after two presses; the site's Uses page says on each integration it brings that a
 kept record holds it, which a site run on the fly logs once and notes once in the report (`on-the-fly-held`); the entry's Actions section warns before
 Remove while a kept record holds the site's files (the files stay, and adding the integration back is refused while the site serves other files). Setting

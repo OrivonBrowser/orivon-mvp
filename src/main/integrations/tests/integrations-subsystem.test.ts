@@ -1,14 +1,19 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { App } from 'electron'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { createSubsystemContext, runAfterReady } from '../../registry.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import { writePrivateSource } from '../private-follow.js'
 import { createIntegrationsSubsystem, integrationsSubsystem } from '../integrations-subsystem.js'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
+import { KEPT_RECORDS_NOTE } from '../kept-words.js'
 import { ORIGIN, builtIn, grantFor, installed, nodeDeclaration, profile } from './support.js'
 
 const appAt = (userData: string): App => ({ getPath: (name: string) => name === 'userData' ? userData : '' }) as unknown as App
+
+afterEach(() => { setProblemNoter(() => undefined) })
 
 describe('the integrations subsystem', () => {
   it('publishes the registry of the profile as ctx.integrations', async () => {
@@ -56,6 +61,21 @@ describe('the integrations subsystem', () => {
     const ctx = createSubsystemContext(appAt(into), true)
     expect(await runAfterReady([integrationsSubsystem], ctx)).toEqual([])
     expect(ctx.integrations?.entries().filter((entry) => !entry.builtIn).map((entry) => entry.state)).toEqual(['off'])
+  })
+
+  it('notes in the report, at the start, that records it cannot read are kept, and notes nothing when none is', async () => {
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return String(noted.length).padStart(16, '0') })
+    const clean = createSubsystemContext(appAt(profile()))
+    await runAfterReady([integrationsSubsystem], clean)
+    expect(noted).toEqual([])
+    const userData = profile()
+    mkdirSync(join(userData, 'integrations'), { recursive: true })
+    writeFileSync(join(userData, 'integrations', 'grants.json'), `{"version":1,"grants":[{ "principal": "integration:${ORIGIN}#future", "origin": "${ORIGIN}", "declarationId": "future", "type": "teleport", "big": 12345678901234567890 }]}`)
+    await runAfterReady([integrationsSubsystem], createSubsystemContext(appAt(userData)))
+    expect(noted).toHaveLength(1)
+    expect(noted[0]).toMatchObject({ area: 'integration', summary: KEPT_RECORDS_NOTE, code: 'grants-kept' })
+    expect(noted[0]?.detail).not.toContain(ORIGIN)
   })
 
   it('cannot be published twice', async () => {

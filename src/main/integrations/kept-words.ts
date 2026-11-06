@@ -4,6 +4,9 @@
 import type { KeptSite } from './grant-store.js'
 import type { KeptHold } from './integrations-service.js'
 
+/** The summary of the report note for records this version cannot read that are kept for a site: fixed words that name no site. */
+export const KEPT_RECORDS_NOTE = 'Records this version of Orivon cannot read are kept for a site and hold its integrations'
+
 /** How a kept record holds the files of a site: it names a bundle this version reads as text, or it names one in a form it cannot read and the files pinned now are taken to be it. */
 export type KeptBundleKind = 'named' | 'pinned'
 
