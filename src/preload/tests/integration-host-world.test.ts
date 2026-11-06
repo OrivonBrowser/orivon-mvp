@@ -89,7 +89,12 @@ describe('a call dispatched to a provided function', () => {
     const seen: unknown[] = []
     const { run } = provideOne({ getBalance: (context: Record<string, unknown>, address: string) => { seen.push(Object.keys(context).sort(), context.depth, context.deadlineAt, context.signal instanceof AbortSignal, Object.isFrozen(context), address); return '0x1' } })
     await expect(run('getBalance', '0xabc')).resolves.toEqual({ ok: true, value: '0x1' })
-    expect(seen).toEqual([['deadlineAt', 'depth', 'signal', 'use'], 2, 5000, true, true, '0xabc'])
+    expect(seen).toEqual([['deadlineAt', 'depth', 'progress', 'signal', 'use'], 2, 5000, true, true, '0xabc'])
+  })
+
+  it('hands a progress that returns nothing and never throws, whatever it is given', async () => {
+    const { run } = provideOne({ getBalance: (context: { progress: (...args: unknown[]) => unknown }) => [context.progress('asking a node', 0.5), context.progress(), context.progress(7, 'x'), context.progress('x'.repeat(500))] })
+    await expect(run('getBalance')).resolves.toEqual({ ok: true, value: [undefined, undefined, undefined, undefined] })
   })
 
   it('answers the code of an error it threw, read here before the bridge can drop it, whether it threw or rejected', async () => {
