@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { NO_PROGRESS, LoadProgress } from '../../../resolution/progress.js'
 import type { NameRecord } from '../../../resolution/records.js'
 import type { DataGatherer, MountedSite, NameResolver } from '../../../resolution/providers.js'
@@ -35,6 +35,8 @@ const stagesOf = (progress: LoadProgress | undefined): string[] | undefined => p
 const turn = async (): Promise<void> => { await new Promise((resolve) => setTimeout(resolve, 0)) }
 
 describe('Sites: the steps of a load', () => {
+  afterEach(() => { vi.useRealTimers() })
+
   it('records the steps of a mount in a partition whoever asks, and tells nothing of them until a page load claims it', async () => {
     const { sites, made } = table()
     const found = await sites.latest('a.eth', P)
@@ -73,15 +75,47 @@ describe('Sites: the steps of a load', () => {
     expect(second.progress).toBe(made[0]?.progress)
     expect(first.progress).toBe(second.progress)
     expect(stagesOf(second.progress)).toEqual(['name', 'content'])
+    expect(second.progress?.snapshot().steps.map((step) => step.state)).toEqual(['done', 'done'])
+    expect(second.progress?.snapshot().ended).toBeUndefined()
   })
 
-  it('has the page load served from a mount a shell read made and finished claim its steps, name and content done', async () => {
+  it('ends the load of a mount nobody claimed when the mount is over, and tells nothing of it', async () => {
     const { sites, made } = table()
     const read = await sites.latest('a.eth', P)
+    expect(read.progress?.snapshot().ended).toBe('loaded')
+    expect(made).toEqual([])
+  })
+
+  it('gives a page load served from a mount a shell read made and finished within the freshness window a load of its own, with the page step only, started with the page load', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(1_000_000)
+    const { sites, made, clock } = table()
+    const read = await sites.latest('a.eth', P)
+    vi.setSystemTime(1_000_000 + 90_000)
+    clock.now = 90_000
     const document = await sites.get('a.eth', P, false, true)
     expect(made).toHaveLength(1)
-    expect(document.progress).toBe(read.progress)
-    expect(made[0]?.stepsAtClaim).toEqual(['name', 'content'])
+    expect(document.progress).not.toBe(read.progress)
+    expect(document.progress).toBe(made[0]?.progress)
+    expect(made[0]?.stepsAtClaim).toEqual([])
+    expect(document.progress?.snapshot().startedAt).toBe(1_000_000 + 90_000)
+    expect(document.site).toBe(read.site)
+  })
+
+  it('gives a page load served stale from a mount a shell read made and finished a load of its own, started with the page load', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(1_000_000)
+    const { sites, made, clock } = table()
+    const read = await sites.latest('a.eth', P)
+    vi.setSystemTime(1_000_000 + 5 * 60_000)
+    clock.now = 5 * 60_000
+    const document = await sites.get('a.eth', P, false, true)
+    await turn()
+    expect(made).toHaveLength(1)
+    expect(document.progress).not.toBe(read.progress)
+    expect(document.progress).toBe(made[0]?.progress)
+    expect(made[0]?.stepsAtClaim).toEqual([])
+    expect(document.progress?.snapshot().startedAt).toBe(1_000_000 + 5 * 60_000)
   })
 
   it('shares one LoadProgress between page loads that join the same running mount, and claims it once', async () => {

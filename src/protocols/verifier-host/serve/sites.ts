@@ -163,7 +163,7 @@ export class Sites {
    * this site: its row is tried first, and the mount is kept apart from the same site mounted under another choice.
    * A mount in a partition records its steps whoever asks for it (a shell read, an update check, a page load), and tells no one. A page
    * load (`fresh`) claims the steps of the mount it starts or joins, from the first of them, and the server then lists the document's own
-   * step in them and ends them. One served from a mount whose load already ended starts a load of its own, with no step but its page's.
+   * step in them and ends them. One served from a mount whose load already ended (a page load ended it, or the mount did with no page load to claim it) starts a load of its own, with no step but its page's.
    */
   async get (host: string, partition: string | undefined, retry = false, fresh = false, choice: LoadChoice = NO_CHOICE, fixed?: FixedLoad): Promise<SiteRecord> {
     if (partition === undefined) return await this.mount(host, undefined, choice, fixed, NO_PROGRESS)
@@ -451,8 +451,7 @@ export class Sites {
       throw error
     } finally {
       clearTimeout(timer)
-      // A mount no page load claimed has nobody to show a wait for the tunnel to once it is over.
-      if (!this.steps.isClaimed(progress)) stopConnecting()
+      this.steps.finished(progress, stopConnecting)
     }
   }
 

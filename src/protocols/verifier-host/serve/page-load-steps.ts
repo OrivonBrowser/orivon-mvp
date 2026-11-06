@@ -32,11 +32,6 @@ export class PageLoadSteps {
     return this.post !== undefined && wanted ? new LoadProgress() : NO_PROGRESS
   }
 
-  /** Whether a page load claimed `progress`. */
-  isClaimed (progress: LoadProgress): boolean {
-    return this.claimed.has(progress)
-  }
-
   /** Starts telling main how `progress` stands, once. */
   claim (progress: LoadProgress, host: string, partition: string): LoadProgress {
     if (!this.claimed.has(progress)) {
@@ -48,9 +43,9 @@ export class PageLoadSteps {
 
   /**
    * The record a page load is served, with the steps it lists its document in: those of the mount it starts or joins, claimed while the
-   * mount still goes so that main sees each step as it comes, and once it ended, the steps a shell read recorded on its own. A load a page
-   * load already ended is not told again: this document starts a load of its own, which has the page step only. A name that fails is told
-   * once, as the failure of the page load that found it.
+   * mount still goes so that main sees each step as it comes. A load that ended is not told again, whether a page load ended it or the mount
+   * did with nobody to claim it (`finished`): this document starts a load of its own, which has the page step only and begins now, since
+   * the steps of the earlier one began before the navigation. A name that fails is told once, as the failure of the page load that found it.
    */
   async forDocument<Record extends { readonly progress?: LoadProgress }> (progress: LoadProgress | undefined, settled: Promise<Record>, host: string, partition: string): Promise<Record> {
     if (this.post === undefined) return await settled
@@ -64,9 +59,19 @@ export class PageLoadSteps {
       throw error
     }
     const kept = record.progress
-    const told = kept !== undefined && this.claimed.has(kept) && kept.snapshot().ended !== undefined
-    const mine = live ?? (kept !== undefined && !told ? this.claim(kept, host, partition) : this.claim(new LoadProgress(), host, partition))
+    const mine = live ?? this.claim(kept !== undefined && kept.snapshot().ended === undefined ? kept : new LoadProgress(), host, partition)
     return mine === kept ? record : { ...record, progress: mine }
+  }
+
+  /**
+   * A mount is over. One no page load claimed ends its load: nobody lists a page step in it, so a page load that finds the mount later
+   * starts a load of its own (`forDocument`), and its wait for a tunnel is let go of. A claimed load stays open, for the server to list the
+   * document in and end.
+   */
+  finished (progress: LoadProgress, stopConnecting: () => void): void {
+    if (this.claimed.has(progress)) return
+    stopConnecting()
+    progress.end('loaded')
   }
 
   /**
