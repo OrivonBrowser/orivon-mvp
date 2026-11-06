@@ -35,6 +35,8 @@ export interface SiteDataStatus {
   readonly libraries: readonly ProvidedLibrary[]
   /** How many records of grants.json this version of Orivon cannot read are kept for the site: the question lists them, ticked, and a Delete that leaves them ticked sets them aside with a copy. */
   readonly keptRecords: number
+  /** The other sites a record kept for the site names too: a Delete that sets it aside ends what their integrations were given as well, and the question says so. */
+  readonly alsoFor: readonly string[]
 }
 
 export type OpenFolderReply = { readonly ok: true } | { readonly ok: false, readonly reason: string }

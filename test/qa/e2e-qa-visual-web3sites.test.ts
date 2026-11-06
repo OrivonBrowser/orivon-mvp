@@ -186,13 +186,14 @@ for (const scheme of SCHEMES) {
 
   it(`Settings > Web3sites lists the records of a site this version cannot read on its armed Delete, ticked, and says what each choice does (${scheme})`, async () => {
     const ATLAS = 'https://atlas.example'
+    const SHARED = 'https://shared.example'
     const { app, chrome } = await launchShell({
       scheme,
       seedProfile: (dir: string) => {
         seedInstalledIntegrations(dir, ATLAS, [{ type: 'web3-score', id: 'score', name: 'Atlas score', address: 'atlas.eth' }])
         const path = join(dir, 'integrations', 'grants.json')
         const file = JSON.parse(readFileSync(path, 'utf8')) as { grants: unknown[] }
-        file.grants.push({ principal: `integration:${ATLAS}#future`, origin: ATLAS, declarationId: 'future', type: 'teleport' })
+        file.grants.push({ principal: `integration:${SHARED}#far`, origin: ATLAS, declarationId: 'future', type: 'teleport' })
         writeFileSync(path, JSON.stringify(file))
       }
     })
@@ -206,11 +207,11 @@ for (const scheme of SCHEMES) {
         await settings.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })
         const kept = open.locator('#w3s-armed-kept')
         check('the armed Delete lists the integration unticked and the records ticked', await waitFor(async () => JSON.stringify(await removeChoices(open)) === JSON.stringify(['Atlas score (Web3 Score)|unticked', '1 record this version of Orivon cannot read (set aside, a copy kept)|ticked']), 15_000), JSON.stringify(await removeChoices(open)))
-        check('and says it copies grants.json first and takes back what the integration it holds was given', await waitFor(async () => (await kept.textContent().catch(() => null)) === 'Orivon copies grants.json first, then sets it aside and takes back what the integrations it holds were given (their grants, their use of an Account and the choice to run them for atlas.example).', 15_000), String(await kept.textContent().catch(() => null)))
+        check('and says it copies grants.json first, takes back what the integration it holds was given, and that the record names another site too', await waitFor(async () => (await kept.textContent().catch(() => null)) === 'Orivon copies grants.json first, then sets it aside and takes back what the integrations it holds were given (their grants, their use of an Account and the choice to run them for atlas.example). A record kept for this site also names https://shared.example: setting it aside takes it from that site too, and ends what the integrations it holds there were given.', 15_000), String(await kept.textContent().catch(() => null)))
         await scrollTo(settings, 'li.w3s-site.open', 'end')
         await state(check, app, `web3sites-delete-armed-kept-records-${scheme}`, {
-          expected: 'orivon://settings/apps with the row "Atlas site" open. Under the grey stored line, the bar of buttons (a solid red button with white text "Click again to delete" on the right), under the bar small red text "Press again to delete. The integrations and extensions atlas.example added to your browser stay there unless you tick them:", and under that two rows, each a small square box followed by a name and a grey kind in brackets: "Atlas score (Web3 Score)" with an empty box, and "1 record this version of Orivon cannot read (set aside, a copy kept)" with its box filled in the accent colour with a white tick. Under the rows one line of small grey text, wrapped whole inside the panel, "Orivon copies grants.json first, then sets it aside and takes back what the integrations it holds were given (their grants, their use of an Account and the choice to run them for atlas.example)." Nothing overlaps or is cut, and no row is lit as if the pointer were on it.',
-          action: 'Granted a site a permission with one installed integration and a record in grants.json that this version cannot read, opened its row in Settings and pressed Delete once.'
+          expected: 'orivon://settings/apps with the row "Atlas site" open. Under the grey stored line, the bar of buttons (a solid red button with white text "Click again to delete" on the right), under the bar small red text "Press again to delete. The integrations and extensions atlas.example added to your browser stay there unless you tick them:", and under that two rows, each a small square box followed by a name and a grey kind in brackets: "Atlas score (Web3 Score)" with an empty box, and "1 record this version of Orivon cannot read (set aside, a copy kept)" with its box filled in the accent colour with a white tick. Under the rows small grey text, wrapped whole inside the panel, "Orivon copies grants.json first, then sets it aside and takes back what the integrations it holds were given (their grants, their use of an Account and the choice to run them for atlas.example). A record kept for this site also names https://shared.example: setting it aside takes it from that site too, and ends what the integrations it holds there were given." Nothing overlaps or is cut, and no row is lit as if the pointer were on it.',
+          action: 'Granted a site a permission with one installed integration and a record in grants.json that this version cannot read and that names a second site, opened its row in Settings and pressed Delete once.'
         }, settings)
         await removeChoice(open, 'cannot read').uncheck()
         await settings.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })

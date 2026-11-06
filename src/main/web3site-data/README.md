@@ -187,9 +187,9 @@ that could not make the node let go of its pins still removes it and the Delete'
 since the record of which partition each principal kept files in (`partitions.retire`) is retired even when the node refuses, and a
 second Delete finds no principal that kept anything. While the wallet could not read its file of connections, the connection and address choices of the site, and of the integrations removed with it, are not forgotten, and the Delete
 reports it with the sentence in `later` (`CONNECTIONS_NOT_READ_WORDS`), which says to set the file aside under Wallet > Connections first and has no Try again: no second press can change
-what only the set-aside changes. The principals of the removed integrations whose connections are owed are written down in `connections-owed.json` beside the registry
-(`integrations/connections-owed.ts`) when the integration is removed, and dropped only after `forgetPrincipals` succeeded, so a Delete made after a restart pays them whether or not
-a record that names no integration is still there. Clear data names the unread file as the cause (`walletConnectionsBlocked`) and not the connections alone. A Delete and Clear data spare the Account use and the remembered choice of a principal only a record
+what only the set-aside changes. The principals of the removed integrations whose connections are owed are kept in memory by the runner (`ConnectionsOwed`), and an entry goes once
+`forgetPrincipals` returned or the wallet said it could not read its file: the file the person sets aside is replaced by one whose records are theirs, so forgetting a principal
+added again since would erase them. Any other failure, and a wallet not started, leave the entry to the next Delete of the site in the run. A debt across a restart is the wallet's. Clear data names the unread file as the cause (`walletConnectionsBlocked`) and not the connections alone. A Delete and Clear data spare the Account use and the remembered choice of a principal only a record
 this build cannot read holds, as they spare its code grants. Clearing Cached files under Privacy lets go of them, and clears the whole IPFS store, other
 sites' and integrations' files included, and the Delete says so. The version of the site the person kept the old one of is forgotten only when no
 integration of the site stays (`releaseIfLast`, below).

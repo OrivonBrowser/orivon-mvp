@@ -15,7 +15,6 @@ import { forgetServingFor, holdsFsGrant, isOriginServedFromCacheSync } from '../
 import { codeFactsOf, connectionsRefresherOf } from '../consent/code-grant-facts.js'
 import { isIntegrationHost } from '../integration-host/host-view.js'
 import { extensionsCarriedFrom } from '../integrations/carried-extensions.js'
-import { createConnectionsOwed } from '../integrations/connections-owed.js'
 import { keptPrincipal } from '../integrations/held-principal.js'
 import { setAsideKept } from '../integrations/kept-set-aside.js'
 import { keptSetAsideDeps } from '../integrations/kept-set-aside-deps.js'
@@ -45,6 +44,7 @@ import { createExporter } from './export-site.js'
 import { replaceFilesFolder } from './files-swap.js'
 import { copyImportFolder, walkImportFolder } from './import-folder.js'
 import { installBackedDeps, namedLibraries, stepsThatSpare } from './integration-steps.js'
+import type { ConnectionsOwed } from './integration-steps.js'
 import { readSiteArchive } from './site-archive-reader.js'
 import { createImporter } from './import-site.js'
 import type { PermissionRow } from './import-site.js'
@@ -96,8 +96,8 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
   // The origins whose permissions step failed in this delete: their address choices stay with the grants.
   const permissionsFailed = new Set<string>()
 
-  // The integrations a Delete removed whose wallet connections it could not forget yet, by site: the next Delete of the site still forgets them, after a restart too.
-  const connectionsOwed = createConnectionsOwed({ userData: services.isPrivate ? undefined : userDataPath })
+  // The integrations a Delete removed whose wallet connections it could not forget yet, by site: the next Delete of the site in this run still forgets them.
+  const connectionsOwed: ConnectionsOwed = new Map()
 
   // The steps of one Delete, built for what the person ticked: an integration or an extension that was not ticked stays in the browser.
   // The libraries the question named are the only ones the Delete releases: one an install adds while it waits its turn, or after the question was shown, is not the Delete's.
@@ -231,7 +231,8 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       providedIntegrations: addedBy(origin).map(({ id, name, typeWords }) => ({ id, name, typeWords })),
       providedExtensions: carriedBy(origin).map(({ id, name }) => ({ id, name, typeWords: 'extension' })),
       libraries: ctx.integrations === undefined ? [] : librariesOf(ctx.integrations, origin),
-      keptRecords: ctx.integrations === undefined || services.isPrivate ? 0 : ctx.integrations.keptHoldOf(origin).records
+      keptRecords: ctx.integrations === undefined || services.isPrivate ? 0 : ctx.integrations.keptHoldOf(origin).records,
+      alsoFor: ctx.integrations === undefined || services.isPrivate ? [] : ctx.integrations.keptSites().find((site) => site.origin === origin)?.alsoFor ?? []
     }),
     openFolder: async (origin) => {
       if (services.isPrivate) return { ok: false, reason: 'A private window deletes its files when it closes' }
