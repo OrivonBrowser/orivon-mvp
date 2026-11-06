@@ -230,7 +230,7 @@ it('takes a second press to remove an installed integration, and takes its recor
     expect(await page.locator('.entry-actions .btn.armed').textContent()).toBe('Press again to remove')
     expect(installedOf(app).some((row) => row.id === DESK_ID)).toBe(true)
     await page.locator('.entry-actions .btn.armed').click()
-    expect(await waitFor(() => new URL(page.url()).pathname === '/type/network-node')).toBe(true)
+    expect(await waitFor(() => new URL(page.url()).pathname === '/integrations/type/network-node')).toBe(true)
     expect(await waitFor(() => !installedOf(app).some((row) => row.id === DESK_ID))).toBe(true)
     expect(existsSync(fileOf(app, 'grants.json')) ? JSON.parse(readFileSync(fileOf(app, 'grants.json'), 'utf8')).grants : []).toEqual([])
     expect(mainOutput(app)).not.toContain('uncaught exception')
@@ -310,7 +310,7 @@ it('reads the built-in THORChain node\'s page with the level Orivon gives it', a
   const { app, chrome } = await launch()
   try {
     const page = await openEntry(app, chrome, 'builtin:thornode')
-    expect(await page.locator('h2.type-title').textContent()).toBe('THORNode (ninerealms)')
+    expect(await page.locator('h2.type-title').textContent()).toBe('THORNode (Nine Realms, Liquify)')
     expect(await page.locator('#section-provides .connection').textContent()).toBe('Connection L1 · Orivon')
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {

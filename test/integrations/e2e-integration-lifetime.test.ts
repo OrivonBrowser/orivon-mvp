@@ -200,7 +200,7 @@ it('a node that does not answer three times is failing, skipped by the router, s
       check('the toolbar dot is amber', await waitFor(async () => await dotOf() === 'amber', 10_000))
       await popup.locator('#integrations .open-integrations').click()
       check('the button gives the popup way', await waitFor(() => app.windows().every((window) => window.isClosed() || !window.url().endsWith('/renderer/networks/index.html'))))
-      const healthPage = (): Page | undefined => app.windows().find((window) => !window.isClosed() && window.url().startsWith('orivon://integrations') && window.url().endsWith('/health'))
+      const healthPage = (): Page | undefined => app.windows().find((window) => !window.isClosed() && window.url().startsWith('orivon://settings/integrations') && window.url().endsWith('/health'))
       check('and opens the Integrations page at its Health view', await waitFor(() => healthPage() !== undefined, 10_000))
       const health = healthPage()
       check('where the node that fails is listed', health !== undefined && await waitFor(async () => (await health.locator('body').innerText()).includes('Chain node'), 10_000))

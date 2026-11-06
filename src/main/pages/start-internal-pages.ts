@@ -15,6 +15,7 @@ import { askCaller } from '../consent/ask-caller.js'
 import { seatedCryptoReplace } from '../wallet/crypto-replace-seat.js'
 import { dashboardCommands } from '../dashboard/dashboard-commands.js'
 import { integrationsDomain } from '../integrations/integrations-domain.js'
+import { startIntegrationVerdicts } from '../integrations/start-integration-verdicts.js'
 import { livePaymentRules } from '../payments/payments-subsystem.js'
 import { librariesFacts } from '../libraries/library-rows.js'
 import { FILTER_OFF_SETTING, filterOffIds, withFilterSwitch } from '../browsing/score-filter-switch.js'
@@ -166,7 +167,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   // The setup of an installed Account is its panel in the confirmation sheet. The count of accounts is the one the wallet lists, read when
   // asked; the page is told when the wallet's list changes, and when a setup sheet ends (after the lists are read again, for the setup
   // is where they change), so its button's words follow.
-  const accountsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['integrations']) }
+  const accountsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['settings']) }
   let watchingAccounts = false
   const watchedAccounts = (): ReturnType<typeof installedAccountsOf> => {
     const installed = installedAccountsOf(ctx)
@@ -266,6 +267,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       },
       accountSetup: { accounts: async (id) => await setupAccounts(accountSetup, id), open: (id, caller) => openAccountSetup(accountSetup, caller.contents, id) },
       revocationOf: (entry) => integrations.revocationOf(entry) ?? devTurnedOffOf(entry),
+      iconsOf: async (entries) => await ctx.integrationInstall?.icons.urlsFor(entries) ?? new Map(),
       paymentRules: livePaymentRules,
       scoreMix: { get: () => services.settings.get('web3.scoreMix'), set: (on) => services.settings.set('web3.scoreMix', on).ok },
       scoreFilters: {
@@ -320,7 +322,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       developerModeEnabled: () => services.settings.get('extensions.developerMode'),
       pickFolder: async (page) => await pickExtensionFolder(services.windows.findOwner(page)?.window),
       pickFile: async (page) => await pickExtensionFile(services.windows.findOwner(page)?.window),
-      notify: () => { services.internalPages.publish('extensions.changed', undefined, ['integrations']) }
+      notify: () => { services.internalPages.publish('extensions.changed', undefined, ['settings']) }
     }),
     privacy: privacyDomain(services.history, services.zoomStore, {
       history: services.history,
@@ -392,11 +394,13 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     report: reportDomainFor(services, ctx),
     about: aboutDomain()
   })
-  extensions.prefs.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['integrations']) })
-  extensions.commandKeys.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['integrations']) })
-  const integrationsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['integrations']) }
+  extensions.prefs.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['settings']) })
+  extensions.commandKeys.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['settings']) })
+  const integrationsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['settings']) }
   integrations.onChange(integrationsChanged)
   integrations.grants.onChange(integrationsChanged)
+  // What the Web3 Score providers say of each integration: a report reads it, and an answer that changes a row redraws the page.
+  startIntegrationVerdicts(integrations, services.scoreProvider, integrationsChanged)
   services.hidIntegrationDevices.onChange(integrationsChanged)
   health?.onChange(integrationsChanged)
   watchWallet(services, ctx)
@@ -405,9 +409,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   services.scoreFilters.onChange(integrationsChanged)
   onVerifierChange(() => { services.internalPages.publish('web3.changed', verifierView(), ['settings']) })
   watchLoadOrder(integrations, () => { services.internalPages.publish('web3.loadOrder', loadOrderFacts(integrations.entries()), ['settings']) })
-  // Reaches 'integrations' too: the Extensions view reads and writes 'extensions.developerMode' through this same domain. And 'import',
-  // whose history box follows 'history.remember'.
-  services.settings.onChange((change) => { services.internalPages.publish('settings.changed', change, ['settings', 'import', 'integrations']) })
+  // Reaches 'import' too, whose history box follows 'history.remember'.
+  services.settings.onChange((change) => { services.internalPages.publish('settings.changed', change, ['settings', 'import']) })
   // An app's route switch is on its card in Apps: it follows the switch itself, and whether there is a proxy to turn it on for.
   routes.hub.onChange(() => { services.internalPages.publish('apps.changed', undefined, ['settings']); services.internalPages.publish('route.changed', undefined, ['settings']) })
   routes.onActiveTunnelChange(() => { services.internalPages.publish('route.changed', undefined, ['settings']) })

@@ -1,30 +1,42 @@
 // What the rest of the browser asks to add or remove the integrations a site offers: one service over the runner and the
 // removal, so the two never overlap.
 import { createCarriedUpdates } from './carried-extensions.js'
-import { createInstallEntryPoints } from './install-entry-points.js'
+import { createInstalledIcons } from './installed-icons.js'
+import type { InstalledIcons } from './installed-icons.js'
+import { createInstallEntryPoints, libraryIdsOf } from './install-entry-points.js'
 import type { InstallEntryDeps, InstallEntryPoints } from './install-entry-points.js'
 import { createInstallRunner } from './install-runner.js'
 import type { InstallRunDeps, InstallRunner } from './install-runner.js'
 import { createIntegrationUpdates } from './integration-updates.js'
 import type { IntegrationUpdates, UpdateExtras } from './integration-updates.js'
-import { holdsHere, leftoverOrigins, releaseIfLast, removeIntegration } from './remove-integration.js'
+import { releaseIfLast, releaseWithoutTurn, removeIntegration } from './remove-integration.js'
 import type { Release, RemoveDeps, RemoveResult } from './remove-integration.js'
 import { createTurns } from './turns.js'
 
 export interface IntegrationInstall extends InstallEntryPoints {
   /** Reads what a site offers, checks it, asks the person once, and adds what they agreed to. */
   readonly install: InstallRunner['install']
-  /** Removes an installed integration (`<origin>#<declarationId>`) with everything its install put in the browser. A built-in is never removed. */
-  readonly remove: (id: string) => Promise<RemoveResult>
+  /**
+   * Removes an installed integration (`<origin>#<declarationId>`) with everything its install put in the browser. A built-in is never removed.
+   * `known` is the libraries of its site a Delete was answered for: a library added after is not released with the site (`releaseIfLast`). Without it,
+   * the libraries the site holds when the removal is asked for: one an install adds while the removal waits its turn is not released.
+   */
+  readonly remove: (id: string, known?: ReadonlySet<string>) => Promise<RemoveResult>
   /**
    * Lets go of what a site keeps only while it has an integration here (its libraries, the version the person kept the old one of, the files it ran from) once it has none. Safe to repeat.
-   * A site that holds nothing here is answered at once, without a turn: an install that is asking its question holds the turn, and a Delete of another site must not wait for it.
+   * A site that keeps an integration, or holds nothing here, is answered at once, without a turn: an install that is asking its question holds the turn, and a Delete of another site must not wait for it.
+   * A Delete passes the libraries of the site it was answered for as `known`: one an install added while the release waited its turn is left, with the site's entry off the list of releases owed.
    */
-  readonly releaseIfLast: (origin: string) => Promise<Release>
-  /** Releases every site that a Delete left with nothing but libraries or the files it ran from; the sites released. Run at the start, since nothing else asks again. */
+  readonly releaseIfLast: (origin: string, known?: ReadonlySet<string>) => Promise<Release>
+  /**
+   * Tries again the release of every site that is owed one (`releaseIfLast` answered `stuck` or was cut short, or an install was cut short with files pinned for a site that held no row); the sites released. Run at the start, since nothing else asks again.
+   * Nothing is released by what the registry holds, and nothing at all when the rows were not read whole.
+   */
   readonly releaseLeftovers: () => Promise<string[]>
   /** The look at what the installed integrations came from: a new version, a new publisher. Absent when the build was not given what it needs. */
   readonly updates?: IntegrationUpdates
+  /** The vetted icons of the installed integrations, read from the files pinned for their sites. */
+  readonly icons: InstalledIcons
 }
 
 /**
@@ -47,28 +59,40 @@ function withCarried (base: IntegrationUpdates, deps: InstallRunDeps, extras: Up
   }
 }
 
-export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps, 'endHost' | 'refuseStarts' | 'allowStarts' | 'forgetKept'> & Pick<InstallEntryDeps, 'widgets'> & { readonly updateExtras?: UpdateExtras }): IntegrationInstall {
+export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps, 'endHost' | 'refuseStarts' | 'allowStarts' | 'forgetKept' | 'owed'> & Pick<InstallEntryDeps, 'widgets'> & { readonly updateExtras?: UpdateExtras }): IntegrationInstall {
   const turns = createTurns()
   const extras = deps.updateExtras
   const removing = extras === undefined ? deps : { ...deps, updateKept: extras.kept }
-  const releaseIfLastTurn = async (origin: string): Promise<Release> => {
-    if (deps.integrations.privateSession) return 'stays'
-    if (!await holdsHere(deps, origin)) return 'released'
-    return await turns(async () => await releaseIfLast(removing, origin))
-  }
+  // `stillOwed` is read when the turn comes: an install that held it may have taken the site off the list, and what the person just added is not released.
+  const releaseIfLastTurn = async (origin: string, stillOwed: () => boolean = () => true, known?: ReadonlySet<string>): Promise<Release> =>
+    await releaseWithoutTurn(deps, origin) ?? await turns(async () => stillOwed() ? await releaseIfLast(removing, origin, known) : 'stays')
   const base = extras === undefined ? undefined : createIntegrationUpdates({ ...deps, ...extras }, turns)
   const updates = base === undefined || extras === undefined ? undefined : withCarried(base, deps, extras)
-  const { install } = createInstallRunner(updates === undefined ? deps : { ...deps, updates }, turns)
+  const icons = createInstalledIcons(deps.bundles)
+  const { install } = createInstallRunner(updates === undefined ? { ...deps, icons } : { ...deps, icons, updates }, turns)
   return {
     install,
+    icons,
     ...(updates === undefined ? {} : { updates }),
     ...createInstallEntryPoints({ install: { install }, integrations: deps.integrations, ...(deps.widgets === undefined ? {} : { widgets: deps.widgets }) }),
-    remove: async (id) => await turns(async () => await removeIntegration(removing, id)),
-    releaseIfLast: releaseIfLastTurn,
+    remove: async (id, known) => {
+      // Read before the turn: an install that holds it may add a library of the site, which this removal was not asked for.
+      const origin = deps.integrations.entries().find((entry) => entry.id === id)?.origin
+      const asked = known ?? (origin === undefined ? undefined : libraryIdsOf(deps.integrations, origin))
+      return await turns(async () => await removeIntegration(removing, id, asked))
+    },
+    releaseIfLast: async (origin, known) => await releaseIfLastTurn(origin, undefined, known),
     releaseLeftovers: async () => {
       const released: string[] = []
-      if (deps.integrations.privateSession) return released
-      for (const origin of leftoverOrigins(deps.integrations.entries(), await deps.bundles.pinnedOrigins())) if (await releaseIfLastTurn(origin) === 'released') released.push(origin)
+      const owed = deps.owed
+      if (owed === undefined || deps.integrations.privateSession || !deps.integrations.loadedWhole) return released
+      for (const origin of owed.list()) {
+        try {
+          if (await releaseIfLastTurn(origin, () => owed.list().includes(origin)) === 'released') released.push(origin)
+        } catch (error) {
+          console.warn(`[integrations] the release of ${origin} could not be finished: ${String(error)}`)
+        }
+      }
       return released
     }
   }

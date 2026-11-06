@@ -9,7 +9,7 @@ import { globeIcon } from '../../shared/globe-icon.js'
 import { grantIcon } from '../../shared/grant-icons.js'
 import { downloadIcon, folderOpenIcon, importIcon, trashIcon } from '../../shared/icons.js'
 import type { GrantIconKind } from '../../shared/grant-icons.js'
-import { armedDeleteWords, capabilityFailure, dataBusyWords, deleteItems, domainOf, keptWords, noExportWords, noFolderWords, noImportWords, OPEN_SITE_FIRST, routeOptions, routeWords, storedWords } from './web3sites-model.js'
+import { armedDeleteWords, capabilityFailure, dataBusyWords, deleteItems, domainOf, libraryWords, keptWords, noExportWords, noFolderWords, noImportWords, OPEN_SITE_FIRST, routeOptions, routeWords, storedWords } from './web3sites-model.js'
 import type { CapabilityRow, SiteRow } from './web3sites-model.js'
 import type { Web3sitesPart } from './web3sites-part.js'
 
@@ -61,7 +61,7 @@ function permissionRows (site: SiteRow, part: Web3sitesPart): HTMLElement[] {
 /** For a site chosen to open some kind of link: where that choice is made for every site. */
 function linkSchemesNote (site: SiteRow, part: Web3sitesPart): HTMLElement | null {
   if (site.linkSchemes.length === 0) return null
-  const open = h('button', { className: 'link-btn', type: 'button', textContent: 'Integrations, under Link schemes', onclick: () => { void part.openLinkSchemes() } })
+  const open = h('button', { className: 'link-btn', type: 'button', textContent: 'Integrations, under Link schemes', onclick: () => { part.openLinkSchemes() } })
   open.dataset['focusKey'] = `${site.origin}|link-schemes`
   open.dataset['action'] = 'open-link-schemes'
   return h('p', { className: 'muted w3s-links' }, 'Which app opens each kind of link is set in ', open, '.')
@@ -135,7 +135,14 @@ function deleteChoices (site: SiteRow, part: Web3sitesPart): HTMLElement {
 /** What a site's data actions have to say: what an export saved, why Delete waits, or what could not be done. */
 function actionStatus (site: SiteRow, part: Web3sitesPart): HTMLElement | null {
   const armed = part.armedDelete === site.origin ? armedDeleteWords(site, part.dataStatus.get(site.origin)) : undefined
-  if (armed !== undefined) return h('div', { className: 'w3s-status-block' }, h('p', { className: 'w3s-status problem', role: 'status', id: 'w3s-armed-integrations', textContent: armed }), deleteChoices(site, part))
+  if (armed !== undefined) {
+    const status = part.dataStatus.get(site.origin)
+    const libraries = libraryWords(site, status, part.ticked.get(site.origin))
+    return h('div', { className: 'w3s-status-block' },
+      h('p', { className: 'w3s-status problem', role: 'status', id: 'w3s-armed-integrations', textContent: armed }),
+      deleteItems(status).length === 0 ? null : deleteChoices(site, part),
+      libraries === undefined ? null : h('p', { className: 'w3s-status muted', role: 'status', id: 'w3s-armed-libraries', textContent: libraries }))
+  }
   const problem = part.dataProblem.get(site.origin)
   if (problem !== undefined) return h('p', { className: 'w3s-status problem', role: 'alert', textContent: problem })
   const exported = part.exported.get(site.origin)

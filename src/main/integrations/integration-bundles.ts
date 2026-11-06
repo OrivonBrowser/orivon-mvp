@@ -3,7 +3,7 @@
 // site's `apps/<hash>` pin, so the site's own update and its Delete of that pin neither move nor break it. Pinning a newer
 // bundle keeps the tree it replaces for as long as a record names it (`bundle-retention.ts`), so an update that fails after
 // the pin can put the old files back, and prunes a kept tree once none does.
-import { rm } from 'node:fs/promises'
+import { rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { originHash } from '../../broker/grants/origin-hash.js'
 import { parsePinRecord } from '../../broker/policy/pin.js'
@@ -25,8 +25,8 @@ export type PinResult =
 export interface IntegrationBundles {
   /** The hash of the bundle pinned for the origin's integrations; undefined when none is, or its record cannot be read. */
   pinnedHash: (origin: string) => Promise<string | undefined>
-  /** The origins that have a bundle pinned, in a store of this root. */
-  pinnedOrigins: () => Promise<readonly string[]>
+  /** Whether the origin has a folder in this store, whatever it holds: a pin that cannot be read does not make the files nobody's. */
+  holdsFiles: (origin: string) => Promise<boolean>
   /** Downloads and verifies the bundle `read` described, from the same root, into staging. Nothing is pinned or served. */
   stage: (read: FirstManifestApp, hintedUrl: string, signal?: AbortSignal) => Promise<FirstBundle>
   /** Whether a fetched bundle holds a file at the path a declaration writes. */
@@ -43,8 +43,8 @@ export interface IntegrationBundles {
   settle: (origin: string) => Promise<void>
   /** The storage the pinned bundle is read from by whatever runs an integration. Its files are the integrations', never the site's. */
   bundleStorageFor: (origin: string) => LoaderStorage
-  /** A file of the pinned bundle; undefined when there is none. */
-  readFile: (origin: string, declaredPath: string) => Promise<Uint8Array | undefined>
+  /** A file of the pinned bundle; undefined when there is none, or it is over `maxBytes` when that is given (then it is never read whole). */
+  readFile: (origin: string, declaredPath: string, maxBytes?: number) => Promise<Uint8Array | undefined>
   /** Removes the origin's pinned bundle and what was staged for it. */
   release: (origin: string) => Promise<void>
 }
@@ -67,9 +67,21 @@ export function bundlesNamedBy (grants: { readonly list: () => readonly Integrat
   return new Set(grants.list().flatMap((grant) => grant.bundleHash === undefined ? [] : [grant.bundleHash]))
 }
 
-async function whole (storage: LoaderStorage, origin: string, id: string, maxBytes: number): Promise<Uint8Array | undefined> {
-  const stream = await storage.readStaged(origin, id)
-  if (stream === undefined || stream.byteLength > maxBytes) return undefined
+type Stream = Awaited<ReturnType<LoaderStorage['readAssetStream']>>
+
+/** Closes a stream nobody will read, so its file does not stay open and a late failure to open it is not left unheard. */
+function drop (chunks: unknown): void {
+  const stream = chunks as { on?: (event: string, listener: () => void) => unknown, destroy?: () => unknown }
+  stream.on?.('error', () => {})
+  stream.destroy?.()
+}
+
+async function whole (stream: Stream, maxBytes: number): Promise<Uint8Array | undefined> {
+  if (stream === undefined) return undefined
+  if (stream.byteLength > maxBytes) {
+    drop(stream.chunks)
+    return undefined
+  }
   const bytes = new Uint8Array(stream.byteLength)
   let at = 0
   for await (const chunk of stream.chunks) {
@@ -101,12 +113,19 @@ export function createIntegrationBundles (options: IntegrationBundlesOptions): I
 
   return {
     pinnedHash,
-    pinnedOrigins: async () => await storage.listPinnedOrigins(),
+    holdsFiles: async (origin) => {
+      try {
+        await stat(folderOf(origin))
+        return true
+      } catch (error) {
+        return (error as NodeJS.ErrnoException).code !== 'ENOENT'
+      }
+    },
     stage: async (read, hintedUrl, signal) => await loader.fetchForInstall(read, hintedUrl, signal),
     hasFetched: (bundle, declaredPath) => entryOf(bundle, declaredPath) !== undefined,
     readFetched: async (bundle, declaredPath, maxBytes) => {
       const entry = entryOf(bundle, declaredPath)
-      return entry === undefined ? undefined : await whole(storage, bundle.canonicalOrigin, entry.staged, maxBytes)
+      return entry === undefined ? undefined : await whole(await storage.readStaged(bundle.canonicalOrigin, entry.staged), maxBytes)
     },
     pin: async (bundle) => {
       const { canonicalOrigin: origin } = bundle
@@ -146,9 +165,10 @@ export function createIntegrationBundles (options: IntegrationBundlesOptions): I
       await prune(origin)
     },
     bundleStorageFor: () => storage,
-    readFile: async (origin, declaredPath) => {
+    readFile: async (origin, declaredPath, maxBytes) => {
       const path = entryCanonicalPath(origin, declaredPath)
-      return path === null ? undefined : await storage.readAsset(origin, path)
+      if (path === null) return undefined
+      return maxBytes === undefined ? await storage.readAsset(origin, path) : await whole(await storage.readAssetStream(origin, path), maxBytes)
     },
     release: async (origin) => {
       await rm(folderOf(origin), { recursive: true, force: true })
