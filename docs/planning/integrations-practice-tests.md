@@ -375,14 +375,14 @@ PT-P2-05-1  Real ENS text records are read in one proven call at one block
 ````
 
 ````
-PT-P2-05-2  An offchain (CCIP-Read) name with several content.* records loads within the 18-query budget and the mount deadline
+PT-P2-05-2  An offchain (CCIP-Read) name with several content.* records loads within the 20-query budget and the mount deadline
   Added:     2026-10-23, P2-05, branch wip/int-P2-05
-  Check:     A name whose resolver is offchain and which carries several content.* records resolves with at most 18 offchain queries, within the time a mount waits
+  Check:     A name whose resolver is offchain and which carries several content.* records resolves with at most 20 offchain queries, within the time a mount waits
   Why here:  The budget and the deadline are checked against fakes in unit tests; a real gateway's batch size and latency are not
   Setup:     A test build with the light client on and the network reachable. An offchain-resolved .eth name (a subname served by a CCIP-Read gateway) with content.ipfs, content.https and at least two more content.* records
   Steps:     1. Launch through node scripts/run-headless.mjs, wait for synced. 2. Open the name and time it. 3. Count the requests the host log shows going to the gateway for this name
-  Expected:  The page loads in the time a mount waits; the gateway saw at most 18 queries; every content.* record is listed
-  Failure:   An unavailable page with a message naming more than 18 offchain queries: the gateway batches more than the budget allows and the budget in resolver.ts is too small for this resolver. A timeout: the multicall is slower offchain than the records are worth, so read the log for the step that waited
+  Expected:  The page loads in the time a mount waits; the gateway saw at most 20 queries; every content.* record is listed
+  Failure:   An unavailable page with a message naming more than 20 offchain queries: the gateway batches more than the budget allows and the budget in resolver.ts is too small for this resolver. A timeout: the multicall is slower offchain than the records are worth, so read the log for the step that waited
   Evidence:  The host log lines with the query count, and the time to load
   Status:    open
 ````
@@ -5981,5 +5981,58 @@ PT-IX-13d-3  The copy of EthFS the site carries reads for the site alone in a br
   Expected:  Step 2: the site's own copy is offered first and selected, with the Ethereum node as its only use. Step 3: the file opens, checked against its address. Step 4: the page says that storing did not start, because either no Ethereum node can be asked or the EthFS answering is this site's own copy, which only reads, and that storing needs the EthFS built into Orivon; no sheet of signatures opens and the account's nonce does not move. Step 5: the host is gone within seconds.
   Failure:   A sheet to sign transactions: the copy was given the signing it must not have. A file that opens with other bytes than the pointer names: the copy does not hold the check. A host that stays: the copy outlives the site.
   Evidence:  A screenshot of the sheet in step 2 and the page's message in step 4
+  Status:    open
+````
+### IX-13b EthFS as a loading source: eth:// addresses, a content.ethfs record and an eth:// contenthash load verified from Ethereum
+
+````
+PT-IX-13b-1  A real EthFS page opens from its eth:// address through Helios, on Windows and macOS
+  Added:     2026-11-05, IX-13b, branch wip/int-IX-13b
+  Check:     That a page stored on Ethereum mainnet in EthFS opens from `eth://0x<pointer>` when Helios, the real light client, is the node that answers, with every chunk read and proven through it, and that the page shown is the one the file holds.
+  Why here:  The end-to-end spec answers from a page that holds a small chain; only the real light client shows that `eth_getCode` of a data contract of up to 24,575 bytes is proven and returned whole, how long a first read takes on a real network, and that the bytes are the file's own.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile, internet reachable, Helios on and synced (Available networks shows it synced). An HTML file already stored in EthFS on mainnet (a name ending in .html on the EthFS website's file list) and its pointer: read it with `lookupPointer` from src/protocols/ethfs/lookup.ts in a scratch spec over any mainnet node, or take the File's address from the explorer.
+  Steps:     1. Type `eth://0x<pointer>` in the address bar. 2. Read the loading screen while it loads. 3. When the page shows, open its site info. 4. Reload. 5. Type the pointer in capitals after `0x` (`eth://0x` plus the digits in upper case) and press Enter.
+  Expected:  Step 1: the tab shows the page and the address bar reads `eth://0x<pointer>` in lower case. Step 2: the screen says "Loading from Ethereum" and that every byte is checked against the address. Step 3: "Loaded from" names EthFS Files on Ethereum as verified, and the Web3 mark is the one of a page whose files were checked. Step 4: the same page, faster or as fast. Step 5: the same page, at the lower-case address.
+  Failure:   A page of garbled characters: the stored text is wrapped in a way the reader does not undo (the file is raw base64 or gzip the reader read as the page, or the reverse). An error page "Cannot verify this site": a chunk failed its check, which should never happen on mainnet and means the reader or the node is wrong. "Cannot check this site right now" with Helios synced: the read did not reach Helios. A mixed-case address that does not load: the address is not read in its one spelling.
+  Evidence:  A screenshot of steps 1 to 3 on each system, and the seconds the first load took
+  Status:    open
+````
+
+````
+PT-IX-13b-2  A .eth name that carries an EthFS record loads in Orivon and in no other way, with the row in the order the person sets
+  Added:     2026-11-05, IX-13b, branch wip/int-IX-13b
+  Check:     That a `.eth` name whose `content.ethfs` text record (and, in a second run, whose contenthash set to the UTF-8 bytes of `eth://0x<pointer>`) names an EthFS file loads it in Orivon through the real resolver, that the ENS app and a gateway do not open it, and that the row of the order decides when it is tried.
+  Why here:  The fixture resolver of the end-to-end spec writes the record; only a name on mainnet shows that the real Universal Resolver returns the text record and the contenthash bytes as the decoders read them, and that the ENS app's own refusal of an unknown contenthash is what a visitor with another browser sees.
+  Setup:     A real build of this branch with Helios synced, a `.eth` name the tester owns, the pointer of an HTML file stored in EthFS, and the ENS app open in another browser. The name's resolver is ENS's public resolver.
+  Steps:     1. Set `content.ethfs` to `eth://0x<pointer>` on the name in the ENS app and open the name in Orivon. 2. Open the name in the other browser through a gateway (`<name>.eth.limo`). 3. Clear the text record and set the contenthash to the UTF-8 bytes of `eth://0x<pointer>` with a tool that writes raw contenthash bytes, then open the name in Orivon again. 4. In Integrations under Loading set the EthFS row to Off and open the name. 5. Set it to Ask and open the name. 6. Press the offered button.
+  Expected:  Step 1: the page opens at the name, with "Loaded from" naming EthFS Files on Ethereum and the record `content.ethfs`. Step 2: the gateway shows nothing for the name. Step 3: the page opens, with "Loaded from" naming the Site Owner Default record. Step 4: the page does not load and the error page says the name points to content this version cannot load and verify, or that the owner's record could not be loaded. Step 5: the page stops at a question page that says Ethereum nodes would be asked and would see which file is opened, with a button "Load from Ethereum once". Step 6: the page loads once, and the next load asks again.
+  Failure:   A name that does not load in step 1: the text record is not read, or the key is spelled differently from `content.ethfs`. A page in step 2: a gateway reads the record, which this note assumes it does not. The page loads in step 4: the row is not honoured. An offer that says "peers" or names a network other than Ethereum: the words of the row were not used.
+  Evidence:  A screenshot of the site info in steps 1 and 3, and of the question page in step 5
+  Status:    open
+````
+
+````
+PT-IX-13b-3  The EthFS row reads right, in both themes and on both systems, and says what is missing when no Ethereum node is on
+  Added:     2026-11-05, IX-13b, branch wip/int-IX-13b
+  Check:     That the new row of Load sites from reads as one of the others (badge, name, note, three modes, grip), that the table still fits, and that with Helios off and no installed node the row says it needs setup and an `eth://` address says plainly why nothing is shown.
+  Why here:  The visual baselines hold the pixels of the table at one size; only a person tells whether the wording of the note and of the error page is understood by someone who has never heard of EthFS, and whether the row sits in the right place in a narrow window.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile; Settings > Web3 with Helios switched off; the light theme and the dark theme in turn.
+  Steps:     1. Open orivon://integrations/loading and read the row between Swarm and the public gateways. 2. Narrow the window to 600 pixels and read it again. 3. Open orivon://integrations, Health, and read the card for the row. 4. Type `eth://0x` followed by 40 zeros and press Enter. 5. Switch Helios on, wait for it to sync, and repeat step 4. 6. Repeat step 1 in the other theme.
+  Expected:  Step 1: a row with the EthFS badge, "Files on Ethereum", a note that says it is verified and that the Ethereum node you use sees which file you open, and On, Ask and Off with On chosen. Step 2: the note goes under the name and nothing scrolls sideways. Step 3: the card says Needs setup: no Ethereum node. Step 4: the tab says it cannot check this site right now and shows nothing from Ethereum. Step 5: the tab says "Nothing here". Step 6: the row reads the same.
+  Failure:   A note cut or wrapped over the controls: the row is wider than its column. A Health card that says nothing is wrong with Helios off: the row does not use the Ethereum read it needs. A page of any content in step 4: a file was shown with no node to read it from.
+  Evidence:  A screenshot of steps 1, 3 and 4 in each theme on each system
+  Status:    open
+````
+
+````
+PT-IX-13b-4  A file of many chunks loads inside the time a mount is given, and a tunnel keeps the read to its own light client
+  Added:     2026-11-05, IX-13b, branch wip/int-IX-13b
+  Check:     That an EthFS page of about 200,000 bytes (nine chunks of up to 24,575 bytes) loads through Helios in a time a person waits for, that the loading screen stays up until it is complete, and that with a tunnel on for the site no installed Ethereum node is asked.
+  Why here:  The end-to-end spec reads a file of a few small chunks from a table; only a real light client shows how long proving nine data contracts takes, whether the mount's budget is enough, and whether the route of a tunnel keeps the read to the tunnel's own light client.
+  Setup:     A real build of this branch with Helios synced and the Nym or SOCKS5 tunnel set up in Settings > Tunnels; an installed Ethereum node as the first provider, with its own request log; an EthFS HTML file of about 200,000 bytes on mainnet (a bundled single-file site), and its pointer.
+  Steps:     1. Open `eth://0x<pointer>` with no tunnel and the installed node second, and time it. 2. Reload and time it. 3. Put the installed node first and open it again, and read the node's request log. 4. Turn the site's tunnel on from the tunnel button and open the address again, and read the node's log. 5. Turn the tunnel off.
+  Expected:  Step 1: the page loads within the time the screen showed progress for, and not before it is whole. Step 2: no slower. Step 3: the node's log holds `getBlock` once and `getCode` for the file and for each of its nine chunks, all at one block. Step 4: the page loads through the tunnel's own light client, and the installed node's log has no new request. Step 5: the next load reads as in step 3.
+  Failure:   A page cut short or a timeout page for a file that mainnet holds: the mount's budget is too short for the number of chunks. Requests in the installed node's log in step 4: the route of the tunnel does not keep an installed node out of the read. `getCode` at different blocks: the read is not pinned.
+  Evidence:  The seconds of steps 1 and 2 and the node's request log of steps 3 and 4
   Status:    open
 ````

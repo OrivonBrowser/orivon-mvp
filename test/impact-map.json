@@ -35,6 +35,7 @@
     { "prefix": "src/protocols/verifier-host", "run": ["web3", "integrations"] },
     { "prefix": "src/protocols/account-signer", "run": ["integrations"] },
     { "prefix": "src/protocols/esplora", "run": ["web3", "integrations"] },
+    { "prefix": "src/protocols/ethfs", "run": ["web3", "integrations"] },
     { "prefix": "src/protocols/nym-tunnel", "run": ["app-behaviours"] },
     { "prefix": "src/protocols/links", "run": ["app-behaviours", "window"] },
     { "prefix": "src/trust", "run": ["web3", "shell-pages"] },
