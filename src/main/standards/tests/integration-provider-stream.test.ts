@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { integrationPrincipal, type Principal } from '../../../broker/policy/principal.js'
-import type { OrivonErrorCode } from '../../../contracts/index.js'
+import { USE_LIMITS, type OrivonErrorCode } from '../../../contracts/index.js'
 import type { ToIntegration } from '../../../integrations/host-protocol.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
@@ -75,7 +75,7 @@ function hostStream (steps: ReadonlyArray<{ readonly done: boolean, readonly val
 }
 
 /** A router asking an integration provider first and a spare second; `asked` counts the calls the spare was handed. */
-function walk (answer: unknown, module: Record<string, any> = streamModuleJson()) {
+function walk (answer: unknown, module: Record<string, any> = streamModuleJson(), spares: { readonly item: unknown, readonly final: unknown } = { item: 1, final: { sent: 1 } }) {
   const view = createStandardRegistry([module as StandardModule]).asView()
   const strikes: string[] = []
   const asked = { spare: 0 }
@@ -90,7 +90,7 @@ function walk (answer: unknown, module: Record<string, any> = streamModuleJson()
     registry: view,
     strike: (_principal, reason) => { strikes.push(reason) }
   })
-  const spare: CodeProvider = { id: 'spare', name: 'spare', where: 'here', codes: [NET], call: async () => { asked.spare += 1; return (async function * () { yield 1; return { sent: 1 } })() } }
+  const spare: CodeProvider = { id: 'spare', name: 'spare', where: 'here', codes: [NET], call: async () => { asked.spare += 1; return (async function * () { yield spares.item; return spares.final })() } }
   router = createStandardRouter({ registry: view, providers: { providersFor: () => [provider, spare], coreFor: () => [] }, now: Date.now })
   return { router, strikes, asked }
 }
@@ -192,6 +192,94 @@ describe('an integration\'s stream that fails, as the router reads it', () => {
     const stream = await router.forBroker.stream(watch, never)
     expect(await stream.next()).toEqual({ done: false, value: 6 })
     expect(await stream.next()).toEqual({ done: true, value: { sent: 1 } })
+    expect(strikes).toEqual([])
+  })
+})
+
+const bytesModule = (write = false): Record<string, any> => {
+  const module = write ? writing() : streamModuleJson()
+  module.functions.watchBlocks.result = { kind: 'stream', item: { kind: 'bytes', maxBytes: 200_000 }, final: { kind: 'bytes', maxBytes: 200_000 } }
+  return module
+}
+const bytes = (length: number): Uint8Array => new Uint8Array(length)
+const item = (value: unknown): { done: false, value: unknown } => ({ done: false, value })
+const last = (value: unknown): { done: true, value: unknown } => ({ done: true, value })
+const STRIKE = 'watchBlocks streamed something that is not the shape the standard defines, or past the bytes a stream may carry'
+
+describe('an integration\'s stream that breaks the shape or the size the standard defines', () => {
+  it.each([
+    ['an item that is a string', [item('six')]],
+    ['an item outside its range', [item(-1)]],
+    ['an item that is nothing', [item(undefined)]],
+    ['a final value of the wrong shape, with no item', [last({ sent: 'many' })]]
+  ] as const)('walks on to the next provider with a strike for %s as the first read', async (_name, steps) => {
+    const { router, asked, strikes } = walk(hostStream(steps).stream)
+    const stream = await router.forBroker.stream(watch, never)
+    expect(await stream.next()).toEqual({ done: false, value: 1 })
+    expect(asked.spare).toBe(1)
+    expect(strikes).toEqual([STRIKE])
+  })
+
+  it('walks on to the next provider with a strike for a first item past the bytes one item may carry', async () => {
+    const { router, asked, strikes } = walk(hostStream([item(bytes(USE_LIMITS.streamItemBytes + 1))]).stream, bytesModule(), { item: bytes(2), final: bytes(0) })
+    const stream = await router.forBroker.stream(watch, never)
+    expect(await stream.next()).toEqual({ done: false, value: bytes(2) })
+    expect(asked.spare).toBe(1)
+    expect(strikes).toEqual([STRIKE])
+  })
+
+  it.each([
+    ['an item that breaks its shape', [item(6), item('six')]],
+    ['a final value that breaks its shape', [item(6), last({ sent: 'many' })]]
+  ] as const)('tells the asker unavailable with a strike for %s after an item, and asks no later provider', async (_name, steps) => {
+    const { router, asked, strikes } = walk(hostStream(steps).stream)
+    const stream = await router.forBroker.stream(watch, never)
+    expect(await stream.next()).toEqual({ done: false, value: 6 })
+    expect(await codeOf(stream.next())).toBe('unavailable')
+    expect(asked.spare).toBe(0)
+    expect(strikes).toEqual([STRIKE])
+  })
+
+  it('tells the asker unavailable with a strike for an item past the bytes one item may carry, after one that fits', async () => {
+    const { router, asked, strikes } = walk(hostStream([item(bytes(USE_LIMITS.streamItemBytes)), item(bytes(USE_LIMITS.streamItemBytes + 1))]).stream, bytesModule())
+    const stream = await router.forBroker.stream(watch, never)
+    expect(await stream.next()).toMatchObject({ done: false })
+    expect(await codeOf(stream.next())).toBe('unavailable')
+    expect(asked.spare).toBe(0)
+    expect(strikes).toEqual([STRIKE])
+  })
+
+  it('tells the asker unavailable with a strike for the item that takes the stream past the bytes it may carry in all', async () => {
+    const fits = USE_LIMITS.streamTotalBytes / USE_LIMITS.streamItemBytes
+    const steps = [...Array.from({ length: fits }, () => item(bytes(USE_LIMITS.streamItemBytes))), item(bytes(1))]
+    const { router, strikes } = walk(hostStream(steps).stream, bytesModule())
+    const stream = await router.forBroker.stream(watch, never)
+    for (let count = 0; count < fits; count += 1) expect(await stream.next()).toMatchObject({ done: false })
+    expect(await codeOf(stream.next())).toBe('unavailable')
+    expect(strikes).toEqual([STRIKE])
+  })
+
+  it('ends the walk with timeout, and strikes, when a function that writes streams a first item that breaks its shape', async () => {
+    const { router, asked, strikes } = walk(hostStream([item('six')]).stream, writing())
+    expect(await codeOf(router.forBroker.stream(watch, never))).toBe('timeout')
+    expect(asked.spare).toBe(0)
+    expect(strikes).toEqual([STRIKE])
+  })
+
+  it('tells the asker timeout, and strikes, when a function that writes streams an item past the bytes one item may carry', async () => {
+    const { router, strikes } = walk(hostStream([item(bytes(1)), item(bytes(USE_LIMITS.streamItemBytes + 1))]).stream, bytesModule(true))
+    const stream = await router.forBroker.stream(watch, never)
+    expect(await stream.next()).toMatchObject({ done: false })
+    expect(await codeOf(stream.next())).toBe('timeout')
+    expect(strikes).toEqual([STRIKE])
+  })
+
+  it('reads on after a final value that fits without checking what the stream says after it', async () => {
+    const { router, strikes } = walk(hostStream([item(6), last({ sent: 1 })]).stream)
+    const stream = await router.forBroker.stream(watch, never)
+    expect(await stream.next()).toEqual({ done: false, value: 6 })
+    expect(await stream.next()).toEqual({ done: true, value: { sent: 1 } })
+    expect(await stream.next()).toEqual({ done: true, value: undefined })
     expect(strikes).toEqual([])
   })
 })

@@ -292,7 +292,8 @@ rated" otherwise).
   `'invalid'`. The provider is read only when the page asks for the next item, so one that is faster than its
   reader waits for it. The asker's signal ends the stream `'closed'`, or `'denied'` when it was aborted with a
   `'denied'` error as its reason, which is how the broker says the grant was taken back. The router also ends the stream when the provider fails or
-  goes (`'unavailable'`), an item or the final value breaks its shape (`'invalid'`) or its bytes (`'limit'`),
+  goes (`'unavailable'`), an item or the final value breaks its shape (`'invalid'`) or its bytes (`'limit'`; for a provider that is an installed
+  integration the browser strikes it and tells the router `'unavailable'` instead, as for a plain answer of the wrong shape),
   `USE_LIMITS.streamIdleMs` (or the function's shorter deadline) passes with no item (`'timeout'`, the first
   item included) or `USE_LIMITS.maxStreamMs` passes in all (`'timeout'`). The provider's signal fires on every
   end but the stream's own finish, and the router then calls the iterator's `return()`, never reads it again
