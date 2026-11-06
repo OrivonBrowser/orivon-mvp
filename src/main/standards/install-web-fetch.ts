@@ -37,7 +37,7 @@ async function ask (ctx: SubsystemContext, question: ReadQuestion, signal: Abort
 }
 
 /** Makes the page reader of this process, adds its provider as one the browser answers itself, and publishes it. */
-export function installWebFetch (ctx: SubsystemContext, standards: StandardsService, env: BuiltinEnvironment): WebFetch {
+export function installWebFetch (ctx: SubsystemContext, standards: StandardsService, env: BuiltinEnvironment, profileFolder: string | undefined): WebFetch {
   let made: OwnFetch | undefined
   // The default session is the tunnel's while the whole browser is on one; this is the request used while it is not, and `ownFetch` chooses.
   const ordinary: OwnFetch = async (url, init) => {
@@ -46,7 +46,7 @@ export function installWebFetch (ctx: SubsystemContext, standards: StandardsServ
   }
   const webFetch = createWebFetch({
     env,
-    storage: ctx.privateSession ? undefined : answersFile(join(ctx.app.getPath('userData'), ANSWERS_FILE)),
+    storage: ctx.privateSession || profileFolder === undefined ? undefined : answersFile(join(profileFolder, ANSWERS_FILE)),
     host: {
       // A name asked through a tunnel is resolved at its far end, so none is looked up here; the check still judges every literal address.
       route: (routeOrigin) => ({

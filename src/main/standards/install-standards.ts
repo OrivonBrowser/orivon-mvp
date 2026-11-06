@@ -44,6 +44,8 @@ export interface InstallStandardsInputs {
   readonly nodes?: NodeSources
   /** What the person's model connections are given of the browser; without it there are none. */
   readonly models?: ModelInputs
+  /** The folder of the profile, where what the person answered about the websites a page reader may read is kept; without it the answers last for the run. */
+  readonly profileFolder?: string
   readonly now?: () => number
 }
 
@@ -57,7 +59,7 @@ function cryptoCodesOn (ctx: SubsystemContext, browserOnly: (code: string) => bo
 }
 
 /** Adds the providers the browser ships, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`. Throws when the standards have not started. */
-export function installStandards (ctx: SubsystemContext, { websiteScore, connectionScores, verifier, nodes, models, now = Date.now }: InstallStandardsInputs): void {
+export function installStandards (ctx: SubsystemContext, { websiteScore, connectionScores, verifier, nodes, models, profileFolder, now = Date.now }: InstallStandardsInputs): void {
   const standards = ctx.standards
   if (standards === undefined) throw new Error('the standards have not started')
   // Read at each call: the routes may be published after the standards.
@@ -93,7 +95,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   // Content a page fetches by its address is read by the browser through the person's rows for its type, never by a provider an integration adds.
   standards.providers.add(createDataFetchProvider(verifier, env), { core: true })
   // A public page is read as text by the browser too, for an integration that asks, after the person said yes to its website.
-  installWebFetch(ctx, standards, env)
+  installWebFetch(ctx, standards, env, profileFolder)
   rateBuiltins(standards.connectionLevels)
   standards.connectionLevels.attach(connectionSourceOf(ctx, connectionScores))
 
