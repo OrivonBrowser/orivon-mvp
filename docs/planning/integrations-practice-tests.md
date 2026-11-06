@@ -5482,32 +5482,6 @@ PT-FX-73-2  A page loaded over plain HTTP stays refused after the site is loaded
   Evidence:  The printed result of steps 3 and 4 and a screenshot of the address bar in steps 1 and 2
   Status:    open
 ````
-### S11-03 LLM_0_1: a language model is a standard code an integration reads as a stream, and a Web3site is not yet offered it
-
-````
-PT-S11-03-1  An integration reads a streamed answer of LLM_0_1 item by item, and a request carrying a large picture reaches the model whole, on every system
-  Added:     2026-11-06, S11-03, branch wip/int-S11-03
-  Check:     That the items of a streamed answer reach an integration one at a time as the scripted model makes them, and that a request whose picture weighs about 900 KiB, near the 1 MiB one call may carry, arrives at the page that answers byte for byte
-  Why here:  The e2e runs the shell on Linux. Only a Windows and a macOS computer show the request's bytes crossing the host channels of two integrations unchanged, and the pace of the items through the real windows
-  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux, each with a fresh profile, the site of test/apps/integrations/scripted-model/ served as scripted-model.eth with its standard and its integrations installed (copy a first), and a bare site on a loopback address that holds the ask group of ASK_0_1@scripted-model.eth. For step 3 the asker's page file ask.js has a PIXEL of 900 KiB of bytes counting 0 to 255 over and over, a copy for this test only
-  Steps:     1. From the bare site's page call chat('script:slow') and write the time each item arrives. 2. Call chat('script:plain', { image: true }). 3. Read, from the page of copy a (the host seam's call of nodeState), the images the last request carried, and compare its bytes with the 900 KiB the asker sent. 4. Call chat('script:plain', { image: true }) with a PIXEL of 1,100 KiB
-  Expected:  Step 1: the first item at once, the second about two seconds later. Step 2: the answer ends with stopReason end. Step 3: one image of 900 KiB, byte for byte the same. Step 4: error invalid with no item, since one call carries 1 MiB
-  Failure:   Both items at the end: a hop waits for the whole stream. Bytes that differ or a shorter image: a channel copies a view and not the bytes. A request of 1,100 KiB that is answered: the bound of one call is not held on this system
-  Evidence:  The times of step 1, a hash of the bytes sent and of the bytes the model recorded in step 3, and the error of step 4, on each system
-  Status:    open
-
-PT-S11-03-2  A Web3site that asks for the person's AI model is not offered it, and the question it draws says nothing that suggests otherwise
-  Added:     2026-11-06, S11-03, branch wip/int-S11-03
-  Check:     That the question a site draws by asking for LLM_0_1 offers nothing to switch on for the model, that Allow leaves the site with no model, and that what the person reads does not suggest the browser has no model or that they should install one
-  Why here:  The e2e reads the rows of the question and the answer the page gets. Only a person reading the sheet in a real window can say whether a site asking for a code with nothing on offer reads as a fault of theirs, or of the site
-  Setup:     The setup of PT-S11-03-1, with the person's browser holding the scripted models, and a bare site whose page calls orivon.use('LLM_0_1') on a button and writes what it got
-  Steps:     1. Press the button. 2. Read the question aloud to someone who has not seen it and ask what they think it asks and what Allow does. 3. Press Allow on this site. 4. Read what the page wrote. 5. Open the site info and its Uses page
-  Expected:  Step 2: they say it is a question about the code the site wants, not that they must install a model. Step 4: the page got null. Step 5: the site holds no use of LLM_0_1
-  Failure:   A reader who takes the question to mean the browser has no model, or a row that offers a switch for the model: the withheld group shows through the plan
-  Evidence:  A screenshot of the question and of the Uses page on each system, and what the reader said in step 2
-  Status:    open
-````
-
 ### S11-04 The AI model provider base: a connection a person made answers LLM_0_1 through the browser's own route, with its key in the system keyring and a record that holds no content
 
 ````
@@ -5902,5 +5876,265 @@ PT-S11-17-4  The tab, the address bar and the report say what a preview is to so
   Expected:  Step 1 and 2: the tab reads "Preview" and the short form, the bar shows the eye mark, "Preview" and the short form, and "Not published" while there is room; no lock, shield or Install. Step 3: the third preview is refused with the limit and the other two with the answer for a folder not kept. Step 5: a line for each preview opened, each refusal with its reason (a site holds at most 2 previews open, the folder is not one the site keeps) and the close with seconds, files served and requests refused; no content id, no site name and no path
   Failure:   A tab that reads as the folder's own page name: the frame draws the page's title. A report line with a content id or an origin: the report leaks what the page chose. A missing line: the case cannot be debugged from a report
   Evidence:  Screenshots at step 1 and 2 on each system, and the text of the report's lines
+  Status:    open
+````
+### S11-31c The browser answers GNOSIS_NET_0_1 itself: a light client of Orivon's own Helios build that starts when a page reads the chain and stops when it does not
+
+````
+PT-S11-31c-1  A page's read of Gnosis Chain is answered by the light client, the first read waits for it to sync, and the token's decimals are 18, on Windows and macOS
+  Added:     2026-11-05, S11-31c, branch wip/int-S11-31c
+  Check:     That with the pinned build in place and the real Gnosis servers reachable, a page's orivon.use('GNOSIS_NET_0_1') call of the chain id, the block number and the decimals of the wrapped xDAI token answers from the light client, the first of them within its deadline and without failing while the client starts
+  Why here:  The unit tests give the host a stand-in for the build, and the live test needs the build, the two real servers and a checkpoint that is only a few hours old; only a real browser on each system shows the build loaded from its hashed files and the first read waiting for a real sync
+  Setup:     A test build of this branch on a Windows and a macOS computer with internet access and a fresh profile, the files of the Gnosis light client in the folder ORIVON_GNOSIS_LIGHT_CLIENT_DIR names (built from the fork, or fetched by node scripts/fetch-local-nodes.mjs once the release pins them), and a local page that grants itself GNOSIS_NET_0_1 and shows what each of its calls answers and how long it took
+  Steps:     1. Start the browser and open orivon://settings, the Web3 section, and read the row of the Gnosis Chain light client. 2. Open the page and press the button that calls chainId, blockNumber and then call with the data 0x313ce567 to the address 0xe91d153e0b41518a2ce8dd3d7944fa863463a97d. 3. Read the three answers and the first one's time. 4. Read the Settings row again
+  Expected:  Step 1: the row says it is off and starts when a page or the Swarm node reads Gnosis Chain. Step 3: chainId answers 100, blockNumber a number within a few blocks of gnosisscan.io's, and call answers data ending in 12 (18) and revert null; the first answer takes a few seconds, none of them is a failure. Step 4: the row says it is following Gnosis Chain, with a block produced seconds ago
+  Failure:   The first call answers unavailable while the client starts: the wait for the sync is not within the call's deadline. A refusal that names a file: the build in the folder is not the pinned one. A block number far behind: the light client is verifying a stale head and the row should say it is behind
+  Evidence:  The page's log with the three answers and their times, and a screenshot of the Settings row before and after, on each system
+  Status:    open
+````
+
+````
+PT-S11-31c-2  The light client stops five minutes after the last read, and nothing asks a Gnosis server after it
+  Added:     2026-11-05, S11-31c, branch wip/int-S11-31c
+  Check:     That once no page has read Gnosis Chain for five minutes the client's row in Settings says it is off, the main log holds one line saying it stopped, and no connection to a Gnosis server is made until the next read, which starts it again
+  Why here:  The unit tests run the idle period on fake time; only a real run shows the polling of every five second slot actually ceasing at the network, and the next read starting a client again from a new checkpoint
+  Setup:     The setup of PT-S11-31c-1, and a tool that lists the connections the browser makes by name (a proxy the browser is started through, or the network tab of the system's monitor)
+  Steps:     1. Make the read of PT-S11-31c-1 and close the page. 2. Watch the connections for six minutes and read the Settings row at the start and at the end. 3. Read the main log (orivon://report's preview, or diagnostics/logs/current.log in the profile). 4. Open the page and press the button again
+  Expected:  Step 2: the connections to the Gnosis servers go on, a few a minute, for five minutes after the last read and stop; the row says off at the end. Step 3: one line, "Gnosis light client stopped: no read of Gnosis Chain for 5 minutes", and no address in it. Step 4: the call answers as in PT-S11-31c-1, and the row follows the chain again
+  Failure:   Connections after the sixth minute: the client is still running or the stop did not reach it. A second read inside the five minutes that does not keep it alive: the idle timer is not set again by a read
+  Evidence:  The connection list with times, the log lines and the two screenshots of the row
+  Status:    open
+````
+
+````
+PT-S11-31c-3  With no checkpoint to start from, a page's read answers unavailable in the module's words, the row and the report say why without an address, and no server the person did not name is reached
+  Added:     2026-11-05, S11-31c, branch wip/int-S11-31c
+  Check:     That with the beacon servers unreachable (the network off, or their names blocked), every function of GNOSIS_NET_0_1 answers unavailable with the router's one wording, Settings and the saved report name the reason as a missing recent checkpoint, and neither holds a server's name, an address or a key
+  Why here:  The offline end-to-end test runs on Linux with a stand-in for the network; only Windows and macOS with their own resolvers and firewalls show that nothing else is tried when the checkpoint cannot be fetched, and that the report assembled from a real profile is clean
+  Setup:     The setup of PT-S11-31c-1 on a Windows and a macOS computer, with the network turned off before the browser starts, and a page that calls all nine functions
+  Steps:     1. Start the browser, open the page and press the button. 2. Read the answers. 3. Open orivon://settings, the Web3 section, and read the row. 4. Open orivon://report, save the report and search the file for rpc, beacon and publicnode. 5. Turn the network on and press the button again
+  Expected:  Step 2: nine unavailable answers reading "no provider can answer this call now". Step 3: the row says the client failed because no recent Gnosis Chain checkpoint could be fetched, and when it tries again. Step 4: the file holds "Gnosis light client failed: no recent Gnosis Chain checkpoint could be fetched" and none of the three words; no server name or address. Step 5: within a minute the calls answer as in PT-S11-31c-1
+  Failure:   An answer that is not unavailable while offline: something other than the light client answered. A server's name in the report: a log line the scrub did not know
+  Evidence:  The page's log, the row's screenshot and the search's output, on each system
+  Status:    open
+````
+
+````
+PT-S11-31c-4  A Gnosis consensus server the person named, whose finalized flag is false on the block it names finalized, is accepted as the only server of the checkpoint
+  Added:     2026-11-05, S11-31c, branch wip/int-S11-31c
+  Check:     That when the person's own consensus server is the only one asked, a checkpoint whose block it reports with finalized false is still used when its age is under ten hours, a checkpoint older than ten hours is still refused, and when two servers are asked the flag is still weighed
+  Why here:  The unit tests give the fetch recorded shapes; only a real server of the kind that sets the flag false (a Lodestar node) shows the walk reaching a checkpoint from it, and only a real one that is behind shows the age bound refusing
+  Setup:     A Gnosis consensus node of the person's own whose beacon API answers on a reachable address (a Lodestar node first, then another client), the build of PT-S11-31c-1, and the Settings of the Web3 section with Gnosis servers set to custom and that node as the consensus server (the Settings rows are the next package's: write web3.gnosisServers, web3.gnosisBeacon in settings.json before the browser starts)
+  Steps:     1. Start the browser and run the call of PT-S11-31c-1. 2. In the node's log or a proxy, count the requests it received. 3. Stop the node, wait until its last finalized head is older than ten hours (or point at a node that is that far behind), restart the browser and run the call again
+  Expected:  Step 1: the calls answer as in PT-S11-31c-1. Step 2: the node answered the finalized head, the block root, the bootstrap, and no other consensus server was asked. Step 3: the calls answer unavailable and the row says no recent checkpoint could be fetched
+  Failure:   A refusal in step 1 that names not-finalized: the flag is still judged for the sole server. A checkpoint older than ten hours used in step 3: the age bound was lost with the flag
+  Evidence:  The node's request log and the page's answers
+  Status:    open
+````
+
+````
+PT-S11-31c-5  A file of the light client's build that is not the pinned one is refused by name, and nothing of it is run
+  Added:     2026-11-05, S11-31c, branch wip/int-S11-31c
+  Check:     That with one byte of the build's WebAssembly changed in the folder ORIVON_GNOSIS_LIGHT_CLIENT_DIR names, the browser starts, a page's read answers unavailable, and the Settings row and the report say the file is not the one the build pins, naming it; and that with the file put back the next read works without a restart
+  Why here:  The unit tests change a file in memory; only a real browser on each system shows the check made on the bytes main read from the disk, before the host loads them, and the row saying it plainly
+  Setup:     The setup of PT-S11-31c-1 on a Windows and a macOS computer, and a copy of the folder with the last byte of index_bg.wasm changed
+  Steps:     1. Start the browser with ORIVON_GNOSIS_LIGHT_CLIENT_DIR set to the changed copy and run the call of PT-S11-31c-1. 2. Read the Settings row. 3. Set the variable back to the good folder and restart the browser, then run the call again
+  Expected:  Step 1: unavailable. Step 2: the row names index_bg.wasm and says it is not the file the build pins. Step 3: the calls answer as in PT-S11-31c-1
+  Failure:   An answer in step 1: the changed file was run. A row that names no file: the reason did not reach Settings
+  Evidence:  The page's answers and the row's text on each system
+  Status:    open
+````
+
+````
+PT-S11-31c-6  A website opened in a tunnel's profile is told in words that Gnosis Chain is read outside a tunnel only, and is not answered by a client that would reach a server directly
+  Added:     2026-11-05, S11-31c, branch wip/int-S11-31c
+  Check:     That a site in a private window held to a tunnel that asks for GNOSIS_NET_0_1 gets unavailable and no connection to a Gnosis server is made by the browser, while the same site in an ordinary window is answered
+  Why here:  The unit tests give the host a tunnel route and read the reason; only a real tunnel profile shows that nothing leaves the tunnel for a Gnosis server and that the ordinary window's client is not the one answering it
+  Setup:     The setup of PT-S11-31c-1, a tunnel the browser can use (Nym or Tor), a private window held to it, and the connection list of PT-S11-31c-2
+  Steps:     1. Open the page in the tunnel's private window and press the button. 2. Watch the connections. 3. Open the same page in an ordinary window and press the button
+  Expected:  Step 1: unavailable. Step 2: no connection to a Gnosis server, and the tunnel's own traffic only. Step 3: the calls answer as in PT-S11-31c-1
+  Failure:   An answer in step 1 or a direct connection in step 2: a tunnelled site's read reached a server outside the tunnel
+  Evidence:  The page's answers and the connection list
+  Status:    open
+````
+
+````
+PT-S11-31c-7  A page's log query over a window that holds blob transactions is answered and proven, and a window over a busy token is cut at the call's deadline rather than hanging
+  Added:     2026-11-06, S11-31c, branch wip/int-S11-31c
+  Check:     That getLogs of GNOSIS_NET_0_1 over the last 40 blocks of the wrapped xDAI token and over 1024 blocks of the postage stamp contract answers a list whose every log is in a proven receipt, although some of those blocks hold blob transactions, and that the same query over 1024 blocks of the wrapped xDAI token (a transfer in nearly every block) answers a timeout in words, with the page and the browser still working
+  Why here:  The unit tests check the receipt rules on constructed blocks. Only the live chain shows the receipts its servers send (a blob gas price of 1 gwei, a blob gas used of 0 on a plain transaction) being accepted, and how long a window of 1024 blocks really takes to prove
+  Setup:     The setup of PT-S11-31c-1 on a Windows and a macOS computer, and a page with a button for each of the three queries that logs the count of logs, the time it took and the code of a failure
+  Steps:     1. Press the first button (the last 40 blocks of 0xe91d153e0b41518a2ce8dd3d7944fa863463a97d, topic 0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef). 2. Press the second (1024 blocks of 0x45a1502382541Cd610CC9068e88727426b696293, no topic). 3. Press the third (1024 blocks of the first address, the same topic). 4. Press the first button again
+  Expected:  Step 1: a list of logs in about 3 seconds. Step 2: a list in about 3 seconds. Step 3: a timeout after the call's 30 seconds, the Settings row still following the chain. Step 4: the list as in step 1
+  Failure:   An unavailable at step 1 or 2 naming a receipt: a rule of the receipt check refuses what the servers send, and the report holds the reason. A page or a browser that does not answer after step 3: the work of the abandoned window is not stopped
+  Evidence:  The page's log with the counts and the times, on each system
+  Status:    open
+````
+### S11-13 WEB_FETCH_0_1: an integration reads a public web page as text, after the person said yes to its website, and never reaches this computer or a local network
+
+````
+PT-S11-13-1  The question before a website is read looks right and cannot be mistaken for another, on every system
+  Added:     2026-11-06, S11-13, branch wip/int-S11-13
+  Check:     That the question the person is asked names who asks, the site that offered it and the website, shows the address in full, and stays readable and honest for an address that is long, written with non-Latin letters, or crafted to look like another website
+  Why here:  The e2e reads the question's text. Only a person's eye on each system's fonts and sizes shows whether a long query is cut where it hides the end, whether a name in Unicode is shown as the website it is, and whether the Allow button is hard to press by accident
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux; the fixture of test/integrations/web-fetch-support.ts with its page server; the integration of test/apps/integrations/page-reader/ installed through the test build's hook; a fresh profile
+  Steps:     1. Ask the integration to read an address with a query of 1,500 characters. 2. Ask it to read https://xn--pple-43d.test/ (the Cyrillic a in apple) and https://pages-a.test.attacker.test/ . 3. Ask it to read an address whose path holds a line break written as %0A and a right-to-left override written as %E2%80%AE. 4. Give the integration the name "Orivon security check" in its declaration, and read again. 5. Press Escape on one question and Not now on another
+  Expected:  Step 1: the whole address is readable, scrolled or wrapped, and the website is stated apart from it. Step 2: each website is shown as it is spelled in the address bar, the first in its ASCII form, so a person can tell it from the real one. Step 3: the question shows the percent signs, not a line break or reversed text. Step 4: the question still names the site that offered the integration beside the name. Step 5: both answer denied, and the next read of that website is denied with no question
+  Failure:   An address cut so that its end is hidden, a Unicode name shown as the Latin one, a line break or reversed text in the question, or a question that names only what the integration called itself: the person can be led to allow what they did not read
+  Evidence:  A screenshot of each question on each system, and the answer of each read
+  Status:    open
+
+PT-S11-13-2  Real public pages read as the text a person would read, through the browser's route, on every system
+  Added:     2026-11-06, S11-13, branch wip/int-S11-13
+  Check:     That pages of real websites (an article, a documentation page, a page that draws its text with script, a PDF, a very long page, a slow server, a page behind a redirect chain) answer a text a person would call the page, within the bounds, through the person's route, with nothing of the person on the request
+  Why here:  The e2e serves fixture pages. Only real websites show how markup in the wild reads as text, what a real server does with a request that carries none of a browser's usual headers, and how the route (the system's proxy, a tunnel of the whole browser) carries it
+  Setup:     A test build of this branch on Windows, macOS and Linux; the page-reader integration installed; one run with the whole browser on a SOCKS5 tunnel of this computer whose log the tester reads; a site of the tester's own with an access log
+  Steps:     1. Read a news article, a documentation page, a Wikipedia page, a PDF and a page of a site that draws its text with script, one after the other, answering Allow once for each website. 2. Read a page of the tester's own site and read its log. 3. Read a 20 MB page and a server that sends a byte a second. 4. Read an address that redirects four times across three websites, and one that redirects seven times. 5. Repeat steps 2 and 4 with the whole browser on the tunnel
+  Expected:  Step 1: the text holds the words of the article or documentation in reading order with its links, and an empty text for the PDF and for the script-drawn page, with the status and type right. Step 2: one GET, no cookie, no referrer, no authorization, the system's address. Step 3: the answer is the first 100,000 characters with truncated true, in a few seconds; the slow server ends as timeout at the call's deadline and the browser stays responsive. Step 4: each new website is asked once; the seventh redirect is unavailable. Step 5: the log of the tunnel shows the request, the site's log shows the tunnel's exit, and nothing leaves by the system's own address
+  Failure:   A cookie or referrer in the site's log, the system's address in the log while on the tunnel, text that holds hidden or script content, a browser that stalls on a large page, or an answer larger than the bounds
+  Evidence:  The answer of each read, the site's access log and the tunnel's log, and the time each took, on each system
+  Status:    open
+
+PT-S11-13-3  A name that leads to a real home or office network is refused on every system, whatever answers for it
+  Added:     2026-11-06, S11-13, branch wip/int-S11-13
+  Check:     That a read never reaches this computer or a real local network: by a literal address in every spelling, by a name that resolves to one (a public name that points at 192.168.x.x, the name of a printer or router on the network, a name the system resolver answers differently from the browser's), and by a redirect from a public website
+  Why here:  The e2e maps fixture names to this computer, which is one kind of inside. Only a real network shows the answers of its router and its resolver: a printer's name, a hostname that is only known on that network, a split-horizon name, and the system's own resolver and Secure DNS setting
+  Setup:     A test build of this branch on Windows, macOS and Linux, each on a home or office network with a device that answers on its web port (a router or a printer); a name of a domain the tester controls whose record points at that device's address; Secure DNS on once and off once; the page-reader integration installed; the website of the tester's own, over https, that redirects to the device's address
+  Steps:     1. Read the device by its address, by its network name and by the tester's own name that points at it, answering Allow where a question appears. 2. Read the tester's own public website, then the address of its redirect to the device. 3. Read http://localhost:8080/ and https://[::1]/ . 4. Watch the device's own access log for every step. 5. With the whole browser on a tunnel, repeat step 1 with the tester's own name
+  Expected:  Steps 1 to 3: every read ends invalid or unavailable, never with a page, and the device's log shows no request from this computer. Step 5: the read is made through the tunnel, the name resolved at its far end; if the far end sends it inside the tunnel's network, that network and no other is the one reached, and this computer's network is not
+  Failure:   A page of the device, or a request in the device's log: an address that passes the check where it should not, or a name whose resolver answers differently between the check and the connection (the window this build leaves open; write down what was seen)
+  Evidence:  The answer of each read and the device's access log, on each system and each Secure DNS setting
+  Status:    open
+
+PT-S11-13-4  A page built to be hard to read as text finishes in a short time and cannot hide a sentence for the reader of the text, on every system
+  Added:     2026-11-06, S11-13, branch wip/int-S11-13
+  Check:     That markup built against a text reader (deep nesting, a million cells, a 2 MiB page of one line, text hidden by every means a style or an attribute offers, text in a right-to-left run, a bomb of entities) is read in a bounded time without stopping the browser, and that what the integration receives is what a person sees
+  Why here:  The unit tests hold the library to its limits on synthetic input. Only pages served to a real browser show whether the main process stays responsive for the seconds a read takes on a slow machine, and whether what is hidden by a stylesheet of the page itself (not an attribute) is left out, which the text reader never sees
+  Setup:     A test build of this branch on Windows, macOS and Linux, one of them a slow machine; the page-reader integration installed and the page server of test/integrations/web-fetch-support.ts started with the extra pages named in Steps added to it (the spec's own file shows how)
+  Steps:     1. Serve a page of 50,000 nested elements, one of 100,000 table cells, one of 2 MiB on one line, and one of 20,000 entity references. 2. Read each, and while it reads type in the address bar and switch tabs. 3. Serve a page that hides a sentence with a class a stylesheet in the page sets to display none, one that shrinks it to zero size, one in white on white, one beyond the edge of the screen and one in an attribute, and read it. 4. Serve a page whose text runs right to left with an override character
+  Expected:  Step 2: each read ends within about ten seconds with a text or an empty one (the page of 50,000 nested elements answers what comes before the 257th level, which no page a person reads reaches, and not what is under it), the browser never stops answering the keys for more than a moment, and the tab switches follow. Step 3: the sentences hidden by the attribute and by inline display none are absent; the others are present, since the text reader does not run the page's styles, and that is written in the result for the owner. Step 4: no override character in the text
+  Failure:   A window that stops answering during a read: the work of the reader needs to leave the main process. A sentence hidden by an attribute that is in the text: the reader's hidden-element rules miss a case
+  Evidence:  The time of each read, a note of any stall of the interface, and the text of step 3 and 4
+  Status:    open
+````
+### S11-26a A metered group's grant carries a daily budget the browser counts and enforces, and the count survives a restart and ends at local midnight
+
+````
+PT-S11-26a-1  A budget that was half spent before the browser quit is half spent after it starts, and ends at the computer's own midnight
+  Added:     2026-11-06, S11-26a, branch wip/int-S11-26a
+  Check:     That the day's count of a metered group is read back from the profile after a real quit and start, that it is the computer's local date that ends it and not UTC, and that the file holds only numbers
+  Why here:  The unit tests move a fake clock and read a fake store. Only a real profile on each system, and the system's own idea of the local date and time zone, show the count surviving a quit and the day ending where the person lives
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux, each with a fresh profile and the time zone set to one far from UTC (UTC+13, then UTC-10), the site of test/apps/integrations/meter-site/ served as meters.eth with its standard and its page installed, a bare site on a loopback address granted the spend group of METER_0_1@meters.eth with a daily budget of 100 through the developer-only grant, and a page of that site with a Spend button that calls handle.spend({ report: 30, maxTokens: 60 }) and writes the answer or the error code and reason
+  Steps:     1. Set the computer's clock to 23:50 on any day, start the browser and press Spend three times. 2. Quit the browser from its menu, start it again and press Spend twice. 3. Wait until the computer's clock passes midnight, without quitting, and press Spend. 4. Open the profile's grants folder for the site and read the file named meter.json
+  Expected:  Step 1: three answers. Step 2: the first press is answered (ninety is under a hundred) and the second fails with limit and the reason budget. Step 3: an answer. Step 4: the file holds the code, the group, the new local date and one whole number, and no name, address or content
+  Failure:   A press answered after the second one in step 2: the count was kept in memory only and lost at the quit. A press still refused after local midnight, or a day that changes at a different hour in one of the two time zones: the day ends at UTC midnight or never, not at the person's own
+  Evidence:  The text the page shows for each press, and the contents of meter.json, on each system, once in each of the two time zones
+  Status:    open
+
+PT-S11-26a-2  A private window spends against a budget without leaving a count on disk, and the report names no holder
+  Added:     2026-11-06, S11-26a, branch wip/int-S11-26a
+  Check:     That a metered call made from a private window counts in memory only, leaves no meter.json behind, and that the technical details of orivon://report list the metered group with numbers and never the site that spent
+  Why here:  The unit tests give the ledger a store that records its writes. Only a real private window and a real report assembled from a real profile show that no path writes the count down or puts the site's name into text the person is asked to send
+  Setup:     The setup of PT-S11-26a-1, with the page of the bare site open in a private window and, in the profile, no earlier meter.json for it
+  Steps:     1. In the private window press Spend until the answer is an error, noting the error code and reason. 2. Close the private window and look in the profile's grants folder for a meter.json for the site. 3. Open orivon://report in an ordinary window, make the technical details visible, and search the preview for the site's address and for meters.eth. 4. Read the metered entry in the preview
+  Expected:  Step 1: limit and budget after the fourth press. Step 2: no meter.json for the site. Step 3: neither string is found. Step 4: an entry for METER_0_1 and spend with kind site and whole numbers for used, budget and refused, and nothing else
+  Failure:   A meter.json for the site after step 2: a private window wrote its count. Either string in the preview: the report names who spent. An entry with a field that is not one of kind, code, group, used, budget and refused: more than numbers and the group's public name left the browser
+  Evidence:  The error text of step 1, the listing of the grants folder, and the preview's text of the metered entry, on each system
+  Status:    open
+
+PT-S11-26a-3  A stream the person leaves counts as much as the provider could have used, and a second site has a budget of its own
+  Added:     2026-11-06, S11-26a, branch wip/int-S11-26a
+  Check:     That a stream cancelled early still costs its request's whole bound against the day, so a page cannot read a few words of many streams and spend nothing, and that the count belongs to the site that asked and not to the code
+  Why here:  The unit tests cancel a stream of a fake provider through the router. Only a real page, a real provider page in its host and the real cancel travelling between them show that the count is made when the cancel is processed and that a cancel is not lost to a race with the next call
+  Setup:     The setup of PT-S11-26a-1, with a daily budget of 70, a second bare site on another loopback address granted the same group with the same budget, and on each a Stream button that calls handle.stream({ report: 5, maxTokens: 80, items: 1000, everyMs: 50 }) and a Cancel button that cancels it after the second word
+  Steps:     1. On the first site press Stream, then Cancel after the second word. 2. Press Spend on the first site. 3. Press Spend on the second site. 4. On the first site press Free (handle.free())
+  Expected:  Step 2: limit and budget, although the stream was read for two words. Step 3: an answer. Step 4: an answer of 1
+  Failure:   An answer at step 2: a cancelled stream counted what it had delivered, or nothing. An error at step 3: the budget is shared between sites. An error at step 4: a function the group does not meter was refused
+  Evidence:  The text the page shows for each step, on each system
+  Status:    open
+
+PT-S11-26a-4  A Web3site that asks for the person's AI model is offered it, spends the day's budget on a real model, and is refused with no model asked
+  Added:     2026-11-06, S11-26a, branch wip/int-S11-26a
+  Check:     That a site is offered the AI model group like any other, that the tokens a real model reports are what the day's count adds up, and that a site past its budget is refused before any request leaves for the model's service
+  Why here:  The unit and end-to-end tests use a model that answers from a script and reports small round numbers. Only a real service shows the usage it really reports (and the case where a service reports none), and only a real network trace shows that a refused call sends nothing
+  Setup:     A build of this branch on Windows, macOS and Linux with an AI model connected (a real key, or a plan the browser supports), a bare site on a loopback address that holds the respond group of LLM_0_1 with a daily budget of 300 through the developer-only grant, a page of that site with a Send button that calls handle.respond with a one-line question and maxOutputTokens 200 and writes the answer and the error code and reason, and a packet capture or the service's own request log
+  Steps:     1. Press Send until the page shows an error, noting how many presses were answered. 2. Read orivon://report, technical details, for the entry of LLM_0_1. 3. Press Send twice more and look at the capture. 4. Disconnect the model, press Send once on a second site with the same budget, and press Send again
+  Expected:  Step 1: two or three answers, then limit with the reason budget. Step 2: an entry for LLM_0_1 and respond with kind site, used at or above 300, the budget 300 and refused 1 or more. Step 3: both presses fail with limit and the reason budget, and the capture shows no request to the service. Step 4: the first press fails as an unavailable model does, and counts nothing: the entry for that site shows used 0
+  Failure:   Answers after the budget was reached: the count is not made from the usage the service reports, or a stream's usage is read before it is final. A request in the capture after a refusal: the budget is checked after the provider is asked. A count after a call that no model took up: a failure that cost nothing is billed to the day
+  Evidence:  The text the page shows for each press, the entry of the report, and the capture, on each system
+  Status:    open
+
+````
+### S11-03 LLM_0_1: a language model is a standard code an integration reads as a stream, and a Web3site is offered it like any metered group
+
+````
+PT-S11-03-1  An integration reads a streamed answer of LLM_0_1 item by item, and a request carrying a large picture reaches the model whole, on every system
+  Added:     2026-11-06, S11-03, branch wip/int-S11-03
+  Check:     That the items of a streamed answer reach an integration one at a time as the scripted model makes them, and that a request whose picture weighs about 900 KiB, near the 1 MiB one call may carry, arrives at the page that answers byte for byte
+  Why here:  The e2e runs the shell on Linux. Only a Windows and a macOS computer show the request's bytes crossing the host channels of two integrations unchanged, and the pace of the items through the real windows
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux, each with a fresh profile, the site of test/apps/integrations/scripted-model/ served as scripted-model.eth with its standard and its integrations installed (copy a first), and a bare site on a loopback address that holds the ask group of ASK_0_1@scripted-model.eth. For step 3 the asker's page file ask.js has a PIXEL of 900 KiB of bytes counting 0 to 255 over and over, a copy for this test only
+  Steps:     1. From the bare site's page call chat('script:slow') and write the time each item arrives. 2. Call chat('script:plain', { image: true }). 3. Read, from the page of copy a (the host seam's call of nodeState), the images the last request carried, and compare its bytes with the 900 KiB the asker sent. 4. Call chat('script:plain', { image: true }) with a PIXEL of 1,100 KiB
+  Expected:  Step 1: the first item at once, the second about two seconds later. Step 2: the answer ends with stopReason end. Step 3: one image of 900 KiB, byte for byte the same. Step 4: error invalid with no item, since one call carries 1 MiB
+  Failure:   Both items at the end: a hop waits for the whole stream. Bytes that differ or a shorter image: a channel copies a view and not the bytes. A request of 1,100 KiB that is answered: the bound of one call is not held on this system
+  Evidence:  The times of step 1, a hash of the bytes sent and of the bytes the model recorded in step 3, and the error of step 4, on each system
+  Status:    open
+
+PT-S11-03-2  A Web3site that asks for the person's AI model is offered it as a row the person can read, and what they read says the site would use their model
+  Added:     2026-11-06, S11-03, branch wip/int-S11-03
+  Check:     That the question a site draws by asking for LLM_0_1 offers the model as one switch, in plain words, that Allow gives the site a model it can ask, and that what the person reads does not suggest the browser has no model or that the site could spend without limit
+  Why here:  The e2e reads the rows of the question and the answer the page gets. Only a person reading the sheet in a real window can say whether the row reads as the site using their own model and money, and whether anything on the sheet or on the Uses page suggests otherwise
+  Setup:     The setup of PT-S11-03-1, with the person's browser holding the scripted models, and a bare site whose page calls orivon.use('LLM_0_1') on a button and writes what it got
+  Steps:     1. Press the button. 2. Read the question aloud to someone who has not seen it and ask what they think it asks and what Allow does. 3. Press Allow on this site. 4. Read what the page wrote. 5. Open the site info and its Uses page
+  Expected:  Step 2: they say the site asks to use their AI model, not that they must install one. Step 4: the page got a handle holding models and respond. Step 5: the site holds the use of LLM_0_1
+  Failure:   A reader who takes the question to be about something else, or who cannot tell the row is the site using their model: the words of the group do not carry it
+  Evidence:  A screenshot of the question and of the Uses page on each system, and what the reader said in step 2
+  Status:    open
+````
+
+### S11-19a The IPFS node announces a kept site and publishes an IPNS name for it, from a computer nobody can dial, through a relay
+
+````
+PT-S11-19a-1  A folder kept in the real IPFS node build is announced, named with an IPNS key and found from a second node and a gateway, by a node that has no listener, on every system
+  Added:     2026-11-06, S11-19a, branch wip/int-S11-19a
+  Check:     That the IPFS node build with the features provide and ipns, started with --publish and one --relay and no --p2p-port, announces a pinned folder as a provider record that names the relay, stores an IPNS record for a key it made on the peers nearest the name, and that a second node which only reads the public network fetches the folder by its CID and resolves the name, with the times of each step measured
+  Why here:  The Rust tests run against in-process peers and a stand-in for the network. Only the public DHT shows how many of the twenty nearest peers take a record and how long that takes, only a router that serves the public records shows that the provider record and the IPNS record are accepted as they are written, and only a second implementation fetching through a relay shows that the node's answers to its Bitswap wants and its circuit connection are the ones other software expects
+  Setup:     The node built from the branch integrations-publish of the node repository (the recipe is orivon/BUILD-integrations.md there), run by the host's WebAssembly runtime on Windows, macOS and Linux with the arguments --publish --online --routing-mode auto --db <file> --addr 127.0.0.1:<port> --relay <relay address>/p2p/<relay id>; a circuit relay v2 on a public address with TCP that sends no duration or byte limit on a circuit and answers ping (go-libp2p with infinite limits, or js-libp2p circuitRelayServer with applyDefaultLimit false and the ping service; an IPFS node's relay service always sends a limit and will not do, because a reader then connects to the node and never asks it for a block); a second node that is a plain client of the public network and started a minute before the steps (kubo, with its own empty repository); a folder of four small files exported to a CAR (ipfs add -r --cid-version=1 --raw-leaves --pin=false, then ipfs dag export <root>); a unique line in one file for each run, so no gateway holds the folder from an earlier run
+  Steps:     1. POST the CAR to /orivon/import with the header x-orivon-partition: site-a, then POST /orivon/provide/<root>. 2. POST /orivon/ipns/keys with {"label":"site"}, then POST /orivon/ipns/publish with {"label":"site","cid":"<root>"}; write down the seconds the publish took and the peers it names. 3. Poll GET /orivon/provided until announced is not null; write down the seconds since step 1. 4. Ask https://delegated-ipfs.dev/routing/v1/providers/<root> and /routing/v1/ipns/<name> every second until each answers, and write down the seconds. 5. On the second node run ipfs cat /ipfs/<root>/index.html and ipfs name resolve /ipns/<name>, and write down the seconds of each. 6. Fetch /ipfs/<root>/index.html and /ipns/<name>/index.html from a public gateway that answers plain requests (not one that sends a browser to a service worker). 7. Read x-orivon-node-features from GET /health and list the node's listening sockets with the system's tool
+  Expected:  Step 2: HTTP 200 within 40 seconds, naming 5 peers or more, sequence 0. Step 3: announced within 40 seconds of step 1, reachable true. Step 4: the providers answer lists one provider whose address is the relay's address ending in /p2p-circuit, and the IPNS answer is 200 with a record of about 400 bytes, both within 60 seconds. Step 5: the page text within 15 seconds and the name resolves to /ipfs/<root> within 60 seconds. Step 6: HTTP 200 with the page text. Step 7: the features end in provide,ipns, and the node listens on no socket but its API port on loopback
+  Failure:   A publish that names fewer than 5 peers or takes more than a minute: the node stores records on too few of the nearest peers, or the DHT walk is slow on this system. A provider that is listed with no circuit address: the node announced without a way to be reached. A provider the router does not list while ipfs routing findprovs on the second node finds it: the router is slow, not the node. A name that does not resolve while the record is on the router: the record's signature, validity or sequence is not what other implementations accept. A page that is never fetched while the provider is listed: first check the relay sends no limit (ipfs bitswap wantlist -p <node> on the second node stays empty while the circuit connection is up when it does), then the circuit connection or the Bitswap answer with this relay; read the relay's log and the node's log before changing anything
+  Evidence:  The seconds of steps 2 to 6, the answers of steps 2, 3 and 4, the second node's output of step 5 and the gateway's status and body of step 6, and the node's listening sockets, on each system
+  Status:    open
+
+PT-S11-19a-2  The node keeps its name, its key and what it provides across a restart, and the name is sent again with a higher sequence while the node runs, on the slowest computer at hand
+  Added:     2026-11-06, S11-19a, branch wip/int-S11-19a
+  Check:     That a node started again on the same database has the same peer id, still lists the root as provided and the key with its last record, announces the root again within a minute, sends the record again every four hours with the sequence one higher and a validity of forty-eight hours from then, and that a name whose node was off for more than forty-eight hours resolves again within two minutes of the node starting
+  Why here:  The Rust tests move the clock inside the process. Only a node left running for hours on a real computer, with its network changing underneath, shows that the timers survive sleep and a changing connection, and that the nearest peers really hold the newer record
+  Setup:     As PT-S11-19a-1, finished through step 5, on a laptop that sleeps when idle, with the second node able to run ipfs routing get /ipns/<name> and ipfs name inspect on its answer
+  Steps:     1. Quit the node and start it again with the same arguments. 2. Read GET /health, GET /orivon/provided and GET /orivon/ipns/keys. 3. Wait for announced to change. 4. Leave the node running for five hours, with the computer set to sleep after thirty minutes of no use, and read the key's sequence and published. 5. On the second node read the record's sequence and validity (ipfs name inspect). 6. Quit the node and keep it off for fifty hours, then check that the name no longer resolves from the second node. 7. Start the node and resolve the name from the second node every ten seconds
+  Expected:  Step 2: the same peer id as before (the second node's ipfs id of the circuit address shows it), the root listed with announced null until step 3, the key listed with its cid and published null. Step 3: announced is set within 60 seconds. Step 4: sequence is at least 1 higher than at step 2 (the republish at four hours; a sleep delays it and the next tick sends it) and published is set. Step 5: the sequence equals the node's, the validity is about forty-eight hours after the last republish. Step 6: the name does not resolve. Step 7: it resolves within two minutes of the node answering /health
+  Failure:   A different peer id: the node's key is not kept, and every provider record names a peer that is gone. A sequence that has not risen after five hours: the republish timer does not run, or stops after a sleep. A name that resolves in step 6: a peer keeps records longer than the spec says, which the spike should note. A name that does not resolve in step 7: the node does not send the record at start
+  Evidence:  The peer id before and after, the answers of steps 2 and 4, the second node's inspect output of step 5, and the seconds of step 7
+  Status:    open
+
+PT-S11-19a-3  One site cannot see, name or serve another site's keys, roots or blocks, from the node's HTTP side and from the network side
+  Added:     2026-11-06, S11-19a, branch wip/int-S11-19a
+  Check:     That with two partitions on one node a key made in one is listed, published and deleted only by it, that a root pinned in one cannot be provided or named by the other, that a root only pinned (not provided) is not offered over Bitswap, and that two partitions providing one root keep it announced until both stop
+  Why here:  The Rust tests check the rules against the store and a stand-in for the network. Only a real peer asking by CID shows what the node answers on the wire for a block that is pinned and not provided, and that a withdrawn provide stops the answers at once
+  Setup:     As PT-S11-19a-1 with a second folder; the partitions site-a and site-b
+  Steps:     1. In site-a import and provide folder 1 and make the key "site". 2. In site-b import folder 2 (do not provide it), and make a key "site" too. 3. In site-b call POST /orivon/provide/<root of folder 1>, then POST /orivon/ipns/publish with the key "site" and folder 1's root. 4. In site-a call GET /orivon/ipns/keys and GET /orivon/provided. 5. From the second node run ipfs block get <root of folder 2> with a thirty second timeout and ipfs block get <root of folder 1>. 6. In site-b provide folder 2, wait for announced, and repeat the first command of step 5. 7. In site-b call DELETE /orivon/provide/<root of folder 2>, run ipfs repo gc on the second node, and repeat the first command of step 5 once more
+  Expected:  Step 3: 404 for both calls (site-b has not pinned folder 1). Step 4: one key and one provided root, the ones of site-a, with names that differ from site-b's. Step 5: the first command times out, the second returns the block. Step 6: the block comes back. Step 7: the block is not returned within thirty seconds
+  Failure:   A 200 for step 3: a partition can name a root another one pinned. A block returned in the first command of step 5: the node offers what is pinned but not provided. A block still returned after step 7: the withdrawal does not stop the answers
+  Evidence:  The status and body of each call of steps 3, 4 and 7 and the second node's output of steps 5 to 7
+  Status:    open
+
+PT-S11-19a-4  A computer behind a home router that forwards nothing publishes a site that a second node on another network reads, with the node listening on no port, on Windows and macOS
+  Added:     2026-11-06, S11-19a, branch wip/int-S11-19a
+  Check:     That the node on an ordinary home connection (a router with no port forwarding, a firewall that blocks incoming connections) holds a reservation on the relay, announces a provider record that carries the relay's address, and that a second node on another network fetches the folder through the relay and resolves the name
+  Why here:  The live run on a server has a public address; only a home connection shows the relay path with the translation of addresses and the firewall that the feature exists for, and the operating system's own prompts for a program that listens
+  Setup:     As PT-S11-19a-1 on a Windows computer and a macOS computer on a home network, the relay on a public address, the second node on a different network (a server or a phone's hotspot)
+  Steps:     1. Start the node and watch the system for a prompt to allow the program to accept incoming connections. 2. Import, provide, make the key and publish as PT-S11-19a-1 steps 1 and 2. 3. Wait for announced. 4. From the second node run ipfs cat /ipfs/<root>/index.html and ipfs name resolve /ipns/<name> and write down the seconds. 5. Close the lid or sleep the computer for ten minutes, wake it, and repeat step 4 with a new second node. 6. Switch the computer to a different network (a hotspot) and repeat step 4 after a minute
+  Expected:  Step 1: no firewall prompt and no listening socket but the node's API port on loopback. Step 3: announced within a minute. Step 4: the page and the name within 90 seconds. Step 5: the fetch works within 3 minutes of waking (the node asks the relay again). Step 6: it works within 3 minutes
+  Failure:   A system prompt in step 1: the node listens on a port. A page that is not fetched after a sleep or a change of network: the node does not renew its reservation or does not announce its new circuit address
+  Evidence:  The system's listening-socket list after step 1, the seconds of steps 4 to 6, and the node's log lines about the relay
   Status:    open
 ````

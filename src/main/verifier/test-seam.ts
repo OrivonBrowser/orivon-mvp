@@ -34,11 +34,11 @@ export interface EthTestSeam {
   readonly ethRpc?: string
   /** The same for a test network, in place of that network's light client, and only while test networks are on. */
   readonly testnetRpcs?: Readonly<Partial<Record<EthTestNetwork, string>>>
-  /** The test networks' light clients ask the real beacon servers for a checkpoint, as an ordinary build's do, so a suite can prove the fetch. */
+  /** The light clients of the test networks and of Gnosis Chain ask the real beacon servers for a checkpoint, as an ordinary build's do, so a suite can prove the fetch. */
   readonly liveTestnetCheckpoints?: true
 }
 
-/** Whether the beacon servers are asked for a test network's checkpoint: always in an ordinary build, in a test build only when a suite opts in. */
+/** Whether the beacon servers are asked for the checkpoint of a test network or of Gnosis Chain: always in an ordinary build, in a test build only when a suite opts in. */
 export function asksBeaconServers (seam: EthTestSeam | undefined): boolean {
   return seam === undefined || seam.liveTestnetCheckpoints === true
 }

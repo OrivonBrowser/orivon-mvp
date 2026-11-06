@@ -20,6 +20,8 @@ import { swarmEndpoints } from './node-endpoints.js'
 import { ethereumOutsideTunnel, integrationsMayServeTunnelSites, nodesMayServeTunnelSites, nodesRunThroughTunnel } from './node-route.js'
 import { swarmSwitchedOff } from './swarm-node-subsystem.js'
 import { beaconJson } from './checkpoint-fetch-net.js'
+import { gnosisConfig } from './gnosis-config.js'
+import type { GnosisConfigDeps } from './gnosis-config.js'
 import { ethTestnetsConfig } from './testnet-config.js'
 import { asksBeaconServers, ethTestSeam } from './test-seam.js'
 import type { EthTestSeam } from './test-seam.js'
@@ -46,6 +48,8 @@ export interface HostConfigInputs {
   readonly lightClientSwitchedOff: () => boolean
   /** Whether the person has the Ethereum test networks on (`developer.ethTestnets`), read once for each host built. */
   ethTestnets?: () => boolean
+  /** Gnosis Chain's servers and the files of its light client, read once for each host built. */
+  readonly gnosis: { readonly servers: Pick<EthServersSource, 'forHost'>, readonly artifact: GnosisConfigDeps['artifact'], readonly files: GnosisConfigDeps['files'] }
   /** Told whether the host starts behind a tunnel's front, as soon as that is known. */
   readonly throughTunnel: (through: boolean) => void
 }
@@ -82,6 +86,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   const profileFronts = await tunnelProfileFronts(routesOf())
   const ethereumOutside = await ethereumOutsideTunnel(front !== undefined)
   const ethTestnets = inputs.ethTestnets?.() === true ? await ethTestnetsConfig({ switchedOff: inputs.lightClientSwitchedOff(), seam, nowSeconds: Math.floor(Date.now() / 1000), ...(asksBeaconServers(seam) && { get: async (url: string) => await beaconJson(url) }) }) : undefined
+  const gnosis = await gnosisConfig({ switchedOff: inputs.lightClientSwitchedOff(), servers: inputs.gnosis.servers.forHost(), artifact: inputs.gnosis.artifact, files: inputs.gnosis.files })
   const endpointSources = inputs.installedSources.forHost()
   const gatherSources = inputs.installedSources.gatherForHost()
   // Read last, with nothing awaited after them: the host is told of a change from the moment it is forked, and a list read before an await could miss one that arrives before 'start'.
@@ -117,6 +122,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     ...(seam?.recordUrlsOnLoopback === true && { recordUrlsOnLoopback: true as const }),
     ...(seam?.ethRpc !== undefined && { fixtureEthRpc: seam.ethRpc }),
     ...(ethTestnets !== undefined && { ethTestnets }),
+    gnosis,
     ...(ethProviders !== undefined && { ethProviders })
   }
 }

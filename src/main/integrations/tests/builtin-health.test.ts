@@ -6,7 +6,7 @@ import type { NymState } from '../../route/nym-status.js'
 import { createBuiltinHealth, nounFor } from '../builtin-health.js'
 import type { HealthSettingKey, HealthSources } from '../builtin-health.js'
 import { describeBuiltins } from '../builtins/index.js'
-import { HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from '../builtins/network-nodes.js'
+import { GNOSIS_LIGHT_CLIENT_ID, HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from '../builtins/network-nodes.js'
 import { ENS_ID } from '../builtins/name-resolution.js'
 import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
 import { ESPLORA_NODE_ID, PRICE_NODE_ID, THORNODE_NODE_ID } from '../../network-nodes/builtins.js'
@@ -17,7 +17,7 @@ import type { AccountHealth } from '../../wallet/wallet-health.js'
 
 interface World {
   settings: Partial<Record<HealthSettingKey, unknown>>
-  light: { state: 'off' | 'waiting' | 'starting' | 'syncing' | 'synced' | 'failed' | 'down', summary: string }
+  light: { state: 'off' | 'waiting' | 'starting' | 'syncing' | 'synced' | 'failed' | 'down', summary: string, gnosis?: { state: 'off' | 'starting' | 'syncing' | 'synced' | 'failed', summary: string } }
   forcedOff: boolean
   ipfs: LocalNodeState
   swarm: LocalNodeState
@@ -208,6 +208,45 @@ describe('the health of the light client', () => {
     w.forcedOff = false
     w.settings['web3.lightClient'] = false
     expect(of(HELIOS_ID)).toEqual({ status: 'needs-setup', reason: 'Turned off in Settings' })
+  })
+})
+
+describe('the health of Gnosis Chain\'s light client', () => {
+  it('works while it is off, because it starts at the next read of the chain, and before anything has read it', () => {
+    const w = world()
+    const of = healthOver(w)
+    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'working' })
+    w.light = { state: 'synced', summary: '', gnosis: { state: 'off', summary: '' } }
+    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'working' })
+  })
+
+  it('is starting while it starts or catches up, and works once it follows the chain', () => {
+    const w = world()
+    const of = healthOver(w)
+    w.light = { state: 'synced', summary: '', gnosis: { state: 'starting', summary: '' } }
+    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'starting' })
+    w.light = { state: 'synced', summary: '', gnosis: { state: 'syncing', summary: '' } }
+    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'starting' })
+    w.light = { state: 'synced', summary: '', gnosis: { state: 'synced', summary: '' } }
+    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'working' })
+  })
+
+  it('fails with the words of its own view, and does not make the Ethereum client fail', () => {
+    const w = world()
+    const of = healthOver(w)
+    w.light = { state: 'synced', summary: '', gnosis: { state: 'failed', summary: 'Failed: no recent Gnosis Chain checkpoint could be fetched.' } }
+    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'failing', reason: 'Failed: no recent Gnosis Chain checkpoint could be fetched.', since: 1000, strikes: 1 })
+    expect(of(HELIOS_ID)).toEqual({ status: 'working' })
+  })
+
+  it('follows the switch of the light client, which turns both off', () => {
+    const w = world()
+    const of = healthOver(w)
+    w.forcedOff = true
+    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'needs-setup', reason: 'Turned off for this run' })
+    w.forcedOff = false
+    w.settings['web3.lightClient'] = false
+    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'needs-setup', reason: 'Turned off in Settings' })
   })
 })
 

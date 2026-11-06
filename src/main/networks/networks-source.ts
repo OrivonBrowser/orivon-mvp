@@ -15,7 +15,7 @@ import { LOG_AGAIN_MS } from '../diagnostics/problem-notes.js'
 import { noteProblem, problemReportPath } from '../diagnostics/problem-hook.js'
 import { integrationNotes } from '../integrations/integration-problems.js'
 import { problemOf } from './networks-problems.js'
-import { buildNetworksView, dotOf } from './networks-view.js'
+import { buildNetworksView, dotOf, gnosisReading } from './networks-view.js'
 import type { Dot, IntegrationFacts, NetworkCard, NetworkFacts, NetworkId, NetworksView, NodeFacts, ProcessFacts } from './networks-view.js'
 
 /** One process as `app.getAppMetrics()` reports it. */
@@ -118,8 +118,8 @@ export interface NetworksSource {
   readonly view: () => NetworksView
   /** Only the toolbar dot: nothing is measured. */
   readonly dot: () => Dot
-  /** Where each node stands, for a bug report: the word on its card, its tone and its switch. Nothing is measured and no problem is noted. */
-  readonly states: () => ReadonlyArray<Pick<NetworkCard, 'id' | 'status' | 'tone' | 'on'>>
+  /** Where each node stands, for a bug report: the word on its card, its tone and its switch, and Gnosis Chain's light client, which has no card. Nothing is measured and no problem is noted. */
+  readonly states: () => ReadonlyArray<Pick<NetworkCard, 'status' | 'tone' | 'on'> & { readonly id: string }>
   /** Where a report about a failure opens: the note main made when the view last said the card (a node's, or an integration's by its row id) failed, never one the caller names. Undefined for something that is neither. */
   readonly reportPath: (id: unknown) => string | undefined
   /** Moves a card's switch. False when the card cannot be switched now, or the setting refused the value. */
@@ -243,7 +243,10 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
       }
       return dot
     },
-    states: () => buildNetworksView(facts([])).cards.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
+    states: () => {
+      const read = facts([])
+      return [...buildNetworksView(read).cards.map(({ id, status, tone, on }) => ({ id, status, tone, on })), gnosisReading(read.lightClient)]
+    },
     reportPath: (id) => isNetworkId(id) ? problemReportPath(noted.get(id)?.id) : integrationNotes.reportPath(id),
     setSwitch: (id, on) => {
       if (!isNetworkId(id) || typeof on !== 'boolean') return false

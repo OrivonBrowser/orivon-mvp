@@ -27,6 +27,8 @@ interface World {
   /** The slot the consensus server's bootstrap of a root has; undefined: it serves none. */
   bootstrap?: (root: string) => number | undefined
   down?: boolean
+  /** What every server's `finalized` flag says; true when absent. */
+  finalized?: boolean
   /** Servers that cannot be reached while the others answer. */
   unreachable?: readonly string[]
   seen?: string[]
@@ -43,7 +45,7 @@ function beacon (world: World = {}): (url: string) => Promise<unknown> {
     const path = url.slice(server.length)
     if (path === '/eth/v1/beacon/headers/finalized') {
       const { root, slot } = head(server)
-      return { execution_optimistic: false, finalized: true, data: { root, canonical: true, header: { message: { slot: String(slot) } } } }
+      return { execution_optimistic: false, finalized: world.finalized ?? true, data: { root, canonical: true, header: { message: { slot: String(slot) } } } }
     }
     if (path.endsWith('/root')) {
       const root = rootAt(server, Number(path.split('/')[5]))
@@ -134,6 +136,13 @@ describe('fetching the checkpoint Gnosis Chain starts from', () => {
       expect(await fetchGnosisCheckpoint(beacon({ unreachable: [GBC, PUBLICNODE] }), NOW, OWN)).toMatchObject({ ok: true, checkpoint: { root: ROOT } })
       const outcome = await fetchGnosisCheckpoint(beacon({ head: (server) => server === OWN ? { root: ROOT, slot: EPOCH_FIRST + 10 } : { root: OTHER, slot: EPOCH_FIRST }, rootAt: (server, slot) => slot === EPOCH_FIRST ? (server === OWN ? ROOT : OTHER) : undefined }), NOW, OWN)
       expect(outcome).toMatchObject({ ok: true, checkpoint: { root: ROOT } })
+    })
+
+    it('does not judge the server\'s own finalized flag, which a Lodestar node sets false on the block it names as finalized, but still bounds its age', async () => {
+      expect(await fetchGnosisCheckpoint(beacon({ finalized: false }), NOW, OWN)).toMatchObject({ ok: true, checkpoint: { root: ROOT, servers: [OWN] } })
+      expect(await fetchGnosisCheckpoint(beacon({ finalized: false }), AT(EPOCH_FIRST + 10) + 36_001, OWN)).toEqual({ ok: false, problem: 'too-old' })
+      // Orivon's two servers are a vote, and a head both flag open is no checkpoint.
+      expect(await fetchGnosisCheckpoint(beacon({ finalized: false }), NOW)).toEqual({ ok: false, problem: 'not-finalized' })
     })
 
     it('is none when the server cannot be reached, and Orivon\'s servers, which would answer, are not asked instead', async () => {

@@ -174,12 +174,28 @@ describe('fetchAgreedCheckpoint', () => {
       expect(await fetchAgreedCheckpoint(get, [A, A], A, NOW)).toEqual({ ok: false, problem: 'too-few-servers' })
     })
 
-    it('holds that server to every check a pair is held to: reachable, finalized, young, and a block it will bootstrap', async () => {
+    it('holds that server to every check a pair is held to but its own finalized flag: reachable, not optimistic or off the canonical chain, young, and a block it will bootstrap', async () => {
       expect(await fetchAgreedCheckpoint(servers({ [A]: new Error('down') }), [A], A, NOW, alone)).toEqual({ ok: false, problem: 'unreachable' })
       expect(await fetchAgreedCheckpoint(servers({ [A]: header(ROOT, SLOT, { execution_optimistic: true }) }), [A], A, NOW, alone)).toEqual({ ok: false, problem: 'not-finalized' })
-      expect(await fetchAgreedCheckpoint(servers({ [A]: header(ROOT, SLOT, { finalized: false }) }), [A], A, NOW, alone)).toEqual({ ok: false, problem: 'not-finalized' })
       expect(await fetchAgreedCheckpoint(servers({ [A]: header() }), [A], A, slotTimestamp(SLOT) + MAX_CHECKPOINT_AGE_SECONDS + 1, alone)).toEqual({ ok: false, problem: 'too-old' })
       expect(await fetchAgreedCheckpoint(servers({ [A]: header() }, { ...SERVED, bootstraps: () => 'missing' }), [A], A, NOW, alone)).toEqual({ ok: false, problem: 'no-bootstrap' })
+    })
+  })
+
+  describe('the finalized flag of the one server that stands alone', () => {
+    const alone = { minServers: 1 } as const
+    const lodestar = header(ROOT, SLOT, { finalized: false })
+
+    it('is not judged: a node that sets it false on the block it names as finalized gives the checkpoint', async () => {
+      expect(await fetchAgreedCheckpoint(servers({ [A]: lodestar }), [A], A, NOW, alone)).toEqual({ ok: true, checkpoint: { root: ROOT, slot: SLOT, timestamp: slotTimestamp(SLOT), servers: [A] } })
+    })
+
+    it('still has the age bound apply to the block it names', async () => {
+      expect(await fetchAgreedCheckpoint(servers({ [A]: lodestar }), [A], A, slotTimestamp(SLOT) + MAX_CHECKPOINT_AGE_SECONDS + 1, alone)).toEqual({ ok: false, problem: 'too-old' })
+    })
+
+    it('is still weighed when a second server votes beside it: two servers that both say false refuse, as without the option', async () => {
+      expect(await fetchAgreedCheckpoint(servers({ [A]: lodestar, [B]: lodestar }), [A, B], A, NOW, alone)).toEqual({ ok: false, problem: 'not-finalized' })
     })
   })
 

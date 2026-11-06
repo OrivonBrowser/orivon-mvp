@@ -10,12 +10,15 @@
 - `<name>-node/`: a local node's files (`swarm-node`, `ipfs-node`). The IPFS node is the build of the public
   `orivon-ipfs-node` repository at `f05db0f` with the add and pin routes on top (commit `d443478` on the branch
   `integrations-add-pin-f05db0f`, not yet in that repository's `main`; provisional: the pin is a local build until it is); a new pin names the CID of that build's folder.
+- [`gnosis-light-client/`](gnosis-light-client/): Gnosis Chain's light client, a WebAssembly build of Helios from Orivon's own fork (the glue and the
+  module, `index.js` and `index_bg.wasm`, and the licence), run by the verifier host when something reads Gnosis Chain
+  ([`src/main/verifier/gnosis-client.ts`](../src/main/verifier/gnosis-client.ts)).
 - [`nym-tunnel/`](nym-tunnel/): Nym's mixnet client as WebAssembly, the built-in tunnel for installed apps. Built
   from Nym's source with one patch (`vendor/nym-smolmix/`).
 
-A node's or the tunnel's folder holds only its manifest (`<name>.json`: the IPFS directory's CID and each file's size
+A node's, the tunnel's or the light client's folder holds only its manifest (`<name>.json`: the IPFS directory's CID and each file's size
 and sha256) in git. `scripts/fetch-local-nodes.mjs` fetches the files it pins into the same folder, which git ignores,
-and the browser runs only files that match. `ORIVON_<NAME>_DIR` (`ORIVON_NYM_TUNNEL_DIR`) names a local directory to
+and the browser runs only files that match. `ORIVON_<NAME>_DIR` (`ORIVON_NYM_TUNNEL_DIR`, `ORIVON_GNOSIS_LIGHT_CLIENT_DIR`) names a local directory to
 copy them from instead.
 
 `electron-builder.yml` copies each folder here into the package's resources folder (`extraResources`); a run from

@@ -1,0 +1,187 @@
+// What the specs of WEB_FETCH_0_1 share: fixture websites served over TLS on this computer under names the browser maps to it, with a record of every
+// request that reaches them (the host asked for, the path and all the headers); a launch of the shell over the site of
+// test/apps/integrations/page-reader/ with its standard and its page installed; and the integration's read of a page as a spec sees it.
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { createServer } from 'node:https'
+import type { IncomingHttpHeaders, IncomingMessage, Server, ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { ElectronApplication, Page } from 'playwright'
+import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import type { RecordedRead } from '../../src/main/standards/web-fetch/fetch-record.js'
+import type { AppServer } from '../app-behaviours/app-behaviour-support.js'
+import { closeElectron } from '../support/launch-electron.mjs'
+import { selfSigned } from '../support/self-signed.js'
+import { findChrome, HERMETIC_RESOLVER } from '../support/smoke-helpers.mjs'
+import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import type { Rig } from '../web3/app-update-support.js'
+import { withDeclaredTree } from '../web3/first-visit-support.js'
+import { FETCH_CODE, READ_CODE, READER_SITE, pageReaderBundle } from '../apps/integrations/page-reader/site.mjs'
+import { seam } from './install-seam-support.js'
+import { openSite } from './code-support.js'
+import { callCode } from './use-support.js'
+
+export { FETCH_CODE, READ_CODE }
+
+export const ORIGIN = `https://${READER_SITE}`
+export const READER = integrationPrincipal(ORIGIN, 'reader') ?? ''
+export const READER_NAME = 'Page reader'
+/** The names the fixture server answers to. A, B and C are fixture websites; INSIDE is a name the browser maps to this computer that the spec does not name a fixture, so the address check sees where it leads. */
+export const HOST_A = 'pages-a.test'
+export const HOST_B = 'pages-b.test'
+export const HOST_C = 'pages-c.test'
+export const HOST_INSIDE = 'inside.test'
+const FIXTURE_HOSTS = [HOST_A, HOST_B, HOST_C]
+const MAPPED_HOSTS = [...FIXTURE_HOSTS, HOST_INSIDE]
+
+/** What the fixture server was asked: the name in the `Host` header (without the port), the path, and all the headers. */
+export interface Hit {
+  readonly host: string
+  readonly path: string
+  readonly headers: IncomingHttpHeaders
+}
+
+export interface PageServer {
+  readonly port: number
+  readonly hits: Hit[]
+  /** `https://<host>:<port><path>`. */
+  url: (host: string, path: string) => string
+  close: () => Promise<void>
+  readonly spki: string
+}
+
+const ARTICLE = '<!doctype html><html><head><title>The article</title><style>.hidden{display:none}</style><script>window.leak = "script text"</script></head><body><h1>Article heading</h1><p>Body of the article.</p><p hidden>Hidden from the reader.</p><a href="/next">next page</a></body></html>'
+export const ARTICLE_WORDS = ['Article heading', 'Body of the article.']
+export const BIG_BYTES = 3 * 1024 * 1024
+
+/** Starts the fixture websites: every name above is served by the one listener, told apart by the `Host` header. */
+export async function startPageServer (): Promise<PageServer> {
+  const dir = mkdtempSync(join(tmpdir(), 'orivon-test-web-fetch-'))
+  const tls = selfSigned(dir, MAPPED_HOSTS)
+  rmSync(dir, { recursive: true, force: true })
+  const hits: Hit[] = []
+  let port = 0
+  const handler = (req: IncomingMessage, res: ServerResponse): void => {
+    const host = (req.headers.host ?? '').replace(/:\d+$/, '')
+    const path = req.url ?? '/'
+    hits.push({ host, path, headers: req.headers })
+    const send = (status: number, type: string, body: string | Uint8Array, headers: Record<string, string> = {}): void => { res.writeHead(status, { 'content-type': type, ...headers }).end(body) }
+    switch (path.split('?')[0]) {
+      case '/article': send(200, 'text/html; charset=utf-8', ARTICLE, { 'set-cookie': 'fixture=1; Path=/' }); return
+      case '/plain': send(200, 'text/plain; charset=utf-8', 'Plain text page.\r\nSecond line.'); return
+      case '/to-b': send(302, 'text/plain', 'moved', { location: `https://${HOST_B}:${String(port)}/landed` }); return
+      case '/landed': send(200, 'text/plain; charset=utf-8', 'Landed on the other website.'); return
+      case '/to-self': send(301, 'text/plain', 'moved', { location: '/article' }); return
+      case '/to-loopback': send(302, 'text/plain', 'moved', { location: `https://127.0.0.1:${String(port)}/secret` }); return
+      case '/secret': send(200, 'text/plain', 'the secret behind the loopback address'); return
+      case '/big': send(200, 'text/plain; charset=utf-8', Buffer.alloc(BIG_BYTES, 'z')); return
+      case '/image': send(200, 'image/png', new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])); return
+      default: send(404, 'text/plain', 'not here')
+    }
+  }
+  const server: Server = createServer({ cert: tls.cert, key: tls.key }, handler)
+  server.on('tlsClientError', () => {})
+  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+  port = (server.address() as AddressInfo).port
+  return {
+    port,
+    hits,
+    spki: tls.spki,
+    url: (host, path) => `https://${host}:${String(port)}${path}`,
+    close: async () => { await new Promise<void>((resolve) => { server.close(() => { resolve() }); server.closeAllConnections() }) }
+  }
+}
+
+/** What the integration reported of one read: the answer of `fetchText`, or the code of the error that ended the call. */
+export interface Read {
+  readonly value: { readonly url: string, readonly status: number, readonly contentType: string, readonly text: string, readonly truncated: boolean, readonly trust: string } | null
+  readonly error: string | null
+}
+
+export interface ReaderRun {
+  readonly rig: Rig
+  readonly app: ElectronApplication
+  readonly chrome: Page
+  readonly pages: PageServer
+  /** A site of its own, open in the active tab and granted the reader's code. */
+  readonly consumer: { readonly site: AppServer, readonly view: Page }
+  /** The integration's `read` of `url`, started and not waited for: the question that opens is the spec's to answer. */
+  read: (url: string) => Promise<Read>
+  /** `holds`: the names of the functions the integration was given. */
+  holds: () => Promise<string[] | null>
+  /** The reads the page reader recorded, oldest first. */
+  record: () => Promise<readonly RecordedRead[]>
+  answers: () => Promise<{ readonly allowed: number, readonly unreadable: number, readonly blocked: boolean }>
+  /** The file the Allows are kept in, as text, or undefined while there is none. */
+  answersFile: () => string | undefined
+  close: () => Promise<void>
+}
+
+async function reading<T> (app: ElectronApplication, method: 'reads' | 'answers'): Promise<T> {
+  return await app.evaluate((_electron, name) => {
+    const hook = (globalThis as unknown as { __orivonDevWebFetch?: Record<string, () => unknown> }).__orivonDevWebFetch
+    if (hook === undefined) throw new Error('the page reader seam is not in this build (npm run test:e2e builds with ORIVON_ENABLE_DEV_GRANT=1)')
+    return hook[name as string]!()
+  }, method) as T
+}
+
+/** Launches the shell over the fixture websites, installs the page reader, starts its host and opens a site that can call it. */
+export async function launchReader (): Promise<ReaderRun> {
+  const pages = await startPageServer()
+  const rig = await startRig({ v1: await withDeclaredTree(pageReaderBundle()) }, {})
+  let app: ElectronApplication | undefined
+  try {
+    const rules = `--host-resolver-rules=${MAPPED_HOSTS.map((host) => `MAP ${host} 127.0.0.1`).join(', ')}, ${HERMETIC_RESOLVER.replace('--host-resolver-rules=', '')}`
+    app = await launchPhase(rig, { names: { [READER_SITE]: 'v1' }, args: [rules, `--ignore-certificate-errors-spki-list=${pages.spki}`] })
+    const standard = await seam<{ outcome: string }>(app, 'install', `${ORIGIN}/`, ['read-standard'])
+    const reader = await seam<{ outcome: string, refusals?: unknown }>(app, 'install', `${ORIGIN}/`, ['reader'])
+    if (standard.outcome !== 'installed' || reader.outcome !== 'installed') throw new Error(`the site was not installed: ${JSON.stringify([standard, reader])}`)
+    const started = await seam<{ ok: boolean, reason?: string, detail?: string }>(app, 'start', READER)
+    if (!started.ok) throw new Error(`the host of the reader did not start: ${JSON.stringify(started)}`)
+    await app.evaluate((_electron, [names, port]) => {
+      const hook = (globalThis as unknown as { __orivonDevWebFetch?: { fixtures: (names: string[], ports: string[]) => void } }).__orivonDevWebFetch
+      if (hook === undefined) throw new Error('the page reader seam is not in this build (npm run test:e2e builds with ORIVON_ENABLE_DEV_GRANT=1)')
+      hook.fixtures(names as string[], [port as string])
+    }, [FIXTURE_HOSTS, String(pages.port)] as const)
+    const chrome = findChrome(app)
+    const consumer = await openSite(app, chrome, 'page-consumer', [{ code: READ_CODE, groups: ['read'] }])
+    return running(app, chrome, rig, pages, consumer)
+  } catch (error) {
+    if (app !== undefined) await closeElectron(app)
+    await rig.close()
+    await pages.close()
+    throw error
+  }
+}
+
+function running (app: ElectronApplication, chrome: Page, rig: Rig, pages: PageServer, consumer: { site: AppServer, view: Page }): ReaderRun {
+  const parse = (outcome: Awaited<ReturnType<typeof callCode>>): unknown => {
+    if (!('value' in outcome)) throw new Error(`the reader did not answer: ${outcome.error}`)
+    return JSON.parse(outcome.value as string)
+  }
+  return {
+    rig,
+    app,
+    chrome,
+    pages,
+    consumer,
+    read: async (url) => parse(await callCode(consumer.site, consumer.view, READ_CODE, 'read', [url])) as Read,
+    holds: async () => parse(await callCode(consumer.site, consumer.view, READ_CODE, 'holds', [])) as string[] | null,
+    record: async () => await reading<readonly RecordedRead[]>(app, 'reads'),
+    answers: async () => await reading(app, 'answers'),
+    answersFile: () => {
+      try {
+        return readFileSync(join(profileOf(app), 'web-fetch-answers.json'), 'utf8')
+      } catch {
+        return undefined
+      }
+    },
+    close: async () => {
+      await closeElectron(app)
+      await consumer.site.close()
+      await rig.close()
+      await pages.close()
+    }
+  }
+}

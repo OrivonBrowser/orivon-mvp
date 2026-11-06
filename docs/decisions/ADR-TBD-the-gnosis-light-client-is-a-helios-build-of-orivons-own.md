@@ -97,10 +97,27 @@ each for the reason named in the test.
 The built package was loaded in Node 24 outside Orivon. It started from a finalized root that
 both servers agreed on, synced in 2.3 seconds, proved the head (block 49,124,999) and the code of
 WXDAI against the state root, and refused a root 12 hours old with `checkpoint is too old`.
-Two clean builds, at different paths with different cargo homes, job counts and
-`SOURCE_DATE_EPOCH`, gave byte-identical files, whose SHA-256 for the WebAssembly is
-`5209ba2ffacea2223bcf4c7cc48f2d1222b2e6fa8d22f1f245808f6ca7900420` (rustc 1.98.1, wasm-bindgen
-0.2.100, wasm-opt version_133). A build takes about 3.5 minutes and 1.3 GB on 8 cores.
+A build takes about 3.5 minutes and 1.3 GB on 8 cores (rustc 1.98.1, wasm-bindgen 0.2.100, wasm-opt
+version_133). Two clean builds of the final tree, from fresh clones at different paths with their own
+target directories, gave byte-identical files.
+
+The first runs of the package inside Orivon against the live chain found that it refused the
+receipts of every Gnosis block that holds a blob transaction, and (before the first fix) of every
+block, so `eth_getLogs` and `eth_getTransactionReceipt` never answered over a window. Its check of
+a receipt's metadata compared the `blobGasUsed` a server reports (a 0 in every receipt, on some
+Gnosis Chain servers) with the absent field of a transaction that has no blobs, and it computed the
+price of blob gas with Ethereum's floor of 1 wei where Gnosis Chain's is 1 gwei. A check of the
+price also used Ethereum's update fraction (3338477 in Cancun, 5007716 in Prague) where Gnosis Chain's
+blob schedule, with a target of 1 blob and a maximum of 2, has 1112826 in both (Nethermind's Gnosis
+chainspec, `blobSchedule`; gnosischain/specs, `dencun.md` and `pectra.md`): once blob gas was in
+excess, every receipt of a block that held a blob transaction would have been refused. The fork now
+treats a 0 and an absent field alike for a transaction without blobs, since the field is not part of
+the receipt the trie root proves, and takes the floor and the update fraction of each fork from the
+chain's fork schedule, for the receipt check, `eth_blobBaseFee` and the EVM of a local call alike.
+All have tests that run natively, among them a receipt with blob gas in excess that the earlier
+tree refused. The package built from that tree has these SHA-256 values, which the pin file of the
+browser lists: `index_bg.wasm` `034198debb695f2909bc328852d85e4cf53170b381c211b0a85ee5041ddc2576`
+(3,191,186 bytes) and `index.js` `0dc3ab81a08156e12fdc79c5ef4d3261b8884f5932aad223db42dab4ecff92e2`.
 
 A fork shipped as a second package leaves `.eth` untouched: if the Gnosis build is withdrawn, the
 `.eth` light client is as it was.
@@ -118,7 +135,7 @@ The nine methods the Swarm node calls, as the patched Helios 0.12.0 implements t
 | `eth_getTransactionReceipt` | The receipts trie root equals the header's receipts root and the transaction is in the transactions trie | A transaction older than 8191 blocks (11.4 hours) |
 | `eth_getLogs` | Every log returned is found in a proven receipt of its block | **Completeness**: a server can leave logs out and the client cannot tell. A balance that matters is read with `eth_call` and `balanceOf` |
 | `eth_sendRawTransaction` | Only that the returned hash is the hash of the bytes sent | Whether the server relayed it: the receipt confirms |
-| `eth_blobBaseFee` and the `BLOBBASEFEE` opcode | Not right for Gnosis: the fork keeps Ethereum's formula, and Gnosis has a price floor of its own (its servers answer 1 gwei where the client computes 1 wei) | Nothing here uses them |
+| `eth_blobBaseFee` and the `BLOBBASEFEE` opcode | The excess blob gas of the proven header, priced by Gnosis's own floor (1 gwei) and update fraction (1112826) | Nothing here uses them; a blob-parameter-only fork Gnosis may schedule later changes the fraction, and the fork's schedule must then be updated |
 
 ## Trust model
 
@@ -161,8 +178,9 @@ The nine methods the Swarm node calls, as the patched Helios 0.12.0 implements t
 - The build ran on one toolchain (rustc 1.98.1; the upstream tag pins 1.94.0 and its published
   package was built with that). A different compiler gives a different file: the recorded hash
   belongs to a toolchain version, which `orivon/README.md` names.
-- The blob price differs (above), and any other Gnosis-only EVM difference is unmeasured; an
-  `eth_call` of a contract that depends on one could answer differently from the chain.
+- Any Gnosis-only EVM difference beyond the blob price (made from the chain's own floor and update
+  fraction) is unmeasured; an `eth_call` of a contract that depends on one could answer differently
+  from the chain.
 - The weak subjectivity period is computed from the specification's formula and live validator
   totals, not read from a client. The 10 hour limit is that number rounded down.
 - The proof window of the execution servers is wide in range (32 to 750 blocks) and not
