@@ -21,6 +21,7 @@ import type { TunnelMark } from '../route/tunnel-mark.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import type { SleepingTab, TabGroupState } from './tab-extra-types.js'
+import type { PreviewMark } from '../preview/preview-tab.js'
 
 export interface TabState {
   id: string
@@ -56,8 +57,10 @@ export interface TabState {
   isNewTab: boolean
   /** The tab shown beside this one in a split, or null. */
   splitWith: string | null
-  /** One of the shell's own pages (Settings, History, ...). It has no site: no shield, no permissions, nothing to bookmark. */
+  /** One of the shell's own pages (Settings, History, ...), or a preview. It has no site: no shield, no permissions, nothing to bookmark. */
   isInternal: boolean
+  /** Set on a preview of a folder kept on this computer and not published: the frame draws the word Preview and `short` in place of a site's name. Absent on every other tab. */
+  preview?: { readonly short: string }
   /** What the address bar may say about the connection: a warning, a mark for a local file, or nothing (browsing/connection.ts). */
   connection: Connection
   /** Kept at the strip's start, narrow, and not closed by accident. */
@@ -153,11 +156,13 @@ export interface ShellState extends TabsSnapshot {
   searchWeb3Name: string
   searchWeb2Name: string
   /** The key caps bound to the commands the chrome names in a tooltip, or null when one is cleared. */
-  shortcutKeys: { readonly 'nav.home': readonly string[] | null, readonly 'page.reader': readonly string[] | null, readonly 'sidePanel.toggle': readonly string[] | null, readonly 'tab.search': readonly string[] | null }
+  shortcutKeys: { readonly 'aiAgent.toggle': readonly string[] | null, readonly 'nav.home': readonly string[] | null, readonly 'page.reader': readonly string[] | null, readonly 'sidePanel.toggle': readonly string[] | null, readonly 'tab.search': readonly string[] | null }
   /** What the active tab's sign-in form can use, for the address bar's password button (src/main/passwords/). */
   logins: { readonly count: number, readonly offer: boolean, readonly signUp: boolean }
   /** The tab groups of this window, in strip order. Absent reads as none. */
   groups?: TabGroupState[]
+  /** Whether the toolbar offers the AI agent's panel (an agent is chosen) and whether the side panel shows it. Absent reads as not offered. */
+  aiAgent?: { offered: boolean, open: boolean }
   /** Whether the side panel is open, and on which side. Absent reads as closed. */
   sidePanel?: { open: boolean, side: 'left' | 'right', minWindow: number }
   /** Which toolbar buttons are shown, by button id. Absent reads as every button. */
@@ -338,6 +343,8 @@ export interface TabRecord {
   /** The shell's own page this tab was opened as, or null. Set only by
    * `TabManager.openInternal`; cleared when the tab navigates to a website. */
   internalPage: InternalPageId | null
+  /** Set only on a preview's tab (`../preview/`), for as long as it lives: it never becomes a website's tab, is not filed in history, restored or put to sleep. */
+  preview?: PreviewMark
   /** The view of each app partition this tab has left, emptied to
    * about:blank and kept, keyed by partition. Coming back reuses it: a
    * page's sessionStorage lives in its view, and a fresh one would lose

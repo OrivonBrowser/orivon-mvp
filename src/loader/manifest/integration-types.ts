@@ -78,5 +78,9 @@ export const TYPE_READERS: Readonly<Record<Exclude<IntegrationType, 'account'>, 
   dashboard: () => ({}),
   search: (raw, path) => compact({ url: searchUrl(raw, path), suggest: httpsUrl(raw, path, 'suggest') }),
   'link-scheme': (raw, path) => ({ schemes: stringList(raw, path, 'schemes', (scheme, at) => { validateSchemeName(scheme, at) }, true) }),
-  'ai-agent': () => ({})
+  // The page the person asks the agent through: every agent has one, so a manifest without it is refused rather than installed unopenable.
+  'ai-agent': (raw, path) => {
+    if (present(raw, 'panel') === undefined) reject(`${path}.panel is required: an AI agent the person cannot open has nothing to be asked through`)
+    return { panel: bundlePath(raw, path, 'panel', true) }
+  }
 }

@@ -12,7 +12,7 @@ import { streamChecker } from '../../standards/call-shape.js'
 import { isStreamResult, type FunctionSpec, type StandardModule } from '../../standards/module-format.js'
 import type { RoutedStream, UseCall } from '../../broker/use-contracts.js'
 import { BUCKET_CAPACITY, REFILL_PER_SECOND, createRateBuckets } from './rate-buckets.js'
-import { createProviderWork } from './provider-work.js'
+import { createProviderWork, type TrackedCall } from './provider-work.js'
 import type { CodeProvider, InternalCallOptions, ProviderContext, StandardRouter, StandardRouterOptions, StreamingUseRouter } from './router-types.js'
 import { openStream, replayFirst } from './stream-session.js'
 import { startMetering, type MeteredCall } from './use-metering.js'
@@ -101,8 +101,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   const parents = new WeakMap<ProviderContext, CallContext>()
   /** The contexts handed out for a call that came through `callInternal`. */
   const internals = new WeakSet<ProviderContext>()
-  /** Provider calls whose work has not ended, per principal and code. */
-  const { hold, count: running } = createProviderWork(now)
+  /** Provider calls whose work has not ended, per principal and code, and the calls in flight by the principal that made them (what `cancelCallsOf` ends). */
+  const { hold, count: running, track, cancel } = createProviderWork(now)
 
   function declared (code: string, fn: string): Declared | null {
     const module = registry.lookup(code)
@@ -213,7 +213,16 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     return { handed, controller }
   }
 
-  async function route (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, abandoned: AbortSignal, internal: boolean, only?: string): Promise<unknown> {
+  async function route (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, asker: AbortSignal, internal: boolean, only?: string): Promise<unknown> {
+    const tracked = track(principal, asker)
+    try {
+      return await routeWalk(principal, code, fn, args, context, tracked.signal, internal, only)
+    } finally {
+      tracked.release()
+    }
+  }
+
+  async function routeWalk (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, abandoned: AbortSignal, internal: boolean, only?: string): Promise<unknown> {
     const { module, found, list, heldKey, metered } = admit(principal, code, fn, args, context, abandoned, internal, false, only)
     const ticket = tracker?.start({
       caller: context.caller,
@@ -262,7 +271,21 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
    * end with a final value) keeps the stream. The stream is bounded by `USE_LIMITS.maxStreamMs` from now; a call a page made is not given
    * the function's own deadline, which is the wait for an item, and one made inside another call ends with it.
    */
-  async function routeStream (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, abandoned: AbortSignal, internal: boolean, only?: string): Promise<RoutedStream> {
+  async function routeStream (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, asker: AbortSignal, internal: boolean, only?: string): Promise<RoutedStream> {
+    const tracked = track(principal, asker)
+    let handedOver = false
+    try {
+      const stream = await routeStreamWalk(principal, code, fn, args, context, tracked, internal, only)
+      handedOver = true
+      return stream
+    } finally {
+      // A stream that was handed over is in flight until it ends (`routeStreamWalk` releases it then).
+      if (!handedOver) tracked.release()
+    }
+  }
+
+  async function routeStreamWalk (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, tracked: TrackedCall, internal: boolean, only?: string): Promise<RoutedStream> {
+    const abandoned = tracked.signal
     const { module, found, list, heldKey, metered } = admit(principal, code, fn, args, context, abandoned, internal, true, only)
     const started = now()
     const endAt = context.depth === 1 ? started + USE_LIMITS.maxStreamMs : Math.min(context.deadlineAt, started + USE_LIMITS.maxStreamMs)
@@ -307,7 +330,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         }
         outcomes?.()?.answered(provider.id)
         handedOver = true
-        const endTicket = (): void => { ticket?.end() }
+        const endTicket = (): void => { ticket?.end(); tracked.release() }
         session.ended.then(endTicket, endTicket)
         const stream = replayFirst(session.stream, head)
         return metered === null ? stream : metered.stream(stream, head)
@@ -391,6 +414,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           }
     },
     hasProvider: (code, caller) => hasProviderFor(code, isInternalPrincipal(caller), caller),
+    cancelCallsOf: (principal) => cancel(principal),
     async callInternal (principal, code, fn, args, options) {
       const context = internalContext(principal, declaredInternal(principal, code, fn), options)
       return await route(principal, code, fn, args, context, options.signal ?? new AbortController().signal, true, options.provider)

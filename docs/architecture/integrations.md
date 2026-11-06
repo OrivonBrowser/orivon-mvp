@@ -109,6 +109,13 @@ the agent in use runs: one added beside it is idle, its host does not start, and
 question after its install) asks 'Replace your AI agent?' first, then makes the old one idle and ends its host. The browser,
 not the agent, decides which of its calls the person confirms.
 
+An `ai-agent` also declares a `panel`, a page of its own bundle that the side panel shows beside the page of the tab
+in front, in a view of the host's session (see [`integration-hosting.md`](integration-hosting.md)), under a frame the
+browser draws with the agent's name, its site, a full view and Stop. AI agents are off until the person turns them on in
+Settings, or adds one, whose question says so; one function decides whether a row runs, so the switch off ends the
+agent in every place that starts it. Stop and the switch each answer the agent's calls in flight `closed` and end its host
+and panels.
+
 A standard's kind in [`standard-boundary-module.md`](standard-boundary-module.md) is the type that
 implements its code: every kind except `core` is one of the types above.
 

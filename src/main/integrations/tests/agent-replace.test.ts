@@ -7,8 +7,8 @@ import { createAgentReplace, replaceQuestion } from '../agent-replace.js'
 import type { AgentReplaceDeps } from '../agent-replace.js'
 import { ORIGIN, OTHER_ORIGIN, builtIn, installed, seeded } from './support.js'
 
-const helper: Integration = { type: 'ai-agent', id: 'helper', name: 'Helper', entry: 'agent.html' }
-const second: Integration = { type: 'ai-agent', id: 'second', name: 'Second', entry: 'agent.html' }
+const helper: Integration = { type: 'ai-agent', id: 'helper', name: 'Helper', entry: 'agent.html', panel: 'panel.html' }
+const second: Integration = { type: 'ai-agent', id: 'second', name: 'Second', entry: 'agent.html', panel: 'panel.html' }
 const HELPER = { id: `${ORIGIN}#helper`, key: 'ai-agent' }
 const SECOND = { id: `${OTHER_ORIGIN}#second`, key: 'ai-agent' }
 const BUILT_IN = { id: 'builtin:orivon-agent', key: 'ai-agent' }

@@ -38,6 +38,16 @@ like a site's.
 - **Budgets.** Each task has a step limit and a token limit, both *provisional*. A spending limit per task is a later
   decision.
 - **Off by default.** Settings holds the switch, and switching it off ends work in flight.
+- **The agent declares a panel, and the browser frames it.** The declaration names a page of the agent's own bundle. That
+  page is shown in the side panel of every window, in a view of the agent's host session (so with the same seal, and no
+  second host), and reaches the agent's hidden page only over a channel of that session. The frame around it (the
+  agent's name and site, a full view, Stop) is drawn by the browser, outside the page, so the page cannot pass for the
+  browser's controls or hide Stop. A declaration without a panel, or with one outside its bundle, is refused when it is
+  read and when it is installed.
+- **Stop and the switch end the same things.** Each answers every code call of the agent's principal `closed` at the
+  router, streams included, closes its panels and ends its host; the agent starts fresh the next time it is opened. The
+  bug report states the switch, the agent in use (the declaration id only), whether a panel is open and how the work last
+  ended. The full view widens the panel across the page area rather than opening a tab: *provisional*, settled by use.
 - **The built-in agent is packaged like a third-party one.** A third-party agent replaces it only on the person's
   answer, and the built-in one then stays idle.
 

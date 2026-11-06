@@ -33,3 +33,30 @@ describe('a code read\'s failure, however long its words', () => {
     expect(isHostReplyValue('ipfs-get', reply)).toBe(true)
   })
 })
+
+describe('the file an ipfs-get reply carries', () => {
+  const bytes = new Uint8Array([1, 2, 3])
+
+  it('accepts the path it was served at and the type the source gave', () => {
+    expect(isHostReplyValue('ipfs-get', { ok: true, bytes })).toBe(true)
+    expect(isHostReplyValue('ipfs-get', { ok: true, bytes, servedPath: '/index.html', contentType: 'text/html; charset=utf-8' })).toBe(true)
+  })
+
+  it('refuses a path that is not one and a type a page could not be told', () => {
+    for (const servedPath of ['index.html', '', 7, `/${'a'.repeat(1100)}`]) expect(isHostReplyValue('ipfs-get', { ok: true, bytes, servedPath }), String(servedPath)).toBe(false)
+    for (const contentType of ['', 'text/html\r\nx: y', 'é/é', 'a'.repeat(200), 3]) expect(isHostReplyValue('ipfs-get', { ok: true, bytes, contentType }), String(contentType)).toBe(false)
+  })
+
+  it('leaves a path or a type past the bounds out of a read, and keeps the file', async () => {
+    const served = (servedPath: string, contentType: string): SiteSource => ({
+      get: async () => ({ site: { open: async () => ({ servedPath, contentType, size: bytes.length, body: (async function * () { yield bytes })() }) } }) as never
+    })
+    const clean = await readCodeFile(served('/index.html', 'text/html'), 'bafy.ipfs.orivon', PARTITION, undefined, undefined, 1024)
+    expect(clean).toMatchObject({ ok: true, servedPath: '/index.html', contentType: 'text/html' })
+    const odd = await readCodeFile(served(`/${'a'.repeat(1100)}`, 'x\ny'), 'bafy.ipfs.orivon', PARTITION, undefined, undefined, 1024)
+    expect(odd).toMatchObject({ ok: true, bytes })
+    expect(odd).not.toHaveProperty('servedPath')
+    expect(odd).not.toHaveProperty('contentType')
+    expect(isHostReplyValue('ipfs-get', odd)).toBe(true)
+  })
+})

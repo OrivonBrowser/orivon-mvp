@@ -14,6 +14,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { NewInstalled } from '../../integrations/registry-edit.js'
 import { isWalletDeclaration } from '../../integrations/dependency-graph.js'
 import type { FirstManifestApp, Loader } from '../../loader/index.js'
+import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import { declarationHashOf, effectiveHosting } from '../../loader/manifest/integrations.js'
 import { PAGE_SOURCE_RECORD_TYPES } from '../../protocols/verifier-host/protocol.js'
 import { installedNamesDescriptor } from '../../protocols/installed-names.js'
@@ -24,7 +25,7 @@ import { accountRefusals, transportOf } from './account-checks.js'
 import { onTheFlyWalletRefusals, walletCodeRefusals } from './wallet-code-checks.js'
 import { governanceRefusals, redefinitionRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
-import { libraryNeedsKeptSite, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin } from './install-refusals.js'
+import { agentPanelOutside, libraryNeedsKeptSite, noAgentPanel, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { paymentRefusals } from './payment-checks.js'
@@ -102,6 +103,14 @@ function pageRefusal (declaration: Integration): Refusal | null {
   return runs ? noPage(declaration.name) : null
 }
 
+/** An AI agent is asked through a page of its own bundle: one that names none, or names one outside the bundle, could never be opened. */
+function agentPanelRefusal (declaration: Integration, origin: string): Refusal | null {
+  if (declaration.type !== 'ai-agent') return null
+  const panel = (declaration as { readonly panel?: unknown }).panel
+  if (typeof panel !== 'string' || panel === '') return noAgentPanel(declaration.name)
+  return entryCanonicalPath(origin, panel) === null ? agentPanelOutside(declaration.name, panel) : null
+}
+
 /** A page cannot gather IPFS or Swarm content: its bytes would reach the site unchecked, so only a source that asks a server (whose blocks the host checks) may. */
 function pageContentRefusal (declaration: Integration): Refusal | null {
   if (declaration.type !== 'data-gathering' || declaration.endpoint !== undefined || effectiveHosting(declaration) !== 'page') return null
@@ -115,7 +124,7 @@ function checksOf (declaration: Integration, context: DeclarationContext, uses: 
   if (turnedOff !== undefined) return [revoked(turnedOff)]
   const gate = context.skipRunnableGate === true ? null : runnableRefusal(declaration)
   const cycle = cycleRefusal(declaration, origin, entries, alongside)
-  const page = pageRefusal(declaration) ?? pageContentRefusal(declaration)
+  const page = pageRefusal(declaration) ?? agentPanelRefusal(declaration, origin) ?? pageContentRefusal(declaration)
   return [
     ...(gate === null ? [] : [gate]),
     ...(page === null ? [] : [page]),
