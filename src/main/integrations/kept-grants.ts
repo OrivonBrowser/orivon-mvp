@@ -1,7 +1,7 @@
 // What a person is shown of the records a build cannot read in grants.json, and the copy a set-aside keeps of the file before it writes: the sites the records
 // are kept for, what each names, the copies already made, and a write that is proved by reading it back. The store (`grant-store.ts`) holds the records.
 import { closeSync, fsyncSync, openSync, readFileSync, readdirSync, unlinkSync, writeSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { isolationKeyFromUrl } from '../../broker/policy/origin.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
@@ -89,11 +89,15 @@ export function writeNewFileDurably (path: string, text: Buffer): void {
   }
 }
 
-/** Copies the file at `path` beside itself as a set-aside copy made at `at`, forced to disk and read back. Throws when it cannot; `remove` takes the copy away again. */
-export function copyBeside (path: string, at: number): { readonly copy: string, readonly remove: () => void } {
+/** Copies the file at `path` beside itself as a set-aside copy made at `at`, forced to disk and read back. Throws `failed`'s error when it cannot; `remove` takes the copy away again. */
+export function copyBeside (path: string, at: number, failed: (message: string) => Error): { readonly copy: string, readonly remove: () => void } {
   const copy = setAsideCopyName(at)
   const copyPath = join(dirname(path), copy)
-  writeNewFileDurably(copyPath, readFileSync(path))
+  try {
+    writeNewFileDurably(copyPath, readFileSync(path))
+  } catch (error) {
+    throw failed(`${basename(path)} could not be copied, so nothing was set aside: ${String(error)}`)
+  }
   return { copy, remove: () => { try { unlinkSync(copyPath) } catch { /* The copy stays beside the file, listed with the others. */ } } }
 }
 

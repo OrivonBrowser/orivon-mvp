@@ -297,7 +297,7 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
       const records = grants.unreadPrincipalsOf(origin)
       return { principals: [...rows.principals, ...records.principals], unnamed: rows.unnamed || records.unnamed }
     },
-    keptHoldOf: (origin) => ({ records: grants.unreadCountOf(origin), rows: store.holdsUnreadable(origin), bundle: grants.keepsBundleOf(origin) }),
+    keptHoldOf: (origin) => ({ records: grants.keptNamingFor(origin).length, rows: store.holdsUnreadable(origin), bundle: grants.keepsBundleOf(origin) }),
     keptSites: () => grants.keptSites(),
     keptHoldsAlone: (id) => {
       const origin = id.slice(0, Math.max(0, id.indexOf('#')))

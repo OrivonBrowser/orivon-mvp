@@ -253,13 +253,13 @@ describe('setting aside the records kept for a site, through the service', () =>
 })
 
 describe('how a kept record holds the files of a site', () => {
-  const grants = (over: Partial<Record<'keepsBundleOf' | 'unreadBundlesOf', unknown>>) => ({ integrations: { grants: { keepsBundleOf: () => true, unreadBundlesOf: () => new Set<string>(), ...over } }, bundles: { pinnedHash: async () => 'sha256:pinned' as string | undefined } }) as never
+  const grants = (over: Partial<Record<'bundleHoldFor' | 'unreadBundlesOf', unknown>>) => ({ integrations: { grants: { bundleHoldFor: () => 'unreadable', unreadBundlesOf: () => new Set<string>(), ...over } }, bundles: { pinnedHash: async () => 'sha256:pinned' as string | undefined } }) as never
 
   it('names a bundle it writes as text, takes one it cannot read to be the files pinned now, and holds nothing of a site with none pinned', async () => {
-    expect(await keptBundleOf(grants({ keepsBundleOf: () => false }), ORIGIN)).toBeUndefined()
+    expect(await keptBundleOf(grants({ bundleHoldFor: () => undefined }), ORIGIN)).toBeUndefined()
     expect(await keptBundleOf(grants({ unreadBundlesOf: () => new Set(['sha256:feed']) }), ORIGIN)).toBe('named')
     expect(await keptBundleOf(grants({}), ORIGIN)).toBe('pinned')
-    const unpinned = { integrations: { grants: { keepsBundleOf: () => true, unreadBundlesOf: () => new Set<string>() } }, bundles: { pinnedHash: async () => undefined } } as never
+    const unpinned = { integrations: { grants: { bundleHoldFor: () => 'unreadable', unreadBundlesOf: () => new Set<string>() } }, bundles: { pinnedHash: async () => undefined } } as never
     expect(await keptBundleOf(unpinned, ORIGIN)).toBeUndefined()
   })
 

@@ -316,19 +316,13 @@ export class GrantStore {
     return this.#layout.unread.some((kept) => kept.origins.length === 0 || kept.origins.includes(origin))
   }
 
-  /** How many records this build could not read are kept for the site `origin`. */
-  unreadCountOf (origin: string): number {
-    this.#loaded()
-    return this.#layout.unread.filter((kept) => heldFor(kept, origin)).length
-  }
-
   /** The sites records this build could not read are kept for, by the origin the registry spells, in that order. A record that names two sites is counted for each, and each lists the other. */
   keptSites (): readonly KeptSite[] {
     this.#loaded()
     return keptSitesOf(this.#layout.unread)
   }
 
-  /** What each record kept for the site `origin` names: the records a set-aside for it takes. */
+  /** What each record kept for the site `origin` names, one entry for each: the records a set-aside for it takes. */
   keptNamingFor (origin: string): readonly KeptNaming[] {
     this.#loaded()
     return this.#layout.unread.filter((kept) => heldFor(kept, origin)).map(({ origins, principals, unnamed }) => origins.length === 0 ? { origins: [origin], principals, unnamed: true } : { origins, principals, unnamed })
@@ -341,22 +335,16 @@ export class GrantStore {
   }
 
   /**
-   * Sets aside the records kept for the site `origin`: the file is copied as it is to `grants.set-aside-<at>.json` beside it (forced to disk and read back), then
-   * `beforeWrite` runs, then the file is written without them, so the site holds nothing here any more. The only way a kept record leaves the file, and only
-   * on the person's say. Throws `GrantStoreError`, having changed nothing and left no copy, when the site has none, in a private session, when the copy
-   * fails, when `beforeWrite` throws, and when the write fails.
+   * Sets aside the records kept for the site `origin`, on the person's say and by no other way: the file is copied to `grants.set-aside-<at>.json` beside it (forced
+   * to disk and read back), `beforeWrite` runs, then the file is written without them. Throws `GrantStoreError`, having changed nothing and left no copy, when the
+   * site has none, in a private session, when the copy fails, when `beforeWrite` throws, and when the write fails.
    */
   setAsideKept (origin: string, at: number, beforeWrite?: () => void): { readonly records: number, readonly copy: string } {
     const held = this.#loaded()
     const going = this.#layout.unread.filter((kept) => heldFor(kept, origin))
     if (going.length === 0) throw new GrantStoreError('no record this build cannot read is kept for that site')
     if (!this.#writable) throw new GrantStoreError('a private window writes nothing')
-    let copied: ReturnType<typeof copyBeside>
-    try {
-      copied = copyBeside(this.#path, at)
-    } catch (error) {
-      throw new GrantStoreError(`grants.json could not be copied, so nothing was set aside: ${String(error)}`)
-    }
+    const copied = copyBeside(this.#path, at, (message) => new GrantStoreError(message))
     const before = this.#layout
     try {
       beforeWrite?.()

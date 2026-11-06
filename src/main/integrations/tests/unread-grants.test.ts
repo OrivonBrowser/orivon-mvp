@@ -504,8 +504,8 @@ describe('the sites a kept record is kept for', () => {
       { origin: OTHER_ORIGIN, records: 1, bundle: false, alsoFor: [] },
       { origin: ORIGIN, records: 2, bundle: true, alsoFor: [] }
     ].sort((a, b) => a.origin < b.origin ? -1 : 1))
-    expect(openStore(userData).unreadCountOf(ORIGIN)).toBe(2)
-    expect(openStore(userData).unreadCountOf('https://none.example')).toBe(0)
+    expect(openStore(userData).keptNamingFor(ORIGIN).length).toBe(2)
+    expect(openStore(userData).keptNamingFor('https://none.example').length).toBe(0)
   })
 
   it('are none when nothing is kept', () => {
