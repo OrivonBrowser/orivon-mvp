@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ResolutionError } from '../../resolution/records.js'
 import type { NameResolver } from '../../resolution/providers.js'
 import { reportingEthWait, whileAskingEthereum } from '../eth-wait.js'
+import type { StepReport } from '../../resolution/progress.js'
 import { createFixtureResolver } from '../fixture-resolver.js'
 import type { FromHost } from '../protocol.js'
 
@@ -46,6 +47,19 @@ describe('the wait on Ethereum a resolution reports', () => {
     reporting = true
     await resolver.resolve('b.eth')
     expect(states(sent)).toEqual(['start ETH_NET_0_1_READONLY load of b.eth', 'end ETH_NET_0_1_READONLY load of b.eth'])
+  })
+
+  it('hands the resolver the report of its step, whether or not it reports the wait', async () => {
+    const { post } = posts()
+    const seen: (StepReport | undefined)[] = []
+    const inner: NameResolver = { id: 'ens', namespaces: ['.eth'], resolve: async (_name, _signal, report) => { seen.push(report); return [] } }
+    const report: StepReport = () => {}
+    let reporting = true
+    const resolver = reportingEthWait(inner, post, () => reporting)
+    await resolver.resolve('a.eth', undefined, report)
+    reporting = false
+    await resolver.resolve('b.eth', undefined, report)
+    expect(seen).toEqual([report, report])
   })
 
   it('wraps a resolver so each resolution is a wait, and keeps its answer and its failure', async () => {
