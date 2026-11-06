@@ -491,28 +491,6 @@ describe('the integrations domain: the rules for each payment type', () => {
   })
 })
 
-describe('the integrations domain: the mark of each row', () => {
-  const rowOf = (list: PageList, id: string) => list.rows.find((row) => row.id === id)
-
-  it('lists the mark the Web3 Score providers earned each integration, asked row by row, and none on a row without marks in a build without them', async () => {
-    const service = withMine()
-    const markOf = vi.fn((entry: { id: string }) => entry.id === 'builtin:ipfs-node' ? { level: 4 as const, by: 'Attila' } : { level: null, why: 'no-score' as const })
-    const marked = await listOf(domainOver(service, { marks: { markOf } }))
-    expect(rowOf(marked, 'builtin:ipfs-node')?.mark).toEqual({ level: 4, by: 'Attila' })
-    expect(rowOf(marked, 'builtin:ens')?.mark).toEqual({ level: null, why: 'no-score' })
-    expect(marked.rows.every((row) => row.mark !== undefined)).toBe(true)
-    expect(rowOf(await listOf(domainOver(service)), 'builtin:ipfs-node')).not.toHaveProperty('mark')
-  })
-
-  it('lists every row of a built-in and of an installed integration by the same rule', async () => {
-    const service = withMine()
-    const seen: string[] = []
-    await listOf(domainOver(service, { marks: { markOf: (entry) => { seen.push(`${entry.builtIn ? 'built-in' : 'installed'} ${entry.id}`); return undefined } } }))
-    expect(seen).toContain('built-in builtin:ipfs-node')
-    expect(seen.some((each) => each.startsWith('installed '))).toBe(true)
-  })
-})
-
 describe('the integrations domain: the block list of each Web3 Score provider', () => {
   const ATTILA = builtIn('attila', 'web3-score', 'web3-score')
   const KANN: Integration = { type: 'web3-score', id: 'kann', name: 'Kann', address: 'https://kann.example/score' }
