@@ -1,4 +1,3 @@
-import { bytesToHex } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
 import { REFUSAL_GRACE_MS } from '../executor.js'
 import { PortError } from '../ports.js'
@@ -63,14 +62,33 @@ describe('a lockup the site stopped accepting', () => {
     expect(r.w.settled).toEqual([])
   })
 
-  it('is left for the steps that decide at the refund height, which send the bytes again and keep its swap', async () => {
+  it('is left for the steps that decide at the refund height, which send nothing and keep its swap', async () => {
     const { r, executor, tried } = await timedOut()
     r.w.tip = TIMEOUT
     r.w.now = NOW + 60_000 + REFUSAL_GRACE_MS
     expect(await executor.abandon?.(tried, r.signal)).toEqual(tried)
-    expect(await executor.advance(tried, r.signal)).toMatchObject({ phase: 'broadcast', broadcastAt: r.w.now })
-    expect(r.w.sent.map((raw) => bytesToHex(raw))).toEqual([tried.signedHex])
+    expect(await executor.advance(tried, r.signal)).toEqual(tried)
+    expect(r.w.sent).toHaveLength(0)
     expect(r.w.settled).toEqual([])
+  })
+
+  it('is not ended by a resend the node refuses a grace later, the send of it that timed out being recorded', async () => {
+    const { r, executor, tried } = await timedOut()
+    r.w.sendError = new PortError('rejected')
+    r.w.now = NOW + 60_000 + REFUSAL_GRACE_MS + 1
+    expect(await executor.advance(tried, r.signal)).toEqual(tried)
+    r.w.now += 24 * 3_600_000
+    expect(await executor.advance(tried, r.signal)).toEqual(tried)
+    expect(r.w.settled).toEqual([])
+  })
+
+  it('is ended by a resend the node refuses a grace after its signature when nothing of it was ever sent', async () => {
+    const r = rig()
+    const executor = r.executor()
+    const started = await executor.start(await r.confirm(), r.signal)
+    r.w.sendError = new PortError('rejected')
+    r.w.now = NOW + REFUSAL_GRACE_MS + 1
+    expect(await executor.advance(started, r.signal)).toMatchObject({ phase: 'failed' })
   })
 
   it('goes on to its refund at the height when a block had the lockup after all', async () => {

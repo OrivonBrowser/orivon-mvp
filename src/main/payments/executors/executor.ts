@@ -191,7 +191,7 @@ export interface Graces {
   readonly startedAt: number
   readonly monotonic: () => number
   readonly startedMono: number
-  /** The monotonic time of the last send tried in this process, by transaction id. */
+  /** The monotonic time of the last send tried in this process, by transaction id. An entry stays for the life of the process, because dropping one would turn a leg that may be live back into one never sent; each is a transaction id and a number, for a send the person paid a network fee to make. */
   readonly sends: Map<string, number>
 }
 
@@ -199,14 +199,9 @@ export function createGraces (now: () => number, monotonic: () => number): Grace
   return { now, startedAt: now(), monotonic, startedMono: monotonic(), sends: new Map() }
 }
 
-/** The most sends remembered at once: older than twice the grace they decide nothing. */
-const MAX_REMEMBERED_SENDS = 512
-
 /** The leg with the time of a send of its bytes that was tried or taken, kept in the file (`broadcastAt`) and, for this process, on the monotonic clock. */
 export function stampSend<T extends LegState> (graces: Graces, state: T): T {
-  const at = graces.monotonic()
-  if (graces.sends.size >= MAX_REMEMBERED_SENDS) for (const [txid, when] of graces.sends) if (at - when > 2 * REFUSAL_GRACE_MS) graces.sends.delete(txid)
-  graces.sends.set(state.txid, at)
+  graces.sends.set(state.txid, graces.monotonic())
   return { ...state, broadcastAt: graces.now() }
 }
 
