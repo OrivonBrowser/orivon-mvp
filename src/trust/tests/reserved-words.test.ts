@@ -71,3 +71,9 @@ describe('reservedWordsIn', () => {
     expect(reservedWordsIn(label)).toEqual([])
   })
 })
+
+describe('reservedWordsIn, a pair that spans a boundary', () => {
+  it.each([['Uunprotected', ['unprotected']], ['UUnprotected', ['unprotected']], ['\\/Veb3', ['web3']], ['V\\/eb3', ['web3']], ['Wa/\\/\\ing', ['warning']], ['Warning', ['warning']]])('reads %j as %j', (label, words) => {
+    expect(reservedWordsIn(label)).toEqual(words)
+  })
+})

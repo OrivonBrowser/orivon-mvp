@@ -10,7 +10,7 @@ const WORDS = ['web25', 'web2', 'web3', 'web?', 'unprotected', 'warning', '!']
 const PAIRS: ReadonlyArray<readonly [string, string]> = [['vv', 'w'], ['uu', 'w'], ['cl', 'd'], ['ri', 'n'], ['lo', 'b'], ['rn', 'm']]
 
 /** Letters drawn from punctuation, as the skeleton spells it (it reads "|", "1" and "I" as "l"), and the letter they draw. */
-const DRAWN: ReadonlyArray<readonly [RegExp, string]> = [[/\\\/\\\/|\\[vux^]\//g, 'w'], [/l\\l|\/\\\//g, 'n'], [/l_l/g, 'u']]
+const DRAWN: ReadonlyArray<readonly [RegExp, string]> = [[/\\\/\\\/|\\[vux^]\//g, 'w'], [/\/\\\/\\/g, 'm'], [/l\\l|\/\\\//g, 'n'], [/l_l/g, 'u'], [/\\\//g, 'v']]
 
 /** `letters` with every pair in PAIRS written as the one character it draws, until none is left. */
 function fused (letters: string): string {
@@ -21,15 +21,15 @@ function fused (letters: string): string {
 /** What is left of a lower-case skeleton once only the characters that could spell a reserved word remain: letters, digits, "?" and "!". */
 const lettersOf = (skeleton: string): string => skeleton.replace(/[^\p{L}\p{N}?!]+/gu, '')
 
-/** Each reserved word as `fused` writes it, so a label and a word are compared in one form; a word that holds a pair ("warning" holds "rn") is found written with the character that pair draws. */
-const WORD_OF: ReadonlyMap<string, string> = new Map(WORDS.map((word) => [fused(word), word]))
+/** Each reserved word as it is and as `fused` writes it, both naming the word: a label is read in both forms, so a word is found whole and written with the character a pair draws ("waming"), and a pair that spans a word boundary never costs a genuine word. */
+const WORD_OF: ReadonlyMap<string, string> = new Map(WORDS.flatMap((word) => [[word, word], [fused(word), word]] as const))
 const RESERVED = new RegExp([...WORD_OF.keys()].map((word) => word.replace(/[?]/g, '\\$&')).join('|'), 'g')
 
-/** The two ways a skeleton can be read: as its characters are, and with the letters drawn from punctuation written as letters. */
+/** The ways a skeleton can be read: as its characters are and with the letters drawn from punctuation written as letters, each as it is and with its pairs fused. */
 function readings (text: string): string[] {
   const skeleton = skeletonOf(text).toLowerCase()
   const drawn = DRAWN.reduce((held, [shape, letter]) => held.replace(shape, letter), skeleton)
-  return [skeleton, drawn].map((read) => fused(lettersOf(read)))
+  return [skeleton, drawn].flatMap((read) => { const letters = lettersOf(read); return [letters, fused(letters)] })
 }
 
 /** Every way `text` reads: folded as it is and in lower case (the table is case-sensitive), each as its skeleton and as its drawn letters. */

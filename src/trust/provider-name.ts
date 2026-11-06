@@ -6,7 +6,9 @@ import { drawnAs } from './reserved-words.js'
 
 /** The longest name a provider gives itself (`parseDescriptor`), which a qualified name stays within. */
 export const MAX_PROVIDER_NAME = 80
-const QUALIFIER = ' (as it names itself)'
+/** What follows a name that would pass for the browser's or another provider's, and the short form of it for a place with little room. */
+export const QUALIFIER = ' (as it names itself)'
+export const QUALIFIER_SHORT = ' (self-named)'
 /** What the browser's own name draws as; no provider but the browser is called by it, or by a name that holds it. */
 const BROWSER = drawnAs('Orivon').filter((form) => form !== '')
 

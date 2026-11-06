@@ -155,7 +155,7 @@ describe('parseMarks: the words Orivon draws itself', () => {
   const LOOKALIKES = [
     '\u051C\u0415\u0412' + '3', '\u051C\u0395\u0392' + '3', '\u13D4\u13AC\u13F4' + '3', 'Web\u01B7',
     'Web\u2010' + '3', 'Web\u2011' + '3', 'Web\u2013' + '3', 'Web\u2212' + '3', 'Web/3', '\u2757', '\u01C3',
-    'VVeb3', 'VVEB3', 'Vveb3', 'uueb3', '\\/\\/eb3', '\\X/eb3', 'Waming'
+    'VVeb3', 'VVEB3', 'Vveb3', 'uueb3', '\\/\\/eb3', '\\X/eb3', 'Waming', '\\/Veb3', 'V\\/eb3', 'Wa/\\/\\ing', 'Uunprotected'
   ]
 
   it.each(LOOKALIKES)('refuses %j as an added mark', (label) => {

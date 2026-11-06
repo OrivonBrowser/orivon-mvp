@@ -40,3 +40,9 @@ describe('providerNameShown', () => {
     expect(providerNameShown('★', ['☆'])).toBe('★')
   })
 })
+
+describe('providerNameShown, a name that holds a pair of characters that draw as one', () => {
+  it('still finds the browser\'s name when a pair spans the word boundary or a neighbouring letter', () => {
+    for (const name of ['Official Orivon', 'Real Orivon', 'Global Orivon', 'Orivon Security Team']) expect(providerNameShown(name, [])).toBe(QUALIFIED(name))
+  })
+})

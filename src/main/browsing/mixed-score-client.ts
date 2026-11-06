@@ -16,6 +16,8 @@ export interface MixedScoreDeps extends Omit<ScoreProviderDeps, 'providerAddress
   readonly sources: () => readonly ScoreSource[]
   /** `web3.scoreMix`: off asks the first provider alone. */
   readonly mixOn: () => boolean
+  /** Whether a provider's name is shown with who said it when it would pass for another's (`providerNameShown`); default true. The names an app reads are the provider's own, so a page lookup turns it off. */
+  readonly qualifyNames?: boolean
 }
 
 export interface MixedScoreClient {
@@ -38,12 +40,12 @@ export interface MixedScoreClient {
 }
 
 /** `verdict` with the name its provider gave itself written as `providerNameShown` says, given the names of the other providers that are on. */
-function shownAs (verdict: ProviderVerdict, others: readonly string[]): ProviderVerdict {
-  return 'provider' in verdict ? { ...verdict, provider: { ...verdict.provider, name: providerNameShown(verdict.provider.name, others) } } : verdict
+function shownAs (verdict: ProviderVerdict, others: readonly string[], qualify: boolean): ProviderVerdict {
+  return qualify && 'provider' in verdict ? { ...verdict, provider: { ...verdict.provider, name: providerNameShown(verdict.provider.name, others) } } : verdict
 }
 
 export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient {
-  const { sources, mixOn, ...forClient } = deps
+  const { sources, mixOn, qualifyNames = true, ...forClient } = deps
   const clients = new Map<string, ScoreProviderClient>()
 
   /** The client of a provider; a provider no longer listed loses its client. */
@@ -76,7 +78,7 @@ export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient 
 
   /** The verdicts of the providers `asked` gave, each written by the name its provider is shown by. */
   const shown = (verdicts: readonly (ProviderVerdict | undefined)[], others: readonly string[][]): ProviderVerdict[] =>
-    verdicts.flatMap((verdict, index) => verdict === undefined ? [] : [shownAs(verdict, others[index] ?? [])])
+    verdicts.flatMap((verdict, index) => verdict === undefined ? [] : [shownAs(verdict, others[index] ?? [], qualifyNames)])
 
   return {
     forget: () => { for (const client of clients.values()) client.forget() },
@@ -84,7 +86,7 @@ export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient 
       const listed = sources()
       const named = await clientsFor(listed)[0]?.providerName(origin)
       // The address stands in for a name that could not be read, and is the person's own text, not a name a provider gave.
-      return named === undefined || named === listed[0]?.address ? named : providerNameShown(named, listed.slice(1).map((other) => other.name))
+      return named === undefined || named === listed[0]?.address || !qualifyNames ? named : providerNameShown(named, listed.slice(1).map((other) => other.name))
     },
     async verdictFor (id, waitMs, origin) {
       const mixing = mixOn()
