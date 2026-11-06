@@ -13,10 +13,10 @@ that are not part of a view's file. The main side is [`../../../../../main/exten
 
 **Tied to Electron, entirely.** A sandboxed page; it reaches main only through the internal bridge.
 
-**What it depends on.** [`../../../shared/`](../../../shared/) (the DOM helpers, the letter tile and the kit styles) and
+**What it depends on.** [`../../../shared/`](../../../shared/) (the DOM helpers, the letter tile and the kit styles) and the mark chips (`../../../shared/integration-mark-view.ts`), and
 the Integrations page's own types and `command` helper (`../../types.ts`, `../../views/command.ts`), for the one press
 that reaches its registry. The row and details types in `state.ts` are a copy of the ones in main's `extensions-view.ts`,
-because a page imports types, never values, from main; a change to one is made in both. `BASE` in `router.ts` is a copy
+because a page imports types, never values, from main; a change to one is made in both. The one import from outside the page is the type `IntegrationMark` of [`../../../../../trust/integration-mark.ts`](../../../../../trust/integration-mark.ts), as in the parent README. `BASE` in `router.ts` is a copy
 of the path `extensionsPath` builds in main's `internal-pages.ts`.
 
 **What it must never import.** `electron`, `node:*`, or a value from [`../../../../../main/`](../../../../../main/).
