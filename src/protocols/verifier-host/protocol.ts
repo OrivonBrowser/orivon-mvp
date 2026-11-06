@@ -302,6 +302,8 @@ export interface EthAnsweredBy {
   readonly block?: number
   /** The network the answer is of (a test network, or Gnosis Chain); left out for mainnet. */
   readonly network?: EthTestNetwork | 'gnosis'
+  /** How many pieces a log query was checked in, when it was more than one (`log-reads.ts`). */
+  readonly pieces?: number
 }
 
 export type EthRpcReply =
@@ -376,7 +378,7 @@ export type HostRequest =
   /** Deletes the Swarm chunks and followed feed updates the host keeps on disk under the partition keys `sites` (at most `MAX_FORGET_SITES`; `chunkStoreKeys` makes them): a Delete of a site. Answered once the rows are gone. */
   | { readonly kind: 'swarm-forget', readonly sites: readonly string[] }
   /** A read of Ethereum a page asked for, answered by the light client of the route, or `eth_sendRawTransaction`, sent once to one execution server of that route and never retried (`light-client/single-send.ts`). `ccipRead` false: an `eth_call` that needs an offchain lookup answers its revert data instead of following it. `network`: absent is mainnet; a test network is answered by its own light client, and only while test networks are on, and `gnosis` by Gnosis Chain's. */
-  | { readonly kind: 'eth-rpc', readonly method: string, readonly params: readonly unknown[], readonly route?: TunnelRoute, readonly ccipRead?: boolean, readonly network?: LightClientNetwork }
+  | { readonly kind: 'eth-rpc', readonly method: string, readonly params: readonly unknown[], readonly route?: TunnelRoute, readonly ccipRead?: boolean, readonly network?: LightClientNetwork, readonly deadlineMs?: number }
   /** The records of a top-level-domain name (`vitalik.eth`) a page asked for, read the way a load of the name reads them and never more: a name's resolver and its records, not an Ethereum call a page chooses. */
   | { readonly kind: 'name-records', readonly name: string, readonly route?: TunnelRoute }
   | PublisherRequest
