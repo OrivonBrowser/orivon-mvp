@@ -25,7 +25,7 @@
       "risk": 8,
       "section": "account",
       "learns": "nothing: your browser's wallet answers",
-      "privacy": "that you hold the address that signs, and the series you choose to sign; no site is told it",
+      "privacy": "that you hold the address that signs, and the series you choose to sign; the address that signs is the one the site was given",
       "browserOnly": true
     }
   },

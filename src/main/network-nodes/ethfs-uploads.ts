@@ -230,7 +230,13 @@ export function createUploadStore (ports: UploadPorts, options: UploadStoreOptio
       job.abort.abort()
       return true
     },
-    running: (owner) => ownedBy(owner).filter((job) => job.state === 'sending').length,
-    kept: (owner) => ownedBy(owner).length
+    running: (owner) => {
+      sweep()
+      return ownedBy(owner).filter((job) => job.state === 'sending').length
+    },
+    kept: (owner) => {
+      sweep()
+      return ownedBy(owner).length
+    }
   }
 }

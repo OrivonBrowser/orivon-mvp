@@ -60,6 +60,18 @@ function filesRow (names: readonly string[]): FactRow {
   return { label: 'Files', value: more > 0 ? `${shown.join(', ')} and ${more.toString()} more` : shown.join(', ') }
 }
 
+/** The longest folder every name sits under, with a trailing slash; the empty string when the names share none. */
+function commonFolder (names: readonly string[]): string {
+  const folders = names.map((name) => name.split('/').slice(0, -1))
+  let common = folders[0] ?? []
+  for (const folder of folders) {
+    let at = 0
+    while (at < common.length && at < folder.length && common[at] === folder[at]) at++
+    common = common.slice(0, at)
+  }
+  return common.length === 0 ? '' : `${common.join('/')}/`
+}
+
 /**
  * The reading of `payloads` (each a payload of an unsigned transaction, as the Crypto hands it to the Account) sent from `from`; null when any is not
  * a readable transaction to a contract, the chains differ, or the nonces do not rise by one from the first.
@@ -95,7 +107,14 @@ export function readEthPlan (payloads: readonly Uint8Array[], from: string): Pla
 
   const rows: FactRow[] = [{ label: 'Network', value: chainName(first.chainId) }, { label: 'From', value: from }]
   rows.push({ label: 'To', value: destinations.length === 1 ? (destinations[0] as string) : destinations.map(shortAddress).join(', ') })
-  if (names.length > 0) rows.push(filesRow(names))
+  if (names.length > 0) {
+    rows.push(filesRow(names))
+    // The sheet cuts the list of names, so the folder all of them sit under is said apart: no hidden name is outside it.
+    if (names.length > NAMES_SHOWN) {
+      const folder = commonFolder(names)
+      rows.push({ label: 'All under', value: folder === '' ? 'no common folder' : `"${clip(folder, 60, true).text}"` })
+    }
+  }
   rows.push({ label: 'Transactions', value: allEthfs ? `${count.toString()} (${chunks.toString()} data, ${names.length.toString()} file${names.length === 1 ? '' : 's'})` : count.toString() })
   rows.push({ label: 'Gas', value: `up to ${grouped(gas)} in all` })
   if (value > 0n) rows.push({ label: 'Amount', value: nativeAmount(first.chainId, value) })

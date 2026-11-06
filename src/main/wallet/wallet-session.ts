@@ -2,7 +2,7 @@
 // caller was given for the code, the Account that holds its key and the key's public half. The caller is the principal
 // the router derived, never a word the call carried, and the key's path and scheme come from that caller's address choice.
 import { fail } from '../../broker/errors.js'
-import { WALLET_SERVED_INTERNALS, parsePrincipal } from '../../broker/policy/principal.js'
+import { ETHFS_PRINCIPAL, WALLET_SERVED_INTERNALS, parsePrincipal } from '../../broker/policy/principal.js'
 import type { AccountProvider } from '../../wallet/account.js'
 import { isChoicePrincipal } from '../../wallet/address-groups.js'
 import type { CryptoProvider, SigningSource } from '../../wallet/crypto.js'
@@ -49,7 +49,9 @@ export function partiesOfCall (deps: Pick<SessionDeps, 'partiesOf'>, context: Pr
 export async function openSession (deps: SessionDeps, crypto: Pick<CryptoProvider, 'addressFromKey'>, code: string, context: ProviderContext): Promise<Session> {
   const parties = partiesOfCall(deps, context)
   const principal = parties.caller
-  const found = await deps.service.siteAddress(principal, code)
+  // EthFS stores for a site, so it signs from the address that site was given, never from the main one a separate address keeps apart.
+  const addressOf = parties.caller === ETHFS_PRINCIPAL && parties.onBehalfOf !== undefined ? rootOf(parties) : principal
+  const found = await deps.service.siteAddress(addressOf, code)
   mustBeWanted(context)
   if (!found.ok) throw fail('unavailable', 'no provider can answer this call now')
   const { address } = found

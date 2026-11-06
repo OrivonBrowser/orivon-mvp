@@ -55,4 +55,19 @@ describe('calls an integration makes inside a request', () => {
     expect(await code(router.forBroker.call(nested('https://a.example'), never))).toBe('resolved')
     expect(await code(router.forBroker.call(nested(undefined, 'https://site.example'), never))).toBe('resolved')
   })
+
+  it('gives only EthFS the larger burst of ETH_NET_0_1: the wallet serving a site is held to the ordinary bucket', async () => {
+    const eth = moduleJson()
+    eth.code = 'ETH_NET_0_1'
+    const eths = { ...provider, codes: ['ETH_NET_0_1'] }
+    const router = createStandardRouter({ registry: createStandardRegistry([eth as StandardModule]).asView(), providers: { providersFor: () => [eths], coreFor: () => [] }, now: () => 0 })
+    const burst = async (principal: 'internal:wallet' | 'internal:ethfs', times: number): Promise<string> => {
+      let last = 'resolved'
+      for (let index = 0; index < times; index++) last = await code(router.callInternal(principal, 'ETH_NET_0_1', 'getBlockHeight', [], { onBehalfOf: 'https://a.example' }))
+      return last
+    }
+    expect(await burst('internal:wallet', BUCKET_CAPACITY)).toBe('resolved')
+    expect(await burst('internal:wallet', 1)).toBe('limit')
+    expect(await burst('internal:ethfs', BUCKET_CAPACITY + 1)).toBe('resolved')
+  })
 })

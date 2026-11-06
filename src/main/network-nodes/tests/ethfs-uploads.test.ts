@@ -135,6 +135,15 @@ describe('the uploads being sent', () => {
     expect(MAX_KEPT_PER_OWNER).toBeGreaterThan(3)
   })
 
+  it('counts nothing for a record an hour old, without a status call to sweep it', async () => {
+    const { store, advance } = rig()
+    for (let index = 0; index < MAX_KEPT_PER_OWNER; index++) store.finished(OWNER, 1, [])
+    expect(store.kept(OWNER)).toBe(MAX_KEPT_PER_OWNER)
+    advance(61 * 60_000)
+    expect(store.kept(OWNER)).toBe(0)
+    expect(store.running(OWNER)).toBe(0)
+  })
+
   it('forgets a finished upload an hour after it ended, and not before', async () => {
     const { store, start, advance } = rig()
     const first = store.start(OWNER, start())

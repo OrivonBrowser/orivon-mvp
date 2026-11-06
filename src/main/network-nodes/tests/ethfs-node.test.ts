@@ -195,6 +195,14 @@ describe('ETHFS_0_1 reads', () => {
     }
   })
 
+  it('refuses an integration that stores for a site, before any plan or sheet, and says so in the report', async () => {
+    const { call, made, logs } = rig({ parties: { caller: 'integration:https://shop.example#cart', onBehalfOf: SITE, sender: 4 } })
+    expect(await code(call('uploadFile', 'a.txt', new Uint8Array([1])))).toBe('denied')
+    expect(await code(call('uploadFolder', 'site', [{ path: 'site/a.txt', bytes: new Uint8Array([1]) }]))).toBe('denied')
+    expect(made).toEqual([])
+    expect(logs.join('\n')).toContain('refused')
+  })
+
   it('holds the calls to the Ethereum node to a dozen at once, however many chunks a file has', async () => {
     const rigged = rig({ delayMs: 2 })
     const big = new Uint8Array(24_575 * 40).map((_, i) => (i * 7) % 250 + 1)

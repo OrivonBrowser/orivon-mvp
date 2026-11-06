@@ -5,6 +5,8 @@ import { ETHFS_PRINCIPAL, PAYMENTS_PRINCIPAL } from '../../../broker/policy/prin
 import { encodeUpload } from '../../../protocols/ethfs/encoding.js'
 import { FakeChain } from '../../../protocols/ethfs/tests/chain.test-helpers.js'
 import { planWrite, signable } from '../../../protocols/ethfs/write.js'
+import { createConnections } from '../connections.js'
+import { createWalletConnect } from '../wallet-connect.js'
 import { codeOf, INTEGRATION, SITE, walletFixture } from './wallet-fixture.js'
 import type { WalletFixture } from './wallet-fixture.js'
 
@@ -41,6 +43,27 @@ describe('a series signing through the wallet', () => {
     expect(facts).toContain('Nonces')
     expect(fixture.operate).toHaveBeenCalledTimes(4)
     expect(fixture.log.recent().map((entry) => [entry.principal, entry.outcome])).toEqual(Array.from({ length: 4 }, () => [SITE, 'signed']))
+  })
+
+  it('signs from the address the site was given, and from the main one only when it has none of its own', async () => {
+    const fixture = await walletFixture()
+    fixture.auto.answer = 'confirm'
+    fixture.newTab(4)
+    const planned = await series(1)
+    const main = await fixture.service.siteAddress(SITE, 'ETH_0_1')
+    await sign(fixture, planned, { sender: 4 })
+    const fromMain = fixture.sheets[0]?.spec.facts
+    const connections = createConnections({ triage: fixture.triage, log: () => {} })
+    const offer = await createWalletConnect({ service: fixture.service, triage: fixture.triage, connections }).offer(SITE, SITE, [{ code: 'ETH_0_1', group: 'addresses' }], { unlock: false, autoConnectOn: true })
+    await offer?.settle('asked', { codes: ['ETH_0_1'], separate: true })
+    const own = await fixture.service.siteAddress(SITE, 'ETH_0_1')
+    expect(main.ok && own.ok && main.address.path !== own.address.path).toBe(true)
+    fixture.operate.mockClear()
+    await sign(fixture, planned, { sender: 4 })
+    const signers = fixture.operate.mock.calls.map((call) => JSON.stringify(call))
+    expect(own.ok && signers.every((line) => line.includes(own.address.path))).toBe(true)
+    expect(main.ok && signers.some((line) => line.includes(main.address.path))).toBe(false)
+    expect(JSON.stringify(fixture.sheets[1]?.spec.facts)).not.toBe(JSON.stringify(fromMain))
   })
 
   it('signs exactly the transactions it showed: the same destinations and data, nonces in order from the account\'s count', async () => {

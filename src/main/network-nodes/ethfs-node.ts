@@ -199,6 +199,14 @@ export function createEthfsProvider (deps: EthfsNodeDeps): CodeProvider {
     return uploads.start(owner, { chainId, files, steps, raw: signed as Uint8Array[], wire: wireFor(serves) })
   }
 
+  /** An integration working for a site is not let store: the sheet would name the site and drop the integration that asked. */
+  function mustServeSite (parties: ServedParties): void {
+    if (parties.onBehalfOf !== undefined && parties.onBehalfOf !== parties.caller) {
+      log(`ethfs: ${parties.caller} asked to store for ${parties.onBehalfOf}; refused`)
+      throw fail('denied', 'an integration cannot store files on a site\'s behalf')
+    }
+  }
+
   function mayStart (parties: ServedParties): void {
     const owner = ownerOf(parties)
     if (uploads.running(owner) >= MAX_RUNNING_PER_OWNER) throw new EthfsRefused('too-large', `${String(MAX_RUNNING_PER_OWNER)} uploads are being sent already; wait for one to end or cancel it`)
@@ -210,6 +218,7 @@ export function createEthfsProvider (deps: EthfsNodeDeps): CodeProvider {
   async function uploadFile (parties: ServedParties, serves: CallContext, signal: AbortSignal, args: readonly unknown[]): Promise<UploadProgress> {
     const [filename, content, given] = args as [string, Uint8Array, { readonly type?: string, readonly license?: string, readonly gzip?: boolean } | undefined]
     checkFilename(filename)
+    mustServeSite(parties)
     mayStart(parties)
     const options: InternalCallOptions = { parent: serves, signal }
     const upload = encodeUpload(content, filename, { ...(given?.gzip === true ? { gzip: true } : {}), ...(given?.type === undefined ? {} : { type: given.type }), ...(given?.license === undefined ? {} : { license: given.license }) })
@@ -220,6 +229,7 @@ export function createEthfsProvider (deps: EthfsNodeDeps): CodeProvider {
 
   async function uploadFolder (parties: ServedParties, serves: CallContext, signal: AbortSignal, args: readonly unknown[]): Promise<UploadProgress> {
     const [prefix, given] = args as [string, ReadonlyArray<{ readonly path: string, readonly bytes: Uint8Array, readonly type?: string }>]
+    mustServeSite(parties)
     mayStart(parties)
     const options: InternalCallOptions = { parent: serves, signal }
     const files = given.map((file) => {
