@@ -4,7 +4,7 @@
 //
 // What it proves: the code of the sign-in is taken from the tab before it is requested, so the port the redirect names is never connected to; the plan is asked
 // with the access token the service issued, renewed once when it had run out, and with none of the fields the route rejects, nothing stored and the instructions
-// not sent as a `system` item; a spent plan is paused, before the first item and after it, and the call walks on without spending a per-request balance; a spent
+// not sent as a `system` item, and the output limit a request names kept on the stream; a spent plan is paused, before the first item and after it, and the call walks on without spending a per-request balance; a spent
 // refresh token is "needs sign-in" until the person signs in again as the same client; removing the connection revokes the refresh token before it is deleted.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-model-providers-plan.test.ts
@@ -131,6 +131,15 @@ it('[app:model-plan-answers-through-the-responses-route] the plan answers an int
   expect(plan.auth.refreshes.asked - renewed, 'the renewed token is reused').toBe(1)
   expect(await statusOfPlan()).toMatchObject({ kind: 'chatgpt-plan', billing: 'subscription', state: 'connected', signIn: 'signed-in', calls: 2 })
   expect(JSON.stringify(await hook<readonly ModelStatus[]>(run.app, 'statuses'))).not.toMatch(/access-\d|refresh-\d|code-\d|jwk-thumbprint|oaiapp|Hello|script:plain/)
+
+  // The route takes no output limit, so the provider keeps the one the request names: the stream is cut there, the call ends as `length`, and the route is still sent none.
+  plan.responses.seen.length = 0
+  const cut = await run.chat(asker, 'script:plain', { maxOutputTokens: 2 })
+  expect(cut.error).toBeNull()
+  expect(cut.items.filter((item) => item.type === 'text').map((item) => item.text).join('')).toBe('Hello,')
+  expect(cut.final).toMatchObject({ stopReason: 'length', usage: { outputTokens: 2 } })
+  expect(plan.responses.seen[0]!.body, 'max_output_tokens is not sent').not.toHaveProperty('max_output_tokens')
+  expect((await calls()).at(-1)).toMatchObject({ provider: connection.id, outcome: 'length', outputTokens: 2 })
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:model-plan-usage-limit-pauses-new-requests] a spent plan is marked "usage limit", asks nothing more until the person tries again, and the call walks on without spending a per-request balance, both before the first item and when the limit arrives in the stream', async () => {
