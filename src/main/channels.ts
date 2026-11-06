@@ -280,3 +280,8 @@ export const INTEGRATION_PANEL_CHANNEL = 'orivon-integration-panel:message'
 
 /** The launch argument that names the address a confirmation's panel was opened at; its preload exposes `orivonPanel` at that address only. */
 export const INTEGRATION_PANEL_URL_ARGUMENT = '--orivon-panel-url='
+
+/** An `<orivon-mark>` element's watcher in a tab's top frame tells main which subjects its page names and which mark a person pressed (`src/main/marks/`). */
+export const MARK_WATCH_CHANNEL = 'orivon-marks:watch'
+/** Main tells that watcher what to draw in each element, and when to pulse them. */
+export const MARK_FEED_CHANNEL = 'orivon-marks:feed'
