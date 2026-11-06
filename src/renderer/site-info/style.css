@@ -190,7 +190,7 @@ hr {
 .connection-label { font-weight: 500; }
 .connection-glance { color: var(--wink-dim); font-size: 11px; }
 /* The marks a provider drew for the page (marks-view.ts): where they sit, never how they look (web3-marks.css). */
-.provider-marks { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.provider-marks { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; margin-top: 3px; }
 .level-head { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 .level-head .section-heading { margin: 0; }
 /* The amber words that say providers judged different levels: the Medium risk colours, which hold their contrast in both schemes. */

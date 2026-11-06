@@ -81,7 +81,7 @@ for (const scheme of SCHEMES) {
         await popup.waitForSelector('#main-page .provider-marks .web3-mark[data-look]')
         await popup.mouse.move(1, 1)
         await state(check, app, `provider-marks-site-info-${scheme}`, {
-          expected: 'The key popup over the page. In its connection row, before the chevron at the right, a small violet Web3 mark with its triangle and the blue Audited chip beside it; the glance line and the shield are unchanged and nothing overlaps.',
+          expected: 'The key popup over the page. In its connection row, under the glance line and left-aligned with it, a small violet Web3 mark with its triangle and the blue Audited chip beside it; the row's words keep the width they have without the marks, the shield and the chevron are unchanged and nothing overlaps.',
           action: 'Opened the key on the provider-marked page.',
           ignore: [FIXTURE_ADDRESS, POPUP_ORIGIN]
         })
