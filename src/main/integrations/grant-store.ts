@@ -19,9 +19,10 @@ import { BROWSER_SCOPE } from '../../integrations/registry-model.js'
 import type { ConformanceFailure } from '../../standards/conformance.js'
 import type { EntryScope } from '../../integrations/registry-model.js'
 import { MAX_ROWS } from './entry-codec.js'
-import type { UnreadItem } from './entry-codec.js'
+import type { UnreadHold, UnreadItem } from './entry-codec.js'
 import { GRANTS_FILE, INTEGRATIONS_DIR, isRecord, readStoredFile } from './stored-file.js'
 import type { Log } from './stored-file.js'
+import { noteGrantsPastCap, noteKeptGrants } from './unread-problems.js'
 import { NO_GRANT_LAYOUT, composeGrants, keepGrantExtras, keepUnreadGrants } from './unread-grants.js'
 import type { GrantLayout } from './unread-grants.js'
 
@@ -154,8 +155,9 @@ export interface ParsedGrants {
 /**
  * The records a file lists, in file order. An item that does not hold, or repeats an earlier principal, is dropped and counted; the ones that are
  * objects and do not hold are also named in `unread`, for the store to keep as they are. Every item is read, wherever it stands. When more than
- * `MAX_ROWS` records hold, the newest `MAX_ROWS` (the ones listed last) are the records and the older ones are named in `unread` too, so the record the
- * person granted last is the one that acts.
+ * `MAX_ROWS` records hold, the last `MAX_ROWS` in the order the file lists them are the records and the older ones are named in `unread` too (marked
+ * `past`). A record keeps its place when it is granted again, so the file lists records by when each principal was first granted, which is not the
+ * order `installed.json` lists the rows in: over the cap the two files can keep different integrations as their newest.
  */
 export function parseGrants (list: unknown): ParsedGrants {
   if (!Array.isArray(list)) return { grants: [], indexes: [], dropped: 0, unread: [], past: 0 }
@@ -179,8 +181,8 @@ export function parseGrants (list: unknown): ParsedGrants {
   const older = Math.max(0, grants.length - MAX_ROWS)
   if (older === 0) return { grants, indexes, dropped, unread, past: 0 }
   grants.splice(0, older)
-  const demoted = indexes.splice(0, older).map((index): UnreadItem => ({ index, position: 0 }))
-  const kept = [...unread.map(({ index, position }): UnreadItem => ({ index, position: Math.max(0, position - older) })), ...demoted].sort((a, b) => a.index - b.index)
+  const demoted = indexes.splice(0, older).map((index): UnreadItem => ({ index, position: 0, past: true }))
+  const kept = [...unread.map((item): UnreadItem => ({ ...item, position: Math.max(0, item.position - older) })), ...demoted].sort((a, b) => a.index - b.index)
   return { grants, indexes, dropped: dropped + older, unread: kept, past: older }
 }
 
@@ -302,10 +304,20 @@ export class GrantStore {
     return this.#layout.unread.some((kept) => kept.origins.length === 0 || kept.origins.includes(origin))
   }
 
-  /** Whether a record this build could not read is kept for the integration `id` (`<origin>#<declarationId>`), which is the principal it runs as. */
-  holdsUnreadableId (id: string): boolean {
+  /**
+   * How the records kept hold the integration `id` (`<origin>#<declarationId>`), which is the principal it runs as: by a record this build could not
+   * read, or only by readable ones past the cap; undefined when none does.
+   */
+  holdFor (id: string): UnreadHold | undefined {
     this.#loaded()
-    return this.#layout.unread.some((kept) => kept.principals.includes(`integration:${id}`))
+    const holders = this.#layout.unread.filter((kept) => kept.principals.includes(`integration:${id}`))
+    if (holders.length === 0) return undefined
+    return holders.every((kept) => kept.past === true) ? 'past-cap' : 'unreadable'
+  }
+
+  /** Whether a record is kept for the integration `id` that this build does not act on, whichever the reason. */
+  holdsUnreadableId (id: string): boolean {
+    return this.holdFor(id) !== undefined
   }
 
   /**
@@ -381,6 +393,8 @@ export class GrantStore {
     const unreadable = unread.length - parsed.past
     if (unreadable > 0) this.#log(`[integrations] ${String(unreadable)} grant records this build cannot read are kept as the file has them`)
     if (parsed.past > 0) this.#log(`[integrations] ${String(parsed.past)} older grant records are past the ${String(MAX_ROWS)} this build reads, and are kept as the file has them and do not act`)
+    noteKeptGrants(unreadable)
+    noteGrantsPastCap(parsed.past)
     if (parsed.dropped - unread.length > 0) this.#log(`[integrations] ${String(parsed.dropped - unread.length)} grant records did not hold and were left out`)
     this.#held = composeGrants(parsed.grants, this.#layout).text
     this.#grants = new Map(parsed.grants.map((grant) => [grant.principal, grant]))

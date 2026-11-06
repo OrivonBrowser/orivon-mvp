@@ -33,7 +33,7 @@ describe('an update when the registry holds as many rows as Orivon keeps', () =>
     expect(made.integrations.entries().find((entry) => entry.id === `${ORIGIN}#search`)?.declaration).toMatchObject({ background: true })
   })
 
-  it('is refused, and noted once, when it would add rows it has no room for', async () => {
+  it('is refused, with words and a note that say it is an update, when it would add rows it has no room for', async () => {
     const codes: Array<string | undefined> = []
     setProblemNoter((problem) => { codes.push(problem.code); return 'note' })
     const handler = (schemes: readonly string[]) => ({ type: 'link-scheme', id: 'torrents', name: 'Torrent handler', schemes }) as never
@@ -45,8 +45,11 @@ describe('an update when the registry holds as many rows as Orivon keeps', () =>
     made.serve({ integrations: [handler(['magnet', 'web+orivon'])] })
     const outcome = await up.updates.check(ORIGIN)
     expect(outcome).toMatchObject({ outcome: 'refused' })
-    expect(outcome.outcome === 'refused' ? outcome.words.join(' ') : '').toContain('holds as many integrations as Orivon keeps')
-    expect(codes).toEqual(['too-many-rows'])
+    const words = outcome.outcome === 'refused' ? outcome.words.join(' ') : ''
+    expect(words).toContain('holds as many integrations as Orivon keeps')
+    expect(words).toContain('does not update Torrent handler')
+    expect(words).not.toContain('does not add')
+    expect(codes).toEqual(['update-too-many-rows'])
     expect(made.integrations.entries().filter((entry) => entry.id === `${ORIGIN}#torrents`)).toHaveLength(1)
   })
 })

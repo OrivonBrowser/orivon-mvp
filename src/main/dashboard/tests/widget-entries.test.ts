@@ -29,6 +29,7 @@ function rig (read: FirstManifest, answer = 1, privateSession = false, unreadabl
     integrations: {
       privateSession,
       holdsUnreadableId: unreadable,
+      holdsPastCapId: () => false,
       roomForRows: () => room,
       entries: () => rows,
       change: (edit: RegistryChange) => {
@@ -132,7 +133,7 @@ describe('the widgets of a site, read from its manifest', () => {
 
   it('are not added in a private window, and the site is not even read', async () => {
     const read = vi.fn()
-    const adder = createWidgetAdder({ loader: { readManifest: read }, integrations: { privateSession: true, entries: () => [], holdsUnreadableId: () => false, roomForRows: () => 1024, change: vi.fn() as never }, ask: vi.fn() as never, now: () => 1 })
+    const adder = createWidgetAdder({ loader: { readManifest: read }, integrations: { privateSession: true, entries: () => [], holdsUnreadableId: () => false, holdsPastCapId: () => false, roomForRows: () => 1024, change: vi.fn() as never }, ask: vi.fn() as never, now: () => 1 })
     expect(await adder.add(WIDGET_SITE, 'widget:weather')).toMatchObject({ outcome: 'refused' })
     expect(read).not.toHaveBeenCalled()
   })

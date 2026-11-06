@@ -30,6 +30,8 @@ export interface UnreadRow {
   /** Whether it names no principal although it should (its id gives none and is not that of a widget, which runs as its site) and writes none. */
   readonly unnamed: boolean
   readonly position: number
+  /** Whether it is a row this build can read that stands past the cap, and not one it cannot read. */
+  readonly past?: true
 }
 
 /** The keys of a row this build can read that it does not know, as the file wrote them, and the row they belong to. */
@@ -226,10 +228,10 @@ export function asWritten (own: string | undefined, item: unknown): string {
 /** The rows `found` names, as the file wrote them. When the file's text cannot be matched to its parsed list, a row is written from what was parsed. */
 export function keepUnread (list: readonly unknown[], text: string, found: readonly UnreadItem[]): UnreadRow[] {
   const texts = itemTexts(list, text)
-  return found.map(({ index, position }) => {
+  return found.map(({ index, position, past }) => {
     const item = list[index]
     const id = isRecord(item) && typeof item['id'] === 'string' ? item['id'] : undefined
-    return { text: asWritten(texts?.[index], item), origins: originsOf(item), ids: idsOf(id), ...principalsOf(item, id), position }
+    return { text: asWritten(texts?.[index], item), origins: originsOf(item), ids: idsOf(id), ...principalsOf(item, id), position, ...(past === true ? { past } : {}) }
   })
 }
 

@@ -26,6 +26,8 @@ export interface IntegrationInstall extends InstallEntryPoints {
    * A Delete passes the libraries of the site it was answered for as `known`: one an install added while the release waited its turn is left, with the site's entry off the list of releases owed.
    */
   readonly releaseIfLast: (origin: string, known?: ReadonlySet<string>) => Promise<Release>
+  /** Whether the folder the site's files were pinned in is there: what `releaseIfLast` lets go of beside the libraries. */
+  readonly holdsFiles: (origin: string) => Promise<boolean>
   /**
    * Tries again the release of every site that is owed one (`releaseIfLast` answered `stuck` or was cut short, or an install was cut short with files pinned for a site that held no row); the sites released. Run at the start, since nothing else asks again.
    * Nothing is released by what the registry holds, and nothing of a site whose rows were not read whole: one that holds a row this build cannot read, or any site while a row that names no site is kept.
@@ -76,6 +78,7 @@ export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps
       return await turns(async () => await removeIntegration(removing, id, asked))
     },
     releaseIfLast: async (origin, known) => await releaseIfLastTurn(origin, undefined, known),
+    holdsFiles: async (origin) => await deps.bundles.holdsFiles(origin),
     releaseLeftovers: async () => {
       const released: string[] = []
       const owed = deps.owed

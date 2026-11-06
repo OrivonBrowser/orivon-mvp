@@ -11,7 +11,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { EMPTY_REVOCATIONS, indexRevocations } from '../../integrations/revocations.js'
 import type { RevocationList, RevocationSubject } from '../../integrations/revocations.js'
 import { leavesRevokedRowRunning, revocationReasonOf, turnOffRevoked } from '../../integrations/revoked-rows.js'
-import type { BuiltInChoice } from './entry-codec.js'
+import type { BuiltInChoice, UnreadHold } from './entry-codec.js'
 import { GrantStore } from './grant-store.js'
 import { choiceKey, choicesToKeep, privateView, repaired, withBuiltIns } from './registry-assembly.js'
 import { RegistryStore, isKept } from './registry-store.js'
@@ -35,11 +35,10 @@ export interface IntegrationsService {
    * as the files have them and name other sites. Nothing may be concluded from a row or a record that is missing when it is false. Fixed for the life of the process.
    */
   loadedWholeFor: (origin: string) => boolean
-  /**
-   * How many more rows (and records of grants.json) the registry may hold. installed.json reads and writes at most 1024 rows, and the rows this build cannot read, which it
-   * keeps as they are, do not count; grants.json holds at most 1024 records, the ones this build cannot read counting as the others do.
-   */
+  /** How many more rows installed.json may hold: it reads and writes at most 1024, and the rows it keeps as they are (unreadable, or past the cap) do not count. A widget, and an update that adds a key, need a row and no record. */
   roomForRows: () => number
+  /** How many more records grants.json may hold: at most 1024, the records it keeps as they are counting as the others do. An integration added needs a record for each, beside its rows. */
+  roomForRecords: () => number
   /**
    * Whether a row of installed.json or a record of grants.json that this build could not read may be the site `origin`'s: one names it, or a row names no site and may be anyone's.
    * The site holds something here whatever `entries` and `grants` say.
@@ -47,6 +46,8 @@ export interface IntegrationsService {
   holdsUnreadable: (origin: string) => boolean
   /** Whether a row or a grant record this build could not read is kept under `id`: an integration with that id is in the browser already, and a change that writes another is refused. */
   holdsUnreadableId: (id: string) => boolean
+  /** Whether the id is held only by readable rows or records past the cap, which this build reads no further, and not by one it cannot read: the words of a refusal tell the two apart. */
+  holdsPastCapId: (id: string) => boolean
   /** The principals the rows (a row that names no site is every site's) and grant records kept for the site `origin` name, and whether one of them names none although it should: then which principals of the site are not installed cannot be told. */
   unreadPrincipalsOf: (origin: string) => { readonly principals: readonly string[], readonly unnamed: boolean }
   /** What the person accepted for each installed integration. In a private session it changes in memory only. */
@@ -114,7 +115,12 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
   const store = new RegistryStore(options.userData, { writable: !privateSession, log })
   const grants = new GrantStore(options.userData, { writable: !privateSession, log })
   const stored = store.load()
-  const holdsId = (id: string): boolean => store.unreadIds.has(id) || grants.holdsUnreadableId(id)
+  // An id the files hold without acting on it: by an item this build cannot read in either, or only by readable ones past the cap.
+  const holdFor = (id: string): UnreadHold | undefined => {
+    const held = [store.holdFor(id), grants.holdFor(id)]
+    return held.includes('unreadable') ? 'unreadable' : held.includes('past-cap') ? 'past-cap' : undefined
+  }
+  const holdsId = (id: string): boolean => holdFor(id) !== undefined
   const asMap = (choices: readonly BuiltInChoice[]): ReadonlyMap<string, BuiltInChoice> => new Map(choices.map((choice) => [choiceKey(choice), choice]))
   let remembered = asMap(stored.choices)
   let revoked = indexRevocations(options.revocations ?? EMPTY_REVOCATIONS)
@@ -146,7 +152,8 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     if (rows.some((entry) => entry.builtIn && findEntry(next, entry) === undefined)) return refused('built-in')
     if (leavesRevokedRowRunning(next, revoked)) return refused('not-switchable')
     if (privateSession && !sameRows(rows, next)) return refused('private-session')
-    if (next.some((entry) => !entry.builtIn && !rows.some((row) => row.id === entry.id) && holdsId(entry.id))) return notedRefusal('duplicate', 'unreadable-entry')
+    const heldBack = next.find((entry) => !entry.builtIn && !rows.some((row) => row.id === entry.id) && holdsId(entry.id))
+    if (heldBack !== undefined) return notedRefusal('duplicate', holdFor(heldBack.id) === 'past-cap' ? 'entry-past-cap' : 'unreadable-entry')
     if (!privateSession && next.filter(isKept).length > rows.filter(isKept).length && !store.fits(next)) return notedRefusal('full', 'too-many-rows')
     if (!privateSession) {
       const choices = choicesToKeep(next, remembered)
@@ -175,9 +182,11 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
   return {
     privateSession,
     loadedWholeFor: (origin) => store.readWholeFor(origin) && grants.readWholeFor(origin),
-    roomForRows: () => Math.min(store.roomForRows(), grants.roomForRecords()),
+    roomForRows: () => store.roomForRows(),
+    roomForRecords: () => grants.roomForRecords(),
     holdsUnreadable: (origin) => store.holdsUnreadable(origin) || grants.holdsUnreadable(origin),
     holdsUnreadableId: holdsId,
+    holdsPastCapId: (id) => holdFor(id) === 'past-cap',
     unreadPrincipalsOf: (origin) => {
       const rows = store.unreadPrincipalsOf(origin)
       const records = grants.unreadPrincipalsOf(origin)

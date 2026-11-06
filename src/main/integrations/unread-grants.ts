@@ -31,6 +31,8 @@ export interface UnreadGrant {
   /** Whether it names a site but no integration principal, so which principals of the site it holds cannot be told. */
   readonly unnamed: boolean
   readonly position: number
+  /** Whether it is a record this build can read that stands past the cap, and not one it cannot read. */
+  readonly past?: true
 }
 
 /** Where the kept records stand among the readable ones, and what else of the file is kept: `order` is the principals of the readable records in file order. */
@@ -67,7 +69,7 @@ function namedBy (item: unknown): Pick<UnreadGrant, 'origins' | 'principals' | '
 /** The records `found` names, as the file wrote them. When the file's text cannot be matched to its parsed list, a record is written from what was parsed. */
 export function keepUnreadGrants (list: readonly unknown[], text: string, found: readonly UnreadItem[]): UnreadGrant[] {
   const texts = itemTexts(list, text, LIST_KEY)
-  return found.map(({ index, position }) => ({ text: asWritten(texts?.[index], list[index]), ...namedBy(list[index]), position }))
+  return found.map(({ index, position, past }) => ({ text: asWritten(texts?.[index], list[index]), ...namedBy(list[index]), position, ...(past === true ? { past } : {}) }))
 }
 
 /** What tells a written record from the one it replaced: the declaration it carries and when it was accepted. */

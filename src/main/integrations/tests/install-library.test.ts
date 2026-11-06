@@ -20,7 +20,7 @@ const KEPT = {} as PinRecord
 async function planOf (integrations: readonly Integration[], over: { kept?: boolean, entries?: ReturnType<typeof installed>[], ids?: readonly string[] } = {}): Promise<InstallPlan> {
   const spy = planDeps(manifestRead(integrations), {
     ...(over.kept === true ? { loader: { readManifest: async () => manifestRead(integrations), pinFor: async () => KEPT } } : {}),
-    ...(over.entries === undefined ? {} : { integrations: { entries: () => over.entries!.map((entry) => ({ ...entry, id: `${entry.origin}#${entry.declaration.id}`, name: entry.declaration.name, type: entry.declaration.type, state: 'on', order: 0, principal: null }) as never), privateSession: false, holdsUnreadableId: () => false, roomForRows: () => 1024, revocationFor: () => undefined } })
+    ...(over.entries === undefined ? {} : { integrations: { entries: () => over.entries!.map((entry) => ({ ...entry, id: `${entry.origin}#${entry.declaration.id}`, name: entry.declaration.name, type: entry.declaration.type, state: 'on', order: 0, principal: null }) as never), privateSession: false, holdsUnreadableId: () => false, holdsPastCapId: () => false, roomForRows: () => 1024, roomForRecords: () => 1024, revocationFor: () => undefined } })
   })
   const result = await buildInstallPlan(spy.deps, { hintedUrl: ORIGIN, ids: over.ids })
   if (!result.ok) throw new Error(result.refusal.words)

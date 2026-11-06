@@ -9,7 +9,7 @@ import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import type { Loader } from '../../loader/index.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import type { DialogCaller } from '../consent/request-grant.js'
-import { privateWindow, tooManyRows, unreadableEntry } from '../integrations/install-refusals.js'
+import { heldEntryRefusal, privateWindow, tooManyRows } from '../integrations/install-refusals.js'
 import { noteRefusedAdd } from '../integrations/unread-problems.js'
 import type { AddOneReply } from '../integrations/install-entry-points.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
@@ -62,7 +62,7 @@ export function widgetQuestion (widget: IntegrationWidget, origin: string): Ques
 
 export interface WidgetAdderDeps {
   readonly loader: Pick<Loader, 'readManifest'>
-  readonly integrations: Pick<IntegrationsService, 'change' | 'entries' | 'privateSession' | 'holdsUnreadableId' | 'roomForRows'>
+  readonly integrations: Pick<IntegrationsService, 'change' | 'entries' | 'privateSession' | 'holdsUnreadableId' | 'holdsPastCapId' | 'roomForRows'>
   readonly ask: (caller: DialogCaller | undefined, spec: QuestionSpec) => Promise<QuestionResult>
   readonly now: () => number
 }
@@ -91,7 +91,7 @@ export function createWidgetAdder (deps: WidgetAdderDeps): WidgetAdder {
       if (widget === undefined) return refused('This site does not bring that.')
       const id = `${read.canonicalOrigin}#${rowId}`
       if (deps.integrations.entries().some((entry) => entry.id === id)) return refused(`${widget.name} is already added.`)
-      if (deps.integrations.holdsUnreadableId(id)) return notedRefusal(unreadableEntry(widget.name))
+      if (deps.integrations.holdsUnreadableId(id)) return notedRefusal(heldEntryRefusal(deps.integrations, id, widget.name))
       if (deps.integrations.roomForRows() < 1) return notedRefusal(tooManyRows(widget.name))
       const answer = await deps.ask(caller, widgetQuestion(widget, read.canonicalOrigin))
       if (answer.response !== ADD) return { outcome: 'cancelled' }

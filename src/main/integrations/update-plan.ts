@@ -11,7 +11,7 @@ import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { BACKGROUND_GRANT_ID, HID_GRANT_ID } from '../../standards/risk-table.js'
 import { filesOf, runnableRefusal } from './install-plan.js'
 import type { InstallPlan, InstallPlanDeps, PlanItem, PlannedGrant, PlannedUse, Refusal } from './install-plan.js'
-import { droppedIntegration, keptBundle, tooManyRows, typeWords } from './install-refusals.js'
+import { droppedIntegration, heldEntryRefusal, keptBundle, typeWords, updateTooManyRows } from './install-refusals.js'
 
 /**
  * `widened` and `type-changed` ask the person again. `moved`: the declaration differs and asks for nothing more. `same`: it is
@@ -116,8 +116,10 @@ function offeredKeyOf (offered: InstallPlan): string {
 /**
  * The refusals that stop an update: every check of an install, on each declaration that would be installed. The gate on what this
  * build can run applies only where the type or the way of running changed, since what is installed passed it already. An update replaces
- * the rows an integration holds and needs no room for them: the registry's room is asked only for the rows it adds, when the new declaration
- * lists more keys than the one accepted, which are refused together once the room is used.
+ * the rows an integration holds and needs no room for them: installed.json's room is asked only for the rows it adds, when the new declaration
+ * lists more keys than the one accepted, which are refused together once the room is used. It adds no record, so grants.json's room is not asked.
+ * An integration that a row or a record kept as the file has it also holds (one this build cannot read, or an older one past the cap) is not
+ * updated: the change would leave that row or record at the declaration it had.
  */
 function refusalsOf (deps: Pick<InstallPlanDeps, 'skipRunnableGate' | 'integrations'>, items: readonly UpdateItem[]): readonly Refusal[] {
   let room = deps.integrations.roomForRows()
@@ -128,7 +130,8 @@ function refusalsOf (deps: Pick<InstallPlanDeps, 'skipRunnableGate' | 'integrati
     const added = Math.max(0, item.next.entries.length - keysOf(item.installed).length)
     const full = added > room
     if (!full) room -= added
-    return [...item.next.refusals.filter((refusal) => refusal.code !== 'too-many-rows'), ...(full ? [tooManyRows(item.next.declaration.name)] : []), ...(gate === null ? [] : [gate])]
+    const kept = item.kind !== 'same' && deps.integrations.holdsUnreadableId(item.id) ? [heldEntryRefusal(deps.integrations, item.id, item.next.declaration.name)] : []
+    return [...item.next.refusals.filter((refusal) => refusal.code !== 'too-many-rows'), ...kept, ...(full ? [updateTooManyRows(item.next.declaration.name)] : []), ...(gate === null ? [] : [gate])]
   })
 }
 

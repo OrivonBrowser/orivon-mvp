@@ -34,11 +34,13 @@ function stepsOver (grants: string) {
     principalsKeepingFor: () => [ORIGIN, KEPT, RAN],
     forgetCodeFiles,
     connections: () => connections,
+    choicePrincipals: () => [],
     permissionsFailed: new Set(),
     broker: () => undefined,
     spared: () => {},
     remove: async () => ({ ok: true }),
-    releaseIfLast: async () => 'stays'
+    releaseIfLast: async () => 'stays',
+    holdsFiles: async () => false
   })
   return { steps, forgetCodeFiles, connections }
 }

@@ -281,15 +281,18 @@ order are not touched), however many and however large, bounded only by the size
 repeat of a readable row are logged and left out. The 1024 bounds the rows this build reads and writes, never the ones it keeps: a kept row does
 not count against it, the install plan refuses what would not fit among the rows it writes (`too-many-rows`), and `apply` refuses a change that
 would write more (`full`), since with a 1025th row the next start would read the newest 1024 and keep the oldest as a row that does not act. A file
-that lists more than 1024 rows it can read is read for the newest 1024, and the older ones are kept as the file has them and never act; `grants.json`
-does the same with its records (`parseGrants`). A row it reads keeps the keys it does not know, and the file keeps its own,
+that lists more than 1024 rows it can read is read for the last 1024 in the order it lists them, and the older ones are kept as the file has them and
+never act (marked `past`); `grants.json` does the same with its records (`parseGrants`). The two files do not list in one order (rows by type and key,
+records by when each principal was first granted), so over the cap they can keep different integrations as their newest: an add or an update of an id
+that one of them holds past the cap is refused with words that say so (`entry-past-cap`), not as an entry this build cannot read. A row it reads keeps the keys it does not know, and the file keeps its own,
 for as long as the row is the one they came with: a row written anew for the same id, by an install or an update, has none of them, and they come
 back with the old row if a failed update puts it back (the newest 256 such sets are carried: the ones that left in the last save are the newest, whether the row was removed or written anew; `grants.json` does the same). Every save writes the readable rows and the kept ones in
 one list, each kept row after the nearest row before it in the file that is still there, so a downgrade or a hand edit never costs the person a row
 they cannot see. A newer build that reads the file takes the version 1 fields as the truth where its own keys disagree with them, since nothing marks
 which build wrote last. What the kept rows cost the person reaches `orivon://report` as notes (`unread-problems.ts`): how many rows are kept because this build cannot read
-them, apart from how many it can read and keeps past the 1024, an integration not added because a kept row holds its id or because the registry is
-full, an update refused for the rows it would add, and a Delete that spared a site's libraries, files or wallet choices a kept row may own (noted
+them, apart from how many it can read and keeps past the 1024 (`grants.json` says the same of its records: `kept-grants` and `grants-past-cap`), an
+integration not added because a kept row holds its id or because the registry is full, an update refused for the rows it would add
+(`update-too-many-rows`) or because a row or record it would leave behind is kept (`entry-past-cap`, `unreadable-entry`), and a Delete that spared a site's libraries, files or wallet choices a kept row may own (noted
 only when a step of the Delete ran and spared something).
 
 **A release judges the rows of one site, not of the profile.** A kept row names the sites it mentions by its origin, the start of its id and the
@@ -324,8 +327,8 @@ integration principals the kept records give (and `unnamed` when one names a sit
 principal that only a kept record names, so a second record is never written beside it; one read beside it in the file is replaced alone.
 Wholeness is judged per site, as installed.json's is: `GrantStore.readWholeFor(origin)` is true when every record was read, or when every record left out
 was kept as the file has it, names a site, and `origin` is not one of them; `IntegrationsService.loadedWholeFor` needs both files to say so. A kept record
-counts against the 1024 records the file holds (`roomForRecords`, and `roomForRows` is the smaller room of the two files), and a write that would pass it
-is refused, so no number of records erases one. A site is not given a second set of files while a kept record names the first: an install or an update
+counts against the 1024 records the file holds (`roomForRecords`; `roomForRows` is installed.json's alone): an install needs a record for each integration
+beside its rows, a widget and an update that adds a key need rows and no record. A write that would pass the records is refused, so no number of records erases one. A site is not given a second set of files while a kept record names the first: an install or an update
 that would move the pin to another tree than the one a kept record of the site runs from is refused (`unreadBundlesOf`). A site never runs on the fly an
 integration a kept row or record names, and a Delete does not forget its code grants (`holdsPrincipal`); a kept record that names a site and no principal
 holds every integration of that site, as a kept row does, one that names no site holds every site (`holdsUnreadable`, and `unreadPrincipalsOf` is `unnamed`), and one whose principal is not the canonical text names no principal. A principal that only a kept

@@ -13,7 +13,7 @@ import { indexRevocations, subjectOfEntry } from '../../integrations/revocations
 import type { RevocationList } from '../../integrations/revocations.js'
 import { installedNamesDescriptor } from '../../protocols/installed-names.js'
 import { MAX_ROWS, parseBuiltInChoices, parseHandBack, parseInstalledEntries, rowKey, serializeBuiltInChoices } from './entry-codec.js'
-import type { BuiltInChoice, GroupRef } from './entry-codec.js'
+import type { BuiltInChoice, GroupRef, UnreadHold } from './entry-codec.js'
 import { BUILTINS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR, readStoredFile } from './stored-file.js'
 import type { Log, StoredFile } from './stored-file.js'
 import { NO_LAYOUT, composeInstalled, keepExtras, keepUnread } from './unread-rows.js'
@@ -151,6 +151,16 @@ export class RegistryStore {
   /** Whether a row this build could not read may be the site `origin`'s: one names it, or one names no site and may be anyone's. */
   holdsUnreadable (origin: string): boolean {
     return this.#namesNoSite || this.#unreadOrigins.has(origin)
+  }
+
+  /**
+   * How the rows kept hold the id `id`, as the registry spells it: by a row this build could not read, or only by readable rows past the cap, which it
+   * reads no further; undefined when none does.
+   */
+  holdFor (id: string): UnreadHold | undefined {
+    const holders = this.#layout.unread.filter((row) => row.ids.includes(id))
+    if (holders.length === 0) return undefined
+    return holders.every((row) => row.past === true) ? 'past-cap' : 'unreadable'
   }
 
   /** The ids of the rows this build could not read, as the file wrote them and as the registry would spell them: an integration with one of these ids is in the browser already. */
