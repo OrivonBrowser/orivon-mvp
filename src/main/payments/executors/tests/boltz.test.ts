@@ -10,7 +10,7 @@ import { validInvoice } from '../../../../payments/lightning/tests/invoice-build
 import type { BoltzPorts } from '../boltz-ports.js'
 import { createBoltzExecutor, PAID_WORDS, STATUS_BACKOFF_MS } from '../boltz.js'
 import type { LegState } from '../executor.js'
-import { RefundAccountError } from '../executor.js'
+import { REFUSAL_GRACE_MS, RefundAccountError } from '../executor.js'
 import { PortError } from '../ports.js'
 import { BACKGROUND, claimOf, FRESH_OK, INVOICE, NOW, OWN_ADDRESS, PAYER, PREIMAGE, rig, STRANGER_ADDRESS, TIMEOUT } from './boltz-rig.js'
 import type { Rig } from './boltz-rig.js'
@@ -84,16 +84,40 @@ describe('the lockup of a swap', () => {
 })
 
 describe('a lockup held until it is sent', () => {
-  it.each<[string, (r: Rig) => (() => number) | undefined]>([
-    ['the invoice has lapsed', () => () => NOW + 86_400_000],
-    ['too few blocks remain before the refund height', (r) => { r.w.tip = TIMEOUT - 10; return undefined }]
-  ])('is not sent once %s, and fails the leg', async (_name, change) => {
+  it.each<[string, (r: Rig) => void]>([
+    ['the invoice has lapsed', (r) => { r.w.now = NOW + 86_400_000 }],
+    ['too few blocks remain before the refund height', (r) => { r.w.tip = TIMEOUT - 10 }]
+  ])('is not sent once %s, and fails the leg a grace after the launch that met it', async (_name, change) => {
     const r = rig()
     const started = await r.executor().start(await r.confirm(), r.signal)
-    const later = change(r)
-    const executor = later === undefined ? r.executor() : createBoltzExecutor({ ...r.deps, now: later })
+    change(r)
+    // A launch after the change: the grace counts from it, whatever the age of the signature.
+    const executor = r.executor()
+    const at = r.w.now
+    expect((await executor.advance(started, r.signal)).phase).toBe('signed')
+    r.w.now = at + REFUSAL_GRACE_MS
+    expect((await executor.advance(started, r.signal)).phase).toBe('signed')
+    r.w.now += 1
     expect((await executor.advance(started, r.signal)).phase).toBe('failed')
     expect(r.w.sent).toHaveLength(0)
+  })
+
+  it('is never failed as lapsed once a send was tried, however long ago, and its swap is kept', async () => {
+    const r = rig()
+    const executor = r.executor()
+    const started = await executor.start(await r.confirm(), r.signal)
+    r.w.now = NOW + 60_000
+    r.w.sendError = new PortError('unknown')
+    const tried = await executor.advance(started, r.signal)
+    expect(tried).toMatchObject({ phase: 'signed', broadcastAt: NOW + 60_000 })
+    r.w.sendError = null
+    r.w.tip = TIMEOUT - 10
+    r.w.now = NOW + 60_000 + REFUSAL_GRACE_MS + 1
+    expect(await executor.advance(tried, r.signal)).toEqual(tried)
+    r.w.now += 72 * HOUR
+    expect(await executor.advance(tried, r.signal)).toEqual(tried)
+    expect(r.w.sent).toHaveLength(0)
+    expect(r.w.settled).toEqual([])
   })
 
   it('is not sent when the tip cannot be read, and is sent when the node already holds it', async () => {
@@ -129,21 +153,14 @@ describe('a lockup that may be locked is never ended by a missed read of the cha
     expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'refund-pending', refundAfterBlock: TIMEOUT })
   })
 
-  it('fails a sent lockup that neither the node nor the swap address holds at the height, and sends no more bytes', async () => {
-    const r = rig()
-    const { state, executor } = await sent(r)
-    r.w.confirmations.delete(state.txid)
-    r.w.tip = TIMEOUT
-    expect((await executor.advance(state, r.signal)).phase).toBe('failed')
-    expect(r.w.sent).toHaveLength(1)
-  })
-
-  it('goes on to its refund when the node answers nothing at the height and the swap address cannot be listed but the node holds the lockup bytes', async () => {
+  it('keeps watching, its refund not due, when the node answers nothing at the height and the swap address cannot be listed but the node holds the lockup bytes, which show no block', async () => {
     const r = rig()
     const { state } = await sent(r)
     mine(r, state)
     r.w.confirmations.delete(state.txid)
     r.w.tip = TIMEOUT
+    expect((await withChain(r, { history: unreadable }).advance(state, r.signal)).phase).toBe('confirming')
+    r.w.confirmations.set(state.txid, 1)
     expect((await withChain(r, { history: unreadable }).advance(state, r.signal)).phase).toBe('refund-pending')
   })
 
@@ -312,11 +329,15 @@ describe('the refund height', () => {
     expect((await executor.advance(state, r.signal)).phase).toBe('done')
   })
 
-  it('fails a lockup the node never held and sends no more bytes after the height', async () => {
+  it('fails a lockup the node never held a grace after its signature, and sends no more bytes after the height', async () => {
     const r = rig()
     const executor = r.executor()
     const started = await executor.start(await r.confirm(), r.signal)
     r.w.tip = TIMEOUT
+    expect(await executor.advance(started, r.signal)).toEqual(started)
+    r.w.now = NOW + REFUSAL_GRACE_MS
+    expect(await executor.advance(started, r.signal)).toEqual(started)
+    r.w.now += 1
     expect((await executor.advance(started, r.signal)).phase).toBe('failed')
     expect(r.w.sent).toHaveLength(0)
   })

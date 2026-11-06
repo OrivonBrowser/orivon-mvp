@@ -76,6 +76,13 @@ verdicts: the page and the integration made from the same content have one ident
 `connectionKnown` then reads, without a request, the first provider in the order whose last settled verdict rated it, so a prompt
 that draws at once shows a level an earlier ask found, and a provider turned off or forgotten takes its rating with it.
 
+**An integration is judged by its own subject, in a settled map of its own.** `integrationFor` asks the providers for the `integration` bucket of what
+identifies an integration (`../../trust/integration-subject.ts`), `integrationKnown` reads without a request the first provider in the order whose last
+settled verdict judged it, with that provider's mark, every provider's warnings and the lowest Security level (`integrationKnownOf` in
+`../../trust/score-mix.ts`). The client remembers 256 integrations' settled verdicts, apart from the pages' and the connections', so listing integrations
+never evicts a rating and browsing never evicts an integration's. `../integrations/integration-verdicts.ts` is the one caller: it reads these settled and
+asks in the background.
+
 **No verdict is kept for an operation.** `operation-score.ts` turns the contract an operation
 calls into its CAIP-10 account (`../../trust/operation-subject.ts`) and asks `mixed-score-client.ts`'s `operationFor`, which asks
 every provider that is on and takes the lowest level (`../../trust/operation-mix.ts`). It waits 1500 ms: a provider that has not

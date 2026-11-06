@@ -367,16 +367,17 @@ A built-in is never removed. At each start the standards of the installed integr
 bundle into the live registry.
 
 **Deleting a site that added integrations.** The armed Delete of a site in Settings > Web3sites lists each integration the site added
-to the browser and each extension it carried, one row each with a box that starts unticked: 'Press again to delete. What <site> added to
-your browser stays there unless you tick it:'. The second press deletes the site's data, permissions and offline copy, and removes only
+to the browser and each extension it carried, one row each with a box that starts unticked: 'Press again to delete. The integrations and extensions <site> added to
+your browser stay there unless you tick them:'. The second press deletes the site's data, permissions and offline copy, and removes only
 the ticked rows: an integration through the removal above, after the site's own grants and choices and before its browser storage, so
 nothing that goes runs on over data that is gone, and an extension through the removal the Extensions view uses. What was not ticked
 stays installed and keeps what it holds under its own name: its record, its code grants, its host, the files it runs from, what it asked
 the IPFS node to keep, and its wallet connection and address choices. What it uses that is filed under the site's origin is given back: a
 dashboard in use keeps the list it reads, when the site held it before the Delete (a list the person had switched off stays off), and an
-installed integration that takes a kind of link stays the active row. A library is no row of the question; it goes when no other row of its
-site is left in the browser, a widget counted, together with the version of the site the person kept the old one of and the files it ran
-from, and the line after the Delete names it only then. A site whose only install is a library has it swept by the same Delete. A widget is the exception: it
+installed integration that takes a kind of link stays the active row. A library is no row of the question, but a line under the rows names the libraries and says
+whether they go: they go when no other row of the site is left in the browser, a widget counted, together with the version of the site the
+person kept the old one of and the files it ran from. The Delete releases only the libraries the question named, so one added after it was
+shown stays. A site whose only install is a library has it named on the armed line and swept by the same Delete. A widget is the exception: it
 runs as the site, so the site's permissions, storage and offline copy it used go with the site. A removal that is refused is named *integrations* or
 *extensions* among what the delete could not do, and the others are still removed; so is a node that did not let go of what a removed
 integration kept, which a second Delete cannot retry: the person is told, without a Try again, that clearing Cached files under Privacy
@@ -447,6 +448,15 @@ it holds, and Health last; the main pane shows the chosen type with its rows und
 order. A row shows its place, the mark of the service it is (a letter tile for a row with none), name, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
 switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down, and each
 exclusive or ordered key can go back to its built-in. A built-in can be switched off and never removed.
+
+A group lists every row that serves its code, not only the rows stored under it. The rule is the router's (`satisfiesCode`,
+read through `src/integrations/serving.ts`): a row that is on and provides a code with no profile serves the profile codes of
+its module, so mempool.space, stored under `BTC_NET_0_1`, is also listed under `BTC_NET_0_1_READONLY`; a row is listed under every code
+it provides, so Helios, stored under `ETH_NET_0_1_READONLY`, is also listed under `ETH_NET_0_1`; and a row Orivon
+turned off serves nothing. A row listed under a key it is not stored under is the same row: its name, health, switch and menu act on
+the one stored row, and it has no grip or number, because its place is under its own key. A group no row serves says 'Nobody
+provides this yet'. The detail page of an integration names who answers each of its uses by the same rule, and none when the
+browser answers every group it was granted.
 
 Main answers `list`, `move`, `setState`, `makeDefault`, `backToBuiltIn`, `remove`, `installFrom`, `findOne` and `findSource` from the page
 (`src/main/integrations/integrations-domain.ts`) and checks every field again; the page decides nothing. A private window

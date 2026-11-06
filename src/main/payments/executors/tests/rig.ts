@@ -46,6 +46,8 @@ export interface EthWorld {
   fees: typeof FEES | null
   gas: number | null
   sent: Uint8Array[]
+  /** Every send that was tried, whatever it answered. */
+  attempts: Uint8Array[]
   signs: number
   known: Set<string>
   receipts: Map<string, { receipt: EthReceipt, verified: boolean }>
@@ -58,7 +60,7 @@ export interface EthWorld {
 
 export function ethWorld (): { world: EthWorld, port: EthPort, sign: Pick<SignPort, 'ethereum'> } {
   const world: EthWorld = {
-    chain: 1, coin: 10n ** 18n, token: 100_000_000n, count: 5, fees: FEES, gas: null, sent: [], signs: 0, known: new Set(), receipts: new Map(), inputs: new Map(),
+    chain: 1, coin: 10n ** 18n, token: 100_000_000n, count: 5, fees: FEES, gas: null, sent: [], attempts: [], signs: 0, known: new Set(), receipts: new Map(), inputs: new Map(),
     sendError: null, declines: false, tamper: (transaction) => transaction
   }
   const port: EthPort = {
@@ -70,6 +72,7 @@ export function ethWorld (): { world: EthWorld, port: EthPort, sign: Pick<SignPo
     transactionCount: async () => world.count,
     estimateGas: async (call) => world.gas ?? (call.data === undefined ? 21_000 : 52_000),
     send: async (raw) => {
+      world.attempts.push(raw)
       if (world.sendError !== null) throw world.sendError
       world.sent.push(raw)
       return 'accepted'
@@ -118,6 +121,8 @@ export interface BtcWorld {
   coins: Coin[]
   feeSats: bigint
   sent: Uint8Array[]
+  /** Every send that was tried, whatever it answered. */
+  attempts: Uint8Array[]
   signs: number
   confirmations: Map<string, number>
   sendError: PortError | null
@@ -129,7 +134,7 @@ export interface BtcWorld {
 
 export function btcWorld (): { world: BtcWorld, port: BtcPort, sign: Pick<SignPort, 'bitcoin'> } {
   const world: BtcWorld = {
-    rate: 12, coins: [{ txid: '11'.repeat(32), index: 0, sats: Number(BTC_FUNDS), address: BTC_ADDRESS }], feeSats: 2_000n, sent: [], signs: 0,
+    rate: 12, coins: [{ txid: '11'.repeat(32), index: 0, sats: Number(BTC_FUNDS), address: BTC_ADDRESS }], feeSats: 2_000n, sent: [], attempts: [], signs: 0,
     confirmations: new Map(), sendError: null, declines: false, changeAddress: BTC_ADDRESS, payTo: (script) => script, tamperOutputs: (outputs) => outputs
   }
   const port: BtcPort = {
@@ -147,6 +152,7 @@ export function btcWorld (): { world: BtcWorld, port: BtcPort, sign: Pick<SignPo
       return { psbt: built.bytes, changeAddress: world.changeAddress }
     },
     send: async (raw) => {
+      world.attempts.push(raw)
       if (world.sendError !== null) throw world.sendError
       world.sent.push(raw)
       return 'accepted'
@@ -176,6 +182,8 @@ export interface Rig {
   readonly facilitator: Facilitator
   /** The origin each use of the ports was for. */
   readonly origins: string[]
+  /** The wall clock the executors read, from `NOW`, and how far it is stepped from the monotonic clock (`now - skew`): a test moves `now` to let time pass, and `now` with `skew` to step the wall clock alone. */
+  readonly clock: { now: number, skew: number }
   /** A fresh executor over the same worlds: what the browser has after a restart. */
   executor: () => LegExecutor
   confirm: (request: LegRequest, destination: string, payer?: Payer) => Promise<ConfirmedLeg>
@@ -187,6 +195,7 @@ export function rig (): Rig {
   const eth = ethWorld()
   const btc = btcWorld()
   const origins: string[] = []
+  const clock = { now: NOW, skew: 0 }
   const facilitator = createDirectTransferFacilitator({
     now: () => NOW,
     testNetworks: () => settings.testNetworks,
@@ -196,8 +205,8 @@ export function rig (): Rig {
     bitcoinFeeRate: async () => btc.world.rate
   })
   return {
-    settings, eth, btc, facilitator, origins, signal: new AbortController().signal,
-    executor: () => createDirectTransferExecutor({ now: () => NOW, testNetworks: () => settings.testNetworks, receiptsProvable: () => settings.receiptsProvable, portsFor: (origin) => { origins.push(origin); return { eth: eth.port, btc: btc.port, sign: { ...eth.sign, ...btc.sign } } } }),
+    settings, eth, btc, facilitator, origins, clock, signal: new AbortController().signal,
+    executor: () => createDirectTransferExecutor({ now: () => clock.now, monotonic: () => clock.now - clock.skew, testNetworks: () => settings.testNetworks, receiptsProvable: () => settings.receiptsProvable, portsFor: (origin) => { origins.push(origin); return { eth: eth.port, btc: btc.port, sign: { ...eth.sign, ...btc.sign } } } }),
     async confirm (request, destination, payer = PAYER) {
       const [quoted] = await facilitator.quote(request)
       const checked = checkQuotedLeg(quoted, request, facilitator, NOW, { maxQuoteLifetimeMs: 300_000 })

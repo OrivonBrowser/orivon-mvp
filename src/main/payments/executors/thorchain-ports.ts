@@ -1,14 +1,16 @@
 // What the THORChain executor reaches the world through, beyond the ports of any payment: THORNode, the wallet's builder for a Bitcoin
 // deposit that carries a memo, a Bitcoin transaction read back by its id, and the code at an Ethereum address. The wiring over the router is `thorchain-router-ports.ts`.
 
-import type { DepositStatus, InboundAddress, SwapQuote, SwapQuoteRequest } from '../../../payments/clients/thornode.js'
+import type { DepositStatus, SwapQuote, SwapQuoteRequest } from '../../../payments/clients/thornode.js'
+import type { AgreedVault } from '../../../payments/clients/thornode-quorum.js'
 import type { PaymentPorts } from './direct-transfer.js'
 import type { Payer } from './executor.js'
 import type { Coin } from './ports.js'
 
 export interface ThornodePort {
   quote: (request: SwapQuoteRequest, signal?: AbortSignal) => Promise<SwapQuote>
-  inboundAddresses: (signal?: AbortSignal) => Promise<readonly InboundAddress[]>
+  /** The vaults two or more independent operators name, each with the operators that did; a chain they differ on has none. */
+  inboundAddresses: (signal?: AbortSignal) => Promise<readonly AgreedVault[]>
   /** What the node says of the deposit with transaction id `hash`, or null while it has not seen it. The node's word: the payout is checked on the destination chain. */
   depositStatus: (hash: string, signal: AbortSignal) => Promise<DepositStatus | null>
 }

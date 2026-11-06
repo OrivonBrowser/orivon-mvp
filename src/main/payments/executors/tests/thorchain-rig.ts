@@ -61,7 +61,7 @@ export function thorRig () {
   const chain: Chain = { status: null, bitcoin: new Map(), asked: [], tamper: (outputs) => outputs, statusFor: [], code: new Map(), codeReads: [], codeFails: false }
   const settings = { receiptsProvable: true }
   /** The time the executors read; a test moves it to let a quote or a deposit lapse. */
-  const clock = { now: NOW }
+  const clock = { now: NOW, skew: 0 }
   const ports: ThorchainPorts = {
     eth: eth.port,
     btc: btc.port,
@@ -102,7 +102,7 @@ export function thorRig () {
     }
   }
   const facilitator = createThorchainFacilitator(deps(node, { thornode: node.reads, code: async (address, stop) => await ports.code(address, stop ?? new AbortController().signal) }))
-  const executor = (nonces?: NonceLedger): ReturnType<typeof createThorchainExecutor> => createThorchainExecutor({ now: () => clock.now, receiptsProvable: () => settings.receiptsProvable, portsFor: () => ports, ...(nonces === undefined ? {} : { nonces }) })
+  const executor = (nonces?: NonceLedger): ReturnType<typeof createThorchainExecutor> => createThorchainExecutor({ now: () => clock.now, monotonic: () => clock.now - clock.skew, receiptsProvable: () => settings.receiptsProvable, portsFor: () => ports, ...(nonces === undefined ? {} : { nonces }) })
   return {
     node, eth, btc, chain, settings, clock, ports, facilitator, executor, signal: new AbortController().signal,
     async confirm (request: LegRequest, destination: string, payer: Payer = PAYER): Promise<ConfirmedLeg> {

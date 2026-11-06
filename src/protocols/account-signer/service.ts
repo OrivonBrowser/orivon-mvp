@@ -87,7 +87,7 @@ export class SignerService {
     if (job.payload.length > MAX_SIGN_PAYLOAD_BYTES) return refused('payload-too-large')
     const handler = PAYLOAD_HANDLERS.get(job.payloadType)
     if (handler === undefined) return refused('unsupported')
-    const outcome = await handler({ scheme: job.scheme, path: job.path, payloadType: job.payloadType, payload: job.payload, context: job.context }, keysOf(seed))
+    const outcome = await handler({ scheme: job.scheme, path: job.path, payloadType: job.payloadType, payload: job.payload, context: job.context, ...(job.ownIndexes === undefined ? {} : { ownIndexes: job.ownIndexes }) }, keysOf(seed))
     return outcome.ok ? { ok: true, result: { kind: 'sign', signature: outcome.signature } } : refused(outcome.reason, outcome.detail)
   }
 

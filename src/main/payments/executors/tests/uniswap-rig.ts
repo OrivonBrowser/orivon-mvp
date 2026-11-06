@@ -86,6 +86,7 @@ export function swapRig (settings = { receiptsProvable: true }) {
   })
   const deps = (over: Partial<UniswapExecutorDeps> = {}): UniswapExecutorDeps => ({
     now: () => world.now,
+    monotonic: () => world.now,
     receiptsProvable: () => settings.receiptsProvable,
     portsFor: (origin) => { origins.push(origin); return ports },
     sleep: async (ms) => { world.now += ms },

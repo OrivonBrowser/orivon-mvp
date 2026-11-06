@@ -150,6 +150,17 @@ export function ownIndexesOf (state: TriageState, code: string): readonly number
   return state.ownIndexes !== undefined && Object.hasOwn(state.ownIndexes, code) ? state.ownIndexes[code] ?? [] : []
 }
 
+/** The indexes a group other than the main one holds for a code: addresses a site was given of its own, which nothing of the person's reads or spends. */
+export function separateIndexesOf (state: TriageState, code: string): ReadonlySet<number> {
+  return new Set(state.groups.filter((group) => group.id !== MAIN_GROUP_ID).flatMap((group) => indexOf(group, code) ?? []))
+}
+
+/** The indexes taken for the person's own receiving that no separate group holds: the ones whose coins the person's payments may spend. */
+export function spendableOwnIndexesOf (state: TriageState, code: string): readonly number[] {
+  const separate = separateIndexesOf(state, code)
+  return ownIndexesOf(state, code).filter((index) => !separate.has(index))
+}
+
 /**
  * Takes the code's next unused index for an address that no group holds: the counter moves past it, so no group is ever given it, and
  * the index is kept in `ownIndexes`, so the balance reads it wherever it lies. The edit is kept before the index is used. The index

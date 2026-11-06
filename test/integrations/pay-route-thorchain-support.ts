@@ -1,11 +1,11 @@
-// What a route spec needs to stand in for THORChain: the THORNode mock reached through the real client with its two addresses answered as a
-// node that behaves would, and the network's own part, which is a payout. The pinned router address holds a stand-in contract that sends the
+// What a route spec needs to stand in for THORChain: the THORNode mock's two operators reached through the real client with their two addresses answered as nodes
+// that behave would, and the network's own part, which is a payout. The pinned router address holds a stand-in contract that sends the
 // Ether it is told to and logs `TransferOut` for the caller as the vault, so the chain shows what the real router writes; the swap itself
 // (which coins the network pays out for the deposit) is the spec's to decide.
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { bytesToHex as viemHex, encodeFunctionData, parseAbi } from 'viem'
-import { createThornodeClient } from '../../src/payments/clients/thornode.js'
 import type { OutTx } from '../../src/payments/clients/thornode.js'
+import { createThornodeQuorum } from '../../src/payments/clients/thornode-quorum.js'
 import type { ThornodePort } from '../../src/main/payments/executors/thorchain-ports.js'
 import { pinnedRouter } from '../../src/wallet/eth/decoders/thorchain-router.js'
 import { TRANSFER_OUT_TOPIC } from '../../src/wallet/eth/thorchain-calls.js'
@@ -17,18 +17,18 @@ import type { Rpc } from './pay-route-support.js'
 export const PINNED_ROUTER = pinnedRouter(MAINNET_CHAIN_ID)?.contract ?? ''
 
 /**
- * THORNode over HTTP through the real client, with the mock's vault and router named as `vault` and the pinned router: the mock's own
- * two are not ones the browser can use. A request names the mock's addresses back, so the mock keeps answering.
+ * THORNode over HTTP through the real client, asked of the mock's two operators (`urls`), with the mock's vault and router named as `vault` and
+ * the pinned router: the mock's own two are not ones the browser can use. A request names the mock's addresses back, so the mock keeps answering.
  */
-export function thornodeOver (port: number, vault: string): ThornodePort {
+export function thornodeOver (urls: readonly string[], vault: string): ThornodePort {
   const swaps: Readonly<Record<string, string>> = { [MOCK_BTC_VAULT]: vault, [MOCK_ROUTER]: PINNED_ROUTER }
-  const client = createThornodeClient({
+  const client = createThornodeQuorum({
     fetch: async (url, init) => {
       const response = await fetch(url, init)
       const text = Object.entries(swaps).reduce((body, [from, to]) => body.replaceAll(from, to), await response.text())
       return new Response(text, { status: response.status, headers: { 'content-type': 'application/json' } })
     },
-    endpoint: `http://127.0.0.1:${String(port)}`
+    operators: urls.map((endpoint, at) => ({ operator: `operator-${String(at + 1)}`, endpoint }))
   })
   return {
     quote: async (request, stop) => await client.quote(request, stop === undefined ? {} : { signal: stop }),

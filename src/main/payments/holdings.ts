@@ -29,10 +29,10 @@ export interface HoldingsDeps {
   readonly triage: () => TriageState
   readonly testNetworks: () => boolean
   /**
-   * The confirmed satoshis a payment can spend: the coins of the receive address the wallet pays from and of its change address, which is what a
-   * payment builds from. Bitcoin held for a payment is this and nothing else, so a coin at an address of the person's own that a payment cannot spend
-   * (a refund's) is not counted, whatever the balance reader shows. Undefined, or a failure, when it cannot be read. Left out, the balance reader's
-   * Bitcoin is held.
+   * The confirmed satoshis a payment can spend: the coins of the receive address the wallet pays from, of its change address and of the addresses
+   * the wallet took for the person's own receiving (a refund's), which is what a payment builds from. Bitcoin held for a payment is this and nothing
+   * else, so a coin that the Crypto would not build from is not counted, whatever the balance reader shows. Undefined, or a failure, when it cannot be
+   * read. Left out, the balance reader's Bitcoin is held.
    */
   readonly bitcoinSpendable?: (origin: string) => Promise<bigint | undefined>
 }

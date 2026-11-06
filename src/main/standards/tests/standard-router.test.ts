@@ -787,11 +787,11 @@ describe('the token buckets', () => {
   })
 
   it('meters an internal call by the request it serves: the 65th for one request is refused and another request still resolves', async () => {
-    const { router } = build(table({ [NET]: [provider('p', () => 7)] }))
-    const serve = (onBehalfOf: string) => router.callInternal('internal:verifier', NET, 'getBlockHeight', [], { onBehalfOf })
+    const { router } = build(table({ [NET]: [provider('p', () => 7)], [NAMES]: [provider('n', () => null, { codes: [NAMES] })] }))
+    const serve = (onBehalfOf: string) => router.callInternal('internal:verifier', NAMES, 'resolve', ['a.eth'], { onBehalfOf })
     for (let index = 0; index < 64; index++) await serve('the load of bisq.eth')
     expect(await code(serve('the load of bisq.eth'))).toBe('limit')
     expect(await code(serve('the load of other.eth'))).toBe('resolved')
-    expect(await code(router.call(useCall(NET, 'getBlockHeight', []), never))).toBe('resolved')
+    expect(await code(router.call(useCall(NAMES, 'resolve', ['a.eth']), never))).toBe('resolved')
   })
 })
