@@ -77,7 +77,7 @@ for (const scheme of SCHEMES) {
         checkGlyphs(check, await nestedGlyphs(page), await sectionShape(page))
         await page.mouse.move(350, 400)
         await state(check, app, `integrations-icons-narrow-${scheme}`, {
-          expected: 'At 700 by 600 the Settings sidebar is one strip along the top of the page, scrolled sideways so that the selected line "Payments" (a card glyph, highlighted) is in view with the lines beside it: each line is a small outline glyph and its label, with a count after the label where it has one, in one row, none stacked on another, none cut by the strip except at the strip edges. Link schemes (a chain link) and Standards (a badge with a tick) stand next to it. Every glyph has one size and the colour of its label. The content below shows the title "Payments".',
+          expected: 'At 700 by 600 the Settings sidebar is one strip along the top of the page, scrolled sideways so that the selected line "Payments" (a card glyph, highlighted) is in view with the lines beside it: each line is a small outline glyph and its label, with a count after the label where it has one, in one row, none stacked on another, none cut by the strip except at the strip edges. Link schemes (a chain link) and Standards (a badge with a tick) stand next to it. Every glyph has one size and the colour of its label. The content below the strip shows the heading "Integrations" with its "Add from a site..." button, then the title "Payments" with its facilitators.',
           action: 'Shrank the window to 700 by 600, where the sidebar becomes a strip, and opened orivon://settings/integrations/type/payment.'
         })
       })
