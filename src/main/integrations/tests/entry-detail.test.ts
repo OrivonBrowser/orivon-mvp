@@ -76,6 +76,13 @@ describe('who an integration is and how it connects', () => {
     expect(detail.update.hash).toMatch(/^[0-9a-f]{64}$/)
   })
 
+  it('gives a built-in that runs a bundle of its own no version of its own, as any built-in has none', () => {
+    const hosted: IntegrationEntry = { ...builtIn('agent', 'ai-agent', 'ai-agent'), principal: 'integration:https://agent.example#agent', declarationHash: 'a'.repeat(64), installedAt: 0 }
+    const detail = detailOf(seeded(hosted), 'builtin:agent')
+    expect(detail.update).toEqual({ installedAt: 0 })
+    expect(detail.builtIn).toBe(true)
+  })
+
   it('lists the record types, the names and the schemes an integration answers, each by its own heading', () => {
     const all = seeded(
       installed({ type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.sol', '.sui'] }, '.sol'),
