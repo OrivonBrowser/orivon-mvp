@@ -7,7 +7,7 @@ import { contextBridge, ipcRenderer, webFrame } from 'electron'
 import { MARK_FEED_CHANNEL, MARK_WATCH_CHANNEL } from '../main/channels.js'
 import { MARK_LIMITS } from '../contracts/index.js'
 import type { MarkResult, MarkSize } from '../contracts/index.js'
-import { MAX_ITEMS, MAX_SLOT, readDraw } from '../trust/mark-draw.js'
+import { MAX_ITEMS, MAX_SLOT, MAX_VERSION, readDraw } from '../trust/mark-draw.js'
 import type { MarkSubject, MarkWatchMessage } from '../trust/mark-draw.js'
 import { createFace } from './mark-face.js'
 import type { Face } from './mark-face.js'
@@ -55,6 +55,8 @@ interface Tracked {
   readonly host: MarkHost
   readonly slot: number
   face: Face
+  /** The version of the last naming told to main; a draw for another is for the element that had this place before. */
+  version: number
   of: string | undefined
   size: MarkSize
   draw: ReturnType<typeof readDraw>
@@ -70,6 +72,7 @@ export function createMarkWatch (env: MarkWatchEnv): MarkWatch {
   let lastScan = Number.NEGATIVE_INFINITY
   let lastPress = Number.NEGATIVE_INFINITY
   let next = 0
+  let versions = 0
   const free: number[] = []
   const tracked = new Map<MarkHost, Tracked>()
   const bySlot = new Map<number, Tracked>()
@@ -84,7 +87,7 @@ export function createMarkWatch (env: MarkWatchEnv): MarkWatch {
   function track (host: MarkHost): Tracked | undefined {
     const slot = free.pop() ?? (next <= MAX_SLOT ? next++ : undefined)
     if (slot === undefined) return undefined
-    const entry: Tracked = { host, slot, face: NO_FACE, of: undefined, size: 'm', draw: undefined, result: undefined }
+    const entry: Tracked = { host, slot, face: NO_FACE, version: 0, of: undefined, size: 'm', draw: undefined, result: undefined }
     entry.face = env.face(host, () => { press(entry) })
     tracked.set(host, entry)
     bySlot.set(slot, entry)
@@ -97,9 +100,15 @@ export function createMarkWatch (env: MarkWatchEnv): MarkWatch {
     const hosts = env.hosts()
     const present = new Set<MarkHost>()
     const told: MarkSubject[] = []
-    for (let index = 0; index < hosts.length && present.size < MAX_TRACKED; index++) {
-      const host = hosts[index]!
-      present.add(host)
+    for (let index = 0; index < hosts.length && present.size < MAX_TRACKED; index++) present.add(hosts[index]!)
+    // The places of elements the page removed are free before new ones take any.
+    for (const [host, entry] of tracked) {
+      if (present.has(host)) continue
+      tracked.delete(host)
+      bySlot.delete(entry.slot)
+      free.push(entry.slot)
+    }
+    for (const host of present) {
       const entry = tracked.get(host) ?? track(host)
       if (entry === undefined) continue
       const of = (host.getAttribute('of') ?? '').slice(0, MARK_LIMITS.subjectChars + 1)
@@ -107,22 +116,18 @@ export function createMarkWatch (env: MarkWatchEnv): MarkWatch {
       // A page that took the span out of its element gets a fresh one with what was drawn.
       if (entry.draw !== undefined && !entry.face.intact()) entry.face.rebuild()
       if (entry.of !== of) {
+        if (entry.of !== undefined) entry.face.clear()
+        versions = versions % MAX_VERSION + 1
         entry.of = of
+        entry.version = versions
         entry.size = size
         entry.draw = undefined
         entry.result = undefined
-        entry.face.clear()
-        told.push({ slot: entry.slot, of, size })
+        told.push({ slot: entry.slot, v: entry.version, of, size })
       } else if (entry.size !== size) {
         entry.size = size
         if (entry.draw !== undefined) entry.face.draw(entry.draw, size)
       }
-    }
-    for (const [host, entry] of tracked) {
-      if (present.has(host)) continue
-      tracked.delete(host)
-      bySlot.delete(entry.slot)
-      free.push(entry.slot)
     }
     for (let start = 0; start < told.length; start += MAX_ITEMS) env.send({ type: 'subjects', doc, items: told.slice(start, start + MAX_ITEMS) })
   }
@@ -153,7 +158,7 @@ export function createMarkWatch (env: MarkWatchEnv): MarkWatch {
       for (const raw of draws) {
         const draw = readDraw(raw)
         const entry = draw === undefined ? undefined : bySlot.get(draw.slot)
-        if (draw === undefined || entry === undefined || entry.of === undefined) continue
+        if (draw === undefined || entry === undefined || entry.of === undefined || draw.v !== entry.version) continue
         entry.draw = draw
         entry.face.draw(draw, entry.size)
         if (draw.result === undefined) continue

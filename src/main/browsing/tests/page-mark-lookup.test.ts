@@ -83,6 +83,13 @@ describe('createPageScoreLookup.markFor', () => {
     expect(await h.lookup.markFor(CALLER, BUNDLE)).toMatchObject({ why: 'judged', level: 4 })
   })
 
+  it('counts the verdict of an identifier that is not a content id whether or not the evaluation lists names, since no name can borrow it', async () => {
+    const arw = `arw:${'A'.repeat(43)}`
+    const h = harness({ ...provided(BUNDLE, 4), ...provided(arw, 3) })
+    expect(await h.lookup.markFor(CALLER, BUNDLE)).toMatchObject({ why: 'judged', level: 4 })
+    expect(await h.lookup.markFor(CALLER, arw)).toMatchObject({ why: 'judged', level: 3 })
+  })
+
   it('is neutral for every failure, and says why for the report alone', async () => {
     const none = harness({}, { sources: () => [] })
     expect(await none.lookup.markFor(CALLER, `ipfs://${CID}`)).toMatchObject({ why: 'no-provider', level: null, provider: null })

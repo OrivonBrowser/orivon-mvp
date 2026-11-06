@@ -131,7 +131,9 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup & P
       const at: ShownAt = named?.kind === 'eth' ? { kind: 'name', name: named.host } : { kind: 'own-address' }
       return judgedLevelCountsAt(nameBinding(names, at))
     }
-    if (routed || content === undefined) return false
+    // An identifier that is not a content id names no place a manifest could bind it to, and no name can borrow it: the verdict is about exactly it.
+    if (content === undefined) return true
+    if (routed) return false
     const home = await readHomeAtRoot(deps.manifestAt, content.origin, content.cid, verdict, HOME_WAIT_MS)
     return judgedLevelCounts(home.binding)
   }

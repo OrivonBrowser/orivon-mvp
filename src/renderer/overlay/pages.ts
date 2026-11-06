@@ -38,6 +38,7 @@ import { sitePromptPage } from './site-prompt/page.js'
 import { tabGroupPage } from './tab-group/page.js'
 import { tabSearchPage } from './tab-search/page.js'
 import { toastPage } from './toast/page.js'
+import { web3MarkPage } from './web3-mark/page.js'
 import { web3ScorePage } from './web3-score/page.js'
 
 export const OVERLAY_PAGES: Readonly<Record<string, OverlayPage>> = {
@@ -82,5 +83,6 @@ export const OVERLAY_PAGES: Readonly<Record<string, OverlayPage>> = {
   'tab-group': tabGroupPage,
   'tab-search': tabSearchPage,
   toast: toastPage,
+  'web3-mark': web3MarkPage,
   'web3-score': web3ScorePage
 }

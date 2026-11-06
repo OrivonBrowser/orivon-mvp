@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { MARK_LIMITS } from '../../contracts/index.js'
-import { MAX_ITEMS, MAX_SLOT, MAX_WORDS, readDraw, readWatchMessage } from '../mark-draw.js'
+import { MAX_ITEMS, MAX_SLOT, MAX_VERSION, MAX_WORDS, readDraw, readWatchMessage } from '../mark-draw.js'
 
-const DRAW = { slot: 3, mark: 'web25', warned: false, look: undefined, words: 'Web2.5: judged Level 3 by P. Press for details', result: { graded: 'web25', level: 3, provider: 'P' } }
+const DRAW = { slot: 3, v: 5, mark: 'web25', warned: false, look: undefined, words: 'Web2.5: judged Level 3 by P. Press for details', result: { graded: 'web25', level: 3, provider: 'P' } }
 
 describe('readDraw', () => {
   it('reads what main writes, after a trip through JSON', () => {
@@ -18,7 +18,7 @@ describe('readDraw', () => {
   })
 
   it.each([
-    ['a slot past the bound', { slot: MAX_SLOT + 1 }], ['a negative slot', { slot: -1 }], ['a fractional slot', { slot: 1.5 }], ['a grade it does not draw', { mark: 'web4' }],
+    ['a slot past the bound', { slot: MAX_SLOT + 1 }], ['a draw with no version', { v: undefined }], ['a version below zero', { v: -1 }], ['a version past the bound', { v: MAX_VERSION + 1 }], ['a negative slot', { slot: -1 }], ['a fractional slot', { slot: 1.5 }], ['a grade it does not draw', { mark: 'web4' }],
     ['a warning that is not a boolean', { warned: 'yes' }], ['words with a control character', { words: 'a\u0000b' }], ['empty words', { words: '' }],
     ['words past the bound', { words: 'w'.repeat(MAX_WORDS + 1) }], ['a result with an unknown grade', { result: { graded: 'web4' } }], ['a result with a level of 9', { result: { graded: 'web2', level: 9 } }],
     ['a result with a provider that is not text', { result: { graded: 'web2', provider: 4 } }]
@@ -39,19 +39,20 @@ describe('readWatchMessage', () => {
   it('reads the three messages the watcher sends', () => {
     expect(readWatchMessage({ type: 'hello', extra: 1 })).toEqual({ type: 'hello' })
     expect(readWatchMessage({ type: 'press', doc: 'abc', slot: 4 })).toEqual({ type: 'press', doc: 'abc', slot: 4 })
-    expect(readWatchMessage({ type: 'subjects', doc: 'abc', items: [{ slot: 1, of: 'ipfs://a', size: 's', mark: 'web3' }] })).toEqual({ type: 'subjects', doc: 'abc', items: [{ slot: 1, of: 'ipfs://a', size: 's' }] })
+    expect(readWatchMessage({ type: 'subjects', doc: 'abc', items: [{ slot: 1, v: 9, of: 'ipfs://a', size: 's', mark: 'web3' }] })).toEqual({ type: 'subjects', doc: 'abc', items: [{ slot: 1, v: 9, of: 'ipfs://a', size: 's' }] })
   })
 
   it('keeps a subject one past the bound, which is how main tells it was longer', () => {
     const of = 'x'.repeat(MARK_LIMITS.subjectChars + 1)
-    expect(readWatchMessage({ type: 'subjects', doc: 'd', items: [{ slot: 0, of, size: 'm' }] })).toMatchObject({ items: [{ of }] })
-    expect(readWatchMessage({ type: 'subjects', doc: 'd', items: [{ slot: 0, of: `${of}x`, size: 'm' }] })).toBeUndefined()
+    expect(readWatchMessage({ type: 'subjects', doc: 'd', items: [{ slot: 0, v: 1, of, size: 'm' }] })).toMatchObject({ items: [{ of }] })
+    expect(readWatchMessage({ type: 'subjects', doc: 'd', items: [{ slot: 0, v: 1, of: `${of}x`, size: 'm' }] })).toBeUndefined()
   })
 
   it.each([
     ['a missing document', { type: 'press', slot: 1 }], ['a document that is empty', { type: 'press', doc: '', slot: 1 }], ['a document that is too long', { type: 'press', doc: 'd'.repeat(65), slot: 1 }],
-    ['a slot that is not an integer', { type: 'press', doc: 'd', slot: '1' }], ['too many items', { type: 'subjects', doc: 'd', items: Array.from({ length: MAX_ITEMS + 1 }, (_, slot) => ({ slot, of: 'a', size: 'm' })) }],
-    ['an item with a size it does not draw', { type: 'subjects', doc: 'd', items: [{ slot: 0, of: 'a', size: 'l' }] }], ['an item whose subject is not text', { type: 'subjects', doc: 'd', items: [{ slot: 0, of: 4, size: 'm' }] }],
+    ['a slot that is not an integer', { type: 'press', doc: 'd', slot: '1' }], ['too many items', { type: 'subjects', doc: 'd', items: Array.from({ length: MAX_ITEMS + 1 }, (_, slot) => ({ slot, v: 1, of: 'a', size: 'm' })) }],
+    ['an item with a size it does not draw', { type: 'subjects', doc: 'd', items: [{ slot: 0, v: 1, of: 'a', size: 'l' }] }], ['an item whose subject is not text', { type: 'subjects', doc: 'd', items: [{ slot: 0, v: 1, of: 4, size: 'm' }] }],
+    ['an item with no version', { type: 'subjects', doc: 'd', items: [{ slot: 0, of: 'a', size: 'm' }] }], ['an item with a version that is not an integer', { type: 'subjects', doc: 'd', items: [{ slot: 0, v: 0.5, of: 'a', size: 'm' }] }],
     ['items that are not a list', { type: 'subjects', doc: 'd', items: 'x' }], ['a type it does not know', { type: 'fire', doc: 'd' }]
   ])('refuses %s', (_name, message) => {
     expect(readWatchMessage(message)).toBeUndefined()

@@ -126,5 +126,7 @@ name, an evaluation's name, summary and notes) are plain text by the same check 
 gave, and the mark the evaluation names. `readLook` reads it again from anything that crossed a process, so a payload
 altered on the way draws Orivon's marks. `provider-look.ts` imports only `mark-values.ts` and is safe for the renderer.
 
+**What an `<orivon-mark>` element draws, and the card of a press, are typed once in main and read again where they land** ([`mark-draw.ts`](mark-draw.ts), [`mark-card.ts`](mark-card.ts)). The preload that draws a page's marks and the renderer page of the card both import these files, so they read a draw or a card as a value that crossed a process, and a payload altered on the way draws nothing. The card shows a subject the page chose, so every invisible or reordering character in it is replaced before it is shown.
+
 **Cyrillic and Greek letters mixed with Latin ones are refused in a label**, because they draw as Latin ones and the
 reserved-word check cannot see through them; a label wholly in either script is fine.

@@ -6,16 +6,13 @@
 // never an edit to shared logic. Git merges appends at different positions of
 // a list cleanly; it does not merge two edits to the same conditional.
 //
-// Without this, src/main/index.ts is the file every future stream must edit to
-// wire itself in, which makes it the repository's worst merge surface at
-// exactly the moment several streams are running at once. See
+// Without this, src/main/index.ts is the file every future stream must edit to wire itself in, which makes it
+// the repository's worst merge surface at exactly the moment several streams are running at once. See
 // docs/development/parallel-work.md.
 //
-// TWO PHASES, because Electron forces it: protocol.registerSchemesAsPrivileged
-// must be called BEFORE the app is ready, and a range-capable streaming
-// scheme, such as a torrent app's media path would use, needs it. A single
-// phase would make whichever stream adds one restructure index.ts --
-// exactly what this exists to prevent.
+// TWO PHASES, because Electron forces it: protocol.registerSchemesAsPrivileged must be called BEFORE the app is
+// ready, and a range-capable streaming scheme, such as a torrent app's media path would use, needs it. A single
+// phase would make whichever stream adds one restructure index.ts -- exactly what this exists to prevent.
 //
 // This module imports nothing from electron at runtime: `App` is a type-only
 // import, erased by verbatimModuleSyntax. That erasure is what makes the two
@@ -27,8 +24,7 @@ import type { Loader, LoadResult } from '../loader/index.js'
 import type { GrantedWithoutInstall } from './install/grant-without-install.js'
 import type { DialogCaller } from './consent/request-grant.js'
 import type { SchemeHost } from '../broker/transport/ipc-validation.js'
-import type { CapabilityRequest, MarkResult, WebsiteScore } from '../contracts/index.js'
-import type { PageMark } from './browsing/page-mark.js'
+import type { CapabilityRequest, WebsiteScore } from '../contracts/index.js'
 import type { ExtensionsApi } from './extensions/extensions-subsystem.js'
 import type { AppUpdates } from './install/app-updates.js'
 import type { MixedVerdict } from '../trust/score-mix.js'
@@ -51,8 +47,9 @@ import type { IntegrationsContext } from './registry-integrations.js'
 import { compatSlot, type CompatContext } from './registry-compat.js'
 import { payHostSlot, type PayContext } from './registry-pay.js'
 import { heldUseSlot, type HeldUseContext } from './registry-held-use.js'
+import { pageMarkSlot, websiteMarkSlot, type MarksContext } from './registry-marks.js'
 
-export interface SubsystemContext extends IntegrationsContext, CompatContext, PayContext, HeldUseContext {
+export interface SubsystemContext extends IntegrationsContext, CompatContext, PayContext, HeldUseContext, MarksContext {
   readonly app: App
   /**
    * This process is a private session: it keeps nothing after it ends, so a subsystem that would
@@ -163,10 +160,6 @@ export interface SubsystemContext extends IntegrationsContext, CompatContext, Pa
    * routine early in startup and reads it at the moment of the call, as `../broker/transport/ipc.ts` does.
    */
   readonly websiteScore: ((origin: string, address: string) => Promise<WebsiteScore>) | undefined
-  /** `orivon.trust.mark`'s lookup: the same providers and allowance as `websiteScore`, answered as an `<orivon-mark>` draws. Published beside it. */
-  readonly websiteMark: ((origin: string, of: string) => Promise<MarkResult>) | undefined
-  /** The same lookup before it is reduced to what a page may read: the look, the warnings and why a mark is neutral, which the browser's own `<orivon-mark>` drawing and card use. Published beside `websiteMark`. */
-  readonly pageMark: ((origin: string, subject: string) => Promise<PageMark>) | undefined
   /**
    * What an app's `orivon.app.onOpenUrl`, `requestSchemeHandler` and `isSchemeHandler` reach (d-0596): the routing of a
    * link scheme to an app, built with the shell. Published in `main/index.ts`, so a reader treats `undefined` as
@@ -258,8 +251,6 @@ const scoreVerdictForSlot = createPublishedSlot<(id: string | undefined, waitMs?
 
 const scoreSofteningForSlot = createPublishedSlot<SofteningLookup>('scoreSofteningFor', 'a second one could soften a prompt on the word of a different provider than the one the person chose')
 const websiteScoreSlot = createPublishedSlot<(origin: string, address: string) => Promise<WebsiteScore>>('websiteScore', 'a second one would keep a second set of per-caller caches, and a page could tell them apart')
-const websiteMarkSlot = createPublishedSlot<(origin: string, of: string) => Promise<MarkResult>>('websiteMark', 'a second one would keep a second allowance for the same origin, and a page could spend both')
-const pageMarkSlot = createPublishedSlot<(origin: string, subject: string) => Promise<PageMark>>('pageMark', 'a second one would keep a second allowance for the same origin, and a page could spend both')
 const schemeHostSlot = createPublishedSlot<SchemeHost>('schemeHost', 'a second one would keep a second queue of links, and an app would hear each link from only one of them')
 const routesSlot = createPublishedSlot<RouteService>('routes', 'a second one would keep a second set of fronts, and a session could be pointed at one the broker does not know')
 const showNoticeSlot = createPublishedSlot<(notice: { readonly title: string, readonly message: string }) => void>('showNotice', 'a second one could draw a message somewhere the first does not')
@@ -377,20 +368,14 @@ class SubsystemContextImpl implements SubsystemContext {
     return websiteScoreSlot.get(this)
   }
 
-  get websiteMark (): ((origin: string, of: string) => Promise<MarkResult>) | undefined {
-    return websiteMarkSlot.get(this)
-  }
-
-  get pageMark (): ((origin: string, subject: string) => Promise<PageMark>) | undefined {
-    return pageMarkSlot.get(this)
-  }
-
   get schemeHost (): SchemeHost | undefined {
     return schemeHostSlot.get(this)
   }
 
   get payHost (): PayContext['payHost'] { return payHostSlot.get(this) }
   get heldUse (): HeldUseContext['heldUse'] { return heldUseSlot.get(this) }
+  get websiteMark (): MarksContext['websiteMark'] { return websiteMarkSlot.get(this) }
+  get pageMark (): MarksContext['pageMark'] { return pageMarkSlot.get(this) }
 
   get routes (): RouteService | undefined { return routesSlot.get(this) }
 }
@@ -479,16 +464,6 @@ export function publishShowNotice (ctx: SubsystemContext, showNotice: (notice: {
 /** The one sanctioned way to set `ctx.websiteScore` -- see `publishBroker`'s own doc; same guarantee, same reason. */
 export function publishWebsiteScore (ctx: SubsystemContext, websiteScore: (origin: string, address: string) => Promise<WebsiteScore>): void {
   websiteScoreSlot.publish(ctx, websiteScore)
-}
-
-/** The one sanctioned way to set `ctx.websiteMark` -- see `publishBroker`'s own doc; same guarantee, same reason. */
-export function publishWebsiteMark (ctx: SubsystemContext, websiteMark: (origin: string, of: string) => Promise<MarkResult>): void {
-  websiteMarkSlot.publish(ctx, websiteMark)
-}
-
-/** The one sanctioned way to set `ctx.pageMark` -- see `publishBroker`'s own doc; same guarantee, same reason. */
-export function publishPageMark (ctx: SubsystemContext, pageMark: (origin: string, subject: string) => Promise<PageMark>): void {
-  pageMarkSlot.publish(ctx, pageMark)
 }
 
 /** The one sanctioned way to set `ctx.schemeHost` -- see `publishBroker`'s own doc; same guarantee, same reason. */

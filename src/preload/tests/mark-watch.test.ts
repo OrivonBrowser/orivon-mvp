@@ -19,7 +19,7 @@ interface FakeFace extends Face {
 }
 
 const DRAW = (slot: number, over: Partial<MarkDraw> = {}): MarkDraw =>
-  ({ slot, mark: 'web25', warned: false, look: undefined, words: 'Web2.5: judged Level 3 by P. Press for details', result: { graded: 'web25', level: 3, provider: 'P' }, ...over })
+  ({ slot, v: 1, mark: 'web25', warned: false, look: undefined, words: 'Web2.5: judged Level 3 by P. Press for details', result: { graded: 'web25', level: 3, provider: 'P' }, ...over })
 
 function rig (hosts: FakeHost[] = []) {
   const sent: MarkWatchMessage[] = []
@@ -77,13 +77,13 @@ describe('createMarkWatch', () => {
     expect(r.guards()).toBe(0)
     r.watch.config('d1')
     expect(r.guards()).toBe(1)
-    expect(r.sent).toEqual([{ type: 'subjects', doc: 'd1', items: [{ slot: 0, of: 'ipfs://a', size: 'm' }, { slot: 1, of: 'ipfs://b', size: 's' }] }])
+    expect(r.sent).toEqual([{ type: 'subjects', doc: 'd1', items: [{ slot: 0, v: 1, of: 'ipfs://a', size: 'm' }, { slot: 1, v: 2, of: 'ipfs://b', size: 's' }] }])
   })
 
   it('does not send the mark attribute, or anything else of the page\'s', () => {
     const r = rig([new FakeHost({ of: 'ipfs://a', mark: 'web3', style: 'x', onclick: 'y' })])
     r.watch.config('d1')
-    expect(r.subjectsSent()).toEqual([{ slot: 0, of: 'ipfs://a', size: 'm' }])
+    expect(r.subjectsSent()).toEqual([{ slot: 0, v: 1, of: 'ipfs://a', size: 'm' }])
   })
 
   it('cuts a subject at one character past the bound, so main can tell it was longer', () => {
@@ -140,8 +140,10 @@ describe('createMarkWatch', () => {
     r.fire()
     r.runTimers()
     expect(r.faces.get(host)?.cleared).toBe(1)
-    expect(r.subjectsSent().at(-1)).toEqual({ slot: 0, of: 'ipfs://b', size: 'm' })
+    expect(r.subjectsSent().at(-1)).toEqual({ slot: 0, v: 2, of: 'ipfs://b', size: 'm' })
     r.watch.draw('d1', [DRAW(0)])
+    expect(r.changed).toHaveLength(1)
+    r.watch.draw('d1', [DRAW(0, { v: 2 })])
     expect(r.changed).toHaveLength(2)
   })
 
@@ -195,7 +197,7 @@ describe('createMarkWatch', () => {
     r.tick(SCAN_THROTTLE_MS)
     r.fire()
     r.runTimers()
-    expect(r.subjectsSent().at(-1)).toEqual({ slot: 0, of: 'ipfs://c', size: 'm' })
+    expect(r.subjectsSent().at(-1)).toEqual({ slot: 0, v: 3, of: 'ipfs://c', size: 'm' })
   })
 
   it('tells main of a press the person made, once in a while, and of no press of an element that is gone', () => {
@@ -243,5 +245,21 @@ describe('createMarkWatch', () => {
     r.hosts.splice(0, 1)
     r.watch.draw('d1', [DRAW(0)])
     expect(r.changed).toEqual([])
+  })
+
+  it('does not draw a draw made for the element that had a place before onto the one that has it now', () => {
+    const a = new FakeHost({ of: 'ipfs://a' })
+    const r = rig([a])
+    r.watch.config('d1')
+    r.hosts.splice(0, 1)
+    const c = new FakeHost({ of: 'ipfs://c' })
+    r.hosts.push(c)
+    r.tick(SCAN_THROTTLE_MS)
+    r.fire()
+    r.runTimers()
+    r.watch.draw('d1', [DRAW(0, { v: 1 })])
+    expect(r.faces.get(c)?.drawn).toEqual([])
+    r.watch.draw('d1', [DRAW(0, { v: 2 })])
+    expect(r.faces.get(c)?.drawn).toHaveLength(1)
   })
 })
