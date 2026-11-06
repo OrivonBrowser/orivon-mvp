@@ -956,7 +956,6 @@ PT-S1-09b-2  With the keyboard alone, the double press arms when a red row is on
   Status:    open
 ```
 
-
 ### S1-10a Preload: orivon.use with guarded, frozen, null-prototype handles; boundary e2e and
 
 ```
@@ -1077,7 +1076,6 @@ PT-S1-12b-1  With the real score provider, trust and use give the same level for
   Evidence:  the ten replies as text
   Status:    open
 ````
-
 
 ### S1-13 ENS reads through ETH_NET_0_1_READONLY; provenance names the node; status-chip entries
 
@@ -1263,7 +1261,6 @@ PT-S2-03b-3  An active installed row that is not allowed in private windows leav
   Status:    open
 ```
 
-
 ### S2-04 Built-ins registered; router reads the registry; health incl. unmet uses
 
 ```
@@ -1394,7 +1391,6 @@ PT-S2-07a-2  A real private window opened from a profile with an allowed score p
   Status:    open
 ```
 
-
 ### S2-07b Health view, Loading view moved, Settings 'Integrations' entry
 
 ```
@@ -1517,7 +1513,6 @@ PT-S2-10-1  A real catalogue feed pinned by its content identifier is read ahead
   Evidence:  The cache file, a screenshot of the sheet, and the network log of step 6
   Status:    open
 ```
-
 
 ### S2-11 Search provider integration type
 
@@ -1800,7 +1795,6 @@ PT-S4-02a-1  The seal probe under a whole-browser Nym tunnel: the discard proxy 
   Status:    open
 ````
 
-
 ### S4-02b Host pool, HostProcess adapter, cap, preload entry check, never attributed, busy check
 
 ````
@@ -1925,7 +1919,6 @@ PT-S4-05a-3  Real names that answer with this machine's or the local network's a
   Evidence:  The result of each connect and the listener's log
   Status:    open
 ````
-
 
 ### S4-05b Egress integrations: sockets over the channel, routed fetch in the host, fixture
 
@@ -2118,10 +2111,8 @@ PT-S4-08b-2  A real Ethereum node placed above Helios fetches the lookups of an 
 ### S4-09a Third-party data sources: DATA_GATHERING_0_1 module, gather protocol, install gate
 none here: this package's entries are under its other heading, `S4-09a Third-party data sources: the gather protocol, and the install gate lifted for a source that runs as a page`, further down.
 
-
 ### S4-09b Page-visible data gathering: DATA_GATHERING_0_1 fetch answered by the browser through
 none here: this package's entry is under its other heading, `S4-09b A page fetches a record by its address through the person's sources`, further down.
-
 
 ### S4-10 Integration updates and publisher change: re-ask and stop; the integration bundle moves
 
@@ -3737,6 +3728,7 @@ PT-FX-16-3  A site that kept data while it loaded from IPFS is offered its plain
   Evidence:  A screenshot of the offer page and the two servers' request logs.
   Status:    open
 ```
+
 ### FX-04 Verifier host: CCIP reads and http records stay inside the tunnel and the fence, record files are read within the buffer budget, a DDOC file is typed by the tree
 
 ````
@@ -4019,6 +4011,7 @@ PT-FX-24-1  A currency the person left with nothing active has no provider in a 
   Evidence:  The provider that answered each call in each step
   Status:    open
 ```
+
 ### FX-22 A Worker an extension's content script starts on a code-grant site is never handed orivon, nor counted as the site's page code
 
 ````
@@ -4227,6 +4220,7 @@ PT-P2-12-1  Drag feel in Integrations > Loading
   Evidence:  A short screen capture of steps 2 to 4, and the screen reader's output for step 6.
   Status:    open
 ````
+
 ### FX-42 A network node packaged as a component passes its tests at install, then runs
 
 ````
@@ -4256,6 +4250,7 @@ PT-FX-39-1  A component that holds no keys returns the text a page of its own si
   Evidence:  The answers of steps 1 and 2, and a screenshot of the question and of the Uses page
   Status:    open
 ````
+
 ### FX-34 The site info popover shows its whole main page and stops at the window's lower edge
 
 ````
@@ -4352,6 +4347,7 @@ PT-FX-50-2  A profile whose libraries folder is on another volume keeps working,
   Evidence:  The identity listings, the hash of each file, and the log
   Status:    open
 ````
+
 ### FX-47 The wallet reads and sends on Sepolia and Hoodi: Helios 0.12.0
 
 ````
@@ -4381,6 +4377,7 @@ PT-FX-51-1  A Sepolia light client that cannot start tries again from a newly fe
   Evidence:  The answers of steps 1 and 2 with the time of each, and the verifier lines of the main log with their times
   Status:    open
 ````
+
 ### FX-43 A record type with no source yet keeps its place in the load order until a source takes it
 
 ````
@@ -4422,7 +4419,6 @@ PT-FX-59-2  A page load is marked from what the tab started, and a page cannot m
   Status:    open
 ````
 
-
 ### FX-55 An update cannot widen a site's grants on one press, a refusal stays refused, and a pressed Deny is remembered
 
 ````
@@ -4448,6 +4444,7 @@ PT-FX-55-2  A capability the person switched off stays off through an update tha
   Evidence:  A screenshot of the question in step 2 and of the card after steps 4 and 5
   Status:    open
 ````
+
 ### FX-54 A localhost connect pattern is rated and warned about as what it reaches: this device
 
 ````
@@ -4462,6 +4459,7 @@ PT-FX-54-1  A site that asks to connect to localhost gets the question of a site
   Evidence:  A screenshot of each question on each system, and of the Site settings row of step 4
   Status:    open
 ````
+
 ### FX-53 An integration switched off or revoked stops at once: its host ends, its code calls are refused, its data stays
 
 ````
@@ -4476,6 +4474,7 @@ PT-FX-53-1  A Background tunnel that carries a connection stops when it is switc
   Evidence:  The process list after steps 2, 3, 4 and 5, and the row's health text after step 5
   Status:    open
 ````
+
 ### FX-36 Web3 reads made for a page follow its tab's tunnel choice: the verifier's code partition profile and route take the tab's choice
 
 ````
@@ -4490,6 +4489,7 @@ PT-FX-36-1  A page's IPFS read in a tab set to a real tunnel leaves by that tunn
   Evidence:  The page script's log for both tabs, the proxy's connection log and the firewall's drop log
   Status:    open
 ````
+
 ### FX-58 Removing an integration, an extension or a standard forgets what it left: pins, profile and lower-minor grants
 
 ````
@@ -4541,6 +4541,7 @@ PT-FX-56-1  A real installed app whose forked program asks for a standard shows 
   Evidence:  A screenshot of the second tab at step 3 and of the app's tab at step 4, and the program's log
   Status:    open
 ````
+
 ### FX-57 Whether the shared library copy is held cannot be timed, and a fetch costs no uncached hash
 
 ````
@@ -4600,6 +4601,7 @@ PT-FX-60-1  The setup sheet cannot be taken for a signature, and a person finds 
   Evidence:  A screenshot of the sheet, the person's own words for what it is, and the Accounts list in the normal and the private window
   Status:    open
 ````
+
 ### FX-63 An update of a site's integrations waits for a proven read of who publishes the name, and Delete and Clear data forget the version turned down
 
 ````
@@ -4625,6 +4627,7 @@ PT-FX-63-2  The version of an integration's site the person turned down is gone 
   Evidence:  The file's text after each step
   Status:    open
 ````
+
 ### FX-62 A read an installed resolver or node makes follows the route of the site it serves, a tunnel integration's port is Orivon's own, and a local name reads as an absent one
 
 ````
@@ -4661,6 +4664,7 @@ PT-FX-62-3  An integration holding the network grant cannot tell a name on the l
   Evidence:  The node's log of both errors for each call and each mode
   Status:    open
 ````
+
 ### S5-18 The addresses the wallet page shows are the ones another wallet derives, and a site switched off stays off
 
 ````
@@ -4712,6 +4716,7 @@ PT-FX-68-2  A widget on a new tab that is sent through a tunnel reaches its site
   Evidence:  The proxy's destination log after each step, and a screenshot of the new tab with the widget
   Status:    open
 ````
+
 ### FX-66 A private window, a lent keystore, an account signer's crash dump and a connect notice answer as the person's own choices do
 
 ````
@@ -4796,6 +4801,7 @@ PT-FX-74-3  The Libraries page says what removing a copy does, and a kept site l
   Evidence:  A screenshot of the page and of the armed button in each colour scheme on each system, and the log lines of the run
   Status:    open
 ````
+
 ### FX-71 Later legs and deadlines: a later leg prepared for less than the payee is owed stops, a parked leg is checked again before it is signed, and a request's deadline is kept by the sheet and the runner
 
 ````
@@ -4869,6 +4875,7 @@ PT-FX-65-5  An approval at a contract nobody rated shows no score even when the 
   Evidence:  A screenshot of each sheet
   Status:    open
 ````
+
 ### FX-64 Host lifecycle: no host starts again during its removal, a revoked on-the-fly integration ends while its site is open, a hidden host cannot open a print dialog
 
 ````
@@ -4931,6 +4938,7 @@ PT-FX-73-2  A page loaded over plain HTTP stays refused after the site is loaded
   Evidence:  The printed result of steps 3 and 4 and a screenshot of the address bar in steps 1 and 2
   Status:    open
 ````
+
 ### FX-69 Hardware and third-party Accounts: pinned keys, USB with no network, serial-less devices, private copies, confusable names
 
 ````
@@ -4993,6 +5001,7 @@ PT-FX-72-2  The confirmation of a call to Uniswap's router that leaves almost al
   Evidence:  A screenshot of the confirmation on each system
   Status:    open
 ````
+
 ### FX-70 An Ether payout from THORChain is not read as paid when the router took it back, and a THORChain leg in progress keeps its swap across a relaunch
 
 ````
@@ -5018,6 +5027,7 @@ PT-FX-70-2  A Bitcoin to Ether payment is quit mid-swap and relaunched, on Windo
   Evidence:  The payments panel after steps 1, 4 and 5, and the wallet's Bitcoin history
   Status:    open
 ````
+
 ### FX-61 The verifier and names: a record an installed resolver chose is held and worded as a resolver's, and .localdomain is not an installed resolver's to claim
 
 ````
@@ -5043,6 +5053,7 @@ PT-FX-61-2  A name resolver cannot take .localdomain from a network that uses it
   Evidence:  The refusal text of step 1 and a screenshot of step 3 on each system
   Status:    open
 ````
+
 ### FX-67 A copy a Web3site carries is asked about as that site's, a wildcard over a top-level name reads as every site, and an extension the revocation list names stops running
 
 ````
@@ -5069,7 +5080,6 @@ PT-FX-67-2  An extension a Web3site carries that the revocation list names is no
   Status:    open
 ````
 
-
 ### FX-75 A Boltz leg whose coins are locked always reaches its refund or its end: one missed read never fails it, a crowded swap address never blocks the refund, a late claim ends it paid, the refund key is the swap's own, a lapsed invoice is never locked again
 
 ````
@@ -5084,6 +5094,7 @@ PT-FX-75-1  A Lightning leg Boltz never pays is taken back by the refund the per
   Evidence:  A screenshot of the popover at steps 2, 3 and 6, the sheet of step 4, and the explorer's page of the refund
   Status:    open
 ````
+
 ### FX-76 The payment sheet keeps its tab held across a navigation the page starts, the page learns nothing from focus about a failed leg, a lowered first leg is not offered again, and a later leg's payee is checked before any funds move
 
 ````
@@ -5113,6 +5124,7 @@ PT-FX-78-1  A question asked by a page that came over plain HTTP is not softened
   Evidence:  A screenshot of the address bar after step 1 and of the question in step 4 on each system
   Status:    open
 ````
+
 ### FX-77 A THORChain deposit, a Uniswap swap and a Boltz lockup are not sent after the request's deadline, and a refund that waits for another Account says which Account signs it
 
 ````
@@ -5166,33 +5178,6 @@ PT-FX-79-2  The shield and the questions of a page a content.https server sent s
   Evidence:  A screenshot of both tabs' shields after step 2 and of the question in step 3 on each system
   Status:    open
 ````
-### FX-82 A THORChain swap is signed only when two independent THORNode operators agree on its vault
-
-````
-PT-FX-82-1  A swap through THORChain is not offered while the two operators name different vaults, and is signed once they agree
-  Added:     2026-11-05, FX-82, branch wip/int-FX-82
-  Check:     That with the THORNode mock serving two operators, a payment that can be made by swapping Bitcoin for Ether through THORChain has no THORChain route while the operators name different vaults (or one does not answer), that a leg quoted before the difference is refused at Pay with nothing signed, that the log says what each operator named, and that the same payment is a route and is signed once they agree
-  Why here:  The unit tests and the spec run the quorum with answers in memory and the mock over the client; only the running shell shows that the payment sheet drops the route, that Pay on a route quoted earlier ends with the notice and no signature sheet, and that a report carries the line that says why
-  Setup:     A test build of this branch (scripts/build-e2e.mjs), the setup of test/integrations/e2e-pay-routes-devnets.test.ts for a Bitcoin and Ether payment (a Bitcoin regtest node with a funded Account, anvil on chain id 1 and the light client on), the THORNode mock started with startThorchainMock() from test/support/devnets/thorchain-mock.ts in a scratch script that keeps it open, and the build launched with ORIVON_TEST_THORNODE_URL set to the two origins of mock.urls joined by a comma. A page of the tester's own that asks the browser to pay a small amount in Ether
-  Steps:     1. With both operators agreeing, ask for the payment and read the sheet: a THORChain route is listed. Close it. 2. Set operators[1].btcVault in the scratch script to another Bitcoin address and ask again. 3. Set it back and set operators[1].down to true, and ask again. 4. Set it back and ask again, so that the THORChain route is listed; with the sheet still open set operators[1].btcVault to another Bitcoin address, and press Pay on the THORChain route. 5. Open orivon://report, read the log, and send nothing. 6. Set every operator setting back and ask again, press Pay and Confirm the signature sheet
-  Expected:  Step 1: the THORChain route is listed. Steps 2 and 3: no THORChain route is listed, whatever else is. Step 4: the sheet is drawn again with 'Orivon could not prepare this payment. Nothing was sent.' and no signature sheet opens; the Bitcoin Account's coins are unspent. Step 5: the log holds a line from the THORChain node naming the chain and what each operator said (the first operator's address and the second's), and one naming the operator that did not answer. Step 6: the route is listed, the signature sheet shows the vault as the address paid, and the deposit is output 0 of the Bitcoin transaction
-  Failure:   A THORChain route in step 2 or 3: a vault one operator named was taken. A signature sheet in step 4: the deposit was built on a vault fewer than two operators vouch for. No line in the log in step 5: the disagreement is not recorded where a report finds it. No route in step 6: the operators are asked in a way that cannot agree, or the mock answers them differently
-  Evidence:  The sheet of steps 1, 2 and 4, the log lines of step 5, and the signature sheet of step 6
-  Status:    open
-````
-
-````
-PT-FX-82-2  The operators the browser lists name the same vaults THORChain shows, today
-  Added:     2026-11-05, FX-82, branch wip/int-FX-82
-  Check:     That the operators in src/payments/clients/thornode-operators.ts, asked for the inbound addresses at one moment, name the same Bitcoin and Ether vaults and the same router, that they are the ones the THORChain explorer lists, that Liquify's gateway answers without a key and is run by a party independent of Nine Realms, and that a swap through THORChain is offered with them
-  Why here:  The unit tests and the mock agree by construction; only the real operators show whether their answers are the same bytes at the same moment (vaults rotate, and an operator that lags names the last one), whether each answers inside the node's time limit, and whether the list holds two parties that are independent of each other
-  Setup:     A computer with a network; a build of this branch without ORIVON_TEST_THORNODE_URL, so the node asks the operators in the list; the THORChain explorer open in an ordinary browser; the seam that calls a code below the router (the spec test/integrations/e2e-thornode-net.test.ts shows how)
-  Steps:     1. Count the operators in the list and note who runs each (Nine Realms at thornode.ninerealms.com, Liquify at gateway.liquify.com/chain/thorchain_api). 2. Call inboundAddresses and read agreedBy for the BTC and the ETH entry. 3. Open each operator's address followed by /thorchain/inbound_addresses in an ordinary browser and compare the BTC and ETH address and the ETH router with the answer and with the explorer's. 4. Repeat step 2 five times over an hour, and again around a churn of THORChain's vaults if one is announced
-  Expected:  Step 1: at least two operators, run by different parties. Step 2: both operators in agreedBy of both entries. Step 3: the same addresses and router everywhere, and each operator's address answering without a key or a sign-in. Step 4: the entries stay agreed except for a short moment around a rotation, in which the chain has no vault and the log has the line that says what each operator named
-  Failure:   One operator in the list: no swap is ever offered. Liquify's address asking for a key, or the two operators found to be one party: the second operator is no check, and the list is wrong. Operators in step 4 that stay apart for many minutes: one lags, and the list is wrong for a payment that cannot wait. A disagreement in step 3 that the browser did not log
-  Evidence:  The answer of step 2, each operator's page of step 3 and the explorer's, and the log lines of step 4
-  Status:    open
-````
 
 ### FX-84 orivon.pay from a page a plain-HTTP content.http server sent opens the payment sheet marked Unprotected
 
@@ -5219,6 +5204,7 @@ PT-FX-84-2  A bitcoin: link and window.webln.sendPayment on the same unprotected
   Evidence:  A screenshot of each sheet on each system
   Status:    open
 ````
+
 ### FX-85 Deleting a Web3site offers each integration and extension installed from it, to remove or keep
 
 ````
@@ -5338,6 +5324,7 @@ PT-FX-88-4  A row the browser cannot read that names no site holds every site th
   Evidence:  The report in step 1 as a screenshot, and both rows' text and the list of copies after step 3 on each system
   Status:    open
 ````
+
 ### IX-01 The integration status chip sits before the Web3 mark in the address pill
 
 ````
@@ -5352,6 +5339,7 @@ PT-IX-01-1  The status chip stands left of the level mark with an even gap, read
   Evidence:  A screenshot of the pill at each width in each theme on each system
   Status:    open
 ````
+
 ### IX-07 One Web3 mark style that every surface imports, so a change in one place changes all
 
 ````
@@ -5366,6 +5354,7 @@ PT-IX-07-1  The mark and the shield look the same in the address bar, the Web3 S
   Evidence:  A screenshot of each surface in each theme on each system
   Status:    open
 ````
+
 ### IX-06a Built-in integrations show the real service's mark, readable in both themes
 
 ````
@@ -5380,6 +5369,7 @@ PT-IX-06a-1  Each built-in's mark is the right service's and reads on the light 
   Evidence:  A screenshot of Network nodes, Search and Payments, of one integration's page and of the popup, in each theme on each system
   Status:    open
 ````
+
 ### IX-13a EthFS as pure code: a file is read and every byte checked against its pointer, and a write is planned as ordered transactions
 
 ````
@@ -5407,6 +5397,7 @@ PT-IX-13a-2  A file planned and signed with a test account is stored on Sepolia 
   Evidence:  The receipts' hashes and gas used, and the printed pointers
   Status:    open
 ````
+
 ### IX-02 The built-in Ethereum node is called Helios wherever the person reads its name
 
 ````
@@ -5421,8 +5412,8 @@ PT-IX-02-1  Helios is the one name of the Ethereum light client in Integrations,
   Evidence:  A screenshot of each step on each system
   Status:    open
 ````
+
 ### IX-09b Orivon asks the providers about each integration and keeps their verdicts
-### IX-08b Integrations live in orivon://settings/integrations, and orivon://integrations opens there
 
 ````
 PT-IX-09b-1  A bug report says, for each integration, whether a provider judged it and otherwise why not, naming no site, on Windows and macOS
@@ -5436,6 +5427,35 @@ PT-IX-09b-1  A bug report says, for each integration, whether a provider judged 
   Evidence:  The preview's integration lines after each step, on each system
   Status:    open
 ````
+
+### IX-08b Integrations live in orivon://settings/integrations, and orivon://integrations opens there
+
+````
+PT-IX-08b-1  The types sit under Integrations in the one Settings sidebar and read as places of the section, in both themes, at three widths, with the keyboard, on Windows and macOS
+  Added:     2026-11-05, IX-08b, branch wip/int-IX-08b
+  Check:     That the Settings sidebar lists the types (Network nodes, Name resolution, Loading, Scores, ... Health) indented under Integrations while that section is open, with the count at the right of a line and the amber dot where something needs the person, that the line of the place shown is marked, that the list is gone when another section opens, and that the strip at the narrow widths keeps the open place in view.
+  Why here:  The end-to-end specs read the lines, their order, counts and the marked line from the page's tree, and the visual specs compare pixels on Linux; only a person on each system sees whether the indent, the counts and the dot read as one sidebar beside the system's own fonts and scroll bars, whether Tab and the arrow keys move through the lines in a sensible order, and whether the page keeps the keyboard where the person left it when the sidebar is drawn again.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; one installed integration that fails, or a built-in switched off, so Health carries its dot; the light and the dark theme in turn.
+  Steps:     1. Open orivon://settings/integrations and read the sidebar. 2. Press the line Network nodes, then Loading, then Health, and read the address bar and the marked line after each. 3. Press Tab from the line Loading and note where the keyboard goes; press Shift+Tab back. 4. Press the Back button of the window twice and read the page and the marked line. 5. Type "extensions" in the search box and press the hit Extensions, then clear the search. 6. Open Appearance and come back to Integrations. 7. Narrow the window to 900 px, then to 600 px, and read the sidebar and the page. 8. Repeat steps 1 to 7 in the other theme.
+  Expected:  Step 1: the lines sit under Integrations, indented, none with an icon yet, the counts to the right of their lines, the dot on Health, and the line of the first type marked. Step 2: the address reads orivon://settings/integrations/type/network-node, then .../loading, then .../health, the marked line follows, and the page scrolls back to its top. Step 3: the keyboard moves from line to line down the sidebar and never leaves it unexpectedly. Step 4: each Back returns to the place before it, with its line marked. Step 5: the search finds the line and Settings opens the Extensions type of Integrations in the same tab, and the sidebar's lines return once the search is cleared. Step 6: the lines are gone while Appearance is open, and the same place is drawn on return. Step 7: at 900 px the page is one column with no empty gutter on the right, and the strip keeps the open line in view at 600 px.
+  Failure:   A second sidebar inside the page: the old two-column layout was kept. A marked line that stays behind the address: Back or Forward did not reach the section. A line that loses the keyboard when a count changes: the sidebar is drawn again without giving the keyboard back. A page that does not scroll to its top on a new place: the scroller is the wrong element.
+  Evidence:  A screenshot of the sidebar and the page at each width in each theme on each system
+  Status:    open
+````
+
+````
+PT-IX-08b-2  Every old way to the Integrations and Extensions pages lands inside Settings in the same tab, on Windows and macOS
+  Added:     2026-11-05, IX-08b, branch wip/int-IX-08b
+  Check:     That orivon://integrations, orivon://extensions, chrome://extensions, the extensions menu of the toolbar, the Available networks popup, the site info's "Load from" link and the links in Settings > Web3, Apps and Shortcuts each open the matching place of Settings > Integrations, and that the ones inside Settings move the open tab in place and Back returns to where they were pressed.
+  Why here:  The end-to-end specs drive each of these from the page's own tree and the address bar of the test window; only a person on each system sees whether the toolbar menu, the system's own back gesture and a link opened in a new tab or window all arrive at the right place with the right line marked, and that no second Settings tab appears.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; one extension installed; a Web3site loaded so the site info has a "Load from" link.
+  Steps:     1. Type orivon://integrations in the address bar of a new tab, then orivon://extensions, then chrome://extensions, and read the address bar after each. 2. Open the extensions menu of the toolbar and press "Manage extensions". 3. Open the Available networks popup and press the link to the Integrations page. 4. Open the site info of the Web3site and press "Load from". 5. Open orivon://settings/web3 and press "Change in Integrations"; read the address bar, then press Back. 6. Open Settings > Apps and press the link to link schemes; press Back. 7. Open Settings > Shortcuts and press the link to the extensions' shortcuts; press Back. 8. Count the tabs that show Settings.
+  Expected:  Step 1: the three addresses end at orivon://settings/integrations, .../type/extension and .../type/extension, in the same tab, with Integrations selected and the right line marked. Steps 2 to 4: Settings opens (or the open Settings tab is raised) at the Extensions type, the Integrations page and Loading. Steps 5 to 7: the tab moves to .../loading, .../type/link-scheme and the shortcuts view, and Back returns to the section that was open. Step 8: one tab for Settings.
+  Failure:   A tab titled Integrations or Extensions: a page that was removed is still served for that address. A second Settings tab after step 5, 6 or 7: the link still opens the other tab instead of moving this one. Back that leaves Settings altogether: the link replaced the entry instead of adding one.
+  Evidence:  A screenshot of the address bar and sidebar after each step, and the count of Settings tabs
+  Status:    open
+````
+
 ### FX-86 A payment spends the coins a Boltz refund paid to the person's own fresh address
 
 ````
@@ -5545,6 +5565,7 @@ PT-FX-90-6  An update of a site whose integration the browser cannot read is hel
   Evidence:  A screenshot of the entry and of the report on each system, and the listing of integrations/bundles before and after
   Status:    open
 ````
+
 ### FX-97 The shared-library index never removes a file it cannot account for
 
 ````
@@ -5598,6 +5619,7 @@ PT-FX-97-4  A list of libraries nearly as large as the browser reads says so, sa
   Evidence:  A screenshot of the page in step 1, the problem in step 2 and the listing of the folder after steps 3 and 5, on each system
   Status:    open
 ````
+
 ### FX-97b A Delete the shared-library list cannot record says so, and a wrong shared copy is shown to the person
 
 ````
@@ -5743,6 +5765,7 @@ PT-FX-94-9  A site that asks to sign with an Account that needs setup is told so
   Evidence:  The error the page received, and a screenshot of the row
   Status:    open
 ````
+
 ### FX-82 A THORChain swap is signed only when two independent THORNode operators agree on its vault
 
 ````
@@ -5755,88 +5778,22 @@ PT-FX-82-1  A swap through THORChain is not offered while the two operators name
   Expected:  Step 1: the THORChain route is listed. Steps 2 and 3: no THORChain route is listed, whatever else is. Step 4: the sheet is drawn again with 'Orivon could not prepare this payment. Nothing was sent.' and no signature sheet opens; the Bitcoin Account's coins are unspent. Step 5: the log holds a line from the THORChain node naming the chain and what each operator said (the first operator's address and the second's), and one naming the operator that did not answer. Step 6: the route is listed, the signature sheet shows the vault as the address paid, and the deposit is output 0 of the Bitcoin transaction
   Failure:   A THORChain route in step 2 or 3: a vault one operator named was taken. A signature sheet in step 4: the deposit was built on a vault fewer than two operators vouch for. No line in the log in step 5: the disagreement is not recorded where a report finds it. No route in step 6: the operators are asked in a way that cannot agree, or the mock answers them differently
   Evidence:  The sheet of steps 1, 2 and 4, the log lines of step 5, and the signature sheet of step 6
-PT-IX-08b-1  The types sit under Integrations in the one Settings sidebar and read as places of the section, in both themes, at three widths, with the keyboard, on Windows and macOS
-  Added:     2026-11-05, IX-08b, branch wip/int-IX-08b
-  Check:     That the Settings sidebar lists the types (Network nodes, Name resolution, Loading, Scores, ... Health) indented under Integrations while that section is open, with the count at the right of a line and the amber dot where something needs the person, that the line of the place shown is marked, that the list is gone when another section opens, and that the strip at the narrow widths keeps the open place in view.
-  Why here:  The end-to-end specs read the lines, their order, counts and the marked line from the page's tree, and the visual specs compare pixels on Linux; only a person on each system sees whether the indent, the counts and the dot read as one sidebar beside the system's own fonts and scroll bars, whether Tab and the arrow keys move through the lines in a sensible order, and whether the page keeps the keyboard where the person left it when the sidebar is drawn again.
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; one installed integration that fails, or a built-in switched off, so Health carries its dot; the light and the dark theme in turn.
-  Steps:     1. Open orivon://settings/integrations and read the sidebar. 2. Press the line Network nodes, then Loading, then Health, and read the address bar and the marked line after each. 3. Press Tab from the line Loading and note where the keyboard goes; press Shift+Tab back. 4. Press the Back button of the window twice and read the page and the marked line. 5. Type "extensions" in the search box and press the hit Extensions, then clear the search. 6. Open Appearance and come back to Integrations. 7. Narrow the window to 900 px, then to 600 px, and read the sidebar and the page. 8. Repeat steps 1 to 7 in the other theme.
-  Expected:  Step 1: the lines sit under Integrations, indented, none with an icon yet, the counts to the right of their lines, the dot on Health, and the line of the first type marked. Step 2: the address reads orivon://settings/integrations/type/network-node, then .../loading, then .../health, the marked line follows, and the page scrolls back to its top. Step 3: the keyboard moves from line to line down the sidebar and never leaves it unexpectedly. Step 4: each Back returns to the place before it, with its line marked. Step 5: the search finds the line and Settings opens the Extensions type of Integrations in the same tab, and the sidebar's lines return once the search is cleared. Step 6: the lines are gone while Appearance is open, and the same place is drawn on return. Step 7: at 900 px the page is one column with no empty gutter on the right, and the strip keeps the open line in view at 600 px.
-  Failure:   A second sidebar inside the page: the old two-column layout was kept. A marked line that stays behind the address: Back or Forward did not reach the section. A line that loses the keyboard when a count changes: the sidebar is drawn again without giving the keyboard back. A page that does not scroll to its top on a new place: the scroller is the wrong element.
-  Evidence:  A screenshot of the sidebar and the page at each width in each theme on each system
   Status:    open
 ````
 
 ````
-PT-IX-08b-2  Every old way to the Integrations and Extensions pages lands inside Settings in the same tab, on Windows and macOS
-  Added:     2026-11-05, IX-08b, branch wip/int-IX-08b
-  Check:     That orivon://integrations, orivon://extensions, chrome://extensions, the extensions menu of the toolbar, the Available networks popup, the site info's "Load from" link and the links in Settings > Web3, Apps and Shortcuts each open the matching place of Settings > Integrations, and that the ones inside Settings move the open tab in place and Back returns to where they were pressed.
-  Why here:  The end-to-end specs drive each of these from the page's own tree and the address bar of the test window; only a person on each system sees whether the toolbar menu, the system's own back gesture and a link opened in a new tab or window all arrive at the right place with the right line marked, and that no second Settings tab appears.
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; one extension installed; a Web3site loaded so the site info has a "Load from" link.
-  Steps:     1. Type orivon://integrations in the address bar of a new tab, then orivon://extensions, then chrome://extensions, and read the address bar after each. 2. Open the extensions menu of the toolbar and press "Manage extensions". 3. Open the Available networks popup and press the link to the Integrations page. 4. Open the site info of the Web3site and press "Load from". 5. Open orivon://settings/web3 and press "Change in Integrations"; read the address bar, then press Back. 6. Open Settings > Apps and press the link to link schemes; press Back. 7. Open Settings > Shortcuts and press the link to the extensions' shortcuts; press Back. 8. Count the tabs that show Settings.
-  Expected:  Step 1: the three addresses end at orivon://settings/integrations, .../type/extension and .../type/extension, in the same tab, with Integrations selected and the right line marked. Steps 2 to 4: Settings opens (or the open Settings tab is raised) at the Extensions type, the Integrations page and Loading. Steps 5 to 7: the tab moves to .../loading, .../type/link-scheme and the shortcuts view, and Back returns to the section that was open. Step 8: one tab for Settings.
-  Failure:   A tab titled Integrations or Extensions: a page that was removed is still served for that address. A second Settings tab after step 5, 6 or 7: the link still opens the other tab instead of moving this one. Back that leaves Settings altogether: the link replaced the entry instead of adding one.
-  Evidence:  A screenshot of the address bar and sidebar after each step, and the count of Settings tabs
+PT-FX-82-2  The operators the browser lists name the same vaults THORChain shows, today
+  Added:     2026-11-05, FX-82, branch wip/int-FX-82
+  Check:     That the operators in src/payments/clients/thornode-operators.ts, asked for the inbound addresses at one moment, name the same Bitcoin and Ether vaults and the same router, that they are the ones the THORChain explorer lists, that Liquify's gateway answers without a key and is run by a party independent of Nine Realms, and that a swap through THORChain is offered with them
+  Why here:  The unit tests and the mock agree by construction; only the real operators show whether their answers are the same bytes at the same moment (vaults rotate, and an operator that lags names the last one), whether each answers inside the node's time limit, and whether the list holds two parties that are independent of each other
+  Setup:     A computer with a network; a build of this branch without ORIVON_TEST_THORNODE_URL, so the node asks the operators in the list; the THORChain explorer open in an ordinary browser; the seam that calls a code below the router (the spec test/integrations/e2e-thornode-net.test.ts shows how)
+  Steps:     1. Count the operators in the list and note who runs each (Nine Realms at thornode.ninerealms.com, Liquify at gateway.liquify.com/chain/thorchain_api). 2. Call inboundAddresses and read agreedBy for the BTC and the ETH entry. 3. Open each operator's address followed by /thorchain/inbound_addresses in an ordinary browser and compare the BTC and ETH address and the ETH router with the answer and with the explorer's. 4. Repeat step 2 five times over an hour, and again around a churn of THORChain's vaults if one is announced
+  Expected:  Step 1: at least two operators, run by different parties. Step 2: both operators in agreedBy of both entries. Step 3: the same addresses and router everywhere, and each operator's address answering without a key or a sign-in. Step 4: the entries stay agreed except for a short moment around a rotation, in which the chain has no vault and the log has the line that says what each operator named
+  Failure:   One operator in the list: no swap is ever offered. Liquify's address asking for a key, or the two operators found to be one party: the second operator is no check, and the list is wrong. Operators in step 4 that stay apart for many minutes: one lags, and the list is wrong for a payment that cannot wait. A disagreement in step 3 that the browser did not log
+  Evidence:  The answer of step 2, each operator's page of step 3 and the explorer's, and the log lines of step 4
   Status:    open
 ````
 
-### IX-09b Orivon asks the providers about each integration and keeps their verdicts
-
-````
-PT-IX-09b-1  A bug report says, for each integration, whether a provider judged it and otherwise why not, naming no site, on Windows and macOS
-  Added:     2026-11-05, IX-09b, branch wip/int-IX-09b
-  Check:     That the technical details of a report made from orivon://report hold one line for each integration, built-in or installed, that says which provider in the person's order gave the verdict shown and the level, or the reason there is none, and that no line names a site, an integration, a provider or an identifier.
-  Why here:  This package keeps the verdicts and the report states them, but nothing reads a verdict until the Integrations surface of the package after this one, so on this package alone every line reads `asking`; the test stays open until that surface is in the build. The unit tests steer a fake provider and the end-to-end specs serve one over loopback; only a real provider on a real network, asked from the page that lists the integrations, shows that the answers land in the time a person waits, that a row never reads asking for good, and that the report preview shows what a person would be willing to send.
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, Attila on (the default) and, in one run, a second provider added in Settings, Web3 Scores; two sites' integrations installed, one of them a catalogue and a Web3 Score provider (data only), the other a node with files; the page that lists integrations open (a row reads its verdict only once that page asks for it, so nothing is asked while it is closed).
-  Steps:     1. Open the Integrations page and wait ten seconds. 2. Open orivon://report, tick Technical details, and read the integration lines of the preview. 3. Turn Web3 Score mixing off and read the lines again after the page is open another ten seconds. 4. Turn Attila off, with no other provider on, and read them again. 5. Turn Attila on, take the network offline, keep the page open for eleven minutes (the time the files are kept), and read them again.
-  Expected:  Step 2: a line for each built-in naming its row (`builtin:` and a name), and a line for each installed integration reading only `installed` and its type; each line says what it is filed under (a bundle, a file, a declaration or a built-in row) and either `judged` with a level and a place in the order, or `no-score`; no line is `asking` after ten seconds, and the report names no site, provider or hash. Step 3: only the first provider's place appears in any line. Step 4: every line reads `no-provider`. Step 5: a line that was judged still reads `judged` (the last verdict stays while no provider can be asked) and one that never was reads `no-answer`.
-  Failure:   A line still `asking` after the wait: the ask did not run or did not finish, or a redraw was lost. A name, a site or a hash in a line: the report's reading copies more than it may. A `judged` line gone in step 5: the settled verdict was dropped while the provider could not be asked.
-  Evidence:  The preview's integration lines after each step, on each system
-  Status:    open
-````
-### FX-86 A payment spends the coins a Boltz refund paid to the person's own fresh address
-
-````
-PT-FX-86-1  The coins a failed Lightning payment's refund brought to a fresh address of the person's own are spent by a later direct Bitcoin payment, in the same transaction as the main address's coins when the amount needs both, with the change back at the main address, on Windows and macOS
-  Added:     2026-11-05, FX-86, branch wip/int-FX-86
-  Check:     That the Bitcoin a payment can spend includes the coins at the addresses the wallet took for the person's refunds, so the planner offers a route the refund's coins fund and the payment signs and sends; that the sheet shows the change as the person's own; and that a page cannot have the wallet spend those coins by a call of its own
-  Why here:  The unit tests replay the signer with a seed of their own, a fake chain and a wallet built by hand. Only a real profile with a real Account on a real chain (signet or mainnet, with a small amount) shows that the sealed signer signs the coin at the refund's index from the real seed, that the node accepts the transaction, and that the popover, the payment sheet and the explorer agree on what was spent
-  Setup:     A build of this branch on a Windows and a macOS computer, each with a fresh profile whose built-in Account holds a little Bitcoin on signet or mainnet; a refund taken by the steps of PT-FX-83-1 (a Lightning payment whose invoice is never paid, taken back at the refund height), after which the Account holds the refunded coins at a fresh address and next to nothing at the main address; a local page that calls orivon.pay for a Bitcoin address of the tester's and, in a second tab, one that calls BTC_0_1.signTransaction with a PSBT it builds for the refund's address
-  Steps:     1. Open the wallet popover and the Addresses view and note the refund's address and the Bitcoin total. 2. Request a payment from the local page, in Bitcoin to an address of the tester's, for an amount only the refunded coins hold, and read the routes the sheet offers. 3. Confirm the payment, read the sheet that asks for the signature, confirm it, and mine or wait for one block. 4. Read the popover, the Addresses view and the explorer's pages of the refund's address, the main address, its change address and the payee. 5. Request a second payment for an amount larger than the refunded coins and the main address hold together. 6. In the second tab, ask the wallet to sign the PSBT that spends the refund's coin and read the sheet and the result
-  Expected:  Step 2: the sheet offers a Bitcoin route for that amount. Step 3: the sheet reads the payment with its change as coming back to the person, and the transaction is accepted. Step 4: the explorer shows the refund's coin spent, the payee paid exactly the amount and the change at the change address of the main index; the popover total fell by the amount and the fee. Step 5: no route is offered that starts from Bitcoin. Step 6: the sheet for the page's PSBT is shown as for any page, and the wallet signs nothing of the refund's coin: the result is an unfinished transaction or a refusal, never a finished transaction that spends it
-  Failure:   No route at step 2: the holdings did not count the refunded coins. A signature that fails at step 3 with the Account refused: the signer did not take the index the request named. A change output sent to the refund's address: the build chose the wrong change address. A finished transaction at step 6: a page reached the refund's coins
-  Evidence:  A screenshot of the sheet at steps 2, 3 and 6, of the explorer's pages at step 4, and the page's result at step 6, on each system
-  Status:    open
-````
-
-### IX-09d A standard's built-in row is filed under an identifier a provider can judge
-
-````
-PT-IX-09d-1  A provider's verdict on a Standard's built-in row shows in the list of integrations, on Windows and macOS
-  Added:     2026-11-06, IX-09d, branch wip/int-IX-09d
-  Check:     That the row Orivon holds for a Standard boundary module (the Standard ETH_0_1, for one) reads the level and mark a Web3 Score provider gave it under the lower-case identifier `integration:builtin:std-eth_0_1`, like any other integration, and that the report names the row as before.
-  Why here:  The unit tests compare the identifier a row is filed under; only a real provider that files verdicts under that form, asked from the page that lists the integrations, shows that the row is judged at all.
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, and a Web3 Score provider (Attila, once it files built-in verdicts under the lower-case form) that holds a verdict for `integration:builtin:std-eth_0_1`; the page that lists the integrations open.
-  Steps:     1. Open the Integrations page, choose Standards, and wait ten seconds. 2. Read the row of ETH_0_1. 3. Open orivon://report, tick Technical details, and read the line of that row.
-  Expected:  Step 2: the row reads the provider's level, named, and its mark when the verdict names one, as a built-in named in lower case does. Step 3: the line names the row (`builtin:std-ETH_0_1`) as it is written, says it is filed by a built-in row and reads `judged` with the level.
-  Failure:   The row still reads no score while the provider holds the verdict: the row is filed under a form the provider does not hold, or the provider files it under another. A lower-case code in the report's row name: the report renamed the row.
-  Evidence:  A screenshot of the row and the report preview's line, on each system
-  Status:    open
-````
-### IX-11b A provider's marks dress the verdicts it gave, beside Orivon's own, and are named after the provider
-
-````
-PT-IX-11b-1  A provider's restyled Web3 mark and its added chip read well, and name the provider, in the address bar, the Web3 Score card and the site info, in both themes, on Windows and macOS
-  Added:     2026-11-05, IX-11b, branch wip/int-IX-11b
-  Check:     That a provider's restyle of Web3 (its own colour, a small icon) and the chip its evaluation names are drawn beside each other, whole and readable, in the address pill, on the Web3 Score card's row for this site and in the site info; that hovering either names the provider; and that Orivon's own Web?, Unprotected and red "!" never take the provider's look
-  Why here:  The end-to-end specs and the pixel comparison run on Linux; only a person on each system sees whether a chip and an icon read at the mark's small size beside that system's fonts and display scaling, in both themes, and whether the tooltip and a screen reader's name make the provider obvious
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a Web3 Score provider (a fixture will do) whose marks.json restyles Web3 and adds one mark, judging one page at Level 4 and naming that mark, one page at Level 3 with no mark, and a page it does not judge; one page that provider also warns about; the system theme switched between light and dark
-  Steps:     1. Open the Level 4 page and read the address pill. 2. Hover the mark and the chip and read the tooltips. 3. Press the mark and read the card's row for this site. 4. Press the shield and read the site info. 5. Open the warned page and read the pill. 6. Open the Level 3 page and the page the provider did not judge and read the pill. 7. With a screen reader on, move to the mark and the chip. 8. Repeat steps 1 to 6 in the other theme
-  Expected:  Steps 1 to 4: the Web3 mark in the provider's colour with its icon, and the chip beside it, whole and readable on the pill, the card's row and the site info; the shield stays green. Step 2: each tooltip says it is a mark from the provider, by name. Step 5: the same marks and Orivon's own red "!" after them, unchanged. Step 6: the Level 3 page wears Orivon's yellow Web2.5, with the chip only if its evaluation names one, and the unjudged page Orivon's gray Web? and no chip. Step 7: each is announced with the provider's name. Step 8: the same, with the labels readable on the dark plates
-  Failure:   A label that cannot be read on its plate: the ink check measured the wrong ground. A provider's colour on Web?, Unprotected or the "!": a surface applied a look it should not. A mark with no provider named anywhere: that surface skipped the name
-  Evidence:  A screenshot of the pill, the card and the site info in each theme on each system
-  Status:    open
-````
 ### FX-87 A direct payment whose send timed out is never reported unsent while the network may still carry it
 
 ````
@@ -5851,6 +5808,7 @@ PT-FX-87-1  A payment whose send the node took but never answered is paid once, 
   Evidence:  A screenshot of the card at minutes 1, 10 and 12 of step 2 and at step 3, the proxy's log, and the node's transaction list
   Status:    open
 ````
+
 ### IX-03 Every group of Integrations lists the rows that serve its code
 
 ````
@@ -5865,6 +5823,7 @@ PT-IX-03-1  A group lists the rows that serve its code as real rows, and one swi
   Evidence:  A screenshot of the page after steps 1, 2 and 3 on each system, and the screen reader's reading of the two Helios rows
   Status:    open
 ````
+
 ### FX-89 A payment route is offered only when what the person holds also covers the network fee the build will need
 
 ````
@@ -5901,6 +5860,7 @@ PT-FX-89-3  An Ether payment to a contract is offered only when the Account also
   Evidence:  A screenshot of the sheet at steps 2 and 3 on each system, the node's log at steps 1 and 3, the gas used and the fee cap of the transaction on the explorer at step 3
   Status:    open
 ````
+
 ### FX-104 A list of installed integrations or of grants that cannot be used is never written over: nothing starts empty
 
 ````
@@ -5941,6 +5901,7 @@ PT-FX-104-3  A site's Delete, a built-in's switch and a new-tab widget are refus
   Evidence:  A screenshot of the card in step 1, of the page after step 4 and of the card after step 5, and the listing of the folder integrations after step 6, on each system
   Status:    open
 ````
+
 ### IX-11b A provider's marks dress the verdicts it gave, beside Orivon's own, and are named after the provider
 
 ````
