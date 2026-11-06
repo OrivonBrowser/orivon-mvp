@@ -33,18 +33,18 @@ describe('the web3siteData domain', () => {
     expect(await domain.handle({ type: 'openSite', origin: ORIGIN }, caller)).toEqual({ ok: true })
     expect(d.openSite).toHaveBeenCalledWith(ORIGIN, caller)
     expect(d.status).toHaveBeenCalledWith(ORIGIN)
-    expect(d.deleteData).toHaveBeenCalledWith(ORIGIN, { integrations: [], extensions: [] })
+    expect(d.deleteData).toHaveBeenCalledWith(ORIGIN, { integrations: [], extensions: [], libraries: [] })
     expect(d.exportData).toHaveBeenCalledWith(ORIGIN, caller)
   })
 
   it('hands Delete the ids the page ticked, and only strings: anything else ticks nothing', async () => {
     const d = deps()
     const domain = web3siteDataDomain(d as unknown as Web3siteDataDeps)
-    await domain.handle({ type: 'delete', origin: ORIGIN, remove: { integrations: [`${ORIGIN}#score`, 7, null], extensions: ['abcdefghijklmnopabcdefghijklmnop'] } }, caller)
-    expect(d.deleteData).toHaveBeenLastCalledWith(ORIGIN, { integrations: [`${ORIGIN}#score`], extensions: ['abcdefghijklmnopabcdefghijklmnop'] })
+    await domain.handle({ type: 'delete', origin: ORIGIN, remove: { integrations: [`${ORIGIN}#score`, 7, null], extensions: ['abcdefghijklmnopabcdefghijklmnop'], libraries: [`${ORIGIN}#adder`, {}] } }, caller)
+    expect(d.deleteData).toHaveBeenLastCalledWith(ORIGIN, { integrations: [`${ORIGIN}#score`], extensions: ['abcdefghijklmnopabcdefghijklmnop'], libraries: [`${ORIGIN}#adder`] })
     for (const remove of ['all', 7, null, [], { integrations: 'all', extensions: { 0: 'x' } }]) {
       await domain.handle({ type: 'delete', origin: ORIGIN, remove }, caller)
-      expect(d.deleteData).toHaveBeenLastCalledWith(ORIGIN, { integrations: [], extensions: [] })
+      expect(d.deleteData).toHaveBeenLastCalledWith(ORIGIN, { integrations: [], extensions: [], libraries: [] })
     }
   })
 
@@ -52,6 +52,13 @@ describe('the web3siteData domain', () => {
     const many = Array.from({ length: 1000 }, (_, index) => `${ORIGIN}#item${String(index)}`)
     expect(choiceOf({ integrations: many }).integrations).toHaveLength(256)
     expect(choiceOf({ extensions: ['x'.repeat(5000)] }).extensions).toEqual([])
+    expect(choiceOf({ libraries: many }).libraries).toHaveLength(256)
+    expect(choiceOf({ libraries: ['x'.repeat(5000)] }).libraries).toEqual([])
+  })
+
+  it('reads the libraries the page showed, and none from a request that names none: they stay', () => {
+    expect(choiceOf({ integrations: [`${ORIGIN}#score`] }).libraries).toEqual([])
+    expect(choiceOf({ libraries: 'all' }).libraries).toEqual([])
   })
 
   it.each(['https://Site.example', 'https://site.example/', 'https://site.example/path', 'site.example', '', 42, null, undefined, { origin: ORIGIN }])('refuses %j as an origin, and calls nothing', async (origin) => {

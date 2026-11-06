@@ -6,7 +6,7 @@ import type { Integration } from '../../../contracts/index.js'
 import { add, addWidget } from '../../../integrations/registry-edit.js'
 import { keysOf } from '../../../integrations/registry-model.js'
 import { appRootDirectoryName } from '../../../loader/index.js'
-import { holdsLibrariesAlone, oweBeforePin, releaseIfLast, removeIntegration } from '../remove-integration.js'
+import { oweBeforePin, releaseIfLast, removeIntegration } from '../remove-integration.js'
 import type { RemoveDeps } from '../remove-integration.js'
 import { chooseHandler } from '../link-scheme-rows.js'
 import { createReleasesOwed } from '../releases-owed.js'
@@ -513,31 +513,6 @@ describe('the last row of a site', () => {
     })
   })
 
-  describe('whether a site would hold libraries alone', () => {
-    it('is so for a site that holds libraries only, and for one that holds nothing, when what is added is libraries', () => {
-      const made = rig()
-      expect(holdsLibrariesAlone({ integrations: made.integrations }, ORIGIN, ['library'])).toBe(true)
-      expect(made.integrations.change((rows) => add(rows, installedRow(library, keysOf(library)[0] ?? '', ORIGIN))).ok).toBe(true)
-      expect(holdsLibrariesAlone({ integrations: made.integrations }, ORIGIN, [])).toBe(true)
-      expect(holdsLibrariesAlone({ integrations: made.integrations }, ORIGIN, ['library', 'library'])).toBe(true)
-    })
-
-    it('is not so when what is added is anything else, or the site holds a row of another kind', () => {
-      const made = rig()
-      expect(holdsLibrariesAlone({ integrations: made.integrations }, ORIGIN, ['library', 'network-node'])).toBe(false)
-      expect(made.integrations.change((rows) => add(rows, installedRow(searchDeclaration(), 'search', ORIGIN))).ok).toBe(true)
-      expect(holdsLibrariesAlone({ integrations: made.integrations }, ORIGIN, ['library'])).toBe(false)
-    })
-
-    it('does not count a built-in, a row of another site or the row that remembers a chosen app', () => {
-      const made = rig()
-      made.integrations.seedBuiltIns([builtIn('helios', 'web3-score', 'web3-score')])
-      expect(made.integrations.change((rows) => add(rows, installedRow(searchDeclaration(), 'search', 'https://other.example'))).ok).toBe(true)
-      expect(made.integrations.change((rows) => chooseHandler(rows, { scheme: 'magnet', origin: ORIGIN, name: 'site.example', now: 7 })).ok).toBe(true)
-      expect(holdsLibrariesAlone({ integrations: made.integrations }, ORIGIN, ['library'])).toBe(true)
-    })
-  })
-
   describe('a release that knows which libraries the person was told of', () => {
     const library2 = { type: 'library', id: 'adder2', name: 'Second adder', library: 'lib.add2@1.0.0', module: 'lib/add.wasm', hash: sha256(wasm) } as unknown as Integration
     const KNOWN = new Set([`${ORIGIN}#adder`])
@@ -593,8 +568,41 @@ describe('the last row of a site', () => {
       const made = twoLibraries()
       const owed = createReleasesOwed({ userData: undefined })
       const files = { release: async () => { throw new Error('busy') }, holdsFiles: async () => true }
-      expect(await releaseIfLast({ ...depsOf(made), bundles: files, owed }, ORIGIN, KNOWN)).toBe('stuck')
+      expect(await releaseIfLast({ ...depsOf(made), bundles: files, owed }, ORIGIN, KNOWN)).toBe('unfinished')
       expect(owed.list()).toEqual([])
+      expect(libraryRows(made).sort()).toEqual([`${ORIGIN}#adder`, `${ORIGIN}#adder2`])
+    })
+
+    it('says unfinished, not stuck, when a library of the site could not be removed and the site is not to be written down', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const made = twoLibraries()
+      const grants = { ...made.use, forgetPrincipal: () => { throw new Error('disk') } }
+      expect(await releaseIfLast({ ...depsOf(made), use: grants, owed: createReleasesOwed({ userData: undefined }) }, ORIGIN, KNOWN)).toBe('unfinished')
+    })
+
+    it('says stuck when the entry that a failed removal needs could be written, and unfinished when it could not', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const made = twoLibraries()
+      const files = { release: async () => { throw new Error('busy') }, holdsFiles: async () => true }
+      const unsaved = { list: () => [] as string[], add: () => false, drop: () => true }
+      expect(await releaseIfLast({ ...depsOf(made), bundles: files, owed: unsaved }, ORIGIN)).toBe('unfinished')
+      expect(await releaseIfLast({ ...depsOf(made), bundles: files, owed: createReleasesOwed({ userData: undefined }) }, ORIGIN)).toBe('stuck')
+    })
+
+    it('keeps the site off the list, and removes nothing, while the rows were not read whole and a library was added since', async () => {
+      const made = twoLibraries()
+      const release = vi.fn(async () => {})
+      const owed = createReleasesOwed({ userData: undefined })
+      expect(await releaseIfLast({ ...depsOf(made), integrations: { ...made.integrations, loadedWhole: false }, bundles: { release, holdsFiles: async () => true }, owed }, ORIGIN, KNOWN)).toBe('unfinished')
+      expect(owed.list()).toEqual([])
+      expect(release).not.toHaveBeenCalled()
+      expect(libraryRows(made).sort()).toEqual([`${ORIGIN}#adder`, `${ORIGIN}#adder2`])
+    })
+
+    it('says unfinished, and not that a start will try again, when a site that was not read whole could not be written down', async () => {
+      const made = twoLibraries()
+      const unsaved = { list: () => [] as string[], add: () => false, drop: () => true }
+      expect(await releaseIfLast({ ...depsOf(made), integrations: { ...made.integrations, loadedWhole: false }, owed: unsaved }, ORIGIN)).toBe('unfinished')
       expect(libraryRows(made).sort()).toEqual([`${ORIGIN}#adder`, `${ORIGIN}#adder2`])
     })
 

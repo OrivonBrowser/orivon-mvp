@@ -5,7 +5,7 @@ import { validateModule } from '../../../standards/validate-module.js'
 import { deleteSiteData, integrationsStep, releasedStep } from '../../web3site-data/delete-site-data.js'
 import { add, addWidget } from '../../../integrations/registry-edit.js'
 import { keysOf } from '../../../integrations/registry-model.js'
-import { libraryNamesOf, providedBy } from '../install-entry-points.js'
+import { librariesOf, providedBy } from '../install-entry-points.js'
 import { releaseIfLast, removeIntegration } from '../remove-integration.js'
 import type { RemoveDeps } from '../remove-integration.js'
 import { ORIGIN, TRADE, createRig, scoreDeclaration, searchDeclaration, sha256, standardDeclaration, tradeFile } from './install-rig.js'
@@ -97,13 +97,13 @@ describe('Delete of a site that added integrations', () => {
     it('offers the integrations and not the library, which is named apart', async () => {
       const made = await withLibrary()
       expect(providedBy(made.integrations, ORIGIN).map((entry) => entry.name)).toEqual(['Site score', 'Site search'])
-      expect(libraryNamesOf(made.integrations, ORIGIN)).toEqual(['Shared adder'])
+      expect(librariesOf(made.integrations, ORIGIN).map((library) => library.name)).toEqual(['Shared adder'])
     })
 
     it('keeps the library while an integration of the site stays', async () => {
       const made = await withLibrary()
       expect(await deleteSiteData(planOf(made, [`${ORIGIN}#score`]), ORIGIN)).toEqual({ ok: true, failed: [] })
-      expect(libraryNamesOf(made.integrations, ORIGIN)).toEqual(['Shared adder'])
+      expect(librariesOf(made.integrations, ORIGIN).map((library) => library.name)).toEqual(['Shared adder'])
       expect(await made.bundles.pinnedHash(ORIGIN)).toBeDefined()
     })
 
@@ -111,7 +111,7 @@ describe('Delete of a site that added integrations', () => {
       const made = await withLibrary()
       expect(made.integrations.change((rows) => addWidget(rows, { origin: ORIGIN, widget: { id: 'weather', name: 'Weather', entry: 'weather.html' }, installedAt: 6 })).ok).toBe(true)
       expect(await deleteSiteData(planOf(made, [`${ORIGIN}#score`, `${ORIGIN}#search`]), ORIGIN)).toEqual({ ok: true, failed: [] })
-      expect(libraryNamesOf(made.integrations, ORIGIN)).toEqual(['Shared adder'])
+      expect(librariesOf(made.integrations, ORIGIN).map((library) => library.name)).toEqual(['Shared adder'])
       expect(await made.bundles.pinnedHash(ORIGIN)).toBeDefined()
       expect(await deleteSiteData(planOf(made, [`${ORIGIN}#widget:weather`]), ORIGIN)).toEqual({ ok: true, failed: [] })
       expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
@@ -122,10 +122,10 @@ describe('Delete of a site that added integrations', () => {
       const made = createRig()
       rigs.push(made)
       expect(made.integrations.change((rows) => add(rows, installedRow(library, keysOf(library)[0] ?? '', ORIGIN))).ok).toBe(true)
-      expect(libraryNamesOf(made.integrations, ORIGIN)).toEqual(['Shared adder'])
+      expect(librariesOf(made.integrations, ORIGIN).map((library) => library.name)).toEqual(['Shared adder'])
       expect(providedBy(made.integrations, ORIGIN)).toEqual([])
       expect(await deleteSiteData(planOf(made, []), ORIGIN)).toEqual({ ok: true, failed: [] })
-      expect(libraryNamesOf(made.integrations, ORIGIN)).toEqual([])
+      expect(librariesOf(made.integrations, ORIGIN).map((library) => library.name)).toEqual([])
     })
 
     it('says it tries again, and keeps the library, when the sweep of the site could not be made', async () => {
@@ -140,7 +140,7 @@ describe('Delete of a site that added integrations', () => {
       expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: false, failed: [], later: [expect.stringContaining('next time it starts')] })
       warn.mockRestore()
       error.mockRestore()
-      expect(libraryNamesOf(made.integrations, ORIGIN)).toEqual(['Shared adder'])
+      expect(librariesOf(made.integrations, ORIGIN).map((library) => library.name)).toEqual(['Shared adder'])
     })
 
     it('takes the library with the last integration of the site, and reports no failure for it, however the integrations were ticked', async () => {

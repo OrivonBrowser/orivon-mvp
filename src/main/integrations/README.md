@@ -237,30 +237,34 @@ goes when no other row of its site is left and is named by `libraryNamesOf`), wi
 the ones the person ticked. A removal whose node would not let go of what the integration kept still removes it and answers
 `keptFilesRemain`. After any removal, a widget's included, `releaseIfLast` lets go of what a site keeps only while it has a row here once
 none is left: its libraries, the files it ran from and the version the person kept the old one of, none of it forgotten while something stayed.
-It answers `stays`, `released` or `stuck` (so it can be asked again), and the Delete asks it directly, which also sweeps a site whose only
-install is a library. The service answers at once, without taking a turn, a site that keeps an integration (`stays`) and a site that holds
-nothing here (no row but a built-in or a chosen-app row, and no folder of files, whether or not its pin can be read), since an install that is
-asking its question holds the turn; a site that holds a library or the folder of its files waits its turn. The list of releases owed
-(`releases-owed.ts`) holds a site from the moment `releaseIfLast` begins to remove anything, until the site was released or is seen to keep an
-integration. A change to the list is made in memory only once the file holds it (a save is tried twice), and `add` and `drop` answer whether it
-was, so the list a session sees is the list the next start reads. An install writes a site down too, but only when it is about to pin files for
-a site that holds no row (a library kept alone is a row) and the rows were read whole; an entry that could not be saved is none, and the files
-are pinned all the same, since the worst a lost entry leaves is a folder. It takes the entry back when its files are taken back, and before it
-writes a row of the site: the entry is written again if that write is refused. A site that cannot come off the list refuses an install that
-would leave it holding libraries alone (`holdsLibrariesAlone`), since the next start would release them; beside a row of another kind the
-start finds an integration and takes the site off the list itself. So a Delete or a removal from the Integrations page whose release answered
-`stuck` or was cut short, and an install that was cut short with its files pinned for a site that held no row, leave the site on it, and what
-a cut-short install leaves is a folder. `releaseLeftovers` asks `releaseIfLast` at the start for those sites only; a release queued behind an
-install is made only if the site is still on the list when its turn comes, and a site that throws does not stop the others. Nothing is ever
-released by what the registry holds: a library added alone from a site the person keeps offline looks like a leftover, and a registry that
-did not load looks empty to every site. So the start does nothing, and `releaseIfLast` removes nothing, whenever `installed.json` was not
-read whole (`IntegrationsService.loadedWhole`: the file could not be read, held no list of rows, or a row of it was left out), and in a
-private window. In that case `releaseIfLast` answers `stuck`, and writes the site down for a start that reads the rows whole, when the site
-holds libraries or files, and `stays` otherwise. A Delete passes the libraries the site held when it was answered (`libraryIdsOf`): an install
-that held the turn first may have added another, which belongs to the person and is left, with the site taken off the list before anything is
-removed and kept off it if the release is cut short. One loss is left, so a library the person added can still be
-released by a site that is owed a release: a row that cannot be read is not kept through a save made by a session that did not read the rows
-whole, so the site then holds only its libraries. `extensionsCarriedFrom` (in `carried-extensions.ts`) does the same
+It answers `stays`, `released`, `stuck` (the site is on the list of releases owed, so it is asked again) or `unfinished` (it could not be
+removed and the site is not on that list, so only a later Delete or Remove takes what is left), and the Delete asks it directly, which also
+sweeps a site whose only install is a library. The service answers at once, without taking a turn, a site that keeps an integration (`stays`)
+and a site that holds nothing here (no row but a built-in or a chosen-app row, and no folder of files, whether or not its pin can be read),
+since an install that is asking its question holds the turn; a site that holds a library or the folder of its files waits its turn. The list
+of releases owed (`releases-owed.ts`) holds a site from the moment `releaseIfLast` begins to remove anything, until the site was released or is
+seen to keep an integration. A change to the list is made in memory only once the file holds it (a save is tried twice), and `add` and `drop`
+answer whether it was, so the list a session sees is the list the next start reads. An install writes a site down too, but only when it is
+about to pin files for a site that holds no row (a library kept alone is a row) and the rows were read whole; an entry that could not be saved
+is none, and the files are pinned all the same, since the worst a lost entry leaves is a folder. It takes the entry back when its files are
+taken back, and before it writes a row of the site: the entry is written again if that write is refused. An install of a site that is on the
+list and cannot come off it is refused, whatever it adds: the start releases every library a listed site holds, so a row added beside the
+entry would be read as a leftover for as long as the entry stays. So a Delete or a removal from the Integrations page whose release answered
+`stuck` or was cut short, and an install that was cut short with its files pinned for a site that held no row, leave the site on the list,
+and what a cut-short install leaves is a folder. `releaseLeftovers` asks `releaseIfLast` at the start for those sites only; a release queued
+behind an install is made only if the site is still on the list when its turn comes, and a site that throws does not stop the others.
+Nothing is ever released by what the registry holds: a library added alone from a site the person keeps offline looks like a leftover, and a
+registry that did not load looks empty to every site. So the start does nothing, and `releaseIfLast` removes nothing, whenever
+`installed.json` was not read whole (`IntegrationsService.loadedWhole`: the file could not be read, held no list of rows, or a row of it was
+left out), and in a private window. In that case `releaseIfLast` answers `stuck`, and writes the site down for a start that reads the rows
+whole, when the site holds libraries or files, and `stays` otherwise; it answers `unfinished` when the site could not be written down.
+A Delete passes the libraries its question named (`known`), and a removal that is not part of a Delete the libraries the site held when it
+was asked for (`libraryIdsOf`), since an install that held the turn first may have added another. That library belongs to the person and is
+left: the site is taken off the list of releases owed before anything is removed and is not written down again, so a release that is cut
+short answers `unfinished`. A drop that cannot be saved answers `stuck` and leaves the site on the list; an install is refused while its
+site cannot come off it, so no library added since is among what the next start then releases. One loss is left, so a library the person
+added can still be released by a site that is owed a release: a row that cannot be read is not kept through a save made by a session that did
+not read the rows whole, so the site then holds only its libraries. `extensionsCarriedFrom` (in `carried-extensions.ts`) does the same
 for the extensions a site's declarations installed, which the extension registry knows by their install source.
 
 **A revoked row is off in the service, not only on the page.** `IntegrationsService` applies the list when it is created and

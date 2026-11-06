@@ -34,7 +34,7 @@ import type { PublisherReader } from './publisher-reader.js'
 import { alreadyAdded, bundleUnavailable, declaredDifferently, fileMissing, moduleInvalid, notSaved, otherBundle, tooLarge, tooMany } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 import { offerRestart } from './restart-offer.js'
-import { holdsLibrariesAlone, oweBeforePin } from './remove-integration.js'
+import { oweBeforePin } from './remove-integration.js'
 import type { ReleasesOwed } from './releases-owed.js'
 import type { RestartOffer } from './restart-offer.js'
 import { createTurns } from './turns.js'
@@ -225,11 +225,12 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
   }
   // The person chose to keep something from this site, a library alone included, so nothing it was owed before may be released by what they
   // kept. It comes off the list before the rows are written, so a crash between the two leaves no library beside an entry; the entry is
-  // written again if the rows are not. A list that cannot be saved without the site refuses an install that would leave libraries alone, since
-  // the next start would release them; beside a row of another kind the start finds an integration and takes the site off the list itself.
+  // written again if the rows are not. A site that cannot come off the list refuses the install, whatever it adds: a start releases every
+  // library a listed site holds, so a row added beside the entry would be read as a leftover for as long as the entry stays. Only a site that
+  // is on the list is refused (`add` says when an entry was not saved).
   const wasOwed = deps.owed?.list().includes(plan.origin) === true
   const dropped = wasOwed && deps.owed?.drop(plan.origin) === true
-  if (wasOwed && !dropped && holdsLibrariesAlone(deps, plan.origin, items.map((item) => item.declaration.type))) return refused(notSaved())
+  if (wasOwed && !dropped) return refused(notSaved())
   let written = false
   try {
     const result = deps.integrations.change((rows) => {

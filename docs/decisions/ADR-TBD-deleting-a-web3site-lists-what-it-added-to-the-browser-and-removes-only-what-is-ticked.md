@@ -15,9 +15,10 @@ integration removal of an install, or the Extensions view's removal). An item th
 under its own name: its record, its code grants, its host, the files it runs from, what it asked the IPFS node to keep, and its wallet
 connection and address choices. What it uses that is filed under the site's origin is given back: a dashboard in use keeps the list it
 reads, when the site held it before the Delete, and an installed integration that takes a kind of link stays the active row. A library
-is no row of the question, since it can be neither kept nor removed alone: it goes when no other row of its site is left in the
-browser (a widget counts as a row), with the version of the site the person kept the old one of and the files the site ran from, and
-the line after the Delete names it only then; a site whose only install is a library has it swept by its Delete. A widget
+is no row of the question, since it can be neither kept nor removed alone, but the question names it: it goes when no other row of its
+site is left in the browser (a widget counts as a row), with the version of the site the person kept the old one of and the files the
+site ran from, and a line under the rows says whether it goes with what is ticked. The Delete releases only the libraries the question
+named, so one added after it was shown stays. A site whose only install is a library has it named on the armed line and swept by its Delete. A widget
 is the exception, since it runs as the site: the site's permissions, storage and offline copy it used go with the site. An integration the
 site ran for itself alone, never added to the browser, still ends with the site, since it never outlived it. A site that added nothing
 shows the Delete as before.
@@ -61,7 +62,7 @@ it would from its own page, with nothing of its own running or granted.
   principal kept files in is retired even when the node refuses (`partitions.retire`), so a second Delete finds no principal that kept
   anything. Clearing Cached files under Privacy reaches them, and it clears the whole IPFS store, other sites' and integrations' files included.
 - The libraries, the files and the kept version of a site go in a step of their own after the removals (*libraries and files its
-  integrations left*). When it could not finish, the person is told Orivon tries again at its next start. It does so for the sites written down
+  integrations left*). When it could not finish, the person is told Orivon tries again at its next start, except for a site that is not on the list below (a library added after the question stays, or the entry could not be saved): the person is then told Orivon does not try again at its start, and that deleting the site again or removing one of its integrations takes what is left. It does so for the sites written down
   as owed a release (`releases-owed.json`: a release that answered stuck or was cut short, from a Delete or from the Integrations page, and an install that was cut short with its files pinned for a site that held no row; an install writes the site down only when it holds no row and the rows were read whole, and takes the entry back before it adds a row of the site, so a library kept alone is not released by it; the list changes in memory only once its file holds the change, and an install that would leave libraries alone on a site that cannot come off the list is refused. A Delete releases the libraries the site held when it was answered, and leaves one added while it waited its turn. The one case left is a row that cannot be read and is not kept through a save made by a session that did not read the rows whole: the site then holds only its libraries, and closing it takes keeping unreadable rows through a save), and
   never by looking at what the registry holds, since a library added alone from a site kept offline looks the same as a leftover and a
   registry that did not load looks empty to every site; it does nothing when `installed.json` was not read whole. The words go on the list

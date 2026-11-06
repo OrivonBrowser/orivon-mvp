@@ -58,7 +58,7 @@ export function createReleasesOwed (options: ReleasesOwedOptions): ReleasesOwed 
       return false
     }
   }
-  // The list changes in memory only once the file holds the change. A save is tried once more, since a file that is busy for a moment is the usual cause.
+  // The list changes in memory only once the file holds the change. A failed save is tried once more at once, on the presumption that a file busy for a moment is a common cause (provisional: unmeasured, and a pause before the second try would need an asynchronous save).
   const commit = (next: Set<string>): boolean => {
     if (!write(next) && !write(next)) return false
     owed = next

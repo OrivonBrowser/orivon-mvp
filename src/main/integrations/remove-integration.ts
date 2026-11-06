@@ -107,9 +107,13 @@ async function removeHosted (deps: RemoveDeps, id: string, principal: Principal,
   return { ok: true, bundleReleased: await releaseIfLast(deps, origin, known) === 'released', ...(keptFilesRemain ? { keptFilesRemain: true as const } : {}) }
 }
 
-/** What `releaseIfLast` found: the site still has an integration here (`stays`), it holds nothing here any more (`released`), or what it
- * left behind could not be removed (`stuck`), so it can be asked again. */
-export type Release = 'stays' | 'released' | 'stuck'
+/**
+ * What `releaseIfLast` found: the site still has an integration here (`stays`), it holds nothing here any more (`released`, also when a library
+ * added since a Delete was answered stays), what it left behind could not be removed and the site is on the list of releases owed, so a start
+ * asks again (`stuck`), or it could not be removed and the site is not on that list, so only a later Delete or Remove takes what is left
+ * (`unfinished`).
+ */
+export type Release = 'stays' | 'released' | 'stuck' | 'unfinished'
 
 /** The rows of `origin` a Delete accounts for: never a built-in, and never the row that remembers an app chosen for a kind of link, which no Delete lists. */
 const rowsOf = (entries: readonly IntegrationEntry[], origin: string): IntegrationEntry[] => entries.filter((entry) => !entry.builtIn && entry.origin === origin && !isChoiceRow(entry))
@@ -156,14 +160,6 @@ export function oweBeforePin (deps: Pick<RemoveDeps, 'integrations' | 'owed'>, o
   return owed.add(origin)
 }
 
-/**
- * Whether the site would hold libraries alone once an install adds integrations of the kinds `adding`: the only sites a start releases by
- * what they hold, so an install may not leave one on the list of releases owed.
- */
-export function holdsLibrariesAlone (deps: Pick<RemoveDeps, 'integrations'>, origin: string, adding: readonly string[]): boolean {
-  return rowsOf(deps.integrations.entries(), origin).every((entry) => entry.type === 'library') && adding.every((type) => type === 'library')
-}
-
 /** Takes the grants and the row of a library off the site; false when either could not be taken. */
 function removeLibrary (deps: Pick<RemoveDeps, 'integrations' | 'use'>, entry: IntegrationEntry): boolean {
   try {
@@ -183,26 +179,25 @@ function removeLibrary (deps: Pick<RemoveDeps, 'integrations' | 'use'>, entry: I
  *
  * `known` is the libraries of the site a Delete was answered for. A library the site holds that is not among them was added since, by an
  * install that held the turn first: it is the person's, and it is left. The site is then taken off the list of releases owed before anything
- * is removed, and kept off it if the release is cut short, since a start would release every library the site holds.
+ * is removed, and is not written down again, since a start would release every library the site holds. A drop that cannot be saved answers
+ * `stuck` and leaves the site on the list; an install refuses while its site cannot come off it, so no library added since is among what that
+ * start releases. When the site cannot be written down, or is not to be, a release that is cut short answers `unfinished`.
  */
 export async function releaseIfLast (deps: Pick<RemoveDeps, 'integrations' | 'bundles' | 'use' | 'updateKept' | 'owed'>, origin: string, known?: ReadonlySet<string>): Promise<Release> {
   const left = leavings(deps, origin)
   if (left === 'stays') return 'stays'
+  const listed = known === undefined ? left : left.filter((entry) => known.has(entry.id))
+  const addedSince = listed.length < left.length
+  // Written down for a start to ask again, which is kept for a site that holds no library added since, and not promised when the write was not saved.
+  const stuck = (): Release => addedSince || deps.owed?.add(origin) === false ? 'unfinished' : 'stuck'
   if (!deps.integrations.loadedWhole) {
     // A row that was not read may be the site's own, so nothing is removed. A site that seems to hold libraries or files is owed the release, which
     // a start that reads the rows whole makes, and the answer says it was not made: the Delete must not tell that the libraries went.
     if (left.length === 0 && !await deps.bundles.holdsFiles(origin)) return 'stays'
-    deps.owed?.add(origin)
-    return 'stuck'
+    return stuck()
   }
-  const listed = known === undefined ? left : left.filter((entry) => known.has(entry.id))
-  const addedSince = listed.length < left.length
   // Written down before anything is removed: a release that is cut short is then found again at the next start. Written again with each answer
   // of `stuck`, since the first write may not have been saved.
-  const stuck = (): Release => {
-    if (!addedSince) deps.owed?.add(origin)
-    return 'stuck'
-  }
   if (addedSince) {
     if (deps.owed?.drop(origin) === false) return 'stuck'
   } else {

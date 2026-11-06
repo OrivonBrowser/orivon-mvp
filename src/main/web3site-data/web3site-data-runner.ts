@@ -14,7 +14,7 @@ import { forgetServingFor, holdsFsGrant, isOriginServedFromCacheSync } from '../
 import { codeFactsOf, connectionsRefresherOf } from '../consent/code-grant-facts.js'
 import { isIntegrationHost } from '../integration-host/host-view.js'
 import { extensionsCarriedFrom } from '../integrations/carried-extensions.js'
-import { libraryIdsOf, libraryNamesOf, providedBy } from '../integrations/install-entry-points.js'
+import { librariesOf, providedBy } from '../integrations/install-entry-points.js'
 import { siteExtensionsOf } from '../install/site-extensions.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import { firstVisitNow } from '../app-setup/tab-setup-ref.js'
@@ -39,7 +39,7 @@ import type { DeleteChoice, DeletePlan, DeleteRefusal, DeleteStep } from './dele
 import { createExporter } from './export-site.js'
 import { replaceFilesFolder } from './files-swap.js'
 import { copyImportFolder, walkImportFolder } from './import-folder.js'
-import { integrationSteps } from './integration-steps.js'
+import { installBackedDeps, integrationSteps, sparedCopies } from './integration-steps.js'
 import { readSiteArchive } from './site-archive-reader.js'
 import { createImporter } from './import-site.js'
 import type { PermissionRow } from './import-site.js'
@@ -89,8 +89,9 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
   const permissionsFailed = new Set<string>()
 
   // The steps of one Delete, built for what the person ticked: an integration or an extension that was not ticked stays in the browser.
-  // `libraries` is the libraries of the site when the Delete was answered: one an install adds while the Delete waits its turn is not the Delete's.
-  const stepsFor = (choice: DeleteChoice, libraries: ReadonlySet<string>): DeleteStep[] => {
+  // The libraries the question named are the only ones the Delete releases: one an install adds while it waits its turn, or after the question was shown, is not the Delete's.
+  const stepsFor = (choice: DeleteChoice): DeleteStep[] => {
+    const libraries = new Set(choice.libraries)
     const integration = integrationSteps({
       chosen: choice.integrations,
       integrations: () => ctx.integrations,
@@ -99,15 +100,14 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       connections: () => walletServices()?.connections,
       permissionsFailed,
       broker: () => ctx.broker,
-      remove: async (id) => ctx.integrationInstall === undefined ? { ok: false, reason: 'not available' } : await ctx.integrationInstall.remove(id, libraries),
-      releaseIfLast: async (origin) => ctx.integrationInstall === undefined ? 'stays' : await ctx.integrationInstall.releaseIfLast(origin, libraries)
+      ...installBackedDeps(() => ctx.integrationInstall, libraries)
     })
     return deleteStepsOf({
       integration,
       offlineDownload: { name: 'offline download', run: async (origin) => { await firstVisitNow()?.forget(origin) } },
       offlineServing: { name: 'offline serving', run: async (origin) => { if (isOriginServedFromCacheSync(origin)) servedBefore.add(origin); await forgetServingFor(origin) } },
       permissions: permissionsStep(async (origin) => { await ctx.broker?.forgetOrigin(origin) }, permissionsFailed),
-      sharedLibraries: { name: 'shared libraries', run: async (origin) => { await ctx.libraries?.forgetSite(origin) } },
+      sharedLibraries: { name: 'shared libraries', run: async (origin) => { await ctx.libraries?.forgetSite(origin, sparedCopies(ctx.integrations, origin, choice.integrations, libraries)) } },
       choices: choicesStep({
         schemes: services.schemeChoices,
         forgetDevices: (origin) => { services.hidDevices.forgetOrigin(origin) },
@@ -140,7 +140,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       list: { name: 'list', run: () => { services.internalPages.publish('apps.changed', undefined, ['settings']) } }
     })
   }
-  const planFor = (choice: DeleteChoice, libraries: ReadonlySet<string>): DeletePlan => ({ refusals, steps: stepsFor(choice, libraries) })
+  const planFor = (choice: DeleteChoice): DeletePlan => ({ refusals, steps: stepsFor(choice) })
 
   const exportSite = createExporter<InternalCaller>({
     isPrivate: services.isPrivate,
@@ -212,7 +212,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       private: services.isPrivate,
       providedIntegrations: addedBy(origin).map(({ id, name, typeWords }) => ({ id, name, typeWords })),
       providedExtensions: carriedBy(origin).map(({ id, name }) => ({ id, name, typeWords: 'extension' })),
-      libraries: ctx.integrations === undefined ? [] : libraryNamesOf(ctx.integrations, origin)
+      libraries: ctx.integrations === undefined ? [] : librariesOf(ctx.integrations, origin)
     }),
     openFolder: async (origin) => {
       if (services.isPrivate) return { ok: false, reason: 'A private window deletes its files when it closes' }
@@ -221,7 +221,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       const failure = await shell.openPath(ensureFilesFolder(files, origin))
       return failure === '' ? { ok: true } : { ok: false, reason: failure }
     },
-    deleteData: async (origin, choice) => await deleteSiteData(planFor(choice, ctx.integrations === undefined ? new Set() : libraryIdsOf(ctx.integrations, origin)), origin),
+    deleteData: async (origin, choice) => await deleteSiteData(planFor(choice), origin),
     exportData: exportSite,
     importData,
     openSite: (origin, caller) => {

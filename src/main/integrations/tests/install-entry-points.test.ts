@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { installAddress, installedFrom, libraryIdsOf, libraryNamesOf, providedBy, createInstallEntryPoints } from '../install-entry-points.js'
+import { installAddress, installedFrom, libraryIdsOf, librariesOf, providedBy, createInstallEntryPoints } from '../install-entry-points.js'
 import type { InstallRunResult } from '../install-runner.js'
 import type { Integration } from '../../../contracts/index.js'
 import { addWidget } from '../../../integrations/registry-edit.js'
@@ -83,12 +83,12 @@ describe('providedBy', () => {
 
   it('lists no library: it can be neither kept nor removed on its own, and goes with the last integration of its site', () => {
     expect(providedBy({ entries: () => withLibrary(), privateSession: false }, ORIGIN).map((each) => each.id)).toEqual([`${ORIGIN}#gold`])
-    expect(libraryNamesOf({ entries: () => withLibrary(), privateSession: false }, ORIGIN)).toEqual(['Shared adder'])
+    expect(librariesOf({ entries: () => withLibrary(), privateSession: false }, ORIGIN)).toEqual([{ id: `${ORIGIN}#adder`, name: 'Shared adder' }])
   })
 
   it('lists no library in a private window either, and no library of another site', () => {
-    expect(libraryNamesOf({ entries: () => withLibrary(), privateSession: true }, ORIGIN)).toEqual([])
-    expect(libraryNamesOf({ entries: () => withLibrary(), privateSession: false }, OTHER_ORIGIN)).toEqual([])
+    expect(librariesOf({ entries: () => withLibrary(), privateSession: true }, ORIGIN).map((library) => library.name)).toEqual([])
+    expect(librariesOf({ entries: () => withLibrary(), privateSession: false }, OTHER_ORIGIN).map((library) => library.name)).toEqual([])
   })
 
   it('names the ids of the libraries of a site apart, none in a private window and none of another site', () => {

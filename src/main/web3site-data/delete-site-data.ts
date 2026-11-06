@@ -11,9 +11,16 @@ export interface DeleteStep {
   /**
    * Set on a step whose failure is told as a whole sentence instead of its name, without "Try again": what stayed and what happens about it, because
    * a second Delete cannot make it good (the IPFS pins of a principal already retired) or Orivon asks again by itself (the release owed at the next start).
-   * A second Delete of a site that is still listed runs every step again all the same.
+   * A second Delete of a site that is still listed runs every step again all the same. A step that fails with a `Told` says its own sentence instead.
    */
   readonly later?: string
+}
+
+/** The failure of a step that tells the person its own sentence, in place of the one the step names (`DeleteStep.later`). */
+export class Told extends Error {
+  constructor (readonly sentence: string) {
+    super(sentence)
+  }
 }
 
 /** The step names that stand for what the IPFS node kept, in the site's own code and in the integrations it added. */
@@ -87,14 +94,19 @@ export function onTheFlyStep (forget: (origin: string) => Promise<void> | void):
   return { name: 'integrations it ran for itself', run: forget }
 }
 
-/** What the person ticked on the Delete question, item by item: the ids of the installed integrations and of the extensions that go with the site. Every other item the site added stays in the browser. */
+/**
+ * What the person ticked on the Delete question, item by item: the ids of the installed integrations and of the extensions that go with the site, and
+ * the ids of the libraries the question named as going with the last integration that goes. Every other item the site added stays in the browser,
+ * a library added after the question was shown included.
+ */
 export interface DeleteChoice {
   readonly integrations: readonly string[]
   readonly extensions: readonly string[]
+  readonly libraries: readonly string[]
 }
 
 /** Nothing ticked: the Delete of a site takes none of what it added to the browser. */
-export const KEEP_ALL: DeleteChoice = { integrations: [], extensions: [] }
+export const KEEP_ALL: DeleteChoice = { integrations: [], extensions: [], libraries: [] }
 
 /** What the removal of one integration answers: it went, with a note when the IPFS node did not let go of what it kept; or it stayed, and why. */
 export type IntegrationRemoval = { readonly ok: true, readonly keptFilesRemain?: boolean } | { readonly ok: false, readonly reason: string }
@@ -141,17 +153,22 @@ export function integrationsStep (deps: ProvidedIntegrationsDeps): DeleteStep {
 /** What the sites that `releasedStep` could not clean are told: Orivon asks again when it starts. */
 const RELEASE_LATER = 'Orivon could not remove the libraries and files the integrations of the site left behind, and tries again the next time it starts.'
 
+/** What they are told when the site was not written down for a start to ask again, or must not be: a later Delete of the site, or removing one of its integrations, takes what is left. */
+const RELEASE_UNFINISHED = 'Orivon could not remove all the libraries and files the integrations of the site left behind, and does not try again when it starts. Deleting the site again, or removing one of its integrations, takes what is left.'
+
 /**
  * The step that lets go of what the site kept only while it had an integration here (its libraries, the files it ran from, the version the person
  * kept the old one of) once none is left. After the removals, so it also sweeps a site that added nothing but a library, which no removal of an
- * integration would. A site that still has one, or holds nothing here, is left alone. `release` answers `stuck` or rejects when something stayed.
+ * integration would. A site that still has one, or holds nothing here, is left alone. `release` answers `stuck` or `unfinished`, or rejects, when something stayed.
  */
 export function releasedStep (release: (origin: string) => Promise<Release>): DeleteStep {
   return {
     name: 'libraries and files its integrations left',
     later: RELEASE_LATER,
     run: async (origin) => {
-      if (await release(origin) === 'stuck') throw new Error('what the integrations of the site left behind could not be removed')
+      const released = await release(origin)
+      if (released === 'stuck') throw new Error('what the integrations of the site left behind could not be removed')
+      if (released === 'unfinished') throw new Told(RELEASE_UNFINISHED)
     }
   }
 }
@@ -303,8 +320,9 @@ export async function deleteSiteData (plan: DeletePlan, origin: string): Promise
     try {
       await step.run(origin)
     } catch (error) {
-      if (step.later === undefined) failed.push(step.name)
-      else later.push(step.later)
+      const told = error instanceof Told ? error.sentence : step.later
+      if (told === undefined) failed.push(step.name)
+      else later.push(told)
       console.error(`[web3site-data] could not delete a site's ${step.name}:`, error)
     }
   }

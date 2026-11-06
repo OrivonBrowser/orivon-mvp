@@ -8,7 +8,7 @@ import { createIntegrationInstall } from '../integration-install.js'
 import type { NodeHosting } from '../node-hosting.js'
 import { libraryIdsOf } from '../install-entry-points.js'
 import { createReleasesOwed } from '../releases-owed.js'
-import { ORIGIN, createRig, sha256, standardDeclaration, tradeFile } from './install-rig.js'
+import { ORIGIN, createRig, searchDeclaration, sha256, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 import { installed as installedRow } from './support.js'
 
@@ -297,18 +297,15 @@ describe('a list of releases owed that cannot be written', () => {
     expect(owed.list()).toEqual([ORIGIN])
   })
 
-  it('does not stop an install that adds a node beside the library, since the node keeps the next start from releasing the library', async () => {
+  it('stops any install of a site that cannot come off the list, a node beside the library included: the site stays listed, so a start would release the library', async () => {
     const made = rigOf([library2, node])
     const owed = createReleasesOwed({ userData: made.userData, log: noLog })
     owed.add(ORIGIN)
-    const service = serviceOf(made, owed, { loader: keptLoader(made) })
     failing.owedSaves = true
-    expect((await service.install({ hintedUrl: ORIGIN })).outcome).toBe('installed')
+    expect((await serviceOf(made, owed, { loader: keptLoader(made) }).install({ hintedUrl: ORIGIN })).outcome).toBe('refused')
     failing.owedSaves = false
-    expect(libraryRows(made)).toEqual([`${ORIGIN}#adder2`])
-    expect(await serviceOf(made, createReleasesOwed({ userData: made.userData, log: noLog })).releaseLeftovers()).toEqual([])
-    expect(libraryRows(made)).toEqual([`${ORIGIN}#adder2`])
-    expect(made.integrations.entries().some((entry) => entry.type === 'network-node')).toBe(true)
+    expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
+    expect(owed.list()).toEqual([ORIGIN])
   })
 })
 
@@ -332,5 +329,26 @@ describe('a Delete answered before an install adds a library of the same site', 
     expect(await releasing).toBe('released')
     expect(libraryRows(made)).toEqual([`${ORIGIN}#adder2`])
     expect(owed.list()).toEqual([])
+  })
+})
+
+describe('a Remove that waits behind an install of a library of the same site', () => {
+  it('releases the libraries the site held when it was asked, and not the one the install added: the card, the page and the widget Remove ask no more than that', async () => {
+    const made = rigOf([library2])
+    addLibrary(made)
+    expect(made.integrations.change((rows) => add(rows, installedRow(searchDeclaration(), 'search', ORIGIN))).ok).toBe(true)
+    const owed = createReleasesOwed({ userData: undefined })
+    let open: () => void = () => {}
+    const gate = new Promise<void>((resolve) => { open = resolve })
+    const publisher = (async () => { await gate; return undefined }) as unknown as NonNullable<Rig['deps']['publisher']>
+    const service = serviceOf(made, owed, { loader: keptLoader(made), publisher })
+    const installing = service.install({ hintedUrl: ORIGIN })
+    await new Promise<void>((resolve) => { setTimeout(resolve, 50) })
+    const removing = service.remove(`${ORIGIN}#search`)
+    await new Promise<void>((resolve) => { setTimeout(resolve, 50) })
+    open()
+    expect((await installing).outcome).toBe('installed')
+    expect((await removing).ok).toBe(true)
+    expect(libraryRows(made)).toEqual([`${ORIGIN}#adder2`])
   })
 })

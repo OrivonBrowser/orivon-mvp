@@ -174,6 +174,18 @@ describe('removing', () => {
     expect(store.list().map((row) => row.usedBy)).toEqual([[B]])
   })
 
+  it('keeps the copies it is told to spare in use by the deleted site, and forgets the others', async () => {
+    const { root, store } = fresh()
+    const kept = bytesOf('still installed')
+    const gone = bytesOf('deleted with the site')
+    await store.keep(refOf(kept), A, sourceOf(kept))
+    await store.keep(refOf(gone), A, sourceOf(gone))
+    await store.forgetSite(A, new Set([sha(kept)]))
+    expect(store.list().map((row) => [row.sha256, row.usedBy])).toEqual([[sha(kept), [A]]])
+    expect(existsSync(join(root, `${sha(kept)}.wasm`))).toBe(true)
+    expect(existsSync(join(root, `${sha(gone)}.wasm`))).toBe(false)
+  })
+
   it('removes a copy that only the deleted site used, file and row', async () => {
     const { root, store } = fresh()
     const bytes = bytesOf('one user')

@@ -1,7 +1,7 @@
 // What the rest of the browser asks to add or remove the integrations a site offers: one service over the runner and the
 // removal, so the two never overlap.
 import { createCarriedUpdates } from './carried-extensions.js'
-import { createInstallEntryPoints } from './install-entry-points.js'
+import { createInstallEntryPoints, libraryIdsOf } from './install-entry-points.js'
 import type { InstallEntryDeps, InstallEntryPoints } from './install-entry-points.js'
 import { createInstallRunner } from './install-runner.js'
 import type { InstallRunDeps, InstallRunner } from './install-runner.js'
@@ -16,7 +16,8 @@ export interface IntegrationInstall extends InstallEntryPoints {
   readonly install: InstallRunner['install']
   /**
    * Removes an installed integration (`<origin>#<declarationId>`) with everything its install put in the browser. A built-in is never removed.
-   * `known` is the libraries of its site a Delete was answered for: a library added after is not released with the site (`releaseIfLast`).
+   * `known` is the libraries of its site a Delete was answered for: a library added after is not released with the site (`releaseIfLast`). Without it,
+   * the libraries the site holds when the removal is asked for: one an install adds while the removal waits its turn is not released.
    */
   readonly remove: (id: string, known?: ReadonlySet<string>) => Promise<RemoveResult>
   /**
@@ -68,7 +69,12 @@ export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps
     install,
     ...(updates === undefined ? {} : { updates }),
     ...createInstallEntryPoints({ install: { install }, integrations: deps.integrations, ...(deps.widgets === undefined ? {} : { widgets: deps.widgets }) }),
-    remove: async (id, known) => await turns(async () => await removeIntegration(removing, id, known)),
+    remove: async (id, known) => {
+      // Read before the turn: an install that holds it may add a library of the site, which this removal was not asked for.
+      const origin = deps.integrations.entries().find((entry) => entry.id === id)?.origin
+      const asked = known ?? (origin === undefined ? undefined : libraryIdsOf(deps.integrations, origin))
+      return await turns(async () => await removeIntegration(removing, id, asked))
+    },
     releaseIfLast: async (origin, known) => await releaseIfLastTurn(origin, undefined, known),
     releaseLeftovers: async () => {
       const released: string[] = []
