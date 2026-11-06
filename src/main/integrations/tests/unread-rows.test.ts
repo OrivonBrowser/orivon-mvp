@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { RegistryStore } from '../registry-store.js'
+import { RegistryStore, RegistryStoreError } from '../registry-store.js'
 import { MAX_ROWS } from '../entry-codec.js'
 import { rawMembers, rawRows } from '../unread-rows.js'
 import { ORIGIN, OTHER_ORIGIN, cryptoDeclaration, installed, profile, resolverDeclaration, seeded, widgetRows } from './support.js'
@@ -172,14 +172,14 @@ describe('an installed row this build cannot read', () => {
     expect(session.readWhole).toBe(false)
   })
 
-  it('sets a file that is not usable as a whole aside in a copy, and then writes it over', () => {
+  it('sets a file that is not usable as a whole aside in a copy, and never writes it over', () => {
     const userData = profile()
     writeInstalled(userData, '{ not json')
     const { store } = openStore(userData)
     expect([...store.unreadOrigins]).toEqual([])
-    store.save([], rowOf(monero))
+    expect(() => { store.save([], rowOf(monero)) }).toThrow(RegistryStoreError)
     expect(readFileSync(`${pathOf(userData)}.corrupt`, 'utf8')).toBe('{ not json')
-    expect(idsOf(userData)).toHaveLength(1)
+    expect(textOf(userData)).toBe('{ not json')
   })
 })
 
@@ -502,7 +502,7 @@ describe('a file that holds no list of rows', () => {
     ['no list', { version: 1 }],
     ['a text where the list goes', { version: 1, entries: 'rows' }],
     ['an object where the list goes', { version: 1, entries: { a: 1 } }]
-  ])('with %s is set aside in a copy and is not read whole, and is written over by the next save', (_why, file) => {
+  ])('with %s is set aside in a copy and is not read whole, and no save writes it over', (_why, file) => {
     const userData = profile()
     const text = JSON.stringify(file)
     writeInstalled(userData, text)
@@ -510,8 +510,8 @@ describe('a file that holds no list of rows', () => {
     expect(rows).toEqual([])
     expect(store.readWhole).toBe(false)
     expect(readFileSync(`${pathOf(userData)}.corrupt`, 'utf8')).toBe(text)
-    store.save([], rowOf(monero))
-    expect(idsOf(userData)).toHaveLength(1)
+    expect(() => { store.save([], rowOf(monero)) }).toThrow(RegistryStoreError)
+    expect(textOf(userData)).toBe(text)
     expect(readFileSync(`${pathOf(userData)}.corrupt`, 'utf8')).toBe(text)
   })
 

@@ -86,19 +86,20 @@ describe('the registry files', () => {
     ['a list', '[]'],
     ['a file of another version', JSON.stringify({ version: 2, entries: [] })],
     ['no version', JSON.stringify({ entries: [] })]
-  ])('read as empty for %s, keep a copy of it, and are then written over', (_why, text) => {
+  ])('read as empty for %s, keep a copy of it, and are never written over', (_why, text) => {
     const userData = profile()
     mkdirSync(join(userData, 'integrations'), { recursive: true })
     writeFileSync(join(userData, 'integrations', 'installed.json'), text)
     const messages: string[] = []
     const store = new RegistryStore(userData, { writable: true, log: (message) => messages.push(message) })
     expect(store.load().installed).toEqual([])
+    expect(store.blockedFiles).toEqual(['installed.json'])
     expect(readFileSync(join(userData, 'integrations', 'installed.json.corrupt'), 'utf8')).toBe(text)
     expect(messages.join('\n')).toContain('installed.json')
     const { entries, choices } = entriesFor()
-    store.save(choices, entries)
-    expect(new RegistryStore(userData, { writable: true, log: quiet }).load().installed).toHaveLength(2)
-    expect(readFileSync(join(userData, 'integrations', 'installed.json.corrupt'), 'utf8')).toBe(text)
+    expect(() => { store.save(choices, entries) }).toThrow(RegistryStoreError)
+    expect(readFileSync(join(userData, 'integrations', 'installed.json'), 'utf8')).toBe(text)
+    expect(filesIn(userData)).toEqual(['installed.json', 'installed.json.corrupt'])
   })
 
   it('are read by a reader that only looks without leaving a copy beside an unusable file', () => {

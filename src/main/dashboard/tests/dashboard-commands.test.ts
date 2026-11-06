@@ -1,10 +1,15 @@
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { CodeGrantPlan } from '../../../broker/use-contracts.js'
 import { replaceActive } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { dashboardCommands, dashboardQuestion, INTEGRATION_LIST_CODE, restoreListGrant } from '../dashboard-commands.js'
-import { builtinRow, installedRow, SITE } from './dashboard-fixtures.js'
+import { builtinRow, declaration, installedRow, SITE } from './dashboard-fixtures.js'
 import { widgetRow } from './widget-fixtures.js'
+import { declarationHashOf } from '../../../loader/manifest/integrations.js'
+import { createIntegrationsService } from '../../integrations/integrations-service.js'
 
 const plan = (granted: boolean, known = true): CodeGrantPlan => ({
   origin: SITE,
@@ -22,6 +27,7 @@ function rig (options: { granted?: boolean, known?: boolean, answer?: number, tu
     service: {
       privateSession: options.privateSession === true,
       entries: () => rows,
+      wouldRefuse: () => undefined,
       change: (edit) => {
         const result = edit(rows)
         if (!result.ok) return { ok: false, reason: result.reason }
@@ -152,5 +158,43 @@ describe('giving the dashboard in use its list back after the site\'s own grants
     const unknown = brokerOf(false, false)
     expect(restoreListGrant(unknown.broker, [builtinRow({ state: 'idle' }), installedRow()], SITE, 'remembered')).toBe(false)
     expect(unknown.grant).not.toHaveBeenCalled()
+  })
+})
+
+describe('choosing the dashboard while a file of the registry cannot be used', () => {
+  const NEWER_CHOICES = JSON.stringify({ version: 2, entries: [] })
+
+  /** An installed dashboard and the build's own, over a profile whose builtins.json is then replaced by what a newer version writes. */
+  function blocked () {
+    const userData = mkdtempSync(join(tmpdir(), 'orivon-dashboard-blocked-'))
+    const first = createIntegrationsService({ userData, privateSession: false, log: () => {} })
+    first.seedBuiltIns([{ builtIn: true, id: 'builtin:newtab', type: 'dashboard', key: 'dashboard', name: 'Orivon new tab', installedAt: 0 }])
+    expect(first.install({ builtIn: false, origin: SITE, declaration, declarationHash: declarationHashOf(declaration), key: 'dashboard', installedAt: 1 }).ok).toBe(true)
+    mkdirSync(join(userData, 'integrations'), { recursive: true })
+    writeFileSync(join(userData, 'integrations', 'builtins.json'), NEWER_CHOICES)
+    const service = createIntegrationsService({ userData, privateSession: false, log: () => {} })
+    service.seedBuiltIns([{ builtIn: true, id: 'builtin:newtab', type: 'dashboard', key: 'dashboard', name: 'Orivon new tab', installedAt: 0 }])
+    const grant = vi.fn()
+    const ask = vi.fn(async () => ({ response: 1, checkboxChecked: false }))
+    const commands = dashboardCommands({
+      service,
+      dashboard: () => ({ settled: async () => {}, tryAgain: () => {} }),
+      broker: () => ({ use: { plan: () => plan(false), grant } }) as never,
+      ask,
+      turnedOff: () => false
+    })
+    return { service, commands, grant, ask, userData }
+  }
+
+  it('is refused before the question and grants the list to nobody, and the dashboard in use stays', async () => {
+    const { service, commands, grant, ask, userData } = blocked()
+    expect(service.blockedFiles()).toEqual(['builtins.json'])
+    const row = service.entries().find((entry) => !entry.builtIn)
+    expect(row?.type).toBe('dashboard')
+    expect(await commands.use({ id: row?.id ?? '', key: 'dashboard' }, CALLER)).toEqual({ ok: false, reason: 'list-unreadable' })
+    expect(ask).not.toHaveBeenCalled()
+    expect(grant).not.toHaveBeenCalled()
+    expect(service.entries().filter((entry) => entry.type === 'dashboard').map((entry) => `${entry.name}:${entry.state}`).sort()).toEqual(['Home:idle', 'Orivon new tab:on'].sort())
+    expect(readFileSync(join(userData, 'integrations', 'builtins.json'), 'utf8')).toBe(NEWER_CHOICES)
   })
 })
