@@ -12,7 +12,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `registry-store.ts` | `integrations/builtins.json` and `integrations/installed.json`; `readInstalledNamespacesBeforeReady` for the verifier's start, which drops each row that is off, revoked, reserved or not routable |
 | `unread-problems.ts` | the notes for `orivon://report` of what the kept rows cost the person: their count, an integration not added because of them, and a Delete that spared a site because of them |
 | `unread-rows.ts` | what `installed.json` holds that this build does not understand: the rows it cannot read (a newer build wrote them, or a hand edit left them), the keys of a row it reads that it does not know, and the keys of the file it does not know, each as the file has it and written back in its place by every save; the sites, ids and principals the unread rows name count as held |
-| `kept-list.ts` | the part of that the wallet's stores share (`keystore-file.ts`, `account-key-pins.ts`, `account-specific-grant.ts`): over a list or an object of records, the items that are not read as written, the keys of a readable one that are not known, and the keys of the file, kept in place by every save; the kept items are never records of the store |
+| `kept-list.ts` | the part of that the wallet's stores share (`keystore-file.ts`, `account-key-pins.ts`, `account-specific-grant.ts`) and the index of the shared libraries (`libraries/library-index.ts`, for its entries and its `inherited` list): over a list or an object of records, the items that are not read as written, the keys of a readable one that are not known, and the keys of the file, kept in place by every save; the kept items are never records of the store |
 | `grant-store.ts` | `integrations/grants.json`, the record of what the person accepted, by principal; the records it cannot read are kept as the file has them and only hold (`unread-grants.ts`) |
 | `unread-grants.ts` | what `grants.json` holds that this build does not understand, kept by the rules `unread-rows.ts` keeps `installed.json` by: the records it cannot read, the keys of a record it reads that it does not know, and the keys of the file; the sites, principals and bundle a kept record names |
 | `held-principal.ts` | `holdsPrincipal`: whether an integration is held for a principal, installed here or named by a row or a grant record this build cannot read; a site's own integration run on the fly and a Delete's forget of its code grants both ask it |
@@ -363,6 +363,15 @@ A keystore left so creates and imports nothing until the person sets it aside fr
 (their rows need setup, in words that say to restart and, if it stays, to move the file out of the profile folder), in a private window too, where the copy it was given is read the same way. Known limit: a `changed` member of the pins file that is not
 a list is not kept, and only the keys of a record itself are kept, not those nested in it.
 
+**The index of the shared libraries is kept by the same rules.** `libraries/library-index.ts` reads `libraries/index.json` with `readStoredFile` and keeps, through `kept-list.ts`,
+an entry it cannot read (a repeat of a hash, a number, a null and a list past the 256 copies included), the keys of an entry it can read that it does not know, the members of the
+file it does not know and the elements of its `inherited` list it does not read, through every save. Only the entries it reads count against the 256 copies. A file that is not an index of
+this version is copied beside itself and never written over, and the store then keeps nothing and sweeps nothing. The store removes a `<sha256>.wasm` it was not asked to remove only
+when nothing is in doubt: a part of the index kept as written, a copy of the index set aside, no index, or a record of the integrations (`installed.json`, `grants.json` and their copies
+set aside) that this build keeps as written or that holds a value that could encode a hash, each keeps the file, however many forms of a hash `libraries/hash-names.ts` reads. A deleted site
+never removes a copy the list inherited, and a copy found not to hash to its name is marked unusable and never removed.
+`libraries/README.md` has the rest.
+
 **Stores under `src/main` that still erase what they cannot read on the next save.** Each is an open item; none is changed by the stores above.
 The list is what was read, not every store: a store in neither this table nor the paragraph after it was not read, and its absence says nothing about whether it
 is safe. A store is named after the table as keeping what it cannot read only when its file was read for that.
@@ -374,7 +383,6 @@ copied or renamed beside itself first.
 | `payments/swap-store.ts` (a Boltz swap and its refund index) | `:122-123` / `:174` | records past the 8 kept as text (cut at `MAX_RAW_ENTRY`), the file's other keys; a lost record is a refund not found. Aside: renamed (`:155`); a file that can be neither read nor renamed is left as it is and nothing is written over it |
 | `payments/in-progress-model.ts` (an in-progress payment leg) | `:313` / `in-progress-store.ts:65` | the same: past 8 kept as text, cut; other keys. Aside: renamed (`in-progress-store.ts:51`) |
 | `payments/payment-rules-store.ts` (a payment rule) | `:79-82`, `:74` / `:121` | a rule that does not hold, or all of them when `rules` is not an object. Aside: copied (`:111`) |
-| `libraries/library-store.ts` (the index of shared libraries) | `:95-99` / `:171`, `sweep :112` | an index of another version reads as empty, and the sweep removes every `<sha256>.wasm` beside it: the files go, not only the records. No copy |
 | `integrations/on-the-fly-choices.ts` (a remembered choice) | `:103-109` / `:84` | a choice that does not hold, or the file of another version; no copy |
 | `integrations/update-kept.ts` (a version turned down) | `:38` / `:51` | a version turned down; the person is asked again. Aside: copied (`:34`) |
 | `integrations/releases-owed.ts` (a site owed a release) | `:41` / `:54` | a site owed a release; its leftovers stay until another release. Aside: copied (`:37`) |

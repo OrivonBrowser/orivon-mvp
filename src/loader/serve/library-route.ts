@@ -56,7 +56,8 @@ export function createLibraryRoutes (storage: LoaderStorage, origin: string, man
     const own = await storage.openAsset(origin, path)
     if (own === undefined) return
     try {
-      await source.keep(ref, origin, { byteLength: own.byteLength, chunks: own.read(0, own.byteLength - 1) })
+      const answer = await source.keep(ref, origin, { byteLength: own.byteLength, chunks: own.read(0, own.byteLength - 1) })
+      if (!answer.ok) console.warn(`[libraries] ${ref.id}@${ref.version} was not kept: ${answer.reason ?? 'no reason given'}`)
     } finally {
       await own.close()
     }
@@ -67,20 +68,27 @@ export function createLibraryRoutes (storage: LoaderStorage, origin: string, man
     await linkPinnedModule(storage, source, origin, path, ref).catch((error: unknown) => { console.warn('[libraries] a pinned library was not linked to the shared copy:', error) })
   }
 
-  /** The identity of the copy held for `ref` when its bytes hash to the declared hash; a held copy that does not is removed. */
+  /**
+   * The identity of the copy held for `ref` when its bytes hash to the declared hash. A held copy that does not is marked unusable and left where it is, with its
+   * entry, for the person to remove; one that cannot be read to its end is neither marked nor removed, since the failure may be the disk's and not the copy's.
+   */
   const intactCopy = async (ref: LibraryRef): Promise<string | undefined> => {
     const shared = await source.open(ref.sha256).catch(() => undefined)
     if (shared === undefined) return undefined
-    let sound = false
+    let hashed: string | undefined
     try {
-      sound = await sha256Of(shared) === ref.sha256
+      hashed = await sha256Of(shared)
     } catch {
-      sound = false
+      hashed = undefined
     } finally {
       await shared.close()
     }
-    if (!sound) await source.remove(ref.sha256).catch(() => {})
-    return sound ? shared.identity : undefined
+    if (hashed === undefined) return undefined
+    if (hashed !== ref.sha256) {
+      await source.markUnusable(ref.sha256).catch(() => {})
+      return undefined
+    }
+    return shared.identity
   }
 
   /** Looks for the shared copy, keeping the site's own file when none is held, and records what was found; no request waits for it. */
