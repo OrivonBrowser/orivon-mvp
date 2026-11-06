@@ -6358,3 +6358,72 @@ PT-S11-10a-4  The bug report states the AI agent and holds nothing the agent sai
   Evidence:  The preview's block on each system and a screenshot of steps 4 and 5
   Status:    open
 ````
+### S11-06 The ChatGPT plan as a model connection: signing in with ChatGPT in a tab, the Responses route, the usage limit, the renewal of the sign-in and its revocation
+
+````
+PT-S11-06-1  Signing in with ChatGPT registers this browser, shows the person the service's consent page, and completes from the tab without any port being opened
+  Added:     2026-11-06, S11-06, branch wip/int-S11-06
+  Check:     That the sign-in service accepts the registration the browser makes (the dynamic client, the host identity from a key thumbprint, the browser's name, the redirect to 127.0.0.1 on port 1455, the scopes and the resource), shows a consent page that names Orivon, issues a client_id with the code, grants chatgpt.tokens.use.direct, and that nothing listens on port 1455 while the person signs in
+  Why here:  The fixture checks the request against the documented flow, but only the live service shows that it accepts a first registration made by a program it has never seen, what its consent page says, which scopes it grants, and that it still sends the code in the redirect the tab is stopped at
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Linux with a ChatGPT account on a paid plan made for this test, a profile with no earlier sign-in, and the hook __orivonDevModels; a terminal running `ss -ltn` in a loop for port 1455
+  Steps:     1. Call connectChatGpt through the hook. 2. Read the page the tab shows and sign in. 3. Approve. 4. Read the connection and the statuses the hook returns. 5. Read the terminal for port 1455 from step 1 to step 4. 6. Call connectChatGpt again with the same account
+  Expected:  Step 1: a tab opens in front on the service's address. Step 2: the page names Orivon and what it may do, and the person's own ChatGPT sign-in is reused if there is one. Step 3: the tab closes by itself within a second and the call answers ok. Step 4: one connection of the kind chatgpt-plan, billed by subscription, connected, and the sign-in state signed-in in the statuses, with no token in what the hook returns. Step 5: port 1455 is never listed. Step 6: refused as already connected
+  Failure:   A registration the service refuses: a field the documentation lists is wrong or a value is new, and the answer says which. A consent page that names another program: the host name hint is not read. A tab left open after approval, or the call answering after the timeout: the redirect was not stopped in the tab. Port 1455 listed at any time: something other than the tab took the code
+  Evidence:  The consent page screenshot, the answer of step 4, the terminal log of step 5, and the browser's log lines for the sign-in
+  Status:    open
+
+PT-S11-06-2  A short answer and a tool call stream through the plan on the real Responses route, and the route takes the request without any of the fields it rejects
+  Added:     2026-11-06, S11-06, branch wip/int-S11-06
+  Check:     That the route at api.openai.com/v1/responses accepts the request the browser sends for the plan (store off, streamed, instructions in the instructions field, no output limit and none of the other listed fields), streams the answer back as events the browser reads, and that the models the plan names are the ones a plan serves
+  Why here:  The fixture takes the documented fields and rejects the same list the browser removes, so it cannot show a field that is rejected today and missing from the list, a model name a plan no longer serves, or an event the route sends that the library does not read
+  Setup:     As PT-S11-06-1 after a completed sign-in; the asker of test/apps/integrations/scripted-model/ placed after the plan
+  Steps:     1. Ask 'What is two plus two?' with the instruction 'Answer briefly.' for each model the connection lists. 2. Ask 'What is the time in UTC?' with a get_time tool offered. 3. Ask a question with the longest history the asker can send. 4. Read the call record. 5. Ask for a model the plan does not serve
+  Expected:  Step 1: each model streams text that ends with stopReason end and non-zero usage, or is refused with the words that the provider does not serve the model, and the list the connection shows is edited to match before release. Step 2: a toolCall item named get_time with arguments that parse as JSON. Step 3: the answer arrives, or the failure is the too-large kind with its words. Step 4: one entry per call, the origin https://api.openai.com, tokens, no text. Step 5: the words for a model that is not served, and the connection stays connected
+  Failure:   A refusal that names a field: the list of rejected fields is out of date. A stream that stalls or ends without a final value: an event type is not read. A model that is listed and refused: the static list is out of date
+  Evidence:  The answers of steps 1 to 3 per model, the call record of step 4, and the words of step 5
+  Status:    open
+
+PT-S11-06-3  A plan whose usage is spent pauses new requests and says so, and the words and the Manage usage address match the service
+  Added:     2026-11-06, S11-06, branch wip/int-S11-06
+  Check:     That the codes the route sends for a spent plan, a spent workplace limit, a plan that is not eligible, usage that could not be checked and an unsupported route read as the kinds the browser maps them to, that the pause starts on the first and stays until the person tries again or a probe succeeds, and that the address the Manage usage action opens is the page where the plan's usage is shown
+  Why here:  The fixture sends the documented codes. Only an account that has really spent its limit shows the status, the code and the message the route sends and whether a request after the pause still goes through at the probe
+  Setup:     As PT-S11-06-1 with a plan whose limit is spent, or a workplace plan with the person's own limit spent; the hook for the connection state
+  Steps:     1. Ask a question. 2. Ask again at once. 3. Read the state of the connection and the call record. 4. Open the Manage usage address the browser holds in PLAN_WORDS. 5. Call resume through the hook and ask again. 6. Leave the browser open past the probe spacing and ask again once the limit has been lifted
+  Expected:  Step 1: unavailable with the usage-limit reason, and the next provider answers. Step 2: no request leaves for the plan. Step 3: the state is usage-limit with the fixed words and no reset time, and the record holds one usage-limit entry. Step 4: the page shows the plan's usage. Step 5: one request leaves and it is refused the same way. Step 6: the request is sent once the probe is due and the connection is connected when it answers
+  Failure:   A code read as a rejected request: the mapping misses the code the route really sends. A reset time shown: a guess was made. The Manage usage address that does not show usage: the address in the words is wrong and is changed before release
+  Evidence:  The route's status, code and message for step 1, the state and the record of step 3, and the page of step 4
+  Status:    open
+
+PT-S11-06-4  The sign-in stays valid across the hour of an access token, a restart and a refresh, and removing the plan ends it at the service
+  Added:     2026-11-06, S11-06, branch wip/int-S11-06
+  Check:     That the access token is renewed with the rotated refresh token for a day of use and across restarts, that a second use of a spent refresh token is refused and shown as needing a sign-in, and that after removal the refresh token no longer works and the browser's entry is gone from the account's list of connected programs
+  Why here:  The fixture rotates a token and revokes it as the documentation says. Only the real service shows the real lifetimes, whether two renewals at once from two profiles break the chain, and whether the account's settings list the browser and drop it on revocation
+  Setup:     As PT-S11-06-1 after a completed sign-in, with the account's ChatGPT settings open in another browser; the encrypted vault file of the profile kept aside
+  Steps:     1. Ask a question now, again after 70 minutes, and again after a restart. 2. Look for the browser in the account's list of connected programs. 3. Copy the profile's vault file, remove the plan, restore the file and ask. 4. Sign in again from the connection's state. 5. Remove the plan and look at the list again
+  Expected:  Step 1: each answers, and the log shows one renewal for the first and none for the others after the hour except when the token expired. Step 2: one entry for Orivon. Step 3: the restored record's refresh token is refused and the connection is shown as needing a sign-in. Step 4: signing in again reuses the same client and the connection answers. Step 5: the entry is gone
+  Failure:   A renewal refused while no other program used the token: the token is not kept after rotation. An entry left in the list after removal: the revocation did not reach the service
+  Evidence:  The log lines of the renewals, the account's list before and after, and the state of step 3
+  Status:    open
+
+PT-S11-06-5  The sign-in tab works with the person's passkey, a single sign-on and a second factor on each system, and closing it cancels
+  Added:     2026-11-06, S11-06, branch wip/int-S11-06
+  Check:     That the sign-in page opened in an ordinary tab of the person's own session completes with a passkey, a company sign-on and a code from an app, on Linux, Windows and macOS, that the tab shows its address and lock, and that closing the tab before approval ends the sign-in with the cancelled outcome and leaves no connection
+  Why here:  The fixture signs nobody in. Only a real account on each system shows that the platform's passkey prompt, the sign-on redirects and the autofill work in this tab, which is why the tab is the person's own and not a separate profile
+  Setup:     Orivon from this branch on each of Linux, Windows and macOS (node scripts/ci/cross-os.mjs for the build), accounts with a passkey, with a single sign-on and with an authenticator app
+  Steps:     1. Start the sign-in and use the passkey. 2. Start it again and use the single sign-on. 3. Start it again and use the authenticator code. 4. Start it and close the tab at the consent page. 5. Start it, open the callback address by hand in another tab
+  Expected:  Steps 1 to 3: the tab completes and closes, with the address bar showing the service's address. Step 4: the call answers cancelled and no connection is added. Step 5: the other tab is not taken as the answer: the sign-in goes on until the tab it opened is approved or closed
+  Failure:   A prompt that does not appear in the tab: the session is not the person's own. A callback taken from the other tab: the capture is not bound to its tab
+  Evidence:  A screenshot of each prompt, the answer of each call, and the connections after steps 4 and 5
+  Status:    open
+
+PT-S11-06-6  What the plan's route adds to a call is no more than the 1,000 tokens the browser counts it for, and a stream cut at the request's limit stops the request at the route
+  Added:     2026-11-06, S11-06, branch wip/int-S11-06
+  Check:     That the input tokens the route reports for a request that offers tools exceed the request's own token count by at most 1,000, that a request with a limit that the route does not take is cut by the browser at that limit, and that the route stops writing when the browser closes the stream
+  Why here:  OpenAI says that tool definitions are injected into the prompt and billed as input and gives no size, so the 1,000 is taken from the largest figure any service documents. Only a real request shows what this route adds today for the models the person uses, and how soon a closed stream stops being billed against the five-hour limit
+  Setup:     As PT-S11-06-1 after a completed sign-in; a tokenizer for the model that counts a request's text and tool definitions as JSON; the usage page of the account's ChatGPT settings
+  Steps:     1. Ask 'Reply with the word ok.' with no tools and read the input tokens in the call record. 2. Ask the same with one small tool, then with five tools, and read them again. 3. Ask 'Write a story of 2,000 words.' with maxOutputTokens 50 and read the text, the stop reason and the record. 4. Read the account's usage page before and after step 3
+  Expected:  Step 2: the input tokens minus the tokenizer's count of the request is at most 1,000 for each case; the figure replaces PLAN_ADDED_TOKENS in plan-connection.ts when it is larger or far smaller. Step 3: about 150 bytes of text, the stop reason length and an output of 50 in the record. Step 4: the usage page shows a request of the size of the cut and not of the story
+  Failure:   A difference above 1,000: the declared overhead is too small and a call that ends with no report is counted for less than the route may bill. A story that keeps arriving after the cut: the stream is not closed upstream
+  Evidence:  The input tokens of steps 1 and 2 beside the tokenizer's counts, the text and the record of step 3, and the usage page before and after
+  Status:    open
+````

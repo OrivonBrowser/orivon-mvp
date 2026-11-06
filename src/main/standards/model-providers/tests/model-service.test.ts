@@ -303,7 +303,8 @@ describe('the kinds of service', () => {
     expect(await r.service.add({ ...HOSTED, kind: 'bard' as never }, KEY)).toEqual({ ok: false, reason: 'invalid' })
   })
 
-  it.each(CONNECTION_KINDS)('hands the library for %s only the guarded fetch, which makes no request to another address', async (kind) => {
+  // The ChatGPT plan has no key and no model list to ask for; the same property for it is proven in plan-provider.test.ts.
+  it.each(CONNECTION_KINDS.filter((kind) => kind !== 'chatgpt-plan'))('hands the library for %s only the guarded fetch, which makes no request to another address', async (kind) => {
     const runner = fakeRunner()
     const attempted: string[] = []
     runner.script = (call) => (async function * () {

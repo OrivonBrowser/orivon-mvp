@@ -129,6 +129,8 @@ export interface ModelReading {
   readonly outcomes: Readonly<Record<string, number>>
   readonly inputTokens: number
   readonly outputTokens: number
+  /** For a connection that signs in: `signed-in`, `signed-out` or `unknown` (not read yet). Absent for one that holds a key. */
+  readonly signIn?: string
 }
 
 /** The pages the browser read for integrations, as a report states them: counts, fixed words, the websites read and who asked, never an address past the website or a word of a page. */
@@ -361,7 +363,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent) },
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
-    models: facts.models.map(({ kind, billing, local, models, state, reason, calls, outcomes, inputTokens, outputTokens }) => ({ kind, billing, local, models, state, reason, calls, outcomes: { ...outcomes }, inputTokens, outputTokens })),
+    models: facts.models.map(({ kind, billing, local, models, state, reason, calls, outcomes, inputTokens, outputTokens, signIn }) => ({ kind, billing, local, models, state, reason, calls, outcomes: { ...outcomes }, inputTokens, outputTokens, ...(signIn === undefined ? {} : { signIn }) })),
     webFetch: { answers: { ...facts.webFetch.answers }, reads: facts.webFetch.reads.map(({ caller, origin, reads, outcomes, bytes }) => ({ caller, origin, reads, outcomes: { ...outcomes }, bytes })) },
     publishScan: publishScanStated(facts.publishScan),
     swarmNode: { chainConfigured: facts.swarmNode.chainConfigured, key: facts.swarmNode.key, chainCalls: Object.fromEntries(Object.entries(facts.swarmNode.chainCalls).map(([fn, outcomes]) => [fn, { ...outcomes }])) },

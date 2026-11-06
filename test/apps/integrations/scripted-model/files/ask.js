@@ -15,6 +15,7 @@ window.orivonIntegration.provide('ASK_0_1@scripted-model.eth', {
       const stream = handle.respond({
         ...(options.model === undefined ? {} : { model: options.model }),
         ...(options.tool === true ? { tools: [TOOL] } : {}),
+        ...(options.maxOutputTokens === undefined ? {} : { maxOutputTokens: options.maxOutputTokens }),
         ...(options.conversationId === undefined ? {} : { conversationId: options.conversationId }),
         instructions: 'Answer briefly.',
         input: [{ role: 'user', parts }]

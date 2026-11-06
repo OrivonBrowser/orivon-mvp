@@ -61,6 +61,14 @@ describe('buildDiagnostics', () => {
     expect(JSON.stringify(stated)).not.toMatch(/My plan|example\.test|sk-secret/)
   })
 
+  it('states whether a connection that signs in holds a sign-in, and never what the sign-in holds', () => {
+    const reading = { kind: 'chatgpt-plan', billing: 'subscription', local: false, models: 3, state: 'needs-sign-in', reason: 'auth', calls: 2, outcomes: { end: 1, auth: 1 }, inputTokens: 20, outputTokens: 8, signIn: 'signed-out' }
+    const wider = { ...reading, access: 'access-token-value', refresh: 'refresh-token-value', clientId: 'oaiapp_x', hostId: 'urn:host', code: 'code-value' }
+    const stated = buildDiagnostics({ ...FACTS, models: [wider] }).models
+    expect(stated).toEqual([reading])
+    expect(JSON.stringify(stated)).not.toMatch(/token-value|oaiapp_x|urn:host|code-value/)
+  })
+
   it('states the pages read for integrations by the website, who asked, how each read ended and the bytes, and nothing past the website', () => {
     const reading = { caller: 'integration:ai-agent', origin: 'https://pages.example', reads: 3, outcomes: { read: 2, denied: 1 }, bytes: 4096 }
     const wider = { ...reading, address: 'https://pages.example/private?token=abc', text: 'the page said this' }
