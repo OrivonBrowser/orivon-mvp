@@ -5773,3 +5773,39 @@ PT-IX-03-1  A group lists the rows that serve its code as real rows, and one swi
   Evidence:  A screenshot of the page after steps 1, 2 and 3 on each system, and the screen reader's reading of the two Helios rows
   Status:    open
 ````
+### S11-05 The built-in model connections: a key for OpenAI, Anthropic, Gemini, xAI or OpenRouter, and Ollama or another server of the person's own, each checked with the service's model list before it is kept
+
+````
+PT-S11-05-1  A key for each hosted service is checked, lists the models the service really offers with limits that match its own pages, and streams a tool call, against the live services
+  Added:     2026-11-06, S11-05, branch wip/int-S11-05
+  Check:     That a real key for OpenAI, Anthropic, Google Gemini, xAI and OpenRouter is accepted by its service's model list, that the models and the context window, output limit, tool and picture support the connection holds match what the service documents for them, and that one short answer and one tool call stream through the connection to an integration
+  Why here:  The e2e speaks each service's wire format from a fixture built from its documentation. Only the live service shows that the documented list shape, the limits it states, the Gemini compatibility endpoint and the Responses and Messages streams are what it really sends today, and that a key the service issued is read from the header the browser sends it in
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Linux with a key for each service made for this test and revoked after; the hook __orivonDevModels to add a connection of each kind (kind and name only, no address), and the asker of test/apps/integrations/scripted-model/ placed after the connection
+  Steps:     1. Add a connection of each kind with its key and read the models it lists. 2. For one model of each, compare its window and output limit with the service's model page. 3. Ask 'What is two plus two?' and read the answer. 4. Ask 'What is the time in UTC?' with a get_time tool offered and read the tool call item. 5. Read the call record. 6. Add the same kind with a key changed by one character
+  Expected:  Step 1: each add succeeds, the list holds chat models only (no embedding, speech or image model). Step 2: the figures agree, and a model the service lists without limits shows 8,192 and 4,096 with no tool or picture claim. Step 3: the text streams and ends with stopReason end and non-zero usage. Step 4: a toolCall item named get_time with arguments that parse as JSON. Step 5: one entry per call, the origin of the service, tokens, outcome end, no text. Step 6: the add is refused at once as the provider not accepting the key, and nothing is kept
+  Failure:   A list that is empty or holds a model that cannot answer a conversation: the documented shape is not what the service sends. A window or output limit that differs from the service's page: the catalogue or the list field is read wrong. Gemini failing where the others pass: the compatibility endpoint no longer carries the streamed tool call or the usage. A key accepted in step 6: the check does not reach the service
+  Evidence:  The model lists of step 1 with their limits beside the service's pages, the answer and the tool call of steps 3 and 4, and the call record of step 5, for each service
+  Status:    open
+
+PT-S11-05-2  A service that is out of credit, a key with no access to a model and a key pasted with a stray line break are told in plain words at the add and at the first call
+  Added:     2026-11-06, S11-05, branch wip/int-S11-05
+  Check:     That the failure kinds the browser reads from the real services' answers match what a person meets: a balance or quota spent, a key without the permission, a model the account does not have, and a key copied with a trailing space or line break
+  Why here:  The fixtures send the error bodies the services document. Only a real account that is out of credit, or restricted, shows the status and body the service really sends, and which of the browser's words they are read as
+  Setup:     As PT-S11-05-1, with an OpenAI or Anthropic account that has no credit, an OpenRouter key with a zero limit, and a key that cannot use one model
+  Steps:     1. Add a connection with the out-of-credit key. 2. If it is kept, ask one question. 3. Add a connection with a good key and ask for the model the key cannot use. 4. Add a connection pasting the key followed by a line break
+  Expected:  Step 1 or 2: the words say the plan or the balance is spent, and the connection shows the usage-limit state. Step 3: the words say the provider does not serve this model, and the connection stays connected. Step 4: the add succeeds and the key is the key without the break
+  Failure:   A spent balance read as a rate limit, or a missing model read as a bad key: the failure map misses what that service sends. A refused add on step 4: the key is not trimmed
+  Evidence:  The words shown in each step, the state of the connection after it, and the response status and body of the service for steps 1 to 3 from the browser's network log
+  Status:    open
+
+PT-S11-05-3  An Ollama server and another OpenAI-compatible server on this computer or a home network list their models, are asked directly, and the window they really use is not smaller than the browser says
+  Added:     2026-11-06, S11-05, branch wip/int-S11-05
+  Check:     That a connection to Ollama (its default address, and a home network address) lists the models it holds with their trained context window and what each can do, that a long conversation sent to one is not silently cut by the server, and that llama.cpp or LM Studio at an address the person gives is listed with the stated defaults
+  Why here:  The e2e speaks Ollama's list and show answers from a fixture. Only a real server shows its default loaded window, which Ollama sets by the memory it has, and whether a conversation as long as the window the browser lists is answered or silently truncated
+  Setup:     A test build of this branch on Windows, macOS and Linux; Ollama with a small model that calls tools and one that reads pictures; llama.cpp or LM Studio with one model; the hook __orivonDevModels
+  Steps:     1. Add an Ollama connection with no address, then one with the address of another computer on the network. 2. Read the models and limits. 3. Send a conversation of about 6,000 tokens that ends with a question about its first line. 4. Repeat after starting Ollama with OLLAMA_CONTEXT_LENGTH=32768. 5. Add the other server at its address and read its list
+  Expected:  Step 1: both add without a key and are shown as on this computer or a home network. Step 2: the window is the model's trained one, the tool and picture support match the model's capabilities, and an embedding model is not listed. Step 3: if the answer cannot quote the first line, the server cut the conversation, and the report below says so. Step 4: it quotes it. Step 5: the models list with 8,192, 4,096, no tool and no picture claim, or a window the server states
+  Failure:   An answer to step 3 that ignores the start of the conversation while the browser lists a window above it: the listed window exceeds what the server loads, and the owner decides whether the browser should list less
+  Evidence:  The lists of steps 2 and 5, and the answers of steps 3 and 4 with the server's log line for the loaded context
+  Status:    open
+````

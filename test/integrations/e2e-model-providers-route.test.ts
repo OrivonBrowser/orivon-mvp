@@ -37,20 +37,22 @@ let hostedPort = 0
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'orivon-model-providers-route-e2e-'))
   const certificate = selfSigned(dir, [HOST])
-  hosted = await startModelServer({ tls: certificate, host: HOST })
-  decoy = await startModelServer({ tls: certificate, host: HOST })
-  home = await startModelServer()
+  hosted = await startModelServer({ tls: certificate, host: HOST, models: ['hosted-small'] })
+  decoy = await startModelServer({ tls: certificate, host: HOST, models: ['hosted-small'] })
+  home = await startModelServer({ models: ['home-small'] })
   hostedPort = decoy.port
   socks = await startSocks5Fixture({ preferAuth: true, refuseUnmapped: true, names: { [`${HOST}:${String(decoy.port)}`]: { host: '127.0.0.1', port: hosted.port } } })
   const args = [`--host-resolver-rules=MAP ${HOST} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`, `--ignore-certificate-errors-spki-list=${certificate.spki}`]
 
   first = await launchModels({ env: KEYRING_ENV, args })
-  const service = await addConnection(first.app, connectionTo(`https://${HOST}:${String(decoy.port)}/v1`, 'hosted-small', { name: 'Hosted service' }), FIXTURE_KEY)
-  const local = await addConnection(first.app, connectionTo(home.baseUrl, 'home-small', { name: 'Home server', billing: 'none' }), undefined)
+  const service = await addConnection(first.app, connectionTo(`https://${HOST}:${String(decoy.port)}/v1`, { name: 'Hosted service' }), FIXTURE_KEY)
+  const local = await addConnection(first.app, connectionTo(home.baseUrl, { name: 'Home server' }), undefined)
   await placeFirst(first.app, local.id)
   await placeFirst(first.app, service.id)
   profile = profileOf(first.app)
   await closeElectron(first.app, { keepProfile: true })
+  // Adding a connection checked it with its model list, over the local resolver; the calls under test are the ones made after this.
+  for (const each of [hosted, decoy, home]) each.requests.length = 0
 
   const file = join(profile, 'settings.json')
   const settings = JSON.parse(readFileSync(file, 'utf8')) as { version: number, values: Record<string, unknown> }

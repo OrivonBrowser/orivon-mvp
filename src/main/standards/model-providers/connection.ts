@@ -2,11 +2,12 @@
 // vault does) and no vendor's wire format: a kind says which adapter speaks to the service, and everything else is plain words and numbers.
 import { randomBytes } from 'node:crypto'
 import { isLocalLiteral } from '../../../protocols/verifier-host/light-client/endpoint-mask.js'
+import { CONNECTION_KINDS, KINDS } from './connection-kinds.js'
+import type { ConnectionKind } from './connection-kinds.js'
 import type { Billing, ModelEntry } from './model-types.js'
 
-/** The kinds this build speaks. Each is an adapter in `pi-bridge.ts`. */
-export const CONNECTION_KINDS = ['openai-compatible'] as const
-export type ConnectionKind = typeof CONNECTION_KINDS[number]
+export { CONNECTION_KINDS } from './connection-kinds.js'
+export type { ConnectionKind } from './connection-kinds.js'
 
 export const MAX_CONNECTIONS = 16
 export const MAX_MODELS = 64
@@ -27,10 +28,12 @@ export interface ModelConnection {
   readonly models: readonly ModelEntry[]
   /** Milliseconds since the epoch. */
   readonly addedAt: number
+  /** When the models were last listed by the service (milliseconds since the epoch). */
+  readonly refreshedAt: number
 }
 
-/** What the person gives to make a connection. */
-export type NewConnection = Omit<ModelConnection, 'id' | 'addedAt'>
+/** A description to keep: what the service said of itself is already in `models`. */
+export type NewConnection = Omit<ModelConnection, 'id' | 'addedAt' | 'refreshedAt'>
 
 export const newConnectionId = (): string => `model-${randomBytes(6).toString('hex')}`
 
@@ -59,6 +62,37 @@ export function checkBaseUrl (raw: string): BaseUrlCheck {
   const local = isLocalLiteral(parsed.hostname)
   if (parsed.protocol === 'http:' && !local) return { ok: false, reason: 'only a server on this computer or a home network is reached without https' }
   return { ok: true, url: `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`, local }
+}
+
+/** How the person pays for a connection of this kind at this address. */
+export function billingFor (kind: ConnectionKind, local: boolean): Billing {
+  const { billing } = KINDS[kind]
+  return billing === 'by-address' ? (local ? 'none' : 'per-request') : billing
+}
+
+/** The default address of a kind that is a server on the person's computer and says where it listens. */
+const OLLAMA_ADDRESS = 'http://127.0.0.1:11434'
+
+/**
+ * The address a connection of `kind` is made to, from what the person typed (nothing for a service that is only reached at one). A hosted service
+ * keeps its own address and refuses another; Ollama is given the API path it serves the chat format at.
+ */
+export function addressFor (kind: ConnectionKind, given: string | undefined): BaseUrlCheck {
+  const { address } = KINDS[kind]
+  const typed = given === undefined || given.trim() === '' ? undefined : given.trim()
+  if (address !== undefined) {
+    const fixed = checkBaseUrl(address)
+    if (typed === undefined) return fixed
+    const same = checkBaseUrl(typed)
+    return same.ok && fixed.ok && same.url === fixed.url ? fixed : { ok: false, reason: `${KINDS[kind].label} is only reached at ${address}` }
+  }
+  if (kind === 'ollama') {
+    const checked = checkBaseUrl(typed ?? OLLAMA_ADDRESS)
+    if (!checked.ok) return checked
+    if (!checked.local) return { ok: false, reason: 'Ollama is a server of this computer or a home network' }
+    return { ok: true, url: `${new URL(checked.url).origin}/v1`, local: true }
+  }
+  return typed === undefined ? { ok: false, reason: 'this kind of connection needs an address' } : checkBaseUrl(typed)
 }
 
 /** Whether the connection is a server of this computer or a home network, reached directly and without a key. */
@@ -97,5 +131,10 @@ export function connectionOf (value: unknown): ModelConnection | undefined {
   if (typeof raw.id !== 'string' || !CONNECTION_ID.test(raw.id) || !(CONNECTION_KINDS as readonly unknown[]).includes(raw.kind)) return undefined
   if (typeof raw.name !== 'string' || raw.name === '' || raw.name.length > MAX_NAME || !(BILLINGS as readonly unknown[]).includes(raw.billing)) return undefined
   if (models === undefined || address?.ok !== true || typeof raw.addedAt !== 'number' || !Number.isFinite(raw.addedAt)) return undefined
-  return { id: raw.id, kind: raw.kind as ConnectionKind, name: raw.name, baseUrl: address.url, billing: raw.billing as Billing, models, addedAt: raw.addedAt }
+  const kind = raw.kind as ConnectionKind
+  const fixed = KINDS[kind].address
+  if (fixed !== undefined && address.url !== fixed) return undefined
+  if (raw.billing !== billingFor(kind, address.local)) return undefined
+  const refreshedAt = typeof raw.refreshedAt === 'number' && Number.isFinite(raw.refreshedAt) ? raw.refreshedAt : raw.addedAt
+  return { id: raw.id, kind, name: raw.name, baseUrl: address.url, billing: raw.billing as Billing, models, addedAt: raw.addedAt, refreshedAt }
 }
