@@ -28,6 +28,20 @@ export interface SigningLogOptions {
   readonly log?: (message: string) => void
 }
 
+const NEWLINE = Buffer.from('\n')
+
+/** The lines of a file as bytes, without the empty ones. */
+function linesOfBytes (bytes: Buffer): Buffer[] {
+  const lines: Buffer[] = []
+  for (let from = 0; from < bytes.length;) {
+    const found = bytes.indexOf(0x0a, from)
+    const end = found < 0 ? bytes.length : found
+    if (end > from) lines.push(bytes.subarray(from, end))
+    from = end + 1
+  }
+  return lines
+}
+
 const text = (value: unknown, limit: number): value is string => typeof value === 'string' && value !== '' && value.length <= limit && !HIDDEN.test(value)
 
 /** The line this entry becomes, or the name of the field that made it unfit. */
@@ -191,14 +205,17 @@ export class SigningLog {
     }
   }
 
-  /** Writes the newest `maxLines` lines over the file whole or not at all: a failure leaves the old file, and the next line tries again. */
+  /**
+   * Writes the newest `maxLines` lines over the file whole or not at all: a failure leaves the old file, and the next line tries again. The lines are
+   * handled as bytes, so one this build cannot read (another outcome, keys it does not know, a byte that is no text) is written as it was found.
+   */
   #rotate (path: string): void {
     try {
-      const all = readFileSync(path, 'utf8').split('\n').filter((line) => line !== '')
+      const all = linesOfBytes(readFileSync(path))
       const kept = all.slice(-this.#max)
-      writeFileAtomic(path, `${kept.join('\n')}\n`, 0o600)
+      writeFileAtomic(path, Buffer.concat(kept.flatMap((line) => [line, NEWLINE])), 0o600)
       // `seq` counts the lines `page` can read, so only those that parse count as dropped.
-      this.#cut += all.slice(0, all.length - kept.length).filter((line) => parsed(line) !== undefined).length
+      this.#cut += all.slice(0, all.length - kept.length).filter((line) => parsed(line.toString('utf8')) !== undefined).length
       this.#count = kept.length
     } catch (error) {
       this.#warn(`[wallet] the signing log could not be cut back and is left as it is: ${String(error)}`)
