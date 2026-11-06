@@ -98,9 +98,11 @@ number, so the File struct, its chunks and their sizes are one state of the chai
 one file and half of another. A node that does not answer within its share of the mount's time passes the read to the next
 node. Bytes are held against their address, so a node that sent bytes that are not the File's cannot make the load show them,
 and the next node is still asked: only a node that proves its answers (the light client) is believed when it says the File
-is not there (`not-found`) or that its bytes do not match (`unverifiable`), and that ends the read. A File this build
-cannot read, such as one made of part of a contract's code, ends it whatever node reads it. An empty answer for the File's own
-address looks the same from a File that does not exist and from a node that holds no state, which is why only a proven node's counts.
+is not there (`not-found`) or that its bytes do not match (`unverifiable`), and that ends the read. A File made of part of
+a contract's code has a part no address commits to: a node that proves its answers serves it, and an unproven node's answer
+passes the read to the next. A File over a bound of the library ends the read whatever node reads it. An empty answer for
+the File's own address looks the same from a File that does not exist and from a node that holds no state, which is why only
+a proven node's counts.
 
 **What the stored text is wrapped in is read from the text, because an address carries no filename.** A File named by
 `eth://0x<pointer>` has no `.gz` or `.html` to read it by, so [`stored.ts`](stored.ts) takes the text as the web uploader writes it
