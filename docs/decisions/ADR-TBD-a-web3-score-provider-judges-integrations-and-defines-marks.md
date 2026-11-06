@@ -26,7 +26,8 @@ An integration is filed under the identifier of what runs, not of the site that 
   content, so it names it exactly, and the identifier does not depend on what else the install held. The declaration is the one
   Orivon's manifest reader returns for the type (only the keys the type defines, values as read), written with the keys of every
   object in UTF-16 code-unit order and no white space;
-- `integration:builtin:<name>` for an integration Orivon ships, where `<name>` is the name of its row. *Provisional*: it
+- `integration:builtin:<name>` for an integration Orivon ships, where `<name>` is the name of its row, with the letters of a
+  standard's row (`builtin:std-<CODE>`, an upper-case code) written in lower case. *Provisional*: it
   holds until Orivon's built-in integrations are published as packages beside the others, and they are then identified by
   bundle hash like any other. Nothing else about a built-in differs: subject, scale, marks and how the verdict is shown make
   no exception for it.
