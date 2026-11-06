@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest'
+import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
+import { describeBuiltins } from '../../integrations/builtins/index.js'
+import { ENS_ID, ENS_NAME } from '../../integrations/builtins/name-resolution.js'
+import { HELIOS_ID, HELIOS_NAME } from '../../integrations/builtins/network-nodes.js'
+import { createPasswordsProvider } from '../../passwords/passwords-provider.js'
+import { createWalletProviders } from '../../wallet/code-providers.js'
+import { BUILTIN_ROW_PROVIDERS } from '../builtin-providers/builtin-connection.js'
+import { createEthNetProvider } from '../builtin-providers/eth-net.js'
+import { createIpfsProvider } from '../builtin-providers/ipfs.js'
+import { createEnsNamesProvider } from '../builtin-providers/names.js'
+import { createSwarmProvider } from '../builtin-providers/swarm.js'
+import type { CodeProvider } from '../standard-router.js'
+
+/** Every provider the browser ships for a row of the registry. None is called: only the name each one gives itself is read. */
+function shippedProviders (): readonly CodeProvider[] {
+  const unused = {} as never
+  return [
+    createEthNetProvider(unused, unused),
+    createEnsNamesProvider(unused, unused),
+    createIpfsProvider(unused, unused),
+    createSwarmProvider(unused, unused),
+    createPasswordsProvider({ env: unused, accounts: async () => [] }),
+    ...createWalletProviders(unused)
+  ]
+}
+
+const rows = describeBuiltins({ modules: OFFICIAL_MODULES })
+
+describe('the name of a built-in row and of the provider that answers for it', () => {
+  it('is one name: the row the person reads is the provider a question names', () => {
+    const providers = shippedProviders()
+    const bound = Object.entries(BUILTIN_ROW_PROVIDERS)
+    expect(bound.length).toBeGreaterThan(0)
+    for (const [rowId, providerId] of bound) {
+      const row = rows.find((candidate) => candidate.id === rowId)
+      const provider = providers.find((candidate) => candidate.id === providerId)
+      expect(row, `the row ${rowId}`).toBeDefined()
+      expect(provider, `the provider ${providerId}`).toBeDefined()
+      expect(row?.name, `the name of ${rowId}`).toBe(provider?.name)
+    }
+  })
+
+  it('binds every provider the browser ships for a row, so a new one cannot skip the check above', () => {
+    expect(shippedProviders().map((provider) => provider.id).sort()).toEqual(Object.values(BUILTIN_ROW_PROVIDERS).sort())
+  })
+
+  it('calls the Ethereum light client Helios, and the ENS resolver by the constant both of its sides read', () => {
+    expect(rows.find((row) => row.id === HELIOS_ID)?.name).toBe('Helios')
+    expect(createEthNetProvider({} as never, {} as never).name).toBe(HELIOS_NAME)
+    expect(rows.find((row) => row.id === ENS_ID)?.name).toBe(ENS_NAME)
+  })
+})

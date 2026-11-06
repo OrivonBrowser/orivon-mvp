@@ -94,8 +94,8 @@ const rows: readonly Row[] = [
   {
     id: 'route-nodes',
     label: 'Use tunnel to run network nodes (such as IPFS and Swarm)',
-    help: 'Off: the IPFS and Swarm nodes, and the Ethereum service that checks .eth names, connect directly, so pages load faster, but the networks they ask can see this computer\'s address and what is asked for: the content, and the .eth names you open; the connections of the sites themselves still go through the tunnel. On: they go through the tunnel too, which is more private and much slower. This applies while Orivon\'s traffic goes through the tunnel; a website you tunnel by itself is then served from the nodes only while this is off. A change applies at once.',
-    keywords: ['tunnel', 'nodes', 'node', 'ipfs', 'swarm', 'ethereum', 'light client', 'ens', 'network nodes', 'nym', 'tor', 'direct', 'private', 'faster', 'slower', 'peers'],
+    help: 'Off: the IPFS and Swarm nodes, and Helios, the Ethereum light client that checks .eth names, connect directly, so pages load faster, but the networks they ask can see this computer\'s address and what is asked for: the content, and the .eth names you open; the connections of the sites themselves still go through the tunnel. On: they go through the tunnel too, which is more private and much slower. This applies while Orivon\'s traffic goes through the tunnel; a website you tunnel by itself is then served from the nodes only while this is off. A change applies at once.',
+    keywords: ['tunnel', 'nodes', 'node', 'ipfs', 'swarm', 'ethereum', 'light client', 'helios', 'ens', 'network nodes', 'nym', 'tor', 'direct', 'private', 'faster', 'slower', 'peers'],
     group: TUNNEL,
     control: { type: 'toggle', key: 'network.tunnel.nodes' }
   },

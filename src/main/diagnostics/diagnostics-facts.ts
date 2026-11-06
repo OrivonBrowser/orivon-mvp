@@ -12,6 +12,25 @@ import { gpuDevicesOf, gpuFeaturesOf } from './gpu-reading.js'
 import { webGpuState, x11VulkanReadingOf } from './webgpu-state.js'
 import type { AdapterReading, WebGpuReason, WebGpuStateName } from './webgpu-state.js'
 
+/** What the person told sites about WebGPU (`sites.webgpu`, the per-site kind `webgpu`): the default, and how many sites are allowed and blocked. Counts only, never which sites. */
+export interface WebGpuSitesReading {
+  readonly default: string
+  readonly allowed: number
+  readonly blocked: number
+}
+
+/** How many sites hold an `allow` and how many a `block` for `kind`, from the per-site answers. */
+export function siteAnswerCounts (entries: ReadonlyArray<{ readonly kind: string, readonly value: string }>, kind: string): { readonly allowed: number, readonly blocked: number } {
+  let allowed = 0
+  let blocked = 0
+  for (const entry of entries) {
+    if (entry.kind !== kind) continue
+    if (entry.value === 'allow') allowed++
+    else if (entry.value === 'block') blocked++
+  }
+  return { allowed, blocked }
+}
+
 export type Channel = 'development' | 'source' | 'appimage' | 'linux-package' | 'windows' | 'macos'
 
 export interface ChannelInputs {
@@ -52,6 +71,45 @@ export interface NetworkReading {
   readonly tone: string
   /** The person's switch for it. */
   readonly on: boolean
+}
+
+/** What the Web3 Score providers said of one integration: fixed words and numbers, never a name, a site, an address or an identifier. */
+export interface IntegrationScoreReading {
+  /** A built-in's row (`builtin:<name>`, the same in every build), or `installed`: a report names no site. */
+  readonly row: string
+  /** The row's integration type. */
+  readonly type: string
+  /** What the integration is filed under: `bundle`, `file`, `declaration` or `builtin`; `none` when nothing names it to a provider. */
+  readonly filedBy: string
+  /** `judged`, or why there is no verdict: `asking` (not answered yet), `no-score`, `no-answer`, `no-provider` or `no-identity`. */
+  readonly outcome: string
+  /** The place in the person's order of the provider whose verdict is shown, from 1; set when judged. */
+  readonly lead?: number
+  /** The level it judged. */
+  readonly level?: number
+  /** When the last answer came, UTC to the second. */
+  readonly at?: string
+}
+
+/** One model connection, as a report states it: kinds, counts and fixed words, never a name, an address, a key or what was asked. */
+export interface ModelReading {
+  /** The kind of service it speaks to, such as `openai-compatible`. */
+  readonly kind: string
+  /** How the person pays for its answers: `subscription`, `per-request` or `none`. */
+  readonly billing: string
+  /** Whether it is a server of this computer or a home network. */
+  readonly local: boolean
+  /** How many models the service listed for it. */
+  readonly models: number
+  /** `connected`, `needs-sign-in`, `usage-limit` or `failing`. */
+  readonly state: string
+  /** The kind of failure behind a state that is not `connected` (a fixed word), or an empty string. */
+  readonly reason: string
+  /** Calls kept in the call record, by how each ended (a fixed word), and the tokens they used. */
+  readonly calls: number
+  readonly outcomes: Readonly<Record<string, number>>
+  readonly inputTokens: number
+  readonly outputTokens: number
 }
 
 export interface ExtensionReading {
@@ -131,6 +189,8 @@ export interface DiagnosticsFacts {
   readonly gpuStatus: unknown
   /** What the setting that gives an X11 session WebGPU did in this run. */
   readonly x11Vulkan: X11Reading
+  /** The WebGPU question: the default and the number of sites allowed and blocked. */
+  readonly webgpuSites: WebGpuSitesReading
   /** `app.getGPUInfo('basic')`, or undefined when it rejected. */
   readonly gpuInfo: unknown
   readonly displays: readonly DisplayReading[]
@@ -147,6 +207,8 @@ export interface DiagnosticsFacts {
     readonly settings: Readonly<Record<string, string | boolean>>
   }
   readonly networks: readonly NetworkReading[]
+  readonly integrationScores: readonly IntegrationScoreReading[]
+  readonly models: readonly ModelReading[]
   readonly crashes: readonly CrashRecord[]
   /** The failures noted in this run, newest first. */
   readonly problems: readonly ProblemNote[]
@@ -162,12 +224,18 @@ export interface Diagnostics {
     readonly webgpu: { readonly state: WebGpuStateName, readonly reason: WebGpuReason }
     /** The X11 setting for WebGPU: whether this run drew through Vulkan because it was on at the start, and the last time Orivon turned it off by itself (a fixed word for why). */
     readonly x11Vulkan: X11Reading
+    /** The question a website is asked before it gets WebGPU: what it defaults to, and how many sites are allowed and blocked (numbers, never which). */
+    readonly webgpuSites: WebGpuSitesReading
   }
   readonly displays: ReadonlyArray<{ readonly width: number, readonly height: number, readonly scale: number }>
   readonly processes: ReadonlyArray<{ readonly type: string, readonly count: number, readonly memoryMb: number }>
   readonly browser: DiagnosticsFacts['browser']
   /** Where each node Orivon runs stood when the report was made: the word on its card, how the card counts, and whether it is switched on. */
   readonly networks: readonly NetworkReading[]
+  /** What the Web3 Score providers said of each integration when the report was made, and why there is no verdict where there is none; no name, site or identifier. */
+  readonly integrationScores: readonly IntegrationScoreReading[]
+  /** Where each model connection stood when the report was made, and how its calls ended. */
+  readonly models: readonly ModelReading[]
   readonly recentCrashes: ReadonlyArray<{ readonly kind: CrashKind, readonly at: string, readonly process: string, readonly reason: string, readonly exitCode: number | null }>
   /** What Orivon noticed go wrong in this run and showed the person, in the words it showed, with a short reason code. */
   readonly problems: readonly ProblemNote[]
@@ -181,7 +249,7 @@ export const RECENT_CRASHES = 10
 /** The settings a report states, as values only: a switch or one of a fixed list of choices, never an address, a path or text a person typed. `web3.*` joins whichever of its settings is a switch or a choice. */
 export const REPORTED_SETTINGS: readonly SettingKey[] = [
   'appearance.theme', 'privacy.cookies', 'privacy.globalPrivacyControl', 'privacy.doNotTrack', 'privacy.httpsOnly', 'privacy.secureDns',
-  'performance.memorySaver', 'performance.energySaver', 'graphics.webgpuOnX11', 'startup.mode', 'spellcheck.enabled', 'developer.tools', 'extensions.developerMode', 'updates.check', 'consent.softenForLevel4', 'wallet.connectAtLevel4',
+  'performance.memorySaver', 'performance.energySaver', 'graphics.webgpuOnX11', 'startup.mode', 'spellcheck.enabled', 'developer.tools', 'extensions.developerMode', 'updates.check', 'consent.softenForLevel4', 'wallet.connectAtLevel4', 'models.fallbackToPerRequest',
   'network.route.kind', 'network.nym.enabled', 'network.tunnel.everywhere',
   ...(Object.keys(SETTINGS) as SettingKey[]).filter((key) => key.startsWith('web3.') && (SETTINGS[key].kind === 'bool' || SETTINGS[key].kind === 'enum'))
 ]
@@ -209,7 +277,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
   const devices = gpuDevicesOf(facts.gpuInfo)
   const { platform, session, ozone } = facts.system
   const { x11Vulkan } = facts
-  const webgpu = webGpuState({ platform, session, ozone, features, devices, adapter, x11Vulkan: x11VulkanReadingOf(x11Vulkan) })
+  const webgpu = webGpuState({ platform, session, ozone, features, devices, adapter, x11Vulkan: x11VulkanReadingOf(x11Vulkan), webgpuDefaultBlocks: facts.webgpuSites.default === 'block' })
   return {
     app: { commit: facts.commit, channel: facts.channel, ...facts.versions, packaged: facts.packaged, uptimeSec: Math.round(facts.uptimeSec) },
     system: facts.system,
@@ -217,12 +285,15 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
       features,
       devices: (devices ?? []).map(({ vendorId, deviceId, driverVersion, active }) => ({ vendorId: vendorId ?? 0, deviceId: deviceId ?? 0, driverVersion, active })),
       webgpu: { state: webgpu.state, reason: webgpu.reason },
-      x11Vulkan
+      x11Vulkan,
+      webgpuSites: facts.webgpuSites
     },
     displays: facts.displays.map((display) => ({ width: display.width, height: display.height, scale: display.scaleFactor })),
     processes: groupProcesses(facts.processes),
     browser: facts.browser,
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
+    integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
+    models: facts.models.map(({ kind, billing, local, models, state, reason, calls, outcomes, inputTokens, outputTokens }) => ({ kind, billing, local, models, state, reason, calls, outcomes: { ...outcomes }, inputTokens, outputTokens })),
     recentCrashes: newest(facts.crashes, RECENT_CRASHES).map(({ kind, at, process, reason, exitCode }) => ({ kind, at, process, reason, exitCode })),
     problems: facts.problems
   }

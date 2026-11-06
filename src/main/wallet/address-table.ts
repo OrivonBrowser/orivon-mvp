@@ -3,7 +3,7 @@
 // group, and each press asks for a few rows and no more than a fixed total, because every address is a get-key request to the
 // signer. An index is labelled with the group that holds it, whoever uses it; the labels travel with the Crypto, so renaming a group
 // does not make a row already drawn stale.
-import { indexOf } from '../../wallet/address-groups.js'
+import { indexOf, ownIndexesOf } from '../../wallet/address-groups.js'
 import type { TriageState } from '../../wallet/address-groups.js'
 import { pathForIndex } from '../../wallet/key-list.js'
 import { compatibleAccounts, listVerdicts, listsFor } from '../../wallet/triage.js'
@@ -36,7 +36,7 @@ export interface CryptoPanel {
   /** Names the Account and so the rows: a table drawn for another Account is dropped. */
   readonly accountKey: string
   readonly lists: readonly ListChoice[]
-  /** The label of the address group that holds each index, by index. An index no group holds has none. */
+  /** The label of the address group that holds each index, by index; an index taken for an address of the person's own is labelled as such. Any other index has none. */
   readonly labels: Readonly<Record<string, string>>
 }
 
@@ -78,12 +78,16 @@ export async function cryptoPanels (deps: AddressDeps): Promise<readonly CryptoP
   return panels
 }
 
+/** What the row of an index taken for an address no group holds says: the wallet gave it for a refund. */
+export const OWN_INDEX_LABEL = 'Kept for a refund'
+
 function labelsOf (state: TriageState, code: string): Record<string, string> {
   const labels: Record<string, string> = {}
   for (const group of state.groups) {
     const index = indexOf(group, code)
     if (index !== undefined) labels[String(index)] = group.label
   }
+  for (const index of ownIndexesOf(state, code)) labels[String(index)] ??= OWN_INDEX_LABEL
   return labels
 }
 

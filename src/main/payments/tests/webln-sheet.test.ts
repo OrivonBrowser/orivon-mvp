@@ -104,7 +104,7 @@ describe('the sheet for a WebLN payment', () => {
   it('lists the Boltz leg as the way to pay the invoice, with the invoice\'s own amount and nothing the invoice said', async () => {
     const { offer, ask } = await askOf()
     const made = setup()
-    const result = made.sheet.show({ origin: SITE, tab: TAB, offer, ask, signal: new AbortController().signal })
+    const result = made.sheet.show({ origin: SITE, tab: TAB, offer, ask, unprotected: false, signal: new AbortController().signal })
     await made.until(() => made.opens.length > 0)
     const body = made.bodyOf()
     expect(made.opens[0]?.spec).toMatchObject({ asker: { kind: 'site', origin: SITE }, verb: 'pay 2,100 sats (Lightning)', code: 'PAY_0_1' })
@@ -120,7 +120,7 @@ describe('the sheet for a WebLN payment', () => {
   it('hands the runner a Lightning leg to the invoice and ends with the preimage as the receipt', async () => {
     const { offer, ask } = await askOf()
     const made = setup({ preimage: PREIMAGE_HEX })
-    const result = made.sheet.show({ origin: SITE, tab: TAB, offer, ask, signal: new AbortController().signal })
+    const result = made.sheet.show({ origin: SITE, tab: TAB, offer, ask, unprotected: false, signal: new AbortController().signal })
     await made.until(() => made.opens.length > 0)
     ;(made.opens[0] as Opened).payment.pay(made.bodyOf().routes[0]?.id as string)
     made.opens[0]?.answer('confirm')
@@ -136,7 +136,7 @@ describe('the sheet for a WebLN payment', () => {
   it('ends as a failed payment when the leg ended paid without a preimage, whatever transaction it shows', async () => {
     const { offer, ask } = await askOf()
     const made = setup({ preimage: undefined })
-    const result = made.sheet.show({ origin: SITE, tab: TAB, offer, ask, signal: new AbortController().signal })
+    const result = made.sheet.show({ origin: SITE, tab: TAB, offer, ask, unprotected: false, signal: new AbortController().signal })
     await made.until(() => made.opens.length > 0)
     ;(made.opens[0] as Opened).payment.pay(made.bodyOf().routes[0]?.id as string)
     made.opens[0]?.answer('confirm')
@@ -149,7 +149,7 @@ describe('the sheet for a WebLN payment', () => {
     const { offer, ask } = await askOf()
     expect(offer.deadlineAt).toBe(NOW + 3_600_000)
     const made = setup()
-    const result = made.sheet.show({ origin: SITE, tab: TAB, offer: { ...offer, deadlineAt: NOW + 60_000 }, ask, signal: new AbortController().signal })
+    const result = made.sheet.show({ origin: SITE, tab: TAB, offer: { ...offer, deadlineAt: NOW + 60_000 }, ask, unprotected: false, signal: new AbortController().signal })
     await made.until(() => made.opens.length > 0)
     expect(made.bodyOf().routes).toEqual([])
     made.opens[0]?.answer('reject')
@@ -159,7 +159,7 @@ describe('the sheet for a WebLN payment', () => {
   it('has no row when the person holds no bitcoin', async () => {
     const { offer, ask } = await askOf()
     const made = setup({ holdings: 0n })
-    const result = made.sheet.show({ origin: SITE, tab: TAB, offer, ask, signal: new AbortController().signal })
+    const result = made.sheet.show({ origin: SITE, tab: TAB, offer, ask, unprotected: false, signal: new AbortController().signal })
     await made.until(() => made.opens.length > 0)
     expect(made.bodyOf().routes).toEqual([])
     made.opens[0]?.answer('reject')

@@ -1,0 +1,85 @@
+# ADR-TBD: Deleting a Web3site lists what it added to the browser and removes only what the person ticks
+
+- **Status:** proposed
+- **Date:** 2026-11-05
+- **Type:** product
+- **Decided by:** owner (the principle); AI recommendation for the default of each box, provisional
+
+## Decision
+
+The Delete of a Web3site in Settings > Web3sites always removes the site's own data: its files, browser storage, permissions and
+offline copy. What the site added to the browser is the person's to keep or to remove, item by item. The armed Delete lists every
+integration installed from the site and every extension its declarations installed, one row each with its own box, and each box starts
+unticked. The second press removes the site's data and then only the ticked items, each through the removal its own page uses (the
+integration removal of an install, or the Extensions view's removal). An item that is not ticked stays installed and keeps what it holds
+under its own name: its record, its code grants, its host, the files it runs from, what it asked the IPFS node to keep, and its wallet
+connection and address choices. What it uses that is filed under the site's origin is given back: a dashboard in use keeps the list it
+reads, when the site held it before the Delete, and an installed integration that takes a kind of link stays the active row. A library
+is no row of the question, since it can be neither kept nor removed alone, but the question names it: it goes when no other row of its
+site is left in the browser (a widget counts as a row), with the version of the site the person kept the old one of and the files the
+site ran from, and a line under the rows says whether it goes with what is ticked. The Delete releases only the libraries the question
+named, so one added after it was shown stays. A site whose only install is a library has it named on the armed line and swept by its Delete. A widget
+is the exception, since it runs as the site: the site's permissions, storage and offline copy it used go with the site. An integration the
+site ran for itself alone, never added to the browser, still ends with the site, since it never outlived it. A site that added nothing
+shows the Delete as before.
+
+The unticked default is **provisional**. The owner's words were that removing what was installed from a site is the person's own choice,
+"prompted as optional item-by-item"; that the box starts unticked, so that a press that does not read the rows keeps what the person
+installed, is the reading taken of "optional". A first report of someone who deleted a site and found its integrations still running,
+or the reverse, would settle it.
+
+That the libraries go with the last integration of their site, named on a line and not ticked one by one, is **provisional** too, and
+is put to the owner as an open question: a library has no box because it can be neither kept nor removed alone, and whether it should be
+an item of its own, unticked like the rest, is not settled. The owner's answer would settle it; so would a report of someone who wanted
+a library kept while deleting the last integration of its site. Only the question, the status and the request change if it is answered
+that way: the removal of a library by its id is the one the release already makes.
+
+## Context
+
+Once an integration is installed it is browser-wide: the person added it from the site, and it answers for every site. Deleting the
+site it came from removed it with the site, and left an extension the site had carried, so the two kinds of item were treated
+differently for no reason a person could see. The owner decided that removing them with the site is a choice, not a consequence.
+
+## Alternatives considered
+
+- **Keep removing every integration and every extension with the site.** Rejected: it takes away something the person may rely on
+  everywhere because they no longer want one site's files, and it cannot be undone without finding the site again.
+- **Never remove them with the site; send the person to the Integrations page.** Rejected: a person who does want them gone then has
+  to find each one after the site's row, and with it the name that said where it came from, has left Settings.
+- **One box that removes all of them.** Rejected: the owner asked for item-by-item, and a site that brings a score provider and a
+  tunnel does not make them equally easy to give up.
+- **A separate question after the second press.** Rejected: a third step on a destructive action whose answer the first press can
+  already show.
+
+## Reasoning
+
+The rows answer the only question a person has at this moment, "what else goes?", before the second press, and an unticked box makes
+the press that is not read the safe one for what is installed. The data of the site is still removed whatever is ticked, so the Delete
+keeps its promise that the next visit is a first visit. Reusing the removal each page already has means a ticked item leaves exactly as
+it would from its own page, with nothing of its own running or granted.
+
+## Consequences
+
+- A site's integrations can outlive it in Settings: they are listed in Integrations only, with the site's address as their source.
+- The rest of the Delete spares what a kept integration holds, and what a ticked one still holds while its removal has not run: the files
+  it asked the IPFS node to keep, and its wallet connection and address choices, are not forgotten with the site's, because forgetting an
+  address choice while the grant stays would hand the integration the main address. They are forgotten after the removal that took the
+  integration, and a removal the node's refusal left with files is told without a Try again: Orivon's record of which partition each
+  principal kept files in is retired even when the node refuses (`partitions.retire`), so a second Delete finds no principal that kept
+  anything. Clearing Cached files under Privacy reaches them, and it clears the whole IPFS store, other sites' and integrations' files included.
+- The libraries, the files and the kept version of a site go in a step of their own after the removals (*libraries and files its
+  integrations left*). When it could not finish, the person is told Orivon tries again at its next start, except for a site that is not on the list below (a library added after the question stays, the entry could not be saved, or there is no list): the person is then told Orivon does not try again at its start, and that deleting the site again tries once more, but only while the site is still listed in Settings, since a library row is shown nowhere and the site leaves the list unless it is pinned. It does so for the sites written down
+  as owed a release (`releases-owed.json`: a release that answered stuck or was cut short, from a Delete or from the Integrations page, and an install that was cut short with its files pinned for a site that held no row; an install writes the site down only when it holds no row and the rows were read whole, and takes the entry back before it adds a row of the site, so a library kept alone is not released by it; the list changes in memory only once its file holds the change, and an install of a site that is on the list and cannot come off it is refused, whatever it holds. A Delete releases the libraries the question named, and leaves one added after the question was shown or while the Delete waited its turn. The one case left is a row that cannot be read and is not kept through a save made by a session that did not read the rows whole: the site then holds only its libraries, and closing it takes keeping unreadable rows through a save), and
+  never by looking at what the registry holds, since a library added alone from a site kept offline looks the same as a leftover and a
+  registry that did not load looks empty to every site; it does nothing when `installed.json` was not read whole. The words go on the list
+  when the first list read after the answer no longer shows the site, since its panel goes with it, and are dropped when it still does.
+- A kept widget starts over like the site's next visit, since it runs as the site and the site's data is what the Delete removes.
+- The wait for the second press is longer for a site that has rows, and each tick starts it over.
+- A kept extension keeps looking at the site it came from for new versions, as it did before; the site's data being gone does not
+  stop that.
+
+## Reversibility
+
+- **Cost to reverse:** cheap. The default of each box is a line; removing the rows returns to a Delete that removes everything.
+- **What would make us revisit:** a report that people tick nothing and later cannot find what stayed, which would point to ticked as
+  the default or to a note on the list after the Delete.

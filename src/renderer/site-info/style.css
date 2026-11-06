@@ -4,12 +4,13 @@
    (../settings/style.css's own header explains why that is the
    established pattern here, not a Rule 3 violation: design DATA, not
    logic). --waccent is the SAME value style.css defines.
-   --wlevel1..4 (Web3 Score shield colours) and the .web3-shield* rules
-   below are the SAME literal copy of ../styles/web3-level.css, for the
-   identical reason -- see that file's own header. The shield is coloured
-   by level, never by connection state: `connectionRow`'s secure/insecure/
-   cached class is for the text label only (main-view.ts's
+   The Web3 Score shield's colours (--wlevel1..4) and the shield's rules are
+   not copied: web3-marks.css is the one definition every entry imports. The
+   shield is coloured by level, never by connection state: `connectionRow`'s
+   secure/insecure/cached class is for the text label only (main-view.ts's
    connectionLabel). */
+
+@import '../pages/shared/web3-marks.css';
 
 :root {
   --wbg: #e5e5ec;
@@ -23,18 +24,8 @@
   --wwarn-bg: color-mix(in srgb, var(--wwarn) 12%, transparent);
   --wok: #15803d;
   --wlink: var(--waccent);
-  --wlevel1: #b91c1c;
-  --wlevel2: #ea580c;
-  --wlevel3: #ca8a04;
-  --wlevel4: #15803d;
   color-scheme: light dark;
 }
-
-.web3-shield { transition: color 500ms ease; }
-.web3-shield[data-level='1'] { color: var(--wlevel1); }
-.web3-shield[data-level='2'] { color: var(--wlevel2); }
-.web3-shield[data-level='3'] { color: var(--wlevel3); }
-.web3-shield[data-level='4'] { color: var(--wlevel4); }
 
 /* The four risk levels a consent row is drawn at: Low grey, Medium amber, High red, Severe black on red with a stop icon.
    There is no green: a prompt never says a grant is safe. These are not the Web3 Score's colours (--wlevel1..4), which
@@ -346,7 +337,7 @@ hr {
 }
 /* Level colours (Website L1-L4, Delivery D1-D3): each met rung takes its
    OWN level's colour, never a single uniform "met" green -- these are the
-   same --wlevel1..4 tokens the shield paints itself with (copied above). */
+   same --wlevel1..4 tokens the shield paints itself with (web3-marks.css). */
 .rung.met.level-1 { background: color-mix(in srgb, var(--wlevel1) 10%, transparent); }
 .rung.met.level-1 .rung-badge { background: var(--wlevel1); color: white; }
 .rung.met.level-2 { background: color-mix(in srgb, var(--wlevel2) 10%, transparent); }

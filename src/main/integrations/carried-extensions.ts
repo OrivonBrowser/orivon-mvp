@@ -50,6 +50,11 @@ export interface HeldCarried {
   readonly publisher?: Publisher
 }
 
+/** The extensions installed from `origin`'s declarations, once each, in the order the browser lists them: what a person is offered to take away with the site. */
+export function extensionsCarriedFrom (held: readonly HeldCarried[], origin: string): ReadonlyArray<{ readonly id: string, readonly name: string }> {
+  return held.filter((each) => each.origin === origin).map(({ id, name }) => ({ id, name }))
+}
+
 export type CarriedInstall =
   | { readonly installed: true }
   | { readonly installed: false, readonly declined: boolean, readonly reason: string }

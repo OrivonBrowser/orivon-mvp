@@ -11,6 +11,7 @@ import type { HealthSettingKey } from '../integrations/builtin-health.js'
 import { engineSourceOver, enginesSignature } from '../integrations/builtins/search.js'
 import { mirrorBuiltins } from '../integrations/seed-builtins.js'
 import { publishIntegrationHealth } from '../registry.js'
+import { modelsSlot } from '../registry-models.js'
 import type { SubsystemContext } from '../registry.js'
 import type { SettingsStore } from '../settings/settings-store.js'
 import { ipfsNode } from '../verifier/ipfs-node-subsystem.js'
@@ -69,6 +70,7 @@ export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext, s
     hosted: (principal) => ctx.integrationHost?.lifetime.conditionOf(principal),
     stopOf: (principal) => integrations.grants.get(principal)?.stopped,
     nodeCondition: nodeConditions.failingOf,
+    modelCondition: (rowId) => modelsSlot.get(ctx)?.conditionOf(rowId),
     paymentCondition: paymentsFeed.stuckOf,
     onChange: (listener) => {
       const stops = [
@@ -80,6 +82,7 @@ export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext, s
         walletHealth.onChange(listener),
         integrations.onChange(listener),
         nodeConditions.onChange(listener),
+        modelsSlot.get(ctx)?.onChange(listener) ?? (() => {}),
         paymentsFeed.onChange(listener),
         ctx.integrationHost?.lifetime.onChange(listener) ?? (() => {})
       ]

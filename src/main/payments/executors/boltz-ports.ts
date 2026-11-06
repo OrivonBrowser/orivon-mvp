@@ -5,10 +5,11 @@
 import type { BtcPort, SignPort } from './ports.js'
 import type { Payer } from './executor.js'
 
-/** A transaction that touched an address, and what it changed there in satoshis. */
+/** A transaction that touched an address, what it changed there in satoshis, and the height of the block that has it, or null while it is only in a mempool. */
 export interface AddressTouch {
   readonly txid: string
   readonly sats: number
+  readonly height: number | null
 }
 
 /** An output of an address the node lists as unspent. */
@@ -37,8 +38,12 @@ export interface SwapServicePort {
 export interface RefundSignPort {
   /** The 33-byte public key of the wallet's refund key at `index`. */
   refundKey: (index: number, payer: Payer, signal: AbortSignal) => Promise<Uint8Array>
-  /** The finished transaction of a refund PSBT signed with the refund key at `index`, after the person confirmed it on the payer's tab, or over the wallet's activity page when there is none. */
-  refund: (psbt: Uint8Array, index: number, payer: Payer, signal: AbortSignal) => Promise<Uint8Array>
+  /**
+   * The finished transaction of a refund PSBT signed with the refund key at `index`, after the person confirmed it on the payer's tab, or over
+   * the wallet's activity page when there is none. `payeePath` is the derivation path of the address the PSBT pays, which the wallet proves is
+   * the Account's own; left out, the PSBT pays the address the wallet pays from.
+   */
+  refund: (psbt: Uint8Array, index: number, payer: Payer, signal: AbortSignal, payeePath?: string) => Promise<Uint8Array>
 }
 
 export interface BoltzPorts {

@@ -192,13 +192,21 @@ describe('a Bitcoin deposit held before it is sent', () => {
   it.each([
     ['the vault was retired', (r: Awaited<ReturnType<typeof held>>['r']) => { r.node.vaults = [vault('BTC', { address: 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq' }), vault('ETH')] }],
     ['trading was paused', (r: Awaited<ReturnType<typeof held>>['r']) => { r.node.vaults = [vault('BTC', { chainTradingPaused: true }), vault('ETH')] }],
-    ['the chain was halted', (r: Awaited<ReturnType<typeof held>>['r']) => { r.node.vaults = [vault('BTC', { halted: true }), vault('ETH')] }],
-    ['it was signed long ago', (r: Awaited<ReturnType<typeof held>>['r']) => { r.clock.now += 11 * 60_000 }]
-  ])('is not sent when %s', async (_name, change) => {
+    ['the chain was halted', (r: Awaited<ReturnType<typeof held>>['r']) => { r.node.vaults = [vault('BTC', { halted: true }), vault('ETH')] }]
+  ])('is not sent when %s, waits right after signing, and ends unsent once nothing could still be about to show', async (_name, change) => {
     const { r, executor, state } = await held()
     change(r)
-    const next = await executor.advance(state, r.signal)
-    expect(next.phase).toBe('failed')
+    // Right after signing nothing says the bytes were not sent (a crash can come between a first send and its save), so the leg waits.
+    expect(await executor.advance(state, r.signal)).toEqual(state)
+    r.clock.now = NOW + REFUSAL_GRACE_MS + 1
+    expect((await executor.advance(state, r.signal)).phase).toBe('failed')
+    expect(r.btc.world.sent).toHaveLength(0)
+  })
+
+  it('is not sent when it was signed long ago', async () => {
+    const { r, executor, state } = await held()
+    r.clock.now += 11 * 60_000
+    expect((await executor.advance(state, r.signal)).phase).toBe('failed')
     expect(r.btc.world.sent).toHaveLength(0)
   })
 
@@ -213,30 +221,67 @@ describe('a Bitcoin deposit held before it is sent', () => {
   })
 })
 
+describe('a Bitcoin deposit whose sends the node refuses or leaves unanswered', () => {
+  async function held () {
+    const r = thorRig()
+    const executor = r.executor()
+    const state = await executor.start(await r.confirm({ from: BITCOIN_ASSET, to: ETH, amount: WEI }, ETH_DESTINATION), r.signal) as ThorchainState
+    return { r, executor, state }
+  }
+
+  it('ends a grace after its signature however often a refused send was tried meanwhile, a refusal being no send', async () => {
+    const { r, executor, state } = await held()
+    r.btc.world.sendError = new PortError('rejected')
+    for (const at of [200_000, 400_000, 590_000]) {
+      r.clock.now = NOW + at
+      expect(await executor.advance(state, r.signal)).toEqual(state)
+    }
+    r.clock.now = NOW + REFUSAL_GRACE_MS + 1
+    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'failed', swap: state.swap })
+    expect(r.btc.world.sent).toHaveLength(0)
+  })
+
+  it('is stamped by a send that timed out, and ends a grace after that send and not before', async () => {
+    const { r, executor, state } = await held()
+    r.btc.world.sendError = new PortError('unknown')
+    r.clock.now = NOW + 400_000
+    const tried = await executor.advance(state, r.signal)
+    expect(tried).toMatchObject({ phase: 'signed', broadcastAt: NOW + 400_000 })
+    r.btc.world.sendError = new PortError('rejected')
+    r.clock.now = NOW + 400_000 + REFUSAL_GRACE_MS
+    expect(await executor.advance(tried, r.signal)).toEqual(tried)
+    r.clock.now += 1
+    expect((await executor.advance(tried, r.signal)).phase).toBe('failed')
+  })
+})
+
 describe('a Bitcoin deposit given up when the site stops accepting the payment', () => {
   async function held () {
     const r = thorRig()
     const executor = r.executor()
     const state = await executor.start(await r.confirm({ from: BITCOIN_ASSET, to: ETH, amount: WEI }, ETH_DESTINATION), r.signal) as ThorchainState
-    return { r, executor, state, late: { ...state, signedAt: NOW - REFUSAL_GRACE_MS - 1 } }
+    return { r, executor, state }
   }
 
   it('is failed, with its swap kept and nothing sent, when the network does not know the bytes', async () => {
-    const { r, executor, late } = await held()
-    const gone = await executor.abandon?.(late, r.signal)
-    expect(gone).toMatchObject({ phase: 'failed', txid: late.txid, swap: late.swap })
+    const { r, executor, state } = await held()
+    r.clock.now = NOW + REFUSAL_GRACE_MS + 1
+    const gone = await executor.abandon?.(state, r.signal)
+    expect(gone).toMatchObject({ phase: 'failed', txid: state.txid, swap: state.swap })
     expect(gone?.failure).toMatch(/before it was sent/)
     expect(r.btc.world.sent).toHaveLength(0)
   })
 
   it('is left as it is when the network holds the bytes, waits inside the grace and when the node cannot say, and refuses a leg that is not its own', async () => {
-    const { r, executor, state, late } = await held()
-    expect(await executor.abandon?.({ ...state, signedAt: NOW - REFUSAL_GRACE_MS }, r.signal)).toBeUndefined()
+    const { r, executor, state } = await held()
+    r.clock.now = NOW + REFUSAL_GRACE_MS
+    expect(await executor.abandon?.(state, r.signal)).toBeUndefined()
+    r.clock.now += 1
     r.btc.port.confirmations = async () => { throw new PortError('unavailable') }
-    expect(await executor.abandon?.(late, r.signal)).toBeUndefined()
+    expect(await executor.abandon?.(state, r.signal)).toBeUndefined()
     r.btc.port.confirmations = async (txid) => r.btc.world.confirmations.get(txid) ?? null
     r.btc.world.confirmations.set(state.txid, 0)
-    expect(await executor.abandon?.(late, r.signal)).toEqual(late)
-    await expect(executor.abandon?.({ ...late, executor: 'uniswap' }, r.signal)).rejects.toBeInstanceOf(LegError)
+    expect(await executor.abandon?.(state, r.signal)).toEqual(state)
+    await expect(executor.abandon?.({ ...state, executor: 'uniswap' }, r.signal)).rejects.toBeInstanceOf(LegError)
   })
 })

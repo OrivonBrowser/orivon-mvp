@@ -324,6 +324,7 @@ last run. All three launch Electron headless, like `test:e2e`.
 | [`e2e-qa-visual-loading`](../../test/qa/e2e-qa-visual-loading.test.ts) | Integrations > Loading (the load order) and what it sets, in light and in dark, with the same checks as `e2e-qa-visual`: the table at its default order, a row lifted mid-drag with the drop line, and the HTTP row switched on; the line Settings > Web3 shows for the order; the site info's Loaded from block, its Load from page and the block with a source that failed first; the line that names a second source that sent different bytes; a name loaded from its server record (the red Unprotected mark) and the page that offers a server set to Ask; and a site held back from its server (the question and the holding page) |
 | [`e2e-qa-visual-integrations`](../../test/qa/e2e-qa-visual-integrations.test.ts) | The question panel in light and in dark, with the same checks as `e2e-qa-visual`: a row of each risk level with the asker's score badge, the panel with a severe row on and a double-press button half pressed, and a pick-one list |
 | [`e2e-qa-visual-tunnels`](../../test/qa/e2e-qa-visual-tunnels.test.ts) | The tunnel list of a website with "Always use for this site" off and on, the question about tabs that keep their own tunnel with a list long enough to scroll, and an installed tunnel integration with the longest name a declaration may carry, in light and in dark, with the same checks as `e2e-qa-visual`: Settings > Tunnels with the tunnel as the default tunnel's third choice named with the site it came from, the box that says what Orivon's own requests then depend on, and the site info popover's tunnels page listing it beside Nym and the proxy |
+| [`e2e-qa-visual-update-button`](../../test/qa/e2e-qa-visual-update-button.test.ts) | The new tab's "Update Orivon" button at the page's top left, over the Orivon picture and over none, in light and in dark, with the same checks as `e2e-qa-visual` |
 | [`e2e-qa-visual-extensions-integrations`](../../test/qa/e2e-qa-visual-extensions-integrations.test.ts) | The Site access card on the details page of an extension in light and in dark, with the same checks as `e2e-qa-visual`: the choice for all sites, and for a list of sites with two sites listed and a refused one under the field |
 | [`e2e-qa-visual-built-in-nodes`](../../test/qa/e2e-qa-visual-built-in-nodes.test.ts) | The Network nodes list of orivon://integrations as the browser ships it, on a fresh profile with nothing seeded, in light and in dark, with the same checks as `e2e-qa-visual`: the built-in THORChain node as one row under its own code, said to ship with the browser and to be working |
 | [`e2e-qa-visual-integration-entry`](../../test/qa/e2e-qa-visual-integration-entry.test.ts) | The page of one installed integration in light and in dark, with the same checks as `e2e-qa-visual`: who offered it, its verified badge, health, grants, what it uses and who answers each, and the switch for private windows |
@@ -446,7 +447,7 @@ own D-Bus session, with `--ozone-platform=wayland`), driving the button with rea
 window's pixels from the compositor; the main process can log `visibilityState` and a `requestAnimationFrame`
 that never fires. A spec pins the cause it can see (the structure of the window's children) instead, or launches the
 shell with nothing driving the pages and reads them through the main process's own inspector, as
-`test/window/e2e-chrome-shown.test.ts` does for the chrome left hidden by a full-width overlay over a resized window.
+`test/window/e2e-chrome-shown.test.ts` does for the chrome left hidden by a full-width overlay over a resized window, or by a question, a bar or a popup over a loading screen, in a window resized or not.
 
 `scripts/probe-view-visibility.mjs` is that recipe for every view put into a window, with no Playwright: it launches
 the built shell (build it first) on a throwaway profile with `--inspect` on the main process alone, which does
@@ -578,9 +579,11 @@ terminal (the same README, section Live sessions).
 
 **The scheduled checkpoint refresh.** [`refresh-eth-checkpoint.yml`](../../.github/workflows/refresh-eth-checkpoint.yml)
 runs every Monday and Thursday (and on demand): it reads a finalized checkpoint with
-`scripts/refresh-eth-checkpoint.mjs`, pushes `automation/eth-checkpoint` and opens, or updates, one pull request.
-A pull request opened with the workflow's `GITHUB_TOKEN` starts no `pull_request` workflow, so the workflow
-dispatches `ci.yml` on the branch, and that run's `check` appears on the pull request. It needs the repository
+`scripts/refresh-eth-checkpoint.mjs`, pushes `automation/eth-checkpoint`, opens or updates one pull request, and
+merges it once its `check` and `e2e` pass. GitHub holds the `pull_request` runs of a pull request opened with the
+workflow's `GITHUB_TOKEN` until they are approved, and only they satisfy `main`'s required `check`, so the workflow
+approves them; when `main` moved past the branch meanwhile, it rebuilds the branch on `main` and goes again, three
+times at most. A run that stops leaves the pull request open and says why on its page. It needs the repository
 setting Actions > General > "Allow GitHub Actions to create and approve pull requests"; with it off, the branch
 is pushed and the run fails with that message.
 

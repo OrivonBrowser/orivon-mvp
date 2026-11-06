@@ -28,6 +28,8 @@ import { createSwarmProvider } from './builtin-providers/swarm.js'
 import { createWeb3ScoreProvider } from './builtin-providers/web3-score.js'
 import { isConnectionLevel, type ConnectionSource } from './connection-levels.js'
 import { createHostedProviders, servedByRoutes } from './hosted-providers.js'
+import { installModels } from './install-models.js'
+import type { ModelInputs } from './install-models.js'
 import { createRegistryProviders } from './registry-providers.js'
 import { answersGroup } from './standard-router.js'
 import type { StandardsService } from './standards-service.js'
@@ -39,6 +41,8 @@ export interface InstallStandardsInputs {
   readonly verifier: BuiltinVerifier
   /** How the nodes of the main process reach the network; without it they do not answer. */
   readonly nodes?: NodeSources
+  /** What the person's model connections are given of the browser; without it there are none. */
+  readonly models?: ModelInputs
   readonly now?: () => number
 }
 
@@ -52,7 +56,7 @@ function cryptoCodesOn (ctx: SubsystemContext, browserOnly: (code: string) => bo
 }
 
 /** Adds the providers the browser ships, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`. Throws when the standards have not started. */
-export function installStandards (ctx: SubsystemContext, { websiteScore, connectionScores, verifier, nodes, now = Date.now }: InstallStandardsInputs): void {
+export function installStandards (ctx: SubsystemContext, { websiteScore, connectionScores, verifier, nodes, models, now = Date.now }: InstallStandardsInputs): void {
   const standards = ctx.standards
   if (standards === undefined) throw new Error('the standards have not started')
   // Read at each call: the routes may be published after the standards.
@@ -102,6 +106,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
     const table = createRegistryProviders({ integrations: ctx.integrations, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code), hosted: hosted.providerFor, shared: (entry) => entry.type === 'crypto' && Object.hasOwn(WALLET_PROVIDER_BY_CODE, entry.key) ? WALLET_PROVIDER_BY_CODE[entry.key] : undefined, skip: (principal) => lifetime()?.skipped(principal) === true, scoped: (code, caller, wide) => ctx.onTheFly?.providersFor(code, caller, wide) ?? [] })
     for (const [row, provider] of Object.entries(BUILTIN_ROW_PROVIDERS)) table.bind(row, provider)
     for (const node of made) table.bind(node.rowId, node.provider.id)
+    if (models !== undefined) installModels(ctx, standards, (row, provider) => table.bind(row, provider), models)
     standards.providers.govern(table)
     exposeRoutingForTests({
       addProvider: (id, code) => { standards.providers.add({ id, name: id, where: 'this computer', codes: [code], call: async () => id }) },

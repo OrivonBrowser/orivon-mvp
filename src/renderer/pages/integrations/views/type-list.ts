@@ -1,9 +1,10 @@
 // The generic list of a type: its name and one line, then the rows of each group under the heading of their key, in
 // the person's order. An ordered group's rows are moved by their grip or by Alt+Up / Alt+Down; a group that can go
-// back to what the browser ships says so under its rows. Another view for a type replaces this one (`TYPE_VIEWS`).
+// back to what the browser ships says so under its rows. A row stored under another key that serves the group's code is
+// listed after the group's own rows, as the same row. Another view for a type replaces this one (`TYPE_VIEWS`).
 import { h, replaceChildren } from '../../shared/dom.js'
 import { installListDrag } from '../../shared/drag-list.js'
-import { dropIndex, groupsOf, movedWords, nudgedIndex, rowsOf } from '../model.js'
+import { dropIndex, groupsOf, movedWords, nudgedIndex, rowsOf, servedRowsOf } from '../model.js'
 import type { IntegrationGroup, IntegrationRow, PageContext, RowParts, TypeInfo, TypeView } from '../types.js'
 import { command } from './command.js'
 import { integrationRow } from './row.js'
@@ -74,7 +75,7 @@ function makeMovable (list: HTMLElement, rows: readonly IntegrationRow[], ctx: P
   drags.push(installListDrag({
     pane: list,
     // The drop line is a child of the list too, so the rows are asked for by their class.
-    rows: () => [...list.querySelectorAll<HTMLElement>(':scope > .irow')],
+    rows: () => [...list.querySelectorAll<HTMLElement>(':scope > .irow:not(.served-row)')],
     idOf: (element) => element.dataset['rowKey'] ?? '',
     handle: '.drag-grip',
     enabled: () => true,
@@ -92,13 +93,16 @@ function makeMovable (list: HTMLElement, rows: readonly IntegrationRow[], ctx: P
 
 function groupSection (group: IntegrationGroup, ctx: PageContext, parts: RowParts): HTMLElement {
   const rows = rowsOf(ctx.snapshot, group)
-  const list = h('ul', { className: 'rows', role: 'list' }, ...rows.map((row) => integrationRow(row, group, rows, ctx, parts)))
+  const served = servedRowsOf(ctx.snapshot, group)
+  const list = h('ul', { className: 'rows', role: 'list' },
+    ...rows.map((row) => integrationRow(row, group, rows, ctx, parts)),
+    ...served.map((row) => integrationRow(row, group, rows, ctx, parts, true)))
   list.setAttribute('aria-label', group.heading ?? 'Integrations')
   if (parts.controlWidth !== undefined) list.style.setProperty('--control-width', `${parts.controlWidth}px`)
   if (group.kind === 'ordered' && rows.length > 1) makeMovable(list, rows, ctx)
   return h('section', { className: 'group' },
     group.heading === null ? null : h('h3', { className: 'group-head', textContent: group.heading }),
-    rows.length === 0 ? (group.answeredBy === undefined ? emptyKey(group, ctx) : h('div', { className: 'empty-key answered-by', textContent: `Answered by ${group.answeredBy}` })) : list,
+    rows.length === 0 && served.length === 0 ? emptyKey(group, ctx) : list,
     group.canGoBack ? h('div', { className: 'group-foot' }, backButton(group, ctx)) : null)
 }
 

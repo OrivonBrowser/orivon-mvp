@@ -115,6 +115,15 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'IPFS_0_1.pin': 'writes',
   'IPFS_0_1.unpin': 'writes',
   'IPFS_0_1.pins': 'writes',
+  'IPFS_0_2.get': 'sends',
+  'IPFS_0_2.stat': 'sends',
+  'IPFS_0_2.add': 'writes',
+  'IPFS_0_2.pin': 'writes',
+  'IPFS_0_2.unpin': 'writes',
+  'IPFS_0_2.pins': 'writes',
+  'IPFS_0_2.importBegin': 'writes',
+  'IPFS_0_2.importChunk': 'writes',
+  'IPFS_0_2.importEnd': 'writes',
   'NAMES_0_1.resolve': 'sends',
   'NOSTR_0_1.getPublicKey': 'free',
   'NOSTR_0_1.signEvent': 'free',
@@ -127,6 +136,10 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'PASSWORD_0_1.remove': 'writes',
   // The browser answers it itself, through orivon.pay: no integration can provide it.
   'PAY_0_1.request': 'free',
+  // The conversation reaches the model of the provider the person ordered, not a party the argument names, but it is everything the caller holds
+  // and a provider is a third party: a type that holds keys is refused it and the prompt names the channel.
+  'LLM_0_1.models': 'free',
+  'LLM_0_1.respond': 'sends',
   'SWARM_0_1.get': 'sends',
   'THORNODE_NET_0_1.quote': 'free',
   'THORNODE_NET_0_1.inboundAddresses': 'free',
@@ -147,6 +160,9 @@ export const CHANNEL_WORDS: Readonly<Record<string, string>> = {
   'GNOSIS_NET_0_1.broadcast': 'Can send data out through Gnosis (broadcast)',
   'IPFS_0_1.read': 'Can send what it sees out through IPFS reads',
   'IPFS_0_1.store': 'Can send data out through IPFS (add)',
+  'IPFS_0_2.read': 'Can send what it sees out through IPFS reads',
+  'IPFS_0_2.store': 'Can send data out through IPFS (add, import)',
+  'LLM_0_1.respond': 'Can send what it sees out through your AI model',
   'NAMES_0_1.resolve': 'Can send what it sees out through name lookups',
   'PASSWORD_0_1.keep': 'Can send data out through saved passwords (save and forget)',
   'SWARM_0_1.read': 'Can send what it sees out through Swarm reads'

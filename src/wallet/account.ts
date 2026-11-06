@@ -36,7 +36,16 @@ export interface SignRequest {
   readonly payloadType: string
   readonly payload: Uint8Array
   readonly context: SignContext
+  /**
+   * Bitcoin only: receive indexes of the request's own account, beside the request's own index, whose coins this PSBT may spend. The
+   * browser's payments name them (the addresses the wallet took for the person's own receiving); no page's request carries the field, and
+   * the signer signs an input at one only after deriving the key there and finding it is the one the input pays to.
+   */
+  readonly ownIndexes?: readonly number[]
 }
+
+/** The most indexes one request names: as many as a wallet keeps for one code. */
+export const MAX_OWN_INDEXES_PER_REQUEST = 100
 
 export const CIPHER_SCHEME = 'nip44-v2'
 export const CIPHER_DIRECTIONS = ['encrypt', 'decrypt'] as const

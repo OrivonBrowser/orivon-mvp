@@ -67,6 +67,8 @@ export interface StandardsService {
   observe (outcomes: ProviderOutcomes | undefined): void
   /** Where the router finds the daily budgets of metered groups, asked at each call; a metered call is `unavailable` until it answers. */
   budgetsFrom (source: (() => UseBudgets | undefined) | undefined): void
+  /** Tells the router whether a call that missed a provider paid by subscription may go on to one paid per request. The router asks at each call; until this is called, it may not. */
+  allowPerRequestFallback (allowed: (() => boolean) | undefined): void
 }
 
 export interface StandardsServiceOptions {
@@ -130,7 +132,8 @@ export function createStandardsService ({ registry = liveRegistry(), now = Date.
   const providers = createProviderBook(registry.view)
   let watching: ProviderOutcomes | undefined
   let budgets: (() => UseBudgets | undefined) | undefined
-  const router = createStandardRouter({ registry: registry.view, providers, now, tracker, outcomes: () => watching, budgets: () => budgets?.() })
+  let perRequest: (() => boolean) | undefined
+  const router = createStandardRouter({ registry: registry.view, providers, now, tracker, outcomes: () => watching, budgets: () => budgets?.(), fallbackToPerRequest: () => perRequest?.() === true })
   return {
     registry,
     view: registry.view,
@@ -141,6 +144,7 @@ export function createStandardsService ({ registry = liveRegistry(), now = Date.
     providers,
     served: createServedNotes(),
     observe: (outcomes) => { watching = outcomes },
-    budgetsFrom: (source) => { budgets = source }
+    budgetsFrom: (source) => { budgets = source },
+    allowPerRequestFallback: (allowed) => { perRequest = allowed }
   }
 }

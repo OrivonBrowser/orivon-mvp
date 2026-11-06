@@ -375,6 +375,9 @@ orivon.secrets.decrypt(ciphertext)   // => Promise<Uint8Array>  'invalid' for by
 orivon.trust.websiteScore(address)   // => Promise<{ provider: string | null, level: 1 | 2 | 3 | 4 | null }>
                                       //   the provider's judged Website level for the content `address`
                                       //   names; needs the `trust.score` grant
+orivon.trust.mark(of)                // => Promise<{ graded, level?, provider?, providerMarks? }>
+                                      //   what an <orivon-mark of> element would draw for `of`, in the
+                                      //   one shape every provider answers in; needs the `trust.score` grant
 
 // --- web: other sites' documents ---
 orivon.web.openContext(origin)       // => Promise<WebContext>  an empty, never-displayed document AS that
@@ -428,6 +431,57 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 > about the sites the person has opened. The provider sees the same hash-bucket requests
 > `web3-score-provider.md` describes, now also when an app asks, and the grant says so to the
 > person. This bounds this build of Orivon.
+>
+> **`<orivon-mark>` ([`ADR-TBD`](../decisions/ADR-TBD-a-web3site-places-a-web3-mark-the-browser-draws.md)) puts the browser's Web3 mark in a page's own HTML.** An app holding
+> `trust.score` writes `<orivon-mark of="ipfs://bafy...">` where it wants the mark. The browser draws
+> it there, asks the person's Web3 Score providers what to show for the subject `of` names, and draws
+> what the lead provider resolves (the first, in the person's order, that judged it). `of` is
+> required: an address as `websiteScore` reads it, or an identifier `<type>:<value>` of a type
+> `web3-score-provider.md` section Identifiers lists for a website (`cid`, `sha256`, `arw`, `btmh`,
+> `btih`), at most 2048 characters. `size` is `s` or `m` (default `m`). `mark` optionally names a mark
+> id (`web2`, `web25`, `web3`, or an id a provider's marks define) the page would like drawn beside the
+> graded one: it is honoured only when the resolution yields exactly that mark (a matching graded id draws the resolution unchanged; a matching added id draws that added mark alone beside the graded one), and otherwise the
+> element draws what the resolution yields, never the requested one. The page sets nothing else about
+> the mark: its colours, label and shape are the browser's and the provider's. The element works in a
+> tab's top frame only (a frame inside a page, a `<webview>` guest and an extension's page leave it as
+> written); its own content is for a browser that does not know it, and Orivon does not draw it. At
+> most 64 distinct subjects of a document are resolved; an element past them draws the neutral mark. A
+> change to `size` or `mark` asks nothing; a change to `of` names a new subject.
+>
+> **What is drawn has no rule of Orivon's own.** The graded mark follows the judged level alone, Web2
+> for 1, Web2.5 for 2 and 3, Web3 for 4, Web2 included, in the provider's own look of it once the client reads its
+> `marks.json`, with the mark its evaluation names beside it
+> (`web3-score-provider.md` section Which mark draws a verdict). Web? is drawn only when no provider
+> judged the subject: none on, no evaluation, no answer, a name that did not resolve, a level not
+> counted at that address (the cases `websiteScore` answers `level: null`), or an element past the 64-subject cap or the origin's allowance; and by every element of a
+> page with no live `trust.score` grant, which asks no provider and fires no event. Unprotected is
+> about how a page itself was served and is never placeable. Any provider's warning that names the subject draws the red "!" on the element and is listed in the card; the result below does not carry it (*provisional*: the owner may add an optional `warned`). The tooltip, the accessible name and the
+> card name the provider.
+>
+> **A granted page can read the result, in one shape.** `orivon.trust.mark(of)` and the bubbling
+> `orivon-mark-change` `CustomEvent` on the element (`detail`; fired when the result first arrives
+> and each time it changes) carry `{ graded: 'web3' | 'web25' | 'web2' | 'unscored', level?: 1 | 2 | 3
+> | 4, provider?: string, providerMarks?: { id, label }[] }`. The shape is the same for every provider
+> and whatever its mark looks like; a provider's styling never changes it. `level` and `provider` are
+> present when a provider judged the subject, and `providerMarks` lists the marks that verdict adds
+> beside the graded one (an id and a plain label of at most 12 characters). `orivon.trust.mark` rejects `denied`
+> with no live grant, `invalid` for a value that is not a string, and `limit` past the allowance
+> `websiteScore` shares; any other failure resolves `unscored`. The provider's name is a fingerprint
+> of the person's settings, which is why the result needs the grant.
+>
+> **The drawing is the browser's, and a real mark is checked by a press.** The browser draws into a
+> closed shadow root on a span it makes inside the element, so a page cannot restyle or redraw the
+> mark or reach its pixels through the DOM. That is hardening of the drawing, not of the result:
+> the grant is the gate. A page can always hide, cover, distort or starve the mark of events through
+> an ancestor, stacking, a capture-phase listener or `pointer-events`, and can draw a look-alike
+> with its own CSS. A click, Enter or Space of the person on a real mark opens a card at the
+> toolbar's own mark, for a resolved and a neutral element alike, naming the subject, the provider
+> and the page that placed it; a script's click opens nothing. A mark that opens nothing is not
+> the browser's (`security-model.md`, the T-TBD row on page-drawn Web3 marks). Top frame only and the 64-subject cap bound this build of Orivon.
+>
+> **An element asks as `websiteScore` does.** Its lookups share the origin's allowance and per-origin
+> client with `websiteScore`, the provider sees the same hash-bucket requests, and the page's markup
+> alone now triggers them, with no script call. The grant says so to the person.
 
 > **`devices.hid` (ADR-0068) lets an app use the USB HID devices its manifest names, through the
 > web-standard `navigator.hid` in its own page.** There is no `orivon.*` member: Chromium does the
@@ -529,16 +583,18 @@ if (net) {
   the person switched off is declined the same way, for that group alone, until the page's last document closes:
   asking for it again resolves without it, `null` when nothing else of the code is granted, and draws no question. One frame has one question open at
   a time, so an `orivon.use` that would ask while the frame's earlier question is unanswered rejects `'limit'`.
-- A call on a handle rejects `'invalid'` when its arguments or the integration's result break the shape the
-  standard defines, `'denied'` after the person revoked the grant (the handle stays, its functions fail),
-  `'unavailable'` when the integration that answered has gone or cannot answer now, and `'timeout'` when the
+- A call on a handle rejects `'invalid'` when its arguments break the shape the standard defines, `'denied'`
+  after the person revoked the grant (the handle stays, its functions fail), `'unavailable'` when the
+  integration that answered has gone, cannot answer now or answers something that breaks the shape the standard
+  defines (the browser then asks the next provider), and `'timeout'` when the
   deadline the browser set for that function passed. A page cannot lengthen a deadline.
 - A function the standard declares as **streaming** returns a `CodeStream` at once, not a promise: an async
   iterable of items as the provider sends them, a `result` promise of the final value, and `cancel()`. The
   browser checks every item and the final value against the shapes the standard declares. A failure ends the
   stream: the read in progress and `result` reject with it, the iteration is over, and items already delivered
   stay delivered. A malformed item or final value is `'invalid'`; a stream that waits too long for an item, or
-  runs too long, is `'timeout'`; an item or a stream past its bytes is `'limit'`. `cancel()` (or leaving a
+  runs too long, is `'timeout'`; an item or a stream past its bytes is `'limit'`. An installed integration
+  that sends such an item or final value ends its stream `'unavailable'` instead, as it does for any answer of the wrong shape. `cancel()` (or leaving a
   `for await` loop) ends the iteration with no error and rejects `result` `'closed'`, and reaches the provider.
   A stream takes no input once started, and counts as one call in flight until it ends.
 - A stream is read as the page reads it: the browser reads the first item when it opens the stream (a provider that fails
