@@ -24,6 +24,7 @@ import type { BuiltinVerifier } from '../standards/builtin-providers/environment
 import { createEthProvenRead } from '../standards/builtin-providers/eth-net.js'
 import type { StandardRouter } from '../standards/standard-router.js'
 import { paymentsBitcoinAddresses, paymentsFreshBitcoin, paymentsSpendableBitcoin } from '../wallet/bitcoin-own-coins.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
 import { boltzTestUrl } from '../verifier/test-seam.js'
 import { providePaymentsFeed } from '../wallet/payments-feed.js'
 import { walletReaders } from '../wallet/wallet-readers.js'
@@ -135,7 +136,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
   }
   const portsFor = (origin: string): ThorchainPorts => createThorchainPorts(routerDeps())(origin)
   const boltzPortsFor = (origin: string): BoltzPorts => createBoltzPorts(routerDeps())(origin)
-  const boltzSwaps = openSwapStore({ ...(options.dir === undefined ? {} : { dir: options.dir }), now: options.now })
+  const boltzSwaps = openSwapStore({ ...(options.dir === undefined ? {} : { dir: options.dir }), now: options.now, noteProblem: (problem) => { noteProblem({ area: 'payments', ...problem }) } })
   const boltz = {
     now: options.now,
     network: options.boltzNetwork ?? 'mainnet',

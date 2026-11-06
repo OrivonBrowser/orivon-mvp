@@ -1,5 +1,5 @@
-// What the records this build keeps and does not act on cost the person, and the integrations it refuses to add, noted so a report (orivon://report) can be
-// about it and not only a line of the log that has scrolled away: the rows of `installed.json` it cannot read, the rows and records past the cap it reads,
+// What the rows this build keeps and does not act on cost the person, and the integrations it refuses to add, noted so a report (orivon://report) can be
+// about it and not only a line of the log that has scrolled away: the rows of `installed.json` it cannot read, the readable rows past the cap it reads,
 // an add refused for an id a kept row holds or for a registry that is full, and a Delete that spared what a kept row may own. The summaries are fixed words:
 // they reach a report, so they name no site, no integration and no count of anything but the rows themselves; the site of a Delete reaches the log only.
 import { noteProblem } from '../diagnostics/problem-hook.js'
@@ -9,11 +9,6 @@ const AREA = 'integration'
 /** The rows of `installed.json` this build cannot read, which the registry keeps as the file has them. */
 export function noteKeptRows (count: number): void {
   if (count > 0) noteProblem({ area: AREA, code: 'kept-rows', summary: `Orivon kept ${String(count)} installed integration ${count === 1 ? 'entry' : 'entries'} it cannot read, as the file has ${count === 1 ? 'it' : 'them'}.` })
-}
-
-/** The records of `grants.json` past the cap this build reads, which it keeps as the file has them and which never act. */
-export function noteKeptGrants (count: number): void {
-  if (count > 0) noteProblem({ area: AREA, code: 'kept-grants', summary: `Orivon kept ${String(count)} older integration ${count === 1 ? 'record' : 'records'} past the most it reads, as the file has ${count === 1 ? 'it' : 'them'}.` })
 }
 
 const REFUSALS: ReadonlyMap<string, string> = new Map([

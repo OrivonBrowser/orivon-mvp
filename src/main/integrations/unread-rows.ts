@@ -1,6 +1,7 @@
 // What `installed.json` holds that this build does not understand, kept as the file has it: the rows it cannot read (a newer build wrote
 // them, or a hand edit left them), the keys of a row it can read that it does not know, and the keys of the file it does not know. A save
-// writes them all back, so a downgrade or a hand edit never costs the person a row or a setting they cannot see.
+// writes them all back, so a downgrade or a hand edit never costs the person a row or a setting they cannot see. The scan of a file's text
+// and the placement of the kept items are shared with `unread-grants.ts`, which keeps `grants.json` by the same rules.
 import { isolationKeyFromUrl } from '../../broker/policy/origin.js'
 import { integrationPrincipal, parsePrincipal } from '../../broker/policy/principal.js'
 import { isWidgetKey } from '../../integrations/registry-model.js'
@@ -12,7 +13,7 @@ import { isRecord } from './stored-file.js'
 const MAX_ORIGIN_LENGTH = 2048
 const FILE_KEYS: ReadonlySet<string> = new Set(['version', 'entries', 'handBack'])
 /** How many rows' unknown keys are kept in memory for a row that is gone, so that an undo finds them. */
-const MAX_CARRIED = 256
+export const MAX_CARRIED = 256
 
 /** A row kept as the file had it. `position` is how many readable rows stood before it. */
 export interface UnreadRow {
@@ -126,14 +127,20 @@ function rawElements (text: string): string[] {
 }
 
 /**
- * The text of each element of the `entries` list (or the list `name` names) of a file that parsed as a JSON object, exactly as written; undefined when the
- * file has no such list. A re-serialised row is not the same bytes: numbers, escapes, key order and repeated keys change.
+ * The text of each element of the list `key` names (`entries` for installed.json, `grants` for grants.json) of a file that parsed as a JSON object,
+ * exactly as written; undefined when the file has no such list. A re-serialised row is not the same bytes: numbers, escapes, key order and repeated keys change.
  */
-export function rawRows (text: string, name = 'entries'): string[] | undefined {
+export function rawRows (text: string, key = 'entries'): string[] | undefined {
   const members = rawMembers(text)
-  const last = members?.findLast((member) => member.key === name)
+  const last = members?.findLast((member) => member.key === key)
   const list = last?.member.slice(last.member.indexOf(':', endOfString(last.member, 0)) + 1)
   return list === undefined || !list.startsWith('[') ? undefined : rawElements(list)
+}
+
+/** The text each item of the parsed `list` was written as, by index; undefined when the text of the file cannot be matched to the list. */
+export function itemTexts (list: readonly unknown[], text: string, key = 'entries'): readonly string[] | undefined {
+  const texts = rawRows(text, key)
+  return texts?.length === list.length ? texts : undefined
 }
 
 /**
@@ -154,11 +161,8 @@ function writtenPrincipal (item: unknown): { readonly principal: string, readonl
   return parsed?.kind === 'integration' ? { principal: item['principal'], origin: parsed.origin } : undefined
 }
 
-/** The sites a row names, by its origin, by the start of its id and by the principal it writes, each as the registry would spell it and, when it differs, as written. A name that parses to no origin names no site. */
-function originsOf (item: unknown): string[] {
-  if (!isRecord(item)) return []
-  const { origin, id } = item
-  const named = [origin, typeof id === 'string' && id.includes('#') ? id.slice(0, id.indexOf('#')) : undefined, writtenPrincipal(item)?.origin]
+/** The sites `named` name, each as the registry would spell it and, when it differs, as written; what is not a text of a sane length, or parses to no origin, names none. */
+export function spellingsOf (named: readonly unknown[]): string[] {
   const origins = new Set<string>()
   for (const site of named) {
     if (typeof site !== 'string' || site.length === 0 || site.length > MAX_ORIGIN_LENGTH) continue
@@ -168,6 +172,13 @@ function originsOf (item: unknown): string[] {
     origins.add(key)
   }
   return [...origins]
+}
+
+/** The sites a row names, by its origin, by the start of its id and by the principal it writes, each as the registry would spell it and, when it differs, as written. A name that parses to no origin names no site. */
+function originsOf (item: unknown): string[] {
+  if (!isRecord(item)) return []
+  const { origin, id } = item
+  return spellingsOf([origin, typeof id === 'string' && id.includes('#') ? id.slice(0, id.indexOf('#')) : undefined, writtenPrincipal(item)?.origin])
 }
 
 /** The ids a row holds: its `id` as written, and the same with the origin before the `#` spelled as the registry spells it, since the registry writes `<origin>#<declaration id>`. */
@@ -199,15 +210,18 @@ const isJson = (text: string): boolean => {
   }
 }
 
+/** The item as the file wrote it (`own`); when that cannot be had, or is not JSON, the parsed item written again. */
+export function asWritten (own: string | undefined, item: unknown): string {
+  return own !== undefined && isJson(own) ? own : JSON.stringify(item)
+}
+
 /** The rows `found` names, as the file wrote them. When the file's text cannot be matched to its parsed list, a row is written from what was parsed. */
 export function keepUnread (list: readonly unknown[], text: string, found: readonly UnreadItem[]): UnreadRow[] {
-  const texts = rawRows(text)
-  const matched = texts?.length === list.length
+  const texts = itemTexts(list, text)
   return found.map(({ index, position }) => {
-    const own = matched ? texts[index] : undefined
     const item = list[index]
     const id = isRecord(item) && typeof item['id'] === 'string' ? item['id'] : undefined
-    return { text: own !== undefined && isJson(own) ? own : JSON.stringify(item), origins: originsOf(item), ids: idsOf(id), ...principalsOf(item, id), position }
+    return { text: asWritten(texts?.[index], item), origins: originsOf(item), ids: idsOf(id), ...principalsOf(item, id), position }
   })
 }
 
@@ -216,15 +230,32 @@ const fingerprintOf = (row: IntegrationEntry): string => `${row.declarationHash 
 
 /** The keys of each readable row that this build does not know, and of the file, for the store to write back. `indexes` is where each row stood in the list. */
 export function keepExtras (list: readonly unknown[], text: string, rows: readonly IntegrationEntry[], indexes: readonly number[]): Pick<InstalledLayout, 'extras' | 'top'> {
-  const texts = rawRows(text)
-  const matched = texts?.length === list.length
+  const texts = itemTexts(list, text)
   const extras = new Map<string, RowExtras>()
   rows.forEach((row, at) => {
     const index = indexes[at] ?? -1
-    const members = unknownMembers(list[index], matched ? texts[index] : undefined, ROW_KEYS)
+    const members = unknownMembers(list[index], texts?.[index], ROW_KEYS)
     if (members !== '') extras.set(rowKey(row), { fingerprint: fingerprintOf(row), members })
   })
   return { extras, top: unknownMembers(undefined, text, FILE_KEYS) }
+}
+
+/**
+ * Where the kept items of a list stand among the readable ones: for each slot (0 is the start, `n` the stand after the `n`th readable item), the
+ * kept items that stand there. A kept item stands after the nearest readable item before it in the file that is still there (`at` maps the key of
+ * each readable item now to its index; `order` is the keys the file had), or first when none is. The stores of installed.json and grants.json both place theirs by it.
+ */
+export function placeKept<T extends { readonly position: number }> (kept: readonly T[], order: readonly string[], at: ReadonlyMap<string, number>, count: number): T[][] {
+  const following: T[][] = Array.from({ length: count + 1 }, () => [])
+  for (const item of kept) {
+    let slot = 0
+    for (let before = Math.min(item.position, order.length) - 1; before >= 0; before -= 1) {
+      const found = at.get(order[before] ?? '')
+      if (found !== undefined) { slot = found + 1; break }
+    }
+    following[slot]?.push(item)
+  }
+  return following
 }
 
 /**
@@ -235,15 +266,7 @@ export function keepExtras (list: readonly unknown[], text: string, rows: readon
  */
 export function composeInstalled (rows: readonly IntegrationEntry[], layout: InstalledLayout): { readonly text: string, readonly layout: InstalledLayout } {
   const at = new Map(rows.map((row, index) => [rowKey(row), index]))
-  const following: UnreadRow[][] = Array.from({ length: rows.length + 1 }, () => [])
-  for (const kept of layout.unread) {
-    let slot = 0
-    for (let before = Math.min(kept.position, layout.order.length) - 1; before >= 0; before -= 1) {
-      const found = at.get(layout.order[before] ?? '')
-      if (found !== undefined) { slot = found + 1; break }
-    }
-    following[slot]?.push(kept)
-  }
+  const following = placeKept(layout.unread, layout.order, at, rows.length)
   const parts: string[] = []
   const unread: UnreadRow[] = []
   const order: string[] = []

@@ -163,7 +163,7 @@ describe('a stored record', () => {
     const read = parseGrants([good, { nope: true }, good])
     expect(read.grants).toHaveLength(1)
     expect(read.dropped).toBe(2)
-    expect(parseGrants('x')).toEqual({ grants: [], dropped: 0, past: [] })
+    expect(parseGrants('x')).toEqual({ grants: [], indexes: [], dropped: 0, unread: [], past: 0 })
   })
 })
 
@@ -256,32 +256,27 @@ describe('the records a file lists past the cap', () => {
     expect(grantsOf(userData).map((grant) => grant.principal)).toEqual(all.map((grant) => grant.principal))
   })
 
-  it('are written after the one the person just granted, which is the newest and is read after a restart', () => {
-    const all = records(CAP + 1)
-    const userData = listing(all.slice(0, CAP))
-    const store = new GrantStore(userData, { writable: true, log: quiet })
-    const newest = all[CAP]!
-    store.put(newest)
-    expect(grantsOf(userData)).toHaveLength(CAP + 1)
-    const reopened = new GrantStore(userData, { writable: true, log: quiet })
-    expect(reopened.get(newest.principal)).toEqual(newest)
-    expect(reopened.get(all[0]?.principal ?? '')).toBeUndefined()
-    reopened.put({ ...newest, grantedAt: 7 })
-    expect(grantsOf(userData)).toHaveLength(CAP + 1)
-  })
-
-  it('are forgotten with their principal and replaced by a new record of it, so that nothing forgotten comes back', () => {
+  it('never act, and are held for their principal: no second record is given beside one', () => {
     const all = records(CAP + 2)
     const userData = listing(all)
     const store = new GrantStore(userData, { writable: true, log: quiet })
-    const [first, second] = all
-    if (first === undefined || second === undefined) throw new Error('no records')
-    expect(store.delete(first.principal)).toBe(true)
-    store.put({ ...second, grantedAt: 42 })
-    const after = grantsOf(userData)
-    expect(after).toHaveLength(CAP + 1)
-    expect(after.filter((record) => record.principal === first.principal)).toHaveLength(0)
-    expect(after.filter((record) => record.principal === second.principal)).toHaveLength(1)
-    expect(new GrantStore(userData, { writable: true, log: quiet }).get(second.principal)?.grantedAt).toBe(42)
+    const [first] = all
+    if (first === undefined) throw new Error('no records')
+    expect(store.get(first.principal)).toBeUndefined()
+    expect(store.holdsUnreadableId(`${first.origin}#${first.declarationId}`)).toBe(true)
+    expect(store.unreadPrincipalsOf(first.origin).principals).toEqual([first.principal])
+    expect(() => { store.put({ ...first, grantedAt: 5 }) }).toThrow(GrantStoreError)
+    expect(grantsOf(userData)).toHaveLength(CAP + 2)
+  })
+
+  it('tell, in the log, the records this build cannot read from the readable ones past the cap', () => {
+    const logged: string[] = []
+    const userData = listing(records(CAP + 2))
+    writeFileSync(file(userData), readFileSync(file(userData), 'utf8').replace('"grants":[', '"grants":[{"principal":"nothing","type":"teleport"},'))
+    new GrantStore(userData, { writable: true, log: (message) => { logged.push(message) } }).list()
+    expect(logged).toEqual([
+      '[integrations] 1 grant records this build cannot read are kept as the file has them',
+      `[integrations] 2 older grant records are past the ${String(CAP)} this build reads, and are kept as the file has them and do not act`
+    ])
   })
 })

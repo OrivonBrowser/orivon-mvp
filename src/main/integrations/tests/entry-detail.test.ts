@@ -76,6 +76,14 @@ describe('who an integration is and how it connects', () => {
     expect(detail.update.hash).toMatch(/^[0-9a-f]{64}$/)
   })
 
+  it('says why a newer version of its site is not applied, for the site of an installed integration only', () => {
+    const all = seeded(installed(NODE, READ), helios)
+    const heldBack = (origin: string): string | undefined => origin === ORIGIN ? 'A record is kept.' : undefined
+    expect(detailOf(all, `${ORIGIN}#mine`, grantFor(NODE), { updateHeldBack: heldBack }).update.heldBack).toBe('A record is kept.')
+    expect(detailOf(all, `${ORIGIN}#mine`, grantFor(NODE)).update).not.toHaveProperty('heldBack')
+    expect(detailOf(all, 'builtin:helios', undefined, { updateHeldBack: () => 'x' }).update).not.toHaveProperty('heldBack')
+  })
+
   it('lists the record types, the names and the schemes an integration answers, each by its own heading', () => {
     const all = seeded(
       installed({ type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.sol', '.sui'] }, '.sol'),
