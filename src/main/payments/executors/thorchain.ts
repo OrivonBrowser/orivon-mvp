@@ -87,10 +87,9 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
     return await startEthereumDeposit(ethereumFor(ports), input, { router, vault: vault.address, memo, amount: leg.input, asset: from, expiration }, payout, signal)
   }
 
-  async function step (state: LegState, signal: AbortSignal): Promise<LegState> {
+  async function step (state: LegState, ports: ThorchainPorts, signal: AbortSignal): Promise<LegState> {
     if (!isThorchainState(state)) return refuse('not a leg of THORChain')
     if (isAbsorbing(state.phase)) return state
-    const ports = deps.portsFor(state.payer)
     if (state.swap.stage === 'swapping') return await advanceSwap({ ports }, state, signal)
     if (state.network === 'ethereum') return await advanceEthereumDeposit(ethereumFor(ports), state, signal)
     const doubt = await bitcoinDepositRefusal({ now: deps.now, graces, ports }, state, signal)
@@ -115,10 +114,11 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
     },
     async advance (state, signal) {
       try {
-        const next = await step(state, signal)
+        const ports = deps.portsFor(state.payer)
+        const next = await step(state, ports, signal)
         if (isThorchainState(next)) {
           settleHold(nonces, next, deps.now(), DEPOSIT_VALID_MS)
-          await watchGap({ nonces, now: deps.now, eth: deps.portsFor(next.payer).eth }, next, signal, approvalNonces(next))
+          await watchGap({ nonces, now: deps.now, eth: ports.eth }, next, signal, approvalNonces(next))
         }
         return next
       } catch (error) {
