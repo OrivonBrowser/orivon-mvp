@@ -89,8 +89,10 @@ it('[app:llm-0-1-falls-back-before-the-first-item] when the model first in the p
   await run.setMode('a', 'serve')
   const unknown = await run.chat(asker, 'script:plain', { model: 'nobody' })
   expect(unknown).toEqual({ items: [], final: null, error: 'unavailable' })
+  await run.reset()
   const small = await run.chat(asker, 'script:plain', { model: 'scripted-small', image: true })
-  expect(small, 'a request that breaks the rules of the code reaches no answer').toEqual({ items: [], final: null, error: 'unavailable' })
+  expect(small, 'a request the model cannot take is invalid, and no later provider is asked to answer it').toEqual({ items: [], final: null, error: 'invalid' })
+  expect((await run.state('b')).started).toEqual([])
   expect((await run.chat(asker, 'script:plain', { model: 'scripted-small' })).final?.stopReason).toBe('end')
 }, QA_TEST_TIMEOUT_MS)
 
