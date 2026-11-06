@@ -8,10 +8,10 @@ import type { KeptHold } from './integrations-service.js'
 export type KeptBundleKind = 'named' | 'pinned'
 
 /** The way out of a record of grants.json, as a clause that follows a sentence about what it holds. */
-const SET_ASIDE = 'set the record aside under Health in the Integrations page, which keeps a copy of it first'
+export const SET_ASIDE_WAY = 'set the record aside under Health in the Integrations page, which keeps a copy of it first'
 
 /** The tail of the words about a record that holds the site's files. */
-const BUNDLE_WAY = `If a newer version of Orivon wrote the record, that version may read it. Otherwise ${SET_ASIDE}, and the files can change.`
+const BUNDLE_WAY = `If a newer version of Orivon wrote the record, that version may read it. Otherwise ${SET_ASIDE_WAY}, and the files can change.`
 
 /** Why a record that holds the site's files keeps them as they are. */
 export function keptBundleWords (origin: string, kind: KeptBundleKind): string {
@@ -32,7 +32,7 @@ export function onTheFlyHeldWords (hold: KeptHold, named: boolean): string {
   const base = 'A record this version of Orivon cannot read holds this integration, so it does not run for this site.'
   if (hold.records === 0 || hold.rows) return `${base} The record stays until a version of Orivon that can read it changes it.`
   const install = !named && !hold.bundle ? ' Adding it to the browser runs it for every site instead.' : ''
-  return `${base} To run it for this site, ${SET_ASIDE}.${install}`
+  return `${base} To run it for this site, ${SET_ASIDE_WAY}.${install}`
 }
 
 /** What the Health view tells a person about a site that records this version cannot read are kept for: what they hold, and the way out. */

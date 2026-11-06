@@ -9,6 +9,7 @@ import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import type { Loader } from '../../loader/index.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import type { DialogCaller } from '../consent/request-grant.js'
+import { setAsideFrees } from '../integrations/held-principal.js'
 import { privateWindow, unreadableEntry } from '../integrations/install-refusals.js'
 import type { AddOneReply } from '../integrations/install-entry-points.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
@@ -61,7 +62,7 @@ export function widgetQuestion (widget: IntegrationWidget, origin: string): Ques
 
 export interface WidgetAdderDeps {
   readonly loader: Pick<Loader, 'readManifest'>
-  readonly integrations: Pick<IntegrationsService, 'change' | 'entries' | 'privateSession' | 'holdsUnreadableId'>
+  readonly integrations: Pick<IntegrationsService, 'change' | 'entries' | 'privateSession' | 'holdsUnreadableId'> & Partial<Pick<IntegrationsService, 'keptHoldOf'>>
   readonly ask: (caller: DialogCaller | undefined, spec: QuestionSpec) => Promise<QuestionResult>
   readonly now: () => number
 }
@@ -84,7 +85,7 @@ export function createWidgetAdder (deps: WidgetAdderDeps): WidgetAdder {
       if (widget === undefined) return refused('This site does not bring that.')
       const id = `${read.canonicalOrigin}#${rowId}`
       if (deps.integrations.entries().some((entry) => entry.id === id)) return refused(`${widget.name} is already added.`)
-      if (deps.integrations.holdsUnreadableId(id)) return refused(unreadableEntry(widget.name).words)
+      if (deps.integrations.holdsUnreadableId(id)) return refused(unreadableEntry(widget.name, setAsideFrees(deps.integrations, read.canonicalOrigin)).words)
       const answer = await deps.ask(caller, widgetQuestion(widget, read.canonicalOrigin))
       if (answer.response !== ADD) return { outcome: 'cancelled' }
       const added = deps.integrations.change((entries) => addWidget(entries, { origin: read.canonicalOrigin, widget, installedAt: deps.now() }))

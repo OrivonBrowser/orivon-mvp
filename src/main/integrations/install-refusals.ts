@@ -2,7 +2,7 @@
 import type { IntegrationType, StandardCode } from '../../contracts/index.js'
 import type { LegRefusal } from '../../payments/declared-legs.js'
 import type { ModuleKind } from '../../standards/module-format.js'
-import { keptBundleWords } from './kept-words.js'
+import { SET_ASIDE_WAY, keptBundleWords } from './kept-words.js'
 import type { KeptBundleKind } from './kept-words.js'
 
 export type RefusalCode =
@@ -82,8 +82,8 @@ export const privateWindow = (): Refusal =>
 export const unreadable = (origin: string, reason: string): Refusal =>
   refusal('unreadable', `Orivon could not read what ${origin} offers: ${reason}`)
 
-export const unreadableEntry = (name: string): Refusal =>
-  refusal('unreadable-entry', `This version of Orivon cannot read the entry it holds for ${name}, so it leaves that entry as it is and does not add ${name} again. The entry stays until a version of Orivon that can read it changes it.`)
+export const unreadableEntry = (name: string, setAside = false): Refusal =>
+  refusal('unreadable-entry', `This version of Orivon cannot read the entry it holds for ${name}, so it leaves that entry as it is and does not add ${name} again. ${setAside ? `A version of Orivon that can read it may change it. Otherwise ${SET_ASIDE_WAY}.` : 'The entry stays until a version of Orivon that can read it changes it.'}`)
 
 export const tooManyRows = (name: string): Refusal =>
   refusal('too-many-rows', `This browser holds as many integrations as Orivon keeps, counting the ones this version cannot read, so it does not add ${name}.`)

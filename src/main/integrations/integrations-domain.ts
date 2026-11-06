@@ -17,7 +17,7 @@ import type { LoadMode, LoadRow } from '../../protocols/resolution/load-order.js
 import type { EntryRef, EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
-import { problemReportPath } from '../diagnostics/problem-hook.js'
+import { BoundedNotes, noteProblem, problemReportPath } from '../diagnostics/problem-hook.js'
 import { builtInExtensionIdOf } from './builtins/extensions.js'
 import { applyLoadOrder } from './builtins/loading.js'
 import { MAX_ROWS } from './entry-codec.js'
@@ -133,12 +133,17 @@ function loadRowsOf (value: unknown): LoadRow[] | undefined {
   return rows
 }
 
+/** The words of the report note for a site records this version cannot read are kept for: fixed, with no site name. */
+export const KEPT_RECORDS_NOTE = 'Records this version of Orivon cannot read are kept for a site and hold its integrations'
+
 const INVALID: DomainReply = { ok: false, reason: 'invalid-request' }
 const reply = (refusal: ChangeRefusal): DomainReply => ({ ok: false, reason: refusal })
 const TURNED_OFF: DomainReply = { ok: false, reason: 'turned-off' }
 
 export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomain {
   const { service } = deps
+  // The Health view shows a kept site; the report hears of it once for each, however often the page asks.
+  const reported = new BoundedNotes()
   // The reason Orivon turned a row off is the one the list reads, so the page of the row and its line in the list agree.
   const entry = entryCommands(service, deps.detail === undefined ? undefined : { ...deps.detail, ...(deps.revocationOf === undefined ? {} : { revocationOf: deps.revocationOf }) })
 
@@ -191,6 +196,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const verified = new Set(entries.filter((row) => row.principal !== undefined && isVerifiedImplementation(service.grants.get(row.principal)?.conformance)).map((row) => row.id))
           const listed = withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf), (id) => verified.has(id))
           const kept = service.keptSites().map((site) => ({ origin: site.origin, records: site.records, words: keptSiteWords(site, service.keptHoldOf(site.origin).rows) }))
+          for (const site of kept) reported.once(site.origin, () => noteProblem({ area: 'integration', summary: KEPT_RECORDS_NOTE, code: 'grants-kept', detail: `${String(site.records)} record(s) of grants.json that this version cannot read are kept for ${site.origin}` }))
           return {
             ...(deps.scoreFilters === undefined ? listed : withBlockLists(listed, deps.scoreFilters)),
             ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }),

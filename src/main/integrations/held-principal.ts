@@ -25,3 +25,9 @@ export function holdsPrincipal (integrations: Pick<IntegrationsService, 'entries
 export function keptPrincipal (integrations: Pick<IntegrationsService, 'entries' | 'unreadPrincipalsOf'>, principal: Principal): boolean {
   return !installsPrincipal(integrations, principal) && holdsPrincipal(integrations, principal)
 }
+
+/** Whether setting aside the records kept for the site `origin` would free an id of it that something holds: a record holds it, and no kept row of the site does. */
+export function setAsideFrees (integrations: Partial<Pick<IntegrationsService, 'keptHoldOf'>>, origin: string): boolean {
+  const hold = integrations.keptHoldOf?.(origin)
+  return hold !== undefined && hold.records > 0 && !hold.rows
+}

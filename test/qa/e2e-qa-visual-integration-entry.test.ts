@@ -6,6 +6,8 @@
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { ElectronApplication } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'
@@ -71,6 +73,37 @@ for (const scheme of SCHEMES) {
         await state(check, app, `integrations-entry-lower-${scheme}`, {
           expected: 'The same page scrolled down to its end, the first lines being "Health" and "What it may do" as before. "Uses from your browser" heads one boxed list of two rows: "Ethereum network (read) \u00b7 answered by Helios" with a link "Change" after it and the dim reason "Reads balances to price things" under it; and "Bitcoin network \u00b7 answered by mempool.space (Bitcoin)" followed by a small grey "Optional" chip, with the dim reason "Reads bitcoin balances" under it and no "Change". Then "Used by" with the dim words "No site uses it yet."; "Updates" with "Version", eight hexadecimal characters, "\u00b7 added 1 Jan 1970"; "Private windows" with an unchecked box and the words "Allow in private windows" in bold, and under it two dim sentences ending "A private window that is already open is not changed."; and at the foot a small button "Remove" with a red outline and red words. Nothing overlaps or is cut at a side, the dim text is readable in this colour scheme, and no row is lit as if the pointer were on it.',
           action: 'Scrolled the page of the installed network node down to what it uses.'
+        })
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it(`the Actions section warns before Remove while a record this version cannot read holds the files of the site (${scheme})`, async () => {
+    const desk: Integration = { type: 'network-node', id: 'desk', name: 'Price desk', codes: [CODE] }
+    const { app, chrome } = await launchShell({
+      scheme,
+      seedProfile: (dir: string) => {
+        seedInstalled(dir, [installedRow(desk, CODE)])
+        seedGrant(dir, desk, { grants: [{ id: 'network-node', risk: 5, optional: false, on: true }] })
+        const path = join(dir, 'integrations', 'grants.json')
+        const file = JSON.parse(readFileSync(path, 'utf8')) as { grants: unknown[] }
+        file.grants.push({ principal: `integration:${SITE}#future`, origin: SITE, declarationId: 'future', type: 'teleport', bundleHash: 'sha256:feed' })
+        writeFileSync(path, JSON.stringify(file))
+      }
+    })
+    try {
+      await runPhase('visual state of the Actions section with a kept record', async (check) => {
+        await describeBuiltIns(app, ALL_BUILT_INS)
+        const page = await openIntegrations(app, chrome, entryPath(`${SITE}#desk`))
+        await page.waitForSelector('#section-actions')
+        check('the warning stands above the Remove button', await page.locator('#section-actions .entry-remove-warning').count() === 1 && await page.locator('#section-actions .btn.danger').textContent() === 'Remove')
+        await page.locator('#section-actions').evaluate((section) => { section.scrollIntoView({ block: 'end' }) })
+        await page.mouse.move(1230, 420)
+        await state(check, app, `integrations-entry-kept-remove-${scheme}`, {
+          expected: 'orivon://integrations is open on the page of "Price desk", scrolled to its end. The last section, headed "Actions", holds one line of grey text across its width, "A record this version of Orivon cannot read runs from the files of this site. Removing this integration leaves those files as they are, and adding it back is refused while the site serves other files.", and under it the small red-outlined button "Remove". The sentence wraps inside the pane, is whole and does not touch the button; nothing overlaps or is cut.',
+          action: 'Started with an installed network node and a grants.json that also holds a record this version cannot read, naming the same site and a bundle, opened the node\'s page and scrolled to its end.'
         })
       })
     } finally {

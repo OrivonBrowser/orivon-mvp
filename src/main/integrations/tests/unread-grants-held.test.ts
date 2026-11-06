@@ -13,7 +13,7 @@ import { createReleasesOwed } from '../releases-owed.js'
 import { keptBundleOf, movesKeptBundle } from '../kept-bundle.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
-import { holdsPrincipal } from '../held-principal.js'
+import { holdsPrincipal, setAsideFrees } from '../held-principal.js'
 import { ORIGIN, createRig, searchDeclaration, standardDeclaration, tradeFile } from './install-rig.js'
 import { MANIFEST_URL } from '../../../loader/tests/test-helpers.js'
 import type { Rig } from './install-rig.js'
@@ -105,7 +105,7 @@ describe('an integration whose principal a grant record this build cannot read n
     expect(result.outcome).toBe('refused')
     const refusals = result.outcome === 'refused' ? result.refusals : []
     expect(refusals.map((refusal) => refusal.code)).toEqual(['unreadable-entry'])
-    expect(refusals[0]?.words).toBe('This version of Orivon cannot read the entry it holds for Site search, so it leaves that entry as it is and does not add Site search again. The entry stays until a version of Orivon that can read it changes it.')
+    expect(refusals[0]?.words).toBe('This version of Orivon cannot read the entry it holds for Site search, so it leaves that entry as it is and does not add Site search again. A version of Orivon that can read it may change it. Otherwise set the record aside under Health in the Integrations page, which keeps a copy of it first.')
     expect(made.asked).toEqual([])
     expect(readFileSync(grantsPath(userData), 'utf8')).toContain(KEPT('search'))
   })
@@ -201,6 +201,18 @@ describe('setting aside the records kept for a site, through the service', () =>
     const service = createIntegrationsService({ userData, privateSession: false, log: quiet })
     expect(service.setAsideKept('https://other.example')).toEqual({ ok: false, reason: 'unknown-entry' })
     expect(readFileSync(grantsPath(userData), 'utf8')).toContain(KEPT('future'))
+  })
+
+  it('says setting aside frees an id only while a record holds it and no kept row of the site does', () => {
+    const records = profile()
+    writeFile(grantsPath(records), `{"version":1,"grants":[${KEPT('future')}]}`)
+    expect(setAsideFrees(createIntegrationsService({ userData: records, privateSession: false, log: quiet }), ORIGIN)).toBe(true)
+    const both = profile()
+    writeFile(grantsPath(both), `{"version":1,"grants":[${KEPT('future')}]}`)
+    writeFile(installedPath(both), `{"version":1,"entries":[{"id":"${ORIGIN}#row","origin":"${ORIGIN}","type":"teleport"}]}`)
+    expect(setAsideFrees(createIntegrationsService({ userData: both, privateSession: false, log: quiet }), ORIGIN)).toBe(false)
+    expect(setAsideFrees(createIntegrationsService({ userData: profile(), privateSession: false, log: quiet }), ORIGIN)).toBe(false)
+    expect(setAsideFrees({}, ORIGIN)).toBe(false)
   })
 
   it('counts a kept row of installed.json as held, and does not set it aside', () => {

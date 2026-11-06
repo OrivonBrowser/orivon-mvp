@@ -5,6 +5,8 @@
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { runPhase } from '../support/e2e-helpers.js'
@@ -113,6 +115,45 @@ for (const scheme of SCHEMES) {
         await state(check, app, `site-info-brings-its-own-onthefly-${scheme}`, {
           expected: 'The site info popup under the key button is open on its Uses page: the back arrow and the bold title "Uses from your browser", the grey sentence, one rounded row "Web3 Score (read)" with its switch on, a rule, the small grey capitals "CHOSEN FOR THIS SITE" over the row "Tunnel: None (browser default)" with the link "Change", then a second rule and the small grey capitals "BRINGS ITS OWN" in the same style. Under that heading two rounded rows with no icon. 1 "Atlas price feed" with " · BTC_PRICE_0_1" and then " · runs only on this site" after it in grey and, at the right end, a bordered button "Add to browser". 2 "Atlas search" with " · search" in grey and the same button. The buttons are whole and on the same right edge, and nothing is cut at the popup edge, overlaps or scrolls sideways.',
           action: 'Visited a website on a mapped name whose manifest declares a price feed marked to run on the site alone and a search engine, allowed Web3 Score on the site, opened the key and pressed the Uses row.',
+          ignore: [NAMED_ADDRESS]
+        })
+        await closeSiteInfo(app, popup)
+      })
+    } finally {
+      await closeElectron(app)
+      await served.close()
+    }
+  }, QA_TEST_TIMEOUT_MS * 3)
+
+  it(`the Uses page says a record this version cannot read holds an integration the site would run for itself, and where to set it aside (${scheme})`, async () => {
+    const served = await startAppServer()
+    const site = underName(served)
+    const seed = (dir: string): void => {
+      mkdirSync(join(dir, 'integrations'), { recursive: true })
+      writeFileSync(join(dir, 'integrations', 'grants.json'), `{"version":1,"grants":[{ "principal": "integration:${site.origin}#price", "origin": "${site.origin}", "declarationId": "price", "type": "teleport", "big": 12345678901234567890 }]}`)
+    }
+    const { app, chrome } = await launchShell({ scheme, args: [NAMED_HOST_RULES], seedProfile: seed })
+    try {
+      await stubNativeDialogs(app)
+      await runPhase('visual state of a site\'s own integration a kept record holds', async (check) => {
+        await registerBareSite(app, site.origin, 'visual-brings-held', [
+          { type: 'network-node', id: 'price', name: 'Atlas price feed', codes: ['BTC_PRICE_0_1'], entry: 'price.html', onTheFly: true },
+          { type: 'search', id: 'find', name: 'Atlas search', url: 'https://search.example/?q=%s' }
+        ] as Integration[])
+        const view = await visit(app, chrome, `${site.origin}/`)
+        const score = askUseTracked(site, view, ['WEB3_SCORE_0_1'])
+        await waitQuestion(app)
+        await answerQuestion(app, 'Allow on this site')
+        await score.outcome
+        const popup = await openSiteInfo(app, chrome)
+        await popup.click('#uses-summary')
+        await popup.waitForSelector('#brings-list')
+        await popup.mouse.move(1, 1)
+        const held = await popup.locator('#brings-list .brings-row').evaluateAll((rows) => rows.map((row) => `${row.querySelector('.brings-name')?.textContent ?? ''}|${row.querySelector('.brings-held')?.textContent ?? ''}`))
+        check(`only the feed says a record holds it, and where to set it aside (${JSON.stringify(held)})`, held.length === 2 && held[0] === 'Atlas price feed|A record this version of Orivon cannot read holds this integration, so it does not run for this site. To run it for this site, set the record aside under Health in the Integrations page, which keeps a copy of it first.' && held[1] === 'Atlas search|')
+        await state(check, app, `site-info-brings-held-onthefly-${scheme}`, {
+          expected: 'The site info popup under the key button is open on its Uses page: the back arrow and the bold title "Uses from your browser", the grey sentence, one rounded row "Web3 Score (read)" with its switch on, a rule, the small grey capitals "CHOSEN FOR THIS SITE" over "Tunnel: None (browser default)" with the link "Change", then a second rule and the small grey capitals "BRINGS ITS OWN". Under that heading two rounded rows with no icon. 1 "Atlas price feed" with " · BTC_PRICE_0_1" and " · runs only on this site" in grey, and under those, in smaller grey type on three or four wrapped lines inside the row, "A record this version of Orivon cannot read holds this integration, so it does not run for this site. To run it for this site, set the record aside under Health in the Integrations page, which keeps a copy of it first."; at the right end the bordered button "Add to browser". 2 "Atlas search" with " · search" in grey, no small grey sentence under it, and the same button. The buttons are whole on the same right edge, the sentence does not run under a button, and nothing is cut at the popup edge, overlaps or scrolls sideways.',
+          action: 'Started with a grants.json that holds a record this version cannot read for the site\'s price feed, visited the site on a mapped name whose manifest declares that feed marked to run on the site alone and a search engine, allowed Web3 Score on the site, opened the key and pressed the Uses row.',
           ignore: [NAMED_ADDRESS]
         })
         await closeSiteInfo(app, popup)

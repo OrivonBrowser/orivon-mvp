@@ -26,6 +26,7 @@ import { governanceRefusals, redefinitionRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
 import { libraryNeedsKeptSite, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin, unreadableEntry, tooManyRows } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
+import { setAsideFrees } from './held-principal.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { paymentRefusals } from './payment-checks.js'
 import { plannedUses } from './planned-uses.js'
@@ -195,7 +196,7 @@ export type InstallPlanResult =
 
 export interface InstallPlanDeps {
   readonly loader: Pick<Loader, 'readManifest'> & Partial<Pick<Loader, 'pinFor'>>
-  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'revocationFor' | 'holdsUnreadableId' | 'roomForRows'>
+  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'revocationFor' | 'holdsUnreadableId' | 'roomForRows'> & Partial<Pick<IntegrationsService, 'keptHoldOf'>>
   readonly standards: StandardsRead
   readonly softeningFor: SofteningLookup
   readonly now: () => number
@@ -284,7 +285,7 @@ function itemOf (declaration: Integration, others: readonly Integration[], read:
   const refusals = [
     ...checksOf(declaration, { origin, entries, standards: deps.standards, alongside: others, revocationFor: deps.integrations.revocationFor, ...(deps.skipRunnableGate === true ? { skipRunnableGate: true } : {}) }, uses),
     ...libraryRefusals(declaration, others, origin, kept, entries),
-    ...(deps.integrations.holdsUnreadableId(id) && !entries.some((entry) => entry.id === id) ? [unreadableEntry(declaration.name)] : [])
+    ...(deps.integrations.holdsUnreadableId(id) && !entries.some((entry) => entry.id === id) ? [unreadableEntry(declaration.name, setAsideFrees(deps.integrations, origin))] : [])
   ]
   const grants = grantsOf(declaration, deps.standards)
   return {

@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WebContents } from 'electron'
 import type { Integration } from '../../../contracts/index.js'
-import { integrationsDomain } from '../integrations-domain.js'
+import { KEPT_RECORDS_NOTE, integrationsDomain } from '../integrations-domain.js'
 import type { DomainReply, IntegrationsDomainDeps } from '../integrations-domain.js'
 import type { IntegrationHealth } from '../../../integrations/health.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
@@ -780,6 +780,23 @@ describe('the integrations domain: records this version cannot read', () => {
     expect(list.kept?.[0]).toMatchObject({ origin: KEPT_ORIGIN, records: 1 })
     expect(list.kept?.[0]?.words).toContain('set it aside')
     expect(list.kept?.[0]?.words).toContain('a copy of grants.json is kept first')
+  })
+
+  it('notes them once in the report for each site, in words that name no site', async () => {
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return String(noted.length) })
+    try {
+      const ask = domainOver(withKept().service)
+      await listOf(ask)
+      await listOf(ask)
+      expect(noted).toHaveLength(1)
+      expect(noted[0]).toMatchObject({ area: 'integration', code: 'grants-kept', summary: KEPT_RECORDS_NOTE })
+      expect(noted[0]?.summary).not.toContain('site.example')
+      await listOf(domainOver(open()))
+      expect(noted).toHaveLength(1)
+    } finally {
+      setProblemNoter(() => undefined)
+    }
   })
 
   it('sets them aside on request, answers the copy it kept, and stops listing the site', async () => {
