@@ -5549,6 +5549,9 @@ PT-S11-04-3  A hosted service the person pays for answers over the system's own 
   Expected:  Step 1: the answer streams. Step 2: one entry with the origin of the service, the model and token counts within a few of the service's. Step 4: no hit; the report names a kind of connection, its billing, its state and counts only
   Failure:   A refusal about the certificate behind the inspecting proxy, with the same service answering in the system's browser: the route does not use the system's trust. A hit in step 4: content or a secret reaches the report
   Evidence:  The usage page and the record of step 2, and the report text with the searched strings shown absent, on each system
+  Status:    open
+````
+
 ### FX-82 A THORChain swap is signed only when two independent THORNode operators agree on its vault
 
 ````
