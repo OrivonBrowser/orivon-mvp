@@ -10,10 +10,10 @@ import type { MountedSite } from '../../resolution/providers.js'
 import { DEFAULT_LOAD_ORDER } from '../../resolution/load-order.js'
 import type { LoadRow } from '../../resolution/load-order.js'
 import type { ProtocolRegistry, ResolvedName, WalkedSite } from '../../registry.js'
-import { recordTypeOf } from '../../resolution/walk.js'
 import { Slots } from '../../resolution/slots.js'
 import type { FetchRoute, LoadChoice, TunnelRoute } from '../protocol.js'
 import { choiceKey, NO_CHOICE } from './load-choice-of.js'
+import { loadableTypes } from './loadable-types.js'
 import { CrossCheck, secondCandidateOf } from './cross-check.js'
 
 /** How long a proven name stays fresh -- served with no re-check at all. */
@@ -45,16 +45,6 @@ export const MAX_MOUNTS_PER_PRINCIPAL = 1
  */
 export const mustRemount = (site: MountedSite, consented: string | undefined): boolean =>
   site.servedFrom?.reason !== undefined || (consented !== undefined && consented !== site.servedFrom?.source)
-
-/** The distinct types of `records` that a row could load. */
-function loadableTypes (records: readonly NameRecord[]): RecordType[] {
-  const types = new Set<RecordType>()
-  for (const record of records) {
-    const type = recordTypeOf(record)
-    if (type !== undefined && type !== 'ddoc' && type !== 'link') types.add(type)
-  }
-  return [...types]
-}
 
 /** What a page's bytes were served from: the root, the row and what stands behind them, and the web server a root-less mount read. */
 function servedAs ({ site }: SiteRecord): string {
