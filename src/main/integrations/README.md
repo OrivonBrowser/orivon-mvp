@@ -315,14 +315,20 @@ was kept as the file has it, names a site, and `origin` is not one of them; `Int
 counts against the 1024 records the file holds (`roomForRecords`, and `roomForRows` is the smaller room of the two files), and a write that would pass it
 is refused, so no number of records erases one. A site is not given a second set of files while a kept record names the first: an install or an update
 that would move the pin to another tree than the one a kept record of the site runs from is refused (`unreadBundlesOf`). A site never runs on the fly an
-integration a kept row or record names, and a Delete does not forget its code grants (`holdsPrincipal`).
+integration a kept row or record names, and a Delete does not forget its code grants (`holdsPrincipal`); a kept record that names a site and no principal
+holds every integration of that site, as a kept row does, and one whose principal is not the canonical text names no principal. A principal that only a kept
+record names is held, not installed: the registry change that follows a start ends its host if one runs but drops no Account use and forgets no choice
+(`keptPrincipal`). A kept record whose bundle hash cannot be read as text counts as naming the site's current pin, so an install or update of anything but a
+library that would move the pin is refused. An update that needs the site's files while a kept record names a bundle is refused before any question
+(`planUpdate`), and the entry's Updates section says where it stands (`IntegrationUpdates.heldBack`, and a report note `update-held-back`).
 Known limit: only the keys of the record itself are kept. A record's nested objects (a grant item, a use, the conformance run) are rebuilt from the fields
 this build knows, so a key a newer build added inside one is lost at the first change of that record that is written.
 
 **Stores under `src/main` that still erase what they cannot read on the next save.** Each is an open item; none is changed by the two stores above.
-The list is what was read, not every store: the stores under "Not yet read" were not checked.
+The list is what was read, not every store: a store in neither this table nor the paragraph after it was not read, and its absence says nothing about whether it
+is safe. A store is named after the table as keeping what it cannot read only when its file was read for that.
 `file:line` is where the item is dropped on load and where the file is written whole; "aside" says whether a file that cannot be read as a whole is
-copied or renamed beside itself first. A store that keeps a copy of what it drops, or keeps it in the file, is not listed.
+copied or renamed beside itself first.
 
 | Store (record) | Dropped at / written at | What the next save would lose |
 |---|---|---|
@@ -344,9 +350,14 @@ copied or renamed beside itself first. A store that keeps a copy of what it drop
 | `verifier/floor-file.ts`, `verifier/code-partitions.ts` (a floor, a partition record) | `:140` / `:129`; `:202` / `:222` | a floor that does not hold; the keys of the file beyond the four it writes; no copy |
 | `browsing/bookmark-file.ts` (a bookmark or folder) | `:71`, `:55-65` / `bookmarks.ts:243` | a node of an unknown kind, and with a folder of one its whole subtree (`:55-65` drops the others); the parse still says `current` (`:113`), so `bookmarks.ts:235` makes no `.bak` and `:243` writes the tree without those nodes at the next change |
 | `session-restore/session-store.ts` (a window) | `session-types.ts:116-122` / `:110` | a window that does not hold, and the file's other keys; no copy |
+| `shell/intro-state.ts` (the intro's seen mark and last version) | `:41-48` / `:55` | a file that cannot be parsed or is not an object reads as empty and the next change writes it whole, with no copy; the keys of a file that parses are kept |
+| `self-update/update-check-runner.ts` (the update notice's state) | `:33-45` / `:97` | the three keys it reads are kept, every other key of the file and a file that cannot be parsed are dropped at the next write; no copy |
+| `extensions/side-panel-behavior-file.ts` (an extension's side panel behaviour) | `:15-22` / `:27` | a file that cannot be read is taken as the default behaviour, and the next write replaces it with the one key it writes; no copy |
+| `consent/first-prompt-note.ts` (the first permission question was shown) | `:39-46` / `:32` | a file of another version, or that cannot be read, counts as not shown, and the next write replaces it; no copy |
+| `os/install-default-browser-ask.ts` with `os/default-browser-ask.ts` (when the default-browser ask was last shown) | `default-browser-ask.ts:32-44` / `install-default-browser-ask.ts:140-141` | a state that does not hold reads as a first visit, and the next write replaces the file; no copy |
 | `extensions/dnr/dnr-runner.ts` (the enabled rulesets) | `:93` / `:80` | the whole list when one id is not a text; no copy; whether a write follows a failed read is not checked |
 
-Not yet read for this, so unlisted: `browsing/search-engine-store.ts`, `devices/hid-approvals.ts`, `flavour/first-run-flavour.ts`, `graphics/guard-file.ts`,
+Not read for this, so not known to be safe: `browsing/search-engine-store.ts`, `devices/hid-approvals.ts`, `flavour/first-run-flavour.ts`, `graphics/guard-file.ts`,
 `keyring/seed-store.ts`, `newtab/featured-store.ts`, `passwords/vault-account.ts`, `route/route-store.ts`, `sessions/notification-decisions.ts`,
 `side-panel/side-panel-store.ts`, `site-settings/site-settings-store.ts`, `wallet/keystore.ts`, `launch/profile-store.ts` (`:207` writes three keys of a profile), `window-state/window-state-store.ts`,
 `newtab/background-store.ts`, `extensions/extension-prefs-runner.ts`, `verifier/verifier-store.ts` and `integrations/catalogue-feeds.ts`; and the record-by-record handling of `extensions/registry-runner.ts` (its
