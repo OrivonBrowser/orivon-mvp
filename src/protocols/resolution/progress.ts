@@ -261,7 +261,8 @@ class Unwatched extends LoadProgress {
 /**
  * Opens `step` on `progress` for the code that runs a load, as a handle none of whose calls can throw: a bug in a `LoadProgress` it is given (a subclass, a
  * double) never changes what the load returns or throws. Undefined when nobody watches the load, which is also when `progress` is `NO_PROGRESS`: a provider is
- * handed a report only for a step that is listed, and the browser asks an installed one for its lines only then.
+ * handed a report only for a step that is listed, and the browser asks an installed one for its lines only then (a re-prove, a cross-check,
+ * a mount kept in no partition and a load of fixed records are handed `NO_PROGRESS`).
  */
 export function openStep (progress: LoadProgress | undefined, step: StepSpec): StepHandle | undefined {
   if (progress === undefined || progress === NO_PROGRESS) return undefined

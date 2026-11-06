@@ -256,9 +256,10 @@ is dropped and its ports are closed. The types and their validators are in
   nothing but the chain.
 - **A line reaches the loading screen through five checks, and the integration learns nothing from any of them.** The document does the same
   work for every call in flight, and the `call` message has no field that says whether anyone is looking, so a call cannot learn, from what
-  it is told or from how long its own lines take, whether a screen shows them. The browser listens only for a mount a page may show, a
-  resolver or a source the verifier host asks for a name the person opens; it asks for no lines of a re-prove, an update check, a
-  cross-check or a load of records the caller fixed, none of which lists steps, and a line sent for such a call is dropped in main.
+  it is told or from how long its own lines take, whether a screen shows them. The browser asks for lines only for a mount a page may show,
+  a resolver or a source the verifier host asks for a name kept in a partition, whose steps a page load may claim; it asks for none of a
+  re-prove (which an update check of a kept site is), a cross-check, a mount kept in no partition or a load of records the caller fixed,
+  none of which lists steps, and a line sent for such a call is dropped in main.
   (1) In a page, `progress` hands its text and number to the document's bridge; in a component, `orivon:integration/progress.report` is a
   message from the Worker to the document, taken only for the call the Worker is serving now. (2) The bridge cleans the text and cuts it
   to 100 characters (`lineOf` of `src/protocols/resolution/progress.ts`), leaves out a fraction that is not a number from 0 to 1, and
