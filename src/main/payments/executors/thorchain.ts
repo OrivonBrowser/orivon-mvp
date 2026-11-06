@@ -8,14 +8,14 @@ import { limitOf, swapMemo } from '../../../payments/facilitators/thorchain-memo
 import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
 import type { SwapQuoteRequest } from '../../../payments/clients/thornode.js'
 import type { BtcNetwork } from '../../../wallet/btc/btc-address.js'
-import { abandonBitcoin, advanceBitcoin } from './bitcoin-transfer.js'
+import { abandonBitcoin } from './bitcoin-transfer.js'
 import { adoptEthereum } from './ethereum-transfer.js'
 import type { ConfirmedLeg, LegExecutor, LegState } from './executor.js'
 import { createGraces, failed, isAbsorbing, isConfirmedLeg, LegError, refuse, undelivered } from './executor.js'
 import { createNonceLedger } from './nonce-ledger.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import { advanceSwap } from './thorchain-outbound.js'
-import { bitcoinDepositRefusal, startBitcoinDeposit } from './thorchain-bitcoin.js'
+import { advanceBitcoinDeposit, bitcoinDepositRefusal, startBitcoinDeposit } from './thorchain-bitcoin.js'
 import { settleHold } from './ethereum-holds.js'
 import { abandonEthereumDeposit, advanceEthereumDeposit, releaseDeposit, startEthereumDeposit } from './thorchain-ethereum.js'
 import type { ThorchainPorts } from './thorchain-ports.js'
@@ -98,9 +98,7 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
       const ended: ThorchainState = 'stop' in doubt ? { ...failed(state, doubt.stop), swap: state.swap } : state
       return ended
     }
-    const stepped = await advanceBitcoin({ now: deps.now, graces, btc: ports.btc, sign: ports.sign }, state, signal)
-    // A step that ends with the deposit still unsent tried to send it: the node may be about to show it, so a later doubt waits out the grace.
-    const held: ThorchainState = { ...stepped, ...(stepped.phase === 'signed' ? { broadcastAt: deps.now() } : {}), swap: state.swap }
+    const held = await advanceBitcoinDeposit({ now: deps.now, graces, ports }, state, signal)
     if (held.phase !== 'done') return held
     const swapping: ThorchainState = { ...undelivered(held), phase: 'confirming', swap: { ...state.swap, stage: 'swapping' } }
     return swapping

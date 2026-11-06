@@ -61,6 +61,8 @@ export interface World {
   coins: Coin[]
   utxos: ChainCoin[]
   history: string[]
+  /** The transactions of `history` that no block has: the swap address lists them with no height. The others are listed in a block. */
+  unmined: string[]
   /** The transactions of `history` that paid the swap address instead of spending from it. */
   deposits: string[]
   raws: Map<string, Uint8Array>
@@ -131,7 +133,7 @@ export function world (over: { network?: 'mainnet' | 'regtest', timeout?: number
   const record = over.account === undefined ? made : { ...made, account: over.account }
   return {
     record, now: NOW, settled: [], kept: record, tip: TIP, rate: 12, word: 'transaction.confirmed', down: false, statusCalls: 0, historyCalls: 0,
-    coins: [{ txid: '11'.repeat(32), index: 0, sats: Number(FUNDS), address: OWN_ADDRESS }], utxos: [], history: [], deposits: [], raws: new Map(), confirmations: new Map(), confirmationsDown: false, address: OWN_ADDRESS, addressDown: false,
+    coins: [{ txid: '11'.repeat(32), index: 0, sats: Number(FUNDS), address: OWN_ADDRESS }], utxos: [], history: [], unmined: [], deposits: [], raws: new Map(), confirmations: new Map(), confirmationsDown: false, address: OWN_ADDRESS, addressDown: false,
     sent: [], sendError: null, refundConfirmations: 1, lockupSigns: 0, refundSigns: 0, refundPayers: [], refundPsbts: [], refundPayeePaths: [], refundAnswer: 'sign', fresh: over.fresh, freshAsks: 0, taken: 0, rejected: [], freshMode: over.freshMode ?? 'answer', release: undefined, events: [], updates: [], updateFails: false, logs: [], walletKeyAt: () => secp256k1.getPublicKey(REFUND_PRIVATE, true), signedRefund: undefined
   }
 }
@@ -200,7 +202,7 @@ export function ports (w: World): BoltzPorts {
     chain: {
       tip: async () => { if (w.tip === undefined) throw new PortError('unavailable'); return w.tip },
       unspent: async () => w.utxos,
-      history: async () => { w.historyCalls += 1; return w.history.map((txid) => ({ txid, sats: w.deposits.includes(txid) ? 1_000 : -1_000 })) },
+      history: async () => { w.historyCalls += 1; return w.history.map((txid) => ({ txid, sats: w.deposits.includes(txid) ? 1_000 : -1_000, height: w.unmined.includes(txid) ? null : TIP - 3 })) },
       raw: async (txid) => w.raws.get(txid) ?? null
     },
     service: {

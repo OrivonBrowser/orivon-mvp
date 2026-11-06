@@ -23,9 +23,10 @@ import { assertNoElectronSurvivors, closeElectron } from '../support/launch-elec
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { visit } from '../support/qa-helpers.js'
+import type { Integration } from '../../src/contracts/index.js'
+import { launchShell, visit } from '../support/qa-helpers.js'
 import { askUseTracked, dismissMissingProviderSheet, readRows, registerBareSite, startAppServer } from './use-support.js'
-import { deleteButton, removeChoice, removeChoices } from '../support/web3site-data-support.js'
+import { deleteButton, removeChoice, removeChoices, userDataOf } from '../support/web3site-data-support.js'
 import { openWeb3site } from '../support/web3sites-support.js'
 import { devGrant, grantRequest, manifestOf, openSettings } from '../support/web3sites-kept-support.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
@@ -35,6 +36,7 @@ import { providerFiles, scoreSiteFiles } from '../apps/integrations/score-site/s
 import { extensionCarrierFiles } from '../apps/integrations/extension-carrier/site.mjs'
 import { buildManifestCrx, makeRsaKeyPair } from '../extensions/store-crx-support.js'
 import { feedCid, feedText } from './catalogue-support.js'
+import { seedInstalledIntegrations } from './seed-support.js'
 
 const SITE = 'scoresite.eth'
 const PROVIDER = 'scoreprov.eth'
@@ -125,7 +127,7 @@ it('[app:integration-remove-clears-grants] [app:site-delete-keeps-what-it-added-
       check('Delete is offered, and says nothing yet of what the site added', await remove.isEnabled() && await row.locator('#w3s-armed-integrations').count() === 0)
       await remove.click()
       const armed = row.locator('#w3s-armed-integrations')
-      check('the first press arms Delete and says what the site added stays unless ticked', await waitFor(async () => /^Press again to delete\. What .+ added to your browser stays there unless you tick it:$/.test((await armed.textContent().catch(() => null)) ?? ''), 15_000), String(await armed.textContent().catch(() => null)))
+      check('the first press arms Delete and says the integrations and extensions the site added stay unless ticked', await waitFor(async () => /^Press again to delete\. The integrations and extensions .+ added to your browser stay there unless you tick them:$/.test((await armed.textContent().catch(() => null)) ?? ''), 15_000), String(await armed.textContent().catch(() => null)))
       const rows = await removeChoices(row)
       check(`it lists each integration and the extension, every box unticked (${JSON.stringify(rows)})`, JSON.stringify(rows) === JSON.stringify(['Site score (Web3 Score)|unticked', 'Site catalogue (catalogue)|unticked', 'Trade (standard)|unticked', `${NAME} (extension)|unticked`]))
       check('nothing is removed by the first press', installedIds(userData).length === 3 && codesOf(userData, 'score').length === 1 && carried() === 1)
@@ -242,6 +244,65 @@ it('[app:integration-remove-clears-grants] a visitor granted a code the site def
       if (app !== undefined) await closeElectron(app)
       await rig?.close()
       await visitor.close()
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
+it('[app:site-delete-keeps-what-it-added-unless-ticked] names the libraries a site added on its armed Delete, and the second press releases the ones it named with the last integration that goes', async () => {
+  await runPhase('delete-site-libraries', async (check) => {
+    const LIBS = 'https://libs.example'
+    const MIXED = 'https://mixed.example'
+    const library = (id: string, name: string): Integration => ({ type: 'library', id, name, library: `lib.${id}@1.0.0`, module: `lib/${id}.wasm`, hash: sha256(id) }) as unknown as Integration
+    const { app, chrome } = await launchShell({
+      seedProfile: async (dir: string) => {
+        seedInstalledIntegrations(dir, LIBS, [library('helper', 'Libs helper')])
+        seedInstalledIntegrations(dir, MIXED, [{ type: 'web3-score', id: 'score', name: 'Mixed score', address: 'mixed.eth' }, library('adder', 'Mixed adder')])
+      }
+    })
+    try {
+      await stubNativeDialogs(app)
+      const userData = await userDataOf(app)
+      const rowsOf = (origin: string): string[] => readInstalledEntries(userData).filter((entry) => entry.origin === origin).map((entry) => entry.id).sort()
+      await devGrant(app, grantRequest(LIBS, manifestOf('app.orivon.integrations.libs', 'Libs site')))
+      await devGrant(app, grantRequest(MIXED, manifestOf('app.orivon.integrations.mixed', 'Mixed site')))
+      const settings = await openSettings(app, chrome, '/apps')
+      check(`the seed holds the library of the first site and the score and library of the second (${JSON.stringify([rowsOf(LIBS), rowsOf(MIXED)])})`, rowsOf(LIBS).length === 1 && rowsOf(MIXED).length === 2)
+
+      // A site that added a library alone: the question names it, and the second press releases it.
+      const libs = await openWeb3site(settings, 'Libs site')
+      await libs.locator('.w3s-actions').waitFor()
+      await deleteButton(libs).click()
+      const line = libs.locator('#w3s-armed-integrations')
+      check('the first press names the library that goes with the site, and lists nothing to tick', await waitFor(async () => (await line.textContent().catch(() => null)) === 'Press again to delete. The libraries libs.example added to your browser go with it: Libs helper.' && await libs.locator('#w3s-remove-choices').count() === 0, 15_000), String(await line.textContent().catch(() => null)))
+      check('nothing is released by the first press', rowsOf(LIBS).length === 1)
+      await deleteButton(libs).click()
+      check('the second press deletes: the row leaves the list', await waitFor(async () => await settings.locator('li.w3s-site', { hasText: 'Libs site' }).count() === 0, 60_000))
+      check('and the list names the library that went', (await settings.locator('li.w3s-status').first().textContent() ?? '').endsWith(' offline copy. Removed from your browser too: Libs helper.'))
+      check(`the library row is gone (${JSON.stringify(rowsOf(LIBS))})`, await waitFor(() => rowsOf(LIBS).length === 0, 15_000))
+
+      // A site that added an integration and a library: nothing ticked keeps both, and ticking the integration takes both.
+      const mixed = await openWeb3site(settings, 'Mixed site')
+      await mixed.locator('.w3s-actions').waitFor()
+      await deleteButton(mixed).click()
+      const libraries = mixed.locator('#w3s-armed-libraries')
+      check('the library stays while the integration does, and the question says so', await waitFor(async () => (await libraries.textContent().catch(() => null)) === 'Its libraries stay while an integration of mixed.example stays: Mixed adder.', 15_000), String(await libraries.textContent().catch(() => null)))
+      await deleteButton(mixed).click()
+      check('the second press deletes with nothing ticked: the row leaves the list', await waitFor(async () => await settings.locator('li.w3s-site', { hasText: 'Mixed site' }).count() === 0, 60_000))
+      check(`and the integration and its library are still installed (${JSON.stringify(rowsOf(MIXED))})`, rowsOf(MIXED).length === 2)
+
+      await devGrant(app, grantRequest(MIXED, manifestOf('app.orivon.integrations.mixed', 'Mixed site')))
+      const again = await openWeb3site(settings, 'Mixed site')
+      await again.locator('.w3s-actions').waitFor()
+      await deleteButton(again).click()
+      await again.locator('#w3s-armed-libraries').waitFor()
+      await removeChoice(again, 'Mixed score').check()
+      check('ticking the integration says the library goes with it', await waitFor(async () => (await again.locator('#w3s-armed-libraries').textContent().catch(() => null)) === 'Its libraries go too, since no integration of mixed.example stays: Mixed adder.', 15_000))
+      await deleteButton(again).click()
+      check('the second press deletes: the row leaves the list', await waitFor(async () => await settings.locator('li.w3s-site', { hasText: 'Mixed site' }).count() === 0, 60_000))
+      check(`the integration and the library are gone (${JSON.stringify(rowsOf(MIXED))})`, await waitFor(() => rowsOf(MIXED).length === 0, 15_000))
+      check('the shell asked nothing more and opened no native message box', await questionGone(app) && (await noNativeDialogs(app)).length === 0)
+    } finally {
+      await closeElectron(app)
     }
   })
 }, TEST_TIMEOUT_MS)

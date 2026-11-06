@@ -221,6 +221,40 @@ describe('a Bitcoin deposit held before it is sent', () => {
   })
 })
 
+describe('a Bitcoin deposit whose sends the node refuses or leaves unanswered', () => {
+  async function held () {
+    const r = thorRig()
+    const executor = r.executor()
+    const state = await executor.start(await r.confirm({ from: BITCOIN_ASSET, to: ETH, amount: WEI }, ETH_DESTINATION), r.signal) as ThorchainState
+    return { r, executor, state }
+  }
+
+  it('ends a grace after its signature however often a refused send was tried meanwhile, a refusal being no send', async () => {
+    const { r, executor, state } = await held()
+    r.btc.world.sendError = new PortError('rejected')
+    for (const at of [200_000, 400_000, 590_000]) {
+      r.clock.now = NOW + at
+      expect(await executor.advance(state, r.signal)).toEqual(state)
+    }
+    r.clock.now = NOW + REFUSAL_GRACE_MS + 1
+    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'failed', swap: state.swap })
+    expect(r.btc.world.sent).toHaveLength(0)
+  })
+
+  it('is stamped by a send that timed out, and ends a grace after that send and not before', async () => {
+    const { r, executor, state } = await held()
+    r.btc.world.sendError = new PortError('unknown')
+    r.clock.now = NOW + 400_000
+    const tried = await executor.advance(state, r.signal)
+    expect(tried).toMatchObject({ phase: 'signed', broadcastAt: NOW + 400_000 })
+    r.btc.world.sendError = new PortError('rejected')
+    r.clock.now = NOW + 400_000 + REFUSAL_GRACE_MS
+    expect(await executor.advance(tried, r.signal)).toEqual(tried)
+    r.clock.now += 1
+    expect((await executor.advance(tried, r.signal)).phase).toBe('failed')
+  })
+})
+
 describe('a Bitcoin deposit given up when the site stops accepting the payment', () => {
   async function held () {
     const r = thorRig()
