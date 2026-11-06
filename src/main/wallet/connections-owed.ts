@@ -71,7 +71,7 @@ export function entryOf (owed: Owed): string | undefined {
   return words.every((word) => word.length > 0 && !/\s/.test(word)) ? words.join(' ') : undefined
 }
 
-/** The forget an entry writes down, or undefined for one this build did not write. An entry that carries no time (the first form of the list) is a forget with none: it takes every record. */
+/** The forget an entry writes down, or undefined for one this build did not write. An entry with no time is a forget with none: it takes every record. */
 export function forgetOf (entry: string): Forget | undefined {
   if (entry === ALL_SITES) return { kind: 'every-site' }
   const [kind, ...words] = entry.split(' ')
@@ -84,7 +84,7 @@ export function forgetOf (entry: string): Forget | undefined {
   if (first === undefined) return undefined
   if (kind === SITE) return { kind: 'site', origin: first, keeping: others.map((word) => restored(first, word)), ...timed }
   if (kind !== PRINCIPALS) return undefined
-  // With a time, the first word is the origin of the short principals, or none; the first form had the principals whole.
+  // With a time, the first word is the origin of the short principals, or none; with no time the principals are whole.
   const origin = match === null ? NO_ORIGIN : first
   const principals = match === null ? rest : others
   return principals.length === 0 ? undefined : { kind: 'principals', principals: principals.map((word) => origin === NO_ORIGIN ? word : restored(origin, word)), ...timed }

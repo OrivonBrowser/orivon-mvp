@@ -346,7 +346,7 @@ export function createConnections (options: ConnectionsOptions): Connections {
   /**
    * Makes the forgets written down while the file was left as it is, and writes the file at once, since a forget is owed until the file holds it. A forget takes the records made
    * at or before the time it was written down: one that is made again, because an earlier payment did not land or could not be taken off the list, takes nothing made since.
-   * A list of the first form has no times; its forgets are read as written at this start.
+   * An entry with no time is read as written at this start.
    */
   function payOwed (): void {
     const paid = owed?.pay((what) => {

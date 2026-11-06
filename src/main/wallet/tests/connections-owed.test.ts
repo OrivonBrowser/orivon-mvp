@@ -558,7 +558,7 @@ describe('the entry of a forget', () => {
     expect(entryOf({ kind: 'principals', principals: many, at: 1_000 })?.length).toBeLessThan(300)
   })
 
-  it('reads an entry of the first form, which has no time, as one with none', () => {
+  it('reads an entry with no time as a forget with none', () => {
     expect(forgetOf('site https://shop.example #feed')).toEqual({ kind: 'site', origin: SITE, keeping: [FEED] })
     expect(forgetOf(`principals ${SCORES} ${OTHER}`)).toEqual({ kind: 'principals', principals: [SCORES, OTHER] })
     expect(forgetOf('*')).toEqual({ kind: 'every-site' })
