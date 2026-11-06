@@ -3,9 +3,12 @@
 // and signs only when the person confirms; a no to the second ends the payment and keeps what moved on the panel until it is dismissed;
 // a refund that comes due and is answered no stays due, is never started again, and is asked again at the next launch. The signatures
 // are real (the Account holds the published BIP-39 test phrase); nothing is sent. The wallet button's mark and the file under
-// <profile>/payments are read as a person's tools would.
+// <profile>/payments are read as a person's tools would. Records of the payments file and of the swaps file that this build cannot read
+// are named on the panel and are in their files exactly as they were typed after a payment ends.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-payments-in-progress.test.ts
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { ElectronApplication } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { confirmGone, readConfirm, waitConfirm } from '../support/confirm-support.js'
@@ -138,5 +141,50 @@ it('leaves a refund the person answered no to due, never signs the leg again, an
     expect(await confirmGone(second.app)).toBe(true)
   } finally {
     if (live !== undefined) await closeElectron(live).catch(() => {})
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('keeps the records of its payments file and its swaps file that it cannot read, named on the panel, through a payment that ends', async () => {
+  const first = await launchShell({ env: env() })
+  const profile = profileDirOf(first.app)
+  if (profile === undefined) throw new Error('the launcher did not report a profile directory')
+  await closeElectron(first.app, { keepProfile: true })
+
+  // Records a newer build wrote, spelled so that writing them again from what was parsed would change their bytes.
+  const unreadPayments = ['{ "id": "00000000000003e8",  "legs": "newer", "amount": 25.00 }', '{"id":"00000000000003e9","legs":[ ], "extra": [ 1.0 ]}']
+  const unreadSwap = '{ "id": "newerswap",  "refundIndex": 1000, "fee": 1.50, "legs": [ {"k":  "v"} ] }'
+  const payments = `{ "version": 1, "payments": [${unreadPayments.join(',\n ')}], "newer": { "x": [1, 2.0] } }`
+  const swaps = `{ "version": 2, "nextIndex": 1001, "swaps": [${unreadSwap}], "newer": { "note": [1, 2.0] } }`
+  const dir = join(profile, 'payments')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'in-progress.json'), payments)
+  writeFileSync(join(dir, 'boltz-swaps.json'), swaps)
+
+  const second = await launchShell({ env: env(), reuseProfile: profile })
+  try {
+    expect((await view(second.app)).items.map((item) => item.id)).toEqual(['unreadable-0', 'unreadable-1', 'kept-swaps'])
+    expect((await view(second.app)).items.at(-1)?.now).toContain('1 record')
+
+    const paying = await openPayer(second.app, second.chrome, 'pays-beside-unread')
+    expect((await begin(second.app, { origin: paying.origin, sender: paying.sender, legs: 2 })).ok).toBe(true)
+    await answer(second.app, await waitConfirm(second.app), 'confirm')
+    await closeSiteTab(second.app, second.chrome, paying.tabId, paying.origin)
+    await answer(second.app, await waitConfirm(second.app, true, 60_000), 'confirm')
+    expect(await waitFor(async () => (await outcomes(second.app)).length === 1, 60_000)).toBe(true)
+    expect((await outcomes(second.app))[0]?.outcome).toBe('paid')
+
+    const after = readFileSync(join(dir, 'in-progress.json'), 'utf8')
+    for (const row of unreadPayments) expect(after).toContain(row)
+    expect(after.indexOf(unreadPayments[0] as string)).toBeLessThan(after.indexOf(unreadPayments[1] as string))
+    expect(after).toContain('"newer":{ "x": [1, 2.0] }')
+    expect(readFileSync(join(dir, 'boltz-swaps.json'), 'utf8')).toBe(swaps)
+    expect((await view(second.app)).items.map((item) => item.id)).toEqual(['unreadable-0', 'unreadable-1', 'kept-swaps'])
+    expect((await problems(second.app)).map((problem) => problem.reason)).toEqual(['unreadable', 'unreadable'])
+    expect(await dismiss(second.app, 'unreadable-0')).toBe(true)
+    const dismissed = readFileSync(join(dir, 'in-progress.json'), 'utf8')
+    expect(dismissed).not.toContain(unreadPayments[0] as string)
+    expect(dismissed).toContain(unreadPayments[1] as string)
+  } finally {
+    await closeElectron(second.app).catch(() => {})
   }
 }, QA_TEST_TIMEOUT_MS)
