@@ -7,6 +7,7 @@
 name away from, and [`webauthn-rp/`](webauthn-rp/), a relying party that registers a passkey and signs in with it, checking every
 step with WebCrypto. Each carries its own `README.md`. The folders under [`integrations/`](integrations/) are the sites and
 components the Integrations specs serve: among them [`dashboard-fixture/`](integrations/dashboard-fixture/), a site that offers a dashboard,
+[`agent-fixture/`](integrations/agent-fixture/), a site that offers an AI agent whose page is the seal probe's,
 [`widget-fixture/`](integrations/widget-fixture/), a site that offers two widgets (and a long page that places one), shown in a dashboard's page and in Orivon's own new tab,
 [`libraries/`](integrations/libraries/), the shared `add` module and a component that links a library (a SHA-256 component and the integration that imports it),
 and [`library-a/`](integrations/library-a/) and [`library-b/`](integrations/library-b/), two sites that declare `add`, and
@@ -18,8 +19,9 @@ and [`library-a/`](integrations/library-a/) and [`library-b/`](integrations/libr
 [`ledger-account/`](integrations/ledger-account/), an Account whose keys stay on a Ledger and that signs Ethereum payloads through its USB interface,
 [`crypto-fixture/`](integrations/crypto-fixture/), a Crypto that answers the rules of Nostr and holds no key,
 [`list-fixture/`](integrations/list-fixture/), an Address list that names one Ethereum path template and holds no address,
-[`onthefly-crypto/`](integrations/onthefly-crypto/), a site that brings the support of its own coin, which uses the person's account and runs for that site alone, and
-[`swap-facilitator/`](integrations/swap-facilitator/), a payment facilitator that prices a swap of Ether into USDC through a node of its own site, installed beside that node.
+[`onthefly-crypto/`](integrations/onthefly-crypto/), a site that brings the support of its own coin, which uses the person's account and runs for that site alone,
+[`swap-facilitator/`](integrations/swap-facilitator/), a payment facilitator that prices a swap of Ether into USDC through a node of its own site, installed beside that node, and
+[`scripted-model/`](integrations/scripted-model/), two copies of a language model that answers `LLM_0_1` from a script (plain text, a tool call, every stop reason, a slow item, a failure before the first item and one after it) and a page that declares the code in its `uses` and reads a streamed answer.
 
 **What it depends on.** `orivon.*` at runtime, and nothing else.
 

@@ -169,6 +169,40 @@ describe('the integrations domain: moving and switching', () => {
   })
 })
 
+describe('the integrations domain: choosing an AI agent', () => {
+  const helper: Integration = { type: 'ai-agent', id: 'helper', name: 'Helper', entry: 'agent.html' }
+  const second: Integration = { type: 'ai-agent', id: 'second', name: 'Second', entry: 'agent.html' }
+  const SECOND = { id: 'https://other.example#second', key: 'ai-agent' }
+
+  function withTwo (): IntegrationsService {
+    const service = open()
+    expect(service.install(installed(helper, 'ai-agent')).ok).toBe(true)
+    expect(service.install(installed(second, 'ai-agent', 'https://other.example')).ok).toBe(true)
+    return service
+  }
+
+  it('hands a switch on and a Make default of an agent to the question that asks first, and changes nothing itself', async () => {
+    const service = withTwo()
+    const useAgent = vi.fn(async () => ({ ok: false as const, reason: 'declined' as const, detail: 'Helper stays as it was: you did not replace it.' }))
+    const ask = domainOver(service, { useAgent })
+    expect(await ask({ type: 'setState', ...SECOND, state: 'on' })).toEqual({ ok: false, reason: 'declined', detail: 'Helper stays as it was: you did not replace it.' })
+    expect(await ask({ type: 'makeDefault', ...SECOND })).toMatchObject({ ok: false, reason: 'declined' })
+    expect(useAgent).toHaveBeenCalledTimes(2)
+    expect(useAgent).toHaveBeenCalledWith(SECOND, caller)
+    expect(entriesOf(service.entries(), 'ai-agent', 'ai-agent').map((row) => [row.name, row.state])).toEqual([['Helper', 'on'], ['Second', 'idle']])
+  })
+
+  it('asks nothing to switch an agent off, and chooses one like any exclusive row in a build with no question', async () => {
+    const service = withTwo()
+    const useAgent = vi.fn(async () => ({ ok: true as const }))
+    const ask = domainOver(service, { useAgent })
+    expect(await ask({ type: 'setState', id: 'https://site.example#helper', key: 'ai-agent', state: 'off' })).toEqual({ ok: true })
+    expect(useAgent).not.toHaveBeenCalled()
+    expect(await domainOver(service)({ type: 'makeDefault', ...SECOND })).toEqual({ ok: true })
+    expect(entriesOf(service.entries(), 'ai-agent', 'ai-agent').map((row) => [row.name, row.state])).toEqual([['Helper', 'off'], ['Second', 'on']])
+  })
+})
+
 describe('the integrations domain: a row Orivon turned off', () => {
   const REASON = 'It sent addresses away.'
   const MINE_ID = 'https://site.example#mine'

@@ -186,6 +186,14 @@ export function allowedInPrivateWindows (entry: IntegrationEntry): boolean {
   return entry.privateWindows ?? (entry.builtIn && entry.type !== 'account')
 }
 
+/**
+ * Whether a row lets its integration's host run: any row that is not off does, except that an AI agent runs only while it is the
+ * one in use, since only the chosen agent is ever asked for anything and an idle one would hold the person's data for nothing.
+ */
+export function runsHost (row: Pick<IntegrationEntry, 'type' | 'state'>): boolean {
+  return row.state !== 'off' && (row.type !== 'ai-agent' || row.state === 'on')
+}
+
 /** The keys a declaration is installed under: one row for each code, namespace, record type or scheme it lists. */
 export function keysOf (declaration: Integration): readonly string[] {
   switch (declaration.type) {

@@ -5208,20 +5208,6 @@ PT-S11-31a-3  The gnosis network refuses to start without a checkpoint, with a m
   Status:    open
 ````
 
-### S11-01 The contract names an AI agent type and streamed code results; until a build runs the type, a site that declares one is shown it and refused
-
-````
-PT-S11-01-1  A site that declares an AI agent integration lists it under what the site brings, refuses its Add in words, installs nothing, and adds no empty group or error to the Integrations page
-  Added:     2026-11-05, S11-01, branch wip/int-S11-01
-  Check:     That a manifest declaring an `ai-agent` integration beside a `search` one is read, both are listed under 'Brings its own' with their types in words, Add on the agent is refused with 'This version of Orivon cannot run AI agent integrations yet.' and installs nothing, and the search engine still adds
-  Why here:  The unit tests give the declaration to the manifest reader and to the install checks. Only a real site served to a real build shows the entry kept from the manifest the browser holds, the Uses page naming it by the words of its type, the refusal reaching the question a person reads, and the Integrations page staying as it was for a type nothing runs yet. When a later change makes the type runnable, this entry is rewritten in that change
-  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux, each with a fresh profile, and a local site whose orivon.json declares integrations [{ "type": "ai-agent", "id": "helper", "name": "Helper", "entry": "agent.html" }, { "type": "search", "id": "engine", "name": "Engine", "url": "https://search.example/?q=%s" }]
-  Steps:     1. Open the site and open its site info popover, the Uses page. 2. Read the list under 'Brings its own'. 3. Press Add to browser on Helper and read the question. 4. Close the question, open orivon://integrations and read its sidebar and rows. 5. Press Add to browser on Engine in the popover and answer the question
-  Expected:  Step 2: Helper is listed with its type in words, AI agent, and Engine with Search engine, each with an Add to browser button. Step 3: the question refuses with 'This version of Orivon cannot run AI agent integrations yet.' and offers no Add. Step 4: no AI agent group, row or error appears. Step 5: Engine is added and its row is listed under Search engine
-  Failure:   Helper missing from the list in step 2: the loader skipped the type as unknown. A question that adds Helper in step 3, or a row of it in step 4: an agent was installed while no build runs one. An error or an empty group in step 4: the Integrations page does not cope with a type that has no rows. Engine refused in step 5: the refusal of one declaration reached the other
-  Evidence:  A screenshot of the Uses page after step 2, of the question in step 3 and of the Integrations sidebar in step 4 on each system
-  Status:    open
-````
 ### S11-30 The GNOSIS_NET_0_1 official module
 
 ````
@@ -5447,5 +5433,122 @@ PT-S11-31c-7  A page's log query over a window that holds blob transactions is a
   Expected:  Step 1: a list of logs in about 3 seconds. Step 2: a list in about 3 seconds. Step 3: a timeout after the call's 30 seconds, the Settings row still following the chain. Step 4: the list as in step 1
   Failure:   An unavailable at step 1 or 2 naming a receipt: a rule of the receipt check refuses what the servers send, and the report holds the reason. A page or a browser that does not answer after step 3: the work of the abandoned window is not stopped
   Evidence:  The page's log with the counts and the times, on each system
+  Status:    open
+````
+### S11-01 The contract names an AI agent type and streamed code results; a site that declares an agent is shown it and can add it
+
+````
+PT-S11-01-1  A site that declares an AI agent integration lists it under what the site brings, adds it with one question, and lists it on the Integrations page, and the search engine beside it still adds
+  Added:     2026-11-05, S11-01, branch wip/int-S11-01; rewritten 2026-11-05 by S11-09, branch wip/int-S11-09, when the type became runnable
+  Check:     That a manifest declaring an `ai-agent` integration beside a `search` one is read, both are listed under 'Brings its own' with their types in words, Add on the agent asks one question and adds it as the AI agent in use, and the search engine still adds
+  Why here:  The unit tests give the declaration to the manifest reader and to the install checks. Only a real site served to a real build shows the entry kept from the manifest the browser holds, the Uses page naming it by the words of its type, the question a person reads, and the Integrations page drawing a line for the type
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux, each with a fresh profile, and a local site whose orivon.json declares integrations [{ "type": "ai-agent", "id": "helper", "name": "Helper", "entry": "agent.html" }, { "type": "search", "id": "engine", "name": "Engine", "url": "https://search.example/?q=%s" }] and whose agent.html is a page with a script
+  Steps:     1. Open the site and open its site info popover, the Uses page. 2. Read the list under 'Brings its own'. 3. Press Add to browser on Helper, read the question and answer it. 4. Open orivon://integrations and read its sidebar and the AI agent list. 5. Press Add to browser on Engine in the popover and answer the question
+  Expected:  Step 2: Helper is listed with its type in words, AI agent, and Engine with Search engine, each with an Add to browser button. Step 3: the question names Helper as an AI agent and offers Add to browser; once answered, Helper is added. Step 4: the sidebar has an AI agent line that reads 1, and its list shows Helper with the Default badge and the health Working. Step 5: Engine is added and its row is listed under Search engine
+  Failure:   Helper missing from the list in step 2: the loader skipped the type as unknown. A refusal in step 3 that says Orivon cannot run AI agent integrations: the type is not runnable in this build. No AI agent line in step 4, or a count that stays 0: the page does not draw the type. Engine refused in step 5: the refusal of one declaration reached the other
+  Evidence:  A screenshot of the Uses page after step 2, of the question in step 3 and of the AI agent list in step 4 on each system
+  Status:    open
+````
+
+### S11-09 The AI agent type is runnable: sealed from the network, one in use, a second asks before it replaces the first
+
+````
+PT-S11-09-1  A second AI agent asks Replace your AI agent? with the double press, stays idle until chosen, and swaps places with the first on the person's answer, on Windows and macOS
+  Added:     2026-11-05, S11-09, branch wip/int-S11-09
+  Check:     That adding a second AI agent draws a question that names both agents with Keep first and Replace second, that Replace takes a second press, that the new agent is idle and does not run until it is chosen, and that choosing it on the Integrations page asks the same question again
+  Why here:  The end-to-end spec drives the panel headless on Linux. Only a person at a real window on each system shows that the double press is felt and read, that the warning colour and the note above the buttons are legible, and that Keep is the button a stray Enter lands on
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, run through the headless launcher with the panel shown to a person where the system allows it; two local sites that each declare one `ai-agent` (test/apps/integrations/agent-fixture/ publishes them as agenta.eth and agentb.eth), added from the Integrations page with Add from a site
+  Steps:     1. Add the first site and answer Add to browser. 2. Add the second site, answer Add to browser and read the question that follows. 3. Press Keep on it. 4. Open orivon://integrations/type/ai-agent and read both rows. 5. Press Make default on the second row, read the question and press Replace once, then press Escape. 6. Press Make default again, and press Replace twice
+  Expected:  Step 2: the title reads Replace your AI agent?, the message names both agents, the first button reads Keep and the name of the first, the second reads Replace, and a note above the buttons says Replace takes two presses. Step 4: the first row reads Default and the second Idle beside Make default. Step 5: one press changes nothing and Escape closes the question with the first agent still in use and the page saying it stays as it was. Step 6: the second row reads Default, the first Idle, and the first agent's page is no longer running
+  Failure:   The second agent in use after step 2 with no question: the post-install question is not asked. The second agent running while idle: the idle rule is not applied. A swap on one press, or on Escape: the double press or the cancel is not honoured. A question in step 2 that names one agent only: the question does not read the registry
+  Evidence:  A screenshot of the question in step 2 and of the two rows in steps 4 and 6 on each system
+  Status:    open
+````
+
+````
+PT-S11-09-2  An AI agent's page sends nothing out of the computer in any way a page can, seen from outside the browser, on Windows and macOS
+  Added:     2026-11-05, S11-09, branch wip/int-S11-09
+  Check:     That with an AI agent running, a packet capture of the computer shows no connection, lookup or datagram made by the agent's page, whatever it tries, and that the system raises no firewall prompt for it
+  Why here:  The end-to-end spec reads a probe on this computer's loopback, which cannot see a datagram sent to another address or a lookup made by the operating system's resolver. Only a capture on the network interface of each system, with the agent page told to try every way it can, shows that nothing leaves, and only a real Windows and macOS shows that the system does not ask to allow a program through its firewall
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a connection to a network, a capture tool that sees the interface (Wireshark or pktmon on Windows, tcpdump on macOS) with a filter on the browser's process or on a marker name in the page, and the site of test/apps/integrations/agent-fixture/ added as the AI agent in use. A second page, outside the browser, that serves the probe addresses the fixture page is told to try, on a computer of the local network
+  Steps:     1. Start the capture. 2. Start the agent's host through the test build's hosting hook and have its page run runSealProbe for every kind with the address of the second computer and the name seal-<token>.dns-probe.invalid. 3. Wait thirty seconds, stop the capture and filter it for the second computer's address and for the marker name. 4. Read the system's firewall log and the prompts shown during the run
+  Expected:  Step 3: no packet to the second computer's address and no lookup of the marker name from the browser's processes. Step 4: no firewall prompt, and no blocked-connection entry that names the browser's helper process for this page
+  Failure:   A packet or a lookup in step 3: a kind of request reached the network from the agent's host, and the host has a way out the loopback probe could not show. A firewall prompt: the host opened a socket, which a logic integration must not
+  Evidence:  The filtered capture of each system, the firewall log and the page's own report of each attempt
+  Status:    open
+````
+
+````
+PT-S11-09-3  The Integrations page says what is true of the AI agent when none is installed, when one is, and when Orivon has turned it off, in light and dark and at a narrow width
+  Added:     2026-11-05, S11-09, branch wip/int-S11-09
+  Check:     That the AI agent list reads No AI agent is installed with a line on where one comes from while none is, offers no agent of the browser's own, shows an installed agent with its type noun in the Health view when it is turned off, and fits at a narrow width in both themes
+  Why here:  The unit tests pin the words and the end-to-end spec reads the page's text. Only the eye on a real window shows that the empty state is not read as an error, that the wording does not promise an assistant the browser does not ship, and that the row and the Health card fit
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, in light and then dark appearance; a revocation list in the profile's `integrations/revocations.json` that names the declaration hash of the fixture agent with a reason, placed before the browser starts
+  Steps:     1. Open orivon://integrations/type/ai-agent with no agent installed and read the page. 2. Add the fixture agent and read the page again. 3. Quit the browser, place the revocation list, start it and open orivon://integrations/type/ai-agent and orivon://integrations/health. 4. Narrow the window to its smallest width and read steps 1 to 3 again
+  Expected:  Step 1: the title AI agent, one line on what an agent is and that one is in use at a time, and the block No AI agent is installed with a line that says an agent added from a site is listed there; no Nothing here yet, no button for an agent of the browser's own. Step 2: one row with the site, the Default badge and Working. Step 3: the row reads Turned off by Orivon with the reason and has no switch, the agent's page is not running, and the Health view has a card that names it an AI agent. Step 4: nothing is cut off or overlaps
+  Failure:   Words that suggest the browser has an agent in step 1: the empty state promises what is not shipped. An agent still running in step 3: the turn-off did not reach a logic integration's host. A Health card that names the wrong type: the type noun is missing for the type
+  Evidence:  A screenshot of each step in light and dark on each system
+  Status:    open
+````
+### S11-02b A function that streams its result reaches a page, a worker and an integration as a stream read one item at a time, and ends when the page cancels, leaves, or loses its grant
+
+````
+PT-S11-02b-1  A page that reads a streamed result with for await sees each item as the provider makes it, not all of them at the end, and leaving the loop stops the provider
+  Added:     2026-11-05, S11-02b, branch wip/int-S11-02b
+  Check:     That the items of a stream reach a page one by one as they are made, through the page, the preload, the browser's control channel, the router, the host's channel and the provider's page, and that a break out of the loop reaches the provider's page
+  Why here:  The unit tests give each hop a double that answers at once. Only a real window shows the pace of the items, which a hop that waited for the whole stream before it passed one on would hide, and the provider's page being told the stream was withdrawn
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux, each with a fresh profile, the site of test/apps/integrations/stream-site/ served as streams.eth with its standards and its integrations installed (copy a first), a bare site on a loopback address that holds the watch group of STREAM_0_1@streams.eth, and a page of that site with a Start button that calls handle.trickle(20, 500) in a for await loop writing each number to the page with the time, and a Stop button that leaves the loop after the third number
+  Steps:     1. Open the page and press Start. 2. Watch the numbers appear for five seconds. 3. Press Start again and press Stop after the third number. 4. Read, from the provider's page record (the host seam's call of nodeState), what was started, withdrawn and given back
+  Expected:  Step 2: a number about every half second, the first at once, and the page stays usable between them. Step 3: after Stop no number appears, and the page shows no error. Step 4: trickle was started twice, withdrawn once (by the Stop) and given back once
+  Failure:   All the numbers at the end of ten seconds: a hop waits for the whole stream. A number after Stop: the cancel did not reach the provider or the page kept reading. An error on Stop: leaving a loop is reported as a failure
+  Evidence:  A screen recording of steps 1 to 3 with the timestamps on screen on each system, and the page record of step 4
+  Status:    open
+
+PT-S11-02b-2  Taking a use back in the site info while a stream is under way ends the stream with denied within a second, on every system
+  Added:     2026-11-05, S11-02b, branch wip/int-S11-02b
+  Check:     That a grant taken back by a person with the Uses switch reaches a stream already open, ends it with denied and tells the provider's page, and that nothing is delivered after the switch
+  Why here:  The unit tests revoke a grant through the ledger. Only the real site info popover, the real tab and a stream under way show the switch reaching the stream the page holds, and the page's next read throwing the code a person's choice makes
+  Setup:     The setup of PT-S11-02b-1, with a Start button that calls handle.trickle(1000, 200) and writes each number and the code of the error the loop ended with
+  Steps:     1. Open the page and press Start. 2. After the fifth number open the site info popover, the Uses page, and switch STREAM_0_1@streams.eth (watch) off. 3. Close the popover and read the page. 4. Read the provider's page record
+  Expected:  Step 3: no number arrives after the switch, within about a second of it, and the page shows the error code denied. Step 4: trickle was withdrawn
+  Failure:   Numbers that go on after the switch: the grant is checked at the start of a stream only. An error other than denied: the page cannot tell a person's choice from a failure of the provider
+  Evidence:  A screen recording of steps 1 to 3 on each system, and the page record of step 4
+  Status:    open
+
+PT-S11-02b-3  A stream whose page navigates away or closes is ended and the provider's page is told, however many integrations lie between
+  Added:     2026-11-05, S11-02b, branch wip/int-S11-02b
+  Check:     That the browser ends a stream when the tab that asked for it leaves the site or closes, within a few seconds, and that the end reaches the provider's page through an integration that reads the stream, so no provider is left producing numbers nobody reads
+  Why here:  The unit tests move the clock under a double of the tab. Only a real tab that navigates and closes shows the browser noticing, and only the real hosts of two integrations show the end crossing both channels
+  Setup:     The setup of PT-S11-02b-1, with a Start button that calls handle.pipe(1000, 200) of PIPE_0_1@streams.eth (the site's pipe page, which reads STREAM_0_1@streams.eth) in a for await loop
+  Steps:     1. Open the page and press Start. 2. After the third number navigate the tab to another site. 3. After ten seconds read the provider's page record and the pipe page's record. 4. Open the page again, press Start, and close the tab after the third number. 5. After ten seconds read both records again
+  Expected:  Steps 3 and 5: the pipe page's record says pipe was withdrawn and given back, and the provider's says trickle was withdrawn and given back, once more each time
+  Failure:   A record with no withdrawal after ten seconds: the stream was left running until the longest time a stream may run, holding one of the sixteen places its code has among the calls in flight
+  Evidence:  The two records after step 3 and after step 5 on each system
+  Status:    open
+````
+
+### S11-03 LLM_0_1: a language model is a standard code an integration reads as a stream, and a Web3site is not yet offered it
+
+````
+PT-S11-03-1  An integration reads a streamed answer of LLM_0_1 item by item, and a request carrying a large picture reaches the model whole, on every system
+  Added:     2026-11-06, S11-03, branch wip/int-S11-03
+  Check:     That the items of a streamed answer reach an integration one at a time as the scripted model makes them, and that a request whose picture weighs about 900 KiB, near the 1 MiB one call may carry, arrives at the page that answers byte for byte
+  Why here:  The e2e runs the shell on Linux. Only a Windows and a macOS computer show the request's bytes crossing the host channels of two integrations unchanged, and the pace of the items through the real windows
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux, each with a fresh profile, the site of test/apps/integrations/scripted-model/ served as scripted-model.eth with its standard and its integrations installed (copy a first), and a bare site on a loopback address that holds the ask group of ASK_0_1@scripted-model.eth. For step 3 the asker's page file ask.js has a PIXEL of 900 KiB of bytes counting 0 to 255 over and over, a copy for this test only
+  Steps:     1. From the bare site's page call chat('script:slow') and write the time each item arrives. 2. Call chat('script:plain', { image: true }). 3. Read, from the page of copy a (the host seam's call of nodeState), the images the last request carried, and compare its bytes with the 900 KiB the asker sent. 4. Call chat('script:plain', { image: true }) with a PIXEL of 1,100 KiB
+  Expected:  Step 1: the first item at once, the second about two seconds later. Step 2: the answer ends with stopReason end. Step 3: one image of 900 KiB, byte for byte the same. Step 4: error invalid with no item, since one call carries 1 MiB
+  Failure:   Both items at the end: a hop waits for the whole stream. Bytes that differ or a shorter image: a channel copies a view and not the bytes. A request of 1,100 KiB that is answered: the bound of one call is not held on this system
+  Evidence:  The times of step 1, a hash of the bytes sent and of the bytes the model recorded in step 3, and the error of step 4, on each system
+  Status:    open
+
+PT-S11-03-2  A Web3site that asks for the person's AI model is not offered it, and the question it draws says nothing that suggests otherwise
+  Added:     2026-11-06, S11-03, branch wip/int-S11-03
+  Check:     That the question a site draws by asking for LLM_0_1 offers nothing to switch on for the model, that Allow leaves the site with no model, and that what the person reads does not suggest the browser has no model or that they should install one
+  Why here:  The e2e reads the rows of the question and the answer the page gets. Only a person reading the sheet in a real window can say whether a site asking for a code with nothing on offer reads as a fault of theirs, or of the site
+  Setup:     The setup of PT-S11-03-1, with the person's browser holding the scripted models, and a bare site whose page calls orivon.use('LLM_0_1') on a button and writes what it got
+  Steps:     1. Press the button. 2. Read the question aloud to someone who has not seen it and ask what they think it asks and what Allow does. 3. Press Allow on this site. 4. Read what the page wrote. 5. Open the site info and its Uses page
+  Expected:  Step 2: they say it is a question about the code the site wants, not that they must install a model. Step 4: the page got null. Step 5: the site holds no use of LLM_0_1
+  Failure:   A reader who takes the question to mean the browser has no model, or a row that offers a switch for the model: the withheld group shows through the plan
+  Evidence:  A screenshot of the question and of the Uses page on each system, and what the reader said in step 2
   Status:    open
 ````

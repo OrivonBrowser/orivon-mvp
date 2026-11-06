@@ -5,6 +5,7 @@
 // dependency). Not *.test.ts, so vitest does not collect it as its own suite.
 
 import vm from 'node:vm'
+import { installCodeStreamBuilder } from '../main-world-code-stream.js'
 import { installOrivon } from '../main-world-socket.js'
 import { installStreamBuilders } from '../main-world-streams.js'
 import type {
@@ -16,9 +17,10 @@ import type { BindScope } from '../../../contracts/capability-api.js'
 import type { FileStat, SendRefusal } from '../../../contracts/handles.js'
 import type { ResponseEnvelope } from '../../../contracts/ipc.js'
 
-/** What `exposeOrivon` does in one preload turn: the stream builders onto `target`, then `installOrivon` over them. */
+/** What `exposeOrivon` does in one preload turn: the stream builders and the code-stream builder onto `target`, then `installOrivon` over them. */
 export function installWithStreams (bridge: Parameters<typeof installOrivon>[0], limits: Parameters<typeof installOrivon>[1], target: { orivon?: unknown }, attributeCallers = true): void {
   installStreamBuilders(target)
+  installCodeStreamBuilder(target)
   installOrivon(bridge, limits, target, attributeCallers)
 }
 
@@ -211,6 +213,7 @@ export function fakeBridge (
   netLookup: (opts: { hostname: string }) => Promise<ReadonlyArray<{ address: string, family: 'IPv4' | 'IPv6' }>>
   useRequest: (codes: readonly string[], groups?: readonly string[]) => Promise<ReadonlyArray<{ code: string, functions: readonly string[] } | null>>
   useCall: (code: string, fn: string, args: readonly unknown[], onAbandon?: (listener: () => void) => void) => Promise<unknown>
+  useStream: MainWorldBridge['useStream']
   payRequest: MainWorldBridge['payRequest']
 } {
   return {
@@ -264,6 +267,7 @@ export function fakeBridge (
     // Present so this fake satisfies the bridge shape; main-world-socket-use.test.ts drives orivon.use.
     useRequest: async (codes) => codes.map(() => null),
     useCall: async () => undefined,
+    useStream: () => ({ next: async () => ({ done: true, value: undefined }), cancel: () => {} }),
     // Present so this fake satisfies the bridge shape; main-world-socket-pay.test.ts drives orivon.pay.
     payRequest: async () => { throw new Error('this fake has no payment') }
   }

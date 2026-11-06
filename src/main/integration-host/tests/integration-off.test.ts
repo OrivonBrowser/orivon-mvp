@@ -11,9 +11,9 @@ import { NET, NODE, OTHER_NODE, answersOf, rig } from './channel-fakes.js'
 import { forkRig } from './host-fakes.js'
 
 const ORIGIN = 'https://node.example'
-type Row = Pick<IntegrationEntry, 'builtIn' | 'principal' | 'state'>
+type Row = Pick<IntegrationEntry, 'builtIn' | 'principal' | 'state' | 'type'>
 
-const row = (principal: string, state: IntegrationEntry['state'], builtIn = false): Row => ({ builtIn, principal, state })
+const row = (principal: string, state: IntegrationEntry['state'], builtIn = false, type: IntegrationEntry['type'] = 'network-node'): Row => ({ builtIn, principal, state, type })
 const later = async (): Promise<void> => { await new Promise<void>((resolve) => { setImmediate(resolve) }) }
 
 function specOf (principal: string, extra: Partial<HostSpec> = {}): HostSpec {
@@ -84,6 +84,13 @@ describe('an integration is not off unless it has rows and all of them are off',
     expect(integrationNotOff([row(NODE, 'off', true)], NODE)).toBe(true)
     expect(integrationNotOff([], NODE)).toBe(true)
   })
+
+  it('counts an AI agent that is not the one in use as off, since an idle agent never runs', () => {
+    expect(integrationNotOff([row(NODE, 'on', false, 'ai-agent')], NODE)).toBe(true)
+    expect(integrationNotOff([row(NODE, 'idle', false, 'ai-agent')], NODE)).toBe(false)
+    expect(integrationNotOff([row(NODE, 'off', false, 'ai-agent')], NODE)).toBe(false)
+    expect(integrationNotOff([row(NODE, 'idle', false, 'crypto')], NODE)).toBe(true)
+  })
 })
 
 describe('switching an integration off, or Orivon turning it off', () => {
@@ -121,6 +128,22 @@ describe('switching an integration off, or Orivon turning it off', () => {
     expect(w.cleared).toEqual([])
     expect(w.forks.fork).toHaveBeenCalledTimes(1)
     expect((await w.start()).ok).toBe(false)
+  })
+
+  it('puts the host of an AI agent to sleep when another agent is chosen in its place, and starts none for it while it is idle', async () => {
+    const w = await readyWorld()
+    w.rows[0] = row(NODE, 'idle', false, 'ai-agent')
+    w.off.settle()
+    await later()
+    expect(w.pool.live()).toEqual([])
+    expect(w.cleared).toEqual([])
+    expect((await w.start()).ok).toBe(false)
+
+    w.rows[0] = row(NODE, 'on', false, 'ai-agent')
+    w.off.settle()
+    await later()
+    expect(w.resumed).toHaveBeenCalledWith(NODE)
+    expect((await w.start()).ok).toBe(true)
   })
 
   it('leaves the host of an integration with a row still on, and one an install is testing', async () => {

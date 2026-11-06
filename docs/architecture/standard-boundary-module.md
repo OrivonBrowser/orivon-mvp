@@ -292,7 +292,8 @@ rated" otherwise).
   `'invalid'`. The provider is read only when the page asks for the next item, so one that is faster than its
   reader waits for it. The asker's signal ends the stream `'closed'`, or `'denied'` when it was aborted with a
   `'denied'` error as its reason, which is how the broker says the grant was taken back. The router also ends the stream when the provider fails or
-  goes (`'unavailable'`), an item or the final value breaks its shape (`'invalid'`) or its bytes (`'limit'`),
+  goes (`'unavailable'`), an item or the final value breaks its shape (`'invalid'`) or its bytes (`'limit'`; for a provider that is an installed
+  integration the browser strikes it and tells the router `'unavailable'` instead, as for a plain answer of the wrong shape),
   `USE_LIMITS.streamIdleMs` (or the function's shorter deadline) passes with no item (`'timeout'`, the first
   item included) or `USE_LIMITS.maxStreamMs` passes in all (`'timeout'`). The provider's signal fires on every
   end but the stream's own finish, and the router then calls the iterator's `return()`, never reads it again
@@ -369,6 +370,7 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 | `SWARM_0_1` | network-node | `read` (risk 2): `get` | |
 | `ETH_NET_0_1` | network-node | `read` (risk 2): `chainId` to `getProof`; `broadcast` (write, risk 4): `sendRawTransaction` | profile `READONLY` keeps `read` |
 | `GNOSIS_NET_0_1` | network-node | `read` (risk 2): `chainId`, `blockNumber`, `getBalance`, `getTransactionCount`, `getCode`, `call`, `getLogs`, `getTransactionReceipt`; `broadcast` (write, risk 4): `sendRawTransaction` | profile `READONLY` keeps `read`; chain id 100, amounts are xDAI as hexadecimal strings of wei; `call` follows no CCIP-Read and answers `data` or `revert` |
+| `LLM_0_1` | network-node | `respond` (read, risk 5): `models`, `respond` | `respond` streams: items `text`, `reasoning`, a whole `toolCall` and `usage`, then a `stopReason` and the total usage; a call carries 1 MiB in all, images included; a site is not offered `respond` until a grant carries a daily budget, an integration is |
 | `BTC_NET_0_1` | network-node | `read` (risk 2): `getUTXOs`, `getTransaction`, `getAddressHistory`, `estimateFees`, `getBlockHeight`, `addressActivity`; `broadcast` (write, risk 4): `broadcastTransaction` | profile `READONLY` keeps `read` |
 | `BTC_PRICE_0_1`, `ETH_PRICE_0_1` | network-node | `read` (risk 2): `price` | |
 | `BOLTZ_NET_0_1` | network-node | `quote` (read, risk 2): `pairs`; `swap` (write, risk 4): `createSubmarine`; `status` (read, risk 2): `swapStatus` | `browserOnly`: only the browser's own payments call it; amounts are whole satoshis |

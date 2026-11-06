@@ -7,6 +7,7 @@ import { isStandardCode, parseToIntegration, replyCodeOf } from '../integrations
 import type { FromIntegration, ToIntegration } from '../integrations/host-protocol.js'
 import { toOrivonError } from './orivon-error.js'
 import type { HostTunnel, HostTunnelBridge } from './integration-host-tunnel.js'
+import type { StreamSource } from './surface/main-world-code-stream.js'
 
 /** The slice of a `MessagePort` the host keeps. */
 export interface ChannelEnd {
@@ -23,6 +24,8 @@ const MAX_CODE_LENGTH = 128
 const MAX_QUEUED = 64
 /** A request the browser never answers (a lost message) ends after the longest call it may take, and a margin. */
 export const REQUEST_TIMEOUT_MS = USE_LIMITS.maxCallMs + 5_000
+/** A read of a stream the browser never answers ends after the longest it waits for an item, and a margin. */
+export const STREAM_READ_TIMEOUT_MS = USE_LIMITS.streamIdleMs + 5_000
 
 /** The address the launch argument names, or undefined when there is none. */
 export function declaredEntry (argv: readonly string[], prefix: string): string | undefined {
@@ -62,20 +65,25 @@ export function declaredProvides (argv: readonly string[], prefix: string): Host
 
 const refusal = (code: OrivonErrorCode, message: string): ReturnType<typeof toOrivonError> => toOrivonError(code, { message })
 
-/** What a function of a provided code is run through, in the main world: the answer or the code it threw. */
+/** What a function of a provided code is run through, in the main world: the answer, `{ ok: true, stream: true }` when it returned an async iterable, or the code it threw. */
 export type HostDispatch = (id: number, fn: string, depth: number, deadlineAt: number, args: readonly unknown[]) => Promise<unknown>
+/** The next read of the async iterable call `id` returned, in the main world: `{ ok: true, done, value }` or the code it threw. */
+export type HostPull = (id: number) => Promise<unknown>
 
-/** What `use` answers for one code: its name and the functions of the groups the integration was granted. */
+/** What `use` answers for one code: its name, the functions of the groups the integration was granted and, among them, the ones that stream their result. */
 export interface HostCodeSpec {
   readonly code: string
   readonly functions: readonly string[]
+  readonly streams?: readonly string[]
 }
 
 /** The closures the main-world installer is handed. Every one throws or rejects with a plain object, which survives the bridge. */
 export interface HostBridge {
-  readonly provide: (code: string, names: readonly string[], dispatch: HostDispatch, abort: (id: number) => void) => void
+  readonly provide: (code: string, names: readonly string[], dispatch: HostDispatch, abort: (id: number) => void, pull: HostPull) => void
   readonly use: (codes: readonly string[], groups: readonly string[] | undefined) => Promise<ReadonlyArray<HostCodeSpec | null>>
   readonly callCode: (code: string, fn: string, args: readonly unknown[], serving: number | undefined) => Promise<unknown>
+  /** A call of a function that streams its result, as the closures a `CodeStream` is made from in the main world; the browser opens the stream and sends an item only when a read asks. */
+  readonly callStream: (code: string, fn: string, args: readonly unknown[], serving: number | undefined) => StreamSource
 }
 
 export interface HostRuntime {
@@ -94,6 +102,7 @@ interface Provided {
   readonly names: readonly string[]
   readonly dispatch: HostDispatch
   readonly abort: (id: number) => void
+  readonly pull: HostPull
 }
 
 interface Waiting {
@@ -111,6 +120,10 @@ interface Waiting {
 export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (post: (message: FromIntegration) => void) => HostTunnel): HostRuntime {
   const provided = new Map<string, Provided>()
   const waiting = new Map<number, Waiting>()
+  /** The calls whose async iterable the page holds, by the browser's id for the call. */
+  const heldStreams = new Map<number, Provided>()
+  /** The reads in flight of the streams the page opened, by the stream's id. */
+  const reads = new Map<number, Waiting>()
   const queued: FromIntegration[] = []
   let held: ChannelEnd | undefined
   let nextId = 1
@@ -162,10 +175,15 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
       outcome = { type: 'reply', id: message.id, ok: false, code: 'unavailable' }
     } else {
       try {
-        const result = await target.dispatch(message.id, message.fn, message.depth, message.deadlineAt, message.args) as { ok?: unknown, value?: unknown, code?: unknown } | null
-        outcome = result?.ok === true
-          ? { type: 'reply', id: message.id, ok: true, value: result.value }
-          : { type: 'reply', id: message.id, ok: false, code: replyCodeOf(result?.code) }
+        const result = await target.dispatch(message.id, message.fn, message.depth, message.deadlineAt, message.args) as { ok?: unknown, value?: unknown, stream?: unknown, code?: unknown } | null
+        if (result?.ok === true && result.stream === true) {
+          heldStreams.set(message.id, target)
+          outcome = { type: 'reply', id: message.id, ok: true, stream: true }
+        } else {
+          outcome = result?.ok === true
+            ? { type: 'reply', id: message.id, ok: true, value: result.value }
+            : { type: 'reply', id: message.id, ok: false, code: replyCodeOf(result?.code) }
+        }
       } catch {
         outcome = { type: 'reply', id: message.id, ok: false, code: 'unavailable' }
       }
@@ -174,8 +192,51 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
       post(outcome)
     } catch {
       // A value the channel cannot carry (a function inside it) is a failure of the function, not of the channel.
+      heldStreams.delete(message.id)
       try { post({ type: 'reply', id: message.id, ok: false, code: 'unavailable' }) } catch { /* the port is gone */ }
     }
+  }
+
+  /** Reads the next item of the stream call `id` returned and posts it as a `step`; a stream that ends or fails is let go. */
+  const answerPull = async (id: number): Promise<void> => {
+    const target = heldStreams.get(id)
+    let outcome: FromIntegration
+    if (target === undefined) {
+      outcome = { type: 'step', id, ok: false, code: 'closed' }
+    } else {
+      try {
+        const result = await target.pull(id) as { ok?: unknown, done?: unknown, value?: unknown, code?: unknown } | null
+        if (result?.ok === true) {
+          outcome = { type: 'step', id, ok: true, done: result.done === true, value: result.value }
+          if (result.done === true) heldStreams.delete(id)
+        } else {
+          outcome = { type: 'step', id, ok: false, code: replyCodeOf(result?.code) }
+          heldStreams.delete(id)
+        }
+      } catch {
+        // A step the bridge could not carry (a function inside it) ends the stream: the page's iterator is given back.
+        heldStreams.delete(id)
+        target.abort(id)
+        outcome = { type: 'step', id, ok: false, code: 'unavailable' }
+      }
+    }
+    try {
+      post(outcome)
+    } catch {
+      // An item the channel cannot carry ends the stream: the page's iterator is given back.
+      heldStreams.delete(id)
+      target?.abort(id)
+      try { post({ type: 'step', id, ok: false, code: 'unavailable' }) } catch { /* the port is gone */ }
+    }
+  }
+
+  const settleRead = (message: Extract<ToIntegration, { type: 'step' }>): void => {
+    const read = reads.get(message.id)
+    if (read === undefined) return
+    reads.delete(message.id)
+    clearTimeout(read.timer)
+    if (message.ok) read.resolve({ done: message.done, value: message.value })
+    else read.reject(refusal(message.code, 'the browser refused the request'))
   }
 
   const receive = (event: { readonly data: unknown, readonly ports?: readonly unknown[] }): void => {
@@ -191,7 +252,12 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
     const { message } = parsed
     switch (message.type) {
       case 'call': void answerCall(message); return
-      case 'cancel': for (const target of provided.values()) target.abort(message.id); return
+      case 'cancel':
+        heldStreams.delete(message.id)
+        for (const target of provided.values()) target.abort(message.id)
+        return
+      case 'pull': void answerPull(message.id); return
+      case 'step': settleRead(message); return
       case 'answer': reply(message); return
       case 'tunnel-open':
         if (tunnel !== undefined) { tunnel.open(message); return }
@@ -201,11 +267,11 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
   }
 
   const bridge: HostBridge = {
-    provide: (code, names, dispatch, abort) => {
+    provide: (code, names, dispatch, abort, pull) => {
       if (typeof code !== 'string' || code.length === 0 || code.length > MAX_CODE_LENGTH) throw refusal('invalid', 'provide takes a standard code')
       if (!isStandardCode(code)) throw refusal('invalid', 'provide takes a standard code')
       if (!Array.isArray(names) || names.length === 0 || names.length > MAX_FUNCTIONS || !names.every((name) => typeof name === 'string')) throw refusal('invalid', 'provide takes between one and 64 functions')
-      if (typeof dispatch !== 'function' || typeof abort !== 'function') throw refusal('invalid', 'provide takes an object of functions')
+      if (typeof dispatch !== 'function' || typeof abort !== 'function' || typeof pull !== 'function') throw refusal('invalid', 'provide takes an object of functions')
       if (!Object.hasOwn(allowed, code)) throw refusal('invalid', `${code} is not a code this integration provides`)
       const defined = allowed[code]!
       const unknown = names.find((name) => !defined.includes(name))
@@ -213,11 +279,58 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
       const missing = defined.find((name) => !names.includes(name))
       if (missing !== undefined) throw refusal('invalid', `${missing} is a function of ${code} that the implementation lacks`)
       if (provided.has(code)) throw refusal('invalid', `${code} was provided already`)
-      provided.set(code, { names: Object.freeze([...names]), dispatch, abort })
+      provided.set(code, { names: Object.freeze([...names]), dispatch, abort, pull })
       post({ type: 'ready', provides: [...provided.keys()] })
     },
     use: async (codes, groups) => await request((id) => groups === undefined ? { type: 'use', id, codes: [...codes] } : { type: 'use', id, codes: [...codes], groups: [...groups] }) as ReadonlyArray<HostCodeSpec | null>,
-    callCode: async (code, fn, args, serving) => await request((id) => serving === undefined ? { type: 'call-code', id, code, fn, args: [...args] } : { type: 'call-code', id, code, fn, args: [...args], serving })
+    callCode: async (code, fn, args, serving) => await request((id) => serving === undefined ? { type: 'call-code', id, code, fn, args: [...args] } : { type: 'call-code', id, code, fn, args: [...args], serving }),
+    callStream: (code, fn, args, serving) => {
+      const id = nextId++
+      let over = false
+      let failure: unknown
+      try {
+        post(serving === undefined ? { type: 'call-code', id, code, fn, args: [...args], stream: true } : { type: 'call-code', id, code, fn, args: [...args], serving, stream: true })
+      } catch (error) {
+        failure = error
+      }
+      return {
+        next: async () => {
+          if (failure !== undefined) throw failure
+          if (over) return { done: true, value: undefined }
+          return await new Promise<{ done: boolean, value: unknown }>((resolve, reject) => {
+            if (reads.has(id)) {
+              reject(refusal('invalid', 'a stream is read one item at a time'))
+              return
+            }
+            const timer = setTimeout(() => {
+              reads.delete(id)
+              over = true
+              reject(refusal('timeout', 'the browser did not answer'))
+            }, STREAM_READ_TIMEOUT_MS)
+            reads.set(id, { timer, resolve: (step) => { const read = step as { done: boolean, value: unknown }; over = read.done; resolve(read) }, reject: (error) => { over = true; reject(error) } })
+            try {
+              post({ type: 'pull', id })
+            } catch (error) {
+              clearTimeout(timer)
+              reads.delete(id)
+              over = true
+              reject(error)
+            }
+          })
+        },
+        cancel: () => {
+          if (over) return
+          over = true
+          const read = reads.get(id)
+          if (read !== undefined) {
+            reads.delete(id)
+            clearTimeout(read.timer)
+            read.reject(refusal('closed', 'the stream was cancelled'))
+          }
+          try { post({ type: 'cancel', id }) } catch { /* the port is gone, and the stream with it */ }
+        }
+      }
+    }
   }
 
   return {

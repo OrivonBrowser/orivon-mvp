@@ -22,6 +22,7 @@ import { createSocketBridge } from './ports/socket-bridge.js'
 import type { IpcRendererLike } from './ports/socket-bridge.js'
 import { wrapPort } from './ports/socket.js'
 import { installHostApi } from './integration-host-world.js'
+import { installCodeStreamBuilder } from './surface/main-world-code-stream.js'
 import { installStreamBuilders } from './surface/main-world-streams.js'
 
 if (inMainFrame() && isDeclaredEntry(location.href, declaredEntry(process.argv, INTEGRATION_HOST_ENTRY_ARGUMENT))) {
@@ -54,6 +55,8 @@ if (inMainFrame() && isDeclaredEntry(location.href, declaredEntry(process.argv, 
           args: [createHostNetBridge(runtime.tunnel), { readWindowBytes: LIMITS.readWindowBytes, writeWindowBytes: LIMITS.writeWindowBytes, inboundDatagramWindow: LIMITS.inboundDatagramWindow, outboundDatagramWindow: LIMITS.outboundDatagramWindow }]
         })
       }
+      // Immediately before installHostApi, in the same synchronous turn: it takes the builder off the window.
+      contextBridge.executeInMainWorld({ func: installCodeStreamBuilder, args: [] })
       contextBridge.executeInMainWorld({ func: installHostApi, args: [runtime.bridge] })
       if (net) exposeHostRoutedNetwork()
     }

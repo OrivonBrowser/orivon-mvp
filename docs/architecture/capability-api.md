@@ -529,19 +529,27 @@ if (net) {
   the person switched off is declined the same way, for that group alone, until the page's last document closes:
   asking for it again resolves without it, `null` when nothing else of the code is granted, and draws no question. One frame has one question open at
   a time, so an `orivon.use` that would ask while the frame's earlier question is unanswered rejects `'limit'`.
-- A call on a handle rejects `'invalid'` when its arguments or the integration's result break the shape the
-  standard defines, `'denied'` after the person revoked the grant (the handle stays, its functions fail),
-  `'unavailable'` when the integration that answered has gone or cannot answer now, and `'timeout'` when the
+- A call on a handle rejects `'invalid'` when its arguments break the shape the standard defines, `'denied'`
+  after the person revoked the grant (the handle stays, its functions fail), `'unavailable'` when the
+  integration that answered has gone, cannot answer now or answers something that breaks the shape the standard
+  defines (the browser then asks the next provider), and `'timeout'` when the
   deadline the browser set for that function passed. A page cannot lengthen a deadline.
 - A function the standard declares as **streaming** returns a `CodeStream` at once, not a promise: an async
   iterable of items as the provider sends them, a `result` promise of the final value, and `cancel()`. The
   browser checks every item and the final value against the shapes the standard declares. A failure ends the
   stream: the read in progress and `result` reject with it, the iteration is over, and items already delivered
   stay delivered. A malformed item or final value is `'invalid'`; a stream that waits too long for an item, or
-  runs too long, is `'timeout'`; an item or a stream past its bytes is `'limit'`. `cancel()` (or leaving a
+  runs too long, is `'timeout'`; an item or a stream past its bytes is `'limit'`. An installed integration
+  that sends such an item or final value ends its stream `'unavailable'` instead, as it does for any answer of the wrong shape. `cancel()` (or leaving a
   `for await` loop) ends the iteration with no error and rejects `result` `'closed'`, and reaches the provider.
   A stream takes no input once started, and counts as one call in flight until it ends.
-- `orivon.use` works in a Worker exactly as in the page.
+- A stream is read as the page reads it: the browser reads the first item when it opens the stream (a provider that fails
+  before it is followed by the next one), and the provider is asked for each later item when the loop asks, so a slow
+  reader holds nothing back in the browser, and `result` settles as the reads reach the end, so a page that awaits `result`
+  without reading the items sees it pending. The browser ends a stream, and tells the provider, when its page leaves or
+  closes, when the person takes the use back (the next read is `'denied'`) and when it has run its longest. A read of a stream
+  that is over is `'closed'`.
+- `orivon.use` works in a Worker as in the page, except that in this build a function that streams its result answers `'unavailable'` there.
 
 **Limits** (`USE_LIMITS`, `./standards.js`):
 
@@ -819,7 +827,11 @@ and that page, and no other document, has `window.orivonIntegration` (`OrivonInt
 - `provideTunnel(open)` exists only on a `tunnel` integration.
 
 A function the integration provides is handed a context with the depth of the chain, its deadline, a
-signal and a `use` bound to the call it serves, and the arguments the standard defines; never the site, never the request it serves. The
+signal and a `use` bound to the call it serves, and the arguments the standard defines; never the site, never the request it serves.
+A function the standard declares as streaming returns an async iterable (an async generator is one): each value it yields is an
+item and the value it returns is the final value, and it is read one item at a time as the asker reads; the signal fires and the
+iterable is given back when the stream is cancelled. A handle of the integration's own `use` (the surface's, or the context's)
+gives a `CodeStream` for a function that streams, as the page's does. The
 section "The page-hosted API" of [`integration-hosting.md`](integration-hosting.md) has the rules.
 
 ### `connectSecure`'s TLS options

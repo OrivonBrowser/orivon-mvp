@@ -101,3 +101,52 @@ describe('what the browser may say, as the host document reads it', () => {
     expect(parseToIntegration({ type: 'other', id: 1 })).toMatchObject({ ok: false })
   })
 })
+
+describe('the messages of a stream', () => {
+  it('reads, from the integration, a reply that a stream follows, a step either way, a pull, a cancel and a call-code for a stream', () => {
+    expect(parseFromIntegration({ type: 'reply', id: 3, ok: true, stream: true })).toEqual({ ok: true, message: { type: 'reply', id: 3, ok: true, stream: true } })
+    expect(parseFromIntegration({ type: 'step', id: 3, ok: true, done: false, value: 6 })).toEqual({ ok: true, message: { type: 'step', id: 3, ok: true, done: false, value: 6 } })
+    expect(parseFromIntegration({ type: 'step', id: 3, ok: true, done: true, value: { sent: 1 } })).toMatchObject({ ok: true, message: { done: true } })
+    expect(parseFromIntegration({ type: 'step', id: 3, ok: false, code: 'timeout' })).toEqual({ ok: true, message: { type: 'step', id: 3, ok: false, code: 'timeout' } })
+    expect(parseFromIntegration({ type: 'pull', id: 3 })).toEqual({ ok: true, message: { type: 'pull', id: 3 } })
+    expect(parseFromIntegration({ type: 'cancel', id: 3 })).toEqual({ ok: true, message: { type: 'cancel', id: 3 } })
+    expect(parseFromIntegration({ type: 'call-code', id: 2, code: CODE, fn: 'watchBlocks', args: [1], stream: true })).toMatchObject({ ok: true, message: { stream: true } })
+    expect(parseFromIntegration({ type: 'call-code', id: 2, code: CODE, fn: 'watchBlocks', args: [], serving: 5, stream: true })).toMatchObject({ ok: true, message: { serving: 5, stream: true } })
+    expect(parseFromIntegration({ type: 'call-code', id: 2, code: CODE, fn: 'chainId', args: [] })).not.toHaveProperty('message.stream')
+  })
+
+  it('refuses, from the integration, a stream reply with a value or a code, a step that does not say whether it is done, and a pull or cancel with a field', () => {
+    for (const data of [
+      { type: 'reply', id: 3, ok: true, stream: true, value: 1 },
+      { type: 'reply', id: 3, ok: false, stream: true },
+      { type: 'reply', id: 3, ok: true, stream: false },
+      { type: 'step', id: 3, ok: true, value: 1 },
+      { type: 'step', id: 3, ok: true, done: 'yes', value: 1 },
+      { type: 'step', id: 3, ok: true, done: false, code: 'denied' },
+      { type: 'step', id: 3, ok: false, done: true },
+      { type: 'step', id: 3, ok: false, code: 'denied', value: 1 },
+      { type: 'step', ok: true, done: false },
+      { type: 'pull', id: 0 },
+      { type: 'pull', id: 3, ok: true },
+      { type: 'cancel' },
+      { type: 'call-code', id: 2, code: CODE, fn: 'watchBlocks', args: [], stream: false }
+    ]) {
+      expect(parseFromIntegration(data).ok, JSON.stringify(data)).toBe(false)
+    }
+  })
+
+  it('maps a code a step reports that is not one of the spellings to unavailable', () => {
+    expect(parseFromIntegration({ type: 'step', id: 3, ok: false, code: 'oops' })).toMatchObject({ message: { code: 'unavailable' } })
+    expect(parseToIntegration({ type: 'step', id: 3, ok: false, code: 'constructor' })).toMatchObject({ message: { code: 'unavailable' } })
+  })
+
+  it('reads, from the browser, a pull and a step either way, and refuses what they must not carry', () => {
+    expect(parseToIntegration({ type: 'pull', id: 3 })).toEqual({ ok: true, message: { type: 'pull', id: 3 } })
+    expect(parseToIntegration({ type: 'step', id: 3, ok: true, done: false, value: [1] })).toEqual({ ok: true, message: { type: 'step', id: 3, ok: true, done: false, value: [1] } })
+    expect(parseToIntegration({ type: 'step', id: 3, ok: false, code: 'closed' })).toEqual({ ok: true, message: { type: 'step', id: 3, ok: false, code: 'closed' } })
+    expect(parseToIntegration({ type: 'pull', id: 3, depth: 1 })).toMatchObject({ ok: false, id: 3 })
+    expect(parseToIntegration({ type: 'step', id: 3, ok: true, value: 1 })).toMatchObject({ ok: false, id: 3 })
+    expect(parseToIntegration({ type: 'step', id: 3, ok: true, done: true, origin: 'https://x.test' })).toMatchObject({ ok: false })
+    expect(parseToIntegration({ type: 'step', ok: true, done: false })).toMatchObject({ ok: false })
+  })
+})

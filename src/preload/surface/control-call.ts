@@ -6,7 +6,7 @@
 
 import { ipcRenderer } from 'electron'
 import { CONTROL_CHANNEL } from '../../main/channels.js'
-import { LIMITS } from '../../contracts/index.js'
+import { LIMITS, USE_LIMITS } from '../../contracts/index.js'
 import type { RequestEnvelope, ResponseEnvelope } from '../../contracts/ipc.js'
 import { toOrivonError } from '../orivon-error.js'
 
@@ -87,6 +87,12 @@ export const TIMEOUT_MS = {
    */
   useCall: 65_000,
   /**
+   * use.stream (the request that opens a stream, which answers once its provider has sent a first item) and use.next (one read). Each must
+   * exceed USE_LIMITS.streamIdleMs, the longest the browser waits for an item, so the broker's own `timeout` reaches the page and not this one.
+   */
+  useStream: USE_LIMITS.streamIdleMs + 5_000,
+  useNext: USE_LIMITS.streamIdleMs + 5_000,
+  /**
    * pay.request: the question about the site's right to ask for payments, a person's decision like `useAsk`'s, then an answer as soon as the
    * payment has an id; the sheet is read through `payStatus`, never waited for here. Kept at `useAsk`'s budget.
    */
@@ -159,11 +165,14 @@ async function raceTimeout<T> (promise: Promise<ResponseEnvelope<T>>, timeoutMs:
 function watchForAbandon (channel: string, onAbandon: OnAbandon, method: string, requestId: string): void {
   const cancelMethod = method.startsWith('use.') ? 'use.cancel' : 'net.cancel'
   try {
-    onAbandon(() => {
-      const cancel: RequestEnvelope<unknown> = { id: `r${++nextRequestId}`, method: cancelMethod, payload: { requestId }, timeoutMs: TIMEOUT_MS.metadata }
-      try { (ipcRenderer.invoke(channel, cancel) as Promise<unknown>).catch(() => {}) } catch { /* the call runs to its own timeout */ }
-    })
+    onAbandon(() => { sendCancel(channel, cancelMethod, requestId) })
   } catch { /* a page-side listener that throws must not fail the call */ }
+}
+
+/** One cancel of the request `requestId`. Best effort. */
+export function sendCancel (channel: string, cancelMethod: 'use.cancel' | 'net.cancel', requestId: string): void {
+  const cancel: RequestEnvelope<unknown> = { id: `r${++nextRequestId}`, method: cancelMethod, payload: { requestId }, timeoutMs: TIMEOUT_MS.metadata }
+  try { (ipcRenderer.invoke(channel, cancel) as Promise<unknown>).catch(() => {}) } catch { /* the call runs to its own timeout */ }
 }
 
 // A plain counter, not crypto.randomUUID(): the id only has to correlate a
@@ -176,6 +185,9 @@ function watchForAbandon (channel: string, onAbandon: OnAbandon, method: string,
 // fixtures cannot reach.
 let nextRequestId = 0
 
+/** An id for a request whose later requests must name it (a stream's reads), handed to `callOn` as `requestId`. */
+export function reserveRequestId (): string { return `r${++nextRequestId}` }
+
 /**
  * What a page hands a cancellable call: `listen` runs its callback when the page abandons the call, at most once. The
  * broker then answers the pending request 'closed' (ADR-0071), so the cancel is a message, never a local rejection.
@@ -187,8 +199,8 @@ export type OnAbandon = (listener: () => void) => void
  * The channel is CONTROL_CHANNEL for every page, through `call` below; a sealed integration host speaks the same envelope on a channel
  * of its own (../integration-host-net.ts).
  */
-export async function callOn<TResult> (channel: string, method: string, payload: unknown, timeoutMs: number, onAbandon?: OnAbandon): Promise<TResult> {
-  const envelope: RequestEnvelope<unknown> = { id: `r${++nextRequestId}`, method, payload, timeoutMs }
+export async function callOn<TResult> (channel: string, method: string, payload: unknown, timeoutMs: number, onAbandon?: OnAbandon, requestId?: string): Promise<TResult> {
+  const envelope: RequestEnvelope<unknown> = { id: requestId ?? `r${++nextRequestId}`, method, payload, timeoutMs }
   if (onAbandon !== undefined) watchForAbandon(channel, onAbandon, method, envelope.id)
   let pending: Promise<ResponseEnvelope<TResult>>
   // A serialisation refusal may be thrown rather than rejected; both take the same path.
@@ -201,6 +213,6 @@ export async function callOn<TResult> (channel: string, method: string, payload:
 }
 
 /** One CONTROL_CHANNEL round trip. Every `orivon.*` method, here and in ./net.ts alike, calls through here. */
-export async function call<TResult> (method: string, payload: unknown, timeoutMs: number, onAbandon?: OnAbandon): Promise<TResult> {
-  return await callOn<TResult>(CONTROL_CHANNEL, method, payload, timeoutMs, onAbandon)
+export async function call<TResult> (method: string, payload: unknown, timeoutMs: number, onAbandon?: OnAbandon, requestId?: string): Promise<TResult> {
+  return await callOn<TResult>(CONTROL_CHANNEL, method, payload, timeoutMs, onAbandon, requestId)
 }

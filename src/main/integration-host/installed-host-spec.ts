@@ -10,7 +10,7 @@ import { declaredIdOf, libraryRefOf } from '../../libraries/library-ref.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
-import { allowedInPrivateWindows } from '../../integrations/registry-model.js'
+import { allowedInPrivateWindows, runsHost } from '../../integrations/registry-model.js'
 import { BACKGROUND_GRANT_ID } from '../../standards/risk-table.js'
 import { holdsEgress } from '../integrations/egress-grant.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
@@ -98,8 +98,8 @@ function componentHost (origin: string, declaration: Integration, functionsOf: F
 }
 
 /**
- * The spec of the host `principal` runs in, or null when it has none: not an installed integration, every one of its rows is off,
- * it runs no page of its own, or the record holds no bundle hash. Read fresh at each start, never kept, so a host never runs from
+ * The spec of the host `principal` runs in, or null when it has none: not an installed integration, no row of it lets it run
+ * (`runsHost`), it runs no page of its own, or the record holds no bundle hash. Read fresh at each start, never kept, so a host never runs from
  * what the registry held earlier.
  */
 export function installedHostSpec (integrations: Pick<IntegrationsService, 'entries' | 'grants'>, bundles: LoaderStorage, principal: Principal, functionsOf: FunctionsOf = () => []): HostSpec | null {
@@ -108,7 +108,7 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
   const rows = integrations.entries().filter((entry) => !entry.builtIn && entry.principal === principal)
   const first = rows[0]
   const declaration = first?.declaration
-  if (first === undefined || declaration === undefined || rows.every((row) => row.state === 'off')) return null
+  if (first === undefined || declaration === undefined || rows.every((row) => !runsHost(row))) return null
   if (integrationPrincipal(parsed.origin, parsed.declarationId) !== principal || first.origin !== parsed.origin || declaration.id !== parsed.declarationId) return null
   // A dashboard's page is shown in a tab of its own (src/main/dashboard/), never run hidden.
   if (first.type === 'dashboard') return null
@@ -122,7 +122,7 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
     origin: parsed.origin,
     declarationId: parsed.declarationId,
     kind: 'installed' as const,
-    allowedInPrivate: rows.filter((row) => row.state !== 'off').every(allowedInPrivateWindows),
+    allowedInPrivate: rows.filter(runsHost).every(allowedInPrivateWindows),
     background: declaration.background === true && grant.grants.some((item) => item.id === BACKGROUND_GRANT_ID && item.on),
     egress,
     tunnel: egress && first.type === 'tunnel' && hosting === 'page'
