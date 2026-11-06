@@ -23,7 +23,7 @@ import type { FactsStyle } from './confirm-facts.js'
 import { rateOperation } from './operation-rating.js'
 import type { ScoreOf } from './operation-rating.js'
 import type { DecodeRequest } from './wallet-decode.js'
-import { holdsSameKey, mustBeWanted } from './wallet-session.js'
+import { heldKeyState, mustBeWanted } from './wallet-session.js'
 import type { Session } from './wallet-session.js'
 
 /** What the `encrypt` group of the NOSTR_0_1 module is rated at (`risk: 8`), which is also its confirmation's level. */
@@ -119,7 +119,12 @@ async function confirmed<T> (deps: SignFlowDeps, work: Work<T>): Promise<T> {
     if (answer !== 'confirm') throw fail('closed', 'the call is no longer wanted')
     mustBeWanted(context)
     if (place.kind === 'tab' && !place.stillOn()) throw fail('closed', 'the page that asked has left')
-    if (!(await holdsSameKey(session))) throw fail('unavailable', 'no provider can answer this call now')
+    const held = await heldKeyState(session)
+    if (held === 'needs-setup') {
+      await sheet.failed(refusalWords('needs-setup'))
+      throw fail('unavailable', 'no provider can answer this call now')
+    }
+    if (held !== 'same') throw fail('unavailable', 'no provider can answer this call now')
     // The last look before the key is used: whatever was awaited since Confirm may have been the deadline.
     mustBeWanted(context)
     const result = await work.act()
