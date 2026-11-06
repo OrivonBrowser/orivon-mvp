@@ -20,7 +20,7 @@ import { pressConfirm, pressConfirmOnce, pressReject, waitConfirm } from '../sup
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { captureState, checkState, popupSized, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
+import { captureState, checkState, popupSized, prepareWindow, type Check, type Rect, type StateReport, type StateSpec } from '../support/qa-visual.js'
 import { findViewShowing, popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { startRecordServer } from '../web3/record-server-support.js'
 import type { AppServer } from '../integrations/code-support.js'
@@ -119,9 +119,16 @@ for (const scheme of SCHEMES) {
         expect(await popupSized(app, PART)).toBe(true)
         expect(await dismiss.textContent()).toBe('Dismiss')
         expect(await popover.locator('.payment-risk').isHidden()).toBe(true)
-        /** The popover is as tall as its content: the button is inside it, with no scrolling to reach it. */
-        const buttonFits = async (): Promise<boolean> => await dismiss.evaluate((node) => node.getBoundingClientRect().bottom <= window.innerHeight)
-        expect(await buttonFits()).toBe(true)
+        /** One look at the button: whether it asks for the second press, and whether the popover is as tall as its content (the button is inside it and the page has nothing to scroll to, so no header is pushed out of view). */
+        const look = async (): Promise<{ armed: boolean, fits: boolean }> => await dismiss.evaluate((node) => {
+          const page = document.querySelector('#page')
+          return {
+            armed: node.textContent === 'Press again to dismiss',
+            fits: node.getBoundingClientRect().bottom <= window.innerHeight && page !== null && page.scrollHeight <= page.clientHeight
+          }
+        })
+        const asked = async (): Promise<boolean> => (await look()).armed
+        expect((await look()).fits).toBe(true)
         await state(check, app, `payments-popover-send-${scheme}`, {
           expected: 'The wallet popover shows the page "Payments in progress" with one framed payment: a title "25.00 USD to 127.0.0.1:" followed by a port number, one step line, the line that says where the payment is now, the line "If it stops:" and one button, "Dismiss". Between the "If it stops" line and the button there is no other text. The words are whole and nothing overlaps or is cut off.',
           action: 'Started a payment whose one step is a Bitcoin send that was tried and that no node shows, confirmed its signature, and opened the "Payments in progress" page of the wallet popover.',
@@ -131,18 +138,33 @@ for (const scheme of SCHEMES) {
         await popover.evaluate(async (payment) => { await (window as unknown as { orivonWallet: { dismiss: (id: string) => Promise<unknown> } }).orivonWallet.dismiss(payment) }, begun.id ?? '')
         expect((await view(app)).items).toHaveLength(1)
         expect(await dismiss.textContent()).toBe('Dismiss')
-        await dismiss.click()
-        const asked = async (): Promise<boolean> => (await dismiss.textContent()) === 'Press again to dismiss'
-        expect(await waitFor(asked, 10_000)).toBe(true)
-        expect(await popover.locator('.payment-risk').textContent()).toMatch(/you will have paid twice/)
-        expect(await waitFor(buttonFits, 10_000)).toBe(true)
-        expect(await popupSized(app, PART)).toBe(true)
-        expect((await view(app)).items).toHaveLength(1)
-        await state(check, app, `payments-popover-send-armed-${scheme}`, {
-          expected: 'The same payment, and above its button a line in the warning colour that reads "If it still arrives, you will have paid twice: dismissing this lets a new payment from this address spend other coins." The button now reads "Press again to dismiss". The warning wraps inside the frame, the popover is as wide as before and nothing overlaps or is cut off.',
+        // The first press arms the button for a few seconds and a capture can take longer: a capture of the button as it was at first is thrown away, and the pair is made again.
+        const armedSpec: StateSpec = {
+          expected: 'The same payment, and above its button a line in the warning colour that reads "If it still arrives, you will have paid twice: dismissing this lets a new payment from this address spend other coins." The button now reads "Press again to dismiss". The warning wraps inside the frame, the popover is as wide as before, as tall as its content and nothing overlaps or is cut off: the header "Back" and "Payments in progress" is in view, with no scroll bar.',
           action: 'Pressed "Dismiss" once.',
           maxDiffRatio: NAMES_A_PORT
-        })
+        }
+        let armedShot: StateReport | undefined
+        for (let tries = 0; tries < 3 && armedShot === undefined; tries++) {
+          if (!await asked()) {
+            await dismiss.click()
+            expect(await waitFor(asked, 10_000)).toBe(true)
+          }
+          const sized = await waitFor(async () => { const now = await look(); return now.armed && now.fits }, 2_000)
+          // A popover that is armed and not as tall as its content is the defect; one that is no longer armed is only a press that came too late.
+          if (!sized) {
+            expect((await look()).armed).toBe(false)
+            continue
+          }
+          expect(await popupSized(app, PART)).toBe(true)
+          expect((await view(app)).items).toHaveLength(1)
+          await prepareWindow(app)
+          const shot = await captureState(app, `payments-popover-send-armed-${scheme}`, armedSpec)
+          if (shot.ariaExcerpt.includes('Press again to dismiss')) armedShot = shot
+        }
+        expect(armedShot).toBeDefined()
+        expect(armedShot?.ariaExcerpt).toMatch(/you will have paid twice/)
+        if (armedShot !== undefined) checkState(check, armedShot)
         // The second press counts after a gap since the first and before the arm times out. A screenshot that took longer finds the button as it was at first, and the pair is made again.
         for (let tries = 0; tries < 3 && (await view(app)).items.length > 0; tries++) {
           if (!await asked()) {
