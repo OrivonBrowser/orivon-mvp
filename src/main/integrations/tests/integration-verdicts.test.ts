@@ -237,7 +237,7 @@ describe('reading a verdict', () => {
 describe('a first provider that has yet to answer', () => {
   const [row] = seeded(builtIn('ethfs', 'data-gathering', 'ethfs'))
   const entry = row as IntegrationEntry
-  const second = { level: 4, by: 'Kann', warnings: [], security: null } satisfies IntegrationKnown
+  const second = { level: 4, by: 'Kann', address: 'https://kann.example/score', warnings: [], security: null } satisfies IntegrationKnown
 
   it('announces the answer that brings back what a redraw in the meantime hid', async () => {
     const { verdicts, asks, known, changes } = rig([entry], [], true)
