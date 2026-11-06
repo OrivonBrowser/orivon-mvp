@@ -12,6 +12,7 @@ import {
 } from './module-format.js'
 import { checkTypeSpec, isUsableName, RESERVED_NAMES } from './type-spec.js'
 import { checkBehaviour, checkDecoder, type ArgCount } from './validate-decoder.js'
+import { checkMeterShape, checkMetering } from './validate-meter.js'
 import {
   checkFlag, checkList, checkText, checkWhole, strictObject, type Json
 } from './validate-support.js'
@@ -69,7 +70,7 @@ function checkGroups (value: unknown, errors: string[]): Map<string, Json> {
   for (const id of ids) {
     const path = `groups.${id}`
     if (!isGroupId(id) || RESERVED_NAMES.has(id)) errors.push(`${path}: not a usable group id`)
-    const group = strictObject((value as Json)[id], path, ['words', 'risk', 'section', 'learns', 'privacy'], ['browserOnly', 'coreAnswered'], errors)
+    const group = strictObject((value as Json)[id], path, ['words', 'risk', 'section', 'learns', 'privacy'], ['browserOnly', 'coreAnswered', 'meter'], errors)
     if (group === null) continue
     checkText(group.words, `${path}.words`, 120, errors)
     checkText(group.learns, `${path}.learns`, 200, errors)
@@ -78,6 +79,7 @@ function checkGroups (value: unknown, errors: string[]): Map<string, Json> {
     if (!(SECTIONS as readonly unknown[]).includes(group.section)) errors.push(`${path}.section: must be one of ${SECTIONS.join(', ')}`)
     checkFlag(group.browserOnly, `${path}.browserOnly`, errors)
     checkFlag(group.coreAnswered, `${path}.coreAnswered`, errors)
+    checkMeterShape(group.meter, `${path}.meter`, errors)
     groups.set(id, group)
   }
   return groups
@@ -108,7 +110,7 @@ function checkFunctions (module: Json, groups: ReadonlyMap<string, Json>, argCou
   for (const name of names) {
     const path = `functions.${name}`
     if (!isUsableName(name)) errors.push(`${path}: not a usable function name`)
-    const fn = strictObject((value as Json)[name], path, ['group', 'args', 'result', 'deadlineMs', 'effect'], [], errors)
+    const fn = strictObject((value as Json)[name], path, ['group', 'args', 'result', 'deadlineMs', 'effect'], ['unmetered'], errors)
     if (fn === null) continue
     const group = typeof fn.group === 'string' ? groups.get(fn.group) : undefined
     if (group === undefined) errors.push(`${path}.group: ${JSON.stringify(fn.group)} is not a group of this module`)
@@ -124,6 +126,7 @@ function checkFunctions (module: Json, groups: ReadonlyMap<string, Json>, argCou
   for (const id of groups.keys()) {
     if (!used.has(id)) errors.push(`groups.${id}: no function uses this group`)
   }
+  checkMetering(groups, value as Json, errors)
 }
 
 /** Checks what a function answers, a type or a stream of one type that ends with another; whether it streams. */
