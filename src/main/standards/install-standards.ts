@@ -7,6 +7,7 @@ import type { Principal } from '../../broker/policy/principal.js'
 import { topLevel } from '../../standards/call-context.js'
 import { createIntegrationListProvider } from '../dashboard/integration-list-provider.js'
 import { isDashboardSessionFor } from '../dashboard/dashboard-sessions.js'
+import { setLogReadReader } from '../diagnostics/log-read-hook.js'
 import { exposeRoutingForTests } from '../dev/dev-integrations.js'
 import { defaultHealth } from '../integrations/page-rows.js'
 import { connectionIdOf } from '../../trust/score-provider.js'
@@ -25,6 +26,7 @@ import { createCryptoAccessProvider } from './builtin-providers/crypto-access.js
 import { createDataFetchProvider } from './builtin-providers/data-fetch.js'
 import { createEthNetProvider } from './builtin-providers/eth-net.js'
 import { createGnosisNetProvider } from './builtin-providers/gnosis-net.js'
+import { createLogReadCounts } from './builtin-providers/log-reads.js'
 import { createIpfsProvider } from './builtin-providers/ipfs.js'
 import { createIpfsPreviewProvider } from './builtin-providers/ipfs-preview.js'
 import { createEnsNamesProvider } from './builtin-providers/names.js'
@@ -68,11 +70,14 @@ function cryptoCodesOn (ctx: SubsystemContext, browserOnly: (code: string) => bo
 export function installStandards (ctx: SubsystemContext, { websiteScore, connectionScores, verifier, nodes, models, profileFolder, previews, now = Date.now }: InstallStandardsInputs): void {
   const standards = ctx.standards
   if (standards === undefined) throw new Error('the standards have not started')
+  const logReads = createLogReadCounts()
+  setLogReadReader(logReads.read)
   // Read at each call: the routes may be published after the standards.
   const env: BuiltinEnvironment = {
     now,
     partiesOf: (context) => standards.router.partiesOf(context),
     routedApp: servedByRoutes(ctx).routedApp,
+    noteLogRead: logReads.note,
     ...(previews !== undefined && { previews }),
     noteServed: (caller, code, group, name) => {
       const origin = originOf(caller)

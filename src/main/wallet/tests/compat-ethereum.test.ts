@@ -6,6 +6,7 @@ import { createEthereumCompat, createEthereumEvents } from '../compat-ethereum.j
 import { createCompatEvents } from '../compat-events.js'
 import type { EthereumCompatDeps } from '../compat-ethereum.js'
 import type { WalletUnavailable } from '../wallet-notice.js'
+import { LOG_RANGE_LARGE_WORDS, LOG_RANGE_SLOW_WORDS } from '../../standards/page-words.js'
 
 const ORIGIN = 'https://dapp.example'
 const MINE = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
@@ -622,6 +623,14 @@ describe('reading the chain', () => {
     const limited = worldOf({ held: CONNECTED, call: () => { throw fail('limit', 'range') } })
     expect(await handle(ORIGIN, { method: 'eth_getLogs', params: [{ fromBlock: '0x0', toBlock: '0x1000' }] }, limited.tools)).toMatchObject({ ok: false, code: -32005, message: expect.stringContaining('1024') as unknown as string })
     expect(await handle(ORIGIN, { method: 'eth_blockNumber' }, limited.tools)).toEqual(refused(-32005))
+  })
+
+  it('tells a log query that cannot be checked in time, or whose logs are too many for one answer, to ask for a smaller range', async () => {
+    const { handle } = handlerOf()
+    for (const words of [LOG_RANGE_SLOW_WORDS, LOG_RANGE_LARGE_WORDS]) {
+      const limited = worldOf({ held: CONNECTED, call: () => { throw fail('limit', words) } })
+      expect(await handle(ORIGIN, { method: 'eth_getLogs', params: [{ fromBlock: '0x10', toBlock: '0x400' }] }, limited.tools)).toEqual({ ok: false, code: -32005, message: `Limit exceeded: ${words}` })
+    }
   })
 
   it('tells a log query that is only rate-limited the limit, not a range', async () => {

@@ -258,6 +258,8 @@ export interface DiagnosticsFacts {
     readonly settings: Readonly<Record<string, string | boolean>>
     /** How many of the servers each light client asks the person named in Settings: counts only, never an address. */
     readonly ownServers: OwnServers
+    /** How the reads of logs over a range of blocks ended in this run, by chain: counts only, never an address, a topic or a range. */
+    readonly logReads: LogReads
   }
   readonly networks: readonly NetworkReading[]
   readonly integrationScores: readonly IntegrationScoreReading[]
@@ -315,6 +317,23 @@ export interface OwnServers {
   readonly ethereum: OwnServerCount
   readonly gnosis: OwnServerCount
 }
+
+/** How the reads of logs over a range of blocks ended on one chain: `split` were checked in several pieces, and the three `too` ones were refused in words that ask for a smaller range. */
+export interface LogReadOutcomes {
+  readonly answered: number
+  readonly split: number
+  readonly tooWide: number
+  readonly tooSlow: number
+  readonly tooLarge: number
+  readonly failed: number
+}
+
+export interface LogReads {
+  readonly ethereum: LogReadOutcomes
+  readonly gnosis: LogReadOutcomes
+}
+
+const logReadsStated = ({ answered, split, tooWide, tooSlow, tooLarge, failed }: LogReadOutcomes): LogReadOutcomes => ({ answered, split, tooWide, tooSlow, tooLarge, failed })
 
 const addressLines = (text: unknown): number => typeof text === 'string' ? text.split('\n').filter((line) => line.trim() !== '').length : 0
 
@@ -385,7 +404,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     },
     displays: facts.displays.map((display) => ({ width: display.width, height: display.height, scale: display.scaleFactor })),
     processes: groupProcesses(facts.processes),
-    browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent) },
+    browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent), logReads: { ethereum: logReadsStated(facts.browser.logReads.ethereum), gnosis: logReadsStated(facts.browser.logReads.gnosis) } },
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
     models: facts.models.map(({ kind, billing, local, models, state, reason, calls, outcomes, inputTokens, outputTokens, signIn, program }) => ({ kind, billing, local, models, state, reason, calls, outcomes: { ...outcomes }, inputTokens, outputTokens, ...(signIn === undefined ? {} : { signIn }), ...(program === undefined ? {} : { program: { pathKind: program.pathKind, version: program.version, login: program.login, plan: program.plan, sessions: program.sessions, bridgeRefused: { ...program.bridgeRefused } } }) })),
