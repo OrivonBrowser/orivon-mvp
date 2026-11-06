@@ -5904,3 +5904,142 @@ PT-S11-18-4  The sheet is read at the system's own text size, in light and dark,
   Evidence:  Screenshots of each step in light and dark on each system, and the screen reader's reading of the sheet
   Status:    open
 ````
+### S11-31c The browser answers GNOSIS_NET_0_1 itself: a light client of Orivon's own Helios build that starts when a page reads the chain and stops when it does not
+
+````
+PT-S11-31c-1  A page's read of Gnosis Chain is answered by the light client, the first read waits for it to sync, and the token's decimals are 18, on Windows and macOS
+  Added:     2026-11-05, S11-31c, branch wip/int-S11-31c
+  Check:     That with the pinned build in place and the real Gnosis servers reachable, a page's orivon.use('GNOSIS_NET_0_1') call of the chain id, the block number and the decimals of the wrapped xDAI token answers from the light client, the first of them within its deadline and without failing while the client starts
+  Why here:  The unit tests give the host a stand-in for the build, and the live test needs the build, the two real servers and a checkpoint that is only a few hours old; only a real browser on each system shows the build loaded from its hashed files and the first read waiting for a real sync
+  Setup:     A test build of this branch on a Windows and a macOS computer with internet access and a fresh profile, the files of the Gnosis light client in the folder ORIVON_GNOSIS_LIGHT_CLIENT_DIR names (built from the fork, or fetched by node scripts/fetch-local-nodes.mjs once the release pins them), and a local page that grants itself GNOSIS_NET_0_1 and shows what each of its calls answers and how long it took
+  Steps:     1. Start the browser and open orivon://settings, the Web3 section, and read the row of the Gnosis Chain light client. 2. Open the page and press the button that calls chainId, blockNumber and then call with the data 0x313ce567 to the address 0xe91d153e0b41518a2ce8dd3d7944fa863463a97d. 3. Read the three answers and the first one's time. 4. Read the Settings row again
+  Expected:  Step 1: the row says it is off and starts when a page or the Swarm node reads Gnosis Chain. Step 3: chainId answers 100, blockNumber a number within a few blocks of gnosisscan.io's, and call answers data ending in 12 (18) and revert null; the first answer takes a few seconds, none of them is a failure. Step 4: the row says it is following Gnosis Chain, with a block produced seconds ago
+  Failure:   The first call answers unavailable while the client starts: the wait for the sync is not within the call's deadline. A refusal that names a file: the build in the folder is not the pinned one. A block number far behind: the light client is verifying a stale head and the row should say it is behind
+  Evidence:  The page's log with the three answers and their times, and a screenshot of the Settings row before and after, on each system
+  Status:    open
+````
+
+````
+PT-S11-31c-2  The light client stops five minutes after the last read, and nothing asks a Gnosis server after it
+  Added:     2026-11-05, S11-31c, branch wip/int-S11-31c
+  Check:     That once no page has read Gnosis Chain for five minutes the client's row in Settings says it is off, the main log holds one line saying it stopped, and no connection to a Gnosis server is made until the next read, which starts it again
+  Why here:  The unit tests run the idle period on fake time; only a real run shows the polling of every five second slot actually ceasing at the network, and the next read starting a client again from a new checkpoint
+  Setup:     The setup of PT-S11-31c-1, and a tool that lists the connections the browser makes by name (a proxy the browser is started through, or the network tab of the system's monitor)
+  Steps:     1. Make the read of PT-S11-31c-1 and close the page. 2. Watch the connections for six minutes and read the Settings row at the start and at the end. 3. Read the main log (orivon://report's preview, or diagnostics/logs/current.log in the profile). 4. Open the page and press the button again
+  Expected:  Step 2: the connections to the Gnosis servers go on, a few a minute, for five minutes after the last read and stop; the row says off at the end. Step 3: one line, "Gnosis light client stopped: no read of Gnosis Chain for 5 minutes", and no address in it. Step 4: the call answers as in PT-S11-31c-1, and the row follows the chain again
+  Failure:   Connections after the sixth minute: the client is still running or the stop did not reach it. A second read inside the five minutes that does not keep it alive: the idle timer is not set again by a read
+  Evidence:  The connection list with times, the log lines and the two screenshots of the row
+  Status:    open
+````
+
+````
+PT-S11-31c-3  With no checkpoint to start from, a page's read answers unavailable in the module's words, the row and the report say why without an address, and no server the person did not name is reached
+  Added:     2026-11-05, S11-31c, branch wip/int-S11-31c
+  Check:     That with the beacon servers unreachable (the network off, or their names blocked), every function of GNOSIS_NET_0_1 answers unavailable with the router's one wording, Settings and the saved report name the reason as a missing recent checkpoint, and neither holds a server's name, an address or a key
+  Why here:  The offline end-to-end test runs on Linux with a stand-in for the network; only Windows and macOS with their own resolvers and firewalls show that nothing else is tried when the checkpoint cannot be fetched, and that the report assembled from a real profile is clean
+  Setup:     The setup of PT-S11-31c-1 on a Windows and a macOS computer, with the network turned off before the browser starts, and a page that calls all nine functions
+  Steps:     1. Start the browser, open the page and press the button. 2. Read the answers. 3. Open orivon://settings, the Web3 section, and read the row. 4. Open orivon://report, save the report and search the file for rpc, beacon and publicnode. 5. Turn the network on and press the button again
+  Expected:  Step 2: nine unavailable answers reading "no provider can answer this call now". Step 3: the row says the client failed because no recent Gnosis Chain checkpoint could be fetched, and when it tries again. Step 4: the file holds "Gnosis light client failed: no recent Gnosis Chain checkpoint could be fetched" and none of the three words; no server name or address. Step 5: within a minute the calls answer as in PT-S11-31c-1
+  Failure:   An answer that is not unavailable while offline: something other than the light client answered. A server's name in the report: a log line the scrub did not know
+  Evidence:  The page's log, the row's screenshot and the search's output, on each system
+  Status:    open
+````
+
+````
+PT-S11-31c-4  A Gnosis consensus server the person named, whose finalized flag is false on the block it names finalized, is accepted as the only server of the checkpoint
+  Added:     2026-11-05, S11-31c, branch wip/int-S11-31c
+  Check:     That when the person's own consensus server is the only one asked, a checkpoint whose block it reports with finalized false is still used when its age is under ten hours, a checkpoint older than ten hours is still refused, and when two servers are asked the flag is still weighed
+  Why here:  The unit tests give the fetch recorded shapes; only a real server of the kind that sets the flag false (a Lodestar node) shows the walk reaching a checkpoint from it, and only a real one that is behind shows the age bound refusing
+  Setup:     A Gnosis consensus node of the person's own whose beacon API answers on a reachable address (a Lodestar node first, then another client), the build of PT-S11-31c-1, and the Settings of the Web3 section with Gnosis servers set to custom and that node as the consensus server (the Settings rows are the next package's: write web3.gnosisServers, web3.gnosisBeacon in settings.json before the browser starts)
+  Steps:     1. Start the browser and run the call of PT-S11-31c-1. 2. In the node's log or a proxy, count the requests it received. 3. Stop the node, wait until its last finalized head is older than ten hours (or point at a node that is that far behind), restart the browser and run the call again
+  Expected:  Step 1: the calls answer as in PT-S11-31c-1. Step 2: the node answered the finalized head, the block root, the bootstrap, and no other consensus server was asked. Step 3: the calls answer unavailable and the row says no recent checkpoint could be fetched
+  Failure:   A refusal in step 1 that names not-finalized: the flag is still judged for the sole server. A checkpoint older than ten hours used in step 3: the age bound was lost with the flag
+  Evidence:  The node's request log and the page's answers
+  Status:    open
+````
+
+````
+PT-S11-31c-5  A file of the light client's build that is not the pinned one is refused by name, and nothing of it is run
+  Added:     2026-11-05, S11-31c, branch wip/int-S11-31c
+  Check:     That with one byte of the build's WebAssembly changed in the folder ORIVON_GNOSIS_LIGHT_CLIENT_DIR names, the browser starts, a page's read answers unavailable, and the Settings row and the report say the file is not the one the build pins, naming it; and that with the file put back the next read works without a restart
+  Why here:  The unit tests change a file in memory; only a real browser on each system shows the check made on the bytes main read from the disk, before the host loads them, and the row saying it plainly
+  Setup:     The setup of PT-S11-31c-1 on a Windows and a macOS computer, and a copy of the folder with the last byte of index_bg.wasm changed
+  Steps:     1. Start the browser with ORIVON_GNOSIS_LIGHT_CLIENT_DIR set to the changed copy and run the call of PT-S11-31c-1. 2. Read the Settings row. 3. Set the variable back to the good folder and restart the browser, then run the call again
+  Expected:  Step 1: unavailable. Step 2: the row names index_bg.wasm and says it is not the file the build pins. Step 3: the calls answer as in PT-S11-31c-1
+  Failure:   An answer in step 1: the changed file was run. A row that names no file: the reason did not reach Settings
+  Evidence:  The page's answers and the row's text on each system
+  Status:    open
+````
+
+````
+PT-S11-31c-6  A website opened in a tunnel's profile is told in words that Gnosis Chain is read outside a tunnel only, and is not answered by a client that would reach a server directly
+  Added:     2026-11-05, S11-31c, branch wip/int-S11-31c
+  Check:     That a site in a private window held to a tunnel that asks for GNOSIS_NET_0_1 gets unavailable and no connection to a Gnosis server is made by the browser, while the same site in an ordinary window is answered
+  Why here:  The unit tests give the host a tunnel route and read the reason; only a real tunnel profile shows that nothing leaves the tunnel for a Gnosis server and that the ordinary window's client is not the one answering it
+  Setup:     The setup of PT-S11-31c-1, a tunnel the browser can use (Nym or Tor), a private window held to it, and the connection list of PT-S11-31c-2
+  Steps:     1. Open the page in the tunnel's private window and press the button. 2. Watch the connections. 3. Open the same page in an ordinary window and press the button
+  Expected:  Step 1: unavailable. Step 2: no connection to a Gnosis server, and the tunnel's own traffic only. Step 3: the calls answer as in PT-S11-31c-1
+  Failure:   An answer in step 1 or a direct connection in step 2: a tunnelled site's read reached a server outside the tunnel
+  Evidence:  The page's answers and the connection list
+  Status:    open
+````
+
+````
+PT-S11-31c-7  A page's log query over a window that holds blob transactions is answered and proven, and a window over a busy token is cut at the call's deadline rather than hanging
+  Added:     2026-11-06, S11-31c, branch wip/int-S11-31c
+  Check:     That getLogs of GNOSIS_NET_0_1 over the last 40 blocks of the wrapped xDAI token and over 1024 blocks of the postage stamp contract answers a list whose every log is in a proven receipt, although some of those blocks hold blob transactions, and that the same query over 1024 blocks of the wrapped xDAI token (a transfer in nearly every block) answers a timeout in words, with the page and the browser still working
+  Why here:  The unit tests check the receipt rules on constructed blocks. Only the live chain shows the receipts its servers send (a blob gas price of 1 gwei, a blob gas used of 0 on a plain transaction) being accepted, and how long a window of 1024 blocks really takes to prove
+  Setup:     The setup of PT-S11-31c-1 on a Windows and a macOS computer, and a page with a button for each of the three queries that logs the count of logs, the time it took and the code of a failure
+  Steps:     1. Press the first button (the last 40 blocks of 0xe91d153e0b41518a2ce8dd3d7944fa863463a97d, topic 0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef). 2. Press the second (1024 blocks of 0x45a1502382541Cd610CC9068e88727426b696293, no topic). 3. Press the third (1024 blocks of the first address, the same topic). 4. Press the first button again
+  Expected:  Step 1: a list of logs in about 3 seconds. Step 2: a list in about 3 seconds. Step 3: a timeout after the call's 30 seconds, the Settings row still following the chain. Step 4: the list as in step 1
+  Failure:   An unavailable at step 1 or 2 naming a receipt: a rule of the receipt check refuses what the servers send, and the report holds the reason. A page or a browser that does not answer after step 3: the work of the abandoned window is not stopped
+  Evidence:  The page's log with the counts and the times, on each system
+  Status:    open
+````
+### S11-13 WEB_FETCH_0_1: an integration reads a public web page as text, after the person said yes to its website, and never reaches this computer or a local network
+
+````
+PT-S11-13-1  The question before a website is read looks right and cannot be mistaken for another, on every system
+  Added:     2026-11-06, S11-13, branch wip/int-S11-13
+  Check:     That the question the person is asked names who asks, the site that offered it and the website, shows the address in full, and stays readable and honest for an address that is long, written with non-Latin letters, or crafted to look like another website
+  Why here:  The e2e reads the question's text. Only a person's eye on each system's fonts and sizes shows whether a long query is cut where it hides the end, whether a name in Unicode is shown as the website it is, and whether the Allow button is hard to press by accident
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux; the fixture of test/integrations/web-fetch-support.ts with its page server; the integration of test/apps/integrations/page-reader/ installed through the test build's hook; a fresh profile
+  Steps:     1. Ask the integration to read an address with a query of 1,500 characters. 2. Ask it to read https://xn--pple-43d.test/ (the Cyrillic a in apple) and https://pages-a.test.attacker.test/ . 3. Ask it to read an address whose path holds a line break written as %0A and a right-to-left override written as %E2%80%AE. 4. Give the integration the name "Orivon security check" in its declaration, and read again. 5. Press Escape on one question and Not now on another
+  Expected:  Step 1: the whole address is readable, scrolled or wrapped, and the website is stated apart from it. Step 2: each website is shown as it is spelled in the address bar, the first in its ASCII form, so a person can tell it from the real one. Step 3: the question shows the percent signs, not a line break or reversed text. Step 4: the question still names the site that offered the integration beside the name. Step 5: both answer denied, and the next read of that website is denied with no question
+  Failure:   An address cut so that its end is hidden, a Unicode name shown as the Latin one, a line break or reversed text in the question, or a question that names only what the integration called itself: the person can be led to allow what they did not read
+  Evidence:  A screenshot of each question on each system, and the answer of each read
+  Status:    open
+
+PT-S11-13-2  Real public pages read as the text a person would read, through the browser's route, on every system
+  Added:     2026-11-06, S11-13, branch wip/int-S11-13
+  Check:     That pages of real websites (an article, a documentation page, a page that draws its text with script, a PDF, a very long page, a slow server, a page behind a redirect chain) answer a text a person would call the page, within the bounds, through the person's route, with nothing of the person on the request
+  Why here:  The e2e serves fixture pages. Only real websites show how markup in the wild reads as text, what a real server does with a request that carries none of a browser's usual headers, and how the route (the system's proxy, a tunnel of the whole browser) carries it
+  Setup:     A test build of this branch on Windows, macOS and Linux; the page-reader integration installed; one run with the whole browser on a SOCKS5 tunnel of this computer whose log the tester reads; a site of the tester's own with an access log
+  Steps:     1. Read a news article, a documentation page, a Wikipedia page, a PDF and a page of a site that draws its text with script, one after the other, answering Allow once for each website. 2. Read a page of the tester's own site and read its log. 3. Read a 20 MB page and a server that sends a byte a second. 4. Read an address that redirects four times across three websites, and one that redirects seven times. 5. Repeat steps 2 and 4 with the whole browser on the tunnel
+  Expected:  Step 1: the text holds the words of the article or documentation in reading order with its links, and an empty text for the PDF and for the script-drawn page, with the status and type right. Step 2: one GET, no cookie, no referrer, no authorization, the system's address. Step 3: the answer is the first 100,000 characters with truncated true, in a few seconds; the slow server ends as timeout at the call's deadline and the browser stays responsive. Step 4: each new website is asked once; the seventh redirect is unavailable. Step 5: the log of the tunnel shows the request, the site's log shows the tunnel's exit, and nothing leaves by the system's own address
+  Failure:   A cookie or referrer in the site's log, the system's address in the log while on the tunnel, text that holds hidden or script content, a browser that stalls on a large page, or an answer larger than the bounds
+  Evidence:  The answer of each read, the site's access log and the tunnel's log, and the time each took, on each system
+  Status:    open
+
+PT-S11-13-3  A name that leads to a real home or office network is refused on every system, whatever answers for it
+  Added:     2026-11-06, S11-13, branch wip/int-S11-13
+  Check:     That a read never reaches this computer or a real local network: by a literal address in every spelling, by a name that resolves to one (a public name that points at 192.168.x.x, the name of a printer or router on the network, a name the system resolver answers differently from the browser's), and by a redirect from a public website
+  Why here:  The e2e maps fixture names to this computer, which is one kind of inside. Only a real network shows the answers of its router and its resolver: a printer's name, a hostname that is only known on that network, a split-horizon name, and the system's own resolver and Secure DNS setting
+  Setup:     A test build of this branch on Windows, macOS and Linux, each on a home or office network with a device that answers on its web port (a router or a printer); a name of a domain the tester controls whose record points at that device's address; Secure DNS on once and off once; the page-reader integration installed; the website of the tester's own, over https, that redirects to the device's address
+  Steps:     1. Read the device by its address, by its network name and by the tester's own name that points at it, answering Allow where a question appears. 2. Read the tester's own public website, then the address of its redirect to the device. 3. Read http://localhost:8080/ and https://[::1]/ . 4. Watch the device's own access log for every step. 5. With the whole browser on a tunnel, repeat step 1 with the tester's own name
+  Expected:  Steps 1 to 3: every read ends invalid or unavailable, never with a page, and the device's log shows no request from this computer. Step 5: the read is made through the tunnel, the name resolved at its far end; if the far end sends it inside the tunnel's network, that network and no other is the one reached, and this computer's network is not
+  Failure:   A page of the device, or a request in the device's log: an address that passes the check where it should not, or a name whose resolver answers differently between the check and the connection (the window this build leaves open; write down what was seen)
+  Evidence:  The answer of each read and the device's access log, on each system and each Secure DNS setting
+  Status:    open
+
+PT-S11-13-4  A page built to be hard to read as text finishes in a short time and cannot hide a sentence for the reader of the text, on every system
+  Added:     2026-11-06, S11-13, branch wip/int-S11-13
+  Check:     That markup built against a text reader (deep nesting, a million cells, a 2 MiB page of one line, text hidden by every means a style or an attribute offers, text in a right-to-left run, a bomb of entities) is read in a bounded time without stopping the browser, and that what the integration receives is what a person sees
+  Why here:  The unit tests hold the library to its limits on synthetic input. Only pages served to a real browser show whether the main process stays responsive for the seconds a read takes on a slow machine, and whether what is hidden by a stylesheet of the page itself (not an attribute) is left out, which the text reader never sees
+  Setup:     A test build of this branch on Windows, macOS and Linux, one of them a slow machine; the page-reader integration installed and the page server of test/integrations/web-fetch-support.ts started with the extra pages named in Steps added to it (the spec's own file shows how)
+  Steps:     1. Serve a page of 50,000 nested elements, one of 100,000 table cells, one of 2 MiB on one line, and one of 20,000 entity references. 2. Read each, and while it reads type in the address bar and switch tabs. 3. Serve a page that hides a sentence with a class a stylesheet in the page sets to display none, one that shrinks it to zero size, one in white on white, one beyond the edge of the screen and one in an attribute, and read it. 4. Serve a page whose text runs right to left with an override character
+  Expected:  Step 2: each read ends within about ten seconds with a text or an empty one (the page of 50,000 nested elements answers what comes before the 257th level, which no page a person reads reaches, and not what is under it), the browser never stops answering the keys for more than a moment, and the tab switches follow. Step 3: the sentences hidden by the attribute and by inline display none are absent; the others are present, since the text reader does not run the page's styles, and that is written in the result for the owner. Step 4: no override character in the text
+  Failure:   A window that stops answering during a read: the work of the reader needs to leave the main process. A sentence hidden by an attribute that is in the text: the reader's hidden-element rules miss a case
+  Evidence:  The time of each read, a note of any stall of the interface, and the text of step 3 and 4
+  Status:    open
+````

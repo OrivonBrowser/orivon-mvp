@@ -32,6 +32,7 @@ function fakeController (over: Partial<SiteInfoController> = {}): SiteInfoContro
     turnOff: vi.fn(async () => {}),
     revokePickedPath: vi.fn(async () => {}),
     forgetModelCalls: vi.fn(),
+    forgetWebReads: vi.fn(),
     deleteLocalFileData: vi.fn(async () => false),
     reviewPermissions: vi.fn(async () => true),
     applyUpdate: vi.fn(async () => ({ ok: true as const })),

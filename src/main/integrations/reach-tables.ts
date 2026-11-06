@@ -145,6 +145,8 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'THORNODE_NET_0_1.inboundAddresses': 'free',
   'THORNODE_NET_0_1.depositStatus': 'free',
   'WEB3_SCORE_0_1.websiteScore': 'free',
+  // The address carries whatever the caller put in it to the page's own server, and the browser answers it itself, so no provider of the person's choosing sees it.
+  'WEB_FETCH_0_1.fetchText': 'sends',
   'WIDGETS_0_1.list': 'free',
   'WIDGETS_0_1.place': 'free',
   'WIDGETS_0_1.move': 'free',
@@ -165,7 +167,8 @@ export const CHANNEL_WORDS: Readonly<Record<string, string>> = {
   'LLM_0_1.respond': 'Can send what it sees out through your AI model',
   'NAMES_0_1.resolve': 'Can send what it sees out through name lookups',
   'PASSWORD_0_1.keep': 'Can send data out through saved passwords (save and forget)',
-  'SWARM_0_1.read': 'Can send what it sees out through Swarm reads'
+  'SWARM_0_1.read': 'Can send what it sees out through Swarm reads',
+  'WEB_FETCH_0_1.read': 'Can send what it sees out through the addresses of web pages it reads'
 }
 
 /** Whether Orivon ships the module: a code with no definer that the browser pins. A third party never defines one. */
