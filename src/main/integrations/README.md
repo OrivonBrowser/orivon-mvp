@@ -256,9 +256,9 @@ entry would be read as a leftover for as long as the entry stays. So a Delete or
 and what a cut-short install leaves is a folder. `releaseLeftovers` asks `releaseIfLast` at the start for those sites only; a release queued
 behind an install is made only if the site is still on the list when its turn comes, and a site that throws does not stop the others.
 Nothing is ever released by what the registry holds: a library added alone from a site the person keeps offline looks like a leftover, and a
-registry that did not load looks empty to every site. So the start does nothing, and `releaseIfLast` removes nothing, whenever
-`installed.json` was not read whole (`IntegrationsService.loadedWhole`: the file could not be read, held no list of rows, or a row of it was
-left out), and in a private window. In that case `releaseIfLast` answers `stuck`, and writes the site down for a start that reads the rows
+registry that did not load looks empty to every site. So the start does nothing for a site, and `releaseIfLast` removes nothing of it, whenever
+its rows were not read whole (`IntegrationsService.loadedWholeFor`: the file could not be read, held no list of rows, or a row of it was
+left out and not kept for another site, as the paragraph below says), and in a private window. In that case `releaseIfLast` answers `stuck`, and writes the site down for a start that reads the rows
 whole, when the site holds libraries or files, and `stays` otherwise; it answers `unfinished` when the site could not be written down or there
 is no list to write it on.
 A Delete passes the libraries its question named (`known`), and a removal that is not part of a Delete the libraries the site held when it
@@ -274,16 +274,27 @@ for the extensions a site's declarations installed, which the extension registry
 **What `installed.json` holds that this build does not understand is kept as the file has it.** `RegistryStore.load` reads the rows that hold and
 keeps every other object of the list as the file wrote it (`unread-rows.ts` takes the text from the file, so numbers, escapes and key order are not
 touched), however many and however large, bounded only by the size of the file a store reads; an item that is not an object and a repeat of a
-readable row are logged and left out. A row it reads keeps the keys it does not know, and the file keeps its own, for as long as the row is the one
-they came with: a row written anew for the same id, by an install or an update, has none of them. Every save writes the readable rows and the kept
-ones in one list, each kept row after the nearest row before it in the file that is still there, so a downgrade or a hand edit never costs the
-person a row they cannot see. `readWhole` stays false while any row is kept, which keeps the start-up sweep and every release that concludes
-something from a missing row from running. `IntegrationsService.holdsUnreadable(origin)` names the sites such a row mentions (by its origin and the
-start of its id), so `releaseIfLast` and `releaseWithoutTurn` answer `stays` for them and leave the site's entry on the list of releases owed.
-`holdsUnreadableId` and `unreadPrincipalsOf` name the ids and the principals the kept rows give: the install plan refuses an id a kept row holds
-(`unreadable-entry`) and the service refuses a change that would write one, an install that is cancelled after its files were pinned takes back no
-files of a site that holds one, and a Delete spares the files and wallet choices of a principal a kept row names and forgets no integration of the
-site when a row names none. A file that cannot be read as a whole, or holds no list of rows, is copied to `installed.json.corrupt` and written over.
+readable row are logged and left out. A kept row counts against the 1024 rows the file holds: the install plan refuses what would not fit
+(`too-many-rows`) and `apply` refuses a change that would write more (`full`), since a 1025th row would come back as one nobody can read. A row it
+reads keeps the keys it does not know, and the file keeps its own, for as long as the row is the one they came with: a row written anew for the
+same id, by an install or an update, has none of them, and they come back with the old row if a failed update puts it back. Every save writes the
+readable rows and the kept ones in one list, each kept row after the nearest row before it in the file that is still there, so a downgrade or a
+hand edit never costs the person a row they cannot see. A newer build that reads the file takes the version 1 fields as the truth where its own
+keys disagree with them, since nothing marks which build wrote last.
+
+**A release judges the rows of one site, not of the profile.** `IntegrationsService.loadedWholeFor(origin)` is true when every row was read, or when
+every item left out was kept and names a site and `origin` is not one of them: a row kept for another site says nothing about this one, while a row
+that names no site (by its origin, the start of its id or the principal it writes), or an item left out and not kept, makes it false for every site.
+Its readers are `releaseWithoutTurn`, `oweBeforePin` and `releaseIfLast` in `remove-integration.ts`, which answer `stays` or `stuck` instead of
+concluding something from a missing row, and `releaseLeftovers` in `integration-install.ts`, which skips the owed sites it is false for.
+`holdsUnreadable(origin)` names the sites such a row mentions, so `releaseIfLast` and `releaseWithoutTurn` answer `stays` for them and leave the
+site's entry on the list of releases owed. `holdsUnreadableId` and `unreadPrincipalsOf` name the ids and the principals the kept rows give (the
+one the id gives and the one the row writes): the install plan and the widget adder refuse an id a kept row holds (`unreadable-entry`), the service
+refuses a change that would write one, an install whose page node tests pinned files leaves them for a site that holds one (the kept row may be
+that site's own integration), the pin an install makes itself is still taken back by its undo when none was held before, and a Delete spares the
+files and wallet choices of a principal a kept row names. For a site with a kept row a Delete names no library (`librariesOf`) and lets go of no
+shared copy (`sharedLibrariesStep`), and when a row names no principal the wallet step forgets the site's own choices and none of its
+integrations'. A file that cannot be read as a whole, or holds no list of rows, is copied to `installed.json.corrupt` and written over.
 
 **A revoked row is off in the service, not only on the page.** `IntegrationsService` applies the list when it is created and
 whenever `setRevocations` takes a newer one, and `apply` refuses any change that would leave a revoked row running as

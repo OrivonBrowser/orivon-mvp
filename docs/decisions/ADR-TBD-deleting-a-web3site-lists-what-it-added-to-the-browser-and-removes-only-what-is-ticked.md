@@ -71,14 +71,17 @@ it would from its own page, with nothing of its own running or granted.
   integrations left*). When it could not finish, the person is told Orivon tries again at its next start, except for a site that is not on the list below (a library added after the question stays, the entry could not be saved, or there is no list): the person is then told Orivon does not try again at its start, and that deleting the site again tries once more, but only while the site is still listed in Settings, since a library row is shown nowhere and the site leaves the list unless it is pinned. It does so for the sites written down
   as owed a release (`releases-owed.json`: a release that answered stuck or was cut short, from a Delete or from the Integrations page, and an install that was cut short with its files pinned for a site that held no row; an install writes the site down only when it holds no row and the rows were read whole, and takes the entry back before it adds a row of the site, so a library kept alone is not released by it; the list changes in memory only once its file holds the change, and an install of a site that is on the list and cannot come off it is refused, whatever it holds. A Delete releases the libraries the question named, and leaves one added after the question was shown or while the Delete waited its turn. The one case left is a row that cannot be read and is not kept through a save made by a session that did not read the rows whole: the site then holds only its libraries, and closing it takes keeping unreadable rows through a save), and
   never by looking at what the registry holds, since a library added alone from a site kept offline looks the same as a leftover and a
-  registry that did not load looks empty to every site; it does nothing when `installed.json` was not read whole. The words go on the list
+  registry that did not load looks empty to every site; it does nothing for a site whose rows were not read whole. The words go on the list
   when the first list read after the answer no longer shows the site, since its panel goes with it, and are dropped when it still does.
 - A row of `installed.json` this build cannot read (a newer build wrote it, or a hand edit left it) is kept as the file has it and written
-  back in its place by every save, with no limit but the size of the file a store reads, and the rows are then not read whole. A row this
-  build can read keeps the keys it does not know until it is written anew. Dropping a row would let the first save of a session that
-  could not read it erase the person's integration for good, and a later start that reads whole would judge the releases owed against rows
-  that were gone. A site with such a row is never released, an install refuses the id such a row holds, and a Delete forgets no
-  integration principal of the site that it cannot tell from the row's.
+  back in its place by every save, however many there are and however large, counting as a row against the 1024 the file holds (an install
+  that would write a 1025th is refused, since it would come back as a row nobody can read). A row this build can read keeps the keys it does
+  not know until it is written anew, and gets them back if the row it replaced is put back. Dropping a row would let the first save of a session
+  that could not read it erase the person's integration for good, and a later start that reads whole would judge the releases owed against
+  rows that were gone. The rows are read whole for every site but the ones a kept row names, as long as every item left out was kept and names a
+  site; a row that names none leaves no site read whole. A site with such a row is never released, an install refuses the id such a row holds,
+  and a Delete of it names no library, lets go of no shared copy, and forgets no integration principal it cannot tell from the row's: the wallet
+  step forgets the site's own choices and leaves its integrations', and the Delete is not reported as failed for it.
 - A kept widget starts over like the site's next visit, since it runs as the site and the site's data is what the Delete removes.
 - The wait for the second press is longer for a site that has rows, and each tick starts it over.
 - A kept extension keeps looking at the site it came from for new versions, as it did before; the site's data being gone does not
