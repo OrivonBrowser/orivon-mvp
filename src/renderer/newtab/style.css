@@ -408,13 +408,16 @@ img.tile-icon { border-radius: 4px; object-fit: contain; }
 }
 
 /* The button that tells a newer release is on offer, at the page's top left: the accent fill makes it the one thing on the page to act
-   on, white on it reads on any picture, and the ring and shadow keep its edge on a bright one. The dashboard's 96px of top padding keeps
-   every row clear of it, so it never covers a tile; it sits in the document next to .report-bug, so nothing paints after it. */
+   on, white on it reads on any picture, and the ring and shadow keep its edge on a bright one. It follows the dashboard notice in the
+   document and leaves `top` automatic, so it stands where it would in the flow: at the top of the page, or just under the notice bar when
+   that shows, at any width. The 16px margin is the gap to the edge above it, and the dashboard's 96px of top padding keeps every row clear
+   of it, so it never covers a tile. */
 .update-pill {
   position: absolute;
-  top: 16px;
+  top: auto;
   left: 16px;
-  display: inline-flex;
+  margin-top: 16px;
+  display: flex;
   align-items: center;
   gap: 6px;
   height: 30px;
