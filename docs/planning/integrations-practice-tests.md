@@ -5370,3 +5370,44 @@ PT-IX-13c-2  An upload that is rejected, cancelled or refused leaves nothing beh
   Evidence:  The page's printed answers, the report text and the explorer's nonce before and after
   Status:    open
 ````
+
+### IX-13d The EthFS Web3site: upload files and folders, see the tree of your uploads, browse what is already on EthFS
+
+````
+PT-IX-13d-1  The EthFS site uploads a folder on Sepolia and shows its tree, on Windows and macOS
+  Added:     2026-11-06, IX-13d, branch wip/int-IX-13d
+  Check:     That the site, run from its recipe in a real window, plans a picked folder, stores it with the one sheet, and then shows the tree of the upload read back from the chain with every node on chain.
+  Why here:  The end-to-end spec runs the real shell on a modelled chain with a file chooser driven by the test; only a real window on each system shows the system's own folder chooser giving the folder's relative paths, the plan and the sheet read as a person reads them, and a real Sepolia block time under the progress bar.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and internet, Settings > Developer "Ethereum test networks in the wallet" on and the node set to a Sepolia execution server; the Account holding a throwaway phrase funded with a few Sepolia ether (never a real one); the site served from its recipe in the ports checkout (orivon-port run ethfs, then the name it maps) and opened in the browser; a folder of five small files, one inside a sub-folder.
+  Steps:     1. Open the site and allow EthFS with the write group. 2. On Upload, press Choose a folder, pick the folder, and read the plan: the names, the addresses, the transactions and the gas. 3. Press Upload, read the sheet and press Sign all. 4. Watch the page's progress until it says Done. 5. Press See it in Your uploads and wait for the badges. 6. Press an address in the tree. 7. Open the site in another profile that has never uploaded, go to Open, and type the folder's name followed by /.ethfs-folder.json.
+  Expected:  Step 2: the folder's name is the name on EthFS, the table lists five files and the manifests, and the addresses are eth:// addresses. Step 3: one sheet whose headline and transaction count equal the plan's; no second sheet. Step 4: the progress counts the transactions mined and ends Done. Step 5: every node says On chain. Step 6: the file opens with the address it was planned at, in a frame that runs nothing. Step 7: the tree of the folder lists the same names, each by its address.
+  Failure:   A plan whose count differs from the sheet's: the page and the browser plan differently. A node that says The name holds another file for a name that was free: the lookup and the manifest disagree. An upload page that cannot read the folder's paths on one system: the chooser gives the page no relative path there.
+  Evidence:  A screenshot of the plan, the sheet and the tree on each system, and the account's transaction hashes on a Sepolia explorer
+  Status:    open
+````
+
+````
+PT-IX-13d-2  Every example of Explore EthFS opens verified from a real mainnet node, or says why it cannot
+  Added:     2026-11-06, IX-13d, branch wip/int-IX-13d
+  Check:     That each of the listed mainnet files opens by its pointer through a real Ethereum node, with the bytes held against the pointer, and that the preview is the kind the file is.
+  Why here:  The end-to-end spec opens the three examples whose bytes the vectors hold; the other fifteen are only on mainnet, and only a run against a real node shows that each is read, unwrapped and drawn as the list says.
+  Setup:     A real build of this branch on one computer with internet and its Ethereum node set to a public mainnet server; the site served from its recipe.
+  Steps:     1. Open Explore EthFS and press Open on each of the eighteen cards in turn. 2. For each, read the Kind and Size rows and the preview. 3. Press Show as stored on a gzipped script, then Undo the wrapping. 4. Press Download on a font and on the PDF. 5. Press Open eth:// address on one file.
+  Expected:  Step 2: each opens with its address, the size on its card, the kind its title implies (a script as text, a font specimen, a picture, a page shown without its scripts, and for the PDF a line that it is downloaded, not previewed). Step 3: the stored text is shown, then the unpacked file. Step 4: a file with the right extension is saved. Step 5: the browser answers the eth:// address in whichever way this build handles the scheme, and the site's own tab is not changed.
+  Failure:   A card that says it cannot be read for a file on the list: the list holds a file the library cannot verify. A preview that runs a script or loads from the network: the frame is not sandboxed.
+  Evidence:  The list of cards with the result of each, and a screenshot of one picture, one font and one page
+  Status:    open
+````
+
+````
+PT-IX-13d-3  The copy of EthFS the site carries reads for the site alone in a browser that has no EthFS of its own, and refuses to store
+  Added:     2026-11-06, IX-13d, branch wip/int-IX-13d
+  Check:     That a fork without the built-in EthFS offers the site's own copy, that choosing it lets the site read a file with every byte checked, that the site is told plainly that storing needs the EthFS built into Orivon, and that nothing is signed.
+  Why here:  The unit tests answer the copy against a model of the FileStore, and the end-to-end spec uses the built-in; the sealed host that runs the copy, its sheet and its end with the last tab of the site are only seen in a real window.
+  Setup:     A real build of this branch with the built-in EthFS switched off in Settings > Integrations (or a build without it), the site published once to a name or served as a Web3site with its manifest, and a Sepolia or mainnet Ethereum node set.
+  Steps:     1. Open the site and allow EthFS. 2. Read the sheet that says the browser has none, and choose Use the site's own EthFS. 3. Open an example by pointer. 4. On Upload, pick one small file and press Upload. 5. Close the site's last tab and look for a host under Settings > Integrations.
+  Expected:  Step 2: the site's own copy is offered first and selected, with the Ethereum node as its only use. Step 3: the file opens, checked against its address. Step 4: the page says that this copy reads files and that storing needs the EthFS built into Orivon; no sheet of signatures opens and the account's nonce does not move. Step 5: the host is gone within seconds.
+  Failure:   A sheet to sign transactions: the copy was given the signing it must not have. A file that opens with other bytes than the pointer names: the copy does not hold the check. A host that stays: the copy outlives the site.
+  Evidence:  A screenshot of the sheet in step 2 and the page's message in step 4
+  Status:    open
+````
