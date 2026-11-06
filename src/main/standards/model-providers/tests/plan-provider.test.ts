@@ -333,9 +333,10 @@ describe('the output limit of a request, which the route does not take', () => {
     const answer = await respond(r, ask('Write a long story.', { maxOutputTokens: 10 }))
     expect(written(answer.items)).toHaveLength(10 * BYTES_PER_OUTPUT_TOKEN)
     expect(answer.final?.stopReason).toBe('length')
-    expect(answer.final?.usage.outputTokens).toBe(10)
+    // two deltas of 20 bytes arrived: 30 were passed and all 40 were sent, and a token can be one byte, so 40 is what the call is recorded at
+    expect(answer.final?.usage.outputTokens).toBe(40)
     expect(seen).toEqual({ produced: 2, aborted: true, returned: true })
-    expect(r.ledger.entries()[0]).toMatchObject({ outcome: 'length', outputTokens: 10 })
+    expect(r.ledger.entries()[0]).toMatchObject({ outcome: 'length', outputTokens: 40 })
     expect(r.health.stateOf(ID)).toBe('connected')
   })
 
@@ -344,7 +345,8 @@ describe('the output limit of a request, which the route does not take', () => {
     const r = await rig(runner)
     const answer = await respond(r)
     expect(written(answer.items)).toHaveLength(DEFAULT_OUTPUT_TOKENS * BYTES_PER_OUTPUT_TOKEN)
-    expect(answer.final).toMatchObject({ stopReason: 'length', usage: { outputTokens: DEFAULT_OUTPUT_TOKENS } })
+    // 25 deltas of 1000 bytes were sent before the one that crossed 24576, and every byte of them is counted
+    expect(answer.final).toMatchObject({ stopReason: 'length', usage: { outputTokens: 25 * 1000 } })
     expect(seen.aborted).toBe(true)
   })
 
@@ -353,15 +355,36 @@ describe('the output limit of a request, which the route does not take', () => {
     const r = await rig(runner)
     const request = ask('Write a long story.', { maxOutputTokens: 10 })
     const answer = await respond(r, request)
-    expect(answer.final?.usage).toEqual(cutUsage(request, 10))
+    expect(answer.final?.usage).toEqual(cutUsage(request, 10, 40))
     expect(answer.final?.usage.inputTokens).toBeGreaterThanOrEqual(PLAN_ADDED_TOKENS)
+  })
+
+  it('counts the bytes of a tool call it drops among those the service sent', async () => {
+    const runner: PiRunner = {
+      stream: () => (async function * () {
+        yield { type: 'text_delta', delta: 'x'.repeat(20) } as const
+        yield { type: 'toolcall_end', toolCall: { id: 'call_1', name: 'get_time', arguments: { zone: 'y'.repeat(40) } } } as const
+        yield { type: 'text_delta', delta: 'never read' } as const
+      })(),
+      forget: () => undefined,
+      providers: () => [],
+      catalogue: async () => new Map()
+    }
+    const r = await rig(runner)
+    const answer = await respond(r, ask('What time is it?', { maxOutputTokens: 10 }))
+    const sent = 20 + 'get_time'.length + JSON.stringify({ zone: 'y'.repeat(40) }).length
+    expect(answer.items.some((item) => item.type === 'toolCall'), 'the call that does not fit whole is not passed').toBe(false)
+    expect(written(answer.items)).toBe('x'.repeat(20))
+    expect(answer.final).toMatchObject({ stopReason: 'length', usage: { outputTokens: sent } })
+    expect(sent).toBeGreaterThan(10 * BYTES_PER_OUTPUT_TOKEN)
   })
 
   it('cuts the answer of the route itself, through the real library, and the route is still sent no limit', async () => {
     const r = await rig()
     const answer = await respond(r, ask('Hello', { maxOutputTokens: 2 }))
     expect(written(answer.items)).toBe('Hello,')
-    expect(answer.final).toMatchObject({ stopReason: 'length', usage: { outputTokens: 2 } })
+    // the route sent 'Hello' and ', ': 7 bytes, of which 6 were passed
+    expect(answer.final).toMatchObject({ stopReason: 'length', usage: { outputTokens: 7 } })
     expect(Object.hasOwn(r.route.seen[0]?.body ?? {}, 'max_output_tokens')).toBe(false)
   })
 

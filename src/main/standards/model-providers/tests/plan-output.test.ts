@@ -52,6 +52,34 @@ describe('the output limit kept on the plan\'s stream', () => {
   })
 })
 
+describe('the bytes the service sent', () => {
+  it('are counted whole, whether the cut passed them, shortened them or dropped them, and a usage item adds none', () => {
+    const cut = createOutputCut(10)
+    cut.admit({ type: 'usage', usage: { inputTokens: 5, outputTokens: 5 } })
+    expect(cut.received).toBe(0)
+    cut.admit(text('a'.repeat(20)))
+    expect(cut.received).toBe(20)
+    cut.admit(text('b'.repeat(20)))
+    expect(cut.received, 'the rest of the item the limit fell in was sent too').toBe(40)
+    cut.admit({ type: 'reasoning', text: 'c'.repeat(5) })
+    expect(cut.received).toBe(45)
+  })
+
+  it('include the name and the arguments of a tool call that was dropped', () => {
+    const cut = createOutputCut(10)
+    cut.admit(text('a'.repeat(25)))
+    const call: ModelItem = { type: 'toolCall', id: 'call_1', name: 'get_time', arguments: '{"zone":"UTC"}' }
+    expect(cut.admit(call)).toBeUndefined()
+    expect(cut.received).toBe(25 + 'get_time'.length + '{"zone":"UTC"}'.length)
+  })
+
+  it('are counted in bytes, not letters', () => {
+    const cut = createOutputCut(100)
+    cut.admit(text('\u20ac'))
+    expect(cut.received).toBe(3)
+  })
+})
+
 describe('what a call that was cut is recorded as using', () => {
   const registry = createOfficialRegistry()
   const meter = registry.meterOf('LLM_0_1', 'respond')
@@ -60,9 +88,24 @@ describe('what a call that was cut is recorded as using', () => {
 
   it('is what the router counts a call that ends with no report: the request as input, the limit as output, and what the route adds', () => {
     if (meter === null || respond === undefined) throw new Error('the official module does not state LLM_0_1 respond')
-    const used = cutUsage(request, 300)
+    const used = cutUsage(request, 300, 200)
     expect(used.outputTokens).toBe(300)
     expect(used.inputTokens + used.outputTokens).toBe(callBound(meter, respond, [request]) + PLAN_ADDED_TOKENS)
+  })
+
+  it('is never less than the bytes the service sent, since a token of any model can be a single byte', () => {
+    const cut = createOutputCut(10)
+    // tokens of one byte each: the cut lets 30 bytes through for a limit of 10, and the service sent 40 and a dropped call besides
+    cut.admit(text('x'.repeat(20)))
+    cut.admit(text('x'.repeat(20)))
+    cut.admit({ type: 'toolCall', id: 'call_1', name: 'get_time', arguments: '{"zone":"UTC"}' })
+    expect(cut.received).toBe(62)
+    expect(cutUsage(request, 10, cut.received).outputTokens).toBe(62)
+    expect(cutUsage(request, 10, cut.received).outputTokens).toBeGreaterThan(10 * BYTES_PER_OUTPUT_TOKEN)
+  })
+
+  it('is the limit when the service sent fewer bytes than that', () => {
+    expect(cutUsage(request, 300, 5).outputTokens).toBe(300)
   })
 
   it('names the route\'s added tokens as no less than the hosted default', () => {

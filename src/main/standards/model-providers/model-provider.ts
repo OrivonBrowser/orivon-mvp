@@ -124,7 +124,7 @@ export function createModelProvider (deps: ModelProviderDeps): CodeProvider {
         if (cut?.reached === true) {
           // The route takes no limit, so the limit is kept here: the request is stopped upstream and the call ends as `length`.
           stop()
-          usage = cutUsage(request, limit)
+          usage = cutUsage(request, limit, cut.received)
           outcome = 'length'
           deps.health.answered(connection.id)
           return { stopReason: 'length', usage }

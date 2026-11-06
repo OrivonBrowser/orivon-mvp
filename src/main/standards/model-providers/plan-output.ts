@@ -32,19 +32,24 @@ export interface OutputCut {
   admit (item: ModelItem): ModelItem | undefined
   /** Whether the limit has been met and the stream is to end. */
   readonly reached: boolean
+  /** The bytes of text, reasoning and tool calls (name and arguments) the service sent, those the cut passed and those it shortened or dropped. */
+  readonly received: number
 }
 
 /** A cut at `limit` tokens of output. An item that fits whole is passed even when it takes the last of the limit: the stream ends at the item after it. */
 export function createOutputCut (limit: number): OutputCut {
   const allowed = limit * BYTES_PER_OUTPUT_TOKEN
   let used = 0
+  let received = 0
   let reached = false
   return {
     get reached () { return reached },
+    get received () { return received },
     admit (item) {
       if (item.type === 'usage') return item
       const text = item.type === 'toolCall' ? `${item.name ?? ''}${item.arguments ?? ''}` : item.text ?? ''
       const size = bytesOf(text)
+      received += size
       if (size <= allowed - used) {
         used += size
         return item
@@ -60,9 +65,11 @@ export function createOutputCut (limit: number): OutputCut {
 
 /**
  * What a call that was cut is recorded as using. The route reports no usage for a stream that is not read to its end, so it is counted as the router counts
- * a call that ends with no report: the limit as output, and the request as input with what the route adds.
+ * a call that ends with no report: the request as input with what the route adds, and as output the limit, or the bytes the service sent when they are more.
+ * A token of any model covers at least one byte, so the bytes received, those the cut dropped included, are an upper bound on the tokens the service wrote
+ * for them, whatever the model; where the stream is cut (`BYTES_PER_OUTPUT_TOKEN`) is a choice about the answer, and this count is not.
  */
-export function cutUsage (request: unknown, limit: number): ModelUsage {
+export function cutUsage (request: unknown, limit: number, received: number): ModelUsage {
   const blob = createOfficialRegistry().meterOf('LLM_0_1', 'respond')?.input?.perBlob ?? MOST_TOKENS
-  return { inputTokens: Math.min(MOST_TOKENS, inputWeight(request, blob) + PLAN_ADDED_TOKENS), outputTokens: Math.min(MOST_TOKENS, limit) }
+  return { inputTokens: Math.min(MOST_TOKENS, inputWeight(request, blob) + PLAN_ADDED_TOKENS), outputTokens: Math.min(MOST_TOKENS, Math.max(limit, received)) }
 }

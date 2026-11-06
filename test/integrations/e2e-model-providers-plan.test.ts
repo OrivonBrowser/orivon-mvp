@@ -137,9 +137,9 @@ it('[app:model-plan-answers-through-the-responses-route] the plan answers an int
   const cut = await run.chat(asker, 'script:plain', { maxOutputTokens: 2 })
   expect(cut.error).toBeNull()
   expect(cut.items.filter((item) => item.type === 'text').map((item) => item.text).join('')).toBe('Hello,')
-  expect(cut.final).toMatchObject({ stopReason: 'length', usage: { outputTokens: 2 } })
+  expect(cut.final, 'the route sent "Hello" and ", ": 7 bytes, and a token can be one byte').toMatchObject({ stopReason: 'length', usage: { outputTokens: 7 } })
   expect(plan.responses.seen[0]!.body, 'max_output_tokens is not sent').not.toHaveProperty('max_output_tokens')
-  expect((await calls()).at(-1)).toMatchObject({ provider: connection.id, outcome: 'length', outputTokens: 2 })
+  expect((await calls()).at(-1)).toMatchObject({ provider: connection.id, outcome: 'length', outputTokens: 7 })
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:model-plan-usage-limit-pauses-new-requests] a spent plan is marked "usage limit", asks nothing more until the person tries again, and the call walks on without spending a per-request balance, both before the first item and when the limit arrives in the stream', async () => {
