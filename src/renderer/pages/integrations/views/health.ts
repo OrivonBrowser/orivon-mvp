@@ -68,7 +68,7 @@ function cardItem (card: HealthCard, ctx: PageContext): HTMLElement {
   const { row } = card
   const origin = row.builtIn ? 'Built in' : (row.site ?? '')
   const item = h('li', { className: row.turnedOff === undefined ? 'health-card' : 'health-card revoked' },
-    serviceIcon(row.icon, row.name, 'row-tile', 'div'),
+    serviceIcon(row.icon, row.name, 'row-tile', 'div', row.iconUrl),
     h('div', { className: 'card-main' },
       h('div', { className: 'card-title' },
         h('span', { className: 'card-name', textContent: row.name }),

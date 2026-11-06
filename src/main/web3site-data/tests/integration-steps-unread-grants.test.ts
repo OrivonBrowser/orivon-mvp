@@ -28,7 +28,7 @@ const profileWith = (grants: string): string => {
 function stepsOver (grants: string) {
   const service = createIntegrationsService({ userData: profileWith(grants), privateSession: false, log: () => {} })
   const forgetCodeFiles = vi.fn(async (_origin: string) => {})
-  const connections = { forget: vi.fn(), forgetPrincipals: vi.fn(), marksUnknown: () => false }
+  const connections = { forget: vi.fn(), forgetPrincipals: vi.fn(), marksUnknown: () => false, list: () => [] }
   const steps = integrationSteps({
     chosen: [],
     integrations: () => service,
@@ -38,10 +38,13 @@ function stepsOver (grants: string) {
     owed: createConnectionsOwed({ userData: undefined }),
     setAsideChosen: false,
     setAside: async () => ({ ok: true }),
+    choicePrincipals: () => [],
     permissionsFailed: new Set(),
     broker: () => undefined,
+    spared: () => {},
     remove: async () => ({ ok: true }),
-    releaseIfLast: async () => 'stays'
+    releaseIfLast: async () => 'stays',
+    holdsFiles: async () => false
   })
   return { steps, forgetCodeFiles, connections }
 }
@@ -88,7 +91,7 @@ describe('what a Delete does with the libraries of a site that holds a record th
     const named = namedLibraries(service, ORIGIN, [`${ORIGIN}#adder`])
     expect([...named]).toEqual([])
     const forgetSite = vi.fn(async () => {})
-    await sharedLibrariesStep({ integrations: () => service, libraries: () => ({ forgetSite }), chosen: [], named }).run(ORIGIN)
+    await sharedLibrariesStep({ integrations: () => service, libraries: () => ({ forgetSite, list: () => [] }), chosen: [], named, spared: () => {} }).run(ORIGIN)
     expect(forgetSite).not.toHaveBeenCalled()
   })
 
@@ -97,7 +100,7 @@ describe('what a Delete does with the libraries of a site that holds a record th
     const named = namedLibraries(service, ORIGIN, [`${ORIGIN}#adder`])
     expect([...named]).toEqual([`${ORIGIN}#adder`])
     const forgetSite = vi.fn(async () => {})
-    await sharedLibrariesStep({ integrations: () => service, libraries: () => ({ forgetSite }), chosen: [], named }).run(ORIGIN)
+    await sharedLibrariesStep({ integrations: () => service, libraries: () => ({ forgetSite, list: () => [] }), chosen: [], named, spared: () => {} }).run(ORIGIN)
     expect(forgetSite).toHaveBeenCalledOnce()
   })
 })

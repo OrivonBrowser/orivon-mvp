@@ -5931,3 +5931,84 @@ PT-IX-11b-1  A provider's restyled Web3 mark and its added chip read well, and n
   Evidence:  A screenshot of the pill, the card and the site info in each theme on each system
   Status:    open
 ````
+### IX-06c An installed integration shows its own icon, vetted by the browser
+
+````
+PT-IX-06c-1  Icons made by real tools are drawn, in the question and on the page, on Windows and macOS
+  Added:     2026-11-05, IX-06c, branch wip/int-IX-06c
+  Check:     That an icon exported by a design tool or a favicon generator, in each of the four formats the contract names, is accepted by the browser's check and drawn crisply beside the integration in the question and on orivon://integrations, in both themes
+  Why here:  The end-to-end spec builds its PNG byte by byte and its SVG by hand. Only files from real tools show whether the check, which reads headers and looks for active content in text, refuses something an ordinary export carries (a DOCTYPE, metadata, a style block, an embedded font reference, a very small WebP) and whether each system draws a data URL of each format sharply at 28 px and 32 px.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. A site served at a .eth name (or the icon-site fixture of test/apps/integrations/icon-site/ extended by hand) that declares one search engine per file, each naming one icon: a PNG exported at 64 px from Figma, a WebP made with cwebp, an ICO from a favicon generator holding 16, 32 and 48 px images, an SVG exported by Inkscape (with its sodipodi and metadata elements), an SVG exported by Illustrator (with its DOCTYPE-free prolog and generator comment), an SVG run through SVGO, and a 60 KiB PNG.
+  Steps:     1. Add each engine in turn from its own question and read the picture beside the title. 2. Open orivon://integrations, choose Search, and read each row's tile. 3. Open one engine's page and read its header. 4. Switch the system theme between light and dark and read the tiles again. 5. Repeat steps 1 to 4 for an SVG that links a font or a picture by address (a stock export that kept a link) and for a PNG of 70 KiB.
+  Expected:  Steps 1 to 4: every file of the first group is drawn beside its engine, square on its tile, not stretched or blurred, in the question at 28 px and on the page at 32 and 44 px, and the ICO shows one of its images. Step 5: the two files are not drawn and their engines show a letter tile; the engines are still added.
+  Failure:   A letter tile for a file of the first group: the check refuses something an ordinary export contains, and the entry should say which tool and which construct, so the check can be narrowed with a unit test for it. A broken-image icon: the data URL was handed to the page in a form it cannot draw. An icon of an SVG drawn with a missing font or picture: the file was not vetted as the check says.
+  Evidence:  A screenshot of the question, the Search list and one engine's page in each theme on each system, and the list of files that were refused with the tool that made them
+  Status:    open
+````
+
+````
+PT-IX-06c-2  A set of hostile icons runs nothing, reaches no address and is never drawn beside a built-in's name
+  Added:     2026-11-05, IX-06c, branch wip/int-IX-06c
+  Check:     That a site cannot use its icon to run a script in the browser's pages, make the browser fetch an address, or look like a built-in, however it writes the file
+  Why here:  The unit tests cover the constructs the check was written to find. Only a person who writes new ones, against the real renderer with its content policy, can find a spelling the text check misses, and only a real run shows that even a file that got through would not run or fetch when drawn as an image.
+  Setup:     A test build of this branch on a Linux, Windows and macOS computer, each with a fresh profile, and a local server that logs every request. A site at a .eth name whose files hold twenty SVGs, each declared as the icon of an engine of its own: a script, a script in another namespace, an onload attribute spelled with entities, a style that imports or fetches a url at the logging server, an image or use with an href at the logging server, an href with a leading control character, a CSS escape, a DOCTYPE with an external entity, an animate on href, a foreignObject with a form, and the same with a BOM, with UTF-16 text, and with a very long attribute. Also the ENS mark copied byte for byte, the same re-indented, and the same with one colour changed; and an engine named Helios, one named hel1os, and one named Helios with a trailing space.
+  Steps:     1. Add each engine and read the question and the page row. 2. Read the logging server's requests. 3. Open the developer tools of orivon://integrations and of the question panel, if the build offers them, and read the console. 4. Look at the copy of the ENS mark with one colour changed.
+  Expected:  Step 1: no hostile file is drawn, no engine named Helios (in any spelling that compares equal) shows a picture, and the byte-for-byte and re-indented ENS copies show a letter tile; every engine is still added. Step 2: the logging server saw no request from the browser for any icon. Step 3: no script ran and the console holds no policy violation from an icon. Step 4: it is drawn (the check is on content, not on appearance), and the entry records that the lookalike is the limit of the check.
+  Failure:   A hostile file drawn: the check has a hole, and the spelling goes into a unit test with the fix. A request at the logging server: something fetched an address, which is a fault in the check and in the renderer's content policy alike. A picture beside the name hel1os is expected; beside Helios it is a hole.
+  Evidence:  The list of files and what each did, the logging server's request log, and a screenshot of the Search list on each system
+  Status:    open
+````
+### IX-04 Every integration row says what it uses
+
+````
+PT-IX-04-1  Built-in rows say which codes they use, and say so in amber when nothing answers one, on Windows and macOS
+  Added:     2026-11-05, IX-04, branch wip/int-IX-04
+  Check:     That the line "Uses ..." sits under the name of every row that uses a code, the same in Network nodes, Name resolution, Crypto and Address lists, that it names the code as the row declares it, and that it turns amber with "nothing answers it" when a needed code has no answer.
+  Why here:  The unit tests prove the facts and the words, and the end-to-end specs read the text at one window size. Only a run on each system shows how the line wraps or is cut at the system's text size, whether the amber reads on the system's theme, and that the rows of the three lists keep their edges with a second grey line.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and Helios on. Open orivon://integrations.
+  Steps:     1. Open Network nodes and read the Chainlink prices row. 2. Open Name resolution and read the ENS row. 3. Open Crypto and read Orivon Ethereum and Orivon Bitcoin. 4. Open Network nodes and switch Helios off, then read the Chainlink prices row, then Name resolution and read the ENS row. 5. Switch Helios on.
+  Expected:  Step 1: under "Built in" the grey line reads Uses ETH_NET_0_1_READONLY, and no line reads "through your Ethereum node". Step 2: the ENS row reads Uses ETH_NET_0_1_READONLY. Step 3: Orivon Ethereum reads Uses ETH_NET_0_1_READONLY and Orivon Bitcoin reads Uses BTC_NET_0_1_READONLY when there is one, in grey. Step 4: both rows read Uses ETH_NET_0_1_READONLY: nothing answers it, in amber, and their status reads Needs setup. Step 5: both lines go back to grey with no "nothing answers it".
+  Failure:   A row of one list with no line while the others have it: that list draws its rows its own way. The old words "through your Ethereum node" anywhere: the hand-written note is back. An amber line while the status of the row is Working, or the reverse: the list and the health read different facts.
+  Evidence:  A screenshot of each step on each system
+  Status:    open
+````
+
+````
+PT-IX-04-2  An integration chosen for another alone is named on its row, and the row goes back to the code when the chosen one stops answering, on Windows and macOS
+  Added:     2026-11-05, IX-04, branch wip/int-IX-04
+  Check:     That a row of an installed integration reads the name of the integration the person chose for it, not the code, that its page and its row say the same, and that a chosen integration that is switched off leaves the row reading the code with an amber line naming the one that stopped answering.
+  Why here:  The end-to-end spec drives the choice and the switch with the pointer on Linux. Only a person on each system sees the amber line at the system's text size beside the row's other lines, and reads whether the two places tell one story.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile, Helios on and a second Ethereum node installed (any node that provides ETH_NET_0_1_READONLY). An installed integration that uses ETH_NET_0_1_READONLY, with the person's grant for it. Open orivon://integrations.
+  Steps:     1. Open the integration's page, press Change under its use of the Ethereum network and choose the second node. 2. Go back to its type's list and read its row. 3. Switch the second node off and read the row, then open the integration's page. 4. Switch the second node on, and on the integration's page choose the browser default.
+  Expected:  Step 1: the use reads answered by the second node, and "Chosen for this integration alone." appears. Step 2: the row reads Uses and the name of the second node. Step 3: the row reads Uses ETH_NET_0_1_READONLY with an amber line "<node> is chosen for ETH_NET_0_1_READONLY but is not answering"; the page says answered by Helios and carries the same amber sentence. Step 4: the row reads Uses ETH_NET_0_1_READONLY with no amber line.
+  Failure:   The row naming the second node in step 3: the list ignores that the router no longer asks it. The row reading the code in step 2: the list does not read the integration's grant. An amber line on the row with none on the page, or the reverse: the two do not share their facts.
+  Evidence:  A screenshot of the row and of the page after each step on each system
+  Status:    open
+````
+### IX-13c The EthFS integration: ETHFS_0_1 reads and writes files through the browser-wide Ethereum standards
+
+````
+PT-IX-13c-1  A folder is stored on Sepolia from a real page with one confirmation and reads back verified, on Windows and macOS
+  Added:     2026-11-05, IX-13c, branch wip/int-IX-13c
+  Check:     That a page granted the write group of ETHFS_0_1 stores a two-file folder on Sepolia with the built-in Account, that the one sheet matches what is then sent, and that the folder reads back from the chain through the page.
+  Why here:  The end-to-end specs run the real shell against a model of the FileStore and against the real FileStore bytecode on a local node; only a real window on each system shows the sheet read as a person reads it, a real node's fee and nonce, and a real Sepolia block time under the sending of the series.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and internet, Settings > Developer "Ethereum test networks in the wallet" on and the node (Your own servers) set to a Sepolia execution server, so the chain id the browser reads is 11155111; the Account holding a throwaway phrase funded with a few Sepolia ether (never a real one); a test page on loopback whose script calls orivon.use("ETHFS_0_1") and uploadFolder("pt-13c-<unique>", [index.html, css/app.css]).
+  Steps:     1. Open the test page and allow ETHFS_0_1 with the write group. 2. Press the page's upload button and read the sheet: its headline, the Files, Transactions, Gas, Fee, Nonces and Kept rows. 3. Press Sign all. 4. Watch the page's progress (uploadStatus) until it ends. 5. Read both files back with readFile and the manifest "pt-13c-<unique>/.ethfs-folder.json". 6. Press the upload button again.
+  Expected:  Step 2: one sheet, "Store 4 files on EthFS with N transactions", with the first three filenames and "and 1 more" (the sheet cuts the list), an "All under" row naming the folder every file sits under, N as the sum of the chunks and the four files, nonces in a run from the account's count, and a row that says it is public and cannot be removed. Step 3: no second sheet. Step 4: the steps go waiting, sent, mined one after the other and the upload ends done. Step 5: the same bytes, and a manifest listing css and index.html. Step 6: no sheet; the page is told nothing-to-send.
+  Failure:   A second sheet, or a sheet that lists a different number of transactions from the ones the node then shows for the account: the series is not the one that was signed. A step stuck at sent: the browser waits for a receipt it cannot read. A read that differs: the plan and the store disagree.
+  Evidence:  A screenshot of the sheet and of the page's progress on each system, and the transaction hashes of the account on a Sepolia explorer
+  Status:    open
+````
+
+````
+PT-IX-13c-2  An upload that is rejected, cancelled or refused leaves nothing behind and says why in the report
+  Added:     2026-11-05, IX-13c, branch wip/int-IX-13c
+  Check:     That Reject sends nothing, that uploadCancel stops a running upload after the transaction already sent, and that a chain without EthFS (Hoodi) is refused with a reason a person can read in orivon://report.
+  Why here:  The unit and end-to-end specs read the page's answers; the reason a person is given when something goes wrong is in the report page, and only a run with the real window shows that the line is there and says what to do.
+  Setup:     The build and test page of PT-IX-13c-1, and a second profile whose Ethereum node is a Hoodi execution server (chain id 560048).
+  Steps:     1. Start an upload of a 60,000-byte file and press Reject on the sheet; read the account's nonce on an explorer. 2. Start it again, press Sign all, and call uploadCancel from the page after the first step shows sent. 3. Read uploadStatus. 4. Open orivon://report and read the lines that start with "ethfs:". 5. In the Hoodi profile, start an upload and read the page's answer, then orivon://report.
+  Expected:  Step 1: the page is told it was denied and the nonce has not moved. Step 3: the state is cancelled, the first step sent or mined and every later one skipped, and the account's nonce rose by the number of steps that were sent. Step 4: the line "ethfs: uploadFile failed as denied" for the Reject, which is the person's answer and no fault, no line for the cancel, and a line for any step that stopped on its own. Step 5: the page gets invalid, and the report says the chain has no EthFS.
+  Failure:   A nonce that moved after Reject, or a step sent after the cancel: the series was not held to what the person answered. A Hoodi upload that asks for a signature: the chain list does not hold.
+  Evidence:  The page's printed answers, the report text and the explorer's nonce before and after
+  Status:    open
+````

@@ -22,6 +22,7 @@ import type { InstallPlan, InstallPlanDeps, InstallPlanRequest, PlanItem } from 
 import { describeInstall, fits, readInstallAnswer } from './install-prompt.js'
 import type { ItemAnswer, PromptAnswer, PromptItem } from './install-prompt.js'
 import type { Refusal } from './install-refusals.js'
+import type { InstalledIcons } from './installed-icons.js'
 import type { FetchedBundle, IntegrationBundles, PinResult } from './integration-bundles.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { withAskEachTime } from './link-scheme-rows.js'
@@ -35,7 +36,7 @@ import { alreadyAdded, bundleUnavailable, declaredDifferently, fileMissing, modu
 import type { RunRefusal } from './run-refusals.js'
 import { offerRestart } from './restart-offer.js'
 import { movesKeptBundle } from './kept-bundle.js'
-import { noteRefusedForKeptRows } from './unread-problems.js'
+import { noteRefusedAdds } from './unread-problems.js'
 import { oweBeforePin } from './remove-integration.js'
 import type { ReleasesOwed } from './releases-owed.js'
 import type { RestartOffer } from './restart-offer.js'
@@ -46,6 +47,8 @@ import type { Turns } from './turns.js'
 export interface InstallRunDeps extends InstallPlanDeps {
   readonly integrations: IntegrationsService
   readonly bundles: IntegrationBundles
+  /** Vets the icon a declaration names, for the question that offers it. Absent, the question shows none. */
+  readonly icons?: Pick<InstalledIcons, 'fromFetched'>
   readonly registry: Pick<LiveRegistry, 'install' | 'uninstall'>
   readonly use: Pick<BrokerUseMethods, 'grantPrincipal' | 'forgetPrincipal' | 'forgetCodeEverywhere'>
   readonly provider: ProviderCheckDeps
@@ -295,7 +298,7 @@ async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): P
   const { plan } = planned
   const blocked = plan.items.flatMap((item) => item.refusals)
   if (blocked.length > 0) {
-    for (const refusal of blocked) noteRefusedForKeptRows(refusal.code)
+    noteRefusedAdds(blocked.map((refusal) => refusal.code))
     return { result: refused(...blocked), items: [], updated: [] }
   }
   const carried = plan.items.filter(isCarried)
@@ -349,7 +352,10 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
     if ('refusal' in checked) return done(refused(checked.refusal))
     const connection = bundle !== undefined && items.some((item) => item.declaration.type === 'network-node') ? await connectionOf(deps, bundle.tree.root) : 'not rated'
     const beside = usesBesideStandards(deps.standards, items, checked.modules)
-    const shown: PromptItem[] = beside.items.filter((item) => !item.asksNothing).map((item) => ({
+    const asked = beside.items.filter((item) => !item.asksNothing)
+    // Only a question about one integration shows an icon: with several there is no one name for it to stand beside.
+    const icon = asked.length === 1 && bundle !== undefined && asked[0] !== undefined ? await deps.icons?.fromFetched(bundle, asked[0].declaration, deps.integrations.entries()) : undefined
+    const shown: PromptItem[] = asked.map((item) => ({
       id: item.id,
       name: item.declaration.name,
       type: item.declaration.type,
@@ -357,7 +363,8 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
       uses: item.uses,
       titles: titlesOf(beside.standards, item.uses),
       conformance: checked.reports.get(item.id),
-      ...(item.declaration.type === 'network-node' ? { connection } : {})
+      ...(item.declaration.type === 'network-node' ? { connection } : {}),
+      ...(icon === undefined ? {} : { icon })
     }))
     if (!fits(shown)) {
       const alone = shown.find((item) => !fits([item]))

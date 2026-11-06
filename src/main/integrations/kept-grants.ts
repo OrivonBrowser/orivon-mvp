@@ -34,6 +34,9 @@ const MAX_COPIES_LISTED = 50
 /** The file name of the copy a set-aside made at the moment `at`. */
 export const setAsideCopyName = (at: number): string => `grants.set-aside-${String(at)}.json`
 
+/** Whether a record this build cannot read is kept for the site `origin`: it names the site, or names none and so is held for every site. */
+export const heldFor = (kept: { readonly origins: readonly string[] }, origin: string): boolean => kept.origins.length === 0 || kept.origins.includes(origin)
+
 /** The sites the records are kept for, by the origin the registry spells, in that order. A record that names two sites is counted for each, and each lists the other. */
 export function keptSitesOf (unread: readonly UnreadGrant[]): readonly KeptSite[] {
   const sites = new Map<string, { records: number, bundle: boolean, also: Set<string> }>()

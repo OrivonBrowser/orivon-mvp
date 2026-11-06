@@ -26,9 +26,8 @@ import { blockedWords } from './blocked-lists.js'
 import { onTheFlyWalletRefusals, walletCodeRefusals } from './wallet-code-checks.js'
 import { governanceRefusals, redefinitionRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
-import { libraryNeedsKeptSite, listUnreadable, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin, unreadableEntry, tooManyRows } from './install-refusals.js'
+import { libraryNeedsKeptSite, listUnreadable, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin, heldEntryRefusal, tooManyRows } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
-import { setAsideFrees } from './held-principal.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { paymentRefusals } from './payment-checks.js'
 import { plannedUses } from './planned-uses.js'
@@ -198,7 +197,7 @@ export type InstallPlanResult =
 
 export interface InstallPlanDeps {
   readonly loader: Pick<Loader, 'readManifest'> & Partial<Pick<Loader, 'pinFor'>>
-  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'revocationFor' | 'holdsUnreadableId' | 'roomForRows' | 'blockedFiles' | 'noteBlocked'> & Partial<Pick<IntegrationsService, 'keptHoldsAlone'>>
+  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'revocationFor' | 'holdsUnreadableId' | 'holdsPastCapId' | 'roomForRows' | 'roomForRecords' | 'blockedFiles' | 'noteBlocked'> & Partial<Pick<IntegrationsService, 'keptHoldsAlone'>>
   readonly standards: StandardsRead
   readonly softeningFor: SofteningLookup
   readonly now: () => number
@@ -220,8 +219,8 @@ export function privateRefusal (integrations: Pick<IntegrationsService, 'private
   return integrations.privateSession ? privateWindow() : null
 }
 
-/** The paths in the site's bundle that the declaration needs at run time; for an extension, the package it installs from. */
-export function filesOf (declaration: Integration): readonly string[] {
+/** The paths in the site's bundle that the declaration runs from; for an extension, the package it installs from. */
+export function runFilesOf (declaration: Integration): readonly string[] {
   const hosting = effectiveHosting(declaration)
   const paths = [
     hosting === 'page' ? declaration.entry : undefined,
@@ -233,6 +232,11 @@ export function filesOf (declaration: Integration): readonly string[] {
     declaration.panel
   ]
   return [...new Set(paths.filter((path): path is string => path !== undefined))]
+}
+
+/** The paths in the site's bundle that an install fetches: what the declaration runs from, and the icon it is drawn with. */
+export function filesOf (declaration: Integration): readonly string[] {
+  return [...new Set([...runFilesOf(declaration), ...(declaration.icon === undefined ? [] : [declaration.icon])])]
 }
 
 /** The risk of the grant to share resources: the highest of the `share` groups the codes a network node answers define, or undefined when none does. */
@@ -287,7 +291,7 @@ function itemOf (declaration: Integration, others: readonly Integration[], read:
   const refusals = [
     ...checksOf(declaration, { origin, entries, standards: deps.standards, alongside: others, revocationFor: deps.integrations.revocationFor, ...(deps.skipRunnableGate === true ? { skipRunnableGate: true } : {}) }, uses),
     ...libraryRefusals(declaration, others, origin, kept, entries),
-    ...(deps.integrations.holdsUnreadableId(id) && !entries.some((entry) => entry.id === id) ? [unreadableEntry(declaration.name, setAsideFrees(deps.integrations, id))] : [])
+    ...(deps.integrations.holdsUnreadableId(id) && !entries.some((entry) => entry.id === id) ? [heldEntryRefusal(deps.integrations, id, declaration.name)] : [])
   ]
   const grants = grantsOf(declaration, deps.standards)
   return {
@@ -305,17 +309,20 @@ function itemOf (declaration: Integration, others: readonly Integration[], read:
 }
 
 /**
- * `items` with a refusal on each installable item whose rows would not fit among the `room` rows the registry has left, in the order of the plan. A
- * component and the libraries it links stand or fall together: a component without its library does not run, and a library without its component is
- * never added alone, so when either does not fit, none of them is taken.
+ * `items` with a refusal on each installable item whose rows would not fit among the rows installed.json has left, or whose record would not fit among
+ * the records grants.json has left (one for each item), in the order of the plan. A component and the libraries it links stand or fall together: a
+ * component without its library does not run, and a library without its component is never added alone, so when either does not fit, none of them is
+ * taken. A component does not declare which libraries it links, so every library of the plan counts as linked to every component of it.
  */
-function withRoomFor (items: readonly PlanItem[], room: number): PlanItem[] {
+function withRoomFor (items: readonly PlanItem[], room: { readonly rows: number, readonly records: number }): PlanItem[] {
   const together = (item: PlanItem): boolean => item.declaration.type === 'library' || effectiveHosting(item.declaration) === 'component'
-  let used = 0
+  let rows = 0
+  let records = 0
   const over = items.map((item) => {
     if (item.refusals.length > 0) return false
-    used += item.entries.length
-    return used > room
+    rows += item.entries.length
+    records += 1
+    return rows > room.rows || records > room.records
   })
   const groupOver = items.some((item, index) => together(item) && over[index] === true)
   return items.map((item, index) => item.refusals.length === 0 && (over[index] === true || (groupOver && together(item))) ? { ...item, refusals: [tooManyRows(item.declaration.name)] } : item)
@@ -359,7 +366,7 @@ export async function buildInstallPlan (deps: InstallPlanDeps, request: InstallP
   if (missing !== undefined) return { ok: false, refusal: unknownIntegration(origin, missing) }
   const chosen = request.ids === undefined ? declared : declared.filter((declaration) => request.ids?.includes(declaration.id) === true || linkedLibrary(declaration, declared, request.ids ?? [], origin, deps.integrations.entries()))
   const kept = chosen.some((declaration) => declaration.type === 'library') && await deps.loader.pinFor?.(origin) != null
-  const items = withRoomFor(chosen.map((declaration) => itemOf(declaration, chosen, read, deps, kept)), deps.integrations.roomForRows())
+  const items = withRoomFor(chosen.map((declaration) => itemOf(declaration, chosen, read, deps, kept)), { rows: deps.integrations.roomForRows(), records: deps.integrations.roomForRecords() })
   return {
     ok: true,
     plan: {

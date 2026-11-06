@@ -16,7 +16,7 @@ import type { RevocationList, RevocationSubject } from '../../integrations/revoc
 import { leavesRevokedRowRunning, revocationReasonOf, turnOffRevoked } from '../../integrations/revoked-rows.js'
 import { blockedItem, noteBlocked } from './blocked-lists.js'
 import type { BlockedFile, BlockedItem } from './blocked-lists.js'
-import type { BuiltInChoice } from './entry-codec.js'
+import type { BuiltInChoice, UnreadHold } from './entry-codec.js'
 import { GrantStore } from './grant-store.js'
 import type { KeptSite, SetAsideCopy } from './kept-grants.js'
 import { choiceKey, choicesToKeep, privateView, repaired, withBuiltIns } from './registry-assembly.js'
@@ -25,7 +25,7 @@ import { setAsideList } from './set-aside-list.js'
 import type { SetAsideResult as NewListResult } from './set-aside-list.js'
 import { GRANTS_FILE, INTEGRATIONS_DIR } from './stored-file.js'
 import type { Log } from './stored-file.js'
-import { noteRefusedForKeptRows } from './unread-problems.js'
+import { noteRefusedAdd } from './unread-problems.js'
 
 /**
  * Why a change was not made. `private-session` is a change a private window does not make, `not-saved` one the disk refused, `full` one that would write more
@@ -75,11 +75,10 @@ export interface IntegrationsService {
    * as the files have them and name other sites. Nothing may be concluded from a row or a record that is missing when it is false. Fixed for the life of the process.
    */
   loadedWholeFor: (origin: string) => boolean
-  /**
-   * How many more rows (and records of grants.json) the registry may hold. installed.json reads and writes at most 1024 rows, and the rows this build cannot read, which it
-   * keeps as they are, do not count; grants.json holds at most 1024 records, the ones this build cannot read counting as the others do.
-   */
+  /** How many more rows installed.json may hold: it reads and writes at most 1024, and the rows it keeps as they are (unreadable, or past the cap) do not count. A widget, and an update that adds a key, need a row and no record. */
   roomForRows: () => number
+  /** How many more records grants.json may hold: at most 1024, the records it keeps as they are counting as the others do. An integration added needs a record for each, beside its rows. */
+  roomForRecords: () => number
   /**
    * Whether a row of installed.json or a record of grants.json that this build could not read may be the site `origin`'s: one names it, or a row names no site and may be anyone's.
    * The site holds something here whatever `entries` and `grants` say.
@@ -87,6 +86,8 @@ export interface IntegrationsService {
   holdsUnreadable: (origin: string) => boolean
   /** Whether a row or a grant record this build could not read is kept under `id`: an integration with that id is in the browser already, and a change that writes another is refused. */
   holdsUnreadableId: (id: string) => boolean
+  /** Whether the id is held only by readable rows or records past the cap, which this build reads no further, and not by one it cannot read: the words of a refusal tell the two apart. */
+  holdsPastCapId: (id: string) => boolean
   /** The principals the rows (a row that names no site is every site's) and grant records kept for the site `origin` name, and whether one of them names none although it should: then which principals of the site are not installed cannot be told. */
   unreadPrincipalsOf: (origin: string) => { readonly principals: readonly string[], readonly unnamed: boolean }
   /** What records this build cannot read hold of the site `origin`. */
@@ -161,9 +162,9 @@ export interface IntegrationsOptions {
 
 const refused = (reason: ChangeRefusal): ChangeResult => ({ ok: false, reason })
 
-/** A refusal that a row this build cannot read, or the rows it keeps, is the cause of: noted for the report as well as returned. */
-function keptRefusal (reason: ChangeRefusal, code: string): ChangeResult {
-  noteRefusedForKeptRows(code)
+/** A refusal of an add: noted for the report as well as returned. */
+function notedRefusal (reason: ChangeRefusal, code: string): ChangeResult {
+  noteRefusedAdd(code)
   return refused(reason)
 }
 
@@ -184,7 +185,12 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
   const store = new RegistryStore(options.userData, { writable: !privateSession, log })
   const grants = new GrantStore(options.userData, { writable: !privateSession, log })
   const stored = store.load()
-  const holdsId = (id: string): boolean => store.unreadIds.has(id) || grants.holdsUnreadableId(id)
+  // An id the files hold without acting on it: by an item this build cannot read in either, or only by readable ones past the cap.
+  const holdFor = (id: string): UnreadHold | undefined => {
+    const held = [store.holdFor(id), grants.holdFor(id)]
+    return held.includes('unreadable') ? 'unreadable' : held.includes('past-cap') ? 'past-cap' : undefined
+  }
+  const holdsId = (id: string): boolean => holdFor(id) !== undefined
   const blockedFiles = (): readonly BlockedFile[] => {
     if (privateSession) return []
     const files: BlockedFile[] = [...store.blockedFiles]
@@ -235,7 +241,8 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     if (rows.some((entry) => entry.builtIn && findEntry(next, entry) === undefined)) return { reason: 'built-in' }
     if (leavesRevokedRowRunning(next, revoked)) return { reason: 'not-switchable' }
     if (privateSession && !sameRows(rows, next)) return { reason: 'private-session' }
-    if (next.some((entry) => !entry.builtIn && !rows.some((row) => row.id === entry.id) && holdsId(entry.id))) return { reason: 'duplicate', code: 'unreadable-entry' }
+    const heldBack = next.find((entry) => !entry.builtIn && !rows.some((row) => row.id === entry.id) && holdsId(entry.id))
+    if (heldBack !== undefined) return { reason: 'duplicate', code: holdFor(heldBack.id) === 'past-cap' ? 'entry-past-cap' : 'unreadable-entry' }
     if (!privateSession && next.filter(isKept).length > rows.filter(isKept).length && !store.fits(next)) return { reason: 'full', code: 'too-many-rows' }
     // A change that records nothing (a row of a loopback address, an extension) is held in memory as it always is.
     if (unusable && store.records({ choices: choicesToKeep(rows, remembered), installed: rows }, { choices: choicesToKeep(next, remembered), installed: next })) return { reason: 'list-unreadable' }
@@ -247,7 +254,7 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     const why = refusalOf(edit)
     if (why !== undefined) {
       if (why.reason === 'list-unreadable') noted()
-      return why.code === undefined ? refused(why.reason) : keptRefusal(why.reason, why.code)
+      return why.code === undefined ? refused(why.reason) : notedRefusal(why.reason, why.code)
     }
     if (!edit.ok) return refused(edit.reason)
     const next = edit.entries
@@ -279,9 +286,11 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
   return {
     privateSession,
     loadedWholeFor: (origin) => store.readWholeFor(origin) && grants.readWholeFor(origin),
-    roomForRows: () => Math.min(store.roomForRows(), grants.roomForRecords()),
+    roomForRows: () => store.roomForRows(),
+    roomForRecords: () => grants.roomForRecords(),
     holdsUnreadable: (origin) => store.holdsUnreadable(origin) || grants.holdsUnreadable(origin),
     holdsUnreadableId: holdsId,
+    holdsPastCapId: (id) => holdFor(id) === 'past-cap',
     unreadPrincipalsOf: (origin) => {
       const rows = store.unreadPrincipalsOf(origin)
       const records = grants.unreadPrincipalsOf(origin)

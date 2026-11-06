@@ -179,6 +179,48 @@ describe('the unknown keys of a record that is taken out of a write', () => {
   })
 })
 
+describe('the unknown keys of records taken out of a write, when more than the 256 carried are', () => {
+  const KEYS = ',"future":{"n":1.0}}'
+  /** A profile of 301 records with unknown keys, the first 300 replaced in place (a new `grantedAt`) in this session; the store, the records as read, the records now, and the last record. */
+  function replacedInPlace (): { readonly userData: string, readonly store: GrantStore, readonly all: readonly IntegrationGrant[], readonly now: readonly IntegrationGrant[], readonly last: IntegrationGrant } {
+    const userData = profile()
+    const all = Array.from({ length: 301 }, (_, index) => grantFor(cryptoDeclaration(`c${String(index)}`)))
+    writeGrants(userData, `{"version":1,"grants":[${all.map((grant) => `${JSON.stringify(grant).slice(0, -1)}${KEYS}`).join(',')}]}`)
+    const store = openStore(userData)
+    const last = all[300]
+    if (last === undefined) throw new Error('no record')
+    let now = all
+    for (let from = 0; from < 300; from += 100) {
+      now = now.map((grant, index) => index >= from && index < from + 100 ? { ...grant, grantedAt: grant.grantedAt + 1 } : grant)
+      store.putAll(now.slice(from, from + 100))
+    }
+    expect(textOf(userData).split('"future"')).toHaveLength(2)
+    return { userData, store, all, now, last }
+  }
+
+  it('keep the record that has just left as the newest, for the undo of its replacement', () => {
+    const { userData, store, last } = replacedInPlace()
+    store.put({ ...last, grantedAt: last.grantedAt + 1 })
+    store.put(last)
+    expect(textOf(userData)).toContain(KEYS.slice(1, -1))
+    expect(textOf(userData).split('"future"')).toHaveLength(2)
+  })
+
+  it('keep the record that has just left as the newest, for the undo of its removal', () => {
+    const { userData, store, last } = replacedInPlace()
+    store.delete(last.principal)
+    store.put(last)
+    expect(textOf(userData)).toContain(KEYS.slice(1, -1))
+  })
+
+  it('keep the keys of the newest 256 records that left, and let go of the oldest', () => {
+    const { userData, store, all } = replacedInPlace()
+    store.putAll(all)
+    const withKey = (JSON.parse(textOf(userData)) as { grants: Array<{ future?: unknown }> }).grants.flatMap((record, index) => record.future === undefined ? [] : [index])
+    expect(withKey).toEqual([...Array.from({ length: 256 }, (_, index) => 44 + index), 300])
+  })
+})
+
 describe('whether grants.json held every record of a site when it was read', () => {
   const wholeWith = (grants: string): GrantStore => {
     const userData = profile()
@@ -343,6 +385,35 @@ describe('what a store says it holds for a kept record', () => {
     const store = openStore(userData)
     expect(store.unreadPrincipalsOf(ORIGIN)).toEqual({ principals: [], unnamed: true })
     expect(store.unreadPrincipalsOf(OTHER_ORIGIN)).toEqual({ principals: [`integration:${OTHER_ORIGIN}#x`], unnamed: false })
+  })
+})
+
+describe('a kept record that names no site', () => {
+  const NAMELESS = '{"type":"teleport"}'
+  const nameless = (...records: string[]): GrantStore => {
+    const userData = profile()
+    writeGrants(userData, `{"version":1,"grants":[${[...records, JSON.stringify(monero)].join(',')}]}`)
+    return openStore(userData)
+  }
+
+  it('may be anyone\'s, so every site holds it and the principals of every site cannot be told, as a row that names no site', () => {
+    const store = nameless(NAMELESS)
+    for (const origin of [ORIGIN, OTHER_ORIGIN, 'https://nothing.example']) {
+      expect(store.holdsUnreadable(origin)).toBe(true)
+      expect(store.unreadPrincipalsOf(origin)).toEqual({ principals: [], unnamed: true })
+    }
+  })
+
+  it('adds the principals of the records that do name the site, to the doubt about the rest', () => {
+    const store = nameless(NAMELESS, UNREAD)
+    expect(store.unreadPrincipalsOf(ORIGIN)).toEqual({ principals: [FUTURE], unnamed: true })
+    expect(store.unreadPrincipalsOf(OTHER_ORIGIN)).toEqual({ principals: [], unnamed: true })
+  })
+
+  it('stays out of the way of a file whose kept records all name a site', () => {
+    const store = nameless(UNREAD)
+    expect(store.holdsUnreadable(OTHER_ORIGIN)).toBe(false)
+    expect(store.unreadPrincipalsOf(OTHER_ORIGIN)).toEqual({ principals: [], unnamed: false })
   })
 })
 

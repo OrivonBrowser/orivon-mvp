@@ -35,6 +35,7 @@ import { forgetHandler, sweepIdleChoices } from './link-scheme-rows.js'
 import { isVerifiedImplementation } from '../../integrations/grant-record.js'
 import { defaultHealth, pageList, withBlockLists, withVerified } from './page-rows.js'
 import type { BlockListFacts, ModuleFacts } from './page-rows.js'
+import type { UsesBrowser, UsesSource } from './uses-facts.js'
 
 /** The longest id and key the registry takes (`registry-edit.ts` and `entry-codec.ts` bound them the same). */
 const MAX_ID_LENGTH = 1024
@@ -109,6 +110,8 @@ export interface IntegrationsDomainDeps {
   readonly libraries?: LibrariesFacts
   /** The rules a person sets for each payment type. Without it the Payments list has none. */
   readonly paymentRules?: PaymentRulesSettings
+  /** The icons the offering sites gave the installed rows, vetted: row id to `data:` URL. Without it every installed row is drawn with its letter tile. */
+  readonly iconsOf?: (entries: readonly IntegrationEntry[]) => Promise<ReadonlyMap<string, string>>
   /** The per-provider switch "Use its block list". `set` answers whether the setting took it. Without it the rows have no switch. */
   readonly scoreFilters?: BlockListFacts & { readonly set: (id: string, on: boolean) => boolean }
 }
@@ -160,11 +163,29 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
     return result.ok ? { ok: true } : reply(result.reason)
   }
 
+  /** The icons of the installed rows; a failure to read one is a row drawn with its tile, never a list that does not come. */
+  const iconsOf = async (entries: readonly IntegrationEntry[]): Promise<ReadonlyMap<string, string>> => {
+    try {
+      return await deps.iconsOf?.(entries) ?? new Map()
+    } catch (error) {
+      console.warn(`[integrations] the icons of the installed rows were not read: ${String(error)}`)
+      return new Map()
+    }
+  }
+
   /** A row the page names by its id and key; the registry refuses one that is not there. */
   const refOf = (request: Request): { id: string, key: string } | undefined =>
     isText(request.id, MAX_ID_LENGTH) && isText(request.key, MAX_KEY_LENGTH) ? { id: request.id, key: request.key } : undefined
 
   const turnedOff = (row: IntegrationEntry): boolean => deps.revocationOf?.(row) !== undefined
+
+  /** What the list reads to say who answers each row's uses: the same record and facts the page of one integration reads. */
+  const browser: UsesBrowser = {
+    ...(deps.detail?.skipped === undefined ? {} : { skipped: deps.detail.skipped }),
+    ...(deps.detail?.isCoreAnswered === undefined ? {} : { isCoreAnswered: deps.detail.isCoreAnswered }),
+    ...(deps.revocationOf === undefined ? {} : { revocationOf: deps.revocationOf })
+  }
+  const usesSource: UsesSource = { grantOf: (row) => row.principal === undefined ? undefined : service.grants.get(row.principal), browser }
 
   function makeDefaultOf (request: Request): DomainReply {
     const ref = refOf(request)
@@ -208,14 +229,16 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
         case 'list': {
           const entries = service.entries()
           const verified = new Set(entries.filter((row) => row.principal !== undefined && isVerifiedImplementation(service.grants.get(row.principal)?.conformance)).map((row) => row.id))
-          const listed = withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf), (id) => verified.has(id))
+          const listed = withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf, usesSource), (id) => verified.has(id))
           const kept = service.keptSites().map((site) => ({ origin: site.origin, records: site.records, words: keptSiteWords(site, service.keptHoldOf(site.origin).rows), confirm: keptSiteConfirm(site) }))
           for (const site of kept) reported.once(site.origin, () => noteProblem({ area: 'integration', summary: numbered(KEPT_RECORDS_NOTE, siteNumbers.of(site.origin)), code: 'grants-kept', detail: `${String(site.records)} record(s) of grants.json that this version cannot read are kept for ${site.origin}` }))
           const copies = service.setAsideCopies()
           const blocked = service.blockedFiles()
+          const icons = await iconsOf(entries)
           return {
             ...(deps.scoreFilters === undefined ? listed : withBlockLists(listed, deps.scoreFilters)),
             ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }),
+            ...(icons.size === 0 ? {} : { icons: Object.fromEntries(icons) }),
             ...(kept.length === 0 ? {} : { kept }),
             ...(copies.length === 0 ? {} : { copies: copies.slice(0, MAX_COPIES_SHOWN), ...(copies.length > MAX_COPIES_SHOWN ? { copiesMore: copies.length - MAX_COPIES_SHOWN } : {}) }),
             ...(blocked.length === 0 ? {} : { blocked: blockedWords(blocked), blockedFiles: service.blockedItems().map((item) => ({ ...item, canShow: deps.showFile !== undefined })) })

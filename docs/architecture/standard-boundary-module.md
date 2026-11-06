@@ -315,7 +315,9 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 | `WEB3_SCORE_0_1` | web3-score | `read` (score, risk 2): `websiteScore` | wait words "your Web3 Score provider" |
 | `IPFS_0_1` | network-node | `read` (risk 2): `get`, `stat`; `store` (write, risk 4): `add`, `pin`, `unpin`, `pins` | decoder `ipfs-store` |
 | `SWARM_0_1` | network-node | `read` (risk 2): `get` | |
+| `ETHFS_0_1` | network-node | `read` (risk 2): `fileExists`, `pointerOf`, `readFile`; `write` (risk 6): `uploadFile`, `uploadFolder`, `uploadStatus`, `uploadCancel` | answered over `ETH_NET_0_1` and `ETH_0_1` as the principal `internal:ethfs`; a folder upload is signed after one confirmation |
 | `ETH_NET_0_1` | network-node | `read` (risk 2): `chainId` to `getProof`; `broadcast` (write, risk 4): `sendRawTransaction` | profile `READONLY` keeps `read` |
+| `ETH_0_1` `plan` group | wallet | `plan` (section account, risk 8, browser only): `signTransactions` | signs a series of at most 256 transactions after one confirmation; only `internal:ethfs` may call it, and a handle never lists it |
 | `BTC_NET_0_1` | network-node | `read` (risk 2): `getUTXOs`, `getTransaction`, `getAddressHistory`, `estimateFees`, `getBlockHeight`, `addressActivity`; `broadcast` (write, risk 4): `broadcastTransaction` | profile `READONLY` keeps `read` |
 | `BTC_PRICE_0_1`, `ETH_PRICE_0_1` | network-node | `read` (risk 2): `price` | |
 | `BOLTZ_NET_0_1` | network-node | `quote` (read, risk 2): `pairs`; `swap` (write, risk 4): `createSubmarine`; `status` (read, risk 2): `swapStatus` | `browserOnly`: only the browser's own payments call it; amounts are whole satoshis |
@@ -358,6 +360,17 @@ that tunnel.
   same hash, a refusal is `invalid`, and a send that may have reached the network without an answer is `timeout`,
   never `unavailable`, so no other provider sends it again. `call` follows an offchain lookup unless told
   not to. `feeHistory` is `unavailable` because the light client has no case for it.
+- **`ETHFS_0_1`** is answered by the EthFS node (`src/main/network-nodes/ethfs-node.ts`), which opens no connection and holds no key.
+  It reads the FileStore through `ETH_NET_0_1` and signs through `ETH_0_1`, as `internal:ethfs` for the site that asked, so the
+  person's order of Ethereum nodes and a site's tunnel apply. `readFile` checks every byte against the pointer that names it and
+  answers at most 4 MiB: a filename answers the file as its uploader stored it (base64 undone, gunzipped for `.gz`), a pointer or an
+  `eth://` address answers the stored text, or the bytes of its base64 when asked. A name no file holds, a pointer that is not one and
+  a chain without the FileStore (Hoodi) are `invalid`; a node that answers other bytes is `unavailable`. `uploadFile` and
+  `uploadFolder` plan everything first, draw ONE sheet for the whole series, and on Confirm sign exactly those transactions with
+  `ETH_0_1.signTransactions`; the call answers the progress (`sending`, with a step for each transaction, or `nothing-to-send` when the chain
+  holds it all) and the browser sends the series in the background, each transaction after the one before was mined. `uploadStatus` and
+  `uploadCancel` answer to the site that started the upload only. A folder keeps a `.ethfs-folder.json` beside its entries, for each
+  folder. An upload is held in memory: a quit loses the record, not what was sent.
 - **`NAMES_0_1`** serves the `.eth` namespace while the ENS row of the person's registry is on: `resolve` asks the verifier host for the name's records, read as a load of
   the name reads them, so they come through the person's Ethereum nodes with the same CCIP-Read fence, and it answers
   records only: no Ethereum call a page chooses passes through it. The contenthash is `ownerDefault`, with the protocol it
