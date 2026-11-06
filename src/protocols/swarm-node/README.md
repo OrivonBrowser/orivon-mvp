@@ -55,7 +55,7 @@ the real node and a call held for two and for five seconds: a request to `/healt
 answered when the call ended, a chunk read that was in flight finished, and the peers did not fall (the count
 stayed at the node's 250 once it had warmed; before that it swings by tens from one second to the next, with a hold or
 without). A call is therefore bounded: the import answers a reason after `CHAIN_CALL_TIMEOUT_MS`
-(20 seconds, *provisional*), main stops the call at the same moment, and an answer that comes later is dropped. A
+(20 seconds, *provisional*: the browser's light client answers every function in under 0.4 s but a log window, and a window of 1024 blocks over a quiet contract in 2.4 s), main stops the call at the same moment, and an answer that comes later is dropped. A
 transaction is sent once and never retried by the host; after a timeout the reason says it may have been sent. The
 code's own deadlines for `call` (50 seconds), `getLogs` and `sendRawTransaction` (30) are longer than this bound, so
 a provider slower than twenty seconds is cut off here before the code would give up on it.

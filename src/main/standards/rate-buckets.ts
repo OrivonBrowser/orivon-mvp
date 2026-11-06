@@ -13,8 +13,8 @@ interface Allowance { readonly burst: number, readonly perSecond?: number }
 /**
  * Codes whose bucket is larger for the browser's own calls, which a page never makes. The browser reads a site from a source that runs as a page one
  * 1 MiB chunk at a time, so one load of a few hundred files or of a file of a few hundred MiB must not stop midway. The Swarm node reads Gnosis Chain's
- * history window after window, one call at a time, as fast as the light client answers (a read of its state answers in milliseconds), and a refusal makes it
- * narrow its window and ask again. A page that asks for the same code keeps the default.
+ * history window after window, one call at a time, as fast as the light client answers (a read of its state in 40 to 330 ms, so at most about 25 calls a second; the
+ * refill is 64 a second and the burst 256), and a refusal makes it narrow its window and ask again. A page that asks for the same code keeps the default.
  */
 const INTERNAL_BY_CODE: Readonly<Record<string, Allowance>> = { DATA_GATHERING_0_1: { burst: 1024 }, GNOSIS_NET_0_1: { burst: 256, perSecond: 64 } }
 
