@@ -186,6 +186,13 @@ describe('preparing the swap after the person has paid', () => {
     expect(unnamed.saved[0]).not.toHaveProperty('account')
   })
 
+  it('keeps no address for the refund to pay: that is chosen when the refund falls due, so a swap that never refunds takes none', async () => {
+    const { facilitator, saved } = rig()
+    await facilitator.prepare(await legOf(facilitator), { destination: invoice() })
+    expect(saved[0]).not.toHaveProperty('refundAddress')
+    expect(saved[0]).not.toHaveProperty('refundAddressPath')
+  })
+
   it('asks the service in lowercase whatever case the invoice was handed over in', async () => {
     const { facilitator, service } = rig()
     await facilitator.prepare(await legOf(facilitator), { destination: invoice().toUpperCase() })

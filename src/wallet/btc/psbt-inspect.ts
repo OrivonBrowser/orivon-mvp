@@ -145,8 +145,8 @@ export function pathSegments (path: string): number[] | null {
   return segments === null ? null : segments.map((segment) => segment.index + (segment.hardened ? HARDENED : 0))
 }
 
-/** The key origins an input lists, for an ECDSA key and for a taproot internal key. */
-export function derivationsOf (input: PsbtInput): { readonly ecdsa: Derivation[], readonly taproot: Derivation[] } {
+/** The key origins an input or an output lists, for an ECDSA key and for a taproot internal key. */
+export function derivationsOf (input: Pick<PsbtInput, 'bip32Derivation' | 'tapBip32Derivation'>): { readonly ecdsa: Derivation[], readonly taproot: Derivation[] } {
   const ecdsa = (input.bip32Derivation ?? []).map(([publicKey, origin]) => ({ publicKey, fingerprint: origin.fingerprint, path: pathText(origin.path) }))
   const taproot = (input.tapBip32Derivation ?? []).map(([publicKey, origin]) => ({ publicKey, fingerprint: origin.der.fingerprint, path: pathText(origin.der.path) }))
   return { ecdsa, taproot }

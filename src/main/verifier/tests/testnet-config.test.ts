@@ -67,7 +67,7 @@ describe('ethTestnetsConfig', () => {
   it('gives no client when the light client is switched off, and says so for both networks', async () => {
     const config = await ethTestnetsConfig({ switchedOff: true, seam: undefined, nowSeconds: fresh(sepoliaShipped) })
     expect(config.clients).toEqual({})
-    expect(config.off?.sepolia).toMatch(/light client is switched off/)
+    expect(config.off?.sepolia).toMatch(/Helios, the Ethereum light client, is switched off/)
     expect(config.off?.hoodi).toBe(config.off?.sepolia)
   })
 

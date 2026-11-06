@@ -82,7 +82,7 @@ const BOUND_MS = 30_000
 const ROUNDS = 2
 
 /** What the person is told when an update they pressed could not go on because the name behind the site was not proven. */
-const NOT_PROVEN = 'Who publishes this site could not be proven just now, so nothing was updated. Try again when the light client has synced.'
+const NOT_PROVEN = 'Who publishes this site could not be proven just now, so nothing was updated. Try again when Helios, the Ethereum light client, has synced.'
 
 /** Whether a baseline is of a kind a read that was not proven could have contradicted: an account that owns a name, or the key a DNS name names. */
 const comparable = (baseline: Publisher | undefined): boolean => baseline?.kind === 'ens' || baseline?.kind === 'dnslink'

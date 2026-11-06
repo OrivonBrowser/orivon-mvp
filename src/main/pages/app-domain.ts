@@ -2,17 +2,12 @@
 // setting that is read at start takes effect. Refused in a private session,
 // which cannot be started again (its directory is gone with it).
 import type { App } from 'electron'
-import { withoutAddresses } from '../launch/launch-context.js'
+import { restartOrivon } from '../launch/relaunch.js'
 import type { InternalDomain } from './internal-ipc.js'
 
-/**
- * Starts the browser again with the switches it was started with (the profile, the data directory) and closes this run.
- * `quit`, never `exit`: the stores flush before the browser closes. Without the addresses and files it was started with: the
- * page launched from another program is not opened again.
- */
+/** Starts the browser again with the switches it was started with (the profile, the data directory) and closes this run, as `../launch/relaunch.ts` says. */
 export function relaunchBrowser (app: Pick<App, 'relaunch' | 'quit' | 'isPackaged'>, argv: readonly string[] = process.argv): void {
-  app.relaunch({ args: withoutAddresses(argv.slice(1), app.isPackaged) })
-  app.quit()
+  restartOrivon(app, argv)
 }
 
 /** `argv` is the command line this process started with, whose switches (the profile, the data directory) the new one keeps. */

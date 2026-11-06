@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest'
 import type { SignRequest } from '../../account.js'
 import { BTC_PSBT, signBtcPayload, type BtcSigner } from '../../sign-payloads/btc.js'
 import { decodeAddress, dustLimit, encodeAddress } from '../btc-address.js'
-import { buildTransaction, dataScriptOf, MAX_PROOF_READS, type BuildDeps, type BuildInput, type CoinArg } from '../btc-build.js'
+import { buildableCoins, buildTransaction, dataScriptOf, MAX_PROOF_READS, type BuildDeps, type BuildInput, type CoinArg } from '../btc-build.js'
 import { ECDSA_SCHEME, SCHNORR_SCHEME } from '../btc-paths.js'
-import { derivationsOf, readPsbt, viewInputs, viewOutputs } from '../psbt-inspect.js'
+import { derivationsOf, MAX_PSBT_INPUTS, readPsbt, viewInputs, viewOutputs } from '../psbt-inspect.js'
 import { BIP84, BIP86, funding, MASTER_FINGERPRINT, ownAddress, ownScript, privateKeyAt, publicKeyAt, type Funding } from './psbt-fixtures.js'
 
 const OUT = ownAddress(BIP84(900), 'p2wpkh')
@@ -217,6 +217,60 @@ describe('what it refuses', () => {
   })
 })
 
+describe('coins at the receive addresses the caller was given beside its own', () => {
+  const asked = (w: ReturnType<typeof wallet>, path: string): boolean => w.asked.includes(path)
+
+  it('spends them with the main address\'s coins, keeps the change at change 0, and reads the keys of the extra indexes only when a coin is not at the caller\'s own two addresses', async () => {
+    const w = wallet({ ownIndexes: [1, 4] })
+    const alone = await buildTransaction(input([w.coin(BIP84(0), 100_000)]), BIP84(0), 'mainnet', w.deps)
+    expect(alone.ok).toBe(true)
+    expect(asked(w, BIP84(1)) || asked(w, BIP84(4))).toBe(false)
+    const coins = [w.coin(BIP84(0), 30_000), w.coin(BIP84(4), 40_000), w.coin(BIP84(1), 80_000)]
+    const built = await buildTransaction(input(coins, [pay(OUT, 120_000)]), BIP84(0), 'mainnet', w.deps)
+    if (!built.ok) throw new Error('build failed')
+    const tx = readPsbt(built.psbt) as NonNullable<ReturnType<typeof readPsbt>>
+    expect(tx.inputsLength).toBe(3)
+    expect(derivationsOf(tx.getInput(1)).ecdsa).toMatchObject([{ path: BIP84(4) }])
+    expect(derivationsOf(tx.getInput(2)).ecdsa).toMatchObject([{ path: BIP84(1) }])
+    expect(built.changeAddress).toBe(ownAddress(BIP84(0, 1), 'p2wpkh'))
+  })
+
+  it('signs through the signer once the request names the indexes, and not without them', async () => {
+    const w = wallet({ ownIndexes: [3] })
+    const built = await buildTransaction(input([w.coin(BIP84(0), 40_000), w.coin(BIP84(3), 80_000)], [pay(OUT, 100_000)]), BIP84(0), 'mainnet', w.deps)
+    if (!built.ok) throw new Error('build failed')
+    const signer: BtcSigner = { fingerprint: MASTER_FINGERPRINT, privateKeyAt: (path) => { const key = privateKeyAt(path); return key.length === 0 ? null : key } }
+    const request: SignRequest = { scheme: ECDSA_SCHEME, path: BIP84(0), payloadType: BTC_PSBT, payload: built.psbt, context: { chain: 'bitcoin', network: 'mainnet' } }
+    const without = signBtcPayload(request, signer)
+    expect(without.ok && readPsbt(without.signature)?.getInput(1).finalScriptWitness).toBeFalsy()
+    const named = signBtcPayload({ ...request, ownIndexes: [3] }, signer)
+    expect(named.ok && readPsbt(named.signature)?.getInput(1).finalScriptWitness).toBeTruthy()
+  })
+
+  it('refuses a coin at an index the caller was not given, at the change address of a given index, and any coin when the caller was given none', async () => {
+    const w = wallet({ ownIndexes: [1] })
+    expect(await buildTransaction(input([w.coin(BIP84(2), 100_000)]), BIP84(0), 'mainnet', w.deps)).toEqual({ ok: false, reason: 'bad-arguments' })
+    expect(await buildTransaction(input([w.coin(BIP84(1, 1), 100_000)]), BIP84(0), 'mainnet', w.deps)).toEqual({ ok: false, reason: 'bad-arguments' })
+    const none = wallet()
+    expect(await buildTransaction(input([none.coin(BIP84(1), 100_000)]), BIP84(0), 'mainnet', none.deps)).toEqual({ ok: false, reason: 'bad-arguments' })
+    const empty = wallet({ ownIndexes: [] })
+    expect(await buildTransaction(input([empty.coin(BIP84(1), 100_000)]), BIP84(0), 'mainnet', empty.deps)).toEqual({ ok: false, reason: 'bad-arguments' })
+  })
+
+  it('reads a malformed list of indexes as none', async () => {
+    for (const ownIndexes of [[-1], [1.5], [2 ** 31], Array.from({ length: 101 }, (_, at) => at + 1)]) {
+      const w = wallet({ ownIndexes })
+      expect(await buildTransaction(input([w.coin(BIP84(1), 100_000)]), BIP84(0), 'mainnet', w.deps), JSON.stringify(ownIndexes).slice(0, 30)).toEqual({ ok: false, reason: 'bad-arguments' })
+    }
+  })
+
+  it('builds taproot coins at the given indexes with the path algorithm', async () => {
+    const w = wallet({ ownIndexes: [2] })
+    const built = await buildTransaction(input([w.coin(BIP86(2), 100_000, 'p2tr')]), BIP86(0), 'mainnet', w.deps)
+    expect(built.ok).toBe(true)
+  })
+})
+
 describe('the proof of each amount', () => {
   it('reads the previous transaction of each segwit input, at most the cap, and keeps only one that proves the input', async () => {
     const replies = new Map<string, Uint8Array | null>()
@@ -244,5 +298,45 @@ describe('the proof of each amount', () => {
 describe('the encoding of the addresses used here', () => {
   it('matches the published first receiving address', () => {
     expect(encodeAddress(ownScript(BIP84(0), 'p2wpkh'), 'mainnet')).toBe('bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu')
+  })
+})
+
+describe('the coins one payment can be built from', () => {
+  const txidOf = (n: number): string => n.toString(16).padStart(64, '0')
+  const coinOf = (n: number, sats: number, txid = txidOf(n), index = 0): CoinArg => ({ txid, index, sats, address: 'bc1qsomewhere' })
+
+  it('are all of them while one build can prove and fit them, the largest first', () => {
+    const coins = [coinOf(1, 500), coinOf(2, 9_000), coinOf(3, 70)]
+    expect(buildableCoins(coins).map((coin) => coin.sats)).toEqual([9_000, 500, 70])
+    expect(buildableCoins([])).toEqual([])
+  })
+
+  it('keep the largest coins of at most as many funding transactions as one build reads the proof of, when each coin has a transaction of its own', () => {
+    const coins = Array.from({ length: MAX_PROOF_READS + 5 }, (_, at) => coinOf(at, 1_000 + at))
+    const kept = buildableCoins(coins)
+    expect(kept).toHaveLength(MAX_PROOF_READS)
+    expect(kept.map((coin) => coin.sats)).toEqual(coins.slice(5).map((coin) => coin.sats).reverse())
+    expect(new Set(kept.map((coin) => coin.txid)).size).toBe(MAX_PROOF_READS)
+  })
+
+  it('count a funding transaction once for all the coins it funds, so a batch payout does not use up the proofs', () => {
+    const shared = txidOf(900)
+    const coins = [...Array.from({ length: 10 }, (_, at) => coinOf(0, 10 + at, shared, at)), ...Array.from({ length: MAX_PROOF_READS }, (_, at) => coinOf(at + 1, 5_000 + at))]
+    const kept = buildableCoins(coins)
+    expect(new Set(kept.map((coin) => coin.txid)).size).toBeLessThanOrEqual(MAX_PROOF_READS)
+    expect(kept.some((coin) => coin.txid === shared)).toBe(false)
+    expect(buildableCoins([...coins.slice(0, 10), ...coins.slice(10, 10 + MAX_PROOF_READS - 1)]).filter((coin) => coin.txid === shared)).toHaveLength(10)
+  })
+
+  it('are at most as many as one transaction has inputs', () => {
+    const coins = Array.from({ length: MAX_PSBT_INPUTS + 20 }, (_, at) => coinOf(0, 1_000 + at, txidOf(1 + (at % 3)), at))
+    const kept = buildableCoins(coins)
+    expect(kept).toHaveLength(MAX_PSBT_INPUTS)
+    expect(Math.min(...kept.map((coin) => coin.sats))).toBe(1_020)
+  })
+
+  it('are the same coins whatever order they come in', () => {
+    const coins = Array.from({ length: MAX_PROOF_READS + 5 }, (_, at) => coinOf(at, 1_000 + (at % 7)))
+    expect(buildableCoins([...coins].reverse())).toEqual(buildableCoins(coins))
   })
 })

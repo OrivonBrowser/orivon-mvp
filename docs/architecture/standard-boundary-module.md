@@ -282,8 +282,10 @@ rated" otherwise).
 - **Rate.** Each principal has a bucket of 64 calls on each code (128 for `WEB3_SCORE_0_1`, which a page asks about some
   sixty sites at a time) that refills at 8 a second, and a call with the
   bucket empty is refused `'limit'`. The browser's own internal calls that serve a request (`load of
-  bisq.eth`, or `fetch for app.example` for a page's fetch of a record) have a bucket of the same size for each principal, request and code; one that serves none is not
-  metered.
+  bisq.eth`, or `fetch for app.example` for a page's fetch of a record) have a bucket of the same size for each principal, request and code, larger for two codes
+  that the browser's own work reads in bulk (`DATA_GATHERING_0_1`, a source read a chunk at a time, and `BTC_NET_0_1`, which a payment reads once for each address it may spend from,
+  three times, for the sheet, for the plan again at Pay and for the executor: 384, which is 3 x 102); one that serves none is not metered. The 16 calls in flight are counted for each internal principal and code, shared by every request and site
+  they serve, so the payment reads of one site (four at a time) leave room for those of three other sites only while no leg read or broadcast is in flight.
 - **Streams.** A function that streams is called through `stream` (and `streamInternal` for the browser's own
   code), which resolves with a stream read one item at a time, `next()` giving an item or, at the end, the final
   value, and `cancel()`. A provider answers it with a promise of an async iterable, such as an async generator's

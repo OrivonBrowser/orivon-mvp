@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { BoltzSwapRecord } from '../../../payments/facilitators/boltz.js'
+import { BIP84, BIP86, ownAddress } from '../../../wallet/btc/tests/psbt-fixtures.js'
 import { MAX_SWAPS, openSwapStore, SWAP_ASIDE_PREFIX, SWAP_FILE } from '../swap-store.js'
 
 const dirOf = (): string => mkdtempSync(join(tmpdir(), 'orivon-boltz-swaps-'))
@@ -134,6 +135,111 @@ describe('the Account a swap was made with', () => {
   })
 })
 
+describe('the address a refund pays', () => {
+  const fresh = { refundAddress: ownAddress(BIP84(7), 'p2wpkh'), refundAddressPath: BIP84(7) }
+  const edited = async (change: Record<string, unknown>): Promise<ReturnType<typeof openSwapStore>> => {
+    const dir = dirOf()
+    await open(dir).save(record(1, fresh))
+    const text = JSON.parse(readFileSync(join(dir, SWAP_FILE), 'utf8'))
+    Object.assign(text.swaps[0], change)
+    writeFileSync(join(dir, SWAP_FILE), JSON.stringify(text))
+    return open(dir)
+  }
+
+  it('is kept with the swap, so a restart refunds to the same address, and the file is written as version 2', async () => {
+    const dir = dirOf()
+    await open(dir).save(record(1, fresh))
+    expect(JSON.parse(readFileSync(join(dir, SWAP_FILE), 'utf8')).version).toBe(2)
+    expect(open(dir).find(record(1).address)).toEqual(record(1, fresh))
+  })
+
+  it('reads a version 1 file, whose swaps have no refund address, and sets nothing aside: they refund to the address that funded their lockup', async () => {
+    const dir = dirOf()
+    writeFileSync(join(dir, SWAP_FILE), JSON.stringify({ version: 1, nextIndex: 5, swaps: [record(1)], unreadable: [] }))
+    const store = open(dir)
+    expect(store.find(record(1).address)).toEqual(record(1))
+    expect(store.find(record(1).address)).not.toHaveProperty('refundAddress')
+    expect(readdirSync(dir)).toEqual([SWAP_FILE])
+    expect(store.takeIndex()).toBe(5)
+    await store.save(record(2, fresh))
+    const rewritten = JSON.parse(readFileSync(join(dir, SWAP_FILE), 'utf8'))
+    expect(rewritten.version).toBe(2)
+    expect(open(dir).find(record(1).address)).toEqual(record(1))
+    expect(open(dir).find(record(2).address)).toEqual(record(2, fresh))
+  })
+
+  it('is read for a taproot address on a taproot path too', async () => {
+    const dir = dirOf()
+    await open(dir).save(record(1, { refundAddress: ownAddress(BIP86(2), 'p2tr'), refundAddressPath: BIP86(2) }))
+    expect(open(dir).find(record(1).address)).toMatchObject({ refundAddress: ownAddress(BIP86(2), 'p2tr'), refundAddressPath: BIP86(2) })
+  })
+
+  it.each([
+    ['an address without its path', { refundAddressPath: undefined }],
+    ['a path without its address', { refundAddress: undefined }],
+    ['an address that is not one', { refundAddress: 'hello' }],
+    ['an address of another network', { refundAddress: ownAddress(BIP84(7), 'p2wpkh', 'regtest') }],
+    ['a base58 address', { refundAddress: '1BoatSLRHtKNngkdXEeobR76b53LETtpyT' }],
+    ['a path that is not one', { refundAddressPath: 'm/84/0/0/0/7' }],
+    ['a path of the other coin type', { refundAddressPath: BIP84(7, 0, 1) }],
+    ['a path of the refund chain', { refundAddressPath: "m/84'/0'/0'/2/7" }],
+    ['a taproot path for a native segwit address', { refundAddressPath: BIP86(7) }],
+    ['a path that is not text', { refundAddressPath: 7 }]
+  ])('is never acted on when the record has %s', async (_name, change) => {
+    const store = await edited(change)
+    expect(store.find(record(1).address)).toBeUndefined()
+  })
+})
+
+describe('keeping the address a refund pays once the swap is made', () => {
+  const change = { refundAddress: ownAddress(BIP84(7), 'p2wpkh'), refundAddressPath: BIP84(7) }
+
+  it('is written before it returns, so a restart finds the same address, and the rest of the record is as it was', async () => {
+    const dir = dirOf()
+    const store = open(dir)
+    await store.save(record(1))
+    await store.save(record(2))
+    store.update(record(1).id, change)
+    expect(store.find(record(1).address)).toEqual(record(1, change))
+    expect(open(dir).find(record(1).address)).toEqual(record(1, change))
+    expect(open(dir).find(record(2).address)).toEqual(record(2))
+  })
+
+  it('works in memory when there is no folder', async () => {
+    const store = open(undefined)
+    await store.save(record(1))
+    store.update(record(1).id, change)
+    expect(store.find(record(1).address)).toEqual(record(1, change))
+  })
+
+  it('refuses a swap that is not kept, a swap that holds an address already, and a pair that does not fit the swap, and changes nothing', async () => {
+    const store = open(dirOf())
+    await store.save(record(1))
+    await store.save(record(2, { network: 'regtest' }))
+    expect(() => { store.update('nosuchswap', change) }).toThrow('not kept')
+    expect(() => { store.update(record(1).id, { ...change, refundAddressPath: BIP84(7, 0, 1) }) }).toThrow('does not fit')
+    expect(() => { store.update(record(1).id, { ...change, refundAddress: 'hello' }) }).toThrow('does not fit')
+    expect(() => { store.update(record(2).id, change) }).toThrow('does not fit')
+    expect(store.find(record(1).address)).toEqual(record(1))
+    store.update(record(1).id, change)
+    expect(() => { store.update(record(1).id, { refundAddress: ownAddress(BIP84(8), 'p2wpkh'), refundAddressPath: BIP84(8) }) }).toThrow('already holds')
+    expect(store.find(record(1).address)).toEqual(record(1, change))
+  })
+
+  it('leaves the record as it was, and throws, when the file cannot be written', async () => {
+    const dir = dirOf()
+    const store = open(dir)
+    await store.save(record(1))
+    chmodSync(dir, 0o500)
+    try {
+      expect(() => { store.update(record(1).id, change) }).toThrow()
+      expect(store.find(record(1).address)).toEqual(record(1))
+    } finally {
+      chmodSync(dir, 0o700)
+    }
+  })
+})
+
 describe('a file that cannot be read', () => {
   it('is set aside whole and the store starts empty, never acting on a part of it', () => {
     const dir = dirOf()
@@ -145,10 +251,10 @@ describe('a file that cannot be read', () => {
 
   it('does not give out a refund key a set-aside file had used', () => {
     const dir = dirOf()
-    writeFileSync(join(dir, SWAP_FILE), JSON.stringify({ version: 2, nextIndex: 7, swaps: [{ refundIndex: 11 }] }))
+    writeFileSync(join(dir, SWAP_FILE), JSON.stringify({ version: 3, nextIndex: 7, swaps: [{ refundIndex: 11 }] }))
     expect(open(dir).takeIndex()).toBeGreaterThanOrEqual(12)
     const broken = dirOf()
-    writeFileSync(join(broken, SWAP_FILE), JSON.stringify({ version: 2, nextIndex: 7, swaps: [] }))
+    writeFileSync(join(broken, SWAP_FILE), JSON.stringify({ version: 3, nextIndex: 7, swaps: [] }))
     expect(open(broken).takeIndex()).toBe(7)
   })
 

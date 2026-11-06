@@ -2,7 +2,7 @@ import { base64, hex } from '@scure/base'
 import { Transaction } from '@scure/btc-signer'
 import { describe, expect, it } from 'vitest'
 import type { CryptoOperation, PlainValue, SigningSource } from '../../crypto.js'
-import { BTC_BIP322, BTC_PSBT, signBtcPayload, type BtcSigner } from '../../sign-payloads/btc.js'
+import { BTC_BIP322, BTC_PSBT, BTC_SWAP_REFUND, signBtcPayload, type BtcSigner } from '../../sign-payloads/btc.js'
 import { verifySimple } from '../bip322.js'
 import { decodeAddress } from '../btc-address.js'
 import { createBtcCrypto, BTC_CHAIN, BTC_CODE, BTC_REQUIRES } from '../btc-crypto.js'
@@ -12,6 +12,7 @@ import { ECDSA_SCHEME, SCHNORR_SCHEME } from '../btc-paths.js'
 import { readPsbt, viewInputs } from '../psbt-inspect.js'
 import { vectors } from './vector-rows.js'
 import { BIP84, BIP86, buildPsbt, funding, MASTER_FINGERPRINT, ownAddress, ownScript, privateKeyAt, publicKeyAt } from './psbt-fixtures.js'
+import { swapFixture } from './swap-fixtures.js'
 
 function crypto (replies: Map<string, Uint8Array> = new Map()) {
   const read: string[] = []
@@ -83,6 +84,38 @@ describe('signTransaction', () => {
     expect(Object.keys(prepared).sort()).toEqual(['ok', 'request'])
     expect(prepared.request).toMatchObject({ scheme: ECDSA_SCHEME, path: BIP84(0), payloadType: BTC_PSBT, context: { chain: BTC_CHAIN, network: 'mainnet' } })
     expect(readPsbt(prepared.request.payload)).not.toBeNull()
+  })
+
+  describe('with receive indexes the caller was given beside its own', () => {
+    const given = (ownIndexes: readonly number[]) => createBtcCrypto({ publicKey: async (_scheme, path) => publicKeyAt(path), getTransaction: async () => null, ownIndexes })
+
+    it('names in the request the given indexes an input of the PSBT spends, once and in order, and no other', async () => {
+      const built = buildPsbt([spend(5, true), spend(0, true), spend(2, true), spend(5, true), spend(9, true)], [{ script: destination, amount: 400_000n }])
+      const prepared = await given([2, 5, 7]).prepare(op('signTransaction', built.bytes), source(BIP84(0)))
+      expect(prepared.ok && prepared.request.ownIndexes).toEqual([2, 5])
+    })
+
+    it('names none when the caller was given none, the PSBT spends none of them, or the entry is on the change chain, in another account or on another coin', async () => {
+      const built = buildPsbt([spend(0, true)], [{ script: destination, amount: 90_000n }])
+      const named = async (provider: ReturnType<typeof given> | ReturnType<typeof crypto>['provider'], bytes: Uint8Array) => {
+        const prepared = await provider.prepare(op('signTransaction', bytes), source(BIP84(0)))
+        return prepared.ok ? prepared.request : null
+      }
+      expect(await named(given([2]), built.bytes)).not.toHaveProperty('ownIndexes')
+      expect(await named(crypto().provider, buildPsbt([spend(2, true)], [{ script: destination, amount: 90_000n }]).bytes)).not.toHaveProperty('ownIndexes')
+      const other = (path: string) => buildPsbt([{ script: ownScript(path, 'p2wpkh'), amount: 100_000n, proof: true, path, kind: 'p2wpkh' }], [{ script: destination, amount: 90_000n }]).bytes
+      for (const path of [BIP84(2, 1), `m/84'/0'/1'/0/2`, BIP84(2, 0, 1)]) expect(await named(given([2]), other(path)), path).not.toHaveProperty('ownIndexes')
+    })
+
+    it('does not carry the indexes into a message or a refund request', async () => {
+      const message = await given([2]).prepare(op('signMessage', 'prove it'), source(BIP84(0)))
+      expect(message.ok && message.request).not.toHaveProperty('ownIndexes')
+      const swap = swapFixture(4)
+      const refund = await given([0, 2, 4]).prepare(op('signSwapRefund', swap.refund(ownScript(BIP84(0), 'p2wpkh')), swap.index), source(BIP84(0)))
+      expect(refund.ok).toBe(true)
+      expect(refund.ok && refund.request).toMatchObject({ payloadType: BTC_SWAP_REFUND })
+      expect(refund.ok && refund.request).not.toHaveProperty('ownIndexes')
+    })
   })
 
   it('fills the proof of each segwit input from the network read, and reads nothing for what is proven or taproot', async () => {
