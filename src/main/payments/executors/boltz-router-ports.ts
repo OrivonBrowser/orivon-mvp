@@ -75,7 +75,8 @@ export function createBoltzPorts (deps: RouterPortsDeps): (origin: string) => Bo
           return listed.map((entry) => {
             const sats = record(entry)['sats']
             if (typeof sats !== 'number' || !Number.isSafeInteger(sats)) throw unavailable()
-            return { txid: text(record(entry)['txid']), sats }
+            const height = record(entry)['height']
+            return { txid: text(record(entry)['txid']), sats, height: typeof height === 'number' && Number.isSafeInteger(height) && height > 0 ? height : null }
           })
         },
         async raw (txid, signal) {

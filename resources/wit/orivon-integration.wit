@@ -38,8 +38,8 @@ interface types {
     limit,
   }
 
-  /// All a provider is told of a call: an id to attribute nested calls to,
-  /// how deep the chain is and how long is left. Never the site, whom the
+  /// All a provider is told of a call: an id to attribute nested calls and
+  /// progress lines to, how deep the chain is and how long is left. Never the site, whom the
   /// chain serves or the code as asked.
   record call-context {
     id: u64,
@@ -65,6 +65,17 @@ interface uses {
   call: func(code: string, function: string, args: list<value>, serving: option<u64>) -> result<value, failure>;
 }
 
+interface progress {
+  /// Says what the call `serving` is doing now, for the loading screen of the
+  /// page load it serves: the `id` of the call, then plain text of at most 100
+  /// characters and, when known, how far along the call is (0 to 1). It does
+  /// nothing for a call that serves no page load, and the component is never
+  /// told which; it never fails, and a line the browser cannot use, or one for
+  /// a call that has ended, is dropped. The browser shows it under this
+  /// integration's own name and keeps only the latest.
+  report: func(serving: u64, detail: string, fraction: option<f64>);
+}
+
 /// What a component may also export to keep running between calls. The browser
 /// starts it once, only under the integration's Background execution grant, in a
 /// second instance that shares the host's files with the instance serving
@@ -79,6 +90,7 @@ interface background {
 
 world integration {
   import uses;
+  import progress;
   export provider;
 }
 
