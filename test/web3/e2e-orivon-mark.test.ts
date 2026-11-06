@@ -248,14 +248,14 @@ it('[app:mark-element-draws-what-the-providers-judged] [app:mark-element-needs-t
         }
 
         // "Show this page's marks" on the Web3 Score card pulses the real ones.
-        await chrome.click('#web3-score-btn')
+        await chrome.click('#web3-mark')
         const scoreCard = (): Page | undefined => app.windows().find((page) => page.url().includes('overlay=web3-score'))
         check('[app:mark-press-opens-the-browsers-card] the Web3 Score card offers "Show this page\'s marks" for a page that has marks', await waitFor(async () => (await scoreCard()?.locator('.ws-pulse').count().catch(() => 0) ?? 0) > 0, 10_000))
         await scoreCard()?.locator('.ws-pulse').click()
         const pulsed = await facesWhen(view, (found) => byId(found, 'web3')?.pulsing === true, 5_000)
         check(`[app:mark-press-opens-the-browsers-card] and pressing it makes the real marks pulse (${String(byId(pulsed, 'web3')?.pulsing)})`, byId(pulsed, 'web3')?.pulsing === true)
-        await chrome.click('#web3-score-btn')
-        await waitFor(async () => scoreCard() === undefined || !await popoverShown(app, 'overlay=web3-score'), 5_000)
+        await scoreCard()?.keyboard.press('Escape').catch(() => undefined)
+        await waitFor(async () => !await popoverShown(app, 'overlay=web3-score'), 5_000)
 
         // A subject past the bound is drawn Web?, and a repeated subject costs nothing.
         const manyView = await visit(app, chrome, `${granted.origin}/many`)
