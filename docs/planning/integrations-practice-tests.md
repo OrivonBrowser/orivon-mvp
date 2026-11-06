@@ -5455,3 +5455,17 @@ PT-FX-93-2  A Lightning payment whose lockup was not on the chain for three days
   Evidence:  A screenshot of the card at steps 1, 3, 5 and 6, the report's technical details, the signature sheet and the explorer's view of the refund, on each system
   Status:    open
 ````
+### IX-03 Every group of Integrations lists the rows that serve its code
+
+````
+PT-IX-03-1  A group lists the rows that serve its code as real rows, and one switch acts on both places, on Windows and macOS
+  Added:     2026-11-05, IX-03, branch wip/int-IX-03
+  Check:     That a row stored under one code and listed under another it serves is drawn as a row with its name, health, switch and menu, that its switch changes the one stored row from either place, that the keyboard reaches each drawn copy and stays on a control across a redraw, and that a code nobody serves still says so.
+  Why here:  The unit tests prove the rule and the keys; the end-to-end specs run one window at a fixed size with the pointer. Only a real run on each system shows the copy of a row in its group at the system's text size, the focus ring after a redraw by keyboard, and a screen reader reading two rows of one name.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and Helios on. Open orivon://integrations and choose Network nodes.
+  Steps:     1. Read the group Ethereum network . ETH_NET_0_1_READONLY and the group Ethereum network . ETH_NET_0_1. 2. In the first group, press Tab until the switch of the Helios row has focus, then press Space. 3. Press Space again. 4. In the first group open the menu of the Helios row, then close it and open the menu of the Helios row in the second group. 5. Read the group Bitcoin network . BTC_NET_0_1_READONLY.
+  Expected:  Step 1: Helios is a row in both groups, with a grip and a number in the first and neither in the second. Step 2: Helios switches off, focus stays on its switch, and the second group reads Nobody provides this yet because a row that is off serves nothing. Step 3: the switch is on again, focus stays on it, and the second group lists Helios again. Step 4: both menus offer Details; only the first offers moves, and the second row has no Remove because Helios is built in. Step 5: the group reads Nobody provides this yet with a Find one button.
+  Failure:   A dashed box reading Answered by Helios, or no row in the second group in step 1: the old box is back. A second group that does not follow the first in step 2 or 3: the two places are not one stored row. Focus lost in step 2 or 3: the two copies are keyed alike. A grip on the second copy: a drag could place the row under a key it is not stored under.
+  Evidence:  A screenshot of the page after steps 1, 2 and 3 on each system, and the screen reader's reading of the two Helios rows
+  Status:    open
+````
