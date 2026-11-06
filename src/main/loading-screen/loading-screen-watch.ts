@@ -3,6 +3,7 @@
 // that load only: any other navigation, a failure or a stop takes it away.
 import type { WebContents } from 'electron'
 import type { LoadingScreen } from '../../protocols/protocol.js'
+import type { FetchRoute } from '../../protocols/verifier-host/protocol.js'
 import type { requestSlot } from '../overlays/tab-slots.js'
 import type { ShellWindow } from '../shell/window-registry.js'
 
@@ -21,6 +22,8 @@ export interface LoadingScreenDeps {
   readonly screenFor: (url: string) => LoadingScreen | undefined
   /** Builds the overlay's view ahead of its show, so the screen appears with its page ready. */
   readonly prewarm: (window: ShellWindow) => void
+  /** How the tab's requests for `url` leave: the route its load is told under, which is the tab's own (a tab opened through a tunnel loads the same name apart from one that is not). */
+  readonly routeOf: (url: string, contents: WebContents) => FetchRoute
   /** A first visit to an app owns this tab's cover (`../app-setup/`): the protocol's own screen would replace its words. */
   readonly claimed?: (contents: WebContents) => boolean
 }
@@ -61,7 +64,7 @@ export function watchLoadingScreen (contents: WebContents, deps: LoadingScreenDe
       tabId: found.tabId,
       slot: 'cover',
       overlay: LOADING_SCREEN_OVERLAY,
-      payload: { url, startedAt: began },
+      payload: { url, startedAt: began, route: deps.routeOf(url, contents) },
       closed: () => {
         mine.ended = true
         if (cover === mine) cover = undefined

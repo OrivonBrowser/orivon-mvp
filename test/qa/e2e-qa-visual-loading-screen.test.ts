@@ -79,12 +79,12 @@ async function skewClock (cover: Page, ms: number): Promise<void> {
   }, ms)
 }
 
-/** Tells main the steps of the load of `host` in `partition`, as the verifier host does, through the test build's seam. */
+/** Tells main the steps of the load of `host` in `partition` over the direct route, as the verifier host does, through the test build's seam. */
 async function tellSteps (app: ElectronApplication, host: string, partition: string, steps: LoadSteps): Promise<void> {
   await app.evaluate((_electron, arg) => {
-    const seam = (globalThis as { __orivonDevEthFixtures?: { loadProgress?: (host: string, partition: string, steps: unknown) => void } }).__orivonDevEthFixtures
+    const seam = (globalThis as { __orivonDevEthFixtures?: { loadProgress?: (host: string, partition: string, route: string, steps: unknown) => void } }).__orivonDevEthFixtures
     if (seam?.loadProgress === undefined) throw new Error('the test build has no way to tell main the steps of a load')
-    seam.loadProgress(arg.host, arg.partition, arg.steps)
+    seam.loadProgress(arg.host, arg.partition, 'direct', arg.steps)
   }, { host, partition, steps })
 }
 
@@ -100,7 +100,7 @@ function stepsAfterNode (startedAt: number, fetching: boolean): LoadSteps {
   const next: LoadStep = fetching
     ? { stage: 'content', by: GATEWAYS, label: 'Loading the content', state: 'done', detail: 'verified', startedMs: 5 + LIMIT_MS, endedMs: 6 + LIMIT_MS, limitMs: LIMIT_MS }
     : { stage: 'content', by: GATEWAYS, label: 'Loading the content', state: 'running', startedMs: 5 + LIMIT_MS, limitMs: LIMIT_MS }
-  const page: LoadStep = { stage: 'page', by: GATEWAYS, label: 'Fetching /', state: 'running', startedMs: 6 + LIMIT_MS }
+  const page: LoadStep = { stage: 'page', by: GATEWAYS, label: 'Fetching the page', state: 'running', startedMs: 6 + LIMIT_MS }
   return { startedAt, steps: fetching ? [name, node, next, page] : [name, node, next] }
 }
 
@@ -130,7 +130,7 @@ for (const scheme of SCHEMES) {
         await holdClock(cover, HELD_SECONDS)
         const hairline = await windowRects(app, cover, ['.loading-screen-bar'])
         await state(check, app, `loading-screen-page-${scheme}`, {
-          expected: `${COLUMN}: a green disc with a white check and the word "Name" dim, a second green disc with a white check and the word "Content" dim, a filled indigo disc with a soft halo and the word "Page" in bold; both lines between the marks are green. Under the ruler the current step: the bold words "Orivon's IPFS node" and, after a gap, the dim time "3 s" on the same line; under it the dim line "Fetching /"; under that a thin bar of 160px with a short indigo segment sliding on a faint track (masked: it follows the real time). No line of what was tried before. ${SAME_FRAME}`,
+          expected: `${COLUMN}: a green disc with a white check and the word "Name" dim, a second green disc with a white check and the word "Content" dim, a filled indigo disc with a soft halo and the word "Page" in bold; both lines between the marks are green. Under the ruler the current step: the bold words "Orivon's IPFS node" and, after a gap, the dim time "3 s" on the same line; under it the dim line "Fetching the page"; under that a thin bar of 160px with a short indigo segment sliding on a faint track (masked: it follows the real time). No line of what was tried before. ${SAME_FRAME}`,
           action: 'Typed ipfs://<root> with the node row never answering; read the screen while the node row fetched the page, with the cover page clock held at 3 s.',
           ignore: hairline,
           audit: { pages: [cover], verticalScroll: 'forbid' }
@@ -156,14 +156,14 @@ for (const scheme of SCHEMES) {
 
         // The gateways row took the content, and the page is being fetched: the source that gave up is still told.
         await tellSteps(app, host, `https://${host}`, stepsAfterNode(startedAt, true))
-        const paging = await waitFor(async () => await ruler() === 'done,done,current' && await cover.locator('.loading-screen-detail').textContent() === 'Fetching /', 10_000)
+        const paging = await waitFor(async () => await ruler() === 'done,done,current' && await cover.locator('.loading-screen-detail').textContent() === 'Fetching the page', 10_000)
         check('the page is being fetched: Name done, Content done, Page current', paging, JSON.stringify([await ruler(), await by()]))
         if (!paging) throw new Error(`the screen never showed the fetch of the page: ${JSON.stringify(await cover.locator('.loading-screen').innerText())}`)
         check('the source that gave up is still told as tried before', await cover.locator('.loading-screen-tried').textContent() === `1 source tried before: ${NODE} (did not answer within 22.6 s)`)
         await holdClock(cover, HELD_SECONDS)
         const sliding = await windowRects(app, cover, ['.loading-screen-bar'])
         await state(check, app, `loading-screen-tried-${scheme}`, {
-          expected: `${COLUMN}: a green disc with a white check and the word "Name" dim, a second green disc with a white check and the word "Content" dim, a filled indigo disc with a soft halo and the word "Page" in bold; both lines between the marks are green. Under the ruler the current step: the bold words "IPFS Public gateways" and, after a gap, the dim time "3 s" on the same line; under it the dim line "Fetching /"; under that a thin bar of 160px with a short indigo segment sliding on a faint track (masked: it follows the real time); under it, dim and wrapped onto two lines, "1 source tried before: Orivon's IPFS node (did not answer within 22.6 s)", whole, with no ellipsis. ${SAME_FRAME}`,
+          expected: `${COLUMN}: a green disc with a white check and the word "Name" dim, a second green disc with a white check and the word "Content" dim, a filled indigo disc with a soft halo and the word "Page" in bold; both lines between the marks are green. Under the ruler the current step: the bold words "IPFS Public gateways" and, after a gap, the dim time "3 s" on the same line; under it the dim line "Fetching the page"; under that a thin bar of 160px with a short indigo segment sliding on a faint track (masked: it follows the real time); under it, dim and wrapped onto two lines, "1 source tried before: Orivon's IPFS node (did not answer within 22.6 s)", whole, with no ellipsis. ${SAME_FRAME}`,
           action: 'Told main the steps of the same load once the gateways row had the content and was fetching the page; held the cover page clock at 3 s.',
           ignore: sliding,
           audit: { pages: [cover], verticalScroll: 'forbid' }

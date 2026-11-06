@@ -12,15 +12,15 @@ class FakeHost extends EventEmitter implements HostProcess {
 }
 
 const STEPS: LoadSteps = { startedAt: 1_700_000_000_000, steps: [{ stage: 'name', by: 'ENS', label: 'Finding where vitalik.eth points', state: 'running', startedMs: 0 }] }
-const OK = { type: 'load-progress', host: 'vitalik.eth', partition: 'https://vitalik.eth', steps: STEPS }
+const OK = { type: 'load-progress', host: 'vitalik.eth', partition: 'https://vitalik.eth', route: 'nym', steps: STEPS }
 
-function harness (): { host: FakeHost, told: Array<[string, string, LoadSteps]> } {
+function harness (): { host: FakeHost, told: Array<[string, string, string, LoadSteps]> } {
   const host = new FakeHost()
-  const told: Array<[string, string, LoadSteps]> = []
+  const told: Array<[string, string, string, LoadSteps]> = []
   const supervisor = new HostSupervisor({
     fork: () => host,
     config: () => ({} as HostConfig),
-    events: { listening: () => {}, down: () => {}, status: () => {}, checkpoint: () => {}, ipnsSequence: () => {}, swarmFeedIndex: () => {}, nameScheme: () => {}, loadProgress: (hostName, partition, steps) => { told.push([hostName, partition, steps]) } },
+    events: { listening: () => {}, down: () => {}, status: () => {}, checkpoint: () => {}, ipnsSequence: () => {}, swarmFeedIndex: () => {}, nameScheme: () => {}, loadProgress: (hostName, partition, route, steps) => { told.push([hostName, partition, route, steps]) } },
     setTimer: () => {}
   })
   supervisor.start()
@@ -30,20 +30,20 @@ function harness (): { host: FakeHost, told: Array<[string, string, LoadSteps]> 
 afterEach(() => { vi.restoreAllMocks() })
 
 describe('HostSupervisor: the steps of a load', () => {
-  it('tells the event the host, the partition and the steps a load-progress carries', () => {
+  it('tells the event the host, the partition, the route and the steps a load-progress carries', () => {
     const { host, told } = harness()
     host.emit('message', OK)
-    expect(told).toEqual([['vitalik.eth', 'https://vitalik.eth', STEPS]])
+    expect(told).toEqual([['vitalik.eth', 'https://vitalik.eth', 'nym', STEPS]])
   })
 
   it('tells the event a copy of the steps, never the object the message was cloned into', () => {
     const { host, told } = harness()
     const received = deserialize(serialize(OK)) as typeof OK
     host.emit('message', received)
-    expect(told[0]?.[2]).toEqual(STEPS)
-    expect(told[0]?.[2]).not.toBe(received.steps)
-    expect(told[0]?.[2].steps).not.toBe(received.steps.steps)
-    expect(told[0]?.[2].steps[0]).not.toBe(received.steps.steps[0])
+    expect(told[0]?.[3]).toEqual(STEPS)
+    expect(told[0]?.[3]).not.toBe(received.steps)
+    expect(told[0]?.[3].steps).not.toBe(received.steps.steps)
+    expect(told[0]?.[3].steps[0]).not.toBe(received.steps.steps[0])
   })
 
   it('drops a load-progress that fails the check, and logs it once, without what it said', () => {

@@ -5,7 +5,7 @@
 // proves that by looking for __orivonDevEthFixtures in the output.
 
 import { ETH_NETWORKS } from '../../protocols/verifier-host/protocol.js'
-import type { EthNetwork, EthRpcReply, EthTestNetwork } from '../../protocols/verifier-host/protocol.js'
+import type { EthNetwork, EthRpcReply, EthTestNetwork, FetchRoute } from '../../protocols/verifier-host/protocol.js'
 import type { LoadSteps } from '../../protocols/resolution/progress.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
@@ -19,8 +19,8 @@ declare global {
 /** A read of Ethereum on `network`, asked of the verifier host as a wallet would, for a suite that has no page to ask it with (a page names no network). */
 export type EthRpcAsker = (network: EthNetwork, method: string, params: readonly unknown[]) => Promise<EthRpcReply>
 
-/** What the verifier host's `load-progress` message does in main: the steps of the load of `host` in `partition`, as a host that reports them. */
-export type LoadProgressTeller = (host: string, partition: string, steps: LoadSteps) => void
+/** What the verifier host's `load-progress` message does in main: the steps of the load of `host` in `partition` over `route`, as a host that reports them. */
+export type LoadProgressTeller = (host: string, partition: string, route: FetchRoute, steps: LoadSteps) => void
 
 /** A fixture name's content: its contenthash, or an object of its records keyed `contenthash` and the ENS text keys. */
 export type EthFixtures = Readonly<Record<string, string | Readonly<Record<string, string>>>>

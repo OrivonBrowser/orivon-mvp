@@ -36,9 +36,9 @@ function deps (posted: FromHost[]): HostDeps {
 const TAB = 'https://tab.eth'
 const DOCUMENT = { 'sec-fetch-site': 'none', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
 
-/** The stages of the steps the host last posted for the load of `host` in `partition`, and how many messages it posted for it. */
+/** The stages of the steps the host last posted for the load of `host` in `partition` (over the direct route), and how many messages it posted for it. */
 function told (posted: FromHost[], host: string, partition: string): { stages: string[], messages: number } {
-  const messages = posted.flatMap((message) => message.type === 'load-progress' && message.host === host && message.partition === partition ? [message] : [])
+  const messages = posted.flatMap((message) => message.type === 'load-progress' && message.host === host && message.partition === partition && message.route === 'direct' ? [message] : [])
   return { stages: (messages.at(-1)?.steps.steps ?? []).map((step) => step.stage), messages: messages.length }
 }
 

@@ -9,7 +9,7 @@ const store = vi.hoisted(() => ({ listeners: [] as Array<(steps: unknown) => voi
 vi.mock('../../overlays/tab-slots.js', () => ({ slotClosed: vi.fn() }))
 // A store that tells what it keeps a moment after the subscription returned, as one that delivers on a microtask does.
 vi.mock('../load-progress-store.js', () => ({
-  onLoadProgress: (_host: string, _partition: string, listener: Listener) => {
+  onLoadProgress: (_host: string, _partition: string, _route: string, listener: Listener) => {
     store.listeners.push(listener as (steps: unknown) => void)
     if (store.kept !== undefined) queueMicrotask(() => { listener(store.kept as LoadSteps) })
     return () => { store.unsubscribed += 1 }
