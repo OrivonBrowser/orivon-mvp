@@ -268,6 +268,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       accountSetup: { accounts: async (id) => await setupAccounts(accountSetup, id), open: (id, caller) => openAccountSetup(accountSetup, caller.contents, id) },
       revocationOf: (entry) => integrations.revocationOf(entry) ?? devTurnedOffOf(entry),
       paymentRules: livePaymentRules,
+      ask: async (caller, spec) => await askCaller(dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)), spec),
       scoreMix: { get: () => services.settings.get('web3.scoreMix'), set: (on) => services.settings.set('web3.scoreMix', on).ok },
       scoreFilters: {
         isOn: (id) => !filterOffIds(services.settings.get(FILTER_OFF_SETTING)).has(id),

@@ -50,7 +50,7 @@ import { createCallPort } from './executors/uniswap-ports.js'
 import { createChannelFacilitators } from './channel-facilitators.js'
 import { createFacilitatorRegistry } from './facilitator-registry.js'
 import { createHoldings, firstHoldingsAccount, mainAccountName } from './holdings.js'
-import { devPaymentsSeam, devReceiptsProvable, withDevQuoters } from './dev-fake-executor.js'
+import { devPaymentsSeam, devReceiptsProvable, devSeamEnabled, withDevQuoters } from './dev-fake-executor.js'
 import type { StoredPayment } from './in-progress-model.js'
 import { createPaymentRunner } from './runner.js'
 import type { PaymentRunner, SwapsFile } from './runner.js'
@@ -86,8 +86,8 @@ export interface PaymentsServices {
   readonly ruleSettings: PaymentRulesSettings
   /** The file of Lightning swaps: why it cannot be read now, how many of its records are kept unread, and the copies of it that were set aside. */
   readonly swapsFile: SwapsFile
-  /** Takes the next refund key index of the file of Lightning swaps, which rewrites the file. Only the test seam calls it, to have the real file written. */
-  readonly takeRefundIndex: () => number
+  /** Takes the next refund key index of the file of Lightning swaps, which rewrites the file. Only a test build has it, for its seam to have the real file written. */
+  readonly takeRefundIndex?: () => number
 }
 
 export interface PaymentsOptions {
@@ -225,8 +225,8 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     rules: rules.rules,
     priority: registry.priority,
     ruleSettings,
-    swapsFile: { blocked: boltzSwaps.blocked, kept: boltzSwaps.kept, aside: boltzSwaps.aside },
-    takeRefundIndex: boltzSwaps.takeIndex
+    swapsFile: { blocked: boltzSwaps.blocked, kept: boltzSwaps.kept, aside: boltzSwaps.aside, canSetAside: boltzSwaps.canSetAside, setAside: boltzSwaps.setAside },
+    ...(devSeamEnabled ? { takeRefundIndex: boltzSwaps.takeIndex } : {})
   }
 }
 
@@ -333,6 +333,7 @@ export const paymentsSubsystem: Subsystem = {
       view: made.view,
       askAgain: made.askAgain,
       dismiss: made.dismiss,
+      setAside: made.setAside,
       stuckOf: (facilitatorId) => {
         const problem = made.problems().find((entry) => entry.facilitator === facilitatorId)
         return problem === undefined ? undefined : { reason: `a payment is stuck: ${reasonWords(problem.reason)}`, since: problem.since }
@@ -343,8 +344,9 @@ export const paymentsSubsystem: Subsystem = {
 
 /** The rules as the Integrations page reaches them: the services are read at each call, because the page starts before they do. */
 export const livePaymentRules: PaymentRulesSettings = {
-  unread: () => started?.ruleSettings.unread() ?? { whole: false, kept: { ethereum: 0, 'bitcoin-onchain': 0, lightning: 0 } },
+  unread: () => started?.ruleSettings.unread() ?? { whole: false, canSetAside: false, aside: [], kept: { ethereum: 0, 'bitcoin-onchain': 0, lightning: 0 } },
   rules: () => started?.ruleSettings.rules() ?? NO_RULES,
   shielding: () => started?.ruleSettings.shielding() ?? [],
-  set: (paymentType, kind, rule) => started?.ruleSettings.set(paymentType, kind, rule) ?? 'not-saved'
+  set: (paymentType, kind, rule) => started?.ruleSettings.set(paymentType, kind, rule) ?? 'not-saved',
+  setAside: () => started?.ruleSettings.setAside() ?? { ok: false, reason: 'not-blocked' }
 }

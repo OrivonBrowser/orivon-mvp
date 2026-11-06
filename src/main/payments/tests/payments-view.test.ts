@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ALLOWANCE_SENT_FAILURE, NOT_SENT_FAILURE } from '../executors/executor.js'
-import { feeAssetWords, ifItStopsWords, MAX_UNREADABLE_SHOWN, nowWords, paymentsViewOf, PAYMENTS_FILE_WORDS, reasonWords, stopWords, SWAP_NOT_FOUND_WORDS, SWAPS_WAIT_WORDS, swapInCopyWords, UNREAD_PAYMENT_IF_IT_STOPS, UNREAD_PAYMENT_WORDS } from '../payments-view.js'
+import { feeAssetWords, ifItStopsWords, MAX_UNREADABLE_SHOWN, nowWords, paymentsViewOf, PAYMENTS_FILE_WORDS, PAYMENTS_FOREIGN_WORDS, reasonWords, ROOM_PAYMENT_IF_IT_STOPS, ROOM_PAYMENT_WORDS, stopWords, SWAP_NOT_FOUND_WORDS, SWAPS_BLOCKED_NOTE, SWAPS_FOREIGN_WORDS, SWAPS_WAIT_WORDS, swapInCopyWords, UNREAD_PAYMENT_IF_IT_STOPS, UNREAD_PAYMENT_WORDS } from '../payments-view.js'
 import type { StopReason } from '../in-progress-model.js'
 import type { ParkReason } from '../payments-view.js'
 import { heldOf, legOf, paymentOf, storedLeg } from './payments-fixture.js'
@@ -87,7 +87,8 @@ describe('the words of a payment in progress', () => {
     const view = paymentsViewOf([], { ...none, unreadable: 3, unreadableNames: ['00000000000003e8', undefined], setAside: 'in-progress.json.unreadable-1800000000000' })
     expect(view.items.map((item) => item.title)).toEqual(['A saved payment (1, id 00000000)', 'A saved payment (2)', 'Saved payments'])
     expect(view.items[2]?.now).toContain('in-progress.json.unreadable-1800000000000')
-    expect(view.items[2]?.ifItStops).toContain('keep the copy')
+    expect(view.items[2]?.ifItStops).toContain('Keep the copy')
+    expect(view.items[2]?.ifItStops).not.toMatch(/newer version|can read it\./)
     expect(view.items[2]?.ifItStops).toContain('only takes this note away')
   })
 
@@ -158,10 +159,33 @@ describe('the words of a payment in progress', () => {
     expect(view.items[1]?.now).toContain('1 record')
     expect(view.items[1]?.now).not.toContain('records')
     expect(view.items[1]?.now).toContain('stays in boltz-swaps.json as written and Orivon makes no refund from it')
-    expect(view.items[1]?.ifItStops).toContain('the version of Orivon that made it can refund it')
-    expect(view.items[1]?.ifItStops).not.toContain('a version of Orivon that can read it')
+    expect(view.items[1]?.ifItStops).toContain('a version of Orivon that reads it can refund it')
     expect(paymentsViewOf([], { ...none, keptSwaps: 3 }).items[0]?.now).toContain('3 records')
     expect(paymentsViewOf([], none).items).toEqual([])
+  })
+
+  it('offers to set aside a file of payments or of swaps that a version does not read, with words that promise no version reads the copy', () => {
+    const view = paymentsViewOf([], { ...none, fileBlocked: true, fileCanSetAside: true, swapsBlocked: true, swapsCanSetAside: true })
+    expect(view.items.map((item) => [item.id, item.actions])).toEqual([['payments-file', ['set-aside']], ['swaps-file', ['set-aside']]])
+    expect(view.items[0]?.now).toBe(PAYMENTS_FOREIGN_WORDS)
+    expect(view.items[1]?.now).toBe(SWAPS_FOREIGN_WORDS)
+    for (const item of view.items) {
+      expect(item.ifItStops).toMatch(/^Setting it aside moves the file/)
+      expect(item.ifItStops).toContain('No version reads it there')
+    }
+  })
+
+  it('offers nothing to press for a swaps file that could not be read, and says it reads it again', () => {
+    const [row] = paymentsViewOf([], { ...none, swapsBlocked: true, swapsCanSetAside: false }).items
+    expect(row).toMatchObject({ id: 'swaps-file', now: SWAPS_BLOCKED_NOTE, actions: [] })
+  })
+
+  it('tells a saved payment that was kept only for want of room as that, and not as one it cannot read', () => {
+    const view = paymentsViewOf([], { ...none, unreadable: 2, unreadableKinds: ['unread', 'room'] })
+    expect(view.items.map((item) => item.now)).toEqual([UNREAD_PAYMENT_WORDS, ROOM_PAYMENT_WORDS])
+    expect(view.items[1]?.now).not.toContain('cannot read')
+    expect(view.items[1]?.ifItStops).toBe(ROOM_PAYMENT_IF_IT_STOPS)
+    expect(view.items[1]?.ifItStops).toContain('read again at the next start')
   })
 
   it('has Orivon\'s own sentence for every reason and every state, and never a service\'s text', () => {

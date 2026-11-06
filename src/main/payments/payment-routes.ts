@@ -147,6 +147,13 @@ function kindsWords (rules: PaymentRules, type: PaymentType, kinds: readonly Rul
   return rulesOf(rules, type).filter((rule) => kinds.includes(rule.kind)).map((rule) => ruleWords(rule, names)).join(', ')
 }
 
+/** `never custodial, a rule this version cannot read`: the rules, of the kinds `kinds`, that a payment sheet sets aside for the one payment, each named as the person set it. */
+export function waivedWords (rules: PaymentRules, routes: readonly Route[], kinds: readonly RuleKind[], names: (id: string) => string): string | undefined {
+  const types = [...new Set(routes.map((route) => route.paymentType))]
+  const words = [...new Set(types.flatMap((type) => rulesOf(rules, type).filter((rule) => kinds.includes(rule.kind)).map((rule) => ruleWords(rule, names))))]
+  return words.length === 0 ? undefined : words.join(', ')
+}
+
 /** The line over the rows: the rules of the kinds of funds the rows spend, or none when the person set none. */
 export function ruleLine (rules: PaymentRules, routes: readonly Route[], names: (id: string) => string): string | undefined {
   const types = [...new Set(routes.map((route) => route.paymentType))]

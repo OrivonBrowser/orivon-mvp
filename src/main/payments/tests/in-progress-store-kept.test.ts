@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -65,6 +65,7 @@ describe('the payments in progress a build cannot read', () => {
     const store = open(dir)
     expect(store.loaded.payments.map((payment) => payment.id)).toEqual(payments.slice(3).map((payment) => payment.id))
     expect(store.kept()).toBe(3)
+    expect(store.keptKinds()).toEqual(['room', 'room', 'room'])
     expect(store.write([...store.loaded.payments, ended(99)])).toBe(true)
     expect(rowsOf(dir)).toHaveLength(MAX_PAYMENTS + 4)
     expect(open(dir).loaded.payments.at(-1)?.id).toBe(idOf(99))
@@ -156,7 +157,7 @@ describe('the payments in progress a build cannot read', () => {
 })
 
 describe('a file of payments in progress that cannot be read as a whole', () => {
-  it('is set aside under a name that is free, so an earlier copy is never written over', () => {
+  it('is copied under a name that is free, so an earlier copy is never written over', () => {
     const dir = dirOf()
     writeFileSync(join(dir, `${IN_PROGRESS_ASIDE_PREFIX}${String(NOW)}`), 'the first copy')
     writeFileSync(join(dir, IN_PROGRESS_FILE), '{"version":9')
@@ -179,7 +180,7 @@ describe('a file of payments in progress that cannot be read as a whole', () => 
     expect(readdirSync(dir)).toEqual([IN_PROGRESS_FILE])
   })
 
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('is left as it is when it cannot be set aside, and nothing is written over it', () => {
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('is left as it is when no copy of it can be kept, and nothing is written over it', () => {
     const dir = dirOf()
     const text = '{"version":9'
     writeFileSync(join(dir, IN_PROGRESS_FILE), text)
@@ -188,13 +189,127 @@ describe('a file of payments in progress that cannot be read as a whole', () => 
     let store: ReturnType<typeof openInProgressStore>
     try {
       store = open(dir, notes)
-      expect(store.blocked()).toContain('could not be set aside')
+      expect(store.blocked()).toContain('no copy of it could be kept')
+      expect(store.canSetAside()).toBe(false)
       expect(store.write([ended(1)])).toBe(false)
     } finally {
       chmodSync(dir, 0o700)
     }
     expect(readFileSync(join(dir, IN_PROGRESS_FILE), 'utf8')).toBe(text)
-    expect(notes.map((note) => note.code)).toContain('in-progress-not-set-aside')
+    expect(notes.map((note) => note.code)).toEqual(['in-progress-not-copied', 'in-progress-blocked'])
+  })
+})
+
+const NEWER_FILE = '{"version":9,"payments":[{"id":"a1","legs":"newer"}]}'
+
+describe('a file of payments of a version this build does not read', () => {
+  function foreign (dir: string, text = NEWER_FILE): void { writeFileSync(join(dir, IN_PROGRESS_FILE), text) }
+  const copiesOf = (dir: string): string[] => readdirSync(dir).filter((name) => name.startsWith(IN_PROGRESS_ASIDE_PREFIX))
+
+  it('is not renamed aside and gone on from empty: it stays where it is, a copy is kept beside it, and the store begins nothing and writes nothing', () => {
+    const dir = dirOf()
+    foreign(dir)
+    const notes: StoreProblem[] = []
+    const store = open(dir, notes)
+    expect(store.loaded).toMatchObject({ payments: [], whole: false })
+    expect(store.blocked()).toContain('not one this version reads')
+    expect(store.write([ended(1)])).toBe(false)
+    expect(store.canSetAside()).toBe(true)
+    expect(readFileSync(join(dir, IN_PROGRESS_FILE), 'utf8')).toBe(NEWER_FILE)
+    expect(copiesOf(dir)).toHaveLength(1)
+    expect(readFileSync(join(dir, copiesOf(dir)[0] as string), 'utf8')).toBe(NEWER_FILE)
+    expect(notes.map((note) => note.code)).toEqual(['in-progress-foreign', 'in-progress-blocked'])
+    expect(notes[0]?.summary).not.toContain(dir)
+    expect(notes[0]?.summary).toContain('set it aside')
+  })
+
+  it.each([
+    ['a file of another version', '{"version":2,"payments":[]}'],
+    ['a file whose payments are not a list', '{"version":1,"payments":{"a":1}}'],
+    ['a file that writes a member twice', `{"version":1,"payments":${JSON.stringify(JSON.parse(fileText([ended(1)])).payments)},"payments":${JSON.stringify(JSON.parse(fileText([ended(2)])).payments)}}`],
+    ['a file that is not an object', '[1,2]']
+  ])('stays where it is and blocks, for %s', (_name, text) => {
+    const dir = dirOf()
+    foreign(dir, text)
+    const store = open(dir)
+    expect(store.blocked()).toBeDefined()
+    expect(store.write([ended(1)])).toBe(false)
+    expect(readFileSync(join(dir, IN_PROGRESS_FILE), 'utf8')).toBe(text)
+    expect(copiesOf(dir)).toHaveLength(1)
+  })
+
+  it('is blocked for a file past the size it is read at, and stays where it is without being read into memory', () => {
+    const dir = dirOf()
+    writeFileSync(join(dir, IN_PROGRESS_FILE), ' '.repeat(MAX_FILE_BYTES + 1))
+    const notes: StoreProblem[] = []
+    const store = open(dir, notes)
+    expect(store.blocked()).toContain('past the size')
+    expect(notes.map((note) => note.code)).toEqual(['in-progress-foreign'])
+    expect(store.write([ended(1)])).toBe(false)
+    expect(statSync(join(dir, IN_PROGRESS_FILE)).size).toBe(MAX_FILE_BYTES + 1)
+  })
+
+  it('is moved aside only when the person says so: the copy is the file, listed, and the store then begins and writes', () => {
+    const dir = dirOf()
+    foreign(dir)
+    const store = open(dir)
+    const result = store.setAside()
+    expect(result.ok).toBe(true)
+    expect(existsSync(join(dir, IN_PROGRESS_FILE))).toBe(false)
+    expect(copiesOf(dir)).toHaveLength(1)
+    expect(readFileSync(join(dir, copiesOf(dir)[0] as string), 'utf8')).toBe(NEWER_FILE)
+    expect(store.aside()).toEqual(copiesOf(dir))
+    expect(store.asideName()).toBe(copiesOf(dir)[0])
+    expect(store.blocked()).toBeUndefined()
+    expect(store.canSetAside()).toBe(false)
+    expect(store.write([ended(1)])).toBe(true)
+    expect(open(dir).loaded.payments.map((payment) => payment.id)).toEqual([idOf(1)])
+    expect(readFileSync(join(dir, copiesOf(dir)[0] as string), 'utf8')).toBe(NEWER_FILE)
+  })
+
+  it('is moved aside when it is past the size, which the person may want to do too', () => {
+    const dir = dirOf()
+    writeFileSync(join(dir, IN_PROGRESS_FILE), ' '.repeat(MAX_FILE_BYTES + 1))
+    const store = open(dir)
+    expect(store.setAside().ok).toBe(true)
+    expect(existsSync(join(dir, IN_PROGRESS_FILE))).toBe(false)
+    expect(store.write([ended(1)])).toBe(true)
+  })
+
+  it('is not moved when it was mended meanwhile, and nothing is lost: it is read at the next start', () => {
+    const dir = dirOf()
+    foreign(dir)
+    const store = open(dir)
+    writeFileSync(join(dir, IN_PROGRESS_FILE), fileText([ended(1)]))
+    expect(store.setAside()).toEqual({ ok: false, reason: 'not-blocked' })
+    expect(readFileSync(join(dir, IN_PROGRESS_FILE), 'utf8')).toBe(fileText([ended(1)]))
+  })
+
+  it('offers nothing to set aside when nothing is blocked, and when the file could not be read', () => {
+    const dir = dirOf()
+    const fine = open(dir)
+    expect(fine.canSetAside()).toBe(false)
+    expect(fine.setAside()).toEqual({ ok: false, reason: 'not-blocked' })
+    const unreadable = dirOf()
+    mkdirSync(join(unreadable, IN_PROGRESS_FILE))
+    expect(open(unreadable).canSetAside()).toBe(false)
+  })
+
+  it('lists the copies of the folder when asked, not as they were at the start', () => {
+    const dir = dirOf()
+    foreign(dir)
+    const store = open(dir)
+    expect(store.aside()).toHaveLength(1)
+    rmSync(join(dir, copiesOf(dir)[0] as string))
+    expect(store.aside()).toEqual([])
+  })
+
+  it('names the copy it keeps only once, however many times the file is opened while it stays', () => {
+    const dir = dirOf()
+    foreign(dir)
+    open(dir)
+    open(dir)
+    expect(copiesOf(dir)).toHaveLength(1)
   })
 })
 
@@ -267,16 +382,19 @@ describe('a payment with a member this build does not know, at any depth', () =>
   })
 })
 
-describe('a file of payments with a member written twice', () => {
-  it('is set aside whole, so the earlier payments are in a copy and not erased at the next save', () => {
+describe('a payment written with a member twice', () => {
+  it('is kept unread, byte for byte, and never acted on, when the repeat is inside the record', () => {
     const dir = dirOf()
-    const text = `{"version":1,"payments":[${JSON.stringify(asWritten(1))}],"payments":[${JSON.stringify(asWritten(2))}]}`
-    writeFileSync(join(dir, IN_PROGRESS_FILE), text)
+    const good = JSON.stringify(JSON.parse(fileText([ended(1)])).payments[0])
+    const doubled = good.replace(/^\{/, '{"amount":"1.00",')
+    const deeper = JSON.stringify(JSON.parse(fileText([ended(2)])).payments[0]).replace('"state":"failed"', '"state":"failed","state":"broadcast"')
+    seed(dir, [good, doubled.replace(idOf(1), idOf(3)), deeper])
     const store = open(dir)
-    expect(store.loaded.whole).toBe(true)
-    const copies = readdirSync(dir).filter((name) => name.startsWith(IN_PROGRESS_ASIDE_PREFIX))
-    expect(copies).toHaveLength(1)
-    expect(readFileSync(join(dir, copies[0] as string), 'utf8')).toBe(text)
+    expect(store.loaded.payments.map((payment) => payment.id)).toEqual([idOf(1)])
+    expect(store.kept()).toBe(2)
+    expect(store.keptKinds()).toEqual(['unread', 'unread'])
+    expect(store.write(store.loaded.payments)).toBe(true)
+    expect(rowsOf(dir)).toContain(deeper)
   })
 })
 
@@ -317,12 +435,15 @@ describe('a file of payments set aside as a whole', () => {
     expect(open(dirOf()).asideName()).toBeUndefined()
   })
 
-  it('is told when it is a file past the size it is read at, which is never read into memory', () => {
+  it('is told when the person sets a file past the size it is read at aside, in the same fixed words', () => {
     const dir = dirOf()
     writeFileSync(join(dir, IN_PROGRESS_FILE), ' '.repeat(MAX_FILE_BYTES + 1))
     const notes: StoreProblem[] = []
-    open(dir, notes)
+    const store = open(dir, notes)
+    notes.length = 0
+    store.setAside()
     expect(notes.map((note) => note.code)).toEqual(['in-progress-set-aside'])
+    expect(notes[0]?.summary).not.toContain('newer version reads')
   })
 })
 

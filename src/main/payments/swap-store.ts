@@ -2,11 +2,13 @@
 // and the next unused index of the refund keys. A swap's refund is built from its record alone, so a record is written whole and
 // atomically (`writeFileAtomic`) before `save` returns, and a refund index is written before `takeIndex` returns, so a restart can never
 // hand a key out twice. The file is untrusted input: every field is checked against the shape this version writes, a record that does not
-// fit stays in the file as the file has it, through every save, with the keys it does not know and the file's own, and is never acted on; a
-// file that is not a version this one reads is set aside whole. Version 1 is read too: its swaps have no refund address and refund to the
+// fit stays in the file as the file has it, through every save, with the keys it does not know and the file's own, and is never acted on. A
+// file of a version or a shape this one does not read is copied beside itself and left where it is: the store is blocked, answering on the side of
+// doubt, until the person sets it aside or it is mended. Bytes that are no JSON at all are copied, the copy read back, and the store goes on with none.
+// Version 1 is read too: its swaps have no refund address and refund to the
 // address that funded their lockup; the file is written as version 2. A record takes the address its refund pays once, when the refund falls
 // due, and the file is written before the refund is signed.
-import { mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import type { BoltzNetwork, BoltzSwapRecord, SwapStore } from '../../payments/facilitators/boltz.js'
@@ -14,8 +16,9 @@ import { refundAddressFits } from '../../payments/facilitators/boltz-record.js'
 import { composeKept, keepsName, NO_KEPT, scanKept, writtenList } from '../integrations/kept-list.js'
 import type { KeptLayout, KeptShape, Written } from '../integrations/kept-list.js'
 import { unknownMembers } from '../integrations/unread-rows.js'
-import { keptWords, legacyItems, moveAside, repeatsMember, withoutBom } from './kept-file.js'
-import type { StoreProblem } from './kept-file.js'
+import { asideCopiesOf, copyVerified, findFile, isJson, keptWords, legacyItems, moveAsideKeeping, repeatsMember, sameJson } from './kept-file.js'
+import type { SetAsideResult, StoreProblem } from './kept-file.js'
+import { copyBeside } from '../integrations/stored-file.js'
 
 export const SWAP_FILE = 'boltz-swaps.json'
 /** The version of the file this build writes; version 1, which had no refund address in a record, is read as well. */
@@ -42,11 +45,15 @@ export interface BoltzSwapStore extends SwapStore {
   find: (address: string) => KeptSwap | undefined
   /** The next unused refund index; the index after it is on disk when this returns. Throws when it could not be written. */
   takeIndex: () => number
-  /** Why the file is left as it is, when it could be neither read nor set aside: no swap is known then, and nothing is written over the file. It is read again from time to time, and this is undefined once it can be. */
+  /** Why the file is left as it is, when it cannot be used: no swap is known then, and nothing is written over the file. It is read again from time to time, and this is undefined once it can be. */
   blocked: () => string | undefined
+  /** Whether the file is blocked because it is a file this version does not read, which the person may set aside: a file that could not be read at all cannot be moved by the store. */
+  canSetAside: () => boolean
+  /** The person's choice to move a file this version does not read aside, keeping it under a name of its own, and go on with none. The swaps in it are not followed or refunded by this version. */
+  setAside: () => SetAsideResult
   /** How many records of the file are kept as it has them because this version does not read them: none is found, refunded or counted. */
   kept: () => number
-  /** The names, in the folder of the file, of the copies of it that were set aside because it could not be read as a whole: a swap that was only in one is found by no refund of this version. */
+  /** The names, in the folder of the file, of the copies of it kept beside it because it could not be read as a whole, read from the folder when asked: a swap that was only in one is found by no refund of this version. */
   aside: () => readonly string[]
   /** Marks swap `id` as over (paid, or refunded), so its record may be dropped when the file is full. */
   settle: (id: string) => void
@@ -79,12 +86,12 @@ export interface SwapStoreOptions {
 
 /** The words of a report when the swaps file has grown to the size it is read at and a write would pass it. */
 export const SWAPS_FULL_WORDS = 'Orivon\'s file of Lightning swaps is as large as it is read at, so it starts no swap until some of what it holds can be taken out.'
-/** The words of a report when the swaps file was set aside as a whole. */
-export const SWAPS_ASIDE_WORDS = 'Orivon could not read its file of Lightning swaps as a whole, so it kept the file as a copy beside it and went on with none. A swap that was only in the copy is not refunded by this version: keep the copy.'
-/** The words of a report when copies of the swaps file, set aside earlier, are kept beside it. */
-export const swapsAsideCopiesWords = (count: number): string => `Orivon keeps ${String(count)} ${count === 1 ? 'copy' : 'copies'} of its file of Lightning swaps that it could not read as a whole. A swap that was only in ${count === 1 ? 'it' : 'one'} is not refunded by this version: keep ${count === 1 ? 'it' : 'them'}.`
+/** The words of a report when the swaps file was bytes that are no JSON: a copy was kept and the store went on with none. */
+export const SWAPS_ASIDE_WORDS = 'Orivon\'s file of Lightning swaps is not a file it can read at all, so it kept a copy of it beside it and went on with none. A swap that was only in it is not refunded by this version. The copy is not read by any version: it can be mended by hand.'
+/** The words of a report when copies of the swaps file are kept beside it. */
+export const swapsAsideCopiesWords = (count: number): string => `Orivon keeps ${String(count)} ${count === 1 ? 'copy' : 'copies'} of its file of Lightning swaps that it did not read as a whole. A swap that was only in ${count === 1 ? 'it' : 'one'} is not refunded by this version. No version reads ${count === 1 ? 'it' : 'them'} where ${count === 1 ? 'it is' : 'they are'}: put ${count === 1 ? 'it' : 'one'} back as boltz-swaps.json while Orivon is closed to use it again.`
 /** The words of a report when the swaps file is left as it is. */
-export const SWAPS_BLOCKED_WORDS = 'Orivon could not read or set aside its file of Lightning swaps, so it writes nothing over it; Lightning payments and refunds wait until it can.'
+export const SWAPS_BLOCKED_WORDS = 'Orivon cannot use its file of Lightning swaps (it is a file this version does not read, or could not be read), so it writes nothing over it; Lightning payments wait and a swap is neither followed nor refunded until it can. A newer version may read it; the Payments list can set it aside.'
 /** How long a file that could not be read waits before it is read again. */
 export const SWAP_READ_AGAIN_MS = 60_000
 
@@ -119,6 +126,29 @@ export function readSwap (value: unknown): KeptSwap | undefined {
   if (account !== undefined && (typeof account !== 'string' || account.length > MAX_ACCOUNT_CHARS)) return undefined
   const named = typeof account === 'string' && account !== '' ? account : undefined
   return { id, network: network as BoltzNetwork, createdAt, invoice, paymentHash, invoiceSats, refundIndex, refundPublicKey, ...(named === undefined ? {} : { account: named }), ...(typeof refundAddress === 'string' && typeof refundAddressPath === 'string' ? { refundAddress, refundAddressPath } : {}), claimPublicKey, timeoutBlockHeight, expectedAmount, address, internalKey, merkleRoot, outputKey, claimLeaf, refundLeaf, ...(settledAt === undefined ? {} : { settledAt }) }
+}
+
+/** `name` cut to the longest this version reads, between characters; undefined when nothing is left. */
+function cutName (name: string): string | undefined {
+  let cut = ''
+  for (const character of name) {
+    if (cut.length + character.length > MAX_ACCOUNT_CHARS) break
+    cut += character
+  }
+  return cut === '' ? undefined : cut
+}
+
+/**
+ * The record as it is written, or undefined when this version would not read it back. An Account name past what is read is cut, since it only words a line for the
+ * person; any other field that fails the reading is a record that no refund could be built from at the next start, so it is not made.
+ */
+function writableSwap (record: KeptSwap): KeptSwap | undefined {
+  const { account, ...rest } = record
+  const name = account === undefined ? undefined : cutName(account)
+  const next: KeptSwap = name === undefined ? rest : { ...rest, account: name }
+  const written: unknown = JSON.parse(JSON.stringify(next))
+  const back = readSwap(written)
+  return back !== undefined && sameJson(JSON.parse(JSON.stringify(back)), written) ? next : undefined
 }
 
 interface Loaded {
@@ -193,15 +223,6 @@ function readFile (text: string): Loaded {
   return { swaps: records, nextIndex: Math.max(parsed['nextIndex'] as number, spentBy(items)), layout, whole: false }
 }
 
-/** The names, in `dir`, of the copies of the swaps file that were set aside, oldest first. */
-function asideCopies (dir: string): string[] {
-  try {
-    return readdirSync(dir).filter((name) => name.startsWith(SWAP_ASIDE_PREFIX)).sort()
-  } catch {
-    return []
-  }
-}
-
 /** Whether a kept item is the record of `swap` written again: the same address and the same payment hash, which no other lockup shares. */
 function repeatsSwap (text: string, swap: KeptSwap): boolean {
   try {
@@ -220,22 +241,22 @@ export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
   let nextIndex = 0
   // The records of the file this version does not read, where they stand among the ones it does, and the keys of the file and of its records it does not know.
   let layout: KeptLayout = NO_KEPT
-  // Set when a file is there that could be neither read nor set aside: the store does not know what it holds, and a write would replace it.
-  let blocked: { readonly why: string, readonly code: string } | undefined
+  // Set when a file is there that this version cannot use: the store does not know what it holds, and a write would replace it. `foreign` is a file the person may set aside.
+  let blocked: { readonly why: string, readonly code: string, readonly foreign: boolean } | undefined
   let triedAt = options.now()
-  /** The copies of the file set aside, in this folder: found at the start, and added to as one is made. */
-  let copies: string[] = dir === undefined ? [] : asideCopies(dir)
-  /** Whether a report was told of a copy already, so that one set aside now is not told twice. */
+  /** Whether a report was told of a copy already, so that one made now is not told twice. */
   let reported = false
+
+  const copies = (): string[] => asideCopiesOf(dir, SWAP_ASIDE_PREFIX)
 
   const note = (): void => {
     if (blocked !== undefined) options.noteProblem?.({ summary: SWAPS_BLOCKED_WORDS, code: blocked.code, detail: blocked.why })
   }
 
   /** Said once for as long as the state stays the same: a read that fails again each wait adds no line. */
-  const block = (why: string, code: string): void => {
+  const block = (why: string, code: string, foreign: boolean): void => {
     const same = blocked?.code === code && blocked.why === why
-    blocked = { why, code }
+    blocked = { why, code, foreign }
     if (same) return
     log(`[payments] ${why}`)
     note()
@@ -249,38 +270,34 @@ export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
     options.noteProblem?.({ summary: keptWords('Orivon\'s file of Lightning swaps', count), code: 'kept-records', detail: SWAP_FILE })
   }
 
-  /** Reads the file and takes up what it holds; leaves `blocked` set, and the store as it was, when it can be neither read nor set aside. */
+  /** Reads the file and takes up what it holds; leaves `blocked` set, and the store as it was, when it cannot be used. */
   function load (): void {
     if (dir === undefined) return
     const path = join(dir, SWAP_FILE)
-    let text: string | undefined
-    try {
-      if (statSync(path).size > MAX_SALVAGE_BYTES) {
-        block('the swaps file is too large to read the refund keys it used, so it is left as it is', 'swaps-too-large')
-        return
-      }
-      text = withoutBom(readFileSync(path, 'utf8'))
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-        block(`the swaps file could not be read: ${(error as Error).message}`, 'swaps-unreadable')
-        return
-      }
+    const found = findFile(path, MAX_SALVAGE_BYTES, 'the swaps file')
+    if (found.kind === 'unusable') {
+      block(`${found.why}, so it is left as it is`, found.code === 'too-large' ? 'swaps-too-large' : 'swaps-unreadable', false)
+      return
     }
-    if (text !== undefined) {
-      const loaded = readFile(text)
-      if (loaded.whole) {
-        // A key taken while the file was out of reach was never handed out, and is spent all the same: the counter never goes back.
-        nextIndex = Math.max(loaded.nextIndex, nextIndex)
+    if (found.kind === 'text') {
+      const loaded = readFile(found.text)
+      if (loaded.whole && !isJson(found.text)) {
+        // Bytes that are no JSON at all: a copy, read back, and the store goes on with none. The counter never goes back, and jumps when it cannot be read.
         try {
-          const aside = moveAside(dir, SWAP_FILE, SWAP_ASIDE_PREFIX, options.now())
-          log(`[payments] the swaps file was not one this version wrote, and was kept as ${aside}`)
-          copies = [...copies, aside].sort()
-          options.noteProblem?.({ summary: SWAPS_ASIDE_WORDS, code: 'swaps-set-aside', detail: aside })
+          const copy = copyVerified(path, SWAP_ASIDE_PREFIX, options.now())
+          nextIndex = Math.max(loaded.nextIndex, nextIndex)
+          log(`[payments] the swaps file is not JSON, and a copy of it is kept as ${copy}`)
+          options.noteProblem?.({ summary: SWAPS_ASIDE_WORDS, code: 'swaps-set-aside', detail: copy })
           reported = true
         } catch (error) {
-          block(`the swaps file could not be set aside: ${(error as Error).message}`, 'swaps-not-set-aside')
+          block(`the swaps file is not JSON and no copy of it could be kept: ${(error as Error).message}`, 'swaps-not-copied', false)
           return
         }
+      } else if (loaded.whole) {
+        // A version or a shape this one does not read, a file past the size it reads, or a member written twice: a newer version may read it, so it stays where it is.
+        try { copyBeside(path, SWAP_ASIDE_PREFIX, String(options.now())) } catch (error) { log(`[payments] no copy of the swaps file could be kept: ${(error as Error).message}`) }
+        block('the swaps file is not one this version reads, so it is left as it is', 'swaps-foreign', true)
+        return
       } else {
         swaps = [...loaded.swaps]
         nextIndex = Math.max(loaded.nextIndex, nextIndex)
@@ -292,7 +309,7 @@ export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
     blocked = undefined
   }
 
-  /** A file that could not be read is read again, no sooner than the wait: a start-up lock (an antivirus scan, a sync client) passes, and Lightning is usable without a restart. */
+  /** A file that could not be used is read again, no sooner than the wait: a start-up lock (an antivirus scan, a sync client) passes, a mended file is read, and Lightning is usable without a restart. */
   function readAgain (): void {
     if (blocked === undefined) return
     const at = options.now()
@@ -302,7 +319,7 @@ export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
   }
 
   load()
-  if (!reported && copies.length > 0) options.noteProblem?.({ summary: swapsAsideCopiesWords(copies.length), code: 'swaps-aside-copies', detail: SWAP_FILE })
+  if (!reported && copies().length > 0) options.noteProblem?.({ summary: swapsAsideCopiesWords(copies().length), code: 'swaps-aside-copies', detail: SWAP_FILE })
 
   /**
    * Writes the file whole with `next` and the records it keeps, and only then takes them up; throws, taking up nothing, when the disk refuses, when the file there
@@ -343,7 +360,32 @@ export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
       readAgain()
       return layout.kept.length
     },
-    aside: () => copies,
+    aside: copies,
+    canSetAside: () => {
+      readAgain()
+      return blocked?.foreign === true
+    },
+    setAside () {
+      if (dir === undefined || blocked?.foreign !== true) return { ok: false, reason: 'not-blocked' }
+      const path = join(dir, SWAP_FILE)
+      const found = findFile(path, MAX_SALVAGE_BYTES, 'the swaps file')
+      if (found.kind !== 'text') return { ok: false, reason: 'not-moved' }
+      // The file was mended since: it is read as it now is, and nothing is moved.
+      if (!readFile(found.text).whole) { load(); return { ok: false, reason: 'not-blocked' } }
+      try {
+        const copy = moveAsideKeeping(dir, SWAP_FILE, SWAP_ASIDE_PREFIX, copies(), options.now())
+        // A key taken while the file was out of reach was never handed out, and is spent all the same; the counter never goes back, and jumps when the file's own cannot be read.
+        nextIndex = Math.max(usedIndexes(found.text), nextIndex)
+        swaps = []
+        layout = NO_KEPT
+        blocked = undefined
+        log(`[payments] the swaps file was set aside by the person and is kept as ${copy}`)
+        return { ok: true, copy }
+      } catch (error) {
+        log(`[payments] the swaps file could not be set aside: ${(error as Error).message}`)
+        return { ok: false, reason: 'not-moved' }
+      }
+    },
     takeIndex () {
       readAgain()
       if (nextIndex > MAX_INDEX) throw new RangeError('the refund keys are used up')
@@ -353,8 +395,10 @@ export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
       commit(swaps, layout)
       return index
     },
-    save: async (record) => {
+    save: async (made) => {
       readAgain()
+      const record = writableSwap(made)
+      if (record === undefined) throw new Error('the swap would not be read back by this version, so it is not made')
       if (swaps.some((swap) => swap.id === record.id || swap.address === record.address)) throw new Error('a swap with this id or address is already kept')
       if (keepsName(layout, record.id)) throw new Error('a record with this id is kept as the file has it, so no swap is made beside it')
       let next = [...swaps]

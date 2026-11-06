@@ -7,6 +7,7 @@ import { PAYMENT_TYPES } from '../../payments/types.js'
 import type { PaymentType } from '../../payments/types.js'
 import { parseRule, SETTABLE_RULE_KINDS } from './payment-rules-store.js'
 import type { PaymentRulesStore, RuleChange, RulesDoubt } from './payment-rules-store.js'
+import type { SetAsideResult } from './kept-file.js'
 
 export interface PaymentRulesSettings {
   /** The rules the person set and this version reads. The opaque rule that stands for ones it cannot read is not among them: `unread` says so. */
@@ -17,6 +18,8 @@ export interface PaymentRulesSettings {
   readonly shielding: () => readonly string[]
   /** Sets the rule of `kind` for `paymentType`, or clears it when `rule` is undefined. Every argument is a page's word and is checked here. */
   readonly set: (paymentType: unknown, kind: unknown, rule: unknown) => RuleChange
+  /** Moves aside a rules file this version does not read, keeping it under a name of its own, and goes on with no rules. The caller asks the person first. */
+  readonly setAside: () => SetAsideResult
 }
 
 export interface PaymentRulesSettingsDeps {
@@ -39,6 +42,7 @@ export function createPaymentRulesSettings (deps: PaymentRulesSettingsDeps): Pay
   return {
     rules: () => withoutUnread(deps.store.rules()),
     unread: deps.store.unread,
+    setAside: deps.store.setAside,
     shielding: deps.shielding,
     set (paymentType, kind, rule) {
       if (!isPaymentType(paymentType) || !isKind(kind)) return 'invalid'

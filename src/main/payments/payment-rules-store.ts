@@ -2,11 +2,13 @@
 // untrusted text and written whole and atomically after each change. A rule this build cannot read (one that does not hold, a second of a kind, one with a
 // member it does not know), a type that holds no list, a type or a key of the file it does not know stay in the file as written through every change.
 // A rule that is not read is not off: the rules of a type that keeps one, and of every type when the file as a whole is in doubt, hold one opaque rule that
-// breaks every route, so that a rule this build cannot judge refuses and never allows. A store built without a path keeps everything in memory, which is
-// what a private session gets: payments are not available there, and a rule set in one must not outlive it.
+// breaks every route, so that a rule this build cannot judge refuses and never allows. A file of a version or a shape this build does not read, or that
+// writes a member twice, is copied beside itself and left where it is: the store is blocked, changes no rule, and holds the opaque rule in every type until the
+// file is mended or the person sets it aside. Bytes that are no JSON at all are copied, the copy read back, and the store goes on with no rules. A store built
+// without a path keeps everything in memory, which is what a private session gets: payments are not available there, and a rule set in one must not outlive it.
 
 import { mkdirSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import type { PaymentRules, Rule, RuleKind } from '../../payments/rules.js'
 import { RULE_KINDS } from '../../payments/rules.js'
@@ -14,13 +16,16 @@ import { PAYMENT_TYPES } from '../../payments/types.js'
 import type { PaymentType } from '../../payments/types.js'
 import { composeKept, NO_KEPT, scanKept, writtenList } from '../integrations/kept-list.js'
 import type { KeptLayout, KeptShape } from '../integrations/kept-list.js'
-import { isRecord, MAX_FILE_BYTES, readStoredFile } from '../integrations/stored-file.js'
+import { copyBeside, isRecord, MAX_FILE_BYTES } from '../integrations/stored-file.js'
 import type { Log } from '../integrations/stored-file.js'
 import { rawMembers, unknownMembers } from '../integrations/unread-rows.js'
-import { keptWords, memberValueText, repeatsMember } from './kept-file.js'
-import type { StoreProblem } from './kept-file.js'
+import { asideCopiesOf, copyVerified, findFile, isJson, keptWords, memberValueText, moveAsideKeeping, repeatsMember } from './kept-file.js'
+import type { SetAsideResult, StoreProblem } from './kept-file.js'
 
 const FILE_VERSION = 1
+const RULES_FILE = 'rules.json'
+/** What a copy of the rules file is called, followed by a time. */
+export const RULES_ASIDE_PREFIX = `${RULES_FILE}.unreadable-`
 const MAX_FACILITATORS = 32
 const MAX_ID_LENGTH = 1024
 
@@ -42,8 +47,12 @@ export type RuleChange = 'saved' | 'invalid' | 'not-saved'
 export interface RulesDoubt {
   /** How many rules of each type the file keeps unread: a rule, a repeat, or a member that holds no list. */
   readonly kept: Readonly<Record<PaymentType, number>>
-  /** The file as a whole is in doubt (set aside, left as it is, or with a member beside its rules): every type holds the opaque rule. */
+  /** The file as a whole is in doubt (left as it is, or with a member beside its rules): every type holds the opaque rule. */
   readonly whole: boolean
+  /** The file is a file this version does not read, which the person may set aside. */
+  readonly canSetAside: boolean
+  /** The copies of the file kept beside it, read from the folder when asked. */
+  readonly aside: readonly string[]
 }
 
 export interface PaymentRulesStore {
@@ -56,6 +65,8 @@ export interface PaymentRulesStore {
    * `saved`: `invalid` for a rule this store would not read back, `not-saved` when the file could not be written.
    */
   set: (paymentType: PaymentType, kind: RuleKind, rule: unknown) => RuleChange
+  /** The person's choice to move a file this version does not read aside, keeping it under a name of its own, and go on with no rules. */
+  setAside: () => SetAsideResult
 }
 
 export const paymentRulesPath = (userData: string): string => join(userData, 'payments', 'rules.json')
@@ -101,7 +112,9 @@ function readStoredRule (value: unknown): Rule | undefined {
 }
 
 /** The words of a report when the file cannot be written over. */
-export const RULES_BLOCKED_WORDS = 'Orivon could not read or set aside its file of payment rules, or cannot read the rules in it, so it changes no rule and writes nothing over it.'
+export const RULES_BLOCKED_WORDS = 'Orivon cannot use its file of payment rules (it is a file this version does not read, or could not be read), so it changes no rule and writes nothing over it; every route is treated as breaking a rule until the file is mended or set aside. A newer version may read it; the rules page can set it aside.'
+/** The words of a report when the file was bytes that are no JSON: a copy was kept and the store went on with no rules. */
+export const RULES_ASIDE_WORDS = 'Orivon\'s file of payment rules is not a file it can read at all, so it kept a copy of it beside it and went on with no rules. The copy is read by no version: it can be mended by hand.'
 /** The words of a report when the file has grown to the size it is read at and a change would pass it. */
 export const RULES_FULL_WORDS = 'Orivon\'s file of payment rules is as large as it is read at, so it changes no rule until some of what it holds can be taken out.'
 
@@ -166,63 +179,98 @@ const copyOf = (lists: Lists): PaymentRules => ({
 const copyRule = (rule: Rule): Rule => rule.kind === 'only-facilitators' ? { kind: 'only-facilitators', ids: [...rule.ids] } : { ...rule }
 
 
+type Judged = { readonly kind: 'foreign', readonly why: string, readonly code: string } | { readonly kind: 'ok', readonly file: Readonly<Record<string, unknown>> }
+
+/** Whether the text, which is JSON, is a rules file of this version that can be taken up, or why it stays where it is. */
+function judge (text: string): Judged {
+  const file: unknown = JSON.parse(text)
+  if (!isRecord(file) || file['version'] !== FILE_VERSION) return { kind: 'foreign', why: 'the payment rules file is not a version this version reads, so it is left as it is', code: 'rules-foreign' }
+  // Rules in a form this build does not read are neither used nor written over, since the first change would replace them.
+  if (file['rules'] !== undefined && !isRecord(file['rules'])) return { kind: 'foreign', why: 'the payment rules are in a form this version does not read, so the file is left as it is', code: 'rules-unreadable-form' }
+  // A member written twice reads as its last, and the first would be gone at the first change.
+  if (repeatsMemberOf(text)) return { kind: 'foreign', why: 'the payment rules file writes a member twice, so it is left as it is', code: 'rules-repeated-member' }
+  return { kind: 'ok', file }
+}
+
 export interface PaymentRulesStoreOptions {
   /** Where the rules are kept, or null to keep them in memory only. */
   readonly path: string | null
   readonly log?: Log
-  /** Told what a report is to say: how many records the file keeps as it has them, that it is set aside, left as it is, or full. */
+  /** Told what a report is to say: how many records the file keeps as it has them, that it is blocked, copied, or full. */
   readonly noteProblem?: (problem: StoreProblem) => void
+  /** The clock a copy is named by. */
+  readonly now?: () => number
 }
 
 export function createPaymentRulesStore (options: PaymentRulesStoreOptions): PaymentRulesStore {
   const { path } = options
   const log = options.log ?? ((message: string) => { console.warn(message) })
+  const now = options.now ?? Date.now
   const note = (summary: string, code: string, detail: string): void => { options.noteProblem?.({ summary, code, detail }) }
   let lists = emptyLists()
   let layouts = noLayouts()
   let junk: ReadonlyMap<PaymentType, string> = new Map()
   let rest: ReadonlyMap<string, string> = new Map()
   let top = ''
-  let blocked: string | undefined
-  /** The file was set aside in this launch: the rules in it are in a copy this version does not read. */
-  let setAside = false
-  if (path !== null) {
-    const read = readStoredFile(path, FILE_VERSION, log)
-    if (read.kind === 'read' && read.file['rules'] !== undefined && !isRecord(read.file['rules'])) {
-      // Rules in a form this build does not read: they are neither used nor written over, since the first change would replace them. Every type is in doubt.
-      blocked = 'the payment rules are in a form this version does not read'
-      log(`[payments] ${blocked}`)
-      note(RULES_BLOCKED_WORDS, 'rules-unreadable-form', blocked)
-    } else if (read.kind === 'read' && repeatsMemberOf(read.text)) {
-      // A member written twice reads as its last, and the first would be gone at the first change: the file is left as it is, with every type in doubt.
-      blocked = 'the payment rules file writes a member twice'
-      log(`[payments] ${blocked}`)
-      note(RULES_BLOCKED_WORDS, 'rules-repeated-member', blocked)
-    } else if (read.kind === 'read') {
-      const opened = openRules(read.file, read.text)
-      lists = opened.lists
-      layouts = opened.layouts
-      junk = opened.junk
-      rest = opened.rest
-      top = opened.top
-      const count = keptIn(opened)
-      if (count > 0) {
-        log(`[payments] ${String(count)} records of the payment rules file cannot be read by this version and are kept as the file has them`)
-        note(keptWords('Orivon\'s file of payment rules', count), 'kept-records', 'rules.json')
+  /** Set when the file is there and this version cannot use it: `foreign` is a file the person may set aside. */
+  let blocked: { readonly why: string, readonly foreign: boolean } | undefined
+  const copies = (): string[] => asideCopiesOf(path === null ? undefined : dirname(path), RULES_ASIDE_PREFIX)
+
+  const block = (why: string, code: string, foreign: boolean): void => {
+    blocked = { why, foreign }
+    log(`[payments] ${why}`)
+    note(RULES_BLOCKED_WORDS, code, why)
+  }
+  /** A file this version does not read stays where it is, with a copy beside it when one can be made, and the person may set it aside. */
+  const foreign = (why: string, code: string): void => {
+    if (path !== null) {
+      try { copyBeside(path, RULES_ASIDE_PREFIX, String(now())) } catch (error) { log(`[payments] no copy of the payment rules file could be kept: ${(error as Error).message}`) }
+    }
+    block(why, code, true)
+  }
+
+  function load (): void {
+    if (path === null) return
+    const found = findFile(path, MAX_FILE_BYTES, 'the payment rules file')
+    if (found.kind === 'absent') return
+    if (found.kind === 'unusable') {
+      if (found.code === 'too-large') foreign(`${found.why}, so it is left as it is`, 'rules-too-large')
+      else block(`${found.why}, so it is left as it is`, 'rules-unreadable', false)
+      return
+    }
+    if (!isJson(found.text)) {
+      try {
+        const copy = copyVerified(path, RULES_ASIDE_PREFIX, now())
+        log(`[payments] the payment rules file is not JSON, and a copy of it is kept as ${copy}`)
+        note(RULES_ASIDE_WORDS, 'rules-set-aside', copy)
+      } catch (error) {
+        block(`the payment rules file is not JSON and no copy of it could be kept: ${(error as Error).message}`, 'rules-not-copied', false)
       }
-    } else if (read.kind === 'unreadable') {
-      blocked = read.kept ? undefined : 'the payment rules file could not be read'
-      setAside = read.kept
-      note(read.kept ? 'Orivon could not read its file of payment rules as a whole, so no rule is in force; a copy of the file was kept beside it.' : RULES_BLOCKED_WORDS, read.kept ? 'rules-set-aside' : 'rules-blocked', 'rules.json')
+      return
+    }
+    const judged = judge(found.text)
+    if (judged.kind === 'foreign') return foreign(judged.why, judged.code)
+    const file = judged.file
+    const opened = openRules(file, found.text)
+    lists = opened.lists
+    layouts = opened.layouts
+    junk = opened.junk
+    rest = opened.rest
+    top = opened.top
+    const count = keptIn(opened)
+    if (count > 0) {
+      log(`[payments] ${String(count)} records of the payment rules file cannot be read by this version and are kept as the file has them`)
+      note(keptWords('Orivon\'s file of payment rules', count), 'kept-records', RULES_FILE)
     }
   }
+  load()
 
   /** Writes the file for `next`, and takes up what it keeps once it is on disk. False when it could not be written, and nothing changed. */
   const write = (next: Lists, nextLayouts: Layouts, nextJunk: ReadonlyMap<PaymentType, string>): boolean => {
     if (path === null) return true
     if (blocked !== undefined) {
-      log('[payments] the payment rules file could not be read and is not written over')
-      note(RULES_BLOCKED_WORDS, 'rules-blocked', blocked)
+      log('[payments] the payment rules file cannot be used and is not written over')
+      note(RULES_BLOCKED_WORDS, 'rules-blocked', blocked.why)
       return false
     }
     try {
@@ -247,8 +295,8 @@ export function createPaymentRulesStore (options: PaymentRulesStoreOptions): Pay
     }
   }
 
-  /** The whole file is in doubt: left as it is, set aside in this launch, or with a member beside its rules that may be a rule for every type. */
-  const whole = (): boolean => blocked !== undefined || setAside || top !== ''
+  /** The whole file is in doubt: left as it is, or with a member beside its rules that may be a rule for every type. */
+  const whole = (): boolean => blocked !== undefined || top !== ''
   /** How many members of a type the file keeps as it has them, which is how many rules of it this version cannot read. */
   const unreadIn = (type: PaymentType): number => layouts[type].kept.length + (junk.has(type) ? 1 : 0)
   const withDoubt = (type: PaymentType, list: readonly Rule[]): readonly Rule[] => whole() || unreadIn(type) > 0 ? [...list, UNREAD] : list
@@ -258,7 +306,7 @@ export function createPaymentRulesStore (options: PaymentRulesStoreOptions): Pay
       const held = copyOf(lists)
       return { ethereum: withDoubt('ethereum', held.ethereum), 'bitcoin-onchain': withDoubt('bitcoin-onchain', held['bitcoin-onchain']), lightning: withDoubt('lightning', held.lightning) }
     },
-    unread: () => ({ whole: whole(), kept: { ethereum: unreadIn('ethereum'), 'bitcoin-onchain': unreadIn('bitcoin-onchain'), lightning: unreadIn('lightning') } }),
+    unread: () => ({ whole: whole(), canSetAside: blocked?.foreign === true, aside: copies(), kept: { ethereum: unreadIn('ethereum'), 'bitcoin-onchain': unreadIn('bitcoin-onchain'), lightning: unreadIn('lightning') } }),
     set (paymentType, kind, rule) {
       if (!PAYMENT_TYPES.includes(paymentType) || !SETTABLE_RULE_KINDS.includes(kind)) return 'invalid'
       const parsed = rule === undefined ? undefined : parseRule(rule)
@@ -275,6 +323,31 @@ export function createPaymentRulesStore (options: PaymentRulesStoreOptions): Pay
       lists = next
       junk = nextJunk
       return 'saved'
+    },
+    setAside () {
+      if (path === null || blocked?.foreign !== true) return { ok: false, reason: 'not-blocked' }
+      const found = findFile(path, MAX_FILE_BYTES, 'the payment rules file')
+      if (found.kind === 'absent' || (found.kind === 'unusable' && found.code === 'unreadable')) return { ok: false, reason: 'not-moved' }
+      // The file was mended since: it is taken up as it now is, and nothing is moved.
+      if (found.kind === 'text' && isJson(found.text) && judge(found.text).kind === 'ok') {
+        blocked = undefined
+        load()
+        return { ok: false, reason: 'not-blocked' }
+      }
+      try {
+        const copy = moveAsideKeeping(dirname(path), basename(path), RULES_ASIDE_PREFIX, copies(), now())
+        lists = emptyLists()
+        layouts = noLayouts()
+        junk = new Map()
+        rest = new Map()
+        top = ''
+        blocked = undefined
+        log(`[payments] the payment rules file was set aside by the person and is kept as ${copy}`)
+        return { ok: true, copy }
+      } catch (error) {
+        log(`[payments] the payment rules file could not be set aside: ${(error as Error).message}`)
+        return { ok: false, reason: 'not-moved' }
+      }
     }
   }
 }

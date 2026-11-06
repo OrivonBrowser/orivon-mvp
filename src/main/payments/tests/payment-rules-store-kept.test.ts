@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -24,6 +24,8 @@ function write (userData: string, text: string): string {
 function open (userData: string, notes: StoreProblem[] = []): ReturnType<typeof createPaymentRulesStore> {
   return createPaymentRulesStore({ path: paymentRulesPath(userData), log: () => {}, noteProblem: (problem) => { notes.push(problem) } })
 }
+
+const copiesOf = (userData: string): string[] => readdirSync(join(userData, 'payments')).filter((name) => name.startsWith('rules.json.unreadable-'))
 
 const fileOf = (userData: string): { version: number, rules: Record<string, unknown> } & Record<string, unknown> => JSON.parse(readFileSync(paymentRulesPath(userData), 'utf8'))
 
@@ -219,8 +221,8 @@ describe('a type whose rules this version cannot all read', () => {
   it('says, for the rules page, how many of each type are kept unread, and whether the whole file is in doubt', () => {
     const userData = profile()
     write(userData, '{"version":1,"rules":{"ethereum":[{"kind":"later"},{"kind":"later-still"}],"lightning":"x"}}')
-    expect(open(userData).unread()).toEqual({ whole: false, kept: { ethereum: 2, 'bitcoin-onchain': 0, lightning: 1 } })
-    expect(open(profile()).unread()).toEqual({ whole: false, kept: { ethereum: 0, 'bitcoin-onchain': 0, lightning: 0 } })
+    expect(open(userData).unread()).toEqual({ whole: false, canSetAside: false, aside: [], kept: { ethereum: 2, 'bitcoin-onchain': 0, lightning: 1 } })
+    expect(open(profile()).unread()).toEqual({ whole: false, canSetAside: false, aside: [], kept: { ethereum: 0, 'bitcoin-onchain': 0, lightning: 0 } })
     const everywhere = profile()
     write(everywhere, '{"version":1,"rules":{},"more":1}')
     expect(open(everywhere).unread().whole).toBe(true)
@@ -240,6 +242,8 @@ describe('a rules file that writes a member twice', () => {
     expect(store.set('lightning', 'never-custodial', never)).toBe('not-saved')
     expect(readFileSync(path, 'utf8')).toBe(text)
     expect(notes.map((note) => note.code)).toContain('rules-repeated-member')
+    expect(copiesOf(userData)).toHaveLength(1)
+    expect(store.unread()).toMatchObject({ whole: true, canSetAside: true })
   })
 })
 
@@ -251,40 +255,123 @@ describe('a rules file that starts with a byte order mark', () => {
     const store = open(userData, notes)
     expect(store.rules()).toEqual({ ...NO_RULES, ethereum: [never] })
     expect(notes).toEqual([])
-    expect(existsSync(`${path}.corrupt`)).toBe(false)
+    expect(copiesOf(userData)).toEqual([])
     expect(store.set('lightning', 'never-custodial', never)).toBe('saved')
     expect(readFileSync(path, 'utf8').startsWith('{')).toBe(true)
   })
 })
 
-describe('a rules file that was set aside', () => {
-  it('puts every type in doubt for the launch it was set aside in, keeps a copy, tells a report, and lets the person choose rules over it', () => {
+describe('a rules file that is no JSON at all', () => {
+  it('is copied, the copy read back, and the store starts with no rules and takes a change: the file is the person\'s to mend, the copy keeps its bytes', () => {
     const userData = profile()
     const path = write(userData, '{ not json')
     const notes: StoreProblem[] = []
     const store = open(userData, notes)
-    expect(readFileSync(`${path}.corrupt`, 'utf8')).toBe('{ not json')
-    expect(store.rules()).toEqual(IN_DOUBT)
-    expect(store.unread().whole).toBe(true)
+    expect(readFileSync(join(userData, 'payments', copiesOf(userData)[0] as string), 'utf8')).toBe('{ not json')
+    expect(store.rules()).toEqual(NO_RULES)
+    expect(store.unread()).toMatchObject({ whole: false, canSetAside: false })
+    expect(store.unread().aside).toEqual(copiesOf(userData))
     expect(notes.map((note) => note.code)).toEqual(['rules-set-aside'])
+    expect(notes[0]?.summary).not.toContain(userData)
     expect(store.set('ethereum', 'never-custodial', never)).toBe('saved')
-    expect(store.rules().ethereum).toEqual([never, UNREAD])
     expect(open(userData).rules()).toEqual({ ...NO_RULES, ethereum: [never] })
+    expect(readFileSync(path, 'utf8')).toContain('never-custodial')
+    expect(readFileSync(join(userData, 'payments', copiesOf(userData)[0] as string), 'utf8')).toBe('{ not json')
+  })
+})
+
+describe('a rules file this version does not read', () => {
+  const NEWER = '{"version":2,"rules":{"ethereum":[{"kind":"never-custodial"}]}}'
+
+  it('stays blocked: no rule changes, nothing is written, every type holds the opaque rule, and a copy is kept beside the file', () => {
+    const userData = profile()
+    const path = write(userData, NEWER)
+    const notes: StoreProblem[] = []
+    const store = open(userData, notes)
+    expect(store.rules()).toEqual(IN_DOUBT)
+    expect(store.set('ethereum', 'never-custodial', never)).toBe('not-saved')
+    expect(store.set('lightning', 'max-fee', fee)).toBe('not-saved')
+    expect(readFileSync(path, 'utf8')).toBe(NEWER)
+    expect(copiesOf(userData)).toHaveLength(1)
+    expect(readFileSync(join(userData, 'payments', copiesOf(userData)[0] as string), 'utf8')).toBe(NEWER)
+    expect(store.unread()).toMatchObject({ whole: true, canSetAside: true })
+    expect(notes.map((note) => note.code)).toContain('rules-foreign')
+    expect(notes[0]?.summary).toContain('set it aside')
+    expect(open(userData).rules()).toEqual(IN_DOUBT)
+  })
+
+  it('is moved aside when the person says so: the copy is the file, listed, and the rules then start empty and take changes', () => {
+    const userData = profile()
+    const path = write(userData, NEWER)
+    const store = open(userData)
+    const result = store.setAside()
+    expect(result.ok).toBe(true)
+    expect(existsSync(path)).toBe(false)
+    expect(copiesOf(userData)).toHaveLength(1)
+    expect(readFileSync(join(userData, 'payments', copiesOf(userData)[0] as string), 'utf8')).toBe(NEWER)
+    expect(store.rules()).toEqual(NO_RULES)
+    expect(store.unread()).toMatchObject({ whole: false, canSetAside: false, aside: copiesOf(userData) })
+    expect(store.set('ethereum', 'max-fee', fee)).toBe('saved')
+    expect(open(userData).rules()).toEqual({ ...NO_RULES, ethereum: [fee] })
+    expect(readFileSync(join(userData, 'payments', copiesOf(userData)[0] as string), 'utf8')).toBe(NEWER)
+  })
+
+  it('is set aside when it is past the size it is read at too, and is never read into memory', () => {
+    const userData = profile()
+    const path = write(userData, ' '.repeat(MAX_FILE_BYTES + 1))
+    const store = open(userData)
+    expect(store.rules()).toEqual(IN_DOUBT)
+    expect(store.unread().canSetAside).toBe(true)
+    expect(store.setAside().ok).toBe(true)
+    expect(existsSync(path)).toBe(false)
+    expect(store.rules()).toEqual(NO_RULES)
+  })
+
+  it('is not moved when it was mended meanwhile: it is taken up as it now is, and nothing is lost', () => {
+    const userData = profile()
+    const path = write(userData, NEWER)
+    const store = open(userData)
+    writeFileSync(path, '{"version":1,"rules":{"ethereum":[{"kind":"never-custodial"}]}}')
+    expect(store.setAside()).toEqual({ ok: false, reason: 'not-blocked' })
+    expect(readFileSync(path, 'utf8')).toContain('never-custodial')
+    expect(store.rules()).toEqual({ ...NO_RULES, ethereum: [never] })
+  })
+
+  it('has nothing to set aside when the file reads, and none when it could not be read at all', () => {
+    const fine = open(profile())
+    expect(fine.setAside()).toEqual({ ok: false, reason: 'not-blocked' })
+    const userData = profile()
+    mkdirSync(paymentRulesPath(userData), { recursive: true })
+    const stuck = open(userData)
+    expect(stuck.rules()).toEqual(IN_DOUBT)
+    expect(stuck.unread().canSetAside).toBe(false)
+    expect(stuck.setAside()).toEqual({ ok: false, reason: 'not-blocked' })
+  })
+
+  it('lists the copies of the folder when asked, not as they were at the start', () => {
+    const userData = profile()
+    write(userData, NEWER)
+    const store = open(userData)
+    expect(store.unread().aside).toHaveLength(1)
+    rmSync(join(userData, 'payments', copiesOf(userData)[0] as string))
+    expect(store.unread().aside).toEqual([])
   })
 })
 
 describe('a rules file that can be neither read nor copied', () => {
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('puts every type in doubt, so no route of any type is payable without the person setting the rule aside', () => {
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('puts every type in doubt and writes nothing, so no route of any type is payable without the person setting the rule aside for a payment', () => {
     const userData = profile()
-    write(userData, '{ not json')
+    const path = write(userData, '{ not json')
     const dir = join(userData, 'payments')
     chmodSync(dir, 0o500)
     try {
       const store = open(userData)
       expect(store.rules()).toEqual(IN_DOUBT)
       expect(store.unread().whole).toBe(true)
+      expect(store.set('ethereum', 'never-custodial', never)).toBe('not-saved')
     } finally {
       chmodSync(dir, 0o700)
     }
+    expect(readFileSync(path, 'utf8')).toBe('{ not json')
   })
 })

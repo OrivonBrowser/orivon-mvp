@@ -17,6 +17,7 @@ import type { LoadMode, LoadRow } from '../../protocols/resolution/load-order.js
 import type { EntryRef, EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
+import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
 import { problemReportPath } from '../diagnostics/problem-hook.js'
 import { builtInExtensionIdOf } from './builtins/extensions.js'
 import { applyLoadOrder } from './builtins/loading.js'
@@ -99,6 +100,8 @@ export interface IntegrationsDomainDeps {
   readonly libraries?: LibrariesFacts
   /** The rules a person sets for each payment type. Without it the Payments list has none. */
   readonly paymentRules?: PaymentRulesSettings
+  /** Asks the person on the tab the page is in; a way out of the question answers with its cancel button. Without it nothing that needs a question is done. */
+  readonly ask?: (caller: InternalCaller, spec: QuestionSpec) => Promise<QuestionResult>
   /** The per-provider switch "Use its block list". `set` answers whether the setting took it. Without it the rows have no switch. */
   readonly scoreFilters?: BlockListFacts & { readonly set: (id: string, on: boolean) => boolean }
 }
@@ -138,10 +141,27 @@ const reply = (refusal: ChangeRefusal): DomainReply => ({ ok: false, reason: ref
 /** The rules the page may draw, and, only when the file holds rules this version cannot read, where it does. */
 function paymentRulesReply (settings: PaymentRulesSettings): DomainReply {
   const unread = settings.unread()
-  const doubt = unread.whole || Object.values(unread.kept).some((count) => count > 0)
+  const doubt = unread.whole || unread.aside.length > 0 || Object.values(unread.kept).some((count) => count > 0)
   const answer = { ok: true as const, rules: settings.rules(), shielding: settings.shielding(), ...(doubt ? { unread } : {}) }
   return answer
 }
+const SET_ASIDE_BUTTON = 1
+
+/** The question before the rules file this version does not read is moved aside: the rules in it stop applying, and the person is told where the copy is kept. */
+function setAsideRulesQuestion (): QuestionSpec {
+  return {
+    kind: 'confirm',
+    title: 'Set the payment rules file aside?',
+    message: 'The file that holds your payment rules is not one this version of Orivon reads. Setting it aside moves it, as it is, to a name of its own beside it (rules.json.unreadable- and a time, in the payments folder of your profile), and none of the rules in it apply here. Until then every route is treated as breaking a rule, and you can pay by setting the rule aside once. No version reads the copy where it is: put it back as rules.json, while Orivon is closed, in a version of Orivon that reads it, to have the rules again.',
+    warning: true,
+    buttons: ['Cancel', 'Set aside the rules file (press twice)'],
+    cancelId: 0,
+    guarded: [SET_ASIDE_BUTTON],
+    doublePress: [SET_ASIDE_BUTTON],
+    focus: 'dialog'
+  }
+}
+
 const TURNED_OFF: DomainReply = { ok: false, reason: 'turned-off' }
 
 export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomain {
@@ -222,6 +242,16 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (request.rule === undefined) return INVALID
           const changed = deps.paymentRules.set(request.paymentType, request.kind, request.rule === null ? undefined : request.rule)
           return changed === 'saved' ? { ok: true } : changed === 'invalid' ? INVALID : reply('not-saved')
+        }
+        case 'setAsidePaymentRules': {
+          // The file is moved aside only after a question with two presses, which main asks and a page cannot answer.
+          if (service.privateSession) return reply('private-session')
+          if (deps.paymentRules === undefined || deps.ask === undefined) return { ok: false, reason: 'unavailable' }
+          if (!deps.paymentRules.unread().canSetAside) return { ok: false, reason: 'unavailable' }
+          const answer = await deps.ask(caller, setAsideRulesQuestion())
+          if (!(answer.clicked === true && answer.response === SET_ASIDE_BUTTON)) return { ok: false, reason: 'declined' }
+          const moved = deps.paymentRules.setAside()
+          return moved.ok ? { ok: true } : { ok: false, reason: 'failed' }
         }
         case 'move': {
           const ref = refOf(request)

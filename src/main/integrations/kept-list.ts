@@ -59,6 +59,8 @@ export interface KeptShape<T> {
   readonly write: (record: T) => string
   /** At most `max` records are read; the others, the first or the last in the file, are kept as they are. */
   readonly limit?: { readonly max: number, readonly keep: 'first' | 'last' }
+  /** A record this build reads but gives way, for want of room: it is kept as written with its record, as a record past `limit` is. */
+  readonly givesWay?: (record: T) => boolean
 }
 
 const isObject = (value: unknown): boolean => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -113,6 +115,7 @@ export function scanKept<T> (shape: KeptShape<T>, items: readonly Written[], top
   const found = [...read.keys()].sort((a, b) => a - b)
   const over = limit === undefined ? 0 : Math.max(0, found.length - limit.max)
   const demoted = new Set(limit?.keep === 'last' ? found.slice(0, over) : found.slice(found.length - over))
+  if (shape.givesWay !== undefined) for (const [at, record] of read) if (shape.givesWay(record)) demoted.add(at)
   const records: T[] = []
   const indexes: number[] = []
   const kept: Kept[] = []

@@ -231,7 +231,7 @@ describe('keeping the address a refund pays once the swap is made', () => {
 })
 
 describe('a file that cannot be read', () => {
-  it('is set aside whole and the store starts empty, never acting on a part of it', () => {
+  it('is copied whole when it is no JSON at all, and the store starts empty, never acting on a part of it', () => {
     const dir = dirOf()
     writeFileSync(join(dir, SWAP_FILE), '{"version":9')
     const store = open(dir)
@@ -239,7 +239,7 @@ describe('a file that cannot be read', () => {
     expect(readdirSync(dir).filter((name) => name.startsWith(SWAP_ASIDE_PREFIX))).toHaveLength(1)
   })
 
-  it.skipIf(!canRefuseAccess)('is left as it is when it cannot be set aside: the store writes nothing over it, and says so', async () => {
+  it.skipIf(!canRefuseAccess)('is left as it is when no copy of it can be kept: the store writes nothing over it, and says so', async () => {
     const dir = dirOf()
     const text = '{"version":9'
     writeFileSync(join(dir, SWAP_FILE), text)
@@ -251,7 +251,7 @@ describe('a file that cannot be read', () => {
     } finally {
       chmodSync(dir, 0o700)
     }
-    expect(logged.join('\n')).toContain('could not be set aside')
+    expect(logged.join('\n')).toContain('no copy of it could be kept')
     await expect(store.save(record(1))).rejects.toThrow('nothing is written over it')
     expect(() => store.takeIndex()).toThrow('nothing is written over it')
     expect(readFileSync(join(dir, SWAP_FILE), 'utf8')).toBe(text)
@@ -275,13 +275,17 @@ describe('a file that cannot be read', () => {
     expect(readFileSync(path, 'utf8')).toBe(text)
   })
 
-  it('does not give out a refund key a set-aside file had used', () => {
+  it('does not give out a refund key a file the person set aside had used', () => {
     const dir = dirOf()
     writeFileSync(join(dir, SWAP_FILE), JSON.stringify({ version: 3, nextIndex: 7, swaps: [{ refundIndex: 11 }] }))
-    expect(open(dir).takeIndex()).toBeGreaterThanOrEqual(12)
+    const store = open(dir)
+    expect(store.setAside().ok).toBe(true)
+    expect(store.takeIndex()).toBeGreaterThanOrEqual(12)
     const broken = dirOf()
     writeFileSync(join(broken, SWAP_FILE), JSON.stringify({ version: 3, nextIndex: 7, swaps: [] }))
-    expect(open(broken).takeIndex()).toBe(7)
+    const other = open(broken)
+    expect(other.setAside().ok).toBe(true)
+    expect(other.takeIndex()).toBe(7)
   })
 
   it('keeps the readable swaps, and the record it cannot read as text, when one record has a field of the wrong shape', async () => {
@@ -460,6 +464,6 @@ describe('a file that cannot be read now', () => {
     } finally {
       chmodSync(dir, 0o700)
     }
-    expect(notes).toMatchObject([{ code: 'swaps-not-set-aside' }])
+    expect(notes).toMatchObject([{ code: 'swaps-not-copied' }])
   })
 })

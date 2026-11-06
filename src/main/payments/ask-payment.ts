@@ -24,7 +24,7 @@ import type { OfferAccept, PayOffer } from './pay-offer.js'
 import type { PaymentEnd, PaymentSheet, PaymentSheetInput, PaymentSheetResult } from './pay-sheet.js'
 import { planRoutes, rankPlanned, sameSheet } from './payment-plan.js'
 import type { PlanServices } from './payment-plan.js'
-import { feeShortWords, priceWords, routeView, ruleLine, stepWords, UNPRICED_LOG, unpricedWords } from './payment-routes.js'
+import { feeShortWords, priceWords, routeView, ruleLine, stepWords, UNPRICED_LOG, unpricedWords, waivedWords } from './payment-routes.js'
 import { ADDRESS_WAIT_NOW } from './payments-view.js'
 import type { RouteWords } from './payment-routes.js'
 import { confirmedPayment } from './runner.js'
@@ -171,7 +171,8 @@ function createControl (deps: AskPaymentDeps, services: PlanServices, input: Pay
       selected: session.selected === undefined ? undefined : ids.of(session.selected),
       notice: session.notice ?? noticeOf(session, session.routes.some((route) => !finishesBefore(route, offer.deadlineAt, services.now()))),
       canWaive: session.waived.length === 0 && session.ranked.some((entry) => !payableRow(entry)),
-      waived: session.waived.length > 0
+      waived: session.waived.length > 0,
+      setAside: session.waived.length === 0 ? undefined : waivedWords(rules, session.ranked.map((entry) => entry.route), session.waived, deps.facilitatorName)
     }
   }
   return {

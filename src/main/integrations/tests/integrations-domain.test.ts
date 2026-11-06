@@ -470,7 +470,7 @@ describe('the integrations domain: the rules for each payment type', () => {
       ok: true,
       rules: { ethereum: [never], 'bitcoin-onchain': [], lightning: [] },
       shielding: [],
-      unread: { whole: false, kept: { ethereum: 1, 'bitcoin-onchain': 0, lightning: 1 } }
+      unread: { whole: false, canSetAside: false, aside: [], kept: { ethereum: 1, 'bitcoin-onchain': 0, lightning: 1 } }
     })
     expect(await ask({ type: 'setPaymentRule', paymentType: 'ethereum', kind: 'unread', rule: { kind: 'unread' } })).toEqual({ ok: false, reason: 'invalid-request' })
   })

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -74,7 +74,7 @@ describe('the rules a person sets for each payment type', () => {
   })
 })
 
-describe('a rules file that cannot be read and was not copied aside', () => {
+describe('a rules file past the size it is read at', () => {
   it('is not written over: a change answers not-saved and the file is unchanged', () => {
     const userData = profile()
     const path = paymentRulesPath(userData)
@@ -133,11 +133,12 @@ describe('the file', () => {
     writeFileSync(paymentRulesPath(userData), text)
   }
 
-  it('that cannot be read as JSON leaves no rules read and every type in doubt, and a copy is kept beside it for the person to mend', () => {
+  it('that is no JSON at all is copied beside itself, the copy read back, and the store starts with no rules', () => {
     const userData = profile()
     write(userData, '{ not json')
-    expect(open(userData).rules()).toEqual(IN_DOUBT)
-    expect(readFileSync(`${paymentRulesPath(userData)}.corrupt`, 'utf8')).toBe('{ not json')
+    expect(open(userData).rules()).toEqual(NO_RULES)
+    const copy = readdirSync(join(userData, 'payments')).find((name) => name.startsWith('rules.json.unreadable-'))
+    expect(readFileSync(join(userData, 'payments', copy ?? ''), 'utf8')).toBe('{ not json')
   })
 
   it('of a version this build does not read leaves no rules read and every type in doubt, and is not written over by a read', () => {

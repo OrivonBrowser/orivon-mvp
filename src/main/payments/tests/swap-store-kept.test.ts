@@ -148,9 +148,11 @@ describe('a file of swaps that cannot be read as a whole', () => {
     expect(readFileSync(join(dir, copies[1] as string), 'utf8')).toBe('{"version":9')
   })
 
-  it('does not hand a refund key out that a record of the set aside file named, kept records included', () => {
+  it('does not hand a refund key out that a record of the file the person set aside named, kept records included', () => {
     const dir = dirOf()
     writeFileSync(join(dir, SWAP_FILE), JSON.stringify({ version: 7, nextIndex: 2, swaps: [{ refundIndex: 60 }] }))
-    expect(open(dir).takeIndex()).toBeGreaterThanOrEqual(61)
+    const store = open(dir)
+    expect(store.setAside().ok).toBe(true)
+    expect(store.takeIndex()).toBeGreaterThanOrEqual(61)
   })
 })

@@ -1,9 +1,9 @@
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { rawRows } from '../../integrations/unread-rows.js'
-import { MAX_SWAPS, openSwapStore, SWAP_ASIDE_PREFIX, SWAP_FILE } from '../swap-store.js'
+import { MAX_FILE_BYTES, MAX_SWAPS, openSwapStore, SWAP_ASIDE_PREFIX, SWAP_FILE } from '../swap-store.js'
 import type { SwapStoreProblem } from '../swap-store.js'
 import { record } from './swap-records.js'
 
@@ -44,33 +44,116 @@ describe('a swaps file that starts with a byte order mark', () => {
   })
 })
 
-describe('a swaps file set aside as a whole', () => {
-  it('is told to a report in fixed words that name no path, and its copy is listed for as long as it is there', () => {
+describe('a swaps file of a version this build does not read', () => {
+  const foreign = (dir: string, extra: Record<string, unknown> = {}): string => {
+    const text = JSON.stringify({ version: 3, nextIndex: 5, swaps: [record(1)], ...extra })
+    writeFileSync(join(dir, SWAP_FILE), text)
+    return text
+  }
+
+  it('is copied and left where it is: the store is blocked, answers on the side of doubt, writes nothing and says so in fixed words', async () => {
     const dir = dirOf()
-    writeFileSync(join(dir, SWAP_FILE), JSON.stringify({ version: 3, nextIndex: 5, swaps: [record(1)] }))
+    const text = foreign(dir)
     const notes: SwapStoreProblem[] = []
     const store = open(dir, notes)
-    expect(notes.map((note) => note.code)).toEqual(['swaps-set-aside'])
-    expect(notes[0]?.summary).not.toContain(dir)
-    expect(notes[0]?.summary).toContain('copy')
-    expect(store.aside()).toEqual(copiesOf(dir))
-    expect(store.aside()).toHaveLength(1)
-    expect(store.find(record(1).address)).toBeUndefined()
-    const later: SwapStoreProblem[] = []
-    expect(open(dir, later).aside()).toEqual(copiesOf(dir))
-    expect(later.map((note) => note.code)).toEqual(['swaps-aside-copies'])
-    expect(later[0]?.summary).not.toContain(dir)
-  })
-
-  it('is set aside when the swaps are written twice, so the earlier list is in a copy and not lost at the next save', () => {
-    const dir = dirOf()
-    const text = `{"version":2,"nextIndex":5,"swaps":[${JSON.stringify(record(1))}],"swaps":[${JSON.stringify(record(2))}]}`
-    writeFileSync(join(dir, SWAP_FILE), text)
-    const store = open(dir)
+    expect(readFileSync(join(dir, SWAP_FILE), 'utf8')).toBe(text)
     expect(copiesOf(dir)).toHaveLength(1)
     expect(readFileSync(join(dir, copiesOf(dir)[0] as string), 'utf8')).toBe(text)
+    expect(store.blocked()).toBeDefined()
+    expect(store.canSetAside()).toBe(true)
+    expect(store.find(record(1).address)).toBeUndefined()
+    await expect(store.save(record(2))).rejects.toThrow('nothing is written over it')
+    expect(() => store.takeIndex()).toThrow('nothing is written over it')
+    expect(readFileSync(join(dir, SWAP_FILE), 'utf8')).toBe(text)
+    expect(notes[0]?.code).toBe('swaps-foreign')
+    expect(notes.map((note) => note.summary).join('\n')).not.toContain(dir)
+    expect(store.aside()).toEqual(copiesOf(dir))
+  })
+
+  it('stays blocked at the next start, with the one copy, and is read at once when it is mended', () => {
+    const dir = dirOf()
+    foreign(dir)
+    open(dir)
+    const again = open(dir)
+    expect(again.blocked()).toBeDefined()
+    expect(copiesOf(dir)).toHaveLength(1)
+    writeFileSync(join(dir, SWAP_FILE), JSON.stringify({ version: 2, nextIndex: 5, swaps: [record(1)] }))
+    expect(open(dir).find(record(1).address)?.id).toBe('swap0001')
+  })
+
+  it('stays blocked for a swaps member written twice and for a file past the size it is read at, as it does for a version', () => {
+    const dir = dirOf()
+    writeFileSync(join(dir, SWAP_FILE), `{"version":2,"nextIndex":5,"swaps":[${JSON.stringify(record(1))}],"swaps":[${JSON.stringify(record(2))}]}`)
+    expect(open(dir).canSetAside()).toBe(true)
+    const big = dirOf()
+    writeFileSync(join(big, SWAP_FILE), JSON.stringify({ version: 2, nextIndex: 5, swaps: [record(1, { account: 'a'.repeat(MAX_FILE_BYTES) })] }))
+    const store = open(big)
+    expect(store.blocked()).toBeDefined()
+    expect(store.canSetAside()).toBe(true)
+  })
+
+  it('is moved aside only when the person says so: the copy is the file, listed, and the store then starts empty past every index the file named', async () => {
+    const dir = dirOf()
+    const text = foreign(dir, { swaps: [{ ...record(1), refundIndex: 60 }] })
+    const store = open(dir)
+    const done = store.setAside()
+    expect(done).toMatchObject({ ok: true })
+    expect(copiesOf(dir)).toHaveLength(1)
+    expect(() => readFileSync(join(dir, SWAP_FILE))).toThrow()
+    expect(readFileSync(join(dir, copiesOf(dir)[0] as string), 'utf8')).toBe(text)
+    expect(store.aside()).toEqual(copiesOf(dir))
+    expect(store.blocked()).toBeUndefined()
+    expect(store.kept()).toBe(0)
+    expect(store.takeIndex()).toBe(61)
+    await store.save(record(2))
+    expect(open(dir).find(record(2).address)?.id).toBe('swap0002')
+    expect(store.setAside()).toEqual({ ok: false, reason: 'not-blocked' })
+  })
+
+  it('is not moved when it was mended since: it is read as it now is', () => {
+    const dir = dirOf()
+    foreign(dir)
+    const store = open(dir)
+    writeFileSync(join(dir, SWAP_FILE), JSON.stringify({ version: 2, nextIndex: 5, swaps: [record(1)] }))
+    expect(store.setAside()).toEqual({ ok: false, reason: 'not-blocked' })
+    expect(store.find(record(1).address)?.id).toBe('swap0001')
+    expect(readFileSync(join(dir, SWAP_FILE), 'utf8')).toContain('swap0001')
+  })
+
+  it('lists the copies of the folder when asked, not as they were at the start', () => {
+    const dir = dirOf()
+    foreign(dir)
+    const store = open(dir)
     expect(store.aside()).toHaveLength(1)
-    expect(store.find(record(2).address)).toBeUndefined()
+    rmSync(join(dir, copiesOf(dir)[0] as string))
+    expect(store.aside()).toEqual([])
+  })
+
+  it('offers no set-aside for a file it could not read, and none when nothing is blocked', () => {
+    const dir = dirOf()
+    const fine = open(dir)
+    expect(fine.canSetAside()).toBe(false)
+    expect(fine.setAside()).toEqual({ ok: false, reason: 'not-blocked' })
+  })
+})
+
+describe('a swaps file that is no JSON at all', () => {
+  it('is copied, the copy read back, and the store goes on with none, in fixed words that promise no version reads the copy', () => {
+    const dir = dirOf()
+    const bytes = '{"version": 2, "swaps": [{"id": "swap0001", '
+    writeFileSync(join(dir, SWAP_FILE), bytes)
+    const notes: SwapStoreProblem[] = []
+    const store = open(dir, notes)
+    expect(store.blocked()).toBeUndefined()
+    expect(store.aside()).toHaveLength(1)
+    expect(readFileSync(join(dir, store.aside()[0] as string), 'utf8')).toBe(bytes)
+    expect(notes.map((note) => note.code)).toEqual(['swaps-set-aside'])
+    expect(notes[0]?.summary).toContain('by hand')
+    expect(notes[0]?.summary).not.toContain('newer version')
+    expect(notes[0]?.summary).not.toContain(dir)
+    const later: SwapStoreProblem[] = []
+    expect(open(dir, later).aside()).toHaveLength(1)
+    expect(later.map((note) => note.code)).toEqual(['swaps-set-aside'])
   })
 
   it('lists no copy when the file is read, and none that another file of the folder is named like', () => {
@@ -82,30 +165,30 @@ describe('a swaps file set aside as a whole', () => {
 })
 
 describe('the next refund index after a file that is set aside', () => {
-  it('jumps well past anything found when the counter cannot be read, in whatever form the records write theirs', () => {
+  const aside = (text: string): number => {
     const dir = dirOf()
-    writeFileSync(join(dir, SWAP_FILE), JSON.stringify({ version: 3, nextIndex: '9', swaps: [{ ...record(1), refundIndex: '8' }] }))
-    const index = open(dir).takeIndex()
+    writeFileSync(join(dir, SWAP_FILE), text)
+    const store = open(dir)
+    if (store.canSetAside()) store.setAside()
+    return store.takeIndex()
+  }
+
+  it('jumps well past anything found when the counter cannot be read, in whatever form the records write theirs', () => {
+    const index = aside(JSON.stringify({ version: 3, nextIndex: '9', swaps: [{ ...record(1), refundIndex: '8' }] }))
     expect(index).toBeGreaterThanOrEqual(2 ** 20)
     expect(index).toBeLessThan(0x7fffffff)
   })
 
   it('jumps past a quoted, a hex and an exponent form in a text that is no JSON', () => {
-    const dir = dirOf()
-    writeFileSync(join(dir, SWAP_FILE), '{"version": 3, "nextIndex": "0x10", "swaps": [{"refundIndex": 1e2}, {"refundIndex": "77"} ')
-    expect(open(dir).takeIndex()).toBeGreaterThanOrEqual(2 ** 20)
+    expect(aside('{"version": 3, "nextIndex": "0x10", "swaps": [{"refundIndex": 1e2}, {"refundIndex": "77"} ')).toBeGreaterThanOrEqual(2 ** 20)
   })
 
   it('goes past the counter and every index of the records when the counter is a number', () => {
-    const dir = dirOf()
-    writeFileSync(join(dir, SWAP_FILE), JSON.stringify({ version: 3, nextIndex: 40, swaps: [{ refundIndex: 60 }] }))
-    expect(open(dir).takeIndex()).toBe(61)
+    expect(aside(JSON.stringify({ version: 3, nextIndex: 40, swaps: [{ refundIndex: 60 }] }))).toBe(61)
   })
 
   it('names an index kept in a member of a record, however deep, so a record of a newer build keeps its key', () => {
-    const dir = dirOf()
-    writeFileSync(join(dir, SWAP_FILE), JSON.stringify({ version: 2, nextIndex: 3, swaps: [{ id: 'future', legs: [{ refund: { refundIndex: 90 } }] }] }))
-    expect(open(dir).takeIndex()).toBe(91)
+    expect(aside(JSON.stringify({ version: 2, nextIndex: 3, swaps: [{ id: 'future', legs: [{ refund: { refundIndex: 90 } }] }] }))).toBe(91)
   })
 })
 

@@ -150,22 +150,36 @@ function refundAccountWords (name: string | undefined): string {
 /** How many saved payments this version could not read the panel names one by one; the others are named as these are dismissed. */
 export const MAX_UNREADABLE_SHOWN = 8
 
-export const SWAPS_WAIT_WORDS = 'Now: Orivon cannot read its file of Lightning swaps yet, so it cannot follow or refund this swap. It reads the file again every minute and goes on by itself once it can; if it stays like this, close any program that holds boltz-swaps.json, or mend it.'
+export const SWAPS_WAIT_WORDS = 'Now: Orivon cannot use its file of Lightning swaps yet, so it cannot follow or refund this swap. It reads the file again every minute and goes on by itself once it can; if it stays like this, close any program that holds boltz-swaps.json, use a newer version of Orivon that reads it, or mend it.'
 
-export const SWAP_NOT_FOUND_WORDS = 'Now: Orivon cannot find the swap this refund is of in its file of Lightning swaps, so it cannot refund it here. Keep boltz-swaps.json: the version of Orivon that made the swap can refund it.'
+export const SWAP_NOT_FOUND_WORDS = 'Now: Orivon cannot find the swap this refund is of in its file of Lightning swaps, so it cannot refund it here. If the file holds a record this version cannot read, a newer version of Orivon may read it as this swap: keep boltz-swaps.json and do not edit it.'
 
-/** The refund waits for a swap that is not in the file while a copy of the file that could not be read is kept: it may be in the copy, which a version that reads it can refund from. */
-export const swapInCopyWords = (copy: string): string => `Now: Orivon cannot find the swap this refund is of in its file of Lightning swaps, but a copy of that file it could not read is kept beside it as ${copy}. Keep that copy: a version of Orivon that can read it can refund this swap.`
+/** The refund waits for a swap that is not in the file while a copy of the file is kept beside it: the swap may be in the copy, which no version reads where it is. */
+export const swapInCopyWords = (copy: string): string => `Now: Orivon cannot find the swap this refund is of in its file of Lightning swaps, but a copy of that file is kept beside it as ${copy}. Keep that copy: the swap may be in it. No version reads it where it is: put it back as boltz-swaps.json while Orivon is closed, in a version of Orivon that reads it, to refund this swap.`
 
 const keptSwapsWords = (count: number): string => `Orivon's file of Lightning swaps holds ${String(count)} ${count === 1 ? 'record' : 'records'} this version cannot read. ${count === 1 ? 'It stays' : 'They stay'} in boltz-swaps.json as written and Orivon makes no refund from ${count === 1 ? 'it' : 'them'}.`
 
-const KEPT_SWAPS_IF_IT_STOPS = 'If one is a swap of yours with coins locked to it, the version of Orivon that made it can refund it, so keep boltz-swaps.json and do not edit it.'
+const KEPT_SWAPS_IF_IT_STOPS = 'If one is a swap of yours with coins locked to it, a version of Orivon that reads it can refund it, so keep boltz-swaps.json and do not edit it.'
 
-const asideSwapsWords = (copies: readonly string[]): string => `Orivon could not read its file of Lightning swaps as a whole and kept it as ${copies.length === 1 ? 'a copy' : `${String(copies.length)} copies`} beside it, the latest ${copies[copies.length - 1] ?? ''}. A swap that was only in ${copies.length === 1 ? 'it' : 'one'} is not refunded by this version.`
+const asideSwapsWords = (copies: readonly string[]): string => `Orivon keeps ${copies.length === 1 ? 'a copy' : `${String(copies.length)} copies`} of its file of Lightning swaps beside it, the latest ${copies[copies.length - 1] ?? ''}. A swap that was only in ${copies.length === 1 ? 'it' : 'one'} is not refunded by this version.`
 
-const ASIDE_SWAPS_IF_IT_STOPS = 'If one is a swap of yours with coins locked to it, the version of Orivon that can read the copy can refund it, so keep the copy and do not edit it.'
+const ASIDE_SWAPS_IF_IT_STOPS = 'If one is a swap of yours with coins locked to it, keep the copy and do not edit it. No version reads it where it is: put it back as boltz-swaps.json while Orivon is closed, in a version of Orivon that reads it, to refund it.'
 
-export const PAYMENTS_FILE_WORDS = 'Orivon could not read or set aside its file of payments in progress, so it starts no payment and does not follow the payments in it, refunds included, until it can. Close any program that holds payments/in-progress.json in your profile folder and make sure Orivon may change it, then restart Orivon. Do not delete the file: it may hold a payment or a refund that is under way.'
+export const PAYMENTS_FILE_WORDS = 'Orivon could not read its file of payments in progress, or keep a copy of it, so it starts no payment and does not follow the payments in it, refunds included, until it can. Close any program that holds payments/in-progress.json in your profile folder and make sure Orivon may change it, then restart Orivon. Do not delete the file: it may hold a payment or a refund that is under way.'
+
+export const PAYMENTS_FOREIGN_WORDS = 'Orivon\'s file of payments in progress is not one this version reads (a newer version of Orivon may have written it), so it starts no payment and does not follow the payments in it, refunds included. The file stays where it is, with a copy beside it. A newer version can follow them; or set the file aside here to go on without it.'
+
+const PAYMENTS_FOREIGN_IF_IT_STOPS = 'Setting it aside moves the file to a name of its own beside it, and this version then follows nothing that it held. No version reads it there: put it back as payments/in-progress.json while Orivon is closed, in a version of Orivon that reads it, to follow the payments again.'
+
+export const SWAPS_FOREIGN_WORDS = 'Orivon\'s file of Lightning swaps is not one this version reads (a newer version of Orivon may have written it), so it starts no Lightning payment and neither follows nor refunds a swap in it. The file stays where it is, with a copy beside it. A newer version can refund them; or set the file aside here to go on without it.'
+
+const SWAPS_FOREIGN_IF_IT_STOPS = 'Setting it aside moves the file to a name of its own beside it, and this version then refunds no swap that it held. No version reads it there: put it back as boltz-swaps.json while Orivon is closed, in a version of Orivon that reads it, to refund them.'
+
+export const SWAPS_BLOCKED_NOTE = 'Orivon could not read its file of Lightning swaps, so it starts no Lightning payment and neither follows nor refunds a swap in it. It reads the file again every minute. Close any program that holds boltz-swaps.json in your profile folder and make sure Orivon may change it.'
+
+/** What a readable saved payment kept only for want of room is told as: it is not the file that cannot be read. */
+export const ROOM_PAYMENT_WORDS = 'Orivon follows as many saved payments as it holds at once, and this one did not fit, so in this run it sends, follows and refunds nothing of it.'
+export const ROOM_PAYMENT_IF_IT_STOPS = 'It stays in the file and is read again at the next start, if there is room. Dismiss deletes it from Orivon\'s file of payments: no version of Orivon can follow or refund it afterwards.'
 
 /** What a saved payment this version does not use is told as, in the panel; Dismiss takes it out of the file for every version. */
 export const UNREAD_PAYMENT_WORDS = 'Orivon cannot read this saved payment, so it sends, follows and refunds nothing of it.'
@@ -194,8 +208,15 @@ export interface ViewContext {
   readonly keptSwaps?: number
   /** The copies of the file of Lightning swaps that were set aside, oldest first. */
   readonly asideSwaps?: readonly string[]
-  /** The file of payments in progress is left as it is, being neither readable nor set aside. */
+  /** What each saved payment kept as written is, in the file's order: one this version cannot read, or a readable one kept only for want of room. */
+  readonly unreadableKinds?: readonly ('unread' | 'room')[]
+  /** The file of payments in progress is left as it is, being unusable. */
   readonly fileBlocked?: boolean
+  /** The file of payments in progress is one this version does not read, which the person may set aside. */
+  readonly fileCanSetAside?: boolean
+  /** The file of Lightning swaps is left as it is, being unusable, and whether the person may set it aside. */
+  readonly swapsBlocked?: boolean
+  readonly swapsCanSetAside?: boolean
 }
 
 const isActive = (payment: StoredPayment): boolean => payment.legs.some((stored) => !isFinishedState(stored.state)) && !payment.legs.some((stored) => stored.state === 'failed')
@@ -238,16 +259,18 @@ export function paymentsViewOf (payments: readonly StoredPayment[], context: Vie
   const unreadable = Array.from({ length: shown }, (_, at): PaymentItemView => {
     const tail = at === shown - 1 ? more : ''
     if (at >= keptPayments) {
-      return { id: `unreadable-${String(at)}`, title: 'Saved payments', status: 'stopped', legs: [], now: `Orivon could not read its file of payments in progress as a whole and kept it as ${context.setAside ?? 'a copy'} beside it, so it follows and refunds nothing of what it held.${tail}`, ifItStops: 'A version of Orivon that can read the copy can follow its payments and refunds, so keep the copy. Dismiss only takes this note away.', actions: ['dismiss'] }
+      return { id: `unreadable-${String(at)}`, title: 'Saved payments', status: 'stopped', legs: [], now: `Orivon kept its file of payments in progress as ${context.setAside ?? 'a copy'} beside it and went on with none, so it follows and refunds nothing of what it held.${tail}`, ifItStops: 'Keep the copy. No version reads it where it is: it can be mended by hand, or put back as payments/in-progress.json while Orivon is closed, in a version of Orivon that reads it, to follow its payments again. Dismiss only takes this note away.', actions: ['dismiss'] }
     }
     const named = context.unreadableNames?.[at]
     const id = named !== undefined && PAYMENT_ID.test(named) ? `, id ${named.slice(0, 8)}` : ''
-    return { id: `unreadable-${String(at)}`, title: `A saved payment (${String(at + 1)}${id})`, status: 'stopped', legs: [], now: `${UNREAD_PAYMENT_WORDS}${tail}`, ifItStops: UNREAD_PAYMENT_IF_IT_STOPS, actions: ['dismiss'] }
+    const room = context.unreadableKinds?.[at] === 'room'
+    return { id: `unreadable-${String(at)}`, title: `A saved payment (${String(at + 1)}${id})`, status: 'stopped', legs: [], now: `${room ? ROOM_PAYMENT_WORDS : UNREAD_PAYMENT_WORDS}${tail}`, ifItStops: room ? ROOM_PAYMENT_IF_IT_STOPS : UNREAD_PAYMENT_IF_IT_STOPS, actions: ['dismiss'] }
   })
   const kept = context.keptSwaps ?? 0
   const aside = context.asideSwaps ?? []
   const notes: PaymentItemView[] = [
-    ...(context.fileBlocked === true ? [{ id: 'payments-file', title: 'Saved payments', status: 'stopped' as const, legs: [], now: PAYMENTS_FILE_WORDS, ifItStops: 'Nothing was done with it.', actions: [] }] : []),
+    ...(context.fileBlocked === true ? [{ id: 'payments-file', title: 'Saved payments', status: 'stopped' as const, legs: [], now: context.fileCanSetAside === true ? PAYMENTS_FOREIGN_WORDS : PAYMENTS_FILE_WORDS, ifItStops: context.fileCanSetAside === true ? PAYMENTS_FOREIGN_IF_IT_STOPS : 'Nothing was done with it.', actions: context.fileCanSetAside === true ? ['set-aside' as const] : [] }] : []),
+    ...(context.swapsBlocked === true ? [{ id: 'swaps-file', title: 'Lightning swaps', status: 'stopped' as const, legs: [], now: context.swapsCanSetAside === true ? SWAPS_FOREIGN_WORDS : SWAPS_BLOCKED_NOTE, ifItStops: context.swapsCanSetAside === true ? SWAPS_FOREIGN_IF_IT_STOPS : 'Nothing was done with it.', actions: context.swapsCanSetAside === true ? ['set-aside' as const] : [] }] : []),
     ...(kept === 0 ? [] : [{ id: 'kept-swaps', title: 'Lightning swaps', status: 'stopped' as const, legs: [], now: keptSwapsWords(kept), ifItStops: KEPT_SWAPS_IF_IT_STOPS, actions: [] }]),
     ...(aside.length === 0 ? [] : [{ id: 'swaps-aside', title: 'Lightning swaps', status: 'stopped' as const, legs: [], now: asideSwapsWords(aside), ifItStops: ASIDE_SWAPS_IF_IT_STOPS, actions: [] }])
   ]

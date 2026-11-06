@@ -37,7 +37,7 @@ export interface RunnerDeps {
 }
 
 /** What the runner asks of the file of Lightning swaps: why it cannot be read, how many records it keeps unread, and the copies of it set aside. */
-export type SwapsFile = Pick<BoltzSwapStore, 'blocked' | 'kept' | 'aside'>
+export type SwapsFile = Pick<BoltzSwapStore, 'blocked' | 'kept' | 'aside'> & Partial<Pick<BoltzSwapStore, 'canSetAside' | 'setAside'>>
 
 export interface PaymentRunner {
   begin: (payment: ConfirmedPayment) => BeginResult
@@ -46,6 +46,8 @@ export interface PaymentRunner {
   view: () => PaymentsView
   askAgain: (id: string) => boolean
   dismiss: (id: string) => boolean
+  /** The person's choice to set aside the file of payments in progress (`payments-file`) or the file of Lightning swaps (`swaps-file`) that this version does not read. True when it was moved. */
+  setAside: (id: string) => boolean
   problems: () => readonly Problem[]
   onChange: (listener: () => void) => () => void
   /** Settles when no payment has anything to do until the person or the clock moves. For tests. */

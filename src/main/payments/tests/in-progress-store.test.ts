@@ -163,15 +163,19 @@ describe('the store', () => {
     expect(again.loaded).toEqual({ payments: [broadcast], whole: false })
   })
 
-  it('sets a file it cannot read as a whole aside and starts with none', () => {
+  it('copies a file that is no JSON, reads the copy back, starts with none, and the next write replaces the file but not the copy', () => {
     const dir = dirOf()
     writeFileSync(join(dir, IN_PROGRESS_FILE), 'not json')
     const logged: string[] = []
     const store = openInProgressStore({ dir, knownExecutors: KNOWN, now: () => NOW, log: (message) => logged.push(message) })
-    expect(store.loaded.whole).toBe(true)
-    expect(existsSync(join(dir, IN_PROGRESS_FILE))).toBe(false)
+    expect(store.loaded).toEqual({ payments: [], whole: true })
+    expect(store.blocked()).toBeUndefined()
     expect(readFileSync(join(dir, `${IN_PROGRESS_ASIDE_PREFIX}${String(NOW)}`), 'utf8')).toBe('not json')
+    expect(readFileSync(join(dir, IN_PROGRESS_FILE), 'utf8')).toBe('not json')
     expect(logged).toHaveLength(1)
+    expect(store.write([broadcast])).toBe(true)
+    expect(readFileSync(join(dir, `${IN_PROGRESS_ASIDE_PREFIX}${String(NOW)}`), 'utf8')).toBe('not json')
+    expect(openInProgressStore({ dir, knownExecutors: KNOWN, log: () => {} }).loaded.payments).toEqual([broadcast])
   })
 
   it('writes nothing when it was given no folder', () => {

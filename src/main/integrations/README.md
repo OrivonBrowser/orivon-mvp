@@ -342,23 +342,35 @@ record never refunds, sends, retries or counts toward a budget. Taking out a rec
 one back.
 
 What counts as unreadable is decided by doubt, not by what was understood. A payment is read only when writing it again gives the very payment that was read, so
-one with a member this build does not know at any depth (a key of a leg, the replacement a lockup holds) is kept whole and never resumed, and the payments that
-still have work to do are read before the ones that have none when the file holds more than the build keeps. A swap whose Account name is a text longer than the build
-writes is kept unread. A rule with a member this build does not know is kept unread, as is a second rule of a kind. A member written twice in a file would be
-read as its last, so a swaps file or a payments file that does it is set aside, and a rules file that does it is left as it is.
+one with a member this build does not know at any depth (a key of a leg, the replacement a lockup holds) is kept whole and never resumed, and so is one that
+writes a member twice anywhere inside it; the payments that are over, then those with work to do, then those with a refund due, give way in that order when the
+file holds more than the build keeps, and one kept only for want of room is told as that. A record this build writes is one it reads back: a swap whose Account
+name is longer than the build reads is written with the name cut at 120 characters, and a leg whose signed state would not be read at the next start is not
+signed and sent. A deposit that spends from more addresses than a refund can be kept for (eight) is refused. A rule with a member this build does not know is
+kept unread, as is a second rule of a kind.
 
-A file that cannot be read as a whole is renamed under a free name (`kept-file.ts`'s `moveAside`) and a report note says so (`swaps-set-aside`,
-`in-progress-set-aside`, `rules-set-aside`); the Payments view names the copies of the swaps file that are beside it, and the refund index counter starts past every
-index a copy names, and a long way past when no counter in it can be read (a skipped index costs nothing). A file that can be neither read nor set aside is
-left as it is, blocks writes, and says so; the swaps file is read again once a minute. A refund that waits on a swaps file it cannot read is not parked. A refund
-whose swap is not in a file that reads waits and names the copy of the file when one was set aside, and otherwise is shown as a swap this build cannot find,
-with nothing to ask again. A refund key index a swap spent is never handed out again, whatever the file says.
+A file that cannot be used as a whole is never gone on from empty, except when its bytes are no JSON at all. A file of another version or shape, past the size
+or writing a member twice is copied beside itself (`<name>.unreadable-<time>`, one copy of the same bytes however many starts find it) and left where it is: the
+store is blocked, begins nothing and writes nothing, a payments file and a swaps file say so in the Payments view with a button that sets the file aside, and a
+refund that needs the swaps file waits (`waiting-swaps-file`) and signs nothing. Setting a file aside is the person's explicit choice: the popover asks for two
+presses (main arms the button, ignores a press within half a second of the first, and disarms it after ten seconds or on a click away), a private window
+cannot do it, and the rules page asks a question whose button takes two presses. The file then moves to its copy (or takes the place of an identical one),
+the store starts empty, the Payments view and the rules page list the copies, and the refund index counter starts past every index the file named, a long way
+past when no counter in it could be read (a skipped index costs nothing). No build reads a `.unreadable-` copy where it stands, so no sentence promises that
+a version can: the copy can be mended by hand, or put back under the file's name while Orivon is closed. Bytes that are no JSON at all are copied and the
+copy is read back before the store goes on with none (report notes `swaps-set-aside`, `in-progress-set-aside`, `rules-set-aside`); if the copy cannot be
+made, the file is left as it is. A file that can be neither read nor copied is left as it is, blocks writes, and says so; the swaps file is read again once a
+minute. A refund that waits on a swaps file it cannot read is not parked. A refund whose swap is not in a file that reads waits and names the copy of the file
+when one is kept, and otherwise is shown as a swap this build cannot find, with nothing to ask again. A refund key index a swap spent is never handed out
+again, whatever the file says.
 
 A rule that is not read is not off. The rules store adds one opaque rule (kind `unread`) after the rules of a payment type that keeps one it cannot read or a
-member of that type that holds no list, and to every type when the file was set aside in this launch, is left as it is, or has a member beside its rules. It
-breaks every route of its type, so the sheet lists each as breaking "a rule this version cannot read", and a payment is made only by setting it aside once (the
-two presses of a red sheet). A later leg of a payment that did not set it aside ends as `rule-broken`. A person cannot set the opaque rule, and the rules page
-says how many rules of a type it cannot read. A type this build has no payments for adds none.
+member of that type that holds no list, and to every type while the rules file is blocked (a file of another version or shape, past the size, writing a member
+twice, or one that could not be copied) or has a member beside its rules. It breaks every route of its type, so the sheet lists each as breaking "a rule this
+version cannot read", and a payment is made only by setting it aside once (the two presses of a red sheet). Routes are ranked by how many rules they break, and
+the choice sets aside only what the route with the fewest broken needs, naming each rule on the sheet, so a rule that is read, such as never custodial, still
+holds. A later leg of a payment that did not set it aside ends as `rule-broken`. A person cannot set the opaque rule, and the rules page says how many rules of
+a type it cannot read, and offers to set a blocked file aside.
 
 Each store notes how many records it keeps (code `kept-records`), and the Payments view names the records of the payments file by place and by the start of the
 id they say they have, and a swap whose refund cannot run. Known limit, of this build: the person cannot remove a kept swap record or a kept rule from the

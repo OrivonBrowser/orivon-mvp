@@ -15,10 +15,11 @@ import { unknownMembers } from '../integrations/unread-rows.js'
 import type { Expected, LegPhase, LegState, SentStep } from './executors/executor.js'
 import { SENT_STEPS } from './executors/executor.js'
 import { THORCHAIN_EXECUTOR_ID } from './executors/thorchain-state.js'
+import { MAX_REFUND_ADDRESSES } from './executors/thorchain-state.js'
 import type { SwapApproval, SwapChain, SwapDeposit, SwapPayout, SwapProgress, ThorchainState } from './executors/thorchain-state.js'
 import type { RunState } from './leg-states.js'
 import { isFinishedState, RUN_STATES } from './leg-states.js'
-import { legacyItems, repeatsMember } from './kept-file.js'
+import { legacyItems, repeatsAnywhere, repeatsMember, sameJson } from './kept-file.js'
 
 /** Why a leg ended or waits, as a fixed code. Each has Orivon's own words (`payments-view.ts`); a service's error text is never kept. */
 export const STOP_REASONS = ['rejected', 'interrupted', 'check-failed', 'fee-not-covered', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund', 'waiting-refund-account', 'address-held'] as const
@@ -155,7 +156,6 @@ function readExpected (value: unknown): Expected | undefined {
 }
 
 const SWAP_CHAINS: readonly SwapChain[] = ['BTC', 'ETH']
-const MAX_REFUND_ADDRESSES = 8
 
 function readPayout (value: unknown): SwapPayout | undefined {
   if (!isObject(value)) return undefined
@@ -294,12 +294,9 @@ export function readPayment (value: unknown, knownExecutors: ReadonlySet<string>
   return sameJson(JSON.parse(JSON.stringify(paymentJson(payment))), value) ? payment : undefined
 }
 
-/** Whether two values parsed from JSON are the same, whatever the order of the members of an object. */
-function sameJson (a: unknown, b: unknown): boolean {
-  if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((each, at) => sameJson(each, b[at]))
-  if (!isObject(a) || !isObject(b)) return a === b
-  const keys = Object.keys(a)
-  return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && sameJson(a[key], b[key]))
+/** Whether `payment` is read back as it stands when the file it is written to is read at the next start. */
+export function readsBack (payment: StoredPayment, knownExecutors: ReadonlySet<string>): boolean {
+  return readPayment(JSON.parse(JSON.stringify(paymentJson(payment))), knownExecutors) !== undefined
 }
 
 export interface ReadFile {
@@ -337,35 +334,44 @@ function paymentJson (payment: StoredPayment): unknown {
  * How the list of payments is read and written: the others than `giveWay` are read, and a payment whose id an earlier one has is kept as written.
  * A payment with a member this version does not know is kept whole (`readPayment`), so a readable payment has none to carry.
  */
-function paymentShape (knownExecutors: ReadonlySet<string>, giveWay: ReadonlySet<string> = new Set()): KeptShape<StoredPayment> {
+function paymentShape (knownExecutors: ReadonlySet<string>, giveWay: ReadonlySet<string> = new Set(), doubled: ReadonlySet<unknown> = new Set()): KeptShape<StoredPayment> {
   return {
-    read: (value) => {
-      const payment = readPayment(value, knownExecutors)
-      return payment === undefined || giveWay.has(payment.id) ? undefined : payment
-    },
+    read: (value) => doubled.has(value) ? undefined : readPayment(value, knownExecutors),
+    givesWay: (payment) => giveWay.has(payment.id),
     keyOf: (payment) => payment.id,
     nameOf: (value) => isObject(value) && typeof value['id'] === 'string' ? value['id'] : undefined,
     write: (payment) => JSON.stringify(paymentJson(payment))
   }
 }
 
+/** Whether a payment has nothing more to do: a leg failed, or every leg is over. A leg in `refund-pending` is not over. */
+export const isEnded = (payment: StoredPayment): boolean => payment.legs.some((leg) => leg.state === 'failed') || payment.legs.every((leg) => isFinishedState(leg.state))
+
+/** Whether a leg of the payment waits for a refund, which only a record in the file lets this version run. */
+const refundDue = (payment: StoredPayment): boolean => payment.legs.some((leg) => leg.state === 'refund-pending')
+
 /**
- * The ids of the payments that give way when the file holds more readable payments than `MAX_PAYMENTS`: those with nothing left to do go first, the oldest in the
- * file first, then the others, so that a payment with a refund due is never the one kept unread while a finished one is read. A payment whose id an earlier one has is
- * not counted: it is kept as written already.
+ * The ids of the payments that give way when the file holds more readable payments than `MAX_PAYMENTS`: the ended ones go first, the oldest in the file first, then
+ * those with work to do, and a payment with a refund due is the last in line, so that it is never the one kept unread while another is read. A payment whose id an
+ * earlier one has is not counted: it is kept as written already.
  */
 function roomFor (items: readonly Written[], knownExecutors: ReadonlySet<string>): Set<string> {
   const seen = new Set<string>()
   const readable: StoredPayment[] = []
   for (const item of items) {
     const payment = readPayment(item.value, knownExecutors)
-    if (payment === undefined || seen.has(payment.id)) continue
+    if (payment === undefined || seen.has(payment.id) || repeatsInside(item)) continue
     seen.add(payment.id)
     readable.push(payment)
   }
-  const idle = (payment: StoredPayment): boolean => payment.legs.every((stored) => isFinishedState(stored.state))
-  const order = [...readable.filter(idle), ...readable.filter((payment) => !idle(payment))]
+  const rank = (payment: StoredPayment): number => isEnded(payment) ? 0 : refundDue(payment) ? 2 : 1
+  const order = [0, 1, 2].flatMap((wanted) => readable.filter((payment) => rank(payment) === wanted))
   return new Set(order.slice(0, Math.max(0, readable.length - MAX_PAYMENTS)).map((payment) => payment.id))
+}
+
+/** Whether the record, as written, names a member twice at any depth: parsing keeps the last, so a save would lose the earlier one. */
+function repeatsInside (item: Written): boolean {
+  return item.text === undefined || repeatsAnywhere(item.text)
 }
 
 export function readFile (text: string, knownExecutors: ReadonlySet<string>): ReadFile {
@@ -378,7 +384,9 @@ export function readFile (text: string, knownExecutors: ReadonlySet<string>): Re
   // The records an earlier version kept as text join the list they stood beside, so a record is read, or kept, whichever list held it.
   const older = Array.isArray(parsed['unreadable'])
   const items = [...writtenList(parsed['payments'], text, 'payments'), ...legacyItems(parsed['unreadable'])]
-  const { records, layout } = scanKept(paymentShape(knownExecutors, roomFor(items, knownExecutors)), items, unknownMembers(undefined, text, older ? new Set([...FILE_KEYS, 'unreadable']) : FILE_KEYS))
+  // A record that writes a member twice at any depth is read as the last, and the earlier copy would be gone at the next save: it is kept as written, unread.
+  const doubled = new Set(items.filter(repeatsInside).map((item) => item.value))
+  const { records, layout } = scanKept(paymentShape(knownExecutors, roomFor(items, knownExecutors), doubled), items, unknownMembers(undefined, text, older ? new Set([...FILE_KEYS, 'unreadable']) : FILE_KEYS))
   return { payments: records, layout, whole: false }
 }
 

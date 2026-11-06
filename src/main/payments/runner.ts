@@ -9,7 +9,7 @@ import { isConfirmedPayment } from './confirmed-payment.js'
 import type { ConfirmedPayment } from './confirmed-payment.js'
 import { AddressHeldError, confirmedLeg, FeeNotCovered, LegError, RefundAccountError } from './executors/executor.js'
 import type { LegState, Payer, SentStep } from './executors/executor.js'
-import { MAX_ACTIVE, MAX_PAYMENTS, readFile, fileText } from './in-progress-model.js'
+import { isEnded, MAX_ACTIVE, MAX_PAYMENTS, readFile, fileText, readsBack } from './in-progress-model.js'
 import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
 import { openInProgressStore } from './in-progress-store.js'
 import { eventForPhase, isFinishedState, step } from './leg-states.js'
@@ -41,7 +41,6 @@ const afterMs = (ms: number, fire: () => void): (() => void) => {
   return () => { clearTimeout(timer) }
 }
 
-const isEnded = (payment: StoredPayment): boolean => payment.legs.some((leg) => leg.state === 'failed') || payment.legs.every((leg) => isFinishedState(leg.state))
 const isPaid = (payment: StoredPayment): boolean => payment.legs.every((leg) => leg.state === 'done')
 
 export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
@@ -50,9 +49,9 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   const pollMs = deps.pollMs ?? 15_000
   const store = openInProgressStore({ ...(inert || deps.dir === undefined ? {} : { dir: deps.dir }), knownExecutors: deps.knownExecutors, now: deps.now, log, ...(deps.noteProblem === undefined ? {} : { noteProblem: deps.noteProblem }) })
   let payments: StoredPayment[] = inert ? [] : [...store.loaded.payments]
-  // A file set aside as a whole is one more thing the panel names until the person dismisses it; the records the file keeps come before it.
-  let setAside = !inert && store.loaded.whole
-  const unreadableCount = (): number => store.kept() + (setAside ? 1 : 0)
+  // A file kept as a copy and gone on without (bytes that are no JSON, or a file the person set aside) is one more thing the panel names until the person dismisses it; the records the file keeps come before it.
+  let fileAside = !inert && store.loaded.whole
+  const unreadableCount = (): number => store.kept() + (fileAside ? 1 : 0)
   const unreadableSince = deps.now()
   const parked = new Map<string, ParkReason>()
   /** The refunds that wait for a swap that is not in the file while a copy of the file that could not be read is kept, by payment id. */
@@ -257,9 +256,11 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     }
     if (eventForPhase('awaiting-signature', held.phase) !== 'signed') { executor.release?.(held); return end(payment, at, 'check-failed') }
     const next = move(payment, at, 'signed', { held })
-    // The signed bytes are on disk before the first send; a disk that refuses them ends the leg with nothing sent.
-    if (!commit(next)) { executor.release?.(held); return end(payment, at, 'check-failed') }
-    return 'next'
+    // The signed bytes are on disk before the first send; a disk that refuses them, or a state the next start would not read back, ends the leg with nothing sent.
+    if (!readsBack(next, deps.knownExecutors)) log('[payments] a leg was not sent: the state it would be kept in would not be read back at the next start')
+    else if (commit(next)) return 'next'
+    executor.release?.(held)
+    return end(payment, at, 'check-failed')
   }
 
   async function advance (payment: StoredPayment, at: number, signal: AbortSignal): Promise<Move> {
@@ -442,7 +443,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     resume,
     view: () => paymentsViewOf(payments, {
       parked, accounts: refundAccounts, swapsWait: waitingOnSwaps(payments, deps.swapsFile), swapInCopy, waiting: addressWaits, fileBlocked: store.blocked() !== undefined,
-      unreadable: unreadableCount(), unreadableNames: store.keptNames(), ...(setAside ? { setAside: store.asideName() ?? 'a copy' } : {}),
+      unreadable: unreadableCount(), unreadableNames: store.keptNames(), unreadableKinds: store.keptKinds(), ...(fileAside ? { setAside: store.asideName() ?? 'a copy' } : {}),
+      fileCanSetAside: store.canSetAside(), swapsBlocked: deps.swapsFile?.blocked() !== undefined, swapsCanSetAside: deps.swapsFile?.canSetAside?.() === true,
       keptSwaps: deps.swapsFile?.kept() ?? 0, asideSwaps: deps.swapsFile?.aside() ?? []
     }),
     askAgain (id) {
@@ -457,7 +459,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
         const kept = store.kept()
         if (at < kept) {
           if (!store.dismissKept(at, payments)) return false
-        } else if (at === kept && setAside) setAside = false
+        } else if (at === kept && fileAside) fileAside = false
         else return false
         changed()
         return true
@@ -465,6 +467,17 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       const payment = find(id)
       if (payment === undefined || !isEnded(payment)) return false
       remove(id)
+      return true
+    },
+    setAside (id) {
+      if (inert) return false
+      if (id === 'payments-file') {
+        if (!store.setAside().ok) return false
+        fileAside = true
+      } else if (id === 'swaps-file') {
+        if (deps.swapsFile?.setAside?.().ok !== true) return false
+      } else return false
+      changed()
       return true
     },
     problems,

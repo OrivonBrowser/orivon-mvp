@@ -140,6 +140,62 @@ describe('a payments file that can be neither read nor set aside', () => {
   })
 })
 
+describe('a payments file of a version this build does not read', () => {
+  const NEWER = '{"version":9,"payments":[{"id":"a1"}]}'
+  const copies = (dir: string): string[] => readdirSync(dir).filter((name) => name.startsWith(IN_PROGRESS_ASIDE_PREFIX))
+
+  it('is not renamed aside and gone on from empty: no payment begins, the file stays as it is with a copy beside it, and the panel offers to set it aside', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orivon-runner-unread-'))
+    writeFileSync(join(dir, IN_PROGRESS_FILE), NEWER)
+    const ctx = rig({ dir })
+    expect(ctx.runner.begin(planOf([legOf(true)]))).toEqual({ ok: false, reason: 'unwritable' })
+    expect(readFileSync(join(dir, IN_PROGRESS_FILE), 'utf8')).toBe(NEWER)
+    expect(copies(dir)).toHaveLength(1)
+    expect(ctx.runner.view().items.map((item) => [item.id, item.actions])).toEqual([['payments-file', ['set-aside']]])
+    expect(ctx.notes.map((note) => note.code)).toContain('in-progress-foreign')
+  })
+
+  it('is set aside only when the person says so: the file moves to its copy, the panel names that copy, and a payment can begin', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orivon-runner-unread-'))
+    writeFileSync(join(dir, IN_PROGRESS_FILE), NEWER)
+    const ctx = rig({ dir })
+    expect(ctx.runner.setAside('payments-file')).toBe(true)
+    expect(readdirSync(dir).filter((name) => name === IN_PROGRESS_FILE)).toEqual([])
+    expect(readFileSync(join(dir, copies(dir)[0] as string), 'utf8')).toBe(NEWER)
+    expect(ctx.runner.view().items.map((item) => item.id)).toEqual(['unreadable-0'])
+    expect(ctx.runner.view().items[0]?.now).toContain(copies(dir)[0] as string)
+    expect(ctx.runner.setAside('payments-file')).toBe(false)
+    const begun = ctx.runner.begin(planOf([legOf(true)]))
+    expect(begun.ok).toBe(true)
+    await ctx.runner.settled()
+    expect(readFileSync(join(dir, copies(dir)[0] as string), 'utf8')).toBe(NEWER)
+  })
+
+  it('has nothing to set aside for an id it does not know, in a private session, or when no file is blocked', () => {
+    const ctx = rig()
+    expect(ctx.runner.setAside('payments-file')).toBe(false)
+    expect(ctx.runner.setAside('swaps-file')).toBe(false)
+    expect(ctx.runner.setAside('unreadable-0')).toBe(false)
+  })
+})
+
+describe('a state the next start would not read back', () => {
+  it('is never kept as the signed state of a leg: nothing is sent, the signer is told to let it go, and the leg ends as a check that failed', async () => {
+    const executor = fakeExecutor()
+    const start = executor.start.bind(executor)
+    executor.start = async (input, signal) => ({ ...(await start(input, signal)), aMemberNothingReads: 1 }) as LegState
+    const ctx = rig({ executors: [executor] })
+    const begun = ctx.runner.begin(planOf([legOf(true)]))
+    await ctx.runner.settled()
+    expect(begun.ok && await begun.outcome).toBe('failed')
+    expect(executor.advanced).toEqual([])
+    expect(executor.released).toHaveLength(1)
+    expect(ctx.logs.some((line) => line.includes('would not be read back'))).toBe(true)
+    expect(ctx.file()).not.toContain('aMemberNothingReads')
+    expect(ctx.runner.problems()).toEqual([])
+  })
+})
+
 describe('the file of Lightning swaps, as the runner sees it', () => {
   it('names a count of unread swaps once, with no way to dismiss it', () => {
     const ctx = rig({ swapsFile: { blocked: () => undefined, kept: () => 2, aside: () => [] } })
