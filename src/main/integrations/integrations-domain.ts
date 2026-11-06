@@ -20,6 +20,7 @@ import type { EntryRef, EntryState, IntegrationEntry } from '../../integrations/
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
 import { problemReportPath } from '../diagnostics/problem-hook.js'
+import { blockedWords, isBlockedFile } from './blocked-lists.js'
 import { builtInExtensionIdOf } from './builtins/extensions.js'
 import { applyLoadOrder } from './builtins/loading.js'
 import { MAX_ROWS } from './entry-codec.js'
@@ -81,6 +82,8 @@ export interface IntegrationsDomainDeps {
   readonly findSource?: (recordType: string, caller: InternalCaller) => void
   /** Opens the report page, in a tab of the window that asked, at `path` (`/problem/<id>` for a noted failure, `/` for the plain form). Without it the Health view offers no report. */
   readonly openReport?: (path: string, caller: InternalCaller) => void
+  /** Shows a file in its folder in the system's file manager. Without it the card of a blocked file offers no such button. */
+  readonly showFile?: (path: string) => void
   /** The clock the notes of failures are timed by. */
   readonly now?: () => number
   /** What an integration's own page reads of the browser. Without it the page has none. */
@@ -174,7 +177,14 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
     return reply('no-default')
   }
 
-  return {
+  /** A refusal because a file of the registry cannot be used carries the words that say which and the way out, whichever command was refused. */
+  const withWords = (answer: unknown): unknown => {
+    if (typeof answer !== 'object' || answer === null) return answer
+    const refusal = answer as { readonly ok?: unknown, readonly reason?: unknown, readonly detail?: unknown }
+    return refusal.ok === false && refusal.reason === 'list-unreadable' && refusal.detail === undefined ? { ...refusal, detail: blockedWords(service.blockedFiles()) } : answer
+  }
+
+  const domain: InternalDomain = {
     pages: ['integrations'],
     handle: async (command, caller) => {
       const request = (typeof command === 'object' && command !== null ? command : {}) as Request
@@ -191,7 +201,8 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const entries = service.entries()
           const verified = new Set(entries.filter((row) => row.principal !== undefined && isVerifiedImplementation(service.grants.get(row.principal)?.conformance)).map((row) => row.id))
           const listed = withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf), (id) => verified.has(id))
-          return { ...(deps.scoreFilters === undefined ? listed : withBlockLists(listed, deps.scoreFilters)), ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }) }
+          const blocked = service.blockedFiles()
+          return { ...(deps.scoreFilters === undefined ? listed : withBlockLists(listed, deps.scoreFilters)), ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }), ...(blocked.length === 0 ? {} : { blocked: blockedWords(blocked), blockedFiles: service.blockedItems().map((item) => ({ ...item, canShow: deps.showFile !== undefined })) }) }
         }
         case 'setScoreMix': {
           if (typeof request.on !== 'boolean') return INVALID
@@ -395,6 +406,29 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           deps.openReport(problemReportPath(integrationNotes.note(failing, (deps.now ?? Date.now)())), caller)
           return { ok: true }
         }
+        case 'reportBlocked': {
+          if (deps.openReport === undefined) return { ok: false, reason: 'unavailable' }
+          const note = service.noteBlocked()
+          // Only while a file is blocked: the note is main's own, so a page can name nothing else.
+          if (note === undefined) return reply('wrong-state')
+          deps.openReport(problemReportPath(note), caller)
+          return { ok: true }
+        }
+        case 'startNewList': {
+          if (!isBlockedFile(request.file)) return INVALID
+          const done = service.startNewList(request.file, (deps.now ?? Date.now)())
+          if (done.ok) return { ok: true, movedTo: done.movedTo }
+          return done.reason === 'not-blocked' ? { ok: false, reason: 'wrong-state', detail: done.detail } : { ok: false, reason: 'failed', detail: done.detail }
+        }
+        case 'showBlockedFile': {
+          if (!isBlockedFile(request.file)) return INVALID
+          if (deps.showFile === undefined) return { ok: false, reason: 'unavailable' }
+          // The page names the file; main knows where it is.
+          const path = service.blockedPath(request.file)
+          if (path === undefined) return reply('wrong-state')
+          deps.showFile(path)
+          return { ok: true }
+        }
         case 'findSource': {
           // The type must be one a site can be loaded from, since the page's word is all main has for it.
           if (!isText(request.recordType, MAX_KEY_LENGTH) || recordTypeDefinition(request.recordType) === undefined) return INVALID
@@ -407,4 +441,5 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
       }
     }
   }
+  return { ...domain, handle: async (command, caller) => withWords(await domain.handle(command, caller)) }
 }

@@ -115,6 +115,7 @@ export function refusalWords (reason: string, detail?: string): string {
     case 'host-running': return 'It is still running for a site. Close that site and try again.'
     case 'not-saved': return 'That change could not be saved.'
     case 'no-room': return 'Nothing was removed: the list of libraries has no room left to keep safe the copies beside this one. Removing copies this page shows as not in the list may make room. Otherwise close Orivon, move index.json out of the libraries folder and start it again: the copies stay, and are then listed here as not in the list.'
+    case 'list-unreadable': return detail ?? 'A file of your integrations cannot be used, so nothing is changed. Open the version of Orivon that can read it, or start with a new list in Health and start Orivon again.'
     case 'unavailable': return 'This cannot be done in this build.'
     case 'failed': return detail ?? 'That could not be done.'
     default: return 'That could not be done.'
@@ -163,7 +164,7 @@ export function problemRows (snapshot: Snapshot): IntegrationRow[] {
 }
 
 /** Whether any integration needs the person: the sidebar's Health item shows the amber dot. */
-export const needsAttention = (snapshot: Snapshot): boolean => problemRows(snapshot).length > 0
+export const needsAttention = (snapshot: Snapshot): boolean => snapshot.blocked !== undefined || problemRows(snapshot).length > 0
 
 /** What a card of the Health view says and offers for a row. */
 export interface HealthCard {
