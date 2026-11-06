@@ -187,8 +187,6 @@ describe('a file the keystore cannot use', () => {
     ['is not JSON', 'not json {'],
     ['is another version', JSON.stringify({ version: 2, accounts: [] })],
     ['has no accounts list', JSON.stringify({ version: 1 })],
-    ['holds an account with a missing field', JSON.stringify({ version: 1, accounts: [{ id: 'x', label: 'y' }] })],
-    ['holds an account with a bad size', JSON.stringify({ version: 1, accounts: [{ id: 'x', label: 'y', createdAt: 1, words: 13, backedUp: false, sealed: 'AA==' }] })],
     ['is an array', '[]']
   ])('moves a file that %s aside under a name of its own, and does not call that a first start', async (_name, text) => {
     const made = make()

@@ -5492,5 +5492,43 @@ PT-FX-97-1  The shared copies of libraries are still on disk, and the index is n
   Expected:  Step 1: the list is empty. Step 2: the page title reads "library ok 42 <hash>". Step 3: the .wasm file is there with its size, and beside the index there is an index.json.corrupt. Step 4: index.json is the same as the copy. Step 5: the list shows the library with the site that uses it.
   Failure:   The .wasm file gone in step 3: the sweep took the copies of an index it could not read, and every integration that runs one would have to fetch it again. A new index.json in step 4: the browser wrote over a file it could not read. The title missing in step 2: a site could not load while the store held nothing.
   Evidence:  The listing of the libraries folder before step 1 and after step 3, and a screenshot of the Libraries list in steps 1 and 5, on each system
+### FX-94 The wallet's keystore, key pins, Account (specific) grants and signing log keep every record this build cannot read through every save
+
+````
+PT-FX-94-1  An account of the wallet that the browser cannot read stays in keystore.json, byte for byte, and the accounts it can read keep working, on Windows and macOS
+  Added:     2026-11-06, FX-94, branch wip/int-FX-94
+  Check:     With one account record in the profile's wallet/keystore.json that the browser cannot read between two it can, the Wallet page lists the two, a rename and a removal of a listed account leave the unreadable record in the file exactly as it was, and no keystore.json.unreadable-* file appears.
+  Why here:  The unit tests use a fake keyring over a temporary folder; only a real profile on each system, whose keyring seals the phrases, shows that the real keyring still opens the readable accounts after the file was saved around a record it cannot read, and that the sealed bytes of that record are copied untouched.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the system's keyring unlocked. Open orivon://wallet, create a second account beside Main account, quit. In wallet/keystore.json copy the whole text of the second account, put the copy between the two accounts, change its "id" to "future" and its "words" to 36, and add after "sealed" the key "kdf": [1.0, 2]. Keep a copy of the file.
+  Steps:     1. Start the browser and open orivon://wallet. 2. Rename the second account. 3. Press Show phrase on Main account and confirm, then close the phrase. 4. Remove the second account. 5. Quit the browser, read keystore.json and list the folder wallet.
+  Expected:  Step 1: the page lists Main account and the second account, and no third. Step 3: the phrase of Main account is shown. Step 5: keystore.json holds the copied record exactly as typed, with its spacing, between the places the accounts it can read had; the second account is gone from it; the folder holds no file whose name starts with keystore.json.unreadable.
+  Failure:   A file named keystore.json.unreadable-<time> in step 5, or the page showing no accounts in step 1: the one record set the whole file aside. The record missing or its "kdf" key gone in step 5: a save wrote only what it could read. A third account listed in step 1: a record the browser cannot read was shown as an account.
+  Evidence:  The text of keystore.json before step 1 and after step 5, the listing of the folder, and a screenshot of the wallet page in step 1, on each system
+  Status:    open
+````
+
+````
+PT-FX-94-2  An installed Account whose held key the browser cannot read is held to no key until it is removed, and the entry stays in the file meanwhile, on Windows and macOS
+  Added:     2026-11-06, FX-94, branch wip/int-FX-94
+  Check:     With the entry for an installed Account in the profile's wallet/account-keys.json written so that the browser cannot read it, the Account answers no address, the other Accounts' entries and the keys of the file it does not know stay as typed after the browser saves, and removing the Account takes its entry out and lets it be held to a new first key.
+  Why here:  The unit tests call the key store directly; only a real installed Account answering over its channel on each system shows that it is refused rather than held to whatever key it answers first, and what the person reads when it is.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a test fixture Account (an Account integration that answers a public key) installed and used once, for instance by opening its address on orivon://wallet, so that wallet/account-keys.json holds its entry, then the browser quit. In the file change one letter of the hex of its key to "z", and add after the last member of the file the key "future": {"a": [1.0, 2]}. Keep a copy of the file.
+  Steps:     1. Start the browser and open orivon://wallet. 2. Open the fixture Account's address. 3. Mark Main account backed up, if it is not, so that the browser saves. 4. Quit the browser and read account-keys.json. 5. Start the browser, remove the fixture Account and install it again, and open its address. 6. Quit the browser and read account-keys.json.
+  Expected:  Step 2: the address is not shown, with a notice that the Account failed. Step 4: the entry of the fixture Account is exactly as edited, with the "z", and the key "future" is exactly as typed. Step 5: the address is shown. Step 6: the entry holds the key the Account now answered, without the "z", and the key "future" is still there.
+  Failure:   An address shown in step 2: the Account was held to the first key it answered, so a key the person had checked could be replaced. The entry missing in step 4, or the file renamed to account-keys.json.unreadable-<time>: the entry was dropped or the whole file set aside. The entry still holding the "z" after step 5: removing the Account did not take its entry out.
+  Evidence:  The text of account-keys.json before step 1 and after steps 4 and 6, and a screenshot of the notice in step 2, on each system
+  Status:    open
+````
+
+````
+PT-FX-94-3  A grants file of an integration that runs for one site, which the browser can neither read nor copy, is not written over, and the signing log keeps a line it cannot read through a cut, on Windows and macOS
+  Added:     2026-11-06, FX-94, branch wip/int-FX-94
+  Check:     When integrations/account-specific.json is not one the browser reads and a copy of it cannot be made, an Account use the person remembers holds for the run and the file is the same afterwards; and a line of wallet/signing-log.jsonl that the browser cannot read is still in the file, with the bytes it had, after the browser cuts the log back.
+  Why here:  The unit tests refuse the copy with a folder where the copy should be and cut a log of a few lines; only a real system shows the failure a locked file gives on Windows and macOS, and a log of ten thousand lines cut back by a real run.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, the browser quit. Replace integrations/account-specific.json with the text {"version":9 and make a folder named account-specific.json.corrupt beside it. In wallet/signing-log.jsonl make 10100 lines: copies of one line the browser wrote, except the 5000th, which is the text {"outcome":"escrowed"}, so that the file passes the limit by a hundred lines with its next line.
+  Steps:     1. Start the browser and let a site's integration that runs for one site ask to use an Account; choose Remember. 2. Use the Account once more on the same visit. 3. Cause one signature, so that the log gets its next line. 4. Quit the browser, read account-specific.json and open the signing log.
+  Expected:  Step 1: the question is asked and answered. Step 2: the integration uses the Account without asking again. Step 4: account-specific.json holds {"version":9 exactly. The signing log holds 10000 lines, the 5000th line of the old file among them exactly as typed, and the other lines are the bytes they were.
+  Failure:   account-specific.json holding a new file in step 4: the browser wrote over what it could not read. The line with "escrowed" missing from the signing log, or the log with other than 10000 lines: the cut dropped the line it could not read or rewrote the lines.
+  Evidence:  The text of account-specific.json and the line count of the signing log and the line with "escrowed" after step 4, on each system
   Status:    open
 ````

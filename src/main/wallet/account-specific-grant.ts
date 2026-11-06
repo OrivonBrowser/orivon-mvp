@@ -2,11 +2,16 @@
 // an Account, and the answers that took the question away. A grant is kept by (principal, scoped origin), apart from every row an install
 // reads, so adding the same integration to the browser never carries it over: the installed integration answers for every site, and this
 // grant was given for one. It names the declaration it was given for by hash, so a site that declares the integration differently is asked
-// again. Only a remembered grant is written; one given for this visit, a decline and everything in a private session stay in memory.
-import { mkdirSync, readFileSync } from 'node:fs'
+// again. Only a remembered grant is written; one given for this visit, a decline and everything in a private session stay in memory. A record of
+// the file that this build cannot read stays in it as it was written, in its place, through every save, and grants nothing.
+import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
+import { NO_KEPT, composeKept, keepsName, scanKept, writtenList } from '../integrations/kept-list.js'
+import type { KeptLayout, KeptShape } from '../integrations/kept-list.js'
+import { isRecord, readStoredFile } from '../integrations/stored-file.js'
+import { unknownMembers } from '../integrations/unread-rows.js'
 import { DebouncedWriter } from '../storage/debounced-writer.js'
 
 /** The load a grant was given on, as the code grants record it: files Orivon checked, or a page it could not check over https or over http. */
@@ -18,6 +23,7 @@ const FILE_VERSION = 1
 /** The most grants kept; past it the one written longest ago is dropped. */
 export const MAX_ACCOUNT_SPECIFIC_GRANTS = 2000
 const MAX_TEXT = 200
+const FILE_KEYS: ReadonlySet<string> = new Set(['version', 'grants'])
 
 /** The Account the person picked for the integration. The label is shown in the site info; the ids say which Account answers. */
 export interface GrantedAccount {
@@ -96,48 +102,65 @@ function readGrant (value: unknown): AccountSpecificGrant | undefined {
   return { principal, origin, declarationHash, account: { entryId, accountId, label }, duration: 'remembered', ...(givenUnder === undefined ? {} : { givenUnder: givenUnder as GrantedUnder }) }
 }
 
+/** The grant as the file keeps it: a remembered one has no `duration`. */
+const stored = ({ duration: _duration, ...rest }: AccountSpecificGrant): Omit<AccountSpecificGrant, 'duration'> => rest
+
+const shape: KeptShape<AccountSpecificGrant> = {
+  read: readGrant,
+  keyOf: (grant) => keyOf(grant.principal, grant.origin),
+  nameOf: (value) => isRecord(value) && typeof value['principal'] === 'string' && typeof value['origin'] === 'string' ? keyOf(value['principal'], value['origin']) : undefined,
+  known: new Set(['principal', 'origin', 'declarationHash', 'account', 'givenUnder']),
+  fingerprintOf: (grant) => grant.declarationHash,
+  write: (grant) => JSON.stringify(stored(grant)),
+  limit: { max: MAX_ACCOUNT_SPECIFIC_GRANTS, keep: 'last' }
+}
+
 export function createAccountSpecificGrants (filePath: string | null): AccountSpecificGrants {
   /** Insertion order is write order, so the first key is the grant written longest ago. */
   const held = new Map<string, AccountSpecificGrant>()
   const declines = new Set<string>()
   const listeners = new Set<(origin: string) => void>()
   let loaded = false
+  /** Where the records this build cannot read stand among the ones it can, and the keys of the file it does not know. */
+  let layout: KeptLayout = NO_KEPT
+  /** A file is there that could be neither read nor copied: nothing is written over it, and the grants hold for this run. */
+  let blocked = false
   const writer = filePath === null ? null : new DebouncedWriter(async () => { writeNow() })
 
   const changed = (origins: Iterable<string>): void => { for (const origin of new Set(origins)) for (const listener of [...listeners]) listener(origin) }
 
   function writeNow (): void {
     if (filePath === null) return
+    load()
+    if (blocked) {
+      console.warn('[orivon] the Account (specific) grants file could not be read or copied, so nothing is written over it and the grants hold for this run only')
+      return
+    }
     try {
       mkdirSync(dirname(filePath), { recursive: true })
-      const remembered = [...held.values()].filter((grant) => grant.duration === 'remembered').map(({ duration: _duration, ...rest }) => rest)
-      writeFileAtomic(filePath, JSON.stringify({ version: FILE_VERSION, grants: remembered }, null, 2))
+      const remembered = [...held.values()].filter((grant) => grant.duration === 'remembered')
+      const composed = composeKept(shape, remembered, layout)
+      const top = layout.top === '' ? '' : `,${layout.top}`
+      writeFileAtomic(filePath, `{"version":${String(FILE_VERSION)},"grants":[${composed.parts.join(',')}]${top}}`)
+      layout = composed.layout
     } catch (error) {
       console.error('[orivon] failed to persist the Account (specific) grants:', error)
       throw error
     }
   }
 
-  /** Reads the file on first use. A file that is missing, corrupt or of another version starts the store empty. */
+  /** Reads the file on first use. A file that is missing starts the store empty; one that cannot be used is copied beside itself first, and one that cannot even be copied is left as it is. */
   function load (): void {
     if (loaded) return
     loaded = true
     if (filePath === null) return
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(readFileSync(filePath, 'utf8'))
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.warn('[orivon] the Account (specific) grants are unreadable, starting with none:', error)
-      return
-    }
-    if (typeof parsed !== 'object' || parsed === null || (parsed as { version?: unknown }).version !== FILE_VERSION) return
-    const stored = (parsed as { grants?: unknown }).grants
-    if (!Array.isArray(stored)) return
-    for (const value of stored) {
-      const grant = readGrant(value)
-      if (grant !== undefined) held.set(keyOf(grant.principal, grant.origin), grant)
-    }
-    trim()
+    const read = readStoredFile(filePath, FILE_VERSION, (message) => { console.warn(message) }, { list: 'grants' })
+    if (read.kind === 'unreadable') blocked = !read.kept
+    if (read.kind !== 'read') return
+    const scanned = scanKept(shape, writtenList(read.file['grants'] as unknown[], read.text, 'grants'), unknownMembers(undefined, read.text, FILE_KEYS))
+    layout = scanned.layout
+    for (const grant of scanned.records) held.set(keyOf(grant.principal, grant.origin), grant)
+    if (layout.kept.length > 0) console.warn(`[orivon] ${String(layout.kept.length)} Account (specific) grant records this build cannot read are kept as the file has them`)
   }
 
   function trim (): void {
@@ -182,6 +205,8 @@ export function createAccountSpecificGrants (filePath: string | null): AccountSp
       load()
       const kept = readGrant({ ...grant, duration: undefined })
       if (kept === undefined) return false
+      // A record of the file for this caller and site that cannot be read is not given a second beside it.
+      if (keepsName(layout, keyOf(grant.principal, grant.origin))) return false
       held.delete(keyOf(grant.principal, grant.origin))
       held.set(keyOf(grant.principal, grant.origin), { ...kept, duration: grant.duration })
       declines.delete(keyOf(grant.principal, grant.origin))
