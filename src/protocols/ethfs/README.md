@@ -4,7 +4,7 @@
 on every chain that has it; see [`file-store.ts`](file-store.ts)). It reads a file, holds every byte against the
 address that names it, and plans the transactions that store one. It has no network of its own: the reads come in
 through an [`EthfsReader`](reader.ts), the three reads of ETH_NET_0_1 (`call`, `getCode`, `getStorageAt`), and a plan
-comes out as transactions whose `signable` part is the argument of `ETH_0_1.signTransaction`. Nothing here signs, sends or loads a page.
+comes out as transactions whose `signable` part is an element of the argument of `ETH_0_1.signTransactions`. Nothing here signs, sends or loads a page.
 
 | File | What it does |
 |---|---|
@@ -13,6 +13,8 @@ comes out as transactions whose `signable` part is the argument of `ETH_0_1.sign
 | [`file.ts`](file.ts), [`pointer.ts`](pointer.ts), [`verify.ts`](verify.ts) | The File struct, a pointer as a CREATE2 address, and what is checked before a byte is used |
 | [`encoding.ts`](encoding.ts) | base64, a bounded gunzip, and `encodeUpload`, the form the ethfs.xyz uploader writes |
 | [`write.ts`](write.ts), [`gas.ts`](gas.ts), [`filename.ts`](filename.ts) | `planWrite`: ordered unsigned transactions, a gas figure for each, and the filename rules |
+| [`folder.ts`](folder.ts) | `planFolder`: the plans of a folder's files and of the `.ethfs-folder.json` each folder keeps, as one ordered series that deploys a shared chunk once |
+| [`reader.ts`](reader.ts) | `EthfsReader`, and `cachedReader`, which asks the node for the code at an address once however many files name it |
 | [`eth-url.ts`](eth-url.ts) | `eth://0x<pointer>`, the address of a file |
 | [`limits.ts`](limits.ts) | Every bound: file size, slices, concurrency, inflated size, transaction data |
 
@@ -69,6 +71,14 @@ file already stored are free, because content addressing makes the writes identi
 anything is sent, so the `eth://` address of a file is known to the publisher in advance. Filenames are one global
 namespace where the first writer keeps a name for good: `planWrite` refuses a name that holds another File and
 `inFolder` puts a person's files under a folder of their own. Metadata is emitted in the creation event and never stored.
+
+**A folder keeps a manifest for each folder.** `<folder>/.ethfs-folder.json` is a file on EthFS holding
+`{ "format": "ethfs-folder/1", "entries": [{ "name", "type": "file" | "folder", "pointer" }] }`, sorted by name; an entry of type
+`folder` names the pointer of that folder's own manifest, so the tree reads back from the chain with no other record. A pointer commits
+to its bytes, so every manifest address is known before anything is sent and the manifests are planned deepest first, each after the
+files it lists. A file cannot be uploaded under the manifest's name. `planFolder` plans the files together through one
+[`cachedReader`](reader.ts) and refuses a plan of more than 256 transactions, the most one series holds; the prefix is a
+name that is written once, so a folder uploaded again with other content is refused as `taken` and one with the same content is free.
 
 **Gas figures are models, and the margin is on the limit.** [`gas.ts`](gas.ts) adds up the cost of the call, the CREATE2,
 the code deposit and the cold accounts, and [`tests/gas.test.ts`](tests/gas.test.ts) holds them within 3 percent of

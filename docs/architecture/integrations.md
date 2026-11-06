@@ -247,6 +247,7 @@ person gave it, and a row can be switched off but never removed.
 | `builtin:ipfs-node` | Network node (ordered), `IPFS_0_1` | provides `IPFS_0_1` | its row in the registry |
 | `builtin:swarm-node` | Network node (ordered), `SWARM_0_1` | provides `SWARM_0_1` | its row in the registry |
 | `builtin:helios` (Helios, the Ethereum light client) | Network node (ordered), `ETH_NET_0_1_READONLY` | provides `ETH_NET_0_1_READONLY` and `ETH_NET_0_1` | its row in the registry |
+| `builtin:ethfs` | Network node (ordered), `ETHFS_0_1` | provides `ETHFS_0_1`, uses `ETH_NET_0_1` and `ETH_0_1` | its row in the registry |
 | `builtin:esplora` | Network node (ordered), `BTC_NET_0_1` | provides `BTC_NET_0_1` | its row in the registry |
 | `builtin:chainlink-prices` | Network node (ordered), `ETH_PRICE_0_1` | provides `ETH_PRICE_0_1` and `BTC_PRICE_0_1`, uses `ETH_NET_0_1_READONLY` | its row in the registry |
 | `builtin:thornode` | Network node (ordered), `THORNODE_NET_0_1` | provides `THORNODE_NET_0_1` | its row in the registry |
