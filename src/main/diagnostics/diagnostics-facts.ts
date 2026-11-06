@@ -63,7 +63,7 @@ export interface DisplayReading {
 
 /** One node Orivon runs, as the Available networks popup shows it: words and a flag, never an address or a message. */
 export interface NetworkReading {
-  /** Which node: `light-client`, `ipfs`, `swarm` or `nym`. */
+  /** Which node: `light-client`, `ipfs`, `swarm`, `nym` or `gnosis`. */
   readonly id: string
   /** The status word on its card: `Running`, `Starting`, `Syncing`, `Asleep`, `Off` or `Not running`. */
   readonly status: string
@@ -110,6 +110,14 @@ export interface ModelReading {
   readonly outcomes: Readonly<Record<string, number>>
   readonly inputTokens: number
   readonly outputTokens: number
+}
+
+/** The pages the browser read for integrations, as a report states them: counts, fixed words, the websites read and who asked, never an address past the website or a word of a page. */
+export interface WebFetchReading {
+  /** The websites the person allowed, as a count, and the entries a build cannot read. */
+  readonly answers: { readonly allowed: number, readonly unreadable: number, readonly blocked: boolean }
+  /** One entry for each integration and website, the most recent first: reads, how each ended (a fixed word) and the bytes taken. */
+  readonly reads: ReadonlyArray<{ readonly caller: string, readonly origin: string, readonly reads: number, readonly outcomes: Readonly<Record<string, number>>, readonly bytes: number }>
 }
 
 export interface ExtensionReading {
@@ -191,6 +199,7 @@ export interface DiagnosticsFacts {
   readonly networks: readonly NetworkReading[]
   readonly integrationScores: readonly IntegrationScoreReading[]
   readonly models: readonly ModelReading[]
+  readonly webFetch: WebFetchReading
   readonly crashes: readonly CrashRecord[]
   /** The failures noted in this run, newest first. */
   readonly problems: readonly ProblemNote[]
@@ -218,6 +227,8 @@ export interface Diagnostics {
   readonly integrationScores: readonly IntegrationScoreReading[]
   /** Where each model connection stood when the report was made, and how its calls ended. */
   readonly models: readonly ModelReading[]
+  /** The pages read for integrations: which websites, by whom, how each read ended and how many bytes. */
+  readonly webFetch: WebFetchReading
   readonly recentCrashes: ReadonlyArray<{ readonly kind: CrashKind, readonly at: string, readonly process: string, readonly reason: string, readonly exitCode: number | null }>
   /** What Orivon noticed go wrong in this run and showed the person, in the words it showed, with a short reason code. */
   readonly problems: readonly ProblemNote[]
@@ -282,6 +293,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
     models: facts.models.map(({ kind, billing, local, models, state, reason, calls, outcomes, inputTokens, outputTokens }) => ({ kind, billing, local, models, state, reason, calls, outcomes: { ...outcomes }, inputTokens, outputTokens })),
+    webFetch: { answers: { ...facts.webFetch.answers }, reads: facts.webFetch.reads.map(({ caller, origin, reads, outcomes, bytes }) => ({ caller, origin, reads, outcomes: { ...outcomes }, bytes })) },
     recentCrashes: newest(facts.crashes, RECENT_CRASHES).map(({ kind, at, process, reason, exitCode }) => ({ kind, at, process, reason, exitCode })),
     problems: facts.problems
   }

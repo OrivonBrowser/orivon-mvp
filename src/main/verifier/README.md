@@ -12,11 +12,11 @@ Sepolia and Hoodi are added to the host's config only while Settings > Developer
 The sources that integrations the person installed brought, and that load a name by asking a server, are held by [`installed-sources.ts`](installed-sources.ts): it reads them from the registry when a host is built, and remembers which set that host was built with, so that only a source added, taken away or pointed elsewhere restarts it.
 The person can switch the light client off in Settings or from the Available networks popup (`web3.lightClient`, read at each
 start of the host through `configureVerifier` and applied at once: see below); the environment switch still forces it off
-(`lightClientForcedOff`, the one place that reads it), and
+(`lightClientForcedOff`, the one place that reads it, made by [`light-client-switches.ts`](light-client-switches.ts) with the rules for which change of the person's puts the host to sleep), and
 [`web3-domain.ts`](web3-domain.ts) is what the Settings page reads.
 
 **Tied to Electron.** [`verifier-subsystem.ts`](verifier-subsystem.ts),
-[`local-node-launch.ts`](local-node-launch.ts), [`checkpoint-fetch-net.ts`](checkpoint-fetch-net.ts), [`partition-stamp.ts`](partition-stamp.ts),
+[`local-node-launch.ts`](local-node-launch.ts), [`gnosis-client.ts`](gnosis-client.ts), [`checkpoint-fetch-net.ts`](checkpoint-fetch-net.ts), [`partition-stamp.ts`](partition-stamp.ts),
 [`session-hooks.ts`](session-hooks.ts), [`host-proxy.ts`](host-proxy.ts),
 [`first-contact-sessions.ts`](first-contact-sessions.ts), [`failed-files-store.ts`](failed-files-store.ts), [`document-loads-store.ts`](document-loads-store.ts) and [`loaded-under-origin.ts`](loaded-under-origin.ts) are the files that
 import `electron`; the rest are `<name>.ts` decisions ([`../README.md`](../README.md)), and
@@ -61,7 +61,7 @@ Gnosis ships no checkpoint, because any would be past that age at install: [`gno
 one that cannot be reached or fails a check gives no checkpoint, never Orivon's in its place (the light client then fails and says the consensus server named for Gnosis Chain could not give one). Either way a checkpoint is taken only within ten hours (`chooseRunTimeCheckpoint`, which has no release's
 checkpoint to fall back on), the same root is given to asks within moments, a failure is waited out as a test network's is, and naming another server, or none, asks again at once. The person's own Gnosis servers
 are three settings of the Ethereum ones' shape (`web3.gnosisServers`, `web3.gnosisRpcs`, `web3.gnosisBeacon`, read by `effectiveGnosisServers` in [`eth-servers.ts`](eth-servers.ts)), checked by the same `server-address.ts`, held to Orivon's in a private window held to Nym, and noted for the log scrub at launch and on a change.
-Nothing in this directory starts a Gnosis light client.
+Gnosis Chain's light client is Orivon's own build of Helios ([`gnosis-client.ts`](gnosis-client.ts) says where its files are and checks them against the manifest in `resources/gnosis-light-client/`, which the host hashes again as it loads each), run in the verifier host only while something reads the chain: the first read of a page or of the Swarm node starts it, it waits for the sync within that read's deadline, and it stops after `GNOSIS_IDLE_MS` without a read. [`gnosis-config.ts`](gnosis-config.ts) builds its part of the host's config (the servers, the files, and no checkpoint, or the reason there is no client), and the client asks for a checkpoint each time it starts, which `host-asks.ts` answers from `gnosis-checkpoint.ts` ([`gnosis-wiring.ts`](gnosis-wiring.ts) holds its servers, its checkpoints and what the host last said of it, for the subsystem) (none in a test build, which asks no beacon server). Its state reaches the host's own line in the Settings page and the log through [`gnosis-view.ts`](gnosis-view.ts), and a bug report's networks list as one more reading with no card; a reason names no address. A website in a tunnel's profile cannot read Gnosis Chain: the client could not fetch its checkpoint through the tunnel.
 
 **The checkpoint rule is written twice, on purpose.** [`checkpoint-fetch.ts`](checkpoint-fetch.ts) decides, from the
 servers' answers, whether a fresh checkpoint may be used (every server answers, all give the same finalized head, the
@@ -217,7 +217,7 @@ tunnel cannot carry it
 [`ADR-0087`](../../../docs/decisions/ADR-0087-the-nodes-follow-the-tunnel-only-when-the-person-asks-and-no-gateway-is-read-without-the-persons-yes.md)).
 The Swarm node asks for the chain through `chain-call` messages, which [`node-chain-answerer.ts`](node-chain-answerer.ts)
 answers: nine named functions of `GNOSIS_NET_0_1`, at most eight at a time, each stopped after twenty seconds or when the
-process goes, made through the standards' router as the browser itself and `unavailable` until a provider answers the code
+process goes, made through the standards' router as the browser itself, and `unavailable` while the built-in provider of the code has no light client to answer it
 ([`ADR-TBD`](../../../docs/decisions/ADR-TBD-the-swarm-node-reaches-the-chain-through-one-import-of-the-browser.md)).
 With the setting off a node runs direct beside the whole-browser tunnel, and the proxy question goes to the session that follows the system
 alone (`systemProxyFor`), because the default session answers with the tunnel's own front. [`node-route.ts`](node-route.ts) holds the

@@ -14,7 +14,8 @@ export const ETH_NET_PROVIDER_ID = 'builtin-ethereum'
 
 type Args = readonly unknown[]
 
-interface EthFunction {
+/** How a function of the module is asked of the host and how its reply becomes what the module declares; Gnosis Chain's module (`gnosis-net.ts`) declares a subset of the same functions. */
+export interface EthFunction {
   readonly request: (args: Args) => { readonly method: string, readonly params: readonly unknown[], readonly ccipRead?: false }
   readonly answer: (result: unknown) => unknown
 }
@@ -23,7 +24,7 @@ const latest = (block: unknown): unknown => block ?? 'latest'
 const asIs = (result: unknown): unknown => text(result)
 const BLOCK_HASH = /^0x[0-9a-f]{64}$/i
 
-const functions: Readonly<Record<string, EthFunction>> = {
+export const NET_FUNCTIONS: Readonly<Record<string, EthFunction>> = {
   chainId: { request: () => ({ method: 'eth_chainId', params: [] }), answer: integer },
   blockNumber: { request: () => ({ method: 'eth_blockNumber', params: [] }), answer: integer },
   getBalance: { request: ([address, block]) => ({ method: 'eth_getBalance', params: [address, latest(block)] }), answer: asIs },
@@ -139,7 +140,7 @@ function refusedAs (fn: string, reason: string): 'invalid' | 'limit' | 'unavaila
   return fn === 'getLogs' && reason.includes(LOG_RANGE_TOO_WIDE) ? 'limit' : 'invalid'
 }
 
-function failedAs (fn: string, reply: Extract<EthRpcReply, { ok: false }>): never {
+export function failedAs (fn: string, reply: Extract<EthRpcReply, { ok: false }>): never {
   // A gas estimate that reverts is how a page learns the transaction would fail: the page's own transaction, not a provider's absence.
   if (fn === 'estimateGas' && reply.failure === 'reverted') return failedWith('invalid')
   return failedWith(reply.failure === 'refused' ? refusedAs(fn, reply.reason) : 'unavailable')
@@ -151,7 +152,7 @@ function callAnswer (reply: EthRpcReply): unknown {
     if (reply.failure === 'reverted') return { data: null, revert: bytes(reply.data ?? '0x'), offchainLookup: null }
     return failedAs('call', reply)
   }
-  return reply.offchainLookup === undefined ? functions['call']?.answer(reply.result) : { data: null, revert: null, offchainLookup: bytes(reply.offchainLookup) }
+  return reply.offchainLookup === undefined ? NET_FUNCTIONS['call']?.answer(reply.result) : { data: null, revert: null, offchainLookup: bytes(reply.offchainLookup) }
 }
 
 /**
@@ -159,14 +160,14 @@ function callAnswer (reply: EthRpcReply): unknown {
  * transaction twice, so that code is for a reply that says nothing was sent. A send whose outcome is not known, and a host
  * that stays silent, are a `timeout`: the page reads the transaction by its hash.
  */
-async function sent (ask: () => Promise<EthRpcReply>): Promise<unknown> {
+export async function sent (ask: () => Promise<EthRpcReply>): Promise<unknown> {
   let reply: EthRpcReply
   try {
     reply = await ask()
   } catch {
     throw fail('timeout', 'the call took too long')
   }
-  if (reply.ok) return functions['sendRawTransaction']?.answer(reply.result)
+  if (reply.ok) return NET_FUNCTIONS['sendRawTransaction']?.answer(reply.result)
   if (reply.failure === 'unavailable') return failedWith('unavailable')
   if (reply.failure === 'refused' || reply.failure === 'rejected') return failedWith('invalid')
   throw fail('timeout', 'the call took too long')
@@ -179,7 +180,7 @@ export function createEthNetProvider (verifier: BuiltinVerifier, env: BuiltinEnv
     where: 'this computer',
     codes: ['ETH_NET_0_1'],
     async call (_code, fn, args, context) {
-      const read = Object.hasOwn(functions, fn) ? functions[fn] : undefined
+      const read = Object.hasOwn(NET_FUNCTIONS, fn) ? NET_FUNCTIONS[fn] : undefined
       if (read === undefined) throw fail('unavailable', 'no provider can answer this call now')
       // A nested read (a price) is made as the browser for a party: the route is that party's, never the browser's direct one.
       const parties = servedForHost(env, context)
@@ -221,7 +222,7 @@ export interface ProvenReadOptions {
  */
 export function createEthProvenRead (verifier: BuiltinVerifier): (fn: string, args: Args, options: ProvenReadOptions) => Promise<ProvenRead> {
   return async (fn, args, options) => {
-    const read = Object.hasOwn(functions, fn) && fn !== 'sendRawTransaction' ? functions[fn] : undefined
+    const read = Object.hasOwn(NET_FUNCTIONS, fn) && fn !== 'sendRawTransaction' ? NET_FUNCTIONS[fn] : undefined
     if (read === undefined) throw fail('unavailable', 'no provider can answer this call now')
     const { method, params, ccipRead } = read.request(args)
     const origin = routeOriginOf({ caller: options.caller, ...(options.onBehalfOf === undefined ? {} : { onBehalfOf: options.onBehalfOf }) }) ?? options.caller

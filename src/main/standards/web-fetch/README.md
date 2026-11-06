@@ -1,0 +1,59 @@
+# `src/main/standards/web-fetch/`: reading a web page for an integration, as the provider of `WEB_FETCH_0_1`
+
+**What lives here.** The one provider of `WEB_FETCH_0_1`, the code through which an integration reads a public web page as text. A call is judged as
+an address, the person is asked about its website, the name is judged by where it leads, one GET is sent by the person's route, the page is cut and
+reduced to text, and the read is written in a record that holds no content. The module is `src/standards/official/web-fetch-0-1.json`; the
+decision is the ADR on reading a web page.
+
+| File | What it is |
+|---|---|
+| `limits.ts` | the named bounds: bytes read, characters answered, length of an address, redirects, reads and answers kept, and the one port an address may name |
+| `target.ts` | `parseTarget`: an address as written (https, no credential, port 443, no fragment, no name or literal that is this computer, a local network or the verifier), and `checkReach`: the same address by what its name resolves to, through the verifier host's `url-fence.ts` |
+| `page-text.ts` | the one file that imports `html-to-text`: markup read as the text a person sees, hidden markup left out, links written with their addresses, control and direction characters taken out, the markup cut where it nests deeper than any page does, and the cut at the character bound |
+| `read-page.ts` | one read: the loop over an address and its redirects, each judged and asked about, one `GET` with nothing of the caller's on it, the body read to the byte bound, its character set, and the text; every failure is a `PageFailure` with the code the caller sees and the word the record keeps |
+| `read-question.ts` | the question the person is asked: who asks, the website, and the address in full |
+| `origin-answers.ts`, `answers-file.ts` | the websites the person allowed for each integration: kept in the profile for Allow, for the run for Not now, carrying what a build cannot read, and forgotten with a site's data |
+| `fetch-record.ts` | the reads of the run by caller, website, outcome and bytes, bounded, never a word of a page, and what `orivon://report` states of them |
+| `web-fetch-provider.ts` | `createWebFetch`: the `CodeProvider`, the question asked once for concurrent reads of a website, the record, and what forgets a site, the answers and a span of history |
+
+**Tied to Electron?** No file here. `read-page.ts` takes the `fetch` it is given and the resolver it is given, the provider takes the way to ask the
+person, and `answers-file.ts` takes a path, so a test hands them fakes. `../install-web-fetch.ts` is the tied part: `net.request` through `ownFetch`,
+Chromium's resolver, the question panel and the profile folder.
+
+**What it depends on.** [`../standard-router.ts`](../standard-router.ts) (the provider type), [`../builtin-providers/environment.ts`](../builtin-providers/environment.ts)
+(whom a call serves and the time it has left), [`../../route/own-requests.ts`](../../route/own-requests.ts) (the type of the person's route),
+[`../../../protocols/verifier-host/url-fence.ts`](../../../protocols/verifier-host/url-fence.ts), [`../../../broker/policy/address.ts`](../../../broker/policy/address.ts),
+[`../../../broker/policy/origin.ts`](../../../broker/policy/origin.ts), [`../../../broker/route/onion.ts`](../../../broker/route/onion.ts) and
+[`../../../protocols/builtin.ts`](../../../protocols/builtin.ts) (which addresses and names are refused: the one list), [`../../../broker/policy/principal.ts`](../../../broker/policy/principal.ts),
+[`../../../broker/errors.ts`](../../../broker/errors.ts), [`../../../broker/adapters/atomic-write.ts`](../../../broker/adapters/atomic-write.ts), the question type of
+[`../../shell/question/question-spec.ts`](../../shell/question/question-spec.ts), and `html-to-text` and `htmlparser2`, in `page-text.ts` alone.
+
+**What it must never import.** `electron`; `html-to-text` or `htmlparser2` anywhere but `page-text.ts`; a file that opens a connection of its own. Nothing here makes a request
+except through the `send` the provider is given, and nothing here keeps a second list of the addresses that are refused.
+
+**Owner stream.** `broker`.
+
+**A read sends nothing of the person's or the caller's.** The request has no cookie (the default session's are neither sent nor stored), no credential, no
+referrer, no body and no header but `Accept`. The only thing a website learns is the address it was asked for, in full, and the network address the request
+leaves from, which is the tunnel's exit while the browser is on one.
+
+**The person is asked before the name is looked up.** A refusal therefore tells the resolver nothing, and a read the person did not allow sends nothing. The
+cost is that a name that leads inside is asked about first and refused after: the question names a website that can never be read, and an Allow for it is kept
+until it is cleared.
+
+**A refusal of the address and a name that leads nowhere public are told apart only where the caller's own text is at fault.** An address wrong as written
+(not https, a credential, a port, a literal that is this computer or a local network) is `invalid`; a name that does not resolve and one that resolves inside
+are both `unavailable`, so what a caller learns is never where a name leads.
+
+**A redirect is a new read.** `redirect: 'manual'` hands the response back, so the next address is judged, asked about and resolved like the first before a request is
+made to it, and at most five are followed. A redirect inside the website, to an address that passes, is followed without a question.
+
+**A body is read to a bound and cancelled.** At most 2 MiB comes off the network whatever the page says it is, and the stream is cancelled after, so a server that never stops
+sends nothing more. The character set is the header's, then a `meta` tag in the first kilobyte, then UTF-8.
+
+**The record is of the run and bounded.** The latest 200 reads are kept in memory. A report states them as counts by integration and website; the website of a read that never had
+a valid address is written `-`.
+
+**What forgets what.** The history service tells `forgetReads` the span it cleared. A site's data (the Web3sites delete plan, the site popup's "Delete all data", Settings' site data list), and a
+reset of a site's settings, forget the answers and the reads that name the site, as the integration's site or as the website read; Clear browsing data forgets every answer with the site settings.
+A private session keeps the answers in memory alone.

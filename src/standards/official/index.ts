@@ -30,12 +30,13 @@ import pay from './pay-0-1.json'
 import swarm from './swarm-0-1.json'
 import thornodeNet from './thornode-net-0-1.json'
 import web3Score from './web3-score-0-1.json'
+import webFetch from './web-fetch-0-1.json'
 import widgets from './widgets-0-1.json'
 
 /** The official modules as parsed JSON; the registry validates them when it takes them. */
 export const OFFICIAL_MODULES: readonly StandardModule[] = [
   web3Score, ipfs, ipfs2, swarm, ethNet, btcNet, btcPrice, ethPrice, names, cryptoAccess, dataGathering, nostr,
-  eth, btc, password, thornodeNet, boltzNet, integrationList, widgets, account, pay, cryptoRules, addressList, facilitator, gnosisNet, llm
+  eth, btc, password, thornodeNet, boltzNet, integrationList, widgets, account, pay, cryptoRules, addressList, facilitator, gnosisNet, llm, webFetch
 ] as unknown as readonly StandardModule[]
 
 /** SHA-256 of each module's canonical JSON (`canonicalJson`), by code. A test recomputes them; an edit to a file re-pins its line. */
@@ -65,6 +66,7 @@ export const OFFICIAL_MODULE_SHA256: Readonly<Record<string, string>> = {
   SWARM_0_1: '9d188c5d16d02cf360ab14f36eda4a1a95bd807e4e81af65bb5801ef1078de20',
   THORNODE_NET_0_1: '8cca86dc2b50f2d89831c87f617e355c2f5d8ea3a019955dffba20337c28dce5',
   WEB3_SCORE_0_1: 'c03a756772eaaf1b0894bb95a6bc2b63e3de4be91f3c6264005e3e25b8260f9f',
+  WEB_FETCH_0_1: '010205eba2cb671daf24da51e7c46650117d28aa1febf79f1574d1231f88d099',
   WIDGETS_0_1: '134267e2123e879cd71798d5ec79b5bb5f658a86155d52152ac240a7fa325aed'
 }
 

@@ -202,6 +202,22 @@ function lightClientCard (facts: NetworkFacts['lightClient'], now: number): Netw
   }
 }
 
+/**
+ * Gnosis Chain's light client as a report reads it: one reading, with no card on the popup, since it runs only while something reads the chain and
+ * is off the rest of the time. Words and a flag, never an address or a reason.
+ */
+export function gnosisReading (facts: NetworkFacts['lightClient']): { readonly id: 'gnosis', readonly status: StatusWord, readonly tone: Tone, readonly on: boolean } {
+  const on = facts.enabled && !facts.forcedOff
+  if (!on) return { id: 'gnosis', status: 'Off', tone: 'idle', on }
+  switch (facts.view.gnosis?.state) {
+    case undefined: case 'off': return { id: 'gnosis', status: 'Asleep', tone: 'idle', on }
+    case 'starting': return { id: 'gnosis', status: 'Starting', tone: 'busy', on }
+    case 'syncing': return { id: 'gnosis', status: 'Syncing', tone: 'busy', on }
+    case 'synced': return { id: 'gnosis', status: 'Running', tone: 'ok', on }
+    case 'failed': return { id: 'gnosis', status: 'Not running', tone: 'bad', on }
+  }
+}
+
 /** What an IPFS node that is not the source means: the gateways answer for it while their row is On, else the next IPFS row in the order does. */
 function ipfsOffNote (gatewaysOn: boolean): string {
   return gatewaysOn

@@ -44,7 +44,7 @@ function the glue calls; [`chain-mapper.ts`](chain-mapper.ts) turns the request 
 `eth_sendRawTransaction`) and the answer back into a response. It is pure: what answers the call is an argument, which
 a test replaces. In the browser it is [`../../main/verifier/node-chain-answerer.ts`](../../main/verifier/node-chain-answerer.ts),
 reached by a `chain-call` message from the utility process, and it makes the call through the standards' router as the
-browser itself; while no provider answers `GNOSIS_NET_0_1`, every call is `unavailable`, which the node reads as "no
+browser itself; while nothing answers `GNOSIS_NET_0_1` (the browser's own Gnosis Chain light client has no checkpoint, or is switched off), every call is `unavailable`, which the node reads as "no
 chain configured". Any other method, a malformed request and a batch answer a JSON-RPC error that is never `-32000`:
 the node reads that code as "this source cannot cover the request" and sends it again to its own URL, which for a
 transaction is a second broadcast. A failure of the call answers an error that names the failure's code in words.
@@ -55,7 +55,7 @@ the real node and a call held for two and for five seconds: a request to `/healt
 answered when the call ended, a chunk read that was in flight finished, and the peers did not fall (the count
 stayed at the node's 250 once it had warmed; before that it swings by tens from one second to the next, with a hold or
 without). A call is therefore bounded: the import answers a reason after `CHAIN_CALL_TIMEOUT_MS`
-(20 seconds, *provisional*), main stops the call at the same moment, and an answer that comes later is dropped. A
+(20 seconds, *provisional*: the browser's light client answers every function in under 0.4 s but a log window, and a window of 1024 blocks over a quiet contract in 2.4 s), main stops the call at the same moment, and an answer that comes later is dropped. A
 transaction is sent once and never retried by the host; after a timeout the reason says it may have been sent. The
 code's own deadlines for `call` (50 seconds), `getLogs` and `sendRawTransaction` (30) are longer than this bound, so
 a provider slower than twenty seconds is cut off here before the code would give up on it.

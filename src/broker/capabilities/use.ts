@@ -25,11 +25,12 @@ export interface UseCapabilityOptions {
 const denied = (): Error => fail('denied', 'this code is not granted to this caller')
 
 /**
- * Groups of a code that only an integration may hold, by the module's code. A site's grant carries no daily budget yet, and a
- * model call spends the person's plan or money, so a site's plan reads the code as unknown and its answer grants nothing.
- * Lifted once a grant of a metered group carries a budget.
+ * Groups of a code that only an integration may hold, by the module's code. A site's plan reads the code as unknown and its answer grants
+ * nothing. A model call spends the person's plan or money and a site's grant carries no daily budget yet, and a site could draw the question
+ * that precedes a page read at will and be handed the text it brings. Lifted once a grant of a metered group carries a budget, and
+ * for a page read when the site's reach to the web is decided.
  */
-const INTEGRATION_ONLY_GROUPS: Readonly<Record<string, readonly string[]>> = { LLM_0_1: ['respond'] }
+const INTEGRATION_ONLY_GROUPS: Readonly<Record<string, readonly string[]>> = { LLM_0_1: ['respond'], WEB_FETCH_0_1: ['read'] }
 
 /** A call the broker let through and has not released: its group, and what stops it when the group is taken away. */
 interface OpenCall {
