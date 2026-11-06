@@ -2,7 +2,7 @@
 // integration alone another provider than the browser's. The first choice is the browser's own, so a change to the order
 // of providers still reaches it; any other pins one provider.
 import { h } from '../../../shared/dom.js'
-import { defaultChoice, useLine } from '../../entry-words.js'
+import { defaultChoice, notAnsweringLine, useLine } from '../../entry-words.js'
 import type { DetailUse, EntrySection, PageContext } from '../../types.js'
 import { command } from '../command.js'
 import { isChoosing, stopChoosing, toggleChoosing } from './choosing.js'
@@ -42,6 +42,7 @@ function row (id: string, use: DetailUse, ctx: PageContext, canChange: boolean):
     change.setAttribute('aria-label', `${open ? 'Done changing' : 'Change who answers'} ${use.words}`)
     change.dataset['focus'] = `${key}:change`
   }
+  const lost = notAnsweringLine(use)
   return h('li', { className: 'entry-use' },
     h('div', { className: 'entry-use-head' },
       h('span', { className: 'entry-use-line', textContent: useLine(use) }),
@@ -49,6 +50,7 @@ function row (id: string, use: DetailUse, ctx: PageContext, canChange: boolean):
       change),
     use.why === undefined ? null : h('p', { className: 'muted', textContent: use.why }),
     use.chosen === undefined ? null : h('p', { className: 'muted', textContent: 'Chosen for this integration alone.' }),
+    lost === undefined ? null : h('p', { className: 'uses-warn', textContent: lost }),
     open ? chooser(id, use, ctx) : null)
 }
 

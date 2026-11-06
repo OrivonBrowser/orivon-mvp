@@ -9,7 +9,7 @@ import type { LibraryRecord, LibraryStore } from '../library-store.js'
 
 const HASH = 'ab'.repeat(32)
 const record: LibraryRecord = { id: 'lib.sqlite3', version: '3.46.0', sha256: HASH, bytes: 1_200_000, firstFetchMs: 5, usedBy: ['https://a.example', 'https://b.example'] }
-const caller = { page: 'integrations' as const, contents: {} as WebContents }
+const caller = { page: 'settings' as const, contents: {} as WebContents }
 
 function domainWith (store: Partial<LibraryStore> | undefined, privateSession = false): (command: unknown) => Promise<unknown> {
   const service = createIntegrationsService({ userData: profile(), privateSession, log: () => {} })

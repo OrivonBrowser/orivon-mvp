@@ -106,7 +106,7 @@ describe('editing the order', () => {
 
 describe('the one name of the table', () => {
   it('opens the Loading view of the Integrations page', () => {
-    expect(LOAD_ORDER_PLACE.url).toBe('orivon://integrations/loading')
+    expect(LOAD_ORDER_PLACE.url).toBe('orivon://settings/integrations/loading')
     expect(LOAD_ORDER_PLACE.words).toBe('Integrations, under Loading')
   })
 

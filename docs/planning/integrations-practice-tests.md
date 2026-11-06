@@ -5469,3 +5469,99 @@ PT-IX-03-1  A group lists the rows that serve its code as real rows, and one swi
   Evidence:  A screenshot of the page after steps 1, 2 and 3 on each system, and the screen reader's reading of the two Helios rows
   Status:    open
 ````
+### IX-04 Every integration row says what it uses
+
+````
+PT-IX-04-1  Built-in rows say which codes they use, and say so in amber when nothing answers one, on Windows and macOS
+  Added:     2026-11-05, IX-04, branch wip/int-IX-04
+  Check:     That the line "Uses ..." sits under the name of every row that uses a code, the same in Network nodes, Name resolution, Crypto and Address lists, that it names the code as the row declares it, and that it turns amber with "nothing answers it" when a needed code has no answer.
+  Why here:  The unit tests prove the facts and the words, and the end-to-end specs read the text at one window size. Only a run on each system shows how the line wraps or is cut at the system's text size, whether the amber reads on the system's theme, and that the rows of the three lists keep their edges with a second grey line.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and Helios on. Open orivon://integrations.
+  Steps:     1. Open Network nodes and read the Chainlink prices row. 2. Open Name resolution and read the ENS row. 3. Open Crypto and read Orivon Ethereum and Orivon Bitcoin. 4. Open Network nodes and switch Helios off, then read the Chainlink prices row, then Name resolution and read the ENS row. 5. Switch Helios on.
+  Expected:  Step 1: under "Built in" the grey line reads Uses ETH_NET_0_1_READONLY, and no line reads "through your Ethereum node". Step 2: the ENS row reads Uses ETH_NET_0_1_READONLY. Step 3: Orivon Ethereum reads Uses ETH_NET_0_1_READONLY and Orivon Bitcoin reads Uses BTC_NET_0_1_READONLY when there is one, in grey. Step 4: both rows read Uses ETH_NET_0_1_READONLY: nothing answers it, in amber, and their status reads Needs setup. Step 5: both lines go back to grey with no "nothing answers it".
+  Failure:   A row of one list with no line while the others have it: that list draws its rows its own way. The old words "through your Ethereum node" anywhere: the hand-written note is back. An amber line while the status of the row is Working, or the reverse: the list and the health read different facts.
+  Evidence:  A screenshot of each step on each system
+  Status:    open
+````
+
+````
+PT-IX-04-2  An integration chosen for another alone is named on its row, and the row goes back to the code when the chosen one stops answering, on Windows and macOS
+  Added:     2026-11-05, IX-04, branch wip/int-IX-04
+  Check:     That a row of an installed integration reads the name of the integration the person chose for it, not the code, that its page and its row say the same, and that a chosen integration that is switched off leaves the row reading the code with an amber line naming the one that stopped answering.
+  Why here:  The end-to-end spec drives the choice and the switch with the pointer on Linux. Only a person on each system sees the amber line at the system's text size beside the row's other lines, and reads whether the two places tell one story.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile, Helios on and a second Ethereum node installed (any node that provides ETH_NET_0_1_READONLY). An installed integration that uses ETH_NET_0_1_READONLY, with the person's grant for it. Open orivon://integrations.
+  Steps:     1. Open the integration's page, press Change under its use of the Ethereum network and choose the second node. 2. Go back to its type's list and read its row. 3. Switch the second node off and read the row, then open the integration's page. 4. Switch the second node on, and on the integration's page choose the browser default.
+  Expected:  Step 1: the use reads answered by the second node, and "Chosen for this integration alone." appears. Step 2: the row reads Uses and the name of the second node. Step 3: the row reads Uses ETH_NET_0_1_READONLY with an amber line "<node> is chosen for ETH_NET_0_1_READONLY but is not answering"; the page says answered by Helios and carries the same amber sentence. Step 4: the row reads Uses ETH_NET_0_1_READONLY with no amber line.
+  Failure:   The row naming the second node in step 3: the list ignores that the router no longer asks it. The row reading the code in step 2: the list does not read the integration's grant. An amber line on the row with none on the page, or the reverse: the two do not share their facts.
+  Evidence:  A screenshot of the row and of the page after each step on each system
+  Status:    open
+````
+### IX-06c An installed integration shows its own icon, vetted by the browser
+
+````
+PT-IX-06c-1  Icons made by real tools are drawn, in the question and on the page, on Windows and macOS
+  Added:     2026-11-05, IX-06c, branch wip/int-IX-06c
+  Check:     That an icon exported by a design tool or a favicon generator, in each of the four formats the contract names, is accepted by the browser's check and drawn crisply beside the integration in the question and on orivon://integrations, in both themes
+  Why here:  The end-to-end spec builds its PNG byte by byte and its SVG by hand. Only files from real tools show whether the check, which reads headers and looks for active content in text, refuses something an ordinary export carries (a DOCTYPE, metadata, a style block, an embedded font reference, a very small WebP) and whether each system draws a data URL of each format sharply at 28 px and 32 px.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. A site served at a .eth name (or the icon-site fixture of test/apps/integrations/icon-site/ extended by hand) that declares one search engine per file, each naming one icon: a PNG exported at 64 px from Figma, a WebP made with cwebp, an ICO from a favicon generator holding 16, 32 and 48 px images, an SVG exported by Inkscape (with its sodipodi and metadata elements), an SVG exported by Illustrator (with its DOCTYPE-free prolog and generator comment), an SVG run through SVGO, and a 60 KiB PNG.
+  Steps:     1. Add each engine in turn from its own question and read the picture beside the title. 2. Open orivon://integrations, choose Search, and read each row's tile. 3. Open one engine's page and read its header. 4. Switch the system theme between light and dark and read the tiles again. 5. Repeat steps 1 to 4 for an SVG that links a font or a picture by address (a stock export that kept a link) and for a PNG of 70 KiB.
+  Expected:  Steps 1 to 4: every file of the first group is drawn beside its engine, square on its tile, not stretched or blurred, in the question at 28 px and on the page at 32 and 44 px, and the ICO shows one of its images. Step 5: the two files are not drawn and their engines show a letter tile; the engines are still added.
+  Failure:   A letter tile for a file of the first group: the check refuses something an ordinary export contains, and the entry should say which tool and which construct, so the check can be narrowed with a unit test for it. A broken-image icon: the data URL was handed to the page in a form it cannot draw. An icon of an SVG drawn with a missing font or picture: the file was not vetted as the check says.
+  Evidence:  A screenshot of the question, the Search list and one engine's page in each theme on each system, and the list of files that were refused with the tool that made them
+  Status:    open
+````
+
+````
+PT-IX-06c-2  A set of hostile icons runs nothing, reaches no address and is never drawn beside a built-in's name
+  Added:     2026-11-05, IX-06c, branch wip/int-IX-06c
+  Check:     That a site cannot use its icon to run a script in the browser's pages, make the browser fetch an address, or look like a built-in, however it writes the file
+  Why here:  The unit tests cover the constructs the check was written to find. Only a person who writes new ones, against the real renderer with its content policy, can find a spelling the text check misses, and only a real run shows that even a file that got through would not run or fetch when drawn as an image.
+  Setup:     A test build of this branch on a Linux, Windows and macOS computer, each with a fresh profile, and a local server that logs every request. A site at a .eth name whose files hold twenty SVGs, each declared as the icon of an engine of its own: a script, a script in another namespace, an onload attribute spelled with entities, a style that imports or fetches a url at the logging server, an image or use with an href at the logging server, an href with a leading control character, a CSS escape, a DOCTYPE with an external entity, an animate on href, a foreignObject with a form, and the same with a BOM, with UTF-16 text, and with a very long attribute. Also the ENS mark copied byte for byte, the same re-indented, and the same with one colour changed; and an engine named Helios, one named hel1os, and one named Helios with a trailing space.
+  Steps:     1. Add each engine and read the question and the page row. 2. Read the logging server's requests. 3. Open the developer tools of orivon://integrations and of the question panel, if the build offers them, and read the console. 4. Look at the copy of the ENS mark with one colour changed.
+  Expected:  Step 1: no hostile file is drawn, no engine named Helios (in any spelling that compares equal) shows a picture, and the byte-for-byte and re-indented ENS copies show a letter tile; every engine is still added. Step 2: the logging server saw no request from the browser for any icon. Step 3: no script ran and the console holds no policy violation from an icon. Step 4: it is drawn (the check is on content, not on appearance), and the entry records that the lookalike is the limit of the check.
+  Failure:   A hostile file drawn: the check has a hole, and the spelling goes into a unit test with the fix. A request at the logging server: something fetched an address, which is a fault in the check and in the renderer's content policy alike. A picture beside the name hel1os is expected; beside Helios it is a hole.
+  Evidence:  The list of files and what each did, the logging server's request log, and a screenshot of the Search list on each system
+  Status:    open
+````
+### IX-08b Integrations live in orivon://settings/integrations, and orivon://integrations opens there
+
+````
+PT-IX-08b-1  The types sit under Integrations in the one Settings sidebar and read as places of the section, in both themes, at three widths, with the keyboard, on Windows and macOS
+  Added:     2026-11-05, IX-08b, branch wip/int-IX-08b
+  Check:     That the Settings sidebar lists the types (Network nodes, Name resolution, Loading, Scores, ... Health) indented under Integrations while that section is open, with the count at the right of a line and the amber dot where something needs the person, that the line of the place shown is marked, that the list is gone when another section opens, and that the strip at the narrow widths keeps the open place in view.
+  Why here:  The end-to-end specs read the lines, their order, counts and the marked line from the page's tree, and the visual specs compare pixels on Linux; only a person on each system sees whether the indent, the counts and the dot read as one sidebar beside the system's own fonts and scroll bars, whether Tab and the arrow keys move through the lines in a sensible order, and whether the page keeps the keyboard where the person left it when the sidebar is drawn again.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; one installed integration that fails, or a built-in switched off, so Health carries its dot; the light and the dark theme in turn.
+  Steps:     1. Open orivon://settings/integrations and read the sidebar. 2. Press the line Network nodes, then Loading, then Health, and read the address bar and the marked line after each. 3. Press Tab from the line Loading and note where the keyboard goes; press Shift+Tab back. 4. Press the Back button of the window twice and read the page and the marked line. 5. Type "extensions" in the search box and press the hit Extensions, then clear the search. 6. Open Appearance and come back to Integrations. 7. Narrow the window to 900 px, then to 600 px, and read the sidebar and the page. 8. Repeat steps 1 to 7 in the other theme.
+  Expected:  Step 1: the lines sit under Integrations, indented, none with an icon yet, the counts to the right of their lines, the dot on Health, and the line of the first type marked. Step 2: the address reads orivon://settings/integrations/type/network-node, then .../loading, then .../health, the marked line follows, and the page scrolls back to its top. Step 3: the keyboard moves from line to line down the sidebar and never leaves it unexpectedly. Step 4: each Back returns to the place before it, with its line marked. Step 5: the search finds the line and Settings opens the Extensions type of Integrations in the same tab, and the sidebar's lines return once the search is cleared. Step 6: the lines are gone while Appearance is open, and the same place is drawn on return. Step 7: at 900 px the page is one column with no empty gutter on the right, and the strip keeps the open line in view at 600 px.
+  Failure:   A second sidebar inside the page: the old two-column layout was kept. A marked line that stays behind the address: Back or Forward did not reach the section. A line that loses the keyboard when a count changes: the sidebar is drawn again without giving the keyboard back. A page that does not scroll to its top on a new place: the scroller is the wrong element.
+  Evidence:  A screenshot of the sidebar and the page at each width in each theme on each system
+  Status:    open
+````
+
+````
+PT-IX-08b-2  Every old way to the Integrations and Extensions pages lands inside Settings in the same tab, on Windows and macOS
+  Added:     2026-11-05, IX-08b, branch wip/int-IX-08b
+  Check:     That orivon://integrations, orivon://extensions, chrome://extensions, the extensions menu of the toolbar, the Available networks popup, the site info's "Load from" link and the links in Settings > Web3, Apps and Shortcuts each open the matching place of Settings > Integrations, and that the ones inside Settings move the open tab in place and Back returns to where they were pressed.
+  Why here:  The end-to-end specs drive each of these from the page's own tree and the address bar of the test window; only a person on each system sees whether the toolbar menu, the system's own back gesture and a link opened in a new tab or window all arrive at the right place with the right line marked, and that no second Settings tab appears.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; one extension installed; a Web3site loaded so the site info has a "Load from" link.
+  Steps:     1. Type orivon://integrations in the address bar of a new tab, then orivon://extensions, then chrome://extensions, and read the address bar after each. 2. Open the extensions menu of the toolbar and press "Manage extensions". 3. Open the Available networks popup and press the link to the Integrations page. 4. Open the site info of the Web3site and press "Load from". 5. Open orivon://settings/web3 and press "Change in Integrations"; read the address bar, then press Back. 6. Open Settings > Apps and press the link to link schemes; press Back. 7. Open Settings > Shortcuts and press the link to the extensions' shortcuts; press Back. 8. Count the tabs that show Settings.
+  Expected:  Step 1: the three addresses end at orivon://settings/integrations, .../type/extension and .../type/extension, in the same tab, with Integrations selected and the right line marked. Steps 2 to 4: Settings opens (or the open Settings tab is raised) at the Extensions type, the Integrations page and Loading. Steps 5 to 7: the tab moves to .../loading, .../type/link-scheme and the shortcuts view, and Back returns to the section that was open. Step 8: one tab for Settings.
+  Failure:   A tab titled Integrations or Extensions: a page that was removed is still served for that address. A second Settings tab after step 5, 6 or 7: the link still opens the other tab instead of moving this one. Back that leaves Settings altogether: the link replaced the entry instead of adding one.
+  Evidence:  A screenshot of the address bar and sidebar after each step, and the count of Settings tabs
+  Status:    open
+````
+
+### IX-11b A provider's marks dress the verdicts it gave, beside Orivon's own, and are named after the provider
+
+````
+PT-IX-11b-1  A provider's restyled Web3 mark and its added chip read well, and name the provider, in the address bar, the Web3 Score card and the site info, in both themes, on Windows and macOS
+  Added:     2026-11-05, IX-11b, branch wip/int-IX-11b
+  Check:     That a provider's restyle of Web3 (its own colour, a small icon) and the chip its evaluation names are drawn beside each other, whole and readable, in the address pill, on the Web3 Score card's row for this site and in the site info; that hovering either names the provider; and that Orivon's own Web?, Unprotected and red "!" never take the provider's look
+  Why here:  The end-to-end specs and the pixel comparison run on Linux; only a person on each system sees whether a chip and an icon read at the mark's small size beside that system's fonts and display scaling, in both themes, and whether the tooltip and a screen reader's name make the provider obvious
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a Web3 Score provider (a fixture will do) whose marks.json restyles Web3 and adds one mark, judging one page at Level 4 and naming that mark, one page at Level 3 with no mark, and a page it does not judge; one page that provider also warns about; the system theme switched between light and dark
+  Steps:     1. Open the Level 4 page and read the address pill. 2. Hover the mark and the chip and read the tooltips. 3. Press the mark and read the card's row for this site. 4. Press the shield and read the site info. 5. Open the warned page and read the pill. 6. Open the Level 3 page and the page the provider did not judge and read the pill. 7. With a screen reader on, move to the mark and the chip. 8. Repeat steps 1 to 6 in the other theme
+  Expected:  Steps 1 to 4: the Web3 mark in the provider's colour with its icon, and the chip beside it, whole and readable on the pill, the card's row and the site info; the shield stays green. Step 2: each tooltip says it is a mark from the provider, by name. Step 5: the same marks and Orivon's own red "!" after them, unchanged. Step 6: the Level 3 page wears Orivon's yellow Web2.5, with the chip only if its evaluation names one, and the unjudged page Orivon's gray Web? and no chip. Step 7: each is announced with the provider's name. Step 8: the same, with the labels readable on the dark plates
+  Failure:   A label that cannot be read on its plate: the ink check measured the wrong ground. A provider's colour on Web?, Unprotected or the "!": a surface applied a look it should not. A mark with no provider named anywhere: that surface skipped the name
+  Evidence:  A screenshot of the pill, the card and the site info in each theme on each system
+  Status:    open
+````

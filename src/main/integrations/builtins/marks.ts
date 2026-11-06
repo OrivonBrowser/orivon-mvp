@@ -60,6 +60,9 @@ const MARK_OF_ROW: Readonly<Record<string, string>> = {
 /** The row ids this table names, so a test can tell one that no longer exists. */
 export const MARKED_ROW_IDS: readonly string[] = Object.keys(MARK_OF_ROW)
 
+/** The ids of the marks the built-ins show: the services and features an installed integration may not be named as. */
+export const MARK_IDS: readonly string[] = [...new Set(Object.values(MARK_OF_ROW))]
+
 /** The rows made one for each standard and one for each link scheme are all Orivon's own. */
 const ORIVON_PREFIXES: readonly string[] = ['builtin:std-', 'builtin:ask-']
 

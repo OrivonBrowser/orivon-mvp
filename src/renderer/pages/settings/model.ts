@@ -49,6 +49,8 @@ export interface Row {
   readonly control: Control
   /** A heading shown above this row when it is the first of its group. */
   readonly group?: string
+  /** In a section with a body: the place a search hit for this row opens, as `/<place>` with its query and hash. */
+  readonly rest?: string
   /** Absent means always shown. */
   readonly visible?: (state: SettingsState) => boolean
 }
@@ -65,6 +67,25 @@ export interface SectionNav {
   readonly replace: (rest: string) => void
   /** The page scrolls inside `.content`, so the window never does. */
   readonly scrollToTop: () => void
+  /** Another section of Settings shows `rest`, in this page, without loading it again. */
+  readonly showSection: (section: string, rest?: string) => void
+  /** The places of this section the sidebar lists under its name, replacing the last list. An empty list draws none. */
+  readonly places: (places: readonly SectionPlace[]) => void
+}
+
+/** One place of a section with a body, drawn under the section's name in the sidebar. */
+export interface SectionPlace {
+  readonly id: string
+  readonly label: string
+  /** What follows `/<section>` when the person picks it. */
+  readonly rest: string
+  /** Whether the body shows it now. */
+  readonly current: boolean
+  /** A number shown beside the label. */
+  readonly count?: number | null
+  /** True draws the amber dot. */
+  readonly attention?: boolean
+  readonly icon?: () => SVGSVGElement
 }
 
 /** Draws the whole of a section into `host` and returns what undoes it. Called once per visit to the section, not once per redraw. */
@@ -75,6 +96,6 @@ export interface Section {
   readonly title: string
   readonly intro?: string
   readonly rows: readonly Row[]
-  /** A section with a body draws itself and owns the address after `/<section>`, query and hash included; it has no rows to list, search or highlight. */
+  /** A section with a body draws itself and owns the address after `/<section>`, query and hash included. Its rows are not listed on the page: they are what a search finds, each naming the place it opens in `rest`. */
   readonly body?: SectionBody
 }
