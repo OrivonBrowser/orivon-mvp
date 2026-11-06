@@ -5,6 +5,7 @@ import { createShellWindow, resolveDashboardUrl } from './shell/window.js'
 import { fileProtocolFuse } from './local-files/file-fuse.js'
 import { answerLaunch } from './shell/opener.js'
 import { openBeside } from './shell/open-beside.js'
+import { openedInFront } from './shell/redirect-capture.js'
 import { createShellServices } from './shell/shell-services.js'
 import { createShellSoftening, strictestTabOn } from './shell/shell-softening.js'
 import { runShellInstallers } from './shell/shell-installers.js'
@@ -282,7 +283,7 @@ export function boot (runtime: Runtime): void {
       resolveEthContent: verifierEthContentCid,
       manifestAt: async (origin, cid) => await ctx.loader?.manifestAt(origin, cid) ?? { kind: 'unread', reason: 'the loader is not running' }
     })
-    installStandards(ctx, { websiteScore, connectionScores: shell.scoreProvider, verifier: { verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierNameRecords, verifierRecordFetch, verifierSwarmGet }, nodes: mainNodeSources(), models: { fallbackToPerRequest: () => shell.settings.get('models.fallbackToPerRequest') }, profileFolder: ctx.app.getPath('userData'), previews: createPreviews(shell.windows, { verifierIpfsGet, verifierIpfsPins }) })
+    installStandards(ctx, { websiteScore, connectionScores: shell.scoreProvider, verifier: { verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierNameRecords, verifierRecordFetch, verifierSwarmGet }, nodes: mainNodeSources(), models: { fallbackToPerRequest: () => shell.settings.get('models.fallbackToPerRequest'), openSignInTab: (url) => openedInFront(shell.windows, url) }, profileFolder: ctx.app.getPath('userData'), previews: createPreviews(shell.windows, { verifierIpfsGet, verifierIpfsPins }) })
     // The saved logins answer `PASSWORD_0_1` for the browser's own chooser; no page can ask.
     installPasswordsCode(ctx, shell.passwords)
     // The built-in Cryptos answer ETH_0_1, BTC_0_1 and NOSTR_0_1 over the wallet's Account, a signature only after the person confirms it on the asking tab.

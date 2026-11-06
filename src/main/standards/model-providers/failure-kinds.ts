@@ -46,6 +46,23 @@ const USAGE_LIMIT = [
   'usage limit'
 ]
 
+/**
+ * The codes of the ChatGPT plan's route and the kind each is. Only a spent plan is `usage-limit`. A person who is not eligible, a route or a
+ * capability the plan does not serve, and a subscriber the service could not validate are `rejected`: signing in again changes none of them. A
+ * service that could not check the usage or the user for now is `connection`: the sign-in is kept and the next call tries again.
+ */
+const PLAN_CODES: ReadonlyArray<readonly [string, FailureKind]> = [
+  ['subscription_sharing_usage_limit_exceeded', 'usage-limit'],
+  ['subscription_sharing_workplace_individual_usage_limit_exceeded', 'usage-limit'],
+  ['subscription_sharing_user_not_eligible', 'rejected'],
+  ['subscription_sharing_unsupported_capability', 'rejected'],
+  ['subscription_sharing_route_not_supported', 'rejected'],
+  ['subscription_sharing_invalid_user', 'rejected'],
+  ['chatpass_v2_', 'rejected'],
+  ['subscription_sharing_usage_unavailable', 'connection'],
+  ['subscription_sharing_user_unavailable', 'connection']
+]
+
 const TOO_LARGE = [
   'context_length_exceeded',
   'request_too_large',
@@ -92,10 +109,12 @@ const CONNECTION = ['econnrefused', 'econnreset', 'enotfound', 'epipe', 'ehostun
 
 const mentions = (haystack: string, words: readonly string[]): boolean => words.some((word) => haystack.includes(word))
 
-/** The kind of a failed call. A usage limit is read before anything else: vendors send it under a 400, a 402, a 403 and a 429 alike. */
+/** The kind of a failed call. A usage limit is read before anything else: vendors send it under a 400, a 402, a 403 and a 429 alike, and the plan's own codes are read before the status they wear. */
 export function classifyFailure (evidence: FailureEvidence): FailureKind {
   const { status } = evidence
   const text = `${(evidence.body ?? '').slice(0, BODY_WINDOW)}\n${evidence.message ?? ''}`.toLowerCase()
+  const plan = PLAN_CODES.find(([code]) => text.includes(code))
+  if (plan !== undefined) return plan[1]
   if (status === 402 || mentions(text, USAGE_LIMIT)) return 'usage-limit'
   if (status === 413 || evidence.overflow === true || mentions(text, TOO_LARGE)) return 'too-large'
   if (status === 404 || mentions(text, MODEL_UNAVAILABLE)) return 'model-unavailable'
