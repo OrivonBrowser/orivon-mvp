@@ -199,7 +199,7 @@ export const ROW_KEYS: ReadonlySet<string> = new Set(['id', 'principal', 'type',
 /** What tells one installed row from another in a file: the ones that share it are repeats. */
 export const rowKey = (entry: IntegrationEntry): string => `${entry.id}\n${entry.key}`
 
-/** An item of the list that is an object and does not hold as a row, and how many readable rows stood before it. */
+/** An item of the list that is an object and is not read as a row (it does not hold, or it is one of the older rows past `MAX_ROWS`), and how many of the rows that are read stood before it. */
 export interface UnreadItem {
   readonly index: number
   readonly position: number
@@ -207,8 +207,9 @@ export interface UnreadItem {
 
 /**
  * The installed rows a file lists, in file order, and the index in the list each came from. An item that does not hold, or repeats an earlier
- * row, is dropped and counted; the ones that are objects and do not hold are also named in `unread`, for the store to keep as they are. The
- * first `MAX_ROWS` items are read; an object past them is unread too, since it is not read.
+ * row, is dropped and counted; the ones that are objects and do not hold are also named in `unread`, for the store to keep as they are. Every
+ * item is read, wherever it stands: the cap bounds the rows this build reads and writes, not the rows it keeps. When more than `MAX_ROWS` rows hold,
+ * the newest `MAX_ROWS` are the rows and the older ones are named in `unread` too, so the row the person added last is the one that acts.
  */
 export function parseInstalledEntries (list: unknown): { readonly entries: IntegrationEntry[], readonly indexes: number[], readonly dropped: number, readonly unread: UnreadItem[] } {
   if (!Array.isArray(list)) return { entries: [], indexes: [], dropped: 0, unread: [] }
@@ -216,12 +217,8 @@ export function parseInstalledEntries (list: unknown): { readonly entries: Integ
   const indexes: number[] = []
   const unread: UnreadItem[] = []
   const seen = new Set<string>()
-  let dropped = Math.max(0, list.length - MAX_ROWS)
+  let dropped = 0
   for (const [index, item] of (list as unknown[]).entries()) {
-    if (index >= MAX_ROWS) {
-      if (isRecord(item)) unread.push({ index, position: entries.length })
-      continue
-    }
     const entry = installedEntryOf(item)
     if (entry === null) {
       dropped += 1
@@ -233,5 +230,10 @@ export function parseInstalledEntries (list: unknown): { readonly entries: Integ
     entries.push(entry)
     indexes.push(index)
   }
-  return { entries, indexes, dropped, unread }
+  const older = Math.max(0, entries.length - MAX_ROWS)
+  if (older === 0) return { entries, indexes, dropped, unread }
+  entries.splice(0, older)
+  const demoted = indexes.splice(0, older).map((index): UnreadItem => ({ index, position: 0 }))
+  const kept = [...unread.map(({ index, position }): UnreadItem => ({ index, position: Math.max(0, position - older) })), ...demoted].sort((a, b) => a.index - b.index)
+  return { entries, indexes, dropped: dropped + older, unread: kept }
 }

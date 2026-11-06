@@ -38,6 +38,8 @@ export interface Chain {
   bitcoin: Map<string, BitcoinTransaction>
   /** The outputs the wallet was asked to build, in order. */
   asked: DepositOutput[][]
+  /** The fee rate each of those builds was asked for. */
+  rates: number[]
   /** Changes the outputs the wallet builds, to stand for a wallet that misbehaves. */
   tamper: (outputs: { script: Uint8Array, amount: bigint }[]) => { script: Uint8Array, amount: bigint }[]
   statusFor: string[]
@@ -58,7 +60,7 @@ export function thorRig () {
   const eth = ethWorld()
   const btc = btcWorld()
   btc.world.coins = [{ txid: COIN_TXID, index: 0, sats: Number(BTC_FUNDS), address: BTC_ADDRESS }]
-  const chain: Chain = { status: null, bitcoin: new Map(), asked: [], tamper: (outputs) => outputs, statusFor: [], code: new Map(), codeReads: [], codeFails: false }
+  const chain: Chain = { status: null, bitcoin: new Map(), asked: [], rates: [], tamper: (outputs) => outputs, statusFor: [], code: new Map(), codeReads: [], codeFails: false }
   const settings = { receiptsProvable: true }
   /** The time the executors read; a test moves it to let a quote or a deposit lapse. */
   const clock = { now: NOW, skew: 0 }
@@ -85,8 +87,9 @@ export function thorRig () {
       inboundAddresses: async () => await node.reads.inboundAddresses(),
       depositStatus: async (hash) => { chain.statusFor.push(hash); return chain.status }
     },
-    async buildDeposit (outputs, _rate) {
+    async buildDeposit (outputs, rate) {
       chain.asked.push([...outputs])
+      chain.rates.push(rate)
       const wanted = outputs.map((output) => 'data' in output
         ? { script: dataScriptOf(hexToBytes(output.data)), amount: 0n }
         : { script: decodeAddress(output.address)?.script ?? new Uint8Array(), amount: BigInt(output.amountSats) })
@@ -101,7 +104,7 @@ export function thorRig () {
       return chain.code.get(address.toLowerCase()) ?? new Uint8Array()
     }
   }
-  const facilitator = createThorchainFacilitator(deps(node, { thornode: node.reads, code: async (address, stop) => await ports.code(address, stop ?? new AbortController().signal) }))
+  const facilitator = createThorchainFacilitator(deps(node, { thornode: node.reads, code: async (address, stop) => await ports.code(address, stop ?? new AbortController().signal), ethereumFees: async () => eth.world.fees, bitcoinFeeRate: async () => btc.world.rate }))
   const executor = (nonces?: NonceLedger): ReturnType<typeof createThorchainExecutor> => createThorchainExecutor({ now: () => clock.now, monotonic: () => clock.now - clock.skew, receiptsProvable: () => settings.receiptsProvable, portsFor: () => ports, ...(nonces === undefined ? {} : { nonces }) })
   return {
     node, eth, btc, chain, settings, clock, ports, facilitator, executor, signal: new AbortController().signal,

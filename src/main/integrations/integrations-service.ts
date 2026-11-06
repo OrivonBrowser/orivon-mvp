@@ -22,6 +22,7 @@ import { setAsideList } from './set-aside-list.js'
 import type { SetAsideResult } from './set-aside-list.js'
 import { GRANTS_FILE, INTEGRATIONS_DIR } from './stored-file.js'
 import type { Log } from './stored-file.js'
+import { noteRefusedForKeptRows } from './unread-problems.js'
 
 /**
  * Why a change was not made. `private-session` is a change a private window does not make, `not-saved` one the disk refused, `full` one that would write more
@@ -43,13 +44,19 @@ export interface IntegrationsService {
    * as the files have them and name other sites. Nothing may be concluded from a row or a record that is missing when it is false. Fixed for the life of the process.
    */
   loadedWholeFor: (origin: string) => boolean
-  /** How many more rows (and records of grants.json) the registry may hold: each file holds at most 1024, the items this build cannot read counting as the others do. */
+  /**
+   * How many more rows (and records of grants.json) the registry may hold. installed.json reads and writes at most 1024 rows, and the rows this build cannot read, which it
+   * keeps as they are, do not count; grants.json holds at most 1024 records, the ones this build cannot read counting as the others do.
+   */
   roomForRows: () => number
-  /** Whether a row of installed.json or a record of grants.json that this build could not read is kept for the site `origin`: the site holds something here whatever `entries` and `grants` say. */
+  /**
+   * Whether a row of installed.json or a record of grants.json that this build could not read may be the site `origin`'s: one names it, or a row names no site and may be anyone's.
+   * The site holds something here whatever `entries` and `grants` say.
+   */
   holdsUnreadable: (origin: string) => boolean
   /** Whether a row or a grant record this build could not read is kept under `id`: an integration with that id is in the browser already, and a change that writes another is refused. */
   holdsUnreadableId: (id: string) => boolean
-  /** The principals the rows and grant records kept for the site `origin` name, and whether one of them names none although it should: then which principals of the site are not installed cannot be told. */
+  /** The principals the rows (a row that names no site is every site's) and grant records kept for the site `origin` name, and whether one of them names none although it should: then which principals of the site are not installed cannot be told. */
   unreadPrincipalsOf: (origin: string) => { readonly principals: readonly string[], readonly unnamed: boolean }
   /** What the person accepted for each installed integration. In a private session it changes in memory only. */
   readonly grants: GrantStore
@@ -109,6 +116,12 @@ export interface IntegrationsOptions {
 
 const refused = (reason: ChangeRefusal): ChangeResult => ({ ok: false, reason })
 
+/** A refusal that a row this build cannot read, or the rows it keeps, is the cause of: noted for the report as well as returned. */
+function keptRefusal (reason: ChangeRefusal, code: string): ChangeResult {
+  noteRefusedForKeptRows(code)
+  return refused(reason)
+}
+
 /** `rows` with each row of a stopped integration switched off; the same array when none is stopped. */
 function withStops (rows: readonly IntegrationEntry[], stops: ReadonlySet<Principal>): readonly IntegrationEntry[] {
   if (stops.size === 0 || !rows.some((entry) => entry.principal !== undefined && stops.has(entry.principal) && entry.state !== 'off')) return rows
@@ -164,27 +177,33 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     }
   }
 
-  /** Why `edit` may not be made, looking at what the registry may never do and at the files it would have to write; undefined when it may. */
-  const refusalOf = (edit: RegistryEdit | RegistryReplacement): ChangeRefusal | undefined => {
+  /**
+   * Why `edit` may not be made, looking at what the registry may never do and at the files it would have to write; undefined when it may. A refusal
+   * a row this build cannot read, or the rows it keeps, is the cause of carries the code its report note is made under.
+   */
+  const refusalOf = (edit: RegistryEdit | RegistryReplacement): { readonly reason: ChangeRefusal, readonly code?: string } | undefined => {
     const unusable = !privateSession && store.blockedFiles.length > 0
     // Before the edit is looked at: a row the registry does not hold may be one the file holds.
-    if (unusable && !edit.ok) { noted(); return 'list-unreadable' }
-    if (!edit.ok) return edit.reason
+    if (unusable && !edit.ok) return { reason: 'list-unreadable' }
+    if (!edit.ok) return { reason: edit.reason }
     const next = edit.entries
-    if (rows.some((entry) => entry.builtIn && findEntry(next, entry) === undefined)) return 'built-in'
-    if (leavesRevokedRowRunning(next, revoked)) return 'not-switchable'
-    if (privateSession && !sameRows(rows, next)) return 'private-session'
-    if (next.some((entry) => !entry.builtIn && !rows.some((row) => row.id === entry.id) && holdsId(entry.id))) return 'duplicate'
-    if (!privateSession && next.filter(isKept).length > rows.filter(isKept).length && !store.fits(next)) return 'full'
+    if (rows.some((entry) => entry.builtIn && findEntry(next, entry) === undefined)) return { reason: 'built-in' }
+    if (leavesRevokedRowRunning(next, revoked)) return { reason: 'not-switchable' }
+    if (privateSession && !sameRows(rows, next)) return { reason: 'private-session' }
+    if (next.some((entry) => !entry.builtIn && !rows.some((row) => row.id === entry.id) && holdsId(entry.id))) return { reason: 'duplicate', code: 'unreadable-entry' }
+    if (!privateSession && next.filter(isKept).length > rows.filter(isKept).length && !store.fits(next)) return { reason: 'full', code: 'too-many-rows' }
     // A change that records nothing (a row of a loopback address, an extension) is held in memory as it always is.
-    if (unusable && store.records({ choices: choicesToKeep(rows, remembered), installed: rows }, { choices: choicesToKeep(next, remembered), installed: next })) { noted(); return 'list-unreadable' }
+    if (unusable && store.records({ choices: choicesToKeep(rows, remembered), installed: rows }, { choices: choicesToKeep(next, remembered), installed: next })) return { reason: 'list-unreadable' }
     return undefined
   }
 
   /** Checks `edit` against what the registry may never do, keeps it, and tells the listeners. */
   const apply = (edit: RegistryEdit | RegistryReplacement): ChangeResult => {
     const why = refusalOf(edit)
-    if (why !== undefined) return refused(why)
+    if (why !== undefined) {
+      if (why.reason === 'list-unreadable') noted()
+      return why.code === undefined ? refused(why.reason) : keptRefusal(why.reason, why.code)
+    }
     if (!edit.ok) return refused(edit.reason)
     const next = edit.entries
     // While a file cannot be used the change records nothing (`refusalOf` said so): it is held in memory and no file is written.
@@ -234,7 +253,11 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
       if (done.ok) movedAside.set(file, done.movedTo)
       return done
     },
-    wouldRefuse: (edit) => refusalOf(edit(rows)),
+    wouldRefuse: (edit) => {
+      const why = refusalOf(edit(rows))
+      if (why?.reason === 'list-unreadable') noted()
+      return why?.reason
+    },
     entries: visible,
     providersFor: (type, key) => providersFor(visible(), type, key),
     onChange: (listener) => {

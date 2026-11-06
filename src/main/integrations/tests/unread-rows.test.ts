@@ -3,8 +3,9 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { RegistryStore, RegistryStoreError } from '../registry-store.js'
+import { MAX_ROWS } from '../entry-codec.js'
 import { rawMembers, rawRows } from '../unread-rows.js'
-import { ORIGIN, OTHER_ORIGIN, cryptoDeclaration, installed, profile, resolverDeclaration, seeded } from './support.js'
+import { ORIGIN, OTHER_ORIGIN, cryptoDeclaration, installed, profile, resolverDeclaration, seeded, widgetRows } from './support.js'
 
 const quiet = (): void => {}
 const pathOf = (userData: string): string => join(userData, 'integrations', 'installed.json')
@@ -327,6 +328,140 @@ describe('the sites a profile with a kept row can still be read whole for', () =
   })
 })
 
+describe('a kept row that names no site', () => {
+  const NAMELESS = '{"type":"teleport"}'
+  const UNPARSED = '{"id":"foo.eth#lib","origin":"foo.eth","type":"teleport"}'
+  const cases: Array<[string, string]> = [['no origin and an id that gives none', NAMELESS], ['an origin that parses to none', UNPARSED]]
+
+  it.each(cases)('holds every site for a release and for a Delete alike: %s', (_name, row) => {
+    const { store } = openStore(profileWith(rowOf(monero), [1, row]))
+    for (const origin of [ORIGIN, OTHER_ORIGIN, 'https://foo.eth']) {
+      expect(store.readWholeFor(origin)).toBe(false)
+      expect(store.holdsUnreadable(origin)).toBe(true)
+    }
+  })
+
+  it.each(cases)('names no site: %s', (_name, row) => {
+    expect([...openStore(profileWith(rowOf(monero), [1, row])).store.unreadOrigins]).toEqual([])
+  })
+
+  it('leaves it unknown which integrations of any site are installed, so none of them is forgotten', () => {
+    const { store } = openStore(profileWith(rowOf(monero), [1, NAMELESS]))
+    expect(store.unreadPrincipalsOf(ORIGIN)).toEqual({ principals: [], unnamed: true })
+    expect(store.unreadPrincipalsOf('https://foo.eth')).toEqual({ principals: [], unnamed: true })
+  })
+
+  it('does not hold a site that another row names, beside a row that does name one', () => {
+    const { store } = openStore(profileWith(rowOf(monero), [1, UNREAD]))
+    expect(store.holdsUnreadable(ORIGIN)).toBe(true)
+    expect(store.holdsUnreadable(OTHER_ORIGIN)).toBe(false)
+    expect(store.unreadPrincipalsOf(OTHER_ORIGIN)).toEqual({ principals: [], unnamed: false })
+  })
+
+  it('goes with the file: a start that reads the row whole no longer holds any site', () => {
+    const userData = profileWith(rowOf(monero), [1, NAMELESS])
+    writeFileSync(pathOf(userData), JSON.stringify({ version: 1, entries: (JSON.parse(textOf(userData)) as { entries: Array<{ id?: string }> }).entries.filter((row) => row.id !== undefined) }))
+    const { store } = openStore(userData)
+    expect(store.holdsUnreadable(ORIGIN)).toBe(false)
+    expect(store.readWholeFor(ORIGIN)).toBe(true)
+  })
+})
+
+describe('the ids a kept row holds', () => {
+  it('match the canonical spelling of the id, so a row written another way still blocks the integration it is', () => {
+    const slash = '{"id":"https://Site.Example/#future","origin":"https://Site.Example/","type":"teleport"}'
+    const { store } = openStore(profileWith(rowOf(monero), [1, slash]))
+    expect(store.unreadIds.has('https://Site.Example/#future')).toBe(true)
+    expect(store.unreadIds.has(FUTURE)).toBe(true)
+  })
+
+  it('are not made up for an id with no site in it', () => {
+    const { store } = openStore(profileWith(rowOf(monero), [1, '{"id":"nothing","origin":"https://site.example"}']))
+    expect([...store.unreadIds]).toEqual(['nothing'])
+  })
+})
+
+describe('the rows a file holds, counted against the 1024 this build writes', () => {
+  const kept = (count: number): string[] => Array.from({ length: count }, (_, index) => `{"id":"https://kept.example#k${String(index)}","origin":"https://kept.example","type":"teleport"}`)
+  const textOfRows = (rows: readonly IntegrationEntry[]): string[] => {
+    const userData = profile()
+    new RegistryStore(userData, { writable: true, log: quiet }).save([], rows)
+    return (JSON.parse(textOf(userData)) as { entries: unknown[] }).entries.map((row) => JSON.stringify(row))
+  }
+
+  it('leave the room whole when the rows are rows this build cannot read', () => {
+    const userData = profile()
+    writeInstalled(userData, `{"version":1,"entries":[${kept(MAX_ROWS + 500).join(',')}]}`)
+    const { store } = openStore(userData)
+    expect(store.roomForRows()).toBe(MAX_ROWS)
+    expect(store.fits(rowOf(monero))).toBe(true)
+    store.save([], rowOf(monero))
+    expect(idsOf(userData)).toHaveLength(MAX_ROWS + 501)
+  })
+
+  it('are all read when the rows this build can read stand past the first 1024 items', () => {
+    const userData = profile()
+    const rows = textOfRows(widgetRows(3))
+    writeInstalled(userData, `{"version":1,"entries":[${[...kept(MAX_ROWS + 10), ...rows].join(',')}]}`)
+    const { store, rows: read } = openStore(userData)
+    expect(read.map((row) => row.id)).toEqual(widgetRows(3).map((row) => row.id))
+    expect(store.roomForRows()).toBe(MAX_ROWS - 3)
+    expect(store.unreadIds.size).toBe(MAX_ROWS + 10)
+  })
+
+  it('count the rows this build writes alone: the last one that fits is written and read back', () => {
+    const userData = profile()
+    writeInstalled(userData, `{"version":1,"entries":[${[...kept(30), ...textOfRows(widgetRows(MAX_ROWS - 1))].join(',')}]}`)
+    const { store, rows } = openStore(userData)
+    expect(rows).toHaveLength(MAX_ROWS - 1)
+    expect(store.roomForRows()).toBe(1)
+    const one = widgetRows(MAX_ROWS)[MAX_ROWS - 1]
+    if (one === undefined) throw new Error('no row')
+    expect(store.fits([...rows, one])).toBe(true)
+    expect(store.fits([...rows, one, ...widgetRows(1, OTHER_ORIGIN)])).toBe(false)
+  })
+
+  it('read the newest 1024 and keep the older ones as the file has them, when a file lists more', () => {
+    const userData = profile()
+    const rows = textOfRows(widgetRows(MAX_ROWS + 2))
+    writeInstalled(userData, `{"version":1,"entries":[${rows.join(',')}]}`)
+    const { store, rows: read } = openStore(userData)
+    expect(read.map((row) => row.id)).toEqual(widgetRows(MAX_ROWS + 2).slice(2).map((row) => row.id))
+    expect(store.roomForRows()).toBe(0)
+    expect(store.unreadIds.has(widgetRows(1)[0]?.id ?? '')).toBe(true)
+    store.save([], read.map((row, index) => index === 0 ? { ...row, state: 'off' as const } : row))
+    const after = (JSON.parse(textOf(userData)) as { entries: Array<{ id: string }> }).entries
+    expect(after.slice(0, 2).map((row) => row.id)).toEqual(widgetRows(2).map((row) => row.id))
+    expect(JSON.stringify(after[0])).toBe(rows[0])
+    expect(after).toHaveLength(MAX_ROWS + 2)
+  })
+})
+
+describe('the keys of rows that are gone, carried for an undo', () => {
+  const EXTRA = ',"future":{"a":[1, 2]}}'
+  const withKeys = (rows: readonly IntegrationEntry[]): string => {
+    const userData = profile()
+    new RegistryStore(userData, { writable: true, log: quiet }).save([], rows)
+    const withExtra = (JSON.parse(textOf(userData)) as { entries: unknown[] }).entries.map((row) => `${JSON.stringify(row).slice(0, -1)}${EXTRA}`)
+    writeInstalled(userData, `{"version":1,"entries":[${withExtra.join(',')}]}`)
+    return userData
+  }
+
+  it('keep the newest when more rows were removed than the cap holds, so the undo of the last removal finds its keys', () => {
+    const all = widgetRows(300)
+    const userData = withKeys(all)
+    const { store, rows } = openStore(userData)
+    const last = rows[rows.length - 1]
+    if (last === undefined) throw new Error('no row')
+    store.save([], [last])
+    store.save([], [])
+    expect(textOf(userData)).not.toContain('future')
+    store.save([], [last])
+    expect(textOf(userData)).toContain(`${EXTRA.slice(1, -1)}`)
+    expect(idsOf(userData)).toEqual([last.id])
+  })
+})
+
 describe('the principal a kept row writes', () => {
   const written = '{"id":"nothing","principal":"integration:https://other.example#held","type":"teleport"}'
 
@@ -341,7 +476,8 @@ describe('the principal a kept row writes', () => {
   it('is ignored when it is not the principal of an integration', () => {
     const odd = '{"id":"nothing","principal":"https://other.example","type":"teleport"}'
     const { store } = openStore(profileWith(rowOf(monero), [1, odd]))
-    expect(store.unreadPrincipalsOf(OTHER_ORIGIN)).toEqual({ principals: [], unnamed: false })
+    expect([...store.unreadOrigins]).toEqual([])
+    expect(store.unreadPrincipalsOf(OTHER_ORIGIN)).toEqual({ principals: [], unnamed: true })
   })
 })
 

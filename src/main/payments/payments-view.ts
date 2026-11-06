@@ -14,6 +14,7 @@ const REASON_WORDS: Readonly<Record<ProblemReason, string>> = {
   rejected: 'you declined a step',
   interrupted: 'it was interrupted before the payment itself was sent',
   'check-failed': 'a check before a step failed, so nothing more was sent',
+  'fee-not-covered': 'the paying address did not hold enough for a step and its network fee, so nothing more was sent',
   'rule-broken': 'a step now breaks a rule you set',
   'pays-less': 'a step would now pay out less than the payment needs',
   'deadline-passed': 'the deadline the site set for this payment passed',
@@ -30,6 +31,19 @@ const REASON_WORDS: Readonly<Record<ProblemReason, string>> = {
 }
 
 export const reasonWords = (reason: ProblemReason): string => REASON_WORDS[reason]
+
+/** The coin the network fee of a leg is paid in, by the chain the leg leaves from. */
+export function feeAssetWords (leg: Leg): string {
+  if (leg.from.code === 'BTC_0_1') return 'Bitcoin'
+  const [, network] = leg.from.asset.split('@')
+  return network === undefined ? 'Ether' : `Ether on ${network.charAt(0).toUpperCase()}${network.slice(1)}`
+}
+
+/** The words of why a stored leg stopped, naming the coin its network fee is paid in where that is the reason. */
+export const stopWords = (stored: StoredLeg): string => {
+  const reason = stored.stop ?? 'check-failed'
+  return reason === 'fee-not-covered' ? `the paying address did not hold enough for a step and its network fee, which is paid in ${feeAssetWords(stored.leg)}, so nothing more was sent` : reasonWords(reason)
+}
 
 /** What a leg reads while it waits for an earlier payment from its address to be sent: nothing is asked of the person. */
 export const ADDRESS_WAIT_NOW = 'Now: waiting for an earlier payment from this address to be sent'
@@ -152,7 +166,7 @@ function itemOf (payment: StoredPayment, context: ViewContext): PaymentItemView 
   const waitsForAddress = context.waiting?.has(payment.id) === true && current.state === 'awaiting-signature'
   const legs = payment.legs.map((stored, index) => ({ icon: waitsForAddress && index === at ? 'waiting' as const : icon(stored, parked), text: legText(stored.leg) }))
   if (failedAt !== -1) {
-    return { id: payment.id, title, status: 'stopped', legs, now: `It stopped: ${reasonWords(current.stop ?? 'check-failed')}.`, ifItStops: fundsWords(payment), actions: ['dismiss'] }
+    return { id: payment.id, title, status: 'stopped', legs, now: `It stopped: ${stopWords(current)}.`, ifItStops: fundsWords(payment), actions: ['dismiss'] }
   }
   const finished = currentAt === -1
   const refunded = payment.legs.some((stored) => stored.state === 'refunded')

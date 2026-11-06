@@ -14,6 +14,7 @@ import type { Connections } from '../wallet/connections.js'
 import { dashboardHeldStep, integrationsStep, keptDashboardStep, keptFilesStep, releasedStep, removedConnectionsStep, removedFilesStep, walletConnectionsStep } from './delete-site-data.js'
 import type { DeleteStep, IntegrationRemoval } from './delete-site-data.js'
 import type { Release } from '../integrations/remove-integration.js'
+import { noteDeleteSpared } from '../integrations/unread-problems.js'
 
 export interface IntegrationStepsDeps {
   /** The ids of the integrations the person ticked to remove. */
@@ -64,6 +65,11 @@ export function sparedCopies (integrations: Pick<IntegrationsService, 'entries' 
   const stays = rows.some((row) => row.type !== 'library' && !chosen.includes(row.id))
   const copies = rows.flatMap((row) => row.type === 'library' && row.declaration?.type === 'library' && (stays || !libraries.has(row.id)) ? [row.declaration.hash] : [])
   return new Set(copies)
+}
+
+/** Notes for the report, once for the Delete of `origin` that calls it first, that the Delete spares what a row this build cannot read may be the site's own. */
+export function noteSparedByKeptRows (integrations: Pick<IntegrationsService, 'holdsUnreadable'> | undefined, origin: string): void {
+  if (integrations?.holdsUnreadable(origin) === true) noteDeleteSpared(origin)
 }
 
 export interface SharedLibrariesDeps {
@@ -121,11 +127,7 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
   // principals of the site cannot be told apart, so no integration's are forgotten.
   const unread = (origin: string) => deps.integrations()?.unreadPrincipalsOf(origin) ?? { principals: [], unnamed: false }
   const installedPrincipals = (origin: string): string[] => [...installed(origin).flatMap(({ principal }) => principal === undefined ? [] : [principal]), ...unread(origin).principals]
-  const unnamedRow = (origin: string): boolean => {
-    const unnamed = unread(origin).unnamed
-    if (unnamed) console.warn(`[integrations] ${origin} has a row this version of Orivon cannot read that names no integration, so no integration of it is forgotten`)
-    return unnamed
-  }
+  const unnamedRow = (origin: string): boolean => unread(origin).unnamed
   const listed = (origin: string) => {
     const registry = deps.integrations()
     return registry === undefined ? [] : providedBy(registry, origin)

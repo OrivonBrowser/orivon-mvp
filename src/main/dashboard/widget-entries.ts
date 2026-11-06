@@ -10,7 +10,8 @@ import type { Loader } from '../../loader/index.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import type { DialogCaller } from '../consent/request-grant.js'
 import { blockedWords } from '../integrations/blocked-lists.js'
-import { privateWindow, unreadableEntry } from '../integrations/install-refusals.js'
+import { privateWindow, tooManyRows, unreadableEntry } from '../integrations/install-refusals.js'
+import { noteRefusedForKeptRows } from '../integrations/unread-problems.js'
 import type { AddOneReply } from '../integrations/install-entry-points.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
@@ -62,7 +63,7 @@ export function widgetQuestion (widget: IntegrationWidget, origin: string): Ques
 
 export interface WidgetAdderDeps {
   readonly loader: Pick<Loader, 'readManifest'>
-  readonly integrations: Pick<IntegrationsService, 'change' | 'entries' | 'privateSession' | 'holdsUnreadableId' | 'wouldRefuse' | 'blockedFiles'>
+  readonly integrations: Pick<IntegrationsService, 'change' | 'entries' | 'privateSession' | 'holdsUnreadableId' | 'roomForRows' | 'wouldRefuse' | 'blockedFiles'>
   readonly ask: (caller: DialogCaller | undefined, spec: QuestionSpec) => Promise<QuestionResult>
   readonly now: () => number
 }
@@ -73,6 +74,12 @@ export interface WidgetAdder {
 }
 
 const refused = (words: string): AddOneReply => ({ outcome: 'refused', words })
+
+/** A refusal that a row this build cannot read, or the rows it keeps, is the cause of: noted for the report as well as returned. */
+function keptRefusal (why: { readonly code: string, readonly words: string }): AddOneReply {
+  noteRefusedForKeptRows(why.code)
+  return refused(why.words)
+}
 
 export function createWidgetAdder (deps: WidgetAdderDeps): WidgetAdder {
   return {
@@ -85,7 +92,8 @@ export function createWidgetAdder (deps: WidgetAdderDeps): WidgetAdder {
       if (widget === undefined) return refused('This site does not bring that.')
       const id = `${read.canonicalOrigin}#${rowId}`
       if (deps.integrations.entries().some((entry) => entry.id === id)) return refused(`${widget.name} is already added.`)
-      if (deps.integrations.holdsUnreadableId(id)) return refused(unreadableEntry(widget.name).words)
+      if (deps.integrations.holdsUnreadableId(id)) return keptRefusal(unreadableEntry(widget.name))
+      if (deps.integrations.roomForRows() < 1) return keptRefusal(tooManyRows(widget.name))
       const edit = (entries: readonly IntegrationEntry[]) => addWidget(entries, { origin: read.canonicalOrigin, widget, installedAt: deps.now() })
       // Before the question: a widget that cannot be written down would be asked about for nothing.
       if (deps.integrations.wouldRefuse(edit) === 'list-unreadable') return refused(blockedWords(deps.integrations.blockedFiles()))
@@ -93,7 +101,8 @@ export function createWidgetAdder (deps: WidgetAdderDeps): WidgetAdder {
       if (answer.response !== ADD) return { outcome: 'cancelled' }
       const added = deps.integrations.change(edit)
       if (added.ok) return { outcome: 'installed' }
-      return refused(added.reason === 'list-unreadable' ? blockedWords(deps.integrations.blockedFiles()) : 'Orivon could not add it.')
+      if (added.reason === 'list-unreadable') return refused(blockedWords(deps.integrations.blockedFiles()))
+      return added.reason === 'full' ? keptRefusal(tooManyRows(widget.name)) : refused('Orivon could not add it.')
     }
   }
 }

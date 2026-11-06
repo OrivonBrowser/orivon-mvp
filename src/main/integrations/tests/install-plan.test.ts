@@ -61,7 +61,16 @@ describe('the plan of a site that offers integrations', () => {
       expect(await refusalsOf(2, [score, search, catalogue])).toEqual([[], [], ['too-many-rows']])
       expect(await refusalsOf(3, [score, search, catalogue])).toEqual([[], [], []])
       const result = await buildInstallPlan(planDeps(manifestRead([search]), roomFor(0)).deps, { hintedUrl: ORIGIN })
-      expect(result.ok && result.plan.items[0]?.refusals[0]?.words).toBe('This browser holds as many integrations as Orivon keeps, counting the ones this version cannot read, so it does not add Search.')
+      expect(result.ok && result.plan.items[0]?.refusals[0]?.words).toBe('This browser holds as many integrations as Orivon keeps, so it does not add Search.')
+    })
+
+    it('takes a component and the library it links together or neither, whichever the manifest lists first', async () => {
+      const library: Integration = { type: 'library', id: 'hash', name: 'Hash', library: 'lib.hash@0.1.0', module: 'hash.wasm', hash: SHA }
+      const component: Integration = { ...componentNode, id: 'digest' }
+      expect(await refusalsOf(1, [component, library])).toEqual([['too-many-rows'], ['too-many-rows']])
+      expect(await refusalsOf(1, [library, component])).toEqual([['too-many-rows'], ['too-many-rows']])
+      expect(await refusalsOf(2, [component, library])).toEqual([[], []])
+      expect(await refusalsOf(2, [component, library, score])).toEqual([[], [], ['too-many-rows']])
     })
   })
 
