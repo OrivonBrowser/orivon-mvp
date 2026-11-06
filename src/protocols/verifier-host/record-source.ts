@@ -282,8 +282,8 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
       // Only the server's host is ever said: the record's address may carry a path, and a line is shown to the person.
       const server = parsed.host
       const report = hints?.report
-      /** What a file read whole came to, said once the server has sent it: on the step of the page's document when its read has one, else on the mount's. */
-      const received = (bytes: number, onPage?: StepReport): void => { (onPage ?? report)?.(`${server}: ${bytesText(bytes)} read`) }
+      /** What a file read whole came to, said once the server has sent it and only on the step of the page's document: the mount's step has ended by then, and a read that has no step says nothing. */
+      const received = (bytes: number, onPage?: StepReport): void => { onPage?.(`${server}: ${bytesText(bytes)} read`) }
       report?.(`Looking up ${server}`)
       try {
         await fenced(`${base}/`)

@@ -12,48 +12,42 @@ const noFeeds: FeedIndexStore = { highest: () => undefined, record: () => {} }
 
 const recordFor = (reference: string): NameRecord => ({ type: 'contenthash', pointer: { kind: 'swarm', cid: referenceCid(reference) }, provenance: { via: 'chain', block: 100, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } })
 
-function stage (options: { readonly beforeMount?: () => Promise<void>, readonly holdMounts?: true, readonly sourceName?: string } = {}) {
+/** A file of twelve chunks, each a byte of its own, so that none is stored once for two. */
+const LONG = Uint8Array.from({ length: 12 * 4096 }, (_, at) => 1 + Math.floor(at / 4096))
+
+function stage (options: { readonly beforeMount?: () => Promise<void>, readonly holdMounts?: true, readonly sourceName?: string, readonly site?: Record<string, string | Uint8Array> } = {}) {
   let clock = 0
   const lines: string[] = []
   const store = new Map<string, Uint8Array>()
-  const root = buildSite(SITE, store)
+  const root = buildSite(options.site ?? SITE, store)
   const swarm = fakeSwarm(store)
-  const gatherer = createSwarmGatherer({ fetch: swarm.fetch, endpoints: [A], feedIndexes: noFeeds, now: () => clock, ...options })
+  const { site: _site, ...gathering } = options
+  const gatherer = createSwarmGatherer({ fetch: swarm.fetch, endpoints: [A], feedIndexes: noFeeds, now: () => clock, ...gathering })
   const report = (line: string): void => { lines.push(line) }
   return { gatherer, root, lines, report, advance: (ms: number) => { clock += ms } }
 }
 
-async function readAll (site: MountedSite, advance: () => void): Promise<void> {
-  for (const path of ['/index.html', '/style.css', '/app.js']) {
-    const file = await site.open(path)
-    for await (const _ of file.body) advance()
-  }
+/** Opens `path` with the report a page step would hand the document, and reads it to the end. */
+async function drained (site: MountedSite, path: string, onPage?: (line: string) => void, advance?: () => void): Promise<void> {
+  const file = await site.open(path, undefined, undefined, onPage)
+  for await (const _ of file.body) advance?.()
 }
 
-describe('what the Swarm gatherer reports of a load', () => {
+const checkedOf = (lines: readonly string[]): number[] => lines.filter((line) => /chunks? checked$/.test(line)).map((line) => Number(/(\d+) chunks? checked$/.exec(line)?.[1]))
+
+describe('what the Swarm gatherer reports of a mount', () => {
   it('counts the chunks it checks, names the node and not its address, and ends at the last count', async () => {
-    const { gatherer, root, lines, report, advance } = stage()
-    const site = await gatherer.mount('site.eth', [recordFor(root)], undefined, 'site', { report })
-    await readAll(site, () => { advance(300) })
-    expect(lines.at(-1)).toMatch(/^Orivon's Swarm node: .+, \d+ chunks checked$/)
+    const { gatherer, root, lines, report } = stage()
+    await gatherer.mount('site.eth', [recordFor(root)], undefined, 'site', { report })
+    expect(lines[0]).toBe("Reading the site's index from Orivon's Swarm node")
+    expect(lines.at(-1)).toMatch(/^Orivon's Swarm node: .+, \d+ chunks? checked$/)
     expect(lines.join('\n')).not.toContain(A)
     expect(lines.join('\n')).not.toMatch(/https:|\?/)
   })
 
-  it('reports at most every 250 ms, and the last count at the end of a read', async () => {
-    const { gatherer, root, lines, report } = stage()
-    const site = await gatherer.mount('site.eth', [recordFor(root)], undefined, 'site', { report })
-    await readAll(site, () => {})
-    const chunks = Number(/(\d+) chunks? checked$/.exec(lines.at(-1) ?? '')?.[1])
-    expect(chunks).toBeGreaterThan(3)
-    // The clock never moved: the first chunk was said at once, and the rest as each read ended.
-    expect(lines.length).toBeLessThan(chunks)
-  })
-
   it('names a source it was given a name for', async () => {
     const { gatherer, root, lines, report } = stage({ sourceName: 'My Swarm server' })
-    const site = await gatherer.mount('site.eth', [recordFor(root)], undefined, 'site', { report })
-    await readAll(site, () => {})
+    await gatherer.mount('site.eth', [recordFor(root)], undefined, 'site', { report })
     expect(lines.at(-1)).toMatch(/^My Swarm server: /)
   })
 
@@ -76,20 +70,24 @@ describe('what the Swarm gatherer reports of a load', () => {
     expect(lines.at(-1)).toMatch(/chunks? checked$/)
   })
 
+  it('says nothing more once it is mounted, whatever is read with no report of its own', async () => {
+    const { gatherer, root, lines, report, advance } = stage()
+    const site = await gatherer.mount('site.eth', [recordFor(root)], undefined, 'site', { report })
+    const said = [...lines]
+    advance(1_000)
+    for (const path of ['/index.html', '/style.css', '/app.js']) await drained(site, path, undefined, () => { advance(300) })
+    expect(lines).toEqual(said)
+  })
+
   it('reports nothing when nobody watches the load', async () => {
     const { gatherer, root } = stage()
     const site = await gatherer.mount('site.eth', [recordFor(root)], undefined, 'site')
-    await readAll(site, () => {})
+    await drained(site, '/index.html')
     expect(site.ddoc()).toEqual({ status: 'met', refusals: [] })
   })
 })
 
 describe('what the Swarm gatherer reports of the read of a page\'s document', () => {
-  async function drained (site: MountedSite, path: string, onPage?: (line: string) => void): Promise<void> {
-    const file = await site.open(path, undefined, undefined, onPage)
-    for await (const _ of file.body) { /* drained */ }
-  }
-
   it('says the chunks of a read it is handed a report for to that report, and to the mount\'s none', async () => {
     const { gatherer, root, lines, report } = stage()
     const site = await gatherer.mount('site.eth', [recordFor(root)], undefined, 'site', { report })
@@ -101,6 +99,26 @@ describe('what the Swarm gatherer reports of the read of a page\'s document', ()
     expect(lines).toEqual(mounted)
   })
 
+  it('says the first chunk at once, then a count only as each part of the read ends, while the clock stands still', async () => {
+    const { gatherer, root, report } = stage({ site: { 'index.html': LONG } })
+    const site = await gatherer.mount('site.eth', [recordFor(root)], undefined, 'site', { report })
+    const onPage: string[] = []
+    await drained(site, '/index.html', (line) => { onPage.push(line) })
+    // Fourteen chunks arrive (the file's node, its twelve chunks, and the manifest node that names it) and none is a line of its own.
+    expect(checkedOf(onPage)).toEqual([1, 2, 14])
+  })
+
+  it('counts each read it is handed a report for from nothing', async () => {
+    const { gatherer, root, report } = stage()
+    const site = await gatherer.mount('site.eth', [recordFor(root)], undefined, 'site', { report })
+    const first: string[] = []
+    const second: string[] = []
+    await drained(site, '/index.html', (line) => { first.push(line) })
+    await drained(site, '/style.css', (line) => { second.push(line) })
+    expect(checkedOf(first)[0]).toBe(1)
+    expect(checkedOf(second)[0]).toBe(1)
+  })
+
   it('does not count into a read\'s report the chunks that the page\'s other files check', async () => {
     const { gatherer, root } = stage()
     const site = await gatherer.mount('site.eth', [recordFor(root)], undefined, 'site')
@@ -110,5 +128,24 @@ describe('what the Swarm gatherer reports of the read of a page\'s document', ()
     await drained(site, '/style.css')
     await drained(site, '/app.js')
     expect(onPage).toEqual(said)
+  })
+
+  it('says the node is still starting to the read that waits for it, and to no other report', async () => {
+    let release!: () => void
+    let asks = 0
+    const starting = new Promise<void>((resolve) => { release = resolve })
+    const { gatherer, root, lines, report } = stage({ beforeMount: async () => { if (++asks > 1) await starting } })
+    // The first mount keeps the site's index for this partition, so the second needs no node to be mounted.
+    await gatherer.mount('site.eth', [recordFor(root)], undefined, 'site', { report: () => {} })
+    const site = await gatherer.mount('site.eth', [recordFor(root)], undefined, 'site', { report })
+    const mounted = [...lines]
+    const onPage: string[] = []
+    const reading = drained(site, '/index.html', (line) => { onPage.push(line) })
+    await new Promise<void>((resolve) => setTimeout(resolve, 20))
+    expect(onPage).toEqual(["Waiting for Orivon's Swarm node to start"])
+    release()
+    await reading
+    expect(onPage.filter((line) => line.startsWith('Waiting for'))).toHaveLength(1)
+    expect(lines).toEqual(mounted)
   })
 })

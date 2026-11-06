@@ -169,6 +169,8 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
       }
       const pointers: PointerStep[] = [firstStep(name, record), ...steps]
       let failedResource: string | undefined
+      // The mount's step ends with the mount: a read handed no report counts nowhere, and nothing the site keeps holds the load's step alive.
+      const reading = source.counting(undefined)
 
       /** Only a lie or a broken limit fails DDOC; nobody answering, or a missing path, does not. */
       const noteFailure = (error: unknown, path: string): never => {
@@ -183,14 +185,13 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
         async open (path, range, openSignal = signal, openReport) {
           // The read a page step lists is counted on its own, so what the page's other files check is never said as the document's.
           const own = openReport === undefined ? undefined : new PieceTally(openReport, BLOCKS, sourceNamed, options.now)
-          const counted = own ?? tally
           let file
           try {
-            file = await openPath(own === undefined ? source : source.counting(own), root, path, range, openSignal, onRefusal)
+            file = await openPath(own === undefined ? reading : reading.counting(own), root, path, range, openSignal, onRefusal)
           } catch (error) {
             return noteFailure(error, path)
           } finally {
-            counted?.flush()
+            own?.flush()
           }
           const body = file.body
           return {
@@ -204,7 +205,7 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
               } catch (error) {
                 noteFailure(error, path)
               } finally {
-                counted?.flush()
+                own?.flush()
               }
             })()
           }

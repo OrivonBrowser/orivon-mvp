@@ -26,8 +26,9 @@ const transport = (fetch: WebFetch): RecordTransport => ({
 
 const urlRecord = (url: string): NameRecord => ({ type: 'https', pointer: { kind: 'url', scheme: 'https', url }, provenance: { via: 'fixture' } })
 
-/** Every line a mount and the reads of one file report, in order. */
-async function linesOf (url: string, read: string, answers: Record<string, () => Response>, anchored?: Record<string, string>): Promise<string[]> {
+/** The lines a mount reports, and those the report handed to the read of one file gets (none, when `watched` is false). */
+async function linesOf (url: string, read: string, answers: Record<string, () => Response>, anchored?: Record<string, string>, watched = true): Promise<{ mounted: string[], read: string[] }> {
+  const mounted: string[] = []
   const lines: string[] = []
   const records = [urlRecord(url)]
   if (anchored !== undefined) {
@@ -38,25 +39,27 @@ async function linesOf (url: string, read: string, answers: Record<string, () =>
     records.push({ type: 'ddoc', pointer: { kind: 'ddoc-root', bundleHash: root }, provenance: { via: 'fixture' } })
   }
   const source = createRecordSource({ row: 'https', transport: transport(server(answers)) })
-  const site = await source.mount('site.eth', records, undefined, undefined, { report: (line) => { lines.push(line) } })
-  const file = await site.open(read)
+  const site = await source.mount('site.eth', records, undefined, undefined, { report: (line) => { mounted.push(line) } })
+  const file = await site.open(read, undefined, undefined, watched ? (line) => { lines.push(line) } : undefined)
   for await (const _ of file.body) { /* drained */ }
-  return lines
+  return { mounted, read: lines }
 }
 
 describe('what a web server source reports of a load', () => {
   it('names the server it looks up and the bytes of the file it read, and nothing of the address', async () => {
-    const lines = await linesOf('https://user:pass@site.example/base/', '/app.js', { 'https://site.example/base/app.js': () => new Response('x'.repeat(2048)) })
-    expect(lines).toEqual(['Looking up site.example', 'site.example: 2 KB read'])
-    expect(lines.join('\n')).not.toMatch(/pass|base|https:/)
+    const { mounted, read } = await linesOf('https://user:pass@site.example/base/', '/app.js', { 'https://site.example/base/app.js': () => new Response('x'.repeat(2048)) })
+    expect(mounted).toEqual(['Looking up site.example'])
+    expect(read).toEqual(['site.example: 2 KB read'])
+    expect([...mounted, ...read].join('\n')).not.toMatch(/pass|base|https:/)
   })
 
   it('says it reads the hash tree and how large it is when the name anchors one', async () => {
-    const lines = await linesOf('https://site.example', '/app.js', { 'https://site.example/app.js': () => new Response('run()') }, { '/app.js': 'run()' })
-    expect(lines[0]).toBe('Looking up site.example')
-    expect(lines[1]).toBe('Reading the hash tree from site.example')
-    expect(lines[2]).toMatch(/^Checking the .+ hash tree from site\.example$/)
-    expect(lines.at(-1)).toBe('site.example: 5 B read')
+    const { mounted, read } = await linesOf('https://site.example', '/app.js', { 'https://site.example/app.js': () => new Response('run()') }, { '/app.js': 'run()' })
+    expect(mounted[0]).toBe('Looking up site.example')
+    expect(mounted[1]).toBe('Reading the hash tree from site.example')
+    expect(mounted[2]).toMatch(/^Checking the .+ hash tree from site\.example$/)
+    expect(mounted).toHaveLength(3)
+    expect(read).toEqual(['site.example: 5 B read'])
   })
 
   it('says the bytes of the document it read on the report that read is handed, and not on the mount\'s', async () => {
@@ -68,6 +71,14 @@ describe('what a web server source reports of a load', () => {
     for await (const _ of file.body) { /* drained */ }
     expect(onPage).toEqual(['site.example: 2 KB read'])
     expect(mountLines).toEqual(['Looking up site.example'])
+  })
+
+  it('says nothing of a read that is handed no report, once the mount is done', async () => {
+    const plain = await linesOf('https://site.example', '/app.js', { 'https://site.example/app.js': () => new Response('x'.repeat(2048)) }, undefined, false)
+    expect(plain.mounted).toEqual(['Looking up site.example'])
+    expect(plain.read).toEqual([])
+    const anchored = await linesOf('https://site.example', '/app.js', { 'https://site.example/app.js': () => new Response('run()') }, { '/app.js': 'run()' }, false)
+    expect(anchored.mounted).toHaveLength(3)
   })
 
   it('reports nothing, and serves the same, when nobody watches the load', async () => {
