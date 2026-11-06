@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest'
+import { fail } from '../../../broker/errors.js'
+import { topLevel } from '../../../standards/call-context.js'
+import type { StandardModule } from '../../../standards/module-format.js'
+import { createStandardRegistry } from '../../../standards/registry.js'
+import { moduleJson } from '../../../standards/tests/module-fixture.js'
+import { createStandardRouter, isUnreadableAnswer } from '../standard-router.js'
+import type { CodeProvider } from '../standard-router.js'
+
+const NET = 'BTC_NET_0_1'
+const SITE = 'https://bisq.eth'
+const never = new AbortController().signal
+
+function routerOf (answer: () => unknown) {
+  const provider: CodeProvider = { id: 'p', name: 'p', where: 'here', codes: [NET], call: async () => await Promise.resolve(answer()) }
+  return createStandardRouter({
+    registry: createStandardRegistry([moduleJson() as StandardModule]).asView(),
+    providers: { providersFor: () => [provider], coreFor: () => [] },
+    now: Date.now
+  })
+}
+
+const caught = async (answer: () => unknown): Promise<Error> => await routerOf(answer).call({ ...topLevel(SITE, Date.now(), 10_000), code: NET, fn: 'getBlockHeight', args: [] }, never).then(() => new Error('resolved'), (error: Error) => error)
+
+describe('an answer the router could not read', () => {
+  it('is marked, so a caller that sends something can tell it from a refusal a provider made', async () => {
+    const unreadable = await caught(() => 'a string for a height')
+    expect((unreadable as { code?: string }).code).toBe('invalid')
+    expect(isUnreadableAnswer(unreadable)).toBe(true)
+  })
+
+  it('is not the mark of an invalid a provider raised itself', async () => {
+    const refused = await caught(() => { throw fail('invalid', 'a refusal') })
+    expect((refused as { code?: string }).code).toBe('invalid')
+    expect(isUnreadableAnswer(refused)).toBe(false)
+  })
+})

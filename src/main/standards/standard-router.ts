@@ -131,6 +131,20 @@ const INTERNAL_BURST_BY_CODE: Readonly<Record<string, number>> = {
   BTC_NET_0_1: 384
 }
 
+const UNREADABLE = Symbol('unreadable answer')
+
+/**
+ * Marks the `invalid` the router raises when a provider answered but its answer is not the shape the call declares. It is no refusal by the network: whatever the
+ * call asked for may have been done, which a caller that sends something needs to tell from a provider that refused the request itself.
+ */
+export function unreadableAnswer<T extends Error> (error: T): T {
+  Object.defineProperty(error, UNREADABLE, { value: true })
+  return error
+}
+
+/** Whether `error` is the router's answer-shape failure (`unreadableAnswer`), as opposed to an `invalid` a provider raised. */
+export const isUnreadableAnswer = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[UNREADABLE] === true
+
 /** Whether `provider` answers the functions of `group` of the module `moduleCode`. */
 export function answersGroup (provider: CodeProvider, moduleCode: string, group: string): boolean {
   const groups = provider.groups !== undefined && Object.hasOwn(provider.groups, moduleCode) ? provider.groups[moduleCode] : undefined
@@ -326,7 +340,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           if (kind === 'unavailable') continue
           throw fail(kind, wordsFor(kind))
         }
-        if (!answered(code, found.moduleCode, fn, value)) throw fail('invalid', wordsFor('invalid'))
+        if (!answered(code, found.moduleCode, fn, value)) throw unreadableAnswer(fail('invalid', wordsFor('invalid')))
         outcomes?.()?.answered(provider.id)
         return value
       }

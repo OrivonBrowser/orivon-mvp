@@ -88,9 +88,14 @@ describe('the chain a swap is read from', () => {
     })
     expect(await r.ports.chain.tip(signal)).toBe(900_000)
     expect(await r.ports.chain.unspent('bc1pswap', signal)).toEqual([{ txid: TXID, index: 1, sats: 50_000 }])
-    expect(await r.ports.chain.history('bc1pswap', signal)).toEqual([{ txid: TXID, sats: 50_000 }])
+    expect(await r.ports.chain.history('bc1pswap', signal)).toEqual([{ txid: TXID, sats: 50_000, height: 5 }])
     expect(await r.ports.chain.raw(TXID, signal)).toEqual(Uint8Array.of(1, 2))
     expect(r.seen.every((call) => call.code === 'BTC_NET_0_1_READONLY' && call.principal === 'internal:payments' && call.options.onBehalfOf === SITE)).toBe(true)
+  })
+
+  it.each([[null], [0], [-1], [undefined]])('lists a transaction the node gives the height %s as one no block has', async (height) => {
+    const r = rig(({ fn }) => fn === 'getAddressHistory' ? [{ txid: TXID, height, sats: 50_000 }] : null)
+    expect(await r.ports.chain.history('bc1pswap', signal)).toEqual([{ txid: TXID, sats: 50_000, height: null }])
   })
 
   it('says null for a transaction the node does not know, and fails with a port error when a read does not answer or is not what was asked', async () => {

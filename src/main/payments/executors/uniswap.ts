@@ -17,11 +17,12 @@ import { MSG_SENDER } from '../../../wallet/eth/uniswap-contracts.js'
 import type { PaymentPorts } from './direct-transfer.js'
 import { abandonEthereum, adoptEthereum, advanceEthereum } from './ethereum-transfer.js'
 import type { EthereumDeps } from './ethereum-transfer.js'
-import type { ConfirmedLeg, LegExecutor, LegState, Payer } from './executor.js'
-import { isConfirmedLeg, LegError, refuse } from './executor.js'
+import type { ConfirmedLeg, LegExecutor, LegState, Payer, SentStep } from './executor.js'
+import { createGraces, isConfirmedLeg, LegError, refuse } from './executor.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import { createNonceLedger } from './nonce-ledger.js'
 import { PortError } from './ports.js'
+import { releaseHold } from './thorchain-ethereum.js'
 
 export const UNISWAP_EXECUTOR_ID = 'uniswap'
 
@@ -32,6 +33,8 @@ export type UniswapPorts = Pick<PaymentPorts, 'eth' | 'sign'> & { readonly call:
 
 export interface UniswapExecutorDeps {
   readonly now: () => number
+  /** A clock a step of the wall clock cannot move (`performance.now`): the grace after a send is measured on both. */
+  readonly monotonic: () => number
   /** Whether a mainnet receipt can be proven: the built-in light client is on. */
   readonly receiptsProvable: () => boolean
   readonly portsFor: (origin: string) => UniswapPorts
@@ -69,6 +72,8 @@ interface Run {
   readonly fees: EthFees
   readonly leg: ConfirmedLeg['leg']
   readonly signal: AbortSignal
+  /** Told when an allowance goes to the network. */
+  readonly sent?: (step: SentStep) => void
 }
 
 const keyOf = (run: Run): string => `${String(run.chainId)}:${run.from.toLowerCase()}`
@@ -91,40 +96,43 @@ async function gasFor (run: Run, call: { readonly to: string, readonly data: Uin
   return gas > limit ? limit : gas
 }
 
-/** Signs one call under the nonce ledger and checks the bytes that came back are that call and no other. */
-async function signCall (run: Run, call: { readonly to: string, readonly data: Uint8Array, readonly value: bigint }, gas: bigint): Promise<{ readonly raw: Uint8Array, readonly txid: string, readonly nonce: number }> {
-  const key = keyOf(run)
-  return await run.nonces.exclusive(key, async (floor) => {
-    if (run.signal.aborted) throw new LegError('unavailable', 'the payment was cancelled before it was signed')
-    const nonce = Math.max(await run.ports.eth.transactionCount(run.from, run.signal), floor)
-    const raw = await run.ports.sign.ethereum({
-      from: run.from, to: call.to, ...(call.value === 0n ? {} : { value: hexOf(call.value) }), data: call.data, nonce, gas: Number(gas),
-      maxFeePerGas: hexOf(run.fees.maxFeePerGas), maxPriorityFeePerGas: hexOf(run.fees.maxPriorityFeePerGas), chainId: run.chainId
-    }, run.payer, run.signal)
-    if (run.deps.now() >= run.leg.expiresAt) throw new LegError('refused', 'the quote ended before the signature was made')
-    const read = readSignedTransaction(raw)
-    const is = read !== null && read.chainId === run.chainId && read.nonce === nonce && read.to === call.to.toLowerCase() && read.value === call.value && read.gas === gas &&
-      read.maxFeePerGas === run.fees.maxFeePerGas && sameBytes(read.data, call.data)
-    if (!is) throw new LegError('refused', 'the signed transaction is not the one that was confirmed')
-    run.nonces.take(key, nonce)
-    return { raw, txid: read.txid, nonce }
-  })
+/** The lowest nonce free for the next signature of a sequence that holds one turn of the ledger: each signature moves it past the nonce it took. */
+interface Turn { floor: number }
+
+/** Signs one call at the sequence's turn of the nonce ledger and checks the bytes that came back are that call and no other. */
+async function signCall (run: Run, turn: Turn, call: { readonly to: string, readonly data: Uint8Array, readonly value: bigint }, gas: bigint): Promise<{ readonly raw: Uint8Array, readonly txid: string, readonly nonce: number }> {
+  if (run.signal.aborted) throw new LegError('unavailable', 'the payment was cancelled before it was signed')
+  const nonce = Math.max(await run.ports.eth.transactionCount(run.from, run.signal), turn.floor)
+  const raw = await run.ports.sign.ethereum({
+    from: run.from, to: call.to, ...(call.value === 0n ? {} : { value: hexOf(call.value) }), data: call.data, nonce, gas: Number(gas),
+    maxFeePerGas: hexOf(run.fees.maxFeePerGas), maxPriorityFeePerGas: hexOf(run.fees.maxPriorityFeePerGas), chainId: run.chainId
+  }, run.payer, run.signal)
+  if (run.deps.now() >= run.leg.expiresAt) throw new LegError('refused', 'the quote ended before the signature was made')
+  const read = readSignedTransaction(raw)
+  const is = read !== null && read.chainId === run.chainId && read.nonce === nonce && read.to === call.to.toLowerCase() && read.value === call.value && read.gas === gas &&
+    read.maxFeePerGas === run.fees.maxFeePerGas && sameBytes(read.data, call.data)
+  if (!is) throw new LegError('refused', 'the signed transaction is not the one that was confirmed')
+  run.nonces.take(keyOf(run), nonce)
+  turn.floor = nonce + 1
+  return { raw, txid: read.txid, nonce }
 }
 
 /** An allowance, signed, sent once and waited for until a verified receipt shows it went through. */
-async function approve (run: Run, approval: Approval): Promise<void> {
+async function approve (run: Run, turn: Turn, approval: Approval): Promise<void> {
   checkTime(run)
   const call = { to: approval.to, data: approval.data, value: 0n }
-  const signed = await signCall(run, call, await gasFor(run, call, APPROVAL_GAS_LIMIT))
+  const signed = await signCall(run, turn, call, await gasFor(run, call, APPROVAL_GAS_LIMIT))
   try {
     await run.ports.eth.send(signed.raw, run.signal)
   } catch (error) {
     // A send whose outcome is not known may still be mined: the receipt decides. One the network refused, or never took, ends the payment.
     if (!(error instanceof PortError) || error.kind !== 'unknown') {
       run.nonces.release(keyOf(run), signed.nonce)
+      turn.floor = signed.nonce
       throw new LegError('unavailable', 'the network did not take the allowance')
     }
   }
+  run.sent?.('allowance')
   const sleep = run.deps.sleep ?? wait
   while (!run.signal.aborted && run.deps.now() < run.leg.expiresAt) {
     const found = await run.ports.eth.receipt(signed.txid, run.chainId, run.signal).catch(() => null)
@@ -169,29 +177,35 @@ async function begin (deps: UniswapExecutorDeps, nonces: NonceLedger, input: Con
   const from = await ports.eth.address(payer, signal)
   const fees = await ports.eth.fees(signal)
   if (!ethFeesInBounds(fees)) return refuse('the network asks a fee above what Orivon pays')
-  const run: Run = { deps, nonces, ports, payer, chainId, from, fees, leg, signal }
+  const run: Run = { deps, nonces, ports, payer, chainId, from, fees, leg, signal, ...(input.sent === undefined ? {} : { sent: input.sent }) }
   checkTime(run)
 
-  // Priced again now, with the cap the person confirmed: a price that has moved past it is told before anything is signed.
-  const priced: PricedRoute | null = await priceRoutes(async (to, data) => await ports.call(to, data, signal).catch(() => null), pair, leg.output, signal)
-  if (priced === null) throw new LegError('unavailable', 'no pool prices the swap now')
-  if (priced.amountIn > leg.input) return refuse('the price has moved past the limit that was confirmed')
+  // The allowances and the swap are one turn of the ledger: a payment held unsent cannot be put between them. Everything the signatures depend on is read at the
+  // turn, after any wait for an earlier payment from the address: the quote's time, the price with the cap the person confirmed, the allowances the swap lacks and
+  // the balance a payment that went before may have spent.
+  const signed = await nonces.exclusive(keyOf(run), async (floor) => {
+    checkTime(run)
+    const priced: PricedRoute | null = await priceRoutes(async (to, data) => await ports.call(to, data, signal).catch(() => null), pair, leg.output, signal)
+    if (priced === null) throw new LegError('unavailable', 'no pool prices the swap now')
+    if (priced.amountIn > leg.input) return refuse('the price has moved past the limit that was confirmed')
 
-  // What the swap may spend is the confirmed limit or, when the price is lower now, that price and its margin: no wrap and no allowance is above the fresh quote.
-  const cap = amountInMaxOf(priced.amountIn) < leg.input ? amountInMaxOf(priced.amountIn) : leg.input
-  const deadline = BigInt(Math.floor(leg.expiresAt / 1000))
-  const swap = swapCall({ pair, route: priced.route, amountOut: leg.output, amountInMax: cap, recipient: sameAddress(payee.address, from) ? MSG_SENDER : payee.address, deadline })
-  const approvals = await missingApprovals(run, pair, cap, deadline)
-  const [coin, held] = await Promise.all([ports.eth.balance(from, signal), pair.input.kind === 'token' ? ports.eth.tokenBalance(pair.input.token.contract, from, signal) : Promise.resolve(0n)])
-  // A coin is paid inside the call, which can be simulated now; a token's call can only be simulated once its allowances are mined.
-  const early = pair.input.kind === 'coin' ? await gasFor(run, swap, SWAP_GAS_LIMIT) : undefined
-  const feeCap = ((early ?? SWAP_GAS_ESTIMATE) + APPROVAL_GAS_ESTIMATE * BigInt(approvals.length)) * fees.maxFeePerGas
-  if (pair.input.kind === 'coin' ? coin < swap.value + feeCap : held < cap || coin < feeCap) return refuse('the paying address does not hold enough for this payment')
+    // What the swap may spend is the confirmed limit or, when the price is lower now, that price and its margin: no wrap and no allowance is above the fresh quote.
+    const cap = amountInMaxOf(priced.amountIn) < leg.input ? amountInMaxOf(priced.amountIn) : leg.input
+    const deadline = BigInt(Math.floor(leg.expiresAt / 1000))
+    const swap = swapCall({ pair, route: priced.route, amountOut: leg.output, amountInMax: cap, recipient: sameAddress(payee.address, from) ? MSG_SENDER : payee.address, deadline })
+    const approvals = await missingApprovals(run, pair, cap, deadline)
+    const [coin, held] = await Promise.all([ports.eth.balance(from, signal), pair.input.kind === 'token' ? ports.eth.tokenBalance(pair.input.token.contract, from, signal) : Promise.resolve(0n)])
+    // A coin is paid inside the call, which can be simulated now; a token's call can only be simulated once its allowances are mined.
+    const early = pair.input.kind === 'coin' ? await gasFor(run, swap, SWAP_GAS_LIMIT) : undefined
+    const feeCap = ((early ?? SWAP_GAS_ESTIMATE) + APPROVAL_GAS_ESTIMATE * BigInt(approvals.length)) * fees.maxFeePerGas
+    if (pair.input.kind === 'coin' ? coin < swap.value + feeCap : held < cap || coin < feeCap) return refuse('the paying address does not hold enough for this payment')
 
-  for (const approval of approvals) await approve(run, approval)
-  checkTime(run)
-  const gas = early ?? await gasFor(run, swap, SWAP_GAS_LIMIT)
-  const signed = await signCall(run, swap, gas)
+    const turn: Turn = { floor }
+    for (const approval of approvals) await approve(run, turn, approval)
+    checkTime(run)
+    const gas = early ?? await gasFor(run, swap, SWAP_GAS_LIMIT)
+    return await signCall(run, turn, swap, gas)
+  }, signal, input.waiting)
   return {
     executor: UNISWAP_EXECUTOR_ID,
     phase: 'signed',
@@ -208,10 +222,11 @@ async function begin (deps: UniswapExecutorDeps, nonces: NonceLedger, input: Con
 }
 
 export function createUniswapExecutor (deps: UniswapExecutorDeps): LegExecutor {
-  const nonces = deps.nonces ?? createNonceLedger()
+  const nonces = deps.nonces ?? createNonceLedger(deps.now)
+  const graces = createGraces(deps.now, deps.monotonic)
   const ethereumFor = (origin: string): EthereumDeps => {
     const { eth, sign } = deps.portsFor(origin)
-    return { now: deps.now, testNetworks: () => false, receiptsProvable: deps.receiptsProvable, eth, sign, nonces }
+    return { now: deps.now, graces, testNetworks: () => false, receiptsProvable: deps.receiptsProvable, eth, sign, nonces }
   }
   return {
     id: UNISWAP_EXECUTOR_ID,
@@ -236,6 +251,7 @@ export function createUniswapExecutor (deps: UniswapExecutorDeps): LegExecutor {
       if (state.executor !== UNISWAP_EXECUTOR_ID) return refuse('not a leg of Uniswap')
       return await abandonEthereum(ethereumFor(state.payer), state, signal)
     },
-    adopt: (state) => { adoptEthereum(nonces, state) }
+    adopt: (state) => { adoptEthereum(nonces, state) },
+    release: (state) => { if (state.executor === UNISWAP_EXECUTOR_ID) releaseHold(nonces, state, graces) }
   }
 }
