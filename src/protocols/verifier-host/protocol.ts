@@ -13,12 +13,14 @@ import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from '
 import type { DnslinkValuesAnswer, NameOwnerAnswer, PublisherRequest } from './name-owner-protocol.js'
 import type { CodeCallMessage, CodeCancelMessage, CodeReplyMessage, ETH_READONLY_CODE, EthProviderEntry, EthProvidersMessage } from './eth-node-protocol.js'
 import type { NameResolverConfig, NameResolversMessage } from './name-resolver-protocol.js'
+import type { IpfsImport, IpfsPin } from './keep-protocol.js'
 
 export * from './checkpoint-protocol.js'
 export * from './gather-protocol.js'
 export * from './eth-node-protocol.js'
 export * from './name-owner-protocol.js'
 export * from './name-resolver-protocol.js'
+export * from './keep-protocol.js'
 
 /** The longest URL a pointer may carry, as a browser's own address limit is. */
 export const MAX_POINTER_URL = 2048
@@ -41,13 +43,10 @@ export const MAX_LOAD_ROWS = 64
 export const MAX_CROSS_CHECKS = 200
 export const MAX_CROSS_CHECK_DIFFERED = 16
 export const MAX_CROSS_CHECK_PATH = 512
-/** The most bytes a read for a principal's code hands back, and the most one add takes in. */
+/** The most bytes a read for a principal's code hands back. */
 export const MAX_CODE_READ_BYTES = 4 * 1024 * 1024
 /** The longest content type a file read for a page may carry, as `DATA_GATHERING_0_1` declares it. */
 export const MAX_CONTENT_TYPE = 128
-export const MAX_ADD_BYTES = 1024 * 1024
-/** The most pins one listing holds. */
-export const MAX_PINS = 1000
 /** The most partition keys one `swarm-forget` names: a partition has a key for the direct route and one for each tunnel. */
 export const MAX_FORGET_SITES = 256
 /** What a name's records answer may hold: the records, the longest value and protocol, and the longest name of the node that answered. */
@@ -338,13 +337,6 @@ export type CodeFailure = 'refused' | 'unavailable' | 'unverifiable' | 'not-foun
 
 export type CodeReply<T extends object = Record<never, never>> = (T & { readonly ok: true }) | { readonly ok: false, readonly failure: CodeFailure, readonly reason: string }
 
-/** A pin the IPFS node holds in a partition. */
-export interface IpfsPin {
-  readonly cid: string
-  readonly blocks?: number
-  readonly bytes?: number
-}
-
 /** The record types a name lists beside its owner's default: the text records that name content. `link` is only shown, and the contenthash is the default. */
 export const LISTED_RECORD_TYPES = ['ipfs', 'bzz', 'arw', 'magnet', 'https', 'http', 'ddoc'] as const
 export type ListedRecordType = typeof LISTED_RECORD_TYPES[number]
@@ -392,6 +384,8 @@ export type HostRequest =
   | { readonly kind: 'ipfs-get', readonly cid: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }
   /** Adds `bytes` (at most `MAX_ADD_BYTES`) to the IPFS node in `partition`; the CID is answered only after the bytes were read back and compared. */
   | { readonly kind: 'ipfs-add', readonly partition: string, readonly bytes: Uint8Array, readonly route?: TunnelRoute }
+  /** Has the IPFS node keep the folder or file the CAR `bytes` (at most `MAX_IMPORT_BYTES`) holds, pinned in `partition`; the CID is answered only when it is the root the CAR's own header names. */
+  | { readonly kind: 'ipfs-import', readonly partition: string, readonly bytes: Uint8Array, readonly route?: TunnelRoute }
   /** Has the IPFS node fetch, check and keep `cid` in `partition`, or let go of it with `unpin`. `deadlineMs` is the time the caller was given: a pin waits for its turn and runs within it, and never past the host's own bound. */
   | { readonly kind: 'ipfs-pin', readonly cid: string, readonly partition: string, readonly unpin?: boolean, readonly deadlineMs?: number, readonly route?: TunnelRoute }
   | { readonly kind: 'ipfs-pins', readonly partition: string, readonly route?: TunnelRoute }
@@ -418,6 +412,7 @@ export interface HostReplies {
   'eth-rpc': EthRpcReply
   'ipfs-get': CodeReply<{ readonly bytes: Uint8Array }>
   'ipfs-add': CodeReply<{ readonly cid: string }>
+  'ipfs-import': CodeReply<{ readonly imported: IpfsImport }>
   'ipfs-pin': CodeReply<{ readonly pin: IpfsPin }>
   'ipfs-pins': CodeReply<{ readonly pins: readonly IpfsPin[] }>
   'swarm-get': CodeReply<{ readonly bytes: Uint8Array }>

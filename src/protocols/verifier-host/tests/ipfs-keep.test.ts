@@ -5,11 +5,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CID } from 'multiformats/cid'
 import { sha256 } from 'multiformats/hashes/sha2'
 import { startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
-import { MAX_ADD_BYTES } from '../protocol.js'
+import { MAX_ADD_BYTES, MAX_IMPORT_BYTES } from '../protocol.js'
 import { PARTITION_HEADER } from '../../ipfs-node/protocol.js'
-import type { CodeReply, FromHost, HostConfig, IpfsPin } from '../protocol.js'
+import type { CodeReply, FromHost, HostConfig, IpfsImport, IpfsPin } from '../protocol.js'
 import { partitionStoreKey } from '../partition-key.js'
 import { LOCAL_NODE_PARTITION_CONCURRENCY } from '../../ipfs/gatherer.js'
+import { carOf, carOfDag } from '../../ipfs/tests/car.test-helpers.js'
+import { buildDag } from '../../ipfs/tests/dag.test-helpers.js'
 import { DEFAULT_LOAD_ORDER, moveRow, setMode } from '../../resolution/load-order.js'
 import { PinTurns } from '../ipfs-keep.js'
 import { startHost } from '../service.js'
@@ -66,11 +68,14 @@ const bytes = (text: string): Uint8Array => new TextEncoder().encode(text)
 type Added = CodeReply<{ readonly cid: string }>
 type Pinned = CodeReply<{ readonly pin: IpfsPin }>
 type Listed = CodeReply<{ readonly pins: readonly IpfsPin[] }>
+type Imported = CodeReply<{ readonly imported: IpfsImport }>
 const add = async (host: RunningHost, data: Uint8Array, partition = PARTITION, route?: 'nym'): Promise<Added> =>
   await host.answer({ kind: 'ipfs-add', partition, bytes: data, ...(route !== undefined && { route }) }) as Added
 const pin = async (host: RunningHost, cid: string, unpin = false, partition = PARTITION, deadlineMs?: number, cancelled?: AbortSignal): Promise<Pinned> =>
   await host.answer({ kind: 'ipfs-pin', cid, partition, ...(unpin && { unpin }), ...(deadlineMs !== undefined && { deadlineMs }) }, cancelled) as Pinned
 const pins = async (host: RunningHost, partition = PARTITION): Promise<Listed> => await host.answer({ kind: 'ipfs-pins', partition }) as Listed
+const importCar = async (host: RunningHost, car: Uint8Array, partition = PARTITION, cancelled?: AbortSignal): Promise<Imported> =>
+  await host.answer({ kind: 'ipfs-import', partition, bytes: car }, cancelled) as Imported
 
 function failure (reply: CodeReply<object>): { failure: string, reason: string } {
   if (reply.ok) throw new Error('expected a failure')
@@ -458,6 +463,90 @@ describe('pins take their turns', () => {
     expect(await pins(host)).toMatchObject({ ok: true })
     slot.letGo()
     await hog
+  })
+})
+
+describe('importing a folder as a CAR', () => {
+  const folder = async (): Promise<Awaited<ReturnType<typeof buildDag>>> => await buildDag({ 'index.html': '<h1>a folder</h1>', 'docs/a.txt': 'a'.repeat(2000), 'docs/b.txt': 'b' })
+
+  it('has the node keep the folder pinned in the principal\'s partition, and answers the root the CAR names, read back from the node alone', async () => {
+    const outside: string[] = []
+    const keys: string[] = []
+    const { host, node } = await started({
+      features: 'add,pin,car',
+      intercept: async (url, init) => {
+        if (url.origin === 'https://a.gateway') outside.push(url.pathname)
+        if (url.pathname === '/orivon/import') keys.push(new Headers(init?.headers).get(PARTITION_HEADER) ?? '')
+        return undefined
+      }
+    })
+    const dag = await folder()
+    const imported = await importCar(host, carOfDag(dag))
+    const bytesOf = [...dag.blocks.values()].reduce((sum, block) => sum + block.length, 0)
+    expect(imported).toEqual({ ok: true, imported: { cid: dag.root.toString(), blocks: dag.blocks.size, bytes: bytesOf } })
+    expect(keys).toEqual([partitionStoreKey(SALT, PARTITION)])
+    expect(node.pinsOf(partitionStoreKey(SALT, PARTITION))).toEqual([dag.root.toString()])
+    expect(node.pinsOf(partitionStoreKey(SALT, OTHER))).toEqual([])
+    expect(node.requests.some((request) => request.startsWith(`/ipfs/${dag.root.toString()}`))).toBe(true)
+    expect(outside).toEqual([])
+    // The folder reads back whole, file by file, through the checked path.
+    const read = await host.answer({ kind: 'ipfs-get', cid: dag.root.toString(), path: 'docs/a.txt', partition: PARTITION, maxBytes: 4096 }) as CodeReply<{ readonly bytes: Uint8Array }>
+    expect(read.ok && Buffer.from(read.bytes).toString()).toBe('a'.repeat(2000))
+  })
+
+  it('refuses what is not one CAR within the bound, without asking the node', async () => {
+    const { host, node } = await started({ features: 'add,pin,car' })
+    const dag = await folder()
+    const [one, two] = [dag.root, (await buildDag({ 'other.txt': 'other' })).root]
+    expect(failure(await importCar(host, new Uint8Array(0)))).toMatchObject({ failure: 'refused' })
+    expect(failure(await importCar(host, new Uint8Array(MAX_IMPORT_BYTES + 1)))).toMatchObject({ failure: 'refused' })
+    expect(failure(await importCar(host, bytes('not a CAR at all')))).toMatchObject({ failure: 'refused' })
+    expect(failure(await importCar(host, carOf([one, two], [])))).toMatchObject({ failure: 'refused', reason: expect.stringContaining('2 roots') })
+    expect(failure(await importCar(host, carOfDag(dag), 'https://app.example'))).toMatchObject({ failure: 'refused' })
+    expect(node.requests).toEqual([])
+  })
+
+  it('says a node that does not advertise the import cannot, and never sends it the CAR', async () => {
+    const { host, node } = await started({ features: 'add,pin' })
+    expect(failure(await importCar(host, carOfDag(await folder())))).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('import a folder') })
+    expect(node.requests.filter((request) => request.startsWith('/orivon/'))).toEqual([])
+  })
+
+  it('refuses a CAR the node finds is not the whole DAG under its root', async () => {
+    const { host, node } = await started({ features: 'add,pin,car' })
+    const dag = await folder()
+    const rootBlock = dag.blocks.get(dag.root.toString())
+    if (rootBlock === undefined) throw new Error('the DAG has no root block')
+    expect(failure(await importCar(host, carOf([dag.root], [[dag.root, rootBlock]])))).toMatchObject({ failure: 'refused' })
+    expect(node.pinsOf(partitionStoreKey(SALT, PARTITION))).toEqual([])
+  })
+
+  it('refuses a root other than the one the CAR names, from a node that answers with a different one', async () => {
+    const { host, node } = await started({ features: 'add,pin,car' })
+    node.lieOnNextImport(node.roots['other'])
+    expect(failure(await importCar(host, carOfDag(await folder())))).toMatchObject({ failure: 'unverifiable', reason: expect.stringContaining('other content') })
+  })
+
+  it('tells the site its own import is over what the node keeps for one site, and does not when the shared space is what ran out', async () => {
+    const dag = await folder()
+    const cap = 'pinning would keep 33554433 bytes in this partition, over the cap of 33554432'
+    const budget = 'pinning would keep 134217729 bytes across all partitions, over the budget of 134217728'
+    const own = await started({ features: 'add,pin,car', intercept: answering(507, cap, /^\/orivon\/import$/) })
+    expect(failure(await importCar(own.host, carOfDag(dag)))).toMatchObject({ failure: 'limit', reason: expect.stringContaining('over what it keeps for one site') })
+    const shared = await started({ features: 'add,pin,car', intercept: answering(507, budget, /^\/orivon\/import$/) })
+    expect(failure(await importCar(shared.host, carOfDag(dag)))).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('the space this computer keeps for sites is full') })
+  })
+
+  it('gives a site one pin or import at a time, and ends an import the shell cancels', async () => {
+    const { host, hung } = await started({ features: 'add,pin,car', hangOn: '/orivon/import' })
+    const car = carOfDag(await folder())
+    const shell = new AbortController()
+    const running = importCar(host, car, PARTITION, shell.signal)
+    await vi.waitFor(() => { expect(hung).toHaveLength(1) })
+    expect(failure(await importCar(host, car))).toMatchObject({ failure: 'limit', reason: expect.stringContaining('already has a pin or an import') })
+    shell.abort()
+    expect(hung[0]?.aborted).toBe(true)
+    expect(failure(await running)).toMatchObject({ failure: 'unavailable' })
   })
 })
 
