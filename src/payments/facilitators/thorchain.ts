@@ -5,15 +5,18 @@
 
 import type { BtcNetwork } from '../../wallet/btc/btc-address.js'
 import { MAINNET_CHAIN_ID } from '../../wallet/eth/tokens.js'
+import { ethereumAsset, NATIVE_SYMBOL } from '../assets.js'
 import type { SwapQuote, SwapQuoteRequest } from '../clients/thornode.js'
 import type { AgreedVault } from '../clients/thornode-quorum.js'
 import type { Facilitator, PrepareDetails, PreparedLeg } from '../facilitator.js'
-import type { AssetRef, Leg, LegRequest, QuotedLeg } from '../types.js'
+import { APPROVAL_GAS, btcPricedRate, btcRateInBounds, DEPOSIT_GAS_LIMIT, ethFeesInBounds, TOKEN_DEPOSIT_GAS } from '../fees.js'
+import type { EthFees } from '../fees.js'
+import type { AssetRef, Leg, LegRequest, NetworkCost, QuotedLeg } from '../types.js'
 import { isUnits } from '../units.js'
 import { fromThorUnits, quantized, thorPairOf, toThorUnits, toThorUnitsCeil } from './thorchain-assets.js'
 import type { ThorAsset } from './thorchain-assets.js'
 import { contractRefusal, destinationRefusal, ethereumRouter, quoteRefusal, vaultsFor } from './thorchain-checks.js'
-import { expectedFor, limitOf } from './thorchain-memo.js'
+import { expectedFor, limitOf, MAX_OP_RETURN_BYTES } from './thorchain-memo.js'
 
 export const THORCHAIN_ID = 'builtin:thorchain'
 export const THORCHAIN_ORIGIN = 'orivon://thorchain'
@@ -52,6 +55,10 @@ export interface ThorchainDeps {
   readonly receiptsProvable: () => boolean
   /** The chain id the wallet's Ethereum reads answer on, or null. */
   readonly ethereumChain: (signal?: AbortSignal) => Promise<number | null>
+  /** What the Ethereum node says a transaction should pay now, or null: the gas of an Ether or token deposit is reserved at it, and without it there is no such deposit to offer. */
+  readonly ethereumFees: (signal?: AbortSignal) => Promise<EthFees | null>
+  /** Satoshis per virtual byte for the next block or two, or null: a Bitcoin deposit is built at it or at THORChain's rate, whichever is higher. */
+  readonly bitcoinFeeRate: (signal?: AbortSignal) => Promise<number | null>
   /** The network Bitcoin addresses are for: `mainnet` as shipped. */
   readonly bitcoinNetwork: BtcNetwork
   readonly thornode: ThornodeReads
@@ -78,6 +85,24 @@ export function createThorchainFacilitator (deps: ThorchainDeps): Facilitator {
     return await deps.ethereumChain(signal).catch(() => null) === MAINNET_CHAIN_ID ? pair : undefined
   }
 
+  /**
+   * What the deposit costs the network, as the executor will pay it: the most gas an Ether deposit may be given, or the allowance and the deposit of a token, at the fee
+   * cap, in Ether; or the rate a Bitcoin deposit is built at, which is the wallet's or THORChain's if that is higher, with the memo's data output at its largest.
+   * Undefined when the going fee cannot be read or is above what the browser pays: such a deposit is not offered.
+   */
+  async function networkOf (from: ThorAsset, vaultRate: bigint | null, signal: AbortSignal | undefined): Promise<NetworkCost | undefined> {
+    if (from.chain === 'ETH') {
+      const fees = await deps.ethereumFees(signal)
+      if (!ethFeesInBounds(fees)) return undefined
+      const gas = from.kind === 'ether' ? DEPOSIT_GAS_LIMIT : TOKEN_DEPOSIT_GAS + APPROVAL_GAS
+      return { kind: 'gas', asset: ethereumAsset('mainnet', NATIVE_SYMBOL), amount: gas * fees.maxFeePerGas }
+    }
+    const wallet = await deps.bitcoinFeeRate(signal)
+    if (!btcRateInBounds(wallet)) return undefined
+    const rate = Math.max(wallet, vaultRate === null ? 0 : Number(vaultRate))
+    return btcRateInBounds(rate) ? { kind: 'bitcoin', rate: btcPricedRate(rate), dataBytes: MAX_OP_RETURN_BYTES } : undefined
+  }
+
   async function quoteLeg (request: LegRequest, pair: { from: ThorAsset, to: ThorAsset }, signal: AbortSignal | undefined): Promise<QuotedLeg | undefined> {
     const { from, to } = pair
     const limit = toThorUnitsCeil(to, request.amount)
@@ -85,6 +110,8 @@ export function createThorchainFacilitator (deps: ThorchainDeps): Facilitator {
     const required = expectedFor(limit)
     const read = vaultsFor(await deps.thornode.inboundAddresses(signal), pair, deps.bitcoinNetwork)
     if ('refusal' in read) return undefined
+    const network = await networkOf(from, read.vault.gasRate, signal)
+    if (network === undefined) return undefined
     const ask = async (amount: bigint): Promise<SwapQuote> => await deps.thornode.quote({ from: from.notation, to: to.notation, amount }, signal)
     let spent = quantized(from, probeOf(from))
     let quote = await ask(spent)
@@ -105,6 +132,7 @@ export function createThorchainFacilitator (deps: ThorchainDeps): Facilitator {
       input,
       output,
       fee: { asset: request.to, amount: fromThorUnits(to, quote.fees.total) },
+      network,
       expiresAt: quote.expiresAt,
       duration: secondsOf(quote, from.chain),
       custody: 'network',

@@ -5,7 +5,7 @@
 
 import { bytesToHex } from '@noble/hashes/utils.js'
 import type { ThorAsset } from '../../../payments/facilitators/thorchain-assets.js'
-import { ethFeesInBounds } from '../../../payments/fees.js'
+import { APPROVAL_GAS, DEPOSIT_GAS_LIMIT, ethFeesInBounds, TOKEN_DEPOSIT_GAS } from '../../../payments/fees.js'
 import { heldDepositDoubt } from '../../../payments/facilitators/thorchain-checks.js'
 import { readRouterDeposit } from '../../../wallet/eth/decoders/thorchain-router.js'
 import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
@@ -21,11 +21,6 @@ import type { ThorchainPorts } from './thorchain-ports.js'
 import { DEPOSIT_VALID_MS, isThorchainState, THORCHAIN_EXECUTOR_ID } from './thorchain-state.js'
 import type { SwapPayout, ThorchainState } from './thorchain-state.js'
 
-/** The most gas a deposit of Ether may be given, whatever the node estimates. */
-export const DEPOSIT_GAS_LIMIT = 250_000n
-/** What a token deposit and its allowance are given: the allowance does not exist yet when the deposit would be estimated. */
-export const TOKEN_DEPOSIT_GAS = 250_000n
-export const APPROVAL_GAS = 70_000n
 /** The longest a person is given to sign one transaction in the wallet's sheet. */
 export const SHEET_DEADLINE_MS = 60_000
 
@@ -121,7 +116,7 @@ export async function startEthereumDeposit (deps: EthereumDepositDeps, input: Co
   const enough = async (): Promise<void> => {
     margin()
     const [coin, held] = await Promise.all([eth.balance(from, signal), token === null ? Promise.resolve(0n) : eth.tokenBalance(token, from, signal)])
-    if (token === null ? coin < plan.amount + total * fees.maxFeePerGas : held < plan.amount || coin < total * fees.maxFeePerGas) refuse('the paying address does not hold enough for this payment')
+    if (token === null ? coin < plan.amount + total * fees.maxFeePerGas : held < plan.amount || coin < total * fees.maxFeePerGas) refuse('the paying address does not hold enough for this payment and its network fee')
   }
 
   return await deps.nonces.exclusive(keyOf(from), async (floor) => {
