@@ -4,7 +4,7 @@ import { createGraces, REFUSAL_GRACE_MS, sendRecorded, sentLately, stampSend } f
 import type { LegState } from '../executor.js'
 import { PortError } from '../ports.js'
 import type { Rig } from './rig.js'
-import { ask, BTC_PAYEE, NOW, PAYEE, rig } from './rig.js'
+import { ask, BTC_PAYEE, NOW, PAYEE, rig, waitsForAddress } from './rig.js'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -98,7 +98,7 @@ describe('an Ether transfer whose send timed out, when the wall clock steps', ()
     r.eth.world.sendError = null
     stepWall(r, 15 * MINUTE)
     expect(await executor.abandon?.(tried, r.signal)).toBeUndefined()
-    expect((await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)).nonce).toBe(6)
+    expect(await waitsForAddress(async (signal) => await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), signal), () => r.eth.world.signs)).toBe(true)
     r.clock.now += REFUSAL_GRACE_MS
     expect(await executor.abandon?.(tried, r.signal)).toBeUndefined()
     r.clock.now += 1
@@ -110,7 +110,7 @@ describe('an Ether transfer whose send timed out, when the wall clock steps', ()
     r.eth.world.sendError = new PortError('rejected')
     stepWall(r, 15 * MINUTE)
     expect(await executor.advance(tried, r.signal)).toEqual(tried)
-    expect((await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)).nonce).toBe(6)
+    expect(await waitsForAddress(async (signal) => await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), signal), () => r.eth.world.signs)).toBe(true)
   })
 
   it('keeps waiting after the clock stepped back', async () => {

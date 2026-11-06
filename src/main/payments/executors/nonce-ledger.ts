@@ -2,18 +2,19 @@
 // the nonce until the signature is made or refused, so two tabs paying at once sign one after the other, and the second reads the
 // first's nonce as used. A sequence of sends and receipt waits (a swap's allowances and its swap, the steps of an installed facilitator) is one
 // place: it is held through all of them, and what it depends on is read inside it. A nonce that was used stays used here until the chain's
-// own count passes it. A payment signed and held unsent, or a deposit sent and not yet in a block, can hold its address: a payment begun from it
-// meanwhile waits, before it reads the nonce, for the hold to be let go or to run out; and a payment queued behind another's place waits for that
-// place to end. Either wait is two minutes at most from the call, since a later nonce taken behind an unsent one is stuck if that one never goes.
+// own count passes it. An Ethereum leg signed and not yet in a block, whether its bytes are held unsent or were sent, holds its address (`ethereum-holds.ts`):
+// a payment begun from it meanwhile waits, before it reads the nonce, for the hold to be let go or to run out, because the readers give the latest block, which
+// counts neither the leg's nonce nor what it is still to take; and a payment queued behind another's place waits for that place to end. Either wait is two
+// minutes at most from the call, since a later nonce taken behind an unsent one is stuck if that one never goes.
 
 import { AddressHeldError, LegError } from './executor.js'
 
 export interface NonceLedger {
   /**
    * Runs `work` alone for `key`, after every earlier run for `key` has ended; `floor` is the lowest nonce the earlier payments left free. It waits for
-   * the earlier runs and, while a hold on `key` is in force, for the hold to be let go or to run out: for at most `HOLD_WAIT_MS` from this call in all
-   * (then it throws `AddressHeldError`, and the run it waited for goes on undisturbed), and for no longer than `signal` allows (then it throws
-   * `unavailable`, at once, also while it is queued). Nothing is signed meanwhile. `waiting` is told `true` when it starts to wait, for a run or for a
+   * the earlier runs, and then, while a hold on `key` is in force, for the hold to be let go or to run out: for at most `HOLD_WAIT_MS` from this call in all,
+   * queued and held together (then it throws `AddressHeldError`, and the run it waited for goes on undisturbed), and for no longer than `signal` allows (then
+   * it throws `unavailable`, at once, also while it is queued). Nothing is signed meanwhile. `waiting` is told `true` when it starts to wait, for a run or for a
    * hold, and `false` when it stops.
    */
   exclusive: <T>(key: string, work: (floor: number) => Promise<T>, signal?: AbortSignal, waiting?: (waiting: boolean) => void) => Promise<T>
@@ -21,13 +22,13 @@ export interface NonceLedger {
   take: (key: string, nonce: number) => void
   /** Gives `nonce` back when the network finally refused its bytes and it is the last one taken; a later nonce held keeps the floor where it is. */
   release: (key: string, nonce: number) => void
-  /** Marks `nonce` as signed and held unsent until `until` (milliseconds on the clock the ledger was made with): no other payment is begun for `key` while any nonce of it is held. */
+  /** Marks `nonce` as signed and not yet in a block, unsent or sent, until `until` (milliseconds on the clock the ledger was made with): no other payment is begun for `key` while any nonce of it is held. */
   hold: (key: string, nonce: number, until: number) => void
-  /** Lets a hold go: the payment was sent, or it ended. */
+  /** Lets a hold go: a block shows the payment, or it ended. */
   unhold: (key: string, nonce: number) => void
 }
 
-/** The longest a payment waits for a hold on its address to be let go before it is told why it did not begin. */
+/** The longest a payment waits, queued behind another's place and for a hold on its address to be let go together, before it is told why it did not begin. */
 export const HOLD_WAIT_MS = 120_000
 
 const MAX_KEYS = 256
@@ -82,7 +83,7 @@ export function createNonceLedger (now: () => number = Date.now, after: After = 
     for (;;) {
       const until = soonest(key)
       if (until === undefined) return
-      if (signal?.aborted === true) throw new LegError('unavailable', 'the payment was cancelled while it waited for an earlier one from this address to be sent')
+      if (signal?.aborted === true) throw new LegError('unavailable', 'the payment was cancelled while it waited for an earlier one from this address to go through')
       const patience = began + HOLD_WAIT_MS - now()
       if (patience <= 0) throw new AddressHeldError()
       tell(true)

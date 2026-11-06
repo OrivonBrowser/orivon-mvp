@@ -11,8 +11,9 @@ import { createNonceLedger } from '../nonce-ledger.js'
 import type { NonceLedger } from '../nonce-ledger.js'
 import { PortError } from '../ports.js'
 import type { ThorchainState } from '../thorchain-state.js'
-import { ask, ETH_ADDRESS, PAYEE, rig } from './rig.js'
-import { HOLD_STEP_MARGIN_MS, SHEET_DEADLINE_MS } from '../thorchain-ethereum.js'
+import { ask, ETH_ADDRESS, PAYEE, receiptOf, rig } from './rig.js'
+import { HOLD_STEP_MARGIN_MS } from '../ethereum-holds.js'
+import { SHEET_DEADLINE_MS } from '../thorchain-ethereum.js'
 import { createThorchainExecutor } from '../thorchain.js'
 import { NOW, routerReceipt, takenLog, thorRig } from './thorchain-rig.js'
 
@@ -334,8 +335,13 @@ describe('the nonces of an address', () => {
     const direct = createDirectTransferExecutor({ now: () => NOW, monotonic: () => NOW, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => r.ports, nonces })
     const held = await direct.start(await plain.confirm(ask(ETH, 10n ** 17n), PAYEE), r.signal)
     expect(held.nonce).toBe(5)
-    const state = await r.executor(nonces).start(await r.confirm(request(), BTC_DESTINATION), r.signal)
-    expect(state.nonce).toBe(6)
+    const begun = r.executor(nonces).start(await r.confirm(request(), BTC_DESTINATION), r.signal)
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(r.eth.world.signs).toBe(1)
+    r.eth.world.count = 6
+    r.eth.world.receipts.set(held.txid, { receipt: receiptOf(held.txid, 1), verified: true })
+    await direct.advance(held, r.signal)
+    expect((await begun).nonce).toBe(6)
   })
 
   it('go back to the ledger when the allowance is dropped, so the next leg reuses the first', async () => {

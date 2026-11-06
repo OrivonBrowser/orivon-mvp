@@ -16,7 +16,8 @@ import { createNonceLedger } from './nonce-ledger.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import { advanceSwap } from './thorchain-outbound.js'
 import { bitcoinDepositRefusal, startBitcoinDeposit } from './thorchain-bitcoin.js'
-import { abandonEthereumDeposit, advanceEthereumDeposit, releaseHold, settleHold, startEthereumDeposit } from './thorchain-ethereum.js'
+import { settleHold } from './ethereum-holds.js'
+import { abandonEthereumDeposit, advanceEthereumDeposit, releaseDeposit, startEthereumDeposit } from './thorchain-ethereum.js'
 import type { ThorchainPorts } from './thorchain-ports.js'
 import { DEPOSIT_VALID_MS, isThorchainState, THORCHAIN_EXECUTOR_ID } from './thorchain-state.js'
 import type { SwapPayout, ThorchainState } from './thorchain-state.js'
@@ -117,12 +118,12 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
     async advance (state, signal) {
       try {
         const next = await step(state, signal)
-        if (isThorchainState(next)) settleHold(nonces, next, deps.now())
+        if (isThorchainState(next)) settleHold(nonces, next, deps.now(), DEPOSIT_VALID_MS)
         return next
       } catch (error) {
         // A step that could not read leaves the state as it was: the runner asks again, and the bytes held are the same.
         if (error instanceof LegError && error.kind === 'refused') throw error
-        if (isThorchainState(state)) settleHold(nonces, state, deps.now())
+        if (isThorchainState(state)) settleHold(nonces, state, deps.now(), DEPOSIT_VALID_MS)
         return state
       }
     },
@@ -132,7 +133,7 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
       const ports = deps.portsFor(state.payer)
       if (state.network === 'ethereum') {
         const ended = await abandonEthereumDeposit(ethereumFor(ports), state, signal)
-        settleHold(nonces, ended ?? state, deps.now())
+        settleHold(nonces, ended ?? state, deps.now(), DEPOSIT_VALID_MS)
         return ended
       }
       const gone = await abandonBitcoin({ now: deps.now, graces, btc: ports.btc, sign: ports.sign }, state, signal)
@@ -140,10 +141,10 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
     },
     adopt: (state) => {
       adoptEthereum(nonces, state)
-      if (isThorchainState(state)) settleHold(nonces, state, deps.now())
+      if (isThorchainState(state)) settleHold(nonces, state, deps.now(), DEPOSIT_VALID_MS)
     },
     release: (state) => {
-      if (isThorchainState(state)) releaseHold(nonces, state, graces)
+      if (isThorchainState(state)) releaseDeposit(nonces, state, graces)
     }
   }
 }

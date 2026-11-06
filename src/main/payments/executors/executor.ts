@@ -133,7 +133,7 @@ export interface LegExecutor {
   start: (input: ConfirmedLeg, signal: AbortSignal) => Promise<LegState>
   /** One step forward from a held state: sends the same bytes again while they are not known to the network, then reads what became of them. Never signs. */
   advance: (state: LegState, signal: AbortSignal) => Promise<LegState>
-  /** Takes back the nonce of a held state at a restart, so a payment started before the next one is mined never shares it. */
+  /** Takes back the nonce of a held state at a restart, so a payment started before the next one is mined never shares it, and holds its address again while the leg is signed or sent and not in a block (`ethereum-holds.ts`). */
   adopt: (state: LegState) => void
   /**
    * The runner ended a leg it holds without a step of this executor's (its state could not be saved, or a step refused it): whatever the executor kept

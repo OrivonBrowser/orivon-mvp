@@ -10,10 +10,10 @@ import { abandonEthereum, adoptEthereum, advanceEthereum, EXECUTOR_ID, startEthe
 import type { EthereumDeps } from './ethereum-transfer.js'
 import type { ConfirmedLeg, LegExecutor, LegState } from './executor.js'
 import { createGraces, isConfirmedLeg, LegError, refuse } from './executor.js'
+import { releaseHold, settleHold, stepHeld } from './ethereum-holds.js'
 import { createNonceLedger } from './nonce-ledger.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import type { BtcPort, EthPort, SignPort } from './ports.js'
-import { releaseHold } from './thorchain-ethereum.js'
 
 /** What an executor reaches the world through for one paying site: every read it makes is made on that site's behalf. */
 export interface PaymentPorts {
@@ -75,19 +75,16 @@ export function createDirectTransferExecutor (deps: DirectExecutorDeps): LegExec
       }
     },
     async advance (state, signal) {
-      try {
-        return await step(state, signal)
-      } catch (error) {
-        // A step that could not read leaves the state as it was: the runner asks again, and the bytes held are the same.
-        if (error instanceof LegError && error.kind === 'refused') throw error
-        return state
-      }
+      return await stepHeld(nonces, deps.now, state, async () => await step(state, signal))
     },
-    adopt: (state) => { adoptEthereum(nonces, state) },
+    adopt: (state) => { adoptEthereum(nonces, state); settleHold(nonces, state, deps.now()) },
     release: (state) => { if (state.executor === EXECUTOR_ID) releaseHold(nonces, state, graces) },
     async abandon (state, signal) {
       if (state.executor !== EXECUTOR_ID) return undefined
-      return state.network === 'bitcoin' ? await abandonBitcoin(bitcoinFor(state.payer), state, signal) : await abandonEthereum(ethereumFor(state.payer), state, signal)
+      if (state.network === 'bitcoin') return await abandonBitcoin(bitcoinFor(state.payer), state, signal)
+      const ended = await abandonEthereum(ethereumFor(state.payer), state, signal)
+      settleHold(nonces, ended ?? state, deps.now())
+      return ended
     }
   }
 }

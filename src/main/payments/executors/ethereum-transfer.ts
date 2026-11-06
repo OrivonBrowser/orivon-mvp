@@ -11,6 +11,7 @@ import { isPinnedContract } from '../../../wallet/eth/tokens.js'
 import { parseAddress, toChecksumAddress } from '../../../wallet/sign-payloads/eth-address.js'
 import type { ConfirmedLeg, Graces, LegState } from './executor.js'
 import { failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse, sentLately, stampSend } from './executor.js'
+import { holdLeg } from './ethereum-holds.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import type { EthPort, EthReceipt, SignPort, EthTransaction } from './ports.js'
 import { PortError } from './ports.js'
@@ -98,6 +99,9 @@ export async function startEthereum (deps: EthereumDeps, input: ConfirmedLeg, as
       (asset.kind === 'ether' ? read.value === amount && read.data.length === 0 : read.value === 0n && decodeTransfer(read.data)?.amount === amount && sameAddress(decodeTransfer(read.data)?.to ?? '', payee))
     if (!pays) throw new LegError('refused', 'the signed transaction is not the payment that was confirmed')
     deps.nonces.take(key, nonce)
+    // Held from the signature to a block, still inside the turn: no payment is let in between.
+    const signedAt = deps.now()
+    holdLeg(deps.nonces, { chainId: asset.chainId, from, nonce, signedAt }, signedAt)
     return {
       executor: EXECUTOR_ID,
       phase: 'signed',
@@ -109,7 +113,7 @@ export async function startEthereum (deps: EthereumDeps, input: ConfirmedLeg, as
       signedHex: bytesToHex(raw),
       txid: read.txid,
       expected: { kind: asset.kind, to: payee, amount: amount.toString(), ...(asset.kind === 'token' ? { token: asset.token.contract } : {}) },
-      signedAt: deps.now()
+      signedAt
     }
   }, signal, input.waiting)
 }

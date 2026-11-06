@@ -19,10 +19,10 @@ import { abandonEthereum, adoptEthereum, advanceEthereum } from './ethereum-tran
 import type { EthereumDeps } from './ethereum-transfer.js'
 import type { ConfirmedLeg, LegExecutor, LegState, Payer, SentReport } from './executor.js'
 import { createGraces, isConfirmedLeg, LegError, refuse, reportSent } from './executor.js'
+import { holdLeg, releaseHold, settleHold, stepHeld } from './ethereum-holds.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import { createNonceLedger } from './nonce-ledger.js'
 import { PortError } from './ports.js'
-import { releaseHold } from './thorchain-ethereum.js'
 
 export const UNISWAP_EXECUTOR_ID = 'uniswap'
 
@@ -210,7 +210,10 @@ async function begin (deps: UniswapExecutorDeps, nonces: NonceLedger, input: Con
     for (const approval of approvals) await approve(run, turn, approval)
     checkTime(run)
     const gas = early ?? await gasFor(run, swap, SWAP_GAS_LIMIT)
-    return await signCall(run, turn, swap, gas)
+    const last = await signCall(run, turn, swap, gas)
+    // Held from the signature to a block, still inside the turn: no payment is let in between.
+    holdLeg(nonces, { chainId, from, nonce: last.nonce, signedAt: deps.now() }, deps.now())
+    return last
   }, signal, input.waiting)
   return {
     executor: UNISWAP_EXECUTOR_ID,
@@ -245,19 +248,15 @@ export function createUniswapExecutor (deps: UniswapExecutorDeps): LegExecutor {
     },
     async advance (state, signal) {
       if (state.executor !== UNISWAP_EXECUTOR_ID) return refuse('not a leg of Uniswap')
-      try {
-        return await advanceEthereum(ethereumFor(state.payer), state, signal)
-      } catch (error) {
-        // A step that could not read leaves the state as it was: the runner asks again, and the bytes held are the same.
-        if (error instanceof LegError && error.kind === 'refused') throw error
-        return state
-      }
+      return await stepHeld(nonces, deps.now, state, async () => await advanceEthereum(ethereumFor(state.payer), state, signal))
     },
     async abandon (state, signal) {
       if (state.executor !== UNISWAP_EXECUTOR_ID) return refuse('not a leg of Uniswap')
-      return await abandonEthereum(ethereumFor(state.payer), state, signal)
+      const ended = await abandonEthereum(ethereumFor(state.payer), state, signal)
+      settleHold(nonces, ended ?? state, deps.now())
+      return ended
     },
-    adopt: (state) => { adoptEthereum(nonces, state) },
+    adopt: (state) => { adoptEthereum(nonces, state); settleHold(nonces, state, deps.now()) },
     release: (state) => { if (state.executor === UNISWAP_EXECUTOR_ID) releaseHold(nonces, state, graces) }
   }
 }

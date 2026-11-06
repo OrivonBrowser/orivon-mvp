@@ -12,8 +12,9 @@ import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
 import { MAINNET_CHAIN_ID } from '../../../wallet/eth/tokens.js'
 import { decodeApprove, encodeApprove, encodeDepositWithExpiry, readDepositEvent } from '../../../wallet/eth/thorchain-calls.js'
 import type { ConfirmedLeg, Graces, LegState } from './executor.js'
-import { ALLOWANCE_SENT_FAILURE, failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse, REFUSAL_GRACE_MS, sendRecorded, sentLately, stampSend, undelivered } from './executor.js'
+import { ALLOWANCE_SENT_FAILURE, failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse, sentLately, stampSend, undelivered } from './executor.js'
 import { advanceEthereum } from './ethereum-transfer.js'
+import { giveBack as giveBackNonces, holdLeg, releaseHold } from './ethereum-holds.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import type { EthReceipt, EthTransaction } from './ports.js'
 import { PortError } from './ports.js'
@@ -53,51 +54,17 @@ const hexOf = (value: bigint): string => `0x${value.toString(16)}`
 const sameAddress = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
 const keyOf = (from: string): string => `${String(MAINNET_CHAIN_ID)}:${from.toLowerCase()}`
 
-/** What a hold lasts past the grace: the leg ends at the first step after its grace, and the address stays held until that step has had its turn. */
-export const HOLD_STEP_MARGIN_MS = 60_000
-
-/**
- * A deposit signed and not in a block holds its address for as long as it can still be sent or waited on: a grace and a step's margin past the latest of its
- * validity, the last send recorded and the time of this step, so a leg that stays signed or sent because its reads fail keeps the address, and the hold is given
- * again after every step.
- */
-const holdDeposit = (nonces: NonceLedger, key: string, nonce: number, leg: Pick<LegState, 'signedAt' | 'broadcastAt'>, now: number): void => {
-  nonces.hold(key, nonce, Math.max(leg.signedAt + DEPOSIT_VALID_MS, leg.broadcastAt ?? 0, now) + REFUSAL_GRACE_MS + HOLD_STEP_MARGIN_MS)
-}
-
-/**
- * Holds the address of a deposit that is signed or sent and not yet in a block, and lets it go once the deposit is in a block or has ended. The ledger's
- * readers ask for the balance at the latest block, which does not count a deposit that is only sent: a payment let in at the send would read a balance the
- * deposit is still to take, sign behind it, and be refused by the node for want of funds.
- */
-export function settleHold (nonces: NonceLedger, state: ThorchainState, now: number): void {
-  if (state.network !== 'ethereum' || state.nonce === undefined) return
-  if (state.phase === 'signed' || state.phase === 'broadcast') holdDeposit(nonces, keyOf(state.from), state.nonce, state, now)
-  else nonces.unhold(keyOf(state.from), state.nonce)
-}
-
-/** The ledger's key for the address a leg was signed from; a THORChain deposit is always on mainnet. */
-const keyOfLeg = (leg: Pick<LegState, 'chainId' | 'from'>): string => `${String(leg.chainId ?? MAINNET_CHAIN_ID)}:${leg.from.toLowerCase()}`
-
-/** Gives the nonces of a leg back to the ledger, the deposit's first so that each is the last one taken when it goes; an allowance the network holds keeps its own. */
-function giveBack (nonces: NonceLedger, state: LegState, approvalHeld = false): void {
-  const key = keyOfLeg(state)
-  if (state.nonce !== undefined) nonces.release(key, state.nonce)
+/** The nonce of the allowance ahead of a deposit, which goes back to the ledger with it. */
+const approvalNonces = (state: LegState): readonly number[] => {
   const approval = isThorchainState(state) ? state.swap.approval : undefined
-  if (approval !== undefined && !approvalHeld) nonces.release(key, approval.nonce)
+  return approval === undefined ? [] : [approval.nonce]
 }
 
-/**
- * Lets go of a leg the runner ended with no step of its executor's, so the address is not held for a leg that will never be sent: every Ethereum executor that
- * keeps a leg signed and unsent decides here what goes back. A leg signed in this launch that no send was recorded for, in the file or by this process, never
- * reached the network, so its nonces go back as well, or the next payment would sign behind a gap. One signed before this launch, or one that is no longer
- * `signed`, may have been sent by a launch whose stamp was lost with it: it keeps its nonces, and the steps that follow decide.
- */
-export function releaseHold (nonces: NonceLedger, state: LegState, graces: Graces): void {
-  if (state.network !== 'ethereum' || state.nonce === undefined) return
-  nonces.unhold(keyOfLeg(state), state.nonce)
-  if (state.phase === 'signed' && !sendRecorded(state, graces) && state.signedAt >= graces.startedAt) giveBack(nonces, state)
-}
+/** Gives the nonces of a leg back to the ledger, the deposit's first; an allowance the network holds keeps its own. */
+const giveBack = (nonces: NonceLedger, state: LegState, approvalHeld = false): void => { giveBackNonces(nonces, state, approvalHeld ? [] : approvalNonces(state)) }
+
+/** `releaseHold` of a deposit: its allowance's nonce goes back with its own. */
+export const releaseDeposit = (nonces: NonceLedger, state: LegState, graces: Graces): void => { releaseHold(nonces, state, graces, approvalNonces(state)) }
 
 export async function startEthereumDeposit (deps: EthereumDepositDeps, input: ConfirmedLeg, plan: EthereumDepositPlan, payout: SwapPayout, signal: AbortSignal): Promise<ThorchainState> {
   const { ports } = deps
@@ -153,7 +120,7 @@ export async function startEthereumDeposit (deps: EthereumDepositDeps, input: Co
     if (deps.now() >= Number(plan.expiration) * 1000) throw new LegError('refused', 'the quote lapsed while the signatures were made')
     deps.nonces.take(keyOf(from), nonce)
     const signedAt = deps.now()
-    holdDeposit(deps.nonces, keyOf(from), nonce, { signedAt }, signedAt)
+    holdLeg(deps.nonces, { chainId: MAINNET_CHAIN_ID, from, nonce, signedAt }, signedAt, DEPOSIT_VALID_MS)
     return {
       executor: THORCHAIN_EXECUTOR_ID,
       phase: 'signed',

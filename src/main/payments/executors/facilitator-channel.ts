@@ -18,16 +18,16 @@ import { isPinnedContract } from '../../../wallet/eth/tokens.js'
 import type { StepsMemo } from '../facilitator-channel.js'
 import { readStatus } from '../facilitator-channel.js'
 import type { PaymentPorts } from './direct-transfer.js'
-import { adoptEthereum, advanceEthereum } from './ethereum-transfer.js'
+import { abandonEthereum, adoptEthereum, advanceEthereum } from './ethereum-transfer.js'
 import type { EthereumDeps } from './ethereum-transfer.js'
 import type { ConfirmedLeg, LegExecutor, LegState, Payer, SentReport } from './executor.js'
 import { createGraces, failed, isAbsorbing, isConfirmedLeg, LegError, refuse, reportSent } from './executor.js'
+import { holdLeg, releaseHold, settleHold, stepHeld } from './ethereum-holds.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import { createNonceLedger } from './nonce-ledger.js'
 import { containsBytes, logsCarry, transfersTo } from './facilitator-payout.js'
 import type { EthLog, EthPort, EthReceipt } from './ports.js'
 import { PortError } from './ports.js'
-import { releaseHold } from './thorchain-ethereum.js'
 
 /** The executor id every installed facilitator's legs are stored under. */
 export const CHANNEL_EXECUTOR_ID = 'facilitator-channel'
@@ -202,7 +202,10 @@ async function begin (deps: ChannelExecutorDeps, nonces: NonceLedger, facilitato
     const turn: Turn = { floor }
     for (const step of read.steps.slice(0, -1)) await sendAndWait(run, turn, step)
     checkTime(run)
-    return await signStep(run, turn, last, await gasFor(run, last))
+    const final = await signStep(run, turn, last, await gasFor(run, last))
+    // Held from the signature to a block, still inside the turn: no payment is let in between.
+    holdLeg(nonces, { chainId: asset.chainId, from, nonce: final.nonce, signedAt: deps.now() }, deps.now())
+    return final
   }, signal, input.waiting)
   return {
     executor: CHANNEL_EXECUTOR_ID,
@@ -284,7 +287,7 @@ export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: s
     async advance (state, signal) {
       if (state.executor !== CHANNEL_EXECUTOR_ID) return refuse('not a leg of an installed facilitator')
       if (isAbsorbing(state.phase)) return state
-      try {
+      return await stepHeld(nonces, deps.now, state, async () => {
         // The send and the person's own receipt are the direct transfer's; it is shown the leg as a plain Ether send so that a mined
         // transaction is all it judges, and what the leg is for is judged here, from the payout.
         const mined = await advanceEthereum(ethereumFor(state.payer), { ...state, expected: { kind: 'ether', to: state.expected.to, amount: '0' } }, signal)
@@ -294,14 +297,17 @@ export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: s
         if (paid.outcome === 'paid') return { ...next, phase: 'done', delivered: paid.amount.toString(), ...(paid.ref === undefined ? {} : { payout: paid.ref }) }
         if (paid.outcome === 'failed') return failed(next, 'the facilitator could not finish the payment')
         return { ...next, phase: 'confirming' }
-      } catch (error) {
-        // A step that could not read leaves the state as it was: the runner asks again, and the bytes held are the same.
-        if (error instanceof LegError && error.kind === 'refused') throw error
-        return state
-      }
+      })
+    },
+    async abandon (state, signal) {
+      if (state.executor !== CHANNEL_EXECUTOR_ID) return refuse('not a leg of an installed facilitator')
+      const ended = await abandonEthereum(ethereumFor(state.payer), state, signal)
+      settleHold(nonces, ended ?? state, deps.now())
+      return ended
     },
     adopt: (state) => {
       adoptEthereum(nonces, state)
+      settleHold(nonces, state, deps.now())
       if (state.payout !== undefined) claims.add(state.payout)
     },
     release: (state) => { if (state.executor === CHANNEL_EXECUTOR_ID) releaseHold(nonces, state, graces) }

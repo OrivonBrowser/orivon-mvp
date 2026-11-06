@@ -216,3 +216,16 @@ export function rig (): Rig {
     }
   }
 }
+
+/**
+ * Whether a payment begun now waits for a hold on its address: begun, and cancelled after a pause with nothing signed. A payment that signs in the pause did not
+ * wait; one that was cancelled in the ledger's queue did.
+ */
+export async function waitsForAddress (begin: (signal: AbortSignal) => Promise<unknown>, signs: () => number): Promise<boolean> {
+  const before = signs()
+  const cancel = new AbortController()
+  const outcome = begin(cancel.signal).then(() => false, (caught: unknown) => caught instanceof LegError && caught.kind === 'unavailable')
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  cancel.abort()
+  return await outcome && signs() === before
+}
