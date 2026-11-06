@@ -163,7 +163,7 @@ describe('the rows a question may carry', () => {
   })
 
   it('keeps the look of a badge when every field of it reads again, and drops a look altered on the way', () => {
-    const look = { by: 'Attila', graded: undefined, added: { id: 'audited', label: 'Audited', tone: '#2563eb', ink: { light: '#1e3a8a', dark: '#bfdbfe' }, icon: undefined, note: undefined } }
+    const look = { by: 'Attila', level: 4 as const, graded: undefined, added: { id: 'audited', label: 'Audited', tone: '#2563eb', ink: { light: '#1e3a8a', dark: '#bfdbfe' }, icon: undefined, note: undefined } }
     expect(normaliseSpec(spec({ badge: { level: 4, by: 'Attila', look } })).badge).toEqual({ level: 4, by: 'Attila', look })
     const altered = { ...look, added: { ...look.added, tone: 'red' } }
     expect(normaliseSpec(spec({ badge: { level: 4, by: 'Attila', look: altered } })).badge).toEqual({ level: 4, by: 'Attila' })
