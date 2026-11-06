@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { BITCOIN_ASSET, ethereumAsset } from '../../../payments/assets.js'
+import { encodeAddress } from '../../../wallet/btc/btc-address.js'
 import { MAX_ADDRESSES, emptyTriageState, takeUnusedIndex } from '../../../wallet/address-groups.js'
 import type { TriageState } from '../../../wallet/address-groups.js'
 import { createWalletBalances } from '../../wallet/balances.js'
+import type { SpendableBitcoin } from '../../wallet/bitcoin-own-coins.js'
 import type { BalanceDeps, BalanceQuery, BalanceSnapshot, ChainBalance } from '../../wallet/balances.js'
 import { MNEMONIC, accountOffer, freshSources } from '../../../wallet/tests/fixtures.js'
 import { createHoldings, mainAccountName } from '../holdings.js'
@@ -11,7 +13,7 @@ import { createHoldings, mainAccountName } from '../holdings.js'
 const SITE = 'https://shop.eth'
 const ready = (units: bigint): ChainBalance => ({ state: 'ready', units, badge: { kind: 'verified' } })
 
-function rig (over: { spendable?: bigint | Error | null, testNetworks?: boolean, account?: boolean, snapshots?: Record<string, Partial<BalanceSnapshot>>, tokens?: Record<string, Record<string, ChainBalance>> } = {}) {
+function rig (over: { spendable?: bigint | Error | null | SpendableBitcoin, testNetworks?: boolean, account?: boolean, snapshots?: Record<string, Partial<BalanceSnapshot>>, tokens?: Record<string, Record<string, ChainBalance>> } = {}) {
   const queries: BalanceQuery[] = []
   const holdings = createHoldings({
     balances: () => ({
@@ -24,7 +26,7 @@ function rig (over: { spendable?: bigint | Error | null, testNetworks?: boolean,
     account: async () => over.account === false ? undefined : { accountKey: 'builtin\nmain', derive: async () => null },
     triage: emptyTriageState,
     testNetworks: () => over.testNetworks === true,
-    ...(over.spendable === undefined ? {} : { bitcoinSpendable: async () => { if (over.spendable instanceof Error) throw over.spendable; return over.spendable ?? undefined } })
+    ...(over.spendable === undefined ? {} : { bitcoinSpendable: async () => { if (over.spendable instanceof Error) throw over.spendable; return typeof over.spendable === 'bigint' ? { units: over.spendable, coins: [] } : over.spendable ?? undefined } })
   })
   return { holdings, queries }
 }
@@ -100,7 +102,7 @@ describe('what the person holds, for the planner', () => {
       account: async () => ({ accountKey: 'builtin\nmain', derive: async (code, index) => { derived.push(`${code}:${String(index)}`); return `${code}${String(index)}` } }),
       triage: () => triage,
       testNetworks: () => false,
-      bitcoinSpendable: async (origin) => { spendable.push(origin); return 5_000n }
+      bitcoinSpendable: async (origin) => { spendable.push(origin); return { units: 5_000n, coins: [] } }
     })
     expect(await holdings(SITE)).toEqual([{ asset: ethereumAsset('mainnet', 'ETH'), balance: BigInt(MAX_ADDRESSES) }, { asset: BITCOIN_ASSET, balance: 5_000n }])
     expect(routed.filter((call) => call.startsWith('BTC'))).toEqual([])
@@ -114,6 +116,20 @@ describe('what the person holds, for the planner', () => {
     expect(await rig({ snapshots, spendable: new Error('no node') }).holdings(SITE)).toEqual([])
     expect(await rig({ snapshots, spendable: null }).holdings(SITE)).toEqual([])
     expect(await rig({ snapshots, spendable: 0n }).holdings(SITE)).toEqual([])
+  })
+
+  it('carries the coins a payment would spend, so the planner can price its inputs, when they are all at addresses of one kind', async () => {
+    const snapshots = { mainnet: { bitcoin: ready(50_000n) } }
+    const segwit = encodeAddress(Uint8Array.from([0x00, 0x14, ...new Array<number>(20).fill(1)]), 'mainnet') ?? ''
+    const taproot = encodeAddress(Uint8Array.from([0x51, 0x20, ...new Array<number>(32).fill(2)]), 'mainnet') ?? ''
+    const coin = (sats: number, address: string) => ({ txid: 'aa'.repeat(32), index: sats, sats, address })
+    const same = await rig({ snapshots, spendable: { units: 30_000n, coins: [coin(20_000, segwit), coin(10_000, segwit)] } }).holdings(SITE)
+    expect(same).toEqual([{ asset: BITCOIN_ASSET, balance: 30_000n, coins: { sats: [20_000, 10_000], kind: 'p2wpkh' } }])
+    const tapped = await rig({ snapshots, spendable: { units: 5_000n, coins: [coin(5_000, taproot)] } }).holdings(SITE)
+    expect(tapped).toEqual([{ asset: BITCOIN_ASSET, balance: 5_000n, coins: { sats: [5_000], kind: 'p2tr' } }])
+    // Coins of two kinds are not one payment's: the holding is the sum alone, which the planner prices as one coin.
+    const mixed = await rig({ snapshots, spendable: { units: 30_000n, coins: [coin(20_000, segwit), coin(10_000, taproot)] } }).holdings(SITE)
+    expect(mixed).toEqual([{ asset: BITCOIN_ASSET, balance: 30_000n }])
   })
 
   it('holds nothing when the wallet has no account to read', async () => {

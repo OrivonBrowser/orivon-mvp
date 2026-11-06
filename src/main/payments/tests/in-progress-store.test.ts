@@ -16,6 +16,14 @@ describe('the file of payments in progress', () => {
     expect(read).toEqual({ payments: [broadcast], unreadable: [], whole: false })
   })
 
+  it('writes a leg that states a network fee, and reads it back without the statement', () => {
+    const priced = legOf(true, 'fake', { network: { kind: 'gas', asset: { code: 'ETH_0_1', asset: 'ETH' }, amount: 1_000_000_000n } })
+    const stated = paymentOf({ legs: [storedLeg({ leg: priced })] })
+    const read = readFile(fileText([stated], []), KNOWN)
+    expect(read.unreadable).toEqual([])
+    expect(read.payments[0]?.legs[0]?.leg).toEqual(legOf(true))
+  })
+
   it('reads back the deadline of a payment, and a payment with none', () => {
     const late = paymentOf({ id: '0123456789abcdef', deadlineAt: NOW + 600_000, legs: broadcast.legs })
     expect(readFile(fileText([late, broadcast], []), KNOWN).payments).toEqual([late, broadcast])

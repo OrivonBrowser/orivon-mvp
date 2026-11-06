@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Facilitator } from '../../../payments/facilitator.js'
 import { NO_RULES } from '../../../payments/rules.js'
 import type { PaymentRules } from '../../../payments/rules.js'
-import type { Leg, QuotedLeg } from '../../../payments/types.js'
+import type { Holding, Leg, NetworkCost, QuotedLeg } from '../../../payments/types.js'
 import type { Confirmation, PaymentHold } from '../../shell/confirm-sheet/ask-confirmation.js'
 import type { ConfirmAnswer, ConfirmSpec } from '../../shell/confirm-sheet/confirm-spec.js'
 import type { PaymentBody, PaymentControl } from '../../shell/confirm-sheet/payment-body.js'
@@ -62,7 +62,7 @@ type PreparedRef = { current: ((leg: Leg) => { output?: bigint, fee?: bigint }) 
 
 interface Opened { readonly spec: ConfirmSpec, readonly payment: PaymentControl, readonly answer: (answer: ConfirmAnswer) => void, finished: boolean }
 
-function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, holdings?: bigint, gone?: boolean, noRunner?: boolean, deadlineIn?: number, noLog?: boolean, unprotected?: boolean, only?: (prepared: PreparedRef) => Facilitator[] } = {}) {
+function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, holdings?: bigint, held?: Holding[], gone?: boolean, noRunner?: boolean, deadlineIn?: number, noLog?: boolean, unprotected?: boolean, only?: (prepared: PreparedRef) => Facilitator[] } = {}) {
   const prepared: PreparedRef = { current: undefined }
   const pairs: Pair[] = [{ id: 'dex-a', custodial: false, fee: 400_000_000_000_000n }, { id: 'dex-b', custodial: true, fee: 100_000_000_000_000n }]
   const clock = options.now ?? { at: NOW }
@@ -71,7 +71,7 @@ function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, 
   const plan: PlanServices = {
     facilitators: () => { if (state.facilitatorsDown) throw new Error('facilitator down'); return options.only !== undefined ? options.only(prepared) : pairs.map((pair) => swapper(pair, prepared)) },
     supportedAssets: () => [{ asset: ETH, decimals: 18 }, { asset: USDC, decimals: 6 }, { asset: DAI, decimals: 18 }],
-    holdings: async () => [{ asset: ETH, balance: options.holdings ?? 10n ** 18n }],
+    holdings: async () => options.held ?? [{ asset: ETH, balance: options.holdings ?? 10n ** 18n }],
     rules: () => ({ rules: () => rules, ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount === 0n ? 0n : fee.amount / 10n ** 14n }) }),
     scores: { rate: async (routes) => routes },
     now: () => clock.at
@@ -204,6 +204,60 @@ describe('the rows of the sheet', () => {
     expect(made.bodyOf().notice).toBe('Nothing you hold can pay this right now.')
     made.opens[0]?.answer('reject')
     await result
+  })
+})
+
+/** A facilitator that moves one asset to itself, 1:1, and states what the network charges on top of it. */
+function carrier (id: string, asset: string, network: NetworkCost | undefined): Facilitator {
+  return {
+    id,
+    origin: `https://${id}.example`,
+    mechanisms: ['transfer'],
+    serves: (from, to) => from.asset === asset && to.asset === asset,
+    quote: async (request) => [{
+      from: request.from, to: request.to, mechanism: 'transfer', input: request.amount, output: request.amount, fee: { asset: ETH, amount: 1_000n },
+      ...(network === undefined ? {} : { network }), expiresAt: NOW + 3_600_000, duration: { expected: 60, worst: 600 }, custody: 'none', whoCanStop: ['nobody'], ifItFails: 'nothing leaves your wallet'
+    } satisfies QuotedLeg],
+    prepare: async (leg) => ({ input: leg.input, output: leg.output, fee: leg.fee, target: leg.target ?? '0xvault' })
+  }
+}
+
+describe('what the sheet says of the network fee', () => {
+  const GAS: NetworkCost = { kind: 'gas', asset: ETH, amount: 10n ** 19n }
+
+  it('says what is held back when nothing else can pay: the amount is covered and the fee is not', async () => {
+    const made = setup({ held: [{ asset: USDC, balance: 25_000_000n }], only: () => [carrier('direct', 'USDC', GAS)] })
+    const { result } = await asked(made)
+    expect(made.bodyOf().routes).toEqual([])
+    expect(made.bodyOf().notice).toBe('Nothing you hold can pay this and its network fee right now. What you hold in USDC (Ethereum) covers the amount but not the fee.')
+    made.opens[0]?.answer('reject')
+    await result
+  })
+
+  it('lists a way held back beside the routes that are offered, and offers the others', async () => {
+    const made = setup({ held: [{ asset: ETH, balance: 10n ** 18n }, { asset: USDC, balance: 25_000_000n }], only: (prepared) => [swapper({ id: 'dex-a', custodial: false, fee: 400_000_000_000_000n }, prepared), carrier('direct', 'USDC', GAS)] })
+    const { result } = await asked(made)
+    const body = made.bodyOf()
+    // Every route that is offered starts with the swap the Ether pays; the transfer of the token, which has no Ether for its gas, starts none.
+    expect(body.routes.length).toBeGreaterThan(0)
+    expect(body.routes.map((row) => row.legs[0]?.what)).toEqual(body.routes.map(() => 'swap via dex-a'))
+    expect(body.notice).toBe('Not offered, because what you hold would not also cover the network fee: USDC (Ethereum).')
+    made.opens[0]?.answer('reject')
+    await result
+  })
+
+  it('says nothing of the fee when the way is covered with it, or when the amount itself is not held', async () => {
+    const covered = setup({ held: [{ asset: USDC, balance: 25_000_000n }, { asset: ETH, balance: 10n ** 19n }], only: () => [carrier('direct', 'USDC', GAS)] })
+    const first = await asked(covered)
+    expect(covered.bodyOf().routes).toHaveLength(1)
+    expect(covered.bodyOf().notice).toBeUndefined()
+    covered.opens[0]?.answer('reject')
+    await first.result
+    const short = setup({ held: [{ asset: USDC, balance: 24_999_999n }], only: () => [carrier('direct', 'USDC', GAS)] })
+    const second = await asked(short)
+    expect(short.bodyOf().notice).toBe('Nothing you hold can pay this right now.')
+    short.opens[0]?.answer('reject')
+    await second.result
   })
 })
 

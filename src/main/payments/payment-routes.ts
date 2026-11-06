@@ -49,6 +49,18 @@ export function assetWords (asset: AssetRef): string {
   return `${symbol ?? asset.asset} (${where})`
 }
 
+/**
+ * The sentence for assets the person holds enough of for the amount and not for the network fee on top of it: the ways to pay with them are not offered.
+ * `offered` says whether the sheet lists other ways to pay.
+ */
+export function feeShortWords (assets: readonly AssetRef[], offered: boolean): string | undefined {
+  if (assets.length === 0) return undefined
+  const list = assets.map(assetWords).join(', ')
+  return offered
+    ? `Not offered, because what you hold would not also cover the network fee: ${list}.`
+    : `Nothing you hold can pay this and its network fee right now. What you hold in ${list} covers the amount but not the fee.`
+}
+
 /** Units with their zeros dropped, kept to at least two places for a currency (`0.40`) and to what the coin has otherwise. */
 function amountOf (units: bigint, decimals: number): string {
   const plain = formatUnits(units, decimals)

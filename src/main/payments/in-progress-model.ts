@@ -324,8 +324,9 @@ export function readFile (text: string, knownExecutors: ReadonlySet<string>): Re
 
 const bigintText = (value: bigint): string => value.toString()
 
+/** A kept leg is written without `network`: it is the planner's pricing of the leg, which a payment past Pay is not read against. */
 function legJson (leg: Leg): unknown {
-  return { ...leg, input: bigintText(leg.input), output: bigintText(leg.output), fee: { asset: leg.fee.asset, amount: bigintText(leg.fee.amount) } }
+  return { ...leg, network: undefined, input: bigintText(leg.input), output: bigintText(leg.output), fee: { asset: leg.fee.asset, amount: bigintText(leg.fee.amount) } }
 }
 
 export function fileText (payments: readonly StoredPayment[], unreadable: readonly string[]): string {

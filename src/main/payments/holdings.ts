@@ -5,11 +5,13 @@
 
 import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import { BITCOIN_ASSET, ETHEREUM_NETWORKS, ethereumAsset, NATIVE_SYMBOL } from '../../payments/assets.js'
+import { heldCoinsOf } from '../../payments/network-fee.js'
 import type { Holding } from '../../payments/types.js'
 import type { TriageState } from '../../wallet/address-groups.js'
 import { pinnedTokensOf } from '../../wallet/eth/tokens.js'
 import { compatibleAccounts } from '../../wallet/triage.js'
 import { accountName } from '../wallet/address-views.js'
+import type { SpendableBitcoin } from '../wallet/bitcoin-own-coins.js'
 import { createDeriver } from '../wallet/wallet-addresses.js'
 import type { WalletService } from '../wallet/wallet-service.js'
 import { refOf } from '../wallet/wallet-summary.js'
@@ -31,10 +33,10 @@ export interface HoldingsDeps {
   /**
    * The confirmed satoshis a payment can spend: the coins of the receive address the wallet pays from, of its change address and of the addresses
    * the wallet took for the person's own receiving (a refund's), which is what a payment builds from. Bitcoin held for a payment is this and nothing
-   * else, so a coin that the Crypto would not build from is not counted, whatever the balance reader shows. Undefined, or a failure, when it cannot be
-   * read. Left out, the balance reader's Bitcoin is held.
+   * else, so a coin that the Crypto would not build from is not counted, whatever the balance reader shows, and the holding carries the coins so the planner can
+   * price the inputs a payment takes. Undefined, or a failure, when it cannot be read. Left out, the balance reader's Bitcoin is held, as one coin.
    */
-  readonly bitcoinSpendable?: (origin: string) => Promise<bigint | undefined>
+  readonly bitcoinSpendable?: (origin: string) => Promise<SpendableBitcoin | undefined>
 }
 
 const NETWORKS: readonly (keyof typeof ETHEREUM_NETWORKS & WalletNetwork)[] = ['mainnet', 'sepolia']
@@ -60,8 +62,9 @@ export function createHoldings (deps: HoldingsDeps): (origin: string) => Promise
         if (held?.state === 'ready') holdings.push({ asset: ethereumAsset(network, token.symbol), balance: held.units })
       }
       if (!test) {
-        const spendable = deps.bitcoinSpendable === undefined ? (snapshot.bitcoin.state === 'ready' ? snapshot.bitcoin.units : undefined) : await deps.bitcoinSpendable(origin).catch((): undefined => undefined)
-        if (spendable !== undefined) holdings.push({ asset: BITCOIN_ASSET, balance: spendable })
+        const spendable = deps.bitcoinSpendable === undefined ? (snapshot.bitcoin.state === 'ready' ? { units: snapshot.bitcoin.units, coins: [] } : undefined) : await deps.bitcoinSpendable(origin).catch((): undefined => undefined)
+        const coins = spendable === undefined ? undefined : heldCoinsOf(spendable.coins)
+        if (spendable !== undefined) holdings.push({ asset: BITCOIN_ASSET, balance: spendable.units, ...(coins === undefined ? {} : { coins }) })
       }
     }
     return holdings.filter((holding) => holding.balance > 0n)

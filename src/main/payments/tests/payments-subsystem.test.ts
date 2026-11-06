@@ -321,7 +321,7 @@ describe('what the person holds for a payment, after a refund went to an address
     try {
       const r = services({ readers: () => readers, callInternal: () => callInternal, triage: wallet.triage.state })
       const held = await r.services.holdings(SITE)
-      expect(held).toEqual([{ asset: { code: 'BTC_0_1', asset: 'BTC' }, balance: 947_000n }])
+      expect(held).toEqual([{ asset: { code: 'BTC_0_1', asset: 'BTC' }, balance: 947_000n, coins: { kind: 'p2wpkh', sats: [900_000, 40_000, 7_000] } }])
 
       const account = await firstHoldingsAccount(wallet.service)
       if (account === undefined) throw new Error('no account')
@@ -374,7 +374,7 @@ describe('what the person holds for a payment, after a refund went to an address
       const r = services({ readers: () => readers, callInternal: () => callInternal, triage: wallet.triage.state })
       const held = await r.services.holdings(SITE)
       const largest = [...sats.values()].sort((a, b) => b - a).slice(0, 25).reduce((sum, value) => sum + BigInt(value), 0n)
-      expect(held).toEqual([{ asset: { code: 'BTC_0_1', asset: 'BTC' }, balance: largest }])
+      expect(held).toEqual([{ asset: { code: 'BTC_0_1', asset: 'BTC' }, balance: largest, coins: { kind: 'p2wpkh', sats: [...sats.values()].sort((a, b) => b - a).slice(0, 25) } }])
       expect(new Set(signals).size).toBe(signals.length)
       expect(signals.length).toBeGreaterThanOrEqual(32)
 
@@ -431,7 +431,7 @@ describe('what the person holds for a payment, after a refund went to an address
       const started = Date.now()
       const held = await r.services.holdings(SITE)
       expect(Date.now() - started).toBeLessThan(1_500)
-      expect(held).toEqual([{ asset: { code: 'BTC_0_1', asset: 'BTC' }, balance: 40_000n }])
+      expect(held).toEqual([{ asset: { code: 'BTC_0_1', asset: 'BTC' }, balance: 40_000n, coins: { kind: 'p2wpkh', sats: [40_000] } }])
       expect(answered).toBeGreaterThan(0)
       expect(answered).toBeLessThan(80)
     } finally {

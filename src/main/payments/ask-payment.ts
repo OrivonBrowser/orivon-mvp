@@ -24,7 +24,7 @@ import type { OfferAccept, PayOffer } from './pay-offer.js'
 import type { PaymentEnd, PaymentSheet, PaymentSheetInput, PaymentSheetResult } from './pay-sheet.js'
 import { planRoutes, rankPlanned, sameSheet } from './payment-plan.js'
 import type { PlanServices } from './payment-plan.js'
-import { priceWords, routeView, ruleLine, stepWords } from './payment-routes.js'
+import { feeShortWords, priceWords, routeView, ruleLine, stepWords } from './payment-routes.js'
 import { ADDRESS_WAIT_NOW } from './payments-view.js'
 import type { RouteWords } from './payment-routes.js'
 import { confirmedPayment } from './runner.js'
@@ -95,6 +95,8 @@ const destinationOf = (accept: OfferAccept, route: Route): string => route.legs[
 /** What the sheet is drawn from. `selected` and `chosen` are planner ids; the page only ever sees `ids`. */
 interface Session {
   routes: readonly Route[]
+  /** The assets held back for the network fee alone, which the sheet says are not offered. */
+  feeShort: readonly AssetRef[]
   waived: readonly RuleKind[]
   ranked: readonly RankedRoute[]
   selected: string | undefined
@@ -154,7 +156,7 @@ function createControl (deps: AskPaymentDeps, services: PlanServices, input: Pay
       rule: ruleLine(rules, session.ranked.map((entry) => entry.route), deps.facilitatorName),
       routes: session.ranked.map((entry, at) => routeView(entry.route, entry.verdict, at, ids.of(entry.route.id), { address: destinationOf(acceptOf(entry.route, offer) as OfferAccept, entry.route) }, rules, words())),
       selected: session.selected === undefined ? undefined : ids.of(session.selected),
-      notice: session.notice ?? (session.ranked.length === 0 ? (session.routes.some((route) => !finishesBefore(route, offer.deadlineAt, services.now())) ? TOO_LATE_WORDS : NOTHING_TO_PAY_WORDS) : session.selected === undefined ? NO_ROUTE_WORDS : undefined),
+      notice: session.notice ?? (session.ranked.length === 0 ? (session.routes.some((route) => !finishesBefore(route, offer.deadlineAt, services.now())) ? TOO_LATE_WORDS : feeShortWords(session.feeShort, false) ?? NOTHING_TO_PAY_WORDS) : session.selected === undefined ? NO_ROUTE_WORDS : feeShortWords(session.feeShort, true)),
       canWaive: session.waived.length === 0 && session.ranked.some((entry) => !payableRow(entry)),
       waived: session.waived.length > 0
     }
@@ -236,7 +238,9 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
   const log = deps.log ?? warn
 
   async function replan (services: PlanServices, input: PaymentSheetInput, session: Session): Promise<void> {
-    session.routes = await planRoutes(services, input.origin, input.ask, input.signal)
+    const planned = await planRoutes(services, input.origin, input.ask, input.signal)
+    session.routes = planned.routes
+    session.feeShort = planned.feeShort
     session.ranked = rankedRows(services, input, session)
   }
 
@@ -380,7 +384,7 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
       let handedOver = false
       let confirmation: Confirmation | undefined
       try {
-        const session: Session = { routes: [], waived: [], ranked: [], selected: undefined, chosen: undefined, notice: undefined }
+        const session: Session = { routes: [], feeShort: [], waived: [], ranked: [], selected: undefined, chosen: undefined, notice: undefined }
         try {
           await replan(services, input, session)
         } catch (error) {

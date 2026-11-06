@@ -6,7 +6,7 @@ import type { Facilitator } from '../../payments/facilitator.js'
 import { rankRoutes, routeOrder } from '../../payments/rank.js'
 import type { RankContext, RankedRoute } from '../../payments/rank.js'
 import type { RuleKind } from '../../payments/rules.js'
-import type { Holding, PaymentAsk, Route, SupportedAsset } from '../../payments/types.js'
+import type { AssetRef, Holding, PaymentAsk, Route, SupportedAsset } from '../../payments/types.js'
 import type { LegScores } from './leg-scores.js'
 import type { PaymentRulesSource } from './payments-subsystem.js'
 
@@ -31,8 +31,14 @@ export function rankContextOf (services: PlanServices, origin: string, ask: Paym
   }
 }
 
-/** The routes that can be paid from what the person holds, every leg rated. Throws when the planner could not run; the caller shows no route. */
-export async function planRoutes (services: PlanServices, origin: string, ask: PaymentAsk, signal: AbortSignal): Promise<readonly Route[]> {
+/** What planning found: the routes, and the assets held back for the network fee alone (`ComposeResult.feeShort`). */
+export interface PlannedRoutes {
+  readonly routes: readonly Route[]
+  readonly feeShort: readonly AssetRef[]
+}
+
+/** The routes that can be paid from what the person holds, network fee included, every leg rated. Throws when the planner could not run; the caller shows no route. */
+export async function planRoutes (services: PlanServices, origin: string, ask: PaymentAsk, signal: AbortSignal): Promise<PlannedRoutes> {
   const holdings = await services.holdings(origin)
   const context = rankContextOf(services, origin, ask, [])
   const composed = await composeRoutes({
@@ -44,7 +50,7 @@ export async function planRoutes (services: PlanServices, origin: string, ask: P
     signal,
     order: routeOrder(context)
   })
-  return await services.scores.rate(composed.routes, origin)
+  return { routes: await services.scores.rate(composed.routes, origin), feeShort: composed.feeShort }
 }
 
 /** The routes in the order the sheet shows them. Pure over the routes: asking again with other rules set aside quotes nothing. */
