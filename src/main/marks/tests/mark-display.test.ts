@@ -9,14 +9,14 @@ const AUDITED = { id: 'audited', label: 'Audited', tone: '#0369a1', ink: { light
 const WEB3 = { id: 'web3', label: 'Web3', tone: '#7c3aed', ink: { light: '#4c1d95', dark: '#ddd6fe' }, icon: undefined, note: undefined }
 
 const judged = (level: 1 | 2 | 3 | 4, extra: Partial<PageMark> = {}): PageMark =>
-  ({ why: 'judged', level, provider: 'Test provider', look: { by: 'Test provider', graded: undefined, added: undefined }, warnings: [], ...extra })
+  ({ why: 'judged', level, provider: 'Test provider', look: { by: 'Test provider', level, graded: undefined, added: undefined }, warnings: [], ...extra })
 
 describe('resultOf', () => {
   it('maps the judged level to the grade, and names the provider and the mark it added', () => {
     expect(resultOf(judged(1))).toEqual({ graded: 'web2', level: 1, provider: 'Test provider' })
     expect(resultOf(judged(2))).toMatchObject({ graded: 'web25', level: 2 })
     expect(resultOf(judged(3))).toMatchObject({ graded: 'web25', level: 3 })
-    expect(resultOf(judged(4, { look: { by: 'Test provider', graded: WEB3, added: AUDITED } }))).toEqual({ graded: 'web3', level: 4, provider: 'Test provider', providerMarks: [{ id: 'audited', label: 'Audited' }] })
+    expect(resultOf(judged(4, { look: { by: 'Test provider', level: 4, graded: WEB3, added: AUDITED } }))).toEqual({ graded: 'web3', level: 4, provider: 'Test provider', providerMarks: [{ id: 'audited', label: 'Audited' }] })
   })
 
   it('is Web? for every neutral answer, whatever the reason or the warning', () => {
@@ -32,7 +32,7 @@ describe('resultOf', () => {
 
 describe('drawOf', () => {
   it('draws the graded mark the level gives, in the provider\'s look, and marks a warning with the "!"', () => {
-    const draw = drawOf(3, 7, askedOutcome(judged(4, { look: { by: 'Test provider', graded: WEB3, added: AUDITED }, warnings: [{ by: 'Other', kind: 'phishing' }] })), true)
+    const draw = drawOf(3, 7, askedOutcome(judged(4, { look: { by: 'Test provider', level: 4, graded: WEB3, added: AUDITED }, warnings: [{ by: 'Other', kind: 'phishing' }] })), true)
     expect(draw).toMatchObject({ slot: 3, v: 7, mark: 'web3', warned: true })
     expect(draw.look?.added?.label).toBe('Audited')
     expect(draw.result).toEqual({ graded: 'web3', level: 4, provider: 'Test provider', providerMarks: [{ id: 'audited', label: 'Audited' }] })
@@ -63,8 +63,8 @@ describe('drawOf', () => {
 describe('the words', () => {
   it('name the provider and the level for a judged mark, and the provider\'s own label', () => {
     expect(wordsOf(judged(3))).toBe('Web2.5: judged Level 3 by Test provider. Press for details')
-    expect(wordsOf(judged(4, { look: { by: 'Test provider', graded: { ...WEB3, label: 'Web3+' }, added: AUDITED } }))).toBe('Web3+: judged Level 4 by Test provider, marked Audited. Press for details')
-    expect(gradedLabel(judged(4, { look: { by: 'P', graded: { ...WEB3, label: 'Web3+' }, added: undefined } }))).toBe('Web3+')
+    expect(wordsOf(judged(4, { look: { by: 'Test provider', level: 4, graded: { ...WEB3, label: 'Web3+' }, added: AUDITED } }))).toBe('Web3+: judged Level 4 by Test provider, marked Audited. Press for details')
+    expect(gradedLabel(judged(4, { look: { by: 'P', level: 4, graded: { ...WEB3, label: 'Web3+' }, added: undefined } }))).toBe('Web3+')
   })
 
   it('say Web? names no judging provider, and add the warning, named', () => {
