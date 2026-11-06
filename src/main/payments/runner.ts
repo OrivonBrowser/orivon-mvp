@@ -5,7 +5,6 @@
 // The paying tab is a live tab of this launch only and is never written: after a restart, and whenever the tab is gone, a signature
 // that is due is asked over the wallet's activity page.
 import { randomBytes } from 'node:crypto'
-import { DIRECT_TRANSFER_ID } from '../../payments/facilitators/direct-transfer.js'
 import type { Facilitator } from '../../payments/facilitator.js'
 import type { PaymentRules, RuleContext } from '../../payments/rules.js'
 import { isConfirmedPayment } from './confirmed-payment.js'
@@ -19,24 +18,17 @@ import { eventForPhase, isFinishedState, step } from './leg-states.js'
 import type { RunEvent, RunState } from './leg-states.js'
 import { prepareLater, stopOfWaitingLeg } from './prepare-later.js'
 import { paymentsViewOf } from './payments-view.js'
-import type { ProblemReason } from './payments-view.js'
+import { problemsOf } from './runner-problems.js'
+import type { Problem } from './runner-problems.js'
 import type { PaymentsView } from '../wallet/wallet-popover-view.js'
 
 export { confirmedPayment, isConfirmedPayment } from './confirmed-payment.js'
 export type { ConfirmedPayment, PaymentPlan } from './confirmed-payment.js'
+export type { Problem } from './runner-problems.js'
 
 export type BeginResult =
   | { readonly ok: true, readonly id: string, readonly outcome: Promise<'paid' | 'failed'>, /** The transaction id of the last leg once the payment ended, for the receipt a page reads; undefined when it did not end paid. */ readonly txid: Promise<string | undefined>, /** The preimage the last leg ended with when it paid a Lightning invoice, for the receipt of that payment; undefined otherwise. */ readonly preimage: Promise<string | undefined> }
   | { readonly ok: false, readonly reason: 'private' | 'busy' | 'not-confirmed' | 'invalid' | 'no-executor' | 'unwritable' }
-
-/** A payment that cannot go on without the person or a fix, as the Health view and the panel tell it. */
-export interface Problem {
-  readonly paymentId: string
-  /** The registry id of the facilitator whose card tells it. */
-  readonly facilitator: string
-  readonly reason: ProblemReason
-  readonly since: number
-}
 
 export interface RunnerDeps {
   /** `<userData>/payments`; left out, nothing is kept. */
@@ -74,8 +66,6 @@ export interface PaymentRunner {
 type Move = 'next' | 'poll' | 'retry' | 'parked'
 
 const MAX_TRIES = 5
-/** The reasons a failed leg is listed as a problem: a leg that ended for want of its address is no fault of a service, and its record tells the person. */
-const NOTABLE: readonly StopReason[] = ['check-failed', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor']
 const SLOW_GRACE_MS = 600_000
 
 /** The longest delay a timer counts: a longer one is clamped to a millisecond and fires at once. */
@@ -456,21 +446,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     changed()
   }
 
-  function problems (): readonly Problem[] {
-    const out: Problem[] = []
-    for (const payment of payments) {
-      const stoppedAt = payment.legs.findIndex((leg) => leg.state === 'failed')
-      const current = stoppedAt !== -1 ? stoppedAt : payment.legs.findIndex((leg) => !isFinishedState(leg.state))
-      const stored = payment.legs[current]
-      if (stored === undefined) continue
-      const waiting = parked.get(payment.id)
-      if (waiting !== undefined) out.push({ paymentId: payment.id, facilitator: stored.leg.facilitator, reason: waiting, since: stored.since })
-      else if (stored.state === 'failed' && stored.stop !== undefined && NOTABLE.includes(stored.stop)) out.push({ paymentId: payment.id, facilitator: stored.leg.facilitator, reason: stored.stop, since: stored.since })
-      else if (slow.has(payment.id)) out.push({ paymentId: payment.id, facilitator: stored.leg.facilitator, reason: 'slow', since: stored.since })
-    }
-    for (let at = 0; at < unreadable.length; at++) out.push({ paymentId: `unreadable-${String(at)}`, facilitator: DIRECT_TRANSFER_ID, reason: 'unreadable', since: unreadableSince })
-    return out
-  }
+  const problems = (): readonly Problem[] => problemsOf({ payments, parked, slow, unreadable, unreadableSince })
 
   return {
     begin,
