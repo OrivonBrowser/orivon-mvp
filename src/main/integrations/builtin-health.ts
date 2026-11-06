@@ -1,13 +1,12 @@
 // What each built-in reports about itself: working, starting, needs setup (with the words the Health view shows) or
 // failing. A built-in's own condition comes first: its switch in Settings, then what its node or tunnel says. A row that
 // works on its own but uses a code nothing can answer needs setup for that code, so the Health view can offer to find one.
-import type { StandardCode } from '../../contracts/index.js'
 import { parseStandardCode } from '../../broker/policy/standard-code.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { HostedCondition } from '../../integrations/lifetime.js'
 import { entryProvides, entryUses } from '../../integrations/dependency-graph.js'
-import { entriesOf } from '../../integrations/registry-model.js'
+import { entriesOf, KEY_KIND_BY_TYPE } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { STOP_WORDS } from '../../integrations/publisher.js'
 import { servingRows } from '../../integrations/serving.js'
@@ -165,21 +164,34 @@ function nodeFailing (entry: IntegrationEntry, sources: HealthSources): Own {
   return failure === undefined ? WORKING : { status: 'failing', reason: failure.reason, since: failure.since, strikes: failure.strikes }
 }
 
-/** The next row of the person's order for this row's code that is on and works: where a call goes when this row is passed over. */
+/**
+ * The functions of a code that a row's document lacked at its last start, when it did. A row keyed by a code (a node, a Crypto, an Address list) is touched only by the lack of
+ * that code, not of another code of the same integration; a row keyed by something else (a namespace, a record type) answers for every code its integration provides.
+ */
+function lackOf (entry: IntegrationEntry, sources: HealthSources): { readonly code: string, readonly missing: readonly string[] } | undefined {
+  if (entry.principal === undefined) return undefined
+  const provided = entryProvides(entry) as readonly string[]
+  return sources.lacksOf?.(entry.principal).find((each) => KEY_KIND_BY_TYPE[entry.type] === 'code' ? each.code === entry.key : provided.includes(each.code))
+}
+
+/**
+ * The next row of the person's order for this row's code that is on and works: where a call goes when this row is passed over. A row that lacks a function itself is
+ * passed over too, and is not asked for its health, which would ask this row's in turn.
+ */
 function answersInstead (entry: IntegrationEntry, sources: HealthSources): IntegrationEntry | undefined {
   return entriesOf(sources.entries(), entry.type, entry.key).find((other) => {
-    if (other.id === entry.id || other.state !== 'on') return false
+    if (other.id === entry.id || other.state !== 'on' || lackOf(other, sources) !== undefined) return false
     const { status } = ownHealth(other, sources)
     return status === 'working' || status === 'starting'
   })
 }
 
 /**
- * A row whose document refused a code it declares, because the standard has gained a function since the integration was built: the browser routes that
+ * A row whose document refused the code it stands for, because the standard has gained a function since the integration was built: the browser routes that
  * code past it, and the words say what answers in its place, so a person who chose it is not left thinking it does.
  */
 function lackingHealth (entry: IntegrationEntry, sources: HealthSources): Own | undefined {
-  const lack = entry.principal === undefined ? undefined : sources.lacksOf?.(entry.principal).find((each) => entryProvides(entry).includes(each.code as StandardCode))
+  const lack = lackOf(entry, sources)
   if (lack === undefined) return undefined
   const instead = answersInstead(entry, sources)
   const functions = lack.missing.length === 1 ? `the function ${lack.missing[0] as string}` : `the functions ${lack.missing.join(', ')}`
