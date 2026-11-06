@@ -1,11 +1,13 @@
 // What each built-in reports about itself: working, starting, needs setup (with the words the Health view shows) or
 // failing. A built-in's own condition comes first: its switch in Settings, then what its node or tunnel says. A row that
 // works on its own but uses a code nothing can answer needs setup for that code, so the Health view can offer to find one.
+import type { StandardCode } from '../../contracts/index.js'
 import { parseStandardCode, satisfiesCode } from '../../broker/policy/standard-code.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { HostedCondition } from '../../integrations/lifetime.js'
 import { entryProvides, entryUses } from '../../integrations/dependency-graph.js'
+import { entriesOf } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { STOP_WORDS } from '../../integrations/publisher.js'
 import type { PublisherStop } from '../../integrations/publisher.js'
@@ -41,6 +43,8 @@ export interface HealthSources {
   readonly hasProvider: (code: string, caller: Principal) => boolean
   /** How an installed integration's host is doing, when it is not simply working (`IntegrationLifetime.conditionOf`). */
   readonly hosted?: (principal: Principal) => HostedCondition | undefined
+  /** The codes the installed integration's document refused for want of functions the standard has since gained, with the functions (`IntegrationLifetime.lacksOf`). */
+  readonly lacksOf?: (principal: Principal) => ReadonlyArray<{ readonly code: string, readonly missing: readonly string[] }>
   /** Why a node of the main process is failing, when it is (`nodeConditions.failingOf`). */
   readonly nodeCondition?: (rowId: string) => { readonly reason: string, readonly since: number, readonly strikes: number } | undefined
   /** A payment that cannot go on, told by the facilitator whose leg it is stuck at (`paymentsFeed.stuckOf`). */
@@ -158,10 +162,32 @@ function nodeFailing (entry: IntegrationEntry, sources: HealthSources): Own {
   return failure === undefined ? WORKING : { status: 'failing', reason: failure.reason, since: failure.since, strikes: failure.strikes }
 }
 
-/** An installed integration's host: failing after strikes, being made, or waiting for the person; otherwise it works. */
+/** The next row of the person's order for this row's code that is on and works: where a call goes when this row is passed over. */
+function answersInstead (entry: IntegrationEntry, sources: HealthSources): IntegrationEntry | undefined {
+  return entriesOf(sources.entries(), entry.type, entry.key).find((other) => {
+    if (other.id === entry.id || other.state !== 'on') return false
+    const { status } = ownHealth(other, sources)
+    return status === 'working' || status === 'starting'
+  })
+}
+
+/**
+ * A row whose document refused a code it declares, because the standard has gained a function since the integration was built: the browser routes that
+ * code past it, and the words say what answers in its place, so a person who chose it is not left thinking it does.
+ */
+function lackingHealth (entry: IntegrationEntry, sources: HealthSources): Own | undefined {
+  const lack = entry.principal === undefined ? undefined : sources.lacksOf?.(entry.principal).find((each) => entryProvides(entry).includes(each.code as StandardCode))
+  if (lack === undefined) return undefined
+  const instead = answersInstead(entry, sources)
+  const functions = lack.missing.length === 1 ? `the function ${lack.missing[0] as string}` : `the functions ${lack.missing.join(', ')}`
+  const answer = instead === undefined ? 'nothing else answers them' : `${instead.name} answers them instead`
+  return needsSetup(`it lacks ${functions} of ${lack.code}, which Orivon added after it was built, so Orivon skips it for ${nounFor(lack.code)} calls and ${answer}`)
+}
+
+/** An installed integration's host: failing after strikes, being made, or waiting for the person; otherwise it works, unless it lacks a function of a code it declares. */
 function hostedHealth (entry: IntegrationEntry, sources: HealthSources): Own {
   const condition = entry.builtIn || entry.principal === undefined ? undefined : sources.hosted?.(entry.principal)
-  if (condition === undefined) return WORKING
+  if (condition === undefined) return lackingHealth(entry, sources) ?? WORKING
   if (condition.status === 'starting') return STARTING
   if (condition.status === 'needs-setup') return needsSetup(condition.reason, condition.startFailed)
   return { status: 'failing', reason: condition.reason, since: condition.since, strikes: condition.strikes }

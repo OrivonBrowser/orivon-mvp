@@ -36,11 +36,12 @@ export function ethNodePageFiles ({ table } = {}) {
 
 /**
  * The files of a site that offers the page as a network node that also reads the Web3 Score, so a call it answers can ask for another.
- * @param {{ version?: string, uses?: Array<{ code: string, why: string }>, table?: { head: number, gateways: string[], calls: Record<string, unknown> } }} [options] `table`: the calls the node answers, replacing the empty one
+ * @param {{ version?: string, uses?: Array<{ code: string, why: string }>, table?: { head: number, gateways: string[], calls: Record<string, unknown> }, without?: string[] }} [options] `table`: the calls the node answers, replacing the empty one; `without`: functions of the one-line kind (`getProof: unknown`) that the page leaves out, as a node built before the standard gained them does
  * @returns {Record<string, string>} path -> content
  */
-export function ethNodePageSiteFiles ({ version = '1.0.0', uses = [{ code: 'WEB3_SCORE_0_1', why: 'To rate the sites a name it reads points at.' }], table } = {}) {
-  const files = ethNodePageFiles({ table })
+export function ethNodePageSiteFiles ({ version = '1.0.0', uses = [{ code: 'WEB3_SCORE_0_1', why: 'To rate the sites a name it reads points at.' }], table, without = [] } = {}) {
+  const whole = ethNodePageFiles({ table })
+  const files = without.length === 0 ? whole : { ...whole, 'node.js': without.reduce((script, name) => script.replace(new RegExp(`^  ${name}: unknown,?\n`, 'm'), ''), whole['node.js']) }
   return {
     ...files,
     '.well-known/orivon.json': JSON.stringify({

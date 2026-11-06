@@ -18,7 +18,7 @@ import { ALL_BUILT_INS, CODE, MINE, SITE, describeBuiltIns, installedRow, openIn
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { answerQuestion, questionGone, readQuestion, waitQuestion } from '../support/question-support.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
-import { seam } from './channel-support.js'
+import { launchNode, seam } from './channel-support.js'
 import { launchSites } from './lifetime-support.js'
 import { leaveBitcoinUnprovided } from './use-support.js'
 
@@ -237,6 +237,24 @@ it('offers Report this problem on the card of an installed integration that fail
     expect(label).toContain('(integration,')
     expect(label).not.toContain('Chain node')
     expect(label).not.toContain(new URL(run.nodeOrigin).host)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await run.close()
+  }
+}, QA_TEST_TIMEOUT_MS * 3)
+
+it('says which node answers in place of an installed node whose page lacks a function its code gained', async () => {
+  // The page is a node built before the standard gained `getProof`: the browser refuses its whole code, and a call goes to the next node.
+  const run = await launchNode({ without: ['getProof'] })
+  try {
+    const { app } = run
+    const id = `${run.origin}#node`
+    const page = await openIntegrations(app, findChrome(app), '/health')
+    expect(await waitFor(async () => (await cardIds(page)).includes(id), 30_000), `the cards were ${(await cardIds(page)).join(', ')}`).toBe(true)
+    const words = await card(page, id).locator('.card-words').textContent() ?? ''
+    expect(words).toMatch(/^Needs setup: it lacks the function getProof of ETH_NET_0_1_READONLY, which Orivon added after it was built, so Orivon skips it for Ethereum node calls and (nothing else answers them|.+ answers them instead)$/)
+    expect(await card(page, id).locator('.dot.warn').count()).toBe(1)
+    expect(mainOutput(app)).toContain('its implementation of ETH_NET_0_1_READONLY lacks getProof')
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await run.close()

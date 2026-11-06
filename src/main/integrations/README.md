@@ -186,6 +186,10 @@ not the registry file, is what 'enabled' means for uBlock Origin, because an ext
 **Health is its own row's condition first, then what the row uses.** A node reads its switch in Settings before what the node
 says, so 'Turned off in Settings' wins over a stale state. A use is unmet when no row that is on and works provides it; when
 no row stands for the code at all, the router's answer decides. Health reads state and never calls a provider, so a cycle of uses cannot make it loop.
+A provider whose document refused a code it declares, because the standard has gained a function since it was built, needs setup: the words name the
+missing functions and the next row of the person's order for that code that is on and works (the node Orivon ships, unless the person ordered another first), since
+calls for the code skip the provider. `standards/tests/official-functions.json` lists the functions of the official standards, and its test fails on a function added or
+taken out, so a release records a standard that changed under the providers built before it.
 
 **A call is judged by where its arguments go, not by its `effect`.** Every function of a network code has the effect
 `network`, reads included, so the effect cannot tell a balance read from a name lookup. `reach-tables.ts` holds a verdict
