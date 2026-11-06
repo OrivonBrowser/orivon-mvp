@@ -16,6 +16,13 @@ describe('readLook: a look that crossed a process boundary', () => {
     })
   })
 
+  it('reads an icon the way main wrote it, up to the most characters, and drops a look whose icon is past them', () => {
+    const written = (values: number): string => `M 0 0${' L 1 1'.repeat(values)}`
+    expect(written(169)).toHaveLength(1019)
+    expect(readLook(look({ added: style({ icon: written(169) }) }))?.added?.icon).toBe(written(169))
+    expect(readLook(look({ added: style({ icon: written(170) }) }))).toBeUndefined()
+  })
+
   it.each([
     ['nothing', undefined],
     ['a string', 'x'],

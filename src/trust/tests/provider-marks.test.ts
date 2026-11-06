@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MIN_CONTRAST, plateContrast } from '../mark-values.js'
+import { MIN_CONTRAST, PLATE_TINTS, plateContrast } from '../mark-values.js'
 import { DEFAULT_MARKS, MARKS_SUBJECT, MAX_MARKS, addedOf, lookOf, parseMarks, resolveMark, restyleOf } from '../provider-marks.js'
 import type { MarksParse, ProviderMarks } from '../provider-marks.js'
 
@@ -119,13 +119,20 @@ describe('parseMarks: values a provider may not send', () => {
     expect(parseMarks(file([mark(fields)])).kind).toBe('malformed')
   })
 
-  it('refuses the whole file for an icon path past 1 KiB', () => {
-    const path = `M0 0${' L1 1'.repeat(205)}`
-    expect(path.length).toBeGreaterThan(1024)
+  it('refuses the whole file for an icon path past 1 KiB as it is written back, however short it was sent', () => {
+    const path = `M0 0${' L1 1'.repeat(170)}`
+    expect(path.length).toBeLessThanOrEqual(1024)
     expect(parseMarks(file([mark({ icon: { path } })])).kind).toBe('malformed')
-    const fits = `M0 0${' L1 1'.repeat(204)}`
-    expect(fits.length).toBeLessThanOrEqual(1024)
+    const fits = `M0 0${' L1 1'.repeat(169)}`
     expect(parseMarks(file([mark({ icon: { path: fits } })])).kind).toBe('ok')
+    expect(parseMarks(file([mark({ icon: { path: `M0 0${'l1 1'.repeat(250)}` } })])).kind).toBe('malformed')
+  })
+
+  it('writes an icon back in a form it reads again whole, so a stored look keeps its icon', () => {
+    const icon = parsed([mark({ icon: { path: `M0 0${' L1 1'.repeat(169)}` } })]).marks[0]?.icon
+    expect(icon).toHaveLength(1019)
+    const look = lookOf('P', parsed([mark({ id: 'web3', label: 'Web3', restyles: 'web3', icon: { path: icon } })]), undefined, 4, 4)
+    expect(look?.graded?.icon).toBe(icon)
   })
 
   it('refuses the whole file for two marks with one id, and for a mark that is not an object', () => {
@@ -147,7 +154,8 @@ describe('parseMarks: the words Orivon draws itself', () => {
 
   const LOOKALIKES = [
     '\u051C\u0415\u0412' + '3', '\u051C\u0395\u0392' + '3', '\u13D4\u13AC\u13F4' + '3', 'Web\u01B7',
-    'Web\u2010' + '3', 'Web\u2011' + '3', 'Web\u2013' + '3', 'Web\u2212' + '3', 'Web/3', '\u2757', '\u01C3'
+    'Web\u2010' + '3', 'Web\u2011' + '3', 'Web\u2013' + '3', 'Web\u2212' + '3', 'Web/3', '\u2757', '\u01C3',
+    'VVeb3', 'VVEB3', 'Vveb3', 'uueb3', '\\/\\/eb3', '\\X/eb3', 'Waming'
   ]
 
   it.each(LOOKALIKES)('refuses %j as an added mark', (label) => {
@@ -156,6 +164,17 @@ describe('parseMarks: the words Orivon draws itself', () => {
 
   it.each(LOOKALIKES)('refuses %j as a restyle of Web2', (label) => {
     expect(malformed(parseMarks(file([mark({ label, restyles: 'web2' })])))).toMatch(/word Orivon draws itself|not plain text/)
+  })
+
+  it('refuses a Level 1 restyle worded and coloured as Web3, however its W is drawn', () => {
+    const web3Look = { tone: '#22c55e', ink: { light: '#166534', dark: '#86efac' }, restyles: 'web2' }
+    for (const label of ['VVeb3', 'Vveb3', '\\/\\/eb3']) expect(malformed(parseMarks(file([mark({ id: 'web2', label, ...web3Look })])))).toMatch(/word Orivon draws itself/)
+    expect(parseMarks(file([mark({ id: 'web2', label: 'Web2', ...web3Look })])).kind).toBe('ok')
+  })
+
+  it('lets a restyle of Web3 carry its own word drawn with two letters, and no other', () => {
+    expect(parseMarks(file([mark({ id: 'web3', label: 'VVeb3', restyles: 'web3' })])).kind).toBe('ok')
+    expect(parseMarks(file([mark({ id: 'web3', label: 'VVeb2', restyles: 'web3' })])).kind).toBe('malformed')
   })
 
   it('refuses a label that carries a Cyrillic letter to pass for Latin', () => {
@@ -178,7 +197,7 @@ describe('parseMarks: the words Orivon draws itself', () => {
   })
 
   it('leaves a word that merely sits near a reserved one alone', () => {
-    for (const label of ['Webby', 'Spider web', 'Trusted', 'Verified']) expect(parseMarks(file([mark({ label })])).kind).toBe('ok')
+    for (const label of ['Webby', 'Spider web', 'Trusted', 'Verified', 'Clean', 'Governed', 'Warm']) expect(parseMarks(file([mark({ label })])).kind).toBe('ok')
   })
 })
 
@@ -199,9 +218,10 @@ describe('parseMarks: ink that does not read', () => {
       mark({ id: 'ok-one' }),
       mark({ id: 'faint-light', ink: { light: '#93c5fd', dark: '#bfdbfe' } }),
       mark({ id: 'faint-dark', ink: { light: '#1e3a8a', dark: '#1e40af' } }),
-      mark({ id: 'same-as-tone', ink: { light: '#2563eb', dark: '#2563eb' } })
+      mark({ id: 'same-as-tone', ink: { light: '#2563eb', dark: '#2563eb' } }),
+      mark({ id: 'faint-hover', tone: '#000000', ink: { light: '#4a4a4a', dark: '#ffffff' } })
     ])
-    expect(marks.marks.map((m) => [m.id, m.readable])).toEqual([['ok-one', true], ['faint-light', false], ['faint-dark', false], ['same-as-tone', false]])
+    expect(marks.marks.map((m) => [m.id, m.readable])).toEqual([['ok-one', true], ['faint-light', false], ['faint-dark', false], ['same-as-tone', false], ['faint-hover', false]])
   })
 })
 
@@ -260,6 +280,11 @@ describe('Orivon\'s own graded marks', () => {
   it.each(Object.values(DEFAULT_MARKS))('read at 4.5:1 or more on every surface they are drawn on: $label', (look) => {
     for (const surface of LIGHT_SURFACES) expect([surface, plateContrast(look.tone, look.ink.light, surface) >= MIN_CONTRAST]).toEqual([surface, true])
     for (const surface of DARK_SURFACES) expect([surface, plateContrast(look.tone, look.ink.dark, surface) >= MIN_CONTRAST]).toEqual([surface, true])
+  })
+
+  it.each(Object.values(DEFAULT_MARKS))('read at 4.5:1 or more under the pointer too: $label', (look) => {
+    for (const surface of LIGHT_SURFACES) expect([surface, plateContrast(look.tone, look.ink.light, surface, PLATE_TINTS[1]) >= MIN_CONTRAST]).toEqual([surface, true])
+    for (const surface of DARK_SURFACES) expect([surface, plateContrast(look.tone, look.ink.dark, surface, PLATE_TINTS[1]) >= MIN_CONTRAST]).toEqual([surface, true])
   })
 })
 
