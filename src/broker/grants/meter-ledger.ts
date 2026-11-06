@@ -1,0 +1,153 @@
+// How much of a metered group each holder has used today. Apart from CodeGrantLedger, which holds what the person agreed to: a count
+// changes with every call, and a grant's listeners (the site info, the Uses page) must not be woken for each one.
+
+import { parsePrincipal } from '../policy/principal.js'
+import type { Principal } from '../policy/principal.js'
+import { isPersistableOrigin } from '../policy/origin.js'
+import { MAX_METER_ROWS_PER_PRINCIPAL } from './meter-storage.js'
+import type { MeterRow, MeterStorage } from './meter-storage.js'
+
+export interface MeterLedgerOptions {
+  /** Absent, nothing is written: the ledger of a private window. */
+  readonly storage?: MeterStorage | undefined
+  readonly now: () => number
+}
+
+/** What a principal has used of one group today, and how many of its calls were refused for it. */
+export interface MeterReading {
+  readonly principal: Principal
+  readonly code: string
+  readonly group: string
+  readonly used: number
+  readonly refused: number
+}
+
+interface Count {
+  day: string
+  used: number
+  refused: number
+}
+
+const pad = (value: number): string => String(value).padStart(2, '0')
+
+/** The local calendar day of a moment, `YYYY-MM-DD`: a budget's day ends at the person's midnight, whatever zone they are in. */
+export function localDay (ms: number): string {
+  const date = new Date(ms)
+  return `${String(date.getFullYear())}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+const keyOf = (code: string, group: string): string => `${code}\n${group}`
+
+export class MeterLedger {
+  readonly #storage: MeterStorage | undefined
+  readonly #now: () => number
+  /** Each principal's counts, read from the storage on first touch. */
+  readonly #principals = new Map<Principal, Map<string, Count>>()
+
+  constructor (options: MeterLedgerOptions) {
+    this.#storage = options.storage
+    this.#now = options.now
+  }
+
+  /** What `principal` has used of the group since local midnight. */
+  used (principal: Principal, code: string, group: string): number {
+    return this.#count(principal, code, group)?.used ?? 0
+  }
+
+  /** How many of the calls of the group were refused for a spent budget today. Kept in memory: a restart is a fresh count of refusals. */
+  refused (principal: Principal, code: string, group: string): number {
+    return this.#count(principal, code, group)?.refused ?? 0
+  }
+
+  /** Adds what a call used. An amount that is no whole number of at least zero adds nothing; a disk that refuses the write loses nothing from memory. */
+  add (principal: Principal, code: string, group: string, amount: number): void {
+    if (!Number.isSafeInteger(amount) || amount < 0) return
+    const count = this.#today(principal, code, group)
+    count.used = Math.min(Number.MAX_SAFE_INTEGER, count.used + amount)
+    this.#persist(principal)
+  }
+
+  refuse (principal: Principal, code: string, group: string): void {
+    this.#today(principal, code, group).refused += 1
+  }
+
+  /** Everything counted for `principal`, in memory and on disk. */
+  forget (principal: Principal): void {
+    this.#principals.delete(principal)
+    try {
+      this.#storage?.delete(principal)
+    } catch {
+      // A count left on disk is read again with the day it is for, and ends with that day.
+    }
+  }
+
+  /** Every count of today, for every principal in memory or on disk, with the calls refused. */
+  today (): readonly MeterReading[] {
+    const readings: MeterReading[] = []
+    const day = localDay(this.#now())
+    let stored: readonly Principal[] = []
+    try {
+      stored = this.#storage?.listPrincipals() ?? []
+    } catch {
+      stored = []
+    }
+    for (const principal of new Set<Principal>([...this.#principals.keys(), ...stored])) {
+      for (const [key, count] of this.#counts(principal)) {
+        if (count.day !== day) continue
+        const [code, group] = key.split('\n') as [string, string]
+        readings.push({ principal, code, group, used: count.used, refused: count.refused })
+      }
+    }
+    return readings
+  }
+
+  #counts (principal: Principal): Map<string, Count> {
+    const held = this.#principals.get(principal)
+    if (held !== undefined) return held
+    const counts = new Map<string, Count>()
+    this.#principals.set(principal, counts)
+    let rows: readonly MeterRow[] = []
+    try {
+      rows = this.#storage?.read(principal) ?? []
+    } catch {
+      rows = []
+    }
+    for (const row of rows) counts.set(keyOf(row.code, row.group), { day: row.day, used: row.used, refused: 0 })
+    return counts
+  }
+
+  /** The count of today, or undefined when there is none yet (or only an earlier day's). */
+  #count (principal: Principal, code: string, group: string): Count | undefined {
+    const count = this.#counts(principal).get(keyOf(code, group))
+    return count?.day === localDay(this.#now()) ? count : undefined
+  }
+
+  /** The count of today, made if there is none: an earlier day's count is replaced. */
+  #today (principal: Principal, code: string, group: string): Count {
+    const counts = this.#counts(principal)
+    const held = this.#count(principal, code, group)
+    if (held !== undefined) return held
+    const fresh: Count = { day: localDay(this.#now()), used: 0, refused: 0 }
+    counts.set(keyOf(code, group), fresh)
+    return fresh
+  }
+
+  #persist (principal: Principal): void {
+    const parsed = parsePrincipal(principal)
+    if (this.#storage === undefined || parsed === null || parsed.kind === 'internal') return
+    if (parsed.kind !== 'extension' && !isPersistableOrigin(parsed.origin)) return
+    const day = localDay(this.#now())
+    const rows: MeterRow[] = []
+    for (const [key, count] of this.#counts(principal)) {
+      if (count.day !== day) continue
+      const [code, group] = key.split('\n') as [string, string]
+      rows.push({ code, group, day, used: count.used })
+    }
+    try {
+      if (rows.length === 0) this.#storage.delete(principal)
+      else this.#storage.write(principal, rows.slice(0, MAX_METER_ROWS_PER_PRINCIPAL))
+    } catch {
+      // The count is kept in memory; the next call writes it again.
+    }
+  }
+}
