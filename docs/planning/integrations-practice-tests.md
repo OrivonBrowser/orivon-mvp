@@ -6523,3 +6523,69 @@ PT-S11-31e-3  A private window held to Nym shows the Gnosis Chain choice locked 
   Evidence:  A screenshot of the locked choice on each system and the search's output
   Status:    open
 ````
+### S11-08 The Models page: the person connects, orders and watches the models that answer LLM_0_1
+
+````
+PT-S11-08-1  On Windows and macOS a key typed on the Models page is kept by the system, survives a restart, and is offered to no password manager or autofill
+  Added:     2026-11-06, S11-08, branch wip/int-S11-08
+  Check:     That an API key of a real service typed into the masked field of the Models page is checked with the service, kept by the system's own store (Windows Credential Manager through DPAPI, macOS Keychain), still answers after the browser restarts, and that no password manager, browser autofill or system dialog offers to save, fill or show it
+  Why here:  The end-to-end test uses a keyring that encrypts in a file and a fixture on loopback. Only a Windows computer and a Mac with their real stores, a real password manager extension and a real service show that the store accepts the key, that it comes back after a restart, and that the field is not a login form to the tools that watch for one
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs, then the shell started as a person would) on Windows 11 and on macOS, a fresh profile, a real API key of one hosted service the owner uses (Anthropic or OpenAI), and a password manager extension installed and unlocked in the same system
+  Steps:     1. Open orivon://integrations/models and press Add an API key. 2. Choose the service, type a name and paste the key; watch for any prompt from the system or from the password manager. 3. Press Add and read the row. 4. Close the browser completely and start it again. 5. Open the page again and read the row, then make a call through an AI agent or a site that asks LLM_0_1. 6. Look in the profile folder for the key's text
+  Expected:  Step 2: no password manager icon in the field, no offer to save, no system prompt except a first-use keyring prompt if the system gives one. Step 3: the row says Connected with the service's models and Per request. Step 5: the row is still there and Connected, and the call is answered. Step 6: the key's text is in no file, and the page's text never shows it
+  Failure:   A save offer in step 2: the field is read as a login form, so the key would be copied into a manager. A key asked for again in step 5 although the system store works: the key was kept for the run only and the sheet said nothing, or the store refused it. The key's text in a file in step 6: the vault wrote it in clear
+  Evidence:  A screen recording of steps 1 to 3 on each system, the row before and after the restart, and the output of a search of the profile folder for the first and last eight characters of the key
+  Status:    open
+````
+
+````
+PT-S11-08-2  A server on this computer and one on a home network are connected from the Models page on Windows and macOS, and the page says it asks them directly
+  Added:     2026-11-06, S11-08, branch wip/int-S11-08
+  Check:     That Ollama or LM Studio on the same computer at 127.0.0.1 and on another computer of the home network at its 192.168 address are each connected from the sheet of a server, are asked directly even while the whole browser is on a tunnel, and that an address on the internet is refused in words before anything is sent to it
+  Why here:  The end-to-end test reaches a fixture on loopback. Only a real server, a real home network with the operating system's firewall prompt on its first connection, and a tunnel switched on in Settings show that the connection is made, that the system's own answer to a blocked port reads as a failure the person understands, and that nothing about the server goes through the tunnel
+  Setup:     A test build of this branch on Windows and on macOS; Ollama (or LM Studio's server) running on the same computer, and a second computer of the home network running it listening on its network address; a tunnel integration installed and the whole browser put on it; a packet capture or the server's log on the second computer
+  Steps:     1. Open the Models page, press Add a server on this computer, choose Ollama and give http://127.0.0.1:11434. 2. Add the second server with its network address. 3. Try an address on the internet, such as https://api.example.com/v1. 4. Stop the second server and press Check again on its row. 5. Read the server's log or the capture during steps 1, 2 and 4
+  Expected:  Steps 1 and 2: a row for each, Connected, No charge, reached directly on this computer or a home network. Step 3: the sheet says a server is reached directly only on this computer or a home network and names localhost, 127.0.0.1 and an address such as 192.168.1.20; nothing is sent. Step 4: the row reads Failing since a time, with the provider could not be reached; Check again keeps it so while the server is down. Step 5: both servers see the connection from this computer's own address and not from the tunnel's
+  Failure:   A request seen from the tunnel's address: a server of the home network was asked through the tunnel and means nothing there. A pass at step 3: the address check lets a public address in. A raw error text in step 4 instead of the fixed words: the page shows what the system said
+  Evidence:  The row for each step, the sheet's message in step 3, and the log or capture lines with their source addresses
+  Status:    open
+````
+
+````
+PT-S11-08-3  A screen reader and the keyboard alone can move a connection in the order, read its health, and remove it, on Windows and macOS
+  Added:     2026-11-06, S11-08, branch wip/int-S11-08
+  Check:     That with NVDA on Windows and VoiceOver on macOS, and no mouse, a person reaches the Models page from the sidebar, hears each row's name, kind, how it is paid, health and calls today, moves a connection with its two buttons and hears the new place, and answers the question before Remove, with the keyboard coming back to the control it was on each time
+  Why here:  The tests read roles and labels and a live region's text, and check that the focus key is kept across a redraw; only a screen reader on each system says what a person hears, and only a real focus ring shows where the keyboard is after a row is made again
+  Setup:     A test build of this branch with three connections of any kind and one that is failing (a key changed on the server side), NVDA on Windows 11 and VoiceOver on macOS, the browser in the light scheme and then in the dark one
+  Steps:     1. With the screen reader on, go to Models in the sidebar and read the page from the top. 2. Tab to the Move up button of the third row and press it twice. 3. Tab to the Remove button of the last row, press it, read the question, press Keep it, press Remove again and confirm. 4. While the page is open, make a call from another tab that fails on the first connection and listen
+  Expected:  Step 1: each row is read with its name, the kind and how it is paid, the models, the calls today and its health in words. Step 2: the buttons are named Move up and Move down with the connection's name and its place; after each press the live region says the name is now first or n of m, and the focus stays on the same button. Step 3: the question is read as part of the row and the focus moves to Keep it or Remove as pressed; the row is gone and the focus lands on a button of the list, not on the page. Step 4: the row's health text changes and is announced once, and nothing else is re-read
+  Failure:   A focus that falls to the top of the page after a move: the data-focus key does not match the new row. A move that is silent: the live region is replaced instead of changed. A row read twice after a change: the whole list is drawn again instead of the row
+  Evidence:  A recording of the screen reader's speech output for steps 1 to 4 on each system, and the screens in light and dark
+  Status:    open
+````
+
+````
+PT-S11-08-4  The person's own ChatGPT plan and Claude Code are connected from their sheets with real accounts, and a spent limit is read and recovered on Windows and macOS
+  Added:     2026-11-06, S11-08, branch wip/int-S11-08
+  Check:     That with a real ChatGPT plan and a real Claude Code signed in with a Pro or Max plan, the two sheets connect them, each row says Subscription and its program or plan, the page shows a usage limit as soon as the service reports one together with when Orivon asks again and never a reset time, and Try again now lets the next call through
+  Why here:  Every other test uses fixtures of the two services. Only real accounts show the sign-in tab, the program found by the real installer on each system, the words the service gives at a spent limit, and that the page does not state a time the service did not
+  Setup:     A test build of this branch on Windows and macOS, a ChatGPT Plus or Pro account, Claude Code installed by its official installer and signed in with a Pro or Max plan, and enough use to reach a limit (or a plan whose limit is close)
+  Steps:     1. Press Add your ChatGPT plan, sign in in the tab that opens, and read the row. 2. Press Connect your Claude Code, read what the sheet found, and connect. 3. Use either until the service reports its limit, through a site or an AI agent, and read its row without reloading the page. 4. Wait for the limit to lift, press Try again now on the row, and make a call. 5. Disconnect the Claude Code and remove the plan, reading the question each time
+  Expected:  Steps 1 and 2: both rows say Subscription; the Claude Code row names the program's version; no password, token, e-mail or path is on the page. Step 3: the row reads Usage limit reached with a time at which Orivon asks again, and no sentence says when the plan resets. Step 4: the row reads Connected after the call. Step 5: each question says what it drops; the plan's removal signs the browser out at the service
+  Failure:   A time on the page that the service did not state as a reset: it was guessed. A plan still listed as Connected while the service refuses it: the health did not reach the row. An e-mail, an organisation or a path on the page: a field of the program's answer was shown
+  Evidence:  The page after each step on each system, and the service's own usage page next to the row in step 3
+  Status:    open
+````
+
+````
+PT-S11-08-5  The Models page lays out sixteen connections with long names and failures at small window sizes and large text on Windows and macOS
+  Added:     2026-11-06, S11-08, branch wip/int-S11-08
+  Check:     That with the most connections the browser keeps, names of the longest length, several of them failing with the longest words, the window at its smallest, text at 200 percent and the dark scheme, no row overlaps another, no word is cut at a side, the buttons stay reachable and the order buttons keep a target the size of a finger
+  Why here:  The visual tests use a window of one size and the fonts of the machine that made them; only the fonts of Windows and macOS, their text scaling and a real small window show the wrapping of the row and its health text
+  Setup:     A test build of this branch with sixteen connections added through the sheets (the maximum), names of eighty characters, a mix of failing, needs-sign-in and usage-limit rows, the window resized to its smallest and then maximised, text scaling 200 percent (Windows) or the largest font size (macOS)
+  Steps:     1. Open the Models page in the light scheme and scroll the whole list. 2. Do the same in the dark scheme. 3. At the smallest window, press Move up on the row at the bottom. 4. Open the Remove question on a row with the longest name. 5. Open each of the four sheets
+  Expected:  Steps 1 and 2: every row wraps inside the page, the health text goes under the name when there is no room, and there is no horizontal scroll. Step 3: the button can be pressed without a miss and the row moves. Step 4: the question is inside its row and its buttons are visible. Step 5: each sheet fits the window, scrolls inside the page and keeps Cancel and its main button reachable
+  Failure:   A word cut at a side or text under another row: the row does not wrap. A button the pointer cannot hit at 200 percent: the target is too small. A sheet taller than the window with its buttons out of reach: the sheet does not scroll
+  Evidence:  Screenshots of each step in both schemes on each system
+  Status:    open
+````
