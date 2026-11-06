@@ -26,15 +26,15 @@ function placed (fresh: IntegrationEntry, choice: BuiltInChoice | undefined): In
 }
 
 /** The place right after the nearest built-in of the same list that comes before `description` by its place and is in `rows` (the start when none is). */
-function afterNearest (rows: readonly IntegrationEntry[], builtIns: readonly NewBuiltIn[], description: NewBuiltIn): number | undefined {
-  if (description.position === undefined || !ONE_LIST_TYPES.has(description.type)) return description.position
+function afterNearest (rows: readonly IntegrationEntry[], builtIns: readonly NewBuiltIn[], description: NewBuiltIn): NewBuiltIn {
+  if (description.position === undefined || !ONE_LIST_TYPES.has(description.type)) return description
   const list = entriesOfType(rows, description.type)
   const before = builtIns.filter((each) => each.type === description.type && each.placeholder !== true && each.position !== undefined && each.position < (description.position as number))
   for (const each of before.sort((a, b) => (b.position as number) - (a.position as number))) {
     const index = list.findIndex((row) => row.id === each.id)
-    if (index >= 0) return index + 1
+    if (index >= 0) return { ...description, position: index + 1 }
   }
-  return 0
+  return { ...description, position: 0 }
 }
 
 const withoutPlace = ({ position: _, ...rest }: NewBuiltIn): NewBuiltIn => rest
@@ -65,7 +65,7 @@ export function withBuiltIns (entries: readonly IntegrationEntry[], builtIns: re
     else fresh.push(description)
   }
   for (const description of fresh) {
-    const added = add(rows, description.placeholder === true || !ordered.has(description.type) ? description : { ...description, position: afterNearest(rows, builtIns, description) })
+    const added = add(rows, description.placeholder === true || !ordered.has(description.type) ? description : afterNearest(rows, builtIns, description))
     if (added.ok) rows = [...added.entries]
   }
   return repaired(rows)
