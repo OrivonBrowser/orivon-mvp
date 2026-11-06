@@ -320,7 +320,12 @@ describe('the forgets owed to the node', () => {
       seed(dir, `{"version":1,"kept":["${SITE}"]}`)
       const parts = opened(dir)
       let answer: (reply: HostReplies['ipfs-pins']) => void = () => {}
-      const pins = vi.fn(async (): Promise<HostReplies['ipfs-pins']> => await new Promise((resolve) => { answer = resolve }))
+      let asked = false
+      const pins = vi.fn(async (): Promise<HostReplies['ipfs-pins']> => {
+        if (asked) return { ok: true, pins: [] }
+        asked = true
+        return await new Promise((resolve) => { answer = resolve })
+      })
       const lines = vi.spyOn(console, 'error').mockImplementation(() => {})
       const kept = createKeptInTheNode({ partitions: () => parts, listening: () => true, pins, unpin: vi.fn(), send: async () => ({ ok: true }) })
       const then = vi.fn()
