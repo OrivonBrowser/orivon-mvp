@@ -4,7 +4,7 @@
 
 import { defineProtocol } from '../protocol.js'
 import type { LoadSource, Protocol } from '../protocol.js'
-import { ResolutionError } from '../resolution/records.js'
+import { RESOLVER_TITLES, ResolutionError } from '../resolution/records.js'
 import type { NameResolver } from '../resolution/providers.js'
 import { ENS } from '../ens/descriptor.js'
 import { createEnsResolver } from '../ens/resolver.js'
@@ -114,9 +114,15 @@ export function feedIndexStore (initial: Readonly<Record<string, string>>, post:
 export function offResolver (reason: string): NameResolver {
   return {
     id: 'ens',
+    title: RESOLVER_TITLES.ens,
     namespaces: ['.eth'],
     resolve: async () => { throw new ResolutionError('unavailable', reason) }
   }
+}
+
+/** The ENS resolver of a host whose light client does not run: `over` the person's nodes while there are any, and `off`, which says why none can answer, when there are not. */
+export function ensOrOff (over: NameResolver, off: NameResolver, hasNodes: () => boolean): NameResolver {
+  return { id: 'ens', title: RESOLVER_TITLES.ens, namespaces: ['.eth'], unprovenAnswerBy: (outcome) => over.unprovenAnswerBy?.(outcome), resolve: async (host, signal, report) => await (hasNodes() ? over : off).resolve(host, signal, report) }
 }
 
 /** What the shell can change while the host runs. */
@@ -280,7 +286,7 @@ function startEns (config: HostConfig, deps: HostDeps, tunnel: RoutePace, nodes:
   const withoutLightClient = (why: string): { protocol: Protocol, lightClient: undefined, eth: EthSource } => {
     const off = offResolver(why)
     const over = resolverOver(undefined)
-    resolvers.push({ id: 'ens', namespaces: ['.eth'], unprovenAnswerBy: (outcome) => over.unprovenAnswerBy?.(outcome), resolve: async (host, signal) => await (nodes.hasNodes() ? over : off).resolve(host, signal) })
+    resolvers.push(ensOrOff(over, off, nodes.hasNodes))
     return { protocol: defineProtocol(ENS, { resolvers }), lightClient: undefined, eth: offEthSource(why) }
   }
   if (config.lightClient === undefined) return withoutLightClient(config.lightClientOff ?? 'Helios, the Ethereum light client, is not running, so no .eth name can be verified')

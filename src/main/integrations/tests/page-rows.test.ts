@@ -105,16 +105,60 @@ describe('pageList', () => {
     expect(groups.find((group) => group.key === 'IPFS_0_1')).toMatchObject({ empty: false, heading: 'IPFS · IPFS_0_1', kind: 'ordered' })
   })
 
-  it('does not call a code unserved when a row listed under another key answers it', () => {
-    const modules: readonly ModuleFacts[] = [{ code: 'ETH_PRICE_0_1', title: 'Ether price', kind: 'network-node' }, { code: 'BTC_PRICE_0_1', title: 'Bitcoin price', kind: 'network-node' }, { code: 'BTC_NET_0_1', title: 'Bitcoin network', kind: 'network-node', profiles: { READONLY: ['read'] } }]
-    const prices = seeded(builtIn('chainlink', 'network-node', 'ETH_PRICE_0_1', { name: 'Chainlink prices', provides: ['ETH_PRICE_0_1', 'BTC_PRICE_0_1'], note: 'through your Ethereum node' }))
-    const groups = pageList(prices, modules).groups
-    expect(groups.find((group) => group.key === 'BTC_PRICE_0_1')).toMatchObject({ empty: false, answeredBy: 'Chainlink prices' })
-    expect(groups.find((group) => group.key === 'BTC_NET_0_1_READONLY')).toMatchObject({ empty: true })
-    expect(groups.find((group) => group.key === 'ETH_PRICE_0_1')).not.toHaveProperty('answeredBy')
-    expect(pageList(prices, modules).rows[0]).toMatchObject({ note: 'through your Ethereum node' })
-    const off = prices.map((entry) => ({ ...entry, state: 'off' as const }))
-    expect(pageList(off, modules).groups.find((group) => group.key === 'BTC_PRICE_0_1')).toMatchObject({ empty: true })
+  describe('lists the rows that serve a code, under the code', () => {
+    const modules: readonly ModuleFacts[] = [
+      { code: 'ETH_NET_0_1', title: 'Ethereum network', kind: 'network-node', profiles: { READONLY: ['read'] } },
+      { code: 'ETH_PRICE_0_1', title: 'Ether price', kind: 'network-node' },
+      { code: 'BTC_PRICE_0_1', title: 'Bitcoin price', kind: 'network-node' },
+      { code: 'BTC_NET_0_1', title: 'Bitcoin network', kind: 'network-node', profiles: { READONLY: ['read'] } }
+    ]
+    const helios = builtIn('helios', 'network-node', 'ETH_NET_0_1_READONLY', { name: 'Helios', provides: ['ETH_NET_0_1_READONLY', 'ETH_NET_0_1'] })
+    const chainlink = builtIn('chainlink', 'network-node', 'ETH_PRICE_0_1', { name: 'Chainlink prices', provides: ['ETH_PRICE_0_1', 'BTC_PRICE_0_1'], note: 'through your Ethereum node' })
+    const esplora = builtIn('esplora', 'network-node', 'BTC_NET_0_1', { name: 'Esplora', provides: ['BTC_NET_0_1'] })
+    const servedBy = (list: ReturnType<typeof pageList>, key: string): unknown => list.groups.find((group) => group.key === key)?.servedBy
+
+    it('names the row stored under another key, for ETH_NET_0_1 and for BTC_PRICE_0_1, and keeps the module off the key it is stored under', () => {
+      const list = pageList(seeded(helios, chainlink), modules)
+      expect(list.groups.find((group) => group.key === 'ETH_NET_0_1')).toMatchObject({ empty: false, servedBy: [{ id: 'builtin:helios', key: 'ETH_NET_0_1_READONLY' }] })
+      expect(list.groups.find((group) => group.key === 'BTC_PRICE_0_1')).toMatchObject({ empty: false, servedBy: [{ id: 'builtin:chainlink', key: 'ETH_PRICE_0_1' }] })
+      expect(servedBy(list, 'ETH_NET_0_1_READONLY')).toEqual([])
+      expect(servedBy(list, 'ETH_PRICE_0_1')).toEqual([])
+      expect(list.rows.find((row) => row.id === 'builtin:chainlink')).toMatchObject({ note: 'through your Ethereum node' })
+    })
+
+    it('serves a read of a profile by a node of the module that states no profile, as the router does', () => {
+      const list = pageList(seeded(esplora), modules)
+      expect(list.groups.find((group) => group.key === 'BTC_NET_0_1_READONLY')).toMatchObject({ empty: false, servedBy: [{ id: 'builtin:esplora', key: 'BTC_NET_0_1' }] })
+      expect(servedBy(list, 'BTC_NET_0_1')).toEqual([])
+    })
+
+    it('lists a serving row beside the rows a group has of its own, once for each integration', () => {
+      const own = nodeDeclaration('mynode', ['ETH_NET_0_1'])
+      const list = pageList(seeded(helios, installed(own, 'ETH_NET_0_1', OTHER_ORIGIN)), modules)
+      expect(servedBy(list, 'ETH_NET_0_1')).toEqual([{ id: 'builtin:helios', key: 'ETH_NET_0_1_READONLY' }])
+      expect(servedBy(list, 'ETH_NET_0_1_READONLY')).toEqual([{ id: `${OTHER_ORIGIN}#mynode`, key: 'ETH_NET_0_1' }])
+    })
+
+    it('does not list a node as serving a key it has a row of, however many keys it is stored under', () => {
+      const both = nodeDeclaration('both', ['ETH_PRICE_0_1', 'BTC_PRICE_0_1'])
+      const list = pageList(seeded(installed(both, 'ETH_PRICE_0_1', OTHER_ORIGIN), installed(both, 'BTC_PRICE_0_1', OTHER_ORIGIN)), modules)
+      expect(servedBy(list, 'ETH_PRICE_0_1')).toEqual([])
+      expect(servedBy(list, 'BTC_PRICE_0_1')).toEqual([])
+    })
+
+    it('serves nothing from a row that is off or that Orivon turned off', () => {
+      const rows = seeded(helios, chainlink)
+      const off = rows.map((entry) => ({ ...entry, state: 'off' as const }))
+      expect(pageList(off, modules).groups.find((group) => group.key === 'BTC_PRICE_0_1')).toMatchObject({ empty: true, servedBy: [] })
+      const revoked = pageList(rows, modules, defaultHealth, (entry) => entry.id === 'builtin:chainlink' ? 'It sent addresses away.' : undefined)
+      expect(revoked.groups.find((group) => group.key === 'BTC_PRICE_0_1')).toMatchObject({ empty: true, servedBy: [] })
+      expect(revoked.groups.find((group) => group.key === 'ETH_NET_0_1')).toMatchObject({ empty: false })
+    })
+
+    it('leaves a code nothing serves as an empty group', () => {
+      const list = pageList(seeded(chainlink), modules)
+      expect(list.groups.find((group) => group.key === 'BTC_NET_0_1_READONLY')).toMatchObject({ empty: true, servedBy: [] })
+    })
   })
 
   it('words the keys of an installed Account from its descriptors, and leaves a built-in its own words', () => {

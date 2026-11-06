@@ -1,0 +1,88 @@
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { App } from 'electron'
+
+// Everything the subsystem reaches is replaced by a stub that does nothing, except the registry that publishes what it builds and the store of the
+// releases owed: the subject is what the subsystem gives the install, and when it asks it to release what a site is owed.
+const built = vi.hoisted(() => ({ deps: undefined as undefined | Record<string, unknown>, calls: [] as string[] }))
+
+vi.mock('electron', () => ({ session: { defaultSession: { webRequest: { onHeadersReceived: vi.fn(), onBeforeRequest: vi.fn(), onBeforeSendHeaders: vi.fn() } } } }))
+vi.mock('../../shell/question/ask-question.js', () => ({ askQuestion: vi.fn() }))
+vi.mock('../../dev/dev-integration-install.js', () => ({ installIntegrationHostSeam: vi.fn(), testBuildInvokeFor: vi.fn() }))
+vi.mock('../../dev/eth-resolver.js', () => ({ isDevEthName: vi.fn() }))
+vi.mock('../../browsing/score-provider-client.js', () => ({ netFetchJson: vi.fn() }))
+vi.mock('../../consent/ask-caller.js', () => ({ askCaller: vi.fn() }))
+vi.mock('../../integration-host/installed-host-spec.js', () => ({ addedLibraries: vi.fn() }))
+vi.mock('../../integration-host/node-hosting.js', () => ({ createNodeHosting: vi.fn(() => ({})) }))
+vi.mock('../../integrations/integration-bundles.js', () => ({ bundlesNamedBy: vi.fn(), createIntegrationBundles: vi.fn(() => ({ settle: async () => {} })) }))
+vi.mock('../../integrations/publisher-reader.js', () => ({ createPublisherReader: vi.fn(() => ({})) }))
+vi.mock('../../integrations/restore-standards.js', () => ({ restoreInstalledStandards: vi.fn(async () => { built.calls.push('standards restored') }) }))
+vi.mock('../../dashboard/widget-entries.js', () => ({ createWidgetAdder: vi.fn(() => ({})) }))
+vi.mock('../../standards/hosted-providers.js', () => ({ hostedChannelsOf: vi.fn() }))
+vi.mock('../../verifier/verifier-subsystem.js', () => ({ forgetCodeFiles: vi.fn(), verifierDnslinkValues: vi.fn(), verifierNameOwner: vi.fn() }))
+vi.mock('../../standards/decoder-host/decoder-host-launch.js', () => ({ createDecoderHost: vi.fn() }))
+vi.mock('../../standards/decoder-runner.js', () => ({ createDecoderRunner: vi.fn() }))
+vi.mock('../../../protocols/builtin.js', () => ({ BUILTIN_ADDRESSES: { routedSuffixes: () => [] } }))
+vi.mock('../../pages/app-domain.js', () => ({ relaunchBrowser: vi.fn() }))
+vi.mock('../../../loader/electron/fetch.js', () => ({ electronFetch: vi.fn() }))
+vi.mock('../../../loader/electron/resolve.js', () => ({ electronResolveHost: vi.fn() }))
+vi.mock('../../verifier/test-seam.js', () => ({ firstLookDelayMs: (ms: number) => ms, updateWatchMs: () => undefined }))
+vi.mock('../dialog-caller.js', () => ({ dialogCallerFor: vi.fn() }))
+vi.mock('../site-extensions.js', () => ({ siteExtensionsOf: vi.fn() }))
+vi.mock('../../../trust/score-provider.js', () => ({ connectionIdOf: vi.fn() }))
+vi.mock('../integration-install-test-hook.js', () => ({ installIntegrationInstallTestHook: vi.fn() }))
+vi.mock('../update-watch.js', () => ({ INTEGRATION_CHECK_MS: 1, startUpdateWatch: vi.fn() }))
+vi.mock('../../wallet/crypto-replace-seat.js', () => ({ seatedCryptoReplace: vi.fn() }))
+vi.mock('../../integrations/integration-install.js', () => ({
+  createIntegrationInstall: vi.fn((deps: Record<string, unknown>) => {
+    built.deps = deps
+    return { releaseLeftovers: async () => { built.calls.push('leftovers released'); return [] } }
+  })
+}))
+
+const { integrationInstallSubsystem } = await import('../integration-install-subsystem.js')
+const { createSubsystemContext, publishBroker, publishIntegrations, publishLoader, publishStandards } = await import('../../registry.js')
+const { RELEASES_OWED_FILE } = await import('../../integrations/releases-owed.js')
+
+const folders: string[] = []
+afterEach(() => { built.deps = undefined; built.calls.length = 0; for (const made of folders.splice(0)) rmSync(made, { recursive: true, force: true }) })
+
+function started (privateSession: boolean) {
+  const userData = mkdtempSync(join(tmpdir(), 'orivon-subsystem-'))
+  folders.push(userData)
+  const ctx = createSubsystemContext({ getPath: () => userData } as unknown as App, privateSession)
+  publishIntegrations(ctx, { grants: { list: () => [] } } as never)
+  publishLoader(ctx, {} as never)
+  publishStandards(ctx, { view: {}, registry: {} } as never)
+  publishBroker(ctx, {} as never)
+  return { ctx, userData }
+}
+
+describe('the integration install subsystem', () => {
+  it('asks the install to release what sites are owed once it is published and the standards are put back, and never before', async () => {
+    const { ctx } = started(false)
+    const publishedAtRelease: boolean[] = []
+    const { createIntegrationInstall } = await import('../../integrations/integration-install.js')
+    vi.mocked(createIntegrationInstall).mockImplementationOnce(((deps: Record<string, unknown>) => {
+      built.deps = deps
+      return { releaseLeftovers: async () => { publishedAtRelease.push(ctx.integrationInstall !== undefined); built.calls.push('leftovers released'); return [] } }
+    }) as never)
+    await integrationInstallSubsystem.afterReady?.(ctx)
+    expect(built.calls).toEqual(['standards restored', 'leftovers released'])
+    expect(publishedAtRelease).toEqual([true])
+  })
+
+  it('gives the install the list of releases owed, kept in the profile, and in a private session one that writes nothing', async () => {
+    const normal = started(false)
+    await integrationInstallSubsystem.afterReady?.(normal.ctx)
+    const owed = built.deps?.['owed'] as { add: (origin: string) => void }
+    owed.add('https://a.example')
+    expect(existsSync(join(normal.userData, 'integrations', RELEASES_OWED_FILE))).toBe(true)
+    const private_ = started(true)
+    await integrationInstallSubsystem.afterReady?.(private_.ctx)
+    ;(built.deps?.['owed'] as { add: (origin: string) => void }).add('https://a.example')
+    expect(existsSync(join(private_.userData, 'integrations', RELEASES_OWED_FILE))).toBe(false)
+  })
+})

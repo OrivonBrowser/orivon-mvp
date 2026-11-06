@@ -173,4 +173,8 @@ describe('the ipns:// resolver, for a DNS name', () => {
     await ipfsOver!.resolve(V1, new AbortController().signal)
     expect(rig.asked).toEqual([])
   })
+
+  it('goes by the kind of address on the loading screen', () => {
+    expect([ipfs?.title, ipns?.title]).toEqual(['IPFS', 'IPNS'])
+  })
 })

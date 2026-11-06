@@ -5,7 +5,8 @@
 import type { Broker } from '../../broker/broker-contracts.js'
 import { restoreListGrant } from '../dashboard/dashboard-commands.js'
 import { holdsListGrant } from '../dashboard/list-grant.js'
-import { installedFrom, providedBy } from '../integrations/install-entry-points.js'
+import { installedFrom, libraryIdsOf, providedBy } from '../integrations/install-entry-points.js'
+import type { IntegrationInstall } from '../integrations/integration-install.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { Connections } from '../wallet/connections.js'
 import { dashboardHeldStep, integrationsStep, keptDashboardStep, keptFilesStep, releasedStep, removedConnectionsStep, removedFilesStep, walletConnectionsStep } from './delete-site-data.js'
@@ -28,6 +29,39 @@ export interface IntegrationStepsDeps {
   readonly remove: (id: string) => Promise<IntegrationRemoval>
   /** Lets go of what a site keeps only while it has an integration here, once none is left. */
   readonly releaseIfLast: (origin: string) => Promise<Release>
+}
+
+/**
+ * The removal and the release a Delete asks of the install service, for `libraries`: the ones the Delete question named. The service is read when
+ * it is asked, since it is published after the shell exists; a build that has none removes nothing and leaves the site as it is.
+ */
+export function installBackedDeps (install: () => Pick<IntegrationInstall, 'remove' | 'releaseIfLast'> | undefined, libraries: ReadonlySet<string>): Pick<IntegrationStepsDeps, 'remove' | 'releaseIfLast'> {
+  return {
+    remove: async (id) => await install()?.remove(id, libraries) ?? { ok: false, reason: 'not available' },
+    releaseIfLast: async (origin) => await install()?.releaseIfLast(origin, libraries) ?? 'stays'
+  }
+}
+
+/**
+ * The libraries a Delete request may name: those it names that the site holds now, so a page can never name a library of another site, an
+ * integration, or an id the browser did not show for this site. A private window holds none.
+ */
+export function namedLibraries (integrations: Pick<IntegrationsService, 'entries' | 'privateSession'> | undefined, origin: string, named: readonly string[]): ReadonlySet<string> {
+  if (integrations === undefined) return new Set()
+  const held = libraryIdsOf(integrations, origin)
+  return new Set(named.filter((id) => held.has(id)))
+}
+
+/**
+ * The shared copies (by hash) of the libraries a Delete leaves installed, which the step that forgets the site's use of shared libraries spares: all of
+ * them while an integration of the site stays, and otherwise those the question did not name. A private window holds none.
+ */
+export function sparedCopies (integrations: Pick<IntegrationsService, 'entries' | 'privateSession'> | undefined, origin: string, chosen: readonly string[], libraries: ReadonlySet<string>): ReadonlySet<string> {
+  if (integrations === undefined || integrations.privateSession) return new Set()
+  const rows = installedFrom(integrations.entries(), origin)
+  const stays = rows.some((row) => row.type !== 'library' && !chosen.includes(row.id))
+  const copies = rows.flatMap((row) => row.type === 'library' && row.declaration?.type === 'library' && (stays || !libraries.has(row.id)) ? [row.declaration.hash] : [])
+  return new Set(copies)
 }
 
 export interface IntegrationSteps {

@@ -322,6 +322,16 @@ export type {
 export type { OrivonApp, OrivonSite, CapabilityRequest } from './app.js'
 export type { OrivonTrust, WebsiteScore } from './trust.js'
 export type {
+  OrivonMarkAttributes,
+  MarkId,
+  MarkSize,
+  MarkGrade,
+  AddedMark,
+  MarkResult,
+  MarkEventMap
+} from './mark.js'
+export { MARK_LIMITS } from './mark.js'
+export type {
   PaymentAmount,
   PaymentAccept,
   PaymentRequest,
@@ -385,6 +395,7 @@ export interface IntegrationCallContext {
   readonly deadlineAt: number
   readonly signal: AbortSignal
   readonly use: OrivonUse
+  readonly progress: (detail: string, fraction?: number) => void
 }
 export type IntegrationFunction = (
   context: IntegrationCallContext,
@@ -826,6 +837,33 @@ export type CapabilityKind =
   | 'secrets'
   | 'trust.score'
   | 'devices.hid'
+== mark.ts
+export interface OrivonMarkAttributes {
+  readonly of: string
+  readonly mark?: MarkId
+  readonly size?: MarkSize
+}
+export type MarkId = string
+export type MarkSize = 's' | 'm'
+export type MarkGrade = 'web3' | 'web25' | 'web2' | 'unscored'
+export interface AddedMark {
+  readonly id: MarkId
+  readonly label: string
+}
+export interface MarkResult {
+  readonly graded: MarkGrade
+  readonly level?: 1 | 2 | 3 | 4
+  readonly provider?: string
+  readonly providerMarks?: readonly AddedMark[]
+}
+export interface MarkEventMap {
+  readonly 'orivon-mark-change': CustomEvent<MarkResult>
+}
+export const MARK_LIMITS = {
+  subjectChars: 2048,
+  idChars: 24,
+  perDocument: 64
+} as const
 == net-options.ts
 export interface ConnectOptions {
   readonly host: string
@@ -913,8 +951,10 @@ export const USE_LIMITS = {
   inFlightPerCode: 16
 } as const
 == trust.ts
+import type { MarkResult } from './mark.js'
 export interface OrivonTrust {
   websiteScore(address: string): Promise<WebsiteScore>
+  mark(of: string): Promise<MarkResult>
 }
 export interface WebsiteScore {
   readonly provider: string | null
