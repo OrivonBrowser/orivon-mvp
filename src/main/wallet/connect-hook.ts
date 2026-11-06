@@ -14,7 +14,8 @@ export function publishWallet (published: { readonly connect: WalletConnect, rea
 }
 
 export const walletConnect: WalletConnect = {
-  offer: async (...asked) => await connect?.offer(...asked)
+  offer: async (...asked) => await connect?.offer(...asked),
+  marksUnknown: (principal) => connect?.marksUnknown(principal) ?? false
 }
 
 export const walletSite: WalletSite = {

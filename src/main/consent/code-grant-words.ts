@@ -170,8 +170,6 @@ export const ALLOW_ON_THIS_SITE = 2
 
 /** What the wallet adds to the question of a wallet code (`../wallet/wallet-connect.ts`): the address the site would be given, the switch for an address of its own and the lists the address may come from. */
 export interface WalletAdditions {
-  /** An answer cannot be remembered, because what the person switched off could not be read: the question offers this time only. */
-  readonly thisTimeOnly?: boolean
   readonly lines: readonly string[]
   readonly separateLabel: string
   readonly lists?: { readonly offers: ReadonlyArray<{ readonly id: string, readonly label: string, readonly address: string | null }>, readonly selected: string }
@@ -189,10 +187,11 @@ const THIS_TIME_ONLY_NOTE = 'Orivon could not read which connections you switche
  * The question as the panel is asked it: the origin and the asker's score beside it, the rows, the lines under the message and the three
  * buttons. `display` is the origin as `./grant-prompt-origin.ts` formats it, and `extensions` the enabled extensions that reach the site.
  * A wallet code adds its address line, the switch for an address of its own and, when more than one list is on, the list to take it from.
+ * With `thisTimeOnly`, which the prompt sets while what the person switched off for the asker is not known, no answer is remembered: the question has no
+ * Allow on this site, and says why.
  */
-export function codeGrantQuestion (display: string, content: CodeGrantContent, softening: SofteningAnswer, extensions: readonly string[], wallet?: WalletAdditions): QuestionSpec {
+export function codeGrantQuestion (display: string, content: CodeGrantContent, softening: SofteningAnswer, extensions: readonly string[], wallet?: WalletAdditions, thisTimeOnly = false): QuestionSpec {
   const picked = wallet?.accounts
-  const thisTimeOnly = wallet?.thisTimeOnly === true
   const note = [extensionsOnSiteLine(extensions), picked !== undefined ? ACCOUNTS_NOTE : wallet?.lists === undefined ? undefined : LISTS_NOTE, thisTimeOnly ? THIS_TIME_ONLY_NOTE : undefined].filter((line): line is string => line !== undefined)
   const detail = note.length === 0 ? undefined : note.join('\n')
   const facts = [...warningFacts(softening.warnings ?? []), ...(wallet?.lines ?? []), ...(content.softened ? [softenedLine(display, softening.badge)] : [])]

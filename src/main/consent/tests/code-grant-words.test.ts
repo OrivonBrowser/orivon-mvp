@@ -189,10 +189,11 @@ describe('describeCodeGrant words', () => {
 
   it('offers only Not now and Only this time, with the reason, when an answer cannot be remembered', () => {
     const content = describe_(plan(code('ETH_0_1', [group('addresses', 2)])), level4)
-    const spec = normaliseSpec(codeGrantQuestion('bisq.eth', content, { level: 4, badge: { level: 4, by: 'Attila' } }, [], { thisTimeOnly: true, lines: [], separateLabel: 'Separate' }))
+    const spec = normaliseSpec(codeGrantQuestion('bisq.eth', content, { level: 4, badge: { level: 4, by: 'Attila' } }, [], { lines: [], separateLabel: 'Separate' }, true))
     expect(spec.buttons).toEqual(['Not now', 'Only this time'])
     expect(spec.guarded).toEqual([1])
     expect(spec.detail).toContain('this time only')
+    expect(normaliseSpec(codeGrantQuestion('bisq.eth', content, { level: 4, badge: { level: 4, by: 'Attila' } }, [], undefined, true)).buttons).toEqual(['Not now', 'Only this time'])
     const plain = normaliseSpec(codeGrantQuestion('bisq.eth', content, { level: 4, badge: { level: 4, by: 'Attila' } }, [], { lines: [], separateLabel: 'Separate' }))
     expect(plain.buttons).toEqual(['Not now', 'Only this time', 'Allow on this site'])
   })

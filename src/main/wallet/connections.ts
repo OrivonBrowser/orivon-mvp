@@ -8,19 +8,28 @@
 // triage's per-caller choice (`triage-store.ts`), and whether it is connected is the broker's grants: a second copy of either
 // could only drift. Kept in `<userData>/wallet/connections.json`, written whole and atomically, and in memory alone when no folder
 // is given (a private session) and for a page whose grants are not written to disk either (this computer, plain `http`).
-import { readFileSync, renameSync, mkdirSync } from 'node:fs'
+//
+// A mark the person made is never undone by what this build cannot read. A record it cannot read stays in the file as written through
+// every save and never acts; the sites it may name (every site, when it names none that can be told) have marks that are not known,
+// and `marksUnknown` says so. A file that is not one it reads at all is copied aside, left as it is and not written over.
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
+import { isolationKeyFromUrl } from '../../broker/policy/origin.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import { isGroupId, parseStandardCode } from '../../broker/policy/standard-code.js'
 import { MAX_CHOICES, forgetSite, isChoicePrincipal } from '../../wallet/address-groups.js'
 import type { TriageState } from '../../wallet/address-groups.js'
+import { NO_KEPT, composeKept, scanKept, writtenList } from '../integrations/kept-list.js'
+import type { Kept, KeptLayout, KeptShape } from '../integrations/kept-list.js'
+import { isRecord, readStoredFile } from '../integrations/stored-file.js'
+import { unknownMembers } from '../integrations/unread-rows.js'
 import { isLocalPrincipal } from './triage-store.js'
 import type { TriageStore } from './triage-store.js'
 
 export const CONNECTIONS_FILE = 'connections.json'
-export const CONNECTIONS_ASIDE_PREFIX = `${CONNECTIONS_FILE}.unreadable-`
 const FILE_VERSION = 1
+const FILE_KEYS: ReadonlySet<string> = new Set(['version', 'records'])
 
 /** How the connection was made: the person answered the question, or the site's Level 4 score made it without one. */
 export type ConnectionHow = 'asked' | 'level-4'
@@ -40,7 +49,7 @@ export interface ConnectionsOptions {
   readonly triage: Pick<TriageStore, 'state' | 'edit'>
   readonly now?: () => number
   readonly log?: (message: string) => void
-  /** Told when the file could be neither read nor set aside, and again each time a Delete is refused for it. */
+  /** Told when the file is left as it is, or holds records this build cannot read, and again each time a Delete is refused for the first. */
   readonly noteProblem?: (problem: ConnectionsProblem) => void
 }
 
@@ -54,6 +63,11 @@ export interface ConnectionsProblem {
 /** The words of a report when the file is left as it is. */
 export const CONNECTIONS_BLOCKED_WORDS = 'Orivon could not read the file that says which wallet connections you switched off, so it asks about every site again, keeps an answer for this time only, and leaves the file as it is.'
 
+/** The words of a report when the file holds records this build cannot read: how many, and what it does about them. */
+export function connectionsKeptWords (count: number): string {
+  return `Orivon keeps ${String(count)} ${count === 1 ? 'record' : 'records'} of the wallet connections file that it cannot read, as ${count === 1 ? 'it is' : 'they are'}, asks again about the sites ${count === 1 ? 'it' : 'they'} may name, and keeps those answers for this time only.`
+}
+
 export interface Connections {
   get: (principal: string, code: string) => ConnectionRecord | undefined
   list: () => readonly ConnectionRecord[]
@@ -65,8 +79,8 @@ export interface Connections {
   switchOn: (principal: string, code: string, group: string) => void
   /** Whether `group` of `code` is taken back from the caller. */
   isSwitchedOff: (principal: string, code: string, group: string) => boolean
-  /** Whether what the person switched off is not known, because the file that holds it could be neither read nor set aside. `isSwitchedOff` then says false for everything, which is not an answer. */
-  marksUnknown: () => boolean
+  /** Whether what the person switched off for `principal` is not known: the file was not read, or a record it holds that this build cannot read may name `principal`. `isSwitchedOff` can then say false for what is switched off, which is not an answer. */
+  marksUnknown: (principal: string) => boolean
   /**
    * Delete for one site: its records, its marks and its per-site address choices, and those of the integrations it brought, except the principals in `keeping` (integrations
    * that stay in the browser). Throws when the choices could not be forgotten or the file was not read, and then forgets nothing.
@@ -79,7 +93,7 @@ export interface Connections {
   onChange: (listener: () => void) => () => void
 }
 
-const KEYS = ['principal', 'code', 'connectedAt', 'how', 'switchedOff']
+const KEYS: ReadonlySet<string> = new Set(['principal', 'code', 'connectedAt', 'how', 'switchedOff'])
 const MAX_MARKED_GROUPS = 32
 
 function readMarks (value: unknown): readonly string[] | undefined {
@@ -89,11 +103,10 @@ function readMarks (value: unknown): readonly string[] | undefined {
   return value as string[]
 }
 
+/** The record an item of the file is, or undefined when this build cannot read it. A key it does not know does not stop the rest being read: `shape.known` carries it. */
 function readRecord (value: unknown): ConnectionRecord | undefined {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
-  const raw = value as Record<string, unknown>
-  if (Object.keys(raw).some((key) => !KEYS.includes(key))) return undefined
-  const { principal, code, connectedAt, how, switchedOff } = raw
+  if (!isRecord(value)) return undefined
+  const { principal, code, connectedAt, how, switchedOff } = value
   if (!isChoicePrincipal(principal) || parsePrincipal(principal) === null) return undefined
   if (typeof code !== 'string' || parseStandardCode(code) === null) return undefined
   if (typeof connectedAt !== 'number' || !Number.isFinite(connectedAt) || (how !== 'asked' && how !== 'level-4')) return undefined
@@ -101,56 +114,82 @@ function readRecord (value: unknown): ConnectionRecord | undefined {
   return marks === undefined ? undefined : { principal, code, connectedAt, how, switchedOff: marks }
 }
 
-/** The records a file holds, or undefined when it is not a file this code wrote. */
-export function parseConnections (raw: unknown): readonly ConnectionRecord[] | undefined {
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined
-  const top = raw as Record<string, unknown>
-  if (top['version'] !== FILE_VERSION || Object.keys(top).length !== 2 || !Array.isArray(top['records']) || top['records'].length > MAX_CHOICES) return undefined
-  const records = top['records'].map(readRecord)
-  if (records.some((record) => record === undefined)) return undefined
-  const seen = new Set<string>()
-  for (const record of records as ConnectionRecord[]) {
-    const key = `${record.principal}\n${record.code}`
-    if (seen.has(key)) return undefined
-    seen.add(key)
-  }
-  return records as ConnectionRecord[]
+const keyOf = (principal: string, code: string): string => `${principal}\n${code}`
+
+const shape: KeptShape<ConnectionRecord> = {
+  read: readRecord,
+  keyOf: (record) => keyOf(record.principal, record.code),
+  known: KEYS,
+  write: (record) => JSON.stringify(record),
+  limit: { max: MAX_CHOICES, keep: 'last' }
 }
 
-/** What a file held, and, when a file is there that could be neither read nor set aside, why nothing is written over it. */
+/** Who a principal in a kept record names: a site, or one of a site's integrations, as the origin it says it has. `principal` is the principal exactly as this build spells it, when the record spells it so. */
+interface Named {
+  readonly kind: 'site' | 'integration' | 'other'
+  readonly key: string
+  readonly principal: string | undefined
+}
+
+/** The caller a principal text names, in any spelling of its origin; undefined when it names none that can be told. */
+function namedBy (text: unknown): Named | undefined {
+  if (typeof text !== 'string') return undefined
+  const parsed = parsePrincipal(text)
+  if (parsed?.kind === 'site' || parsed?.kind === 'integration') return { kind: parsed.kind, key: parsed.origin, principal: text }
+  if (parsed !== null) return { kind: 'other', key: text, principal: text }
+  if (text.startsWith('integration:')) {
+    const rest = text.slice('integration:'.length)
+    const origin = isolationKeyFromUrl(rest.includes('#') ? rest.slice(0, rest.indexOf('#')) : rest)
+    return origin === null ? undefined : { kind: 'integration', key: origin, principal: undefined }
+  }
+  if (text.startsWith('internal:') || text.includes('#')) return undefined
+  const origin = isolationKeyFromUrl(text)
+  return origin === null ? undefined : { kind: 'site', key: origin, principal: undefined }
+}
+
+/** Whether a record that names `held` may stand for `asker`. An integration is told from its siblings only when both are spelled exactly. */
+function mayBe (held: Named, asker: Named): boolean {
+  if (held.kind !== asker.kind || held.key !== asker.key) return false
+  return held.kind !== 'integration' || held.principal === undefined || asker.principal === undefined || held.principal === asker.principal
+}
+
+/** What a kept item of the file says: who it names, the code it says it has, and whether this build could read it all the same (a repeat, or one past the most it holds). */
+interface KeptNote {
+  readonly named: Named | undefined
+  readonly code: string | undefined
+  readonly readable: boolean
+}
+
+function noteOf (kept: Kept): KeptNote {
+  let value: unknown
+  try {
+    value = JSON.parse(kept.text)
+  } catch {
+    return { named: undefined, code: undefined, readable: false }
+  }
+  const item = isRecord(value) ? value : {}
+  return { named: namedBy(item['principal']), code: typeof item['code'] === 'string' ? item['code'] : undefined, readable: readRecord(value) !== undefined }
+}
+
+/** What a file held, and, when it is a file that could not be used, why nothing is written over it. */
 interface Loaded {
   readonly records: ConnectionRecord[]
+  readonly layout: KeptLayout
   readonly blocked?: string
 }
 
-function load (dir: string, now: () => number, log: (message: string) => void): Loaded {
-  const path = join(dir, CONNECTIONS_FILE)
-  let text: string
-  try {
-    text = readFileSync(path, 'utf8')
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { records: [] }
-    const blocked = `the site connections could not be read: ${(error as Error).message}`
+function load (dir: string, log: (message: string) => void): Loaded {
+  const read = readStoredFile(join(dir, CONNECTIONS_FILE), FILE_VERSION, log, { list: 'records' })
+  if (read.kind === 'absent') return { records: [], layout: NO_KEPT }
+  if (read.kind === 'unreadable') {
+    const blocked = read.kept
+      ? 'the site connections file is not one this version reads; a copy of it was kept beside it'
+      : 'the site connections file could not be read, or is not one this version reads and no copy of it could be made'
     log(`[wallet] ${blocked}`)
-    return { records: [], blocked }
+    return { records: [], layout: NO_KEPT, blocked }
   }
-  let parsed: readonly ConnectionRecord[] | undefined
-  try {
-    parsed = parseConnections(JSON.parse(text))
-  } catch {
-    parsed = undefined
-  }
-  if (parsed !== undefined) return { records: [...parsed] }
-  const aside = `${CONNECTIONS_ASIDE_PREFIX}${String(now())}`
-  try {
-    renameSync(path, join(dir, aside))
-    log(`[wallet] the site connections file was not one this version wrote, and was kept as ${aside}`)
-    return { records: [] }
-  } catch (error) {
-    const blocked = `the site connections file could not be set aside: ${(error as Error).message}`
-    log(`[wallet] ${blocked}`)
-    return { records: [], blocked }
-  }
+  const scanned = scanKept(shape, writtenList(read.file['records'] as unknown[], read.text, 'records'), unknownMembers(undefined, read.text, FILE_KEYS))
+  return { records: scanned.records, layout: scanned.layout }
 }
 
 const sameCaller = (record: ConnectionRecord, principal: string, code: string): boolean => record.principal === principal && record.code === code
@@ -167,38 +206,68 @@ function withoutChoices (state: TriageState, drop: (principal: string) => boolea
   return [...new Set(state.choices.map((choice) => choice.principal))].filter(drop).reduce(forgetSite, state)
 }
 
+/** What a Delete or Clear data forgets: the principals of the records it can read, and who a kept record names. */
+interface Forgetting {
+  readonly principal: (principal: string) => boolean
+  readonly named: (named: Named) => boolean
+}
+
 export function createConnections (options: ConnectionsOptions): Connections {
   const log = options.log ?? ((message: string) => { console.warn(message) })
   const now = options.now ?? Date.now
   const { dir, triage } = options
-  const loaded: Loaded = dir === undefined ? { records: [] } : load(dir, now, log)
+  const loaded: Loaded = dir === undefined ? { records: [], layout: NO_KEPT } : load(dir, log)
+  const { blocked } = loaded
   let records: ConnectionRecord[] = loaded.records
+  /** Where the items of the file that are not records stand among the ones that are, and the members of the file this build does not know. */
+  let layout: KeptLayout = loaded.layout
+  let noted: { readonly of: KeptLayout, readonly notes: readonly KeptNote[] } | undefined
   const listeners = new Set<() => void>()
   let told = false
 
+  /** What each item kept says, in the order `layout.kept` has them. */
+  function notes (): readonly KeptNote[] {
+    if (noted?.of !== layout) noted = { of: layout, notes: layout.kept.map(noteOf) }
+    return noted.notes
+  }
+
   function note (): void {
-    if (loaded.blocked === undefined) return
-    options.noteProblem?.({ summary: CONNECTIONS_BLOCKED_WORDS, code: 'connections-blocked', detail: loaded.blocked })
+    if (blocked === undefined) return
+    options.noteProblem?.({ summary: CONNECTIONS_BLOCKED_WORDS, code: 'connections-blocked', detail: blocked })
   }
   note()
+  if (blocked === undefined && layout.kept.length > 0) {
+    const unreadable = notes().filter((each) => !each.readable).length
+    const untold = notes().filter((each) => each.named === undefined).length
+    options.noteProblem?.({ summary: connectionsKeptWords(layout.kept.length), code: 'connections-kept', detail: `${String(layout.kept.length)} kept as written: ${String(unreadable)} cannot be read, ${String(layout.kept.length - unreadable)} repeat a caller and code or lie past the most held, ${String(untold)} name no site that can be told` })
+  }
+
+  /** Whether an item this build cannot read says it is the record of `principal` and `code`: a record of that caller and code is then held in memory and not written beside it. */
+  function keepsCaller (principal: string, code: string): boolean {
+    const asker = namedBy(principal)
+    return asker !== undefined && notes().some((each) => !each.readable && each.code === code && each.named !== undefined && mayBe(each.named, asker))
+  }
 
   /** A Delete or Clear data that cannot see the file cannot say what it forgot: it throws, before anything is forgotten, so it is reported and never counted as done. */
   function mustBeRead (): void {
-    if (loaded.blocked === undefined) return
+    if (blocked === undefined) return
     note()
-    throw new Error(`${loaded.blocked}, so nothing was forgotten`)
+    throw new Error(`${blocked}, so nothing was forgotten`)
   }
 
   /** Never throws: what is held in memory stands for this run, and a disk that refuses must not undo the person's switch. */
   function save (): void {
-    if (loaded.blocked !== undefined) {
-      if (!told) log(`[wallet] ${loaded.blocked}, so nothing is written over it and a change holds for this run only`)
+    if (blocked !== undefined) {
+      if (!told) log(`[wallet] ${blocked}, so nothing is written over it and a change holds for this run only`)
       told = true
     } else if (dir !== undefined) {
       try {
         mkdirSync(dir, { recursive: true, mode: 0o700 })
-        const kept = records.filter((record) => !isLocalPrincipal(record.principal))
-        writeFileAtomic(join(dir, CONNECTIONS_FILE), `${JSON.stringify({ version: FILE_VERSION, records: kept })}\n`, 0o600)
+        const kept = records.filter((record) => !isLocalPrincipal(record.principal) && !keepsCaller(record.principal, record.code))
+        const composed = composeKept(shape, kept, layout)
+        const rest = layout.top === '' ? '' : `,${layout.top}`
+        writeFileAtomic(join(dir, CONNECTIONS_FILE), `{"version":${String(FILE_VERSION)},"records":[${composed.parts.join(',')}]${rest}}\n`, 0o600)
+        layout = composed.layout
       } catch (error) {
         log(`[wallet] the site connections could not be saved: ${(error as Error).message}`)
       }
@@ -215,12 +284,20 @@ export function createConnections (options: ConnectionsOptions): Connections {
     if (!edit.ok) throw new Error(`the address choices could not be forgotten: ${edit.reason}`)
   }
 
-  function forgetWhere (goes: (principal: string) => boolean): void {
+  /** Everything under what goes: the records, the address choices, and the items kept that name it, readable or not. Only an item that names nothing that goes stays. */
+  function forgetWhere (goes: Forgetting): void {
     mustBeRead()
-    forgetChoices(goes)
+    forgetChoices(goes.principal)
     const before = records.length
-    records = records.filter((record) => !goes(record.principal))
-    if (records.length !== before) save()
+    records = records.filter((record) => !goes.principal(record.principal))
+    const held = notes()
+    const staying = layout.kept.filter((_, at) => {
+      const named = held[at]?.named
+      return named === undefined || !goes.named(named)
+    })
+    const dropped = layout.kept.length - staying.length
+    if (dropped > 0) layout = { ...layout, kept: staying }
+    if (records.length !== before || dropped > 0) save()
   }
 
   return {
@@ -232,7 +309,13 @@ export function createConnections (options: ConnectionsOptions): Connections {
       save()
     },
     isSwitchedOff: (principal, code, group) => records.find((record) => sameCaller(record, principal, code))?.switchedOff.includes(group) === true,
-    marksUnknown: () => loaded.blocked !== undefined,
+    marksUnknown (principal) {
+      if (blocked !== undefined) return true
+      const held = notes()
+      if (held.length === 0) return false
+      const asker = namedBy(principal)
+      return asker === undefined || held.some((each) => each.named === undefined || mayBe(each.named, asker))
+    },
     switchOff (principal, code, group) {
       if (!isChoicePrincipal(principal) || parseStandardCode(code) === null || !isGroupId(group)) return
       const held = records.find((record) => sameCaller(record, principal, code))
@@ -248,17 +331,17 @@ export function createConnections (options: ConnectionsOptions): Connections {
       save()
     },
     forget (origin, keeping = []) {
-      forgetWhere((principal) => belongsToOrigin(principal, origin) && !keeping.includes(principal))
+      const staysInside = (named: Named): boolean => named.kind === 'integration' && (named.principal === undefined ? keeping.some((kept) => kept.startsWith(integrationPrefix(origin))) : keeping.includes(named.principal))
+      forgetWhere({
+        principal: (principal) => belongsToOrigin(principal, origin) && !keeping.includes(principal),
+        named: (named) => (named.kind === 'site' || named.kind === 'integration') && named.key === origin && !staysInside(named)
+      })
     },
     forgetPrincipals (principals) {
-      forgetWhere((principal) => principals.includes(principal))
+      forgetWhere({ principal: (principal) => principals.includes(principal), named: (named) => named.principal !== undefined && principals.includes(named.principal) })
     },
     forgetAllSites () {
-      mustBeRead()
-      forgetChoices(isSitePrincipal)
-      const before = records.length
-      records = records.filter((record) => !isSitePrincipal(record.principal))
-      if (records.length !== before) save()
+      forgetWhere({ principal: isSitePrincipal, named: (named) => named.kind === 'site' })
     },
     onChange (listener) {
       listeners.add(listener)
