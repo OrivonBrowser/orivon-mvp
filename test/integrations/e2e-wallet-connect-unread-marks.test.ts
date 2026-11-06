@@ -104,7 +104,7 @@ it('[app:eth-0-1-connect-asks-while-switch-offs-are-unread] asks a Level 4 site 
   expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://report') && !w.isClosed()))).toBe(true)
   const report = app.windows().find((w) => w.url().startsWith('orivon://report') && !w.isClosed()) as Page
   await report.waitForSelector('#report-crash')
-  expect(await waitFor(async () => (await report.locator('#report-crash optgroup[label="Noticed this session"] option').allTextContents()).some((label) => /keeps 1 record of the wallet connections file it does not use/.test(label) && label.includes('(wallet,')))).toBe(true)
+  expect(await waitFor(async () => (await report.locator('#report-crash optgroup[label="Noticed this session"] option').allTextContents()).some((label) => /keeps 1 item of the wallet connections file it does not use/.test(label) && label.includes('(wallet,')))).toBe(true)
 
   // Closing the site's tab ends the visit, and with it what was given for this time only: nothing was kept, so the next visit is asked again.
   await closeSiteTab(app, chrome, tabId, server.origin)
@@ -129,7 +129,7 @@ async function openWallet (shell: ElectronApplication, window: Page, path: strin
 const walletAsk = async (page: Page, command: object): Promise<Record<string, unknown>> =>
   await page.evaluate(async (sent) => await (globalThis as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('wallet', sent), command) as Record<string, unknown>
 
-it('[app:eth-0-1-connect-asks-for-a-site-whose-record-has-a-key-it-does-not-know] asks a Level 4 site whose own record carries a key this build does not know, offers only this time, and keeps the key in the file', async () => {
+it('[app:eth-0-1-connect-asks-for-a-site-whose-record-has-a-key-it-does-not-know] asks a Level 4 site whose own record carries a key this build does not know, offers only this time with the reason, and gives the page no address when the answer is Not now', async () => {
   // The first launch has done its part; a second one holds a record for the page's own origin with a mark in a key of a later build.
   await closeElectron(app).catch(() => {})
   const record = `{"principal":"${server.origin}","code":"ETH_0_1","connectedAt":1,"how":"level-4","switchedOff":[],"paused":true}`

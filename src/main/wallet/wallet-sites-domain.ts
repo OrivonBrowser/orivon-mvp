@@ -29,7 +29,7 @@ export interface SiteHost {
   /** The wallet service, once the wallet codes are installed. */
   readonly service: () => WalletService | undefined
   readonly triage: Pick<TriageStore, 'state' | 'edit'>
-  readonly connections: Pick<Connections, 'get' | 'switchOff' | 'unread' | 'setAside'>
+  readonly connections: Pick<Connections, 'get' | 'switchOff' | 'unread' | 'setAside' | 'copies'>
   readonly signingLog: Pick<SigningLog, 'page' | 'principals'>
   /** Who holds a grant of `code` (the broker's ledger). */
   readonly holders: (code: string) => readonly string[]
@@ -73,10 +73,10 @@ const text = (value: unknown): value is string => typeof value === 'string' && v
 function setAsideQuestion (unread: UnreadReading): QuestionSpec {
   const what = unread.kind === 'file'
     ? 'Then it starts a new file from what you switched off since Orivon started. Everything the old file said about switch-offs is no longer used'
-    : `Then it takes ${String(unread.count)} ${unread.count === 1 ? 'record' : 'records'} out of the file. What ${unread.count === 1 ? 'it' : 'they'} said about switch-offs is no longer used`
+    : `Then it takes ${String(unread.count)} ${unread.count === 1 ? 'item' : 'items'} out of the file. What ${unread.count === 1 ? 'it' : 'they'} said about switch-offs is no longer used, except what Orivon can read of it`
   return {
     kind: 'confirm',
-    title: unread.kind === 'file' ? 'Set the connections file aside?' : 'Set these records aside?',
+    title: unread.kind === 'file' ? 'Set the connections file aside?' : 'Set these items aside?',
     message: `Orivon copies the file first and keeps the copy beside it. ${what}, so a site you switched off before may be connected again without a question if its Web3 Score is Level 4.`,
     warning: true,
     buttons: ['Cancel', 'Set aside (press twice)'],
@@ -165,18 +165,19 @@ export function siteRequests (host: SiteHost): (request: SiteRequest, caller: In
     const held = wallet()
     if (held === undefined) return refuse('unavailable')
     const unread = host.connections.unread()
-    return { ok: true, ...await connectionRows(connectionDeps(held.service)), ...(unread === undefined ? {} : { unread }) }
+    const copies = host.connections.copies()
+    return { ok: true, ...await connectionRows(connectionDeps(held.service)), ...(unread === undefined ? {} : { unread }), ...(copies.length === 0 ? {} : { copies }) }
   }
 
   /** Copies the file and takes the kept items out of it, on the person's second press. Nothing changes on any refusal. */
   async function setAside (caller: InternalCaller, ask: AskFn): Promise<unknown> {
     const unread = host.connections.unread()
-    if (unread === undefined) return refuse('nothing-kept')
+    if (unread === undefined || unread.kind === 'unsaved') return refuse('nothing-kept')
     const answer = await ask(caller, setAsideQuestion(unread))
     if ('ok' in answer) return refuse(answer.reason === 'busy' ? 'busy' : 'failed')
     if (answer.clicked !== true || answer.response !== SET_ASIDE) return refuse('cancelled')
     const done = host.connections.setAside()
-    if (done.ok) return { ok: true, copy: done.copy, records: done.records }
+    if (done.ok) return { ok: true, copy: done.copy, items: done.items }
     return refuse(done.reason === 'nothing' ? 'nothing-kept' : done.reason === 'copy-failed' ? 'copy-failed' : 'not-saved')
   }
 

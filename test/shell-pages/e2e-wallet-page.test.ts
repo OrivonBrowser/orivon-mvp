@@ -370,37 +370,46 @@ const seedConnections = (text: string) => async (dir: string): Promise<void> => 
 }
 const setAsideCopies = (userData: string): string[] => readdirSync(join(userData, 'wallet')).filter((name) => ASIDE_COPY.test(name))
 
-it('lists the records the connections file keeps and does not use, and takes them out only after a double press, having copied the file first', async () => {
-  const file = `{"version":1,"records":[${KEPT_ITEM},7]}`
+const CARRIED_RECORD = '{"principal":"https://other.example","code":"ETH_0_1","connectedAt":1,"how":"asked","switchedOff":["sign"],"future":1}'
+
+it('lists what the connections file keeps and does not use, and takes it out only after a double press, having copied the file first', async () => {
+  const file = `{"version":1,"paused":true,"records":[${KEPT_ITEM},7,${CARRIED_RECORD}]}`
   const { app, chrome } = await launchShell({ seedProfile: seedConnections(file) })
   try {
     const userData = await userDataOf(app)
     const path = join(userData, 'wallet', 'connections.json')
     const page = await openWallet(app, chrome, '/connections')
     await page.waitForSelector('.unread')
-    expect(await page.locator('.unread h3').textContent()).toBe('Records Orivon does not use')
-    expect(await page.locator('.unread-words').textContent()).toMatch(/holds 2 records .* every site, since at least one names none that can be told/)
-    expect(await page.locator('.unread-items li').allTextContents()).toEqual(['https://shop.example is in a form this version does not know', 'no site that can be told is in a form this version does not know'])
+    expect(await page.locator('.unread h3').textContent()).toBe('Items Orivon does not use')
+    expect(await page.locator('.unread-words').textContent()).toMatch(/holds 4 items .* no site is connected on its own/)
+    expect(await page.locator('.unread-items li').allTextContents()).toEqual([
+      'https://shop.example is in a form this version does not know',
+      'no site that can be told is in a form this version does not know',
+      'https://other.example has a key this version does not know',
+      'the file itself has a member this version does not know'
+    ])
 
-    await page.getByRole('button', { name: 'Set these records aside...' }).click()
+    await page.getByRole('button', { name: 'Set these items aside...' }).click()
     const asked = await readQuestion(await waitQuestion(app))
-    expect(asked.title).toBe('Set these records aside?')
+    expect(asked.title).toBe('Set these items aside?')
     expect(asked.message).toMatch(/copies the file first/)
     expect(asked.message).toMatch(/Level 4/)
     await answerQuestion(app, 'Cancel')
-    await page.getByRole('button', { name: 'Set these records aside...' }).waitFor()
+    await page.getByRole('button', { name: 'Set these items aside...' }).waitFor()
     expect(readFileSync(path, 'utf8')).toBe(file)
     expect(setAsideCopies(userData)).toEqual([])
 
-    await page.getByRole('button', { name: 'Set these records aside...' }).click()
+    await page.getByRole('button', { name: 'Set these items aside...' }).click()
     await answerQuestion(app, 'Set aside (press twice)')
     await page.locator('.unread-done').waitFor()
     const [copy] = setAsideCopies(userData)
     expect(copy).toBeDefined()
-    expect(await page.locator('.unread-done').textContent()).toBe(`Set aside 2 records. A copy of the whole file is kept as ${copy ?? ''} in the wallet folder of your profile.`)
+    expect(await page.locator('.unread-done').textContent()).toBe(`Set aside 4 items. A copy of the whole file is kept as ${copy ?? ''} in the wallet folder of your profile.`)
     expect(readFileSync(join(userData, 'wallet', copy ?? ''), 'utf8')).toBe(file)
-    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({ version: 1, records: [] })
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({ version: 1, records: [{ principal: 'https://other.example', code: 'ETH_0_1', connectedAt: 1, how: 'asked', switchedOff: ['sign'] }] })
     expect(await page.locator('.unread').count()).toBe(0)
+    await page.waitForSelector('.unread-copies')
+    expect(await page.locator('.unread-copies').textContent()).toContain(copy ?? '')
   } finally {
     await closeElectron(app)
   }

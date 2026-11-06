@@ -18,7 +18,7 @@ import type { Release } from '../integrations/remove-integration.js'
 import { noteDeleteSpared } from '../integrations/unread-problems.js'
 
 /** What a Delete says when the wallet could not read the file it forgets from: a second Delete cannot do better until the file is set aside, so it is not told to try again. */
-export const CONNECTIONS_NOT_READ_WORDS = 'Orivon could not read the file that says which wallet connections you switched off, so it did not forget the wallet connections and address choices of the site. Set the file aside under Wallet > Connections; deleting the site again while it is listed, or Clear data with site settings, then forgets them.'
+export const CONNECTIONS_NOT_READ_WORDS = 'Orivon could not read the file that says which wallet connections you switched off, so it did not forget the wallet connections and address choices of the site. Set the file aside under Wallet > Connections first; a Delete of the site after that, or Clear data with site settings, forgets them.'
 
 /** Runs a forget of the wallet's; a file it could not read is told as the sentence above. Anything else fails the step by its name, as before. */
 function untilSetAside (forget: () => void): void {

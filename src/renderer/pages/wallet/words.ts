@@ -37,9 +37,9 @@ export const SITE_REASONS: Readonly<Record<string, string>> = {
   'invalid-label': 'That name cannot be used. Use one line of 1 to 60 characters.'
 }
 
-/** What the page says once records are set aside: how many, and where the copy of the whole file is. */
-export function setAsideWords (records: number, copy: string, wholeFile: boolean): string {
-  const what = wholeFile ? 'The connections file was set aside and a new one started' : `Set aside ${String(records)} ${records === 1 ? 'record' : 'records'}`
+/** What the page says once items are set aside: how many, and where the copy of the whole file is. */
+export function setAsideWords (items: number, copy: string, wholeFile: boolean): string {
+  const what = wholeFile ? 'The connections file was set aside and a new one started' : `Set aside ${String(items)} ${items === 1 ? 'item' : 'items'}`
   return `${what}. A copy of the whole file is kept as ${copy} in the wallet folder of your profile.`
 }
 

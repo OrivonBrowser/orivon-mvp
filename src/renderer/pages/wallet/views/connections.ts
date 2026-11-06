@@ -14,14 +14,16 @@ interface Reading {
   readonly rows: readonly ConnectionRow[]
   readonly more: boolean
   readonly unread: UnreadReading | null
+  readonly copies: readonly string[]
 }
 
 const reading = loaded<Reading>(async (ctx) => {
-  const reply = await ctx.request<{ ok?: boolean, unread?: UnreadReading } & Partial<Pick<Reading, 'rows' | 'more'>>>('connections.list')
-  return reply.ok === true && Array.isArray(reply.rows) ? { rows: reply.rows, more: reply.more === true, unread: reply.unread ?? null } : null
+  const reply = await ctx.request<{ ok?: boolean, unread?: UnreadReading, copies?: unknown } & Partial<Pick<Reading, 'rows' | 'more'>>>('connections.list')
+  const copies = Array.isArray(reply.copies) ? reply.copies.filter((name): name is string => typeof name === 'string') : []
+  return reply.ok === true && Array.isArray(reply.rows) ? { rows: reply.rows, more: reply.more === true, unread: reply.unread ?? null, copies } : null
 })
 
-/** What the last set-aside came to, said until the view is left: the card it answered for goes with the records. */
+/** What the last set-aside came to, said until the view is left: the card it answered for goes with the items. */
 let setAsideDone: string | null = null
 
 /** Sends one change, then reads again whatever came of it: a refusal is said in words and the row is drawn from what main holds. */
@@ -39,15 +41,15 @@ async function change (ctx: PageContext, type: string, body: object, done: strin
 
 /** 'Set aside' sends one request: main asks with a double press, copies the file, and answers with the copy; a refusal is said in words and nothing is changed. */
 function setAsideButton (unread: UnreadReading, ctx: PageContext): HTMLElement {
-  const button = h('button', { className: 'btn danger small', type: 'button', textContent: unread.kind === 'file' ? 'Set the file aside...' : 'Set these records aside...' })
+  const button = h('button', { className: 'btn danger small', type: 'button', textContent: unread.kind === 'file' ? 'Set the file aside...' : 'Set these items aside...' })
   button.dataset['focus'] = 'unread:aside'
   button.addEventListener('click', () => {
     button.disabled = true
     void (async () => {
-      const reply = await ctx.request<{ ok?: boolean, copy?: unknown, records?: unknown }>('connections.setAside')
+      const reply = await ctx.request<{ ok?: boolean, copy?: unknown, items?: unknown }>('connections.setAside')
       const failure = refusalWords(reply, SITE_REASONS)
       if (failure === null && reply.ok === true && typeof reply.copy === 'string') {
-        setAsideDone = setAsideWords(typeof reply.records === 'number' ? reply.records : 0, reply.copy, unread.kind === 'file')
+        setAsideDone = setAsideWords(typeof reply.items === 'number' ? reply.items : 0, reply.copy, unread.kind === 'file')
         ctx.say(null)
         ctx.announce(setAsideDone)
       } else {
@@ -63,13 +65,13 @@ function setAsideButton (unread: UnreadReading, ctx: PageContext): HTMLElement {
 
 function unreadCard (unread: UnreadReading, ctx: PageContext): HTMLElement {
   const more = unread.count - unread.items.length
-  const heading = unread.kind === 'file' ? 'The connections file cannot be read' : 'Records Orivon does not use'
+  const heading = unread.kind === 'file' ? 'The connections file cannot be read' : unread.kind === 'unsaved' ? 'A change was not saved' : 'Items Orivon does not use'
   const card = h('section', { className: 'unread' },
     h('h3', { textContent: heading }),
     h('p', { className: 'unread-words', textContent: unread.words }),
     unread.items.length === 0 ? null : h('ul', { className: 'unread-items' }, ...unread.items.map((item) => h('li', null, h('span', { className: 'unread-name', textContent: item.names }), h('span', { className: 'muted', textContent: ` ${item.why}` })))),
     more > 0 ? h('p', { className: 'muted', textContent: `And ${String(more)} more.` }) : null,
-    h('div', { className: 'unread-actions' }, setAsideButton(unread, ctx)))
+    unread.kind === 'unsaved' ? null : h('div', { className: 'unread-actions' }, setAsideButton(unread, ctx)))
   card.setAttribute('aria-label', heading)
   return card
 }
@@ -126,6 +128,7 @@ export const connectionsView: WalletView = {
     replaceChildren(content,
       h('div', { className: 'view-head' }, h('h2', { textContent: 'Connections' })),
       setAsideDone === null ? null : h('p', { className: 'unread-done', role: 'status', textContent: setAsideDone }),
+      data === null || data.copies.length === 0 ? null : h('p', { className: 'muted unread-copies', textContent: `Copies of the file kept beside it in the wallet folder of your profile: ${data.copies.join(', ')}.` }),
       data?.unread == null ? null : unreadCard(data.unread, ctx),
       data === null ? h('p', { className: 'muted', textContent: 'Reading the connections...' }) : null,
       data !== null && data.rows.length === 0 ? h('p', { className: 'empty', textContent: 'No site is connected to your wallet.' }) : null,

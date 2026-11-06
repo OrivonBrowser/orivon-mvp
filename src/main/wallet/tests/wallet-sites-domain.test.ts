@@ -317,12 +317,14 @@ describe('what the connections file keeps that this build cannot use', () => {
     r.state.answer = PRESSED
     const reply = await r.send({ type: 'connections.setAside' })
 
-    expect(reply).toMatchObject({ ok: true, records: 2 })
+    expect(reply).toMatchObject({ ok: true, items: 2 })
     expect(copies(dir)).toEqual([reply.copy])
     expect(readFileSync(join(dir, reply.copy as string), 'utf8')).toBe(before)
     expect(r.asked.at(-1)).toMatchObject({ kind: 'confirm', buttons: ['Cancel', 'Set aside (press twice)'], cancelId: 0, guarded: [1], doublePress: [1] })
     expect(r.asked.at(-1)?.message).toMatch(/copies the file first/)
-    expect((await r.send({ type: 'connections.list' })).unread).toBeUndefined()
+    const after = await r.send({ type: 'connections.list' })
+    expect(after.unread).toBeUndefined()
+    expect(after.copies).toEqual([reply.copy])
     expect(r.connections.marksUnknown(site('a'))).toBe(false)
   })
 
@@ -331,7 +333,7 @@ describe('what the connections file keeps that this build cannot use', () => {
     r.state.answer = CANCELLED
     await r.send({ type: 'connections.setAside' })
     const said = `${r.asked[0]?.title ?? ''} ${r.asked[0]?.message ?? ''} ${r.asked[0]?.detail ?? ''}`
-    expect(said).toMatch(/1 record/)
+    expect(said).toMatch(/1 item/)
     expect(said).toMatch(/Level 4/)
     expect(said).toMatch(/without a question/)
   })

@@ -31,6 +31,7 @@ describe('a Delete while the wallet cannot read its connections file', () => {
     expect(report).toEqual({ ok: false, failed: [], later: [CONNECTIONS_NOT_READ_WORDS] })
     expect(CONNECTIONS_NOT_READ_WORDS).toContain('Wallet > Connections')
     expect(CONNECTIONS_NOT_READ_WORDS).not.toMatch(/try again/i)
+    expect(CONNECTIONS_NOT_READ_WORDS).not.toMatch(/while it is listed|listed/)
   })
 
   it('still names the step for any other failure of the wallet', async () => {
