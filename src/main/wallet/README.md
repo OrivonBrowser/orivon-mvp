@@ -193,8 +193,8 @@ of the code; an integration, an extension and an internal caller are refused, so
 connect again without a question and the next save would drop it for good. `connections.json` is read record by record (`../integrations/kept-list.ts`; a leading byte-order mark
 is dropped, as in every file `../integrations/stored-file.ts` reads): a record it cannot read stays in the file as written, in its place, through every save, with the keys
 of a record it can read that it does not know and the members of the file it does not know; it is never a connection of the person's and it grants nothing. A switch-off made
-now for the caller such an item names is written as a record beside the item, so a build that can read the item finds a repeat of a caller and code, which it does not take for an
-answer either, and the mark is not lost. `marksUnknown(principal)` is true when the file as a whole was not read, when a kept item names the site (or the same integration of it),
+now for the caller such an item names is written as a record beside the item, so a build that can read the item reads this record (of a caller and code the file repeats, the last is the one read) and finds the item a repeat, which it does not take for
+an answer, and the mark is not lost. `marksUnknown(principal)` is true when the file as a whole was not read, when a kept item names the site (or the same integration of it),
 when the record of the site (or that integration) carries a key this build does not know, which may hold a switch-off, and for every site when a kept item names none that
 can be told (the origin is read in any spelling the registry would give it) or when the file itself has a member this build does not know, which a later build may have used to
 pause a site. While it is true nothing for that site is silent and nothing is remembered: the wallet's

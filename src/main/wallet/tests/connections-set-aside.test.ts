@@ -121,15 +121,16 @@ describe('the copy a set-aside relies on', () => {
 
 describe('a switch-off a kept item holds that this build can read', () => {
   it('is added to the record of the same caller and code before the item leaves', () => {
-    const dir = filed([record(SITE, ETH, { switchedOff: ['addresses'] }), record(SITE, ETH, { switchedOff: ['sign', 'addresses'] })])
+    const dir = filed([record(SITE, ETH, { switchedOff: ['addresses'] }), record(SITE, ETH, { switchedOff: ['sign'] })])
     const { connections } = opened(dir)
-    expect(connections.isSwitchedOff(SITE, ETH, 'sign')).toBe(false)
+    expect(connections.isSwitchedOff(SITE, ETH, 'sign')).toBe(true)
+    expect(connections.isSwitchedOff(SITE, ETH, 'addresses')).toBe(false)
 
     expect(connections.setAside()).toMatchObject({ ok: true, items: 1 })
 
-    expect(written(dir).records).toEqual([record(SITE, ETH, { switchedOff: ['addresses', 'sign'] })])
-    expect(connections.isSwitchedOff(SITE, ETH, 'sign')).toBe(true)
-    expect(opened(dir).connections.isSwitchedOff(SITE, ETH, 'sign')).toBe(true)
+    expect(written(dir).records).toEqual([record(SITE, ETH, { switchedOff: ['sign', 'addresses'] })])
+    expect(connections.isSwitchedOff(SITE, ETH, 'addresses')).toBe(true)
+    expect(opened(dir).connections.isSwitchedOff(SITE, ETH, 'addresses')).toBe(true)
   })
 
   it('becomes a record of its own when it was kept for lying past the most the file holds, in place of the oldest one that carries no switch-off', () => {

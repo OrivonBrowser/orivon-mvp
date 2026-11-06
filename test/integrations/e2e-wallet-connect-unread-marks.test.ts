@@ -160,7 +160,7 @@ it('[app:eth-0-1-connect-asks-for-a-site-whose-record-has-a-key-it-does-not-know
   }
 }, QA_TEST_TIMEOUT_MS * 2)
 
-it('[app:eth-0-1-switch-off-is-written-beside-a-record-it-cannot-read] writes the switch-off of a non-local site into the file beside the item the file keeps for it, so a version that reads the item finds a repeat', async () => {
+it('[app:eth-0-1-switch-off-is-written-beside-a-record-it-cannot-read] writes the switch-off of a non-local site into the file beside the item the file keeps for it, so a version that reads the item reads the switch-off and finds the item a repeat', async () => {
   const third = await launchShell({
     env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE },
     seedProfile: async (dir: string) => {
@@ -184,10 +184,11 @@ it('[app:eth-0-1-switch-off-is-written-beside-a-record-it-cannot-read] writes th
     const mine = records.filter((each) => each['principal'] === SHOP && each['code'] === ETH && each['how'] === 'asked')
     expect(mine, 'the switch-off is a record of its own beside the item').toHaveLength(1)
     expect(mine[0]?.['switchedOff']).toContain('addresses')
-    // The version that reads what this one could not: the item comes first, so the switch-off is a repeat of its caller and code and its marks are not taken as an answer.
+    // The version that reads what this one could not: the item comes first and the switch-off last, so it reads the switch-off and the item is its repeat, kept and not taken as an answer.
     const later = (JSON.parse(text.replace('"trusted"', '"asked"')) as { records: Array<Record<string, unknown>> }).records.filter((each) => each['principal'] === SHOP && each['code'] === ETH)
     expect(later).toHaveLength(2)
     expect(later[0]?.['switchedOff']).toEqual([])
+    expect(later[1]?.['switchedOff']).toContain('addresses')
   } finally {
     await closeElectron(third.app)
   }

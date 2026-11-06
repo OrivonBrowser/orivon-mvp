@@ -357,7 +357,7 @@ describe('a record this build cannot read', () => {
     expect(again.marksUnknown(OTHER)).toBe(true)
   })
 
-  it('writes a switch-off beside the item it cannot read, so the file keeps both and a build that can read the item finds a repeat and does not know the marks', () => {
+  it('writes a switch-off beside the item it cannot read, so the file keeps both and a build that can read the item reads the switch-off and finds the item a repeat, whose marks it does not know', () => {
     const dir = filed([record(SITE, 'BTC_0_1', { switchedOff: ['sign'] }), rejected(SITE)])
     const { connections } = made(dir)
     expect(connections.marksUnknown(SITE)).toBe(true)
@@ -374,11 +374,11 @@ describe('a record this build cannot read', () => {
     expect(made(dir).connections.marksUnknown(SITE)).toBe(true)
     expect(made(dir).connections.isSwitchedOff(SITE, ETH, 'sign')).toBe(true)
 
-    // The build that can read what this one could not: the item stands first, so the mark written now is the repeat and nothing is taken as set or not set.
+    // The build that can read what this one could not: the record written now stands last, so it is the one read and the item is its repeat, kept and not taken as an answer.
     const later = filed(JSON.parse(fileText(dir).replace('"trusted"', '"asked"')).records as unknown[])
     const reader = made(later).connections
     expect(reader.marksUnknown(SITE)).toBe(true)
-    expect(reader.isSwitchedOff(SITE, ETH, 'sign')).toBe(false)
+    expect(reader.isSwitchedOff(SITE, ETH, 'sign')).toBe(true)
     expect(fileRecords(later).filter((each) => each['principal'] === SITE && each['code'] === ETH)).toHaveLength(2)
   })
 
@@ -471,10 +471,10 @@ describe('a record this build cannot read', () => {
     expect(connections.marksUnknown(SITE)).toBe(false)
   })
 
-  it('reads the first of a caller and code the file repeats, keeps the repeat, and does not know the site\'s marks', () => {
+  it('reads the last of a caller and code the file repeats, keeps the earlier one, and does not know the site\'s marks', () => {
     const dir = filed([record(SITE, ETH), record(SITE, ETH, { switchedOff: ['sign'] })])
     const { connections } = made(dir)
-    expect(connections.isSwitchedOff(SITE, ETH, 'sign')).toBe(false)
+    expect(connections.isSwitchedOff(SITE, ETH, 'sign')).toBe(true)
     expect(connections.marksUnknown(SITE)).toBe(true)
 
     connections.connected(SITE, [ETH], 'asked')
