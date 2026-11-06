@@ -20,6 +20,11 @@ export interface CodeGrant {
   /** True when the person was asked at install rather than at the first use. */
   readonly askedAtInstall: boolean
   readonly givenUnder?: GivenUnder
+  /**
+   * For a group the module meters: the most the holder may use in a local day, in the unit of the module's meter. Absent on a row
+   * written before the group was metered, which the browser treats as the default budget; set by the person's answer or by the browser's default.
+   */
+  readonly dailyBudget?: number
 }
 
 /** A remembered grant as stored: the principal is the file's, and the duration is always `remembered`. */

@@ -50,7 +50,8 @@ export type CodeGrantDecision = 'not-now' | 'this-time' | 'remembered'
 /** What the person answered: how long, and which groups of which asked code they left on. */
 export interface CodeGrantAnswer {
   readonly decision: CodeGrantDecision
-  readonly groups: ReadonlyArray<{ readonly code: string, readonly groups: readonly string[] }>
+  /** `budgets` holds the daily budget the person set for a metered group among `groups`; a metered group left out of it gets the browser's default. */
+  readonly groups: ReadonlyArray<{ readonly code: string, readonly groups: readonly string[], readonly budgets?: Readonly<Record<string, number>> }>
   /** Whether the page that showed the question had been loaded from a source Orivon checked. Set by main's asker, never read from a page; recorded with each group allowed. */
   readonly givenUnder?: GivenUnder
 }
