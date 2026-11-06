@@ -1,0 +1,114 @@
+# ADR-TBD: A language model is a standard code the person's providers answer
+
+- **Status:** proposed (draft); accepted with the release of integrations
+- **Date:** 2026-11-04
+- **Type:** architecture / product
+- **Decided by:** owner (the code's name; Web3sites use the person's model from the first release, through any provider
+  the person connected, subscriptions included); AI recommendation for the rest. Its groups, its risk and every bound
+  below are *provisional*
+- **Builds on:** [ADR-TBD](ADR-TBD-standard-codes-and-the-standard-boundary-module.md) (codes and their modules),
+  [ADR-TBD](ADR-TBD-integration-hosting-and-reach-classes.md) (reach classes),
+  [ADR-TBD](ADR-TBD-a-code-function-may-stream-its-result.md) (streamed results)
+
+## Decision
+
+Access to a language model is the standard code `LLM_0_1`, of kind `network-node`, answered by the providers the person
+connected, in the order the person set. Neither a Web3site nor an integration ever names a provider, holds a credential,
+or learns which provider answered.
+
+- **Group `respond`**: "Use your AI model". Risk 5. What a provider learns: everything sent to it, which means the
+  person's messages, what the caller adds, and attached files.
+- **`models()`** returns at most 64 entries: `id`, `name`, `contextTokens`, `outputTokens`, `tools` (whether it can call
+  tools) and `images` (whether it reads them).
+- **`respond(request)`** streams its result. The request:
+  - `model?` (an id from `models()`);
+  - `instructions?` (at most 64 KiB);
+  - `input`: the whole conversation, as messages from the user, the assistant or a tool. A user message holds text and
+    image parts; an assistant message holds text parts and the tool calls it made (an id, a name and the arguments); a
+    tool message holds the text or image parts of one result and the id of the call it answers. An image is its bytes
+    and a media type (PNG, JPEG, WebP or GIF), not text, so it costs what it weighs;
+  - `tools?`: at most 128, each a name of letters, digits, `_` and `-`, a description and its parameters as a JSON
+    Schema written as text, since the type language has no schema of its own;
+  - `maxOutputTokens?`;
+  - `conversationId?`, which only lets a provider reuse a cache (see Stateless).
+
+  The stream's items are `text`, `reasoning`, `toolCall` (a whole call: an id, a name and the arguments as JSON text,
+  at most 65,000 characters, so the item stays within the 64 KiB an item of a stream may carry beside its id and name)
+  and `usage` (the tokens used so far). The final result is a `stopReason` (`end`, `tool`, `length`, `refused`,
+  `cancelled`) with the total usage. The type language has no union, so an item is one object with a `type` and the
+  fields of its type; a consumer treats a `text` item with no text, or a `toolCall` with no id, as a fault of the
+  provider.
+- **One call carries 1 MiB in all** (`USE_LIMITS.callPayloadBytes`), the images included. That holds a conversation of
+  about a quarter million tokens of text, and five or six screenshots of 128 to 150 KiB beside the largest
+  instructions and a full list of tools, so a caller that holds more keeps the latest pictures. The bound is not
+  raised for this code: it is every call's, and a larger one would be a per-function bound in the module format.
+- **The group is `read`, and the function `respond` sends out.** The conversation is all the caller holds and goes to a
+  third party, so the reach tables class `respond` as a function that sends: a type that holds keys or addresses is
+  refused the code, and another logic type's install prompt names the channel. It is not a `write` function, because
+  a failure before the first item must let the router ask the next provider.
+- **Stateless.** Every call carries the whole conversation. A provider may keep a cache keyed by the caller's
+  `conversationId`, and may never require one.
+- **Fallback happens only before the first item.** A stream that fails part-way fails, and is never resumed elsewhere.
+  A provider that cannot answer now, because it is not connected, is out of plan usage or does not serve the model
+  asked for, answers `unavailable`, which is what makes the router ask the next one. A request that breaks the rules
+  of the code is `invalid`, which ends the call, and a provider says so before it connects anywhere.
+- **No silent change of who pays.** A provider out of plan usage answers `unavailable` with the reason `usage-limit`.
+  Fallback from a subscription to a provider that bills per request happens only when the person turned that on.
+- **Credentials stay inside the provider.** Callers and the agent never see them.
+- **The browser records every call**: caller, provider, model, destination origin, token counts. It never records
+  content. The record is shown in the agent and in `orivon://report`.
+- **Who may call it.** Integrations that declare `LLM_0_1` in `uses`, and Web3sites, from the first release.
+  - A site's grant carries a daily budget the person sets (ADR-TBD, a metered group's grant carries a daily budget the
+    person sets).
+  - A site's call is answered by the same providers, in the same order, as any other caller's, subscriptions included.
+    A site never learns how its call was answered, so it has nothing to choose between. The grant and its budget are the
+    person's controls.
+  - Until a grant carries that budget, `respond` is held back from every caller but an integration: a site's plan reads
+    the code as one this browser does not support, and its answer grants nothing. The rule is one table in the broker,
+    removed with the budget.
+- **Pages also reach it through the Prompt API.** `LanguageModel` is a compatibility layer over `LLM_0_1`, injected
+  where `orivon` is:
+  - `availability()` answers a constant before a grant, so a page never learns whether the person connected a model;
+  - `create()` asks for the grant;
+  - the session's input quota is the grant's budget.
+
+## Context
+
+People already pay for a model: a ChatGPT or Claude plan, an API key, or a model on their own machine. The browser's
+own agent needs one, and so does any Web3site that wants AI features without running a backend or putting a key in its
+code. The spec already gives the browser's agent the type `AI intent agent`, which reaches the world only through codes.
+A model is therefore one more code.
+
+## Alternatives considered
+
+- **A per-provider switch for Web3sites.** It makes a site's feature depend on how the person pays for a model, which
+  the site cannot see and should not have to. The budget already bounds what a site spends, whatever the provider.
+
+- **A model API inside the agent only.** It loses Web3sites and third-party agents, and ties every provider to one agent.
+- **A `CapabilityKind`.** Integrations moved resource access to codes. A kind has no provider order, no module and no
+  decoder.
+- **The Prompt API (`LanguageModel`) as the contract.** It faces pages, has no provider choice, and lists tool use as
+  later work. It becomes a compatibility layer over `LLM_0_1`, as `window.ethereum` is over the ETH codes.
+- **One vendor's wire format (chat completions) as the code.** It ties the code to that vendor's changes. The code
+  stays neutral, and each provider translates.
+
+## Consequences
+
+- Streamed results become part of the code machinery.
+- A provider is held to what any provider can do with no network and no model: refuse a request that is wrong, and
+  answer `unavailable` for a model it does not serve. With a model behind it, it is held to the shape of a plain
+  answer, of one that uses a tool and of a short one. No one can ask a model for an exact stream, so the exact items,
+  the tool call, `length` and `refused` are checked in the scripted model every later test uses, not in the module.
+- Every provider maps its vendor's events onto the code's items.
+- Budgets per grant ship with the code, because a provider billed per request spends the person's money and a
+  subscription spends the person's plan.
+- What a vendor's terms say about a subscription used by other software is shown to the person when they connect that
+  provider, so the choice is theirs and made knowingly.
+- Model providers are integrations the Web3 Score can judge, so privacy claims about a provider come from a score,
+  not from its own description.
+
+## Reversibility
+
+- **Cost to reverse:** moderate. `MAJOR` 0 is provisional, so the shape may still change.
+- **What would make us revisit:** a second, independent agent or provider that cannot use this shape, or the Prompt API
+  becoming a cross-browser standard with tool use, which would favour aligning the code with it.

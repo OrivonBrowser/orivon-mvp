@@ -471,6 +471,7 @@ and the spec replaces the line.
 | `GNOSIS_NET_0_1` | not covered: no provider answers it yet, so a page's ask for it finds none |
 | `INTEGRATION_LIST_0_1` | `integration-list-0-1-is-a-severe-grant` |
 | `IPFS_0_1` | `ipfs-code-get-verified`, `ipfs-code-add-pin-local`, `use-only-granted-groups` |
+| `LLM_0_1` | not covered: a Web3site is not offered `respond`, so no page reaches it yet; an integration does |
 | `NAMES_0_1` | `names-code-resolves`, `integration-name-resolver-answers-code` |
 | `NOSTR_0_1` | `nostr-0-1-signs-an-event-after-confirm`, `nostr-0-1-encrypts-with-nip44`, `nostr-provider-signs-through-nostr-0-1`, `nostr-provider-encrypts-with-nip44`, `id-request-identity-returns-the-nostr-key`, `wallet-code-null-without-an-account` |
 | `PASSWORD_0_1` | not covered: browser-only, no page reaches it |
