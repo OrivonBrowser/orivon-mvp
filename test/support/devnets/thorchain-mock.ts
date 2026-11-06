@@ -1,7 +1,8 @@
-// A THORNode on loopback, speaking the three routes the built-in THORChain node asks (a swap quote, the inbound addresses and the
-// status of a deposit) over plain HTTP. It prices a swap by a fixed rate, gives a memo only when the request names a destination,
-// knows one deposit, records every request, and can be told to halt a chain or to be down. A mock, not a devnet: it needs no
-// Docker and is not opt-in. Not *.test.ts, so vitest does not collect it as a suite.
+// Two THORNodes on loopback, speaking the three routes the built-in THORChain node asks (a swap quote, the inbound addresses and the
+// status of a deposit) over plain HTTP: the two operators whose agreement on a vault a swap needs. They price a swap by a fixed rate,
+// give a memo only when the request names a destination, know one deposit, record every request, and can be told to halt a chain, to
+// name another vault or router, or to be down, together or one at a time. A mock, not a devnet: it needs no Docker and is not
+// opt-in. Not *.test.ts, so vitest does not collect it as a suite.
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -24,13 +25,31 @@ export interface ThorchainRequest {
   readonly host: string
 }
 
-export interface ThorchainMock {
+/** One of the two operators. Its own settings add to the mock's: it is down when either says so. */
+export interface ThorchainOperator {
   readonly port: number
-  /** One entry per request, in order. */
-  readonly requests: ThorchainRequest[]
-  /** While on, every request is answered 503: the node is down. */
+  readonly url: string
+  /** While on, this operator alone answers every request 503. */
   down: boolean
-  /** While on, the Bitcoin vault reports its chain halted. */
+  /** While on, this operator alone reports the Bitcoin chain halted. */
+  haltBitcoin: boolean
+  /** The vaults and the router this operator names in place of the shared ones; `undefined` keeps them. */
+  btcVault: string | undefined
+  ethVault: string | undefined
+  router: string | undefined
+}
+
+export interface ThorchainMock {
+  /** The first operator's port, which is asked for every quote. */
+  readonly port: number
+  /** The two operators' origins, in the order the browser asks them (`ORIVON_TEST_THORNODE_URL` takes them joined by a comma). */
+  readonly urls: readonly [string, string]
+  readonly operators: readonly [ThorchainOperator, ThorchainOperator]
+  /** One entry per request to either operator, in order. */
+  readonly requests: ThorchainRequest[]
+  /** While on, both operators answer every request 503: the node is down. */
+  down: boolean
+  /** While on, both operators report the Bitcoin vault's chain halted. */
   haltBitcoin: boolean
   close: () => Promise<void>
 }
@@ -46,15 +65,20 @@ const vault = (chain: string, address: string, extra: object, halted: boolean): 
   ...extra
 })
 
-export async function startThorchainMock (): Promise<ThorchainMock> {
-  const requests: ThorchainRequest[] = []
-  const state = { down: false, haltBitcoin: false }
+interface Settings { down: boolean, haltBitcoin: boolean, btcVault: string | undefined, ethVault: string | undefined, router: string | undefined }
+
+async function startOperator (shared: { down: boolean, haltBitcoin: boolean }, requests: ThorchainRequest[]): Promise<{ operator: ThorchainOperator, server: Server }> {
+  const mine: Settings = { down: false, haltBitcoin: false, btcVault: undefined, ethVault: undefined, router: undefined }
   const server: Server = createServer((request, response) => {
     const url = request.url ?? ''
     requests.push({ method: request.method ?? '', url, host: request.headers.host ?? '' })
     const send = (status: number, payload: unknown): void => { response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(payload)) }
     const parsed = new URL(url, 'http://mock.test')
-    if (state.down) { send(503, { message: 'the node is down' }); return }
+    if (shared.down || mine.down) { send(503, { message: 'the node is down' }); return }
+    const btcVault = mine.btcVault ?? BTC_VAULT
+    const ethVault = mine.ethVault ?? ETH_VAULT
+    const router = mine.router ?? ETH_ROUTER
+    const halt = shared.haltBitcoin || mine.haltBitcoin
     if (parsed.pathname === '/thorchain/quote/swap') {
       const from = parsed.searchParams.get('from_asset')
       const to = parsed.searchParams.get('to_asset')
@@ -66,8 +90,8 @@ export async function startThorchainMock (): Promise<ThorchainMock> {
       const out = amount * RATE
       const fee = out / 100n
       send(200, {
-        inbound_address: bitcoinToEther ? BTC_VAULT : ETH_VAULT,
-        ...(bitcoinToEther ? {} : { router: ETH_ROUTER }),
+        inbound_address: bitcoinToEther ? btcVault : ethVault,
+        ...(bitcoinToEther ? {} : { router }),
         inbound_confirmation_blocks: 1,
         inbound_confirmation_seconds: 600,
         outbound_delay_seconds: 24,
@@ -84,8 +108,8 @@ export async function startThorchainMock (): Promise<ThorchainMock> {
       })
     } else if (parsed.pathname === '/thorchain/inbound_addresses') {
       send(200, [
-        vault('BTC', BTC_VAULT, { gas_rate: '3', gas_rate_units: 'satsperbyte', outbound_fee: '30000', dust_threshold: '10000' }, state.haltBitcoin),
-        vault('ETH', ETH_VAULT, { router: ETH_ROUTER, gas_rate: '12', gas_rate_units: 'gwei', outbound_fee: '51000', dust_threshold: '0' }, false)
+        vault('BTC', btcVault, { gas_rate: '3', gas_rate_units: 'satsperbyte', outbound_fee: '30000', dust_threshold: '10000' }, halt),
+        vault('ETH', ethVault, { router, gas_rate: '12', gas_rate_units: 'gwei', outbound_fee: '51000', dust_threshold: '0' }, false)
       ])
     } else if (parsed.pathname === `/thorchain/tx/status/${KNOWN_DEPOSIT}`) {
       send(200, {
@@ -97,13 +121,37 @@ export async function startThorchainMock (): Promise<ThorchainMock> {
     } else send(404, { message: 'not found' })
   })
   await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+  const port = (server.address() as AddressInfo).port
+  const operator: ThorchainOperator = {
+    port,
+    url: `http://127.0.0.1:${String(port)}`,
+    get down () { return mine.down },
+    set down (value: boolean) { mine.down = value },
+    get haltBitcoin () { return mine.haltBitcoin },
+    set haltBitcoin (value: boolean) { mine.haltBitcoin = value },
+    get btcVault () { return mine.btcVault },
+    set btcVault (value: string | undefined) { mine.btcVault = value },
+    get ethVault () { return mine.ethVault },
+    set ethVault (value: string | undefined) { mine.ethVault = value },
+    get router () { return mine.router },
+    set router (value: string | undefined) { mine.router = value }
+  }
+  return { operator, server }
+}
+
+export async function startThorchainMock (): Promise<ThorchainMock> {
+  const requests: ThorchainRequest[] = []
+  const shared = { down: false, haltBitcoin: false }
+  const [first, second] = await Promise.all([startOperator(shared, requests), startOperator(shared, requests)])
   return {
-    port: (server.address() as AddressInfo).port,
+    port: first.operator.port,
+    urls: [first.operator.url, second.operator.url],
+    operators: [first.operator, second.operator],
     requests,
-    get down () { return state.down },
-    set down (value: boolean) { state.down = value },
-    get haltBitcoin () { return state.haltBitcoin },
-    set haltBitcoin (value: boolean) { state.haltBitcoin = value },
-    close: async () => { await new Promise<void>((resolve) => { server.close(() => { resolve() }); server.closeAllConnections() }) }
+    get down () { return shared.down },
+    set down (value: boolean) { shared.down = value },
+    get haltBitcoin () { return shared.haltBitcoin },
+    set haltBitcoin (value: boolean) { shared.haltBitcoin = value },
+    close: async () => { await Promise.all([first.server, second.server].map(async (server) => { await new Promise<void>((resolve) => { server.close(() => { resolve() }); server.closeAllConnections() }) })) }
   }
 }

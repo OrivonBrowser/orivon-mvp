@@ -40,7 +40,7 @@ function recordingRuntime (): { runtime: ReturnType<typeof createHostRuntime>, b
   return { runtime, bridge, dispatchers }
 }
 
-const context = (): ProvidedCallContext => ({ depth: 1, deadlineAt: Date.now() + 5000, signal: new AbortController().signal, use: (async () => null) as unknown as OrivonUse })
+const context = (): ProvidedCallContext => ({ depth: 1, deadlineAt: Date.now() + 5000, signal: new AbortController().signal, use: (async () => null) as unknown as OrivonUse, progress: () => {} })
 
 describe('a component\'s host document', () => {
   it('provides each code of its launch with the functions the module names, and no other', () => {

@@ -11,6 +11,7 @@ import type { AskPaymentDeps } from '../ask-payment.js'
 import { readOffer } from '../pay-offer.js'
 import type { PaymentSheetInput, PaymentSheetResult } from '../pay-sheet.js'
 import type { PlanServices } from '../payment-plan.js'
+import { ADDRESS_WAIT_NOW } from '../payments-view.js'
 import type { BeginResult, ConfirmedPayment, PaymentRunner } from '../runner.js'
 
 const NOW = 1_800_000_000_000
@@ -76,17 +77,17 @@ function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, 
     now: () => clock.at
   }
   const opens: Opened[] = []
-  const holds: Array<{ released: number, navigated: boolean }> = []
+  const holds: Array<{ released: number, navigated: boolean, stepWords: () => string | undefined }> = []
   const begun: ConfirmedPayment[] = []
   const changes: Array<() => void> = []
-  const state = { icon: 'asking' as string, status: 'running' as string, beginFails: false, facilitatorsDown: false, txid: '0xabc' as string | undefined, preimage: undefined as string | undefined, outcome: 'paid' as 'paid' | 'failed', ends: false, end: () => {}, stillOn: true }
+  const state = { icon: 'asking' as string, status: 'running' as string, beginFails: false, facilitatorsDown: false, txid: '0xabc' as string | undefined, preimage: undefined as string | undefined, outcome: 'paid' as 'paid' | 'failed', ends: false, end: () => {}, stillOn: true, now: undefined as string | undefined }
   const ending = new Promise<void>((resolve) => { state.end = resolve })
   const runner = {
     begin: (payment: ConfirmedPayment): BeginResult => {
       begun.push(payment)
       return state.beginFails ? { ok: false, reason: 'busy' } : { ok: true, id: 'pay-1', outcome: state.ends ? ending.then(() => state.outcome) : Promise.resolve(state.outcome), txid: Promise.resolve(state.txid), preimage: Promise.resolve(state.preimage) }
     },
-    view: () => ({ items: [{ id: 'pay-1', status: state.status, legs: [{ icon: state.icon }] }] }),
+    view: () => ({ items: [{ id: 'pay-1', status: state.status, legs: [{ icon: state.icon }], ...(state.now === undefined ? {} : { now: state.now }) }] }),
     onChange: (listener: () => void) => { changes.push(listener); return () => { changes.splice(changes.indexOf(listener), 1) } }
   } as unknown as PaymentRunner
   const deps: AskPaymentDeps = {
@@ -102,7 +103,7 @@ function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, 
         const confirmation: Confirmation = { answer, failed: async () => {}, finish: () => { entry.finished = true } }
         return confirmation
       },
-      hold: () => { const hold = { released: 0, navigated: false }; holds.push(hold); return { release: () => { hold.released += 1 }, navigated: () => hold.navigated } satisfies PaymentHold },
+      hold: (_window, _tab, options) => { const hold = { released: 0, navigated: false, stepWords: options.stepWords }; holds.push(hold); return { release: () => { hold.released += 1 }, navigated: () => hold.navigated } satisfies PaymentHold },
       stillOn: () => state.stillOn
     },
     ownAddress: async () => OWN,
@@ -495,6 +496,21 @@ describe('the tab\'s hold', () => {
     made.changes.forEach((listener) => { listener() })
     expect(made.holds[0]?.released).toBe(1)
     expect(made.changes).toEqual([])
+  })
+
+  it('words the sheet held over a payment that waits for an earlier one from its address as a wait, and not as a request for a signature', async () => {
+    const made = setup()
+    made.state.ends = true
+    const { result, pay } = await asked(made)
+    ;(made.opens[0] as Opened).payment.pay(pay)
+    made.opens[0]?.answer('confirm')
+    await result
+    const words = made.holds[0]?.stepWords as () => string | undefined
+    expect(words()).toBeUndefined()
+    made.state.now = ADDRESS_WAIT_NOW
+    expect(words()).toBe('Waiting for an earlier payment from this address to be sent')
+    made.state.now = undefined
+    expect(words()).toBeUndefined()
   })
 
   it('ends when the runner lets the payment go before its last signature', async () => {

@@ -162,6 +162,12 @@ describe('what is asked of the facilitator after Pay', () => {
     expect(r.world.strikes).toEqual([stepWords('approval-too-high'), stepWords('approval-too-high'), stepWords('approval-spender')])
   })
 
+  it('words a second spender of its own, and not as a spender its quote did not name', () => {
+    expect(stepWords('approval-spenders')).toMatch(/more than one spender/)
+    expect(stepWords('approval-spender')).toMatch(/did not name/)
+    expect(stepWords('approval-spenders')).not.toBe(stepWords('approval-spender'))
+  })
+
   it('refuses steps that sign a message, that go to another contract, or that are more or fewer than the quote said', async () => {
     const r = channelRig()
     const leg = (await r.confirm()).leg
