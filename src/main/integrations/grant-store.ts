@@ -320,6 +320,12 @@ export class GrantStore {
     return new Set(this.#layout.unread.flatMap((kept) => kept.bundleHash === undefined ? [] : [kept.bundleHash]))
   }
 
+  /** The bundles the records kept for the site `origin` say they run from: the site's files cannot move to another while one is named. */
+  unreadBundlesOf (origin: string): ReadonlySet<string> {
+    this.#loaded()
+    return new Set(this.#layout.unread.flatMap((kept) => kept.bundleHash === undefined || !kept.origins.includes(origin) ? [] : [kept.bundleHash]))
+  }
+
   /** Called with the principal after every change. Returns the removal. */
   onChange (listener: (principal: Principal) => void): () => void {
     this.#listeners.add(listener)

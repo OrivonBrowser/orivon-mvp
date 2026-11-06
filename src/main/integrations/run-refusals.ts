@@ -102,6 +102,9 @@ export const nodeNotStopped = (name: string): RunRefusal =>
 export const otherBundle = (origin: string): RunRefusal =>
   refusal('other-bundle', `Update the integrations of ${origin} first: they run another version of its files.`)
 
+export const keptOtherBundle = (origin: string): RunRefusal =>
+  refusal('other-bundle', `An integration of ${origin} that this version of Orivon cannot read runs another version of the site's files, so this version leaves the files as they are. They change once a version of Orivon that can read it is installed.`)
+
 export const alreadyAdded = (name: string): RunRefusal =>
   refusal('already-added', `${name} is added already.`)
 

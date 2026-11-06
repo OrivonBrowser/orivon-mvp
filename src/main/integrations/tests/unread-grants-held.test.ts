@@ -9,9 +9,11 @@ import { createIntegrationsService } from '../integrations-service.js'
 import type { NodeHosting } from '../node-hosting.js'
 import { releaseIfLast, releaseWithoutTurn } from '../remove-integration.js'
 import { createReleasesOwed } from '../releases-owed.js'
+import { holdsPrincipal } from '../held-principal.js'
 import { ORIGIN, createRig, searchDeclaration, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 import { profile } from './support.js'
+import { updatesRig } from './updates-rig.js'
 
 // What the browser does about a grant record this build cannot read: the site and the integration it names count as held, so an install does not
 // add a second record beside it, and nothing takes back or releases the files it may run from.
@@ -137,5 +139,79 @@ describe('a site whose only trace is a grant record this build cannot read', () 
     expect(await releaseIfLast({ integrations: made.integrations, bundles, use: made.use, owed }, ORIGIN)).toBe('stays')
     expect(release).not.toHaveBeenCalled()
     expect(owed.list()).toEqual([])
+  })
+})
+
+describe('an integration held for a principal', () => {
+  it('is one installed here or named by a row or a record this build cannot read, and no other', () => {
+    const userData = profile()
+    writeFile(grantsPath(userData), `{"version":1,"grants":[${KEPT('future')}]}`)
+    writeFile(installedPath(userData), `{"version":1,"entries":[{"id":"${ORIGIN}#row","origin":"${ORIGIN}","type":"teleport"}]}`)
+    const service = createIntegrationsService({ userData, privateSession: false, log: quiet })
+    expect(holdsPrincipal(service, `integration:${ORIGIN}#future`)).toBe(true)
+    expect(holdsPrincipal(service, `integration:${ORIGIN}#row`)).toBe(true)
+    expect(holdsPrincipal(service, `integration:${ORIGIN}#other`)).toBe(false)
+    expect(holdsPrincipal(service, 'integration:https://other.example#future')).toBe(false)
+    expect(holdsPrincipal(service, ORIGIN)).toBe(false)
+  })
+})
+
+describe('the files of a site that a grant record this build cannot read runs from', () => {
+  const file = tradeFile()
+  const files = { 'trade.json': file }
+  const site = { integrations: [standardDeclaration(file), searchDeclaration()], files }
+  const keptAt = (hash: string): string => `{"version":1,"grants":[${KEPT('future').replace('sha256:feed', hash)}]}`
+  const open = (userData: string): Rig => {
+    const made = createRig({ userData, site })
+    rigs.push(made)
+    return made
+  }
+  const rootOfTheFiles = async (): Promise<string> => {
+    const scratch = open(profile())
+    expect((await scratch.runner.install({ hintedUrl: ORIGIN, ids: ['trade'] })).outcome).toBe('installed')
+    return scratch.integrations.grants.list()[0]?.bundleHash ?? ''
+  }
+
+  it('are not replaced by an install that brings other files: the install is refused and nothing is pinned', async () => {
+    const userData = profile()
+    writeFile(grantsPath(userData), keptAt('sha256:feed'))
+    const made = open(userData)
+    const result = await made.runner.install({ hintedUrl: ORIGIN, ids: ['trade'] })
+    expect(result.outcome).toBe('refused')
+    const refusals = result.outcome === 'refused' ? result.refusals : []
+    expect(refusals.map((refusal) => refusal.code)).toEqual(['other-bundle'])
+    expect(refusals[0]?.words).toContain('cannot read runs another version of the site\'s files')
+    expect(await made.bundles.pinnedHash(ORIGIN)).toBeUndefined()
+    expect(made.integrations.grants.list()).toEqual([])
+    expect(readFileSync(grantsPath(userData), 'utf8')).toBe(keptAt('sha256:feed'))
+  })
+
+  it('are used by an install of the same files, which the record may be pinned to', async () => {
+    const root = await rootOfTheFiles()
+    expect(root).not.toBe('')
+    const userData = profile()
+    writeFile(grantsPath(userData), keptAt(root))
+    const made = open(userData)
+    expect((await made.runner.install({ hintedUrl: ORIGIN, ids: ['trade'] })).outcome).toBe('installed')
+    expect(await made.bundles.pinnedHash(ORIGIN)).toBe(root)
+  })
+
+  it('are not moved by an update to other files either, which leaves what is pinned and what is recorded as it was', async () => {
+    const userData = profile()
+    const first = open(userData)
+    expect((await updatesRig(first).runner.install({ hintedUrl: ORIGIN })).outcome).toBe('installed')
+    const pinned = await first.bundles.pinnedHash(ORIGIN)
+    expect(pinned).toBeDefined()
+    const held = JSON.parse(readFileSync(grantsPath(userData), 'utf8')) as { grants: unknown[] }
+    held.grants.push(JSON.parse(KEPT('future')))
+    writeFile(grantsPath(userData), JSON.stringify(held))
+    const made = open(userData)
+    const up = updatesRig(made)
+    made.serve({ version: '2.0.0', integrations: [standardDeclaration(file), searchDeclaration({ background: true })] })
+    const outcome = await up.updates.check(ORIGIN)
+    expect(outcome).toMatchObject({ outcome: 'refused', words: [expect.stringContaining('cannot read runs another version of the site\'s files')] })
+    expect(await made.bundles.pinnedHash(ORIGIN)).toBe(pinned)
+    expect(made.integrations.grants.list().map((grant) => grant.bundleHash)).toEqual([pinned, pinned])
+    expect([...bundlesNamedBy(made.integrations.grants)].sort()).toEqual([pinned, 'sha256:feed'].sort())
   })
 })

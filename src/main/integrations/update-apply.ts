@@ -25,7 +25,7 @@ import { checkAll } from './item-run-checks.js'
 import type { CheckDeps, Checked } from './item-run-checks.js'
 import { plannedUses } from './planned-uses.js'
 import { withAskEachTime } from './link-scheme-rows.js'
-import { bundleUnavailable, fileMissing, inUpdate, moduleInvalid } from './run-refusals.js'
+import { bundleUnavailable, fileMissing, inUpdate, keptOtherBundle, moduleInvalid } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 import { createUpdatePin } from './update-pin.js'
 import type { UpdatePin } from './update-pin.js'
@@ -173,6 +173,8 @@ async function attempt (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMa
   const { origin, offered: plan, items } = update
   const missing = staged === undefined ? undefined : needed.find((path) => !deps.bundles.hasFetched(staged, path))
   if (missing !== undefined) return { ok: false, refusal: fileMissing(origin, missing) }
+  // A record this build cannot read that runs from the files now pinned would find other files under it after the update.
+  if (staged !== undefined && [...deps.integrations.grants.unreadBundlesOf(origin)].some((hash) => hash !== staged.tree.root)) return { ok: false, refusal: keptOtherBundle(origin) }
   const moving = items.flatMap((item) => item.next === undefined ? [] : [item.next])
   const checked = await checkAll(deps, plan, moving, staged, pin, true)
   // A host that would not stop is what kept a page integration from being tested, whatever the refusal says.
