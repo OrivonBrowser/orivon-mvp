@@ -3,7 +3,6 @@
 // the browser's own call take different doors: only `callInternal` reaches a browser-only function, and the
 // router the broker holds has no way to make one. The router never tells a caller which provider answered.
 
-import { domainToASCII } from 'node:url'
 import { fail } from '../../broker/errors.js'
 import { isInternalPrincipal, parsePrincipal, type Principal } from '../../broker/policy/principal.js'
 import { USE_LIMITS, type OrivonErrorCode } from '../../contracts/index.js'
@@ -15,6 +14,7 @@ import type { StandardRegistryView } from '../../standards/registry.js'
 import type { RoutedStream, UseCall, UseRouter } from '../../broker/use-contracts.js'
 import type { CallTracker } from './call-tracker.js'
 import { BUCKET_CAPACITY, REFILL_PER_SECOND, createRateBuckets } from './rate-buckets.js'
+import { EXACTLY_ONE, FORWARDED, namespaceOf, wordsFor } from './router-wording.js'
 import { openStream, replayFirst } from './stream-session.js'
 import { paymentWalk } from './who-pays.js'
 import type { Billing } from './who-pays.js'
@@ -158,26 +158,6 @@ export function answersGroup (provider: CodeProvider, moduleCode: string, group:
   return groups === undefined || groups.includes(group)
 }
 
-const FORWARDED: ReadonlySet<string> = new Set<OrivonErrorCode>(['unavailable', 'timeout', 'denied', 'limit', 'invalid', 'closed'])
-
-/** One wording per code, so that what a page reads never names the provider that failed. */
-const WORDS: Readonly<Record<string, string>> = {
-  unavailable: 'no provider can answer this call now',
-  timeout: 'the call took too long',
-  denied: 'this call is not allowed',
-  limit: 'too many calls',
-  invalid: 'the answer does not have the declared shape',
-  closed: 'the call is no longer wanted'
-}
-
-/** Functions whose answer must set exactly one of these fields: the shape language cannot say it. */
-const EXACTLY_ONE: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
-  ETH_NET_0_1: { call: ['data', 'revert', 'offchainLookup'] },
-  GNOSIS_NET_0_1: { call: ['data', 'revert'] }
-}
-
-const wordsFor = (code: OrivonErrorCode): string => WORDS[code] ?? WORDS.unavailable as string
-
 interface Declared {
   readonly moduleCode: string
   readonly group: string
@@ -193,13 +173,6 @@ interface Admitted {
   readonly found: Declared
   readonly list: readonly CodeProvider[]
   readonly heldKey: string
-}
-
-/** The last label of a name in lower case with a dot before it, or null when the name has none (empty, only dots) or the label cannot be one. */
-function namespaceOf (name: string): string | null {
-  const bare = name.endsWith('.') ? name.slice(0, -1) : name
-  const label = domainToASCII(bare.slice(bare.lastIndexOf('.') + 1).toLowerCase())
-  return /^[a-z0-9-]+$/.test(label) ? `.${label}` : null
 }
 
 export function createStandardRouter ({ registry, providers, now, tracker, outcomes, fallbackToPerRequest }: StandardRouterOptions): StandardRouter {
