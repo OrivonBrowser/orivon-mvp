@@ -27,8 +27,9 @@ declare global {
  * arguments>]}`. The program is still judged by its header bytes and its version, so a fixture is a real native program too. Undefined in any other build.
  */
 export function testProgramCandidates (env: NodeJS.ProcessEnv): readonly ProgramCandidate[] | undefined {
+  if (!SEAM_ENABLED) return undefined
   const raw = env['ORIVON_TEST_CLAUDE_CODE']
-  if (!SEAM_ENABLED || raw === undefined || raw === '') return undefined
+  if (raw === undefined || raw === '') return undefined
   try {
     const parsed = JSON.parse(raw) as { program?: unknown, args?: unknown }
     if (typeof parsed.program !== 'string' || parsed.program === '') return undefined
