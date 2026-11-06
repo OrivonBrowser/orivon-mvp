@@ -102,11 +102,12 @@ export function createIpfsProvider (verifier: BuiltinVerifier, env: BuiltinEnvir
           return await importFolder(fn, args, caller, ms, origin, context.signal, sender)
         }
         case 'previewOpen': {
-          const previews = env.previews
-          if (code !== 'IPFS_0_2' || previews === undefined) throw fail('unavailable', 'no provider can answer this call now')
+          if (code !== 'IPFS_0_2') throw fail('unavailable', 'no provider can answer this call now')
           const cid = typeof args[0] === 'string' ? canonicalCid(args[0]) : undefined
-          // The content id is the preview's host name, and a host name's label is 63 characters at most.
+          // The content id is the preview's host name, and a host name's label is 63 characters at most. Text that is no content id is invalid whether or not a tab could be opened.
           if (cid === undefined || cid.length > MAX_HOST_LABEL) throw fail('invalid', 'the request was refused')
+          const previews = env.previews
+          if (previews === undefined) throw fail('unavailable', 'no provider can answer this call now')
           return await openPreview(previews, cid, caller, origin, sender, ms, context.signal)
         }
         default: throw fail('unavailable', 'no provider can answer this call now')

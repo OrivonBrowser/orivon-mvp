@@ -78,6 +78,11 @@ describe('IPFS_0_2 previewOpen over the built-in preview', () => {
     expect(await failure(providerOf({ ok: true }).call([ROOT], 'IPFS_0_1'))).toBe('unavailable')
   })
 
+  it('refuses text that is no content id as invalid even where the browser has no previews, so the module\'s vector holds for any provider', async () => {
+    expect(await failure(providerOf(undefined).call(['not a content id']))).toBe('invalid')
+    expect(await failure(providerOf(undefined).call([42]))).toBe('invalid')
+  })
+
   it('is unavailable for a call the router did not hand out, and for a routed app, whose reads must not leave from this computer', async () => {
     const { call, asked } = providerOf({ ok: true })
     expect(await failure(call([ROOT], 'IPFS_0_2', { depth: 1, deadlineAt: NOW + 20_000, signal }))).toBe('unavailable')
