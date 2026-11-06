@@ -66,8 +66,11 @@ export const RESOLVER_TITLES = { ens: 'ENS', ipfs: 'IPFS', ipns: 'IPNS', swarm: 
 
 const BUILTIN_RESOLVER_TITLES: ReadonlySet<string> = new Set(Object.values(RESOLVER_TITLES).map(comparable))
 
+/** What follows the name of an installed resolver that would read as one of Orivon's own. */
+const RESOLVER_QUALIFIER = ' (installed resolver)'
+
 /** The longest name the registry row of an installed resolver is shown by in the words of a record's source, before the qualifier is added. */
-const MAX_RESOLVER_NAME = MAX_NODE_NAME - ' (installed resolver)'.length
+const MAX_RESOLVER_NAME = MAX_NODE_NAME - RESOLVER_QUALIFIER.length
 
 /** Printable text without control or format characters (bidi overrides, zero-width joiners). */
 const UNSHOWABLE_TEXT = /[\p{Cc}\p{Cf}]/gu
@@ -80,10 +83,8 @@ const UNSHOWABLE_TEXT = /[\p{Cc}\p{Cf}]/gu
 export function integrationSourceName (name: string): string {
   const shown = name.replace(UNSHOWABLE_TEXT, '').trim().slice(0, MAX_RESOLVER_NAME).trim()
   const base = shown === '' ? 'Name resolver' : shown
-  return isBuiltinSourceName(base) ? `${base} (installed resolver)` : base
+  return isBuiltinSourceName(base) ? `${base}${RESOLVER_QUALIFIER}` : base
 }
-
-const TITLE_QUALIFIER = ' (installed resolver)'
 
 /**
  * The name an installed resolver's step goes by: its row's name, cleaned, and qualified when it would read as a resolver of Orivon's own (the title of a built-in
@@ -93,7 +94,7 @@ export function installedResolverTitle (name: string): string {
   const shown = name.replace(UNSHOWABLE_TEXT, '').replace(/\s+/gu, ' ').trim()
   const base = shown === '' ? 'Name resolver' : shown
   if (!isBuiltinSourceName(base) && !BUILTIN_RESOLVER_TITLES.has(comparable(base))) return base
-  return `${base.slice(0, MAX_STEP_BY - TITLE_QUALIFIER.length).trim()}${TITLE_QUALIFIER}`
+  return `${base.slice(0, MAX_STEP_BY - RESOLVER_QUALIFIER.length).trim()}${RESOLVER_QUALIFIER}`
 }
 
 const NODE_QUALIFIER = ' (installed node)'

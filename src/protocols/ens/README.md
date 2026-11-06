@@ -71,3 +71,5 @@ CID with a path, a bare host where a URL belongs, or a value over 2048 character
 still load. `content.ipfs` also takes `ipns://` and `/ipns/` forms, because the key names where the content is, not which
 network resolves it. This directory may not import `src/broker`, so the bundle hash pattern of `content.ddoc` is repeated
 there, beside a note naming the original.
+
+**What the resolver reports of a name.** Handed the step's `report`, it says which node it asks ("Asking Helios for the latest Ethereum block"), then the block it reads at and whether the node proved it ("Reading the records at block 21,234,567 (proven by Helios)", or "(<node> does not prove it)"), "Following an offchain lookup at <host>" while a gateway the resolver contract named is asked, and that it moves on when a node does not answer. The report rides the first block request (`Eip1193Request.report`), so a light client that is still syncing says so itself. A line names a node by the name the person sees and a gateway by its host only: the lookup's address, which may carry the request, is not shown.

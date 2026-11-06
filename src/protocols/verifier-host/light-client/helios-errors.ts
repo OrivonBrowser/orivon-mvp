@@ -66,3 +66,8 @@ export const CLOCK_AHEAD_REASON = "the newest block looks too old by this comput
 export function serverBehindReason (seconds: number): string {
   return `the newest block the servers gave is ${String(seconds)} seconds old, though this computer's clock agrees with theirs, so a server is behind the chain`
 }
+
+/** What a load waiting on the light client says while it syncs. Helios reports no progress, so the line claims none and counts no time: the screen ticks the step's own. */
+export function syncWords (state: 'starting' | 'syncing'): string {
+  return state === 'starting' ? 'Starting Helios, the Ethereum light client' : 'Helios is syncing with the Ethereum network'
+}
