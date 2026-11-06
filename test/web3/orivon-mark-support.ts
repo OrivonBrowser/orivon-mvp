@@ -1,0 +1,96 @@
+// What the orivon-mark specs share: the fixture pages a Web3site would write, and a reader for what the browser drew. The
+// drawing is in a closed shadow root the page cannot reach, so it is read through the debugger's DOM domain, which a person
+// inspecting the page uses too, and never through a page script.
+import type { Page } from 'playwright'
+
+/** The reading of one drawn element. `null` for a field the drawing does not have. */
+export interface FaceReading {
+  readonly id: string
+  readonly of: string | null
+  /** The browser's span inside the element, and whether it holds a root. */
+  readonly drawn: boolean
+  readonly mark: string | null
+  readonly text: string | null
+  readonly warned: boolean
+  readonly look: string | null
+  readonly tone: string | null
+  readonly title: string | null
+  readonly name: string | null
+  readonly chip: { readonly shown: boolean, readonly text: string, readonly look: string | null } | null
+}
+
+interface DomNode {
+  readonly nodeType: number
+  readonly localName?: string
+  readonly nodeValue?: string
+  readonly attributes?: readonly string[]
+  readonly children?: readonly DomNode[]
+  readonly shadowRoots?: readonly DomNode[]
+}
+
+const attributeOf = (node: DomNode, name: string): string | null => {
+  const list = node.attributes ?? []
+  for (let index = 0; index + 1 < list.length; index += 2) if (list[index] === name) return list[index + 1] ?? ''
+  return null
+}
+
+const hasAttribute = (node: DomNode, name: string): boolean => attributeOf(node, name) !== null
+
+const textOf = (node: DomNode): string => node.nodeType === 3 ? node.nodeValue ?? '' : (node.children ?? []).map(textOf).join('')
+
+function find (node: DomNode, test: (found: DomNode) => boolean, into: DomNode[] = []): DomNode[] {
+  if (test(node)) into.push(node)
+  for (const child of [...node.children ?? [], ...node.shadowRoots ?? []]) find(child, test, into)
+  return into
+}
+
+function readHost (host: DomNode): FaceReading {
+  const id = attributeOf(host, 'id') ?? ''
+  const of = attributeOf(host, 'of')
+  const span = (host.children ?? []).find((child) => child.nodeType === 1 && (child.shadowRoots?.length ?? 0) > 0)
+  const none = { id, of, drawn: false, mark: null, text: null, warned: false, look: null, tone: null, title: null, name: null, chip: null }
+  if (span === undefined) return none
+  const root = span.shadowRoots![0]!
+  const button = find(root, (node) => node.localName === 'button')[0]
+  if (button === undefined) return { ...none, drawn: true }
+  const chip = find(root, (node) => node.localName === 'span' && (attributeOf(node, 'class') ?? '').includes('web3-mark'))[0]
+  const style = attributeOf(button, 'style') ?? ''
+  return {
+    id, of, drawn: true, mark: attributeOf(button, 'data-mark'), text: textOf(button), warned: attributeOf(button, 'data-warned') === 'true',
+    look: attributeOf(button, 'data-look'), tone: /--tone:\s*(#[0-9a-fA-F]{6})/.exec(style)?.[1] ?? null,
+    title: attributeOf(button, 'title'), name: attributeOf(button, 'aria-label'),
+    chip: chip === undefined ? null : { shown: !hasAttribute(chip, 'hidden'), text: textOf(chip), look: attributeOf(chip, 'data-look') }
+  }
+}
+
+/** Every `orivon-mark` of the page, with what the browser drew in it, in document order. */
+export async function readFaces (page: Page): Promise<FaceReading[]> {
+  const session = await page.context().newCDPSession(page)
+  try {
+    await session.send('DOM.enable')
+    const { root } = await session.send('DOM.getDocument', { depth: -1, pierce: true }) as unknown as { root: DomNode }
+    return find(root, (node) => node.localName === 'orivon-mark').map(readHost)
+  } finally {
+    await session.detach()
+  }
+}
+
+/** Waits until `ready` holds of the page's faces, or the time is up, and returns the last reading. */
+export async function facesWhen (page: Page, ready: (faces: FaceReading[]) => boolean, timeoutMs = 15_000): Promise<FaceReading[]> {
+  const until = Date.now() + timeoutMs
+  let faces = await readFaces(page)
+  while (!ready(faces) && Date.now() < until) {
+    await new Promise<void>((resolve) => { setTimeout(resolve, 250) })
+    faces = await readFaces(page)
+  }
+  return faces
+}
+
+/** The script every fixture page runs: it records each `orivon-mark-change` its elements fire. */
+export const RECORD_EVENTS = `
+window.__events = [];
+document.addEventListener('orivon-mark-change', (event) => { window.__events.push({ id: event.target.id, detail: event.detail }) });
+`
+
+export const pageOf = (title: string, body: string, script = RECORD_EVENTS): string =>
+  `<!doctype html><meta charset="utf-8"><title>${title}</title><style>body{margin:0;padding:12px;font:14px sans-serif;background:#fff;color:#111}p{margin:8px 0}</style><body>${body}<script>${script}</script></body>`

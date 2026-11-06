@@ -1,0 +1,245 @@
+// `<orivon-mark of="...">`: a page places a Web3 mark in its own HTML and the browser draws it, resolved through the Web3 Score
+// provider the person chose. A page that holds `trust.score` gets the graded mark the provider's judged level gives, in the
+// provider's look with the mark its evaluation names beside it and the red "!" where a provider warns, and reads the same result
+// through `orivon.trust.mark` and an `orivon-mark-change` event; one without the grant gets a gray Web? and nothing is asked.
+// The drawing is read through the debugger's DOM domain (the page cannot reach it); a press is the pointer's own, which the
+// browser sees as input, and a script's click is not. The provider is a plain static server, as a static build of
+// web3-score-manager is, so nothing leaves the machine.
+//
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-orivon-mark.test.ts
+import { afterAll, expect, it } from 'vitest'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { ElectronApplication, Page } from 'playwright'
+import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
+import { ABSENCE_SETTLE_MS, delay, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
+import { runPhase } from '../support/e2e-helpers.js'
+import { launchShell, visit } from '../support/qa-helpers.js'
+import { appManifest, grantApp, pageCall, startAppServer } from '../app-behaviours/app-behaviour-support.js'
+import { MARKS_FILE, bucketFile, bucketOf, listen } from './score-provider-support.js'
+import { facesWhen, pageOf } from './orivon-mark-support.js'
+import type { FaceReading } from './orivon-mark-support.js'
+
+const PROVIDER_NAME = 'Mark e2e provider'
+const TEST_TIMEOUT_MS = 300_000
+const CARD = 'overlay=web3-mark'
+
+const id = (hex: string): string => `sha256:${hex.repeat(32)}`
+const L4 = id('a1')
+const L3 = id('b2')
+const L1 = id('c3')
+const WARNED = id('d4')
+const UNJUDGED = id('e5')
+
+afterAll(async () => {
+  expect(await assertNoElectronSurvivors()).toEqual([])
+})
+
+const element = (name: string, of: string, extra = ''): string => `<p><orivon-mark id="${name}" of="${of}" ${extra}>fallback text</orivon-mark></p>`
+
+/** The page a Web3site writes: one mark for each kind of answer. */
+const MARKS_PAGE = pageOf('marks', [
+  element('web3', L4), element('web25', L3), element('web2', L1, 'size="s"'), element('warned', WARNED), element('unjudged', UNJUDGED),
+  element('nothing', 'not an address'), element('asks-web2', L4, 'mark="web2"')
+].join(''))
+
+/** Sixty-four distinct subjects no provider judged, then one it judged: the last is past the bound. */
+const MANY_PAGE = pageOf('many', [
+  ...Array.from({ length: 64 }, (_, index) => element(`n${String(index)}`, `sha256:${index.toString(16).padStart(2, '0').repeat(32)}`)),
+  element('past', L4), element('again', `sha256:${'00'.repeat(32)}`)
+].join(''))
+
+/** A page that gets in the way: a custom element of its own first, a page that empties the element, and an iframe. */
+const HOSTILE_PAGE = pageOf('hostile',
+  `<script>customElements.define('orivon-mark', class extends HTMLElement { constructor () { super(); this.internals = this.attachInternals() } })</script>${element('first', L4)}${element('emptied', L3)}<iframe id="inner" src="/inner" width="300" height="60"></iframe>`)
+
+const INNER_PAGE = pageOf('inner', element('inside', L4), '')
+
+const ROUTES = {
+  '/': { type: 'text/html; charset=utf-8', body: MARKS_PAGE },
+  '/many': { type: 'text/html; charset=utf-8', body: MANY_PAGE },
+  '/hostile': { type: 'text/html; charset=utf-8', body: HOSTILE_PAGE },
+  '/inner': { type: 'text/html; charset=utf-8', body: INNER_PAGE }
+}
+
+const byId = (faces: readonly FaceReading[], name: string): FaceReading | undefined => faces.find((face) => face.id === name)
+const settled = (faces: readonly FaceReading[]): boolean => faces.length > 0 && faces.every((face) => face.drawn)
+
+async function eventsOf (page: Page): Promise<Array<{ id: string, detail: { graded: string, level?: number, provider?: string, providerMarks?: Array<{ id: string, label: string }> } }>> {
+  return await page.evaluate(() => (window as unknown as { __events: never[] }).__events)
+}
+
+/** Everything a press on a mark needs: the centre of its left end, which the closed root's button fills. */
+async function pressMark (page: Page, name: string): Promise<void> {
+  const box = await page.locator(`#${name}`).boundingBox()
+  if (box === null) throw new Error(`no box for #${name}`)
+  await page.mouse.click(box.x + 14, box.y + box.height / 2)
+}
+
+it('[app:mark-element-draws-what-the-providers-judged] [app:mark-element-needs-the-trust-grant] [app:mark-press-opens-the-browsers-card] [app:mark-element-is-bounded] a page\'s orivon-mark elements are drawn by the browser from what the person\'s providers judged, need the grant, open the browser\'s card on a person\'s press only, and are bounded', async () => {
+  const asked: string[] = []
+  const entries = new Map<string, string>([
+    ['/score/provider.json', JSON.stringify({ standard: 'orivon-web3-score/1', name: PROVIDER_NAME, bucketHexChars: 2 })],
+    ['/score/marks.json', MARKS_FILE],
+    [`/score/website/${bucketOf(L4)}.json`, bucketFile(L4, 4, undefined, { mark: 'audited' })],
+    [`/score/website/${bucketOf(L3)}.json`, bucketFile(L3, 3)],
+    [`/score/website/${bucketOf(L1)}.json`, bucketFile(L1, 1)],
+    [`/score/website/${bucketOf(WARNED)}.json`, bucketFile(WARNED, 3, undefined, { warnings: [{ kind: 'phishing' }] })]
+  ])
+  const provider = await listen((req, res) => {
+    asked.push(req.url ?? '')
+    const body = entries.get(req.url ?? '')
+    if (body === undefined) res.writeHead(404).end()
+    else res.writeHead(200, { 'content-type': 'application/json' }).end(body)
+  })
+  const granted = await startAppServer(ROUTES)
+  const denied = await startAppServer(ROUTES)
+  const plain = await startAppServer(ROUTES)
+  const manifest = appManifest('orivon-mark', { secrets: {}, trust: { score: true } })
+  const websiteAsks = (): string[] => asked.filter((url) => url.startsWith('/score/website/'))
+
+  try {
+    await runPhase('orivon-mark', async (check) => {
+      const { app, chrome } = await launchShell({
+        env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_SCORE_MARKS_DELAY_MS: '0' },
+        seedProfile: async (dir: string) => {
+          await mkdir(dir, { recursive: true })
+          await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': `http://127.0.0.1:${String(provider.port)}/score` } }))
+        }
+      })
+      try {
+        // A page that declared trust.score and was never granted it: Web? everywhere, and the provider is asked about no subject.
+        await grantApp(app, denied.origin, manifest, [{ capability: 'secrets', patterns: [] }])
+        const askedBefore = websiteAsks().length
+        const deniedView = await visit(app, chrome, `${denied.origin}/`)
+        const ungranted = await facesWhen(deniedView, settled)
+        await delay(ABSENCE_SETTLE_MS)
+        check(`[app:mark-element-needs-the-trust-grant] every element of a page without the grant is the gray Web? (${JSON.stringify(ungranted.map((face) => [face.id, face.mark]))})`,
+          ungranted.length === 7 && ungranted.every((face) => face.mark === 'Web?' && face.text === 'Web?'))
+        check('[app:mark-element-needs-the-trust-grant] and says no provider has judged it, naming none', ungranted.every((face) => face.title?.includes('no Web3 Score provider has judged this') === true && face.title.includes(PROVIDER_NAME) === false && face.chip?.shown !== true))
+        check(`[app:mark-element-needs-the-trust-grant] nothing was asked of the provider about a subject (${websiteAsks().slice(askedBefore).join(', ')})`, websiteAsks().length === askedBefore)
+        check('[app:mark-element-needs-the-trust-grant] no orivon-mark-change fired', (await eventsOf(deniedView)).length === 0)
+        const refused = await pageCall(denied, deniedView, async (): Promise<string> => {
+          try {
+            await (window as unknown as { orivon: { trust: { mark: (of: string) => Promise<unknown> } } }).orivon.trust.mark('sha256:' + 'a1'.repeat(32))
+            return 'answered'
+          } catch (error) {
+            return (error as { code?: string }).code ?? 'threw'
+          }
+        })
+        check(`[app:mark-element-needs-the-trust-grant] orivon.trust.mark is refused: denied (${refused})`, refused === 'denied')
+
+        // Granting trust.score while the page is open draws every element again, from the provider, and fires the event.
+        const grant = await app.evaluate(async (_electron, request) => {
+          const hook = (globalThis as unknown as { __orivonDevGrant: (r: unknown) => Promise<{ id: string }> }).__orivonDevGrant
+          return (await hook(request)).id
+        }, { origin: denied.origin, manifest, capability: 'trust.score', patterns: [] })
+        const regranted = await facesWhen(deniedView, (faces) => byId(faces, 'web3')?.mark === 'Web3', 20_000)
+        check(`[app:mark-element-needs-the-trust-grant] granting trust.score draws the page again from the provider (${byId(regranted, 'web3')?.mark ?? 'none'})`, byId(regranted, 'web3')?.mark === 'Web3')
+        check('[app:mark-element-needs-the-trust-grant] and fires the event now', (await eventsOf(deniedView)).some((event) => event.id === 'web3' && event.detail.graded === 'web3'))
+        await app.evaluate(async (_electron, request) => {
+          await (globalThis as unknown as { __orivonDevRevoke: (origin: string, grantId: string) => Promise<void> }).__orivonDevRevoke(request.origin, request.grant)
+        }, { origin: denied.origin, grant })
+        const revoked = await facesWhen(deniedView, (faces) => byId(faces, 'web3')?.mark === 'Web?', 20_000)
+        check(`[app:mark-element-needs-the-trust-grant] taking it away draws Web? again (${byId(revoked, 'web3')?.mark ?? 'none'})`, byId(revoked, 'web3')?.mark === 'Web?')
+
+        // A page that holds the grant.
+        await grantApp(app, granted.origin, manifest, [{ capability: 'trust.score', patterns: [] }])
+        const view = await visit(app, chrome, `${granted.origin}/`)
+        const faces = await facesWhen(view, (found) => settled(found) && byId(found, 'web3')?.look === 'web3' && byId(found, 'web3')?.chip?.shown === true)
+        const face = (name: string): FaceReading | undefined => byId(faces, name)
+        check(`[app:mark-element-draws-what-the-providers-judged] a Level 4 subject is drawn Web3, in the provider's restyle (${JSON.stringify(face('web3'))})`,
+          face('web3')?.mark === 'Web3' && face('web3')?.look === 'web3' && face('web3')?.tone === '#7c3aed' && face('web3')?.text === 'Web3')
+        check(`[app:mark-element-draws-what-the-providers-judged] with the mark its evaluation names beside it (${JSON.stringify(face('web3')?.chip)})`, face('web3')?.chip?.shown === true && face('web3')?.chip?.text === 'Audited' && face('web3')?.chip?.look === 'audited')
+        check(`[app:mark-element-draws-what-the-providers-judged] its tooltip and accessible name name the level and the provider (${face('web3')?.title})`,
+          face('web3')?.title?.includes(`judged Level 4 by ${PROVIDER_NAME}`) === true && face('web3')?.name === face('web3')?.title)
+        check(`[app:mark-element-draws-what-the-providers-judged] a Level 3 subject is Orivon's Web2.5 and a Level 1 subject its Web2, never Web? (${face('web25')?.mark}, ${face('web2')?.mark})`,
+          face('web25')?.mark === 'Web2.5' && face('web25')?.look === null && face('web2')?.mark === 'Web2' && face('web2')?.chip?.shown !== true)
+        check(`[app:mark-element-draws-what-the-providers-judged] a subject a provider warns about wears the red "!" and the tooltip names the warning (${face('warned')?.title})`,
+          face('warned')?.warned === true && face('warned')?.mark === 'Web2.5' && face('warned')?.title?.includes('Warning: phishing') === true && face('web25')?.warned === false)
+        check(`[app:mark-element-draws-what-the-providers-judged] Web? only where no provider judged the subject or it names nothing (${face('unjudged')?.mark}, ${face('nothing')?.mark})`,
+          face('unjudged')?.mark === 'Web?' && face('nothing')?.mark === 'Web?')
+        check(`[app:mark-element-draws-what-the-providers-judged] a requested mark that is not the resolution changes nothing (${face('asks-web2')?.mark})`, face('asks-web2')?.mark === 'Web3')
+
+        const hidden = await view.evaluate(() => {
+          const host = document.getElementById('web3') as HTMLElement
+          return { root: host.shadowRoot, own: host.querySelectorAll('button, style').length, text: host.textContent, tone: getComputedStyle(host).getPropertyValue('--tone') }
+        })
+        check(`[app:mark-element-draws-what-the-providers-judged] the page reads nothing of the drawing through the DOM: no root on the element, no button in its tree, no text, no custom property (${JSON.stringify(hidden)})`,
+          hidden.root === null && hidden.own === 0 && hidden.text === 'fallback text' && hidden.tone === '')
+
+        const read = await pageCall(granted, view, async (subject: string) => await (window as unknown as { orivon: { trust: { mark: (of: string) => Promise<unknown> } } }).orivon.trust.mark(subject), L4)
+        check(`[app:mark-element-draws-what-the-providers-judged] orivon.trust.mark answers the standard shape (${JSON.stringify(read)})`,
+          JSON.stringify(read) === JSON.stringify({ graded: 'web3', level: 4, provider: PROVIDER_NAME, providerMarks: [{ id: 'audited', label: 'Audited' }] }))
+        const events = await eventsOf(view)
+        const first = events.find((event) => event.id === 'web3')
+        check(`[app:mark-element-draws-what-the-providers-judged] the element fired orivon-mark-change with the same shape, once per answer (${JSON.stringify(events.filter((event) => event.id === 'web3'))})`,
+          JSON.stringify(first?.detail) === JSON.stringify(read) && events.filter((event) => event.id === 'web3').length === 1 && events.find((event) => event.id === 'unjudged')?.detail.graded === 'unscored')
+        const buckets = new Set(websiteAsks().map((url) => url.slice('/score/website/'.length, -'.json'.length)))
+        const allowed = new Set([L4, L3, L1, WARNED, UNJUDGED].map(bucketOf))
+        check(`[app:mark-element-draws-what-the-providers-judged] the provider was asked for buckets only, never a subject (${[...buckets].join(', ')})`, [...buckets].every((bucket) => allowed.has(bucket)) && asked.every((url) => /^\/score\/(provider\.json|marks\.json|website\/[0-9a-f]{2}\.json)$/.test(url)))
+
+        // A script's click reaches nothing of the browser's; the person's press opens the card.
+        await view.evaluate(() => {
+          const host = document.getElementById('web3') as HTMLElement
+          for (const target of [host, host.firstElementChild as HTMLElement]) {
+            target.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }))
+            target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true }))
+            target.click()
+          }
+        })
+        await delay(ABSENCE_SETTLE_MS)
+        check('[app:mark-press-opens-the-browsers-card] a click and a key a page script sends open no card', !await popoverShown(app, CARD))
+
+        await pressMark(view, 'web3')
+        check('[app:mark-press-opens-the-browsers-card] the person\'s press on the mark opens the browser\'s card', await waitFor(async () => await popoverShown(app, CARD), 10_000))
+        const card = app.windows().find((page) => page.url().includes(CARD))
+        if (card !== undefined) await waitFor(async () => (await card.evaluate(() => document.body.innerText)).includes(PROVIDER_NAME), 5_000)
+        const cardText = card === undefined ? '' : await card.evaluate(() => document.body.innerText)
+        check(`[app:mark-press-opens-the-browsers-card] it names the subject as written, the provider and the placing page (${cardText.replaceAll('\n', ' | ')})`,
+          cardText.includes(L4) && cardText.includes(`${PROVIDER_NAME} judged this Level 4`) && cardText.includes(granted.origin))
+        await card?.keyboard.press('Escape')
+        check('[app:mark-press-opens-the-browsers-card] Escape closes it', await waitFor(async () => !await popoverShown(app, CARD), 5_000))
+
+        await pressMark(view, 'unjudged')
+        await waitFor(async () => await popoverShown(app, CARD), 10_000)
+        const neutralCard = app.windows().find((page) => page.url().includes(CARD))
+        const neutralText = neutralCard === undefined ? '' : await neutralCard.evaluate(() => document.body.innerText)
+        check(`[app:mark-press-opens-the-browsers-card] a gray Web? mark opens a card too, which says no provider judged it (${neutralText.replaceAll('\n', ' | ')})`, neutralText.includes('No Web3 Score provider has judged this subject'))
+        await neutralCard?.keyboard.press('Escape')
+        await waitFor(async () => !await popoverShown(app, CARD), 5_000)
+
+        // A subject past the bound is drawn Web?, and a repeated subject costs nothing.
+        const manyView = await visit(app, chrome, `${granted.origin}/many`)
+        const many = await facesWhen(manyView, (found) => found.length === 66 && found.every((face) => face.drawn))
+        check(`[app:mark-element-is-bounded] the 65th distinct subject is drawn Web? though the provider judged it (${byId(many, 'past')?.mark})`, byId(many, 'past')?.mark === 'Web?')
+        check(`[app:mark-element-is-bounded] and a repeat of a subject already resolved is drawn like the first (${byId(many, 'again')?.mark} / ${byId(many, 'n0')?.mark})`, byId(many, 'again')?.mark === byId(many, 'n0')?.mark)
+        check('[app:mark-element-is-bounded] none of the over-bound subjects fired a result a page holding the grant reads as judged', !(await eventsOf(manyView)).some((event) => event.id === 'past' && event.detail.graded !== 'unscored'))
+
+        // A page that gets in the way.
+        const hostileView = await visit(app, chrome, `${granted.origin}/hostile`)
+        const hostile = await facesWhen(hostileView, (found) => byId(found, 'first')?.mark === 'Web3' && byId(found, 'emptied')?.mark === 'Web2.5')
+        const leaked = await hostileView.evaluate(() => ({ viaInternals: (document.getElementById('first') as unknown as { internals: ElementInternals }).internals.shadowRoot, root: (document.getElementById('first') as HTMLElement).shadowRoot }))
+        check(`[app:mark-element-draws-what-the-providers-judged] a page that defined the element first still reads no root of the drawing, and the element is drawn (${byId(hostile, 'first')?.mark})`,
+          leaked.viaInternals === null && leaked.root === null && byId(hostile, 'first')?.mark === 'Web3')
+        await hostileView.evaluate(() => { (document.getElementById('emptied') as HTMLElement).innerHTML = '' })
+        const redrawn = await facesWhen(hostileView, (found) => byId(found, 'emptied')?.drawn === true && byId(found, 'emptied')?.mark === 'Web2.5')
+        check(`[app:mark-element-draws-what-the-providers-judged] a page that empties the element has the mark drawn again (${byId(redrawn, 'emptied')?.mark})`, byId(redrawn, 'emptied')?.mark === 'Web2.5')
+        const inner = hostileView.frames().find((frame) => frame.url().endsWith('/inner'))
+        await delay(ABSENCE_SETTLE_MS)
+        const innerLeft = inner === undefined ? 'no frame' : await inner.evaluate(() => (document.getElementById('inside') as HTMLElement).children.length)
+        check(`[app:mark-element-is-bounded] an element in a frame inside the page is left as written (${String(innerLeft)} children)`, innerLeft === 0)
+
+        // An ordinary page with no registration at all has no grant, and gets the same neutral mark.
+        const plainView = await visit(app, chrome, `${plain.origin}/`)
+        const plainFaces = await facesWhen(plainView, settled)
+        check(`[app:mark-element-needs-the-trust-grant] a page that is no app and holds no grant is drawn Web? too (${JSON.stringify(plainFaces.map((found) => found.mark))})`, plainFaces.length === 7 && plainFaces.every((found) => found.mark === 'Web?'))
+      } finally {
+        await closeElectron(app)
+      }
+    })
+  } finally {
+    await new Promise<void>((resolve) => { provider.server.close(() => { resolve() }) })
+    for (const server of [granted, denied, plain]) await server.close()
+  }
+}, TEST_TIMEOUT_MS)

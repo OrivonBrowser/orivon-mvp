@@ -5356,3 +5356,30 @@ PT-IX-11b-1  A provider's restyled Web3 mark and its added chip read well, and n
   Evidence:  A screenshot of the pill, the card and the site info in each theme on each system
   Status:    open
 ````
+### IX-12b A Web3site's orivon-mark elements are drawn by the browser, resolved through the person's providers, and checkable
+
+````
+PT-IX-12b-1  A page's orivon-mark elements read as the browser's marks at both sizes, in both themes, and a press opens the browser's card under the address bar, on Windows and macOS
+  Added:     2026-11-06, IX-12b, branch wip/int-IX-12b
+  Check:     That the marks a page places with `<orivon-mark of="...">` are drawn whole and readable at the medium and the small size, beside the page's own text, in the provider's look with its added chip and Orivon's red "!" where a provider warns; that a click, and Enter or Space on the focused mark, open the card; that the card sits under the address pill, names the subject, the provider and the page that placed the mark, and reads in both themes; and that a screen reader announces each mark with the provider's name
+  Why here:  The end-to-end specs and the pixel comparison run on Linux; only a person on each system sees whether a mark of a page's size reads beside that system's fonts and display scaling, whether the card opens in the place a page cannot draw in that system's window, and what a screen reader says
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a Web3 Score provider (a fixture will do) with a marks.json that restyles Web3 and adds one mark, judging one subject at Level 4 and naming that mark, one at Level 3, one at Level 1, and one that it also warns about; a page that holds the trust.score grant and places, in the page's own text, one `<orivon-mark of>` for each of those subjects, a subject no provider judged, and one with `size="s"`; the system theme switched between light and dark
+  Steps:     1. Open the page and read each mark beside its text. 2. Hover a mark and read the tooltip. 3. Click the Level 4 mark and read the card. 4. Close the card, Tab to the Level 3 mark and press Enter, then Space. 5. Click the warned mark and read the card's warning. 6. Click the mark of the subject no provider judged and read the card. 7. With a screen reader on, move to a mark. 8. Repeat steps 1 to 6 in the other theme
+  Expected:  Step 1: Web3 in the provider's colour with its chip, Web2.5 in Orivon's yellow, Web2 in Orivon's orange, Web? gray for the unjudged subject, the warned one with the red "!" after it, the small one smaller; all whole and aligned with the text. Step 2: the tooltip names the level and the provider. Steps 3 to 6: a card under the address pill, not at the page's mark, naming the subject exactly as the page wrote it, the provider that judged it (or that none did, and why), and the page's own address; the warned subject's card lists each warning named by its provider. Step 4: Enter and Space each open the card. Step 7: the mark is announced with its name and the provider's. Step 8: the same, readable on the dark plates
+  Failure:   A mark clipped or taller than its text: the guard sheet's default size does not fit that system's font. A card that opens at the page's mark: it was anchored to the page. A card that opens for a click the page sent: the trusted-input check is broken. A mark with no provider named anywhere: that surface skipped the name
+  Evidence:  A screenshot of the page and of each card in each theme on each system
+  Status:    open
+````
+
+````
+PT-IX-12b-2  A page's drawing that looks like a mark is told from a real one by pressing it, and "Show this page's marks" pulses only the real ones, on Windows and macOS
+  Added:     2026-11-06, IX-12b, branch wip/int-IX-12b
+  Check:     That a person can tell the browser's mark from a look-alike a page draws: a real mark opens the browser's card on a press and a drawing opens nothing of the browser's; that the Web3 Score card offers "Show this page's marks" only on a page that has marks and that it pulses each real mark; and that a page which hides, covers or fades a mark cannot make the browser draw something else in its place
+  Why here:  The unit and end-to-end specs prove what the page can and cannot reach; only a person looking at a real page can say whether the difference between the real mark and a good copy is plain, whether the pulse is visible on that system's display, and whether a covered mark is an obvious sign
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; the provider and the granted page of PT-IX-12b-1 with, beside the real marks, a `<span>` the page styles to look like a Web3 mark with a script that opens its own box on click, one real mark under an absolutely positioned page element, and one real mark the page fades with opacity
+  Steps:     1. Open the page. 2. Click the look-alike. 3. Click a real mark. 4. Press the Web3 Score shield in the address bar and read the card. 5. Press "Show this page's marks" and watch the page. 6. Open a new tab and press the shield there. 7. Look at the covered and the faded marks
+  Expected:  Step 2: the page's own box opens, never the browser's card. Step 3: the browser's card opens under the address pill. Step 4: the card shows "Show this page's marks". Step 5: each real mark pulses a coloured ring for about two seconds and the look-alike does not. Step 6: the new tab's card has no such button. Step 7: the covered mark cannot be pressed and the faded one reads as it is drawn: the page has hidden them, and the pulse still rings them
+  Failure:   The look-alike pulses: the pulse reached a page element. The real mark does not open the card though nothing covers it: its trusted click did not reach the isolated world. A page's click that opens the browser's card: the card opened on a script's event
+  Evidence:  A screenshot of the page before and during the pulse, and of the card, on each system
+  Status:    open
+````
