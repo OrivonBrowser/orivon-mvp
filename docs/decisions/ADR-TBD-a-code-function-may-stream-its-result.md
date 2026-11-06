@@ -16,14 +16,16 @@ function, the page's handle returns a `CodeStream`:
 
 The browser enforces the stream:
 - **Every item is checked against `item`, and the final value against `final`.** A malformed item ends the stream with
-  `invalid`.
+  `invalid`, except one that an installed integration sends: its provider tells the router `unavailable` and strikes
+  the integration, as it does for a plain answer of the wrong shape, so the integration cannot end the router's walk.
 - **The bounds are the browser's own**, in `USE_LIMITS`:
   - `streamIdleMs`: 60 000, the longest wait between two items;
   - `maxStreamMs`: 900 000, the longest a stream may run;
   - `streamItemBytes`: 65 536, the largest single item;
   - `streamTotalBytes`: 16 MiB, the most a stream may carry in all.
 
-  Breaching one ends the stream with `timeout` or `limit`. Items already delivered stay delivered.
+  Breaching one ends the stream with `timeout` or `limit`; an item past the bytes of an installed integration's stream
+  is `unavailable` and a strike, as a malformed one is. Items already delivered stay delivered.
 - **A stream counts as one call in flight** for `inFlightPerCode`.
 - **Cancel reaches the provider.** A provider that keeps sending after cancel is cut off.
 - **A stream takes no input once started.** A caller that has more to say makes a new call.

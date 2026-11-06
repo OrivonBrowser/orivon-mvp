@@ -2,7 +2,7 @@
 // are the fixture of test/apps/integrations/stream-site/ (two copies of one page, a router-ordered pair, installed as network nodes); the asker is
 // a bare site of its own. A handle gives its stream at once and `for await` reads it in the page's own world, items in order and then the final
 // value on `result`; leaving the loop or calling `cancel` reaches the page that answers; a stream whose next item does not come ends
-// `timeout`, one whose item is too big ends `limit`, one whose grant is taken back in the site info ends `denied`; the router falls back to
+// `timeout`, one whose item is too big ends `unavailable`, one whose grant is taken back in the site info ends `denied`; the router falls back to
 // the second copy before the first item and never after; and a stream or a `result` nobody reads leaves no unhandled rejection in the page.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-stream.test.ts
@@ -92,14 +92,14 @@ it('[app:use-stream-idle-timeout] a stream whose next item does not come within 
   await nodeWhen(run, 'a', (state) => state.cancelled.includes('slow'))
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:use-stream-item-limit] an item past what one item may carry ends the stream with limit, after the items that fit, and the page that answers is told', async () => {
+it('[app:use-stream-item-limit] an item past what one item may carry, from a page that answers, ends the stream with unavailable, after the items that fit, and the page that answers is told', async () => {
   await run.reset()
   await ask('big', 'big', [], { watchResult: true })
 
   const read = await runWhen(asker.site, asker.view, 'big', (seen) => ended(seen) && seen.result !== 'pending')
   expect(read.items).toEqual(['small'])
-  expect(read.loop).toBe('error:limit')
-  expect(read.result).toEqual({ ok: false, code: 'limit' })
+  expect(read.loop).toBe('error:unavailable')
+  expect(read.result).toEqual({ ok: false, code: 'unavailable' })
   await nodeWhen(run, 'a', (state) => state.cancelled.includes('big'))
 }, QA_TEST_TIMEOUT_MS)
 
