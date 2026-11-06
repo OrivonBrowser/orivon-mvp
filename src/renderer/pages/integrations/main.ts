@@ -25,6 +25,8 @@ const adding = addFromSite()
 const sideSlot = h('div', { className: 'side-slot' })
 const notice = h('div', { className: 'banner error', role: 'alert', hidden: true })
 const banner = h('div', { className: 'banner info', role: 'status', textContent: PRIVATE_WORDS, hidden: true })
+/** Over every view but Health, which says the same in its first card: the words are main's, with the file and the way out. */
+const blocked = h('div', { className: 'banner error blocked', role: 'alert', hidden: true })
 const content = h('div', { className: 'view' })
 const live = h('p', { className: 'visually-hidden', role: 'status' })
 live.setAttribute('aria-live', 'polite')
@@ -67,6 +69,8 @@ function draw (): void {
   const current = drawnPlace()
   replaceChildren(sideSlot, sidebar(SIDEBAR, current, ctx))
   banner.hidden = !state.isPrivate
+  blocked.hidden = state.snapshot.blocked === undefined || current.view === 'health'
+  blocked.textContent = state.snapshot.blocked ?? ''
   adding.update(ctx)
   const id = pathFor(current)
   if (shown !== null && shown.id !== id) shown.leave?.()
@@ -117,7 +121,7 @@ async function start (): Promise<void> {
         adding.element),
       h('div', { className: 'layout' },
         sideSlot,
-        h('div', { className: 'pane' }, notice, banner, content)),
+        h('div', { className: 'pane' }, notice, blocked, banner, content)),
       live))
   await state.load()
   const resolved = placeFor(location.pathname, location.search)

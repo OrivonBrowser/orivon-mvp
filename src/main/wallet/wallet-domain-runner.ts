@@ -68,7 +68,10 @@ export function walletDomainFor (ctx: SubsystemContext, services: Pick<ShellServ
       holders: (code) => ctx.broker?.use.holders(code) ?? [],
       groupsOf: (code) => ctx.standards?.view.groupsFor(code) ?? [],
       revoke: (origin, code) => { ctx.broker?.use.revoke(origin, code) },
-      setDefault: (code, listId) => ctx.integrations?.change((entries) => makeDefault(entries, { id: listId, key: code })).ok === true,
+      setDefault: (code, listId) => {
+        const result = ctx.integrations?.change((entries) => makeDefault(entries, { id: listId, key: code }))
+        return result?.ok === true ? true : result?.reason === 'list-unreadable' ? 'list-unreadable' : false
+      },
       favicon: (origin) => faviconOf(services.windows, origin),
       display: formatOriginForDisplay
     },
