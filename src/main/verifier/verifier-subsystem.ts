@@ -60,7 +60,9 @@ import { anyTabOnVerifiedOrigin } from './tab-on-verified-origin.js'
 import type { TabsOfWindow } from './tab-on-verified-origin.js'
 import { provideVerifierAccess } from './verifier-access.js'
 import { configureSwarmNode, configureSwarmNodeChain, swarmNode } from './swarm-node-subsystem.js'
+import { installSwarmNodeKey } from './swarm-node-key-launch.js'
 import { configureIpfsNode, ipfsNode } from './ipfs-node-subsystem.js'
+export { ipfsPublishRelaySet } from './ipfs-node-subsystem.js'
 import type { LocalNodeSubsystem } from './local-node-subsystem.js'
 import { IPFS_NODE_IDENTITY } from '../../protocols/ipfs-node/protocol.js'
 import { SWARM_NODE_IDENTITY } from '../../protocols/swarm-node/protocol.js'
@@ -115,6 +117,7 @@ const listeners = new Set<() => void>()
 /** The person's load order, and whether the node may ask a lookup service. Read at each host start, so a change reaches the next. Until the settings are read, the defaults. */
 let loadOrderChoice: () => readonly LoadRow[] = () => DEFAULT_LOAD_ORDER
 let ipfsLookupServiceChoice: () => boolean = () => true
+let ipfsPublishRelayChoice: () => string = () => ''
 /** Whether the IPFS node row was Off when the order was last read: a flip is what starts or stops the node. */
 let nodeRowWasOff = false
 /** The Ethereum servers the light client asks: Orivon's, or the person's. Read at each host start and each time a view is drawn. */
@@ -137,7 +140,7 @@ export function tunnelDefaultChanged (): void {
 }
 
 /** Lets the person's setting, and not only the environment, switch the light client off. Read each time the host builds its config and each time a view is drawn, so a change reaches the next start; `lightClientSettingChanged` makes that next start now. */
-export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, installedRows?: () => InstalledRows, ipfsLookupService?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean, ethServers?: () => EthServers, gnosisServers?: () => EthServers, ethTestnets?: () => boolean }): void {
+export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, installedRows?: () => InstalledRows, ipfsLookupService?: () => boolean, ipfsPublishRelay?: () => string, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean, ethServers?: () => EthServers, gnosisServers?: () => EthServers, ethTestnets?: () => boolean }): void {
   if (options.nodesFollowTunnel !== undefined) configureNodeRoute({ followTunnel: options.nodesFollowTunnel, nodesTunnel: () => routesOf()?.defaultKind() ?? 'nym' })
   if (options.loadOrder !== undefined) loadOrderChoice = options.loadOrder
   installedSources.configure(options)
@@ -145,7 +148,8 @@ export function configureVerifier (options: { lightClientEnabled: () => boolean,
   if (options.siteKeepsData !== undefined) siteData = createSiteDataHold({ probe: options.siteKeepsData })
   nodeRowWasOff = rowMode('ipfs-node') === 'off'
   if (options.ipfsLookupService !== undefined) ipfsLookupServiceChoice = options.ipfsLookupService
-  configureIpfsNode({ lookupService: () => ipfsLookupServiceChoice(), readFromNode: () => rowMode('ipfs-node') !== 'off', gatewaysOn: () => rowMode('ipfs-gateways') === 'on' })
+  if (options.ipfsPublishRelay !== undefined) ipfsPublishRelayChoice = options.ipfsPublishRelay
+  configureIpfsNode({ lookupService: () => ipfsLookupServiceChoice(), publishRelay: () => ipfsPublishRelayChoice(), readFromNode: () => rowMode('ipfs-node') !== 'off', gatewaysOn: () => rowMode('ipfs-gateways') === 'on' })
   if (options.swarmNodeEnabled !== undefined) configureSwarmNode({ enabled: options.swarmNodeEnabled })
   if (options.ethServers !== undefined) ethServers.configure(options.ethServers)
   if (options.gnosisServers !== undefined) gnosis.servers.configure(options.gnosisServers)
@@ -183,17 +187,17 @@ export function loadOrderChanged (): void {
 
 /**
  * The person changed an IPFS setting: applied at once. The source decides the host's config, so the host sleeps and its
- * next request rebuilds it. The lookup service only decides the node's arguments, so only the node stops, and the
+ * next request rebuilds it. The lookup service and the relay only decide the node's arguments, so only the node stops, and the
  * light client, the mounted sites and the Swarm node are left alone; the node's next start has the new arguments, and
  * a running host is told whether a name service may be asked for an IPNS record.
  */
-export function ipfsSettingsChanged (setting: 'source' | 'lookupService'): void {
+export function ipfsSettingsChanged (setting: 'source' | 'lookupService' | 'relay'): void {
   // The node's controller reads its switch again: a node that must not run is stopped and says why, as the Swarm node does.
   if (setting === 'source') ipfsNode.reconsider()
   ipfsNode.verifierIdle()
   if (setting === 'source') idleHost()
   // A running host asks a name service for an IPNS record only while the lookup service is allowed.
-  else supervisor?.send({ type: 'ipfs-lookup', allowed: ipfsLookupServiceChoice() })
+  else if (setting === 'lookupService') supervisor?.send({ type: 'ipfs-lookup', allowed: ipfsLookupServiceChoice() })
   changed()
 }
 
@@ -292,7 +296,7 @@ const hostConfigInputs: HostConfigInputs = {
 const { profileOf, barredOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, tabChoiceOfContents: (id) => allowedTabChoice(tabChoiceOfContents(id)), choiceOf: choiceFieldsOf, summary: () => verifierView().summary, installedRows: installedSources.rows })
 export { siteProvenance, verifierNameEvidence }
 
-const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierRecordFetch } = createVerifierRequests({
+const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierRecordFetch } = createVerifierRequests({
   startHost: () => { startHost() },
   listeningGate,
   supervisor: () => supervisor,
@@ -305,11 +309,16 @@ const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthR
   noteKept: (principal) => { verifierStore().codePartitions.noteKept(principal) },
   noteRead: (principal) => { verifierStore().codePartitions.noteRead(principal) }
 })
-export { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierSwarmGet, verifierRecordFetch }
+export { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierSwarmGet, verifierRecordFetch }
 
 /** What Delete and the removal of a profile's storage let go of in the IPFS node and the Swarm chunk store. */
 const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartitions, listening: () => fingerprint !== undefined, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn, send: verifierSwarmForget })
 export const { principalsKeepingFor, forgetCodeFiles, forgetKeptFilesInProfile } = kept
+
+/** How many times any partition of `principal` has been retired. What the person said yes to belongs to the folder as it was before a Delete, so it is kept with this number. */
+export function codeRetirementsOf (principal: string): number {
+  return verifierStore().codePartitions.retirementsOf(principal)
+}
 
 /** What the verifier host has read from each local node this session (`traffic-ledger.ts`): reads in flight now, and bytes in all, those of earlier hosts included. */
 const ledger = new TrafficLedger(new Set(NODES.keys()))
@@ -353,6 +362,7 @@ export const verifierSubsystem: Subsystem = {
     choices.onChange((origin) => { if (origin !== null) workers.drop(origin) })
     hostAsks.standardsFrom(() => ctx.standards)
     configureSwarmNodeChain({ router: () => ctx.standards?.router })
+    installSwarmNodeKey(ctx.privateSession)
     hostAsks.integrationsFrom(() => ctx.integrations?.entries() ?? [])
     hostAsks.nodeStateFrom((id) => ethNodeStateFrom(ctx.integrations?.entries().find((entry) => entry.id === id), ctx.integrationHealth))
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))

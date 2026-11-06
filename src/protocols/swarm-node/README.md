@@ -2,7 +2,7 @@
 
 **What lives here.** What makes the shared local-node host ([`../local-node/`](../local-node/)) a Swarm
 light node (Rust, `wasm32-wasip2`, transpiled by jco): [`kind.ts`](kind.ts) is its `NodeKind`,
-[`config.ts`](config.ts) writes its YAML and arguments, [`readiness.ts`](readiness.ts) counts its peers,
+[`config.ts`](config.ts) writes its YAML and arguments, [`node-key.ts`](node-key.ts) makes its key, [`readiness.ts`](readiness.ts) counts its peers,
 [`chain-mapper.ts`](chain-mapper.ts) and [`chain-import.ts`](chain-import.ts) answer its reads of the chain,
 and [`protocol.ts`](protocol.ts) is the Swarm node's name and the notices main and the verifier host
 exchange about it. The node serves Bee's HTTP API on a loopback port; the Swarm protocol reads chunks from
@@ -32,7 +32,36 @@ The node asks the chain for nine functions and can ask as often as it likes: mai
 else, at most eight at a time, and the router's bucket for the browser's own calls bounds the rate. What it asks
 reaches a provider as a call of the browser, never of a page. `eth_sendRawTransaction` is one of the nine, so a
 compromised node can broadcast a transaction signed with its own key, which is the only key it holds; the
-browser signs nothing for it.
+browser signs nothing for it. That key is sealed (below), and the options that would let the node sign or send
+without being asked are off (below).
+
+**What lets the node sign or send by itself, and what `config.ts` sets.** Each option is Ant's own, read from the
+fork's `crates/antd/src/main.rs` (the line numbers are of the branch this build is made from), never from Bee's
+documentation. A node whose wallet holds no xDAI or xBZZ cannot pay for anything, so each of these is a second wall
+behind an empty wallet.
+
+| Option | In the fork | If it were on | Set here |
+|---|---|---|---|
+| `--no-auto-chequebook` | field 334; read at 2482, 2563, 2693, 2787 | The first light start with a funded wallet deploys a chequebook and funds it, and tops it up at each start and after each stamp bought: transactions the node signs and sends | passed |
+| `swap-enable` (YAML or `--swap-enable`) | field 392, from the YAML at 1552, used at 785 | Its default is on: the node pays peers with SWAP cheques from the chequebook once a debt passes half a payment threshold | `false` in the YAML |
+| `--gnosis-logs-rpc-url` | field 239, resolved at 3473 | Its default is a public RPC address; the node reads the wallet's whole xBZZ transfer history from it at start, about 28,000 windows of logs, each a call for the chain, to rediscover its batches and chequebook | passed empty, which resolves to no scan |
+| `--no-resume-uploads` | field 284, used at 725 and 736 | An upload job found on disk is started again by itself | passed |
+| `--no-disk-cache` | field 216, used at 631 | A chunk database is opened and a pin has somewhere to be kept | passed |
+| `--no-control-socket` | field 91, used at 530 | A second way to command the node besides its loopback API | passed |
+| `blockchain-rpc-endpoint` (YAML) | read at 1537 into `gnosis_rpc_url`; `can_stamp` is `rpc_url.is_some()` at 1711 | Absent, the node has no upload runtime and no chain context at all | a name that never resolves, only the sign that a chain is configured: the component has no HTTP client, so the chain import answers every call |
+| `--chequebook`, `--swap-key`, `--postage-batch`, `--postage-owner-key`, `--key-file` | fields 296, 305, 265, 274, 83 | Name a chequebook, a key or a batch the node spends from | none passed; the same four read an environment variable, and the component is given an empty environment ([`../local-node/service.ts`](../local-node/service.ts)) |
+| `--chequebook-deposit-plur` | field 366 | The amount an automatic chequebook is funded with | not reached with `--no-auto-chequebook` |
+| `--rescan-chain-history` | field 348 | Reads the wallet history again at start | not passed; with the scan off it does nothing |
+
+`full-node`, `storage-incentives-enable` and `skip-postage-snapshot` are in the YAML as keys this build of the node does not
+read, and are written so that a build that models them stays a light node that stakes nothing.
+
+The HTTP API has routes that spend: `POST /stamps/{amount}/{depth}`, `PATCH /stamps/topup/..` and `/stamps/dilute/..`,
+`POST /chequebook/deposit`, `/chequebook/withdraw`, `/v0/storage/buy`, `/v0/storage/extend`, `/v0/settlement/deposit` and
+`PUT /v0/settlement/swap` (`crates/ant-gateway/src/router.rs` 97 to 160). The node refuses the last four to a request that
+carries an `Origin` or a cross-site `Sec-Fetch-Site` (`cors.rs`, `wallet_spend_guard` and `settlement_switch_guard`), and
+Orivon's port gate cancels every request from a page to the node's port, so only Orivon's own code can call them, and
+nothing in this build does.
 
 **How the node reaches the chain.** The component has no HTTP client and Orivon serves no `wasi:http`, so Ant's
 chain client (`blockchain-rpc-endpoint`, the URL being only the sign that a chain is configured) answers through
@@ -71,6 +100,32 @@ that the node makes one after the other; the node's `--gnosis-logs-rpc-url`, emp
 config's choice, not this folder's. The code may also answer `unavailable` for a read at a block older than 8191 blocks, which
 a light client cannot prove, so a scan over the contract's whole history cannot finish against such a provider.
 
+**The key is a keystore, and its password is the secret store's.** The node reads its identity from
+`<data-dir>/keys/swarm.key` only when that file exists (`main.rs` 476 to 484), as a Web3 Secret Storage v3 keystore opened with
+`--password` (`keystore.rs`, `decrypt_v3`); without one it writes `identity.json` and `signing.key` as plain hex beside its
+state. So [`node-key.ts`](node-key.ts) makes the keystore (pbkdf2 with 262144 rounds, AES-128-CTR, a keccak-256 MAC: the
+parameters the node itself reads) before each start, and the password that opens it is held by main and handed to this
+process in the start message ([`../local-node/protocol.ts`](../local-node/protocol.ts), `NodeSecret`), which reaches the node
+as `--password` and nothing else: neither the YAML nor any file of the data directory holds it. Main seals the password with
+the credential vault ([`../../main/verifier/swarm-node-key.ts`](../../main/verifier/swarm-node-key.ts)), whose ciphertext is
+made by Electron's `safeStorage` and is of no use without the system's keyring, so the key on disk is sealed by the secret
+store through its password. The password is generated (24 random bytes) the first time and reused after.
+
+A plain key in the data directory moves into the keystore once: a key in `identity.json` or `signing.key` (the node writes them when it finds no keystore) becomes the keystore (the same
+key, so the node's wallet address stays; the node derives its overlay address and network identity from the key, as it does
+for any keystore, so its peers meet it as a new node once), and the plain files are deleted only after the keystore reads back as that key. A keystore
+the password does not open is renamed `swarm.key.unopened` (never deleted, never overwritten) and the plain key, or a new key, is sealed.
+
+With no secret store (a Linux session without a keyring, a private session, a keyring that is locked) nothing can seal the
+password, so the key does not outlive the run: the password lives in memory, the key is a new one made at each start in
+`<data-dir>/session/`, which every start removes first, and the node keeps its peer list in the data directory beside it.
+A key an earlier version left in plain hex is not touched: it may be the only copy of the node's wallet, and a start that only
+lacks a secret store for a while (a keyring that is locked) must lose nothing. The node never reads it, because its data directory
+for the run is `session/`; the first start that has a secret store moves it into the keystore. Until then it is kept without
+protection, and the report says `plainLeft: true` and the Swarm node's card in Available networks says so in words. The node's
+wallet address is a new one in each run that has no secret store; it holds nothing the person has not put there. The old plain
+password file is deleted at once, because it protects nothing.
+
 **Ready means eight peers.** The node reports `listening` once its API answers and `ready` once `/peers`
 (or `/topology`, or the `peer_set_size` its log prints when the API has no count) shows `READY_PEERS`
 connected peers.
@@ -82,6 +137,11 @@ its first chunks, which the faster file more than repays. A first start finds it
 the WASI host serves on IPv4 only, so the node's resolver is refused its IPv6 servers at once
 ([`../../shim/wasi-p2/README.md`](../../shim/wasi-p2/README.md)) and its first peer arrives three to eight seconds
 after the start.
+
+**What a report says of the node.** `orivon://report` carries `swarmNode` ([`../../main/diagnostics/swarm-node-hook.ts`](../../main/diagnostics/swarm-node-hook.ts)):
+whether a chain is configured (read from the YAML text the node is given), where the key stands (`kept`, `session` or `unused`),
+whether a plain key of an earlier version is still kept (`plainLeft`) and the node's calls for the chain in this run, counted by function and by how each ended. Never an address, a key, a password
+or an argument of a call.
 
 **Test seams.** `ORIVON_SWARM_NODE_LIVE=1` runs the real node
 ([`test/web3/e2e-swarm-node-live.test.ts`](../../../test/web3/e2e-swarm-node-live.test.ts), never in CI). With

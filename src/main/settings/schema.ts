@@ -7,6 +7,7 @@ import { isHostList, isIdList, MAX_LISTED_HOSTS, MAX_LISTED_ID_LENGTH, MAX_LISTE
 import { isEmptyOrBeaconUrl, isRpcList, MAX_RPCS } from './rpc-checks.js'
 import { MAX_ADDRESS_LENGTH } from '../../protocols/verifier-host/light-client/server-address.js'
 import { isEmptyOrProxyAddress } from './proxy-checks.js'
+import { MAX_RELAY_ADDRESS, isEmptyOrRelayAddress } from '../../protocols/ipfs-node/relay.js'
 import { isEmptyOrAbsolutePath } from './path-checks.js'
 import { DEFAULT_SEARCH_ENGINE, DEFAULT_SEARCH_MODE, DEFAULT_WEB3_SEARCH_ENGINE, MAX_ENGINE_ID_LENGTH, SEARCH_MODES, isEngineChoice, isValidSearchTemplate } from '../browsing/search-engines.js'
 
@@ -112,6 +113,8 @@ const SPECS = {
   'web3.gnosisBeacon': { kind: 'text', default: '', maxLength: MAX_ADDRESS_LENGTH, check: isEmptyOrBeaconUrl },
   // Whether the node may ask a lookup service, as well as the IPFS network, who holds a site. Applied at once; read only while the IPFS node row is not Off.
   'web3.ipfsLookupService': { kind: 'bool', default: true },
+  // The circuit relay the IPFS node holds a place on to publish a site kept on this computer, so a computer nobody can dial directly is reached through it. Empty is none, and then nothing is announced. Applied at once.
+  'web3.ipfsPublishRelay': { kind: 'text', default: '', maxLength: MAX_RELAY_ADDRESS, check: isEmptyOrRelayAddress },
   // Whether the Swarm node Orivon runs on this computer may start. Off stops it and a bzz:// address says Swarm is off. Applied at once.
   'web3.swarmNode': { kind: 'bool', default: true },
   // Whether the Web3 Score providers that are on are all asked, and a level is shown from the first that judged the page. Off asks only the first (docs/architecture/web3-score-provider.md section Several providers). Applied at once.

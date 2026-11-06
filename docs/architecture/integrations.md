@@ -109,6 +109,14 @@ the agent in use runs: one added beside it is idle, its host does not start, and
 question after its install) asks 'Replace your AI agent?' first, then makes the old one idle and ends its host. The browser,
 not the agent, decides which of its calls the person confirms.
 
+The agent that comes with the browser is such a row too (`builtin:orivon-agent`, a built-in that carries a principal, an origin and a
+declaration, `NewBuiltIn.hosted`). Its bundle is embedded in the browser when it is built and pinned there; its host is started
+from a `HostSpec` like an installed agent's, with the files served through the loader's own path (the pin is read back and the
+whole tree re-verified before a byte is served). Its principal is an integration principal at an origin no site can be
+published at (`agent.orivon.invalid`), and nothing is granted to it until the person answers the question an install asks.
+Going back to it from an installed agent asks nothing; it is the one already trusted. Where its path differs from an installed
+agent's is listed in [`src/main/builtin-agent/README.md`](../../src/main/builtin-agent/README.md).
+
 An `ai-agent` also declares a `panel`, a page of its own bundle that the side panel shows beside the page of the tab
 in front, in a view of the host's session (see [`integration-hosting.md`](integration-hosting.md)), under a frame the
 browser draws with the agent's name, its site, a full view and Stop. AI agents are off until the person turns them on in

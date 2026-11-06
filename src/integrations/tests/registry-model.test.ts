@@ -107,13 +107,13 @@ describe('whether a row lets its integration run', () => {
     }
   })
 
-  it('names the agent in use by the same rule: an installed row that runs, never a built-in or an idle one', () => {
-    const agent = (state: 'on' | 'idle' | 'off', builtIn = false): Pick<IntegrationEntry, 'type' | 'state' | 'builtIn'> => ({ type: 'ai-agent', state, builtIn })
+  it('names the agent in use by the same rule: a row with a host of its own that runs, never an idle one or a row with no host', () => {
+    const agent = (state: 'on' | 'idle' | 'off', hosted = true): Pick<IntegrationEntry, 'type' | 'state' | 'principal'> => ({ type: 'ai-agent', state, ...(hosted ? { principal: 'integration:https://agent.example#agent' } : {}) })
     expect(agentInUse([agent('idle'), agent('on')], true)).toEqual(agent('on'))
     expect(agentInUse([agent('on')], false)).toBeUndefined()
-    expect(agentInUse([agent('on', true)], true)).toBeUndefined()
+    expect(agentInUse([agent('on', false)], true)).toBeUndefined()
     expect(agentInUse([agent('off'), agent('idle')], true)).toBeUndefined()
-    expect(agentInUse([{ type: 'crypto', state: 'on', builtIn: false }], true)).toBeUndefined()
+    expect(agentInUse([{ type: 'crypto', state: 'on', principal: 'integration:https://agent.example#agent' }], true)).toBeUndefined()
   })
 })
 

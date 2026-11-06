@@ -2,9 +2,10 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { DATABASE_FILE, LOCK_DIRECTORY, PIN_CAP_BYTES, STORE_CAP_BYTES, nodeArguments, prepareDataDir, routingModeOf } from '../config.js'
+import { DATABASE_FILE, LOCK_DIRECTORY, PIN_CAP_BYTES, STORE_CAP_BYTES, nodeArguments, prepareDataDir, publishRelayOf, routingModeOf } from '../config.js'
 import { IPFS_NODE } from '../kind.js'
 import { featureOptions, routingOptions } from '../protocol.js'
+import { relayOptions } from '../relay.js'
 
 let directory: string
 
@@ -55,6 +56,25 @@ describe('nodeArguments', () => {
     // The node keeps half its store for pins, whatever the partition: the budget is STORE_CAP_BYTES / 2.
     expect(PIN_CAP_BYTES * 8).toBeLessThanOrEqual(STORE_CAP_BYTES / 2)
     expect(PIN_CAP_BYTES).toBeLessThan(STORE_CAP_BYTES / 2)
+  })
+
+  it('starts the node with --publish and the person\'s relay only when the build can publish and the relay is an address, and otherwise as it always started', () => {
+    const relay = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
+    const can = { ...routingOptions(true), ...featureOptions(['add', 'pin', 'car', 'publish']) }
+    const args = nodeArguments({ apiPort: 24_242, options: { ...can, ...relayOptions(relay) } })
+    expect(args.slice(args.indexOf('--publish'), args.indexOf('--publish') + 3)).toEqual(['--publish', '--relay', relay])
+    // The relay is the node's own flag: it comes before the database and the log level, and never twice.
+    expect(args.filter((argument) => argument === '--relay')).toHaveLength(1)
+    expect(args.indexOf('--publish')).toBeLessThan(args.indexOf('--db'))
+    // No relay set: the node starts without the flag, so it has no publishing routes and a page that asks is told so.
+    expect(nodeArguments({ apiPort: 24_242, options: can })).toEqual(nodeArguments({ apiPort: 24_242, options: { ...routingOptions(true), ...featureOptions(['add', 'pin', 'car']) } }))
+    expect(nodeArguments({ apiPort: 24_242, options: can })).not.toContain('--publish')
+    // A build that cannot publish would refuse the flag and not start at all.
+    expect(nodeArguments({ apiPort: 24_242, options: { ...routingOptions(true), ...featureOptions(['add', 'pin', 'car']), ...relayOptions(relay) } })).not.toContain('--publish')
+    // A value that is no address, put into the options by hand, never reaches the node, which would refuse to start on it.
+    expect(nodeArguments({ apiPort: 24_242, options: { ...can, publishRelay: 'not an address' } })).not.toContain('--publish')
+    expect(publishRelayOf({ ...can, ...relayOptions(relay) })).toBe(relay)
+    expect(publishRelayOf(undefined)).toBeUndefined()
   })
 
   it('hands the features the manifest names on as one option, and none when it names none', () => {

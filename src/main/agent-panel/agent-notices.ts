@@ -3,7 +3,7 @@
 import type { AgentState } from './agent-page.js'
 
 /** Why the entry has words and no page: nothing has been asked for yet, or what happened since. */
-export type NoticeCause = 'starting' | 'stopped' | 'gone' | { readonly refused: string }
+export type NoticeCause = 'starting' | 'stopped' | 'cleared' | 'gone' | { readonly refused: string }
 
 export type NoticeGoes = 'integrations' | 'settings' | 'start'
 
@@ -19,7 +19,7 @@ const START_AGAIN: NonNullable<AgentNotice['link']> = { label: 'Start it again',
 export function noticeOf (state: AgentState, cause?: NoticeCause): AgentNotice {
   switch (state.kind) {
     case 'none':
-      return { text: 'No AI agent is in use. A site can offer one: add it under Integrations, AI agent, and it appears here.', link: INTEGRATIONS }
+      return { text: 'No AI agent is in use. Turn on the one that comes with Orivon, or add one a site offers, under Integrations, AI agent, and it appears here.', link: INTEGRATIONS }
     case 'off':
       return { text: `${state.name} is your AI agent, but AI agents are off. Turn them on in Settings, Integrations, and it can answer you here.`, link: { label: 'Open Settings', goes: 'settings' } }
     case 'unavailable':
@@ -27,6 +27,7 @@ export function noticeOf (state: AgentState, cause?: NoticeCause): AgentNotice {
     case 'ready': {
       const { name } = state.page
       if (cause === 'stopped') return { text: `${name} was stopped, and what it was doing has ended. It starts again, fresh, when you open it.`, link: START_AGAIN }
+      if (cause === 'cleared') return { text: `What ${name} kept was deleted, and what it was doing has ended. It starts again, fresh, when you open it.`, link: START_AGAIN }
       if (cause === 'gone') return { text: `The panel of ${name} stopped working.`, link: START_AGAIN }
       if (typeof cause === 'object') return { text: `${name} did not start. ${cause.refused}`, link: { label: 'Try again', goes: 'start' } }
       return { text: `Starting ${name}...` }

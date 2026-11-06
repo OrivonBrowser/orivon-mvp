@@ -18,7 +18,7 @@ import type { ShellWindow } from '../shell/window-registry.js'
 import { AGENT_ENTRY, AGENT_TITLE, setAgentOffered } from './agent-entry.js'
 import { noticeOf } from './agent-notices.js'
 import type { NoticeCause, NoticeGoes } from './agent-notices.js'
-import { agentStateOf, chosenPrincipal } from './agent-page.js'
+import { agentStateOf, chosenAgent, chosenPrincipal } from './agent-page.js'
 import type { AgentWork, LastEnd } from './agent-work.js'
 
 /** The publisher name the picker keeps this entry under, apart from the extensions'. */
@@ -31,6 +31,8 @@ export interface AgentPanelDeps {
   readonly start: (principal: Principal) => Promise<AcquireResult>
   readonly tunnelOf: TunnelOf
   readonly work: AgentWork
+  /** The agent that comes with the browser is granted nothing until the person says: `ensureGrants` asks, in `window`, what it may use if they have not answered. */
+  readonly builtIn?: { readonly ensureGrants: (window: ShellWindow) => Promise<unknown> }
 }
 
 /** One window's panel of the agent. */
@@ -51,6 +53,8 @@ export interface AgentFacts {
 
 export interface AgentPanel {
   readonly reading: () => AgentFacts
+  /** The data the agent keeps was deleted and its panels closed: each window on the entry says so, and a panel on its way is not shown. */
+  readonly dataDeleted: () => void
 }
 
 /** Work no one waits for: a failure is logged, never lost to an unhandled rejection. */
@@ -81,7 +85,8 @@ export function createAgentPanel (deps: AgentPanelDeps): AgentPanel {
       listed = list
       setGuestEntries(list ? [{ id: AGENT_ENTRY, title: AGENT_TITLE }] : [], ENTRY_SOURCE)
     }
-    setAgentOffered(kind !== 'none')
+    // The agent that comes with the browser is in every profile: while AI agents are off the toolbar is as it was, and only the entry says so.
+    setAgentOffered(kind !== 'none' && !(kind === 'off' && chosenAgent(integrations.entries())?.builtIn === true))
   }
 
   function follow (window: ShellWindow, goes: NoticeGoes): void {
@@ -129,6 +134,10 @@ export function createAgentPanel (deps: AgentPanelDeps): AgentPanel {
     opening.add(window)
     try {
       words(window, 'starting')
+      if (page.builtIn) {
+        await deps.builtIn?.ensureGrants(window)
+        if (stale()) return
+      }
       const started = await deps.start(page.principal)
       if (stale()) return
       if (!started.ok) { words(window, { refused: startRefusalWords(started.reason) }); return }
@@ -217,6 +226,10 @@ export function createAgentPanel (deps: AgentPanelDeps): AgentPanel {
     reading: () => {
       const inUse = agentInUse(integrations.entries(), agentsOn())
       return { switchOn: agentsOn(), inUse: inUse?.declaration?.id ?? null, panelOpen: shown.size > 0, lastEnd: work.last() }
+    },
+    dataDeleted: () => {
+      epoch += 1
+      for (const window of windowsShowing()) words(window, 'cleared')
     }
   }
 }

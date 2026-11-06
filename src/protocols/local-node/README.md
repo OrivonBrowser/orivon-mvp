@@ -22,7 +22,7 @@ interface NodeIdentity {
 
 interface NodeKind extends NodeIdentity {
   arguments: (config: LocalNodeConfig) => string[] // argv of the component, the program name first
-  prepare: (dataDir: string, apiPort: number) => Promise<void> // the config files it reads from its data directory, for this run's port
+  prepare: (dataDir: string, apiPort: number, secret?: NodeSecret) => Promise<void> // the files it reads from its data directory, for this run's port, and the key main's secret opens
   watchReadiness: (deps: ReadinessDeps) => Readiness // posts `listening` and `ready`; sees every log line
   imports?: (asks: BrowserAsks) => Record<string, Record<string, unknown>> // what the component imports beyond WASI 0.2; absent, it gets WASI alone
 }
@@ -30,7 +30,10 @@ interface NodeKind extends NodeIdentity {
 
 The kinds are `swarm-node` ([`../swarm-node/`](../swarm-node/)) and `ipfs-node` ([`../ipfs-node/`](../ipfs-node/)). What
 the person chose that a kind turns into arguments (the IPFS node's routing mode) travels in the start config's
-`options`, plain strings that main reads at each start, so a changed choice reaches the next start.
+`options`, plain strings that main reads at each start, so a changed choice reaches the next start. A secret a kind needs (the
+Swarm node's key password) travels in the same message as `secret`, which main makes or unseals at each start from the system's
+secret store: it reaches `prepare` and `arguments` and goes nowhere else, so it is never in the data directory in plain text, in
+an environment or in a log line, and `kept: false` says it lives for this run only and what it protects dies with the run.
 
 The environment variables `ORIVON_<NAME>_DIR` (a directory of files to run, still hash-checked) and
 `ORIVON_<NAME>_LOG` (`1` prints the node's log, and writes all of the host's output to the browser's log, uncapped and uncollapsed:

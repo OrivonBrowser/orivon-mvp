@@ -110,6 +110,22 @@ export interface PublishScanReading {
   readonly answers: Readonly<Record<string, number>>
 }
 
+/** What announcing and naming did in this run, as a report states it: counts and fixed words only, never a content id, a key, a name or the relay's address. */
+export interface PublishingReading {
+  /** Whether the person has set a relay the node publishes through. */
+  readonly relaySet: boolean
+  /** Announces by how each ended: the verdict of the check, the person's Not now, or the way it failed. */
+  readonly announces: Readonly<Record<string, number>>
+  readonly withdrawals: Readonly<Record<string, number>>
+  readonly keys: Readonly<Record<string, number>>
+  readonly names: Readonly<Record<string, number>>
+  readonly lists: Readonly<Record<string, number>>
+  /** The verdicts of the check before publishing by kind, for the calls that reached it. */
+  readonly verdicts: Readonly<Record<string, number>>
+  /** What the person answered to the sheet that asks for their yes, and the yes kept from before. */
+  readonly sheet: Readonly<Record<string, number>>
+}
+
 /** One model connection, as a report states it: kinds, counts and fixed words, never a name, an address, a key or what was asked. */
 export interface ModelReading {
   /** The kind of service it speaks to, such as `openai-compatible`. */
@@ -152,6 +168,18 @@ export interface WebFetchReading {
   readonly answers: { readonly allowed: number, readonly unreadable: number, readonly blocked: boolean }
   /** One entry for each integration and website, the most recent first: reads, how each ended (a fixed word) and the bytes taken. */
   readonly reads: ReadonlyArray<{ readonly caller: string, readonly origin: string, readonly reads: number, readonly outcomes: Readonly<Record<string, number>>, readonly bytes: number }>
+}
+
+/** The Swarm node's chain and key, as a report states them: fixed words and counts, never an address, a key or a password. */
+export interface SwarmNodeReading {
+  /** Whether the node is configured with a chain, which turns on its light mode (a wallet, stamps). */
+  readonly chainConfigured: boolean
+  /** Where its key stands: `kept` (sealed by the system's secret store), `session` (this run only: nothing could seal it) or `unused` (no start has asked yet). */
+  readonly key: 'kept' | 'session' | 'unused'
+  /** Whether a key an earlier version left in plain hex is still kept unprotected on this computer: a start with no secret store leaves it, and the first start with one seals it. */
+  readonly plainLeft: boolean
+  /** Its calls for the chain in this run, by function and by how each ended (`ok` or a failure's code). */
+  readonly chainCalls: Readonly<Record<string, Readonly<Record<string, number>>>>
 }
 
 export interface ExtensionReading {
@@ -208,12 +236,23 @@ export function appSocketReadings (usages: readonly AppSocketReading[]): AppSock
     .map(({ open, inFlight, allowance }) => ({ open, inFlight, allowance }))
 }
 
+/** The agent that comes with the browser: whether its files are the ones the build pinned, and how much it keeps (counts and bytes, never what is in them). */
+export interface BuiltInAgentReading {
+  /** `matched`: the files hash to the pinned bundle hash; `mismatch`: they do not, so the host refuses them; `absent`: the build carries none. */
+  readonly bundle: 'matched' | 'mismatch' | 'absent'
+  readonly bundleHash: string | null
+  /** Conversations kept, or null while its session has not said (the agent has not run). */
+  readonly conversations: number | null
+  readonly storageBytes: number | null
+}
+
 /** The AI agent as a report states it: the Settings switch, the declaration id of the agent in use, whether a panel of it is open, and how its work last ended. Never what it was asked or answered. */
 export interface AgentReading {
   readonly switchOn: boolean
   readonly inUse: string | null
   readonly panelOpen: boolean
   readonly lastEnd: { readonly by: 'stop' | 'switch-off', readonly calls: number, readonly secondsAgo: number } | null
+  readonly builtIn?: BuiltInAgentReading
 }
 
 export interface DiagnosticsFacts {
@@ -266,6 +305,8 @@ export interface DiagnosticsFacts {
   readonly models: readonly ModelReading[]
   readonly webFetch: WebFetchReading
   readonly publishScan: PublishScanReading
+  readonly publishing: PublishingReading
+  readonly swarmNode: SwarmNodeReading
   readonly crashes: readonly CrashRecord[]
   /** The failures noted in this run, newest first. */
   readonly problems: readonly ProblemNote[]
@@ -297,6 +338,10 @@ export interface Diagnostics {
   readonly webFetch: WebFetchReading
   /** What the scans before publishing found and what the person answered, as counts. */
   readonly publishScan: PublishScanReading
+  /** What announcing and naming sites did, as counts. */
+  readonly publishing: PublishingReading
+  /** The Swarm node's chain and key when the report was made. */
+  readonly swarmNode: SwarmNodeReading
   readonly recentCrashes: ReadonlyArray<{ readonly kind: CrashKind, readonly at: string, readonly process: string, readonly reason: string, readonly exitCode: number | null }>
   /** What Orivon noticed go wrong in this run and showed the person, in the words it showed, with a short reason code. */
   readonly problems: readonly ProblemNote[]
@@ -380,10 +425,21 @@ function publishScanStated ({ scans, files, bytes, clean, blocked, incomplete, n
   return { scans, files, bytes, clean, blocked, incomplete, notScanned: counted(notScanned), findings: counted(findings), answers: counted(answers) }
 }
 
+/** The publishing reading, restated field by field: a reader that knows more cannot put it in a report. */
+function publishingStated ({ relaySet, announces, withdrawals, keys, names, lists, verdicts, sheet }: PublishingReading): PublishingReading {
+  return { relaySet, announces: counted(announces), withdrawals: counted(withdrawals), keys: counted(keys), names: counted(names), lists: counted(lists), verdicts: counted(verdicts), sheet: counted(sheet) }
+}
+
 /** The agent's fields and no others, so a reader that knows more cannot put it in a report. */
 function agentSummary (reading: AgentReading): AgentReading {
-  const { switchOn, inUse, panelOpen, lastEnd } = reading
-  return { switchOn, inUse, panelOpen, lastEnd: lastEnd === null ? null : { by: lastEnd.by, calls: lastEnd.calls, secondsAgo: lastEnd.secondsAgo } }
+  const { switchOn, inUse, panelOpen, lastEnd, builtIn } = reading
+  return {
+    switchOn,
+    inUse,
+    panelOpen,
+    lastEnd: lastEnd === null ? null : { by: lastEnd.by, calls: lastEnd.calls, secondsAgo: lastEnd.secondsAgo },
+    ...(builtIn === undefined ? {} : { builtIn: { bundle: builtIn.bundle, bundleHash: builtIn.bundleHash, conversations: builtIn.conversations, storageBytes: builtIn.storageBytes } })
+  }
 }
 
 export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterReading): Diagnostics {
@@ -410,6 +466,8 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     models: facts.models.map(({ kind, billing, local, models, state, reason, calls, outcomes, inputTokens, outputTokens, signIn, program }) => ({ kind, billing, local, models, state, reason, calls, outcomes: { ...outcomes }, inputTokens, outputTokens, ...(signIn === undefined ? {} : { signIn }), ...(program === undefined ? {} : { program: { pathKind: program.pathKind, version: program.version, login: program.login, plan: program.plan, sessions: program.sessions, bridgeRefused: { ...program.bridgeRefused } } }) })),
     webFetch: { answers: { ...facts.webFetch.answers }, reads: facts.webFetch.reads.map(({ caller, origin, reads, outcomes, bytes }) => ({ caller, origin, reads, outcomes: { ...outcomes }, bytes })) },
     publishScan: publishScanStated(facts.publishScan),
+    publishing: publishingStated(facts.publishing),
+    swarmNode: { chainConfigured: facts.swarmNode.chainConfigured, key: facts.swarmNode.key, plainLeft: facts.swarmNode.plainLeft, chainCalls: Object.fromEntries(Object.entries(facts.swarmNode.chainCalls).map(([fn, outcomes]) => [fn, { ...outcomes }])) },
     recentCrashes: newest(facts.crashes, RECENT_CRASHES).map(({ kind, at, process, reason, exitCode }) => ({ kind, at, process, reason, exitCode })),
     problems: facts.problems
   }

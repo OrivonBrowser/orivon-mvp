@@ -1,9 +1,11 @@
 # `src/main/agent-panel/`: the AI agent in the side panel
 
-**What lives here.** The AI agent in use is an entry of the side panel in every window. Choosing it from the picker, the
+**What lives here.** The AI agent in use is an entry of the side panel in every window. It is an installed agent, or the one that
+comes with the browser ([`../builtin-agent/`](../builtin-agent/)), which the entry treats alike. Choosing it from the picker, the
 toolbar button or the shortcut shows the agent's panel page, a page of the agent's own bundle, in a view in the agent's host
-session beside the page, under a frame the browser draws (the agent's name and site, a full view, Stop). The agent's hidden
-host is never started twice: each window's panel is another view on the one host. With no agent, or with AI agents turned
+session beside the page, under a frame the browser draws (the agent's name and site, a full view, Stop). The built-in agent's
+frame says it comes with Orivon where an installed agent's names its site. The agent's hidden
+host is never started twice: each window's panel is another view on the one host. With no agent in use, or with AI agents turned
 off, the entry shows a notice that says so and links to where the person can change it.
 
 | File | Job |
@@ -33,7 +35,7 @@ The next open starts a new host, so the agent starts fresh.
 [`../integrations/`](../integrations/) (the registry rows, the agent switch), [`../side-panel/`](../side-panel/) (the guest
 slot), [`../diagnostics/agent-hook.ts`](../diagnostics/agent-hook.ts) (where it states the agent for the bug report),
 [`../shell/`](../shell/) (the installer type, windows), [`../../loader/fetch/bundle.ts`](../../loader/fetch/bundle.ts) (the
-panel page's path inside the bundle). The router's `cancelCallsOf` reaches it as a function the installer passes in.
+panel page's path inside the bundle). The router's `cancelCallsOf` reaches it as a function the installer passes in. `dataDeleted` is how the built-in agent's "Delete its data" ([`../builtin-agent/delete-data.ts`](../builtin-agent/delete-data.ts)) tells each window on the entry that what the agent kept is gone.
 
 **What it must never import.** The renderer, or the agent loop and the model of the agent: this folder shows and ends an
 agent's page, and what the agent does inside it is the agent's own.

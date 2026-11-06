@@ -17,6 +17,7 @@ import type { IntegrationLifetime } from '../integration-host/lifetime-manager.j
 import type { PreviewOpener } from '../preview/preview-ports.js'
 import { publishWebsiteScore, type SubsystemContext } from '../registry.js'
 import { createNetworkNodes } from '../network-nodes/builtins.js'
+import { installAnnouncer } from '../announce/install-announcer.js'
 import { installPublishGate } from '../publish-scan/check-before-publish.js'
 import { nodeConditions } from '../network-nodes/node-conditions.js'
 import type { NodeSources } from '../network-nodes/builtins.js'
@@ -28,6 +29,7 @@ import { createEthNetProvider } from './builtin-providers/eth-net.js'
 import { createGnosisNetProvider } from './builtin-providers/gnosis-net.js'
 import { createLogReadCounts } from './builtin-providers/log-reads.js'
 import { createIpfsProvider } from './builtin-providers/ipfs.js'
+import { createIpfsAnnounceProvider } from './builtin-providers/ipfs-announce.js'
 import { createIpfsPreviewProvider } from './builtin-providers/ipfs-preview.js'
 import { createEnsNamesProvider } from './builtin-providers/names.js'
 import { createSwarmProvider } from './builtin-providers/swarm.js'
@@ -54,6 +56,10 @@ export interface InstallStandardsInputs {
   readonly profileFolder?: string
   /** Shows a folder a site keeps in a preview tab; without it `previewOpen` is unavailable. */
   readonly previews?: PreviewOpener
+  /** Whether the person has set a relay the node publishes through; without it none is set and nothing is announced. */
+  readonly publishRelaySet?: () => boolean
+  /** How many times a partition of a principal has been retired, which a Delete of its site does: what the person said yes to before that is asked again. */
+  readonly retirementsOf?: (principal: string) => number
   readonly now?: () => number
 }
 
@@ -67,7 +73,7 @@ function cryptoCodesOn (ctx: SubsystemContext, browserOnly: (code: string) => bo
 }
 
 /** Adds the providers the browser ships, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`. Throws when the standards have not started. */
-export function installStandards (ctx: SubsystemContext, { websiteScore, connectionScores, verifier, nodes, models, profileFolder, previews, now = Date.now }: InstallStandardsInputs): void {
+export function installStandards (ctx: SubsystemContext, { websiteScore, connectionScores, verifier, nodes, models, profileFolder, previews, publishRelaySet = () => false, retirementsOf, now = Date.now }: InstallStandardsInputs): void {
   const standards = ctx.standards
   if (standards === undefined) throw new Error('the standards have not started')
   const logReads = createLogReadCounts()
@@ -84,8 +90,9 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
       if (origin !== undefined) standards.served.note(origin, code, group, name)
     }
   }
-  // The check before a publish is built here, beside the providers that keep content; the announce that will call it comes later.
+  // The check before a publish is built here, beside the providers that keep content, and the announcer that calls it after it.
   installPublishGate(verifier)
+  const announcer = installAnnouncer({ verifier, previews, relaySet: publishRelaySet, ...(retirementsOf !== undefined && { retirementsOf }) })
   for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createGnosisNetProvider(verifier, env), createEnsNamesProvider(verifier, env), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
     standards.providers.add(provider)
   }
@@ -110,6 +117,8 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   standards.providers.add(createDataFetchProvider(verifier, env), { core: true })
   // The preview of a folder a site keeps is the browser's alone: a tab of its own, read from that site's space, never asked of an integration that declares IPFS_0_2.
   standards.providers.add(createIpfsPreviewProvider(env), { core: true })
+  // Announcing a folder and naming it are the browser's alone too: the check before publishing and the person's yes come first, and no provider an integration adds can skip them.
+  standards.providers.add(createIpfsAnnounceProvider(announcer, env), { core: true })
   // A public page is read as text by the browser too, for an integration that asks, after the person said yes to its website.
   installWebFetch(ctx, standards, env, profileFolder)
   rateBuiltins(standards.connectionLevels)

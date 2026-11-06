@@ -1,5 +1,7 @@
 // The part of the integrations domain's dependencies that comes from the running browser: what an integration's own page
 // reads, and the nodes it can restart. Absent while the standards have not started, and the page then has no detail to show.
+import { AGENT_ROW_ID } from '../../builtin-agent/declaration.js'
+import { clearBuiltinAgentData } from '../builtin-agent/delete-data.js'
 import { GNOSIS_LIGHT_CLIENT_ID, HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from './builtins/network-nodes.js'
 import type { SubsystemContext } from '../registry.js'
 import { ipfsNode } from '../verifier/ipfs-node-subsystem.js'
@@ -29,7 +31,8 @@ export function detailDeps (ctx: SubsystemContext): Pick<IntegrationsDomainDeps,
         [SWARM_NODE_ID, async () => { await swarmNode.restart() }],
         [HELIOS_ID, async () => { await restartLightClient() }],
         [GNOSIS_LIGHT_CLIENT_ID, async () => { await restartLightClient() }]
-      ])
+      ]),
+      clears: new Map([[AGENT_ROW_ID, async () => { await clearBuiltinAgentData(ctx) }]])
     })
   }
 }

@@ -9,6 +9,7 @@ import { isShimSource } from './src/shim/is-shim-source.js'
 import { privacyNotice } from './scripts/privacy-notice-plugin.js'
 import { buildCommit } from './scripts/build-commit.js'
 import { CHUNK_CHECK_WORKER_SOURCE, chunkCheckWorkerCode } from './scripts/chunk-check-worker-bundle.js'
+import { BUILTIN_AGENT_HOST_SOURCE, BUILTIN_AGENT_PANEL_SOURCE, builtinAgentBundle } from './scripts/builtin-agent-bundle.js'
 import { releaseNotes } from './src/main/info/release-notes.js'
 
 export const root = dirname(fileURLToPath(import.meta.url))
@@ -193,6 +194,43 @@ export function chunkCheckWorker (): Plugin {
   }
 }
 
+/** The name the main build replaces, in the file that carries the built-in agent's bundle, with that bundle as JSON text. */
+export const BUILTIN_AGENT_PLACEHOLDER = '__ORIVON_BUILTIN_AGENT_BUNDLE__'
+const BUILTIN_AGENT_EMBEDDED = normalizePath(resolve(root, 'src/main/builtin-agent/embedded.ts'))
+
+/**
+ * Makes the built-in agent's files and their pin when the main build starts, and puts them into the file that carries them. Fails the
+ * build rather than ship the placeholder, or a browser whose carrying file this never saw: an agent with no files cannot run.
+ */
+export function builtinAgent (): Plugin {
+  let bundle: Promise<string> | undefined
+  let embedded = false
+  return {
+    name: 'orivon:builtin-agent',
+    enforce: 'post',
+    buildStart () {
+      bundle = undefined
+      embedded = false
+      this.addWatchFile(resolve(root, BUILTIN_AGENT_HOST_SOURCE))
+      this.addWatchFile(resolve(root, BUILTIN_AGENT_PANEL_SOURCE))
+    },
+    async transform (source, id) {
+      if (normalizePath(id.split('?')[0] ?? id) !== BUILTIN_AGENT_EMBEDDED) return null
+      const uses = source.split(BUILTIN_AGENT_PLACEHOLDER).length - 1
+      if (uses !== 1) throw new Error(`${BUILTIN_AGENT_EMBEDDED} must name ${BUILTIN_AGENT_PLACEHOLDER} exactly once, not ${String(uses)} times`)
+      bundle ??= builtinAgentBundle(root).then((made) => JSON.stringify(JSON.stringify(made)))
+      const text = await bundle
+      embedded = true
+      return { code: source.replace(BUILTIN_AGENT_PLACEHOLDER, () => text), map: null }
+    },
+    generateBundle (_options, output) {
+      const chunks = Object.values(output).filter((each) => each.type === 'chunk')
+      if (chunks.some((chunk) => chunk.code.includes(BUILTIN_AGENT_PLACEHOLDER))) throw new Error(`${BUILTIN_AGENT_PLACEHOLDER} is left in the build`)
+      if (!embedded && chunks.some((chunk) => chunk.isEntry && chunk.name === 'index')) throw new Error(`the browser was built without the files of its agent: ${BUILTIN_AGENT_EMBEDDED} was never transformed`)
+    }
+  }
+}
+
 // electron-vite 5's isolatedEntries reporter (preload, below) calls
 // process.stdout.clearLine()/cursorTo()/moveCursor() unconditionally, and
 // they exist only on a TTY, so every piped build (CI, `npm run smoke`)
@@ -220,7 +258,7 @@ function bundledReleaseNotes (): ReturnType<typeof releaseNotes> {
 
 export default defineConfig({
   main: {
-    plugins: [chunkCheckWorker()],
+    plugins: [chunkCheckWorker(), builtinAgent()],
     // Maps the virtual specifiers electron-chrome-extensions-lib.d.ts
     // declares to the real vendored files, for BUNDLING only -- tsc never
     // sees this file, so it resolves those specifiers through the .d.ts's

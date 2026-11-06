@@ -11,7 +11,7 @@ import { SWARM_NODE_IDENTITY } from './protocol.js'
 
 export const SWARM_NODE: NodeKind = {
   ...SWARM_NODE_IDENTITY,
-  arguments: () => nodeArguments(),
+  arguments: nodeArguments,
   prepare: prepareDataDir,
   imports: ({ chain }) => ({ [NODE_CHAIN_IMPORT]: { request: createChainImport(chain) } }),
   watchReadiness: (deps) => {

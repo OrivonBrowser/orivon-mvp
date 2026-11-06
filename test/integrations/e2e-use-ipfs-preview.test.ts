@@ -27,6 +27,9 @@ const GRANTED = [{ code: CODE, groups: ['read', 'store', 'preview'] }]
 const CHUNK = 2500
 const NEVER = 'bafkreibm6jg3ux5qumhcn2b3flc3tyu6dmlb4xa7u5bf44yegnrjhc4yeq'
 
+/** Asks for the groups this spec uses, as an app that names them does, so a group the code gains later is not asked of it. */
+const run: typeof runCode = async (server, view, code, steps, options = { groups: ['read', 'store', 'preview'] }) => await runCode(server, view, code, steps, options)
+
 let app: ElectronApplication
 let chrome: Page
 let node: Awaited<ReturnType<typeof startFixtureGateway>>
@@ -170,7 +173,7 @@ it('[app:ipfs-code-preview-sealed] shows a folder the site kept in a tab that sa
   for (let at = 0; at < car.length; at += CHUNK) chunks.push(car.subarray(at, at + CHUNK))
 
   const first = await newSite('ipfs-preview')
-  const imported = await runCode(first.site, first.view, CODE, [
+  const imported = await run(first.site, first.view, CODE, [
     { fn: 'importBegin', args: ['folder', car.length] },
     ...chunks.map((chunk) => ({ fn: 'importChunk', args: ['folder', bytesOf(chunk)] })),
     { fn: 'importEnd', args: ['folder'] }
@@ -179,13 +182,13 @@ it('[app:ipfs-code-preview-sealed] shows a folder the site kept in a tab that sa
   expect(imported.steps.at(-1)).toMatchObject({ ok: true, value: { cid: root } })
 
   // A folder never imported, and text that is no content id, are refused the same way.
-  const never = await runCode(first.site, first.view, CODE, [{ fn: 'previewOpen', args: [NEVER] }, { fn: 'previewOpen', args: ['not a content id'] }])
+  const never = await run(first.site, first.view, CODE, [{ fn: 'previewOpen', args: [NEVER] }, { fn: 'previewOpen', args: ['not a content id'] }])
   expect(never.steps).toEqual([{ ok: false, code: 'invalid' }, { ok: false, code: 'invalid' }])
   const strip = await tabIds(chrome)
   const siteTab = (await activeTabInfo(chrome)).activeId as string
 
   // The kept folder opens, in a tab right of the site's own.
-  const opened = await runCode(first.site, first.view, CODE, [{ fn: 'previewOpen', args: [root] }])
+  const opened = await run(first.site, first.view, CODE, [{ fn: 'previewOpen', args: [root] }])
   expect(opened.steps).toEqual([{ ok: true, value: true }])
   const preview = await previewPage(root)
   const after = await tabIds(chrome)
@@ -239,7 +242,7 @@ it('[app:ipfs-code-preview-sealed] shows a folder the site kept in a tab that sa
   await chrome.evaluate((id) => { (window as unknown as { orivonShell: { closeTab: (id: string) => void } }).orivonShell.closeTab(id) }, (await activeTabInfo(chrome)).activeId)
   expect(await waitFor(() => closedCount() > closedBefore, 30_000)).toBe(true)
   expect(previewLines().at(-1)).toMatch(/^\[ipfs-preview\] closed: after \d+ s, [1-9]\d* files served, [1-9]\d* requests refused$/)
-  const again = await runCode(first.site, first.view, CODE, [{ fn: 'previewOpen', args: [root] }])
+  const again = await run(first.site, first.view, CODE, [{ fn: 'previewOpen', args: [root] }])
   expect(again.steps).toEqual([{ ok: true, value: true }])
   const reopened = await reportOf(await previewPage(root))
   expect(reopened.before).toEqual(EMPTY)
@@ -247,26 +250,26 @@ it('[app:ipfs-code-preview-sealed] shows a folder the site kept in a tab that sa
 
   // Opening it again from the site brings the open one forward instead of opening a second.
   const count = (await tabIds(chrome)).length
-  const twice = await runCode(first.site, first.view, CODE, [{ fn: 'previewOpen', args: [root] }])
+  const twice = await run(first.site, first.view, CODE, [{ fn: 'previewOpen', args: [root] }])
   expect(twice.steps).toEqual([{ ok: true, value: true }])
   expect(await tabIds(chrome)).toHaveLength(count)
 
   // A folder another site keeps is not one this site can open, and the answer is the one for a folder never imported.
   const other = await newSite('ipfs-preview-other')
-  const probe = await runCode(other.site, other.view, CODE, [{ fn: 'previewOpen', args: [root] }])
+  const probe = await run(other.site, other.view, CODE, [{ fn: 'previewOpen', args: [root] }])
   expect(probe.steps).toEqual([{ ok: false, code: 'invalid' }])
   expect(previewLines().at(-1)).toBe('[ipfs-preview] refused: the folder is not one the site keeps')
 
   // The preview is a group of its own: a site the person let read and keep files holds no previewOpen until the person lets it show a preview.
   const narrow = await newSite('ipfs-preview-narrow', [{ code: CODE, groups: ['read', 'store'] }])
-  const held = await runCode(narrow.site, narrow.view, CODE, [{ fn: 'previewOpen', args: [root] }], { groups: ['read', 'store'] })
+  const held = await run(narrow.site, narrow.view, CODE, [{ fn: 'previewOpen', args: [root] }], { groups: ['read', 'store'] })
   expect(held.steps).toEqual([{ ok: false, code: 'absent' }])
   expect(held.functions).not.toContain('previewOpen')
   expect(held.functions).toContain('importBegin')
 
   // A site that stops keeping its folder ends what its preview shows, though the node would still serve the blocks.
   const stillOpen = findViewShowing(app, chrome, `https://${root}.ipfs.orivon/`) as Page
-  await runCode(first.site, first.view, CODE, [{ fn: 'unpin', args: [root] }])
+  await run(first.site, first.view, CODE, [{ fn: 'unpin', args: [root] }])
   const gone = async (): Promise<boolean> => {
     await stillOpen.reload()
     return (await stillOpen.evaluate(() => document.body.innerText)).includes('no longer kept')

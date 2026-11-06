@@ -251,6 +251,22 @@ describe('the reads and keeps for a principal\'s code', () => {
     expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-pins', partition: 'code:app.example' }, 6_000, undefined)
   })
 
+  it('asks the node to announce and to name in the same partition, and notes that the principal keeps something there only when it announces or makes a key', async () => {
+    const gate = new ListeningGate(10_000)
+    gate.starting()
+    gate.listening()
+    const request = vi.fn(async () => ({ ok: true }))
+    const noted: string[] = []
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf: () => 0, noteKept: (principal) => { noted.push(principal) } })
+    await requests.verifierIpfsPublish('app.example', { op: 'provide', cid: 'bafy' }, 8_000)
+    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-publish', partition: 'code:app.example', publish: { op: 'provide', cid: 'bafy' }, deadlineMs: 8_000 }, 8_000, undefined)
+    await requests.verifierIpfsPublish('app.example', { op: 'key-create', label: 'site' }, 8_000)
+    expect(noted).toEqual(['app.example', 'app.example'])
+    for (const publish of [{ op: 'provided' }, { op: 'keys' }, { op: 'unprovide', cid: 'bafy' }, { op: 'name-publish', label: 'site', cid: 'bafy' }] as const) await requests.verifierIpfsPublish('app.example', publish, 8_000)
+    expect(noted).toHaveLength(2)
+    expect(request).toHaveBeenCalledTimes(6)
+  })
+
   it('imports a CAR in the same partition', async () => {
     const { request, requests } = up()
     const car = new Uint8Array([3, 4])

@@ -9,7 +9,7 @@
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { NodeIdentity } from '../../protocols/local-node/kind.js'
-import type { ChainResult, LocalNodeConfig, LocalNodeState, PinnedFile, RouteEndpoint } from '../../protocols/local-node/protocol.js'
+import type { ChainResult, LocalNodeConfig, LocalNodeState, NodeSecret, PinnedFile, RouteEndpoint } from '../../protocols/local-node/protocol.js'
 import { HostLifecycle } from './host-lifecycle.js'
 import { RefusedToStart } from './process-supervisor.js'
 import type { HostProcess, ProcessInfo } from './process-supervisor.js'
@@ -63,6 +63,8 @@ export interface ControllerDeps {
   readonly dohEndpoints?: readonly string[]
   /** What the person chose that the kind turns into arguments, read at each start so a change reaches the next one. */
   readonly options?: () => Readonly<Record<string, string>>
+  /** The secret a kind needs for this start (the Swarm node's key password), made or unsealed here in main and handed over the parent port. Absent: the kind makes none. */
+  readonly secret?: () => Promise<NodeSecret | undefined>
   readonly componentName: string
   /** The chain, for a node whose component imports it: made through the standards, answered to the process. Absent: every ask of the chain is `unavailable`. */
   readonly chain?: NodeChainAnswerer
@@ -290,11 +292,12 @@ export class LocalNodeController {
       throw new RefusedToStart(verdict.reason)
     }
     const options = this.deps.options?.()
+    const secret = await this.deps.secret?.()
     // Read again after every wait above: the setting can have moved, and a node started direct while the tunnel should carry it is the one thing this must not do.
     const routed = this.deps.route?.required() === true
     // The setting moved during the waits above: what was approved is for the other path, so the check is made again.
     if (routed !== verdict.routed) return await this.configure()
-    return { ...(routed ? { routed: true as const } : {}), kind: this.deps.kind.name, apiPort: this.deps.apiPort(), dataDir: this.deps.dataDir(), componentDir: verdict.directory, componentName: this.deps.componentName, files: this.deps.files, ...(this.deps.dohEndpoints === undefined ? {} : { dohEndpoints: this.deps.dohEndpoints }), ...(options === undefined ? {} : { options }) }
+    return { ...(routed ? { routed: true as const } : {}), kind: this.deps.kind.name, apiPort: this.deps.apiPort(), dataDir: this.deps.dataDir(), componentDir: verdict.directory, componentName: this.deps.componentName, files: this.deps.files, ...(this.deps.dohEndpoints === undefined ? {} : { dohEndpoints: this.deps.dohEndpoints }), ...(options === undefined ? {} : { options }), ...(secret === undefined ? {} : { secret }) }
   }
 
   /** A node that runs while its tunnel cannot carry it is stopped and says why, so its card never reads as running with nothing to run on. */
