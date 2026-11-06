@@ -228,7 +228,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         if (running(heldKey) >= USE_LIMITS.inFlightPerCode) throw fail('limit', wordsFor('limit'))
         if (!payment.passes(provider) || outcomes?.()?.asked(provider.id) === false) continue
         const asked = now()
-        metered?.begin()
+        metered?.begin(provider.meterOverhead)
         const { handed, controller } = handOut(context, context.deadlineAt, internal)
         const work = new Promise<unknown>((resolve) => {
           resolve(provider.call(found.moduleCode, fn, args, handed))
@@ -281,7 +281,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         if (running(heldKey) >= USE_LIMITS.inFlightPerCode) throw fail('limit', wordsFor('limit'))
         if (!payment.passes(provider) || outcomes?.()?.asked(provider.id) === false) continue
         const asked = now()
-        metered?.begin()
+        metered?.begin(provider.meterOverhead)
         const { handed, controller } = handOut(context, endAt, internal)
         const session = openStream({
           open: () => provider.call(found.moduleCode, fn, args, handed),

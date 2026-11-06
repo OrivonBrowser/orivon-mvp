@@ -13,7 +13,7 @@ import { BUDGET_REASON } from '../../../contracts/index.js'
 import { topLevel } from '../../../standards/call-context.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
-import { meteredModuleJson, moduleJson } from '../../../standards/tests/module-fixture.js'
+import { meteredInputModuleJson, meteredModuleJson, moduleJson } from '../../../standards/tests/module-fixture.js'
 import { createStandardRouter, type CodeProvider, type ProviderContext, type ProviderTable } from '../standard-router.js'
 
 const CODE = 'TOKENS_0_1@tokens.eth'
@@ -47,7 +47,7 @@ const gate = () => {
 
 type Handlers = Readonly<Record<string, (args: readonly unknown[], ctx: ProviderContext) => unknown>>
 
-function provider (id: string, handlers: Handlers): CodeProvider & { asked: string[] } {
+function provider (id: string, handlers: Handlers, extra: { meterOverhead?: number } = {}): CodeProvider & { asked: string[] } {
   const asked: string[] = []
   return {
     id,
@@ -55,6 +55,7 @@ function provider (id: string, handlers: Handlers): CodeProvider & { asked: stri
     where: 'this computer',
     codes: [CODE],
     asked,
+    ...extra,
     async call (_code, fn, args, ctx) {
       asked.push(fn)
       const handler = handlers[fn]
@@ -396,5 +397,180 @@ describe('a stream of a metered function', () => {
     await stream.next()
     await stream.next()
     expect(built.meter.today()).toEqual([])
+  })
+})
+
+/** The request of a module whose meter counts the input: a prompt, pictures, and an output limit. */
+const asking = (over: Record<string, unknown> = {}) => ({ prompt: 'hi', maxOutputTokens: 1, ...over })
+const picture = (length = 10) => new Uint8Array(length)
+const withInput = (providers: CodeProvider[], budget = 1_000_000_000) => build(providers, { budget, module: meteredInputModuleJson() })
+
+/** Opens the stream, reads `items` of it and cancels it, unless `cancel` is false. */
+const read = async (built: ReturnType<typeof withInput>, request: unknown, items = 1, cancel = true) => {
+  const stream = await built.router.forBroker.stream(call('respond', [request]), never)
+  for (let index = 0; index < items; index += 1) await stream.next()
+  if (cancel) stream.cancel()
+  return stream
+}
+
+describe('a call that ends with no report: what it counts besides its output bound', () => {
+  const idle = (final: unknown = { stopReason: 'end' }) => provider('p', { respond: streaming([{ text: 'a' }, { text: 'b' }], final, gate().opened) })
+
+  it('counts the input the provider was sent when the page cancels after the first item, though the request allows one token of output', async () => {
+    const built = withInput([idle()])
+    await read(built, asking({ prompt: 'x'.repeat(900 * 1024) }))
+    expect(built.usedBy(SITE)).toBeGreaterThanOrEqual(900 * 1024 + 1)
+    expect(built.usedBy(SITE)).toBeLessThan(900 * 1024 + 200)
+  })
+
+  it('counts each picture at the ceiling, whatever its length', async () => {
+    const built = withInput([idle()])
+    await read(built, asking({ pictures: [picture(10), picture(3000), picture(900_000)] }))
+    expect(built.usedBy(SITE)).toBeGreaterThanOrEqual(1 + 3 * 5000)
+    expect(built.usedBy(SITE)).toBeLessThan(1 + 3 * 5000 + 200)
+  })
+
+  const PROMPT = 'x'.repeat(40_000)
+
+  it('counts the input of a stream the provider cuts off after an item', async () => {
+    const built = withInput([provider('p', { respond: () => (async function * () { yield { text: 'a' }; throw fail('unavailable', 'lost the source') })() })])
+    const stream = await read(built, asking({ prompt: PROMPT }), 1, false)
+    expect(await codeOf(stream.next())).toBe('unavailable')
+    expect(built.usedBy(SITE)).toBeGreaterThanOrEqual(40_001)
+  })
+
+  it('counts the input of a stream that sends no item in time', async () => {
+    const built = withInput([provider('p', { respond: () => (async function * () { yield { text: 'a' }; await new Promise(() => {}) })() })])
+    const stream = await read(built, asking({ prompt: PROMPT }), 1, false)
+    const next = codeOf(stream.next())
+    await vi.advanceTimersByTimeAsync(21_000)
+    expect(await next).toBe('timeout')
+    expect(built.usedBy(SITE)).toBeGreaterThanOrEqual(40_001)
+  })
+
+  it('counts the input of a stream whose final value holds no usage', async () => {
+    const built = withInput([provider('p', { respond: streaming([{ text: 'a' }], { stopReason: 'end' }) })])
+    await read(built, asking({ prompt: PROMPT }), 2, false)
+    expect(built.usedBy(SITE)).toBeGreaterThanOrEqual(40_001)
+  })
+
+  it('counts the input of a stream whose final value breaks its shape', async () => {
+    const built = withInput([provider('p', { respond: streaming([{ text: 'a' }], { stopReason: 'end', usage: { inputTokens: 'x', outputTokens: 1 } }) })])
+    const stream = await read(built, asking({ prompt: PROMPT }), 1, false)
+    expect(await codeOf(stream.next())).toBe('invalid')
+    expect(built.usedBy(SITE)).toBeGreaterThanOrEqual(40_001)
+  })
+
+  it('counts the input of a call that is not a stream, when its answer says nothing of what it used', async () => {
+    const built = withInput([provider('p', { answer: () => ({ text: 'ok' }) })])
+    await built.router.forBroker.call(call('answer', [asking({ prompt: 'x'.repeat(30_000) })]), never)
+    expect(built.usedBy(SITE)).toBeGreaterThanOrEqual(30_001)
+  })
+
+  it('counts a call that the provider failed at the input it was sent', async () => {
+    const built = withInput([provider('p', { answer: () => { throw fail('invalid', 'the request is wrong') } })])
+    expect(await codeOf(built.router.forBroker.call(call('answer', [asking({ prompt: 'x'.repeat(30_000) })]), never))).toBe('invalid')
+    expect(built.usedBy(SITE)).toBeGreaterThanOrEqual(30_001)
+  })
+
+  it('refuses the next call, with the reason budget, once the input has taken the day past the budget', async () => {
+    const built = withInput([idle()], 500_000)
+    await read(built, asking({ prompt: 'x'.repeat(900 * 1024) }))
+    expect(await codeOf(built.router.forBroker.call(call('answer', [asking()]), never))).toBe('limit')
+  })
+})
+
+describe('a stream that delivered a usage item: the least it counts', () => {
+  const usageItem = (tokens: number) => ({ usage: used(tokens) })
+  const held = () => gate().opened
+
+  it('counts at least the last usage item when the page cancels, though the request bounds it far lower', async () => {
+    const built = withInput([provider('p', { respond: streaming([{ text: 'a' }, usageItem(50_000)], { stopReason: 'end' }, held()) })])
+    await read(built, asking(), 2)
+    expect(built.usedBy(SITE)).toBeGreaterThanOrEqual(50_000)
+    expect(built.usedBy(SITE)).toBeLessThan(50_000 + 200)
+  })
+
+  it('counts the largest of several usage items, so a later lower one does not take the floor down', async () => {
+    const built = withInput([provider('p', { respond: streaming([usageItem(20_000), usageItem(60_000), usageItem(10_000)], { stopReason: 'end' }, held()) })])
+    await read(built, asking(), 3)
+    expect(built.usedBy(SITE)).toBe(60_000)
+  })
+
+  it('counts the bound when it is above the usage item', async () => {
+    const built = withInput([provider('p', { respond: streaming([usageItem(100)], { stopReason: 'end' }, held()) })])
+    await read(built, asking({ prompt: 'x'.repeat(5000) }), 1)
+    expect(built.usedBy(SITE)).toBeGreaterThanOrEqual(5001)
+  })
+
+  it('counts at least the usage item when the stream fails after it, and when the final value holds no usage', async () => {
+    const cut = withInput([provider('p', { respond: () => (async function * () { yield usageItem(70_000); throw fail('unavailable', 'lost the source') })() })])
+    const stream = await read(cut, asking(), 1, false)
+    expect(await codeOf(stream.next())).toBe('unavailable')
+    expect(cut.usedBy(SITE)).toBeGreaterThanOrEqual(70_000)
+
+    const quiet = withInput([provider('p', { respond: streaming([usageItem(80_000)], { stopReason: 'end' }) })])
+    await read(quiet, asking(), 2, false)
+    expect(quiet.usedBy(SITE)).toBeGreaterThanOrEqual(80_000)
+  })
+
+  it('counts the usage item that is the stream\'s first, which the router has already read when the stream opens', async () => {
+    const built = withInput([provider('p', { respond: streaming([usageItem(90_000)], { stopReason: 'end' }, held()) })])
+    const stream = await built.router.forBroker.stream(call('respond', [asking()]), never)
+    stream.cancel()
+    expect(built.usedBy(SITE)).toBeGreaterThanOrEqual(90_000)
+  })
+
+  it('reads a usage item of a module whose meter counts no input', async () => {
+    const module = meteredModuleJson()
+    const tokens = { kind: 'integer', min: 0, max: 1_000_000_000 }
+    module.functions.respond.result.item = { kind: 'object', fields: { usage: { kind: 'object', fields: { inputTokens: tokens, outputTokens: tokens } } } }
+    const built = build([provider('p', { respond: streaming([{ usage: used(40_000) }], { stopReason: 'end' }, held()) })], { budget: 1_000_000, module })
+    const stream = await built.router.forBroker.stream(call('respond', [REQUEST]), never)
+    stream.cancel()
+    expect(built.usedBy(SITE)).toBe(40_000)
+  })
+
+  it('counts what the final value reports, as before, when one ends the stream', async () => {
+    const built = withInput([provider('p', { respond: streaming([usageItem(50_000)], { stopReason: 'end', usage: used(30) }) })])
+    await read(built, asking({ prompt: 'x'.repeat(5000) }), 2, false)
+    expect(built.usedBy(SITE), 'the report is the provider\'s total, whatever the input and the items were').toBe(30)
+  })
+})
+
+describe('what a provider adds to every call', () => {
+  const held = () => gate().opened
+
+  it('is counted besides the bound and the input of a call the page cancels', async () => {
+    const built = withInput([provider('p', { respond: streaming([{ text: 'a' }], { stopReason: 'end' }, held()) }, { meterOverhead: 700 })])
+    await read(built, asking({ prompt: 'x'.repeat(1000) }))
+    expect(built.usedBy(SITE)).toBeGreaterThanOrEqual(1 + 1000 + 700)
+    expect(built.usedBy(SITE)).toBeLessThan(1 + 1000 + 700 + 200)
+  })
+
+  it('is the overhead of the provider that took the call, not of one that answered unavailable before it', async () => {
+    const down = provider('down', { respond: () => { throw fail('unavailable', 'down') } }, { meterOverhead: 90_000 })
+    const built = withInput([down, provider('p', { respond: streaming([{ text: 'a' }], { stopReason: 'end' }, held()) }, { meterOverhead: 300 })])
+    await read(built, asking())
+    expect(built.usedBy(SITE)).toBeGreaterThanOrEqual(1 + 300)
+    expect(built.usedBy(SITE)).toBeLessThan(1 + 300 + 200)
+  })
+
+  it('is counted for a call a provider failed', async () => {
+    const failing = withInput([provider('p', { answer: () => { throw fail('invalid', 'bad') } }, { meterOverhead: 400 })])
+    expect(await codeOf(failing.router.forBroker.call(call('answer', [asking()]), never))).toBe('invalid')
+    expect(failing.usedBy(SITE)).toBeGreaterThanOrEqual(1 + 400)
+  })
+
+  it('is not counted when the provider reports what the call used', async () => {
+    const built = withInput([provider('p', { respond: streaming([{ text: 'a' }], { stopReason: 'end', usage: used(25) }) }, { meterOverhead: 400 })])
+    await read(built, asking(), 2, false)
+    expect(built.usedBy(SITE)).toBe(25)
+  })
+
+  it('is added to the bound of a module whose meter counts no input', async () => {
+    const built = build([provider('p', { answer: () => ({ text: 'ok' }) }, { meterOverhead: 400 })], { budget: 100_000 })
+    await built.router.forBroker.call(call('answer', [REQUEST]), never)
+    expect(built.usedBy(SITE)).toBe(500 + 400)
   })
 })

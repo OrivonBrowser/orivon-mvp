@@ -11,6 +11,7 @@ import { classifyFailure, failureError, failureKindOf } from './failure-kinds.js
 import { guardedFetch } from './guarded-fetch.js'
 import type { Fetch } from './guarded-fetch.js'
 import type { ModelHealth } from './model-health.js'
+import { ADDED_TOKENS } from './model-types.js'
 import type { ModelEntry, ModelFinal, ModelItem, ModelRequest } from './model-types.js'
 import type { PiRunner } from './pi-bridge.js'
 import { capabilityProblem, itemProblem, requestProblem } from './request-rules.js'
@@ -125,6 +126,7 @@ export function createModelProvider (deps: ModelProviderDeps): CodeProvider {
     where: local ? 'this computer' : 'the service you connected',
     codes: [MODEL_CODE],
     billing: connection.billing,
+    meterOverhead: ADDED_TOKENS,
     async call (_code, fn, args, context) {
       if (fn === 'models') {
         await keyFor()
