@@ -431,6 +431,8 @@ describe('an Ethereum deposit held before it is sent, over two operators', () =>
     r.clock.now = NOW + 11 * 60_000
     const gone = await executor.advance(state, r.signal)
     expect(gone).toMatchObject({ phase: 'failed', failure: expect.stringMatching(/expired.*allowance was sent/) })
+    // The allowance holds the address until a block shows it; then the next payment takes the nonce after it.
+    r.eth.world.count = (state.swap.approval?.nonce ?? 0) + 1
     expect(await nonces.exclusive(KEY, async (floor) => floor)).toBe(state.nonce)
   })
 

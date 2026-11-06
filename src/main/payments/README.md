@@ -17,13 +17,14 @@ executors of the direct transfer, of the Boltz swap, of THORChain and of Uniswap
 | `payments-subsystem.ts` | `createPaymentsServices`, `paymentsSubsystem`, `paymentsServices()`, and `providePaymentsEnvironment`, which `src/main/index.ts` calls once the shell exists with the test-network setting and the light client's host |
 | `facilitator-registry.ts` | `createFacilitatorRegistry`: the rows that are on, in the person's order; none in a private session |
 | `direct-transfer-source.ts` | the direct transfer's row and `FacilitatorSource` |
-| `payment-rules-store.ts` | `createPaymentRulesStore`: the rules a person sets per payment type, kept in `payments/rules.json` of the profile folder (memory only in a private session), and `parseRule`, which reads a rule back with only the fields this build knows |
+| `payment-rules-store.ts` | `createPaymentRulesStore`: the rules a person sets per payment type, kept in `payments/rules.json` of the profile folder (memory only in a private session), and `parseRule`, which reads a rule back with only the fields this build knows; a file this build cannot use as a whole is copied beside itself and left as it is (only bytes that are not JSON, once copied, start the rules over), and a change then answers `not-saved` |
 | `payment-rules-settings.ts` | `createPaymentRulesSettings`: what the Integrations page may do with the rules, the store's checks plus the ones that need the browser's facts (a rule can name only a facilitator that has a row and a shielding protocol a facilitator that is on offers) |
 | `thorchain-source.ts` | THORChain's row and `FacilitatorSource` |
 | `uniswap-source.ts` | Uniswap's row and `FacilitatorSource`: a coin and the pinned tokens, never the wrapped coin |
 | `holdings.ts` | `createHoldings`: the Ether and the pinned tokens read as `internal:payments` for the paying site, and the Bitcoin a payment can spend (the coins of the receive address it pays from, of its change address and of the addresses the wallet took for the person's own receiving, a Boltz refund's, each holding with the coins it is made of); `firstHoldingsAccount` picks the Account the popover shows first; `mainAccountName` names the Account that answers for a code, which a Boltz swap keeps |
 | `runner.ts` | `createPaymentRunner`: carries a confirmed payment out leg by leg while the browser runs and takes it up again at the next launch, and never begins again a leg whose record says it sent a step; it re-exports the names of `confirmed-payment.ts` |
 | `runner-attempts.ts` | what the runner does with a leg whose beginning failed (end it, ask again, or park it until the person asks), and which ended records stay until the person dismisses them |
+| `runner-give-up.ts` | `createGiveUps`: the two presses of Dismiss on a payment that holds its address, and the person's word on a payment stuck behind a missing transaction, acted on after the leg's next step: it lets go of the address and never of the payment |
 | `runner-problems.ts` | `problemsOf`: the payments the runner lists as problems for the Health view and the panel (a parked leg, a failed leg with a reason that is a fault, a slow payment, a record that could not be read); a first leg that ended for want of its address is no problem, its record tells the person |
 | `runner-types.ts` | What `createPaymentRunner` is given (`RunnerDeps`) and what it offers (`PaymentRunner`, `BeginResult`); `runner.ts` re-exports them |
 | `confirmed-payment.ts` | `PaymentPlan`, `ConfirmedPayment` and `confirmedPayment`, the only way to make what the runner's `begin` accepts (a Lightning invoice in the all-capitals form of a QR code is kept in lower case), and `isConfirmedPayment`, which `begin` asks |
@@ -31,7 +32,7 @@ executors of the direct transfer, of the Boltz swap, of THORChain and of Uniswap
 | `in-progress-model.ts` | the stored payment and leg, and the strict reading of the file (untrusted input; a record that does not fit is kept as text, a THORChain leg's swap included) |
 | `in-progress-store.ts` | `<userData>/payments/in-progress.json`, written whole and atomically; no folder, no file |
 | `prepare-later.ts` | what stands between a later leg and its signature: the earlier leg's delivery, a new quote, the rules of now, the facilitator's `prepare` held to what the payee is owed (a refusal of the payee itself ends the leg as a failed check, never retried, while a failed read of the chain for it is), and the checks a leg that waited for its signature meets again |
-| `payment-holds.ts` | which transactions of a payment still hold its address as the nonce ledger knows them: what the panel words and what a Dismiss may let go, and the transaction of a site that a payment stopped for, which a Let go may let go |
+| `payment-holds.ts` | which transactions of a payment still hold its address as the nonce ledger knows them, which one it was let go of, and the earlier transaction of an ended leg that no block shows: what the panel words and what a Dismiss may let go, and the transaction of a site that a payment stopped for, which a Let go may let go |
 | `runner-site-holds.ts` | what a payment that stopped for its address remembers of what held it (in memory, as the hold is), and the two presses of Let go that stop waiting for a transaction a site sent (a first press is forgotten after 30 seconds) |
 | `payments-view.ts` | the panel as plain data, and Orivon's own words for every reason a payment stops, among them a refund that waits for the Account its swap was made with, by name |
 | `dev-fake-executor.ts` | the test build's fake facilitators and executors (a Lightning leg among them, whose receipt is a preimage) and `__orivonDevPayments`, which starts a payment over them |
@@ -243,18 +244,28 @@ not end with the leg's quote or the leg, since the chain may still take the tran
 `PROBE_EVERY_MS` whether the hold is over, reads the balance of the address only then, so that it counts what the transaction spent, and is told which payment holds
 the address, which its line in the panel names. The runner keeps the transaction on the leg's record (`StoredLeg.pending`: the chain, the address, the nonce, the
 transaction id and the time of the send) from the send until a block shows it, and hands it to the executor at a launch (`LegExecutor.adoptStep`), which takes the
-nonce back and holds the address again. A transaction the chain neither shows nor drops holds the address for at most 72 hours. The panel of a payment that ended
-with such a transaction says it may not be in a block yet and that a payment from the address waits for it; Dismiss, pressed twice, stops that wait, and the
-transaction may still be mined later.
+nonce back and holds the address again; it needs only the chain and the shared ledger, so the direct transfer's executor does it for a leg whose own facilitator is gone. The
+allowance of a THORChain deposit that ended unsent while the network holds it is held the same way, and the ended leg's own state names it (`earlierStep` in
+`payment-holds.ts`). A transaction the chain neither shows nor drops holds the address for at most 72 hours. The panel of a payment that ended with such a transaction says it
+may not be in a block yet and that a payment from the address waits for it; Dismiss, pressed twice, stops that wait, and the transaction may still be mined later.
 
-**A leg that waits behind a transaction nothing is known at can be given up.** After every step of a leg that is sent and not in a block, the executor compares the
-chain's transaction count with the leg's nonce. When the count is lower, no hold is on the nonce it stands at and the count is not another nonce of the same leg, a
-transaction is missing from the address, and the ledger notes it (`NonceLedger.behind`); the count only moves up, so a leg that stands behind it for `GAP_AFTER_MS` is
-stuck. The panel then says so, naming the number the payment cannot go on without, and offers Dismiss; the line of a payment that waits for the address names the
-stuck payment and says to dismiss it. Dismiss on a payment that holds its address is pressed twice: the first press says what it does and that the payment may still be
-mined, the second ends the leg as given up (`given-up`, with a failure that says so), lets its hold go (`NonceLedger.letGo`) and puts the ledger's floor back to the
-missing number when no other hold is on it or past it, so the next payment from the address signs that number and the stuck leg can go on behind it. The payment is
-never ended on its own: it is signed and may still be mined, and ending it without the person would stop Orivon following a payment that may pay.
+**A leg that waits behind a transaction nothing is known at can be let go of its address.** After every step of a leg that is sent and not in a block, the executor compares the
+chain's transaction count with the leg's nonce. When the count is lower, no transaction the ledger tracks is at the nonce it stands at (a hold, or a payment let go that is
+still followed) and the count is not another nonce of the same leg, a transaction is missing from the address, and the ledger notes it (`NonceLedger.behind`); the count only
+moves up, so a leg that stands behind it for `GAP_AFTER_MS` is stuck. The panel then says so, naming the number the payment cannot go on without, and offers Dismiss; the line
+of a payment that waits for the address names the stuck payment and says to dismiss it. A transaction at that number that Orivon does not track (a send from outside Orivon, or
+from the same Account in another wallet) cannot be told from a missing one when it is only underpriced: the panel says the number is one Orivon did not send, made outside
+Orivon or no longer knows of, and the next payment that takes it replaces that transaction or is refused as underpriced. Dismiss on a payment that holds its address is pressed
+twice: the first press says what it does, and the second is acted on after the leg's next step, and only if the leg is still sent and still stuck then (a block that showed it
+meanwhile, or a gap that closed, drops the word of the person; so does the end of a stuck spell the first press waited through). The payment is let go of its address and never
+of itself, because it is signed and may be mined at any time: `NonceLedger.letGo` ends the leg's hold (its earlier transaction, if it sent one, goes first, given the missing number as `behind`) and remembers its id,
+so the leg's next steps hold nothing, keeps its nonce spoken for so that no later payment is signed at it, and puts the floor back to the missing number when no other hold is
+on it or past it, so the next payment from the address signs the missing number and the one after it passes the leg. The runner goes on with the payment: it ends paid when a
+block shows the transaction, and failed (`given-up`, listed for a report) only when the network drops it, and the site is told nothing before then. Any later payment from the
+address that takes the missing number lets the leg through, so the panel says so in plain words, and that paying the site again may pay twice. Each let go logs its nonce and
+the missing number in constant words, with no address and no amount. A payment let go has no Dismiss of its own and is followed to a block or a drop; a relaunch forgets that it
+was let go, and the leg holds the address again until it has waited ten more minutes behind the number. Dismiss on an ended payment whose transaction holds the address
+hands that transaction's nonce back when it was the last one taken, so the next payment may be signed with the same number and only one of the two is mined; its words say so.
 
 **A site's own transaction takes its nonce from the same ledger** (`site-nonces.ts`). A site's `eth_sendTransaction` signs through the wallet, whose Crypto reads the count at the latest block, so left to
 itself it would sign at the nonce of a payment that is sent and not in a block and replace it. The wallet's door asks the ledger for the nonce instead: inside the ledger's turn, after

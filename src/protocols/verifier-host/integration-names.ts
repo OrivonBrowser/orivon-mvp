@@ -97,7 +97,11 @@ export function afterBuiltIn (builtIn: readonly NameResolver[], installed: NameR
           failures.push(failure)
         }
       }
-      if (!unproven && failures.every((failure) => failure.failure === 'not-found') && installed.available?.() !== false) return await installed.resolve(name, signal, report)
+      if (!unproven && failures.every((failure) => failure.failure === 'not-found') && installed.available?.() !== false) {
+        // The built-in resolvers' last line and fraction are not the installed resolver's: its own line replaces them before it says one.
+        report?.(`Asking ${installed.title ?? installed.id}`)
+        return await installed.resolve(name, signal, report)
+      }
       const [first] = failures
       if (first === undefined) return []
       if (failures.length === 1) throw first

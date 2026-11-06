@@ -1,10 +1,11 @@
 // What the runner keeps and shows of a transaction a leg sent ahead of its own that no block has shown: it stays on the leg's record, it is taken up again at the next
-// launch, it holds the address until the chain shows it over or the person lets it go, and a payment stuck behind a missing transaction can be given up.
+// launch, it holds the address until the chain shows it over or the person lets it go, and a payment stuck behind a missing transaction can be let go (`runner-give-up.test.ts`).
 import { chmodSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
+import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
 import { NO_RULES } from '../../../payments/rules.js'
 import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
 import { AddressHeldError, LegError } from '../executors/executor.js'
@@ -39,14 +40,14 @@ interface Made {
 }
 
 /** A runner over `executors` on a folder, whose polling payments take a turn of the clock between steps. */
-function runnerOf (executors: Fake[], options: { dir?: string, holds?: Pick<NonceLedger, 'holdOn' | 'letGo'>, logs?: string[], after?: (ms: number, fire: () => void) => () => void } = {}): Made {
+function runnerOf (executors: Fake[], options: { dir?: string, holds?: Pick<NonceLedger, 'holdOn' | 'letGo'>, logs?: string[], known?: readonly string[], after?: (ms: number, fire: () => void) => () => void } = {}): Made {
   const dir = options.dir ?? mkdtempSync(join(tmpdir(), 'orivon-held-steps-'))
   const facilitator = fakeFacilitator()
   const runner = createPaymentRunner({
     dir,
     privateSession: false,
     executorFor: (id) => executors.find((executor) => executor.id === id),
-    knownExecutors: new Set(executors.map((executor) => executor.id)),
+    knownExecutors: new Set([...executors.map((executor) => executor.id), ...options.known ?? []]),
     facilitatorFor: (id) => id === facilitator.id ? facilitator : undefined,
     rules: () => NO_RULES,
     ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount }),
@@ -103,6 +104,21 @@ describe('a transaction a leg sent ahead of its own that no block has shown', ()
     expect(second.runner.view().items).toHaveLength(1)
   })
 
+  it('is taken up again at the next launch through the direct transfer\'s executor when the executor of its own facilitator is gone', async () => {
+    const first = runnerOf([fakeExecutor('fake', { start: (input) => { input.sent?.('allowance', PENDING); unavailable() } })])
+    first.runner.begin(planOf([legOf(true)]))
+    await first.runner.settled()
+
+    const direct = fakeExecutor(DIRECT_TRANSFER_ID)
+    const taken: Array<[PendingStep, string]> = []
+    direct.adoptStep = (step, payer) => { taken.push([step, payer]) }
+    const second = runnerOf([direct], { dir: first.dir, known: ['fake'] })
+    second.runner.resume()
+    await second.runner.settled()
+    expect(taken).toEqual([[PENDING, SITE]])
+    expect(second.runner.view().items).toHaveLength(1)
+  })
+
   it('is told on the panel while it holds the address, and the first press of Dismiss asks for the second without letting it go', async () => {
     const live = new Map<string, HoldNote>([[PENDING.txid, {}]])
     const { holds, letGone } = fakeHolds(live)
@@ -112,6 +128,7 @@ describe('a transaction a leg sent ahead of its own that no block has shown', ()
     const [item] = made.runner.view().items
     expect(item).toMatchObject({ status: 'stopped', actions: ['dismiss'], ifItStops: expect.stringContaining('may not be in a block yet') })
     expect(item?.ifItStops).toContain('may still be mined')
+    expect(item?.ifItStops).toContain('may then be signed with the same number, and only one of the two is mined')
 
     expect(made.runner.dismiss(item?.id ?? '')).toBe(true)
     expect(made.runner.view().items[0]).toMatchObject({ status: 'stopped', now: expect.stringContaining('Press Dismiss again') })
@@ -119,16 +136,18 @@ describe('a transaction a leg sent ahead of its own that no block has shown', ()
     expect(made.runner.view().items).toHaveLength(1)
   })
 
-  it('lets the address go on the second press of Dismiss and removes the record', async () => {
+  it('lets the address go on the second press of Dismiss, logs the nonce in constant words, and removes the record', async () => {
     const live = new Map<string, HoldNote>([[PENDING.txid, {}]])
     const { holds, letGone } = fakeHolds(live)
-    const made = runnerOf([fakeExecutor('fake', { start: (input) => { input.sent?.('allowance', PENDING); unavailable() } })], { holds })
+    const logs: string[] = []
+    const made = runnerOf([fakeExecutor('fake', { start: (input) => { input.sent?.('allowance', PENDING); unavailable() } })], { holds, logs })
     made.runner.begin(planOf([legOf(true)]))
     await made.runner.settled()
     const id = made.runner.view().items[0]?.id ?? ''
     made.runner.dismiss(id)
     expect(made.runner.dismiss(id)).toBe(true)
     expect(letGone).toEqual([PENDING.txid])
+    expect(logs).toContain('[payments] a transaction a payment sent ahead of its own was let go while no block showed it: nonce 7')
     expect(made.runner.view().items).toEqual([])
     expect(made.file().payments).toEqual([])
   })
@@ -157,7 +176,7 @@ describe('a payment stuck behind a transaction nothing is known at', () => {
   it('is worded as stuck, naming the number it cannot go on without, and offers Dismiss', async () => {
     const { made, id } = await stuckPayment(new Map([[HELD, { missing: 4 }]]))
     await until(() => made.runner.view().items[0]?.now?.includes('stuck') === true)
-    expect(made.runner.view().items[0]).toMatchObject({ id, status: 'active', actions: ['dismiss'], now: expect.stringContaining('numbered 4'), ifItStops: expect.stringContaining('may still be mined') })
+    expect(made.runner.view().items[0]).toMatchObject({ id, status: 'active', actions: ['dismiss'], now: expect.stringContaining('numbered 4'), ifItStops: expect.stringContaining('most likely be paid too') })
     made.runner.stop()
   })
 
@@ -166,21 +185,6 @@ describe('a payment stuck behind a transaction nothing is known at', () => {
     expect(made.runner.view().items[0]).toMatchObject({ status: 'active', actions: [] })
     expect(made.runner.dismiss(id)).toBe(false)
     made.runner.stop()
-  })
-
-  it('is given up on the second press of Dismiss: the leg ends, the address is let go, and the record says so', async () => {
-    const live = new Map<string, HoldNote>([[HELD, { missing: 4 }]])
-    const { made, letGone, id } = await stuckPayment(live)
-    expect(made.runner.dismiss(id)).toBe(true)
-    expect(made.runner.view().items[0]).toMatchObject({ status: 'active', now: expect.stringContaining('Press Dismiss again') })
-    expect(letGone).toEqual([])
-
-    expect(made.runner.dismiss(id)).toBe(true)
-    await until(() => made.runner.view().items[0]?.status === 'stopped')
-    expect(letGone).toEqual([HELD])
-    expect(made.file().payments[0]?.legs[0]).toMatchObject({ state: 'failed', stop: 'given-up', held: { phase: 'failed', failure: expect.stringContaining('may still be mined') } })
-    expect(made.runner.view().items[0]).toMatchObject({ status: 'stopped', now: expect.stringContaining('you gave up on it'), actions: ['dismiss'] })
-    expect(made.runner.problems()).toEqual([])
   })
 
   it('asks again from the first press when the payment went on meanwhile', async () => {

@@ -2,6 +2,7 @@
 // types are a copy of the ones main sends (`src/main/integrations/page-rows.ts`): a page imports types, never values,
 // from main, so a change to one is made in both.
 import type { IntegrationType } from '../../../contracts/integrations.js'
+import type { IntegrationMark } from '../../../trust/integration-mark.js'
 import type { Place } from './router.js'
 
 export type { IntegrationType }
@@ -65,6 +66,8 @@ export interface IntegrationRow {
   readonly blockList?: { readonly on: boolean, readonly note?: string }
   /** An installed Crypto or Address list whose tests at install all passed. */
   readonly verified?: true
+  /** What the Web3 Score providers say of the integration, as the mark its row wears (`src/trust/integration-mark.ts`); absent for a row that is no integration's code to judge. */
+  readonly mark?: IntegrationMark
 }
 
 /** A stored row of the page, by what addresses it. */
@@ -106,6 +109,20 @@ export interface Snapshot {
   readonly blockedFiles?: readonly BlockedFileInfo[]
   /** The vetted icon of each installed integration that has one, as a `data:` URL by row id. */
   readonly icons?: Readonly<Record<string, string>>
+  /** The files set aside in the profile folder, by this run or an earlier start; absent when there are none. */
+  readonly setAside?: readonly SetAsideInfo[]
+}
+
+/** A file that "Start with a new list" set aside, and the copy beside it. */
+export interface SetAsideInfo {
+  /** The file's own name (`installed.json`). */
+  readonly file: string
+  /** The name it was moved to, in the integrations folder. */
+  readonly name: string
+  /** The copy of the same bytes that stands beside it. */
+  readonly copy?: string
+  /** Whether this build can show the file in the system's file manager. */
+  readonly canShow: boolean
 }
 
 /** A file of the registry that this build cannot use, as main describes it. */
@@ -116,8 +133,10 @@ export interface BlockedFileInfo {
   readonly what: string
   /** Where the file is below the profile folder. */
   readonly path: string
-  /** What the second press does and what it may forget. */
-  readonly confirm: string
+  /** What the second press does and what it may forget. Absent when Orivon has no copy of the file to keep: `byHand` then says how to start a new list. */
+  readonly confirm?: string
+  /** How to start a new list by hand, when no copy of the file can be made: no button is offered. */
+  readonly byHand?: string
   /** The name the file was moved to; the new list is used from the next start. */
   readonly movedTo?: string
   /** What the card says once the file was moved. */
@@ -235,6 +254,8 @@ export interface SidebarItem {
   readonly id: string
   readonly label: string
   readonly place: Place
+  /** Draws the line's glyph, a new element at each call; the sidebar sizes it. */
+  readonly icon: () => SVGSVGElement
   /** A number shown beside the label; null shows none. */
   count?: (snapshot: Snapshot) => number | null
   /** True draws the amber dot. */

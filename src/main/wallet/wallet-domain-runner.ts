@@ -38,7 +38,7 @@ function faviconOf (windows: Pick<ShellServices['windows'], 'all'>, origin: stri
   return null
 }
 
-export function walletDomainFor (ctx: SubsystemContext, services: Pick<ShellServices, 'windows'>): InternalDomain {
+export function walletDomainFor (ctx: SubsystemContext, services: Pick<ShellServices, 'windows' | 'internalPages'>): InternalDomain {
   const wallet = started()
   const secrets = phraseClipboard({
     write: async (text) => { await clipboard.writeText(text) },
@@ -72,10 +72,24 @@ export function walletDomainFor (ctx: SubsystemContext, services: Pick<ShellServ
         const result = ctx.integrations?.change((entries) => makeDefault(entries, { id: listId, key: code }))
         return result?.ok === true ? true : result?.reason === 'list-unreadable' ? 'list-unreadable' : false
       },
+      defaultRefused: (code, listId) => ctx.integrations?.wouldRefuse((entries) => makeDefault(entries, { id: listId, key: code })) === 'list-unreadable',
       favicon: (origin) => faviconOf(services.windows, origin),
       display: formatOriginForDisplay
     },
     sparedKeys: () => accountKeyPinsOf(ctx).sparedCount(),
+    keys: {
+      blocked: () => accountKeyPinsOf(ctx).blocked(),
+      asides: () => accountKeyPinsOf(ctx).asides(),
+      startAgain: () => {
+        const moved = accountKeyPinsOf(ctx).startAgain()
+        // The rows of the Accounts say why they need setup from these keys, and the wallet page draws the banner from them.
+        if (moved.ok || moved.reason === 'not-blocked') {
+          services.internalPages.publish('integrations.changed', undefined, ['settings'])
+          services.internalPages.publish('wallet.changed', undefined, ['wallet'])
+        }
+        return moved
+      }
+    },
     lockSigner: () => { wallet.signer.lockNow() },
     forget: (served) => { forgetServed({ triage: wallet.triage, revoke: (principal, code) => { ctx.broker?.use.revoke(principal, code) } }, served) }
   })

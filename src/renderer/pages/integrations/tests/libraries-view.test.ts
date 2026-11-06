@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { disarm, onArmChange } from '../views/two-press.js'
 import { librariesView } from '../views/libraries.js'
+import { UNUSABLE_WORDS } from '../library-words.js'
 import type { LibrariesStatus, LibraryRow } from '../library-words.js'
 import type { Place } from '../router.js'
 import type { PageContext, Snapshot, TypeInfo } from '../types.js'
@@ -38,8 +39,8 @@ beforeEach(() => {
   vi.stubGlobal('document', { createElement: (tag: string) => new FakeNode(tag), createTextNode: (text: string) => text })
 })
 afterEach(() => {
-  vi.unstubAllGlobals()
   disarm()
+  vi.unstubAllGlobals()
 })
 
 const SNAPSHOT = { rows: [], groups: [], gaps: [] } as Snapshot
@@ -78,6 +79,17 @@ async function drawn (answer: unknown, removal: unknown = { ok: true }): Promise
 }
 
 const buttonWith = (words: RegExp) => (node: FakeNode): boolean => node.tag === 'button' && words.test(node.textContent)
+
+describe('a copy that cannot be used', () => {
+  it('is marked in words on its own row, so that the person can tell which copy is wrong, and no other row is', async () => {
+    const wrong: LibraryRow = { ...ROW, name: 'hasher', sha256: 'cd'.repeat(32), unusable: true }
+    const { page } = await drawn({ ok: true, libraries: [ROW, wrong], status: OPEN })
+    const rowOf = (name: string) => page.find((node) => node.tag === 'li' && node.texts().includes(name))
+    expect(rowOf('hasher 3.46.0')?.texts()).toContain(UNUSABLE_WORDS)
+    expect(rowOf('sqlite3 3.46.0')?.texts()).not.toContain(UNUSABLE_WORDS)
+    expect(rowOf('hasher 3.46.0')?.find(buttonWith(/^Remove$/))).toBeDefined()
+  })
+})
 
 describe('the Libraries list as main answers it', () => {
   it('lists the copies main sends, and says nothing is here only when nothing is listed and nothing lies in the folder', async () => {
@@ -131,6 +143,27 @@ describe('the Libraries list as main answers it', () => {
     expect((await pressTwice({ ok: true, removed: 2, failed: 1 })).announced[0]).toContain('1 could not be removed')
     expect((await pressTwice({ ok: false, reason: 'wrong-state' })).announced).toEqual(['The list of libraries cannot be read, so nothing was removed.'])
     expect((await pressTwice({ ok: false, reason: 'not-saved' })).announced).toEqual(['Nothing was removed: the list could not be saved without these copies.'])
+  })
+
+  it('says the removal once to a screen reader: the line on the page is for the eyes and is no live region', async () => {
+    const page = await drawn({ ok: true, libraries: [ROW], status: { ...OPEN, unlisted: { count: 3, bytes: 5000 } } }, { ok: true, removed: 3, failed: 0 })
+    page.press(buttonWith(/^Remove all 3$/))
+    ;(await page.again()).find(buttonWith(/^Press again to remove 3$/))?.onclick?.()
+    await vi.waitFor(() => { expect(page.page.texts()).toContain('Removed 3 copies that the list did not show.') })
+    const line = page.page.find((node) => node.textContent === 'Removed 3 copies that the list did not show.')
+    expect(line).toBeDefined()
+    expect((line as unknown as { role?: string }).role).toBeUndefined()
+    expect(page.announced).toEqual(['Removed 3 copies that the list did not show.'])
+  })
+
+  it('clears what the last removal said at the next action on the list, a first press of a Remove included', async () => {
+    const page = await drawn({ ok: true, libraries: [ROW], status: { ...OPEN, unlisted: { count: 3, bytes: 5000 } } }, { ok: true, removed: 3, failed: 0 })
+    page.press(buttonWith(/^Remove all 3$/))
+    ;(await page.again()).find(buttonWith(/^Press again to remove 3$/))?.onclick?.()
+    await vi.waitFor(() => { expect(page.page.texts()).toContain('Removed 3 copies that the list did not show.') })
+    page.press(buttonWith(/^Remove$/))
+    expect(page.page.texts()).not.toContain('Removed 3 copies that the list did not show.')
+    expect(page.page.find(buttonWith(/^Press again: a kept site keeps its file$/))).toBeDefined()
   })
 
   it('offers no removal of the unlisted copies in a private window', async () => {

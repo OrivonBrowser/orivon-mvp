@@ -1,5 +1,5 @@
-// The notice a page is shown instead of a connect when no Account can answer in its window, and the one function every wallet shim and
-// code call reaches for it, so the words are written once. It resolves when the person closes it, or when its signal ends (the page left,
+// The notice a page is shown instead of a connect when no Account can answer in its window, or instead of a signature when the Account it would sign with needs setup,
+// and the one function every wallet shim and code call reaches for it, so the words are written once. It resolves when the person closes it, or when its signal ends (the page left,
 // or the question's own time ran out): a page that is declined at once could tell a window with no wallet from a person who is slow to
 // answer. A repeat request from the same tab joins the open notice. The caller records the Not now that closing it stands for.
 import type { CodeGrantCaller } from '../../broker/use-contracts.js'
@@ -7,14 +7,17 @@ import type { QuestionResult, QuestionSpec } from '../shell/question/question-sp
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 
 /** Why the window has no Account to answer, decided in main from the window's runtime and the wallet's own state, never from a page or a renderer flag. */
-export type WalletUnavailable = 'private' | 'needs-keyring' | 'no-account'
+export type WalletUnavailable = 'private' | 'needs-keyring' | 'no-account' | 'needs-setup'
 
 export const PRIVATE_WINDOW_WORDS = 'The Orivon wallet is not available in a private window.'
 export const KEYRING_WORDS = 'Your wallet needs an OS keyring. Orivon could not find one, so it did not create an account.'
 export const NO_ACCOUNT_WORDS = 'Your wallet has no account.'
+export const NEEDS_SETUP_WORDS = 'An Account this site asked to use needs setup, so its request was not carried out.'
+const NEEDS_SETUP_HINT = 'Open the Integrations page and read the row of the Account to see why.'
 const PRIVATE_HINT = "To use an Account here, turn on 'Allow in private windows' for it in a normal window."
 export const IMPORT_ADDRESS = 'orivon://wallet/import'
 export const WALLET_ADDRESS = 'orivon://wallet'
+export const INTEGRATIONS_ADDRESS = 'orivon://integrations'
 
 /** The question for one case. The origin is shown as every other question shows it, computed from the committed address. */
 export function noticeSpec (reason: WalletUnavailable, origin: string): QuestionSpec {
@@ -23,6 +26,7 @@ export function noticeSpec (reason: WalletUnavailable, origin: string): Question
     case 'private': return { kind: 'notice', message: PRIVATE_WINDOW_WORDS, detail: PRIVATE_HINT, origin: shown, buttons: ['Close'], cancelId: 0 }
     case 'needs-keyring': return { kind: 'notice', message: KEYRING_WORDS, origin: shown, buttons: ['Import a recovery phrase', 'Close'], cancelId: 1 }
     case 'no-account': return { kind: 'notice', message: NO_ACCOUNT_WORDS, origin: shown, buttons: ['Open wallet', 'Close'], cancelId: 1 }
+    case 'needs-setup': return { kind: 'notice', message: NEEDS_SETUP_WORDS, detail: NEEDS_SETUP_HINT, origin: shown, buttons: ['Open Integrations', 'Close'], cancelId: 1 }
   }
 }
 
@@ -52,6 +56,7 @@ export function createWalletNotice (deps: WalletNoticeDeps): WalletNotice {
         if (result.clicked !== true) return
         if (reason === 'needs-keyring' && result.response === 0) deps.openTab(IMPORT_ADDRESS, caller)
         else if (reason === 'no-account' && result.response === 0) deps.openTab(WALLET_ADDRESS, caller)
+        else if (reason === 'needs-setup' && result.response === 0) deps.openTab(INTEGRATIONS_ADDRESS, caller)
       },
       (error: unknown) => { console.error('[wallet] the notice could not be shown:', error) }
     ).then(ended)

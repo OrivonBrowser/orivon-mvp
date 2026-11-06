@@ -7,7 +7,7 @@ import { sha256 } from 'multiformats/hashes/sha2'
 import { HELIOS, ResolutionError } from '../../resolution/records.js'
 import { MAX_CCIP_QUERIES, UNIVERSAL_RESOLVER, createEnsResolver } from '../resolver.js'
 import type { CcipRequest, CcipRequestParameters, Eip1193Provider } from '../resolver.js'
-import { heliosOnly } from '../eth-net-selection.js'
+import { heliosEntry, heliosOnly } from '../eth-net-selection.js'
 import type { EthNetEntry } from '../eth-net-selection.js'
 import { referenceCid } from '../../swarm/reference.js'
 import { SWARM_ETH } from '../../swarm/tests/live-vectors.js'
@@ -221,6 +221,44 @@ describe('the ENS resolver', () => {
     expect(p.calls.map((c) => c.block)).toEqual([toHex(PROVEN), toHex(PROVEN)])
     const [response] = decodeAbiParameters([{ type: 'bytes' }, { type: 'bytes' }], `0x${p.calls[1]!.data.slice(10)}`)
     expect(response).toContain('feed')
+  })
+
+  it('says which host an offchain lookup goes to, and returns to the block it reads at, without the lookup address', async () => {
+    const gateway = 'https://gateway.example/{sender}/{data}.json?key=secret'
+    const query = { sender: RESOLVER_ADDRESS, urls: [gateway], data: '0xabcdef' } as const
+    const callData = encodeFunctionData({ abi: batchGatewayAbi, functionName: 'query', args: [[query]] })
+    const offchain = revert(encodeErrorResult({ abi: universalResolverAbi, errorName: 'OffchainLookup', args: [UNIVERSAL_RESOLVER, ['x-batch-gateway:true'], callData, '0x12345678', '0x99'] }))
+    const final = answering(IPFS_CONTENTHASH, 'name.offchain.eth')
+    const p = provider((call) => {
+      if (call.data.startsWith('0x12345678')) return final(call)
+      throw offchain
+    })
+    const lines: string[] = []
+    await resolverOf({ provider: p, ccipRequest: async () => '0xfeed' }).resolve('name.offchain.eth', undefined, (line) => { lines.push(line) })
+    const reading = 'Reading the records at block 20,000,000 (proven by Helios)'
+    expect(lines).toEqual(['Asking Helios for the latest Ethereum block', reading, 'Following an offchain lookup at gateway.example', reading])
+  })
+
+  it('does not let the offchain lookup of a node that was given up on write over the line of the node asked next', async () => {
+    const sleep = async (ms: number): Promise<void> => await new Promise((resolve) => setTimeout(resolve, ms))
+    const gateway = 'https://gateway.example/{sender}/{data}.json'
+    const callData = encodeFunctionData({ abi: batchGatewayAbi, functionName: 'query', args: [[{ sender: RESOLVER_ADDRESS, urls: [gateway], data: '0xabcdef' }]] })
+    const offchain = revert(encodeErrorResult({ abi: universalResolverAbi, errorName: 'OffchainLookup', args: [UNIVERSAL_RESOLVER, ['x-batch-gateway:true'], callData, '0x12345678', '0x99'] }))
+    const first = provider(() => { throw offchain })
+    const second = provider(answering(IPFS_CONTENTHASH))
+    const lines: string[] = []
+    // The first node's lookup ignores the abort and comes back after the second node has answered.
+    const resolver = createEnsResolver({ ethNet: () => [heliosEntry(first), { id: 'n2', name: 'dRPC', proven: false, provider: second }], ccipRequest: async () => { await sleep(300); return '0xfeed' }, budgetMs: () => 400 })
+    await resolver.resolve('name.offchain.eth', undefined, (line) => { lines.push(line) })
+    await sleep(250)
+    expect(lines).toEqual([
+      'Asking Helios for the latest Ethereum block',
+      'Reading the records at block 20,000,000 (proven by Helios)',
+      'Following an offchain lookup at gateway.example',
+      'Helios did not answer; asking the next Ethereum node',
+      'Asking dRPC for the latest Ethereum block',
+      'Reading the records at block 20,000,000 (dRPC does not prove it)'
+    ])
   })
 
   it('makes at most its budget of offchain queries, however many a batch names', async () => {

@@ -52,7 +52,8 @@ describe('paintLook: a provider\'s mark on an element', () => {
     ['ink with a function in it', style({ ink: { light: 'var(--x)', dark: '#bbf7d0' } })],
     ['dark ink in upper case', style({ ink: { light: '#14532d', dark: '#BBF7D0' } })],
     ['an icon with markup in it', style({ icon: 'M 0 0 L 1 1 "/><script>' })],
-    ['an icon past the path limit', style({ icon: 'M 0 0 '.repeat(400) })]
+    ['an icon past the path limit', style({ icon: 'M 0 0 '.repeat(400) })],
+    ['an icon one character past what main writes at most', style({ icon: `M 0 0${' L 1 1'.repeat(170)}` })]
   ])('paints nothing for %s, and leaves the element to its own rule', (_what, bad) => {
     const el = mark()
     el.textContent = 'Web3'
@@ -61,6 +62,12 @@ describe('paintLook: a provider\'s mark on an element', () => {
     expect(node(el).dataset['look']).toBeUndefined()
     expect(el.title).toBe('')
     expect(el.textContent).toBe('Web3')
+  })
+
+  it('paints an icon of exactly the most characters main writes', () => {
+    const el = mark()
+    paintLook(el, style({ icon: `M 0 0${' L 1 1'.repeat(169)}` }), 'A provider')
+    expect(node(el).dataset['icon']).toBe('true')
   })
 
   it('takes back an earlier paint when the next has no style', () => {

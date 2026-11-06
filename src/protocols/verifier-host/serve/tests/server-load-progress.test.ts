@@ -91,7 +91,7 @@ describe('the page step of a page load, listed by the server', () => {
     await ended(progress)
     const snapshot = progress.snapshot()
     expect(snapshot.steps.map((step) => step.stage)).toEqual(['name', 'content', 'page'])
-    expect(snapshot.steps[2]).toMatchObject({ stage: 'page', by: "Orivon's IPFS node", label: 'Fetching /', state: 'done', detail: '192 KB' })
+    expect(snapshot.steps[2]).toMatchObject({ stage: 'page', by: "Orivon's IPFS node", label: 'Fetching the page', state: 'done', detail: '192 KB' })
     expect(snapshot.ended).toBe('loaded')
     const said = seen.map((steps) => steps.find((step) => step.stage === 'page')?.detail).filter((detail) => detail !== undefined)
     expect(said).toEqual(expect.arrayContaining(['64 KB', '128 KB', '192 KB']))

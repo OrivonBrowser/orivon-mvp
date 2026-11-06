@@ -22,6 +22,7 @@ import type { ConfirmAnswer, ConfirmSpec } from '../../shell/confirm-sheet/confi
 import { MNEMONIC_ACCOUNT_ID } from '../builtins.js'
 import { createWalletProviders } from '../code-providers.js'
 import { createMnemonicAccount } from '../mnemonic-account.js'
+import { createNeedsSetupNotice } from '../needs-setup-notice.js'
 import { createNetReads } from '../net-reads.js'
 import type { SiteNonces } from '../site-nonces.js'
 import type { SignFlowDeps } from '../sign-flow.js'
@@ -53,6 +54,14 @@ export interface OpenSheet {
   readonly ofPayment: boolean
   finished: number
   answer: (answer: ConfirmAnswer) => void
+}
+
+/** A notice the wallet put to the person on a tab, and the way to close it. */
+export interface ShownNotice {
+  readonly reason: string
+  readonly origin: string
+  readonly tab: unknown
+  close: () => void
 }
 
 export interface CallOptions {
@@ -154,9 +163,21 @@ export async function walletFixture (options: FixtureOptions = {}) {
   const logs: string[] = []
   const holder: { table: ProviderTable | undefined } = { table: undefined }
   const router = createStandardRouter({ registry: registry.asView(), providers: { providersFor: (code, caller) => holder.table?.providersFor(code, caller) ?? [], coreFor: () => [] }, now: Date.now })
+  const notices: ShownNotice[] = []
+  const noticeAuto = { close: true }
   const wallet = createWalletProviders({
     service,
     partiesOf: (context) => router.partiesOf(context),
+    needsSetup: createNeedsSetupNotice({
+      places: flow.places,
+      notice: async (reason, origin, caller, signal) => {
+        await new Promise<void>((resolve) => {
+          notices.push({ reason, origin, tab: caller.contents?.(), close: resolve })
+          if (noticeAuto.close || signal.aborted) resolve()
+          else signal.addEventListener('abort', () => { resolve() }, { once: true })
+        })
+      }
+    }),
     reads: createNetReads({ callInternal: (...call) => router.callInternal(...call), now: Date.now, routedApp: () => false }),
     flow,
     log: (message) => { logs.push(message) },
@@ -183,7 +204,7 @@ export async function walletFixture (options: FixtureOptions = {}) {
     return router.forBroker.call(routed, abandoned)
   }
 
-  return { ...made, accountId: created.account.id, account, operate, cipher, signerJobs, integrations, triage, service, router, sheets, auto, newTab, tabs, scores, scored, log, reply, netCalls, call, flow, wallet, logs }
+  return { ...made, accountId: created.account.id, account, operate, cipher, signerJobs, integrations, triage, service, router, sheets, auto, notices, noticeAuto, newTab, tabs, scores, scored, log, reply, netCalls, call, flow, wallet, logs }
 }
 
 export type WalletFixture = Awaited<ReturnType<typeof walletFixture>>

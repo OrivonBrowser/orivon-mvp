@@ -72,7 +72,9 @@
   .row-name { overflow: hidden; color: var(--wink-strong); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
   .row-name:hover { text-decoration: underline; }
   .row-origin { color: var(--wink-dim); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .library-unusable { color: var(--wwarn-text); white-space: normal; }
   .row-verified { color: var(--wok-text); font-size: 12.5px; }
+  .row-marks { display: inline-flex; align-items: center; gap: 6px; flex: none; }
   .row-uses, .row-uses-warn { color: var(--wink-dim); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .uses-warn, .row-uses-warn { color: var(--wwarn-text); }
   .row-health { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 190px; min-width: 0; color: var(--wink-dim); font-size: 13px; }
@@ -104,6 +106,8 @@
   .entry-origin { margin: 0; }
   .origin-link { color: var(--waccent-text); }
   .entry-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .entry-name-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+  .entry-name-line .type-title { margin: 0; }
   .entry-head .entry-turned-off { margin-top: 2px; }
 
   .entry-section { margin-top: 22px; }
@@ -156,6 +160,11 @@
   .blocked-file p { margin: 0; overflow-wrap: anywhere; }
   .blocked-file code { font-size: 13px; }
   .blocked-file-confirm { color: var(--wink-strong); }
+  /* The files a new list set aside, below the cards: kept, and listed. */
+  .set-aside { display: grid; gap: 8px; margin-top: 26px; }
+  .set-aside-title { margin: 0; font-size: 15px; font-weight: 600; }
+  .set-aside p { margin: 0; font-size: 14px; }
+  .set-aside .blocked-files { margin-top: 2px; }
 
   /* Add from a site, top right. */
   .add-from-site { display: grid; justify-items: end; gap: 6px; }

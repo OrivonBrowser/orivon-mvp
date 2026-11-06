@@ -4,9 +4,12 @@ import { describe, expect, it } from 'vitest'
 import { addExtension, setState } from '../../../integrations/registry-edit.js'
 import type { RevocationList } from '../../../integrations/revocations.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
-import { blockedItem } from '../blocked-lists.js'
+import { HELD_FOR_RUN, blockedItem, blockedWords } from '../blocked-lists.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
+import { ARM_MIN_MS } from '../new-list-desk.js'
+import { removeIntegration } from '../remove-integration.js'
+import type { RemoveDeps } from '../remove-integration.js'
 import { setAsideName } from '../set-aside-list.js'
 import { LOOPBACK, ORIGIN, builtIn, installed, nodeDeclaration, profile } from './support.js'
 
@@ -74,6 +77,38 @@ describe('a change that records nothing, while a file of the registry cannot be 
   })
 })
 
+describe('the removal of a row, and the words about installs, while a file of the registry cannot be used', () => {
+  const removal = (service: IntegrationsService): RemoveDeps =>
+    ({ integrations: service, bundles: {} as never, registry: {} as never, use: {} as never, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {} })
+
+  it('say that an address on this computer can still be added for this run, and that nothing can be removed', () => {
+    const words = blockedWords(['installed.json'])
+    expect(words).toContain('An integration can be added only from an address on this computer, and it lasts for this run only; none can be removed')
+    expect(words).not.toContain('none can be added')
+  })
+
+  it('tells a row added in this run, which no file records, when it goes', async () => {
+    const service = open(with_({ 'installed.json': NEWER_ROWS }))
+    expect(service.install(local()).ok).toBe(true)
+    const removed = await removeIntegration(removal(service), `${LOOPBACK}#mine`)
+    expect(removed).toEqual({ ok: false, reason: 'list-unreadable', words: `${HELD_FOR_RUN} ${blockedWords(['installed.json'])}` })
+    expect(HELD_FOR_RUN).toContain('gone when Orivon starts again')
+    expect(service.entries().map((entry) => entry.id)).toContain(`${LOOPBACK}#mine`)
+  })
+
+  it('tells a row of a kept address the plain words, and an id the registry does not hold too', async () => {
+    const userData = with_({})
+    const first = open(userData)
+    expect(first.install(kept()).ok).toBe(true)
+    writeFileSync(join(dirOf(userData), 'builtins.json'), NEWER_CHOICES)
+    const service = open(userData)
+    expect(service.blockedFiles()).toEqual(['builtins.json'])
+    const plain = { ok: false, reason: 'list-unreadable', words: blockedWords(['builtins.json']) }
+    expect(await removeIntegration(removal(service), `${ORIGIN}#mine`)).toEqual(plain)
+    expect(await removeIntegration(removal(service), `${ORIGIN}#absent`)).toEqual(plain)
+  })
+})
+
 describe('what the readers of a Delete are told while installed.json cannot be used', () => {
   it('is that every site may hold a row and no principal can be told apart', () => {
     const service = open(with_({ 'installed.json': NEWER_ROWS }))
@@ -112,11 +147,16 @@ describe('a revocation list that arrives while a file cannot be used', () => {
 
 describe('Start with a new list', () => {
   const AT = Date.UTC(2026, 10, 6, 17, 0, 0)
+  /** The two presses: the first arms, the second moves. */
+  const press = (service: IntegrationsService, file: 'installed.json' | 'grants.json' | 'builtins.json', at = AT) => {
+    expect(service.armNewList(file, at)).toBe(true)
+    return service.startNewList(file, at + ARM_MIN_MS)
+  }
 
   it('moves the file to a name that ends in the time, keeps its bytes and the copy, and changes nothing in this run', () => {
     const userData = with_({ 'installed.json': NEWER_ROWS })
     const service = open(userData)
-    const moved = service.startNewList('installed.json', AT)
+    const moved = press(service, 'installed.json')
     expect(moved).toEqual({ ok: true, movedTo: 'installed.json.set-aside-20261106T170000Z' })
     expect(moved.ok && readFileSync(join(dirOf(userData), moved.movedTo), 'utf8')).toBe(NEWER_ROWS)
     expect(filesIn(userData)).toEqual(['installed.json.corrupt', 'installed.json.set-aside-20261106T170000Z'])
@@ -131,7 +171,7 @@ describe('Start with a new list', () => {
 
   it('is used from the next start: no file is blocked and an install is made', () => {
     const userData = with_({ 'installed.json': NEWER_ROWS })
-    expect(open(userData).startNewList('installed.json', AT).ok).toBe(true)
+    expect(press(open(userData), 'installed.json').ok).toBe(true)
     const next = open(userData)
     expect(next.blockedFiles()).toEqual([])
     expect(next.install(kept()).ok).toBe(true)
@@ -143,22 +183,18 @@ describe('Start with a new list', () => {
     const userData = with_({ 'grants.json': NEWER_GRANTS })
     writeFileSync(join(dirOf(userData), setAsideName('grants.json', AT)), 'earlier')
     const service = open(userData)
-    const first = service.startNewList('grants.json', AT)
+    const first = press(service, 'grants.json')
     expect(first).toEqual({ ok: true, movedTo: 'grants.json.set-aside-20261106T170000Z-2' })
     expect(service.startNewList('grants.json', AT + 5000)).toEqual(first)
     expect(readFileSync(join(dirOf(userData), setAsideName('grants.json', AT)), 'utf8')).toBe('earlier')
   })
 
-  it('leaves the file where it is when no copy of its bytes stands beside it', () => {
+  it('makes the copy now when none stands beside the file, and keeps it under the name the start finds copies by', () => {
     const userData = with_({ 'installed.json': NEWER_ROWS })
     const service = open(userData)
     rmSync(join(dirOf(userData), 'installed.json.corrupt'))
-    expect(service.startNewList('installed.json', AT)).toMatchObject({ ok: false, reason: 'no-copy' })
-    expect(textOf(userData, 'installed.json')).toBe(NEWER_ROWS)
-    writeFileSync(join(dirOf(userData), 'installed.json.corrupt'), 'something else')
-    expect(service.startNewList('installed.json', AT)).toMatchObject({ ok: false, reason: 'no-copy' })
-    expect(textOf(userData, 'installed.json')).toBe(NEWER_ROWS)
-    expect(existsSync(join(dirOf(userData), setAsideName('installed.json', AT)))).toBe(false)
+    expect(press(service, 'installed.json')).toMatchObject({ ok: true })
+    expect(textOf(userData, 'installed.json.corrupt')).toBe(NEWER_ROWS)
   })
 
   it('moves nothing that can be used', () => {

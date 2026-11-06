@@ -92,9 +92,14 @@ describe('the built-in Account', () => {
 
   it('says what to do when the file of saved accounts is left as it is: set it aside from the Wallet page when it is not a file this version reads, restart when it could not be read', () => {
     const outcome: WalletFacts['outcome'] = { kind: 'existing', opening: 'unreadable', keyring: true }
-    const form = accountHealth({ outcome, accounts: [], blocked: 'form' })
+    const form = accountHealth({ outcome, accounts: [], blocked: 'form', copied: true })
     expect(form).toMatchObject({ status: 'needs-setup' })
-    expect((form as { reason: string }).reason).toMatch(/not one this version of Orivon can read.*copy.*Wallet page.*set it aside/)
+    expect((form as { reason: string }).reason).toMatch(/not one this version of Orivon can read.*a copy was kept.*Wallet page.*set it aside/)
+    const uncopied = (accountHealth({ outcome, accounts: [], blocked: 'form', copied: false }) as { reason: string }).reason
+    expect(uncopied).toMatch(/not one this version of Orivon can read.*no copy of it could be kept.*Wallet page.*set it aside/)
+    expect(uncopied).not.toMatch(/a copy was kept/)
+    expect(uncopied).toMatch(/if setting it aside fails, check that the wallet folder of your profile can be written/)
+    expect((accountHealth({ outcome, accounts: [], blocked: 'form' }) as { reason: string }).reason).not.toMatch(/a copy was kept/)
     const read = accountHealth({ outcome, accounts: [], blocked: 'read' })
     expect((read as { reason: string }).reason).toMatch(/could not be read.*Restart Orivon/)
     expect(accountHealth({ outcome: { kind: 'existing', opening: 'set-aside', keyring: true }, accounts: [] })).toEqual({ status: 'needs-setup', reason: 'the saved accounts could not be read' })

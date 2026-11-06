@@ -207,32 +207,34 @@ describe('a file that can neither be read nor set aside', () => {
     expect(problems[0]?.detail).toContain('could not be read')
   })
 
-  it('does not forget a site, and says so, because the file it would forget from was not read', () => {
+  it('says a site was not forgotten from the file it could not read, writes that down, and forgets the rest', () => {
     const { connections, triage, dir } = blocked()
     ownGroup(triage, SITE, 'site-1')
     connections.connected(SITE, [ETH], 'asked')
     expect(() => { connections.forget(SITE) }).toThrow(/could not be read/)
-    expect(connections.get(SITE, ETH)).toBeDefined()
-    expect(triage.state().choices.map((choice) => choice.principal)).toEqual([SITE])
+    expect(connections.get(SITE, ETH)).toBeUndefined()
+    expect(triage.state().choices).toEqual([])
     expect(statSync(join(dir, CONNECTIONS_FILE)).isDirectory()).toBe(true)
   })
 
-  it('does not forget removed integrations either', () => {
+  it('does the same for removed integrations', () => {
     const { connections, triage } = blocked()
     ownGroup(triage, INTEGRATION, 'site-1')
     connections.connected(INTEGRATION, [ETH], 'asked')
     expect(() => { connections.forgetPrincipals([INTEGRATION]) }).toThrow(/could not be read/)
-    expect(connections.get(INTEGRATION, ETH)).toBeDefined()
-    expect(triage.state().choices.map((choice) => choice.principal)).toEqual([INTEGRATION])
+    expect(connections.get(INTEGRATION, ETH)).toBeUndefined()
+    expect(triage.state().choices).toEqual([])
   })
 
-  it('does not forget every site, and nothing is spent of the choices', () => {
+  it('does the same for every site, and no counter of the choices is spent', () => {
     const { connections, triage } = blocked()
     ownGroup(triage, SITE, 'site-1')
     connections.connected(SITE, [ETH], 'level-4')
+    const spent = triage.state().next[ETH]
     expect(() => { connections.forgetAllSites() }).toThrow(/could not be read/)
-    expect(connections.get(SITE, ETH)).toBeDefined()
-    expect(triage.state().choices.map((choice) => choice.principal)).toEqual([SITE])
+    expect(connections.get(SITE, ETH)).toBeUndefined()
+    expect(triage.state().choices).toEqual([])
+    expect(triage.state().next[ETH]).toBe(spent)
   })
 })
 

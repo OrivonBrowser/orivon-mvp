@@ -1,7 +1,8 @@
 // ETHFS_0_1 answered by the browser, over the person's Ethereum node: files are read from the FileStore with every byte held against the
 // address that names it, and written as one series of transactions the person confirms once. Every call to the network is ETH_NET_0_1's
 // and every signature ETH_0_1's, made as the EthFS principal for the site the work serves, so the node opens no connection of its own.
-// The series is sent after the call answers (`ethfs-uploads.ts`); a transaction the browser sends is one the person saw on the sheet.
+// The upload calls answer once the series is planned: the person is asked for it, and the series sent, by a record that runs on after the call
+// (`ethfs-uploads.ts`), so the time the plan took is not taken from the time a sheet has. A transaction the browser sends is one the person saw on the sheet.
 
 import { fail } from '../../broker/errors.js'
 import { ETHFS_PRINCIPAL } from '../../broker/policy/principal.js'
@@ -25,7 +26,7 @@ import { chainName } from '../../wallet/eth/eth-known.js'
 import { servedForHost } from '../standards/builtin-providers/environment.js'
 import type { BuiltinEnvironment } from '../standards/builtin-providers/environment.js'
 import type { CodeProvider, InternalCallOptions, ServedParties, StandardRouter } from '../standards/standard-router.js'
-import { MAX_KEPT_PER_OWNER, MAX_RUNNING_PER_OWNER, createUploadStore } from './ethfs-uploads.js'
+import { MAX_KEPT_PER_OWNER, createUploadStore } from './ethfs-uploads.js'
 import type { StepKind, UploadFile, UploadProgress, UploadWire } from './ethfs-uploads.js'
 
 export const ETHFS_PROVIDER_ID = 'builtin-ethfs'
@@ -37,6 +38,8 @@ const WALLET_CODE = 'ETH_0_1'
 const MAX_READ_BYTES = 4 * 1024 * 1024
 /** The data one series carries at most: the arguments of the signing call are held to 1 MiB, with room for the fields around the data. */
 const MAX_SERIES_DATA_BYTES = 960_000
+/** About how large one file can be and still fit a series: base64 and the transaction around each chunk take a third more, so a file of 700,000 bytes stores and one of 720,000 does not. */
+const ABOUT_SINGLE_FILE_BYTES = '700,000'
 const MAX_FILES = 256
 /** Calls to the Ethereum node in flight at once, for every site together: the router holds the EthFS principal to sixteen. */
 const NET_IN_FLIGHT = 12
@@ -163,15 +166,21 @@ export function createEthfsProvider (deps: EthfsNodeDeps): CodeProvider {
       return file.bytes
     }
     const wrapping = encoding === 'uploader' && 'filename' in target ? uploaderEncoding(target.filename) : { base64: true, gzip: false }
-    return decodeStored(file.bytes, wrapping, MAX_READ_BYTES)
+    const decoded = decodeStored(file.bytes, wrapping, MAX_READ_BYTES)
+    // Only gunzip is bounded by the limit above: base64 alone turns 6 MiB of stored text into more than a call answers.
+    if (decoded.length > MAX_READ_BYTES) throw new EthfsRefused('too-large', `the file is ${String(decoded.length)} bytes once its wrapping is undone, more than a call answers`)
+    return decoded
   }
 
+  /** What a call of the upload that outlives the call which started it is made with: the site and the tab it serves, and no deadline of that call. */
+  const afterTheCall = (serves: CallContext, signal: AbortSignal): InternalCallOptions => ({
+    onBehalfOf: serves.onBehalfOf ?? serves.caller,
+    ...(serves.sender === undefined ? { background: true as const } : { sender: serves.sender }),
+    signal
+  })
+
   const wireFor = (serves: CallContext): UploadWire => {
-    const options = (signal: AbortSignal): InternalCallOptions => ({
-      onBehalfOf: serves.onBehalfOf ?? serves.caller,
-      ...(serves.sender === undefined ? { background: true as const } : { sender: serves.sender }),
-      signal
-    })
+    const options = (signal: AbortSignal): InternalCallOptions => afterTheCall(serves, signal)
     return {
       send: async (raw, signal) => {
         const hash = await net(options(signal), 'sendRawTransaction', [raw])
@@ -188,16 +197,43 @@ export function createEthfsProvider (deps: EthfsNodeDeps): CodeProvider {
 
   const ownerOf = (parties: ServedParties): string => `${parties.caller}\n${parties.onBehalfOf ?? ''}`
 
-  /** The series signed after one confirmation, and its sending started. */
-  async function store (parties: ServedParties, serves: CallContext, signal: AbortSignal, chainId: number, files: readonly UploadFile[], transactions: readonly PlannedTransaction[], manifests: ReadonlySet<string>): Promise<UploadProgress> {
+  /** The account that signs for the site the call serves, as the wallet spells it, on this chain: what a series holds from its sheet until its last transaction is mined. */
+  async function signerOf (options: InternalCallOptions, chainId: number): Promise<string> {
+    const addresses = await deps.callInternal(ETHFS_PRINCIPAL, WALLET_CODE, 'getAddresses', [], options)
+    const address = Array.isArray(addresses) ? addresses[0] : undefined
+    if (typeof address !== 'string' || !POINTER.test(address)) throw unavailable()
+    return `${String(chainId)}:${address.toLowerCase()}`
+  }
+
+  /** A series takes the account's next nonces, so a second one signed while the first is awaiting its confirmation or being sent would take the same ones. */
+  function mustBeFree (signer: string): void {
+    if (uploads.holds(signer)) throw new EthfsRefused('too-large', 'another upload from this account is being confirmed or sent, and each one takes the account\'s next transaction numbers; wait for it to end or cancel it')
+  }
+
+  /** The series, once planned: its record is made, and the person asked for it and the sending started by that record, after this call has answered. */
+  async function store (parties: ServedParties, serves: CallContext, chainId: number, signer: string, files: readonly UploadFile[], transactions: readonly PlannedTransaction[], manifests: ReadonlySet<string>, single: boolean): Promise<UploadProgress> {
     const owner = ownerOf(parties)
     if (transactions.length === 0) return uploads.finished(owner, chainId, files)
     const data = transactions.reduce((sum, tx) => sum + tx.data.length, 0)
-    if (data > MAX_SERIES_DATA_BYTES) throw new EthfsRefused('too-large', `storing this carries ${String(data)} bytes in ${String(transactions.length)} transactions, more than the ${String(MAX_SERIES_DATA_BYTES)} one series holds; store the files in parts`)
-    const signed = await deps.callInternal(ETHFS_PRINCIPAL, WALLET_CODE, 'signTransactions', [transactions.map(signable)], { parent: serves, signal })
-    if (!Array.isArray(signed) || signed.length !== transactions.length || !signed.every((each) => each instanceof Uint8Array)) throw unavailable()
+    if (data > MAX_SERIES_DATA_BYTES) {
+      const carries = `${String(data)} bytes in ${String(transactions.length)} transactions, more than the ${String(MAX_SERIES_DATA_BYTES)} one series holds`
+      throw new EthfsRefused('too-large', single ? `this file is too large to store here: it carries ${carries}; a file can be about ${ABOUT_SINGLE_FILE_BYTES} bytes, more when gzip shrinks it` : `storing this carries ${carries}; store the files in parts`)
+    }
+    // Asked again, with no wait between it and the start: a call that planned meanwhile passed the first look at the account.
+    mustBeFree(signer)
     const steps = transactions.map((tx): { readonly kind: StepKind, readonly pointer: string } => ({ kind: tx.step === 'chunk' ? 'chunk' : manifests.has(tx.pointer) ? 'manifest' : 'file', pointer: tx.pointer }))
-    return uploads.start(owner, { chainId, files, steps, raw: signed as Uint8Array[], wire: wireFor(serves) })
+    return uploads.start(owner, {
+      chainId,
+      signer,
+      files,
+      steps,
+      wire: wireFor(serves),
+      sign: async (signal) => {
+        const signed = await deps.callInternal(ETHFS_PRINCIPAL, WALLET_CODE, 'signTransactions', [transactions.map(signable)], afterTheCall(serves, signal))
+        if (!Array.isArray(signed) || signed.length !== transactions.length || !signed.every((each) => each instanceof Uint8Array)) throw unavailable()
+        return signed as Uint8Array[]
+      }
+    })
   }
 
   /** An integration working for a site is not let store: the sheet would name the site and drop the integration that asked. */
@@ -209,9 +245,7 @@ export function createEthfsProvider (deps: EthfsNodeDeps): CodeProvider {
   }
 
   function mayStart (parties: ServedParties): void {
-    const owner = ownerOf(parties)
-    if (uploads.running(owner) >= MAX_RUNNING_PER_OWNER) throw new EthfsRefused('too-large', `${String(MAX_RUNNING_PER_OWNER)} uploads are being sent already; wait for one to end or cancel it`)
-    if (uploads.kept(owner) >= MAX_KEPT_PER_OWNER) throw new EthfsRefused('too-large', `${String(MAX_KEPT_PER_OWNER)} uploads are kept already; they are forgotten an hour after they end`)
+    if (uploads.kept(ownerOf(parties)) >= MAX_KEPT_PER_OWNER) throw new EthfsRefused('too-large', `${String(MAX_KEPT_PER_OWNER)} uploads are kept already; they are forgotten an hour after they end`)
   }
 
   const fileEntry = (filename: string, pointer: string, alreadyPublished: boolean): UploadFile => ({ filename, pointer, url: formatEthUrl(pointer), published: alreadyPublished ? 'already' : 'new' })
@@ -220,17 +254,22 @@ export function createEthfsProvider (deps: EthfsNodeDeps): CodeProvider {
     const [filename, content, given] = args as [string, Uint8Array, { readonly type?: string, readonly license?: string, readonly gzip?: boolean } | undefined]
     checkFilename(filename)
     mustServeSite(parties)
+    if (given?.gzip !== true && uploaderEncoding(filename).gzip) throw new EthfsRefused('bad-name', `${filename} ends in .gz, so it would be read back as gzip, which this file is not stored as: pick another name, or let Orivon compress it (gzip) and add the .gz itself`)
     mayStart(parties)
     const options: InternalCallOptions = { parent: serves, signal }
     const upload = encodeUpload(content, filename, { ...(given?.gzip === true ? { gzip: true } : {}), ...(given?.type === undefined ? {} : { type: given.type }), ...(given?.license === undefined ? {} : { license: given.license }) })
     const chainId = await chainOf(options)
+    const signer = await signerOf(options, chainId)
+    mustBeFree(signer)
     const plan = await planWrite(readerOver(options), { chainId, filename: upload.filename, content: upload.content, metadata: upload.metadata, signal })
-    return await store(parties, serves, signal, chainId, [fileEntry(plan.filename, plan.filePointer, plan.alreadyPublished)], plan.transactions, new Set())
+    return await store(parties, serves, chainId, signer, [fileEntry(plan.filename, plan.filePointer, plan.alreadyPublished)], plan.transactions, new Set(), true)
   }
 
   async function uploadFolder (parties: ServedParties, serves: CallContext, signal: AbortSignal, args: readonly unknown[]): Promise<UploadProgress> {
     const [prefix, given] = args as [string, ReadonlyArray<{ readonly path: string, readonly bytes: Uint8Array, readonly type?: string }>]
     mustServeSite(parties)
+    const zipped = given.find((file) => uploaderEncoding(file.path).gzip)
+    if (zipped !== undefined) throw new EthfsRefused('bad-name', `${zipped.path} ends in .gz, so it would be read back as gzip, and a folder is stored without compression: rename it`)
     mayStart(parties)
     const options: InternalCallOptions = { parent: serves, signal }
     const files = given.map((file) => {
@@ -238,10 +277,12 @@ export function createEthfsProvider (deps: EthfsNodeDeps): CodeProvider {
       return { path: file.path, content: upload.content, metadata: upload.metadata }
     })
     const chainId = await chainOf(options)
+    const signer = await signerOf(options, chainId)
+    mustBeFree(signer)
     const plan = await planFolder(readerOver(options), { chainId, prefix, files, signal })
     if (plan.files.length > MAX_FILES) throw new EthfsRefused('too-large', `${String(plan.files.length)} files and manifests are more than the ${String(MAX_FILES)} one upload lists`)
     const manifests = new Set(plan.files.filter((file) => file.kind === 'manifest').map((file) => file.pointer))
-    return await store(parties, serves, signal, chainId, plan.files.map((file) => fileEntry(file.filename, file.pointer, file.alreadyPublished)), plan.transactions, manifests)
+    return await store(parties, serves, chainId, signer, plan.files.map((file) => fileEntry(file.filename, file.pointer, file.alreadyPublished)), plan.transactions, manifests, given.length === 1)
   }
 
   /** What a failure is told to the router, and what a report of the problem reads in its place: the router's own wording never names the reason. */
