@@ -55,6 +55,7 @@ function services (over: Partial<PaymentsOptions> = {}) {
     testNetworks: () => false,
     receiptsProvable: () => true,
     now: () => 1_800_000_000_000,
+    monotonic: () => 0,
     ...over
   }
   return { services: createPaymentsServices(options), asked }
