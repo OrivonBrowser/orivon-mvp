@@ -59,7 +59,7 @@ export interface ClearDeps {
   readonly forgetCodeGrants?: () => Promise<void>
   /** How each site came to be connected to the wallet, the codes the person switched off and the address choices kept for sites, with site settings and only once the code grants are forgotten. An integration's stay. */
   readonly forgetWalletConnections?: () => void
-  /** Whether the wallet could not read its file of connections, which only a start reads again: a failure to forget them is then named for that cause. */
+  /** Whether the wallet could not read its file of connections, which only setting the file aside lets go of: a failure to forget them is then named for that cause. */
   readonly walletConnectionsBlocked?: () => boolean
   /** What the integrations sites run for themselves may use of an Account: every "Account (specific)" grant, with site settings. Throws when the removal could not be kept. */
   readonly forgetAccountSpecificGrants?: () => void

@@ -477,23 +477,6 @@ describe('the step that forgets how a site was connected to the wallet', () => {
     }
   })
 
-  it('tells the person to restart, and offers no Try again, while the file of connections could not be read', async () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const unread = (): boolean => true
-    const fail = (): void => { throw new Error('the site connections could not be read, so nothing was forgotten') }
-    const report = await deleteSiteData({ refusals: [], steps: [walletConnectionsStep(fail, undefined, unread), removedConnectionsStep(fail, unread)] }, ORIGIN)
-    error.mockRestore()
-    expect(report).toEqual({ ok: false, failed: [], later: [expect.stringContaining('restart Orivon')] })
-    expect(report.ok ? '' : report.later?.join(' ')).not.toMatch(/try again/i)
-  })
-
-  it('names the step as before when it fails for another reason with the file read', async () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const report = await deleteSiteData({ refusals: [], steps: [walletConnectionsStep(() => { throw new Error('disk') }, undefined, () => false)] }, ORIGIN)
-    error.mockRestore()
-    expect(report).toEqual({ ok: false, failed: [walletConnectionsStep(() => {}).name] })
-  })
-
   it('is its own step, named in the report when it fails, and the steps around it still run', async () => {
     const { ran, step } = recorder()
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})

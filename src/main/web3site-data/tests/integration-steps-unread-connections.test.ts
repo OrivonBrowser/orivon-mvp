@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { createConnectionsOwed } from '../../integrations/connections-owed.js'
 import { ConnectionsNotRead } from '../../wallet/connections.js'
 import { deleteSiteData } from '../delete-site-data.js'
 import { CONNECTIONS_NOT_READ_WORDS, integrationSteps } from '../integration-steps.js'
@@ -20,7 +21,10 @@ function stepsOver (connections: { forget: () => void, forgetPrincipals: () => v
     spared: () => {},
     remove: async () => ({ ok: true }),
     releaseIfLast: async () => 'stays',
-    holdsFiles: async () => false
+    holdsFiles: async () => false,
+    owed: createConnectionsOwed({ userData: undefined }),
+    setAsideChosen: false,
+    setAside: async () => ({ ok: true })
   })
 }
 
