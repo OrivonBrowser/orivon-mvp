@@ -22,7 +22,7 @@ import { abandonBitcoin, advanceBitcoin, BITCOIN_CONFIRMATIONS, signPayment } fr
 import type { BitcoinDeps } from './bitcoin-transfer.js'
 import type { BoltzPorts } from './boltz-ports.js'
 import type { ConfirmedLeg, LegExecutor, LegState, Payer } from './executor.js'
-import { createGraces, failed, isAbsorbing, LegError, RefundAccountError, refuse, sentLately, undelivered } from './executor.js'
+import { createGraces, failed, isAbsorbing, LegError, RefundAccountError, refuse, sendRecorded, sentLately, undelivered } from './executor.js'
 
 export const BOLTZ_EXECUTOR_ID = 'boltz-swap'
 
@@ -209,7 +209,10 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
         if (listed === undefined) {
           const held = await ports.chain.raw(current.txid, signal).catch(() => null)
           if (held === null || readSpendingTransaction(held)?.txid !== current.txid) return current
-        } else if (!listed.some((touch) => touch.txid === current.txid)) return failed(current, 'the swap timed out before the coins were locked')
+        } else if (!listed.some((touch) => touch.txid === current.txid)) {
+          // A node that lags does not list a lockup it was just sent: inside the grace of a send the leg waits, and its swap is kept for the refund a late block would make due.
+          return sentLately(current, graces) ? current : failed(current, 'the coins were not on the chain when the swap could be refunded')
+        }
       }
       locked = true
       current = { ...current, phase: 'confirming' }
@@ -220,8 +223,10 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
         if (seen === undefined) return current
         if (seen === null) {
           if (tip === undefined) return current
-          // A lockup whose send timed out, or was cut off by a quit, may still be taken and mined: it waits a grace after that send before it is called never locked.
-          if (lapsed(kept.record, tip)) return sentLately(current, graces) ? current : failed(current, 'the swap lapsed before the coins were locked')
+          // A lockup of which a send was recorded (timed out, or cut off by a quit) may still be taken and mined, and it was never ended by the node's silence:
+          // the leg stays as it is, polled, and the swap record is kept, so that a block that has the lockup late is found at the refund height and the refund
+          // is made from the record. Only a lockup nothing was sent of is called never locked, and then only a grace after signing and after the launch.
+          if (lapsed(kept.record, tip)) return sendRecorded(current, graces) || sentLately(current, graces) ? current : failed(current, 'the swap lapsed before the coins were locked')
         }
       }
       // Bytes the node forgot are sent again only while the swap could still be paid: a late confirmation after the invoice lapsed would lock coins for nothing.
@@ -244,14 +249,30 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
     return due ? { ...current, phase: 'refund-pending', refundAfterBlock: kept.record.timeoutBlockHeight } : current
   }
 
-  /** A lockup signed and never sent, once the site stops accepting the payment: given up and its swap let go when the node does not know the bytes (no coin is locked to a swap whose lockup the network never saw); as it is when it does; undefined when that cannot be read. */
+  /**
+   * A lockup signed and never sent, once the site stops accepting the payment: given up and its swap let go when nothing of it was ever sent and the node does not
+   * know the bytes (no coin is locked to a swap whose lockup the network never saw); as it is when the node knows them; undefined when that cannot be read. A
+   * lockup of which a send was recorded is never given up, whatever the node says: it waits, sending nothing, until the node shows it or the refund height, where
+   * the leg goes on to the steps that decide, and its swap is not settled.
+   */
   async function abandon (state: LegState, signal: AbortSignal): Promise<LegState | undefined> {
+    if (state.phase === 'signed' && sendRecorded(state, graces)) return await abandonRecorded(state, signal)
     const gone = await abandonBitcoin(bitcoinOf(deps.portsFor(state.payer)), state, signal)
     if (state.phase === 'signed' && gone?.phase === 'failed') {
       const kept = keptAt(state.expected.to)
       if (kept !== null) deps.swaps.settle(kept.record.id)
     }
     return gone
+  }
+
+  async function abandonRecorded (state: LegState, signal: AbortSignal): Promise<LegState | undefined> {
+    const ports = deps.portsFor(state.payer)
+    const seen = await ports.btc.confirmations(state.txid, signal).catch(() => undefined)
+    if (seen === undefined) return undefined
+    if (seen !== null) return state
+    const kept = keptAt(state.expected.to)
+    const tip = kept === null ? undefined : await ports.chain.tip(signal).catch(() => undefined)
+    return kept !== null && tip !== undefined && tip >= kept.record.timeoutBlockHeight ? state : undefined
   }
 
   async function refund (state: LegState, payer: Payer, signal: AbortSignal): Promise<LegState> {

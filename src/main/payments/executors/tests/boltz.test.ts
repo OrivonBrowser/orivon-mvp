@@ -140,7 +140,7 @@ describe('a lockup held until it is sent', () => {
     expect(r.w.sent).toHaveLength(0)
   })
 
-  it('is not failed as lapsed inside the grace of a send that timed out, and is a grace after it', async () => {
+  it('is never failed as lapsed once a send was tried, however long ago, and its swap is kept', async () => {
     const r = rig()
     const executor = r.executor()
     const started = await executor.start(await r.confirm(), r.signal)
@@ -150,11 +150,12 @@ describe('a lockup held until it is sent', () => {
     expect(tried).toMatchObject({ phase: 'signed', broadcastAt: NOW + 60_000 })
     r.w.sendError = null
     r.w.tip = TIMEOUT - 10
-    r.w.now = NOW + 60_000 + REFUSAL_GRACE_MS
+    r.w.now = NOW + 60_000 + REFUSAL_GRACE_MS + 1
     expect(await executor.advance(tried, r.signal)).toEqual(tried)
-    r.w.now += 1
-    expect(await executor.advance(tried, r.signal)).toMatchObject({ phase: 'failed', failure: 'the swap lapsed before the coins were locked' })
+    r.w.now += 72 * HOUR
+    expect(await executor.advance(tried, r.signal)).toEqual(tried)
     expect(r.w.sent).toHaveLength(0)
+    expect(r.w.settled).toEqual([])
   })
 
   it('is not sent when the tip cannot be read, and is sent when the node already holds it', async () => {
@@ -190,13 +191,17 @@ describe('a lockup that may be locked is never ended by a missed read of the cha
     expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'refund-pending', refundAfterBlock: TIMEOUT })
   })
 
-  it('fails a sent lockup that neither the node nor the swap address holds at the height, and sends no more bytes', async () => {
+  it('fails a sent lockup that neither the node nor the swap address holds at the height a grace after the send, and sends no more bytes', async () => {
     const r = rig()
     const { state, executor } = await sent(r)
     r.w.confirmations.delete(state.txid)
     r.w.tip = TIMEOUT
+    r.w.now = NOW + REFUSAL_GRACE_MS
+    expect(await executor.advance(state, r.signal)).toEqual(state)
+    r.w.now += 1
     expect((await executor.advance(state, r.signal)).phase).toBe('failed')
     expect(r.w.sent).toHaveLength(1)
+    expect(r.w.settled).toEqual([])
   })
 
   it('goes on to its refund when the node answers nothing at the height and the swap address cannot be listed but the node holds the lockup bytes', async () => {
@@ -373,11 +378,15 @@ describe('the refund height', () => {
     expect((await executor.advance(state, r.signal)).phase).toBe('done')
   })
 
-  it('fails a lockup the node never held and sends no more bytes after the height', async () => {
+  it('fails a lockup the node never held a grace after its signature, and sends no more bytes after the height', async () => {
     const r = rig()
     const executor = r.executor()
     const started = await executor.start(await r.confirm(), r.signal)
     r.w.tip = TIMEOUT
+    expect(await executor.advance(started, r.signal)).toEqual(started)
+    r.w.now = NOW + REFUSAL_GRACE_MS
+    expect(await executor.advance(started, r.signal)).toEqual(started)
+    r.w.now += 1
     expect((await executor.advance(started, r.signal)).phase).toBe('failed')
     expect(r.w.sent).toHaveLength(0)
   })
