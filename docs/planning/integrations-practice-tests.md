@@ -5367,6 +5367,9 @@ PT-IX-08b-2  Every old way to the Integrations and Extensions pages lands inside
   Expected:  Step 1: the three addresses end at orivon://settings/integrations, .../type/extension and .../type/extension, in the same tab, with Integrations selected and the right line marked. Steps 2 to 4: Settings opens (or the open Settings tab is raised) at the Extensions type, the Integrations page and Loading. Steps 5 to 7: the tab moves to .../loading, .../type/link-scheme and the shortcuts view, and Back returns to the section that was open. Step 8: one tab for Settings.
   Failure:   A tab titled Integrations or Extensions: a page that was removed is still served for that address. A second Settings tab after step 5, 6 or 7: the link still opens the other tab instead of moving this one. Back that leaves Settings altogether: the link replaced the entry instead of adding one.
   Evidence:  A screenshot of the address bar and sidebar after each step, and the count of Settings tabs
+  Status:    open
+````
+
 ### IX-09b Orivon asks the providers about each integration and keeps their verdicts
 
 ````

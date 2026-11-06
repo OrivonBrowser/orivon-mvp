@@ -47,6 +47,8 @@ function domainOver (service: IntegrationsService, extra: Partial<IntegrationsDo
   return async (command: unknown): Promise<unknown> => await domain.handle(command, caller)
 }
 
+const pagesOf = (service: IntegrationsService): readonly string[] => integrationsDomain({ service, modules: MODULES, remove: async () => ({ ok: false, reason: 'unknown' }) }).pages
+
 const listOf = async (ask: (command: unknown) => Promise<unknown>): Promise<PageList> => await ask({ type: 'list' }) as PageList
 const namesIn = (list: PageList, key: string): string[] => list.rows.filter((row) => row.key === key).map((row) => row.name)
 const withMine = (): IntegrationsService => {
@@ -64,7 +66,7 @@ describe('the integrations domain: what it lists', () => {
   })
 
   it('answers the Settings page and no other', () => {
-    expect(domainOver(open()).pages).toEqual(['settings'])
+    expect(pagesOf(open())).toEqual(['settings'])
   })
 
   it('offers no add from a site in a private window, whatever the build has', async () => {
