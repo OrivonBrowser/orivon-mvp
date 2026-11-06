@@ -191,7 +191,7 @@ export class CodePartitions {
 
   /**
    * The principals whose forget Delete could not make while the file that names the partitions could not be used, kept in a file of its own so that they are found at
-   * the next start (`pay-forgets-owed.ts`). Emptied by the clear, which deletes the node's database.
+   * the next start (`createForgetsPayer`, `code-files-forget.ts`). Emptied by the clear, which deletes the node's database.
    */
   owed (): ReleasesOwed {
     this.debts ??= createOwedList(join(this.dir, CODE_FORGETS_OWED_FILE), { store: 'code-forgets-owed', what: 'The forgets owed to the IPFS node', file: CODE_FORGETS_OWED_FILE }, this.sink)
