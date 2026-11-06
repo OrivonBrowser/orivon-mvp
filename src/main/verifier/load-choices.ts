@@ -1,8 +1,10 @@
 // What the person chose for each site about where it loads from: one source of its records, and whether two sources are
 // compared; and the names of the broad grants (../consent/broad-grants.ts) they confirmed it may keep when it loads from a
 // server, each for the transport (https or http) they confirmed it over. Read synchronously, because the partition stamp (./partition-stamp.ts) cannot wait on a disk read.
-// Built over a path, or over `null` for a private session, which keeps everything in memory and writes no file.
-import { mkdirSync, readFileSync } from 'node:fs'
+// Built over a path, or over `null` for a private session, which keeps everything in memory and writes no file. An entry this build cannot
+// read (a newer build wrote it, or a hand edit left it) is kept as the file has it through every save, with the keys of an entry it reads
+// that it does not know and the keys of the file; what it keeps this way loads nothing.
+import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { isRowId } from '../../protocols/resolution/load-order.js'
@@ -10,6 +12,12 @@ import type { TableSource } from '../../protocols/resolution/load-order.js'
 import { HELD_TRANSPORTS } from '../../protocols/resolution/walk.js'
 import type { HeldTransport } from '../../protocols/resolution/walk.js'
 import type { HostLoadChoice, LoadChoice } from '../../protocols/verifier-host/protocol.js'
+import { NO_KEPT, scanKept, writtenMembers } from '../integrations/kept-list.js'
+import type { KeptLayout, KeptShape } from '../integrations/kept-list.js'
+import { composeReplacing, fileText, unreadMembersOf, valueOfMember, withExtras } from '../integrations/kept-stores.js'
+import { isRecord, readStoredFile } from '../integrations/stored-file.js'
+import type { Log } from '../integrations/stored-file.js'
+import { unknownMembers } from '../integrations/unread-rows.js'
 import { DebouncedWriter } from '../storage/debounced-writer.js'
 import { isLoadableRow } from './installed-sources.js'
 
@@ -27,6 +35,9 @@ export const MAX_CONFIRMED_GRANTS = 256
 const MAX_GRANT_KEY = 1024
 
 const FILE_VERSION = 1
+const SITES_KEY = 'sites'
+const ENTRY_KEYS: ReadonlySet<string> = new Set(['from', 'crossCheck', 'confirmedGrants'])
+const FILE_KEYS: ReadonlySet<string> = new Set(['version', SITES_KEY])
 
 const NO_GRANTS: readonly string[] = []
 
@@ -40,7 +51,13 @@ interface Stored {
   crossCheck?: true
   /** `<transport> <grantKey>`, oldest first, each once; absent when none. */
   confirmedGrants?: string[]
+  /** The members of the entry this build cannot read, by key, as the file wrote them: keys it does not know, and known keys whose value it cannot read. A key the entry is given anew leaves it. */
+  rest?: ReadonlyMap<string, string>
+  /** The entry as the file wrote it, while it holds no answer this build reads and the person has given none: it is written back as it was. */
+  raw?: string
 }
+
+type Choice = 'from' | 'crossCheck' | 'confirmedGrants'
 
 const isGrantKey = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= MAX_GRANT_KEY
 
@@ -62,7 +79,52 @@ const keptConfirmations = (value: unknown): string[] => Array.isArray(value) ? [
 
 const hasChoice = (stored: Stored): boolean => stored.from !== undefined || stored.crossCheck === true
 
-const isEmpty = (stored: Stored): boolean => !hasChoice(stored) && stored.confirmedGrants === undefined
+const isEmpty = (stored: Stored): boolean => !hasChoice(stored) && stored.confirmedGrants === undefined && stored.rest === undefined
+
+/** `stored` without the answers named, and without the members of the file that stood for them and this build could not read: the person answered those anew. */
+function without (stored: Stored, ...named: Choice[]): Stored {
+  const left = (key: string): boolean => !(named as string[]).includes(key)
+  const members = [...stored.rest ?? []].filter(([key]) => left(key))
+  return {
+    ...(stored.from !== undefined && left('from') && { from: stored.from }),
+    ...(stored.crossCheck === true && left('crossCheck') && { crossCheck: true as const }),
+    ...(stored.confirmedGrants !== undefined && left('confirmedGrants') && { confirmedGrants: stored.confirmedGrants }),
+    ...(members.length > 0 && { rest: new Map(members) })
+  }
+}
+
+/** The entry of a site as the file holds it: what the person answered, then the members this build cannot read. */
+function entryText ({ from, crossCheck, confirmedGrants, rest, raw }: Stored): string {
+  if (raw !== undefined) return raw
+  const answers = { ...(from !== undefined && { from }), ...(crossCheck === true && { crossCheck }), ...(confirmedGrants !== undefined && { confirmedGrants }) }
+  return withExtras(JSON.stringify(answers), [...rest?.values() ?? []].join(','))
+}
+
+/** What the entry `entry` of the file, written as `text`, says, or undefined when it says nothing this build reads and holds nothing it cannot. */
+function storedOf (text: string | undefined, entry: Readonly<Record<string, unknown>>): Stored | undefined {
+  const { from, crossCheck, confirmedGrants } = entry
+  const confirmations = keptConfirmations(confirmedGrants)
+  const unread = new Set<string>([
+    ...(from !== undefined && !isRowId(from) ? ['from'] : []),
+    ...(crossCheck !== undefined && typeof crossCheck !== 'boolean' ? ['crossCheck'] : []),
+    ...(confirmedGrants !== undefined && !Array.isArray(confirmedGrants) ? ['confirmedGrants'] : [])
+  ])
+  const rest = unreadMembersOf(text, entry, ENTRY_KEYS, unread)
+  const answers: Stored = { ...(isRowId(from) && { from }), ...(crossCheck === true && { crossCheck: true as const }), ...(confirmations.length > 0 && { confirmedGrants: confirmations }) }
+  if (rest.size === 0) return isEmpty(answers) ? undefined : answers
+  return isEmpty(answers) ? { rest, ...(text === undefined ? {} : { raw: text }) } : { ...answers, rest }
+}
+
+/** A site and its entry: a member of `sites` whose key is an origin and whose value is an object with an answer this build reads or a member it cannot; any other member is kept as written. */
+type Entry = readonly [origin: string, stored: Stored]
+
+const entryShape = (read: KeptShape<Entry>['read'], write: KeptShape<Entry>['write']): KeptShape<Entry> => ({
+  read,
+  write,
+  keyOf: ([origin]) => origin,
+  nameOf: (value) => Array.isArray(value) && typeof value[0] === 'string' ? value[0] : undefined,
+  limit: { max: MAX_CHOICE_ORIGINS, keep: 'last' }
+})
 
 /** Whether `value` is the origin of an http(s) page exactly as the browser spells one. */
 function isOrigin (value: string): boolean {
@@ -84,10 +146,14 @@ export class LoadChoicesStore {
   private readonly sites = new Map<string, Stored>()
   private readonly listeners = new Set<LoadChoiceListener>()
   private readonly writer: DebouncedWriter | null
+  /** Where the entries of the file that this build cannot read stand among the ones it holds, and the members of the file it does not know. */
+  private layout: KeptLayout = NO_KEPT
+  /** The file is there and could be neither read nor copied beside itself: nothing is written over it. */
+  private blocked = false
   private loaded = false
 
   /** `knownRow` says whether a row is one of the load order's now: the registry's data-gathering rows. Without it any row id the table can spell is. */
-  constructor (private readonly filePath: string | null, private readonly knownRow: (row: string) => boolean = isRowId) {
+  constructor (private readonly filePath: string | null, private readonly knownRow: (row: string) => boolean = isRowId, private readonly log: Log = (message) => { console.warn(message) }) {
     this.writer = filePath === null ? null : new DebouncedWriter(async () => { this.writeNow() })
   }
 
@@ -110,7 +176,7 @@ export class LoadChoicesStore {
     this.load()
     const stored = this.sites.get(origin) ?? {}
     if (stored.from === row) return true
-    this.keep(origin, row === undefined ? withoutFrom(stored) : { ...stored, from: row })
+    this.keep(origin, row === undefined ? without(stored, 'from') : { ...without(stored, 'from'), from: row })
     return true
   }
 
@@ -120,7 +186,7 @@ export class LoadChoicesStore {
     this.load()
     const stored = this.sites.get(origin) ?? {}
     if ((stored.crossCheck === true) === on) return true
-    this.keep(origin, on ? { ...stored, crossCheck: true } : withoutCrossCheck(stored))
+    this.keep(origin, on ? { ...without(stored, 'crossCheck'), crossCheck: true } : without(stored, 'crossCheck'))
     return true
   }
 
@@ -140,7 +206,7 @@ export class LoadChoicesStore {
     const known = stored.confirmedGrants ?? []
     const added = [...new Set(keys.filter(isGrantKey))].map((key) => confirmationOf(transport, key)).filter((confirmation) => !known.includes(confirmation))
     if (added.length === 0) return
-    this.keep(origin, { ...stored, confirmedGrants: [...known, ...added].slice(-MAX_CONFIRMED_GRANTS) }, false)
+    this.keep(origin, { ...without(stored, 'confirmedGrants'), confirmedGrants: [...known, ...added].slice(-MAX_CONFIRMED_GRANTS) }, false)
   }
 
   /** Forgets the source and the cross-check chosen for one site, not the grants it confirmed: `forgetConfirmedGrants` is theirs. */
@@ -148,7 +214,7 @@ export class LoadChoicesStore {
     this.load()
     const stored = this.sites.get(origin)
     if (stored === undefined || !hasChoice(stored)) return
-    this.replace(origin, onlyGrants(stored))
+    this.replace(origin, without(stored, 'from', 'crossCheck'))
     this.changed(origin)
   }
 
@@ -156,7 +222,7 @@ export class LoadChoicesStore {
     this.load()
     const stored = this.sites.get(origin)
     if (stored?.confirmedGrants === undefined) return
-    this.replace(origin, withoutGrants(stored))
+    this.replace(origin, without(stored, 'confirmedGrants'))
     this.writer?.schedule()
   }
 
@@ -167,16 +233,17 @@ export class LoadChoicesStore {
     if (stored?.confirmedGrants === undefined) return
     const kept = stored.confirmedGrants.filter((each) => held.includes(parseConfirmation(each)?.key ?? ''))
     if (kept.length === stored.confirmedGrants.length) return
-    this.replace(origin, kept.length > 0 ? { ...stored, confirmedGrants: kept } : withoutGrants(stored))
+    this.replace(origin, kept.length > 0 ? { ...without(stored, 'confirmedGrants'), confirmedGrants: kept } : without(stored, 'confirmedGrants'))
     this.writer?.schedule()
   }
 
-  /** Forgets everything remembered, for every site. */
+  /** Forgets everything remembered, for every site. What the file holds that this build cannot read stays. */
   forgetAll (): void {
     this.load()
-    if (this.sites.size === 0) return
-    const choicesChanged = [...this.sites.values()].some(hasChoice)
-    this.sites.clear()
+    const answered = [...this.sites].filter(([, stored]) => hasChoice(stored) || stored.confirmedGrants !== undefined)
+    if (answered.length === 0) return
+    const choicesChanged = answered.some(([, stored]) => hasChoice(stored))
+    for (const [origin, stored] of answered) this.replace(origin, without(stored, 'from', 'crossCheck', 'confirmedGrants'))
     if (choicesChanged) this.changed(null)
     else this.writer?.schedule()
   }
@@ -208,35 +275,36 @@ export class LoadChoicesStore {
     else this.sites.set(origin, stored)
   }
 
-  /** Reads the file on first use. A file that is missing, corrupt or of another version starts the store empty, and an entry this build would not itself have written is dropped: the file is the person's to edit. */
+  /** Reads the file on first use. A file that is missing starts the store empty; one that is corrupt or of another version is copied beside itself first. An entry this build would not itself have written is kept as the file has it, and holds nothing. */
   private load (): void {
     if (this.loaded) return
     this.loaded = true
     if (this.filePath === null) return
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(readFileSync(this.filePath, 'utf8'))
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.warn('[orivon] site load choices unreadable, starting with none:', error)
+    const read = readStoredFile(this.filePath, FILE_VERSION, this.log, { object: SITES_KEY })
+    if (read.kind !== 'read') {
+      this.blocked = read.kind === 'unreadable' && !read.kept
       return
     }
-    if (typeof parsed !== 'object' || parsed === null || (parsed as { version?: unknown }).version !== FILE_VERSION) return
-    const stored = (parsed as { sites?: unknown }).sites
-    if (typeof stored !== 'object' || stored === null || Array.isArray(stored)) return
-    for (const [origin, entry] of Object.entries(stored)) {
-      if (!isOrigin(origin) || typeof entry !== 'object' || entry === null || Array.isArray(entry)) continue
-      const { from, crossCheck, confirmedGrants } = entry as { from?: unknown, crossCheck?: unknown, confirmedGrants?: unknown }
-      const confirmations = keptConfirmations(confirmedGrants)
-      const kept: Stored = { ...(isRowId(from) && { from }), ...(crossCheck === true && { crossCheck: true as const }), ...(confirmations.length > 0 && { confirmedGrants: confirmations }) }
-      if (!isEmpty(kept)) this.sites.set(origin, kept)
-    }
-    this.trim()
+    const members = writtenMembers(read.text, SITES_KEY) ?? []
+    const texts = new Map(members.map((member) => [(member.value as [string, unknown])[0], member.text]))
+    const shape = entryShape((value) => {
+      const [origin, entry] = value as [string, unknown]
+      if (!isOrigin(origin) || !isRecord(entry)) return undefined
+      const stored = storedOf(valueOfMember(texts.get(origin)), entry)
+      return stored === undefined ? undefined : [origin, stored]
+    }, () => '')
+    const scanned = scanKept(shape, members, unknownMembers(undefined, read.text, FILE_KEYS))
+    this.layout = scanned.layout
+    for (const [origin, stored] of scanned.records) this.sites.set(origin, stored)
+    const holding = scanned.layout.kept.length + scanned.records.filter(([, stored]) => stored.rest !== undefined).length
+    if (holding > 0) this.log(`[orivon] ${String(holding)} site load choices hold something this build cannot read; the file keeps it as it has it`)
   }
 
+  /** Forgets the origins written longest ago past the cap, except the ones that hold members of the file this build cannot read. */
   private trim (): void {
-    for (const origin of this.sites.keys()) {
+    for (const [origin, stored] of this.sites) {
       if (this.sites.size <= MAX_CHOICE_ORIGINS) break
-      this.sites.delete(origin)
+      if (stored.rest === undefined) this.sites.delete(origin)
     }
   }
 
@@ -246,29 +314,16 @@ export class LoadChoicesStore {
   }
 
   private writeNow (): void {
-    if (this.filePath === null) return
+    if (this.filePath === null || this.blocked) return
     try {
       mkdirSync(dirname(this.filePath), { recursive: true })
-      writeFileAtomic(this.filePath, JSON.stringify({ version: FILE_VERSION, sites: Object.fromEntries(this.sites) }, null, 2))
+      const shape = entryShape(() => undefined, ([origin, stored]) => `${JSON.stringify(origin)}:${entryText(stored)}`)
+      const composed = composeReplacing(shape, [...this.sites], this.layout)
+      writeFileAtomic(this.filePath, fileText([`"version":${String(FILE_VERSION)}`, `"${SITES_KEY}":{${composed.parts.join(',')}}`], this.layout.top))
+      this.layout = composed.layout
     } catch (error) {
       console.error('[orivon] failed to persist site load choices:', error)
       throw error
     }
   }
-}
-
-function withoutFrom ({ crossCheck, confirmedGrants }: Stored): Stored {
-  return { ...(crossCheck === true && { crossCheck }), ...(confirmedGrants !== undefined && { confirmedGrants }) }
-}
-
-function withoutCrossCheck ({ from, confirmedGrants }: Stored): Stored {
-  return { ...(from !== undefined && { from }), ...(confirmedGrants !== undefined && { confirmedGrants }) }
-}
-
-function onlyGrants ({ confirmedGrants }: Stored): Stored {
-  return confirmedGrants === undefined ? {} : { confirmedGrants }
-}
-
-function withoutGrants ({ from, crossCheck }: Stored): Stored {
-  return { ...(from !== undefined && { from }), ...(crossCheck === true && { crossCheck }) }
 }
