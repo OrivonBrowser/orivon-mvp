@@ -331,6 +331,11 @@ describe('a logic integration that holds keys or addresses', () => {
     expect(words('IPFS_0_1')).toContain('through IPFS reads')
   })
 
+  it('cannot send what it sees out through a model call, which carries a whole conversation to a provider', () => {
+    expect(words('LLM_0_1')).toBe('A crypto cannot use LLM_0_1, which can send what it sees out through your AI model.')
+    expect(codesOf(withUses({ type: 'account', id: 'a', name: 'A', descriptors: [] }, 'LLM_0_1'))).toContain('sends-out')
+  })
+
   it('cannot use a code that writes', () => {
     expect(words('IPFS_0_1')).toContain('through IPFS (add)')
     expect(words('BTC_NET_0_1')).toBe('A crypto cannot use BTC_NET_0_1, which can send data out through Bitcoin (broadcast).')
