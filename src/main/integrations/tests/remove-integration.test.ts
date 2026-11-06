@@ -375,7 +375,7 @@ describe('the last row of a site', () => {
     const uninstall = vi.fn(() => ({ ok: true as const }))
     const entries = [{ builtIn: true, id: 'builtin:sample', origin: ORIGIN, type: 'search', key: 'search', name: 'SAMPLE' }]
     const release = vi.fn(async () => {})
-    const result = await releaseIfLast({ integrations: { entries: () => entries, privateSession: false, loadedWhole: true, uninstall } as never, bundles: { release, holdsFiles: async () => false }, use: { forgetPrincipal: () => {} } as never }, ORIGIN)
+    const result = await releaseIfLast({ integrations: { entries: () => entries, privateSession: false, loadedWholeFor: () => true, holdsUnreadable: () => false, uninstall } as never, bundles: { release, holdsFiles: async () => false }, use: { forgetPrincipal: () => {} } as never }, ORIGIN)
     expect(result).toBe('released')
     expect(uninstall).not.toHaveBeenCalled()
     expect(release).toHaveBeenCalledExactlyOnceWith(ORIGIN)
@@ -445,7 +445,7 @@ describe('the last row of a site', () => {
   })
 
   describe('while the rows were not read whole', () => {
-    const unreadOf = (made: Rig) => ({ ...made.integrations, loadedWhole: false })
+    const unreadOf = (made: Rig) => ({ ...made.integrations, loadedWholeFor: () => false })
 
     it('removes nothing, and answers stuck and owed for a site that holds a library: a row it does not see may be the site\'s', async () => {
       const made = rig()
@@ -501,7 +501,7 @@ describe('the last row of a site', () => {
     it('is not written while the rows were not read whole: a row that was not read may be the site\'s own', () => {
       const made = rig()
       const owed = createReleasesOwed({ userData: undefined })
-      expect(oweBeforePin({ integrations: { ...made.integrations, loadedWhole: false }, owed }, ORIGIN)).toBe(false)
+      expect(oweBeforePin({ integrations: { ...made.integrations, loadedWholeFor: () => false }, owed }, ORIGIN)).toBe(false)
       expect(owed.list()).toEqual([])
     })
 
@@ -593,7 +593,7 @@ describe('the last row of a site', () => {
       const made = twoLibraries()
       const release = vi.fn(async () => {})
       const owed = createReleasesOwed({ userData: undefined })
-      expect(await releaseIfLast({ ...depsOf(made), integrations: { ...made.integrations, loadedWhole: false }, bundles: { release, holdsFiles: async () => true }, owed }, ORIGIN, KNOWN)).toBe('unfinished')
+      expect(await releaseIfLast({ ...depsOf(made), integrations: { ...made.integrations, loadedWholeFor: () => false }, bundles: { release, holdsFiles: async () => true }, owed }, ORIGIN, KNOWN)).toBe('unfinished')
       expect(owed.list()).toEqual([])
       expect(release).not.toHaveBeenCalled()
       expect(libraryRows(made).sort()).toEqual([`${ORIGIN}#adder`, `${ORIGIN}#adder2`])
@@ -602,7 +602,7 @@ describe('the last row of a site', () => {
     it('says unfinished, and not that a start will try again, when a site that was not read whole could not be written down', async () => {
       const made = twoLibraries()
       const unsaved = { list: () => [] as string[], add: () => false, drop: () => true }
-      expect(await releaseIfLast({ ...depsOf(made), integrations: { ...made.integrations, loadedWhole: false }, owed: unsaved }, ORIGIN)).toBe('unfinished')
+      expect(await releaseIfLast({ ...depsOf(made), integrations: { ...made.integrations, loadedWholeFor: () => false }, owed: unsaved }, ORIGIN)).toBe('unfinished')
       expect(libraryRows(made).sort()).toEqual([`${ORIGIN}#adder`, `${ORIGIN}#adder2`])
     })
 
@@ -611,7 +611,7 @@ describe('the last row of a site', () => {
       const release = vi.fn(async () => {})
       const owed = createReleasesOwed({ userData: undefined })
       owed.add(ORIGIN)
-      expect(await releaseIfLast({ ...depsOf(made), integrations: { ...made.integrations, loadedWhole: false }, bundles: { release, holdsFiles: async () => true }, owed }, ORIGIN, KNOWN)).toBe('unfinished')
+      expect(await releaseIfLast({ ...depsOf(made), integrations: { ...made.integrations, loadedWholeFor: () => false }, bundles: { release, holdsFiles: async () => true }, owed }, ORIGIN, KNOWN)).toBe('unfinished')
       expect(owed.list()).toEqual([])
       expect(release).not.toHaveBeenCalled()
       expect(libraryRows(made).sort()).toEqual([`${ORIGIN}#adder`, `${ORIGIN}#adder2`])
@@ -620,7 +620,7 @@ describe('the last row of a site', () => {
     it('says stuck, and leaves the site on the list, when the rows were not read whole, a library was added since and the site cannot come off it', async () => {
       const made = twoLibraries()
       const owed = { list: () => [ORIGIN], add: () => true, drop: () => false }
-      expect(await releaseIfLast({ ...depsOf(made), integrations: { ...made.integrations, loadedWhole: false }, bundles: { release: async () => {}, holdsFiles: async () => true }, owed }, ORIGIN, KNOWN)).toBe('stuck')
+      expect(await releaseIfLast({ ...depsOf(made), integrations: { ...made.integrations, loadedWholeFor: () => false }, bundles: { release: async () => {}, holdsFiles: async () => true }, owed }, ORIGIN, KNOWN)).toBe('stuck')
     })
 
     it('says unfinished, not stuck, when there is no list of releases owed for a start to ask again by', async () => {
@@ -628,7 +628,7 @@ describe('the last row of a site', () => {
       const made = twoLibraries()
       const files = { release: async () => { throw new Error('busy') }, holdsFiles: async () => true }
       expect(await releaseIfLast({ ...depsOf(made), bundles: files }, ORIGIN)).toBe('unfinished')
-      expect(await releaseIfLast({ ...depsOf(made), integrations: { ...made.integrations, loadedWhole: false }, bundles: { release: async () => {}, holdsFiles: async () => true } }, ORIGIN)).toBe('unfinished')
+      expect(await releaseIfLast({ ...depsOf(made), integrations: { ...made.integrations, loadedWholeFor: () => false }, bundles: { release: async () => {}, holdsFiles: async () => true } }, ORIGIN)).toBe('unfinished')
       expect(libraryRows(made).sort()).toEqual([`${ORIGIN}#adder`, `${ORIGIN}#adder2`])
     })
 

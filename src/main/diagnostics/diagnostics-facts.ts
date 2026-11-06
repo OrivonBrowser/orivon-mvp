@@ -104,7 +104,7 @@ export interface LoadStepReading {
 
 /** One finished load of a name a protocol serves: the kind of name and how it went, never the name, the page or a line a step said. */
 export interface LoadReading {
-  /** The namespace of a protocol every Orivon has built in (`.eth`, `ipfs:`, `bzz:`), or `installed`. */
+  /** The namespace of a protocol every Orivon has built in (`.eth`, `ipfs:`, `ipns:`, `bzz:`), or `installed`. */
   readonly namespace: string
   readonly outcome: 'loaded' | 'failed'
   /** How long the steps took in all, in milliseconds. */

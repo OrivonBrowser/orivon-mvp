@@ -32,7 +32,7 @@ import { setLaunchRules } from './launch-rules.js'
 import { ListeningGate } from './listening-gate.js'
 import { resetFirstContacts } from './first-contact-sessions.js'
 import { announceNameSchemeChange } from './name-scheme-events.js'
-import { loadProgressEvents } from './load-progress-events.js'
+import { loadProgressEvents, stoppingLoads } from './load-progress-events.js'
 import { asksBeaconServers, ethTestSeam, exposeVerifierStart, noteVerifierListening, verifierStartDelayMs } from './test-seam.js'
 import { VerifierStore } from './verifier-store.js'
 import { lightClientLog } from './status-view.js'
@@ -382,7 +382,7 @@ export const verifierSubsystem: Subsystem = {
     const host = new HostSupervisor({
       fork: hostForker({ module: join(__dirname, 'verifier-host.js'), serviceName: 'Orivon verifier', prefix: '[verifier]', unlimited: process.env['ORIVON_VERIFIER_LOG'] === '1' }),
       config: async () => await buildHostConfig(hostConfigInputs),
-      events: {
+      events: stoppingLoads({
         starting: () => {
           resetFirstContacts()
           ledger.open()
@@ -454,7 +454,7 @@ export const verifierSubsystem: Subsystem = {
           uncheckedSource?.held(notice).catch((error: unknown) => { console.error('[verifier] could not ask about a held source:', error) })
         },
         nodeWanted: (name) => { asks.wanted(name) }
-      }
+      })
     })
     supervisor = host
     idleHost = () => { host.idle() }

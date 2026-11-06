@@ -9,7 +9,7 @@ import type { Facilitator } from '../../payments/facilitator.js'
 import type { PaymentRules, RuleContext } from '../../payments/rules.js'
 import { isConfirmedPayment } from './confirmed-payment.js'
 import type { ConfirmedPayment } from './confirmed-payment.js'
-import { AddressHeldError, confirmedLeg, LegError, RefundAccountError } from './executors/executor.js'
+import { AddressHeldError, confirmedLeg, FeeNotCovered, LegError, RefundAccountError } from './executors/executor.js'
 import type { LegExecutor, LegState, Payer, SentStep } from './executors/executor.js'
 import { MAX_ACTIVE, MAX_PAYMENTS, readFile, fileText } from './in-progress-model.js'
 import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
@@ -17,7 +17,7 @@ import { openInProgressStore } from './in-progress-store.js'
 import { eventForPhase, isFinishedState, step } from './leg-states.js'
 import type { RunEvent, RunState } from './leg-states.js'
 import { prepareLater, stopOfWaitingLeg } from './prepare-later.js'
-import { paymentsViewOf } from './payments-view.js'
+import { feeAssetWords, paymentsViewOf } from './payments-view.js'
 import { problemsOf } from './runner-problems.js'
 import type { Problem } from './runner-problems.js'
 import type { PaymentsView } from '../wallet/wallet-popover-view.js'
@@ -159,9 +159,9 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     refundAccounts.delete(payment.id)
     slow.delete(payment.id)
     // A payment that moved nothing and a payment that was paid leave no record; one that stopped after funds moved or a transaction was sent stays until the person
-    // dismisses it, and so does one that ended for want of an address, which nothing else tells the person.
+    // dismisses it, and so does one that ended for want of an address or for a network fee the address cannot cover, which nothing else tells the person.
     const moved = payment.legs.some((leg) => leg.held !== undefined || leg.state === 'done' || leg.sent !== undefined)
-    const told = payment.legs.some((leg) => leg.state === 'failed' && leg.stop === 'address-held')
+    const told = payment.legs.some((leg) => leg.state === 'failed' && (leg.stop === 'address-held' || leg.stop === 'fee-not-covered'))
     if (isPaid(payment) || (!moved && !told)) remove(payment.id)
     else changed()
   }
@@ -273,7 +273,10 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       }
       switch (error instanceof LegError ? error.kind : 'unavailable') {
         case 'declined': return end(payment, at, 'rejected', 'rejected')
-        case 'refused': return end(payment, at, 'check-failed')
+        case 'refused':
+          // A fee the address cannot cover is told as that, and the words an executor gave reach the log (and orivon://report) with the coin the fee is paid in.
+          if (error instanceof FeeNotCovered) log(`[payments] a payment stopped before anything was sent: ${error.reason}; the network fee is paid in ${feeAssetWords(stored.leg)}`)
+          return end(payment, at, error instanceof FeeNotCovered ? 'fee-not-covered' : 'check-failed')
         case 'cancelled': return at === 0 ? end(payment, at, 'interrupted') : park(payment.id, 'waiting-signature')
         case 'unavailable': return tries < MAX_TRIES ? 'retry' : at === 0 ? end(payment, at, 'network-failed') : park(payment.id, 'waiting-signature')
       }
@@ -341,6 +344,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       }
       // Signed bytes are held: what is left is sending them again, which is no question to the person and goes on being tried.
       if ((stored.held as LegState).refundHex !== undefined && error instanceof LegError && error.kind === 'unavailable') return 'poll'
+      // A refund the executor refused is due still: what it said reaches the log, for a report to read, since the panel names only that a check failed.
+      if (error instanceof LegError && error.kind === 'refused') log(`[payments] a refund that is due was not signed: ${error.reason}`)
       // A refund the person answered no, or closed, stays due: it is asked again at the next launch or from the panel, never in a loop here.
       return park(payment.id, error instanceof LegError && error.kind === 'refused' ? 'check-failed' : 'waiting-refund')
     }

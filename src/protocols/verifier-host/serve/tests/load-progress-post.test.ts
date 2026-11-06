@@ -86,7 +86,7 @@ describe('postedProgress', () => {
       progress.end('loaded')
     }).not.toThrow()
     expect(post).toHaveBeenCalledTimes(2)
-    expect(error.mock.calls.length).toBeLessThanOrEqual(1)
+    expect(error).toHaveBeenCalledTimes(1)
     error.mockRestore()
   })
 

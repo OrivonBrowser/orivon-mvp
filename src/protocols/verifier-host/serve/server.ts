@@ -11,7 +11,7 @@ import { isDnsLabel } from '../../resolution/dns-name.js'
 import { loadedUnderOf } from '../../resolution/loaded-under.js'
 import { rowNameOf } from '../../resolution/load-order.js'
 import { openStep } from '../../resolution/progress.js'
-import type { LoadProgress, StepHandle } from '../../resolution/progress.js'
+import type { LoadProgress, LoadStep, StepHandle } from '../../resolution/progress.js'
 import { bytesText } from '../../resolution/progress-words.js'
 import { IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, rootId } from '../../resolution/records.js'
 import type { GatheredFile } from '../../resolution/providers.js'
@@ -39,6 +39,34 @@ import { BUFFERED_RESPONSE_DEADLINE_MS, FRAME_ANCESTORS_SELF_CSP, PUBLIC_ADDRESS
 import type { ReadPlan } from './send-body.js'
 
 export { BUFFERED_RESPONSE_DEADLINE_MS } from './send-body.js'
+
+/** How long a load stays open after its document was answered by a redirect to its folder: a browser follows one at once, so a load still waiting then has nobody coming for it. */
+export const REDIRECT_FOLLOWED_WITHIN_MS = 5_000
+
+/** Ends `loading` as loaded once `REDIRECT_FOLLOWED_WITHIN_MS` has passed, unless a step was listed after the one that ended last now: the request that followed the redirect has opened its own, and ends the load itself. */
+function endUnlessFollowed (loading: LoadProgress): void {
+  const lastStep = (): LoadStep | undefined => loading.snapshot().steps.at(-1)
+  const skipped = lastStep()
+  if (skipped === undefined) return
+  setTimeout(() => {
+    try {
+      const last = lastStep()
+      if (last?.stage === skipped.stage && last.label === skipped.label && last.startedMs === skipped.startedMs) loading.end('loaded')
+    } catch (error) {
+      // A fault of the steps never reaches the host, which would otherwise end with the load.
+      console.error('[verifier] could not end a load whose redirect nobody followed:', error)
+    }
+  }, REDIRECT_FOLLOWED_WITHIN_MS).unref()
+}
+
+/** What a page step says when its document was not sent whole: the answer it was given, or that the body was cut. */
+function unsentWord (status: number): string {
+  if (status < 400) return 'Only part of it was sent'
+  if (status === 416) return 'The range asked for is not in the file'
+  if (status === 502) return 'The file is not the one its tree names'
+  if (status === 503) return 'The verifier was too busy to send it'
+  return `Answered ${String(status)}`
+}
 
 /** A host with no port or the default one: every other port would be another origin for the same name. */
 const HOST = /^([\x21-\x39\x3b-\x7e]+)(?::443)?$/
@@ -216,6 +244,8 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
   let loading: LoadProgress | undefined
   let page: StepHandle | undefined
   let failed = false
+  /** The document is answered by a redirect to its folder's slash form: the request that follows it reads the file and ends the load. */
+  let redirected = false
   const partition = partitionOf(req, host)
   // The choice made for this site holds in its own partition only: another site's page that embeds it would otherwise load it through a source the person never agreed to there, and learn from the result that they chose one.
   const choice = partition === `https://${host}` ? loadChoiceOf(req) : NO_CHOICE
@@ -267,6 +297,9 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     if (!url.pathname.endsWith('/') && ((file.servedPath.length > 1 && file.servedPath.endsWith('/')) || (file.servedPath.endsWith('/index.html') && !url.pathname.endsWith('/index.html')))) {
       await release(file)
       res.writeHead(301, { location: `${url.pathname}/${url.search}`, 'cache-control': 'no-cache' }).end()
+      redirected = true
+      page?.skipped('Moved to the address of its folder')
+      if (loading !== undefined) endUnlessFollowed(loading)
       return
     }
     // A file that cannot be compared (a listing, or one streamed because it is too large to hold) is not sent again for the comparison's sake.
@@ -304,7 +337,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     if (range.kind === 'satisfiable') headers['content-range'] = `bytes ${String(range.range.start)}-${String(range.range.end)}/${String(file.size)}`
     const status = range.kind === 'satisfiable' ? 206 : 200
     if (expectedLeaf !== undefined) {
-      await sendChecked(res, host, req.url ?? url.pathname, expectedLeaf, status, headers, file, reopen, range.kind === 'satisfiable' ? range.range : undefined, req.method === 'HEAD', budget, partition, bufferedResponseDeadlineMs, plan)
+      failed = !await sendChecked(res, host, req.url ?? url.pathname, expectedLeaf, status, headers, file, reopen, range.kind === 'satisfiable' ? range.range : undefined, req.method === 'HEAD', budget, partition, bufferedResponseDeadlineMs, plan)
       return
     }
     if (req.method === 'HEAD') {
@@ -316,7 +349,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     const whole = crossCheck?.wants(url.pathname) !== true || range.kind === 'satisfiable' || file.listing === true ? undefined : (digest: string): void => { crossCheck.compare(url.pathname, digest) }
     const step = page
     const received = step === undefined ? undefined : (total: number): void => { step.report(bytesText(total), length > 0 ? Math.min(1, total / length) : undefined) }
-    await sendBody(res, status, headers, file, reopen, length, budget, partition, bufferedResponseDeadlineMs, typeof expected === 'string', plan, whole, received)
+    failed = !await sendBody(res, status, headers, file, reopen, length, budget, partition, bufferedResponseDeadlineMs, typeof expected === 'string', plan, whole, received)
   } catch (error) {
     failed = true
     page?.failed(error instanceof Error ? error.message : 'the document could not be read')
@@ -327,8 +360,9 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
       sendError(res, shown, error, root, gatewayOffer(consent, req.headers, url, partition, error, servedByNode, route !== 'direct'))
     }
   } finally {
+    if (failed || res.statusCode >= 400) page?.failed(unsentWord(res.statusCode))
     page?.done()
-    loading?.end(failed || res.statusCode >= 400 ? 'failed' : 'loaded')
+    if (!redirected) loading?.end(failed || res.statusCode >= 400 ? 'failed' : 'loaded')
   }
 }
 

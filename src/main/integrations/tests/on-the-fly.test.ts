@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Principal } from '../../../broker/policy/principal.js'
@@ -11,12 +13,14 @@ import { createStandardRegistry } from '../../../standards/registry.js'
 import { createPageTracker } from '../../children/page-tracker.js'
 import type { HostSpec } from '../../integration-host/host-pool.js'
 import type { CodeProvider } from '../../standards/standard-router.js'
+import { holdsPrincipal } from '../held-principal.js'
 import type { IntegrationBundles } from '../integration-bundles.js'
+import { createIntegrationsService } from '../integrations-service.js'
 import { createOnTheFlyChoices } from '../on-the-fly-choices.js'
 import type { OnTheFlyChoice } from '../on-the-fly-choices.js'
 import { SCORE_WAIT_MS, createOnTheFly, declarationCheck } from '../on-the-fly.js'
 import type { OnTheFlyDeps } from '../on-the-fly.js'
-import { OTHER_ORIGIN, ORIGIN } from './support.js'
+import { OTHER_ORIGIN, ORIGIN, profile } from './support.js'
 
 const PRICE: Integration = { type: 'network-node', id: 'price', name: 'Price node', codes: ['BTC_PRICE_0_1'], entry: 'node.html', onTheFly: true }
 const NOT_FLY: Integration = { type: 'network-node', id: 'plain', name: 'Plain node', codes: ['BTC_NET_0_1'], entry: 'node.html' }
@@ -448,6 +452,21 @@ describe('forgetting', () => {
     await chosen(r)
     await r.otf.forget(ORIGIN)
     expect(r.calls.filter((call) => call.startsWith('forget'))).toEqual([`forget ${NODE}`])
+  })
+
+  it('forget leaves the grants of a chosen integration that a record this build cannot read holds, and the site no longer runs it', async () => {
+    const userData = profile()
+    mkdirSync(join(userData, 'integrations'), { recursive: true })
+    writeFileSync(join(userData, 'integrations', 'grants.json'), `{"version":1,"grants":[{ "principal": "${NODE}", "origin": "${ORIGIN}", "declarationId": "price", "type": "teleport", "big": 12345678901234567890 }]}`)
+    const service = createIntegrationsService({ userData, privateSession: false, log: () => {} })
+    let held = false
+    const r = rig({ isInstalled: (principal) => held && holdsPrincipal(service, principal) })
+    await chosen(r)
+    held = true
+    expect(r.otf.providersFor('BTC_PRICE_0_1', SITE, none)).toEqual([])
+    expect(r.otf.providersFor('BTC_PRICE_0_1', NODE, none)).toEqual([])
+    await r.otf.forget(ORIGIN)
+    expect(r.calls.filter((call) => call.startsWith('forget'))).toEqual([])
   })
 
   it('forgetAll takes every site\'s choices and endAll keeps them', async () => {

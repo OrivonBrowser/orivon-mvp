@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { deserialize, serialize } from 'node:v8'
 import { isFromHost } from '../host-messages.js'
+import { copyOfLoadSteps } from '../load-steps-check.js'
 import { LoadProgress, MAX_LOAD_STEPS, MAX_STEP_BY, MAX_STEP_DETAIL, MAX_STEP_LABEL } from '../../../protocols/resolution/progress.js'
 import type { LoadStage, LoadStep } from '../../../protocols/resolution/progress.js'
 
@@ -119,9 +121,60 @@ describe('isFromHost load-progress', () => {
     expect(isFromHost({ type: 'load-progress', host: 'vitalik.eth', partition: 'https://vitalik.eth' })).toBe(false)
   })
 
+  it('accepts every host the server serves: a name with a leading underscore, or any other character a host line holds', () => {
+    for (const host of ['_foo.eth', 'foo_bar.eth', 'a+b.eth', '1.eth', 'a'.repeat(249) + '.eth']) expect(isFromHost(message({}, { host, partition: `https://${host}` }))).toBe(true)
+  })
+
   it('refuses a host the verifier does not serve and a partition that is not an origin', () => {
     for (const host of ['example.com', 'Vitalik.eth', 'vitalik.eth.', 5, undefined, 'a'.repeat(300) + '.eth']) expect(isFromHost(message({}, { host }))).toBe(false)
     for (const partition of ['', 'vitalik.eth', 'https://', 'https://a b', 5, undefined, `https://${'a'.repeat(300)}`]) expect(isFromHost(message({}, { partition }))).toBe(false)
+  })
+})
+
+describe('what structured cloning carries beside the fields', () => {
+  /** The way a message reaches main: serialised by the host's process, deserialised in main's. */
+  const received = (sent: unknown): Record<string, unknown> => deserialize(serialize(sent)) as Record<string, unknown>
+  const steps = (sent: Record<string, unknown>): Record<string, unknown> => sent['steps'] as Record<string, unknown>
+
+  it('refuses a property parked on the list of steps, on the steps, on a step, and on the message', () => {
+    const own = (): Record<string, unknown> => structuredClone(message())
+    const onList = own()
+    Object.assign(steps(onList)['steps'] as object, { junk: 'x'.repeat(1000) })
+    const onSteps = own()
+    Object.assign(steps(onSteps), { junk: 'x'.repeat(1000) })
+    const onStep = own()
+    Object.assign((steps(onStep)['steps'] as object[])[0] as object, { junk: 'x'.repeat(1000) })
+    const onMessage = Object.assign(own(), { junk: 'x'.repeat(1000) })
+    const list = received(onList)
+    expect(Object.keys(steps(list)['steps'] as object)).toContain('junk')
+    for (const sent of [onList, onSteps, onStep, onMessage]) expect(isFromHost(received(sent))).toBe(false)
+  })
+
+  it('refuses a list with a hole in it, and one that is shorter or longer than the steps it names', () => {
+    const sparse = message()
+    ;(steps(sparse)['steps'] as unknown[]).length = 5
+    expect(isFromHost(received(sparse))).toBe(false)
+    const holed = message({ steps: [NAME, CONTENT] })
+    delete (steps(holed)['steps'] as unknown[])[0]
+    expect(isFromHost(received(holed))).toBe(false)
+  })
+
+  it('makes a copy of the checked steps that shares nothing with what was received, and holds only the fields', () => {
+    const sent = received(message({ steps: [NAME, CONTENT], folded: 2, ended: 'loaded' }))
+    const checked = steps(sent) as unknown as Parameters<typeof copyOfLoadSteps>[0]
+    const copy = copyOfLoadSteps(checked)
+    expect(copy).toEqual(checked)
+    expect(copy).not.toBe(checked)
+    expect(copy.steps).not.toBe(checked.steps)
+    expect(copy.steps[0]).not.toBe(checked.steps[0])
+    expect(Object.keys(copy).sort()).toEqual(['ended', 'folded', 'startedAt', 'steps'])
+    expect(Object.keys(copy.steps[1] ?? {}).sort()).toEqual(['by', 'detail', 'fraction', 'label', 'limitMs', 'stage', 'startedMs', 'state'])
+  })
+
+  it('leaves out the fields a step does not have, as the host sends them', () => {
+    const copy = copyOfLoadSteps({ startedAt: 1, steps: [{ stage: 'name', by: 'ENS', label: 'Finding', state: 'running', startedMs: 0 }] })
+    expect(copy).toEqual({ startedAt: 1, steps: [{ stage: 'name', by: 'ENS', label: 'Finding', state: 'running', startedMs: 0 }] })
+    expect(Object.keys(copy.steps[0] ?? {}).sort()).toEqual(['by', 'label', 'stage', 'startedMs', 'state'])
   })
 })
 
