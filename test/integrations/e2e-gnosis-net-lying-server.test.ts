@@ -28,6 +28,7 @@ import type { AppServer, CodeStep, StepOutcome } from './code-support.js'
 
 const CODE = 'GNOSIS_NET_0_1'
 const UNAVAILABLE = 'unavailable'
+const QUANTITY = /^0x(?:0|[1-9a-f][0-9a-f]*)$/
 const READS: readonly ReadName[] = ['chainId', 'blockNumber', 'getBalance', 'getTransactionCount', 'getCode', 'callDecimals', 'callBalanceOf', 'getLogs', 'getTransactionReceipt']
 /** The lies a page is shown in this spec: the ones the brief names, each of a different part of the proof; the unit test of the client holds the rest. */
 const LIES = ['balance', 'storage-node', 'log', 'receipt-field', 'block-hash-named', 'finality-signature']
@@ -125,8 +126,11 @@ it('[app:gnosis-net-0-1-reads-are-proven] a page that asks for GNOSIS_NET_0_1 re
   const told = recording.reads.expected
   expect(value('chainId')).toBe(100)
   expect(value('blockNumber')).toBe(Number(BigInt(told['blockNumber'] as string)))
+  // The recording holds the host's replies in the JSON-RPC's form (an amount or a count is 0x and hexadecimal); a page is given the module's: the amount as that string, the count an integer.
+  expect(told['getBalance']).toMatch(QUANTITY)
   expect(value('getBalance')).toBe(told['getBalance'])
-  expect(value('getTransactionCount')).toBe(told['getTransactionCount'])
+  expect(told['getTransactionCount']).toMatch(QUANTITY)
+  expect(value('getTransactionCount')).toBe(Number(BigInt(told['getTransactionCount'] as string)))
   expect(`0x${hexOf(value('getCode'))}`).toBe(told['getCode'])
   for (const name of ['callDecimals', 'callBalanceOf'] as const) {
     const answer = value(name) as { data: unknown, revert: unknown }
@@ -136,7 +140,12 @@ it('[app:gnosis-net-0-1-reads-are-proven] a page that asks for GNOSIS_NET_0_1 re
   const logs = value('getLogs') as Array<{ transactionHash: string, data: unknown }>
   expect(logs).toHaveLength((told['getLogs'] as unknown[]).length)
   expect(logs.map((log) => log.transactionHash)).toContain(recording.reads.transactionHash)
-  expect(value('getTransactionReceipt')).toMatchObject({ transactionHash: recording.reads.transactionHash, status: 1 })
+  const receipt = value('getTransactionReceipt') as { effectiveGasPrice: unknown, gasUsed: unknown, blockNumber: unknown }
+  expect(receipt).toMatchObject({ transactionHash: recording.reads.transactionHash, status: 1 })
+  expect(receipt.effectiveGasPrice, 'a gas price is a hexadecimal quantity').toMatch(QUANTITY)
+  expect(Number.isSafeInteger(receipt.gasUsed), 'gas used is an integer').toBe(true)
+  expect(Number.isSafeInteger(receipt.blockNumber), 'a block number is an integer').toBe(true)
+  expect(logs.every((log) => Number.isSafeInteger((log as unknown as { logIndex: unknown }).logIndex)), 'a log index is an integer').toBe(true)
   expect(replay.missed, 'the light client asked something the recording does not hold').toEqual([])
   expect(replay.served.length, 'the page was answered without the servers being asked').toBeGreaterThan(10)
 }, QA_TEST_TIMEOUT_MS * 2)
