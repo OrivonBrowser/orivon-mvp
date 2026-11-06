@@ -1,0 +1,79 @@
+// Visual QA of the Web3 mark on the rows and the pages of Settings, Integrations: a list of integrations each wearing the mark a
+// provider gave it (its restyled Web3 with the chip of the mark its evaluation names, Web2.5, Web2, Web? for one nobody judged,
+// and the red "!" of a warning), and the page of one integration with the same mark beside its name. In light and in dark,
+// audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader (npm run
+// qa:report lists them). The provider is a static server on loopback and publishes the `marks.json` of the provider fixture.
+//
+// Run: npm run qa:visual      First run on a machine records baselines;
+//      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
+import type { Server } from 'node:http'
+import type { ElectronApplication } from 'playwright'
+import { afterAll, expect, it } from 'vitest'
+import { runPhase } from '../support/e2e-helpers.js'
+import { describeBuiltIns, entryPath, openIntegrations } from '../support/integrations-page-support.js'
+import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
+import { waitFor } from '../support/smoke-helpers.mjs'
+import { BUILT_INS, DESK_ID, marksOf, seedMarkedProfile, startProvider } from '../integrations/integration-marks-support.js'
+import { MARKS_FILE } from '../web3/score-provider-support.js'
+
+const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
+const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
+if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
+  throw new Error(`ORIVON_QA_SCHEMES must list "light" and/or "dark", comma-separated; got "${process.env['ORIVON_QA_SCHEMES'] ?? ''}"`)
+}
+
+afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
+
+async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec): Promise<void> {
+  await prepareWindow(app)
+  checkState(check, await captureState(app, name, spec))
+}
+
+const close = async (server: Server): Promise<void> => { await new Promise<void>((resolve) => { server.close(() => { resolve() }) }) }
+
+for (const scheme of SCHEMES) {
+  it(`the rows and the pages of Integrations wear the mark each provider gave the integration (${scheme})`, async () => {
+    const provider = await startProvider([], undefined, MARKS_FILE)
+    const { app, chrome } = await launchShell({
+      scheme,
+      env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_SCORE_MARKS_DELAY_MS: '0' },
+      seedProfile: seedMarkedProfile(provider.address)
+    })
+    try {
+      await runPhase('visual states of the marks on the rows and the pages of Integrations', async (check) => {
+        await describeBuiltIns(app, BUILT_INS)
+        const page = await openIntegrations(app, chrome, '/type/network-node')
+        const wearing = async (name: string): Promise<string> => (await marksOf(page, name)).map((mark) => mark.text).join('|')
+        check('every row wears the mark its provider gave it', await waitFor(async () => (await wearing('Alpha feed')) === 'Web3|Audited' && (await wearing('Beta feed')) === 'Web2.5' && (await wearing('Gamma feed')) === 'Web2' && (await wearing('Quiet feed')) === 'Web?' && (await wearing('Price desk')) === 'Web2.5', 15_000))
+        check('the provider\'s restyle is drawn on the Web3 mark', (await marksOf(page, 'Alpha feed'))[0]?.look === 'web3')
+        check('the warning is the red mark on the installed integration', (await marksOf(page, 'Price desk'))[0]?.warned === true)
+        await page.mouse.move(1230, 420)
+        await state(check, app, `integrations-marks-list-${scheme}`, {
+          expected: 'orivon://settings/integrations/type/network-node is open under Settings; the window, its tab strip and the address stay as they are. The first group, headed "Bitcoin price \u00b7 BTC_PRICE_0_1", is one boxed list of five rows, each with a grip, its number, a tile with its letter, its name with a small grey line under it ("Built in", and "site.example" for the last row), and at the right a small mark, then a green dot with "Working", a switch and three dots. "Alpha feed" wears a violet Web3 mark (a small filled triangle before the word, violet text on a faint violet plate) with a smaller blue chip "Audited" right beside it; "Beta feed" wears a yellow Web2.5 and "Gamma feed" an orange Web2; "Quiet feed", which nobody judged, wears a grey Web?; "Price desk" wears a yellow Web2.5 followed by a round red "!". The marks of the five rows end at the same place, just before the green dot. Below, a group "IPFS \u00b7 IPFS_0_1" with the row "Orivon\'s IPFS node" and a group "Swarm \u00b7 SWARM_0_1" cut at the bottom of the window, each row wearing a grey Web?. No mark touches a name or the green dot, the marks are the same height in every row, the words on the plates are readable in this colour scheme, and no row is lit as if the pointer were on it.'',
+          action: 'Seeded four built-in network nodes and an installed one, served a provider that judges four of them and restyles Web3, and opened the list of network nodes.'
+        })
+
+        const alpha = await openIntegrations(app, chrome, entryPath('builtin:alpha-feed'))
+        check('the page of the integration wears the same marks beside its name', await waitFor(async () => (await marksOf(alpha, null)).length === 2, 8_000))
+        await alpha.mouse.move(1230, 420)
+        await state(check, app, `integrations-marks-entry-${scheme}`, {
+          expected: 'orivon://settings/integrations/entry/builtin:alpha-feed is open under Settings. At the top of the pane a link "All integrations of this kind", then a round-cornered tile with the letter A at the left of the name "Alpha feed" in large type, with, on the same line right after the name, the violet Web3 mark with its triangle and the blue "Audited" chip, both the size of the marks in a row. Under the name the small grey words "Built in" and, under them, two small grey chips "Network node" and "BTC_PRICE_0_1". No chip says "Site\'s Web3 Score". Below, blocks each with a small grey heading: "What it does", "What it provides" with "Codes" and its code and "Connection not rated", "Health" with a green dot, "Working" and a switch that is on, "Used by", "Updates" with "Ships with Orivon", and "Private windows" with a checked box; the last block is cut at the bottom of the window. Nothing overlaps or is cut at a side, the words on the plates are readable in this colour scheme, and no row is lit as if the pointer were on it.'',
+          action: 'Opened the page of the built-in node the provider judged Level 4 and marked Audited.'
+        })
+
+        const desk = await openIntegrations(app, chrome, entryPath(DESK_ID))
+        check('the page of the installed integration wears its mark and the red mark', await waitFor(async () => (await marksOf(desk, null))[0]?.warned === true, 8_000))
+        await desk.mouse.move(1230, 420)
+        await state(check, app, `integrations-marks-entry-warned-${scheme}`, {
+          expected: 'orivon://settings/integrations is open under Settings on the page of "Price desk", the installed network node. At the top of the pane a link "All integrations of this kind", then a round-cornered tile with the letter P at the left of the name "Price desk" in large type, with, right after the name, a yellow Web2.5 mark followed by a round red "!", the size of the marks in a row. Under the name the small grey words "From site.example" with the site as a link and, under them, two small grey chips "Network node" and "BTC_PRICE_0_1". Below, blocks each with a small grey heading: "What it does", "What it provides" with "Codes" and its code, "Not checked" and "Connection not rated", "Health" with a green dot, "Working" and a switch that is on, "What it may do" with one boxed row "Connects to the network on its own" and a small grey "Required" chip at its right end, "Used by" and "Updates"; the last block is cut at the bottom of the window. Nothing overlaps or is cut at a side, the words on the plates are readable in this colour scheme, and no row is lit as if the pointer were on it.'',
+          action: 'Opened the page of the installed node the provider judged Level 2 and warned of.'
+        })
+      })
+    } finally {
+      await closeElectron(app)
+      await close(provider.server)
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
+}
