@@ -18,6 +18,9 @@ the subsystem that starts them:
 | `hosted-providers.ts` | `createHostedProviders`: builds the channel hub over the integration host's pool and the factory that makes the provider of an installed row that runs as a page or a component (or of a site's own integration, whose declaration it reads from `ctx.onTheFly`); `hostedChannelsOf` finds the hub for a test build |
 | `standards-subsystem.ts` | creates the service at start-up and publishes it; critical |
 | `builtin-providers/` | the providers the browser ships: the Web3 Score provider (the page-score lookup), the Ethereum light client (the reads, and one send of a signed transaction), the ENS resolver for `NAMES_0_1`, the IPFS node and the Swarm node, each over the verifier host's requests, the core providers of `CRYPTO_ACCESS_0_1` and of the `fetch` group of `DATA_GATHERING_0_1` (a page's fetch of a record by its address, over the host's walk of the person's rows), and the curated connection level of what is shipped |
+| `who-pays.ts` | how a provider is paid (`subscription`, `per-request`, `none`) and the one rule the router keeps about it: a call that missed a provider the person pays for with a plan is not moved on to one they pay for request by request, unless the person turned that on |
+| `model-providers/` | the connections a person makes to language models: one provider of `LLM_0_1` for each, with its secret in the system keyring, its call record, its health and the library that speaks to the service ([README](model-providers/README.md)) |
+| `install-models.ts` | reads the connections the profile kept, makes a provider and a registry row for each, and sends their requests by the browser's own route; called by `install-standards.ts` before the registry is put in charge of the order |
 | `install-standards.ts` | adds those providers to the service (the crypto-access one and the data-fetch one as core providers, the first listing the cryptocurrencies whose rows are on), binds the three nodes and the ENS resolver to their rows, puts the registry in charge of the order, rates them, gives the connection levels their source for installed providers (the pinned content in the person's install record, the ratings from the mixed score client), and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`, so trust and use share one path |
 | `builtin-decoders.ts` | the decoders compiled into the browser, registered by id; `decodeFacts` answers the facts of a payload under a module's decoder, and `unavailable` for a WebAssembly one |
 | `decoder-runner.ts` | runs a module's decoder: a built-in one here, a WebAssembly one through the decoder host after its hash and limits are checked; also runs a module's decoder vectors |
@@ -27,7 +30,7 @@ The format, the rules and the official modules are in
 [`docs/architecture/standard-boundary-module.md`](../../../docs/architecture/standard-boundary-module.md); the
 code that validates and answers questions about a module is in [`../../standards/`](../../standards/).
 
-**Tied to Electron?** Only `standards-subsystem.ts`, `install-standards.ts` and `hosted-providers.ts`, which publish into the subsystem
+**Tied to Electron?** Only `standards-subsystem.ts`, `install-standards.ts`, `install-models.ts` and `hosted-providers.ts`, which publish into the subsystem
 context, and the decoder host's process entry and launch (`decoder-host/`). The rest imports `node:crypto` at most and runs under plain vitest. `builtin-providers/` takes the verifier
 host's requests and the score lookup as arguments (it imports their types and nothing that opens a connection), so a
 test hands it fakes.
@@ -42,6 +45,7 @@ decoders, the call context), [`../../broker/policy/`](../../broker/policy/) (cod
 [`../../broker/errors.ts`](../../broker/errors.ts), [`../../broker/use-contracts.ts`](../../broker/use-contracts.ts),
 [`../verifier/process-supervisor.ts`](../verifier/process-supervisor.ts) (the decoder host's supervisor base), `node:worker_threads` and `node:crypto`,
 and [`../integrations/`](../integrations/) for the registry's rows (`registry-providers.ts`) and the ids of the three nodes' rows (`install-standards.ts`),
+[`../keyring/`](../keyring/) and [`../route/own-requests.ts`](../route/own-requests.ts) for the secrets and the route of a model call (`model-providers/`, `install-models.ts`),
 and [`../integration-host/`](../integration-host/) for a hosted integration's channel (`integration-provider.ts` takes its type, `hosted-providers.ts` builds the hub).
 
 **What `integration-provider.ts` is handed, and what it never hands on.** It is built with `partiesOf`, because the call it forwards serves a caller and a

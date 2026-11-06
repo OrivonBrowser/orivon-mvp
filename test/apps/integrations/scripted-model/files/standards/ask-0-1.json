@@ -43,13 +43,19 @@
               "conversationId": {
                 "kind": "string",
                 "maxLength": 64
+              },
+              "stopAfter": {
+                "kind": "integer",
+                "min": 1,
+                "max": 100
               }
             },
             "optional": [
               "model",
               "tool",
               "image",
-              "conversationId"
+              "conversationId",
+              "stopAfter"
             ]
           },
           "optional": true

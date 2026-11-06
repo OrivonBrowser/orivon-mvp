@@ -47,18 +47,22 @@
 
   const texts = (message) => message.parts.filter((part) => part.type === 'text' && typeof part.text === 'string').map((part) => part.text)
 
+  /** The one payload each kind of part holds, and no other field: src/main/standards/model-providers/request-rules.ts holds the same table, and a test holds the two to each other. */
+  const PART_FIELDS = { text: ['text'], image: ['mediaType', 'data'], toolCall: ['id', 'name', 'arguments'] }
+  const ALL_PART_FIELDS = ['text', 'mediaType', 'data', 'id', 'name', 'arguments']
+
   /** Throws `invalid` for a request that breaks the rules of the code, whatever model is behind it. */
   function validate (request) {
     const input = request.input
     if (input.length === 0) throw refuse('invalid', 'there is nothing to answer')
     if (input[input.length - 1].role === 'assistant') throw refuse('invalid', 'the conversation ends on the assistant')
     for (const message of input) {
-      if (message.role === 'tool' && message.toolCallId === undefined) throw refuse('invalid', 'a tool message names the call it answers')
+      if (message.role === 'tool' && (message.toolCallId === undefined || message.toolCallId === '')) throw refuse('invalid', 'a tool message names the call it answers')
       for (const part of message.parts) {
-        if (!PARTS[message.role].includes(part.type)) throw refuse('invalid', `a ${message.role} message has no ${part.type} part`)
-        if (part.type === 'text' && typeof part.text !== 'string') throw refuse('invalid', 'a text part has text')
-        if (part.type === 'image' && (part.data === undefined || part.mediaType === undefined)) throw refuse('invalid', 'an image part has bytes and a type')
-        if (part.type === 'toolCall' && (part.id === undefined || part.name === undefined || part.arguments === undefined)) throw refuse('invalid', 'a tool call has an id, a name and arguments')
+        if (!Object.hasOwn(PART_FIELDS, part.type) || !PARTS[message.role].includes(part.type)) throw refuse('invalid', `a ${message.role} message has no ${part.type} part`)
+        const held = ALL_PART_FIELDS.filter((field) => part[field] !== undefined)
+        if (PART_FIELDS[part.type].some((field) => !held.includes(field))) throw refuse('invalid', `a ${part.type} part is missing its payload`)
+        if (held.some((field) => !PART_FIELDS[part.type].includes(field))) throw refuse('invalid', `a ${part.type} part holds more than its payload`)
       }
     }
     for (const tool of request.tools ?? []) {

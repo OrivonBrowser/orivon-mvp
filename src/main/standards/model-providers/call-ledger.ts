@@ -1,0 +1,135 @@
+// What the person's browser records of every call to a model: who asked, which connection answered, which model, where the request went,
+// how many tokens and how it ended. It never records content, a key or a path of an address, so a field of an entry is a short word or a
+// number and an entry cannot grow into a transcript. Bounded in size and in age; kept per profile, and nothing at all in a private session.
+import type { FailureKind } from './failure-kinds.js'
+import { FAILURE_KINDS } from './failure-kinds.js'
+import type { StopReason } from './model-types.js'
+
+/** The most entries kept; the oldest go first. */
+export const MAX_LEDGER_ENTRIES = 1000
+/** An entry is dropped after this long. */
+export const MAX_LEDGER_AGE_MS = 30 * 24 * 60 * 60 * 1000
+/** The longest any text field of an entry may be. */
+export const MAX_LEDGER_FIELD = 200
+const MAX_TOKENS = 1_000_000_000
+
+/** How a call ended: the stop of the answer, a failure kind, or a request refused before it was sent. */
+export type LedgerOutcome = StopReason | FailureKind | 'invalid'
+const STOPS: readonly string[] = ['end', 'tool', 'length', 'refused', 'cancelled']
+const OUTCOMES: ReadonlySet<string> = new Set([...STOPS, ...FAILURE_KINDS, 'invalid'])
+
+export interface LedgerEntry {
+  /** When the call began (milliseconds since the epoch). */
+  readonly at: number
+  /** Whom the call served: a site's origin or the browser's own caller. */
+  readonly caller: string
+  /** The id of the connection that answered. */
+  readonly provider: string
+  readonly model: string
+  /** The origin the request went to, without path or query. */
+  readonly destination: string
+  readonly inputTokens: number
+  readonly outputTokens: number
+  readonly outcome: LedgerOutcome
+}
+
+/** Where entries are kept between runs. Absent, they live as long as the process. */
+export interface LedgerStorage {
+  load (): unknown
+  save (entries: readonly LedgerEntry[]): void
+}
+
+export interface CallLedger {
+  record (entry: LedgerEntry): void
+  /** The entries within the age bound, oldest first. */
+  entries (): readonly LedgerEntry[]
+  /** Forgets every entry (the person cleared it, or the connection it served was removed). */
+  clear (): void
+  /** Forgets the entries of one connection. */
+  forget (provider: string): void
+}
+
+export interface CallLedgerOptions {
+  readonly now: () => number
+  readonly storage?: LedgerStorage
+  /** A private session records nothing. */
+  readonly privateSession?: boolean
+}
+
+const text = (value: unknown): string | undefined => typeof value === 'string' && value.length > 0 ? value.slice(0, MAX_LEDGER_FIELD) : undefined
+const count = (value: unknown): number => typeof value === 'number' && Number.isFinite(value) ? Math.min(MAX_TOKENS, Math.max(0, Math.round(value))) : 0
+
+/** The origin of `address`, or undefined when it is not one a request can go to. Path, query and credentials are dropped. */
+export function destinationOf (address: string): string | undefined {
+  try {
+    const parsed = new URL(address)
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.origin : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** An entry made of the known fields alone, or undefined when one is missing or wrong: anything else a value carries is dropped here. */
+export function sanitize (value: unknown): LedgerEntry | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const raw = value as Record<string, unknown>
+  const caller = text(raw.caller)
+  const provider = text(raw.provider)
+  const model = text(raw.model)
+  const destination = typeof raw.destination === 'string' ? destinationOf(raw.destination) : undefined
+  if (typeof raw.at !== 'number' || !Number.isFinite(raw.at) || caller === undefined || provider === undefined || model === undefined || destination === undefined) return undefined
+  if (typeof raw.outcome !== 'string' || !OUTCOMES.has(raw.outcome)) return undefined
+  return { at: raw.at, caller, provider, model, destination, inputTokens: count(raw.inputTokens), outputTokens: count(raw.outputTokens), outcome: raw.outcome as LedgerOutcome }
+}
+
+export function createCallLedger (options: CallLedgerOptions): CallLedger {
+  const { now, storage } = options
+  const isPrivate = options.privateSession === true
+  let kept: LedgerEntry[] = []
+  if (!isPrivate) {
+    try {
+      const stored = storage?.load()
+      if (Array.isArray(stored)) kept = stored.map(sanitize).filter((entry): entry is LedgerEntry => entry !== undefined)
+    } catch {
+      kept = []
+    }
+  }
+
+  /** Drops what is too old, then what is over the bound, oldest first. */
+  function trim (): void {
+    const oldest = now() - MAX_LEDGER_AGE_MS
+    kept = kept.filter((entry) => entry.at >= oldest).slice(-MAX_LEDGER_ENTRIES)
+  }
+  function persist (): void {
+    if (isPrivate) return
+    try {
+      storage?.save(kept)
+    } catch (error) {
+      console.error('[models] the call record could not be saved:', error instanceof Error ? error.message : 'unknown error')
+    }
+  }
+  trim()
+
+  return {
+    record (entry) {
+      if (isPrivate) return
+      const clean = sanitize(entry)
+      if (clean === undefined) return
+      kept.push(clean)
+      trim()
+      persist()
+    },
+    entries () {
+      trim()
+      return [...kept]
+    },
+    clear () {
+      kept = []
+      persist()
+    },
+    forget (provider) {
+      kept = kept.filter((entry) => entry.provider !== provider)
+      persist()
+    }
+  }
+}

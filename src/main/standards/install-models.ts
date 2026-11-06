@@ -1,0 +1,69 @@
+// Puts the person's model connections into this process: reads the connections the profile kept, makes a provider and a registry row for each,
+// leaves the secrets with the system keyring, and sends every request the way the browser sends its own. Called once by `install-standards.ts`,
+// before the registry is put in charge of the order. Tied to Electron through `net`, `safeStorage` and the profile folder.
+import { join } from 'node:path'
+import { net, safeStorage } from 'electron'
+import { SESSION_ONLY_STORAGE } from '../keyring/seed-store.js'
+import { setModelReader } from '../diagnostics/model-hook.js'
+import { exposeModelsForTests } from '../dev/dev-models.js'
+import { devPasswordStorage } from '../passwords/dev-password-storage.js'
+import { createLocalRpcFetch } from '../../protocols/verifier-host/local-rpc-fetch.js'
+import { ownFetch } from '../route/own-requests.js'
+import { publishModels } from '../registry-models.js'
+import type { SubsystemContext } from '../registry.js'
+import { createCallLedger } from './model-providers/call-ledger.js'
+import { isLocalConnection } from './model-providers/connection.js'
+import { createConnectionStore } from './model-providers/connection-store.js'
+import { createCredentialVault } from './model-providers/credential-vault.js'
+import { ledgerFile } from './model-providers/ledger-file.js'
+import { createModelHealth } from './model-providers/model-health.js'
+import { createModelService } from './model-providers/model-service.js'
+import type { ModelPlaces, ModelService } from './model-providers/model-service.js'
+import { createPiRunner } from './model-providers/pi-bridge.js'
+import type { StandardsService } from './standards-service.js'
+
+/** The longest a server may stay silent: a model that is loading, or reading a long prompt, sends nothing for a while. The call's own deadline still ends it. */
+const LOCAL_IDLE_MS = 300_000
+
+export interface ModelInputs {
+  /** The person's choice, read at each call: may a call whose plan-paid connection could not answer go on to one paid per request. */
+  readonly fallbackToPerRequest: () => boolean
+}
+
+/**
+ * Makes the model service of this process and publishes it. `bind` makes a provider the one that answers for a registry row. Throws when the
+ * registry has not started, since a connection is a row of it.
+ */
+export function installModels (ctx: SubsystemContext, standards: StandardsService, bind: ModelPlaces['bind'], inputs: ModelInputs): ModelService {
+  const integrations = ctx.integrations
+  if (integrations === undefined) throw new Error('the registry of integrations has not started')
+  const folder = ctx.app.getPath('userData')
+  const isPrivate = ctx.privateSession
+  // A hosted service is asked as the browser asks for itself: through the tunnel when the whole browser is on it. A server of this computer or of a home network is asked at the address the person gave and nowhere else, never through a tunnel.
+  const hosted = ownFetch(async (url, init) => await net.fetch(url, init))
+  const local = createLocalRpcFetch({ idleTimeoutMs: LOCAL_IDLE_MS })
+  const ledger = createCallLedger({ now: Date.now, storage: ledgerFile(join(folder, 'model-calls.json')), privateSession: isPrivate })
+  const service = createModelService({
+    store: createConnectionStore({ path: join(folder, 'model-connections.json'), now: Date.now, privateSession: isPrivate }),
+    vault: createCredentialVault({ path: join(folder, 'model-credentials.json'), storage: isPrivate ? SESSION_ONLY_STORAGE : devPasswordStorage() ?? safeStorage }),
+    ledger,
+    health: createModelHealth(Date.now),
+    runner: createPiRunner(),
+    places: {
+      addProvider: (provider) => { standards.providers.add(provider) },
+      removeProvider: (id) => { standards.providers.remove(id) },
+      bind,
+      seedRows: (rows) => { integrations.seedBuiltIns(rows) },
+      retireRows: (ids) => { integrations.retireBuiltIns(ids) }
+    },
+    fetchFor: (connection) => isLocalConnection(connection) ? local : hosted,
+    partiesOf: (context) => standards.router.partiesOf(context),
+    now: Date.now
+  })
+  service.start()
+  standards.allowPerRequestFallback(inputs.fallbackToPerRequest)
+  setModelReader(() => service.statuses())
+  publishModels(ctx, service)
+  exposeModelsForTests(service, () => ledger.entries())
+  return service
+}
