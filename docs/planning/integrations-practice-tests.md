@@ -6321,3 +6321,18 @@ PT-S11-10a-4  The bug report states the AI agent and holds nothing the agent sai
   Evidence:  The preview's block on each system and a screenshot of steps 4 and 5
   Status:    open
 ````
+
+### S11-31f Every answer of Gnosis Chain and of Ethereum is written as the module says
+
+````
+PT-S11-31f-1  A page that reads a balance and a count of Gnosis Chain and of Ethereum is given the same forms on Windows and macOS: an amount of wei a hexadecimal string, a count an integer
+  Added:     2026-11-06, S11-31f, branch wip/int-S11-31f
+  Check:     That GNOSIS_NET_0_1 and ETH_NET_0_1 give a page a balance as a string starting 0x and hexadecimal, a transaction count and a block number as integers, a receipt's gas price as a hexadecimal string and its gas used as an integer, with the real light clients of both chains
+  Why here:  The forms are written where each chain's WebAssembly package is wrapped, and no gate loads either package against the live chains; the unit tests replace both packages. Only a run on Windows and on macOS shows that the real packages answer there in the forms the wrapper converts
+  Setup:     A Windows computer and a Mac on an ordinary home connection, this repository's checkout and its dependencies installed as docs/development/setup.md says, and the three files of the pinned Gnosis build as PT-S11-31d-1 says. Then node scripts/build-e2e.mjs
+  Steps:     1. Run npx vitest run src/main/standards/tests/net-answer-forms.test.ts src/protocols/verifier-host/light-client/tests/rpc-form.test.ts. 2. Run the live spec as PT-S11-31d-1 step 1 says. 3. In Settings, Web3, switch the Ethereum light client on if it is off, open a page of a site that asks for ETH_NET_0_1 and read the balance of the Wrapped Ether contract (0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2) with getBalance and the count with getTransactionCount
+  Expected:  Step 1: every test passes. Step 2: the three tests pass, with the assertions on the forms of the balance, the count, the block number, the receipt and the logs. Step 3: the balance is a string starting 0x and the count is an integer, never a string of digits
+  Failure:   A balance that is a string of digits only, on either chain: the wrapper of that chain's package did not convert it, and an app reading the module misreads every balance. An integer for a balance, or a hexadecimal string for a count, is the same fault one level up
+  Evidence:  The output of steps 1 and 2 on each system, and the values read in step 3
+  Status:    open
+````
