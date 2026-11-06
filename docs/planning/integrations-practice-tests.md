@@ -5440,3 +5440,17 @@ PT-IX-09d-1  A provider's verdict on a Standard's built-in row shows in the list
   Evidence:  A screenshot of the row and the report preview's line, on each system
   Status:    open
 ````
+### IX-11b A provider's marks dress the verdicts it gave, beside Orivon's own, and are named after the provider
+
+````
+PT-IX-11b-1  A provider's restyled Web3 mark and its added chip read well, and name the provider, in the address bar, the Web3 Score card and the site info, in both themes, on Windows and macOS
+  Added:     2026-11-05, IX-11b, branch wip/int-IX-11b
+  Check:     That a provider's restyle of Web3 (its own colour, a small icon) and the chip its evaluation names are drawn beside each other, whole and readable, in the address pill, on the Web3 Score card's row for this site and in the site info; that hovering either names the provider; and that Orivon's own Web?, Unprotected and red "!" never take the provider's look
+  Why here:  The end-to-end specs and the pixel comparison run on Linux; only a person on each system sees whether a chip and an icon read at the mark's small size beside that system's fonts and display scaling, in both themes, and whether the tooltip and a screen reader's name make the provider obvious
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a Web3 Score provider (a fixture will do) whose marks.json restyles Web3 and adds one mark, judging one page at Level 4 and naming that mark, one page at Level 3 with no mark, and a page it does not judge; one page that provider also warns about; the system theme switched between light and dark
+  Steps:     1. Open the Level 4 page and read the address pill. 2. Hover the mark and the chip and read the tooltips. 3. Press the mark and read the card's row for this site. 4. Press the shield and read the site info. 5. Open the warned page and read the pill. 6. Open the Level 3 page and the page the provider did not judge and read the pill. 7. With a screen reader on, move to the mark and the chip. 8. Repeat steps 1 to 6 in the other theme
+  Expected:  Steps 1 to 4: the Web3 mark in the provider's colour with its icon, and the chip beside it, whole and readable on the pill, the card's row and the site info; the shield stays green. Step 2: each tooltip says it is a mark from the provider, by name. Step 5: the same marks and Orivon's own red "!" after them, unchanged. Step 6: the Level 3 page wears Orivon's yellow Web2.5, with the chip only if its evaluation names one, and the unjudged page Orivon's gray Web? and no chip. Step 7: each is announced with the provider's name. Step 8: the same, with the labels readable on the dark plates
+  Failure:   A label that cannot be read on its plate: the ink check measured the wrong ground. A provider's colour on Web?, Unprotected or the "!": a surface applied a look it should not. A mark with no provider named anywhere: that surface skipped the name
+  Evidence:  A screenshot of the pill, the card and the site info in each theme on each system
+  Status:    open
+````

@@ -5,7 +5,7 @@
 // Unprotected mark on its row, as the address bar does.
 import { h } from '../../pages/shared/dom.js'
 import type { ScoreLevel } from '../../../trust/website-level.js'
-import { paintMark, paintShield, web3Shield } from '../../web3-shield.js'
+import { paintAddedMark, paintMark, paintShield, web3Shield } from '../../web3-shield.js'
 import type { Overlay, OverlayPage } from '../kit.js'
 import { thisSiteOf } from './view.js'
 import './web3-score.css'
@@ -23,10 +23,11 @@ function levelRow ({ level, meaning }: { level: ScoreLevel, meaning: string }): 
   paintShield(shield, level)
   const mark = h('span', { className: 'web3-mark small' })
   paintMark(mark, level)
+  const added = h('span', { className: 'web3-mark small ws-added', hidden: true })
   const row = h('li', { className: 'ws-level' },
     shield,
     h('div', { className: 'ws-level-text' },
-      h('div', { className: 'ws-level-head' }, h('span', { className: 'ws-level-name' }, `Level ${String(level)}`), mark),
+      h('div', { className: 'ws-level-head' }, h('span', { className: 'ws-level-name' }, `Level ${String(level)}`), mark, added),
       h('p', { className: 'ws-level-meaning' }, meaning)))
   row.dataset['level'] = String(level)
   return row
@@ -58,7 +59,11 @@ export const web3ScorePage: OverlayPage = {
         for (const row of levels) {
           const here = site !== null && row.dataset['level'] === String(site.level)
           const mark = row.querySelector<HTMLElement>('.web3-mark')
-          if (mark !== null) paintMark(mark, Number(row.dataset['level']) as ScoreLevel, false, site !== null && here && site.unprotected)
+          const added = row.querySelector<HTMLElement>('.ws-added')
+          // The provider that judged the site draws its row's marks as the address bar draws them.
+          const look = here ? site?.look : undefined
+          if (mark !== null) paintMark(mark, Number(row.dataset['level']) as ScoreLevel, false, site !== null && here && site.unprotected, false, look)
+          if (added !== null) paintAddedMark(added, look)
           row.classList.toggle('ws-here', here)
           row.querySelector('.ws-here-tag')?.remove()
           if (here) row.querySelector('.ws-level-head')?.append(h('span', { className: 'ws-here-tag' }, 'This site'))

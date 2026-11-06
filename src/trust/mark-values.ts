@@ -11,9 +11,12 @@ export const MAX_ICON_PATH = 1024
 export const MIN_CONTRAST = 4.5
 /** The 13% tint of the tone the plate is drawn with over the surface. */
 const PLATE_TINT = 0.13
-/** The surfaces ink is measured on: white, and the dark theme's raised surface (the address pill and the menus). */
-export const LIGHT_SURFACE = '#ffffff'
-export const DARK_SURFACE = '#2b2c31'
+/**
+ * The surfaces ink is measured on: the darkest light surface a mark is drawn on (the toolbar's, `--wchrome`) and the lightest
+ * dark one (the address pill in a private window), so a mark that reads on its plate here reads on every other surface.
+ */
+export const LIGHT_SURFACE = '#e4e4eb'
+export const DARK_SURFACE = '#35294b'
 
 /** Control, format (bidirectional, zero-width, tag), surrogate, private-use and unassigned characters, every separator but a plain space, and the blank-looking letters that none of those cover. */
 const UNSAFE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}͏ᅟᅠ឴឵ㅤﾠ]|(?! )\p{Z}/u
@@ -38,45 +41,6 @@ export function markLabel (value: unknown): string | undefined {
   if (label === undefined || label !== label.trim() || /\p{M}{3,}/u.test(label)) return undefined
   const scripts = [/\p{Script=Latin}/u, /\p{Script=Cyrillic}/u, /\p{Script=Greek}/u].filter((script) => script.test(label))
   return scripts.length > 1 ? undefined : label
-}
-
-/** The words Orivon draws itself: the three graded marks, Web?, Unprotected, and the warning and its "!". `web25` is Web2.5 once its dot is gone. */
-const RESERVED = /web25|web2|web3|web\?|unprotected|warning|!/g
-
-/** Letters that draw as a reserved word's letter, digit or sign, each group written as the characters then what they read as. */
-const LOOKALIKES: ReadonlyArray<readonly [string, string]> = [
-  ['\u0430\u0410\u03B1\u0391\u13AA\u1D00', 'a'],
-  ['\u0432\u0412\u03B2\u0392\u13F4\u029F\u0299', 'b'],
-  ['\u0441\u0421\u03F2\u03F9\u1D04\u13DF', 'c'],
-  ['\u0501\u0500\u13A0\u1D05', 'd'],
-  ['\u0435\u0415\u03B5\u0395\u13AC\u1D07', 'e'],
-  ['\u050C\u13C0\u0262', 'g'],
-  ['\u0456\u0406\u03B9\u0399\u026A\u04C0', 'i'],
-  ['\u043F\u03B7\u0397\u0274\u13B4', 'n'],
-  ['\u043E\u041E\u03BF\u039F\u1D0F\u13BE', 'o'],
-  ['\u0440\u0420\u03C1\u03A1\u1D18\u13E2', 'p'],
-  ['\u0433\u0280\u13A1', 'r'],
-  ['\u0442\u0422\u03C4\u03A4\u1D1B\u13A2', 't'],
-  ['\u03C5\u03A5\u1D1C', 'u'],
-  ['\u051D\u051C\u0461\u0460\u03C9\u1D21\u13D4\u13B3', 'w'],
-  ['\u01A7\u01A8', '2'],
-  ['\u01B7\u0292\u021C\u021D\u0417\u0437\u04E0\u04E1\u0498\u0499', '3'],
-  ['\u01BC\u01BD', '5'],
-  ['\u061F\u2753\u2754\u055E', '?'],
-  ['\u2757\u2755\u01C3\u00A1\u2762\u2763', '!']
-]
-const SKELETON = new Map<string, string>(LOOKALIKES.flatMap(([chars, reads]) =>
-  Array.from(chars).flatMap((char) => [[char, reads], [char.toLowerCase(), reads]] as const)))
-
-/**
- * The reserved words a label reads as. The label is folded (compatibility, case, accents), each letter that draws as one
- * of a reserved word's characters is read as it, and everything that is not a letter, a digit, "?" or "!" is dropped, so
- * "Web 3", "WEB-3", "Web/3", "Wéb3", the same word wholly in Cyrillic and "WebƷ" all read as `web3`.
- */
-export function reservedWordsIn (label: string): string[] {
-  const folded = label.normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase()
-  const skeleton = Array.from(folded, (char) => SKELETON.get(char) ?? char).join('').replace(/[^\p{L}\p{N}?!]+/gu, '')
-  return skeleton.match(RESERVED) ?? []
 }
 
 /** A colour as `#rrggbb` in lower case, or undefined for any other form (a short hex, an alpha, a name, a function). */
