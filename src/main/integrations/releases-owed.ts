@@ -14,7 +14,7 @@
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
-import { INTEGRATIONS_DIR, mustLeave, readStoredFile } from './stored-file.js'
+import { INTEGRATIONS_DIR, isStoredFileBlocked, mustLeave, readStoredFile } from './stored-file.js'
 import type { Log } from './stored-file.js'
 import { composeReplacing, countKept, fileText, noteStore, prefixed, withoutNamed, withoutRepeats } from './kept-stores.js'
 import { NO_KEPT, keepsName, scanKept, writtenList } from './kept-list.js'
@@ -80,17 +80,17 @@ interface Opened {
 }
 
 function readOwed (path: string, log: Log, words: OwedWords): Opened {
-  const read = readStoredFile(path, VERSION, log, { list: LIST_KEY })
+  const read = readStoredFile(path, VERSION, log, { list: LIST_KEY, ownNote: true })
   const noted = { area: words.store, what: words.what }
   if (read.kind !== 'read') {
     noteStore(noted, read, 0, words.file)
-    return { owed: new Set(), layout: NO_KEPT, blocked: mustLeave(read) }
+    return { owed: new Set(), layout: NO_KEPT, blocked: mustLeave(read) || isStoredFileBlocked(path) }
   }
   const items = withoutRepeats(shape, writtenList(read.file[LIST_KEY] as unknown[], read.text, LIST_KEY))
   const { records, layout } = scanKept(shape, items, unknownMembers(undefined, read.text, FILE_KEYS))
   if (layout.kept.length > 0) log(`[${words.store}] ${String(layout.kept.length)} entries cannot be read by this build, or are past the room it has, and are kept as the file has them`)
   noteStore(noted, undefined, countKept(layout), words.file)
-  return { owed: new Set(records), layout, blocked: false }
+  return { owed: new Set(records), layout, blocked: isStoredFileBlocked(path) }
 }
 
 export function createReleasesOwed (options: ReleasesOwedOptions): ReleasesOwed {

@@ -285,7 +285,7 @@ describe('a site whose version this build cannot read', () => {
     const userData = folder()
     const text = '{"version":1,"kept":"https://a.example"}'
     seed(userData, text)
-    mkdirSync(`${fileOf(userData)}.corrupt`)
+    for (let n = 0; n < 64; n += 1) writeFileSync(`${fileOf(userData)}.corrupt${n === 0 ? '' : `-${String(n)}`}`, `taken ${String(n)}`)
     const lines: string[] = []
     const kept = createUpdateKept({ userData, log: (line) => { lines.push(line) } })
     kept.keep('https://b.example', 'root-2')

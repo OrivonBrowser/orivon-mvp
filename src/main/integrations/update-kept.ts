@@ -7,7 +7,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
-import { INTEGRATIONS_DIR, mustLeave, readStoredFile } from './stored-file.js'
+import { INTEGRATIONS_DIR, isStoredFileBlocked, mustLeave, readStoredFile } from './stored-file.js'
 import type { Log } from './stored-file.js'
 import { NO_KEPT, keepsName, scanKept, writtenMembers } from './kept-list.js'
 import type { KeptLayout, KeptShape } from './kept-list.js'
@@ -61,15 +61,15 @@ interface Opened {
 }
 
 function readKept (path: string, log: Log): Opened {
-  const read = readStoredFile(path, VERSION, log, { object: MEMBERS_KEY })
+  const read = readStoredFile(path, VERSION, log, { object: MEMBERS_KEY, ownNote: true })
   if (read.kind !== 'read') {
     noteStore(WORDS, read, 0, UPDATE_KEPT_FILE)
-    return { kept: new Map(), layout: NO_KEPT, blocked: mustLeave(read) }
+    return { kept: new Map(), layout: NO_KEPT, blocked: mustLeave(read) || isStoredFileBlocked(path) }
   }
   const { records, layout } = scanKept(shape, writtenMembers(read.text, MEMBERS_KEY) ?? [], unknownMembers(undefined, read.text, FILE_KEYS))
   if (layout.kept.length > 0) log(`[${STORE}] ${String(layout.kept.length)} versions kept cannot be read by this build, or are past the room it has, and are kept as the file has them`)
   noteStore(WORDS, undefined, countKept(layout), UPDATE_KEPT_FILE)
-  return { kept: new Map(records), layout, blocked: false }
+  return { kept: new Map(records), layout, blocked: isStoredFileBlocked(path) }
 }
 
 export function createUpdateKept (options: UpdateKeptOptions): UpdateKept {

@@ -761,13 +761,13 @@ describe('an entry this build cannot read', () => {
         chmodSync(file, 0o600)
       }
       expect(textOf(file)).toBe(text)
-      expect(new LoadChoicesStore(file, undefined, () => {}).get(SITE)).toEqual({ crossCheck: false })
+      expect(new LoadChoicesStore(file, undefined, () => {}).get(SITE)).toEqual({ crossCheck: true }) // a file found unreadable stays blocked for the run
     })
 
     it('is not written over when no copy could be made, and no choice is taken for this run only', async () => {
       const text = '{ not json'
       const file = tempFile(text)
-      mkdirSync(`${file}.corrupt`)
+      for (let n = 0; n < 64; n += 1) writeFileSync(`${file}.corrupt${n === 0 ? '' : `-${String(n)}`}`, `taken ${String(n)}`)
       const lines: string[] = []
       const store = new LoadChoicesStore(file, undefined, (line) => { lines.push(line) })
       expect(store.setFrom(SITE, 'https')).toBe(false)

@@ -171,7 +171,7 @@ describe('a choice this build cannot read', () => {
       const repeat = JSON.stringify(stored('d0', { name: 'B' }))
       const path = seed(`{"version":1,"sites":{"${SITE}":[${first},${repeat},${JSON.stringify(stored('d1'))}]}}`)
       const store = createOnTheFlyChoices(path, () => {})
-      expect(store.get(SITE, 'd0')?.name).toBe('A')
+      expect(store.get(SITE, 'd0')?.name).toBe('B')
       store.forget(SITE, 'd0')
       await store.flush()
       expect(sitesOf(path)[SITE]?.map((each) => each.declarationId)).toEqual(['d1'])
@@ -285,14 +285,14 @@ describe('a choice this build cannot read', () => {
     expect(text).toContain('"z"')
   })
 
-  it('has one choice for an integration, the first one the file has, and writes a second copy of it once', async () => {
+  it('has one choice for an integration, the last one the file has, and writes a second copy of it once', async () => {
     const repeated = JSON.stringify(stored('d0', { name: 'Repeated' }))
     const path = seed(`{"version":1,"sites":{"${SITE}":[${JSON.stringify(stored('d0'))},${JSON.stringify(stored('d1'))},${repeated}]}}`)
     const store = createOnTheFlyChoices(path, () => {})
-    expect(store.ofSite(SITE).map((each) => each.name)).toEqual(['Price d0', 'Price d1'])
+    expect(store.ofSite(SITE).map((each) => each.name)).toEqual(['Price d1', 'Repeated'])
     store.put(choice('z'))
     await store.flush()
-    expect(readFileSync(path, 'utf8')).not.toContain('Repeated')
+    expect(readFileSync(path, 'utf8')).not.toContain('Price d0')
   })
 
   it('leaves the keys of a choice it reads and of the file as they are, for as long as the choice is the one they came with', async () => {
@@ -326,7 +326,7 @@ describe('a choice this build cannot read', () => {
       const first = JSON.stringify(stored('d0', { name: 'A' }))
       const repeat = JSON.stringify(stored('d0', { name: 'B' }))
       const others = Array.from({ length: MAX_CHOICES_PER_SITE - 1 }, (_, index) => JSON.stringify(stored(`d${String(index + 1)}`)))
-      const path = seed(`{"version":1,"sites":{"${SITE}":[${first},${others.join(',')},${repeat}]}}`)
+      const path = seed(`{"version":1,"sites":{"${SITE}":[${repeat},${first},${others.join(',')}]}}`)
       const store = createOnTheFlyChoices(path, () => {})
       expect(store.get(SITE, 'd0')?.name).toBe('A')
       expect(store.put(choice('d16'))).toBe(true)
@@ -439,7 +439,7 @@ describe('a choice this build cannot read', () => {
     it('is not written over when no copy could be made, and a choice is refused, not kept for this run in silence', async () => {
       const text = '{ not json'
       const path = seed(text)
-      mkdirSync(`${path}.corrupt`)
+      for (let n = 0; n < 64; n += 1) writeFileSync(`${path}.corrupt${n === 0 ? '' : `-${String(n)}`}`, `taken ${String(n)}`)
       const log: string[] = []
       const store = createOnTheFlyChoices(path, lines(log))
       expect(store.put(choice('a'))).toBe(false)

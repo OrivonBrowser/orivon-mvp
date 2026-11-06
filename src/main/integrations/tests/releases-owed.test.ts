@@ -379,7 +379,7 @@ describe('a releases-owed.json that is not usable as a whole', () => {
     const userData = folder()
     const text = '{"version":1,"origins":"https://a.example"}'
     seed(userData, text)
-    mkdirSync(`${fileOf(userData)}.corrupt`)
+    for (let n = 0; n < 64; n += 1) writeFileSync(`${fileOf(userData)}.corrupt${n === 0 ? '' : `-${String(n)}`}`, `taken ${String(n)}`)
     const lines: string[] = []
     const owed = createReleasesOwed({ userData, log: (line) => { lines.push(line) } })
     expect(owed.add('https://b.example')).toBe(false)

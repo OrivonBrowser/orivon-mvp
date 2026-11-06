@@ -22,7 +22,7 @@ import type { ChoicesOwed } from '../integrations/choices-owed.js'
 import { NO_KEPT, keepsName, scanKept, writtenMembers } from '../integrations/kept-list.js'
 import type { Kept, KeptLayout, KeptShape } from '../integrations/kept-list.js'
 import { addCounts, composeReplacing, countKept, fileText, keepsNamed, noteStore, prefixed, unreadMembersOf, valueOfMember, withExtras, withoutNamed, writtenElements } from '../integrations/kept-stores.js'
-import { isRecord, mustLeave, readStoredFile } from '../integrations/stored-file.js'
+import { isRecord, isStoredFileBlocked, mustLeave, readStoredFile } from '../integrations/stored-file.js'
 import type { Log } from '../integrations/stored-file.js'
 import { asWritten, rawMembers, unknownMembers } from '../integrations/unread-rows.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
@@ -426,9 +426,9 @@ export class LoadChoicesStore {
     if (this.loaded) return
     this.loaded = true
     if (this.filePath === null) return
-    const read = readStoredFile(this.filePath, FILE_VERSION, this.log, { object: SITES_KEY })
+    const read = readStoredFile(this.filePath, FILE_VERSION, this.log, { object: SITES_KEY, ownNote: true })
+    this.blocked = mustLeave(read) || isStoredFileBlocked(this.filePath)
     if (read.kind !== 'read') {
-      this.blocked = mustLeave(read)
       noteStore(WORDS, read, 0, LOAD_CHOICES_FILE)
       return
     }

@@ -328,7 +328,7 @@ export class CodePartitions {
 
   /** Reads the file. A file that is missing starts the state empty. One that cannot be used (it is copied beside itself first), or is of another version, stops code storage; a file with no version is of version 1. */
   private fromDisk (): State {
-    const read = readStoredFile(this.path, undefined, this.log)
+    const read = readStoredFile(this.path, undefined, this.log, { ownNote: true })
     if (read.kind !== 'read') {
       if (read.kind === 'unreadable') this.stop(read.cause)
       return emptyState()
@@ -336,7 +336,7 @@ export class CodePartitions {
     const wrong = CONTAINERS.find((name) => read.file[name] !== undefined && !(name === 'generations' ? isRecord(read.file[name]) : Array.isArray(read.file[name])))
     const versioned = read.file['version'] === undefined || read.file['version'] === FILE_VERSION
     if (wrong !== undefined || !versioned) {
-      setAside(this.path, wrong === undefined ? 'is not a file of a version this build reads' : `holds no ${wrong === 'generations' ? 'object' : 'list'} of ${wrong}`, this.log, 'form')
+      setAside(this.path, wrong === undefined ? 'is not a file of a version this build reads' : `holds no ${wrong === 'generations' ? 'object' : 'list'} of ${wrong}`, this.log, 'form', true)
       this.stop(wrong === undefined ? 'other-version' : 'form')
       return emptyState()
     }

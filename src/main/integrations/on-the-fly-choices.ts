@@ -15,7 +15,7 @@ import { integrationPrincipal } from '../../broker/policy/principal.js'
 import { parseStandardCode } from '../../broker/policy/standard-code.js'
 import { DebouncedWriter } from '../storage/debounced-writer.js'
 import { ALL_SITES, createChoicesOwed } from './choices-owed.js'
-import { isRecord, mustLeave, readStoredFile } from './stored-file.js'
+import { isRecord, isStoredFileBlocked, mustLeave, readStoredFile } from './stored-file.js'
 import type { Log } from './stored-file.js'
 import { NO_KEPT, keepsName, scanKept, writtenMembers } from './kept-list.js'
 import type { KeptLayout, KeptShape } from './kept-list.js'
@@ -167,9 +167,9 @@ export function createOnTheFlyChoices (filePath: string | null, logTo: Log = (me
     if (loaded) return
     loaded = true
     if (filePath === null) return
-    const read = readStoredFile(filePath, FILE_VERSION, log, { object: SITES_KEY })
+    const read = readStoredFile(filePath, FILE_VERSION, log, { object: SITES_KEY, ownNote: true })
+    blocked = mustLeave(read) || isStoredFileBlocked(filePath)
     if (read.kind !== 'read') {
-      blocked = mustLeave(read)
       noteStore(WORDS, read, 0, CHOICES_FILE)
       return
     }
