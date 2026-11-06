@@ -52,6 +52,7 @@ export const FACTS: DiagnosticsFacts = {
   ],
   models: [],
   webFetch: { answers: { allowed: 0, unreadable: 0, blocked: false }, reads: [] },
+  swarmNode: { chainConfigured: true, key: 'kept', chainCalls: { blockNumber: { ok: 3 } } },
   crashes: [CRASH],
   problems: [PROBLEM, OTHER_PROBLEM]
 }

@@ -120,6 +120,16 @@ export interface WebFetchReading {
   readonly reads: ReadonlyArray<{ readonly caller: string, readonly origin: string, readonly reads: number, readonly outcomes: Readonly<Record<string, number>>, readonly bytes: number }>
 }
 
+/** The Swarm node's chain and key, as a report states them: fixed words and counts, never an address, a key or a password. */
+export interface SwarmNodeReading {
+  /** Whether the node is configured with a chain, which turns on its light mode (a wallet, stamps). */
+  readonly chainConfigured: boolean
+  /** Where its key stands: `kept` (sealed by the system's secret store), `session` (this run only: nothing could seal it) or `unused` (no start has asked yet). */
+  readonly key: 'kept' | 'session' | 'unused'
+  /** Its calls for the chain in this run, by function and by how each ended (`ok` or a failure's code). */
+  readonly chainCalls: Readonly<Record<string, Readonly<Record<string, number>>>>
+}
+
 export interface ExtensionReading {
   readonly id: string
   readonly name: string
@@ -218,6 +228,7 @@ export interface DiagnosticsFacts {
   readonly integrationScores: readonly IntegrationScoreReading[]
   readonly models: readonly ModelReading[]
   readonly webFetch: WebFetchReading
+  readonly swarmNode: SwarmNodeReading
   readonly crashes: readonly CrashRecord[]
   /** The failures noted in this run, newest first. */
   readonly problems: readonly ProblemNote[]
@@ -247,6 +258,8 @@ export interface Diagnostics {
   readonly models: readonly ModelReading[]
   /** The pages read for integrations: which websites, by whom, how each read ended and how many bytes. */
   readonly webFetch: WebFetchReading
+  /** The Swarm node's chain and key when the report was made. */
+  readonly swarmNode: SwarmNodeReading
   readonly recentCrashes: ReadonlyArray<{ readonly kind: CrashKind, readonly at: string, readonly process: string, readonly reason: string, readonly exitCode: number | null }>
   /** What Orivon noticed go wrong in this run and showed the person, in the words it showed, with a short reason code. */
   readonly problems: readonly ProblemNote[]
@@ -306,6 +319,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
     models: facts.models.map(({ kind, billing, local, models, state, reason, calls, outcomes, inputTokens, outputTokens }) => ({ kind, billing, local, models, state, reason, calls, outcomes: { ...outcomes }, inputTokens, outputTokens })),
     webFetch: { answers: { ...facts.webFetch.answers }, reads: facts.webFetch.reads.map(({ caller, origin, reads, outcomes, bytes }) => ({ caller, origin, reads, outcomes: { ...outcomes }, bytes })) },
+    swarmNode: { chainConfigured: facts.swarmNode.chainConfigured, key: facts.swarmNode.key, chainCalls: Object.fromEntries(Object.entries(facts.swarmNode.chainCalls).map(([fn, outcomes]) => [fn, { ...outcomes }])) },
     recentCrashes: newest(facts.crashes, RECENT_CRASHES).map(({ kind, at, process, reason, exitCode }) => ({ kind, at, process, reason, exitCode })),
     problems: facts.problems
   }
