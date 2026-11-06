@@ -1,134 +1,134 @@
 {
-  "ACCOUNT_0_1": [
-    "accountCipher",
-    "accountGetKey",
-    "accountList",
-    "accountOperate",
-    "accountTypes"
-  ],
-  "ADDRESS_LIST_0_1": [
-    "addresses",
-    "describe"
-  ],
-  "BOLTZ_NET_0_1": [
-    "createSubmarine",
-    "pairs",
-    "swapStatus"
-  ],
-  "BTC_0_1": [
-    "buildTransaction",
-    "getAddressLists",
-    "getAddresses",
-    "signMessage",
-    "signSwapRefund",
-    "signTransaction",
-    "swapRefundKey"
-  ],
-  "BTC_NET_0_1": [
-    "addressActivity",
-    "broadcastTransaction",
-    "estimateFees",
-    "getAddressHistory",
-    "getBlockHeight",
-    "getOutspend",
-    "getTransaction",
-    "getUTXOs"
-  ],
-  "BTC_PRICE_0_1": [
-    "price"
-  ],
-  "CRYPTO_ACCESS_0_1": [
-    "supported"
-  ],
-  "CRYPTO_RULES_0_1": [
-    "addressFromKey",
-    "finish",
-    "prepare"
-  ],
-  "DATA_GATHERING_0_1": [
-    "fetch",
-    "mount",
-    "read",
-    "report"
-  ],
-  "ETH_0_1": [
-    "chainId",
-    "getAddresses",
-    "signMessage",
-    "signTransaction",
-    "signTypedData"
-  ],
-  "ETH_NET_0_1": [
-    "blockNumber",
-    "call",
-    "chainId",
-    "estimateGas",
-    "feeHistory",
-    "gasPrice",
-    "getBalance",
-    "getBlock",
-    "getCode",
-    "getLogs",
-    "getProof",
-    "getStorageAt",
-    "getTransaction",
-    "getTransactionCount",
-    "getTransactionReceipt",
-    "maxPriorityFeePerGas",
-    "sendRawTransaction"
-  ],
-  "ETH_PRICE_0_1": [
-    "price"
-  ],
-  "FACILITATOR_0_1": [
-    "prepare",
-    "quote",
-    "status"
-  ],
-  "INTEGRATION_LIST_0_1": [
-    "list"
-  ],
-  "IPFS_0_1": [
-    "add",
-    "get",
-    "pin",
-    "pins",
-    "stat",
-    "unpin"
-  ],
-  "NAMES_0_1": [
-    "resolve"
-  ],
-  "NOSTR_0_1": [
-    "getPublicKey",
-    "nip44Decrypt",
-    "nip44Encrypt",
-    "signEvent"
-  ],
-  "PASSWORD_0_1": [
-    "listForSite",
-    "remove",
-    "reveal",
-    "save"
-  ],
-  "PAY_0_1": [
-    "request"
-  ],
-  "SWARM_0_1": [
-    "get"
-  ],
-  "THORNODE_NET_0_1": [
-    "depositStatus",
-    "inboundAddresses",
-    "quote"
-  ],
-  "WEB3_SCORE_0_1": [
-    "websiteScore"
-  ],
-  "WIDGETS_0_1": [
-    "list",
-    "move",
-    "place",
-    "remove"
-  ]
+  "ACCOUNT_0_1": {
+    "accountCipher": "cipher",
+    "accountGetKey": "identity",
+    "accountList": "identity",
+    "accountOperate": "operate",
+    "accountTypes": "identity"
+  },
+  "ADDRESS_LIST_0_1": {
+    "addresses": "lists",
+    "describe": "lists"
+  },
+  "BOLTZ_NET_0_1": {
+    "createSubmarine": "swap",
+    "pairs": "quote",
+    "swapStatus": "status"
+  },
+  "BTC_0_1": {
+    "buildTransaction": "addresses",
+    "getAddressLists": "addresses",
+    "getAddresses": "addresses",
+    "signMessage": "sign",
+    "signSwapRefund": "swap",
+    "signTransaction": "sign",
+    "swapRefundKey": "swap-key"
+  },
+  "BTC_NET_0_1": {
+    "addressActivity": "read",
+    "broadcastTransaction": "broadcast",
+    "estimateFees": "read",
+    "getAddressHistory": "read",
+    "getBlockHeight": "read",
+    "getOutspend": "read",
+    "getTransaction": "read",
+    "getUTXOs": "read"
+  },
+  "BTC_PRICE_0_1": {
+    "price": "read"
+  },
+  "CRYPTO_ACCESS_0_1": {
+    "supported": "read"
+  },
+  "CRYPTO_RULES_0_1": {
+    "addressFromKey": "rules",
+    "finish": "rules",
+    "prepare": "rules"
+  },
+  "DATA_GATHERING_0_1": {
+    "fetch": "fetch",
+    "mount": "gather",
+    "read": "gather",
+    "report": "gather"
+  },
+  "ETH_0_1": {
+    "chainId": "addresses",
+    "getAddresses": "addresses",
+    "signMessage": "sign",
+    "signTransaction": "sign",
+    "signTypedData": "sign"
+  },
+  "ETH_NET_0_1": {
+    "blockNumber": "read",
+    "call": "read",
+    "chainId": "read",
+    "estimateGas": "read",
+    "feeHistory": "read",
+    "gasPrice": "read",
+    "getBalance": "read",
+    "getBlock": "read",
+    "getCode": "read",
+    "getLogs": "read",
+    "getProof": "read",
+    "getStorageAt": "read",
+    "getTransaction": "read",
+    "getTransactionCount": "read",
+    "getTransactionReceipt": "read",
+    "maxPriorityFeePerGas": "read",
+    "sendRawTransaction": "broadcast"
+  },
+  "ETH_PRICE_0_1": {
+    "price": "read"
+  },
+  "FACILITATOR_0_1": {
+    "prepare": "prepare",
+    "quote": "quote",
+    "status": "status"
+  },
+  "INTEGRATION_LIST_0_1": {
+    "list": "read"
+  },
+  "IPFS_0_1": {
+    "add": "store",
+    "get": "read",
+    "pin": "store",
+    "pins": "store",
+    "stat": "read",
+    "unpin": "store"
+  },
+  "NAMES_0_1": {
+    "resolve": "resolve"
+  },
+  "NOSTR_0_1": {
+    "getPublicKey": "public-key",
+    "nip44Decrypt": "encrypt",
+    "nip44Encrypt": "encrypt",
+    "signEvent": "sign"
+  },
+  "PASSWORD_0_1": {
+    "listForSite": "list",
+    "remove": "keep",
+    "reveal": "reveal",
+    "save": "keep"
+  },
+  "PAY_0_1": {
+    "request": "request"
+  },
+  "SWARM_0_1": {
+    "get": "read"
+  },
+  "THORNODE_NET_0_1": {
+    "depositStatus": "status",
+    "inboundAddresses": "status",
+    "quote": "quote"
+  },
+  "WEB3_SCORE_0_1": {
+    "websiteScore": "read"
+  },
+  "WIDGETS_0_1": {
+    "list": "list",
+    "move": "place",
+    "place": "place",
+    "remove": "place"
+  }
 }
