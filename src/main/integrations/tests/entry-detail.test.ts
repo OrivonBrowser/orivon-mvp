@@ -5,6 +5,7 @@ import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { entryDetail, optionsFor, verificationOf } from '../entry-detail.js'
 import type { DetailFacts, EntryDetail, ResolvedFacts, SiteCodeGrant } from '../entry-detail.js'
 import { widgetRow } from '../../dashboard/tests/widget-fixtures.js'
+import { aiAgentSource } from '../builtins/ai-agent.js'
 import { ORIGIN, builtIn, grantFor, installed, seeded } from './support.js'
 
 const READ = 'ETH_NET_0_1_READONLY'
@@ -77,8 +78,7 @@ describe('who an integration is and how it connects', () => {
   })
 
   it('gives a built-in that runs a bundle of its own no version of its own, as any built-in has none', () => {
-    const hosted: IntegrationEntry = { ...builtIn('agent', 'ai-agent', 'ai-agent'), principal: 'integration:https://agent.example#agent', declarationHash: 'a'.repeat(64), installedAt: 0 }
-    const detail = detailOf(seeded(hosted), 'builtin:agent')
+    const detail = detailOf(seeded(...aiAgentSource()), 'builtin:orivon-agent')
     expect(detail.update).toEqual({ installedAt: 0 })
     expect(detail.builtIn).toBe(true)
   })
