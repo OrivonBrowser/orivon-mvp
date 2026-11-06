@@ -14,7 +14,8 @@ const KEPT_WORDS: ReadonlyArray<readonly [Ending, string]> = [
   ['may-arrive', 'the network did not show the transaction for three days; it may still arrive, and if it does it is this payment'],
   ['watched-lockup', 'the coins were not on the chain three days after they were last seen; the swap is kept and watched, and the coins are taken back if they appear'],
   ['lockup-refunded', 'a refund signed with this wallet\'s key took the coins of the lockup back; the watch has ended'],
-  ['lockup-spent-elsewhere', 'the coins of the lockup were spent by a transaction that shows neither the preimage of the invoice nor this wallet\'s refund (the service may have taken them another way); the watch has ended']
+  ['lockup-spent-elsewhere', 'the coins of the lockup were spent by a transaction that shows neither the preimage of the invoice nor this wallet\'s refund (the service may have taken them another way); the watch has ended'],
+  ['watched-lockup', 'the coins were not on the chain three days after they were last seen; the swap is kept, but Orivon no longer watches it']
 ]
 
 describe('the code a leg ended with, and the stamp of its intent to send', () => {
@@ -40,6 +41,13 @@ describe('the code a leg ended with, and the stamp of its intent to send', () =>
   it('give a failed leg with other words no end, and a leg that is not failed none either', () => {
     expect(readHeld(written({ failure: 'the swap lapsed before the coins were locked' }), KNOWN)).not.toHaveProperty('ending')
     for (const [, failure] of KEPT_WORDS) expect(readHeld(written({ phase: 'confirming', failure }), KNOWN)).not.toHaveProperty('ending')
+  })
+
+  it('keep the mark of a send that a node showed after the site was told it failed, and refuse any other value of it', () => {
+    expect(readHeld(written({ phase: 'confirming', arrivedLate: true }), KNOWN)).toMatchObject({ phase: 'confirming', arrivedLate: true })
+    expect(readHeld(written({ phase: 'confirming' }), KNOWN)).not.toHaveProperty('arrivedLate')
+    expect(readHeld(written({ phase: 'confirming', arrivedLate: false }), KNOWN)).toBeUndefined()
+    expect(readHeld(written({ phase: 'confirming', arrivedLate: 'yes' }), KNOWN)).toBeUndefined()
   })
 
   it('keep the code over the words when a record has both', () => {

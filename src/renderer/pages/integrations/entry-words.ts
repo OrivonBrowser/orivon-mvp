@@ -28,6 +28,10 @@ export function updateWords (update: EntryDetail['update']): string {
   return update.hash === undefined ? 'Ships with Orivon' : `Version ${shortHash(update.hash)} · ${added}`
 }
 
+/** Why a newer version of the site is not applied, or undefined when none is held back. */
+export const heldBackWords = (update: EntryDetail['update']): string | undefined =>
+  update.heldBack === undefined ? undefined : `A newer version of the site is not applied. ${update.heldBack}`
+
 /** 'Web3 Score L3 · Attila'. */
 export const scoreWords = (score: LevelFact): string => `Web3 Score L${String(score.level)} · ${score.by}`
 

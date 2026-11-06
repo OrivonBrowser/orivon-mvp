@@ -1,6 +1,7 @@
 // The earlier payments that sent a Bitcoin transaction no node shows yet, which the payment sheet names to the person who is about to pay again. A
 // transaction the network has not shown may still be mined, whatever Account or asset pays the next payment. The ledger of sends (`./executors/unresolved-sends.ts`)
 // knows which transactions are held; the payments know whom they paid and for which site.
+import type { LegPhase } from './executors/executor.js'
 import type { StoredPayment } from './in-progress-model.js'
 
 /** One earlier payment that may still arrive. */
@@ -18,6 +19,9 @@ export interface PendingPayment {
   readonly from: string
 }
 
+/** The phases of a leg whose transaction no node showed: the ledger also holds a send a node showed and that is not done, which the network did show. */
+const NOT_SHOWN: readonly LegPhase[] = ['signed', 'broadcast', 'failed']
+
 /** The payments with a step whose Bitcoin transaction is in `held` (the ids the ledger of sends holds), one entry for each such transaction. */
 export function pendingPayments (payments: readonly StoredPayment[], held: ReadonlySet<string>): readonly PendingPayment[] {
   return payments.flatMap((payment) => {
@@ -25,7 +29,7 @@ export function pendingPayments (payments: readonly StoredPayment[], held: Reado
     if (payee === undefined) return []
     return payment.legs.flatMap((stored) => {
       const state = stored.held
-      if (state === undefined || state.network !== 'bitcoin' || !held.has(state.txid)) return []
+      if (state === undefined || state.network !== 'bitcoin' || !held.has(state.txid) || !NOT_SHOWN.includes(state.phase)) return []
       return [{ origin: payment.payer, payee, amount: payment.amount, unit: payment.unit.symbol, txid: state.txid, from: state.from }]
     })
   })

@@ -1,8 +1,10 @@
 // The runner keeps the legs it reads again: a Bitcoin leg's intent to send is on disk before the first send, a payment that keeps a send or a swap is never dropped to make
 // room, and a payment refused for a send that may still be mined reads that send at once, so that one the network now shows goes on.
+import { chmodSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { KEPT_FULL_WORDS } from '../ask-payment.js'
 import { endedAs, UnresolvedSendError } from '../executors/executor.js'
+import { NOT_REPLACING_REFUSAL, UNRESOLVED_REFUSAL } from '../executors/unresolved-sends.js'
 import type { LegState } from '../executors/executor.js'
 import { MAX_PAYMENTS } from '../in-progress-model.js'
 import { heldOf, legOf, NOW, PAYEE, paymentOf, planOf, storedLeg } from './payments-fixture.js'
@@ -49,6 +51,36 @@ describe('the intent to send, kept before the first send of a Bitcoin leg', () =
     run.runner.resume()
     await run.runner.settled()
     expect(run.executor.advanced.map((state) => state.intentAt)).toEqual([NOW - 5_000, undefined])
+  })
+})
+
+describe('the intent to send, when the disk refuses it', () => {
+  it('is restored in memory, so that the next poll sends nothing until the intent is on disk', async () => {
+    const stamped = paymentOf({ id: ID, legs: [storedLeg({ leg: legOf(true), destination: PAYEE, state: 'broadcast', held: bitcoinHeld({ phase: 'signed' }) })] })
+    const probe: { file?: () => ReturnType<ReturnType<typeof launch>['file']>, dir?: string } = {}
+    const onDisk: Array<number | undefined> = []
+    let polls = 0
+    const run = launch([stamped], { advance: (state, call) => {
+      onDisk.push(probe.file?.().payments[0]?.legs[0]?.held?.intentAt)
+      return call > 1 ? { ...state, phase: 'failed', failure: 'the network did not accept the payment' } : { ...state, phase: 'broadcast' }
+    } }, { delay: async () => {
+      polls += 1
+      if (polls === 3 && probe.dir !== undefined) chmodSync(probe.dir, 0o700)
+      await Promise.resolve()
+    } })
+    probe.file = run.file
+    probe.dir = run.dir
+    chmodSync(run.dir, 0o500)
+    try {
+      run.runner.resume()
+      await run.runner.settled()
+    } finally {
+      chmodSync(run.dir, 0o700)
+    }
+    expect(onDisk[0]).toBe(NOW)
+    expect(onDisk.every((intent) => intent !== undefined)).toBe(true)
+    expect(polls).toBeGreaterThanOrEqual(3)
+    expect(run.logs.join('\n')).toMatch(/could not be saved/)
   })
 })
 
@@ -111,8 +143,72 @@ describe('a payment refused for a send that may still be mined', () => {
     if (begun.ok) expect(await begun.outcome).toBe('failed')
     await run.runner.settled()
     const items = run.runner.view().items
-    expect(items.map((item) => item.now).join('\n')).toMatch(/nothing proves what became of it, so this one was not made/)
+    expect(items.map((item) => item.now).join('\n')).toMatch(/has not shown what became of it, and this one could not be made so that only one of the two can be mined, so it was not made/)
     expect(run.runner.problems().map((problem) => problem.reason).sort()).toEqual(['may-arrive', 'send-unresolved'])
     expect(endedAs(unresolvedHeld(), 'may-arrive').ending).toBe('may-arrive')
+  })
+})
+
+describe('a payment refused because the earlier send cannot be replaced', () => {
+  it.each([
+    ['its coins cannot pay this one', UNRESOLVED_REFUSAL],
+    ['the wallet would pay it from other coins', NOT_REPLACING_REFUSAL]
+  ])('keeps a record that tells the person why, with the way out, when %s', async (_name, reason) => {
+    const run = launch([paymentWith(unresolvedHeld())], { start: () => { throw new UnresolvedSendError(false, reason) }, watch: (state) => state })
+    run.runner.resume()
+    await run.runner.settled()
+    const begun = run.runner.begin(planOf([legOf(true)]))
+    if (begun.ok) expect(await begun.outcome).toBe('failed')
+    await run.runner.settled()
+    const refused = run.runner.view().items.find((item) => item.id !== ID)
+    expect(refused).toMatchObject({ status: 'stopped', actions: ['dismiss'] })
+    expect(refused?.now).toMatch(/Dismiss the earlier payment to pay again/)
+    expect(run.runner.problems().map((problem) => problem.reason).sort()).toEqual(['may-arrive', 'send-unresolved'])
+    expect(run.logs.join('\n')).toContain(reason)
+    expect(run.file().payments).toHaveLength(2)
+  })
+})
+
+describe('a send the site was told had failed, shown by a node afterwards', () => {
+  const late = (state: LegState): LegState => { const { failure: _words, ending: _end, ...open } = state; return { ...open, phase: 'confirming', arrivedLate: true } }
+  const paid = (state: LegState): LegState => ({ ...state, phase: 'done', delivered: state.expected.amount })
+
+  it('is kept in the panel with words that say it was paid, not deleted, and the person dismisses it', async () => {
+    const run = launch([paymentWith(unresolvedHeld())], { watch: late, advance: paid })
+    run.runner.resume()
+    await run.runner.settled()
+    expect(run.file().payments).toHaveLength(1)
+    expect(run.file().payments[0]?.legs[0]).toMatchObject({ state: 'done', held: { arrivedLate: true } })
+    const [item] = run.runner.view().items
+    expect(item).toMatchObject({ status: 'done', actions: ['dismiss'] })
+    expect(item?.now).toMatch(/after the site was told it had failed/)
+    expect(run.runner.problems()).toMatchObject([{ paymentId: ID, reason: 'paid-late' }])
+    expect(run.logs.join('\n')).toMatch(/was paid after the site was told it had failed/)
+    expect(run.runner.dismiss(ID)).toBe(true)
+    expect(run.file().payments).toEqual([])
+  })
+
+  it('says, while it is confirming, that it is going on and that the site was told it failed', async () => {
+    const stopper: { stop?: () => void } = {}
+    const run = launch([paymentWith(unresolvedHeld())], { watch: late, advance: (state) => state }, { delay: async () => { stopper.stop?.() } })
+    stopper.stop = () => { run.runner.stop() }
+    run.runner.resume()
+    await run.runner.settled()
+    const [item] = run.runner.view().items
+    expect(item).toMatchObject({ status: 'active' })
+    expect(item?.now).toMatch(/which the site was told had failed/)
+    expect(run.runner.problems()).toMatchObject([{ paymentId: ID, reason: 'paid-late' }])
+  })
+
+  it('is still kept at the next launch, and is not dropped to make room for a new payment', async () => {
+    const paidLate = { ...paymentWith({ ...paid(late(unresolvedHeld())) }), id: idAt(0) }
+    const done = { ...paidLate, legs: paidLate.legs.map(({ stop: _stop, ...leg }) => ({ ...leg, state: 'done' as const })) }
+    const others = Array.from({ length: MAX_PAYMENTS - 1 }, (_, at) => keptAt(at + 1, unresolvedHeld()))
+    const run = launch([done, ...others], { watch: (state) => state })
+    run.runner.resume()
+    await run.runner.settled()
+    expect(run.runner.view().items.some((item) => item.id === idAt(0) && item.status === 'done')).toBe(true)
+    expect(run.runner.begin(planOf([legOf(true)]))).toEqual({ ok: false, reason: 'busy', kept: true })
+    expect(run.file().payments).toHaveLength(MAX_PAYMENTS)
   })
 })

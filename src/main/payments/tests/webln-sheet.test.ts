@@ -62,7 +62,8 @@ function setup (over: { preimage?: string | undefined, holdings?: bigint } = {})
     holdings: async () => [{ asset: BITCOIN_ASSET, balance: over.holdings ?? 1_000_000n }],
     rules: () => ({ rules: () => NO_RULES, ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount === 0n ? 0n : undefined }) }),
     scores: { rate: async (routes) => routes },
-    now: () => NOW
+    now: () => NOW,
+    codeAt: async () => null
   }
   const opens: Opened[] = []
   const begun: ConfirmedPayment[] = []

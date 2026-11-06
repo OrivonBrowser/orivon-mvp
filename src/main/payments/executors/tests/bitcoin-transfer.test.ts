@@ -9,7 +9,7 @@ import { MEMPOOL_GIVE_UP_MS, SEEN_STEP_MS } from '../bitcoin-transfer.js'
 import { MAY_ARRIVE_FAILURE, REFUSAL_GRACE_MS } from '../executor.js'
 import { PortError } from '../ports.js'
 import type { Rig } from './rig.js'
-import { ask, BTC_ADDRESS, BTC_PAYEE, NOW, PAYER, rig } from './rig.js'
+import { ask, BTC_ADDRESS, BTC_PAYEE, fundedCoin, NOW, PAYER, rig } from './rig.js'
 
 const AMOUNT = 250_000n
 
@@ -82,18 +82,19 @@ describe('a Bitcoin transfer', () => {
     expect((await executor.advance(state, r.signal)).phase).toBe('confirming')
   })
 
-  it('waits out a refusal, and fails when the bytes stay unknown after the grace', async () => {
+  it('waits out a refusal of the first send, and gives the leg up as one that may still arrive three days after it when the bytes stay unknown', async () => {
     const r = rig()
     const executor = r.executor()
     const state = await executor.start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal)
     r.btc.world.sendError = new PortError('rejected')
-    expect((await executor.advance(state, r.signal)).phase).toBe('signed')
-    r.clock.now = NOW + REFUSAL_GRACE_MS
-    expect((await executor.advance(state, r.signal)).phase).toBe('signed')
-    r.clock.now += 1
-    expect((await executor.advance(state, r.signal)).phase).toBe('failed')
+    const stamped = await executor.advance(state, r.signal)
+    expect(stamped).toMatchObject({ phase: 'signed', broadcastAt: NOW })
+    r.clock.now = NOW + REFUSAL_GRACE_MS + 1
+    expect((await executor.advance(stamped, r.signal)).phase).toBe('signed')
+    r.clock.now = NOW + MEMPOOL_GIVE_UP_MS + 1
+    expect(await executor.advance(stamped, r.signal)).toMatchObject({ phase: 'failed', ending: 'may-arrive' })
     r.btc.world.confirmations.set(state.txid, 0)
-    expect((await executor.advance(state, r.signal)).phase).toBe('confirming')
+    expect((await executor.advance(stamped, r.signal)).phase).toBe('confirming')
   })
 })
 
@@ -185,6 +186,15 @@ describe('what is checked before a Bitcoin payment is signed', () => {
     await refusal(second.executor().start(await second.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), second.signal))
   })
 
+  it('refuses a signed transaction that spends other coins than the ones the payment was judged on', async () => {
+    const r = rig()
+    r.btc.world.signInputs = () => [`${fundedCoin(2).txid}:0`]
+    expect((await refusal(r.executor().start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal))).reason).toContain('not the payment')
+    const more = rig()
+    more.btc.world.signInputs = (outpoints) => [...outpoints, `${fundedCoin(2).txid}:0`]
+    await refusal(more.executor().start(await more.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), more.signal))
+  })
+
   it('passes a declined signature up and holds nothing', async () => {
     const r = rig()
     r.btc.world.declines = true
@@ -237,15 +247,18 @@ describe('a Bitcoin transfer whose send may have reached the node', () => {
     expect(await executor.advance(tried, r.signal)).toMatchObject({ phase: 'confirming', broadcastAt: NOW + 9 * MINUTE + 50_000 })
   })
 
-  it('stamps nothing for a send the node refused, so the grace still counts from signing', async () => {
+  it('stamps the first send the node refused, as one that may have been made, and counts the grace from it', async () => {
     const r = rig()
     const executor = r.executor()
     const signed = await executor.start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal)
     r.clock.now = NOW + 9 * MINUTE + 50_000
     r.btc.world.sendError = new PortError('rejected')
-    expect(await executor.advance(signed, r.signal)).toEqual(signed)
+    const stamped = await executor.advance(signed, r.signal)
+    expect(stamped).toMatchObject({ phase: 'signed', broadcastAt: NOW + 9 * MINUTE + 50_000 })
     r.clock.now = NOW + 10 * MINUTE + 5_000
-    expect((await executor.advance(signed, r.signal)).phase).toBe('failed')
+    expect(await executor.advance(stamped, r.signal)).toEqual(stamped)
+    r.clock.now = NOW + 9 * MINUTE + 50_000 + REFUSAL_GRACE_MS + 1
+    expect((await executor.advance(stamped, r.signal)).phase).toBe('signed')
   })
 
   it('stamps a send that was not answered at all, as one that may have been made, so that it is never called unsent', async () => {
@@ -309,17 +322,18 @@ describe('a Bitcoin transfer whose send may have reached the node', () => {
     expect(r.btc.world.attempts).toHaveLength(1)
   })
 
-  it('waits a grace after a relaunch even when the stamp of a send cut off at quit was never saved', async () => {
+  it('waits a grace after a relaunch even when the stamp of a send cut off at quit was never saved, and never calls the leg unsent for a refusal after it', async () => {
     const r = rig()
     const signed = await r.executor().start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal)
     r.clock.now = NOW + 21 * MINUTE
     const relaunched = r.executor()
     r.btc.world.sendError = new PortError('rejected')
-    expect(await relaunched.advance(signed, r.signal)).toEqual(signed)
+    const stamped = await relaunched.advance(signed, r.signal)
+    expect(stamped).toMatchObject({ phase: 'signed', broadcastAt: NOW + 21 * MINUTE })
     r.clock.now = NOW + 21 * MINUTE + REFUSAL_GRACE_MS
-    expect((await relaunched.advance(signed, r.signal)).phase).toBe('signed')
+    expect((await relaunched.advance(stamped, r.signal)).phase).toBe('signed')
     r.clock.now += 1
-    expect((await relaunched.advance(signed, r.signal)).phase).toBe('failed')
+    expect((await relaunched.advance(stamped, r.signal)).phase).toBe('signed')
   })
 
   it('waits a grace after a relaunch before it gives up a leg that was signed and not sent', async () => {

@@ -55,6 +55,8 @@ export interface World {
   settled: string[]
   /** The kept swaps: the rig's one. */
   kept: KeptSwap | undefined
+  /** Why the file of swaps is left as it is, as the store says when it could be neither read nor set aside; the swaps are not found then. */
+  blocked: string | undefined
   tip: number | undefined
   rate: number | null
   /** The service's word for the swap; `down` makes the call fail. */
@@ -142,7 +144,7 @@ export function world (over: { network?: 'mainnet' | 'regtest', timeout?: number
   const made = recordOf({ invoice: INVOICE, network: over.network ?? 'mainnet', ...(over.recorded === true ? { refundAddress: FRESH_ADDRESS, refundAddressPath: FRESH_PATH } : {}) }, over.network ?? 'mainnet', timeout)
   const record = over.account === undefined ? made : { ...made, account: over.account }
   return {
-    record, now: NOW, settled: [], kept: record, tip: TIP, rate: 12, word: 'transaction.confirmed', down: false, statusCalls: 0, historyCalls: 0,
+    record, now: NOW, settled: [], kept: record, blocked: undefined, tip: TIP, rate: 12, word: 'transaction.confirmed', down: false, statusCalls: 0, historyCalls: 0,
     coins: [{ txid: FUNDING_TX.txid, index: 0, sats: Number(FUNDS), address: OWN_ADDRESS }], utxos: [], history: [], unmined: [], deposits: [], raws: new Map([[FUNDING_TX.txid, FUNDING_TX.raw]]), confirmations: new Map(), confirmationsDown: false, outspends: new Map(), outspendDown: false, outspendReads: 0, address: OWN_ADDRESS, addressDown: false,
     sent: [], sendError: null, refundConfirmations: 1, lockupSigns: 0, refundSigns: 0, refundPayers: [], refundPsbts: [], refundPayeePaths: [], refundAnswer: 'sign', fresh: over.fresh, freshAsks: 0, taken: 0, rejected: [], freshMode: over.freshMode ?? 'answer', release: undefined, events: [], updates: [], updateFails: false, logs: [], walletKeyAt: () => secp256k1.getPublicKey(REFUND_PRIVATE, true), signedRefund: undefined
   }
@@ -263,6 +265,7 @@ export function rig (over: Parameters<typeof world>[0] & { freshMs?: number } = 
     network: over.network ?? 'mainnet',
     swaps: {
       find: (address) => w.kept !== undefined && w.kept.address === address ? w.kept : undefined,
+      blocked: () => w.blocked,
       settle: (id) => { w.settled.push(id) },
       update: (id, change) => {
         if (w.updateFails) throw new Error('the disk refuses')

@@ -3,7 +3,7 @@
 // and the gatherer follows an IPNS key from there. A DNS name is the exception:
 // its DNSLink values are its records, read here so the walk can try each.
 
-import { ResolutionError } from '../resolution/records.js'
+import { RESOLVER_TITLES, ResolutionError } from '../resolution/records.js'
 import type { ContentPointer, NameRecord } from '../resolution/records.js'
 import type { NameResolver } from '../resolution/providers.js'
 import { dnslinkRecordType } from '../resolution/pointer-text.js'
@@ -75,6 +75,7 @@ async function dnslinkRecords (domain: string, resolveTxt: ResolveTxt, signal: A
 function addressResolver (scheme: AddressScheme, resolveTxt: ResolveTxt): NameResolver {
   return {
     id: `${scheme}-address`,
+    title: RESOLVER_TITLES[scheme],
     namespaces: [`${scheme}:`],
     canonicalName: (name) => spelling(targetOf(scheme, name)),
     async resolve (name, signal = new AbortController().signal): Promise<NameRecord[]> {

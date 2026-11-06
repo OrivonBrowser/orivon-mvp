@@ -1,11 +1,13 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CodeGrantPlan } from '../../../broker/use-contracts.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { INTEGRATION_LIST_CODE } from '../../dashboard/dashboard-commands.js'
 import { deleteSiteData, permissionsStep } from '../delete-site-data.js'
 import type { DeletePlan, IntegrationRemoval } from '../delete-site-data.js'
 import { deleteStepsOf } from '../delete-plan.js'
-import { installBackedDeps, integrationSteps, namedLibraries, sparedCopies } from '../integration-steps.js'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
+import { installBackedDeps, integrationSteps, namedLibraries, noteSparedByKeptRows, sharedLibrariesStep, sparedCopies } from '../integration-steps.js'
 
 // How a Delete spares what stays: the steps the runner builds for the integrations of a site, over fakes. A site added a score
 // and a dashboard (in use as the new tab), the person ticked some of them, and what the plan forgets per site must leave the others whole.
@@ -40,6 +42,10 @@ interface Options {
   readonly release?: 'stays' | 'released' | 'stuck' | 'unfinished'
   /** Whether the site held the list grant when the Delete began (default true). */
   readonly listHeld?: boolean
+  /** What the rows of the site that this build cannot read name (default none). */
+  readonly unread?: { readonly principals: readonly string[], readonly unnamed: boolean }
+  /** Extra principals the IPFS node has files kept for, beside the site's and its three integrations. */
+  readonly keeping?: readonly string[]
 }
 
 function rig (options: Options = {}) {
@@ -61,8 +67,8 @@ function rig (options: Options = {}) {
   })
   const steps = integrationSteps({
     chosen: options.chosen ?? [],
-    integrations: () => ({ entries: () => entries, privateSession: options.privateSession === true }),
-    principalsKeepingFor: () => [ORIGIN, principalOf(SCORE), principalOf(DASH), principalOf(FEED)],
+    integrations: () => ({ entries: () => entries, privateSession: options.privateSession === true, unreadPrincipalsOf: () => options.unread ?? { principals: [], unnamed: false } }),
+    principalsKeepingFor: () => [ORIGIN, principalOf(SCORE), principalOf(DASH), principalOf(FEED), ...options.keeping ?? []],
     forgetCodeFiles,
     connections: () => connections,
     permissionsFailed,
@@ -247,6 +253,87 @@ describe('the list the dashboard in use reads', () => {
   })
 })
 
+describe('what a Delete forgets of an integration whose row this build cannot read', () => {
+  const KEPT = `${ORIGIN}#future`
+
+  it('spares the files and the wallet choices of the principal the row names', async () => {
+    const { plan, forgetCodeFiles, connections } = rig({ unread: { principals: [principalOf(KEPT)], unnamed: false }, keeping: [principalOf(KEPT)] })
+    expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: true, failed: [] })
+    expect(forgetCodeFiles.mock.calls.map(([principal]) => principal)).toEqual([ORIGIN])
+    expect(connections.forget).toHaveBeenCalledExactlyOnceWith(ORIGIN, expect.arrayContaining([principalOf(KEPT), principalOf(SCORE)]))
+  })
+
+  it('forgets no integration of the site when a row names no principal, forgets the site\'s own wallet choices, and says so', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { plan, forgetCodeFiles, connections } = rig({ unread: { principals: [], unnamed: true }, keeping: [principalOf(KEPT)] })
+    expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: true, failed: [] })
+    expect(forgetCodeFiles.mock.calls.map(([principal]) => principal)).toEqual([ORIGIN])
+    expect(connections.forget).not.toHaveBeenCalled()
+    expect(connections.forgetPrincipals).toHaveBeenCalledExactlyOnceWith([ORIGIN])
+    expect(warn).not.toHaveBeenCalled()
+    warn.mockRestore()
+  })
+
+  describe('is noted for the report, once for each Delete of the site', () => {
+    const noted: NewProblem[] = []
+    beforeEach(() => { noted.length = 0; setProblemNoter((problem) => { noted.push(problem); return 'note' }) })
+    afterEach(() => { setProblemNoter(() => undefined) })
+
+    it('when the site holds a row this build cannot read, and not when it holds none', () => {
+      noteSparedByKeptRows({ holdsUnreadable: () => false }, ORIGIN)
+      noteSparedByKeptRows(undefined, ORIGIN)
+      expect(noted).toEqual([])
+      noteSparedByKeptRows({ holdsUnreadable: (origin) => origin === ORIGIN }, ORIGIN)
+      expect(noted).toEqual([{ area: 'integration', code: 'delete-spared', summary: 'A Delete left the libraries, shared copies, files and wallet choices of a site alone because an entry this version of Orivon cannot read may be theirs.', detail: ORIGIN }])
+    })
+
+    it('by the call that opens the Delete, not by its steps: the files and the wallet step say nothing of it each', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const { plan } = rig({ unread: { principals: [], unnamed: true } })
+      expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: true, failed: [] })
+      expect(noted).toEqual([])
+      expect(console.warn).not.toHaveBeenCalled()
+      vi.restoreAllMocks()
+    })
+  })
+
+  it('does the same at every Delete of that site, so the site\'s own choices are never held by the row', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { plan, connections } = rig({ unread: { principals: [], unnamed: true } })
+    expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: true, failed: [] })
+    expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: true, failed: [] })
+    expect(connections.forgetPrincipals.mock.calls).toEqual([[[ORIGIN]], [[ORIGIN]]])
+    expect(connections.forget).not.toHaveBeenCalled()
+    vi.restoreAllMocks()
+  })
+})
+
+describe('the shared libraries a Delete lets go of', () => {
+  const withLibrary = (): IntegrationEntry[] => [...profile(), { ...row(`${ORIGIN}#adder`, 'library', 'adder'), declaration: { type: 'library', id: 'adder', name: 'adder', hash: 'a'.repeat(64) } } as unknown as IntegrationEntry]
+  const stepOf = (held: boolean, forgetSite: (origin: string, spare?: ReadonlySet<string>) => Promise<void>, chosen: readonly string[] = [SCORE, DASH, FEED]) => {
+    const entries = withLibrary()
+    const registry = { entries: () => entries, privateSession: false, holdsUnreadable: () => held }
+    const named = namedLibraries(registry, ORIGIN, [`${ORIGIN}#adder`])
+    return { named, step: sharedLibrariesStep({ integrations: () => registry, libraries: () => ({ forgetSite }), chosen, named }) }
+  }
+
+  it('are let go of by the site, sparing the copies of the libraries the question did not name', async () => {
+    const forgetSite = vi.fn(async () => {})
+    const { named, step } = stepOf(false, forgetSite)
+    expect([...named]).toEqual([`${ORIGIN}#adder`])
+    await step.run(ORIGIN)
+    expect(forgetSite).toHaveBeenCalledExactlyOnceWith(ORIGIN, new Set())
+  })
+
+  it('are named by none and let go of by none while a row this build cannot read may be an integration or a library of the site', async () => {
+    const forgetSite = vi.fn(async () => {})
+    const { named, step } = stepOf(true, forgetSite)
+    expect([...named]).toEqual([])
+    await step.run(ORIGIN)
+    expect(forgetSite).not.toHaveBeenCalled()
+  })
+})
+
 describe('what a Delete asks of the install service', () => {
   it('passes the libraries the person was shown to the removal and to the release, and nothing else of the site', async () => {
     const remove = vi.fn(async () => ({ ok: true as const, bundleReleased: false }))
@@ -273,7 +360,7 @@ describe('what a Delete asks of the install service', () => {
 describe('the libraries a Delete releases and the shared copies it leaves installed', () => {
   const library = (id: string, hash: string): IntegrationEntry => ({ id: `${ORIGIN}#${id}`, origin: ORIGIN, name: id, type: 'library', key: 'library', builtIn: false, state: 'on', declaration: { type: 'library', id, name: id, library: `lib.${id}@1.0.0`, module: 'lib/x.wasm', hash }, widget: undefined }) as unknown as IntegrationEntry
   const withLibraries = (): IntegrationEntry[] => [...profile(), library('adder', 'a'.repeat(64)), library('second', 'b'.repeat(64))]
-  const registry = (entries: IntegrationEntry[], privateSession = false) => ({ entries: () => entries, privateSession })
+  const registry = (entries: IntegrationEntry[], privateSession = false, holdsUnreadable = false) => ({ entries: () => entries, privateSession, holdsUnreadable: () => holdsUnreadable })
   const everyIntegration = [SCORE, DASH, FEED]
 
   it('are every copy while an integration of the site stays, whatever was shown', () => {
@@ -290,6 +377,10 @@ describe('the libraries a Delete releases and the shared copies it leaves instal
     const named = [`${ORIGIN}#adder`, 'https://other.example#foreign', `${ORIGIN}#absent`, SCORE]
     expect([...namedLibraries(registry([...withLibraries(), foreign]), ORIGIN, named)]).toEqual([`${ORIGIN}#adder`])
     expect([...namedLibraries(registry(withLibraries()), ORIGIN, [])]).toEqual([])
+  })
+
+  it('are none named for a site that holds a row this build cannot read, which may be one of its libraries or an integration that uses one', () => {
+    expect([...namedLibraries(registry(withLibraries(), false, true), ORIGIN, [`${ORIGIN}#adder`])]).toEqual([])
   })
 
   it('are none named in a private window, or where the install service has no registry', () => {

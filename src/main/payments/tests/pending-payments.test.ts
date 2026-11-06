@@ -30,4 +30,9 @@ describe('the earlier payments that may still arrive', () => {
     expect(pendingPayments([payment([leg({ state: 'quoted' })])], new Set([TXID]))).toEqual([])
     expect(pendingPayments([payment([leg({ held: held({ network: 'ethereum' }) })])], new Set([TXID]))).toEqual([])
   })
+
+  it('leaves out a send a node showed, which the ledger holds until it is done but the network did show', () => {
+    expect(pendingPayments([payment([leg({ state: 'confirming', held: held({ phase: 'confirming' }) })])], new Set([TXID]))).toEqual([])
+    expect(pendingPayments([payment([leg({ state: 'broadcast', held: held({ phase: 'broadcast' }) })])], new Set([TXID]))).toHaveLength(1)
+  })
 })

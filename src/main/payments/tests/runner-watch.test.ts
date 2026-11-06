@@ -1,7 +1,7 @@
 // A leg that failed because its lockup was not on the chain, and a Bitcoin send the network did not show, are kept: the first is watched at every start and once an hour
 // and goes on to its refund when the coins appear, and both are named by the panel and the problem list until the person dismisses them.
 import { describe, expect, it } from 'vitest'
-import { endedAs, LegError, MAY_ARRIVE_FAILURE, WATCH_INTERVAL_MS } from '../executors/executor.js'
+import { endedAs, LegError, MAY_ARRIVE_FAILURE, NOT_SENT_FAILURE, SUPERSEDED_FAILURE, WATCH_INTERVAL_MS } from '../executors/executor.js'
 import type { LegState } from '../executors/executor.js'
 import { bitcoinHeld, ID, launch, paymentWith, TXID, unresolvedHeld, watchedHeld } from './runner-launch.js'
 
@@ -73,6 +73,7 @@ describe('the watch of a lockup that was given up, driven by the runner', () => 
     ['lockup-spent-elsewhere' as const, /neither the service's claim nor your refund/, 'lockup-spent-elsewhere'],
     ['lockup-refunded' as const, /took the coins sent to the swap at .* back to your wallet/, 'lockup-refunded'],
     ['watch-ended' as const, /no longer reads the chain for its coins/, 'watch-ended'],
+    ['swap-settled' as const, /settled in Orivon's records, so Orivon no longer reads the chain for its coins/, 'swap-settled'],
     ['superseded' as const, /spent by another payment of yours that a block holds/, 'superseded']
   ])('keeps the leg failed as %s, with its own words and problem reason, and no longer watches it', async (ending, words, reason) => {
     const { runner, executor, hour, file, logs } = launch([paymentWith(watchedHeld())], { watch: (state) => endedAs(state, ending) })
@@ -85,6 +86,8 @@ describe('the watch of a lockup that was given up, driven by the runner', () => 
     expect(runner.view().items[0]?.now).toMatch(words)
     expect(runner.view().items[0]?.now).not.toMatch(/keeps watching/)
     expect(runner.view().items[0]?.now).not.toMatch(/the network did not carry a step/)
+    // Each end that is over tells the person what to do: dismiss the note, and where to look.
+    expect(runner.view().items[0]?.ifItStops).toMatch(/Dismiss|dismiss|Your funds are back|nothing is locked|Nothing was taken/)
     expect(logs.join('\n')).not.toMatch(/keeps watching/)
   })
 
@@ -140,7 +143,7 @@ describe('a Bitcoin send the network did not show for three days, kept by the ru
     expect(item?.now).toMatch(/may still arrive, and if it does it is this payment/)
     expect(item?.ifItStops).toMatch(/spends the same coins/)
     expect(runner.problems()).toMatchObject([{ paymentId: ID, reason: 'may-arrive' }])
-    expect(logs.join('\n')).toContain(`Bitcoin transaction ${TXID}`)
+    expect(logs.join('\n')).toContain(`payment ${ID} holds a Bitcoin send that the network did not show for three days`)
     expect(runner.dismiss(ID)).toBe(true)
     expect(executor.released.map((state) => state.txid)).toEqual([TXID])
   })
@@ -169,5 +172,17 @@ describe('a Bitcoin send the network did not show for three days, kept by the ru
     await runner.settled()
     expect(executor.adopted.map((state) => state.ending)).toEqual(['may-arrive'])
     expect(runner.problems()).toMatchObject([{ paymentId: ID, reason: 'may-arrive' }])
+  })
+})
+
+describe('the Bitcoin sends in the file at the start of a launch', () => {
+  it('are all told to the executor, those that ended included, so that no send of an earlier launch is believed as the spender of a coin its leg never had', async () => {
+    const superseded = bitcoinHeld({ failure: SUPERSEDED_FAILURE, ending: 'superseded' })
+    const neverSent = bitcoinHeld({ failure: NOT_SENT_FAILURE, txid: 'ef'.repeat(32) })
+    const ether = { ...paymentWith(bitcoinHeld({ failure: 'the network did not accept the payment', network: 'ethereum', txid: `0x${'ab'.repeat(32)}` })), id: '00000000000000a3' }
+    const { runner, executor } = launch([paymentWith(superseded), { ...paymentWith(neverSent), id: '00000000000000a2' }, ether])
+    runner.resume()
+    await runner.settled()
+    expect(executor.adopted.map((state) => state.txid).sort()).toEqual([TXID, 'ef'.repeat(32)].sort())
   })
 })

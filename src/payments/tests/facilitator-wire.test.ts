@@ -58,6 +58,13 @@ describe('a quote an installed facilitator answers', () => {
     expect(Object.keys(result.quoted.leg)).not.toContain('facilitator')
   })
 
+  it('never reads a network fee the answer states: only the browser\'s own facilitators say what the network charges', () => {
+    const result = read(wire({ network: { kind: 'gas', asset: { standard: 'ETH_0_1', asset: 'ETH' }, amount: '0' }, networkFee: '0' }))
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(Object.keys(result.quoted.leg)).not.toContain('network')
+  })
+
   it('drops a leg for another pair than the one asked, whichever end differs', () => {
     expect(dropped({ from: { standard: 'ETH_0_1', asset: 'USDT' } })).toBe('wrong-pair')
     expect(dropped({ to: { standard: 'ETH_0_1', asset: 'DAI' } })).toBe('wrong-pair')

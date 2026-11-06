@@ -1,10 +1,14 @@
 // What the runner keeps reading for after a leg failed: a Bitcoin lockup whose swap is kept and watched, and a Bitcoin send that may still be mined, which holds back the
 // coins of a new payment until the person dismisses it. Each is read at the start of the launch and every `WATCH_INTERVAL_MS` with no time limit, and a payment that was refused
 // for one of them reads them at once. A payment that keeps one is never dropped to make room for another.
-import { isUnresolvedSend, isWatchedLockup, WATCH_INTERVAL_MS } from './executors/executor.js'
+import { FeeNotCovered, isUnresolvedSend, isWatchedLockup, UnresolvedSendError, WATCH_INTERVAL_MS } from './executors/executor.js'
 import type { LegExecutor, LegState } from './executors/executor.js'
-import type { StoredLeg, StoredPayment } from './in-progress-model.js'
-import { eventForWatchedPhase, stepWatched } from './leg-states.js'
+import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
+import { eventForWatchedPhase, isFinishedState, stepWatched } from './leg-states.js'
+import { feeAssetWords, isLatePaid, isTriedSend } from './payments-view.js'
+
+/** Whether a leg of the payment failed, or every leg is over: nothing more is done for it, and it stays only as a record. */
+export const isEnded = (payment: StoredPayment): boolean => payment.legs.some((leg) => leg.state === 'failed') || payment.legs.every((leg) => isFinishedState(leg.state))
 
 /** Whether the leg failed as a Bitcoin lockup that is kept and watched. */
 export const isWatched = (stored: StoredLeg): boolean => stored.state === 'failed' && stored.held !== undefined && isWatchedLockup(stored.held)
@@ -15,33 +19,78 @@ export const isUnresolved = (stored: StoredLeg): boolean => stored.state === 'fa
 /** Whether the leg is kept and read again after it failed. */
 export const isKept = (stored: StoredLeg): boolean => isWatched(stored) || isUnresolved(stored)
 
-/** Whether the payment keeps a leg that is read again: it stays in the file until the person dismisses it. */
-export const keepsLeg = (payment: StoredPayment): boolean => payment.legs.some(isKept)
+/** Whether the payment keeps a leg that is read again, or the record of one paid late: it stays in the file until the person dismisses it. */
+export const keepsLeg = (payment: StoredPayment): boolean => payment.legs.some((stored) => isKept(stored) || isLatePaid(stored))
+
+/** The reasons a payment ends with that only its record tells the person, so that it stays in the panel though nothing moved. */
+const TOLD_BY_RECORD: ReadonlySet<StopReason> = new Set(['address-held', 'check-failed', 'fee-not-covered', 'send-arrived', 'send-unresolved'])
+
+/** The reason a check refused a payment, for the log, with anything in it that looks like an id or an address left out: the report is sent to people who must not be able to trace a payment. */
+export const refusalLine = (paymentId: string, error: unknown): string =>
+  `[payments] payment ${paymentId}: a check refused it: ${(error instanceof Error ? error.message : 'no reason was given').replace(/\b(?:0x)?[0-9a-fA-F]{16,}\b|\b(?:bc1|tb1|bcrt1)[0-9a-z]{8,}\b/g, '(left out)')}`
+
+/** What a refused leg ends as, with the reason in the log: an earlier send that may still be mined, a fee the address cannot cover (named with the coin it is paid in), or a check that failed. */
+export function refusedAs (error: unknown, payment: StoredPayment, at: number, log: (message: string) => void): StopReason {
+  if (error instanceof UnresolvedSendError) {
+    log(`[payments] payment ${payment.id}: ${error.reason}`)
+    return error.arrived ? 'send-arrived' : 'send-unresolved'
+  }
+  if (error instanceof FeeNotCovered) {
+    log(`[payments] payment ${payment.id}: stopped before anything was sent: ${error.reason}; the network fee is paid in ${feeAssetWords((payment.legs[at] as StoredLeg).leg)}`)
+    return 'fee-not-covered'
+  }
+  log(refusalLine(payment.id, error))
+  return 'check-failed'
+}
+
+/** The payment to drop from a full file to make room for a new one, or undefined (and a line in the log) when every payment in it keeps a send or a swap that is still read: its coins may still be mined or come back. */
+export function roomFor (payments: readonly StoredPayment[], log: (message: string) => void): StoredPayment | undefined {
+  const room = payments.find((payment) => isEnded(payment) && !keepsLeg(payment))
+  if (room === undefined) log(`[payments] a payment was not started: the file holds ${String(payments.length)} payments and each keeps a send or a swap that is still read, so none can be dropped to make room`)
+  else log(`[payments] payment ${room.id} was dropped from the file to make room for a new payment`)
+  return room
+}
 
 /**
- * Tells each executor of what ended a leg that it must go on knowing at this launch: a payout (finished legs included), and a Bitcoin send that may still be mined, which holds
- * back the coins of a new payment. The report gets a line for each such send.
+ * What stays of a payment that ended. Nothing, when it moved nothing or was paid. Its record, until the person dismisses it, when it stopped after funds moved or a
+ * transaction was sent, when it ended for want of an address or for an earlier send from it, and when it was paid after the site was told it failed (`late`): the site may
+ * ask again, and only the record tells the person it was paid.
  */
-export function adoptEnded (payments: readonly StoredPayment[], executorFor: (facilitatorId: string) => LegExecutor | undefined, log: (message: string) => void): void {
+export function recordAfterEnd (payment: StoredPayment, paid: boolean): 'late' | 'kept' | 'none' {
+  if (paid) return payment.legs.some(isLatePaid) ? 'late' : 'none'
+  const moved = payment.legs.some((leg) => leg.held !== undefined || leg.state === 'done' || leg.sent !== undefined)
+  const told = payment.legs.some((leg) => leg.state === 'failed' && leg.stop !== undefined && TOLD_BY_RECORD.has(leg.stop))
+  return moved || told ? 'kept' : 'none'
+}
+
+/**
+ * Tells each executor of what ended a leg that it must go on knowing at this launch: a payout (finished legs included), and every Bitcoin send in the file, those that ended
+ * included. A send that may still be mined holds back the coins of a new payment; one that ended is known so that a node's word that it spent a coin is not believed of a send that
+ * was never shown. The report gets a line for each send that may still be mined.
+ */
+export function adoptEnded (payments: readonly StoredPayment[], executorFor: (facilitatorId: string, paymentId: string) => LegExecutor | undefined, log: (message: string) => void): void {
   for (const payment of payments) {
     for (const stored of payment.legs) {
-      if (stored.held?.payout !== undefined || isUnresolved(stored)) executorFor(stored.leg.facilitator)?.adopt(stored.held as LegState)
-      if (isUnresolved(stored)) log(`[payments] payment ${payment.id} holds Bitcoin transaction ${stored.held?.txid ?? ''} that the network did not show for three days: it may still be mined, and a payment from the same address is built to spend its coins`)
+      if (stored.held?.payout !== undefined || stored.held?.network === 'bitcoin') executorFor(stored.leg.facilitator, payment.id)?.adopt(stored.held)
+      if (isUnresolved(stored)) log(`[payments] payment ${payment.id} holds a Bitcoin send that the network did not show for three days: it may still be mined, and a payment from the same address is built to spend its coins`)
     }
   }
 }
 
-/** A dismissed payment lets go of what it kept: a send that may still be mined no longer holds back the coins of a new payment, and a watched swap is no longer read. */
-export function letGo (payment: StoredPayment, executorFor: (facilitatorId: string) => LegExecutor | undefined, log: (message: string) => void): void {
+/**
+ * A dismissed payment lets go of what it kept: a send that may still be mined, or that was tried and that no node shows yet, no longer holds back the coins of a new payment, and
+ * a watched swap is no longer read.
+ */
+export function letGo (payment: StoredPayment, executorFor: (facilitatorId: string, paymentId: string) => LegExecutor | undefined, log: (message: string) => void): void {
   for (const stored of payment.legs) {
-    if (stored.held === undefined || !isKept(stored)) continue
-    executorFor(stored.leg.facilitator)?.release?.(stored.held)
-    log(`[payments] payment ${payment.id} was dismissed: ${isWatched(stored) ? `the watch of the swap at ${stored.held.expected.to} ends` : `Bitcoin transaction ${stored.held.txid} no longer holds back the coins of a new payment`}`)
+    if (stored.held === undefined || !(isKept(stored) || isTriedSend(stored))) continue
+    executorFor(stored.leg.facilitator, payment.id)?.release?.(stored.held)
+    log(`[payments] payment ${payment.id} was dismissed: ${isWatched(stored) ? 'the watch of its swap ends' : 'its Bitcoin send no longer holds back the coins of a new payment'}`)
   }
 }
 
 export interface SwapWatchContext {
-  readonly executorFor: (facilitatorId: string) => LegExecutor | undefined
+  readonly executorFor: (facilitatorId: string, paymentId: string) => LegExecutor | undefined
   readonly now: () => number
   /** Calls `fire` after `ms` and returns what cancels it. */
   readonly after: (ms: number, fire: () => void) => () => void
@@ -77,7 +126,7 @@ export function createSwapWatch (context: SwapWatchContext): SwapWatch {
   async function watchLeg (id: string, at: number): Promise<void> {
     const stored = find(id)?.legs[at]
     const held = stored?.held
-    const executor = stored === undefined ? undefined : context.executorFor(stored.leg.facilitator)
+    const executor = stored === undefined ? undefined : context.executorFor(stored.leg.facilitator, id)
     if (stored === undefined || held === undefined || executor?.watch === undefined) return
     let next: LegState
     try {
@@ -100,7 +149,7 @@ export function createSwapWatch (context: SwapWatchContext): SwapWatch {
     const { stop: _stopped, ...rest } = now
     const reopened: StoredPayment = { ...payment, legs: payment.legs.map((leg, index) => index === at ? { ...rest, state: stepWatched(event), held: next, since: context.now() } : leg) }
     if (!context.commit(reopened)) { context.restore(payment); return }
-    log(`[payments] payment ${id}: ${event === 'finished' ? 'the watch found the swap paid' : event === 'seen' ? `the network shows Bitcoin transaction ${held.txid}, so the payment goes on` : 'the watch found the coins of the lockup on the chain, and their refund is due'}`)
+    log(`[payments] payment ${id}: ${event === 'finished' ? 'the watch found the swap paid' : event === 'seen' ? 'a node now shows its Bitcoin transaction, which the site was told had failed, so the payment goes on' : 'the watch found the coins of the lockup on the chain, and their refund is due'}`)
     if (event === 'finished') context.settle(reopened)
     else context.start(id)
   }

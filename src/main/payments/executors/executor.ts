@@ -91,6 +91,8 @@ export interface LegState {
   readonly ending?: Ending
   /** When the first send of these bytes was about to be tried, kept on disk before it was: a leg that has this and no `broadcastAt` at a launch may have been sent. */
   readonly intentAt?: number
+  /** Set when a send that was given up as one that may still arrive (`may-arrive`) was shown by a node afterwards: the site was told the payment failed, and the leg goes on to be paid. Its coins stay held until it is `done`. */
+  readonly arrivedLate?: true
   /** What the leg delivered to its destination once `done`, in base units of its `to` asset: what a later leg is quoted against, never the quote. */
   readonly delivered?: string
   /** How far the network's confirmations are, for the line "waiting for 2 of 3 confirmations". */
@@ -183,6 +185,19 @@ export class UnresolvedSendError extends LegError {
 
 export const refuse = (reason: string): never => { throw new LegError('refused', reason) }
 
+/** The words of the refusal for an address that holds less than a leg and its network fee need. */
+export const FEE_NOT_COVERED_WORDS = 'the paying address does not hold enough for this payment and its network fee'
+
+/**
+ * The refusal, before any transaction of the leg, for what the paying address holds being less than the leg and its network fee need at what will be signed. The runner
+ * ends the leg with its own stop reason for it and logs these words, so the person is told that, and not that "a check failed".
+ */
+export class FeeNotCovered extends LegError {
+  constructor () { super('refused', FEE_NOT_COVERED_WORDS) }
+}
+
+export const refuseFee = (): never => { throw new FeeNotCovered() }
+
 export const failed = (state: LegState, failure: string): LegState => ({ ...state, phase: 'failed', failure })
 
 /** A state with no `delivered`: a deposit that is done delivered nothing to the leg's destination, and what it carried is the coins paid in. */
@@ -207,20 +222,23 @@ export const MAY_ARRIVE_FAILURE = 'the network did not show the transaction for 
 export const WATCHED_LOCKUP_FAILURE = 'the coins were not on the chain three days after they were last seen; the swap is kept and watched, and the coins are taken back if they appear'
 
 /** Why a watched lockup is let go: the chain shows its coins spent without the preimage of the invoice and without this wallet's refund, which nothing here can attribute or undo. */
-export const LOCKUP_SPENT_ELSEWHERE_FAILURE = 'the coins of the lockup were spent by a transaction that shows neither the preimage of the invoice nor this wallet\'s refund (the service may have taken them another way); the watch has ended'
+export const LOCKUP_SPENT_ELSEWHERE_FAILURE = 'the coins of the lockup were spent by a transaction that shows neither the invoice\'s preimage nor this wallet\'s refund (a cooperative close by the service looks like this); the watch has ended: look in your wallet\'s activity for returned coins, and ask the swap service if the payee was not paid'
 
 /** Why a watched lockup is let go: a block holds the refund that was signed with this wallet's key, so the coins are back. */
 export const LOCKUP_REFUNDED_FAILURE = 'a refund signed with this wallet\'s key took the coins of the lockup back; the watch has ended'
 
-/** Why a watch ends when its swap is not kept any more or its record does not match the lockup: nothing reads the chain for it. */
-export const WATCH_ENDED_FAILURE = 'the record of the swap is gone or does not match the lockup, so the chain is no longer read for the coins of the lockup; the watch has ended'
+/** Why a watch ends when its swap is not kept any more or its record does not match the lockup: nothing reads the chain for it, and Orivon cannot take the coins back without the record. */
+export const WATCH_ENDED_FAILURE = 'the record of the swap is gone or does not match the lockup, so Orivon can no longer take the coins of the lockup back and the watch has ended: dismiss this payment, and look for the lockup in your wallet\'s activity if you need to follow the coins'
+
+/** Why a watch ends when the record of its swap is settled: the swap's money was already dealt with, so the chain is not read for it again. */
+export const SWAP_SETTLED_FAILURE = 'the swap is settled in Orivon\'s records, so the chain is no longer read for the coins of the lockup and the watch has ended: if the payment was paid or the coins came back, your wallet\'s activity shows it'
 
 /**
  * The ends of a leg that something is done about afterwards, each a fixed code. `superseded`: a coin the send spends was spent by a transaction a block has.
  * `may-arrive`: a send the network did not show for three days, kept and read until it shows. `watched-lockup`: a lockup the chain did not show, whose swap is kept and read.
- * `lockup-refunded`, `lockup-spent-elsewhere` and `watch-ended` are the ends of that watch.
+ * `lockup-refunded`, `lockup-spent-elsewhere`, `watch-ended` and `swap-settled` are the ends of that watch.
  */
-export const ENDINGS = ['superseded', 'may-arrive', 'watched-lockup', 'lockup-refunded', 'lockup-spent-elsewhere', 'watch-ended'] as const
+export const ENDINGS = ['superseded', 'may-arrive', 'watched-lockup', 'lockup-refunded', 'lockup-spent-elsewhere', 'watch-ended', 'swap-settled'] as const
 export type Ending = (typeof ENDINGS)[number]
 
 const ENDING_WORDS: Readonly<Record<Ending, string>> = {
@@ -229,7 +247,8 @@ const ENDING_WORDS: Readonly<Record<Ending, string>> = {
   'watched-lockup': WATCHED_LOCKUP_FAILURE,
   'lockup-refunded': LOCKUP_REFUNDED_FAILURE,
   'lockup-spent-elsewhere': LOCKUP_SPENT_ELSEWHERE_FAILURE,
-  'watch-ended': WATCH_ENDED_FAILURE
+  'watch-ended': WATCH_ENDED_FAILURE,
+  'swap-settled': SWAP_SETTLED_FAILURE
 }
 
 /** The leg failed, as one of the ends that are kept or watched; its words are Orivon's own for that end. */
@@ -237,6 +256,9 @@ export const endedAs = (state: LegState, ending: Ending): LegState => ({ ...stat
 
 /** Whether a failed leg holds a Bitcoin transaction that was sent and may still be mined: one given up after three days. */
 export const isUnresolvedSend = (state: LegState): boolean => state.network === 'bitcoin' && state.phase === 'failed' && state.ending === 'may-arrive'
+
+/** Whether a leg was given up as a send that may still arrive and has been shown by a node since: it is going on, and its coins stay held until it is done. */
+export const isLateArrival = (state: LegState): boolean => state.network === 'bitcoin' && state.arrivedLate === true && (state.phase === 'signed' || state.phase === 'broadcast' || state.phase === 'confirming')
 
 /** Whether a failed leg holds the lockup of a swap that is kept and watched. */
 export const isWatchedLockup = (state: LegState): boolean => state.network === 'bitcoin' && state.phase === 'failed' && state.ending === 'watched-lockup'

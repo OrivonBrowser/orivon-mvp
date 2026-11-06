@@ -7,15 +7,16 @@ import { bytesToHex } from '@noble/hashes/utils.js'
 import { heldDepositDoubt } from '../../../payments/facilitators/thorchain-checks.js'
 import { MAX_OP_RETURN_BYTES } from '../../../payments/facilitators/thorchain-memo.js'
 import { btcRateInBounds, MAX_BTC_FEE_RATE } from '../../../payments/fees.js'
+import { bitcoinCovers, heldCoinsOf } from '../../../payments/network-fee.js'
 import { decodeAddress } from '../../../wallet/btc/btc-address.js'
 import { dataScriptOf } from '../../../wallet/btc/btc-build.js'
 import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
 import { estimateVSize, readPsbt, viewInputsForFee, viewOutputs } from '../../../wallet/btc/psbt-inspect.js'
 import { advanceBitcoin, unshownSend } from './bitcoin-transfer.js'
 import type { ConfirmedLeg, Ending, Graces } from './executor.js'
-import { LegError, refuse, sendRecorded, sentLately } from './executor.js'
+import { LegError, refuse, refuseFee, sendRecorded, sentLately } from './executor.js'
 import type { Coin } from './ports.js'
-import { buildAgainst, heldFor, psbtInputs } from './unresolved-sends.js'
+import { buildAgainst, heldFor, psbtInputs, spendsVetted } from './unresolved-sends.js'
 import type { UnresolvedSends } from './unresolved-sends.js'
 import type { ThorchainPorts } from './thorchain-ports.js'
 import { DEPOSIT_VALID_MS, THORCHAIN_EXECUTOR_ID } from './thorchain-state.js'
@@ -135,7 +136,12 @@ export async function startBitcoinDeposit (deps: BitcoinDepositDeps, input: Conf
   const coins = await ports.btc.coins(from, signal)
   // Before anything is built: an earlier send of these coins whose coin is no longer listed is read again, and a deposit from other coins is not built while it may be mined.
   const held = await heldFor({ btc: ports.btc, ...(deps.unresolved === undefined ? {} : { unresolved: deps.unresolved }) }, from, coins, signal)
-  if (coins.reduce((sum, coin) => sum + BigInt(coin.sats), 0n) < plan.amountSats) return refuse('the paying address does not hold enough for this payment')
+  // The same selection the wallet's build makes, with the vault and the memo's data output the build will be asked for, at the rate it will be asked at, over every coin: a deposit held to
+  // the coins of an earlier send is built from the others when those cannot pay it, and when none can the refusal is the ledger's.
+  const owned = heldCoinsOf(coins)
+  const vault = decodeAddress(plan.vault)
+  if (vault === null) return refuse('the vault is not a Bitcoin address')
+  if (owned === undefined || !bitcoinCovers(owned, plan.amountSats, rate, vault.script, [dataScriptOf(memo)])) return refuseFee()
 
   const { built, pool } = await buildAgainst(coins, held, plan.amountSats, async (spendable) => await ports.buildDeposit([{ address: plan.vault, amountSats: Number(plan.amountSats) }, { data: bytesToHex(memo) }], rate, spendable, payer, signal), (made) => psbtInputs(made.psbt))
   const checked = checkDeposit(built, plan, pool)
@@ -144,7 +150,7 @@ export async function startBitcoinDeposit (deps: BitcoinDepositDeps, input: Conf
   const raw = await ports.sign.bitcoin(built.psbt, payer, signal)
   const read = readSignedBitcoinTransaction(raw)
   const same = read !== null && read.outputs.length === checked.outputs.length && checked.outputs.every((output, at) => read.outputs[at]?.amount === output.amount && sameBytes(read.outputs[at]?.script ?? new Uint8Array(), output.script))
-  if (read === null || !same) throw new LegError('refused', 'the signed transaction is not the payment that was confirmed')
+  if (read === null || !same || !spendsVetted(raw, checked.inputs)) throw new LegError('refused', 'the signed transaction is not the payment that was confirmed')
   return {
     executor: THORCHAIN_EXECUTOR_ID,
     phase: 'signed',
@@ -160,8 +166,8 @@ export async function startBitcoinDeposit (deps: BitcoinDepositDeps, input: Conf
 }
 
 /**
- * One step forward of a Bitcoin deposit the network may not know yet: the steps of a Bitcoin send (`advanceBitcoin`), which stamp a send that timed out, that the node took, or that
- * answered `unavailable`, since any of those may have left. A send the node refused is no send and stamps nothing, so a deposit it keeps refusing is ended unsent a grace after its signature.
+ * One step forward of a Bitcoin deposit the network may not know yet: the steps of a Bitcoin send (`advanceBitcoin`), which stamp a send that timed out, that the node took, that
+ * answered `unavailable`, or that it refused, since any of those may have left. A deposit it keeps refusing is waited on like any send the network does not show.
  */
 export async function advanceBitcoinDeposit (deps: BitcoinDepositDeps, state: ThorchainState, signal: AbortSignal): Promise<ThorchainState> {
   const stepped = await advanceBitcoin({ now: deps.now, graces: deps.graces, btc: deps.ports.btc, sign: deps.ports.sign, ...(deps.unresolved === undefined ? {} : { unresolved: deps.unresolved }) }, state, signal)

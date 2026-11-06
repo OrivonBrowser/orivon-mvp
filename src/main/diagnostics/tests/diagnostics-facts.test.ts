@@ -8,7 +8,7 @@ describe('buildDiagnostics', () => {
   const diagnostics = buildDiagnostics(FACTS)
 
   it('has the groups the notice describes, in order, and nothing else', () => {
-    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'recentCrashes', 'problems'])
+    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'loads', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
     expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'settings'])
@@ -33,6 +33,17 @@ describe('buildDiagnostics', () => {
   it('copies only those fields of an integration\'s reading, so a reader that knows more cannot put a site, a name or an identifier in a report', () => {
     const wider = { row: 'installed', type: 'catalogue', filedBy: 'declaration', outcome: 'no-score', origin: 'https://private.example', name: 'My feed', id: `integration:decl:${'ab'.repeat(32)}`, by: 'My provider' }
     expect(buildDiagnostics({ ...FACTS, integrationScores: [wider] }).integrationScores).toEqual([{ row: 'installed', type: 'catalogue', filedBy: 'declaration', outcome: 'no-score' }])
+  })
+
+  it('states each load that ended as the kind of name, how it went and how long each step took, and nothing the load named or said', () => {
+    expect(diagnostics.loads).toEqual(FACTS.loads)
+    expect(Object.keys(diagnostics.loads[0] ?? {})).toEqual(['namespace', 'outcome', 'ms', 'steps'])
+    expect(Object.keys(diagnostics.loads[0]?.steps[0] ?? {})).toEqual(['stage', 'by', 'state', 'ms'])
+  })
+
+  it('copies only those fields of a load, so a reader that knows more cannot put a name, a page or a line a step said in a report', () => {
+    const wider = { namespace: '.eth', outcome: 'loaded' as const, ms: 10, host: 'vitalik.eth', partition: 'https://vitalik.eth', steps: [{ stage: 'name', by: 'ENS', state: 'done', ms: 10, label: 'Finding where vitalik.eth points', detail: 'Found 2 records' }] }
+    expect(buildDiagnostics({ ...FACTS, loads: [wider] }).loads).toEqual([{ namespace: '.eth', outcome: 'loaded', ms: 10, steps: [{ stage: 'name', by: 'ENS', state: 'done', ms: 10 }] }])
   })
 
   it('copies only those four fields of a reading, so a reader that knows more cannot put it in a report', () => {

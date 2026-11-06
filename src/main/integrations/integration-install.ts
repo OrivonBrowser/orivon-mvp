@@ -28,7 +28,7 @@ export interface IntegrationInstall extends InstallEntryPoints {
   readonly releaseIfLast: (origin: string, known?: ReadonlySet<string>) => Promise<Release>
   /**
    * Tries again the release of every site that is owed one (`releaseIfLast` answered `stuck` or was cut short, or an install was cut short with files pinned for a site that held no row); the sites released. Run at the start, since nothing else asks again.
-   * Nothing is released by what the registry holds, and nothing at all when the rows were not read whole.
+   * Nothing is released by what the registry holds, and nothing of a site whose rows were not read whole: one that holds a row this build cannot read, or any site while a row that names no site is kept.
    */
   readonly releaseLeftovers: () => Promise<string[]>
   /** The look at what the installed integrations came from: a new version, a new publisher. Absent when the build was not given what it needs. */
@@ -79,8 +79,10 @@ export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps
     releaseLeftovers: async () => {
       const released: string[] = []
       const owed = deps.owed
-      if (owed === undefined || deps.integrations.privateSession || !deps.integrations.loadedWhole) return released
+      if (owed === undefined || deps.integrations.privateSession) return released
       for (const origin of owed.list()) {
+        // A site is released only when the rows of the site were read whole: one that holds a row this build cannot read waits for a start that can read it.
+        if (!deps.integrations.loadedWholeFor(origin)) continue
         try {
           if (await releaseIfLastTurn(origin, () => owed.list().includes(origin)) === 'released') released.push(origin)
         } catch (error) {

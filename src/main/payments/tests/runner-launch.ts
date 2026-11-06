@@ -23,7 +23,7 @@ export const paymentWith = (held: LegState) => paymentOf({ id: ID, legs: [stored
 export interface Timer { readonly ms: number, readonly fire: () => void, done: boolean }
 
 /** A runner started over a file that holds `payments`, with the hour's timer in the test's hands. */
-export function launch (payments: ReturnType<typeof paymentOf>[], script: Script = {}) {
+export function launch (payments: ReturnType<typeof paymentOf>[], script: Script = {}, options: { readonly delay?: (ms: number, signal: AbortSignal) => Promise<void> } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'orivon-runner-watch-'))
   writeFileSync(join(dir, IN_PROGRESS_FILE), fileText(payments, []))
   const executor = fakeExecutor('fake', script)
@@ -40,7 +40,7 @@ export function launch (payments: ReturnType<typeof paymentOf>[], script: Script
     ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount }),
     tabIsLive: () => true,
     now: () => NOW,
-    delay: async () => { await Promise.resolve() },
+    delay: options.delay ?? (async () => { await Promise.resolve() }),
     after: (ms, fire) => { const timer: Timer = { ms, fire, done: false }; timers.push(timer); return () => { timer.done = true } },
     log: (message) => { logs.push(message) }
   })
@@ -54,6 +54,6 @@ export function launch (payments: ReturnType<typeof paymentOf>[], script: Script
     await runner.settled()
   }
   const file = (): { payments: Array<{ legs: Array<{ state: string, stop?: string, held?: LegState }> }> } => JSON.parse(readFileSync(join(dir, IN_PROGRESS_FILE), 'utf8'))
-  return { runner, executor, pending, hour, logs, file }
+  return { runner, executor, pending, hour, logs, file, dir }
 }
 
