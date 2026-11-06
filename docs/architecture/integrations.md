@@ -456,10 +456,10 @@ its module, so mempool.space, stored under `BTC_NET_0_1`, is also listed under `
 it provides, so Helios, stored under `ETH_NET_0_1_READONLY`, is also listed under `ETH_NET_0_1`; and a row Orivon
 turned off serves nothing. A row listed under a key it is not stored under is the same row: its name, health, switch and menu act on
 the one stored row, and it has no grip or number, because its place is under its own key. A group no row serves says 'Nobody
-provides this yet'. The detail page of an integration names who answers each of its uses by the same rule, and none when the
-browser answers every group it was granted.
+provides this yet'. The detail page of an integration names who answers each of its uses by the same rule, and reads
+'answered by Orivon' when the browser answers every group it was granted.
 
-Every row says what it uses, on a line of its own that is the same under every type. 'Uses ETH_NET_0_1_READONLY' names the
+Every integration row says what it uses, on a line of its own that is the same under every type that lists integrations; the Extensions cards and the Libraries copies draw their own rows and carry no such line. 'Uses ETH_NET_0_1_READONLY' names the
 code as the row declares it, profile included, when the browser-wide order answers it; 'Uses Spare node' names the
 integration instead when the person chose one for that integration alone and the router honours the choice now. Several uses
 are joined with commas, an optional one ends 'when there is one', and a code the row needs and no row answers reads

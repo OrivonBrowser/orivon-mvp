@@ -263,7 +263,7 @@ export function pageList (
     const health = healthOf(entry)
     const turnedOff = turnedOffOf(entry)
     const note = entry.note ?? accountKeyWords(entry.declaration)
-    const uses = usesFactsOf(entry, entries, usesSource.grantOf(entry), usesSource.browser).map((fact): PageUse => ({
+    const uses = entry.type === 'extension' ? [] : usesFactsOf(entry, entries, usesSource.grantOf(entry), usesSource.browser).map((fact): PageUse => ({
       code: fact.code,
       optional: fact.optional,
       via: fact.via,
