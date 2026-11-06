@@ -21,7 +21,7 @@ const COIN_WORDS: Readonly<Record<string, string>> = { ETH_0_1: 'Ethereum', BTC_
 export type Ask = (spec: QuestionSpec) => Promise<QuestionResult>
 
 export interface CryptoReplaceDeps {
-  readonly service: Pick<IntegrationsService, 'entries' | 'change' | 'privateSession'>
+  readonly service: Pick<IntegrationsService, 'entries' | 'change' | 'privateSession' | 'wouldRefuse'>
   /** Why Orivon turned a row off, if it did. */
   readonly turnedOff: (entry: IntegrationEntry) => boolean
   /** Whether every site connected to the coin keeps its address under the Crypto of `row`: the site that would not or could not be checked, or undefined. */
@@ -67,6 +67,8 @@ export function createCryptoReplace (deps: CryptoReplaceDeps): CryptoReplace {
     // Refused before the question: the answer to a change that cannot be made would be given for nothing.
     const dry = replaceActive(deps.service.entries(), ref)
     if (!dry.ok) return { ok: false, reason: dry.reason }
+    const refusal = deps.service.wouldRefuse((entries) => replaceActive(entries, ref))
+    if (refusal !== undefined) return { ok: false, reason: refusal }
     const { replaced } = dry
     if (isAsked(row) && replaced !== undefined) {
       // Ask first: the Crypto sees the sites' public keys only once the person chose it.

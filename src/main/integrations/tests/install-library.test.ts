@@ -20,7 +20,7 @@ const KEPT = {} as PinRecord
 async function planOf (integrations: readonly Integration[], over: { kept?: boolean, entries?: ReturnType<typeof installed>[], ids?: readonly string[] } = {}): Promise<InstallPlan> {
   const spy = planDeps(manifestRead(integrations), {
     ...(over.kept === true ? { loader: { readManifest: async () => manifestRead(integrations), pinFor: async () => KEPT } } : {}),
-    ...(over.entries === undefined ? {} : { integrations: { entries: () => over.entries!.map((entry) => ({ ...entry, id: `${entry.origin}#${entry.declaration.id}`, name: entry.declaration.name, type: entry.declaration.type, state: 'on', order: 0, principal: null }) as never), privateSession: false, revocationFor: () => undefined } })
+    ...(over.entries === undefined ? {} : { integrations: { entries: () => over.entries!.map((entry) => ({ ...entry, id: `${entry.origin}#${entry.declaration.id}`, name: entry.declaration.name, type: entry.declaration.type, state: 'on', order: 0, principal: null }) as never), privateSession: false, holdsUnreadableId: () => false, roomForRows: () => 1024, blockedFiles: () => [], noteBlocked: () => undefined, revocationFor: () => undefined } })
   })
   const result = await buildInstallPlan(spy.deps, { hintedUrl: ORIGIN, ids: over.ids })
   if (!result.ok) throw new Error(result.refusal.words)
@@ -93,6 +93,20 @@ describe('adding a library', () => {
     expect(keep.mock.calls[0]?.[0]).toEqual({ id: 'lib.add', version: '1.0.0', sha256: HASH })
     expect(keep.mock.calls[0]?.[1]).toBe(ORIGIN)
     expect(await bytesOf(0)).toEqual(Buffer.from(WASM))
+  })
+
+  it('still adds it when the store will not keep the copy, and says why in the log', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const refusing = vi.fn(async (_ref: LibraryRef, _origin: string, _source: { byteLength: number, chunks: AsyncIterable<Uint8Array> }) => ({ ok: false as const, reason: 'blocked' as const }))
+      const made = createRig({ site: { integrations: [scoreDeclaration(), library()], files: { 'lib/add.wasm': WASM } }, libraries: { keep: refusing } })
+      rigs.push(made)
+      expect((await made.runner.install({ hintedUrl: ORIGIN })).outcome).toBe('installed')
+      expect(refusing).toHaveBeenCalledTimes(1)
+      expect(warn).toHaveBeenCalledWith('[libraries] lib.add@1.0.0 was not kept: blocked')
+    } finally {
+      warn.mockRestore()
+    }
   })
 
   it('adds it with no question at all once the site has an integration added, and pins no bundle for it', async () => {

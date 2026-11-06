@@ -5,13 +5,10 @@
 // The paying tab is a live tab of this launch only and is never written: after a restart, and whenever the tab is gone, a signature
 // that is due is asked over the wallet's activity page.
 import { randomBytes } from 'node:crypto'
-import type { Facilitator } from '../../payments/facilitator.js'
-import type { PaymentRules, RuleContext } from '../../payments/rules.js'
 import { isConfirmedPayment } from './confirmed-payment.js'
 import type { ConfirmedPayment } from './confirmed-payment.js'
-import { AddressHeldError, confirmedLeg, GIVEN_UP_FAILURE, LegError, RefundAccountError } from './executors/executor.js'
-import type { LegExecutor, LegState, Payer, PendingStep, SentStep } from './executors/executor.js'
-import type { NonceLedger } from './executors/nonce-ledger.js'
+import { AddressHeldError, confirmedLeg, FeeNotCovered, GIVEN_UP_FAILURE, LegError, RefundAccountError } from './executors/executor.js'
+import type { LegState, Payer, PendingStep, SentStep } from './executors/executor.js'
 import { MAX_ACTIVE, MAX_PAYMENTS, readFile, fileText } from './in-progress-model.js'
 import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
 import { openInProgressStore } from './in-progress-store.js'
@@ -19,54 +16,17 @@ import { eventForPhase, isFinishedState, step } from './leg-states.js'
 import type { RunEvent, RunState } from './leg-states.js'
 import { prepareLater, stopOfWaitingLeg } from './prepare-later.js'
 import { heldSteps, stuckBehind } from './payment-holds.js'
-import { paymentsViewOf } from './payments-view.js'
+import { feeAssetWords, paymentsViewOf } from './payments-view.js'
 import { afterFailedStart, tellsThePerson } from './runner-attempts.js'
 import { problemsOf } from './runner-problems.js'
 import type { Problem } from './runner-problems.js'
-import type { PaymentsView } from '../wallet/wallet-popover-view.js'
+import type { BeginResult, PaymentRunner, RunnerDeps } from './runner-types.js'
 
 export { confirmedPayment, isConfirmedPayment } from './confirmed-payment.js'
 export type { ConfirmedPayment, PaymentPlan } from './confirmed-payment.js'
 export type { Problem } from './runner-problems.js'
 
-export type BeginResult =
-  | { readonly ok: true, readonly id: string, readonly outcome: Promise<'paid' | 'failed'>, /** The transaction id of the last leg once the payment ended, for the receipt a page reads; undefined when it did not end paid. */ readonly txid: Promise<string | undefined>, /** The preimage the last leg ended with when it paid a Lightning invoice, for the receipt of that payment; undefined otherwise. */ readonly preimage: Promise<string | undefined> }
-  | { readonly ok: false, readonly reason: 'private' | 'busy' | 'full' | 'not-confirmed' | 'invalid' | 'no-executor' | 'unwritable' }
-
-export interface RunnerDeps {
-  /** `<userData>/payments`; left out, nothing is kept. */
-  readonly dir?: string
-  readonly privateSession: boolean
-  readonly executorFor: (facilitatorId: string) => LegExecutor | undefined
-  readonly knownExecutors: ReadonlySet<string>
-  readonly facilitatorFor: (facilitatorId: string, origin: string) => Facilitator | undefined
-  readonly rules: () => PaymentRules
-  readonly ruleContext: (unit: StoredPayment['unit']) => RuleContext
-  /** Whether the tab with this web contents id is alive and its page is still on `origin`. */
-  readonly tabIsLive: (sender: number, origin: string) => boolean
-  readonly now: () => number
-  readonly delay: (ms: number, signal: AbortSignal) => Promise<void>
-  /** What the nonce ledger the executors share knows of the transactions that hold an address, and the person's word to let one go; left out, nothing is known of them. */
-  readonly holds?: Pick<NonceLedger, 'holdOn' | 'letGo'>
-  readonly pollMs?: number
-  /** Calls `fire` after `ms` and returns what cancels it; left out, a timer. */
-  readonly after?: (ms: number, fire: () => void) => () => void
-  readonly log?: (message: string) => void
-}
-
-export interface PaymentRunner {
-  begin: (payment: ConfirmedPayment) => BeginResult
-  /** At launch, once a window exists: takes up what the file holds. */
-  resume: () => void
-  view: () => PaymentsView
-  askAgain: (id: string) => boolean
-  dismiss: (id: string) => boolean
-  problems: () => readonly Problem[]
-  onChange: (listener: () => void) => () => void
-  /** Settles when no payment has anything to do until the person or the clock moves. For tests. */
-  settled: () => Promise<void>
-  stop: () => void
-}
+export type { BeginResult, PaymentRunner, RunnerDeps } from './runner-types.js'
 
 type Move = 'next' | 'poll' | 'retry' | 'parked'
 
@@ -179,7 +139,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     refundAccounts.delete(payment.id)
     slow.delete(payment.id)
     // A payment that moved nothing and a payment that was paid leave no record; one that stopped after funds moved or a transaction was sent stays until the person
-    // dismisses it, and so does one that ended for want of an address, which nothing else tells the person.
+    // dismisses it, and so does one that ended for want of an address or for a network fee the address cannot cover, which nothing else tells the person.
     if (isPaid(payment) || !tellsThePerson(payment)) remove(payment.id)
     else if (onlyAddressHeld(payment)) forgetRepeats(payment)
     else changed()
@@ -302,6 +262,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       if (signal.aborted) return 'parked'
       // The ledger already waited as long as it does for an earlier payment from this address to go through: asking again would only wait again, with the person told nothing.
       if (error instanceof AddressHeldError) log(`[payments] a payment was not started: ${error.reason}`)
+      // A fee the address cannot cover is told as that, and the words an executor gave reach the log (and orivon://report) with the coin the fee is paid in.
+      if (error instanceof FeeNotCovered) log(`[payments] a payment stopped before anything was sent: ${error.reason}; the network fee is paid in ${feeAssetWords(stored.leg)}`)
       const ended = afterFailedStart(error, { first: at === 0, sent: sentOf(payment, at), tries, maxTries: MAX_TRIES })
       if (ended.kind === 'retry') return 'retry'
       return ended.kind === 'park' ? park(payment.id, ended.reason) : end(payment, at, ended.reason, ended.event)
@@ -375,6 +337,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       }
       // Signed bytes are held: what is left is sending them again, which is no question to the person and goes on being tried.
       if ((stored.held as LegState).refundHex !== undefined && error instanceof LegError && error.kind === 'unavailable') return 'poll'
+      // A refund the executor refused is due still: what it said reaches the log, for a report to read, since the panel names only that a check failed.
+      if (error instanceof LegError && error.kind === 'refused') log(`[payments] a refund that is due was not signed: ${error.reason}`)
       // A refund the person answered no, or closed, stays due: it is asked again at the next launch or from the panel, never in a loop here.
       return park(payment.id, error instanceof LegError && error.kind === 'refused' ? 'check-failed' : 'waiting-refund')
     }

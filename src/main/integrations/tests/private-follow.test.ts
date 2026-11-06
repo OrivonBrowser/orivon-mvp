@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -136,6 +136,16 @@ describe('a private session following the profile it was copied from', () => {
     const follow = followProfile({ userData: into, integrations: session, log: quiet })
     follow?.check()
     rmSync(from, { recursive: true, force: true })
+    follow?.check()
+    expect(usbOn()).toBe(true)
+    expect(states()).toEqual(['on'])
+  })
+
+  it('says nothing about a source whose installed.json holds no list of rows: that is a file it cannot use, not a profile with no rows', () => {
+    open()
+    const follow = followProfile({ userData: into, integrations: session, log: quiet })
+    follow?.check()
+    writeFileSync(join(from, INTEGRATIONS_DIR, INSTALLED_FILE), '{"version":1}')
     follow?.check()
     expect(usbOn()).toBe(true)
     expect(states()).toEqual(['on'])

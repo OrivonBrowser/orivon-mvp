@@ -171,7 +171,7 @@ describe('an install in a session whose rows were not read whole', () => {
     const owed = createReleasesOwed({ userData: undefined })
     made.script.press = 0
     const stuck = { ...made.bundles, release: async () => { throw new Error('busy') } }
-    const service = serviceOf(made, owed, { bundles: stuck, integrations: { ...made.integrations, loadedWhole: false } })
+    const service = serviceOf(made, owed, { bundles: stuck, integrations: { ...made.integrations, loadedWholeFor: () => false } })
     await service.install({ hintedUrl: ORIGIN }).catch(() => undefined)
     expect(await made.bundles.holdsFiles(ORIGIN)).toBe(true)
     expect(owed.list()).toEqual([])

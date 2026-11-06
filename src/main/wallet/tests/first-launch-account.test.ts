@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { MAIN_ACCOUNT_LABEL, createFirstLaunch } from '../first-launch-account.js'
@@ -71,13 +71,26 @@ describe('a profile that is not at its first start', () => {
     expect(keystore.list()).toEqual([])
   })
 
-  it('a keystore that was moved aside is not a first start either, on that start or the ones after', async () => {
+  it('a keystore this build cannot use is not a first start: nothing is created, and it is left as it is', async () => {
     const made = make()
     mkdirSync(made.walletDir, { recursive: true })
     writeFileSync(join(made.walletDir, KEYSTORE_FILE), 'garbage')
-    expect(await createFirstLaunch({ keystore: made.keystore, privateSession: false, log: quiet }).run()).toEqual({ kind: 'existing', opening: 'set-aside', keyring: true })
+    expect(await createFirstLaunch({ keystore: made.keystore, privateSession: false, log: quiet }).run()).toEqual({ kind: 'existing', opening: 'unreadable', keyring: true })
     expect(walletFiles(made.walletDir).filter((name) => name.startsWith(ASIDE_PREFIX))).toHaveLength(1)
+    expect(readFileSync(join(made.walletDir, KEYSTORE_FILE), 'utf8')).toBe('garbage')
 
+    const later = make({ dir: made.dir, keyring: made.keyring })
+    expect(await createFirstLaunch({ keystore: later.keystore, privateSession: false, log: quiet }).run()).toEqual({ kind: 'existing', opening: 'unreadable', keyring: true })
+    expect(later.keystore.list()).toEqual([])
+    expect(made.keyring.encrypted).toEqual([])
+  })
+
+  it('a keystore the person set aside is not a first start either, on that start or the ones after', async () => {
+    const made = make()
+    mkdirSync(made.walletDir, { recursive: true })
+    writeFileSync(join(made.walletDir, KEYSTORE_FILE), 'garbage')
+    await made.keystore.open()
+    await made.keystore.startAgain()
     const later = make({ dir: made.dir, keyring: made.keyring })
     expect(await createFirstLaunch({ keystore: later.keystore, privateSession: false, log: quiet }).run()).toEqual({ kind: 'existing', opening: 'set-aside', keyring: true })
     expect(later.keystore.list()).toEqual([])

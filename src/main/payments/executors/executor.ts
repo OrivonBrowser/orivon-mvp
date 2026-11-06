@@ -216,6 +216,19 @@ export class RefundAccountError extends LegError {
 
 export const refuse = (reason: string): never => { throw new LegError('refused', reason) }
 
+/** The words of the refusal for an address that holds less than a leg and its network fee need. */
+export const FEE_NOT_COVERED_WORDS = 'the paying address does not hold enough for this payment and its network fee'
+
+/**
+ * The refusal, before any transaction of the leg, for what the paying address holds being less than the leg and its network fee need at what will be signed. The runner
+ * ends the leg with its own stop reason for it and logs these words, so the person is told that, and not that "a check failed".
+ */
+export class FeeNotCovered extends LegError {
+  constructor () { super('refused', FEE_NOT_COVERED_WORDS) }
+}
+
+export const refuseFee = (): never => { throw new FeeNotCovered() }
+
 export const failed = (state: LegState, failure: string): LegState => ({ ...state, phase: 'failed', failure })
 
 /** A state with no `delivered`: a deposit that is done delivered nothing to the leg's destination, and what it carried is the coins paid in. */

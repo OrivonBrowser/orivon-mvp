@@ -71,8 +71,36 @@ it would from its own page, with nothing of its own running or granted.
   integrations left*). When it could not finish, the person is told Orivon tries again at its next start, except for a site that is not on the list below (a library added after the question stays, the entry could not be saved, or there is no list): the person is then told Orivon does not try again at its start, and that deleting the site again tries once more, but only while the site is still listed in Settings, since a library row is shown nowhere and the site leaves the list unless it is pinned. It does so for the sites written down
   as owed a release (`releases-owed.json`: a release that answered stuck or was cut short, from a Delete or from the Integrations page, and an install that was cut short with its files pinned for a site that held no row; an install writes the site down only when it holds no row and the rows were read whole, and takes the entry back before it adds a row of the site, so a library kept alone is not released by it; the list changes in memory only once its file holds the change, and an install of a site that is on the list and cannot come off it is refused, whatever it holds. A Delete releases the libraries the question named, and leaves one added after the question was shown or while the Delete waited its turn. The one case left is a row that cannot be read and is not kept through a save made by a session that did not read the rows whole: the site then holds only its libraries, and closing it takes keeping unreadable rows through a save), and
   never by looking at what the registry holds, since a library added alone from a site kept offline looks the same as a leftover and a
-  registry that did not load looks empty to every site; it does nothing when `installed.json` was not read whole. The words go on the list
+  registry that did not load looks empty to every site; it does nothing for a site whose rows were not read whole. The words go on the list
   when the first list read after the answer no longer shows the site, since its panel goes with it, and are dropped when it still does.
+- A row of `installed.json` this build cannot read (a newer build wrote it, or a hand edit left it) is kept as the file has it and written
+  back in its place by every save, however many there are and however large; it does not count against the 1024 rows the file holds of the rows
+  this build reads and writes (an install that would write a 1025th row of its own is refused, since it would come back as a row nobody can read).
+  A row this build can read keeps the keys it does not know until it is written anew, and gets them back if the row it replaced is put back.
+  Dropping a row would let the first save of a session that could not read it erase the person's integration for good, and a later start that
+  reads whole would judge the releases owed against rows that were gone. The rows are read whole for every site but the ones a kept row names, as
+  long as every item left out was kept and names a site; a row that names no site (no origin, an id that gives none, or an origin that parses to
+  none) may be anyone's and holds every site. A site with such a row is never released, an install refuses the id such a row holds, and a Delete
+  of it names no library, lets go of no shared copy, keeps the files its integrations asked the IPFS node to keep, and forgets no integration principal it
+  cannot tell from the row's: the wallet step forgets the site's own choices and leaves its integrations', the Delete is not reported as failed for
+  it, and it does not write the site down as owed a release, since no start would make it. The Delete says so in the report (`orivon://report`)
+  as one note, and nowhere in its question: the person is not offered a way to remove the kept row in this build.
+- A record of `grants.json` this build cannot read is kept the same way, and only holds: nothing is granted by it, so the broker reads no record for
+  its principal, but its site is never released, the files and wallet choices of the principal it names are never forgotten by a Delete, an
+  install refuses the id it holds, and no second record is written for its principal. It counts against the 1024 records the file holds, the
+  keys of a record this build can read come back with it if it is put back, and its site is read whole under the same rule as a site with a kept
+  row. The bundle it says it runs from stays among the bundles records name, and an install or update that would pin other files for its site is
+  refused. A site never runs on the fly an integration it names, and a Delete does not forget that integration's code grants.
+- A record of the Account (specific) grants file this build cannot read is kept in place and grants nothing: it is never listed or found. A record that names a
+  principal and a site goes with the grant it stands for: revoking it, a Delete of the site, Clear data, taking back the principal's grants and a changed
+  declaration drop it with every readable record of that principal and site (a repeat, one past the limit), so none comes back at the next start, and a new
+  grant for that principal and site replaces it. A record that names no principal or site is not dropped by any of them, since nothing says whose it is, and the
+  log says how many are kept. The wallet's other files keep what they cannot read in place as well: an account of the keystore (its seal is copied, never
+  opened or sealed again; a record of an account the person removes that this build cannot read stays, and the confirmation says so), the pins and flags of
+  the keys held for installed Accounts, and the lines of the signing log. The pins and flag of an Account are forgotten when the person removes the Account,
+  and otherwise only while nothing may be that Account: the origin is read whole, no row without a name stands at it, no record names it, and no copy of an
+  unusable list of installed integrations or grants stands beside the file. The Account whose pins cannot be read is held to no key and is answered by none, so
+  it fails closed, and the Integrations page says why.
 - A kept widget starts over like the site's next visit, since it runs as the site and the site's data is what the Delete removes.
 - The wait for the second press is longer for a site that has rows, and each tick starts it over.
 - A kept extension keeps looking at the site it came from for new versions, as it did before; the site's data being gone does not
