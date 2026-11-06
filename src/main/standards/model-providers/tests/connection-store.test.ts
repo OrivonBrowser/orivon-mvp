@@ -78,6 +78,20 @@ describe('the connections kept', () => {
     expect(store().list()).toEqual([])
   })
 
+  it('keeps the models the service listed again, and when, and refuses a list that is not one', () => {
+    let clock = 1_800_000_000_000
+    const connections = createConnectionStore({ path, now: () => clock })
+    const made = connections.add(draft())
+    if (!made.ok) throw new Error('refused')
+    clock += 60_000
+    const next = { ...model, id: 'gpt-y' }
+    expect(connections.setModels(made.connection.id, [model, next])).toMatchObject({ refreshedAt: clock, models: [model, next] })
+    expect(createConnectionStore({ path, now: () => clock }).list()[0]).toMatchObject({ refreshedAt: clock, addedAt: 1_800_000_000_000, models: [model, next] })
+    expect(connections.setModels(made.connection.id, [model, model])).toBeUndefined()
+    expect(connections.setModels('model-ffffffffffff', [model])).toBeUndefined()
+    expect(connections.get(made.connection.id)?.models).toHaveLength(2)
+  })
+
   it('keeps a private session in memory and writes no file', () => {
     const connections = store({ privateSession: true })
     expect(connections.add(draft()).ok).toBe(true)
