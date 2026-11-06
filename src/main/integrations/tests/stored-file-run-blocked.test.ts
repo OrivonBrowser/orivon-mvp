@@ -34,7 +34,7 @@ const SITE = 'https://pick.eth'
 const stored = (id: string): Record<string, unknown> => ({ declarationId: id, declarationHash: 'a'.repeat(64), name: `Price ${id}`, codes: ['BTC_PRICE_0_1'] })
 
 /** The notes of the run: each file found unusable is told once, in the words of the store that keeps it, and the words of the file layer stay out. */
-const codes = (): string[] => noted.map((note) => note.code)
+const codes = (): Array<string | undefined> => noted.map((note) => note.code)
 
 describe('a file found unreadable in a run', () => {
   it('stays blocked for the update store, which then writes nothing over it; the report has the store\'s own note and no other', () => {
