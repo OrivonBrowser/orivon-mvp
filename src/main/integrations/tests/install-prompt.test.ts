@@ -54,6 +54,22 @@ const model = (items: readonly PromptItem[], badge: PromptModel['score']['badge'
 const pressed = (response: number, chosen?: readonly string[]): QuestionResult =>
   ({ response, checkboxChecked: false, clicked: true, ...(chosen === undefined ? {} : { chosen }) })
 
+describe('the question for an AI agent while AI agents are off', () => {
+  const agent: PromptItem = { ...score, id: 'https://agent.example#helper', name: 'Helper', type: 'ai-agent' }
+
+  it('says that adding it turns AI agents on, naming it, and says nothing of the kind when they are on', () => {
+    const off = describeInstall({ ...model([agent]), turnsAgentsOn: true }).question
+    expect(off.message).toBe('Helper from https://score.example will be used by your browser for every site. AI agents are off in your browser, and adding Helper turns them on.')
+    expect(describeInstall({ ...model([agent]), turnsAgentsOn: false }).question.message).toBe('Helper from https://score.example will be used by your browser for every site.')
+    expect(describeInstall(model([agent])).question.message).not.toContain('turns them on')
+  })
+
+  it('says it for a list that holds an agent, without naming one among several', () => {
+    const several = describeInstall({ ...model([agent, score]), turnsAgentsOn: true }).question
+    expect(several.message).toBe('These will be used by your browser for every site. AI agents are off in your browser, and adding an AI agent turns them on.')
+  })
+})
+
 describe('the question for one integration', () => {
   const content = describeInstall(model([score]))
   const { question } = content

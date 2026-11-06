@@ -29,6 +29,8 @@ interface World {
   readonly cleared: string[]
   readonly resumed: ReturnType<typeof vi.fn>
   readonly testing: Set<string>
+  /** The person's switch for AI agents, which a test turns off to see an agent's host leave. */
+  readonly agents: { on: boolean }
   readonly start: (principal?: string) => ReturnType<HostPool['acquire']>
 }
 
@@ -40,7 +42,8 @@ function world (seed: (rows: Row[]) => void = () => {}): World {
   const forks = forkRig()
   const cleared: string[] = []
   const testing = new Set<string>()
-  const isOn = (principal: string): boolean => testing.has(principal) || integrationNotOff(rows, principal)
+  const agents = { on: true }
+  const isOn = (principal: string): boolean => testing.has(principal) || integrationNotOff(rows, principal, agents.on)
   const attached: { hub?: ChannelHub } = {}
   const pool = createHostPool({
     privateSession: false,
@@ -62,7 +65,7 @@ function world (seed: (rows: Row[]) => void = () => {}): World {
   attached.hub = hub
   const resumed = vi.fn()
   const off = createOffSwitch({ pool, installed: () => rows.flatMap((r) => r.principal === undefined ? [] : [r.principal]), isOn, resumed, log: () => {} })
-  return { rows, pool, hub, off, forks, cleared, resumed, testing, start }
+  return { rows, pool, hub, off, forks, cleared, resumed, testing, agents, start }
 }
 
 /** What the document of a host answered to request `id`. */
@@ -77,19 +80,26 @@ const callCode = async (w: World, id: number, host = 0): Promise<unknown> => {
 
 describe('an integration is not off unless it has rows and all of them are off', () => {
   it('reads the rows of the integration only, and never a built-in', () => {
-    expect(integrationNotOff([row(NODE, 'on')], NODE)).toBe(true)
-    expect(integrationNotOff([row(NODE, 'off'), row(NODE, 'ask')], NODE)).toBe(true)
-    expect(integrationNotOff([row(NODE, 'off'), row(NODE, 'off')], NODE)).toBe(false)
-    expect(integrationNotOff([row(NODE, 'off')], OTHER_NODE)).toBe(true)
-    expect(integrationNotOff([row(NODE, 'off', true)], NODE)).toBe(true)
-    expect(integrationNotOff([], NODE)).toBe(true)
+    expect(integrationNotOff([row(NODE, 'on')], NODE, true)).toBe(true)
+    expect(integrationNotOff([row(NODE, 'off'), row(NODE, 'ask')], NODE, true)).toBe(true)
+    expect(integrationNotOff([row(NODE, 'off'), row(NODE, 'off')], NODE, true)).toBe(false)
+    expect(integrationNotOff([row(NODE, 'off')], OTHER_NODE, true)).toBe(true)
+    expect(integrationNotOff([row(NODE, 'off', true)], NODE, true)).toBe(true)
+    expect(integrationNotOff([], NODE, true)).toBe(true)
   })
 
   it('counts an AI agent that is not the one in use as off, since an idle agent never runs', () => {
-    expect(integrationNotOff([row(NODE, 'on', false, 'ai-agent')], NODE)).toBe(true)
-    expect(integrationNotOff([row(NODE, 'idle', false, 'ai-agent')], NODE)).toBe(false)
-    expect(integrationNotOff([row(NODE, 'off', false, 'ai-agent')], NODE)).toBe(false)
-    expect(integrationNotOff([row(NODE, 'idle', false, 'crypto')], NODE)).toBe(true)
+    expect(integrationNotOff([row(NODE, 'on', false, 'ai-agent')], NODE, true)).toBe(true)
+    expect(integrationNotOff([row(NODE, 'idle', false, 'ai-agent')], NODE, true)).toBe(false)
+    expect(integrationNotOff([row(NODE, 'off', false, 'ai-agent')], NODE, true)).toBe(false)
+    expect(integrationNotOff([row(NODE, 'idle', false, 'crypto')], NODE, true)).toBe(true)
+  })
+
+  it('counts the agent in use as off while the switch for AI agents is off, and no other type', () => {
+    expect(integrationNotOff([row(NODE, 'on', false, 'ai-agent')], NODE, false)).toBe(false)
+    expect(integrationNotOff([row(NODE, 'idle', false, 'ai-agent')], NODE, false)).toBe(false)
+    expect(integrationNotOff([row(NODE, 'on', false, 'network-node')], NODE, false)).toBe(true)
+    expect(integrationNotOff([row(NODE, 'on', false, 'crypto')], NODE, false)).toBe(true)
   })
 })
 
@@ -140,6 +150,27 @@ describe('switching an integration off, or Orivon turning it off', () => {
     expect((await w.start()).ok).toBe(false)
 
     w.rows[0] = row(NODE, 'on', false, 'ai-agent')
+    w.off.settle()
+    await later()
+    expect(w.resumed).toHaveBeenCalledWith(NODE)
+    expect((await w.start()).ok).toBe(true)
+  })
+
+  it('puts the host of the agent in use to sleep when the switch for AI agents is turned off, and starts none until it is on again', async () => {
+    const w = await readyWorld()
+    w.rows[0] = row(NODE, 'on', false, 'ai-agent')
+    w.off.settle()
+    await later()
+    expect(w.pool.live()).toEqual([NODE])
+
+    w.agents.on = false
+    w.off.settle()
+    await later()
+    expect(w.pool.live()).toEqual([])
+    expect(w.cleared).toEqual([])
+    expect((await w.start()).ok).toBe(false)
+
+    w.agents.on = true
     w.off.settle()
     await later()
     expect(w.resumed).toHaveBeenCalledWith(NODE)

@@ -1,6 +1,7 @@
 // IPFS_0_1 and IPFS_0_2 answered by the IPFS node Orivon ships, in the space of the caller that asked. Keeping files (add, pin,
 // unpin, pins) and importing a folder is answered `unavailable` wherever the node does not keep them: the host says so, this
-// provider passes it on. A pin's size is 0 when the node does not report one.
+// provider passes it on. A pin's size is 0 when the node does not report one. Showing a kept folder in a preview tab is the
+// browser's alone and not asked of this provider (`./ipfs-preview.ts`).
 
 import { fail } from '../../../broker/errors.js'
 import { carRoot } from '../../../protocols/ipfs/car-root.js'

@@ -45,6 +45,12 @@ export interface CodeProvider {
   readonly groups?: Readonly<Record<string, readonly string[]>>
   /** How the person pays for its answers; absent, nothing the router needs to weigh. */
   readonly billing?: Billing
+  /**
+   * For a metered group, what each call of this provider is counted for beyond what the request holds, in the unit of the group's meter: the instructions and
+   * framing a provider adds that the caller never sees (a program's own system prompt, a service's prompt for tools). A call that ends without the provider's
+   * report counts it besides the request's bound. Absent, nothing.
+   */
+  readonly meterOverhead?: number
   call (code: string, fn: string, args: readonly unknown[], context: ProviderContext): Promise<unknown>
 }
 
@@ -105,6 +111,11 @@ export interface StandardRouter extends StreamingUseRouter {
   callInternal (principal: Principal, code: string, fn: string, args: readonly unknown[], options: InternalCallOptions): Promise<unknown>
   /** `callInternal` for a function that streams its result, as `UseRouter.stream` is for a page; `options.signal` is the asker's. */
   streamInternal (principal: Principal, code: string, fn: string, args: readonly unknown[], options: InternalCallOptions): Promise<RoutedStream>
+  /**
+   * Ends every call `principal` has in flight, streams included, as if its asker had left: each answers `closed`, and the provider
+   * working on it is told. Returns how many it ended. Calls made after this one are not affected.
+   */
+  cancelCallsOf (principal: Principal): number
   /** The page-facing door, which holds nothing but `hasProvider`, `call` and `stream`. */
   readonly forBroker: StreamingUseRouter
 }

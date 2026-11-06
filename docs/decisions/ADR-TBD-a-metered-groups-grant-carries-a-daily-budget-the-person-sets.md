@@ -21,7 +21,8 @@ past it.
   gets the default. The browser's own principals are not budgeted. A budget that only sites carry is bypassed through a
   site's own integration, which is granted the codes it uses when it is installed.
 - **Where the count comes from.** The browser reads the provider's reported usage from the final result and adds it to
-  the (holder, code, group) total for the day. Two cases are counted in full, at the call's own bound:
+  the (holder, code, group) total for the day. Two cases are counted in full, at the most the call could have used (the
+  call's bound and its input, below):
   - a final result with no usage, or a malformed one;
   - a stream that is cut off or cancelled.
 
@@ -105,3 +106,39 @@ Where the build proved a bound of the draft wrong or too thin:
   always be reached.
 - **The report counts budget changes by kind of holder** (site, integration, extension), for this run, and never a
   holder or a number.
+- **A call with no report counts an upper bound, input included.** The bound of the request alone let a site that sets
+  `maxOutputTokens: 1`, sends up to 1 MiB and cancels after the first item spend the person's provider for the whole
+  input and count one token. The count is now the most the call could have used:
+  - **the output bound**, as before, and a provider answers no more than it: a request that names no limit is answered
+    with at most the meter's `boundDefault` (8,192), where it was answered up to the model's own limit and counted 8,192;
+  - **the input**, which the meter names (`input: { arg, perBlob }`): a token for each byte of the argument written as
+    JSON, since a token of any model covers at least one byte of text and the names and separators stand for the framing a
+    provider writes around each message, and `perBlob` for each run of bytes in it, an image, whatever its length;
+  - **what the provider adds**, which it declares (`meterOverhead` on the provider, in the meter's unit), added while that
+    provider is the one asked;
+  - **never less than the last running total the stream delivered**: a stream item that holds the `used` fields is the
+    provider speaking, so it is a floor. A call with a final report still counts the report, unchanged.
+- **The ceiling for one image, 50,000, is the largest figure any documented provider charges** and is *provisional*. A
+  call with images that ends with no report is therefore counted generously (three images are 150,000 of the default
+  200,000 a day); a person who sees that raises the budget. What would settle it: the pixel dimensions read from the
+  image's header give the cost of each image tightly, and a provider could declare its own ceiling; either narrows the
+  count without letting it fall below what a provider could bill.
+- **Figures behind the image ceiling and the overhead**, read from each vendor's documentation:
+
+  | Provider | Charged for one image | Source |
+  |---|---|---|
+  | Anthropic, Claude 4.7 and later | at most 4,784 visual tokens (long edge 2,576 px, 28 px patches); all other models 1,568 | platform.claude.com, Vision, "Resolution and token cost" |
+  | OpenAI, tile-based models | `gpt-4o`, `gpt-4.1`: 85 + 170 per 512 px tile, at most 8 tiles, 1,445; `gpt-5` and `gpt-5.1`: 70 + 140 per tile, 1,190; `o1`, `o3`: 1,275; `gpt-4o-mini`: 2,833 + 5,667 per tile, **48,169** | developers.openai.com, Images and vision, "Calculating costs" (the maxima follow from the sizing rules) |
+  | OpenAI, patch-based models | 32 px patches times a multiplier (1.2 for `gpt-5.2` to `gpt-5.5`, 1.62 for `gpt-4.1-mini`): 2,500 patches at `high`, 10,000 at `original`, 12,000 tokens at most; an image over 30,000 patches is rejected, so 36,000 | same page |
+  | Google Gemini | 258 for an image of 384 px or less, 258 per 768 px tile above; Gemini 3 and later 1,120 at `high` and 2,240 at `ultra_high` | ai.google.dev, Image understanding and Media resolution |
+  | xAI | not stated (images of up to 20 MiB, no limit on their number) | docs.x.ai, Image understanding |
+  | OpenRouter, Ollama, other servers | whatever the model behind them charges | no figure of its own |
+
+  | Added to every call | Tokens | Source |
+  |---|---|---|
+  | Anthropic's prompt for tools | 286 to 675 with `tool_choice` auto or none, up to 804 with `any` or `tool` (Claude Opus 4.7) | platform.claude.com, Tool use, "Pricing" |
+  | A program's own system prompt | 609 with a minimal prompt and no tools, about 3,500 with its default | measured on the program the Claude provider runs |
+  | The framing of a message or a part | a few tokens each | covered by the weight of the request |
+
+  The figures were read on 2026-11-06. The overhead of the hosted services is 1,000; a provider that runs a program
+  declares what it measured.

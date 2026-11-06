@@ -16,7 +16,8 @@
         "unit": "tokens",
         "used": ["usage.tokens"],
         "bound": "request.maxTokens",
-        "boundDefault": 10
+        "boundDefault": 10,
+        "input": { "arg": "request", "perBlob": 1000 }
       }
     }
   },
@@ -89,8 +90,10 @@
               "report": { "kind": "integer", "min": 0, "max": 1000 },
               "maxTokens": { "kind": "integer", "min": 1, "max": 1000 },
               "items": { "kind": "integer", "min": 1, "max": 1000 },
-              "everyMs": { "kind": "integer", "min": 1, "max": 10000 }
-            }
+              "everyMs": { "kind": "integer", "min": 1, "max": 10000 },
+              "pad": { "kind": "string", "maxLength": 100000 }
+            },
+            "optional": ["pad"]
           }
         }
       ],
@@ -110,7 +113,7 @@
     }
   },
   "behaviour": {
-    "text": "free answers 1 and spends nothing; spend answers with the tokens its request says to report; silent answers without saying how many tokens it used; stream streams that many words, one every so many milliseconds, and ends with the tokens its request says to report.",
+    "text": "free answers 1 and spends nothing; spend answers with the tokens its request says to report; silent answers without saying how many tokens it used; stream streams that many words, one every so many milliseconds, and ends with the tokens its request says to report; its request may carry a pad of text, which is only input. A call with no report counts the bound of its request and its input, a token for each byte of the request.",
     "vectors": []
   }
 }

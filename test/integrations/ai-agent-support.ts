@@ -1,5 +1,7 @@
 // What the specs of an AI agent share: the two sites that each offer one agent, how they are served, and how an agent is added from
 // one of them through the install the test build exposes.
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { ElectronApplication } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { startRig } from '../web3/app-update-support.js'
@@ -43,4 +45,13 @@ export async function addFrom (app: ElectronApplication, origin: string): Promis
   await app.evaluate((_, url) => {
     (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string) => void } }).__orivonDevIntegrationInstall.install(url)
   }, `${origin}/`)
+}
+
+/** What the profile's settings file holds under `key` now, or undefined while it holds nothing. */
+export function storedSetting (userData: string, key: string): unknown {
+  try {
+    return (JSON.parse(readFileSync(join(userData, 'settings.json'), 'utf8')) as { values?: Record<string, unknown> }).values?.[key]
+  } catch {
+    return undefined
+  }
 }

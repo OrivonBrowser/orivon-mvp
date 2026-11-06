@@ -93,6 +93,12 @@ export const notRunnable = (type: IntegrationType): Refusal =>
 export const noPage = (name: string): Refusal =>
   refusal('no-page', `${name} names no page to run, so it cannot be added.`)
 
+export const noAgentPanel = (name: string): Refusal =>
+  refusal('no-page', `${name} names no page to ask it through, so it could not be opened and cannot be added.`)
+
+export const agentPanelOutside = (name: string, panel: string): Refusal =>
+  refusal('no-page', `${name} names ${panel} as the page to ask it through, which is not a file of its own site, so it cannot be added.`)
+
 export const pageHostedContentRecords = (name: string): Refusal =>
   refusal('not-runnable', `${name} gathers IPFS or Swarm content from a page, and Orivon checks that content itself: it can add only a source that serves it from an address, or one that gathers Arweave or magnet records.`)
 

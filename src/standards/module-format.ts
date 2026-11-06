@@ -37,6 +37,14 @@ export type MeterUnit = typeof METER_UNITS[number]
 /** The most paths a meter may list for what a call used, the deepest a path may go, and the largest number a meter or a budget may state. */
 export const METER_LIMITS = { maxUsedPaths: 4, maxPathDepth: 6, maxAmount: 1_000_000_000 } as const
 
+/** What a call counts for besides the bound on what it may produce, when it ends without a report: the argument it was asked with. */
+export interface MeterInput {
+  /** The name of the argument that holds the call's input. */
+  readonly arg: string
+  /** What each run of bytes in that argument (an image) counts as, whatever its length: the most any provider the browser connects charges for one. */
+  readonly perBlob: number
+}
+
 /**
  * How the browser counts what a call of a group used against the daily budget the person set for that group. A path is field names
  * joined by dots: `usage.inputTokens` is the field `inputTokens` of the object in `usage`. Every function of the group is counted
@@ -44,12 +52,20 @@ export const METER_LIMITS = { maxUsedPaths: 4, maxPathDepth: 6, maxAmount: 1_000
  */
 export interface MeterSpec {
   readonly unit: MeterUnit
-  /** Paths from the final result of a function to whole-number fields; what the provider reports is their sum. A path whose field is absent adds nothing, and a result with none of them counts as no report. */
+  /**
+   * Paths from the final result of a function to whole-number fields; what the provider reports is their sum. A path whose field is absent adds nothing, and a result with none of them counts as no report.
+   * A stream item that holds them is a running total of the call so far: the largest one a call delivered is the least it counts, whatever ends it.
+   */
   readonly used: readonly string[]
-  /** The path to the field of the request that holds the most the call may use; its first name is the argument's. A call with no report, or one that is cut off, counts as this much. */
+  /** The path to the field of the request that holds the most the call may produce; its first name is the argument's. */
   readonly bound: string
   /** What such a call counts as when the request leaves `bound` out. */
   readonly boundDefault: number
+  /**
+   * A call with no report, or one that is cut off, counts as `bound` plus its input: one for each byte of the argument written as JSON, `perBlob` for each
+   * run of bytes in it, and what the provider declares it adds to every call. Absent, it counts as `bound` alone.
+   */
+  readonly input?: MeterInput
 }
 
 export interface GroupSpec {
