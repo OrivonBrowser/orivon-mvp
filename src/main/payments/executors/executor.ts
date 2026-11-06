@@ -35,10 +35,13 @@ export interface ConfirmedLeg {
   readonly prepared: PreparedLeg
   readonly destination: string
   readonly payer: Payer
-  /** Told `true` while the leg waits for an earlier payment from its address to be sent and `false` when it stops, so the runner words the leg's state meanwhile. */
+  /** Told `true` while the leg waits for an earlier payment from its address to go through and `false` when it stops, so the runner words the leg's state meanwhile. */
   readonly waiting?: (waiting: boolean) => void
-  /** Told when the leg sends a transaction ahead of the one it returns (or tries to, and cannot tell whether the network took it), before it waits on its receipt. */
-  readonly sent?: (step: SentStep) => void
+  /**
+   * Told what the leg has sent ahead of the one it returns, `undefined` when nothing: before each such send (a quit or a crash inside a send whose outcome is not
+   * known leaves the record), and again when the network refused it. False when the record could not be kept; the leg then sends nothing. `reportSent` makes the calls.
+   */
+  readonly sent?: (step: SentStep | undefined) => boolean
   readonly [CONFIRMED]: true
 }
 
@@ -48,6 +51,29 @@ export function confirmedLeg (input: Omit<ConfirmedLeg, typeof CONFIRMED>): Conf
 }
 
 export const isConfirmedLeg = (value: unknown): value is ConfirmedLeg => typeof value === 'object' && value !== null && (value as Record<symbol, unknown>)[CONFIRMED] === true
+
+/** What a leg tells the runner of the transactions it sends ahead of its own, kept as the leg goes (`ConfirmedLeg.sent`). */
+export interface SentReport {
+  /** Before a send. False when the record could not be kept: the record is as it was, and nothing is sent. */
+  announce: (step: SentStep) => boolean
+  /** The network took the send, or its outcome is not known: the record keeps it. */
+  went: (step: SentStep) => void
+  /** The network did not take the send that was announced: the record says again what went out before it. */
+  refused: () => void
+}
+
+export function reportSent (sent: ConfirmedLeg['sent']): SentReport {
+  let before: SentStep | undefined
+  return {
+    announce: (step) => {
+      if (sent === undefined || sent(step)) return true
+      sent(before)
+      return false
+    },
+    went: (step) => { before = step },
+    refused: () => { sent?.(before) }
+  }
+}
 
 /** `refund-pending`: funds are locked and come back only by the person's own refund signature (`LegExecutor.refund`). `refunded`: they came back. */
 export type LegPhase = 'signed' | 'broadcast' | 'confirming' | 'done' | 'failed' | 'refund-pending' | 'refunded'
@@ -141,13 +167,13 @@ export class LegError extends Error {
   constructor (readonly kind: LegErrorKind, readonly reason: string) { super(reason) }
 }
 
-/** Why a payment waits for an address that another payment has not sent from yet (signed and held, or still being made), in Orivon's own words. */
-export const HELD_UNSENT_WORDS = 'an earlier payment from this address was not sent yet'
+/** Why a payment waits for an address that another payment has not finished with (signed and held, sent and not in a block, or still being made), in Orivon's own words. */
+export const HELD_UNSENT_WORDS = 'an earlier payment from this address had not gone through yet'
 
 /**
- * A payment could not begin because an earlier one from its address was still not sent after the longest the ledger waits for it, whether that one was held
- * signed and unsent or its turn was still under way: nothing of this leg was signed. The runner ends a first leg with its own reason, keeps its record and logs why, and parks a later one, so the person is told why and
- * not that the network failed.
+ * A payment could not begin because an earlier one from its address had still not gone through after the longest the ledger waits for it, whether that one was
+ * held signed and unsent, sent and not in a block, or its turn was still under way: nothing of this leg was signed. The runner ends a first leg with its own
+ * reason, keeps its record and logs why, and parks a later one, so the person is told why and not that the network failed.
  */
 export class AddressHeldError extends LegError {
   constructor () { super('unavailable', HELD_UNSENT_WORDS) }

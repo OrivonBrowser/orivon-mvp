@@ -18,6 +18,7 @@ import { eventForPhase, isFinishedState, step } from './leg-states.js'
 import type { RunEvent, RunState } from './leg-states.js'
 import { prepareLater, stopOfWaitingLeg } from './prepare-later.js'
 import { paymentsViewOf } from './payments-view.js'
+import { afterFailedStart, tellsThePerson } from './runner-attempts.js'
 import { problemsOf } from './runner-problems.js'
 import type { Problem } from './runner-problems.js'
 import type { PaymentsView } from '../wallet/wallet-popover-view.js'
@@ -88,7 +89,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   const unreadable: string[] = inert ? [] : [...store.loaded.unreadable, ...(store.loaded.whole ? ['the whole file'] : [])]
   const unreadableSince = deps.now()
   const parked = new Map<string, StopReason>()
-  /** The payments whose current leg waits for an earlier payment from its address to be sent. */
+  /** The payments whose current leg waits for an earlier payment from its address to go through. */
   const addressWaits = new Set<string>()
   /** The Account a parked refund waits for, by payment id, when the swap kept its name. */
   const refundAccounts = new Map<string, string>()
@@ -117,6 +118,10 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   }
 
   const withLeg = (payment: StoredPayment, at: number, change: Partial<StoredLeg>): StoredPayment => ({ ...payment, legs: payment.legs.map((leg, index) => index === at ? { ...leg, ...change } : leg) })
+  const sentOf = (payment: StoredPayment, at: number): SentStep | undefined => (payment.legs[at] as StoredLeg).sent
+  const withSent = (payment: StoredPayment, at: number, step: SentStep | undefined): StoredPayment => step === undefined
+    ? { ...payment, legs: payment.legs.map((leg, index) => { if (index !== at) return leg; const { sent: _gone, ...rest } = leg; return rest }) }
+    : withLeg(payment, at, { sent: step })
 
   function move (payment: StoredPayment, at: number, event: RunEvent, change: Partial<StoredLeg> = {}): StoredPayment {
     const stored = payment.legs[at] as StoredLeg
@@ -160,9 +165,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     slow.delete(payment.id)
     // A payment that moved nothing and a payment that was paid leave no record; one that stopped after funds moved or a transaction was sent stays until the person
     // dismisses it, and so does one that ended for want of an address, which nothing else tells the person.
-    const moved = payment.legs.some((leg) => leg.held !== undefined || leg.state === 'done' || leg.sent !== undefined)
-    const told = payment.legs.some((leg) => leg.state === 'failed' && leg.stop === 'address-held')
-    if (isPaid(payment) || (!moved && !told)) remove(payment.id)
+    if (isPaid(payment) || !tellsThePerson(payment)) remove(payment.id)
     else changed()
   }
 
@@ -212,6 +215,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   async function ask (waiting: StoredPayment, at: number, signal: AbortSignal, tries: number): Promise<Move> {
     let payment = waiting
     if (pastDeadline(waiting)) return end(waiting, at, 'deadline-passed')
+    // A leg that sent a transaction of its own in an earlier run (the next launch of a later leg) is not begun again: its record says what was sent.
+    if ((waiting.legs[at] as StoredLeg).sent !== undefined) return end(waiting, at, 'interrupted')
     if (at > 0) {
       // A leg that waited for its signature, over a closed sheet or a relaunch, meets the checks it met on the way out of `quoted` before it is asked.
       // A Lightning leg is never prepared twice (its swap and invoice are kept): its executor judges the kept swap.
@@ -246,11 +251,12 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       else addressWaits.delete(payment.id)
       changed()
     }
-    // A transaction the leg sends ahead of its own is kept on the leg at once: a later attempt, or the end of this one, must not read as a leg that sent nothing.
-    const onSent = (step: SentStep): void => {
-      if ((payment.legs[at] as StoredLeg).sent !== undefined) return
-      payment = withLeg(payment, at, { sent: step })
-      commit(payment)
+    // What the leg sends ahead of its own is kept on the leg before it goes: a later attempt, or the end of this one, must not read as a leg that sent nothing.
+    // The disk that refuses the record is told so, and the leg sends nothing.
+    const onSent = (step: SentStep | undefined): boolean => {
+      if ((payment.legs[at] as StoredLeg).sent === step) return true
+      payment = withSent(payment, at, step)
+      return commit(payment)
     }
     const attempt = async (payer: Payer): Promise<LegState> => await executor.start(confirmedLeg({ leg: stored.leg, prepared, destination: stored.destination, payer, waiting: onWait, sent: onSent }), limit.signal)
     let held: LegState
@@ -260,23 +266,17 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       } catch (error) {
         // A later leg whose sheet on the tab closed with no answer (the page navigated, the tab left) is asked over the wallet's page at once: asked on the tab again, a page
         // that cancels the sheet could ask its own request ahead of it, and the leg would wait for the person's Ask again instead.
-        if (at > 0 && where.live && !limit.signal.aborted && error instanceof LegError && error.kind === 'cancelled') held = await attempt(anchored(payment))
+        if (at > 0 && where.live && !limit.signal.aborted && error instanceof LegError && error.kind === 'cancelled' && sentOf(payment, at) === undefined) held = await attempt(anchored(payment))
         else throw error
       }
     } catch (error) {
       if (pastDeadline(payment)) return end(payment, at, 'deadline-passed')
       if (signal.aborted) return 'parked'
-      // The ledger already waited as long as it does for an earlier payment from this address to be sent: asking again would only wait again, with the person told nothing.
-      if (error instanceof AddressHeldError) {
-        log(`[payments] a payment was not started: ${error.reason}`)
-        return at === 0 ? end(payment, at, 'address-held') : park(payment.id, 'address-held')
-      }
-      switch (error instanceof LegError ? error.kind : 'unavailable') {
-        case 'declined': return end(payment, at, 'rejected', 'rejected')
-        case 'refused': return end(payment, at, 'check-failed')
-        case 'cancelled': return at === 0 ? end(payment, at, 'interrupted') : park(payment.id, 'waiting-signature')
-        case 'unavailable': return tries < MAX_TRIES ? 'retry' : at === 0 ? end(payment, at, 'network-failed') : park(payment.id, 'waiting-signature')
-      }
+      // The ledger already waited as long as it does for an earlier payment from this address to go through: asking again would only wait again, with the person told nothing.
+      if (error instanceof AddressHeldError) log(`[payments] a payment was not started: ${error.reason}`)
+      const ended = afterFailedStart(error, { first: at === 0, sent: sentOf(payment, at), tries, maxTries: MAX_TRIES })
+      if (ended.kind === 'retry') return 'retry'
+      return ended.kind === 'park' ? park(payment.id, ended.reason) : end(payment, at, ended.reason, ended.event)
     } finally {
       cancelTimer?.()
       signal.removeEventListener('abort', stopRun)
@@ -397,7 +397,10 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     if (legs.some((leg) => deps.executorFor(leg.facilitator) === undefined)) return { ok: false, reason: 'no-executor' }
     const finished = payments.filter((payment) => isEnded(payment))
     if (payments.length - finished.length >= MAX_ACTIVE) return { ok: false, reason: 'busy' }
-    if (payments.length >= MAX_PAYMENTS) payments = payments.filter((payment) => payment !== finished[0])
+    // Room is made by dropping a record that tells the person nothing and that no run owns; a record that is sent, held or in flight is never dropped.
+    const droppable = finished.find((payment) => !drivers.has(payment.id) && !tellsThePerson(payment))
+    if (payments.length >= MAX_PAYMENTS && droppable === undefined) return { ok: false, reason: 'busy' }
+    if (payments.length >= MAX_PAYMENTS) payments = payments.filter((payment) => payment !== droppable)
     const now = deps.now()
     const id = randomBytes(8).toString('hex')
     const stored: StoredPayment = {

@@ -508,7 +508,7 @@ describe('the tab\'s hold', () => {
     const words = made.holds[0]?.stepWords as () => string | undefined
     expect(words()).toBeUndefined()
     made.state.now = ADDRESS_WAIT_NOW
-    expect(words()).toBe('Waiting for an earlier payment from this address to be sent')
+    expect(words()).toBe('Waiting for an earlier payment from this address to go through')
     made.state.now = undefined
     expect(words()).toBeUndefined()
   })

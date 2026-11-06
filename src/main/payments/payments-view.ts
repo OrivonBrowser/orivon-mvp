@@ -24,15 +24,18 @@ const REASON_WORDS: Readonly<Record<ProblemReason, string>> = {
   'waiting-signature': 'it is waiting for your signature',
   'waiting-refund': 'your refund is waiting for your signature',
   'waiting-refund-account': 'your refund waits for the Account the swap was made with to be the main Account',
-  'address-held': 'another payment from the same address was not sent yet, so this one did not begin',
+  'address-held': 'another payment from the same address had not gone through yet, so this one did not begin',
   slow: 'a step is taking longer than expected',
   unreadable: 'a saved payment could not be read'
 }
 
 export const reasonWords = (reason: ProblemReason): string => REASON_WORDS[reason]
 
-/** What a leg reads while it waits for an earlier payment from its address to be sent: nothing is asked of the person. */
-export const ADDRESS_WAIT_NOW = 'Now: waiting for an earlier payment from this address to be sent'
+/** The words of a leg's stop: a leg that sent a step of its own before it ended did begin, so it is not said not to have. */
+const stopWords = (reason: StopReason, stored: StoredLeg): string => reason === 'address-held' && stored.sent !== undefined ? 'another payment from the same address had not gone through yet, so this one went no further' : reasonWords(reason)
+
+/** What a leg reads while it waits for an earlier payment from its address to go through: nothing is asked of the person. */
+export const ADDRESS_WAIT_NOW = 'Now: waiting for an earlier payment from this address to go through'
 
 const MECHANISM_WORDS: Readonly<Record<Leg['mechanism'], string>> = {
   transfer: 'Send',
@@ -115,10 +118,16 @@ const capital = (words: string): string => `${words.slice(0, 1).toUpperCase()}${
 
 function fundsWords (payment: StoredPayment): string {
   const delivered = payment.legs.some((stored) => stored.state === 'done')
-  if (delivered) return 'What the earlier steps delivered is in your own wallet.'
-  const ahead = payment.legs.find((stored) => stored.sent !== undefined)?.sent
-  if (payment.legs.some(mayHaveSent)) return ahead === undefined ? 'A transaction was sent: its outcome is in your wallet\'s activity.' : `A transaction was sent, with ${SENT_WORDS[ahead]} ahead of it: its outcome is in your wallet's activity.`
-  return ahead === undefined ? 'Nothing was sent.' : `${capital(SENT_WORDS[ahead])} was sent, and the payment itself was not: its outcome is in your wallet's activity.`
+  const open = payment.legs.filter((stored) => stored.state !== 'done')
+  const ahead = open.find((stored) => stored.sent !== undefined)?.sent
+  const earlier = 'What the earlier steps delivered is in your own wallet.'
+  const outcome = 'its outcome is in your wallet\'s activity.'
+  if (open.some(mayHaveSent)) {
+    const told = ahead === undefined ? `A transaction was sent: ${outcome}` : `A transaction was sent, with ${SENT_WORDS[ahead]} ahead of it: ${outcome}`
+    return delivered ? (ahead === undefined ? earlier : `${earlier} ${told}`) : told
+  }
+  if (ahead === undefined) return delivered ? earlier : 'Nothing was sent.'
+  return delivered ? `${earlier} ${capital(SENT_WORDS[ahead])} was sent for a later step, and that step itself was not: ${outcome}` : `${capital(SENT_WORDS[ahead])} was sent, and the payment itself was not: ${outcome}`
 }
 
 /** The Account a refund waits for, named when the swap kept its name; the name is the Account's own text, so it is shown bounded and on one line. */
@@ -130,7 +139,7 @@ function refundAccountWords (name: string | undefined): string {
 export interface ViewContext {
   /** Payments whose leg waits for the person, by the reason it was parked: asked once this launch and answered with no decision. */
   readonly parked: ReadonlyMap<string, StopReason>
-  /** Payments whose current leg waits for an earlier payment from its address to be sent. */
+  /** Payments whose current leg waits for an earlier payment from its address to go through. */
   readonly waiting?: ReadonlySet<string>
   /** The Account a parked refund waits for, by payment id, for a swap that kept its name. */
   readonly accounts?: ReadonlyMap<string, string>
@@ -152,7 +161,7 @@ function itemOf (payment: StoredPayment, context: ViewContext): PaymentItemView 
   const waitsForAddress = context.waiting?.has(payment.id) === true && current.state === 'awaiting-signature'
   const legs = payment.legs.map((stored, index) => ({ icon: waitsForAddress && index === at ? 'waiting' as const : icon(stored, parked), text: legText(stored.leg) }))
   if (failedAt !== -1) {
-    return { id: payment.id, title, status: 'stopped', legs, now: `It stopped: ${reasonWords(current.stop ?? 'check-failed')}.`, ifItStops: fundsWords(payment), actions: ['dismiss'] }
+    return { id: payment.id, title, status: 'stopped', legs, now: `It stopped: ${stopWords(current.stop ?? 'check-failed', current)}.`, ifItStops: fundsWords(payment), actions: ['dismiss'] }
   }
   const finished = currentAt === -1
   const refunded = payment.legs.some((stored) => stored.state === 'refunded')
@@ -161,7 +170,7 @@ function itemOf (payment: StoredPayment, context: ViewContext): PaymentItemView 
     title,
     status: finished ? (refunded ? 'stopped' : 'done') : parked ? 'waiting' : 'active',
     legs,
-    now: finished ? nowWords(current, at) : reason === 'waiting-refund-account' ? refundAccountWords(context.accounts?.get(payment.id)) : reason === 'waiting-signature' && refundAt === -1 ? 'Now: waiting for your signature' : waitsForAddress ? ADDRESS_WAIT_NOW : parked && refundAt === -1 ? `It is waiting: ${reasonWords(reason)}.` : nowWords(current, at),
+    now: finished ? nowWords(current, at) : reason === 'waiting-refund-account' ? refundAccountWords(context.accounts?.get(payment.id)) : reason === 'waiting-signature' && refundAt === -1 ? 'Now: waiting for your signature' : waitsForAddress ? ADDRESS_WAIT_NOW : parked && refundAt === -1 ? `It is waiting: ${stopWords(reason, current)}.` : nowWords(current, at),
     ifItStops: ifItStopsWords(current),
     actions: parked ? ['ask-again'] : finished && refunded ? ['dismiss'] : []
   }

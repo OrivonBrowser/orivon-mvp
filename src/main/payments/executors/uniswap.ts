@@ -17,8 +17,8 @@ import { MSG_SENDER } from '../../../wallet/eth/uniswap-contracts.js'
 import type { PaymentPorts } from './direct-transfer.js'
 import { abandonEthereum, adoptEthereum, advanceEthereum } from './ethereum-transfer.js'
 import type { EthereumDeps } from './ethereum-transfer.js'
-import type { ConfirmedLeg, LegExecutor, LegState, Payer, SentStep } from './executor.js'
-import { createGraces, isConfirmedLeg, LegError, refuse } from './executor.js'
+import type { ConfirmedLeg, LegExecutor, LegState, Payer, SentReport } from './executor.js'
+import { createGraces, isConfirmedLeg, LegError, refuse, reportSent } from './executor.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import { createNonceLedger } from './nonce-ledger.js'
 import { PortError } from './ports.js'
@@ -72,8 +72,8 @@ interface Run {
   readonly fees: EthFees
   readonly leg: ConfirmedLeg['leg']
   readonly signal: AbortSignal
-  /** Told when an allowance goes to the network. */
-  readonly sent?: (step: SentStep) => void
+  /** Tells the runner of an allowance before it goes to the network. */
+  readonly report: SentReport
 }
 
 const keyOf = (run: Run): string => `${String(run.chainId)}:${run.from.toLowerCase()}`
@@ -122,17 +122,23 @@ async function approve (run: Run, turn: Turn, approval: Approval): Promise<void>
   checkTime(run)
   const call = { to: approval.to, data: approval.data, value: 0n }
   const signed = await signCall(run, turn, call, await gasFor(run, call, APPROVAL_GAS_LIMIT))
+  const unsent = (why: string): never => {
+    run.nonces.release(keyOf(run), signed.nonce)
+    turn.floor = signed.nonce
+    throw new LegError('unavailable', why)
+  }
+  // Recorded before the send: a quit inside a send whose outcome is not known must leave the record, and a record that cannot be kept sends nothing.
+  if (!run.report.announce('allowance')) return unsent('the payment could not be saved before the allowance was sent')
   try {
     await run.ports.eth.send(signed.raw, run.signal)
   } catch (error) {
     // A send whose outcome is not known may still be mined: the receipt decides. One the network refused, or never took, ends the payment.
     if (!(error instanceof PortError) || error.kind !== 'unknown') {
-      run.nonces.release(keyOf(run), signed.nonce)
-      turn.floor = signed.nonce
-      throw new LegError('unavailable', 'the network did not take the allowance')
+      run.report.refused()
+      return unsent('the network did not take the allowance')
     }
   }
-  run.sent?.('allowance')
+  run.report.went('allowance')
   const sleep = run.deps.sleep ?? wait
   while (!run.signal.aborted && run.deps.now() < run.leg.expiresAt) {
     const found = await run.ports.eth.receipt(signed.txid, run.chainId, run.signal).catch(() => null)
@@ -177,7 +183,7 @@ async function begin (deps: UniswapExecutorDeps, nonces: NonceLedger, input: Con
   const from = await ports.eth.address(payer, signal)
   const fees = await ports.eth.fees(signal)
   if (!ethFeesInBounds(fees)) return refuse('the network asks a fee above what Orivon pays')
-  const run: Run = { deps, nonces, ports, payer, chainId, from, fees, leg, signal, ...(input.sent === undefined ? {} : { sent: input.sent }) }
+  const run: Run = { deps, nonces, ports, payer, chainId, from, fees, leg, signal, report: reportSent(input.sent) }
   checkTime(run)
 
   // The allowances and the swap are one turn of the ledger: a payment held unsent cannot be put between them. Everything the signatures depend on is read at the

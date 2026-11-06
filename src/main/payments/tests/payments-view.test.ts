@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ALLOWANCE_SENT_FAILURE, NOT_SENT_FAILURE } from '../executors/executor.js'
-import { ifItStopsWords, nowWords, paymentsViewOf, reasonWords } from '../payments-view.js'
+import { ADDRESS_WAIT_NOW, ifItStopsWords, nowWords, paymentsViewOf, reasonWords } from '../payments-view.js'
 import type { StopReason } from '../in-progress-model.js'
 import { heldOf, legOf, paymentOf, storedLeg } from './payments-fixture.js'
 
@@ -62,6 +62,29 @@ describe('the words of a payment in progress', () => {
     expect(paymentsViewOf([both], none).items[0]?.ifItStops).toBe('A transaction was sent, with an allowance ahead of it: its outcome is in your wallet\'s activity.')
     const parked = paymentOf({ legs: [storedLeg({ state: 'done', held: heldOf({ phase: 'done' }) }), storedLeg({ leg: legOf(true), state: 'awaiting-signature', sent: 'allowance' })] })
     expect(ifItStopsWords(parked.legs[1] as never)).toBe('If it stops: an allowance was sent for this step and the step itself was not')
+  })
+
+  it('names what a later leg sent ahead of its own transaction beside what the earlier legs delivered', () => {
+    const later = paymentOf({ legs: [storedLeg({ state: 'done', held: heldOf({ phase: 'done' }) }), storedLeg({ leg: legOf(true), state: 'failed', stop: 'network-failed', sent: 'step' })] })
+    expect(paymentsViewOf([later], none).items[0]?.ifItStops).toBe('What the earlier steps delivered is in your own wallet. An earlier transaction was sent for a later step, and that step itself was not: its outcome is in your wallet\'s activity.')
+    const swapped = paymentOf({ legs: [storedLeg({ state: 'done', sent: 'allowance', held: heldOf({ phase: 'done' }) }), storedLeg({ leg: legOf(true), state: 'failed', stop: 'rejected' })] })
+    expect(paymentsViewOf([swapped], none).items[0]?.ifItStops).toBe('What the earlier steps delivered is in your own wallet.')
+  })
+
+  it('says a payment that stopped for its address did not begin only when nothing of it was sent', () => {
+    const bare = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'address-held' })] })
+    expect(paymentsViewOf([bare], none).items[0]).toMatchObject({ now: 'It stopped: another payment from the same address had not gone through yet, so this one did not begin.', ifItStops: 'Nothing was sent.' })
+    const sent = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'address-held', sent: 'allowance' })] })
+    const words = paymentsViewOf([sent], none).items[0]
+    expect(words?.now).toBe('It stopped: another payment from the same address had not gone through yet, so this one went no further.')
+    expect(words?.now).not.toMatch(/did not begin/)
+    expect(words?.ifItStops).toMatch(/^An allowance was sent/)
+  })
+
+  it('words a wait for the address as a wait for an earlier payment to go through, which is true of one that was sent and is not in a block', () => {
+    const waiting = paymentOf({ legs: [storedLeg({ state: 'awaiting-signature' })] })
+    expect(paymentsViewOf([waiting], { ...none, waiting: new Set([ID]) }).items[0]?.now).toBe(ADDRESS_WAIT_NOW)
+    expect(ADDRESS_WAIT_NOW).toBe('Now: waiting for an earlier payment from this address to go through')
   })
 
   it('shows a record it could not read as a card to dismiss, and shows nothing of what it held', () => {

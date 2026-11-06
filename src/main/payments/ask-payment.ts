@@ -363,7 +363,7 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
   /** The words over the signature the runner asks for now, from the leg the payment is at. */
   function currentStep (runner: PaymentRunner | undefined, id: string, legs: readonly Leg[]): string | undefined {
     const item = runner?.view().items.find((candidate) => candidate.id === id)
-    if (item?.now === ADDRESS_WAIT_NOW) return 'Waiting for an earlier payment from this address to be sent'
+    if (item?.now === ADDRESS_WAIT_NOW) return 'Waiting for an earlier payment from this address to go through'
     const at = item?.legs.findIndex((leg) => leg.icon === 'asking') ?? -1
     return stepWords(legs, at === -1 ? 0 : at)
   }
