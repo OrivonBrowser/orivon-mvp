@@ -9,9 +9,11 @@ import { holdsListGrant } from '../dashboard/list-grant.js'
 import { installedFrom, libraryIdsOf, providedBy } from '../integrations/install-entry-points.js'
 import type { IntegrationInstall } from '../integrations/integration-install.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
+import { NoRoomToProtect } from '../libraries/library-store.js'
 import type { LibraryStore } from '../libraries/library-store.js'
 import type { Connections } from '../wallet/connections.js'
 import { dashboardHeldStep, integrationsStep, keptDashboardStep, keptFilesStep, releasedStep, removedConnectionsStep, removedFilesStep, walletConnectionsStep } from './delete-site-data.js'
+import { Told } from './delete-site-data.js'
 import type { DeleteStep, IntegrationRemoval } from './delete-site-data.js'
 import type { Release } from '../integrations/remove-integration.js'
 import { noteDeleteSpared } from '../integrations/unread-problems.js'
@@ -81,10 +83,13 @@ export interface SharedLibrariesDeps {
   readonly named: ReadonlySet<string>
 }
 
+/** What the person is told when the list of shared libraries had no room to record a Delete: what stayed, and the way to make room. */
+const NO_ROOM_TO_FORGET = 'The list of shared libraries had no room to record this, so the site is still named there and its copies stay. Removing copies that Libraries, under Integrations, shows as not in the list may make room; deleting the site again then tries once more, but only while the site is still listed in Settings > Web3sites.'
+
 /**
  * The step that takes the site out of the users of the shared copies it was served, sparing those of the libraries that stay installed. A site that
  * holds a row this build cannot read is left as it is: that row may be one of its libraries, or an integration that uses one, and its copy is not
- * told from the others.
+ * told from the others. A list with no room to record the change is not changed, and the person is told so, never that the Delete finished.
  */
 export function sharedLibrariesStep (deps: SharedLibrariesDeps): DeleteStep {
   return {
@@ -92,7 +97,11 @@ export function sharedLibrariesStep (deps: SharedLibrariesDeps): DeleteStep {
     run: async (origin) => {
       const registry = deps.integrations()
       if (registry?.holdsUnreadable(origin) === true) return
-      await deps.libraries()?.forgetSite(origin, sparedCopies(registry, origin, deps.chosen, deps.named))
+      try {
+        await deps.libraries()?.forgetSite(origin, sparedCopies(registry, origin, deps.chosen, deps.named))
+      } catch (error) {
+        throw error instanceof NoRoomToProtect ? new Told(NO_ROOM_TO_FORGET) : error
+      }
     }
   }
 }

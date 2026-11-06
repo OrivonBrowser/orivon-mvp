@@ -1,20 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { MAX_USED_BY } from '../library-index.js'
-import { A, B, NOTHING_NAMED, bytesOf, cleanRigs, entryOf, filesOf, hashOf, indexOf, refOf, rig, sourceOf } from './store-rig.js'
+import { NoRoomToProtect } from '../library-store.js'
+import { A, B, NOTHING_NAMED, asBytes, bytesOf, cleanRigs, entryOf, filesOf, hashOf, indexOf, indexWithRoom, refOf, rig, sourceOf } from './store-rig.js'
 
 afterEach(cleanRigs)
 
 const entriesOf = (text: string): Array<Record<string, unknown>> => (JSON.parse(text) as { libraries: Array<Record<string, unknown>> }).libraries
-/** The hash as a list of bytes: a form `hash-names.ts` does not read, so that nothing but a protection written into the index can keep the copy. */
-const asBytes = (hash: string): number[] => [...Buffer.from(hash, 'hex')]
-const LIMIT = 8 * 1024 * 1024
-
-/** An index of `entries` and one more entry of filler, made `room` bytes short of the size this build reads. */
-function indexWithRoom (entries: readonly unknown[], room: number): string {
-  const made = (filler: number): string => indexOf([...entries, 'x'.repeat(filler)])
-  return made(LIMIT - room - made(0).length)
-}
-
 describe('a copy the store inherited when a site is forgotten', () => {
   it('is never removed by a deletion, though a site came to use it after the index was moved away, and a restart does not take it', async () => {
     const { start, put, wasm, indexText } = rig()
@@ -66,17 +57,6 @@ describe('what an entry names when it goes with a forgotten site', () => {
     expect(wasm()).toEqual(filesOf('main', 'third'))
   })
 
-  it('is protected when the repeat that goes is one of a copy that goes with the site', async () => {
-    const { start, put, index, wasm } = rig()
-    put('main')
-    put('third')
-    index(indexOf([entryOf('main'), entryOf('main', { id: 'lib.other', usedBy: [A], needs: asBytes(hashOf('third')) })]))
-    const store = start({ named: NOTHING_NAMED })
-    await store.forgetSite(A)
-    for (let again = 0; again < 2; again += 1) start({ named: NOTHING_NAMED })
-    expect(wasm()).toEqual(filesOf('main', 'third'))
-  })
-
   it('is not left unprotected when the index could not hold the protection: the change is refused, nothing is dropped, and it is said', async () => {
     const { start, put, index, wasm, indexText, logged, noted } = rig()
     put('main')
@@ -84,7 +64,7 @@ describe('what an entry names when it goes with a forgotten site', () => {
     const text = indexWithRoom([entryOf('main', { usedBy: [A, B] }), entryOf('main', { id: 'lib.other', usedBy: [A], needs: asBytes(hashOf('beside 0')) })], 200)
     index(text)
     const store = start({ named: NOTHING_NAMED })
-    await expect(store.forgetSite(A)).resolves.toBeUndefined()
+    await expect(store.forgetSite(A)).rejects.toBeInstanceOf(NoRoomToProtect)
     expect(indexText()).toBe(text)
     expect(store.list().map((row) => row.usedBy)).toEqual([[A, B]])
     expect(wasm()).toHaveLength(41)

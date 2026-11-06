@@ -5571,6 +5571,21 @@ PT-FX-97-4  A list of libraries nearly as large as the browser reads says so, sa
   Evidence:  A screenshot of the page in step 1, the problem in step 2 and the listing of the folder after steps 3 and 5, on each system
   Status:    open
 ````
+### FX-97b A Delete the shared-library list cannot record says so, and a wrong shared copy is shown to the person
+
+````
+PT-FX-97b-1  A Delete the list of shared libraries had no room to record says that the site is still named there and its copies stay, and deleting again goes through once there is room, on Windows and macOS
+  Added:     2026-11-06, FX-97b, branch wip/int-FX-97b
+  Check:     With the list of shared libraries a few hundred bytes short of 8 MB, an entry used only by the site that holds a key the browser does not know, and four or more copies lying in the folder unlisted, Delete of the site says the list had no room to record this, leaves index.json byte for byte as it was and removes no copy; after the copies the Libraries page shows as not in the list are removed, deleting the site again finishes.
+  Why here:  The unit tests build the list in memory and call the Delete steps with a stand-in plan; only a real profile on each system shows the words in the Settings, Web3sites panel, the file after the Delete, and the second Delete through the same page.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the library-a site pinned as in PT-FX-97-1, then the browser quit. In the libraries folder add five more files named by 64 hex characters followed by .wasm (copies of the library file with a different name are enough), give the one entry in index.json a member "mirror": 7, and add after the list a member "filler" of letters so that the file is 8388300 bytes long. Keep a copy of index.json.
+  Steps:     1. Start the browser, open Settings, Web3sites, open the row of library-a and press Delete, then confirm. 2. Quit the browser and compare index.json with the copy and list the libraries folder. 3. Start the browser, open orivon://integrations, Libraries, press Remove all twice. 4. Open Settings, Web3sites, and if the row of library-a is still listed press Delete again.
+  Expected:  Step 1: the panel says the list of shared libraries had no room to record this, that the site is still named there and its copies stay, and what to do. Step 2: index.json is the same as the copy and every .wasm file is still there. Step 3: the page says the copies were removed. Step 4: the Delete finishes and the entry no longer names the site.
+  Failure:   The panel saying the site was deleted with no such words in step 1: the Delete reported success while the list still named the site. A changed index.json or a missing file in step 2: a change was made without the room to keep the copies safe.
+  Evidence:  The words in the panel in steps 1 and 4, the listing of the libraries folder and the comparison of index.json in step 2, on each system
+  Status:    open
+````
+
 ### FX-94 The wallet's keystore, key pins, Account (specific) grants and signing log keep every record this build cannot read through every save
 
 ````
