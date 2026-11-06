@@ -105,6 +105,7 @@ const DROP_ORDER: ReadonlyArray<(d: Diagnostics) => Diagnostics> = [
   (d) => ({ ...d, integrationScores: [] }),
   (d) => ({ ...d, models: [] }),
   (d) => ({ ...d, networks: [] }),
+  (d) => ({ ...d, publishScan: { ...d.publishScan, files: 0, bytes: 0, notScanned: {}, findings: {}, answers: {} } }),
   (d) => ({ ...d, problems: [] })
 ]
 

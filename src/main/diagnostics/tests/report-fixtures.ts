@@ -51,6 +51,7 @@ export const FACTS: DiagnosticsFacts = {
     { row: 'installed', type: 'catalogue', filedBy: 'declaration', outcome: 'no-score', at: '2026-11-05T20:00:01Z' }
   ],
   models: [],
+  publishScan: { scans: 2, files: 14, bytes: 9000, clean: 1, blocked: 1, incomplete: 0, notScanned: { 'not-kept': 1 }, findings: { secret: 1, location: 1 }, answers: { publish: 1 } },
   crashes: [CRASH],
   problems: [PROBLEM, OTHER_PROBLEM]
 }
