@@ -112,6 +112,16 @@ describe('a call to the integration', () => {
     expect(r.strikes).toEqual([])
   })
 
+  it('hears what the document lacks of a code once for each start of the host, so a page that alternates two lists cannot make a report line for every message', () => {
+    const r = rig({ provide: false, declared: { provides: [NET, ETH], uses: [] } })
+    for (let message = 0; message < 6; message++) r.channel.receive({ type: 'lacks', code: NET, missing: message % 2 === 0 ? ['getOutspend'] : ['getRaw'] })
+    expect(r.lacks).toEqual([{ code: NET, missing: ['getOutspend'] }])
+    r.channel.receive({ type: 'lacks', code: ETH, missing: ['call'] })
+    r.channel.receive({ type: 'lacks', code: ETH, missing: ['getProof'] })
+    expect(r.lacks).toEqual([{ code: NET, missing: ['getOutspend'] }, { code: ETH, missing: ['call'] }])
+    expect(r.strikes).toEqual([])
+  })
+
   it('takes the note back when the document provides the code after all, and ignores a note for a code it already provided', () => {
     const r = rig({ provide: false })
     r.channel.receive({ type: 'lacks', code: NET, missing: ['getOutspend'] })

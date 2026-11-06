@@ -121,6 +121,8 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   // Without a connection to wait on the host is young from the start; with one, calls wait until it settles and then for the window.
   let youngUntil = deps.connected === undefined ? opened + provideWaitMs : Infinity
   let provides: readonly string[] = []
+  /** The codes the document has told this start what it lacks of. */
+  const noted = new Set<string>()
   let nextId = 1
   let closed = false
   let tokens: number = REQUEST_BUCKET.capacity
@@ -308,7 +310,9 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   }
 
   function onLacks (message: Extract<FromIntegration, { type: 'lacks' }>): void {
-    if (!declared.provides.includes(message.code) || provides.includes(message.code)) return
+    if (!declared.provides.includes(message.code) || provides.includes(message.code) || noted.has(message.code)) return
+    // The page says it once for a code, and a page that keeps saying it, or alternates what it lacks, is not heard again: this start already told the browser.
+    noted.add(message.code)
     deps.lacks?.(message.code, message.missing)
   }
 

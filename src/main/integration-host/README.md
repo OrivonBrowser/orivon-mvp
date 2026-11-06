@@ -173,7 +173,7 @@ is closed. The channel's protocol is in `channel.ts`; the preload keeps its isol
 main world, where the page's functions run and where the code they throw is read. A second launch argument names each code the
 declaration provides with the functions of the groups a page answers (`hostProvides`), and `provide` refuses `invalid` for any
 other code or function, a function the page lacks, and a group the browser answers itself, before it records anything.
-A refusal for a function the page lacks is told to the browser (`lacks`: the code and the functions), because a standard gains functions
+A refusal for a function the page lacks is told to the browser (`lacks`: the code and the functions; the channel takes it once for each code for each start of the host, so a page that repeats it or alternates what it lacks makes no more report lines), because a standard gains functions
 and a provider built before cannot have them: the code is refused whole, the router goes on to the next provider or to the node Orivon ships,
 and the lifetime keeps the note (`noteLack`, `lacksOf`) until a host of the integration provides the code (each `ready` takes the note of every code it provides back) or the integration is forgotten. The Health view reads it
 and says which function is missing and which node answers in the provider's place.
