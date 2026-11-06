@@ -60,14 +60,30 @@ export function noteEthSecrets (servers: EthServers, note: (secret: string, show
   }
 }
 
-/** The one line the main log gets each time the host starts with the person's servers; undefined while Orivon's are asked. */
-export function ethServersLine (servers: EthServers): string | undefined {
+/** What a log line says of each chain: the client, and Orivon's servers for the field the person left empty. */
+interface LineWords {
+  readonly client: string
+  readonly orivonExecution: string
+  readonly orivonBeacon: string
+}
+
+function serversLine (servers: EthServers, words: LineWords): string | undefined {
   const { own } = servers
   if (!own.execution && !own.consensus) return undefined
   const yours = [
     ...(own.execution ? [servers.executionRpcs.map(displayEndpoint).join(', ')] : []),
     ...(own.consensus ? [`beacon ${displayEndpoint(servers.consensusRpc)}`] : [])
   ].join('; ')
-  const orivons = !own.execution ? "; Orivon's Ethereum servers" : !own.consensus ? "; Orivon's beacon server" : ''
-  return `light client asks your own servers: ${yours}${orivons}`
+  const orivons = !own.execution ? `; ${words.orivonExecution}` : !own.consensus ? `; ${words.orivonBeacon}` : ''
+  return `${words.client} asks your own servers: ${yours}${orivons}`
+}
+
+/** The one line the main log gets each time the host starts with the person's servers; undefined while Orivon's are asked. */
+export function ethServersLine (servers: EthServers): string | undefined {
+  return serversLine(servers, { client: 'light client', orivonExecution: "Orivon's Ethereum servers", orivonBeacon: "Orivon's beacon server" })
+}
+
+/** The line the main log gets each time Gnosis Chain's light client starts with the person's servers; undefined while Orivon's are asked. */
+export function gnosisServersLine (servers: EthServers): string | undefined {
+  return serversLine(servers, { client: 'Gnosis light client', orivonExecution: "Orivon's Gnosis servers", orivonBeacon: "Orivon's Gnosis beacon server" })
 }

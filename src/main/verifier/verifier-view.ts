@@ -23,6 +23,8 @@ export interface VerifierViewInputs {
   readonly gnosis: () => LightClientState | undefined
   readonly renewal: CheckpointRenewal
   readonly ethServers: Pick<EthServersSource, 'current'>
+  /** The servers Gnosis Chain's light client asks, which its sentence names. */
+  readonly gnosisServers: Pick<EthServersSource, 'current'>
   readonly hostAsleep: () => boolean
   readonly hostDown: () => string | undefined
   readonly switchedOff: () => boolean
@@ -49,7 +51,7 @@ export function createVerifierView (inputs: VerifierViewInputs): () => LightClie
       hostAsleep: hostAsleep && hostDown === undefined,
       switchedOff: inputs.switchedOff(),
       ownServers: servers.own,
-      ...(gnosis !== undefined && { gnosis: { status: gnosis, view: gnosisClientView(gnosis, Date.now()) } }),
+      ...(gnosis !== undefined && { gnosis: { status: gnosis, view: gnosisClientView(gnosis, Date.now(), inputs.gnosisServers.current().own) } }),
       ...(ethTestSeam() === undefined && { swarmNode: swarmNodeState() }),
       ...(nodeUsed && { ipfsNode: { state: ipfsNodeState(), lookupService: inputs.ipfsLookupService() } }),
       endpoints: { ...DEFAULT_ENDPOINTS, executionRpcs: servers.executionRpcs, consensusRpc: servers.consensusRpc, checkpointBeaconApis: renewal.servers(), swarmEndpoints: swarmEndpoints(ethTestSeam()), ...(nodeUsed && { ipfsNodeEndpoints: [ipfsNodeEndpoint()] }) }
