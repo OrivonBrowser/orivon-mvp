@@ -34,6 +34,7 @@ import type { PublisherReader } from './publisher-reader.js'
 import { alreadyAdded, bundleUnavailable, declaredDifferently, fileMissing, moduleInvalid, notSaved, otherBundle, tooLarge, tooMany, tooManyRows } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 import { offerRestart } from './restart-offer.js'
+import { noteRefusedForKeptRows } from './unread-problems.js'
 import { oweBeforePin } from './remove-integration.js'
 import type { ReleasesOwed } from './releases-owed.js'
 import type { RestartOffer } from './restart-offer.js'
@@ -290,7 +291,10 @@ async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): P
   if (!planned.ok) return { result: refused(planned.refusal), items: [], updated: [] }
   const { plan } = planned
   const blocked = plan.items.flatMap((item) => item.refusals)
-  if (blocked.length > 0) return { result: refused(...blocked), items: [], updated: [] }
+  if (blocked.length > 0) {
+    for (const refusal of blocked) noteRefusedForKeptRows(refusal.code)
+    return { result: refused(...blocked), items: [], updated: [] }
+  }
   const carried = plan.items.filter(isCarried)
   if (carried.length === 0) return await installPlanned(deps, request, plan)
   // An extension is installed by the extension subsystem under its own question. What asks nothing waits for its yes, so a no leaves

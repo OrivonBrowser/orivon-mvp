@@ -83,7 +83,7 @@ export const unreadableEntry = (name: string): Refusal =>
   refusal('unreadable-entry', `This version of Orivon cannot read the entry it holds for ${name}, so it leaves that entry as it is and does not add ${name} again. The entry stays until a version of Orivon that can read it changes it.`)
 
 export const tooManyRows = (name: string): Refusal =>
-  refusal('too-many-rows', `This browser holds as many integrations as Orivon keeps, counting the ones this version cannot read, so it does not add ${name}.`)
+  refusal('too-many-rows', `This browser holds as many integrations as Orivon keeps, so it does not add ${name}.`)
 
 export const noIntegrations = (origin: string): Refusal =>
   refusal('no-integrations', `${origin} does not offer any integrations.`)

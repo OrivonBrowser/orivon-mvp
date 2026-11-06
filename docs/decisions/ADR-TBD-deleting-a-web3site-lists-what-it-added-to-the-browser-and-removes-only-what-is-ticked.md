@@ -74,14 +74,17 @@ it would from its own page, with nothing of its own running or granted.
   registry that did not load looks empty to every site; it does nothing for a site whose rows were not read whole. The words go on the list
   when the first list read after the answer no longer shows the site, since its panel goes with it, and are dropped when it still does.
 - A row of `installed.json` this build cannot read (a newer build wrote it, or a hand edit left it) is kept as the file has it and written
-  back in its place by every save, however many there are and however large, counting as a row against the 1024 the file holds (an install
-  that would write a 1025th is refused, since it would come back as a row nobody can read). A row this build can read keeps the keys it does
-  not know until it is written anew, and gets them back if the row it replaced is put back. Dropping a row would let the first save of a session
-  that could not read it erase the person's integration for good, and a later start that reads whole would judge the releases owed against
-  rows that were gone. The rows are read whole for every site but the ones a kept row names, as long as every item left out was kept and names a
-  site; a row that names none leaves no site read whole. A site with such a row is never released, an install refuses the id such a row holds,
-  and a Delete of it names no library, lets go of no shared copy, and forgets no integration principal it cannot tell from the row's: the wallet
-  step forgets the site's own choices and leaves its integrations', and the Delete is not reported as failed for it.
+  back in its place by every save, however many there are and however large; it does not count against the 1024 rows the file holds of the rows
+  this build reads and writes (an install that would write a 1025th row of its own is refused, since it would come back as a row nobody can read).
+  A row this build can read keeps the keys it does not know until it is written anew, and gets them back if the row it replaced is put back.
+  Dropping a row would let the first save of a session that could not read it erase the person's integration for good, and a later start that
+  reads whole would judge the releases owed against rows that were gone. The rows are read whole for every site but the ones a kept row names, as
+  long as every item left out was kept and names a site; a row that names no site (no origin, an id that gives none, or an origin that parses to
+  none) may be anyone's and holds every site. A site with such a row is never released, an install refuses the id such a row holds, and a Delete
+  of it names no library, lets go of no shared copy, keeps the files its integrations asked the IPFS node to keep, and forgets no integration principal it
+  cannot tell from the row's: the wallet step forgets the site's own choices and leaves its integrations', the Delete is not reported as failed for
+  it, and it does not write the site down as owed a release, since no start would make it. The Delete says so in the report (`orivon://report`)
+  as one note, and nowhere in its question: the person is not offered a way to remove the kept row in this build.
 - A kept widget starts over like the site's next visit, since it runs as the site and the site's data is what the Delete removes.
 - The wait for the second press is longer for a site that has rows, and each tick starts it over.
 - A kept extension keeps looking at the site it came from for new versions, as it did before; the site's data being gone does not
