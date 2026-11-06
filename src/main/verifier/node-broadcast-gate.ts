@@ -9,7 +9,7 @@ import {
 import { readSignedTransaction } from './signed-transaction.js'
 import type { SignedTransaction } from './signed-transaction.js'
 
-/** How long a confirmed purchase may broadcast: the node's own bound on a whole buy is five minutes (`crates/ant-gateway/src/chain.rs` 1226). */
+/** How long a confirmed purchase may broadcast: the node's own bound on a whole buy is five minutes (`crates/ant-gateway/src/chain.rs` 1145). */
 export const PURCHASE_WINDOW_MS = 6 * 60_000
 /** The most gas one transaction may ask for, and the most it may pay per gas: with these a transaction costs at most 0.05 xDAI. The node's own limits are 800,000 gas at 2 gwei. */
 export const MAX_GAS = 1_000_000n

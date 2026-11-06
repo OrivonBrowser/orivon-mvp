@@ -132,8 +132,10 @@ refused) and its sender is recovered from the signature. It passes only when the
 is open, the sender is the node's own wallet, the chain is Gnosis Chain (100), no xDAI is attached, the gas and the price per
 gas are within 1,000,000 and 50 gwei, and the call is one the purchase names, once: the xBZZ token's `approve` of the postage
 stamp contract for at most the purchase's cost, then the contract's `createBatch` with the confirmed depth, amount and immutability
-(or, for a top-up, `topUp` and `increaseDepth` of the confirmed batch). The calls come from the fork's `crates/ant-gateway/src/chain.rs`
-and `crates/ant-gateway/src/postage.rs`, and [`postage.ts`](postage.ts) holds their selectors and readers:
+(or, for a top-up, `topUp` and `increaseDepth` of the confirmed batch). The calls are the fork's own builders in `crates/ant-chain/src/tx.rs`
+(`erc20_approve_calldata` 288, `postage_create_batch_calldata` 313, `postage_top_up_calldata` 336, `postage_increase_depth_calldata` 346;
+the chain id is at 36), the two addresses are at `crates/ant-chain/src/lib.rs` 86 and 89 and the bucket depth 16 at `funding.rs` 40;
+[`postage.ts`](postage.ts) holds their selectors and readers:
 
 | Contract | Address | Call | Selector |
 |---|---|---|---|
@@ -147,7 +149,7 @@ The window is six minutes from the person's yes (the node's own bound on a whole
 last 64 broadcasts that passed are remembered so that one sent again is refused. A refusal is answered `denied`, which main
 turns into a JSON-RPC error that is never `-32000`; the report counts each refusal by its reason and nothing else of it.
 
-**Storage: the wallet, a price and a purchase.** The node's wallet address is read from the keystore, never from the node, and
+**Storage: the wallet, a price and a purchase.** They are a section of Settings and not part of the node's card in Available networks, because the card is a popup a few lines tall and a purchase needs a price, a question and a list of batches. The node's wallet address is read from the keystore, never from the node, and
 its xDAI and xBZZ by the browser's own Gnosis light client ([`../../main/verifier/swarm-storage-chain.ts`](../../main/verifier/swarm-storage-chain.ts)).
 [`storage-plan.ts`](storage-plan.ts) holds what is shown: four sizes (a small site, a medium site, a large one and a huge one, as batch depths 17, 18, 20
 and 22) with the room a batch of that depth really gives (a batch fills unevenly across its buckets, so the figure is the amount at which
