@@ -6,6 +6,7 @@
 import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { IntegrationType } from '../../contracts/index.js'
 import { SHA256_PATTERN } from '../../libraries/library-ref.js'
+import { NO_LIBRARIES_STATUS } from '../libraries/library-rows.js'
 import type { LibrariesFacts } from '../libraries/library-rows.js'
 import { backToBuiltIn, makeDefault, move, moveInList, replaceActive, setState } from '../../integrations/registry-edit.js'
 import type { RegistryEdit, RegistryReplacement } from '../../integrations/registry-edit.js'
@@ -342,12 +343,18 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
         case 'restart':
           return isText(request.id, MAX_ID_LENGTH) ? entry.restart(request.id) : INVALID
         case 'libraries':
-          return { ok: true, libraries: deps.libraries?.list() ?? [], status: deps.libraries?.status() ?? { blocked: false, full: false } }
+          return { ok: true, libraries: deps.libraries?.list() ?? [], status: deps.libraries?.status() ?? NO_LIBRARIES_STATUS }
         case 'removeLibrary': {
           if (typeof request.sha256 !== 'string' || !SHA256_PATTERN.test(request.sha256)) return INVALID
           if (service.privateSession) return reply('private-session')
           if (deps.libraries === undefined) return { ok: false, reason: 'unavailable' }
           return await deps.libraries.remove(request.sha256) ? { ok: true } : reply('unknown-entry')
+        }
+        case 'removeUnlistedLibraries': {
+          if (service.privateSession) return reply('private-session')
+          if (deps.libraries === undefined) return { ok: false, reason: 'unavailable' }
+          const removed = await deps.libraries.removeUnlisted()
+          return removed === undefined ? reply('wrong-state') : { ok: true, removed }
         }
         case 'findOne': {
           if (!isText(request.code, MAX_KEY_LENGTH)) return INVALID

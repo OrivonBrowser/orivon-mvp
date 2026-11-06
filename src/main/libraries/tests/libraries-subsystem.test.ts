@@ -2,6 +2,8 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { RegistryStore } from '../../integrations/registry-store.js'
+import { cryptoDeclaration, installed, seeded } from '../../integrations/tests/support.js'
 import type { LibraryStore } from '../library-store.js'
 import type { SubsystemContext } from '../../registry.js'
 
@@ -33,34 +35,32 @@ describe('the libraries subsystem', () => {
 
   it('sweeps a copy nothing names, and spares one that a record of the integrations writes the hash of', async () => {
     const root = join(userData, LIBRARIES_DIR)
-    const named = 'a1'.repeat(32)
+    const rows = seeded(installed(cryptoDeclaration('monero'), 'XMR_0_1'))
+    const named = rows[0]?.declarationHash ?? ''
     const stray = 'b2'.repeat(32)
     mkdirSync(root, { recursive: true })
-    mkdirSync(join(userData, 'integrations'))
+    new RegistryStore(userData, { writable: true, log: () => {} }).save([], [...rows])
     writeFileSync(join(root, 'index.json'), '{"version":1,"libraries":[]}')
     writeFileSync(join(root, `${named}.wasm`), 'a module')
     writeFileSync(join(root, `${stray}.wasm`), 'a module')
-    writeFileSync(join(userData, 'integrations', 'installed.json'), `{"version":9,"rows":[{"declaration":{"hash":"${named}"}}]}`)
     await librariesSubsystem.afterReady?.(contextOf(false))
     expect(existsSync(join(root, `${named}.wasm`))).toBe(true)
     expect(existsSync(join(root, `${stray}.wasm`))).toBe(false)
   })
 
-  it('spares a copy that a record of the integrations writes in another form than hexadecimal, and every copy while a record holds a value it cannot read', async () => {
+  it.each([
+    ['a file of another version', 'installed.json', '{"version":9,"entries":[]}'],
+    ['a member this build does not know', 'grants.json', '{"version":1,"grants":[],"later":"future"}'],
+    ['a file that is not JSON', 'installed.json', '{ not json'],
+    ['a copy set aside', 'installed.json.corrupt', '{}']
+  ])('leaves every copy in place while the integrations keep a record they cannot read: %s', async (_name, file, text) => {
     const root = join(userData, LIBRARIES_DIR)
-    const named = 'a1'.repeat(32)
     const stray = 'b2'.repeat(32)
     mkdirSync(root, { recursive: true })
     mkdirSync(join(userData, 'integrations'))
     writeFileSync(join(root, 'index.json'), '{"version":1,"libraries":[]}')
-    writeFileSync(join(root, `${named}.wasm`), 'a module')
     writeFileSync(join(root, `${stray}.wasm`), 'a module')
-    writeFileSync(join(userData, 'integrations', 'installed.json'), `{"version":9,"rows":[{"declaration":{"hash":"sha256-${Buffer.from(named, 'hex').toString('base64')}"}}]}`)
-    await librariesSubsystem.afterReady?.(contextOf(false))
-    expect(existsSync(join(root, `${named}.wasm`))).toBe(true)
-    expect(existsSync(join(root, `${stray}.wasm`))).toBe(false)
-    writeFileSync(join(root, `${stray}.wasm`), 'a module')
-    writeFileSync(join(userData, 'integrations', 'grants.json'), `{"version":9,"later":"${'q'.repeat(60)}"}`)
+    writeFileSync(join(userData, 'integrations', file), text)
     await librariesSubsystem.afterReady?.(contextOf(false))
     expect(existsSync(join(root, `${stray}.wasm`))).toBe(true)
   })

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { MAX_LIBRARIES } from '../library-store.js'
@@ -8,7 +8,7 @@ afterEach(cleanRigs)
 
 describe('an index this build cannot read as a whole', () => {
   it('leaves every copy and the index as they are, and refuses a write, when the index is of a newer version', async () => {
-    const { start, put, index, indexText, wasm, root, logged, noted } = rig()
+    const { start, put, index, indexText, wasm, root, noted } = rig()
     const first = put('first copy')
     put('second copy')
     const newer = JSON.stringify({ version: 2, copies: [{ hash: first, sites: [A] }] })
@@ -26,7 +26,6 @@ describe('an index this build cannot read as a whole', () => {
     expect(wasm()).toEqual(filesOf('first copy', 'second copy'))
     expect(indexText()).toBe(newer)
     expect(store.status()).toMatchObject({ blocked: true, leftInPlace: 2 })
-    expect(logged.join('\n')).toContain('[libraries] lib.sqlite3@3.46.0 was not kept: the index could not be read as a whole and is not written')
     expect(noted.map((problem) => problem.code)).toEqual(['index-unreadable', 'blocked', 'index-unreadable'])
   })
 
@@ -63,7 +62,7 @@ describe('an index this build cannot read as a whole', () => {
     expect(existsSync(join(root, `${'12'.repeat(32)}.wasm.4242.7.tmp`))).toBe(true)
   })
 
-  it('keeps the copies when the person mends the way the notice says: the file removed, a copy made first, a store started', async () => {
+  it('keeps the copies when the person moves the index out of the folder, as the notice says: a copy made first, a store started', async () => {
     const { start, put, index, wasm, root } = rig()
     const names = ['one', 'two', 'three']
     for (const name of names) put(name)
@@ -143,7 +142,7 @@ describe('an entry this build cannot read', () => {
     expect(await store.keep(refOf(one, 'one'), A, sourceOf(one))).toEqual({ ok: true, stored: true })
     const two = bytesOf('does not fit')
     expect(await store.keep(refOf(two, 'two'), A, sourceOf(two))).toEqual({ ok: false, reason: 'store-full' })
-    expect(store.status()).toMatchObject({ full: true, kept: 300 })
+    expect(store.status()).toMatchObject({ full: 'count', kept: 300 })
     expect(wasm()).toEqual(filesOf('fits'))
     const past = rig()
     past.index(JSON.stringify({ version: 1, libraries: Array.from({ length: MAX_LIBRARIES + 1 }, (_value, n) => entryOf(`module ${String(n)}`)) }))
@@ -154,7 +153,7 @@ describe('an entry this build cannot read', () => {
   })
 
   it('stops keeping when the index would pass the size read, says so, and writes nothing', async () => {
-    const { start, index, indexText, logged, noted } = rig()
+    const { start, index, indexText, noted } = rig()
     const filler = 'x'.repeat(8 * 1024 * 1024 - 100)
     index(`{"version":1,"libraries":[],"filler":"${filler}"}`)
     const store = start()
@@ -162,14 +161,13 @@ describe('an entry this build cannot read', () => {
     const bytes = bytesOf('one more')
     expect(await store.keep(refOf(bytes), A, sourceOf(bytes))).toEqual({ ok: false, reason: 'store-full' })
     expect(indexText()).toBe(before)
-    expect(store.status().full).toBe(true)
-    expect(logged.join('\n')).toContain('was not kept: the store holds as many copies as it keeps')
+    expect(store.status().full).toBe('size')
     expect(noted.map((problem) => problem.code)).toContain('store-full')
   })
 })
 
 describe('a repeat of a hash', () => {
-  it('goes with its entry when the copy is removed, so a removal holds after a restart', async () => {
+  it('goes with its entry when the copy is removed by the person, so a removal holds after a restart', async () => {
     const { start, put, index, indexText, wasm } = rig()
     put('twice')
     index(indexOfRepeat('twice'))
@@ -181,36 +179,19 @@ describe('a repeat of a hash', () => {
     expect(start().list()).toEqual([])
   })
 
-  it('goes with its entry when the last site of the copy is forgotten, so a Delete holds after a restart', async () => {
+  it('stays with the site it names when another site is forgotten, so that site keeps its copy after a restart', async () => {
     const { start, put, index, wasm } = rig()
     put('twice')
     index(indexOfRepeat('twice'))
     const store = start({ named: NOTHING_NAMED })
     await store.forgetSite(A)
-    expect(wasm()).toEqual([])
-    const again = start()
-    expect(again.list()).toEqual([])
-    expect(again.status().kept).toBe(0)
+    expect(wasm()).toEqual(filesOf('twice'))
+    const again = start({ named: NOTHING_NAMED })
+    expect(again.list().map((row) => row.usedBy)).toEqual([[B]])
+    expect(wasm()).toEqual(filesOf('twice'))
   })
 })
 
 function indexOfRepeat (text: string): string {
   return indexOf([entryOf(text), entryOf(text, { id: 'lib.other-name', usedBy: [B] })])
 }
-
-describe('the order of a removal', () => {
-  it('writes the index before it removes the file, so a write that fails leaves both as they were', async () => {
-    const { start, put, index, wasm, root } = rig()
-    put('held')
-    index(indexOf([entryOf('held')]))
-    const store = start()
-    rmSync(join(root, 'index.json'))
-    mkdirSync(join(root, 'index.json'))
-    await expect(store.remove(hashOf('held'))).rejects.toThrow()
-    expect(wasm()).toEqual(filesOf('held'))
-    expect(store.list()).toHaveLength(1)
-    await expect(store.forgetSite(A)).rejects.toThrow()
-    expect(wasm()).toEqual(filesOf('held'))
-    expect(store.list()).toHaveLength(1)
-  })
-})

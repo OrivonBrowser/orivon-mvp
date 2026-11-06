@@ -20,7 +20,7 @@ const B = 'https://b.example'
 
 function fresh (clock = { now: 1_000 }): { readonly root: string, readonly store: LibraryStore, readonly clock: { now: number } } {
   const root = join(mkdtempSync(join(tmpdir(), 'orivon-libraries-')), 'libraries')
-  return { root, store: createLibraryStore({ root, now: () => clock.now }), clock }
+  return { root, store: createLibraryStore({ root, now: () => clock.now, named: () => ({ hashes: new Set(), blind: false }) }), clock }
 }
 
 async function readAll (store: LibraryStore, sha256: string): Promise<Uint8Array | undefined> {

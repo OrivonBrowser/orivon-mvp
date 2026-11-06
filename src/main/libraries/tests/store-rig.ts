@@ -17,6 +17,8 @@ export const A = 'https://a.example'
 export const B = 'https://b.example'
 /** What the integrations' records name when they name nothing: the sweep may judge a copy. */
 export const NOTHING_NAMED = (): { readonly hashes: ReadonlySet<string>, readonly blind: boolean } => ({ hashes: new Set(), blind: false })
+/** What the integrations' records name when they name exactly `hashes`. */
+export const namedAs = (...hashes: string[]) => (): { readonly hashes: ReadonlySet<string>, readonly blind: boolean } => ({ hashes: new Set(hashes), blind: false })
 export const filesOf = (...texts: string[]): string[] => texts.map((text) => `${hashOf(text)}.wasm`).sort()
 
 export interface Rig {

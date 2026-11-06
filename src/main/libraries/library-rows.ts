@@ -21,15 +21,22 @@ export interface LibraryRow {
 export interface LibrariesStatus {
   /** The list of the copies could not be read by this build: it is left as it is, and nothing is kept, listed or removed. */
   readonly blocked: boolean
-  /** No new copy is kept: the store holds as many as it keeps. */
-  readonly full: boolean
+  /** Why no new copy is kept, when none is: the store holds as many as it keeps (`count`), or its list is as large as this build reads (`size`). */
+  readonly full: 'count' | 'size' | null
+  /** The copies in the folder that the list does not show, and the space they take. */
+  readonly unlisted: { readonly count: number, readonly bytes: number }
 }
+
+/** What the page is sent when there is no store. */
+export const NO_LIBRARIES_STATUS: LibrariesStatus = { blocked: false, full: null, unlisted: { count: 0, bytes: 0 } }
 
 export interface LibrariesFacts {
   readonly list: () => readonly LibraryRow[]
   readonly status: () => LibrariesStatus
   /** Removes the copy with this hash; false when none is held. */
   readonly remove: (sha256: string) => Promise<boolean>
+  /** Removes every copy in the folder that the list does not show; how many went, or undefined when the list cannot be read and nothing is removed. */
+  readonly removeUnlisted: () => Promise<number | undefined>
 }
 
 /** The mark belongs to the copy the build ships, found by its hash: a site can name any library `lib.sqlite3`. */
@@ -47,8 +54,12 @@ export const librariesFacts = (ctx: Pick<SubsystemContext, 'libraries'>): { read
     list: () => libraryRows(ctx.libraries?.list() ?? []),
     status: () => {
       const status = ctx.libraries?.status()
-      return { blocked: status?.blocked === true, full: status?.full === true }
+      return status === undefined ? NO_LIBRARIES_STATUS : { blocked: status.blocked, full: status.full, unlisted: status.unlisted }
     },
-    remove: async (sha256) => await ctx.libraries?.remove(sha256) ?? false
+    remove: async (sha256) => await ctx.libraries?.remove(sha256) ?? false,
+    removeUnlisted: async () => {
+      const answer = await ctx.libraries?.removeUnlisted()
+      return answer?.ok === true ? answer.removed : undefined
+    }
   }
 })

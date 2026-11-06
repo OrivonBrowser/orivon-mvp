@@ -3,7 +3,7 @@
 // use it, its size and the start of its hash, and is removed with two presses: a kept site keeps its linked file, and the copy is kept again at its next load.
 import { h, replaceChildren } from '../../shared/dom.js'
 import { serviceIcon } from '../../shared/service-icon.js'
-import { libraryFacts, librariesNotice, removeLibraryWords } from '../library-words.js'
+import { isEmptyStore, libraryFacts, librariesNotice, removeLibraryWords, unlistedWords } from '../library-words.js'
 import type { LibrariesStatus, LibraryRow } from '../library-words.js'
 import type { PageContext, Reply, Snapshot, TypeInfo, TypeView } from '../types.js'
 import { command } from './command.js'
@@ -24,6 +24,24 @@ function removeButton (row: LibraryRow, ctx: PageContext, removed: () => void): 
   button.setAttribute('aria-label', armed ? `Confirm removing ${row.name}` : `Remove ${row.name}`)
   button.dataset['focus'] = `${removeKey(row)}:remove`
   return button
+}
+
+const UNLISTED_KEY = 'library:unlisted'
+
+/** The copies the list does not show, and the one button that removes them all, behind two presses. */
+function unlistedBlock (words: NonNullable<ReturnType<typeof unlistedWords>>, ctx: PageContext, removed: () => void): HTMLElement {
+  const armed = isArmed(UNLISTED_KEY)
+  const button = h('button', {
+    className: armed ? 'btn danger small armed' : 'btn danger small',
+    type: 'button',
+    textContent: words.button(armed),
+    onclick: () => { press(UNLISTED_KEY, () => { command(ctx, 'removeUnlistedLibraries', {}, removed) }) }
+  })
+  button.dataset['focus'] = `${UNLISTED_KEY}:remove`
+  return h('div', { className: 'empty-state compact', role: 'status' },
+    h('strong', { textContent: words.title }),
+    h('p', { className: 'muted', textContent: words.text }),
+    ctx.isPrivate ? null : button)
 }
 
 function libraryItem (row: LibraryRow, ctx: PageContext, removed: () => void): HTMLElement {
@@ -58,6 +76,7 @@ export function librariesView (): TypeView {
       if (held === null || held.snapshot !== ctx.snapshot) ask(ctx)
       const rows = held?.rows
       const notice = rows === undefined ? undefined : librariesNotice(held?.status)
+      const unlisted = rows === undefined ? undefined : unlistedWords(held?.status)
       replaceChildren(root,
         h('h2', { className: 'type-title', textContent: info.label }),
         h('p', { className: 'type-blurb', textContent: info.blurb }),
@@ -66,15 +85,16 @@ export function librariesView (): TypeView {
           : h('div', { className: 'empty-state compact', role: 'status' },
             h('strong', { textContent: notice.title }),
             h('p', { className: 'muted', textContent: notice.text })),
+        unlisted === undefined ? null : unlistedBlock(unlisted, ctx, () => { ask(ctx) }),
         rows === undefined
           ? null
-          : rows.length === 0
-            ? notice === undefined
+          : rows.length > 0
+            ? h('ul', { className: 'rows', role: 'list', ariaLabel: info.label }, ...rows.map((row) => libraryItem(row, ctx, () => { ask(ctx) })))
+            : isEmptyStore(rows, held?.status)
               ? h('div', { className: 'empty-state compact' },
                 h('strong', { textContent: 'Nothing here yet' }),
                 h('p', { className: 'muted', textContent: 'A library is kept the first time a Web3site you keep offline loads one.' }))
-              : null
-            : h('ul', { className: 'rows', role: 'list', ariaLabel: info.label }, ...rows.map((row) => libraryItem(row, ctx, () => { ask(ctx) }))))
+              : null)
     },
     leave: () => { held = null; latest += 1 }
   }

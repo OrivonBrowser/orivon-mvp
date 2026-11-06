@@ -20,6 +20,8 @@ const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
 const MIN_RUN = 40
 /** A run longer than this is no single encoded hash: it is read for the hexadecimal words in it, and the caller is told it holds a value it cannot read. */
 const MAX_RUN = 4096
+/** How many runs of one text are read in full. */
+const MAX_RUNS = 10_000
 
 const hex = (bytes: Uint8Array): string => Buffer.from(bytes).toString('hex')
 
@@ -81,35 +83,98 @@ function cidv1Digest (bytes: Uint8Array): string | undefined {
   return codec === undefined ? undefined : multihashDigest(bytes, codec.next)
 }
 
-/** The hashes one run of text encodes in a form this file reads: base64 or base64url of the 32 bytes, a CIDv1 in base32, a CIDv0, or the hexadecimal forms. */
-function decodeRun (run: string): string[] {
-  const found = new Set<string>()
-  const parts = new Set<string>()
-  for (const whole of [run, run.replace(/^\/+/, '').replace(/^(sha-?256|sha2-256)-/i, '')]) {
-    parts.add(whole)
-    for (const part of whole.split('/')) parts.add(part)
-  }
-  for (const part of parts) {
-    if (part.length < MIN_RUN) continue
-    if (/^[A-Za-z0-9+/_-]{43}=?$/.test(part)) {
-      const bytes = Buffer.from(part.replace(/-/g, '+').replace(/_/g, '/'), 'base64')
-      if (bytes.length === 32) found.add(hex(bytes))
-    } else if (/^[bB][a-zA-Z2-7]{57,63}$/.test(part)) {
-      const bytes = base32(part.slice(1))
-      const digest = bytes === undefined ? undefined : cidv1Digest(bytes)
-      if (digest !== undefined) found.add(digest)
-    } else if (part.length === 46 && part.startsWith('Qm')) {
-      const bytes = base58(part)
-      const digest = bytes === undefined ? undefined : multihashDigest(bytes, 0)
-      if (digest !== undefined) found.add(digest)
-    }
-  }
-  for (const word of run.matchAll(HEX)) found.add((word[1] ?? '').toLowerCase())
-  return [...found]
+/** Hexadecimal pairs joined by a colon, a space or a hyphen, as a fingerprint is written. */
+const PAIRS = /(?:[0-9a-f]{2}[: -]){31}[0-9a-f]{2}/gi
+/** The lengths of a piece of a run that can be a hash in a form read: the shortest bare base58 digest to a CIDv1 with a long codec and a prefix. */
+const WINDOW_MIN = 42
+const WINDOW_MAX = 70
+/** A run with more slashes than this is a path: it is not cut into windows, and its parts are not read. */
+const MAX_SLASHES = 24
+/** How many numbers in a list, or numbered members in an object, are taken for the bytes of something. */
+const MIN_NUMBERS = 8
+/** A number at least this large holds more than the digits of a time or a count. */
+const BIG_NUMBER = 1e15
+
+const toSet = (hashes: Set<string>, ...found: string[]): void => { for (const each of found) hashes.add(each.toLowerCase()) }
+
+/** The base36 digits of a multibase `k` value, as bytes. */
+function base36 (text: string): Uint8Array | undefined {
+  if (!/^[0-9a-z]+$/.test(text)) return undefined
+  let value = 0n
+  for (const char of text) value = value * 36n + BigInt(parseInt(char, 36))
+  const bytes: number[] = []
+  for (; value > 0n; value >>= 8n) bytes.unshift(Number(value & 0xffn))
+  return Uint8Array.from(bytes)
 }
 
-/** The parts of a run that are long enough to encode a hash: split at the slash, since a path holds segments and a hash holds none. */
-const segmentsOf = (run: string): string[] => run.split('/').filter((segment) => segment.length >= MIN_RUN)
+/** What a piece of text is, as a whole, in a form this file reads: the digests it encodes (base64 or base64url, base58 of the digest alone, a CIDv1 in base32, base36 or base58, a CIDv0), and whether it is a name of a node or a key that holds no digest of a module. */
+function readPiece (piece: string): { readonly digests: string[], readonly known: boolean } {
+  const text = piece.replace(/^(sha-?256|sha2-256)-/i, '')
+  const digests: string[] = []
+  let known = false
+  const take = (bytes: Uint8Array | undefined, digest: (bytes: Uint8Array) => string | undefined): void => {
+    const each = bytes === undefined ? undefined : digest(bytes)
+    if (each !== undefined) digests.push(each)
+  }
+  if (/^[A-Za-z0-9+/_-]{43}=?$/.test(text)) {
+    const bytes = Buffer.from(text.replace(/-/g, '+').replace(/_/g, '/'), 'base64')
+    if (bytes.length === 32) digests.push(hex(bytes))
+  }
+  if (text.length >= 42 && text.length <= 60 && /^[1-9A-HJ-NP-Za-km-z]+$/.test(text)) {
+    const bytes = base58(text)
+    take(bytes, (each) => each.length === 32 ? hex(each) : multihashDigest(each, 0))
+    // A node's identifier is a multihash of the identity function: it holds a key, never a module.
+    known ||= bytes !== undefined && bytes[0] === 0 && bytes[1] === bytes.length - 2
+  }
+  if (/^[bB][a-zA-Z2-7]{57,63}$/.test(text)) take(base32(text.slice(1)), cidv1Digest)
+  if (/^z[1-9A-HJ-NP-Za-km-z]{47,60}$/.test(text)) take(base58(text.slice(1)), cidv1Digest)
+  if (/^k[0-9a-z]{49,62}$/.test(text)) {
+    const bytes = base36(text.slice(1))
+    // The name of a node (a libp2p key) is a CIDv1 of codec 0x72.
+    known ||= bytes !== undefined && bytes[0] === 1 && bytes[1] === 0x72
+    take(bytes, cidv1Digest)
+  }
+  return { digests, known: known || digests.length > 0 }
+}
+
+/**
+ * Reads the hashes a run writes into `hashes`, and says whether part of it is a value this file does not read. Every hash it reads is blanked out of the
+ * run, so what is left is exactly what was not read: a run that holds a hash beside another value is told apart from one that holds only a hash.
+ */
+function readRun (run: string, hashes: Set<string>): boolean {
+  const chars = [...run]
+  const blank = (from: number, to: number): void => { for (let at = from; at < to; at += 1) chars[at] = ' ' }
+  for (const [words, group] of [[run.matchAll(PAIRS), 0], [run.matchAll(HEX), 1]] as const) {
+    for (const match of words) {
+      toSet(hashes, group === 0 ? match[0].replace(/[: -]/g, '') : match[1] ?? '')
+      blank(match.index, match.index + match[0].length)
+    }
+  }
+  let blind = false
+  for (const token of chars.join('').matchAll(/[^ ]+/g)) {
+    const text = token[0]
+    if (text.length < MIN_RUN) continue
+    if (/^[0-9a-f]+$/i.test(text) && text.length > 64 && text.length <= 80) {
+      toSet(hashes, text.slice(0, 64), text.slice(-64))
+      blank(token.index, token.index + text.length)
+      continue
+    }
+    const slashes = [...text].flatMap((char, at) => char === '/' ? [at] : [])
+    if (slashes.length > MAX_SLASHES) { blind = true; continue }
+    // A hash read beside another leaves the hyphen or underscore that joined them at the edge of what is left.
+    const edge = (at: number): boolean => text.charAt(at) === '-' || text.charAt(at) === '_'
+    for (const from of [0, ...(edge(0) ? [1] : []), ...slashes.map((at) => at + 1)]) {
+      for (const to of [...slashes, text.length, ...(edge(text.length - 1) ? [text.length - 1] : [])]) {
+        if (to - from < WINDOW_MIN || to - from > WINDOW_MAX) continue
+        const piece = readPiece(text.slice(from, to))
+        if (!piece.known) continue
+        toSet(hashes, ...piece.digests)
+        blank(token.index + from, token.index + to)
+      }
+    }
+  }
+  return blind || chars.join('').split(' ').some((piece) => piece.length >= MIN_RUN)
+}
 
 /** Whether a character is one that hexadecimal, base64 (both alphabets), base32 and base58 are written in, or the `=` that pads base64. */
 function inRun (code: number): boolean {
@@ -129,47 +194,63 @@ function * runsOf (text: string): Generator<string> {
   }
 }
 
+interface Scan {
+  readonly hashes: Set<string>
+  blind: boolean
+  /** How many runs have been read: past `MAX_RUNS` the rest are only searched for hexadecimal words, since a text of megabytes made of runs would hold the main thread. */
+  runs: number
+}
+
 /** What one string names. */
-function scanString (text: string, into: { readonly hashes: Set<string>, blind: boolean }): void {
+function scanString (text: string, into: Scan): void {
+  for (const match of text.matchAll(PAIRS)) toSet(into.hashes, match[0].replace(/[: -]/g, ''))
   for (const run of runsOf(text)) {
-    if (run.length > MAX_RUN) {
+    into.runs += 1
+    if (run.length > MAX_RUN || into.runs > MAX_RUNS) {
       into.blind = true
-      for (const word of run.matchAll(HEX)) into.hashes.add((word[1] ?? '').toLowerCase())
-      continue
-    }
-    const decoded = decodeRun(run)
-    for (const hash of decoded) into.hashes.add(hash)
-    if (decoded.length === 0 && segmentsOf(run.replace(/^(sha-?256|sha2-256)-/i, '')).length > 0) into.blind = true
+      for (const word of run.matchAll(HEX)) toSet(into.hashes, word[1] ?? '')
+    } else if (readRun(run, into.hashes)) into.blind = true
   }
 }
 
-/** The strings a JSON text holds, keys included, with their escapes read; for a text that does not parse, the text and the text with its `\\u` escapes read. */
-function stringsOf (text: string): string[] {
+/** Whether a list or an object holds the bytes of something as numbers: a list of numbers, or members named by their place. */
+function holdsNumbers (value: object): boolean {
+  if (Array.isArray(value)) return value.length >= MIN_NUMBERS && (value as unknown[]).every((item) => typeof item === 'number')
+  return Object.entries(value).filter(([key, item]) => typeof item === 'number' && /^\d+$/.test(key)).length >= MIN_NUMBERS
+}
+
+/** Reads every string a JSON text holds, keys included, with their escapes read, and notes a number that could hold a hash; for a text that does not parse, the text and the text with its `\u` escapes read. */
+function scanText (text: string, into: Scan): void {
   let parsed: unknown
   try {
     parsed = JSON.parse(text)
   } catch {
-    return [text, text.replace(/\\u([0-9a-fA-F]{4})/g, (_match, code: string) => String.fromCharCode(parseInt(code, 16)))]
+    scanString(text, into)
+    scanString(text.replace(/\\u([0-9a-fA-F]{4})/g, (_match, code: string) => String.fromCharCode(parseInt(code, 16))), into)
+    if (/(?:\d+\s*,\s*){7}\d+/.test(text)) into.blind = true
+    return
   }
-  const strings: string[] = []
   const pending: unknown[] = [parsed]
   for (let value = pending.pop(); value !== undefined || pending.length > 0; value = pending.pop()) {
-    if (typeof value === 'string') strings.push(value)
-    else if (Array.isArray(value)) for (const item of value as unknown[]) pending.push(item)
+    if (typeof value === 'string') scanString(value, into)
+    else if (typeof value === 'number') into.blind ||= Math.abs(value) >= BIG_NUMBER
     else if (typeof value === 'object' && value !== null) {
-      for (const [key, item] of Object.entries(value)) {
-        strings.push(key)
-        pending.push(item)
+      into.blind ||= holdsNumbers(value)
+      if (Array.isArray(value)) for (const item of value as unknown[]) pending.push(item)
+      else {
+        for (const [key, item] of Object.entries(value)) {
+          scanString(key, into)
+          pending.push(item)
+        }
       }
     }
   }
-  return strings
 }
 
 /** What the text `text` names. */
 export function namesIn (text: string): Names {
-  const into = { hashes: new Set<string>(), blind: false }
-  for (const each of stringsOf(text)) scanString(each, into)
+  const into: Scan = { hashes: new Set<string>(), blind: false, runs: 0 }
+  scanText(text, into)
   return into
 }
 

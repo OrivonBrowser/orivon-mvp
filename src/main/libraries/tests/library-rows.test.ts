@@ -9,7 +9,9 @@ import type { LibraryRecord, LibraryStatus, LibraryStore } from '../library-stor
 
 const HASH = 'ab'.repeat(32)
 const record: LibraryRecord = { id: 'lib.sqlite3', version: '3.46.0', sha256: HASH, bytes: 1_200_000, firstFetchMs: 5, usedBy: ['https://a.example', 'https://b.example'] }
-const OPEN: LibraryStatus = { blocked: false, full: false, kept: 0, leftInPlace: 0, byDoubt: 0 }
+const NONE = { count: 0, bytes: 0 }
+const OPEN: LibraryStatus = { blocked: false, full: null, kept: 0, leftInPlace: 0, byDoubt: 0, doubts: [], unlisted: NONE }
+const WIRE = { blocked: false, full: null, unlisted: NONE }
 const caller = { page: 'integrations' as const, contents: {} as WebContents }
 
 function domainWith (store: Partial<LibraryStore> | undefined, privateSession = false): (command: unknown) => Promise<unknown> {
@@ -32,13 +34,15 @@ describe('the rows of the Libraries list', () => {
 
 describe('what the Integrations page asks of the shared copies', () => {
   it('lists them, and lists none when this process has no store', async () => {
-    expect(await domainWith({ list: () => [record] })({ type: 'libraries' })).toEqual({ ok: true, libraries: libraryRows([record]), status: { blocked: false, full: false } })
-    expect(await domainWith(undefined)({ type: 'libraries' })).toEqual({ ok: true, libraries: [], status: { blocked: false, full: false } })
+    expect(await domainWith({ list: () => [record] })({ type: 'libraries' })).toEqual({ ok: true, libraries: libraryRows([record]), status: WIRE })
+    expect(await domainWith(undefined)({ type: 'libraries' })).toEqual({ ok: true, libraries: [], status: WIRE })
   })
 
   it.each([
-    ['cannot read its list', { ...OPEN, blocked: true }, { blocked: true, full: false }],
-    ['holds as many copies as it keeps', { ...OPEN, full: true }, { blocked: false, full: true }]
+    ['cannot read its list', { ...OPEN, blocked: true }, { ...WIRE, blocked: true }],
+    ['holds as many copies as it keeps', { ...OPEN, full: 'count' as const }, { ...WIRE, full: 'count' }],
+    ['has a list as large as it may be', { ...OPEN, full: 'size' as const }, { ...WIRE, full: 'size' }],
+    ['holds copies the list does not show', { ...OPEN, unlisted: { count: 3, bytes: 2500 }, leftInPlace: 3, byDoubt: 3 }, { ...WIRE, unlisted: { count: 3, bytes: 2500 } }]
   ])('says when the store %s, so that the page does not say there is nothing here', async (_name, status, sent) => {
     expect(await domainWith({ list: () => [], status: () => status })({ type: 'libraries' })).toEqual({ ok: true, libraries: [], status: sent })
   })
@@ -49,6 +53,20 @@ describe('what the Integrations page asks of the shared copies', () => {
     expect(await ask({ type: 'removeLibrary', sha256: HASH })).toEqual({ ok: true })
     expect(remove).toHaveBeenCalledWith(HASH)
     expect(await ask({ type: 'removeLibrary', sha256: 'cd'.repeat(32) })).toEqual({ ok: false, reason: 'unknown-entry' })
+  })
+
+  it('removes the copies the list does not show when the person asks, says how many, and says when the list cannot be read', async () => {
+    const removeUnlisted = vi.fn(async () => ({ ok: true, removed: 3 }) as const)
+    expect(await domainWith({ list: () => [], removeUnlisted })({ type: 'removeUnlistedLibraries' })).toEqual({ ok: true, removed: 3 })
+    expect(removeUnlisted).toHaveBeenCalledOnce()
+    expect(await domainWith({ list: () => [], removeUnlisted: async () => ({ ok: false, reason: 'blocked' }) })({ type: 'removeUnlistedLibraries' })).toEqual({ ok: false, reason: 'wrong-state' })
+  })
+
+  it('removes no unlisted copy in a private window, or without a store', async () => {
+    const removeUnlisted = vi.fn(async () => ({ ok: true, removed: 1 }) as const)
+    expect(await domainWith({ list: () => [], removeUnlisted }, true)({ type: 'removeUnlistedLibraries' })).toEqual({ ok: false, reason: 'private-session' })
+    expect(removeUnlisted).not.toHaveBeenCalled()
+    expect(await domainWith(undefined)({ type: 'removeUnlistedLibraries' })).toEqual({ ok: false, reason: 'unavailable' })
   })
 
   it.each([[undefined], ['short'], [HASH.toUpperCase()], [`${HASH}0`], [7], [null]])('refuses a removal named by %j', async (sha256) => {

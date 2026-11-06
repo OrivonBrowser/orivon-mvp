@@ -5,7 +5,7 @@
 // for: an index it cannot read as a whole is left as it is and nothing is swept or kept, and a copy that any part of the index or an integration
 // record names is not removed (`library-sweep.ts`).
 import { createHash } from 'node:crypto'
-import { mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
+import { lstatSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
@@ -14,12 +14,14 @@ import { openFile } from '../../loader/cache/node-storage.js'
 import type { OpenedAsset } from '../../loader/cache/storage.js'
 import type { NewProblem } from '../diagnostics/problem-notes.js'
 import { MAX_FILE_BYTES } from '../integrations/stored-file.js'
+import { dropKept } from '../integrations/kept-list.js'
 import type { KeptLayout } from '../integrations/kept-list.js'
 import { namesIn } from './hash-names.js'
 import type { Names } from './hash-names.js'
-import { INDEX_FILE, MAX_LIBRARIES, MAX_LIBRARY_BYTES, MAX_USED_BY, composeIndex, keptBlind, readIndex, withoutRepeats } from './library-index.js'
-import { refusalProblem, startProblem } from './library-problems.js'
-import { COPY_FILE, setAsideNames, sweep, totalSpared } from './library-sweep.js'
+import { INDEX_FILE, MAX_LIBRARIES, MAX_LIBRARY_BYTES, MAX_USED_BY, composeIndex, hasUnknownKeys, readIndex, readableKept, withoutRepeats, withoutSite } from './library-index.js'
+import { refusalProblem, startProblems, useProblem } from './library-problems.js'
+import { COPY_FILE, doubtWords, hasCopyOfIndex, indexDoubts, plainRepeatOf, recordsDoubt, removeFile, sweep } from './library-sweep.js'
+import type { Doubt, Swept } from './library-sweep.js'
 
 export { MAX_LIBRARIES, MAX_LIBRARY_BYTES }
 
@@ -48,18 +50,31 @@ export type KeepResult =
   /** `blocked`: the index could not be read as a whole and nothing is written. `store-full`: the store holds as many copies as it keeps, or its index would pass the size read. */
   | { readonly ok: false, readonly reason: 'hash-mismatch' | 'not-wasm' | 'too-large' | 'store-full' | 'blocked' | 'failed' }
 
+/** Why no new copy is kept: `count` the store holds as many as it keeps; `size` its index is as large as this build reads. */
+export type FullBy = 'count' | 'size'
+
+/** The copies in the folder that the list does not show, and the space they take. */
+export interface Unlisted {
+  readonly count: number
+  readonly bytes: number
+}
+
 /** How the store stands, for the Libraries page and the report. */
 export interface LibraryStatus {
   /** The index could not be read as a whole: it is left as it is, and nothing is kept, listed or removed. */
   readonly blocked: boolean
-  /** No new copy is kept: the store holds as many as it keeps, or its index is as large as it may be. */
-  readonly full: boolean
+  /** Why no new copy is kept, when none is. */
+  readonly full: FullBy | null
   /** The entries of the index kept as written, which this build does not read. */
   readonly kept: number
-  /** The copies found at start that no readable entry names and that were left in place. */
+  /** The copies the list did not show at start that were left in place. */
   readonly leftInPlace: number
-  /** Of those, the ones left in place because nothing could be told. */
+  /** Of those, the ones left only because something was in doubt. */
   readonly byDoubt: number
+  /** What was in doubt at start, so that no copy was removed unasked. */
+  readonly doubts: readonly Doubt[]
+  /** The copies in the folder that the list does not show now. */
+  readonly unlisted: Unlisted
 }
 
 export interface LibraryStore {
@@ -75,7 +90,15 @@ export interface LibraryStore {
   list: () => readonly LibraryRecord[]
   /** Removes a copy the person asked to remove: its entry, every repeat of the entry, and its file unless the index still names it; false when none was held or inherited. */
   remove: (sha256: string) => Promise<boolean>
-  /** Takes a deleted site out of every copy's users; a copy no other site uses is removed with it, unless the index or a set-aside copy of it still names it. The copies in `spare` (by hash) stay in use by the site: a library of it is still installed. */
+  /**
+   * Removes every copy in the folder that the list does not show, and the hashes of them in the inherited list: the person's choice, never made by the store. `blocked`
+   * when the index could not be read, since nothing is then written or removed.
+   */
+  removeUnlisted: () => Promise<{ readonly ok: true, readonly removed: number } | { readonly ok: false, readonly reason: 'blocked' }>
+  /**
+   * Takes a deleted site out of every entry's users; a copy no other entry's site uses is removed with it only when nothing is in doubt (`library-sweep.ts`), and
+   * otherwise stays in the folder, unlisted. The copies in `spare` (by hash) stay in use by the site: a library of it is still installed.
+   */
   forgetSite: (origin: string, spare?: ReadonlySet<string>) => Promise<void>
   status: () => LibraryStatus
 }
@@ -143,11 +166,15 @@ async function writeVerified (target: string, sha256: string, source: ByteSource
 /** The index would pass the size this build reads. */
 class IndexFull extends Error {}
 
+/** The room an index keeps free for one more entry before it is called full. */
+const ROOM_FOR_ONE = 4096
+
 /** What the store holds in memory and has written to the index. */
 interface Held {
   readonly records: ReadonlyMap<string, LibraryRecord>
   readonly layout: KeptLayout
   readonly inherited: readonly string[]
+  readonly inheritedLayout: KeptLayout
 }
 
 export function createLibraryStore (options: LibraryStoreOptions): LibraryStore {
@@ -158,54 +185,83 @@ export function createLibraryStore (options: LibraryStoreOptions): LibraryStore 
   const index = readIndex(root, log)
   /** An index that is not one this build can use as a whole is never written. */
   const blocked = index.state === 'unreadable'
-  let asides: Names | undefined
-  let spared = { index: 0, aside: 0, integration: 0, doubt: 0 }
+  let swept: Swept = { leftInPlace: 0, byDoubt: 0, doubts: [] }
   try {
-    asides = blocked ? undefined : setAsideNames(root)
-    spared = sweep(root, index, asides, options.named, log)
+    swept = sweep(root, index, options.named, log)
   } catch (error) {
     log(`[libraries] the folder could not be swept: ${String(error)}`)
   }
-  let held: Held = { records: new Map(index.records.map((record) => [record.sha256, record])), layout: index.layout, inherited: index.inherited }
+  let held: Held = { records: new Map(index.records.map((record) => [record.sha256, record])), layout: index.layout, inherited: index.inherited, inheritedLayout: index.inheritedLayout }
   /** Whether the next write makes an index where none was read: the copies beside it then become the ones it inherits. */
   let fresh = index.state === 'absent'
+  /** The size of the index as last read or written, and whether a write was refused for its size. */
+  let indexBytes = index.bytes
   let indexFull = false
 
-  const status = (): LibraryStatus => ({ blocked, full: indexFull || held.records.size >= MAX_LIBRARIES, kept: held.layout.kept.length, leftInPlace: totalSpared(spared), byDoubt: spared.doubt })
-  const opening = startProblem(status())
-  if (opening !== undefined) note(opening)
-
   const fileOf = (sha256: string): string => join(root, `${sha256}.wasm`)
-  /** Writes the index for `next` and holds it; throws, having changed nothing, when it cannot. Returns the text written. */
-  const commit = (next: Held): string => {
+  /** The copies in the folder that no readable entry lists. */
+  const unlistedCopies = (): Array<{ readonly sha256: string, readonly bytes: number }> => {
+    try {
+      return readdirSync(root).flatMap((name) => {
+        const sha256 = COPY_FILE.exec(name)?.[1]
+        if (sha256 === undefined || held.records.has(sha256)) return []
+        const stat = lstatSync(join(root, name))
+        return stat.isFile() ? [{ sha256, bytes: stat.size }] : []
+      })
+    } catch {
+      return []
+    }
+  }
+  const fullBy = (): FullBy | null => {
+    if (blocked) return null
+    if (held.records.size >= MAX_LIBRARIES) return 'count'
+    return indexFull || indexBytes + ROOM_FOR_ONE > MAX_FILE_BYTES ? 'size' : null
+  }
+  const status = (): LibraryStatus => {
+    const unlisted = unlistedCopies()
+    return { blocked, full: fullBy(), kept: held.layout.kept.length, leftInPlace: swept.leftInPlace, byDoubt: swept.byDoubt, doubts: swept.doubts, unlisted: { count: unlisted.length, bytes: unlisted.reduce((total, copy) => total + copy.bytes, 0) } }
+  }
+  for (const problem of startProblems(status())) note(problem)
+
+  /**
+   * Writes the index for `next` and holds it; throws, having changed nothing, when it cannot. Returns the text written. `protect` writes the copies in the folder that
+   * no entry lists into the inherited list, as a new index does, so that no later sweep takes one that something kept in the entries just dropped may have named;
+   * `except` is the copy that is about to be removed, which is not protected.
+   */
+  const commit = (next: Held, protect = false, except?: string): string => {
     if (blocked) throw new Error('the index could not be read and is not written over')
-    const inherited = fresh ? [...new Set([...next.inherited, ...readdirSync(root).flatMap((name) => COPY_FILE.exec(name)?.[1] ?? []).filter((sha256) => !next.records.has(sha256))])] : next.inherited
-    const composed = composeIndex([...next.records.values()], next.layout, inherited)
+    const beside = (): string[] => readdirSync(root).flatMap((name) => COPY_FILE.exec(name)?.[1] ?? []).filter((sha256) => !next.records.has(sha256) && sha256 !== except)
+    const inheriting = fresh || protect
+    const compose = (inherited: readonly string[]): ReturnType<typeof composeIndex> => composeIndex([...next.records.values()], next.layout, inherited, next.inheritedLayout)
+    const inherited = inheriting ? [...new Set([...next.inherited, ...beside()])] : next.inherited
+    let composed = compose(inherited)
+    let kept = inherited
+    // A change that only shrinks the index is never refused because the copies it protects would make it larger.
+    if (Buffer.byteLength(composed.text) > MAX_FILE_BYTES && protect && !fresh) {
+      kept = next.inherited
+      composed = compose(kept)
+    }
     if (Buffer.byteLength(composed.text) > MAX_FILE_BYTES) {
       indexFull = true
       throw new IndexFull('the index would pass the size this build reads')
     }
     writeFileAtomic(join(root, INDEX_FILE), composed.text, 0o600)
     fresh = false
-    held = { records: next.records, layout: composed.layout, inherited }
+    indexFull = false
+    indexBytes = Buffer.byteLength(composed.text)
+    held = { records: next.records, layout: composed.layout, inherited: kept, inheritedLayout: composed.inheritedLayout }
     return composed.text
   }
   /**
-   * Removes the file of a copy whose entry was dropped, once the index without it is written. It stays while the index names it in any form (a repeat of
-   * the entry is dropped with it, so only an entry this build cannot read, a key kept or the inherited list does). A removal no person asked for also
-   * spares it while a set-aside copy of the index names it, or a part kept as written holds a value that could encode a hash.
+   * Removes the file of a copy the person asked to remove, once the index without it is written. It stays while the index just written still names it in any form
+   * `hash-names.ts` reads (an entry kept as written, a key kept of an entry, a member of the file or the inherited list). The person asked, so a copy of the index
+   * set aside, a record of the integrations and a value this build cannot read do not keep it.
    */
-  const dropFile = (sha256: string, text: string, asked: boolean): void => {
+  const dropAsked = (sha256: string, text: string): void => {
     if (namesIn(text).hashes.has(sha256)) return
-    if (!asked && (keptBlind(held.layout) || asides === undefined || asides.blind || asides.hashes.has(sha256))) return
-    try {
-      rmSync(fileOf(sha256), { force: true })
-    } catch (error) {
-      log(`[libraries] a removed copy's file could not be removed: ${String(error)}`)
-    }
+    removeFile(root, `${sha256}.wasm`, log)
   }
   const refuse = (ref: LibraryRef, reason: 'blocked' | 'store-full'): KeepResult => {
-    log(`[libraries] ${ref.id}@${ref.version} was not kept: ${reason === 'blocked' ? 'the index could not be read as a whole and is not written' : 'the store holds as many copies as it keeps'}`)
     note(refusalProblem(reason))
     return { ok: false, reason }
   }
@@ -226,6 +282,16 @@ export function createLibraryStore (options: LibraryStoreOptions): LibraryStore 
   const withUse = (record: LibraryRecord, origin: string): LibraryRecord =>
     record.usedBy.includes(origin) || record.usedBy.length >= MAX_USED_BY ? record : { ...record, usedBy: [...record.usedBy, origin] }
   const setRecord = (record: LibraryRecord): Held => ({ ...held, records: new Map(held.records).set(record.sha256, record) })
+  /** Records a use, or says in the report that it could not be recorded because the index is as large as it may be. */
+  const recordUse = (record: LibraryRecord): void => {
+    try {
+      commit(setRecord(record))
+    } catch (error) {
+      if (!(error instanceof IndexFull)) throw error
+      log('[libraries] a use of a copy was not recorded: the index is as large as it may be')
+      note(useProblem())
+    }
+  }
 
   return {
     open: async (sha256) => {
@@ -247,18 +313,11 @@ export function createLibraryStore (options: LibraryStoreOptions): LibraryStore 
       const earlier = held.records.get(ref.sha256)
       if (earlier !== undefined && intact(earlier)) {
         const used = withUse(earlier, origin)
-        if (used !== earlier) {
-          try {
-            commit(setRecord(used))
-          } catch (error) {
-            if (!(error instanceof IndexFull)) throw error
-            log('[libraries] a use of a copy was not recorded: the index is as large as it may be')
-          }
-        }
+        if (used !== earlier) recordUse(used)
         return { ok: true, stored: false }
       }
       if (source.byteLength > MAX_LIBRARY_BYTES) return { ok: false, reason: 'too-large' }
-      if (earlier === undefined && held.records.size >= MAX_LIBRARIES) return refuse(ref, 'store-full')
+      if (earlier === undefined && fullBy() !== null) return refuse(ref, 'store-full')
       const written = await writeVerified(fileOf(ref.sha256), ref.sha256, source)
       if (!written.ok) return written
       try {
@@ -273,43 +332,69 @@ export function createLibraryStore (options: LibraryStoreOptions): LibraryStore 
       const earlier = held.records.get(sha256)
       if (earlier === undefined) return
       const used = withUse(earlier, origin)
-      if (used === earlier) return
-      try {
-        commit(setRecord(used))
-      } catch (error) {
-        if (!(error instanceof IndexFull)) throw error
-        log('[libraries] a use of a copy was not recorded: the index is as large as it may be')
-      }
+      if (used !== earlier) recordUse(used)
     }) },
     list: () => [...held.records.values()].sort((a, b) => a.firstFetchMs - b.firstFetchMs || (a.id < b.id ? -1 : 1)),
     remove: async (sha256) => await turn(async () => {
       if (!held.records.has(sha256) && !held.inherited.includes(sha256)) return false
       const records = new Map(held.records)
       records.delete(sha256)
-      const text = commit({ records, layout: withoutRepeats(held.layout, sha256), inherited: held.inherited.filter((each) => each !== sha256) })
-      indexFull = false
-      dropFile(sha256, text, true)
+      const lost = held.layout.carried.has(sha256) || (readableKept(held.layout).get(sha256) ?? []).some(hasUnknownKeys)
+      const text = commit({ records, layout: withoutRepeats(held.layout, sha256), inherited: held.inherited.filter((each) => each !== sha256), inheritedLayout: dropKept<string>(held.inheritedLayout, (each) => each === sha256).layout }, lost, sha256)
+      dropAsked(sha256, text)
       return true
     }),
+    removeUnlisted: async () => await turn(async () => {
+      if (blocked) return { ok: false, reason: 'blocked' } as const
+      const gone = new Set(unlistedCopies().map((copy) => copy.sha256))
+      const present = new Set(readdirSync(root).flatMap((name) => COPY_FILE.exec(name)?.[1] ?? []))
+      const kept = held.inherited.filter((each) => !gone.has(each) && present.has(each))
+      // With no index there is nothing to write: the folder is all there is.
+      if (!fresh && kept.length !== held.inherited.length) commit({ ...held, inherited: kept, inheritedLayout: dropKept<string>(held.inheritedLayout, (each) => gone.has(each)).layout })
+      let removed = 0
+      for (const sha256 of gone) if (removeFile(root, `${sha256}.wasm`, log)) removed += 1
+      return { ok: true, removed } as const
+    }),
     forgetSite: async (origin, spare) => { await turn(async () => {
+      const layoutOf = readableKept(held.layout)
+      const hashes = new Set([...held.records.keys(), ...layoutOf.keys()])
       const records = new Map(held.records)
-      const gone: string[] = []
-      let layout = held.layout
-      let changed = false
-      for (const [sha256, record] of held.records) {
-        if (!record.usedBy.includes(origin) || spare?.has(sha256) === true) continue
-        changed = true
-        const usedBy = record.usedBy.filter((each) => each !== origin)
-        if (usedBy.length === 0) {
+      const touched = new Set<string>()
+      const gone = new Set<string>()
+      for (const sha256 of hashes) {
+        if (spare?.has(sha256) === true) continue
+        const entries = [...held.records.has(sha256) ? [held.records.get(sha256) as LibraryRecord] : [], ...(layoutOf.get(sha256) ?? []).map((entry) => entry.record)]
+        if (!entries.some((entry) => entry.usedBy.includes(origin))) continue
+        touched.add(sha256)
+        // Whether the copy has a user left is judged over every entry that names its hash, the readable repeats and what lies past the cap included.
+        const others = new Set(entries.flatMap((entry) => entry.usedBy).filter((each) => each !== origin))
+        if (others.size === 0) {
           records.delete(sha256)
-          gone.push(sha256)
-          layout = withoutRepeats(layout, sha256)
-        } else records.set(sha256, { ...record, usedBy })
+          gone.add(sha256)
+          continue
+        }
+        const own = held.records.get(sha256)
+        if (own === undefined) continue
+        const rest = own.usedBy.filter((each) => each !== origin)
+        records.set(sha256, { ...own, usedBy: rest.length > 0 ? rest : [...others] })
       }
-      if (!changed) return
-      const text = commit({ records, layout, inherited: held.inherited })
-      indexFull = false
-      for (const sha256 of gone) dropFile(sha256, text, false)
+      if (touched.size === 0) return
+      const lost = [...gone].some((sha256) => held.layout.carried.has(sha256) || (layoutOf.get(sha256) ?? []).some(hasUnknownKeys))
+      // Judged over the index as it stands, before this change takes out the keys and the entries it drops: they are what puts a copy in doubt.
+      const doubts: Doubt[] = [...indexDoubts(held.layout, held.inheritedLayout, plainRepeatOf(gone)), ...hasCopyOfIndex(root) ? ['index-copy' as const] : []]
+      let named: ReadonlySet<string> = new Set()
+      if (doubts.length === 0 && gone.size > 0) {
+        const found = recordsDoubt(options.named)
+        if (found.doubt) doubts.push('records')
+        named = found.hashes
+      }
+      commit({ records, layout: withoutSite(held.layout, origin, touched, gone), inherited: held.inherited, inheritedLayout: held.inheritedLayout }, lost)
+      let left = 0
+      for (const sha256 of gone) {
+        if (doubts.length === 0 && !named.has(sha256)) removeFile(root, `${sha256}.wasm`, log)
+        else left += 1
+      }
+      if (left > 0) log(`[libraries] copies of a deleted site left in place: ${String(left)}${doubts.length > 0 ? ` (${doubtWords(doubts)})` : ' (a record of the integrations names them)'}`)
     }) },
     status
   }

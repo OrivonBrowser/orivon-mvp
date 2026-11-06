@@ -1,17 +1,24 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { A, B, NOTHING_NAMED, cleanRigs, bytesOf, entryOf, filesOf, hashOf, indexOf, refOf, rig, sha, sourceOf } from './store-rig.js'
-import { cidV0, cidV1 } from './hash-encodings.js'
+import { A, B, NOTHING_NAMED, cleanRigs, bytesOf, entryOf, filesOf, hashOf, indexOf, namedAs, refOf, rig, sourceOf } from './store-rig.js'
+import { base58, cidV1 } from './hash-encodings.js'
 
 afterEach(cleanRigs)
 
-const namedAs = (...hashes: string[]) => (): { readonly hashes: ReadonlySet<string>, readonly blind: boolean } => ({ hashes: new Set(hashes), blind: false })
 const digestOf = (text: string): Buffer => Buffer.from(hashOf(text), 'hex')
-/** The index with `rawValue` (JSON text) as a key of the entry for 'listed' that this build does not know. */
-const withKey = (rawValue: string): string => `{"version":1,"libraries":[${JSON.stringify(entryOf('listed')).slice(0, -1)},"pinned":${rawValue}}]}`
 
-describe('the copies nothing names', () => {
+/** The text of a module whose digest passes `test`, so that the copy made of it is written the way the test needs. */
+function textWhere (test: (digest: Buffer) => boolean): string {
+  for (let n = 0; ; n += 1) {
+    const text = `search ${String(n)}`
+    if (test(digestOf(text))) return text
+  }
+}
+const SLASHED = textWhere((digest) => digest.toString('base64').includes('/'))
+const SHORT = textWhere((digest) => base58(digest).length === 43)
+
+describe('the copies nothing names, when nothing is in doubt', () => {
   it('removes a copy nothing names, and a half-written file, and keeps the copy the index lists', () => {
     const { start, put, index, wasm, root } = rig()
     put('listed')
@@ -21,13 +28,13 @@ describe('the copies nothing names', () => {
     const store = start({ named: NOTHING_NAMED })
     expect(wasm()).toEqual(filesOf('listed'))
     expect(existsSync(join(root, `${'12'.repeat(32)}.wasm.4242.7.tmp`))).toBe(false)
-    expect(store.status()).toEqual({ blocked: false, full: false, kept: 0, leftInPlace: 0, byDoubt: 0 })
+    expect(store.status()).toEqual({ blocked: false, full: null, kept: 0, leftInPlace: 0, byDoubt: 0, doubts: [], unlisted: { count: 0, bytes: 0 } })
   })
 
   it.each([
     ['no way to ask what the integrations name', undefined],
     ['the integrations\' records could not be told', () => undefined],
-    ['a value in the integrations\' records that could encode a hash it cannot read', () => ({ hashes: new Set<string>(), blind: true })]
+    ['a record of the integrations in doubt', () => ({ hashes: new Set<string>(), blind: true })]
   ])('removes no copy with %s, and counts it', (_name, named) => {
     const { start, put, index, wasm, logged } = rig()
     put('stray one')
@@ -35,8 +42,8 @@ describe('the copies nothing names', () => {
     index(indexOf([]))
     const store = start(named === undefined ? {} : { named })
     expect(wasm()).toEqual(filesOf('stray one', 'stray two'))
-    expect(store.status()).toMatchObject({ leftInPlace: 2, byDoubt: 2 })
-    expect(logged.join('\n')).toContain('copies left in place that no readable entry names: 2')
+    expect(store.status()).toMatchObject({ leftInPlace: 2, byDoubt: 2, doubts: ['records'], unlisted: { count: 2 } })
+    expect(logged.join('\n')).toContain('copies in the folder that the list does not show: 2; left only because something is in doubt: 2')
   })
 
   it('keeps a copy that a record of the integrations names, and removes one it does not', () => {
@@ -46,10 +53,10 @@ describe('the copies nothing names', () => {
     index(indexOf([]))
     const store = start({ named: namedAs(hashOf('used by an integration')) })
     expect(wasm()).toEqual(filesOf('used by an integration'))
-    expect(store.status()).toMatchObject({ leftInPlace: 1, byDoubt: 0 })
+    expect(store.status()).toMatchObject({ leftInPlace: 1, byDoubt: 0, doubts: [] })
   })
 
-  it('asks the integrations once, and only when a copy is left to judge', () => {
+  it('asks the integrations once, and only when a copy is left to judge and nothing else is in doubt', () => {
     let asked = 0
     const named = (): { readonly hashes: ReadonlySet<string>, readonly blind: boolean } => { asked += 1; return { hashes: new Set(), blind: false } }
     const held = rig()
@@ -62,91 +69,103 @@ describe('the copies nothing names', () => {
     strays.index(indexOf([]))
     strays.start({ named })
     expect(asked).toBe(1)
+    const doubtful = rig()
+    doubtful.put('stray')
+    doubtful.index(indexOf([entryOf('listed'), null]))
+    doubtful.start({ named })
+    expect(asked).toBe(1)
   })
 })
 
-describe('the copies the index names without a readable entry', () => {
-  it.each([
-    ['a key of an entry that this build does not know', (hash: string) => indexOf([entryOf('listed', { pinnedBy: { copy: hash } })])],
-    ['a member of the file that this build does not know', (hash: string) => indexOf([entryOf('listed')], { mirror: [hash] })],
-    ['an entry that this build cannot read', (hash: string) => indexOf([entryOf('listed'), { id: 5, digest: hash }])],
-    ['the copies it inherited', (hash: string) => indexOf([entryOf('listed')], { inherited: [hash] })]
-  ])('keeps a copy that names itself in %s, through a save and a restart', async (_name, indexFor) => {
+describe('a doubt in the index leaves every copy that no readable entry lists where it is', () => {
+  /** The ways an index can hold something it cannot read; each writes the hash of the copy `lonely` in the form the name says, or in none. */
+  const doubts: Array<{ readonly name: string, readonly indexFor: (lonely: string) => string, readonly doubt: string, readonly text?: string }> = [
+    { name: 'a number kept as written', indexFor: () => indexOf([entryOf('listed'), 7]), doubt: 'entries' },
+    { name: 'a null kept as written', indexFor: () => indexOf([entryOf('listed'), null]), doubt: 'entries' },
+    { name: 'an entry of another shape that names the hash in hexadecimal', indexFor: (lonely) => indexOf([entryOf('listed'), { id: 5, digest: lonely }]), doubt: 'entries' },
+    { name: 'an entry that holds the hash as a Buffer written as JSON', indexFor: (lonely) => indexOf([entryOf('listed'), { id: 5, digest: JSON.parse(JSON.stringify(Buffer.from(lonely, 'hex'))) as unknown }]), doubt: 'entries' },
+    { name: 'an entry that holds the hash as a list of bytes', indexFor: (lonely) => indexOf([entryOf('listed'), { id: 5, digest: [...Buffer.from(lonely, 'hex')] }]), doubt: 'entries' },
+    { name: 'an entry that holds two forms of hashes in one run', indexFor: (lonely) => indexOf([entryOf('listed'), { id: 5, mixed: `/ipfs/${cidV1(Buffer.from(hashOf('listed'), 'hex'))}/z${base58(Buffer.from(lonely, 'hex'))}` }]), doubt: 'entries' },
+    { name: 'an entry that holds the hash in base64 with a slash after a path', indexFor: (lonely) => indexOf([entryOf('listed'), { id: 5, path: `libs/${Buffer.from(lonely, 'hex').toString('base64')}` }]), doubt: 'entries', text: SLASHED },
+    { name: 'an entry that holds the hash as 43 characters of base58', indexFor: (lonely) => indexOf([entryOf('listed'), { id: 5, key: base58(Buffer.from(lonely, 'hex')) }]), doubt: 'entries', text: SHORT },
+    { name: 'an entry that holds a value nothing here reads', indexFor: () => indexOf([entryOf('listed'), { id: 5, other: { deep: ['value'] } }]), doubt: 'entries' },
+    { name: 'a readable repeat of a hash', indexFor: () => indexOf([entryOf('listed'), entryOf('listed', { id: 'lib.other' })]), doubt: 'entries' },
+    { name: 'a key of a readable entry that this build does not know', indexFor: (lonely) => indexOf([entryOf('listed', { pinnedBy: { copy: lonely } })]), doubt: 'keys' },
+    { name: 'a key of a readable entry that holds a number', indexFor: () => indexOf([entryOf('listed', { pinned: 5 })]), doubt: 'keys' },
+    { name: 'a member of the file that this build does not know', indexFor: (lonely) => indexOf([entryOf('listed')], { mirror: [lonely] }), doubt: 'members' },
+    { name: 'a member of the file that is a number', indexFor: () => indexOf([entryOf('listed')], { generation: 12 }), doubt: 'members' },
+    { name: 'an element of the inherited list that is an object', indexFor: (lonely) => indexOf([entryOf('listed')], { inherited: [{ sha256: lonely }] }), doubt: 'inherited' },
+    { name: 'an element of the inherited list in capitals', indexFor: (lonely) => indexOf([entryOf('listed')], { inherited: [lonely.toUpperCase()] }), doubt: 'inherited' },
+    { name: 'an element of the inherited list in base58', indexFor: (lonely) => indexOf([entryOf('listed')], { inherited: [base58(Buffer.from(lonely, 'hex'))] }), doubt: 'inherited' },
+    { name: 'an inherited member that is not a list', indexFor: (lonely) => indexOf([entryOf('listed')], { inherited: { copy: lonely } }), doubt: 'members' }
+  ]
+
+  it.each(doubts)('with $name: nothing is removed, through a save and a restart', async ({ indexFor, doubt, text }) => {
     const { start, put, index, wasm } = rig()
     put('listed')
-    const lonely = put('lonely')
+    const lonely = put(text ?? 'lonely')
     put('stray')
     index(indexFor(lonely))
     const store = start({ named: NOTHING_NAMED })
-    expect(wasm()).toEqual(filesOf('listed', 'lonely'))
-    expect(store.status()).toMatchObject({ leftInPlace: 1, byDoubt: 0 })
+    expect(wasm()).toEqual(filesOf('listed', text ?? 'lonely', 'stray'))
+    expect(store.status()).toMatchObject({ leftInPlace: 2, byDoubt: 2 })
+    expect(store.status().doubts).toContain(doubt)
     await store.noteUse(hashOf('listed'), B)
     start({ named: NOTHING_NAMED })
-    expect(wasm()).toEqual(filesOf('listed', 'lonely'))
+    expect(wasm()).toEqual(filesOf('listed', text ?? 'lonely', 'stray'))
   })
 
-  it.each([
-    ['in capitals', (digest: Buffer) => `"${digest.toString('hex').toUpperCase()}"`],
-    ['after sha256:', (digest: Buffer) => `"sha256:${digest.toString('hex')}"`],
-    ['as a multihash', (digest: Buffer) => `"1220${digest.toString('hex')}"`],
-    ['as an integrity value', (digest: Buffer) => `"sha256-${digest.toString('base64')}"`],
-    ['as base64', (digest: Buffer) => `"${digest.toString('base64')}"`],
-    ['as base64url', (digest: Buffer) => `"${digest.toString('base64url')}"`],
-    ['as a CIDv1 of raw bytes', (digest: Buffer) => `"${cidV1(digest)}"`],
-    ['as a CIDv0', (digest: Buffer) => `"${cidV0(digest)}"`],
-    ['as JSON escapes', (digest: Buffer) => `"${[...digest.toString('hex')].map((char) => `\\u00${char.charCodeAt(0).toString(16)}`).join('')}"`],
-    ['as an item of a list', (digest: Buffer) => `["x",["${digest.toString('hex')}"]]`]
-  ])('keeps a copy that an unknown key of an entry writes %s', (_name, written) => {
-    const { start, put, index, wasm } = rig()
-    put('listed')
-    put('lonely')
-    put('stray')
-    index(withKey(written(digestOf('lonely'))))
-    start({ named: NOTHING_NAMED })
-    expect(wasm()).toEqual(filesOf('listed', 'lonely'))
-  })
-
-  it('keeps every copy while an entry kept as written holds a value that could encode a hash it cannot read, though the entry also writes hashes it can', () => {
-    const { start, put, index, wasm } = rig()
-    put('listed')
-    put('in hex')
-    put('in a cid')
-    put('in neither')
-    const kept = { id: 5, first: hashOf('in hex'), cid: cidV1(digestOf('in a cid')), unread: 'z'.repeat(52) }
-    index(indexOf([entryOf('listed'), kept]))
-    const store = start({ named: NOTHING_NAMED })
-    expect(wasm()).toEqual(filesOf('listed', 'in hex', 'in a cid', 'in neither'))
-    expect(store.status()).toMatchObject({ leftInPlace: 3, byDoubt: 1 })
-  })
-
-  it('removes the copy nothing names when an entry kept as written holds no such value, since it then names what it names', () => {
-    const { start, put, index, wasm } = rig()
-    put('listed')
-    put('in hex')
-    put('in neither')
-    index(indexOf([entryOf('listed'), { id: 5, first: hashOf('in hex'), note: 'a few words, none long' }]))
-    start({ named: NOTHING_NAMED })
-    expect(wasm()).toEqual(filesOf('listed', 'in hex'))
-  })
-
-  it('does not take a null, a number or a word kept as written for a reason to keep anything', () => {
+  it('does not take a null, a number or a word that is nowhere near a hash for nothing: it is kept, and in doubt', () => {
     const { start, put, index, wasm } = rig()
     put('listed')
     put('stray')
     index(indexOf([entryOf('listed'), null, 7, 'a word']))
     const store = start({ named: NOTHING_NAMED })
-    expect(wasm()).toEqual(filesOf('listed'))
-    expect(store.status()).toMatchObject({ kept: 3, leftInPlace: 0, byDoubt: 0 })
+    expect(wasm()).toEqual(filesOf('listed', 'stray'))
+    expect(store.status()).toMatchObject({ kept: 3, leftInPlace: 1, byDoubt: 1 })
   })
+})
 
-  it('does not take a longer run of hexadecimal digits for the hash of a copy, and keeps every copy since it cannot tell what the run encodes', () => {
+describe('the inherited list', () => {
+  it('spares the copies it lists that it reads, with nothing else in doubt, and lets the sweep take a copy it does not list', () => {
     const { start, put, index, wasm } = rig()
     put('listed')
-    const lonely = put('lonely')
-    index(indexOf([entryOf('listed')], { mirror: `${lonely}${'0'.repeat(8)}` }))
+    const old = put('old')
+    put('stray')
+    index(indexOf([entryOf('listed')], { inherited: [old] }))
     const store = start({ named: NOTHING_NAMED })
-    expect(wasm()).toEqual(filesOf('listed', 'lonely'))
-    expect(store.status()).toMatchObject({ leftInPlace: 1, byDoubt: 1 })
+    expect(wasm()).toEqual(filesOf('listed', 'old'))
+    expect(store.status()).toMatchObject({ leftInPlace: 1, byDoubt: 0, doubts: [] })
+  })
+
+  it('keeps every element of it as written through every save, those this build does not read as well, and in their places', async () => {
+    const { start, put, index, indexText, wasm } = rig()
+    put('listed')
+    const old = put('old')
+    const odd = '{"sha256": "ab" , "extra":1.0}'
+    index(`{"version":1,"libraries":[${JSON.stringify(entryOf('listed'))}],"inherited":["${old}",${odd},"${hashOf('shouted').toUpperCase()}",7,null,"${old}"]}`)
+    const store = start({ named: NOTHING_NAMED })
+    await store.noteUse(hashOf('listed'), B)
+    const written = indexText()
+    expect(written).toContain(`"inherited":["${old}",${odd},"${hashOf('shouted').toUpperCase()}",7,null,"${old}"]`)
+    const more = bytesOf('later')
+    await store.keep(refOf(more, 'later'), B, sourceOf(more))
+    expect(indexText()).toContain(`"inherited":["${old}",${odd},"${hashOf('shouted').toUpperCase()}",7,null,"${old}"]`)
+    start({ named: NOTHING_NAMED })
+    expect(wasm()).toEqual(filesOf('listed', 'old', 'later'))
+  })
+
+  it('is kept when the elements it holds are all of a shape this build does not read, and the copies they could name stay for as long as they do', async () => {
+    const { start, put, index, wasm } = rig()
+    put('listed')
+    const old = put('old')
+    put('stray')
+    index(indexOf([entryOf('listed')], { inherited: [{ sha256: old }] }))
+    const store = start({ named: NOTHING_NAMED })
+    await store.noteUse(hashOf('listed'), B)
+    start({ named: NOTHING_NAMED })
+    start({ named: NOTHING_NAMED })
+    expect(wasm()).toEqual(filesOf('listed', 'old', 'stray'))
   })
 })
 
@@ -155,20 +174,23 @@ describe('a copy of the index set aside', () => {
     'index.json.corrupt',
     'index.json.corrupt-1793900000',
     'index.json.1793900000.corrupt',
-    'index.json.bak'
-  ])('keeps a copy that %s names, whatever shape the text has', (name) => {
-    const { start, put, index, aside, wasm } = rig()
-    put('listed')
-    const lonely = put('lonely')
-    put('stray')
-    index(indexOf([entryOf('listed')]))
-    aside(name, `not even JSON, the copies were: ["sha256-${Buffer.from(lonely, 'hex').toString('base64')}"]`)
-    const store = start({ named: NOTHING_NAMED })
-    expect(wasm()).toEqual(filesOf('listed', 'lonely'))
-    expect(store.status()).toMatchObject({ leftInPlace: 1, byDoubt: 0 })
+    'index.json.bak',
+    'index.json.'
+  ])('leaves every copy where it is while a file named %s lies beside the index, whatever it holds', (name) => {
+    for (const text of ['', 'not even JSON', '{"copies":[]}']) {
+      const { start, put, index, aside, wasm } = rig()
+      put('listed')
+      put('lonely')
+      put('stray')
+      index(indexOf([entryOf('listed')]))
+      aside(name, text)
+      const store = start({ named: NOTHING_NAMED })
+      expect(wasm()).toEqual(filesOf('listed', 'lonely', 'stray'))
+      expect(store.status()).toMatchObject({ leftInPlace: 2, byDoubt: 2, doubts: ['index-copy'] })
+    }
   })
 
-  it('keeps every copy when one set aside cannot be told: a folder of that name, text past the size read, or UTF-16 without its mark', () => {
+  it('leaves every copy where it is while a folder of such a name lies there, or the copy cannot be read', () => {
     for (const make of [
       (root: string) => { mkdirSync(join(root, 'index.json.old')) },
       (root: string) => { writeFileSync(join(root, 'index.json.old'), ` ${'x'.repeat(9 * 1024 * 1024)}`) },
@@ -179,33 +201,37 @@ describe('a copy of the index set aside', () => {
       put('stray')
       index(indexOf([entryOf('listed')]))
       make(root)
-      const store = start({ named: NOTHING_NAMED })
+      start({ named: NOTHING_NAMED })
       expect(wasm()).toEqual(filesOf('listed', 'stray'))
-      expect(store.status()).toMatchObject({ leftInPlace: 1, byDoubt: 1 })
     }
   })
 
-  it('keeps every copy when one set aside holds a value that could encode a hash it cannot read', () => {
+  it('does not take the temporary file of a write of the index for one', () => {
     const { start, put, index, aside, wasm } = rig()
     put('listed')
     put('stray')
     index(indexOf([entryOf('listed')]))
-    aside('index.json.corrupt', JSON.stringify({ copies: ['q'.repeat(60)] }))
+    aside('index.json.4242.tmp', '{}')
     start({ named: NOTHING_NAMED })
-    expect(wasm()).toEqual(filesOf('listed', 'stray'))
+    expect(wasm()).toEqual(filesOf('listed'))
   })
 
-  it('names the copy in every file of the set-aside copies, not only the first', () => {
-    const { start, put, index, aside, wasm } = rig()
+  it('stays in doubt at the next start and the one after, until the copy is removed', async () => {
+    const { start, put, index, aside, wasm, root } = rig()
     put('listed')
-    const one = put('named by the first')
-    const two = put('named by the second')
     put('stray')
     index(indexOf([entryOf('listed')]))
-    aside('index.json.corrupt', one)
-    aside('index.json.corrupt-2', two)
+    aside('index.json.corrupt', hashOf('stray'))
+    const store = start({ named: NOTHING_NAMED })
+    await store.noteUse(hashOf('listed'), B)
     start({ named: NOTHING_NAMED })
-    expect(wasm()).toEqual(filesOf('listed', 'named by the first', 'named by the second'))
+    expect(wasm()).toEqual(filesOf('listed', 'stray'))
+    writeFileSync(join(root, 'index.json.corrupt'), '')
+    start({ named: NOTHING_NAMED })
+    expect(wasm()).toEqual(filesOf('listed', 'stray'))
+    rmSync(join(root, 'index.json.corrupt'))
+    start({ named: NOTHING_NAMED })
+    expect(wasm()).toEqual(filesOf('listed'))
   })
 })
 
@@ -216,8 +242,8 @@ describe('no index', () => {
     const store = start({ named: NOTHING_NAMED })
     expect(wasm()).toEqual(filesOf('one', 'two', 'three'))
     expect(existsSync(join(root, 'index.json'))).toBe(false)
-    expect(store.status()).toMatchObject({ blocked: false, leftInPlace: 3, byDoubt: 3 })
-    expect(logged.join('\n')).toContain('copies left in place that no readable entry names: 3')
+    expect(store.status()).toMatchObject({ blocked: false, leftInPlace: 3, byDoubt: 3, doubts: ['no-index'], unlisted: { count: 3 } })
+    expect(logged.join('\n')).toContain('copies in the folder that the list does not show: 3')
   })
 
   it('records the copies beside it as inherited when it first writes an index, and no later start removes one', async () => {
@@ -248,88 +274,6 @@ describe('no index', () => {
     await store.keep(refOf(bytes), A, sourceOf(bytes))
     expect(JSON.parse(indexText())).not.toHaveProperty('inherited')
   })
-
-  it('lets only an explicit removal take an inherited copy', async () => {
-    const { start, put, wasm, indexText } = rig()
-    put('old one')
-    put('old two')
-    const store = start({ named: NOTHING_NAMED })
-    const bytes = bytesOf('kept now')
-    await store.keep(refOf(bytes), A, sourceOf(bytes))
-    expect(await store.remove(sha(bytesOf('not held at all')))).toBe(false)
-    expect(await store.remove(hashOf('old one'))).toBe(true)
-    expect(wasm()).toEqual(filesOf('old two', 'kept now'))
-    expect((JSON.parse(indexText()) as { inherited: string[] }).inherited).toEqual([hashOf('old two')])
-    start({ named: NOTHING_NAMED })
-    expect(wasm()).toEqual(filesOf('old two', 'kept now'))
-  })
-})
-
-describe('a removal', () => {
-  it('leaves the file of a copy the index still names in a part it keeps as written, and removes it once nothing does', async () => {
-    const { start, put, index, wasm } = rig()
-    put('listed')
-    put('other')
-    index(indexOf([entryOf('listed'), entryOf('other', { pinnedBy: hashOf('listed') })]))
-    const store = start({ named: NOTHING_NAMED })
-    expect(await store.remove(hashOf('listed'))).toBe(true)
-    expect(wasm()).toEqual(filesOf('listed', 'other'))
-    expect(store.list().map((row) => row.sha256)).toEqual([hashOf('other')])
-    expect(await store.remove(hashOf('other'))).toBe(true)
-    expect(wasm()).toEqual(filesOf('listed'))
-  })
-
-  it('removes the file of a copy a person removes, though a copy of the index set aside names it', async () => {
-    const { start, put, index, aside, wasm } = rig()
-    put('listed')
-    index(indexOf([entryOf('listed')]))
-    aside('index.json.corrupt', hashOf('listed'))
-    const store = start({ named: NOTHING_NAMED })
-    expect(await store.remove(hashOf('listed'))).toBe(true)
-    expect(wasm()).toEqual([])
-  })
-})
-
-describe('forgetting a site', () => {
-  it('removes the file of a copy the site alone used, once the index without it is written', async () => {
-    const { start, put, index, wasm, indexText } = rig()
-    put('listed')
-    put('shared')
-    index(indexOf([entryOf('listed'), entryOf('shared', { usedBy: [A, B] })]))
-    const store = start({ named: NOTHING_NAMED })
-    await store.forgetSite(A)
-    expect(wasm()).toEqual(filesOf('shared'))
-    expect(JSON.stringify(JSON.parse(indexText()))).not.toContain(hashOf('listed'))
-  })
-
-  it.each([
-    ['a key of another entry that stays', (hash: string) => indexOf([entryOf('listed'), entryOf('other', { pinnedBy: hash, usedBy: [A, B] })])],
-    ['a member of the file', (hash: string) => indexOf([entryOf('listed')], { mirror: { copy: hash } })],
-    ['an entry kept as written', (hash: string) => indexOf([entryOf('listed'), { id: 5, copy: hash }])]
-  ])('leaves the file of a copy the index still names in %s', async (_name, indexFor) => {
-    const { start, put, index, wasm } = rig()
-    const listed = put('listed')
-    index(indexFor(listed))
-    const store = start({ named: NOTHING_NAMED })
-    await store.forgetSite(A)
-    expect(store.list().map((row) => row.sha256).includes(listed)).toBe(false)
-    expect(wasm()).toEqual(filesOf('listed'))
-  })
-
-  it('leaves the file when a copy of the index set aside names it, or an entry kept as written could name any', async () => {
-    for (const make of [
-      (rigged: ReturnType<typeof rig>) => { rigged.aside('index.json.corrupt', hashOf('listed')) },
-      (rigged: ReturnType<typeof rig>) => { rigged.index(indexOf([entryOf('listed'), { id: 5, other: 'z'.repeat(52) }])) }
-    ]) {
-      const rigged = rig()
-      rigged.put('listed')
-      rigged.index(indexOf([entryOf('listed')]))
-      make(rigged)
-      const store = rigged.start({ named: NOTHING_NAMED })
-      await store.forgetSite(A)
-      expect(rigged.wasm()).toEqual(filesOf('listed'))
-    }
-  })
 })
 
 describe('a folder where a file is expected', () => {
@@ -347,17 +291,19 @@ describe('a folder where a file is expected', () => {
   })
 })
 
-describe('what the store tells diagnostics', () => {
-  it('notes the entries it keeps and the copies it left, with their counts, once at start', () => {
+describe('what the store tells diagnostics at start', () => {
+  it('notes the entries it keeps and the copies it left, with their counts, once, and why in the detail', () => {
     const { start, put, index, noted } = rig()
     put('listed')
     put('left')
-    index(indexOf([entryOf('listed'), null, 7], { mirror: hashOf('left') }))
+    index(indexOf([entryOf('listed'), null, 7]))
     start({ named: NOTHING_NAMED })
     expect(noted).toHaveLength(1)
     expect(noted[0]).toMatchObject({ area: 'libraries', code: 'entries-kept' })
     expect(noted[0]?.summary).toContain('keeps 2 entries')
     expect(noted[0]?.summary).toContain('leaves 1 copy in place')
+    expect(noted[0]?.summary).toContain('1 of them by doubt')
+    expect(noted[0]?.detail).toContain('entries of the index are kept as written')
   })
 
   it('notes nothing when the index reads whole and everything is accounted for', () => {
@@ -368,14 +314,31 @@ describe('what the store tells diagnostics', () => {
     expect(noted).toEqual([])
   })
 
-  it('does not put a hash, an address or a path into a note', () => {
-    const { start, put, index, noted, root } = rig()
-    put('left')
-    index(indexOf([entryOf('listed', { usedBy: [A] }), null], { mirror: hashOf('left') }))
+  it('puts no hash, no address, no path and no word the index holds into a note', () => {
+    const { start, put, index, aside, noted, root } = rig()
+    const left = put('left')
+    const odd = { id: 'lib.secretname', version: '9.9.9', digest: left, origin: 'https://private.example/path', where: root }
+    index(indexOf([entryOf('listed', { usedBy: [A, 'https://third.example'] }), odd, null], { mirror: left, note: 'a private remark' }))
+    aside('index.json.corrupt', left)
     start({ named: NOTHING_NAMED })
     const words = JSON.stringify(noted)
-    expect(words).not.toContain(hashOf('left'))
-    expect(words).not.toContain(A)
+    expect(noted.length).toBeGreaterThan(0)
+    expect(words).not.toMatch(/[0-9a-f]{20}/)
+    expect(words).not.toContain('://')
     expect(words).not.toContain(root)
+    for (const word of [left, A, B, 'lib.secretname', '9.9.9', 'private.example', 'third.example', 'a private remark', 'secretname', 'index.json.corrupt', 'mirror']) expect(words).not.toContain(word)
+  })
+
+  it('is told of a start that finds the list full, and says which way', () => {
+    const count = rig()
+    count.index(JSON.stringify({ version: 1, libraries: Array.from({ length: 256 }, (_value, n) => entryOf(`module ${String(n)}`)) }))
+    count.start({ named: NOTHING_NAMED })
+    expect(count.noted.map((problem) => problem.code)).toEqual(['full-at-start'])
+    expect(count.noted[0]?.summary).toContain('holds as many copies as it keeps')
+    const size = rig()
+    size.index(`{"version":1,"libraries":[],"filler":"${'x'.repeat(8 * 1024 * 1024 - 100)}"}`)
+    size.start({ named: NOTHING_NAMED })
+    expect(size.noted.map((problem) => problem.code)).toContain('full-at-start')
+    expect(size.noted.find((problem) => problem.code === 'full-at-start')?.summary).toContain('as large as this version of Orivon reads')
   })
 })
