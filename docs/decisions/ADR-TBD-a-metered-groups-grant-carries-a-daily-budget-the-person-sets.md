@@ -86,3 +86,22 @@ Where the build proved a bound of the draft wrong or too thin:
 - **Refusals are counted for the report in memory only.** The use of the day survives a restart; the number of refusals
   does not.
 - **A call under way when the browser stops is not counted.** The count is written when a call ends.
+- **The question carries a number, and main bounds it.** A row of a metered group in the question a site's `orivon.use`
+  raises, in a first visit's declared codes, and in an installation, says the budget in the meter's unit ("Up to
+  200,000 tokens a day") with a box. The panel reports the number to main, which holds the row's bounds itself and
+  refuses an answer that names a number outside them or no row; a page is never asked and cannot send one. A budget is a
+  whole number from 1 (none at all is what switching the group off says) to 1,000,000,000 (a typing slip is not a budget
+  no day reaches), checked again by the broker when it records the grant.
+- **The default is a constant for each kind of holder** (`DEFAULT_BUDGET_BY_HOLDER`), every kind at 200,000 tokens. The
+  AI agent's is *provisional*: the owner's call, kept at the default until told. How much a day of the agent's tasks
+  spends in practice tests would settle it.
+- **A budget is read and set where it is held.** The Web3sites section of Settings and an integration's page on
+  `orivon://integrations` list each metered group the holder has with the day's use against the budget and the calls
+  refused, and a box that sets it. The budget of a group is the largest of the budgets of the holder's grants of the
+  module's code, and a change reaches all of them, so the count the group shares has one budget. Both pages ask main over
+  the channels they already use, which answers the page named by the sender and the holder named by the page, never a
+  holder the request names for another page.
+- **A site that holds only a metered group is listed in Settings,** although it holds no capability, so its budget can
+  always be reached.
+- **The report counts budget changes by kind of holder** (site, integration, extension), for this run, and never a
+  holder or a number.

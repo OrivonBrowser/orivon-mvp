@@ -39,9 +39,15 @@ where to turn it on.
 
 **Every request is answered in main.** A page asks for a thing by name (`context`, `list`, `move`, `setState`,
 `makeDefault`, `backToBuiltIn`, `remove`, `installFrom`, `findOne`, `findSource`, `setScoreMix`, `setScoreFilter`, and for one integration's page `entry`, `override`,
-`setGrant`, `setPrivateWindows`, `restart`, `runner`, `openRunner`, `setup`, `openSetup`, and for the Payments list `paymentRules` and `setPaymentRule`) and main validates each field again and answers
+`setGrant`, `setBudget`, `setPrivateWindows`, `restart`, `runner`, `openRunner`, `setup`, `openSetup`, and for the Payments list `paymentRules` and `setPaymentRule`) and main validates each field again and answers
 `{ ok: true }` or a reason; the page decides nothing about what an integration may do. A refusal is put in words by
 `refusalWords`, never shown as a code.
+
+**The daily budget of a metered group is set where the integration is held.** The page of an integration lists the metered groups it
+holds in 'Daily limits' (`views/sections/budgets.ts`): the words main made ("12,000 of 200,000 tokens used today", the calls refused) and
+a box that sets the budget. The row and its box are the ones Settings draws for a site (`../shared/budget-row.ts`); a number that is not
+a whole number inside the bounds main sent is never asked for, and the page reads the integration again after main answers, so the row
+shows the budget main holds.
 
 **A row is told apart from the others of its integration by its key.** One integration answers several codes,
 namespaces or schemes, with one row each and one id, so the page names a row by both (`rowKey`), counts an integration

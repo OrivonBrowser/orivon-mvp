@@ -127,7 +127,10 @@ export function appsDomain (deps: AppsDeps): InternalDomain {
         case 'list': {
           const listed = await deps.permissions.list()
           // An app that holds nothing and remembers a refusal is on the card list too, though the grant list leaves it out.
-          const idle = await deps.switches.idleApps(new Set(listed.map((app) => app.origin)))
+          const budgets = deps.budgets
+          const idle = await (budgets === undefined
+            ? deps.switches.idleApps(new Set(listed.map((app) => app.origin)))
+            : deps.switches.idleApps(new Set(listed.map((app) => app.origin)), (origin) => budgets.rowsFor(origin).length > 0))
           const known = new Set([...listed.map((app) => app.origin), ...idle.map((app) => app.origin)])
           // A kept bundle with no grant and no remembered refusal is still a site the person has: it must not vanish from the list.
           const pinnedOnly = (await deps.pinnedOrigins()).filter((origin) => !known.has(origin))

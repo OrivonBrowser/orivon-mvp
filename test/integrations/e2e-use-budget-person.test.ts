@@ -1,0 +1,92 @@
+// The person sees and sets the daily budget of a metered group where it is granted and where it is held. A site that asks for the metered
+// group of test/apps/integrations/meter-site/ draws a question with the budget in the meter's unit and a box to change it before Allow;
+// the number the person leaves there is the budget the site spends against. The Web3sites section of Settings shows the day's use
+// against the budget and the calls refused, and a number set there is the budget from the next call on.
+//
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-budget-person.test.ts
+import { afterAll, beforeAll, expect, it } from 'vitest'
+import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
+import { answerQuestion, noNativeDialogs, readAmounts, readQuestion, stubNativeDialogs, typeAmount, waitQuestion } from '../support/question-support.js'
+import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { waitFor } from '../support/smoke-helpers.mjs'
+import { openWeb3site } from '../support/web3sites-support.js'
+import { openSettings } from '../support/web3sites-kept-support.js'
+import { METER_CODE, callMeter, launchMeter } from './meter-support.js'
+import type { MeterRun } from './meter-support.js'
+import { openSite } from './code-support.js'
+import { askUseTracked, readRows } from './use-support.js'
+
+let run: MeterRun
+
+beforeAll(async () => {
+  run = await launchMeter()
+  await stubNativeDialogs(run.app)
+}, 240_000)
+
+afterAll(async () => {
+  await run?.close().catch(() => {})
+  expect(await assertNoElectronSurvivors()).toEqual([])
+})
+
+const BUDGET_SPENT = { ok: false, code: 'limit', reason: 'budget' }
+const SIXTY = { report: 60, maxTokens: 60 }
+const LIMIT = 'li.budget[data-budget="METER_0_1@meters.eth|spend"]'
+
+it('[app:use-budget-asked-in-question] the question for a metered group says the budget in the meter\'s unit with a box to change it, keeps a number outside the bounds out, and the number left there is the budget the site spends against', async () => {
+  await run.reset()
+  const { site, view } = await openSite(run.app, run.chrome, 'meter-asker')
+  const asked = askUseTracked(site, view, [METER_CODE])
+  const panel = await waitQuestion(run.app)
+  await panel.waitForSelector('.q:not(.arming)')
+
+  const rows = await readRows(panel)
+  expect(rows.map((row) => [row.tag, row.words])).toEqual([[METER_CODE, 'Spend tokens']])
+  expect(await readAmounts(panel), 'the default is what the question starts from').toEqual([{ choice: rows[0]?.id, before: 'Up to', value: '200,000', after: 'tokens a day', disabled: false }])
+  expect((await readQuestion(panel)).buttons).toContain('Allow on this site')
+
+  expect(await typeAmount(panel, rows[0]?.id ?? '', '5,000,000,000'), 'a number over the ceiling is put back to it').toBe('1,000,000,000')
+  expect(await typeAmount(panel, rows[0]?.id ?? '', '0'), 'and one under the floor to the floor').toBe('1')
+  expect(await typeAmount(panel, rows[0]?.id ?? '', '100'), 'the person lowers it').toBe('100')
+  await answerQuestion(run.app, 'Allow on this site')
+  expect(await asked.outcome).toMatchObject({ handles: [{ code: METER_CODE }] })
+
+  expect(await callMeter(site, view, 'spend', [SIXTY])).toMatchObject({ ok: true })
+  expect(await callMeter(site, view, 'spend', [SIXTY]), 'sixty is under the hundred the person set, so this one is answered although it takes the day past it').toMatchObject({ ok: true })
+  expect(await callMeter(site, view, 'spend', [SIXTY]), 'the budget the person set, not the default, is what was spent').toEqual(BUDGET_SPENT)
+  expect((await run.state()).asked, 'the provider was asked for the two answered calls and for no refused one').toEqual(['spend', 'spend'])
+  expect(await noNativeDialogs(run.app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:use-budget-held-in-settings] the Web3sites section shows the day\'s use against the budget and the calls refused, a number outside the bounds is not sent, and the number set there is the budget from the next call on', async () => {
+  await run.reset()
+  const { site, view } = await run.consumer('meter-raiser', 100)
+  expect(await callMeter(site, view, 'spend', [SIXTY])).toMatchObject({ ok: true })
+  expect(await callMeter(site, view, 'spend', [SIXTY])).toMatchObject({ ok: true })
+  expect(await callMeter(site, view, 'spend', [SIXTY])).toEqual(BUDGET_SPENT)
+
+  const settings = await openSettings(run.app, run.chrome, '/apps')
+  const row = await openWeb3site(settings, 'Behaviour meter-raiser')
+  const limit = row.locator(LIMIT)
+  await limit.waitFor()
+  expect(await limit.locator('.budget-words').textContent()).toBe('Metered tokens (spend)')
+  expect(await limit.locator('.budget-use').textContent()).toBe('120 of 100 tokens used today')
+  expect(await limit.locator('.budget-refused').textContent()).toBe('1 call refused today for the limit')
+  expect(await limit.locator('.budget-input').inputValue()).toBe('100')
+
+  const box = limit.locator('.budget-input')
+  const set = limit.getByRole('button', { name: /^Set the daily limit/ })
+  await box.fill('0')
+  await expect.poll(async () => await limit.locator('.budget-hint').isVisible()).toBe(true)
+  expect(await set.isDisabled(), 'a number outside the bounds cannot be sent').toBe(true)
+  await box.fill('2,000,000,000')
+  expect(await set.isDisabled()).toBe(true)
+
+  await box.fill('1,000')
+  expect(await set.isDisabled()).toBe(false)
+  await set.click()
+  await waitFor(async () => (await limit.locator('.budget-use').textContent()) === '120 of 1,000 tokens used today')
+  expect(await limit.locator('.budget-use').textContent(), 'applied at once, read back from main').toBe('120 of 1,000 tokens used today')
+
+  expect(await callMeter(site, view, 'spend', [SIXTY]), 'the next call passes under the raised budget').toMatchObject({ ok: true })
+  expect(await noNativeDialogs(run.app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)

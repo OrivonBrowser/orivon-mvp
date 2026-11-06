@@ -6090,3 +6090,40 @@ PT-S11-19a-4  A computer behind a home router that forwards nothing publishes a 
   Evidence:  The system's listening-socket list after step 1, the seconds of steps 4 to 6, and the node's log lines about the relay
   Status:    open
 ````
+
+### S11-26b The person sees and sets the daily budget of a metered group where it is granted and where it is held
+
+````
+PT-S11-26b-1  The number in the question is read, typed and kept by a person on each system, and what they type is what the site may spend
+  Added:     2026-11-06, S11-26b, branch wip/int-S11-26b
+  Check:     That a person who has not seen the question reads "Up to 200,000 tokens a day" as the most the site may spend of their model in a day, can change the number with the keyboard on each system (digits, a paste with a thousands separator, Enter, Tab away) and that the number left in the box when they press Allow is the one the site is held to
+  Why here:  The end-to-end test types into the box with the test driver's own events and reads the numbers. Only a real keyboard, an input method and a paste from another program on each system show whether the box takes what a person types, whether Enter in the box answers the question by mistake, and whether the words read as a limit on the person's own spending
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux, each with a fresh profile, the site of test/apps/integrations/meter-site/ served as meters.eth with its standard and its page installed, and a bare site on a loopback address whose page calls orivon.use('METER_0_1@meters.eth') on a button and has a Spend button that calls handle.spend({ report: 60, maxTokens: 60 }) and writes the answer or the error code and reason
+  Steps:     1. Press the button and, before touching the question, ask someone who has not seen it what the line with the box says. 2. Select the number, type 100 and press Enter, and look at whether the question is still open. 3. Paste 5,000,000,000 from a text editor into the box and press Tab. 4. Type abc and press Tab. 5. Switch the row off and look at the box. 6. Switch it on, type 100, press Tab and press Allow on this site. 7. Press Spend three times
+  Expected:  Step 1: they say the site may use up to that many tokens of the person's model each day. Step 2: the box shows 100 and the question is still open. Step 3: the box shows 1,000,000,000. Step 4: the box shows 1,000,000,000 again (the last number, not a blank). Step 5: the box is greyed. Step 6: the page gets a handle. Step 7: two answers, then limit with the reason budget
+  Failure:   A question that closes on Enter in the box: the keyboard answers it. A box that takes letters or an empty value into the budget: the panel does not bound what is typed. A third answer in step 7: the number the person typed was not the budget the site was held to. A reader who thinks the number is what the site has already used, or a price: the words do not say what the number limits
+  Evidence:  What the reader said in step 1, a screenshot of the question after step 2 and after step 5, and the three answers of step 7, on each system
+  Status:    open
+
+PT-S11-26b-2  The budget shown in Settings and on an integration's page is today's use against the budget main holds, and a number set there applies to the next call
+  Added:     2026-11-06, S11-26b, branch wip/int-S11-26b
+  Check:     That the Web3sites section of Settings and an integration's page on orivon://integrations show, for each metered group held, the day's use against the budget and the calls refused in words a person reads, that a number set with the box and Set is the budget from the next call on, and that a number outside the bounds cannot be sent
+  Why here:  The end-to-end test reads the same rows from the page's text. Only a person at a real window, at the display scale and with the keyboard of each system, can say whether the row is readable, whether Set can be reached and pressed, and whether the limit someone raised in Settings is what the site is then held to when they use it
+  Setup:     The setup of PT-S11-26b-1, with the bare site holding the spend group of METER_0_1@meters.eth with a daily budget of 100 and the page of an integration the person added that holds a metered group (a connection to an AI model that is used by the integration's own page, if the build has one)
+  Steps:     1. Press Spend three times on the bare site. 2. Open Settings, Web3sites, open the site's row and read the Daily limits. 3. Type 0 in the box and look at Set. 4. Type 1,000 and press Set. 5. Return to the site and press Spend. 6. Open orivon://integrations, the integration's page, and read its Daily limits in the same way. 7. Use the display at 200% scale (and the system's largest text) and read the row again
+  Expected:  Step 2: "120 of 100 tokens used today" and "1 call refused today for the limit". Step 3: Set is disabled and a line says the number must be a whole number from 1 to 1,000,000,000. Step 4: the row shows "120 of 1,000 tokens used today". Step 5: an answer. Step 6: the same kind of row for the integration, with its own use. Step 7: the words and the box are whole and Set can be reached by the keyboard
+  Failure:   A row that shows the old budget after Set: the page drew its own idea of the number and did not read it back from main. An error at step 5: the change is not what the next call is held to. A box cut off or Set out of reach at 200%: the row does not fit. A site that holds only the metered group and is not listed: its budget cannot be found
+  Evidence:  Screenshots of the row before and after Set on each system, once at 200% scale, and the answer of step 5
+  Status:    open
+
+PT-S11-26b-3  The report states how many budgets were set, by kind of holder, and never which holder or what number
+  Added:     2026-11-06, S11-26b, branch wip/int-S11-26b
+  Check:     That after budgets are set in a question and in Settings, the technical details of orivon://report state a count for each kind of holder that had one set, with no site address, no integration and no number of the budget in the preview
+  Why here:  The unit tests build the facts from a fake broker. Only a report assembled by a real profile, read as a person reads it before sending, shows that no address, name or budget reaches the text, and that a budget left at the default is not counted as a change
+  Setup:     The setup of PT-S11-26b-2, started with a fresh profile
+  Steps:     1. Allow the metered group on the bare site leaving the default and press Spend once. 2. Open orivon://report, make the technical details visible, and read the entry for the budgets the person set. 3. Set the budget of the same site to 1,000 in Settings, reload the report and read the entry. 4. Search the preview for the site's address, for meters.eth and for 1,000
+  Expected:  Step 2: no entry for the site's kind, or a count of 0. Step 3: a count of 1 for the kind site. Step 4: none of the three strings is found next to the count (1,000 may appear elsewhere as a number of another entry, and then it is not about this budget)
+  Failure:   A count of 1 after step 2: the default the browser chose was counted as a change the person made. An address, a name or the number 1,000 beside the count: the report names who set it or what it was set to
+  Evidence:  The text of the entry in steps 2 and 3, on each system
+  Status:    open
+````

@@ -45,6 +45,28 @@ describe('the limits in the Web3sites list', () => {
   })
 })
 
+describe('a site that holds only a metered group', () => {
+  it('is asked for as a listed site when the section is wired with budgets, so its limit can be reached', async () => {
+    const idleApps = vi.fn(async (_listed: ReadonlySet<string>, holdsMore?: (origin: string) => boolean) => holdsMore?.('https://only-limits.eth') === true ? [{ origin: 'https://only-limits.eth', appName: 'Only limits' }] : [])
+    const domain = appsDomain({
+      permissions: { list: async () => [], revokePickedPath: async () => {} },
+      switches: { rowsFor: async () => [], idleApps, set: async () => 'ok' },
+      devices: { rows: () => [], forget: () => false },
+      links: new SchemeChoices(null),
+      userDataPath: '/nonexistent',
+      identity: async () => 'session-only',
+      routes: NO_ROUTES,
+      keptOffline: async () => null,
+      iconFor: () => null,
+      keptName: async () => null,
+      pinnedOrigins: async () => [],
+      budgets: { rowsFor: (holder) => holder === 'https://only-limits.eth' ? [ROW] : [], set: () => true }
+    })
+    const listed = await domain.handle({ type: 'list' }, CALLER) as { apps: Array<{ origin: string, budgets?: unknown }> }
+    expect(listed.apps.map((app) => [app.origin, app.budgets])).toEqual([['https://only-limits.eth', [ROW]]])
+  })
+})
+
 describe('the request that changes a daily budget', () => {
   it('is for Settings only', () => {
     expect(appsDomain({ permissions: {} as never, switches: {} as never, devices: { rows: () => [], forget: () => false }, links: new SchemeChoices(null), userDataPath: '/x', identity: async () => 'keychain', routes: NO_ROUTES, keptOffline: async () => null, iconFor: () => null, keptName: async () => null, pinnedOrigins: async () => [] }).pages).toEqual(['settings'])
