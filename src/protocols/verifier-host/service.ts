@@ -22,6 +22,7 @@ import { ETH_TEST_NETWORKS, MAX_FORGET_SITES, MAX_LOAD_ROWS } from './protocol.j
 import type { EthProviderEntry, FromHost, HostLoadChoice, LoadChoice, NameResolverEntry, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
 import type { CheckpointRenewal, ClientLane, LightClientPace } from './light-client/light-client.js'
+import { pinGnosisClock } from './light-client/clock.js'
 import { paceOn } from './pace.js'
 import { clampRows, clampServedFrom, sourceOf } from './provenance-limits.js'
 import type { RoutePace } from '../route-pace.js'
@@ -145,6 +146,7 @@ function choiceIn (request: HostLoadChoice & { readonly host: string, readonly p
 }
 
 export async function startHost (config: HostConfig, deps: HostDeps): Promise<RunningHost> {
+  if (deps.fixturesAllowed && config.fixtureGnosisClockMs !== undefined) pinGnosisClock(config.fixtureGnosisClockMs)
   const nodes = new NodeLinks(deps.post)
   const consent = new SourceConsent()
   const controls = { lookupService: config.ipfsNode?.lookupService !== false }

@@ -227,6 +227,8 @@ export interface HostConfig extends NameResolverConfig {
   readonly recordUrlsOnLoopback?: true
   /** Test builds only: the loopback JSON-RPC endpoint that answers an Ethereum read in place of the light client, proving nothing. */
   readonly fixtureEthRpc?: string
+  /** Test builds only, honoured only when `HostDeps.fixturesAllowed` is set: the instant, in ms, Gnosis Chain's light client reads as the time, so answers recorded from the chain are replayed while they are still checked against a time (`pinGnosisClock`). */
+  readonly fixtureGnosisClockMs?: number
   /** The Ethereum nodes that answer a name, in the person's order (`eth-providers` changes it while the host runs). Absent: the light client alone. */
   readonly ethProviders?: readonly EthProviderEntry[]
   /**

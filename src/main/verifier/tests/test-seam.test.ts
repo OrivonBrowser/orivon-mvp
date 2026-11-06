@@ -118,3 +118,17 @@ describe('asksBeaconServers -- whether a test network\'s checkpoint is fetched',
     expect(asksBeaconServers(parseEthTestSeam({ ...fixtures, ORIVON_TEST_LIVE_TESTNET_CHECKPOINTS: '1' }))).toBe(true)
   })
 })
+
+describe('parseEthTestSeam -- the clock of Gnosis Chain\'s light client', () => {
+  const fixtures = { ORIVON_TEST_ETH_FIXTURES: '{}' }
+
+  it('reads the instant a suite replaying recorded answers asked for', () => {
+    expect(parseEthTestSeam({ ...fixtures, ORIVON_TEST_GNOSIS_CLOCK_MS: '1783000000000' })?.gnosisClockMs).toBe(1_783_000_000_000)
+  })
+
+  it('has none unless a suite names one that is a time, and none without the fixtures', () => {
+    expect(parseEthTestSeam(fixtures)?.gnosisClockMs).toBeUndefined()
+    for (const bad of ['soon', '-5', '0', '1.5', '']) expect(parseEthTestSeam({ ...fixtures, ORIVON_TEST_GNOSIS_CLOCK_MS: bad })?.gnosisClockMs, bad).toBeUndefined()
+    expect(parseEthTestSeam({ ORIVON_TEST_GNOSIS_CLOCK_MS: '1783000000000' })).toBeUndefined()
+  })
+})
