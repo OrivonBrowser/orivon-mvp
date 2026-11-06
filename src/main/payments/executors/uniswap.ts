@@ -17,7 +17,7 @@ import { MSG_SENDER } from '../../../wallet/eth/uniswap-contracts.js'
 import type { PaymentPorts } from './direct-transfer.js'
 import { abandonEthereum, adoptEthereum, advanceEthereum, releaseEthereum } from './ethereum-transfer.js'
 import type { EthereumDeps } from './ethereum-transfer.js'
-import type { ConfirmedLeg, LegExecutor, LegState, Payer } from './executor.js'
+import type { ConfirmedLeg, LegExecutor, LegState, Payer, SentStep } from './executor.js'
 import { isConfirmedLeg, LegError, refuse } from './executor.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import { createNonceLedger } from './nonce-ledger.js'
@@ -69,6 +69,8 @@ interface Run {
   readonly fees: EthFees
   readonly leg: ConfirmedLeg['leg']
   readonly signal: AbortSignal
+  /** Told when an allowance goes to the network. */
+  readonly sent?: (step: SentStep) => void
 }
 
 const keyOf = (run: Run): string => `${String(run.chainId)}:${run.from.toLowerCase()}`
@@ -127,6 +129,7 @@ async function approve (run: Run, turn: Turn, approval: Approval): Promise<void>
       throw new LegError('unavailable', 'the network did not take the allowance')
     }
   }
+  run.sent?.('allowance')
   const sleep = run.deps.sleep ?? wait
   while (!run.signal.aborted && run.deps.now() < run.leg.expiresAt) {
     const found = await run.ports.eth.receipt(signed.txid, run.chainId, run.signal).catch(() => null)
@@ -171,7 +174,7 @@ async function begin (deps: UniswapExecutorDeps, nonces: NonceLedger, input: Con
   const from = await ports.eth.address(payer, signal)
   const fees = await ports.eth.fees(signal)
   if (!ethFeesInBounds(fees)) return refuse('the network asks a fee above what Orivon pays')
-  const run: Run = { deps, nonces, ports, payer, chainId, from, fees, leg, signal }
+  const run: Run = { deps, nonces, ports, payer, chainId, from, fees, leg, signal, ...(input.sent === undefined ? {} : { sent: input.sent }) }
   checkTime(run)
 
   // The allowances and the swap are one turn of the ledger: a payment held unsent cannot be put between them. Everything the signatures depend on is read at the

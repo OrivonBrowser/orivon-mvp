@@ -11,7 +11,7 @@ import type { PaymentRules, RuleContext } from '../../payments/rules.js'
 import { isConfirmedPayment } from './confirmed-payment.js'
 import type { ConfirmedPayment } from './confirmed-payment.js'
 import { AddressHeldError, confirmedLeg, LegError, RefundAccountError } from './executors/executor.js'
-import type { LegExecutor, LegState, Payer } from './executors/executor.js'
+import type { LegExecutor, LegState, Payer, SentStep } from './executors/executor.js'
 import { MAX_ACTIVE, MAX_PAYMENTS, readFile, fileText } from './in-progress-model.js'
 import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
 import { openInProgressStore } from './in-progress-store.js'
@@ -74,7 +74,8 @@ export interface PaymentRunner {
 type Move = 'next' | 'poll' | 'retry' | 'parked'
 
 const MAX_TRIES = 5
-const NOTABLE: readonly StopReason[] = ['check-failed', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'address-held']
+/** The reasons a failed leg is listed as a problem: a leg that ended for want of its address is no fault of a service, and its record tells the person. */
+const NOTABLE: readonly StopReason[] = ['check-failed', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor']
 const SLOW_GRACE_MS = 600_000
 
 /** The longest delay a timer counts: a longer one is clamped to a millisecond and fires at once. */
@@ -167,9 +168,9 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     addressWaits.delete(payment.id)
     refundAccounts.delete(payment.id)
     slow.delete(payment.id)
-    // A payment that moved nothing and a payment that was paid leave no record; one that stopped after funds moved stays until the person dismisses it, and so does
-    // one that ended for want of an address, which nothing else tells the person.
-    const moved = payment.legs.some((leg) => leg.held !== undefined || leg.state === 'done')
+    // A payment that moved nothing and a payment that was paid leave no record; one that stopped after funds moved or a transaction was sent stays until the person
+    // dismisses it, and so does one that ended for want of an address, which nothing else tells the person.
+    const moved = payment.legs.some((leg) => leg.held !== undefined || leg.state === 'done' || leg.sent !== undefined)
     const told = payment.legs.some((leg) => leg.state === 'failed' && leg.stop === 'address-held')
     if (isPaid(payment) || (!moved && !told)) remove(payment.id)
     else changed()
@@ -255,7 +256,13 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       else addressWaits.delete(payment.id)
       changed()
     }
-    const attempt = async (payer: Payer): Promise<LegState> => await executor.start(confirmedLeg({ leg: stored.leg, prepared, destination: stored.destination, payer, waiting: onWait }), limit.signal)
+    // A transaction the leg sends ahead of its own is kept on the leg at once: a later attempt, or the end of this one, must not read as a leg that sent nothing.
+    const onSent = (step: SentStep): void => {
+      if ((payment.legs[at] as StoredLeg).sent !== undefined) return
+      payment = withLeg(payment, at, { sent: step })
+      commit(payment)
+    }
+    const attempt = async (payer: Payer): Promise<LegState> => await executor.start(confirmedLeg({ leg: stored.leg, prepared, destination: stored.destination, payer, waiting: onWait, sent: onSent }), limit.signal)
     let held: LegState
     try {
       try {
@@ -438,7 +445,9 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     for (const payment of [...payments]) {
       const first = payment.legs[0] as StoredLeg
       // A first signature that was never given is not asked for at a later launch: nothing has moved.
-      if (first.state === 'quoted' || first.state === 'awaiting-signature') { remove(payment.id); continue }
+      if ((first.state === 'quoted' || first.state === 'awaiting-signature') && first.sent === undefined) { remove(payment.id); continue }
+      // One that sent an allowance before it was signed is ended and kept, saying so; it is not signed late.
+      if (first.state === 'quoted' || first.state === 'awaiting-signature') { end(payment, 0, 'interrupted'); settle(find(payment.id) as StoredPayment); continue }
       // A payment that ended in the run that stopped before it was settled is settled now: a paid one leaves no record.
       if (isEnded(payment)) { settle(payment); continue }
       for (const stored of payment.legs) if (stored.held !== undefined && !isFinishedState(stored.state)) deps.executorFor(stored.leg.facilitator)?.adopt(stored.held)

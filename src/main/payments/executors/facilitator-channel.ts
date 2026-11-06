@@ -20,7 +20,7 @@ import { readStatus } from '../facilitator-channel.js'
 import type { PaymentPorts } from './direct-transfer.js'
 import { adoptEthereum, advanceEthereum, releaseEthereum } from './ethereum-transfer.js'
 import type { EthereumDeps } from './ethereum-transfer.js'
-import type { ConfirmedLeg, LegExecutor, LegState, Payer } from './executor.js'
+import type { ConfirmedLeg, LegExecutor, LegState, Payer, SentStep } from './executor.js'
 import { failed, isAbsorbing, isConfirmedLeg, LegError, refuse } from './executor.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import { createNonceLedger } from './nonce-ledger.js'
@@ -85,6 +85,8 @@ interface Run {
   readonly fees: EthFees
   readonly leg: Leg
   readonly signal: AbortSignal
+  /** Told when a step before the last goes to the network. */
+  readonly sent?: (step: SentStep) => void
 }
 
 const keyOf = (run: Run): string => `${String(run.chainId)}:${run.from.toLowerCase()}`
@@ -142,6 +144,7 @@ async function sendAndWait (run: Run, turn: Turn, step: SignStep): Promise<void>
       throw new LegError('unavailable', 'the network did not take a transaction the payment needs')
     }
   }
+  run.sent?.('step')
   const sleep = run.deps.sleep ?? wait
   while (!run.signal.aborted && run.deps.now() < run.leg.expiresAt) {
     const found = await run.ports.eth.receipt(signed.txid, run.chainId, run.signal).catch(() => null)
@@ -175,7 +178,7 @@ async function begin (deps: ChannelExecutorDeps, nonces: NonceLedger, facilitato
   const from = await ports.eth.address(payer, signal)
   const fees = await ports.eth.fees(signal)
   if (!ethFeesInBounds(fees)) return refuse('the network asks a fee above what Orivon pays')
-  const run: Run = { deps, nonces, ports, payer, chainId: asset.chainId, from, fees, leg, signal }
+  const run: Run = { deps, nonces, ports, payer, chainId: asset.chainId, from, fees, leg, signal, ...(input.sent === undefined ? {} : { sent: input.sent }) }
   checkTime(run)
 
   const moved = read.steps.reduce((sum, step) => sum + step.value, 0n)

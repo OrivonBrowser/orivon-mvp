@@ -19,6 +19,13 @@ export interface Payer {
 const CONFIRMED: unique symbol = Symbol('confirmed leg')
 
 /**
+ * A transaction a leg sends before the one it hands back to the runner held: an allowance a swap needs, or an earlier step of an installed facilitator.
+ * It is on its way to the network when the leg is still unsigned, so a leg that ends after it is not one that sent nothing.
+ */
+export const SENT_STEPS = ['allowance', 'step'] as const
+export type SentStep = (typeof SENT_STEPS)[number]
+
+/**
  * A leg the person confirmed, as main hands it to an executor: the leg as quoted and checked, the facilitator's final answer, where it
  * goes and who pays. Only `confirmedLeg` makes one, and the mark it carries is a symbol, which no message, file or JSON can carry, so
  * an object shaped like one that came from anywhere else is refused.
@@ -30,6 +37,8 @@ export interface ConfirmedLeg {
   readonly payer: Payer
   /** Told `true` while the leg waits for an earlier payment from its address to be sent and `false` when it stops, so the runner words the leg's state meanwhile. */
   readonly waiting?: (waiting: boolean) => void
+  /** Told when the leg sends a transaction ahead of the one it returns (or tries to, and cannot tell whether the network took it), before it waits on its receipt. */
+  readonly sent?: (step: SentStep) => void
   readonly [CONFIRMED]: true
 }
 
