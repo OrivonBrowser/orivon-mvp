@@ -89,22 +89,30 @@ for (const scheme of SCHEMES) {
     }
   }, QA_TEST_TIMEOUT_MS)
 
-  it(`orivon://integrations/health says a list another version wrote is kept as it is, over the view and in a card with the way out (${scheme})`, async () => {
+  it(`orivon://integrations says a list another version wrote is kept as it is, over a view and in a card of Health with the way out (${scheme})`, async () => {
     const newer = (dir: string): void => {
       mkdirSync(join(dir, 'integrations'), { recursive: true })
       writeFileSync(join(dir, 'integrations', 'installed.json'), JSON.stringify({ version: 2, entries: [{ id: `${SITE}#newer`, origin: SITE, future: true }] }))
     }
     const { app, chrome } = await launchShell({ scheme, seedProfile: newer })
     try {
-      await runPhase('visual state of the Health view with a list kept as it is', async (check) => {
+      await runPhase('visual states of a list kept as it is', async (check) => {
         await describeBuiltIns(app, ALL_BUILT_INS)
-        const page = await openIntegrations(app, chrome, '/health')
-        check('the card of the kept list is drawn', await waitFor(async () => (await cardIds(page)).includes('blocked')))
+        const page = await openIntegrations(app, chrome, '/')
+        check('the banner over the view is drawn', await waitFor(async () => await page.locator('.banner.error.blocked').isVisible()))
+        await page.evaluate(() => { window.scrollTo(0, 0) })
+        await page.mouse.move(1270, 20)
+        await state(check, app, `integrations-list-kept-banner-${scheme}`, {
+          expected: 'orivon://integrations is open on its first view, with the Integrations header, the types down the left and, on the right, a red-tinted banner that spans the width of the page above the first heading and reads in whole words: "Orivon cannot use the list of integrations you installed (integrations/installed.json): another version of Orivon wrote it, or it cannot be read. Orivon leaves it as it is and writes nothing over it, so no integration is added, changed or removed until then. To go on, open the version of Orivon that wrote it, or quit Orivon, move integrations/installed.json out of the profile folder to start with a new one, and start Orivon again." The item "Health" down the left has an amber dot after its name. The words wrap inside the banner and nothing overlaps or is cut.',
+          action: 'Started a profile whose integrations/installed.json is a version-2 list this build does not read, described three built-ins in memory and opened orivon://integrations.'
+        })
+        await page.locator('.side-item', { hasText: 'Health' }).click()
+        check('the card of the kept list is drawn and the banner is not', await waitFor(async () => (await cardIds(page)).includes('blocked') && !(await page.locator('.banner.error.blocked').isVisible())))
         await page.evaluate(() => { window.scrollTo(0, 0) })
         await page.mouse.move(1270, 20)
         await state(check, app, `integrations-health-list-kept-${scheme}`, {
-          expected: 'orivon://integrations/health is open with "Health" selected and an amber dot after its name. Above the heading "Health" a red-tinted banner spans the width of the page and reads in whole words: "Orivon cannot use the list of integrations you installed (integrations/installed.json): another version of Orivon wrote it, or it cannot be read. Orivon leaves it as it is and writes nothing over it, so no integration is added, changed or removed until then. To go on, open the version of Orivon that wrote it, or quit Orivon, move integrations/installed.json out of the profile folder to start with a new one, and start Orivon again." Under the heading and the grey line "What is not working, and what you can do about it." one framed card has a round tile at the left, the bold title "Your integrations are kept as they are", an amber dot with the same words, and one small button "Report this problem". No line says "Everything is working." and no card has a switch. The words wrap inside the banner and the card, with the same left and right edges, and nothing overlaps or is cut.',
-          action: 'Started a profile whose integrations/installed.json is a version-2 list this build does not read, described three built-ins in memory and opened orivon://integrations/health.'
+          expected: 'orivon://integrations/health is open with "Health" selected and an amber dot after its name. There is no red banner. Under the heading "Health" and the grey line "What is not working, and what you can do about it." the first framed card has a round letter tile at the left, the bold title "Your integrations are kept as they are", and under it an amber dot at the start of the first line of a paragraph of words, the same as the banner of the first view, whole, with the dot beside the first line and not above it, then one small button "Report this problem". Other built-in integrations of this computer may have cards after it. No line says "Everything is working." and no card has a switch. The words wrap inside the card, the cards share the same left and right edges, and nothing overlaps or is cut.',
+          action: 'Opened the Health item of the same profile.'
         })
       })
     } finally {

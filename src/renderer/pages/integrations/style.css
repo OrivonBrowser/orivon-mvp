@@ -165,6 +165,9 @@
 .card-type { font-size: 12.5px; }
 .card-state { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: 14px; overflow-wrap: anywhere; }
 .card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+/* The card of a list kept as it is says a paragraph: the dot stays at the first line, beside the words. */
+.health-card.kept .card-state { flex-wrap: nowrap; align-items: flex-start; }
+.health-card.kept .dot { margin-top: 6px; }
 
 /* Add from a site, top right. */
 .add-from-site { display: grid; justify-items: end; gap: 6px; }

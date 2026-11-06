@@ -85,7 +85,7 @@ const BLOCKED_TITLE = 'Your integrations are kept as they are'
 function blockedCard (words: string, ctx: PageContext): HTMLElement {
   const report = h('button', { className: 'btn small', type: 'button', textContent: 'Report this problem', onclick: () => { command(ctx, 'reportBlocked', {}) } })
   report.dataset['focus'] = 'blocked:report'
-  const item = h('li', { className: 'health-card' },
+  const item = h('li', { className: 'health-card kept' },
     serviceIcon(undefined, BLOCKED_TITLE, 'row-tile', 'div'),
     h('div', { className: 'card-main' },
       h('div', { className: 'card-title' }, h('span', { className: 'card-name', textContent: BLOCKED_TITLE })),

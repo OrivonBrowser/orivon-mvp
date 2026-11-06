@@ -251,7 +251,7 @@ const seedNewerList = (dir: string): void => {
   writeFileSync(join(dir, 'integrations', 'installed.json'), NEWER_INSTALLED)
 }
 
-it('keeps a list another version wrote: says so over every view and in Health, refuses a change with the way out, opens a report, and leaves the file as it was across a relaunch', async () => {
+it('keeps a list another version wrote: says so over a view and in a card of Health, refuses a change with the way out, opens a report, and leaves the file as it was across a relaunch', async () => {
   const words = blockedWords(['installed.json'])
   const first = await launch({ seedProfile: seedNewerList })
   const profile = profileDirOf(first.app) ?? ''
@@ -264,10 +264,11 @@ it('keeps a list another version wrote: says so over every view and in Health, r
     expect(words).not.toContain('Try again')
     expect(await page.locator('.side-item', { hasText: 'Health' }).locator('.dot.warn').count()).toBe(1)
 
-    // The banner stays over a view that is not Health, and Health holds the card with the report button.
+    // Health says it in its first card, with the report button, and not twice.
     await openHealth(page)
-    expect(await banner.isVisible()).toBe(true)
-    expect(await cardIds(page)).toEqual(['blocked'])
+    expect(await banner.isVisible()).toBe(false)
+    // The card of the kept list leads; the browser's own integrations that cannot run in this profile have cards after it.
+    expect((await cardIds(page))[0]).toBe('blocked')
     expect(await page.locator('.health-ok').count()).toBe(0)
     expect(await card(page, 'blocked').locator('.card-name').textContent()).toBe('Your integrations are kept as they are')
     expect(await card(page, 'blocked').locator('.card-words').textContent()).toBe(words)
