@@ -50,6 +50,7 @@ import { appDomain } from './app-domain.js'
 import { telemetryDomain } from './telemetry-domain.js'
 import { problemReportPath } from '../diagnostics/problem-hook.js'
 import { reportDomainFor } from '../diagnostics/report-runner.js'
+import { modelsDomainFor } from '../standards/models-runner.js'
 import { defaultBrowserHost } from '../os/default-browser-runner.js'
 import { osDomain } from '../os/os-domain.js'
 import { answerOfOffer, updatesDomain } from '../self-update/updates-domain.js'
@@ -396,6 +397,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       (caller) => { services.windows.findOwner(caller.contents)?.tabs.openInternal('report', problemReportPath(services.browserUpdate.failedLook())) }
     ),
     report: reportDomainFor(services, ctx),
+    models: modelsDomainFor(services, ctx),
     about: aboutDomain()
   })
   extensions.prefs.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['integrations']) })
