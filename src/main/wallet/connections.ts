@@ -169,6 +169,8 @@ function forgetting (what: Forget): Forgetting {
 export function createConnections (options: ConnectionsOptions): Connections {
   const log = options.log ?? ((message: string) => { console.warn(message) })
   const now = options.now ?? Date.now
+  /** When this store started: a forget written down with no time is read as written then. */
+  const startedAt = now()
   const { dir, triage } = options
   const maxFileBytes = options.maxFileBytes ?? MAX_FILE_BYTES
   const loaded: Loaded = dir === undefined ? { records: [], layout: NO_KEPT } : load(dir, log)
@@ -211,9 +213,9 @@ export function createConnections (options: ConnectionsOptions): Connections {
     }
   }
 
-  /** Writes the forget of a Delete or Clear data down for the first start that reads the file. Throws, before anything is forgotten, when it could not be: it is then reported and never counted as done. */
+  /** Writes the forget of a Delete or Clear data down, as of now, for the first start that reads the file. Throws, before anything is forgotten, when it could not be: it is then reported and never counted as done. */
   function oweForget (what: Forget, why: string): void {
-    if (owed?.owe(what) === true) {
+    if (owed?.owe(what, now()) === true) {
       log('[wallet] a Delete or Clear data of wallet connections is written down, to be made at the first start that reads the file')
       options.noteProblem?.({ summary: CONNECTIONS_OWED_WORDS, code: 'connections-owed', detail: why })
       return
@@ -305,12 +307,15 @@ export function createConnections (options: ConnectionsOptions): Connections {
     if (!edit.ok) throw new Error(`the address choices could not be forgotten: ${edit.reason}`)
   }
 
-  /** Everything under what goes: the records, the address choices (unless `choices` is false), and the items kept that name it, readable or not. Only an item that names nothing that goes stays. Returns whether the file is to be written. */
+  /**
+   * Everything under what goes: the records (those made at or before `what.at`, when it has one), the address choices (unless `choices` is false), and the items kept that name it, readable
+   * or not. Only an item that names nothing that goes stays. Returns whether the file is to be written.
+   */
   function forgetNow (what: Forget, choices: boolean): boolean {
     const goes = forgetting(what)
     if (choices) forgetChoices(goes.principal)
     const before = records.length
-    records = records.filter((record) => !goes.principal(record.principal))
+    records = records.filter((record) => !(goes.principal(record.principal) && (what.at === undefined || record.connectedAt <= what.at)))
     const held = notes()
     const staying = layout.kept.filter((_, at) => {
       const named = held[at]?.named
@@ -338,22 +343,35 @@ export function createConnections (options: ConnectionsOptions): Connections {
     if (unsaved !== undefined) throw new Error('the site connections could not be saved, so they are forgotten for this run only and the file still holds them')
   }
 
-  /** Makes the forgets written down while the file was left as it is, and writes the file at once, since a forget is owed until the file holds it. */
+  /**
+   * Makes the forgets written down while the file was left as it is, and writes the file at once, since a forget is owed until the file holds it. A forget takes the records made
+   * at or before the time it was written down: one that is made again, because an earlier payment did not land or could not be taken off the list, takes nothing made since.
+   * A list of the first form has no times; its forgets are read as written at this start.
+   */
   function payOwed (): void {
-    owed?.pay((what) => {
+    const paid = owed?.pay((what) => {
       try {
-        if ((forgetNow(what, false) || unsaved !== undefined) && !write()) throw new Error('the site connections could not be saved')
+        if ((forgetNow({ ...what, at: what.at ?? startedAt }, false) || unsaved !== undefined) && !write()) throw new Error('the site connections could not be saved')
       } catch (error) {
         options.noteProblem?.({ summary: CONNECTIONS_OWED_UNPAID_WORDS, code: 'connections-owed-unpaid', detail: error instanceof Error ? error.message : String(error) })
         throw error
       }
-      log('[wallet] a Delete or Clear data of wallet connections that was written down is made')
     })
+    if (paid === undefined) return
+    if (paid.made > 0) log(`[wallet] ${String(paid.made)} written down Delete or Clear data of wallet connections made`)
+    if (paid.stuck > 0) {
+      log(`[wallet] ${String(paid.stuck)} written down Delete or Clear data of wallet connections could not be taken off the list once they were made, so they are tried again at the next start and take nothing made since`)
+      options.noteProblem?.({ summary: CONNECTIONS_OWED_UNPAID_WORDS, code: 'connections-owed-unpaid', detail: `${String(paid.stuck)} could not be taken off the list once made` })
+    }
   }
 
   /** The store starts without the file the forgets written down were to take records out of (or from the person's say, as a new file), and a connection made from now on is not theirs to take back. */
   function dropOwed (why: string): void {
-    const dropped = owed?.clear() ?? 0
+    const { dropped, left } = owed?.clear() ?? { dropped: 0, left: 0 }
+    if (left > 0) {
+      log(`[wallet] ${String(left)} written down Delete or Clear data of wallet connections could not be taken off the list, so they are tried at the next start and take nothing made since`)
+      options.noteProblem?.({ summary: CONNECTIONS_OWED_UNPAID_WORDS, code: 'connections-owed-unpaid', detail: `${String(left)} could not be taken off the list: ${why}` })
+    }
     if (dropped === 0) return
     log(`[wallet] ${String(dropped)} written down Delete or Clear data of wallet connections dropped: ${why}`)
     options.noteProblem?.({ summary: CONNECTIONS_OWED_DROPPED_WORDS, code: 'connections-owed-dropped', detail: `${String(dropped)} dropped: ${why}` })

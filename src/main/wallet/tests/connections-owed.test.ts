@@ -17,6 +17,7 @@ const OTHER = 'https://other.example'
 const SCORES = 'integration:https://shop.example#scores'
 const FEED = 'integration:https://shop.example#feed'
 const ETH = 'ETH_0_1'
+const MADE = 'written down Delete or Clear data of wallet connections made'
 const canRefuseAccess = process.platform !== 'win32' && process.getuid?.() !== 0
 
 const dirs: string[] = []
@@ -40,13 +41,24 @@ function ownGroup (triage: ReturnType<typeof createTriageStore>, principal: stri
 const choiceHolders = (triage: ReturnType<typeof createTriageStore>): string[] => triage.state().choices.map((choice) => choice.principal).sort()
 
 /** A start of the store over `dir`: what it logged and noted is read from the result. */
-function start (dir: string, triage = createTriageStore({ log: () => {} }), extra: { maxFileBytes?: number } = {}) {
+function start (dir: string, triage = createTriageStore({ log: () => {} }), extra: { maxFileBytes?: number, now?: () => number } = {}) {
   const logged: string[] = []
   const problems: ConnectionsProblem[] = []
   const connections = createConnections({ dir, triage, now: () => 1_000, log: (message) => { logged.push(message) }, noteProblem: (problem) => { problems.push(problem) }, ...extra })
   return { connections, logged, problems, triage }
 }
 const codes = (problems: readonly ConnectionsProblem[]): string[] => problems.map((problem) => problem.code)
+/** A write of `file` in `dir` that fails until the returned function is called: its temporary file is a folder. */
+function refuseWrites (dir: string, file: string): () => void {
+  const stuck = join(dir, `${file}.${String(process.pid)}.tmp`)
+  mkdirSync(stuck)
+  return () => { rmSync(stuck, { recursive: true }) }
+}
+/** A clock the test moves. */
+function clock (at: number): { readonly now: () => number, readonly set: (to: number) => void } {
+  let time = at
+  return { now: () => time, set: (to) => { time = to } }
+}
 
 describe('a Delete that meets a connections file this build cannot read', () => {
   it('forgets the site at the first start that reads the file', () => {
@@ -78,7 +90,7 @@ describe('a Delete that meets a connections file this build cannot read', () => 
 
     expect(() => { blocked.forget(SITE) }).toThrow(ConnectionsOwed)
 
-    expect(owedFile(dir)).toEqual(['site https://shop.example'])
+    expect(owedFile(dir)).toEqual(['site @1000 https://shop.example'])
     expect(choiceHolders(triage)).toEqual([OTHER])
     expect(blocked.get(SITE, ETH)).toBeUndefined()
     expect(blocked.get(OTHER, ETH)).toBeDefined()
@@ -99,7 +111,7 @@ describe('a Delete that meets a connections file this build cannot read', () => 
     ownGroup(triage, FEED, 'site-3')
     unreadable(dir)
     expect(() => { start(dir, triage).connections.forget(SITE, [SCORES]) }).toThrow(ConnectionsOwed)
-    expect(owedFile(dir)).toEqual(['site https://shop.example #scores'])
+    expect(owedFile(dir)).toEqual(['site @1000 https://shop.example #scores'])
     expect(choiceHolders(triage)).toEqual([SCORES])
 
     readable(dir, [record(SITE), record(SCORES), record(FEED), record(OTHER)])
@@ -118,7 +130,7 @@ describe('a Delete that meets a connections file this build cannot read', () => 
     ownGroup(triage, SITE, 'site-2')
     unreadable(dir)
     expect(() => { start(dir, triage).connections.forgetPrincipals([SCORES]) }).toThrow(ConnectionsOwed)
-    expect(owedFile(dir)).toEqual(['principals integration:https://shop.example#scores'])
+    expect(owedFile(dir)).toEqual(['principals @1000 https://shop.example #scores'])
     expect(choiceHolders(triage)).toEqual([SITE])
 
     readable(dir, [record(SITE), record(SCORES), record(FEED)])
@@ -134,7 +146,7 @@ describe('a Delete that meets a connections file this build cannot read', () => 
     ownGroup(triage, SCORES, 'site-2')
     unreadable(dir)
     expect(() => { start(dir, triage).connections.forgetAllSites() }).toThrow(ConnectionsOwed)
-    expect(owedFile(dir)).toEqual(['*'])
+    expect(owedFile(dir)).toEqual(['every-site @1000'])
     expect(choiceHolders(triage)).toEqual([SCORES])
 
     readable(dir, [record(SITE), record(OTHER), record(SCORES)])
@@ -163,13 +175,13 @@ describe('a Delete that meets a connections file this build cannot read', () => 
     readable(dir, [record(SITE)])
     const second = start(dir)
     expect(owedFile(dir)).toEqual([])
-    expect(second.logged.filter((line) => line.includes('is made'))).toHaveLength(1)
+    expect(second.logged.filter((line) => line.includes(MADE))).toHaveLength(1)
     second.connections.connected(SITE, [ETH], 'asked')
 
     const third = start(dir)
 
     expect(third.connections.get(SITE, ETH)).toBeDefined()
-    expect(third.logged.filter((line) => line.includes('is made'))).toHaveLength(0)
+    expect(third.logged.filter((line) => line.includes(MADE))).toHaveLength(0)
   })
 })
 
@@ -184,7 +196,7 @@ describe('what is written down is never taken from a connection made after it', 
     const again = start(dir, triage)
     ownGroup(triage, SITE, 'site-9')
     again.connections.connected(SITE, [ETH], 'asked')
-    expect(owedFile(dir)).toEqual(['site https://shop.example'])
+    expect(owedFile(dir)).toEqual(['site @1000 https://shop.example'])
     expect(again.logged.join('\n')).not.toContain('dropped')
 
     readable(dir, [record(SITE, { switchedOff: ['sign'] }), record(OTHER)])
@@ -223,7 +235,7 @@ describe('what is written down is never taken from a connection made after it', 
     writeFileSync(join(dir, CONNECTIONS_FILE), '{')
     const first = start(dir, triage)
     expect(() => { first.connections.forget(SITE) }).toThrow(ConnectionsOwed)
-    expect(owedFile(dir)).toEqual(['site https://shop.example'])
+    expect(owedFile(dir)).toEqual(['site @1000 https://shop.example'])
 
     expect(first.connections.setAside().ok).toBe(true)
 
@@ -232,7 +244,7 @@ describe('what is written down is never taken from a connection made after it', 
     first.connections.connected(SITE, [ETH], 'asked')
     const later = start(dir, triage)
     expect(later.connections.get(SITE, ETH)).toBeDefined()
-    expect(later.logged.join('\n')).not.toContain('is made')
+    expect(later.logged.join('\n')).not.toContain(MADE)
   })
 
   it('stays written down when the set-aside could not be made', () => {
@@ -244,7 +256,133 @@ describe('what is written down is never taken from a connection made after it', 
 
     expect(copyFails.setAside()).toEqual({ ok: false, reason: 'copy-failed' })
 
-    expect(owedFile(dir)).toEqual(['site https://shop.example'])
+    expect(owedFile(dir)).toEqual(['site @1000 https://shop.example'])
+  })
+})
+
+describe('a forget that is written down and made more than once', () => {
+  // A payment whose write does not land leaves the forget owed, so it is made again: each time it takes only what was made before it was written down.
+  it('takes no connection and no switch-off made after the Delete when the first try to make it could not write the file', () => {
+    const dir = folder()
+    const time = clock(1_000)
+    unreadable(dir)
+    expect(() => { start(dir, undefined, time).connections.forget(SITE) }).toThrow(ConnectionsOwed)
+    readable(dir, [record(SITE, { switchedOff: ['sign'] }), record(OTHER)])
+    const restore = refuseWrites(dir, CONNECTIONS_FILE)
+    const second = start(dir, undefined, time)
+    restore()
+    expect(owedFile(dir)).toHaveLength(1)
+    expect(codes(second.problems)).toContain('connections-owed-unpaid')
+
+    time.set(2_000)
+    second.connections.connected(SITE, [ETH], 'asked')
+    second.connections.switchOff(SITE, ETH, 'sign')
+    time.set(3_000)
+    const third = start(dir, undefined, time)
+
+    expect(third.connections.get(SITE, ETH)).toMatchObject({ connectedAt: 2_000, switchedOff: ['sign'] })
+    expect(third.connections.get(OTHER, ETH)).toBeDefined()
+    expect(owedFile(dir)).toEqual([])
+  })
+
+  it('is kept from taking an integration connected after the Delete by a Clear data of every site', () => {
+    const dir = folder()
+    const time = clock(1_000)
+    unreadable(dir)
+    expect(() => { start(dir, undefined, time).connections.forget(SITE) }).toThrow(ConnectionsOwed)
+    readable(dir, [record(SITE), record(FEED), record(OTHER)])
+    const restore = refuseWrites(dir, CONNECTIONS_FILE)
+    const second = start(dir, undefined, time)
+    restore()
+    time.set(2_000)
+    second.connections.connected(FEED, [ETH], 'asked')
+    second.connections.switchOff(FEED, ETH, 'sign')
+
+    second.connections.forgetAllSites()
+
+    expect(fileRecords(dir)).toEqual([FEED])
+    expect(second.connections.get(FEED, ETH)?.switchedOff).toEqual(['sign'])
+    expect(owedFile(dir)).toEqual([])
+  })
+
+  it('is reported, and not as made, when the payment landed and the list could not be told so; the next start takes no switch-off made since', () => {
+    const dir = folder()
+    const time = clock(1_000)
+    unreadable(dir)
+    expect(() => { start(dir, undefined, time).connections.forgetAllSites() }).toThrow(ConnectionsOwed)
+    readable(dir, [record(SITE), record(OTHER)])
+    const restore = refuseWrites(dir, CONNECTIONS_OWED_FILE)
+    const second = start(dir, undefined, time)
+    restore()
+
+    expect(fileRecords(dir)).toEqual([])
+    expect(owedFile(dir)).toHaveLength(1)
+    expect(codes(second.problems)).toContain('connections-owed-unpaid')
+    expect(second.logged.join('\n')).not.toContain(MADE)
+    time.set(2_000)
+    second.connections.connected(OTHER, [ETH], 'asked')
+    second.connections.switchOff(OTHER, ETH, 'sign')
+    time.set(3_000)
+    const third = start(dir, undefined, time)
+
+    expect(third.connections.get(OTHER, ETH)?.switchedOff).toEqual(['sign'])
+    expect(owedFile(dir)).toEqual([])
+    expect(third.logged.join('\n')).toContain(MADE)
+  })
+
+  it('is told as kept, not as dropped, when the set-aside of the file could not take it off the list; a connection made since stays', () => {
+    const dir = folder()
+    const time = clock(1_000)
+    writeFileSync(join(dir, CONNECTIONS_FILE), '{')
+    const first = start(dir, undefined, time)
+    expect(() => { first.connections.forget(SITE) }).toThrow(ConnectionsOwed)
+    const restore = refuseWrites(dir, CONNECTIONS_OWED_FILE)
+
+    expect(first.connections.setAside().ok).toBe(true)
+    restore()
+
+    expect(owedFile(dir)).toHaveLength(1)
+    expect(codes(first.problems)).not.toContain('connections-owed-dropped')
+    expect(codes(first.problems)).toContain('connections-owed-unpaid')
+    expect(first.logged.join('\n')).not.toContain('written down Delete or Clear data of wallet connections dropped')
+    time.set(2_000)
+    first.connections.connected(SITE, [ETH], 'asked')
+    first.connections.switchOff(SITE, ETH, 'sign')
+    time.set(3_000)
+    const later = start(dir, undefined, time)
+
+    expect(later.connections.get(SITE, ETH)?.switchedOff).toEqual(['sign'])
+    expect(owedFile(dir)).toEqual([])
+  })
+
+  it('still takes every record made before it, and an entry without a time is read as written at the start that finds it', () => {
+    const dir = folder()
+    readable(dir, [record(SITE, { connectedAt: 999 }), record(OTHER)])
+    writeFileSync(join(dir, CONNECTIONS_OWED_FILE), '{"version":1,"origins":["site https://shop.example"]}')
+
+    start(dir, undefined, clock(1_000))
+
+    expect(fileRecords(dir)).toEqual([OTHER])
+    expect(owedFile(dir)).toEqual([])
+  })
+})
+
+describe('a Delete of the integrations of one site that were removed', () => {
+  const MANY = Array.from({ length: 7 }, (_, at) => `integration:${SITE}#integration-${String(at)}`)
+
+  it('is written down whole for seven principals of one origin, and made at the first start that reads the file', () => {
+    const dir = folder()
+    unreadable(dir)
+    const { connections } = start(dir)
+
+    expect(() => { connections.forgetPrincipals(MANY) }).toThrow(ConnectionsOwed)
+
+    const entries = owedFile(dir)
+    expect(entries).toHaveLength(1)
+    expect(entries[0]?.length).toBeLessThan(200)
+    readable(dir, [...MANY.map((principal) => record(principal)), record(SITE), record(OTHER)])
+    start(dir)
+    expect(fileRecords(dir)).toEqual([SITE, OTHER])
   })
 })
 
@@ -286,7 +424,7 @@ describe('what is written down and cannot be made', () => {
 
     const refusing = start(dir, createTriageStore({ log: () => {} }), { maxFileBytes: 10 })
 
-    expect(owedFile(dir)).toEqual(['site https://shop.example'])
+    expect(owedFile(dir)).toEqual(['site @1000 https://shop.example'])
     expect(codes(refusing.problems)).toContain('connections-owed-unpaid')
     expect(refusing.problems.find((problem) => problem.code === 'connections-owed-unpaid')?.summary).toBe(CONNECTIONS_OWED_UNPAID_WORDS)
     expect(fileRecords(dir)).toEqual([SITE, OTHER])
@@ -312,7 +450,7 @@ describe('what is written down and cannot be made', () => {
   it('is dropped by a Clear data of every site that reads the file, after the attempt to make it', () => {
     const dir = folder()
     readable(dir, [record(SITE), record(OTHER)])
-    writeFileSync(join(dir, CONNECTIONS_OWED_FILE), '{"version":1,"origins":["later-kind https://shop.example","principals integration:https://shop.example#scores"]}')
+    writeFileSync(join(dir, CONNECTIONS_OWED_FILE), '{"version":1,"origins":["later-kind https://shop.example","principals @1000 https://shop.example #scores"]}')
     const { connections, logged } = start(dir)
     expect(owedFile(dir)).toEqual(['later-kind https://shop.example'])
 
@@ -390,7 +528,13 @@ describe('what a report says', () => {
 
   it('has a line when it is made, and none for a start with nothing written down', () => {
     const dir = folder()
-    readable(dir, [record(SITE)])
+    unreadable(dir)
+    expect(() => { start(dir).connections.forget(SITE) }).toThrow(ConnectionsOwed)
+    readable(dir, [record(SITE), record(OTHER)])
+
+    const paying = start(dir)
+    expect(paying.logged.filter((line) => line.includes(MADE))).toEqual([`[wallet] 1 ${MADE}`])
+
     const quiet = start(dir)
     expect(quiet.logged).toEqual([])
     expect(quiet.problems).toEqual([])
@@ -398,20 +542,36 @@ describe('what a report says', () => {
 })
 
 describe('the entry of a forget', () => {
-  it('is read back as it was written, with the principals of the site\'s own integrations short', () => {
+  it('is read back as it was written, with its time and the principals of the site\'s own integrations short', () => {
     const extension = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop'
-    const entry = entryOf({ kind: 'site', origin: SITE, keeping: [SCORES, extension, FEED] })
-    expect(entry).toBe(`site https://shop.example ${extension} #feed #scores`)
-    expect(forgetOf(entry ?? '')).toEqual({ kind: 'site', origin: SITE, keeping: [extension, FEED, SCORES] })
-    expect(forgetOf(entryOf({ kind: 'principals', principals: [SCORES, OTHER] }) ?? '')).toEqual({ kind: 'principals', principals: [OTHER, SCORES] })
-    expect(forgetOf(entryOf({ kind: 'every-site' }) ?? '')).toEqual({ kind: 'every-site' })
+    const entry = entryOf({ kind: 'site', origin: SITE, keeping: [SCORES, extension, FEED], at: 1_000 })
+    expect(entry).toBe(`site @1000 https://shop.example ${extension} #feed #scores`)
+    expect(forgetOf(entry ?? '')).toEqual({ kind: 'site', origin: SITE, keeping: [extension, FEED, SCORES], at: 1_000 })
+    expect(entryOf({ kind: 'principals', principals: [SCORES, OTHER], at: 7 })).toBe('principals @7 https://shop.example https://other.example #scores')
+    expect(forgetOf(entryOf({ kind: 'principals', principals: [SCORES, OTHER], at: 7 }) ?? '')).toEqual({ kind: 'principals', principals: [OTHER, SCORES], at: 7 })
+    expect(forgetOf(entryOf({ kind: 'principals', principals: [OTHER], at: 7 }) ?? '')).toEqual({ kind: 'principals', principals: [OTHER], at: 7 })
+    expect(forgetOf(entryOf({ kind: 'every-site', at: 9 }) ?? '')).toEqual({ kind: 'every-site', at: 9 })
+  })
+
+  it('writes the principals of one origin\'s integrations once, so that many of them fit', () => {
+    const many = Array.from({ length: 12 }, (_, at) => `integration:${SITE}#integration-${String(at)}`)
+    expect(entryOf({ kind: 'principals', principals: many, at: 1_000 })?.length).toBeLessThan(300)
+  })
+
+  it('reads an entry of the first form, which has no time, as one with none', () => {
+    expect(forgetOf('site https://shop.example #feed')).toEqual({ kind: 'site', origin: SITE, keeping: [FEED] })
+    expect(forgetOf(`principals ${SCORES} ${OTHER}`)).toEqual({ kind: 'principals', principals: [SCORES, OTHER] })
+    expect(forgetOf('*')).toEqual({ kind: 'every-site' })
   })
 
   it('is none for a forget that has a space in a part, and for words this version did not write', () => {
-    expect(entryOf({ kind: 'principals', principals: ['a b'] })).toBeUndefined()
-    expect(entryOf({ kind: 'principals', principals: [] })).toBeUndefined()
+    expect(entryOf({ kind: 'principals', principals: ['a b'], at: 1 })).toBeUndefined()
+    expect(entryOf({ kind: 'principals', principals: [], at: 1 })).toBeUndefined()
     expect(forgetOf('principals')).toBeUndefined()
+    expect(forgetOf('principals @1 https://shop.example')).toBeUndefined()
     expect(forgetOf('site')).toBeUndefined()
+    expect(forgetOf('site @1')).toBeUndefined()
+    expect(forgetOf('every-site')).toBeUndefined()
     expect(forgetOf('later-kind https://shop.example')).toBeUndefined()
     expect(forgetOf('site  https://shop.example')).toBeUndefined()
   })

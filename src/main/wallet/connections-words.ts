@@ -13,8 +13,8 @@ export const CONNECTIONS_OWED_WORDS = 'A Delete or Clear data of wallet connecti
 /** The words of a report when what a Delete or Clear data wrote down was dropped without being made: the file it was to forget from is gone or was set aside. */
 export const CONNECTIONS_OWED_DROPPED_WORDS = 'A written-down Delete or Clear data of wallet connections was dropped: the file it was to forget from is gone or was set aside. A copy made by a set-aside still holds what that file did.'
 
-/** The words of a report when what a Delete or Clear data wrote down could not be made at a start that read the file. */
-export const CONNECTIONS_OWED_UNPAID_WORDS = 'A Delete or Clear data of wallet connections that was written down could not be made at this start, and is tried again at the next. See Wallet > Connections.'
+/** The words of a report when what a Delete or Clear data wrote down could not be finished at a start that read the file: it was not made, or it was and could not be taken off the list. */
+export const CONNECTIONS_OWED_UNPAID_WORDS = 'A Delete or Clear data of wallet connections that was written down could not be finished at this start, and is tried again at the next. It takes nothing made since. See Wallet > Connections.'
 
 /** What the wallet page says when a change to the file could not be saved. */
 export const UNSAVED_PAGE_WORDS = 'Orivon could not save a change to the wallet connections file: the disk refused it, or the file would be larger than a start of Orivon reads. The change holds until Orivon restarts.'
