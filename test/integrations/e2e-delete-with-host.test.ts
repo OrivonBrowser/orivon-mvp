@@ -113,7 +113,7 @@ it('a site whose integration runs with no tab open is not open for Delete or Exp
 
       await remove.click()
       const armed = row.locator('#w3s-armed-integrations')
-      check('the first press arms Delete and lists the integration the site added', await waitFor(async () => /^Press again to delete\. What .+ added to your browser stays there unless you tick it:$/.test((await armed.textContent().catch(() => null)) ?? '') && await removeChoice(row, 'Probe tunnel').isChecked() === false, 15_000), String(await armed.textContent().catch(() => null)))
+      check('the first press arms Delete and lists the integration the site added', await waitFor(async () => /^Press again to delete\. The integrations and extensions .+ added to your browser stay there unless you tick them:$/.test((await armed.textContent().catch(() => null)) ?? '') && await removeChoice(row, 'Probe tunnel').isChecked() === false, 15_000), String(await armed.textContent().catch(() => null)))
       check('the first press ended nothing', (await liveOf(app)).join() === PRINCIPAL && installedIds(userData).length === 1)
 
       await removeChoice(row, 'Probe tunnel').check()

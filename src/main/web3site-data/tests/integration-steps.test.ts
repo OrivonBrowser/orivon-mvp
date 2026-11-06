@@ -5,7 +5,7 @@ import { INTEGRATION_LIST_CODE } from '../../dashboard/dashboard-commands.js'
 import { deleteSiteData, permissionsStep } from '../delete-site-data.js'
 import type { DeletePlan, IntegrationRemoval } from '../delete-site-data.js'
 import { deleteStepsOf } from '../delete-plan.js'
-import { integrationSteps } from '../integration-steps.js'
+import { installBackedDeps, integrationSteps, namedLibraries, sparedCopies } from '../integration-steps.js'
 
 // How a Delete spares what stays: the steps the runner builds for the integrations of a site, over fakes. A site added a score
 // and a dashboard (in use as the new tab), the person ticked some of them, and what the plan forgets per site must leave the others whole.
@@ -37,7 +37,7 @@ interface Options {
   readonly keptFilesRemain?: readonly string[]
   readonly permissionsFail?: boolean
   readonly entries?: IntegrationEntry[]
-  readonly release?: 'stays' | 'released' | 'stuck'
+  readonly release?: 'stays' | 'released' | 'stuck' | 'unfinished'
   /** Whether the site held the list grant when the Delete began (default true). */
   readonly listHeld?: boolean
 }
@@ -157,7 +157,9 @@ describe('what a Delete says of the files a removed integration kept in the IPFS
   it('names them when the node did not let go, though the integration is gone', async () => {
     const error = quiet()
     const { plan, entries } = rig({ chosen: [SCORE], keptFilesRemain: [SCORE] })
-    expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: false, failed: [], later: [expect.stringContaining('deleting again does not retry them')] })
+    const report = await deleteSiteData(plan, ORIGIN)
+    expect(report).toEqual({ ok: false, failed: [], later: [expect.stringContaining('deleting again does not retry them')] })
+    expect(report.ok ? [] : report.later).toEqual([expect.stringContaining('along with everything else the node keeps for other sites and integrations')])
     error.mockRestore()
     expect(entries().some((entry) => entry.id === SCORE)).toBe(false)
   })
@@ -175,6 +177,17 @@ describe('what a Delete says when the libraries and files its integrations left 
     expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: false, failed: [], later: [expect.stringContaining('next time it starts')] })
     error.mockRestore()
     expect(grant).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not tell the person Orivon tries again when the site was not written down for a start, and offers no way out that cannot apply', async () => {
+    const error = quiet()
+    const { plan } = rig({ chosen: [SCORE], release: 'unfinished' })
+    const report = await deleteSiteData(plan, ORIGIN)
+    error.mockRestore()
+    expect(report).toEqual({ ok: false, failed: [], later: [expect.stringContaining('does not try again when it starts')] })
+    expect(report.ok ? [] : report.later).toEqual([expect.stringContaining('Deleting the site again tries once more, but only while the site is still listed in Settings')])
+    expect(report.ok ? [] : report.later).toEqual([expect.not.stringContaining('next time it starts')])
+    expect(report.ok ? [] : report.later).toEqual([expect.not.stringContaining('removing one of its integrations')])
   })
 
   it('says nothing when the site stays or held nothing', async () => {
@@ -231,5 +244,61 @@ describe('the list the dashboard in use reads', () => {
     const { plan, grant } = rig({ entries })
     await deleteSiteData(plan, ORIGIN)
     expect(grant).not.toHaveBeenCalled()
+  })
+})
+
+describe('what a Delete asks of the install service', () => {
+  it('passes the libraries the person was shown to the removal and to the release, and nothing else of the site', async () => {
+    const remove = vi.fn(async () => ({ ok: true as const, bundleReleased: false }))
+    const releaseIfLast = vi.fn(async () => 'released' as const)
+    const shown = new Set([`${ORIGIN}#adder`])
+    const deps = installBackedDeps(() => ({ remove, releaseIfLast }), shown)
+    await deps.remove(SCORE)
+    await deps.releaseIfLast(ORIGIN)
+    expect(remove).toHaveBeenCalledExactlyOnceWith(SCORE, shown)
+    expect(releaseIfLast).toHaveBeenCalledExactlyOnceWith(ORIGIN, shown)
+  })
+
+  it('reads the install service when it is asked, since it is published after the shell exists, and answers for a build that has none', async () => {
+    let install: ReturnType<Parameters<typeof installBackedDeps>[0]> = undefined
+    const deps = installBackedDeps(() => install, new Set())
+    expect(await deps.remove(SCORE)).toEqual({ ok: false, reason: 'not available' })
+    expect(await deps.releaseIfLast(ORIGIN)).toBe('stays')
+    const releaseIfLast = vi.fn(async () => 'released' as const)
+    install = { remove: vi.fn(), releaseIfLast } as never
+    expect(await deps.releaseIfLast(ORIGIN)).toBe('released')
+  })
+})
+
+describe('the libraries a Delete releases and the shared copies it leaves installed', () => {
+  const library = (id: string, hash: string): IntegrationEntry => ({ id: `${ORIGIN}#${id}`, origin: ORIGIN, name: id, type: 'library', key: 'library', builtIn: false, state: 'on', declaration: { type: 'library', id, name: id, library: `lib.${id}@1.0.0`, module: 'lib/x.wasm', hash }, widget: undefined }) as unknown as IntegrationEntry
+  const withLibraries = (): IntegrationEntry[] => [...profile(), library('adder', 'a'.repeat(64)), library('second', 'b'.repeat(64))]
+  const registry = (entries: IntegrationEntry[], privateSession = false) => ({ entries: () => entries, privateSession })
+  const everyIntegration = [SCORE, DASH, FEED]
+
+  it('are every copy while an integration of the site stays, whatever was shown', () => {
+    expect([...sparedCopies(registry(withLibraries()), ORIGIN, [SCORE], new Set([`${ORIGIN}#adder`, `${ORIGIN}#second`]))].sort()).toEqual(['a'.repeat(64), 'b'.repeat(64)])
+  })
+
+  it('are the copies of the libraries that were not shown once no integration stays, and the shown ones go', () => {
+    expect([...sparedCopies(registry(withLibraries()), ORIGIN, everyIntegration, new Set([`${ORIGIN}#adder`]))]).toEqual(['b'.repeat(64)])
+    expect([...sparedCopies(registry(withLibraries()), ORIGIN, everyIntegration, new Set([`${ORIGIN}#adder`, `${ORIGIN}#second`]))]).toEqual([])
+  })
+
+  it('are named only from the libraries the site holds, so a page cannot name one of another site or one that is not a library', () => {
+    const foreign = { ...library('foreign', 'c'.repeat(64)), id: 'https://other.example#foreign', origin: 'https://other.example' } as IntegrationEntry
+    const named = [`${ORIGIN}#adder`, 'https://other.example#foreign', `${ORIGIN}#absent`, SCORE]
+    expect([...namedLibraries(registry([...withLibraries(), foreign]), ORIGIN, named)]).toEqual([`${ORIGIN}#adder`])
+    expect([...namedLibraries(registry(withLibraries()), ORIGIN, [])]).toEqual([])
+  })
+
+  it('are none named in a private window, or where the install service has no registry', () => {
+    expect([...namedLibraries(registry(withLibraries(), true), ORIGIN, [`${ORIGIN}#adder`])]).toEqual([])
+    expect([...namedLibraries(undefined, ORIGIN, [`${ORIGIN}#adder`])]).toEqual([])
+  })
+
+  it('are none in a private window, or where the install service has no registry, which hold no libraries', () => {
+    expect([...sparedCopies(registry(withLibraries(), true), ORIGIN, [], new Set())]).toEqual([])
+    expect([...sparedCopies(undefined, ORIGIN, [], new Set())]).toEqual([])
   })
 })

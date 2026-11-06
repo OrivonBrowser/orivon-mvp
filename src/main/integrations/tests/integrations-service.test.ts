@@ -30,6 +30,20 @@ function profileWithNode (): { userData: string, service: IntegrationsService } 
   return { userData, service }
 }
 
+describe('whether the rows were read whole', () => {
+  it('is true for a profile that has no file and for one whose file holds, and false when the file cannot be read or a row was left out', () => {
+    const { userData } = profileWithNode()
+    expect(open(profile()).loadedWhole).toBe(true)
+    expect(open(userData).loadedWhole).toBe(true)
+    const path = join(userData, 'integrations', 'installed.json')
+    const file = JSON.parse(readFileSync(path, 'utf8')) as { entries: unknown[] }
+    writeFileSync(path, JSON.stringify({ ...file, entries: [...file.entries, { id: 'nonsense' }] }))
+    expect(open(userData).loadedWhole).toBe(false)
+    writeFileSync(path, '{ not json')
+    expect(open(userData).loadedWhole).toBe(false)
+  })
+})
+
 describe('the built-ins', () => {
   it('are seeded in the order they are described, and seeding again changes nothing and tells nobody', () => {
     const service = open(profile())
