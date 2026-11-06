@@ -5,7 +5,7 @@ import { h } from '../../pages/shared/dom.js'
 import { stopIcon } from '../../pages/shared/icons.js'
 import { isWarningLine } from '../../../trust/warning-words.js'
 import { paintShield, web3Shield } from '../../web3-shield.js'
-import type { QuestionBadge, QuestionOption, RiskLevel } from '../../../main/shell/question/question-rows.js'
+import type { QuestionAmount, QuestionBadge, QuestionOption, RiskLevel } from '../../../main/shell/question/question-rows.js'
 
 const RISK_WORD: Readonly<Record<RiskLevel, string>> = { low: 'Low', medium: 'Medium', high: 'High', severe: 'Severe' }
 
@@ -92,4 +92,57 @@ export function optionList (options: readonly QuestionOption[], picked: (id: str
   })
   paint()
   return { element, selected: () => current }
+}
+
+export interface AmountControl {
+  readonly element: HTMLElement
+  /** The number in the box, kept inside the bounds: text that is no whole number, or lies outside them, is put back to the nearest value the row allows. */
+  readonly value: () => number
+  readonly setEnabled: (on: boolean) => void
+}
+
+/** The digits of what was typed, thousands separators and spaces ignored; null when it is not a whole number. */
+export function typedAmount (text: string): number | null {
+  const digits = text.replace(/[\s,'\u2019]/gu, '')
+  return /^\d{1,15}$/u.test(digits) ? Number(digits) : null
+}
+
+/** A number in the bounds the row allows: the nearest end for one outside them, the starting value for text that is no number. */
+export function boundedAmount (amount: QuestionAmount, text: string): number {
+  const typed = typedAmount(text)
+  return typed === null ? amount.value : Math.min(amount.max, Math.max(amount.min, typed))
+}
+
+const grouped = (value: number): string => value.toLocaleString('en-US')
+
+/**
+ * `before [number] after` for a row: a box for a whole number that is read back inside the row's bounds when the person leaves it or
+ * presses Enter, and reported then. The page never sees the box; main takes the number from the panel and checks it again.
+ */
+export function amountControl (amount: QuestionAmount, label: string, committed: (value: number) => void): AmountControl {
+  let current = amount.value
+  const input = h('input', { type: 'text', className: 'q-amount-input', value: grouped(amount.value), maxLength: 18 })
+  input.setAttribute('inputmode', 'numeric')
+  input.setAttribute('aria-label', label)
+  input.setAttribute('autocomplete', 'off')
+  const commit = (): void => {
+    const next = boundedAmount({ ...amount, value: current }, input.value)
+    input.value = grouped(next)
+    if (next === current) return
+    current = next
+    committed(next)
+  }
+  input.addEventListener('change', commit)
+  input.addEventListener('blur', commit)
+  input.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return
+    event.preventDefault()
+    commit()
+  })
+  const element = h('label', { className: 'q-amount' }, amount.before === '' ? null : h('span', { className: 'q-amount-before' }, amount.before), input, amount.after === '' ? null : h('span', { className: 'q-amount-after' }, amount.after))
+  return {
+    element,
+    value: () => { commit(); return current },
+    setEnabled: (on) => { input.disabled = !on; element.classList.toggle('off', !on) }
+  }
 }

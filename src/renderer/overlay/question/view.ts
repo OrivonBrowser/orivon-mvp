@@ -35,9 +35,14 @@ function isOptionList (value: unknown): boolean {
     optionalString(entry['detail']) && optionalString(entry['tag']) && (entry['score'] === undefined || entry['score'] === null || LEVELS.includes(entry['score'])) && optionalBoolean(entry['selected'])))
 }
 
+function isAmount (value: unknown): boolean {
+  return value === undefined || (isRecord(value) && [value['value'], value['min'], value['max']].every((number) => Number.isSafeInteger(number)) && typeof value['before'] === 'string' && typeof value['after'] === 'string' &&
+    (value['min'] as number) <= (value['value'] as number) && (value['value'] as number) <= (value['max'] as number))
+}
+
 function isChoiceList (value: unknown): boolean {
   return value === undefined || (Array.isArray(value) && value.every((entry) => isRecord(entry) && typeof entry['id'] === 'string' && typeof entry['icon'] === 'string' && typeof entry['message'] === 'string' && optionalString(entry['detail']) &&
-    optionalBoolean(entry['warning']) && optionalBoolean(entry['on']) && optionalBoolean(entry['fixed']) && optionalString(entry['tag']) && (entry['risk'] === undefined || RISKS.includes(entry['risk']))))
+    optionalBoolean(entry['warning']) && optionalBoolean(entry['on']) && optionalBoolean(entry['fixed']) && optionalString(entry['tag']) && (entry['risk'] === undefined || RISKS.includes(entry['risk'])) && isAmount(entry['amount'])))
 }
 
 /** The kinds a page can raise: drawn as the page's own words, never as the browser's. */
