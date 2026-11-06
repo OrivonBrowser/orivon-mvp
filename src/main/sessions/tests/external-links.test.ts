@@ -194,16 +194,17 @@ const MAGNET = 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567'
 const TORRENT_APP: AppLinkOption = { origin: 'https://torrent.example', name: 'Torrents' }
 const OTHER_APP: AppLinkOption = { origin: 'https://other.example', name: 'Other' }
 
-function routed (options: { apps?: readonly AppLinkOption[], fallback?: string, answer?: LinkAnswer, builtIn?: boolean } = {}): {
+function routed (options: { apps?: readonly AppLinkOption[], fallback?: string, answer?: LinkAnswer, builtIn?: boolean, unkept?: string } = {}): {
   request: ReturnType<typeof createExternalLinks<typeof WINDOW>>
-  routing: { [K in keyof LinkRouting<typeof WINDOW>]: ReturnType<typeof vi.fn> }
+  routing: { [K in keyof LinkRouting<typeof WINDOW>]-?: ReturnType<typeof vi.fn> }
   confirm: ReturnType<typeof vi.fn>
 } {
   const routing = {
     appsFor: vi.fn(async () => options.apps ?? [TORRENT_APP]),
     defaultAmong: vi.fn((): string | undefined => options.fallback),
     choose: vi.fn(async (): Promise<LinkAnswer> => options.answer ?? { kind: 'cancel' }),
-    remember: vi.fn(),
+    remember: vi.fn((): string | undefined => options.unkept),
+    tell: vi.fn(async () => {}),
     open: vi.fn(),
     builtIn: vi.fn((): boolean => options.builtIn === true)
   }
@@ -280,6 +281,26 @@ describe('createExternalLinks with apps that declare the scheme', () => {
     const { request, routing } = routed({ answer: { kind: 'app', origin: TORRENT_APP.origin, remember: true } })
     await request(fakeTab(), { externalURL: MAGNET, requestingUrl: PAGE })
     expect(routing.remember).toHaveBeenCalledWith('magnet', TORRENT_APP.origin)
+  })
+
+  it('tells the person before the link opens when the choice to remember the app was not kept', async () => {
+    const { request, routing } = routed({ answer: { kind: 'app', origin: TORRENT_APP.origin, remember: true }, unkept: 'Orivon could not keep that app.' })
+    const tab = fakeTab()
+    const order: string[] = []
+    routing.tell.mockImplementation(async () => { order.push('tell') })
+    routing.open.mockImplementation(() => { order.push('open') })
+    expect(await request(tab, { externalURL: MAGNET, requestingUrl: PAGE })).toBe(false)
+    expect(routing.tell).toHaveBeenCalledExactlyOnceWith(tab, 'Orivon could not keep that app.')
+    expect(order).toEqual(['tell', 'open'])
+  })
+
+  it('tells nothing when the choice was kept, or was not asked for', async () => {
+    const kept = routed({ answer: { kind: 'app', origin: TORRENT_APP.origin, remember: true } })
+    await kept.request(fakeTab(), { externalURL: MAGNET, requestingUrl: PAGE })
+    const once = routed({ answer: { kind: 'app', origin: TORRENT_APP.origin, remember: false }, unkept: 'never read' })
+    await once.request(fakeTab(), { externalURL: MAGNET, requestingUrl: PAGE })
+    expect(kept.routing.tell).not.toHaveBeenCalled()
+    expect(once.routing.tell).not.toHaveBeenCalled()
   })
 
   it('lets the system open the link when the person picks it, and nothing when they cancel', async () => {

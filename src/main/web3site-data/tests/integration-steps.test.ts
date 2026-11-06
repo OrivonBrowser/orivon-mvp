@@ -439,7 +439,7 @@ describe('the shared libraries a Delete lets go of', () => {
   const copy = (usedBy: readonly string[]): LibraryRecord => ({ id: 'adder', version: '1', sha256: 'a'.repeat(64), bytes: 1, firstFetchMs: 1, usedBy })
   const stepOf = (held: boolean, forgetSite: (origin: string, spare?: ReadonlySet<string>) => Promise<void>, chosen: readonly string[] = [SCORE, DASH, FEED], copies: readonly LibraryRecord[] = [], spared: (origin: string) => void = () => {}) => {
     const entries = withLibrary()
-    const registry = { entries: () => entries, privateSession: false, holdsUnreadable: () => held }
+    const registry = { entries: () => entries, privateSession: false, holdsUnreadable: () => held, blockedFiles: () => [] }
     const named = namedLibraries(registry, ORIGIN, [`${ORIGIN}#adder`])
     return { named, step: sharedLibrariesStep({ integrations: () => registry, libraries: () => ({ forgetSite, list: () => copies }), chosen, named, spared }) }
   }
@@ -556,7 +556,7 @@ describe('the steps the runner builds', () => {
 
   const copy: LibraryRecord = { id: 'adder', version: '1', sha256: 'a'.repeat(64), bytes: 1, firstFetchMs: 1, usedBy: [ORIGIN] }
   const built = (unnamed: boolean, usedBy: readonly string[], pastCap = false) => {
-    const registry = { entries: profile, privateSession: false, unreadPrincipalsOf: () => ({ principals: [], unnamed }), holdsUnreadable: () => unnamed }
+    const registry = { entries: profile, privateSession: false, unreadPrincipalsOf: () => ({ principals: [], unnamed }), holdsUnreadable: () => unnamed, blockedFiles: () => [] }
     const { integration, sharedLibraries } = stepsThatSpare({
       chosen: [],
       integrations: () => registry,

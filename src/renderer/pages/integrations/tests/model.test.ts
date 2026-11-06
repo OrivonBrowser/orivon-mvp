@@ -253,7 +253,7 @@ describe('the words', () => {
     expect(refusalWords('declined', 'Orivon Nostr stays as it was: you did not replace it.')).toBe('Orivon Nostr stays as it was: you did not replace it.')
     expect(refusalWords('wrong-state')).toBe('That could not be done.')
     expect(refusalWords('list-unreadable', 'Orivon cannot use the list of integrations you installed (integrations/installed.json).')).toBe('Orivon cannot use the list of integrations you installed (integrations/installed.json).')
-    expect(refusalWords('list-unreadable')).toContain('start with a new list in Health')
+    expect(refusalWords('list-unreadable')).toContain('Integrations, Health says how')
   })
 })
 
