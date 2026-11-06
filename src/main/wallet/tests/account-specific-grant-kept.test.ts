@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import { MAX_ACCOUNT_SPECIFIC_GRANTS, createAccountSpecificGrants } from '../account-specific-grant.js'
 import type { AccountSpecificGrant } from '../account-specific-grant.js'
 
@@ -62,13 +63,12 @@ describe('an Account (specific) grant record this build cannot read', () => {
     expect(store.get(FUTURE, SITE, HASH)).toBeUndefined()
   })
 
-  it('goes when the grant it names is taken back: a switch off, a removal of the integration, a Delete of the site and Clear data each take it from the file', async () => {
+  it('goes when the grant it names is taken back by the person: a switch off, a Delete of the site and Clear data each take it from the file', async () => {
     silence()
     const path = fileIn()
     const text = (): string => readFileSync(path, 'utf8')
     const cases: Array<[string, (store: ReturnType<typeof createAccountSpecificGrants>) => void]> = [
       ['a switch off', (store) => { expect(store.revoke(FUTURE, SITE)).toBe(true) }],
-      ['the removal of the integration', (store) => { store.dropPrincipal(FUTURE) }],
       ['the Delete of its site', (store) => { store.forgetOrigin(SITE) }],
       ['Clear data', (store) => { store.forgetAll() }]
     ]
@@ -81,6 +81,27 @@ describe('an Account (specific) grant record this build cannot read', () => {
       expect(text()).toContain(NOT_AN_OBJECT)
       expect(createAccountSpecificGrants(path).all()).toEqual([])
     }
+  })
+
+  it('stays when an integration is added to the browser and the site\'s own copy ends: the sweep drops the grants it can read and spares the records it cannot', async () => {
+    silence()
+    const path = fileIn()
+    const ELSEWHERE = `{ "principal": "${TOKEN}", "origin": "https://third.example", "scope": "all" }`
+    writeGrants(path, [recordText(grant()), UNREAD, ELSEWHERE, recordText({ ...grant(), origin: OTHER })])
+    const store = createAccountSpecificGrants(path)
+    store.dropPrincipal(TOKEN)
+    await store.flush()
+    expect(store.all()).toEqual([])
+    const text = readFileSync(path, 'utf8')
+    expect(text).toContain(UNREAD)
+    expect(text).toContain(ELSEWHERE)
+    expect(createAccountSpecificGrants(path).all()).toEqual([])
+    store.dropPrincipal(FUTURE)
+    await store.flush()
+    expect(readFileSync(path, 'utf8')).toContain(UNREAD)
+    expect(store.revoke(FUTURE, SITE)).toBe(true)
+    await store.flush()
+    expect(readFileSync(path, 'utf8')).not.toContain(FUTURE)
   })
 
   it('stays when what is taken back is another site or another integration, and when it names no site or no integration', async () => {
@@ -336,15 +357,23 @@ describe('what a report is told of the Account (specific) grants file', () => {
     expect(notes).toEqual([])
   })
 
-  it('is that the file can be neither read nor copied, once, when a grant is given for this run only', async () => {
+  it('is that the file can be neither read nor copied, said once by the reading of the file and not again by the store, when a grant is given for this run only', async () => {
     silence()
     const path = fileIn()
     for (let n = 0; n < 64; n += 1) mkdirSync(`${path}.corrupt${n === 0 ? '' : `-${String(n)}`}`, { recursive: true })
     writeFileSync(path, '{ not json')
-    const notes: Array<{ code: string }> = []
-    const store = createAccountSpecificGrants(path, { noteProblem: (problem) => { notes.push(problem) } })
-    expect(store.grant(grant())).toBe(true)
-    await store.flush()
-    expect(notes.map((note) => note.code)).toEqual(['account-specific-blocked'])
+    const own: Array<{ code: string }> = []
+    const reported: Array<{ code?: string, detail?: string }> = []
+    setProblemNoter((problem) => { reported.push(problem); return 'id' })
+    try {
+      const store = createAccountSpecificGrants(path, { noteProblem: (problem) => { own.push(problem) } })
+      expect(store.grant(grant())).toBe(true)
+      await store.flush()
+    } finally {
+      setProblemNoter(() => undefined)
+    }
+    expect(own).toEqual([])
+    expect(reported.map((note) => note.code)).toEqual(['stored-file-blocked'])
+    expect(reported[0]?.detail).toContain('account-specific')
   })
 })

@@ -61,7 +61,7 @@ export interface AccountSpecificGrants {
   all: () => readonly AccountSpecificGrant[]
   /** The site's last page closed: what was given for this time ends, and so does every decline. A remembered grant stays. */
   endVisit: (principal: string) => void
-  /** The integration is no longer one the site runs for itself (it was added to the browser): every grant of it ends, whatever its duration. */
+  /** The integration is no longer one the site runs for itself (it was added to the browser): every grant of it ends, whatever its duration. A record of the file this build cannot read stays. */
   dropPrincipal: (principal: string) => void
   /** Delete: every grant of an integration of this origin, whatever its duration. How many. */
   forgetOrigin: (origin: string) => number
@@ -169,10 +169,8 @@ export function createAccountSpecificGrants (filePath: string | null, options: A
     loaded = true
     if (filePath === null) return
     const read = readStoredFile(filePath, FILE_VERSION, (message) => { console.warn(message) }, { list: 'grants' })
-    if (read.kind === 'unreadable') {
-      blocked = !read.kept
-      if (blocked) options.noteProblem?.({ summary: 'The file of Account (specific) grants could not be read or copied. Orivon leaves it as it is, and what you allow holds until you close Orivon.', code: 'account-specific-blocked', detail: 'no copy of the file could be kept' })
-    }
+    // `readStoredFile` told the report of a file it could neither read nor copy, once: this store does not say the same cause again.
+    if (read.kind === 'unreadable') blocked = !read.kept
     if (read.kind !== 'read') return
     const scanned = scanKept(shape, writtenList(read.file['grants'] as unknown[], read.text, 'grants'), unknownMembers(undefined, read.text, FILE_KEYS))
     layout = scanned.layout
@@ -269,7 +267,8 @@ export function createAccountSpecificGrants (filePath: string | null, options: A
 
     dropPrincipal (principal) {
       for (const key of [...declines]) if (key.startsWith(`${principal}\n`)) declines.delete(key)
-      remove((grant) => grant.principal === principal, (p) => p === principal)
+      // A sweep that runs by itself spares what it cannot read: only the person's switch, Delete and Clear data take those records.
+      remove((grant) => grant.principal === principal)
     },
 
     forgetOrigin (origin) {
