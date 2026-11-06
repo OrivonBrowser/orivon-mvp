@@ -21,7 +21,7 @@ import { openIntegrations } from '../support/integrations-page-support.js'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchPhase, profileOf } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
-import { addFrom, AGENT_NAMES, installedOutcomes, NAME_A, NAME_B, ORIGIN_A, ORIGIN_B, PRINCIPAL_A, PRINCIPAL_B, REPLACE_TITLE, startAgentSites } from './ai-agent-support.js'
+import { addFrom, AGENT_NAMES, installedOutcomes, NAME_A, NAME_B, ORIGIN_A, ORIGIN_B, PRINCIPAL_A, PRINCIPAL_B, REPLACE_TITLE, startAgentSites, storedSetting } from './ai-agent-support.js'
 import { KINDS, pinSealProbe, startProbes } from './seal-probe-support.js'
 import type { Kind } from './seal-probe-support.js'
 
@@ -92,14 +92,17 @@ it('[app:ai-agent-runs-sealed-with-no-network] [app:ai-agent-one-in-use-replace-
       check('the list says no AI agent is installed', await waitFor(async () => await page.locator('.empty-state', { hasText: 'No AI agent is installed' }).isVisible().catch(() => false), 20_000))
       check('and lists no row, nor says "Nothing here yet"', await page.locator('.irow').count() === 0 && !(await page.getByText('Nothing here yet').isVisible().catch(() => false)))
 
-      // ---- 2. add the first agent: one question, and it is the one in use ----
+      // ---- 2. add the first agent: one question that turns AI agents on, and it is the one in use ----
+      check('AI agents are off in a fresh profile, and no agent host runs', storedSetting(userData, 'ai.agent') !== true && (await hosting<string[]>(app, 'live')).length === 0)
       await addFrom(app, ORIGIN_A)
       const adding = await waitQuestion(app)
       await adding.waitForSelector('.q:not(.arming)')
       const addQuestion = await readQuestion(adding)
       check(`the question names the agent as an AI agent (${JSON.stringify([addQuestion.title, addQuestion.message])})`, /AI agent/.test(`${addQuestion.title} ${addQuestion.message} ${addQuestion.facts.join(' ')} ${addQuestion.choices.join(' ')}`) && addQuestion.buttons.includes('Add to browser'))
+      check(`and says adding it turns AI agents on (${addQuestion.message})`, addQuestion.message.includes(`adding ${NAME_A} turns them on`))
       await answerQuestion(app, 'Add to browser')
       expect(await waitFor(async () => (await installedOutcomes(running)).length === 1, 90_000)).toBe(true)
+      check('the switch is on once the agent is added', await waitFor(() => storedSetting(userData, 'ai.agent') === true, 20_000))
       const first = (await installedOutcomes(app))[0]
       check(`the agent is added (${JSON.stringify(first)})`, first?.outcome === 'installed' && first.ids?.length === 1)
       check(`it is the one in use (${JSON.stringify(agentRows(userData))})`, await waitFor(() => JSON.stringify(agentRows(userData)) === JSON.stringify([[NAME_A, 'on']]), 20_000))

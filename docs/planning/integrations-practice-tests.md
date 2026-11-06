@@ -5398,3 +5398,57 @@ PT-S11-31b-4  A consensus server the person named is asked alone for the Gnosis 
   Status:    open
 ````
 
+
+### S11-10a The AI agent has a panel beside the page under the browser's frame, and Stop and the Settings switch end its work
+
+````
+PT-S11-10a-1  The AI agent's panel opens beside the page under a frame the browser draws, and the frame reads as the browser's own, on Windows and macOS
+  Added:     2026-11-06, S11-10a, branch wip/int-S11-10a
+  Check:     That with an AI agent in use, the toolbar button, the shortcut and the side panel's picker each open the agent's panel beside the page, that the frame above it names the agent and its site with Full view and Stop, that the frame cannot be mistaken for something the agent drew, and that Full view widens the panel and Back to side restores it
+  Why here:  The end-to-end spec reads bounds and text headless on Linux. Only a person at a real window on each system shows that the frame is legible in light and dark, that the shortcut is free of the system's own bindings, and that the agent's page looks like a guest under a strip it cannot draw over
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; the fixture site of test/apps/integrations/agent-fixture/ published as agenta.eth and added from the Integrations page, which turns AI agents on
+  Steps:     1. Press the toolbar button for the AI agent. 2. Read the frame above the agent's page. 3. Press Full view, then Back to side. 4. Close the panel with the same shortcut, then open it from the picker of the side panel. 5. Switch the system to dark and open the panel again
+  Expected:  Step 1: a panel opens on the right with the agent's page below a strip. Step 2: the strip reads the agent's name, its site, Full view and Stop, and the page cannot draw over it. Step 3: the panel widens across the page area and the strip reads Back to side, then the first width returns. Step 4: the same panel opens from the picker. Step 5: the strip and the page follow the system's colours and stay legible
+  Failure:   A strip the agent's page can cover or restyle: the frame is part of the agent's view. A second panel or a second host for the same window: the one-host rule is not kept. A shortcut that opens another application's menu: the binding clashes with the system
+  Evidence:  A screenshot of steps 2, 3 and 5 on each system
+  Status:    open
+````
+
+````
+PT-S11-10a-2  Stop ends a code call the agent has in flight and its host, and the agent starts fresh when opened again, on Windows and macOS
+  Added:     2026-11-06, S11-10a, branch wip/int-S11-10a
+  Check:     That with the agent waiting on a real standard's answer that takes long, Stop answers the call closed at once, closes the panel's page and ends the agent's host, that the panel then says the agent was stopped and offers to start it again, and that starting it again gives a page that remembers none of the earlier call
+  Why here:  The end-to-end spec holds a call open with a stand-in provider that never answers. Only a real node taking real time shows that Stop reaches a call a provider is working on, and that nothing keeps running on the computer afterwards
+  Setup:     A test build of this branch on a Windows and a macOS computer, with the profile of PT-S11-10a-1, an AI agent in use that makes a call of the person's real node, and a way to see the processes of the browser (the system's task manager or Activity Monitor)
+  Steps:     1. Open the panel and ask the agent for something that waits on the node. 2. While it waits, press Stop. 3. Read the panel and the list of processes. 4. Press Start it again and read the agent's page
+  Expected:  Step 2: the wait ends at once. Step 3: the panel reads that the agent was stopped and that it starts again fresh, with Start it again; the agent's page process is gone from the list. Step 4: a new page that shows nothing of the earlier question
+  Failure:   A call that goes on after Stop: the router did not withdraw it. A page process that stays: the host was not ended. An agent that remembers the earlier question: the host was kept instead of started again
+  Evidence:  A screenshot of the panel in step 3 and the process list before and after, on each system
+  Status:    open
+````
+
+````
+PT-S11-10a-3  AI agents are off in a fresh profile, adding one turns them on, and the Settings switch off ends the agent, on Windows and macOS
+  Added:     2026-11-06, S11-10a, branch wip/int-S11-10a
+  Check:     That a fresh profile has the AI agent switch off and no agent running, that the side panel's entry says no AI agent is in use and links to Integrations, that adding an agent says in its question that it turns AI agents on and does, and that turning the switch off ends the agent's host and panel and leaves a notice that AI agents are off
+  Why here:  The end-to-end spec reads the settings file and the page's text. Only a person reading the question and the notices on each system judges that they say what happens in words, and that nothing reads as a promise of an agent of the browser's own
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the fixture site of PT-S11-10a-1
+  Steps:     1. Open Settings, Integrations, and read the row AI agent. 2. Open the side panel on the AI agent entry and read it. 3. Press its link. 4. Add the fixture site's agent and read the question before answering. 5. Open the panel, then turn the switch off in Settings and read the panel
+  Expected:  Step 1: the row reads AI agent and is off. Step 2: a sentence says no AI agent is in use and that a site can offer one, and a link reads Open Integrations, AI agent. Step 3: Integrations opens at AI agents. Step 4: the question says AI agents are off in the browser and that adding the agent turns them on, and after Add the row is on. Step 5: the panel's page is gone and a notice reads that AI agents are off, with a link to Settings
+  Failure:   A question that does not say it turns AI agents on: the person is not told. An entry that offers an agent when none is installed: the entry does not read the registry. A running agent page after the switch is off: the switch does not end the host
+  Evidence:  A screenshot of the entry in step 2, of the question in step 4 and of the notice in step 5 on each system
+  Status:    open
+````
+
+````
+PT-S11-10a-4  The bug report states the AI agent and holds nothing the agent said, and a private window offers the entry only for an agent allowed there, on Windows and macOS
+  Added:     2026-11-06, S11-10a, branch wip/int-S11-10a
+  Check:     That orivon://report shows, under the browser, the switch, the declaration id of the agent in use, whether a panel is open and how the agent's work last ended with the number of calls it ended, that the block holds no site address of the agent and nothing asked or answered in the panel, and that a private window offers no AI agent entry unless the agent was allowed in private windows
+  Why here:  The unit tests check the fields one by one. Only a report built from a real session, after a Stop and a switch turned off, shows that its text holds nothing the person typed to the agent, and only a real private window shows the entry absent
+  Setup:     The profile of PT-S11-10a-2 after a Stop, on Windows and macOS
+  Steps:     1. Type a distinctive question to the agent, then press Stop. 2. Open orivon://report and read the aiAgent block of the preview. 3. Search the aiAgent block for the question and for agenta.eth. 4. Open a private window and look for the toolbar button and the picker entry. 5. Allow the agent in private windows from its row and open another private window
+  Expected:  Step 2: the block reads the switch on, the agent's id, no panel open and the last end as a stop with at least one call. Step 3: neither string is in the block, and the question is nowhere in the preview. Step 4: no button and no entry. Step 5: the button and the entry are offered
+  Failure:   The question in the preview, or the question or the site in the block: the report reads what the agent holds. An entry in a private window the person did not allow: the private rule is not applied
+  Evidence:  The preview's block on each system and a screenshot of steps 4 and 5
+  Status:    open
+````
