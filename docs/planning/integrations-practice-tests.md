@@ -5502,31 +5502,6 @@ PT-S11-02b-3  A stream whose page navigates away or closes is ended and the prov
   Status:    open
 ````
 
-### S11-03 LLM_0_1: a language model is a standard code an integration reads as a stream, and a Web3site is not yet offered it
-
-````
-PT-S11-03-1  An integration reads a streamed answer of LLM_0_1 item by item, and a request carrying a large picture reaches the model whole, on every system
-  Added:     2026-11-06, S11-03, branch wip/int-S11-03
-  Check:     That the items of a streamed answer reach an integration one at a time as the scripted model makes them, and that a request whose picture weighs about 900 KiB, near the 1 MiB one call may carry, arrives at the page that answers byte for byte
-  Why here:  The e2e runs the shell on Linux. Only a Windows and a macOS computer show the request's bytes crossing the host channels of two integrations unchanged, and the pace of the items through the real windows
-  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux, each with a fresh profile, the site of test/apps/integrations/scripted-model/ served as scripted-model.eth with its standard and its integrations installed (copy a first), and a bare site on a loopback address that holds the ask group of ASK_0_1@scripted-model.eth. For step 3 the asker's page file ask.js has a PIXEL of 900 KiB of bytes counting 0 to 255 over and over, a copy for this test only
-  Steps:     1. From the bare site's page call chat('script:slow') and write the time each item arrives. 2. Call chat('script:plain', { image: true }). 3. Read, from the page of copy a (the host seam's call of nodeState), the images the last request carried, and compare its bytes with the 900 KiB the asker sent. 4. Call chat('script:plain', { image: true }) with a PIXEL of 1,100 KiB
-  Expected:  Step 1: the first item at once, the second about two seconds later. Step 2: the answer ends with stopReason end. Step 3: one image of 900 KiB, byte for byte the same. Step 4: error invalid with no item, since one call carries 1 MiB
-  Failure:   Both items at the end: a hop waits for the whole stream. Bytes that differ or a shorter image: a channel copies a view and not the bytes. A request of 1,100 KiB that is answered: the bound of one call is not held on this system
-  Evidence:  The times of step 1, a hash of the bytes sent and of the bytes the model recorded in step 3, and the error of step 4, on each system
-  Status:    open
-
-PT-S11-03-2  A Web3site that asks for the person's AI model is not offered it, and the question it draws says nothing that suggests otherwise
-  Added:     2026-11-06, S11-03, branch wip/int-S11-03
-  Check:     That the question a site draws by asking for LLM_0_1 offers nothing to switch on for the model, that Allow leaves the site with no model, and that what the person reads does not suggest the browser has no model or that they should install one
-  Why here:  The e2e reads the rows of the question and the answer the page gets. Only a person reading the sheet in a real window can say whether a site asking for a code with nothing on offer reads as a fault of theirs, or of the site
-  Setup:     The setup of PT-S11-03-1, with the person's browser holding the scripted models, and a bare site whose page calls orivon.use('LLM_0_1') on a button and writes what it got
-  Steps:     1. Press the button. 2. Read the question aloud to someone who has not seen it and ask what they think it asks and what Allow does. 3. Press Allow on this site. 4. Read what the page wrote. 5. Open the site info and its Uses page
-  Expected:  Step 2: they say it is a question about the code the site wants, not that they must install a model. Step 4: the page got null. Step 5: the site holds no use of LLM_0_1
-  Failure:   A reader who takes the question to mean the browser has no model, or a row that offers a switch for the model: the withheld group shows through the plan
-  Evidence:  A screenshot of the question and of the Uses page on each system, and what the reader said in step 2
-  Status:    open
-````
 ### S11-16 A page imports a folder into Orivon's own IPFS node as a CAR sent in chunks: the real node keeps it, names the root a reference tool names, and refuses what is not the whole folder
 
 ````
@@ -6003,5 +5978,357 @@ PT-S11-13-5  A name whose answer changes between the check and the connection re
   Expected:  Step 1: a read that connects to the device ends unavailable with no text, and the device's log may show the request itself and never an answer read; a read that connects to the public address answers the page. Step 2: no read of the public address is refused. Steps 3 and 4: a read is answered or refused as the proxy or the tunnel decides, never refused for the address of the proxy or the front, and never answers a page of the device. Step 5: the reads that connected to the device are counted as connected-inside, and no address is in the report
   Failure:   A page of the device in an answer: the address of a response is not what the network stack connected to on that system. A read of the public address refused: the report of the address is missing or in a spelling this build does not read (write down the address the system gave). A read through a proxy refused for the proxy's address: the check does not know the request went through it
   Evidence:  The answer of each read, the device's log, the line of orivon://report, and the address each system reported, from a build that writes it down
+  Status:    open
+````
+### S11-26a A metered group's grant carries a daily budget the browser counts and enforces, and the count survives a restart and ends at local midnight
+
+````
+PT-S11-26a-1  A budget that was half spent before the browser quit is half spent after it starts, and ends at the computer's own midnight
+  Added:     2026-11-06, S11-26a, branch wip/int-S11-26a
+  Check:     That the day's count of a metered group is read back from the profile after a real quit and start, that it is the computer's local date that ends it and not UTC, and that the file holds only numbers
+  Why here:  The unit tests move a fake clock and read a fake store. Only a real profile on each system, and the system's own idea of the local date and time zone, show the count surviving a quit and the day ending where the person lives
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux, each with a fresh profile and the time zone set to one far from UTC (UTC+13, then UTC-10), the site of test/apps/integrations/meter-site/ served as meters.eth with its standard and its page installed, a bare site on a loopback address granted the spend group of METER_0_1@meters.eth with a daily budget of 100 through the developer-only grant, and a page of that site with a Spend button that calls handle.spend({ report: 30, maxTokens: 60 }) and writes the answer or the error code and reason
+  Steps:     1. Set the computer's clock to 23:50 on any day, start the browser and press Spend three times. 2. Quit the browser from its menu, start it again and press Spend twice. 3. Wait until the computer's clock passes midnight, without quitting, and press Spend. 4. Open the profile's grants folder for the site and read the file named meter.json
+  Expected:  Step 1: three answers. Step 2: the first press is answered (ninety is under a hundred) and the second fails with limit and the reason budget. Step 3: an answer. Step 4: the file holds the code, the group, the new local date and one whole number, and no name, address or content
+  Failure:   A press answered after the second one in step 2: the count was kept in memory only and lost at the quit. A press still refused after local midnight, or a day that changes at a different hour in one of the two time zones: the day ends at UTC midnight or never, not at the person's own
+  Evidence:  The text the page shows for each press, and the contents of meter.json, on each system, once in each of the two time zones
+  Status:    open
+
+PT-S11-26a-2  A private window spends against a budget without leaving a count on disk, and the report names no holder
+  Added:     2026-11-06, S11-26a, branch wip/int-S11-26a
+  Check:     That a metered call made from a private window counts in memory only, leaves no meter.json behind, and that the technical details of orivon://report list the metered group with numbers and never the site that spent
+  Why here:  The unit tests give the ledger a store that records its writes. Only a real private window and a real report assembled from a real profile show that no path writes the count down or puts the site's name into text the person is asked to send
+  Setup:     The setup of PT-S11-26a-1, with the page of the bare site open in a private window and, in the profile, no earlier meter.json for it
+  Steps:     1. In the private window press Spend until the answer is an error, noting the error code and reason. 2. Close the private window and look in the profile's grants folder for a meter.json for the site. 3. Open orivon://report in an ordinary window, make the technical details visible, and search the preview for the site's address and for meters.eth. 4. Read the metered entry in the preview
+  Expected:  Step 1: limit and budget after the fourth press. Step 2: no meter.json for the site. Step 3: neither string is found. Step 4: an entry for METER_0_1 and spend with kind site and whole numbers for used, budget and refused, and nothing else
+  Failure:   A meter.json for the site after step 2: a private window wrote its count. Either string in the preview: the report names who spent. An entry with a field that is not one of kind, code, group, used, budget and refused: more than numbers and the group's public name left the browser
+  Evidence:  The error text of step 1, the listing of the grants folder, and the preview's text of the metered entry, on each system
+  Status:    open
+
+PT-S11-26a-3  A stream the person leaves counts as much as the provider could have used, and a second site has a budget of its own
+  Added:     2026-11-06, S11-26a, branch wip/int-S11-26a
+  Check:     That a stream cancelled early still costs its request's whole bound against the day, so a page cannot read a few words of many streams and spend nothing, and that the count belongs to the site that asked and not to the code
+  Why here:  The unit tests cancel a stream of a fake provider through the router. Only a real page, a real provider page in its host and the real cancel travelling between them show that the count is made when the cancel is processed and that a cancel is not lost to a race with the next call
+  Setup:     The setup of PT-S11-26a-1, with a daily budget of 70, a second bare site on another loopback address granted the same group with the same budget, and on each a Stream button that calls handle.stream({ report: 5, maxTokens: 80, items: 1000, everyMs: 50 }) and a Cancel button that cancels it after the second word
+  Steps:     1. On the first site press Stream, then Cancel after the second word. 2. Press Spend on the first site. 3. Press Spend on the second site. 4. On the first site press Free (handle.free())
+  Expected:  Step 2: limit and budget, although the stream was read for two words. Step 3: an answer. Step 4: an answer of 1
+  Failure:   An answer at step 2: a cancelled stream counted what it had delivered, or nothing. An error at step 3: the budget is shared between sites. An error at step 4: a function the group does not meter was refused
+  Evidence:  The text the page shows for each step, on each system
+  Status:    open
+
+PT-S11-26a-4  A Web3site that asks for the person's AI model is offered it, spends the day's budget on a real model, and is refused with no model asked
+  Added:     2026-11-06, S11-26a, branch wip/int-S11-26a
+  Check:     That a site is offered the AI model group like any other, that the tokens a real model reports are what the day's count adds up, and that a site past its budget is refused before any request leaves for the model's service
+  Why here:  The unit and end-to-end tests use a model that answers from a script and reports small round numbers. Only a real service shows the usage it really reports (and the case where a service reports none), and only a real network trace shows that a refused call sends nothing
+  Setup:     A build of this branch on Windows, macOS and Linux with an AI model connected (a real key, or a plan the browser supports), a bare site on a loopback address that holds the respond group of LLM_0_1 with a daily budget of 300 through the developer-only grant, a page of that site with a Send button that calls handle.respond with a one-line question and maxOutputTokens 200 and writes the answer and the error code and reason, and a packet capture or the service's own request log
+  Steps:     1. Press Send until the page shows an error, noting how many presses were answered. 2. Read orivon://report, technical details, for the entry of LLM_0_1. 3. Press Send twice more and look at the capture. 4. Disconnect the model, press Send once on a second site with the same budget, and press Send again
+  Expected:  Step 1: two or three answers, then limit with the reason budget. Step 2: an entry for LLM_0_1 and respond with kind site, used at or above 300, the budget 300 and refused 1 or more. Step 3: both presses fail with limit and the reason budget, and the capture shows no request to the service. Step 4: the first press fails as an unavailable model does, and counts nothing: the entry for that site shows used 0
+  Failure:   Answers after the budget was reached: the count is not made from the usage the service reports, or a stream's usage is read before it is final. A request in the capture after a refusal: the budget is checked after the provider is asked. A count after a call that no model took up: a failure that cost nothing is billed to the day
+  Evidence:  The text the page shows for each press, the entry of the report, and the capture, on each system
+  Status:    open
+
+````
+### S11-03 LLM_0_1: a language model is a standard code an integration reads as a stream, and a Web3site is offered it like any metered group
+
+````
+PT-S11-03-1  An integration reads a streamed answer of LLM_0_1 item by item, and a request carrying a large picture reaches the model whole, on every system
+  Added:     2026-11-06, S11-03, branch wip/int-S11-03
+  Check:     That the items of a streamed answer reach an integration one at a time as the scripted model makes them, and that a request whose picture weighs about 900 KiB, near the 1 MiB one call may carry, arrives at the page that answers byte for byte
+  Why here:  The e2e runs the shell on Linux. Only a Windows and a macOS computer show the request's bytes crossing the host channels of two integrations unchanged, and the pace of the items through the real windows
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux, each with a fresh profile, the site of test/apps/integrations/scripted-model/ served as scripted-model.eth with its standard and its integrations installed (copy a first), and a bare site on a loopback address that holds the ask group of ASK_0_1@scripted-model.eth. For step 3 the asker's page file ask.js has a PIXEL of 900 KiB of bytes counting 0 to 255 over and over, a copy for this test only
+  Steps:     1. From the bare site's page call chat('script:slow') and write the time each item arrives. 2. Call chat('script:plain', { image: true }). 3. Read, from the page of copy a (the host seam's call of nodeState), the images the last request carried, and compare its bytes with the 900 KiB the asker sent. 4. Call chat('script:plain', { image: true }) with a PIXEL of 1,100 KiB
+  Expected:  Step 1: the first item at once, the second about two seconds later. Step 2: the answer ends with stopReason end. Step 3: one image of 900 KiB, byte for byte the same. Step 4: error invalid with no item, since one call carries 1 MiB
+  Failure:   Both items at the end: a hop waits for the whole stream. Bytes that differ or a shorter image: a channel copies a view and not the bytes. A request of 1,100 KiB that is answered: the bound of one call is not held on this system
+  Evidence:  The times of step 1, a hash of the bytes sent and of the bytes the model recorded in step 3, and the error of step 4, on each system
+  Status:    open
+
+PT-S11-03-2  A Web3site that asks for the person's AI model is offered it as a row the person can read, and what they read says the site would use their model
+  Added:     2026-11-06, S11-03, branch wip/int-S11-03
+  Check:     That the question a site draws by asking for LLM_0_1 offers the model as one switch, in plain words, that Allow gives the site a model it can ask, and that what the person reads does not suggest the browser has no model or that the site could spend without limit
+  Why here:  The e2e reads the rows of the question and the answer the page gets. Only a person reading the sheet in a real window can say whether the row reads as the site using their own model and money, and whether anything on the sheet or on the Uses page suggests otherwise
+  Setup:     The setup of PT-S11-03-1, with the person's browser holding the scripted models, and a bare site whose page calls orivon.use('LLM_0_1') on a button and writes what it got
+  Steps:     1. Press the button. 2. Read the question aloud to someone who has not seen it and ask what they think it asks and what Allow does. 3. Press Allow on this site. 4. Read what the page wrote. 5. Open the site info and its Uses page
+  Expected:  Step 2: they say the site asks to use their AI model, not that they must install one. Step 4: the page got a handle holding models and respond. Step 5: the site holds the use of LLM_0_1
+  Failure:   A reader who takes the question to be about something else, or who cannot tell the row is the site using their model: the words of the group do not carry it
+  Evidence:  A screenshot of the question and of the Uses page on each system, and what the reader said in step 2
+  Status:    open
+````
+
+### S11-19a The IPFS node announces a kept site and publishes an IPNS name for it, from a computer nobody can dial, through a relay
+
+````
+PT-S11-19a-1  A folder kept in the real IPFS node build is announced, named with an IPNS key and found from a second node and a gateway, by a node that has no listener, on every system
+  Added:     2026-11-06, S11-19a, branch wip/int-S11-19a
+  Check:     That the IPFS node build with the features provide and ipns, started with --publish and one --relay and no --p2p-port, announces a pinned folder as a provider record that names the relay, stores an IPNS record for a key it made on the peers nearest the name, and that a second node which only reads the public network fetches the folder by its CID and resolves the name, with the times of each step measured
+  Why here:  The Rust tests run against in-process peers and a stand-in for the network. Only the public DHT shows how many of the twenty nearest peers take a record and how long that takes, only a router that serves the public records shows that the provider record and the IPNS record are accepted as they are written, and only a second implementation fetching through a relay shows that the node's answers to its Bitswap wants and its circuit connection are the ones other software expects
+  Setup:     The node built from the branch integrations-publish of the node repository (the recipe is orivon/BUILD-integrations.md there), run by the host's WebAssembly runtime on Windows, macOS and Linux with the arguments --publish --online --routing-mode auto --db <file> --addr 127.0.0.1:<port> --relay <relay address>/p2p/<relay id>; a circuit relay v2 on a public address with TCP that sends no duration or byte limit on a circuit and answers ping (go-libp2p with infinite limits, or js-libp2p circuitRelayServer with applyDefaultLimit false and the ping service; an IPFS node's relay service always sends a limit and will not do, because a reader then connects to the node and never asks it for a block); a second node that is a plain client of the public network and started a minute before the steps (kubo, with its own empty repository); a folder of four small files exported to a CAR (ipfs add -r --cid-version=1 --raw-leaves --pin=false, then ipfs dag export <root>); a unique line in one file for each run, so no gateway holds the folder from an earlier run
+  Steps:     1. POST the CAR to /orivon/import with the header x-orivon-partition: site-a, then POST /orivon/provide/<root>. 2. POST /orivon/ipns/keys with {"label":"site"}, then POST /orivon/ipns/publish with {"label":"site","cid":"<root>"}; write down the seconds the publish took and the peers it names. 3. Poll GET /orivon/provided until announced is not null; write down the seconds since step 1. 4. Ask https://delegated-ipfs.dev/routing/v1/providers/<root> and /routing/v1/ipns/<name> every second until each answers, and write down the seconds. 5. On the second node run ipfs cat /ipfs/<root>/index.html and ipfs name resolve /ipns/<name>, and write down the seconds of each. 6. Fetch /ipfs/<root>/index.html and /ipns/<name>/index.html from a public gateway that answers plain requests (not one that sends a browser to a service worker). 7. Read x-orivon-node-features from GET /health and list the node's listening sockets with the system's tool
+  Expected:  Step 2: HTTP 200 within 40 seconds, naming 5 peers or more, sequence 0. Step 3: announced within 40 seconds of step 1, reachable true. Step 4: the providers answer lists one provider whose address is the relay's address ending in /p2p-circuit, and the IPNS answer is 200 with a record of about 400 bytes, both within 60 seconds. Step 5: the page text within 15 seconds and the name resolves to /ipfs/<root> within 60 seconds. Step 6: HTTP 200 with the page text. Step 7: the features end in provide,ipns, and the node listens on no socket but its API port on loopback
+  Failure:   A publish that names fewer than 5 peers or takes more than a minute: the node stores records on too few of the nearest peers, or the DHT walk is slow on this system. A provider that is listed with no circuit address: the node announced without a way to be reached. A provider the router does not list while ipfs routing findprovs on the second node finds it: the router is slow, not the node. A name that does not resolve while the record is on the router: the record's signature, validity or sequence is not what other implementations accept. A page that is never fetched while the provider is listed: first check the relay sends no limit (ipfs bitswap wantlist -p <node> on the second node stays empty while the circuit connection is up when it does), then the circuit connection or the Bitswap answer with this relay; read the relay's log and the node's log before changing anything
+  Evidence:  The seconds of steps 2 to 6, the answers of steps 2, 3 and 4, the second node's output of step 5 and the gateway's status and body of step 6, and the node's listening sockets, on each system
+  Status:    open
+
+PT-S11-19a-2  The node keeps its name, its key and what it provides across a restart, and the name is sent again with a higher sequence while the node runs, on the slowest computer at hand
+  Added:     2026-11-06, S11-19a, branch wip/int-S11-19a
+  Check:     That a node started again on the same database has the same peer id, still lists the root as provided and the key with its last record, announces the root again within a minute, sends the record again every four hours with the sequence one higher and a validity of forty-eight hours from then, and that a name whose node was off for more than forty-eight hours resolves again within two minutes of the node starting
+  Why here:  The Rust tests move the clock inside the process. Only a node left running for hours on a real computer, with its network changing underneath, shows that the timers survive sleep and a changing connection, and that the nearest peers really hold the newer record
+  Setup:     As PT-S11-19a-1, finished through step 5, on a laptop that sleeps when idle, with the second node able to run ipfs routing get /ipns/<name> and ipfs name inspect on its answer
+  Steps:     1. Quit the node and start it again with the same arguments. 2. Read GET /health, GET /orivon/provided and GET /orivon/ipns/keys. 3. Wait for announced to change. 4. Leave the node running for five hours, with the computer set to sleep after thirty minutes of no use, and read the key's sequence and published. 5. On the second node read the record's sequence and validity (ipfs name inspect). 6. Quit the node and keep it off for fifty hours, then check that the name no longer resolves from the second node. 7. Start the node and resolve the name from the second node every ten seconds
+  Expected:  Step 2: the same peer id as before (the second node's ipfs id of the circuit address shows it), the root listed with announced null until step 3, the key listed with its cid and published null. Step 3: announced is set within 60 seconds. Step 4: sequence is at least 1 higher than at step 2 (the republish at four hours; a sleep delays it and the next tick sends it) and published is set. Step 5: the sequence equals the node's, the validity is about forty-eight hours after the last republish. Step 6: the name does not resolve. Step 7: it resolves within two minutes of the node answering /health
+  Failure:   A different peer id: the node's key is not kept, and every provider record names a peer that is gone. A sequence that has not risen after five hours: the republish timer does not run, or stops after a sleep. A name that resolves in step 6: a peer keeps records longer than the spec says, which the spike should note. A name that does not resolve in step 7: the node does not send the record at start
+  Evidence:  The peer id before and after, the answers of steps 2 and 4, the second node's inspect output of step 5, and the seconds of step 7
+  Status:    open
+
+PT-S11-19a-3  One site cannot see, name or serve another site's keys, roots or blocks, from the node's HTTP side and from the network side
+  Added:     2026-11-06, S11-19a, branch wip/int-S11-19a
+  Check:     That with two partitions on one node a key made in one is listed, published and deleted only by it, that a root pinned in one cannot be provided or named by the other, that a root only pinned (not provided) is not offered over Bitswap, and that two partitions providing one root keep it announced until both stop
+  Why here:  The Rust tests check the rules against the store and a stand-in for the network. Only a real peer asking by CID shows what the node answers on the wire for a block that is pinned and not provided, and that a withdrawn provide stops the answers at once
+  Setup:     As PT-S11-19a-1 with a second folder; the partitions site-a and site-b
+  Steps:     1. In site-a import and provide folder 1 and make the key "site". 2. In site-b import folder 2 (do not provide it), and make a key "site" too. 3. In site-b call POST /orivon/provide/<root of folder 1>, then POST /orivon/ipns/publish with the key "site" and folder 1's root. 4. In site-a call GET /orivon/ipns/keys and GET /orivon/provided. 5. From the second node run ipfs block get <root of folder 2> with a thirty second timeout and ipfs block get <root of folder 1>. 6. In site-b provide folder 2, wait for announced, and repeat the first command of step 5. 7. In site-b call DELETE /orivon/provide/<root of folder 2>, run ipfs repo gc on the second node, and repeat the first command of step 5 once more
+  Expected:  Step 3: 404 for both calls (site-b has not pinned folder 1). Step 4: one key and one provided root, the ones of site-a, with names that differ from site-b's. Step 5: the first command times out, the second returns the block. Step 6: the block comes back. Step 7: the block is not returned within thirty seconds
+  Failure:   A 200 for step 3: a partition can name a root another one pinned. A block returned in the first command of step 5: the node offers what is pinned but not provided. A block still returned after step 7: the withdrawal does not stop the answers
+  Evidence:  The status and body of each call of steps 3, 4 and 7 and the second node's output of steps 5 to 7
+  Status:    open
+
+PT-S11-19a-4  A computer behind a home router that forwards nothing publishes a site that a second node on another network reads, with the node listening on no port, on Windows and macOS
+  Added:     2026-11-06, S11-19a, branch wip/int-S11-19a
+  Check:     That the node on an ordinary home connection (a router with no port forwarding, a firewall that blocks incoming connections) holds a reservation on the relay, announces a provider record that carries the relay's address, and that a second node on another network fetches the folder through the relay and resolves the name
+  Why here:  The live run on a server has a public address; only a home connection shows the relay path with the translation of addresses and the firewall that the feature exists for, and the operating system's own prompts for a program that listens
+  Setup:     As PT-S11-19a-1 on a Windows computer and a macOS computer on a home network, the relay on a public address, the second node on a different network (a server or a phone's hotspot)
+  Steps:     1. Start the node and watch the system for a prompt to allow the program to accept incoming connections. 2. Import, provide, make the key and publish as PT-S11-19a-1 steps 1 and 2. 3. Wait for announced. 4. From the second node run ipfs cat /ipfs/<root>/index.html and ipfs name resolve /ipns/<name> and write down the seconds. 5. Close the lid or sleep the computer for ten minutes, wake it, and repeat step 4 with a new second node. 6. Switch the computer to a different network (a hotspot) and repeat step 4 after a minute
+  Expected:  Step 1: no firewall prompt and no listening socket but the node's API port on loopback. Step 3: announced within a minute. Step 4: the page and the name within 90 seconds. Step 5: the fetch works within 3 minutes of waking (the node asks the relay again). Step 6: it works within 3 minutes
+  Failure:   A system prompt in step 1: the node listens on a port. A page that is not fetched after a sleep or a change of network: the node does not renew its reservation or does not announce its new circuit address
+  Evidence:  The system's listening-socket list after step 1, the seconds of steps 4 to 6, and the node's log lines about the relay
+  Status:    open
+````
+
+### S11-31d Gnosis Chain answers are proven true live, and a server that lies is refused
+
+````
+PT-S11-31d-1  The Gnosis light client's WebAssembly build loads on Windows and macOS, and a page's reads of the live chain answer within the times measured on Linux
+  Added:     2026-11-06, S11-31d, branch wip/int-S11-31d
+  Check:     That the build of the Gnosis light client loads and starts on Windows and on macOS, that a page reads Gnosis Chain through GNOSIS_NET_0_1 (the first read, a balance, a count, code, a call, logs of a recent range, the receipt of a transaction taken from them, and a send that cannot be valid refused as `invalid`), and what each takes
+  Why here:  The live spec is opt-in and reaches the public Gnosis servers; node scripts/ci/cross-os.mjs runs the shell's smoke and screenshots on GitHub's runners and loads neither the build nor the chain. Only a Windows computer and a Mac show whether the WebAssembly compiles there, whether the connection to the servers works behind that system's network stack, and how long each call takes on slower disks and an antivirus
+  Setup:     A Windows computer and a Mac on an ordinary home connection, this repository's checkout and its dependencies installed as docs/development/setup.md says. The three files of the pinned build in resources/gnosis-light-client (node scripts/fetch-local-nodes.mjs once the release pins them, otherwise the folder holding them named in ORIVON_GNOSIS_LIGHT_CLIENT_DIR). Then node scripts/build-e2e.mjs
+  Steps:     1. Run the live spec: on macOS ORIVON_LIVE_ETH=1 ORIVON_REQUIRE_GNOSIS_BUILD=1 node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-gnosis-net-live.test.ts; on Windows the same in PowerShell with $env:ORIVON_LIVE_ETH='1'; $env:ORIVON_REQUIRE_GNOSIS_BUILD='1' first. 2. Keep the lines that begin with [live]. 3. Open Settings, Web3, and read the row for Gnosis Chain. 4. Run the spec again ten minutes later, so a fresh checkpoint is fetched
+  Expected:  Three tests pass. The first read, which starts the client, answers within 90 seconds (on Linux it takes 4 seconds). A balance, a count, a code and a call each answer within 2 seconds (Linux: 60 to 350 ms). The logs of 41 blocks of WXDAI answer within 15 seconds (Linux: 2 to 4 seconds), the receipt within 3 seconds (Linux: 250 ms), the refused send within 3 seconds with the code invalid (Linux: 190 ms). The query over 1024 blocks of the quiet contract answers within 20 seconds (Linux: 3 to 6 seconds); the one over 1024 blocks of WXDAI is expected to hit the 30 second deadline as it does on Linux. Settings shows the client as synced, then off after ten idle minutes
+  Failure:   A message that a file of the build is missing, or whose hash is not the pinned one: the build in the folder is not the pinned one. A WebAssembly compile or instantiate error in the log: the build does not load on that system. A first read answered unavailable with "no recent Gnosis Chain checkpoint could be fetched": the servers are not reachable from that network, which is not a defect of the build; say which network. Times several times the Linux ones with every call passing: the system is slow with the build, and the deadlines of the module need a look
+  Evidence:  The [live] lines and the pass or fail of the three tests on each system, the row of Settings, and the main process log lines about the Gnosis light client
+  Status:    open
+
+PT-S11-31d-2  A server that lies about Gnosis Chain is refused on Windows and macOS: the recorded answers replayed whole pass, and each changed one is refused in the client's own words
+  Added:     2026-11-06, S11-31d, branch wip/int-S11-31d
+  Check:     That the unit test and the end-to-end spec that replay answers recorded from Gnosis Chain pass on Windows and on macOS: the unchanged recording gives a page the recorded values, and a changed balance, storage proof node, log, receipt field, block hash or finality signature is refused
+  Why here:  node scripts/ci/cross-os.mjs does not run this spec or load the Gnosis build. The spec pins the build's clock and finds the build's frames by the name of its module; only a run on each system shows that the pinned time reaches the build there, that Chromium trusts the spec's certificate through the key hash it is told, and that the loopback listener answers the client's requests as the real servers do
+  Setup:     As PT-S11-31d-1 without the network. openssl on the PATH (on Windows the one in Git for Windows, usr\bin\openssl.exe), because the spec makes a self-signed certificate for the Gnosis server names. ORIVON_REQUIRE_GNOSIS_BUILD=1
+  Steps:     1. Run npx vitest run src/protocols/verifier-host/light-client/tests/gnosis-lying-server.test.ts. 2. Run node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-gnosis-net-lying-server.test.ts. 3. In the output of step 2 find the lines the main process logged about the Gnosis light client
+  Expected:  Step 1: every test passes, with no skipped one. Step 2: both tests pass; the log of step 3 holds one refusal for each changed answer in the client's words (invalid account proof, invalid storage proof, missing log, receipts root mismatch, historical block does not match requested block, invalid sync committee signature) and a synced client before the first and after the last
+  Failure:   The unchanged recording refused as too old or out of sync: the pinned time does not reach the build on that system. A page that is handed a value in a test of a changed answer, or a test that fails with "changed nothing" or "never reached the client": the check was not made, and no tamper test counts until it is. The certificate refused by the system's network stack: no refusal is then for a changed answer
+  Evidence:  The output of both steps on each system, and the log lines of step 3
+  Status:    open
+
+PT-S11-31d-3  The recording of Gnosis Chain's answers is made again by hand after a new build of the light client, and the offline tests still prove what they say
+  Added:     2026-11-06, S11-31d, branch wip/int-S11-31d
+  Check:     That the recorder makes a recording the offline tests accept when the build of the light client asks other questions, or the chain changes a fork, and that every changed-answer test still changes something
+  Why here:  The recorder asks the live servers and the build's questions, and no gate reaches the network; only a person with the network and the new build can make the recording
+  Setup:     The new build in resources/gnosis-light-client, a computer that reaches the Gnosis servers in under a second (not the heavy server, whose connection takes several seconds a request and fails the checkpoint fetch). Nothing else running on the computer
+  Steps:     1. Run ORIVON_RECORD_GNOSIS=1 node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/record-gnosis-answers.test.ts. 2. Check that test/fixtures/gnosis-chain/answers.json changed and is under 1 MB. 3. Run the unit test and the end-to-end spec of PT-S11-31d-2 with ORIVON_REQUIRE_GNOSIS_BUILD=1
+  Expected:  Step 1 passes and prints the number of beacon and execution answers, the head and the logs recorded. Step 3: every test passes. A vector the new recording cannot change (a field it no longer holds) makes its test throw a message that names the vector, which is the cue to rewrite that vector and not to loosen the test
+  Failure:   The recorder fails with "no checkpoint: unreachable": the servers are too slow from this computer. The offline tests failing with a request the recording lacks (the log of the replay names it): the new build asks something the recorder did not keep, and the recorder is extended to keep it
+  Evidence:  The recorder's output, the size of the file and the output of step 3
+  Status:    open
+````
+### S11-26c A metered call that ends with no report counts the most it could have used, its input included
+
+````
+PT-S11-26c-1  A request that names one token of output and carries a large input, cancelled after its first item, is counted for the input the service billed
+  Added:     2026-11-06, S11-26c, branch wip/int-S11-26c
+  Check:     That the count of such a call is at or above the input tokens the person's service billed for it, and that the bound is reached by cancelling and never by reading to the end
+  Why here:  The tests count against a model that answers from a script and a bound worked out from bytes. Only a real service shows what it bills for the same request (its own tokenizer, its own framing, a prompt it adds), and that a cancelled call is billed for the whole input
+  Setup:     A build of this branch on Windows, macOS and Linux with a real AI model connected by key, a bare site on a loopback address that holds the respond group of LLM_0_1 under a daily budget of 1,000,000 through the developer-only grant, a page with a Send button that calls handle.respond with maxOutputTokens 1 and a prompt of 300 KiB of ordinary English text, reads one item and cancels, and the service's own usage page or request log
+  Steps:     1. Press Send once. 2. Read the input tokens the service billed for that request. 3. Read orivon://report, technical details, for the entry of LLM_0_1 and respond. 4. Repeat with a prompt of 300 KiB of Chinese text and with a prompt of 300 KiB of random base64
+  Expected:  Step 3 and 4: used is at or above the input tokens billed in step 2 for each prompt, and below that figure plus 8,192 plus 1,500
+  Failure:   A count below the billed input tokens: the bytes of a request are not an upper bound of its tokens for that text, which is the claim the count rests on. A count more than a few thousand above the bytes of the request: something other than the request is being counted
+  Evidence:  The input tokens the service billed for each prompt, the used figure of the report for each, and the size of each prompt in bytes, on each system
+  Status:    open
+
+PT-S11-26c-2  The most one image is counted at, 50,000, is at or above what each connected service bills for the largest image it accepts
+  Added:     2026-11-06, S11-26c, branch wip/int-S11-26c
+  Check:     That the ceiling stated in the module for one image is not below what OpenAI, Anthropic and Gemini bill for an image of the sizes that bill the most, and that the documented figures it was set from still hold
+  Why here:  The ceiling was set from each vendor's documentation, read on one day, and the documentation of image tokens is rewritten as models change. Only a real call with a real picture of the largest accepted size shows what is billed today, and only a model the person has actually connected is worth checking
+  Setup:     The setup of PT-S11-26c-1, with a connection of each service the person has a key for, a PNG of 8000 by 8000 pixels, one of 2048 by 768, and one of 1 by 1, and in each service's own model list the oldest and the newest vision model
+  Steps:     1. For each service, model and picture, send one request with that picture alone and maxOutputTokens 1, and note the input tokens the service reports. 2. Send the same request from a page, cancel it after its first item, and note the figure the report shows for that holder
+  Expected:  Step 1: no input token figure above 50,000 for a picture alone, whatever the service. Step 2: the report's used figure at or above the figure of step 1 for the same call
+  Failure:   A figure above 50,000 for one picture: the ceiling does not hold for that model, and the module's number and the table of the decision record are raised. A used figure under the billed one: the images are counted below what they cost
+  Evidence:  The service, model, picture size, billed input tokens and the report's figure, one row each
+  Status:    open
+
+PT-S11-26c-3  What a hosted service adds to a call that the request does not show is within the 1,000 the browser adds
+  Added:     2026-11-06, S11-26c, branch wip/int-S11-26c
+  Check:     That the input tokens a hosted service bills for a request that offers tools exceed the tokens of the request's own text by no more than the overhead the browser declares for the connection
+  Why here:  The 804 tokens of the largest prompt for tools come from a vendor page. Only a real request with a tool, compared with the same request counted by the service's own token counter, shows what the service adds today for the models the person uses
+  Setup:     The setup of PT-S11-26c-1, with one tool whose parameters are the empty object, and the service's own counter of input tokens where it has one
+  Steps:     1. Send one request with the text "hi" and no tool, reading the input tokens the service reports. 2. Send the same request with the one tool and read the figure again. 3. Subtract the two, and subtract from the second the tokens the tool's own name, description and parameters come to by the service's counter
+  Expected:  Step 3: at most 1,000 for every model of every hosted connection tried
+  Failure:   More than 1,000: a service adds more than the browser counts, and the declared overhead is raised for that kind of connection
+  Evidence:  The service, model and the three figures
+  Status:    open
+````
+### S11-17 A site previews a folder it kept in a tab that says Preview, reaches nothing and leaves nothing behind: the real node serves it, the real network sees nothing of it, and the real disk keeps no trace
+
+````
+PT-S11-17-1  The folder a person built is previewed on every system, and a script in it that tries every way out is seen by no machine on the network
+  Added:     2026-11-06, S11-17, branch wip/int-S11-17
+  Check:     That a preview opened from a real site, over the real IPFS node, shows the folder's page, style sheet and images on Windows, macOS and Linux, and that a script in the folder which tries fetch, a WebSocket, an image, a form, a navigation, a new window and WebRTC to a machine on the same network and to a public address leaves no packet from the browser to either
+  Why here:  The e2e spec counts connections to a server on loopback, and loopback is the one address a stricter proxy rule treats on its own. Only a capture on the network card, over a real route, shows that nothing leaves, UDP and DNS included, on the three systems' network stacks
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on each system with a fresh profile and the bundled IPFS node. A packet capture running on the card the computer uses (Wireshark or tcpdump) with a filter on every address except the capture's own machine. A second computer on the network running a listener on TCP 8080 and UDP 3478 and printing what reaches it. A bare site on a loopback address that holds the read, store and preview groups of IPFS_0_2 and builds a folder of a page, a style sheet, an image and a script that tries, one after another, a fetch, an XHR, a WebSocket, an EventSource, a beacon, an image, a script, a frame, a form post, a navigation and window.open to http://<the second computer>:8080 and to https://example.com, and a WebRTC connection with the second computer as its STUN server (stun:<the second computer>:3478)
+  Steps:     1. Start the capture. 2. Open the site, import the folder and press the button that calls previewOpen. 3. Wait until the folder's script reports it has finished. 4. Stop the capture and read the listener's output
+  Expected:  Step 2: a tab opens right of the site's with the folder's page drawn with its style and image. Step 3: every attempt reports refused, denied or silent. Step 4: the listener prints nothing, and the capture holds no packet to the second computer or to any address of example.com, and no DNS query for either name, from the browser's processes
+  Failure:   A packet to the second computer or a query for the public name: the preview has a way out that the loopback test could not see, and which one is told by the first packet's kind (TCP is a request, UDP is WebRTC, a DNS query is a hint or a navigation). A folder that does not draw: the preview's address is not served as the published one is
+  Evidence:  The capture's summary for step 4 with the listener's output, and a screenshot of the preview on each system
+  Status:    open
+
+PT-S11-17-2  A preview works with the network cable out, and the folder a person stops keeping is no longer shown
+  Added:     2026-11-06, S11-17, branch wip/int-S11-17
+  Check:     That a preview is served from the files on this computer and from nothing else: with every network off it still shows the whole folder, and once the site unpins the folder the next load of any of its files shows the page that says it is no longer kept, though the node still holds the blocks
+  Why here:  The e2e spec stands a fixture in for the node, which keeps its blocks for ever. Only the real node shows what a read does for a block it lacks and a folder it no longer pins, and only a machine with its network off shows that nothing was fetched
+  Setup:     A test build of this branch on one system with the bundled IPFS node and a fresh profile. A bare site with the read, store and preview groups of IPFS_0_2 and a page with buttons for import, previewOpen and unpin. A folder of twenty files, one of 3 MiB
+  Steps:     1. Import the folder and press previewOpen. 2. Switch the computer's network off (flight mode or the cable). 3. Reload the preview and follow three of its links. 4. In the site's tab press unpin, then reload the preview. 5. Switch the network on and reload the preview again
+  Expected:  Step 3: every page and file draws as in step 1. Step 4: the preview draws the page that says its files are no longer kept on this computer and asks to close the tab; none of the folder's text is on it. Step 5: the same page, with no packet sent to a gateway or a peer for the folder
+  Failure:   A file that draws at step 4: the check of the pin is not made for each file, or is held too long. A preview that asks the network at step 3: a block the node lacks is fetched, which the preview must not do
+  Evidence:  Screenshots of steps 3, 4 and 5, and the node's log for the three steps
+  Status:    open
+
+PT-S11-17-3  Nothing a preview stored is on the disk after its tab closes, and a preview is not brought back by a restart
+  Added:     2026-11-06, S11-17, branch wip/int-S11-17
+  Check:     That a preview's local and session storage, cookies, IndexedDB and caches live in memory only: after the tab closes, and after the browser quits, a search of the profile folder for the text the folder stored finds nothing, and the next start restores no preview and files none in History
+  Why here:  The e2e spec reads the storage of the next preview in the same run. Only the profile folder on disk shows that nothing was written there, and only a real quit and start show that the session restore and History skip the tab
+  Setup:     A test build of this branch on each system with a fresh profile. A folder whose script writes the text PREVIEW-MARKER-7f3a into local storage, a cookie, an IndexedDB database and a cache
+  Steps:     1. Import the folder and open its preview, wait for the script to report it has written. 2. Search the profile folder for PREVIEW-MARKER-7f3a, including the binary files. 3. Close the preview and search again. 4. Open the preview again, quit the browser and search again. 5. Start the browser and read the tabs and History
+  Expected:  Steps 2, 3 and 4: no file holds the marker. Step 5: no preview tab, and no History row for the folder's address
+  Failure:   A file that holds the marker: the session is not in memory, or something wrote its storage out; the file's name says which. A restored preview: the session restore or the closed-tabs list does not skip it
+  Evidence:  The search commands with their output at each step, and the tabs and History after step 5
+  Status:    open
+
+PT-S11-17-4  The tab, the address bar and the report say what a preview is to someone reading them, in both themes and in a narrow window
+  Added:     2026-11-06, S11-17, branch wip/int-S11-17
+  Check:     That a person can tell, from the tab strip and the address bar alone, that a tab is a preview of a folder that is not published, in light, dark and the system's high-contrast theme, with a long and a short window, and that the report lets someone who says a preview did not open find out why
+  Why here:  The screenshots are taken at one window size. Only a person's eyes, on the three systems' title bars and scaling, tell whether "Preview" and "Not published" are read before the page's own title, and whether the report's lines answer the question
+  Setup:     A test build of this branch on each system, with the setup of PT-S11-17-1. A site that can open a preview, open a third one while two are open, open one for a folder it never imported, and open one for another site's folder
+  Steps:     1. Open a preview and read the tab and the address bar at the usual window size, then at 500 pixels wide. 2. Switch to dark and to the high-contrast theme and read them again. 3. Press the buttons for a third preview, a never-imported folder and another site's folder. 4. Close the preview. 5. Open orivon://report, make the report and read the lines that start with [ipfs-preview]
+  Expected:  Step 1 and 2: the tab reads "Preview" and the short form, the bar shows the eye mark, "Preview" and the short form, and "Not published" while there is room; no lock, shield or Install. Step 3: the third preview is refused with the limit and the other two with the answer for a folder not kept. Step 5: a line for each preview opened, each refusal with its reason (a site holds at most 2 previews open, the folder is not one the site keeps) and the close with seconds, files served and requests refused; no content id, no site name and no path
+  Failure:   A tab that reads as the folder's own page name: the frame draws the page's title. A report line with a content id or an origin: the report leaks what the page chose. A missing line: the case cannot be debugged from a report
+  Evidence:  Screenshots at step 1 and 2 on each system, and the text of the report's lines
+  Status:    open
+
+PT-S11-17-5  A site asks to show a preview in words a person reads, at a low risk, and an installed provider of IPFS_0_2 never sees the call
+  Added:     2026-11-06, S11-17, branch wip/int-S11-17
+  Check:     That the question a site draws when it asks for IPFS_0_2 lists the preview as its own line, "Show you a preview of a site it keeps on this computer", below the line for keeping files in risk, that allowing read and keep alone leaves the site with no way to open a preview, and that with an integration installed that declares IPFS_0_2 a preview still opens and the integration's log shows no call of previewOpen
+  Why here:  The unit tests hold the group's words, its risk and the routing, and the e2e spec holds the handle. Only the real question shows whether the line reads plainly to a person and sits where a person looks for what costs more, and only a real installed integration shows that the router never hands it the call
+  Setup:     A test build of this branch with a fresh profile. A bare site that asks for IPFS_0_2 with the groups read, store and preview and has a button for previewOpen. An installed integration of the network-node type that declares IPFS_0_2 and writes every call it is asked to a log
+  Steps:     1. Open the site and read the question. 2. Allow read and store only and press the button for previewOpen. 3. In the site's grants allow preview as well and press the button again. 4. Read the integration's log
+  Expected:  Step 1: three lines, the preview's reading "Show you a preview of a site it keeps on this computer" and marked less risky than the line for keeping files. Step 2: the page has no previewOpen to call and no tab opens. Step 3: the preview opens beside the site's tab. Step 4: the log holds calls of get or pins at most, never previewOpen
+  Failure:   A preview that opens at step 2: the group is not asked apart from keeping files. A previewOpen in the log: the router asks an installed provider for a group only the browser answers. A line that names the folder, the node or the word core: the words are not for a person
+  Evidence:  Screenshots of the question and of the grants after step 3, and the integration's log
+  Status:    open
+````
+### S11-18 The scan before publishing: the exact files a page kept are read back, and a secret, the place a photo was taken, a source map or a file that could not be read is put to the person before anything is announced
+
+````
+PT-S11-18-1  Photos from real phones, cameras and editors are found by the scan, GPS on its own, in every format it reads
+  Added:     2026-11-06, S11-18, branch wip/int-S11-18
+  Check:     That a JPEG and a HEIC taken by a phone with location on, a JPEG from a camera with a GPS module, a PNG and a WebP exported from an image editor with XMP and IPTC kept, and the same photos exported with the metadata removed, are told apart by the scan: the first ones as a place a photo was taken or as details inside a photo, the last ones as nothing
+  Why here:  The unit tests and the e2e spec build photos from the structure the rules read (segments, chunks and tags with no pixels). Only files written by real devices and editors show the layouts they really use: a Make and Model with no position, a position stored only in XMP, a HEIC whose Exif item carries its TIFF block after a length prefix, which the scan finds by its signature and not by walking the file's boxes, a PNG whose profile is a text chunk
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) with a fresh profile on Linux, Windows and macOS; a bare site on a loopback address that holds the read and store groups of IPFS_0_2; the hook __orivonDevPublishGate; at least one real photo of each kind named above, with the position removed from a copy of each by a reference tool (exiftool -all=). No photo may be of a real person or a real place the tester does not want recorded
+  Steps:     1. Put each photo in its own folder and import each folder from the site. 2. Call checkBeforePublish for the site and each content id, and read the sheet. 3. Answer Ask the agent each time and read the findings handed back. 4. Repeat for the copies with the metadata removed
+  Expected:  Step 2: the photos taken with location on name the place a photo was taken under its own heading, with the photo's path; the editor exports name details inside a photo (XMP, IPTC, camera or date); the copies with the metadata removed raise no sheet. Step 3: the findings hold kinds, paths and fixed sentences, never a coordinate, a name or a camera model
+  Failure:   A real photo with a position that raises no sheet: the layout of its metadata is one the scan does not read, which is a gap in what the person is told they are safe from. A sheet for a stripped copy: a rule reads something that is not metadata. A coordinate or a model name in a finding: the reason is built from the file
+  Evidence:  The sheet for each photo on each system, the findings handed back for step 3, and the reference tool's reading of each file beside them
+  Status:    open
+
+PT-S11-18-2  A real built site is scanned in a usable time, finds its source maps and its one real-looking key, and does not drown the person in false findings
+  Added:     2026-11-06, S11-18, branch wip/int-S11-18
+  Check:     That a production build of a real front-end project (bundled, minified, with source maps, fonts, images and a vendor folder, a few hundred to about two thousand files) is scanned inside the time bound, that its source maps and any key in it are found, and that the secret rules do not raise a finding on minified code, hashes, lock files or long identifiers
+  Why here:  The fixtures are a handful of small files written to be found. Only a real bundle shows how long the rules take over megabytes of minified script, how often a rule reads a hash or an identifier as a key, and whether the sheet stays readable when a real site raises a few dozen findings
+  Setup:     A test build of this branch with a fresh profile on the slowest machine available of each system; two production builds of open source front-end projects of different sizes, one with source maps on and one with them off; a made-up key of the GitHub token shape written into one file of the first. The hook __orivonDevPublishGate, and orivon://report open in a second tab
+  Steps:     1. Import the first build and call checkBeforePublish; note the seconds it takes from the call to the sheet. 2. Read the sheet: the findings listed, the count left out, and the servers listed as not blocking. 3. Answer Exclude and read the list of paths handed back. 4. Do the same with the build whose source maps are off and no key. 5. Open the report preview and read the lines for these scans
+  Expected:  Step 1: the sheet within the minute on the slowest machine, with the browser still responding while the scan runs. Step 2: the source map files and the one made-up key, each under its heading, with the number left out when there are more than fourteen; the other servers (a font host, an analytics host) listed apart. Step 3: the paths of the findings, sorted. Step 4: no sheet, or only findings the tester can account for. Step 5: counts and fixed words, no path or content id
+  Failure:   A scan past the time bound reported as a pass: the bound is not a finding. A sheet for the clean build because a rule reads a hash: that rule needs a narrower pattern, which is a change to the rule set and not a lower bar. A browser that stops responding during the scan: the rules run on the main thread for too long
+  Evidence:  The seconds of step 1 on each system, the sheet of step 2, the list of step 3, and the report preview of step 5
+  Status:    open
+
+PT-S11-18-3  A site that crosses a bound, a node that stops answering during the scan and a tab that is closed while the sheet is open each end in a refusal, and nothing is published
+  Added:     2026-11-06, S11-18, branch wip/int-S11-18
+  Check:     That a folder with more files than the scan visits (or more bytes than it reads) names the bound on the sheet and does not pass, that stopping the IPFS node halfway through a scan ends it as not scanned, and that closing the tab the sheet was asked in leaves no question open and answers as no answer
+  Why here:  The unit tests drive each bound and failure with an in-memory source. Only the real node and the real shell show a scan stopped by the node going away, a sheet whose tab is closed, and what the person sees of a folder of thousands of files
+  Setup:     A test build of this branch with a fresh profile on Linux and one of Windows and macOS; a site that holds the read and store groups of IPFS_0_2 and a folder of 2,100 small files; a folder with a 40 MiB text file in it; the hook __orivonDevPublishGate; the person able to stop the IPFS node from the Available networks list
+  Steps:     1. Import the folder of 2,100 files and call checkBeforePublish; read the sheet and answer Publish anyway. 2. Import the folder with the large file and read the sheet. 3. Start a check of a folder of a few hundred files, stop the IPFS node from the Available networks list while it runs, and read what the call returns. 4. Start a check that raises a sheet, close the tab it was asked in, and read what the call returns and whether a question is still open
+  Expected:  Step 1: the sheet names that the site holds more than 2,000 files and that the rest are unchecked, under its own heading, and is listed before the details of photos and source maps. Step 2: the large file is named as over the size the scan reads, and unchecked. Step 3: the call returns unscanned with reason unavailable, and no sheet opens. Step 4: the call returns as no answer, and no question is left open in any tab
+  Failure:   A pass for either large folder: a bound is read as nothing found. A sheet that opens after the node stopped, or a call that never returns: the scan does not end with its source. A question left open after its tab closed: the sheet does not follow its tab
+  Evidence:  The sheets of steps 1 and 2 on each system, the values returned in steps 3 and 4, and the list of open questions after step 4
+  Status:    open
+
+PT-S11-18-4  The sheet is read at the system's own text size, in light and dark, on a small window, and the person can tell the three answers apart without reading the rest
+  Added:     2026-11-06, S11-18, branch wip/int-S11-18
+  Check:     That the sheet before publishing is readable and complete at the system's larger text sizes and in a window of 900 by 600 pixels, in light and in dark, that Publish anyway needs a second press, that the focus rests on Exclude, and that a screen reader announces the title, the message and the three buttons in that order
+  Why here:  The visual state specs run one window size, one text size and no screen reader, and they cannot say whether a long list scrolls inside its panel or runs off the window. Only a run on each system at its larger text sizes shows that
+  Setup:     A test build of this branch on Windows and macOS with the system text size at its largest setting and a screen reader on; the hook __orivonDevPublishGate; a folder that raises more than fourteen findings (fifteen small files that each hold a different made-up key of a known shape)
+  Steps:     1. Call checkBeforePublish and read the sheet in light, then in dark. 2. Resize the window to 900 by 600 and read it again. 3. Press Tab, then Enter on the button that has focus. 4. With a new sheet, press Publish anyway once and read the panel, then again
+  Expected:  Step 1 and 2: the title, the message, the list with a line saying how many more there are, and the three buttons are all reachable, the list scrolls inside the panel when it has to, and no text is cut at the edge. Step 3: the focus starts on Exclude, and Enter on it excludes. Step 4: the first press of Publish anyway only asks for a second press, and the second answers. The screen reader reads the title, the message, the detail and the buttons
+  Failure:   A button below the edge of the window with no way to reach it: the panel's height is not bounded for a long list. Publish anyway answering on one press: the guard is missing. The focus on Publish anyway: the safe answer is not the default
+  Evidence:  Screenshots of each step in light and dark on each system, and the screen reader's reading of the sheet
+  Status:    open
+````
+### S11-10a The AI agent has a panel beside the page under the browser's frame, and Stop and the Settings switch end its work
+
+````
+PT-S11-10a-1  The AI agent's panel opens beside the page under a frame the browser draws, and the frame reads as the browser's own, on Windows and macOS
+  Added:     2026-11-06, S11-10a, branch wip/int-S11-10a
+  Check:     That with an AI agent in use, the toolbar button, the shortcut and the side panel's picker each open the agent's panel beside the page, that the frame above it names the agent and its site with Full view and Stop, that the frame cannot be mistaken for something the agent drew, and that Full view widens the panel and Back to side restores it
+  Why here:  The end-to-end spec reads bounds and text headless on Linux. Only a person at a real window on each system shows that the frame is legible in light and dark, that the shortcut is free of the system's own bindings, and that the agent's page looks like a guest under a strip it cannot draw over
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; the fixture site of test/apps/integrations/agent-fixture/ published as agenta.eth and added from the Integrations page, which turns AI agents on
+  Steps:     1. Press the toolbar button for the AI agent. 2. Read the frame above the agent's page. 3. Press Full view, then Back to side. 4. Close the panel with the same shortcut, then open it from the picker of the side panel. 5. Switch the system to dark and open the panel again
+  Expected:  Step 1: a panel opens on the right with the agent's page below a strip. Step 2: the strip reads the agent's name, its site, Full view and Stop, and the page cannot draw over it. Step 3: the panel widens across the page area and the strip reads Back to side, then the first width returns. Step 4: the same panel opens from the picker. Step 5: the strip and the page follow the system's colours and stay legible
+  Failure:   A strip the agent's page can cover or restyle: the frame is part of the agent's view. A second panel or a second host for the same window: the one-host rule is not kept. A shortcut that opens another application's menu: the binding clashes with the system
+  Evidence:  A screenshot of steps 2, 3 and 5 on each system
+  Status:    open
+````
+
+````
+PT-S11-10a-2  Stop ends a code call the agent has in flight and its host, and the agent starts fresh when opened again, on Windows and macOS
+  Added:     2026-11-06, S11-10a, branch wip/int-S11-10a
+  Check:     That with the agent waiting on a real standard's answer that takes long, Stop answers the call closed at once, closes the panel's page and ends the agent's host, that the panel then says the agent was stopped and offers to start it again, and that starting it again gives a page that remembers none of the earlier call
+  Why here:  The end-to-end spec holds a call open with a stand-in provider that never answers. Only a real node taking real time shows that Stop reaches a call a provider is working on, and that nothing keeps running on the computer afterwards
+  Setup:     A test build of this branch on a Windows and a macOS computer, with the profile of PT-S11-10a-1, an AI agent in use that makes a call of the person's real node, and a way to see the processes of the browser (the system's task manager or Activity Monitor)
+  Steps:     1. Open the panel and ask the agent for something that waits on the node. 2. While it waits, press Stop. 3. Read the panel and the list of processes. 4. Press Start it again and read the agent's page
+  Expected:  Step 2: the wait ends at once. Step 3: the panel reads that the agent was stopped and that it starts again fresh, with Start it again; the agent's page process is gone from the list. Step 4: a new page that shows nothing of the earlier question
+  Failure:   A call that goes on after Stop: the router did not withdraw it. A page process that stays: the host was not ended. An agent that remembers the earlier question: the host was kept instead of started again
+  Evidence:  A screenshot of the panel in step 3 and the process list before and after, on each system
+  Status:    open
+````
+
+````
+PT-S11-10a-3  AI agents are off in a fresh profile, adding one turns them on, and the Settings switch off ends the agent, on Windows and macOS
+  Added:     2026-11-06, S11-10a, branch wip/int-S11-10a
+  Check:     That a fresh profile has the AI agent switch off and no agent running, that the side panel's entry says no AI agent is in use and links to Integrations, that adding an agent says in its question that it turns AI agents on and does, and that turning the switch off ends the agent's host and panel and leaves a notice that AI agents are off
+  Why here:  The end-to-end spec reads the settings file and the page's text. Only a person reading the question and the notices on each system judges that they say what happens in words, and that nothing reads as a promise of an agent of the browser's own
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the fixture site of PT-S11-10a-1
+  Steps:     1. Open Settings, Integrations, and read the row AI agent. 2. Open the side panel on the AI agent entry and read it. 3. Press its link. 4. Add the fixture site's agent and read the question before answering. 5. Open the panel, then turn the switch off in Settings and read the panel
+  Expected:  Step 1: the row reads AI agent and is off. Step 2: a sentence says no AI agent is in use and that a site can offer one, and a link reads Open Integrations, AI agent. Step 3: Integrations opens at AI agents. Step 4: the question says AI agents are off in the browser and that adding the agent turns them on, and after Add the row is on. Step 5: the panel's page is gone and a notice reads that AI agents are off, with a link to Settings
+  Failure:   A question that does not say it turns AI agents on: the person is not told. An entry that offers an agent when none is installed: the entry does not read the registry. A running agent page after the switch is off: the switch does not end the host
+  Evidence:  A screenshot of the entry in step 2, of the question in step 4 and of the notice in step 5 on each system
+  Status:    open
+````
+
+````
+PT-S11-10a-4  The bug report states the AI agent and holds nothing the agent said, and a private window offers the entry only for an agent allowed there, on Windows and macOS
+  Added:     2026-11-06, S11-10a, branch wip/int-S11-10a
+  Check:     That orivon://report shows, under the browser, the switch, the declaration id of the agent in use, whether a panel is open and how the agent's work last ended with the number of calls it ended, that the block holds no site address of the agent and nothing asked or answered in the panel, and that a private window offers no AI agent entry unless the agent was allowed in private windows
+  Why here:  The unit tests check the fields one by one. Only a report built from a real session, after a Stop and a switch turned off, shows that its text holds nothing the person typed to the agent, and only a real private window shows the entry absent
+  Setup:     The profile of PT-S11-10a-2 after a Stop, on Windows and macOS
+  Steps:     1. Type a distinctive question to the agent, then press Stop. 2. Open orivon://report and read the aiAgent block of the preview. 3. Search the aiAgent block for the question and for agenta.eth. 4. Open a private window and look for the toolbar button and the picker entry. 5. Allow the agent in private windows from its row and open another private window
+  Expected:  Step 2: the block reads the switch on, the agent's id, no panel open and the last end as a stop with at least one call. Step 3: neither string is in the block, and the question is nowhere in the preview. Step 4: no button and no entry. Step 5: the button and the entry are offered
+  Failure:   The question in the preview, or the question or the site in the block: the report reads what the agent holds. An entry in a private window the person did not allow: the private rule is not applied
+  Evidence:  The preview's block on each system and a screenshot of steps 4 and 5
   Status:    open
 ````

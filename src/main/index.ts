@@ -57,7 +57,7 @@ import { documentLoads, uncheckedHttpsIn } from './verifier/document-loads-store
 import { heldCodeGrants } from './verifier/held-code-grants.js'
 import { heldAccountSpecific } from './wallet/held-account-specific.js'
 import { onAccountSpecificChanged } from './wallet/account-specific-hook.js'
-import { configureUncheckedSource, configureVerifier, ethereumNodesChanged, ethServersChanged, gnosisServersChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, nameResolversChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierNameRecords, verifierRecordFetch, verifierSwarmGet } from './verifier/verifier-subsystem.js'
+import { configureUncheckedSource, configureVerifier, ethereumNodesChanged, ethServersChanged, gnosisServersChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, nameResolversChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierNameRecords, verifierRecordFetch, verifierSwarmGet } from './verifier/verifier-subsystem.js'
 import { effectiveEthServers, effectiveGnosisServers, noteEthSecrets } from './verifier/eth-servers.js'
 import { failureDetail, noteProblem } from './diagnostics/problem-hook.js'
 import { noteSecret } from './diagnostics/secret-scrub.js'
@@ -65,6 +65,7 @@ import { dialogCallerFor } from './install/dialog-caller.js'
 import { DEFAULT_LOAD_ORDER } from '../protocols/resolution/load-order.js'
 import { createPageScoreLookup } from './browsing/page-score-lookup.js'
 import { installStandards } from './standards/install-standards.js'
+import { createPreviews } from './preview/install-previews.js'
 import { installPasswordsCode } from './passwords/install-passwords-code.js'
 import { walletSite } from './wallet/connect-hook.js'
 import { installWalletCodes } from './wallet/install-wallet-codes.js'
@@ -281,7 +282,7 @@ export function boot (runtime: Runtime): void {
       resolveEthContent: verifierEthContentCid,
       manifestAt: async (origin, cid) => await ctx.loader?.manifestAt(origin, cid) ?? { kind: 'unread', reason: 'the loader is not running' }
     })
-    installStandards(ctx, { websiteScore, connectionScores: shell.scoreProvider, verifier: { verifierEthRpc, verifierIpfsAdd, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierNameRecords, verifierRecordFetch, verifierSwarmGet }, nodes: mainNodeSources(), models: { fallbackToPerRequest: () => shell.settings.get('models.fallbackToPerRequest') }, profileFolder: ctx.app.getPath('userData') })
+    installStandards(ctx, { websiteScore, connectionScores: shell.scoreProvider, verifier: { verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierNameRecords, verifierRecordFetch, verifierSwarmGet }, nodes: mainNodeSources(), models: { fallbackToPerRequest: () => shell.settings.get('models.fallbackToPerRequest') }, profileFolder: ctx.app.getPath('userData'), previews: createPreviews(shell.windows, { verifierIpfsGet, verifierIpfsPins }) })
     // The saved logins answer `PASSWORD_0_1` for the browser's own chooser; no page can ask.
     installPasswordsCode(ctx, shell.passwords)
     // The built-in Cryptos answer ETH_0_1, BTC_0_1 and NOSTR_0_1 over the wallet's Account, a signature only after the person confirms it on the asking tab.

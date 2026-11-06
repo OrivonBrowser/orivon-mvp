@@ -5,7 +5,8 @@ type language its functions are described in (`type-spec.ts`), the risk floors n
 (`floors.ts`) and the one risk table that reads a capability grant, a code group or an integration's grant as a risk from 0 to 10 (`risk-table.ts`), the section check of a WebAssembly decoder's limits (`wasm-limits.ts`), and the validator that reads a module that arrived as JSON and refuses what the core
 must not use (`validate-module.ts`, with `validate-decoder.ts` and `validate-support.ts`), the shape check of a call and
 its result and of the items and final value of a stream (`call-shape.ts`), the context a nested call carries (`call-context.ts`), the registry of
-validated modules (`registry.ts`) and the conformance run (`conformance.ts`). It also holds
+validated modules (`registry.ts`) and the conformance run (`conformance.ts`). A group that spends something of the person's may
+declare a `meter`: `validate-meter.ts` checks it against the functions it counts, and `meter.ts` reads what a call used and the most a request lets it use, its input included. It also holds
 Orivon's own modules as JSON files (`official/`, pinned by the hash of their canonical JSON, `canonical-json.ts`),
 the record types that sources report identities by (`record-types/`, with the format and its validator in
 `record-type.ts`), the one check of what a source reports against the record it was asked to load

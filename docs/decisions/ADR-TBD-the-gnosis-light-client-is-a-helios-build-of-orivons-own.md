@@ -97,23 +97,27 @@ each for the reason named in the test.
 The built package was loaded in Node 24 outside Orivon. It started from a finalized root that
 both servers agreed on, synced in 2.3 seconds, proved the head (block 49,124,999) and the code of
 WXDAI against the state root, and refused a root 12 hours old with `checkpoint is too old`.
-Two clean builds, at different paths with different cargo homes, job counts and
-`SOURCE_DATE_EPOCH`, gave byte-identical files, whose SHA-256 for the WebAssembly is
-`5209ba2ffacea2223bcf4c7cc48f2d1222b2e6fa8d22f1f245808f6ca7900420` (rustc 1.98.1, wasm-bindgen
-0.2.100, wasm-opt version_133). A build takes about 3.5 minutes and 1.3 GB on 8 cores.
+A build takes about 3.5 minutes and 1.3 GB on 8 cores (rustc 1.98.1, wasm-bindgen 0.2.100, wasm-opt
+version_133). Two clean builds of the final tree, from fresh clones at different paths with their own
+target directories, gave byte-identical files.
 
 The first runs of the package inside Orivon against the live chain found that it refused the
 receipts of every Gnosis block that holds a blob transaction, and (before the first fix) of every
 block, so `eth_getLogs` and `eth_getTransactionReceipt` never answered over a window. Its check of
 a receipt's metadata compared the `blobGasUsed` a server reports (a 0 in every receipt, on some
 Gnosis Chain servers) with the absent field of a transaction that has no blobs, and it computed the
-price of blob gas with Ethereum's floor of 1 wei where Gnosis Chain's is 1 gwei. The fork now treats
-a 0 and an absent field alike for a transaction without blobs, since the field is not part of the
-receipt the trie root proves, and takes the floor from the chain's fork schedule. Both have tests
-that run natively. The package built from that tree, once, has these SHA-256 values, which the pin
-file of the browser lists: `index_bg.wasm`
-`07e7c2930484d2b1cad4b130c0417c62d6a700cae2ea5c02f084dda3602cc86a` (3,191,247 bytes) and `index.js`
-`f4232a07db5cc4f6e7cc8592828142faf508133e2dfea04e2ab48a75b80dda4f`.
+price of blob gas with Ethereum's floor of 1 wei where Gnosis Chain's is 1 gwei. A check of the
+price also used Ethereum's update fraction (3338477 in Cancun, 5007716 in Prague) where Gnosis Chain's
+blob schedule, with a target of 1 blob and a maximum of 2, has 1112826 in both (Nethermind's Gnosis
+chainspec, `blobSchedule`; gnosischain/specs, `dencun.md` and `pectra.md`): once blob gas was in
+excess, every receipt of a block that held a blob transaction would have been refused. The fork now
+treats a 0 and an absent field alike for a transaction without blobs, since the field is not part of
+the receipt the trie root proves, and takes the floor and the update fraction of each fork from the
+chain's fork schedule, for the receipt check, `eth_blobBaseFee` and the EVM of a local call alike.
+All have tests that run natively, among them a receipt with blob gas in excess that the earlier
+tree refused. The package built from that tree has these SHA-256 values, which the pin file of the
+browser lists: `index_bg.wasm` `034198debb695f2909bc328852d85e4cf53170b381c211b0a85ee5041ddc2576`
+(3,191,186 bytes) and `index.js` `0dc3ab81a08156e12fdc79c5ef4d3261b8884f5932aad223db42dab4ecff92e2`.
 
 A fork shipped as a second package leaves `.eth` untouched: if the Gnosis build is withdrawn, the
 `.eth` light client is as it was.
@@ -131,7 +135,67 @@ The nine methods the Swarm node calls, as the patched Helios 0.12.0 implements t
 | `eth_getTransactionReceipt` | The receipts trie root equals the header's receipts root and the transaction is in the transactions trie | A transaction older than 8191 blocks (11.4 hours) |
 | `eth_getLogs` | Every log returned is found in a proven receipt of its block | **Completeness**: a server can leave logs out and the client cannot tell. A balance that matters is read with `eth_call` and `balanceOf` |
 | `eth_sendRawTransaction` | Only that the returned hash is the hash of the bytes sent | Whether the server relayed it: the receipt confirms |
-| `eth_blobBaseFee` and the `BLOBBASEFEE` opcode | Not right for Gnosis: the fork keeps Ethereum's formula, and Gnosis has a price floor of its own (its servers answer 1 gwei where the client computes 1 wei) | Nothing here uses them |
+| `eth_blobBaseFee` and the `BLOBBASEFEE` opcode | The excess blob gas of the proven header, priced by Gnosis's own floor (1 gwei) and update fraction (1112826) | Nothing here uses them; a blob-parameter-only fork Gnosis may schedule later changes the fraction, and the fork's schedule must then be updated |
+
+## What a lying server is shown
+
+Answers recorded once from the chain's servers (`test/fixtures/gnosis-chain/answers.json`, made by
+`test/web3/record-gnosis-answers.test.ts`) are replayed to the shipped build, whole and then with one
+field of one answer changed. The client's clock stands at the instant of the recording (a test build only), so the
+checks that compare against the time are made, and the same recording is refused under the true time
+because its checkpoint is past its age. Each row below is a unit test of the client
+(`light-client/tests/gnosis-lying-server.test.ts`) that asserts the changed answer was served and the client's refusal is for
+that change. Six of them (a balance, a node of a storage proof, a log, a field of a receipt, the hash of a block, the
+signature of a finality update) are also run through the real shell, with a page reading
+(`test/integrations/e2e-gnosis-net-lying-server.test.ts`).
+
+| The server changes | A page reads | The client refuses with |
+|---|---|---|
+| A balance in an account proof | `getBalance` | `invalid account proof for address` |
+| A transaction count in an account proof | `getTransactionCount` | `invalid account proof for address` |
+| The code of a contract | `getCode` | `code hash mismatch for address` |
+| A node of a storage proof | `call` (a token balance) | `invalid storage proof for address` |
+| The value a storage proof is for | `call` (a token balance) | `invalid storage proof for address` |
+| The data of a log | `getLogs` | `missing log for transaction` |
+| A field of a receipt among a block's receipts | `getLogs`, `getTransactionReceipt` | `receipts root mismatch for block` |
+| The hash of the block holding a transaction | `getTransactionReceipt` | `historical block does not match requested block` |
+| A field of an older block's header | `getLogs` | `block validation failed: hash mismatch or invalid block structure` |
+| The hash the history contract holds for an older block | `getLogs` | `invalid storage proof for address` (the history contract) |
+| A field of the newest block's header | any, at start | `failed local hash validation` |
+| The signature of a finality update | any, at start | `invalid sync committee signature` |
+| The participation of a finality update | any, at start | `insufficient participation` |
+| The state root a finality update names | any, at start | `invalid finality proof` |
+| The execution block a finality update names | any, at start | `invalid execution payload proof` |
+| A key of the sync committee the bootstrap names | any, at start | `invalid current sync committee proof` |
+| A key of the next sync committee an update names | any, at start | `invalid next sync committee proof` |
+
+A page is told `unavailable` in each case, in the wording every failed call has, and never the changed value; the
+host's own reply carries the refusal. A log left out of an answer is not noticed, which the table of methods says
+under `eth_getLogs` (a test asserts that limit). The receipt a page is given is the proven one:
+a field the server changes in the receipt it was asked for is not in the answer.
+
+## Measured against the chain
+
+`test/web3/e2e-gnosis-net-live.test.ts` (opt-in, `ORIVON_LIVE_ETH=1`) reads the live chain through a page's
+`GNOSIS_NET_0_1` handle in the real shell, on a Linux x64 desktop on a home connection, the default servers
+and a checkpoint fetched at the start. Each figure is the page's call from asking to answer, over four runs
+(the range is the fastest and slowest):
+
+| Call | Milliseconds | Notes |
+|---|---|---|
+| First read (fetch a checkpoint, start the client, sync) | 3700 to 4300 | The client waits for its sync inside the first call |
+| `chainId`, `blockNumber` | 60 to 110 | |
+| `getBalance`, `getTransactionCount` | 60 to 175 | |
+| `getCode` | 160 to 230 | |
+| `call` (`decimals()` of WXDAI) | 260 to 350 | |
+| `getLogs`, 41 blocks of WXDAI `Transfer` | 2200 to 4100 | About 430 logs, each found in a proven receipt |
+| `getLogs`, 1024 blocks of the postage stamp contract | 3100 to 5700 | 92 to 103 logs |
+| `getLogs`, 1024 blocks of WXDAI `Transfer` | no answer in 30 000 | The call's deadline passed in every run (`timeout`); the host goes on fetching receipts afterwards, and a read asked meanwhile waits behind it |
+| `getTransactionReceipt`, a transaction from those logs | 250 | Proven against its block's receipts root |
+| `sendRawTransaction`, signed for chain id 1 by a key that holds nothing | 185 to 205 | The server refuses; the page is told `invalid`, the send is made once, and the transaction's receipt is not given afterwards |
+
+The client cannot prove a transaction absent, so the receipt of the refused transaction is answered
+`unavailable`, never as a receipt. Nothing here was measured on Windows or macOS; `docs/planning/integrations-practice-tests.md` asks for those figures.
 
 ## Trust model
 
@@ -174,8 +238,9 @@ The nine methods the Swarm node calls, as the patched Helios 0.12.0 implements t
 - The build ran on one toolchain (rustc 1.98.1; the upstream tag pins 1.94.0 and its published
   package was built with that). A different compiler gives a different file: the recorded hash
   belongs to a toolchain version, which `orivon/README.md` names.
-- The blob price differs (above), and any other Gnosis-only EVM difference is unmeasured; an
-  `eth_call` of a contract that depends on one could answer differently from the chain.
+- Any Gnosis-only EVM difference beyond the blob price (made from the chain's own floor and update
+  fraction) is unmeasured; an `eth_call` of a contract that depends on one could answer differently
+  from the chain.
 - The weak subjectivity period is computed from the specification's formula and live validator
   totals, not read from a client. The 10 hour limit is that number rounded down.
 - The proof window of the execution servers is wide in range (32 to 750 blocks) and not

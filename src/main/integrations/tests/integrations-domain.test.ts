@@ -170,8 +170,8 @@ describe('the integrations domain: moving and switching', () => {
 })
 
 describe('the integrations domain: choosing an AI agent', () => {
-  const helper: Integration = { type: 'ai-agent', id: 'helper', name: 'Helper', entry: 'agent.html' }
-  const second: Integration = { type: 'ai-agent', id: 'second', name: 'Second', entry: 'agent.html' }
+  const helper: Integration = { type: 'ai-agent', id: 'helper', name: 'Helper', entry: 'agent.html', panel: 'panel.html' }
+  const second: Integration = { type: 'ai-agent', id: 'second', name: 'Second', entry: 'agent.html', panel: 'panel.html' }
   const SECOND = { id: 'https://other.example#second', key: 'ai-agent' }
 
   function withTwo (): IntegrationsService {

@@ -11,6 +11,7 @@ import { tabChoiceOfContents, tunnelForTab } from '../route/tab-tunnel.js'
 import { createChannelHub } from '../integration-host/channel-hub.js'
 import type { ChannelHub } from '../integration-host/channel-hub.js'
 import { integrationNotOff } from '../integration-host/integration-off.js'
+import { agentsOn } from '../integrations/agent-switch.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import { REACH_CLASS_BY_TYPE } from '../integrations/reach-tables.js'
 import type { SubsystemContext } from '../registry.js'
@@ -97,7 +98,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
       return declaration === undefined ? ctx.onTheFly?.declaredOf(principal) : { provides: hostCodesOf(declaration), uses: usesOf(declaration).map((use) => use.code) }
     },
     registry: standards.view,
-    mayRun: (principal) => integrationNotOff(ctx.integrations?.entries() ?? [], principal),
+    mayRun: (principal) => integrationNotOff(ctx.integrations?.entries() ?? [], principal, agentsOn()),
     strike: (principal, reason) => { strike(principal, reason) },
     backgroundEnded: (principal, failure) => { ctx.integrationHost?.lifetime.backgroundEnded(principal, failure) },
     accountDoor,

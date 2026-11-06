@@ -1,0 +1,134 @@
+// What the standards router and the providers it asks are made of: the context a provider is handed, what a provider is, who may answer a code, the
+// doors into the router and its options. Types only, so a provider imports them without the router.
+import type { Principal } from '../../broker/policy/principal.js'
+import type { RoutedStream, UseBudgets, UseCall, UseRouter } from '../../broker/use-contracts.js'
+import type { ProviderOutcomes } from '../../integrations/strikes.js'
+import type { CallContext, CallingPage } from '../../standards/call-context.js'
+import type { StandardRegistryView } from '../../standards/registry.js'
+import type { CallTracker } from './call-tracker.js'
+import type { Billing } from './who-pays.js'
+
+/**
+ * What a provider is handed with a call: how deep the chain is, when it must be over and a signal that fires when
+ * the answer is no longer wanted. It names neither the site nor whom the chain serves, nor the code as the page asked
+ * for it: a provider learns what its own call carries and nothing of what the person browses. A provider that makes a
+ * call of its own passes this as `parent`, and the router finds the rest.
+ */
+export interface ProviderContext {
+  readonly depth: number
+  readonly deadlineAt: number
+  readonly signal: AbortSignal
+}
+
+/**
+ * What the promise a provider returns resolves to for a function that streams its result, as an async generator's result does: each value it
+ * yields is an item and the value it returns is the final value. A plain value for such a function is an answer of the wrong shape, and so is an
+ * iterable for any other.
+ */
+export type ProviderStream = AsyncIterable<unknown, unknown, undefined>
+
+/**
+ * Something that answers calls of the codes it lists. It carries no connection level: how well connected an
+ * answer is comes from the connection levels the browser holds about the provider, never from the provider.
+ */
+export interface CodeProvider {
+  readonly id: string
+  /** The name the person sees. */
+  readonly name: string
+  /** Where it runs, in the person's words ("this computer"). */
+  readonly where: string
+  /** The module codes it answers, as the modules define them (never a profile). */
+  readonly codes: readonly string[]
+  /** For a keyed code, the namespaces or record types it serves; absent, every key. */
+  readonly keys?: readonly string[]
+  /** For a module code, the groups of its functions it answers (a node declared for a profile); a code not named here is answered in every group. */
+  readonly groups?: Readonly<Record<string, readonly string[]>>
+  /** How the person pays for its answers; absent, nothing the router needs to weigh. */
+  readonly billing?: Billing
+  /**
+   * For a metered group, what each call of this provider is counted for beyond what the request holds, in the unit of the group's meter: the instructions and
+   * framing a provider adds that the caller never sees (a program's own system prompt, a service's prompt for tools). A call that ends without the provider's
+   * report counts it besides the request's bound. Absent, nothing.
+   */
+  readonly meterOverhead?: number
+  call (code: string, fn: string, args: readonly unknown[], context: ProviderContext): Promise<unknown>
+}
+
+/** Who may answer a code. The table holds the person's order; the core's own providers are listed apart, so an integration cannot claim to be one. */
+export interface ProviderTable {
+  /** The providers of a module code in the person's order. `caller` is whoever the call is made as; a table may answer an integration's own choice for it. */
+  providersFor (code: string, caller?: Principal): readonly CodeProvider[]
+  /** The providers the browser itself registered for the module code, which answer its coreAnswered codes and groups. */
+  coreFor (code: string): readonly CodeProvider[]
+}
+
+export interface InternalCallOptions {
+  /** Whom the chain serves ("the load of bisq.eth"). When a `parent` is given, the parent's party wins and this is ignored. */
+  readonly onBehalfOf?: string
+  /** The web contents of the tab the work serves, when a tab caused it: a provider that asks the person asks on that tab. Ignored when a `parent` is given. */
+  readonly sender?: number
+  /** Work no tab caused: a provider that asks the person asks over the wallet's own page. Used with `sender` absent; ignored when a `parent` is given. */
+  readonly background?: true
+  /** Ask exactly this provider, with no fallback. */
+  readonly provider?: string
+  /**
+   * The call this one is made inside: the context a provider was handed, or a call context. One level deeper, with
+   * what is left of its deadline and never more than the function's own. A provider context the router did not hand
+   * out is refused `'invalid'`.
+   */
+  readonly parent?: CallContext | ProviderContext
+  /** Fires when the answer is no longer wanted. */
+  readonly signal?: AbortSignal
+}
+
+/** Whom a call serves, as the browser's own providers need it: the principal whose space the work happens in, and the party of the chain. */
+export interface ServedParties {
+  readonly caller: Principal
+  readonly onBehalfOf?: string
+  /** The page whose call starts the chain, when a page made it. */
+  readonly page?: CallingPage
+  /** The web contents of the page the chain serves, when a page started it. */
+  readonly sender?: number
+  /** Set when main made the call for work no tab caused (`InternalCallOptions.background`). */
+  readonly background?: true
+  /** Set when the call came through `callInternal`, which only main-process code can make: a caller's name alone never says so. */
+  readonly internal?: true
+}
+
+/** A `UseRouter` that carries streams, as this module's router always does. */
+export interface StreamingUseRouter extends UseRouter {
+  stream (call: UseCall, abandoned: AbortSignal): Promise<RoutedStream>
+}
+
+export interface StandardRouter extends StreamingUseRouter {
+  /**
+   * Whom a context this router handed out serves; undefined for any other. Only the browser's own providers are built with
+   * it, because a provider that learns the caller learns what the person browses: a provider the browser does not ship
+   * receives the context alone.
+   */
+  partiesOf (context: ProviderContext): ServedParties | undefined
+  /** A call by main-process code on the internal list; never reachable through `forBroker`. */
+  callInternal (principal: Principal, code: string, fn: string, args: readonly unknown[], options: InternalCallOptions): Promise<unknown>
+  /** `callInternal` for a function that streams its result, as `UseRouter.stream` is for a page; `options.signal` is the asker's. */
+  streamInternal (principal: Principal, code: string, fn: string, args: readonly unknown[], options: InternalCallOptions): Promise<RoutedStream>
+  /**
+   * Ends every call `principal` has in flight, streams included, as if its asker had left: each answers `closed`, and the provider
+   * working on it is told. Returns how many it ended. Calls made after this one are not affected.
+   */
+  cancelCallsOf (principal: Principal): number
+  /** The page-facing door, which holds nothing but `hasProvider`, `call` and `stream`. */
+  readonly forBroker: StreamingUseRouter
+}
+
+export interface StandardRouterOptions {
+  readonly registry: StandardRegistryView
+  readonly providers: ProviderTable
+  readonly now: () => number
+  readonly tracker?: CallTracker | undefined
+  /** Who hears which provider answered and which missed its deadline. Read at each call, because what keeps the record starts after the router. */
+  readonly outcomes?: (() => ProviderOutcomes | undefined) | undefined
+  /** The daily budgets of metered groups, read at each call because the broker that holds them starts after the router. */
+  readonly budgets?: (() => UseBudgets | undefined) | undefined
+  /** Whether a call may go on to a provider paid for request by request after one paid for by a plan could not answer; absent, it may not. */
+  readonly fallbackToPerRequest?: (() => boolean) | undefined
+}

@@ -91,6 +91,25 @@ export interface IntegrationScoreReading {
   readonly at?: string
 }
 
+/** What the scans before publishing did in this run, as a report states it: counts and fixed words only, never a path, a content id or a match. */
+export interface PublishScanReading {
+  readonly scans: number
+  readonly files: number
+  readonly bytes: number
+  /** Scans that found nothing a person must answer for. */
+  readonly clean: number
+  /** Scans that found a blocking finding, so a sheet was shown. */
+  readonly blocked: number
+  /** Scans a bound cut short, or that could not read a file. */
+  readonly incomplete: number
+  /** Asked to scan and could not, by fixed reason. */
+  readonly notScanned: Readonly<Record<string, number>>
+  /** Findings by kind. */
+  readonly findings: Readonly<Record<string, number>>
+  /** The sheet's answers by fixed word, and answers kept from before. */
+  readonly answers: Readonly<Record<string, number>>
+}
+
 /** One model connection, as a report states it: kinds, counts and fixed words, never a name, an address, a key or what was asked. */
 export interface ModelReading {
   /** The kind of service it speaks to, such as `openai-compatible`. */
@@ -139,6 +158,32 @@ export interface AppSocketReading {
 /** The most apps a report lists: the ones holding the most. */
 export const REPORTED_APPS = 8
 
+/**
+ * What one holder has spent of a metered group today against what it may: the standard's code and group and who holds the grant
+ * as a kind, never an origin or an integration, and never what a call asked or answered.
+ */
+export interface MeteredReading {
+  readonly kind: 'site' | 'integration' | 'extension'
+  readonly code: string
+  readonly group: string
+  readonly used: number
+  /** The daily budget, or null when the holder's grant of the group has gone. */
+  readonly budget: number | null
+  readonly refused: number
+}
+
+/** The most metered groups a report lists: the ones refused most, then spent most. */
+export const REPORTED_METERED = 8
+
+/** The groups that counted a call or refused one today. A group nobody used says nothing about why another ran out. */
+export function meteredReadings (readings: readonly MeteredReading[]): MeteredReading[] {
+  return readings
+    .filter(({ used, refused }) => used > 0 || refused > 0)
+    .sort((a, b) => b.refused - a.refused || b.used - a.used)
+    .slice(0, REPORTED_METERED)
+    .map(({ kind, code, group, used, budget, refused }) => ({ kind, code, group, used, budget, refused }))
+}
+
 /** The apps that hold anything, the fullest first. An idle app says nothing about why another ran out. */
 export function appSocketReadings (usages: readonly AppSocketReading[]): AppSocketReading[] {
   return usages
@@ -146,6 +191,14 @@ export function appSocketReadings (usages: readonly AppSocketReading[]): AppSock
     .sort((a, b) => b.open - a.open || b.inFlight - a.inFlight)
     .slice(0, REPORTED_APPS)
     .map(({ open, inFlight, allowance }) => ({ open, inFlight, allowance }))
+}
+
+/** The AI agent as a report states it: the Settings switch, the declaration id of the agent in use, whether a panel of it is open, and how its work last ended. Never what it was asked or answered. */
+export interface AgentReading {
+  readonly switchOn: boolean
+  readonly inUse: string | null
+  readonly panelOpen: boolean
+  readonly lastEnd: { readonly by: 'stop' | 'switch-off', readonly calls: number, readonly secondsAgo: number } | null
 }
 
 export interface DiagnosticsFacts {
@@ -185,12 +238,15 @@ export interface DiagnosticsFacts {
     readonly tunnels: { readonly tabs: { readonly nym: number, readonly socks5: number, readonly direct: number, readonly integration: number } }
     readonly extensions: readonly ExtensionReading[]
     readonly appSockets: readonly AppSocketReading[]
+    readonly metered: readonly MeteredReading[]
+    readonly aiAgent: AgentReading
     readonly settings: Readonly<Record<string, string | boolean>>
   }
   readonly networks: readonly NetworkReading[]
   readonly integrationScores: readonly IntegrationScoreReading[]
   readonly models: readonly ModelReading[]
   readonly webFetch: WebFetchReading
+  readonly publishScan: PublishScanReading
   readonly crashes: readonly CrashRecord[]
   /** The failures noted in this run, newest first. */
   readonly problems: readonly ProblemNote[]
@@ -220,6 +276,8 @@ export interface Diagnostics {
   readonly models: readonly ModelReading[]
   /** The pages read for integrations: which websites, by whom, how each read ended and how many bytes. */
   readonly webFetch: WebFetchReading
+  /** What the scans before publishing found and what the person answered, as counts. */
+  readonly publishScan: PublishScanReading
   readonly recentCrashes: ReadonlyArray<{ readonly kind: CrashKind, readonly at: string, readonly process: string, readonly reason: string, readonly exitCode: number | null }>
   /** What Orivon noticed go wrong in this run and showed the person, in the words it showed, with a short reason code. */
   readonly problems: readonly ProblemNote[]
@@ -256,6 +314,19 @@ function groupProcesses (readings: readonly ProcessReading[]): Diagnostics['proc
   return [...groups].map(([type, { count, kb }]) => ({ type, count, memoryMb: Math.round(kb / 1024) }))
 }
 
+const counted = (record: Readonly<Record<string, number>>): Record<string, number> => Object.fromEntries(Object.entries(record).filter(([, count]) => Number.isFinite(count)))
+
+/** The scan reading, restated field by field: a reader that knows more cannot put it in a report. */
+function publishScanStated ({ scans, files, bytes, clean, blocked, incomplete, notScanned, findings, answers }: PublishScanReading): PublishScanReading {
+  return { scans, files, bytes, clean, blocked, incomplete, notScanned: counted(notScanned), findings: counted(findings), answers: counted(answers) }
+}
+
+/** The agent's fields and no others, so a reader that knows more cannot put it in a report. */
+function agentSummary (reading: AgentReading): AgentReading {
+  const { switchOn, inUse, panelOpen, lastEnd } = reading
+  return { switchOn, inUse, panelOpen, lastEnd: lastEnd === null ? null : { by: lastEnd.by, calls: lastEnd.calls, secondsAgo: lastEnd.secondsAgo } }
+}
+
 export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterReading): Diagnostics {
   const features = gpuFeaturesOf(facts.gpuStatus)
   const devices = gpuDevicesOf(facts.gpuInfo)
@@ -274,11 +345,12 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     },
     displays: facts.displays.map((display) => ({ width: display.width, height: display.height, scale: display.scaleFactor })),
     processes: groupProcesses(facts.processes),
-    browser: facts.browser,
+    browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent) },
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
     models: facts.models.map(({ kind, billing, local, models, state, reason, calls, outcomes, inputTokens, outputTokens }) => ({ kind, billing, local, models, state, reason, calls, outcomes: { ...outcomes }, inputTokens, outputTokens })),
     webFetch: { answers: { ...facts.webFetch.answers }, reads: facts.webFetch.reads.map(({ caller, origin, reads, outcomes, bytes }) => ({ caller, origin, reads, outcomes: { ...outcomes }, bytes })) },
+    publishScan: publishScanStated(facts.publishScan),
     recentCrashes: newest(facts.crashes, RECENT_CRASHES).map(({ kind, at, process, reason, exitCode }) => ({ kind, at, process, reason, exitCode })),
     problems: facts.problems
   }

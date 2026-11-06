@@ -1,0 +1,40 @@
+// Registered in `../shell/shell-installers.ts`: seats the Settings switch for AI agents once the settings exist, and starts the
+// agent's panel over the registry, the host pool and the standards' router. Without them there is nothing to start.
+import { setAgentReader } from '../diagnostics/agent-hook.js'
+import { closePanelsOf } from '../integration-host/panel-view.js'
+import { agentSwitchChanged, seatAgentSwitch } from '../integrations/agent-switch.js'
+import type { ShellInstaller } from '../shell/shell-installers.js'
+import { createAgentPanel } from './agent-panel.js'
+import { createAgentWork } from './agent-work.js'
+
+export const installAgentPanel: ShellInstaller = {
+  name: 'agent-panel',
+  install: (_app, services, ctx) => {
+    const { settings } = services
+    seatAgentSwitch({ get: () => settings.get('ai.agent'), set: (on) => { settings.set('ai.agent', on) } })
+    settings.onChange(({ key }) => { if (key === 'ai.agent') agentSwitchChanged() })
+    // Hosts and rows were settled while the switch read off: settle them again with what the person left it at.
+    agentSwitchChanged()
+    const { integrations, integrationHost, standards, routes } = ctx
+    if (integrations === undefined || integrationHost === undefined || standards === undefined || routes === undefined) return
+    const work = createAgentWork({
+      cancelCalls: (principal) => standards.router.cancelCallsOf(principal),
+      closePanels: closePanelsOf,
+      sleepHost: async (principal) => { await integrationHost.sleep(principal) },
+      now: Date.now,
+      log: (message) => { console.warn(message) }
+    })
+    const panel = createAgentPanel({
+      integrations,
+      windows: () => services.windows.all().filter((entry) => !entry.window.isDestroyed()),
+      start: async (principal) => await integrationHost.start(principal),
+      tunnelOf: (target) => routes.controller.tunnelOf(target),
+      work
+    })
+    setAgentReader(() => {
+      const facts = panel.reading()
+      const { lastEnd } = facts
+      return { ...facts, lastEnd: lastEnd === null ? null : { by: lastEnd.by, calls: lastEnd.calls, secondsAgo: Math.max(0, Math.round((Date.now() - lastEnd.at) / 1000)) } }
+    })
+  }
+}
