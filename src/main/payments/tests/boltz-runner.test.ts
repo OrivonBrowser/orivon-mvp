@@ -23,7 +23,7 @@ const RUNAWAY_TICKS = 200
  * A runner over the Boltz executor and the rig's world. `tick` runs at every wait between polls, as the world moves on. `now` is the runner's
  * clock; `hold` stops the runner at its first step on a signed lockup, as a browser closed before the first send leaves it.
  */
-function runnerOver (r: Rig, dir: string, options: { live: boolean, tick: (n: number) => void, now?: () => number, hold?: true }): PaymentRunner {
+function runnerOver (r: Rig, dir: string, options: { live: boolean, tick: (n: number) => void, now?: () => number, hold?: true, log?: (message: string) => void }): PaymentRunner {
   const real = r.executor()
   const executor = options.hold === true ? { ...real, advance: async (state: LegState) => { runner.stop(); return state } } : real
   let ticks = 0
@@ -38,7 +38,7 @@ function runnerOver (r: Rig, dir: string, options: { live: boolean, tick: (n: nu
     tabIsLive: () => options.live,
     now: options.now ?? (() => NOW),
     delay: async () => { ticks += 1; options.tick(ticks); if (ticks > RUNAWAY_TICKS) runner.stop(); await Promise.resolve() },
-    log: () => {}
+    log: options.log ?? (() => {})
   })
   return runner
 }
@@ -217,6 +217,36 @@ describe('a Lightning payment through Boltz, carried by the runner', () => {
     expect(stored(dir).legs[0]?.state).toBe('refunded')
     expect(r.w.refundPayers).toEqual([BACKGROUND, BACKGROUND, BACKGROUND])
     expect(hexToBytes(stored(dir).legs[0]?.held?.signedHex ?? '').length).toBeGreaterThan(0)
+  })
+})
+
+describe('a refund that falls due while the file of swaps cannot be read', () => {
+  it('is refused in words that name the file, is logged for a report, and is signed once the file can be read again', async () => {
+    const r = rig()
+    const dir = dirOf()
+    const first = runnerOver(r, dir, { live: true, tick (n) { if (n === 1) mine(r); if (n === 2) r.w.tip = TIMEOUT } })
+    r.w.refundAnswer = 'cancel'
+    const begun = first.begin(await planOf(r))
+    await first.settled()
+    expect(stored(dir).legs[0]?.state).toBe('refund-pending')
+    const swap = r.w.kept
+    r.w.kept = undefined
+    r.w.blocked = 'the swaps file could not be read: EBUSY'
+    r.w.refundAnswer = 'sign'
+    const logged: string[] = []
+    const second = runnerOver(r, dir, { live: false, tick () {}, log: (message) => { logged.push(message) } })
+    second.resume()
+    await second.settled()
+    expect(stored(dir).legs[0]?.state).toBe('refund-pending')
+    expect(second.problems()).toMatchObject([{ reason: 'check-failed' }])
+    expect(logged.join('\n')).toContain('could not be read or set aside')
+    expect(logged.join('\n')).not.toContain('not consistent')
+    expect(r.w.refundSigns).toBe(1)
+    r.w.kept = swap
+    r.w.blocked = undefined
+    expect(second.askAgain(begun.ok ? begun.id : '')).toBe(true)
+    await second.settled()
+    expect(stored(dir).legs[0]?.state).toBe('refunded')
   })
 })
 

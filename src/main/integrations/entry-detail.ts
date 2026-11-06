@@ -49,6 +49,8 @@ export interface DetailFacts {
   readonly approvedDevices?: (principal: Principal) => readonly string[]
   /** Whether an installed Account answered another key for an address it gave before. */
   readonly keyChanged?: (principal: Principal) => boolean
+  /** Why the newer version of a site is not applied, when a record this version of Orivon cannot read holds its integrations back. */
+  readonly updateHeldBack?: (origin: string) => string | undefined
 }
 
 export interface DetailProvides {
@@ -124,7 +126,8 @@ export interface EntryDetail {
   readonly grants: readonly DetailGrant[]
   readonly uses: readonly DetailUse[]
   readonly usedBy: readonly DetailSite[]
-  readonly update: { readonly hash?: string, readonly installedAt: number }
+  /** `heldBack`: why a newer version of the site is not applied, when it is not. */
+  readonly update: { readonly hash?: string, readonly installedAt: number, readonly heldBack?: string }
   readonly privateWindows: { readonly settable: boolean, readonly allowed: boolean, readonly words: string }
   /** Why Orivon turned this integration off; set, the page shows no switch. */
   readonly turnedOffByOrivon?: string
@@ -310,6 +313,7 @@ export function entryDetail (request: DetailRequest): EntryDetail | undefined {
   const provides = providesOf(rows)
   const codes = provides.find((line) => line.label === 'Codes')?.values ?? []
   const revoked = facts.revocationOf?.(first)
+  const heldBack = first.builtIn || first.origin === undefined ? undefined : facts.updateHeldBack?.(first.origin)
   return {
     id,
     name: first.name,
@@ -327,7 +331,7 @@ export function entryDetail (request: DetailRequest): EntryDetail | undefined {
     grants: grantsOf(first, grant, facts),
     uses: usesOf(first, all, grant, facts.titleOf),
     usedBy: rows.every((row) => row.state === 'off') ? [] : sitesUsing(provided, facts.siteGrants()),
-    update: { ...(first.declarationHash === undefined ? {} : { hash: first.declarationHash }), installedAt: first.installedAt },
+    update: { ...(first.declarationHash === undefined ? {} : { hash: first.declarationHash }), installedAt: first.installedAt, ...(heldBack === undefined ? {} : { heldBack }) },
     privateWindows: { settable: first.type !== 'payment' && first.type !== 'extension', allowed: allowedInPrivateWindows(first), words: first.widget === undefined ? privateWindowsWords(first) : WIDGET_PRIVATE },
     ...(revoked === undefined ? {} : { turnedOffByOrivon: revoked }),
     removable: !first.builtIn

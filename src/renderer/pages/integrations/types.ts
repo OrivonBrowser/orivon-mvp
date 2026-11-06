@@ -211,7 +211,7 @@ export interface EntryDetail {
   readonly grants: readonly DetailGrant[]
   readonly uses: readonly DetailUse[]
   readonly usedBy: ReadonlyArray<{ readonly site: string, readonly grantedAt: number }>
-  readonly update: { readonly hash?: string, readonly installedAt: number }
+  readonly update: { readonly hash?: string, readonly installedAt: number, readonly heldBack?: string }
   readonly privateWindows: { readonly settable: boolean, readonly allowed: boolean, readonly words: string }
   readonly turnedOffByOrivon?: string
   readonly removable: boolean
