@@ -306,3 +306,7 @@ cleared one kind at a time (`ruleSettings.set`), and the answer is `saved`, `inv
 a fee limit of zero, a protocol no facilitator offers) or `not-saved`; nothing changes unless it is `saved`. A fee limit is always in dollars with up
 to two decimals and above zero, because a limit of zero would break every route (a transfer always costs something) and the rule fails closed.
 A private session has no stored rules and sets none: payments are not available there.
+
+**A Boltz lockup the runner lets go has its swap settled** (`executors/boltz.ts`'s `release`). The runner lets a leg go when its payment is dismissed or nothing of it was sent. Orivon no longer
+refunds such a lockup, and a kept swap that stays unsettled is, by the rule of the swap file, a record it never drops to make room, and one its watch reads the chain for again at every launch. The swap is
+settled once, as `settle` is idempotent, so the call on every release of the leg, from either side of a dismissal, costs nothing.
