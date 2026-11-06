@@ -21,6 +21,8 @@ export interface SchemeRoutingDeps<W> {
   readonly chooseApp: (window: W, question: Parameters<LinkRouting<W>['choose']>[1], apps: readonly AppLinkOption[], tab: PromptingTab) => Promise<LinkAnswer>
   /** Draws "make this app your default". True only when the person agreed. */
   readonly confirmDefault: (tab: PromptingTab, question: { scheme: string, origin: string, replaces?: string | undefined }) => Promise<boolean>
+  /** Draws a notice in the tab saying why a choice was not kept. Without it a refusal is only logged. */
+  readonly tell?: ((tab: PromptingTab, words: string) => Promise<void>) | undefined
   /** Shows the app's tab in front, opening one when it has none. */
   readonly showApp: (origin: string, from: PromptingTab | undefined) => void
   /** The rows of the registry of integrations, which say whether a built-in holds a scheme. Without them no built-in takes a link. */
@@ -43,6 +45,9 @@ export interface SchemeHost {
   isHandler: (origin: string, scheme: string) => Promise<boolean>
 }
 
+/** What the person is told when the app they picked for a kind of link could not be kept as the one for it. */
+const notKept = (scheme: string, words: string): string => `Orivon could not keep that app as the one for ${scheme} links, so it asks again next time. ${words}`
+
 export function createSchemeRouting<W> (deps: SchemeRoutingDeps<W>): { routing: LinkRouting<W>, host: SchemeHost } {
   const { apps, choices, queue } = deps
 
@@ -61,7 +66,11 @@ export function createSchemeRouting<W> (deps: SchemeRoutingDeps<W>): { routing: 
       return chosen !== undefined && among.some((app) => app.origin === chosen) ? chosen : undefined
     },
     choose: async (window, question, among, tab) => await deps.chooseApp(window, question, among, tab),
-    remember: (scheme, origin) => { choices.set(scheme, origin) },
+    remember: (scheme, origin) => {
+      const refused = choices.set(scheme, origin)
+      return refused === undefined ? undefined : notKept(scheme, refused.refused)
+    },
+    tell: deps.tell,
     open: (origin, url, from) => {
       const scheme = askableScheme(url)
       if (scheme === null || url.length > MAX_ROUTED_URL_LENGTH) return
@@ -104,8 +113,20 @@ export function createSchemeRouting<W> (deps: SchemeRoutingDeps<W>): { routing: 
       if (state.prompting) return false
       state.prompting = true
       try {
+        // Before the question: a choice that a file of the registry would not keep is not offered.
+        const refused = choices.refusalOf(scheme, origin)
+        if (refused !== undefined) {
+          await deps.tell?.(tab, notKept(scheme, refused.refused))
+          return false
+        }
         const agreed = await deps.confirmDefault(tab, { scheme, origin, replaces: current })
-        if (agreed) choices.set(scheme, origin)
+        if (agreed) {
+          const unkept = choices.set(scheme, origin)
+          if (unkept !== undefined) {
+            await deps.tell?.(tab, notKept(scheme, unkept.refused))
+            return false
+          }
+        }
         return agreed
       } catch {
         return false

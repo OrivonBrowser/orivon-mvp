@@ -17,6 +17,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { accountSpecificQuestion } from '../../src/main/consent/account-specific-words.js'
 import { codeGrantQuestion } from '../../src/main/consent/code-grant-words.js'
+import { NEEDS_SETUP_WORDS, noticeSpec } from '../../src/main/wallet/wallet-notice.js'
 import type { CodeGrantContent, WalletAdditions } from '../../src/main/consent/code-grant-words.js'
 import { askUseTracked, closeSiteInfo, openSiteInfo, registerBareSite, startAppServer } from '../integrations/use-support.js'
 import { verifierListening } from '../integrations/code-support.js'
@@ -283,4 +284,32 @@ for (const scheme of SCHEMES) {
       }
     }, QA_TEST_TIMEOUT_MS)
   }
+
+  it(`the notice a site is shown when the Account it asked to sign with needs setup says the request was not carried out and points to the Integrations page (${scheme})`, async () => {
+    const { app } = await launchShell({ scheme })
+    try {
+      await stubNativeDialogs(app)
+      await runPhase('visual state of the notice for an Account that needs setup', async (check) => {
+        await askDevQuestion(app, noticeSpec('needs-setup', 'https://shop.example'))
+        const panel = await waitQuestion(app)
+        await panel.waitForSelector('.q:not(.arming)')
+        const said = await readQuestion(panel)
+        check('the message says the request was not carried out and the detail points to the Integrations page', said.message === NEEDS_SETUP_WORDS && said.detail.includes('Integrations page'), JSON.stringify(said))
+        check('the buttons are Close and Open Integrations, and neither asks for a second press', [...said.buttons].sort().join('|') === 'Close|Open Integrations' && said.doubleNote === '', JSON.stringify(said.buttons))
+        const fit = await panelFits(panel)
+        check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
+        await state(check, app, `wallet-needs-setup-notice-${scheme}`, {
+          expected: 'A small question panel floats under the address pill at the left of the window, over the new tab page. Its first line, small and bold, reads "https://shop.example". Under it, in bold, "An Account this site asked to use needs setup, so its request was not carried out." Under that, one grey sentence "Open the Integrations page and read the row of the Account to see why." At the bottom right sit two buttons: a plain Close and, to its right, a filled accent button Open Integrations with a focus ring. Neither asks for a second press, and nothing is cut or scrolled.',
+          action: 'Asked the panel the notice a site is shown when the Account it asked to sign with needs setup, through the test hook.',
+          pointer: 'keep',
+          ignore: [FIXTURE_ADDRESS]
+        })
+        await answerQuestion(app, 'Close')
+        expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
+        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
 }

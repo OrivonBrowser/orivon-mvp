@@ -5,6 +5,7 @@ import { BUILTIN_PROTOCOLS, BUILTIN_ADDRESSES } from '../../protocols/builtin.js
 import { namespacesOf } from '../../protocols/protocol.js'
 import { BUILTIN_ROW_IDS, rowNameOf } from '../../protocols/resolution/load-order.js'
 import type { LoadStep, LoadSteps } from '../../protocols/resolution/progress.js'
+import type { FetchRoute } from '../../protocols/verifier-host/protocol.js'
 import { RESOLVER_TITLES } from '../../protocols/resolution/records.js'
 import type { LoadReading } from '../diagnostics/diagnostics-facts.js'
 
@@ -25,6 +26,7 @@ type Listener = (steps: LoadSteps) => void
 interface Kept {
   readonly host: string
   readonly partition: string
+  readonly route: FetchRoute
   readonly steps: LoadSteps
   /** When main was told the load ended; absent while it goes. */
   readonly endedAt?: number
@@ -50,15 +52,15 @@ export class LoadProgressStore {
 
   constructor (private readonly now: () => number = Date.now) {}
 
-  /** The latest message of the load of `host` in `partition`, as the verifier host sent it and main checked it. */
-  record (host: string, partition: string, steps: LoadSteps): void {
-    const key = keyOf(host, partition)
+  /** The latest message of the load of `host` in `partition` over `route`, as the verifier host sent it and main checked it. */
+  record (host: string, partition: string, route: FetchRoute, steps: LoadSteps): void {
+    const key = keyOf(host, partition, route)
     this.forgetExpired()
     const before = this.kept.get(key)
     // A message of an earlier load, or one that follows the end of this one, is late: the screen never goes back.
     if (before !== undefined && (steps.startedAt < before.steps.startedAt || (steps.startedAt === before.steps.startedAt && before.endedAt !== undefined))) return
     this.kept.delete(key)
-    this.kept.set(key, { host, partition, steps, ...(steps.ended !== undefined && { endedAt: this.now() }) })
+    this.kept.set(key, { host, partition, route, steps, ...(steps.ended !== undefined && { endedAt: this.now() }) })
     for (const oldest of this.kept.keys()) {
       if (this.kept.size <= MAX_KEPT_LOADS) break
       this.kept.delete(oldest)
@@ -67,24 +69,24 @@ export class LoadProgressStore {
     for (const listener of [...this.listeners.get(key) ?? []]) tell(listener, steps)
   }
 
-  /** The steps kept for the load of `host` in `partition`, while it goes and for `KEPT_AFTER_END_MS` after it ended. */
-  latest (host: string, partition: string): LoadSteps | undefined {
+  /** The steps kept for the load of `host` in `partition` over `route`, while it goes and for `KEPT_AFTER_END_MS` after it ended. */
+  latest (host: string, partition: string, route: FetchRoute): LoadSteps | undefined {
     this.forgetExpired()
-    return this.kept.get(keyOf(host, partition))?.steps
+    return this.kept.get(keyOf(host, partition, route))?.steps
   }
 
   /**
-   * Tells `listener` the steps kept now for `host` in `partition`, if any, and each message after; returns the unsubscribe. The steps kept
+   * Tells `listener` the steps kept now for `host` in `partition` over `route`, if any, and each message after; returns the unsubscribe. The steps kept
    * are told once the caller has the unsubscribe in hand (a microtask later), so a listener may call it on the first steps it is told.
    */
-  onLoadProgress (host: string, partition: string, listener: Listener): () => void {
-    const key = keyOf(host, partition)
+  onLoadProgress (host: string, partition: string, route: FetchRoute, listener: Listener): () => void {
+    const key = keyOf(host, partition, route)
     const set = this.listeners.get(key) ?? new Set<Listener>()
     this.listeners.set(key, set)
     set.add(listener)
-    if (this.latest(host, partition) !== undefined) {
+    if (this.latest(host, partition, route) !== undefined) {
       queueMicrotask(() => {
-        const kept = set.has(listener) ? this.latest(host, partition) : undefined
+        const kept = set.has(listener) ? this.latest(host, partition, route) : undefined
         if (kept !== undefined) tell(listener, kept)
       })
     }
@@ -100,14 +102,14 @@ export class LoadProgressStore {
    */
   failRunning (): void {
     const elapsed = (steps: LoadSteps): number => Math.max(0, this.now() - steps.startedAt)
-    for (const { host, partition, steps } of [...this.kept.values()]) {
+    for (const { host, partition, route, steps } of [...this.kept.values()]) {
       if (steps.ended !== undefined) continue
       const stopped = steps.steps.map((step): LoadStep => {
         if (step.state !== 'running') return step
         const { fraction: _fraction, ...rest } = step
         return { ...rest, state: 'failed', detail: 'stopped', endedMs: Math.max(step.startedMs, elapsed(steps)) }
       })
-      this.record(host, partition, { ...steps, steps: stopped, ended: 'failed' })
+      this.record(host, partition, route, { ...steps, steps: stopped, ended: 'failed' })
     }
   }
 
@@ -124,8 +126,8 @@ export class LoadProgressStore {
   }
 }
 
-/** Host names and partitions hold no space, so a space cannot join two pairs into one key. */
-const keyOf = (host: string, partition: string): string => `${host} ${partition}`
+/** Host names, partitions and routes hold no space, so a space cannot join two triples into one key. */
+const keyOf = (host: string, partition: string, route: FetchRoute): string => `${host} ${partition} ${route}`
 
 function tell (listener: Listener, steps: LoadSteps): void {
   try {
@@ -138,9 +140,9 @@ function tell (listener: Listener, steps: LoadSteps): void {
 const store = new LoadProgressStore()
 
 /** Keeps what the verifier host said of a load. */
-export const recordLoadProgress = (host: string, partition: string, steps: LoadSteps): void => { store.record(host, partition, steps) }
-/** The steps of the load of `host` in `partition`, now and as they change: what the loading screen draws. Returns the unsubscribe. */
-export const onLoadProgress = (host: string, partition: string, listener: Listener): (() => void) => store.onLoadProgress(host, partition, listener)
+export const recordLoadProgress = (host: string, partition: string, route: FetchRoute, steps: LoadSteps): void => { store.record(host, partition, route, steps) }
+/** The steps of the load of `host` in `partition` over `route`, now and as they change: what the loading screen draws. Returns the unsubscribe. */
+export const onLoadProgress = (host: string, partition: string, route: FetchRoute, listener: Listener): (() => void) => store.onLoadProgress(host, partition, route, listener)
 /** Ends the loads still going as failed: the verifier host that ran them is gone. */
 export const failRunningLoads = (): void => { store.failRunning() }
 /** The last loads that ended, in a report's words. */

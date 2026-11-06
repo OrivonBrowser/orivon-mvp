@@ -304,7 +304,7 @@ describe('NAMES_0_1', () => {
 
   it('knows the record types a site can be loaded from, and the ddoc one, and no other', () => {
     expect(result(1, { records: [{ type: 'gopher', value: 'x' }] })).toBe(false)
-    for (const type of ['contentHash', 'ipfs', 'bzz', 'arw', 'magnet', 'https', 'http', 'ddoc']) {
+    for (const type of ['contentHash', 'ipfs', 'bzz', 'arw', 'magnet', 'ethfs', 'https', 'http', 'ddoc']) {
       expect(result(0, { records: [{ type, value: 'x' }] }), type).toBe(true)
     }
   })

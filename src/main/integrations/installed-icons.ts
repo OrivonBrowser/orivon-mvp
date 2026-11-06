@@ -5,7 +5,7 @@ import { INTEGRATION_LIMITS } from '../../contracts/index.js'
 import type { Integration } from '../../contracts/index.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { MARK_IDS } from './builtins/marks.js'
-import { builtInNamesOf, takesBuiltInPlace, vetIcon } from './icon-vetting.js'
+import { type BuiltInNames, builtInNamesOf, takesBuiltInPlace, vetIcon } from './icon-vetting.js'
 import type { IconVerdict } from './icon-vetting.js'
 import type { FetchedBundle, IntegrationBundles } from './integration-bundles.js'
 
@@ -37,8 +37,8 @@ export function createInstalledIcons (bundles: Pick<IntegrationBundles, 'pinnedH
     return verdict
   }
 
-  const namesOf = (entries: readonly IntegrationEntry[]): ReadonlySet<string> => builtInNamesOf(entries.filter((entry) => entry.builtIn), MARK_IDS)
-  const drawn = (verdict: IconVerdict | undefined, name: string, builtIns: ReadonlySet<string>): string | undefined =>
+  const namesOf = (entries: readonly IntegrationEntry[]): BuiltInNames => builtInNamesOf(entries.filter((entry) => entry.builtIn), MARK_IDS)
+  const drawn = (verdict: IconVerdict | undefined, name: string, builtIns: BuiltInNames): string | undefined =>
     verdict?.ok === true && !takesBuiltInPlace(name, verdict.digest, builtIns) ? verdict.url : undefined
 
   return {

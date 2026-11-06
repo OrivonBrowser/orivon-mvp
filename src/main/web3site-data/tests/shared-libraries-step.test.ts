@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { A, NOTHING_NAMED, asBytes, cleanRigs, entryOf, filesOf, hashOf, indexWithRoom, rig } from '../../libraries/tests/store-rig.js'
+import type { Integration } from '../../../contracts/index.js'
+import { keysOf } from '../../../integrations/registry-model.js'
+import { installed, seeded } from '../../integrations/tests/support.js'
+import { A, NOTHING_NAMED, asBytes, cleanRigs, entryOf, filesOf, hashOf, indexOf, indexWithRoom, rig } from '../../libraries/tests/store-rig.js'
 import { deleteSiteData } from '../delete-site-data.js'
 import { sharedLibrariesStep } from '../integration-steps.js'
 
@@ -22,7 +25,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const REGISTRY = { entries: () => [], privateSession: false, holdsUnreadable: () => false }
+const REGISTRY = { entries: () => [], privateSession: false, holdsUnreadable: () => false, blockedFiles: () => [] }
 
 /** A list a few hundred bytes short of the size this build reads, whose only entry is used by the site and holds a key this build does not know that names another copy, with 40 more copies beside it. */
 function fullList () {
@@ -71,5 +74,24 @@ describe('a Delete whose shared-library list has no room to protect what droppin
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const step = sharedLibrariesStep({ integrations: () => REGISTRY, libraries: () => ({ forgetSite: async () => { throw new Error('the disk would not take it') }, list: () => [] }), chosen: [], named: new Set(), spared: () => {} })
     expect(await deleteSiteData({ refusals: [], steps: [step] }, A)).toEqual({ ok: false, failed: ['shared libraries'] })
+  })
+})
+
+describe('a Delete while a file of the registry cannot be used', () => {
+  it('keeps the site among the users of a copy an installed library keeps, and takes it out of the users of every other copy, whatever the question named', async () => {
+    const made = rig()
+    made.put('library copy')
+    made.put('copy no library keeps')
+    made.index(indexOf([entryOf('library copy'), entryOf('copy no library keeps')]))
+    const store = made.start({ named: NOTHING_NAMED })
+    const adder = { type: 'library', id: 'adder', name: 'Shared adder', library: 'lib.add@1.0.0', module: 'lib/add.wasm', hash: hashOf('library copy') } as unknown as Integration
+    const entries = seeded(installed(adder, keysOf(adder)[0] ?? '', A))
+    const registry = { entries: () => entries, privateSession: false, holdsUnreadable: () => false, blockedFiles: () => ['builtins.json' as const] }
+    const spared = vi.fn()
+    await sharedLibrariesStep({ integrations: () => registry, libraries: () => store, chosen: [`${A}#adder`], named: new Set([`${A}#adder`]), spared }).run(A)
+    // The copy no library keeps goes with the site; the library's copy stays with it.
+    expect(store.list().map((row) => [row.sha256, row.usedBy])).toEqual([[hashOf('library copy'), [A]]])
+    expect(made.wasm()).toEqual(filesOf('library copy'))
+    expect(spared).not.toHaveBeenCalled()
   })
 })

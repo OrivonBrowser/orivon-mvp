@@ -188,6 +188,10 @@ second Delete finds no principal that kept anything. Clearing Cached files under
 sites' and integrations' files included, and the Delete says so. The version of the site the person kept the old one of is forgotten only when no
 integration of the site stays (`releaseIfLast`, below).
 
+When the wallet cannot read its connections file the wallet step is not named as failed: `Connections.forget` and `forgetPrincipals` write the forget down, forget the
+address choices at once and throw `ConnectionsOwed`, and the Delete says in `CONNECTIONS_OWED_DELETE_WORDS` what went and that the rest is made at the first start that reads the file; a forget
+that could not be written down is `CONNECTIONS_NOT_READ_WORDS`, with the way out (set the file aside, then delete again). Neither is offered a Try again.
+
 Two things a kept integration uses are filed under the site's origin and not its own, and the plan gives them back. The list a dashboard
 in use reads is a code grant of the site's origin, which `Broker.forgetOrigin` takes with the rest, so a dashboard that is still
 installed and in use is granted it again after the removals (`restoreListGrant`, the grant that choosing the dashboard gives), when the

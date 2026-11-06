@@ -41,6 +41,8 @@ function context (): PageContext {
     blocked: state.blocked,
     asides: state.asides,
     sparedKeys: state.sparedKeys,
+    keysBlocked: state.keysBlocked,
+    keyAsides: state.keyAsides,
     version: state.version,
     request: async <T>(type: string, body?: object) => await state.request<T>(type, body),
     openPage: (page, path) => { void state.openPage(page, path) },

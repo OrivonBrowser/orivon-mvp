@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
-import { MAX_KEPT_PER_OWNER, createUploadStore, plainReason } from '../ethfs-uploads.js'
+import { MAX_KEPT_PER_OWNER, createUploadStore, plainReason, unsignedReason } from '../ethfs-uploads.js'
 import type { UploadStart, UploadWire } from '../ethfs-uploads.js'
 
 const POINTER = '0x0000000000000000000000000000000000000001'
 const OWNER = 'https://bisq.eth\n'
+const SIGNER = '1:0x9858effd232b4033e47d90003d41ec34ecaeda94'
+const coded = (code: string): Error => Object.assign(new Error(code), { code })
 
-function rig (wire: Partial<UploadWire> = {}, options: { pollMs?: number, mineTimeoutMs?: number } = {}) {
+function rig (wire: Partial<UploadWire> = {}, options: { pollMs?: number, mineTimeoutMs?: number } = {}, sign?: UploadStart['sign']) {
   let time = 1_000
   const logs: string[] = []
   const sleeps: number[] = []
@@ -20,11 +22,12 @@ function rig (wire: Partial<UploadWire> = {}, options: { pollMs?: number, mineTi
     hasCode: async () => false,
     ...wire
   }
-  const start = (kinds: Array<'chunk' | 'file' | 'manifest'> = ['chunk', 'file']): UploadStart => ({
+  const start = (kinds: Array<'chunk' | 'file' | 'manifest'> = ['chunk', 'file'], signer = SIGNER): UploadStart => ({
     chainId: 1,
+    signer,
     files: [{ filename: 'a', pointer: POINTER, url: `eth://${POINTER}`, published: 'new' }],
     steps: kinds.map((kind) => ({ kind, pointer: POINTER })),
-    raw: kinds.map((_, i) => Uint8Array.of(i + 1)),
+    sign: sign ?? (async () => kinds.map((_, i) => Uint8Array.of(i + 1))),
     wire: full
   })
   return { store, logs, sleeps, start, advance: (ms: number) => { time += ms } }
@@ -35,6 +38,7 @@ const settled = async (store: ReturnType<typeof rig>['store'], id: string): Prom
   await vi.waitFor(() => {
     progress = store.status(OWNER, id)
     expect(progress?.state).not.toBe('sending')
+    expect(progress?.state).not.toBe('awaiting-confirmation')
   })
   return progress
 }
@@ -47,7 +51,7 @@ describe('the uploads being sent', () => {
       receipt: async (hash) => { order.push(`receipt ${hash}`); return { status: 1 } }
     })
     const first = store.start(OWNER, start(['chunk', 'chunk', 'file']))
-    expect(first.state).toBe('sending')
+    expect(first.state).toBe('awaiting-confirmation')
     expect(first.steps.every((step) => step.state === 'waiting' && step.hash === null)).toBe(true)
     const done = await settled(store, first.id)
     expect(order).toEqual(['send 1', 'receipt 0x1', 'send 2', 'receipt 0x2', 'send 3', 'receipt 0x3'])
@@ -122,15 +126,14 @@ describe('the uploads being sent', () => {
     expect(store.status(OWNER, first.id)?.state).toBe('cancelled')
   })
 
-  it('answers the owner alone, and counts what is running and kept', async () => {
+  it('answers the owner alone, and counts what is kept', async () => {
     const { store, start } = rig({ receipt: async () => null }, { mineTimeoutMs: 10 ** 12 })
     const first = store.start(OWNER, start())
     expect(store.status('https://other.example\n', first.id)).toBeUndefined()
     expect(store.cancel('https://other.example\n', first.id)).toBeUndefined()
-    expect(store.running(OWNER)).toBe(1)
-    expect(store.running('https://other.example\n')).toBe(0)
+    expect(store.holds(SIGNER)).toBe(true)
     store.cancel(OWNER, first.id)
-    expect(store.running(OWNER)).toBe(0)
+    expect(store.holds(SIGNER)).toBe(false)
     expect(store.kept(OWNER)).toBe(1)
     expect(MAX_KEPT_PER_OWNER).toBeGreaterThan(3)
   })
@@ -141,7 +144,6 @@ describe('the uploads being sent', () => {
     expect(store.kept(OWNER)).toBe(MAX_KEPT_PER_OWNER)
     advance(61 * 60_000)
     expect(store.kept(OWNER)).toBe(0)
-    expect(store.running(OWNER)).toBe(0)
   })
 
   it('forgets a finished upload an hour after it ended, and not before', async () => {
@@ -159,7 +161,7 @@ describe('the uploads being sent', () => {
     const record = store.finished(OWNER, 1, [{ filename: 'a', pointer: POINTER, url: `eth://${POINTER}`, published: 'already' }])
     expect(record.state).toBe('nothing-to-send')
     expect(record.steps).toEqual([])
-    expect(store.running(OWNER)).toBe(0)
+    expect(store.holds(SIGNER)).toBe(false)
     expect(store.status(OWNER, record.id)?.id).toBe(record.id)
   })
 
@@ -172,6 +174,133 @@ describe('the uploads being sent', () => {
   })
 })
 
+describe('the confirmation an upload waits for', () => {
+  const open = (): { release: (raw: Uint8Array[]) => void, refuse: (error: Error) => void, signal: () => AbortSignal | undefined, sign: UploadStart['sign'] } => {
+    let release: (raw: Uint8Array[]) => void = () => {}
+    let refuse: (error: Error) => void = () => {}
+    let seen: AbortSignal | undefined
+    return {
+      release: (raw) => { release(raw) },
+      refuse: (error) => { refuse(error) },
+      signal: () => seen,
+      sign: async (signal) => await new Promise<Uint8Array[]>((resolve, reject) => { seen = signal; release = resolve; refuse = reject })
+    }
+  }
+
+  it('answers at once as awaiting confirmation, sends nothing until the person confirmed, then sends and ends done', async () => {
+    const asked = open()
+    const sent: number[] = []
+    const { store, start } = rig({ send: async (raw) => { sent.push(raw[0] as number); return '0xaa' } }, {}, asked.sign)
+    const first = store.start(OWNER, start())
+    expect(first.state).toBe('awaiting-confirmation')
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(sent).toEqual([])
+    expect(store.status(OWNER, first.id)?.state).toBe('awaiting-confirmation')
+    asked.release([Uint8Array.of(1), Uint8Array.of(2)])
+    const done = await settled(store, first.id)
+    expect(done?.state).toBe('done')
+    expect(sent).toEqual([1, 2])
+  })
+
+  it('ends cancelled, with nothing sent, when the person does not confirm or the page that asked has left, and puts one line in the report', async () => {
+    for (const code of ['denied', 'closed']) {
+      const asked = open()
+      const sent: number[] = []
+      const { store, start, logs } = rig({ send: async (raw) => { sent.push(raw[0] as number); return '0xaa' } }, {}, asked.sign)
+      const first = store.start(OWNER, start())
+      asked.refuse(coded(code))
+      const ended = await settled(store, first.id)
+      expect(ended?.state).toBe('cancelled')
+      expect(ended?.steps.map((step) => [step.state, step.error])).toEqual([['skipped', null], ['skipped', null]])
+      expect(sent).toEqual([])
+      expect(logs).toHaveLength(1)
+      expect(logs[0]).toContain('was not confirmed')
+      expect(store.holds(SIGNER)).toBe(false)
+    }
+  })
+
+  it('ends failed on the first step, with a plain reason, when the confirmation was not answered in time or the wallet could not sign', async () => {
+    const reasons: Record<string, string> = {}
+    for (const code of ['timeout', 'unavailable', 'invalid']) {
+      const asked = open()
+      const { store, start, logs } = rig({}, {}, asked.sign)
+      const first = store.start(OWNER, start())
+      asked.refuse(coded(code))
+      const ended = await settled(store, first.id)
+      expect(ended?.state).toBe('failed')
+      expect(ended?.steps.map((step) => step.state)).toEqual(['failed', 'skipped'])
+      reasons[code] = ended?.steps[0]?.error ?? ''
+      expect(logs[0]).toContain('stopped at step 1 of 2')
+    }
+    expect(reasons['timeout']).toContain('not answered in time')
+    expect(reasons['unavailable']).toContain('could not sign')
+    expect(reasons['invalid']).toBe(reasons['unavailable'])
+  })
+
+  it('ends failed when the wallet signs another number of transactions than were planned, and sends nothing', async () => {
+    const sent: number[] = []
+    const { store, start } = rig({ send: async (raw) => { sent.push(raw[0] as number); return '0xaa' } }, {}, async () => [Uint8Array.of(1)])
+    const ended = await settled(store, store.start(OWNER, start()).id)
+    expect(ended?.state).toBe('failed')
+    expect(sent).toEqual([])
+  })
+
+  it('stops asking when it is cancelled while awaiting, which closes the sheet through the signal it asked with', async () => {
+    const asked = open()
+    const { store, start } = rig({}, {}, asked.sign)
+    const first = store.start(OWNER, start())
+    expect(asked.signal()?.aborted).toBe(false)
+    expect(store.cancel(OWNER, first.id)).toBe(true)
+    expect(asked.signal()?.aborted).toBe(true)
+    expect(store.status(OWNER, first.id)?.state).toBe('cancelled')
+    asked.release([Uint8Array.of(1), Uint8Array.of(2)])
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(store.status(OWNER, first.id)?.state).toBe('cancelled')
+    expect(store.status(OWNER, first.id)?.steps.map((step) => step.state)).toEqual(['skipped', 'skipped'])
+  })
+
+  it('holds the account of a series from its start to its end, whichever way it ends, and no other account', async () => {
+    const asked = open()
+    const { store, start } = rig({ receipt: async () => null }, { mineTimeoutMs: 10 ** 12 }, asked.sign)
+    const awaiting = store.start(OWNER, start())
+    expect(store.cancel(OWNER, awaiting.id)).toBe(true)
+    expect(store.holds(SIGNER)).toBe(false)
+    expect(store.holds(SIGNER)).toBe(false)
+    const first = store.start(OWNER, start())
+    expect(store.holds(SIGNER)).toBe(true)
+    expect(store.holds('1:0x0000000000000000000000000000000000000002')).toBe(false)
+    expect(store.holds('8453:0x9858effd232b4033e47d90003d41ec34ecaeda94')).toBe(false)
+    asked.release([Uint8Array.of(1), Uint8Array.of(2)])
+    await vi.waitFor(() => { expect(store.status(OWNER, first.id)?.state).toBe('sending') })
+    expect(store.holds(SIGNER)).toBe(true)
+    store.cancel(OWNER, first.id)
+    const failing = rig({ send: async () => { throw coded('invalid') } })
+    const second = failing.store.start(OWNER, failing.start())
+    await settled(failing.store, second.id)
+    expect(failing.store.holds(SIGNER)).toBe(false)
+  })
+
+  it('keeps the account held after a cancel while a sent transaction is not yet seen mined, and frees it once the receipt arrives, sending nothing after', async () => {
+    let mined = false
+    const sent: string[] = []
+    const { store, start } = rig({
+      send: async (raw) => { const hash = `0x${Buffer.from(raw).toString('hex')}`; sent.push(hash); return hash },
+      receipt: async () => mined ? { status: 1 } : null
+    }, { mineTimeoutMs: 10 ** 12 })
+    const first = store.start(OWNER, start(['chunk', 'chunk', 'file']))
+    await vi.waitFor(() => { expect(store.status(OWNER, first.id)?.steps[0]?.state).toBe('sent') })
+    expect(store.cancel(OWNER, first.id)).toBe(true)
+    expect(store.status(OWNER, first.id)?.state).toBe('cancelled')
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(store.holds(SIGNER)).toBe(true)
+    mined = true
+    await vi.waitFor(() => { expect(store.holds(SIGNER)).toBe(false) })
+    expect(store.status(OWNER, first.id)?.steps.map((step) => step.state)).toEqual(['mined', 'skipped', 'skipped'])
+    expect(store.status(OWNER, first.id)?.state).toBe('cancelled')
+    expect(sent).toHaveLength(1)
+  })
+})
+
 describe('the words for a failed call', () => {
   it('tells a person what to do, whatever the node\'s code', () => {
     expect(plainReason({ code: 'invalid' })).toContain('nonce')
@@ -181,5 +310,13 @@ describe('the words for a failed call', () => {
     expect(plainReason({ code: 'unavailable' })).toBe('no Ethereum node could be reached')
     expect(plainReason(new Error('x'))).toBe('no Ethereum node could be reached')
     expect(plainReason(undefined)).toBe('no Ethereum node could be reached')
+  })
+
+  it('tells a series that was not signed: nothing for a person who did not confirm, a reason for the rest', () => {
+    expect(unsignedReason({ code: 'denied' })).toBeUndefined()
+    expect(unsignedReason({ code: 'closed' })).toBeUndefined()
+    expect(unsignedReason({ code: 'timeout' })).toContain('not answered in time')
+    expect(unsignedReason({ code: 'unavailable' })).toContain('could not sign')
+    expect(unsignedReason(new Error('x'))).toContain('could not sign')
   })
 })
