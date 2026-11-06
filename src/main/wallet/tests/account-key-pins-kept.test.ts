@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, w
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ACCOUNT_KEYS_FILE, createAccountKeyPins, settlePins } from '../account-key-pins.js'
+import { ACCOUNT_KEYS_FILE, createAccountKeyPins, createPinSettler } from '../account-key-pins.js'
 import type { SettledRegistry } from '../account-key-pins.js'
 
 const A = 'integration:https://a.example#keys'
@@ -228,6 +228,28 @@ describe('why an Account is held to no key', () => {
     expect(lines[0]).toContain(A)
   })
 
+  it('is told for an entry past the limit of Accounts in words that say so, not that it cannot be read', () => {
+    const dir = folder()
+    const members = Array.from({ length: 259 }, (_unused, at) => `${JSON.stringify(`integration:https://s${String(at)}.example#keys`)}:{${JSON.stringify(NAME)}:"${hex(K1)}"}`)
+    writeFileSync(join(dir, ACCOUNT_KEYS_FILE), `{"version":1,"pins":{${members.join(',')}},"changed":[]}`)
+    const pins = createAccountKeyPins({ dir, log: () => {} })
+    const words = pins.heldBack('integration:https://s258.example#keys') ?? ''
+    expect(words).toMatch(/is full/)
+    expect(words).not.toMatch(/cannot read/)
+    expect(pins.heldBack('integration:https://s0.example#keys')).toBeUndefined()
+    expect(pins.put('integration:https://s258.example#keys', NAME2, K2)).toBe(false)
+  })
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('does not say a file was moved aside when it was only unreadable and no move was tried', () => {
+    const dir = folder()
+    writeFileSync(join(dir, ACCOUNT_KEYS_FILE), `{"version":1,"pins":{},"changed":[]}`)
+    chmodSync(join(dir, ACCOUNT_KEYS_FILE), 0o000)
+    const pins = createAccountKeyPins({ dir, log: () => {} })
+    chmodSync(join(dir, ACCOUNT_KEYS_FILE), 0o600)
+    expect(pins.heldBack(A) ?? '').not.toMatch(/moved aside/)
+    expect(pins.heldBack(A) ?? '').toMatch(/left as it is/)
+  })
+
   it('is nothing for an Account whose keys are held', () => {
     const pins = createAccountKeyPins({ dir: profileWith(), log: () => {} })
     expect(pins.heldBack(A)).toBeUndefined()
@@ -235,43 +257,140 @@ describe('why an Account is held to no key', () => {
   })
 })
 
+describe('the keys of one Account that is removed', () => {
+  it('go with it, readable or not, and its flag with them; the other Accounts and an entry that names no Account stay', () => {
+    const dir = profileWith({ pins: [UNREAD_PINS, FOREIGN], flags: [JSON.stringify(A), JSON.stringify(C), JSON.stringify(B)] })
+    const pins = createAccountKeyPins({ dir, log: () => {} })
+    pins.forget(A)
+    pins.forget(C)
+    const text = textOf(dir)
+    expect(text).not.toContain(JSON.stringify(A))
+    expect(text).not.toContain(JSON.stringify(C))
+    expect(text).toContain(`"${B}"`)
+    expect(text).toContain(FOREIGN)
+    const again = createAccountKeyPins({ dir, log: () => {} })
+    expect(again.changed(A)).toBe(false)
+    expect(again.changed(C)).toBe(false)
+    expect(again.changed(B)).toBe(true)
+    expect(again.get(B, NAME)).toEqual(K2)
+  })
+
+  it('leaves the file as it is when nothing is held for it', () => {
+    const dir = profileWith({ pins: [UNREAD_PINS] })
+    const before = textOf(dir)
+    createAccountKeyPins({ dir, log: () => {} }).forget('integration:https://nobody.example#keys')
+    expect(textOf(dir)).toBe(before)
+  })
+
+  it('is not written for a copy a private session reads, which forgets in memory only', () => {
+    const dir = profileWith()
+    const before = textOf(dir)
+    const pins = createAccountKeyPins({ dir, writable: false, log: () => {} })
+    pins.forget(A)
+    expect(pins.get(A, NAME)).toBeUndefined()
+    expect(textOf(dir)).toBe(before)
+  })
+})
+
 describe('the keys of the Accounts that are not installed', () => {
   /** The pins of A, B and an entry for C this build cannot read, over a registry that lists `installed` and `unread` rows. */
-  function over (options: { readonly installed?: readonly string[], readonly unread?: Readonly<Record<string, { readonly principals: readonly string[], readonly unnamed: boolean }>>, readonly whole?: boolean }): { readonly registry: SettledRegistry, readonly dir: string, readonly lines: string[] } {
+  function over (options: {
+    readonly installed?: readonly string[]
+    readonly unread?: Readonly<Record<string, { readonly principals: readonly string[], readonly unnamed: boolean }>>
+    readonly whole?: (origin: string) => boolean
+  }): { readonly registry: SettledRegistry, readonly dir: string, readonly lines: string[], installed: string[] } {
     const dir = profileWith({ pins: [UNREAD_PINS], flags: [JSON.stringify(A), JSON.stringify(C)] })
+    const state = { installed: [...(options.installed ?? [])] }
     const registry: SettledRegistry = {
-      entries: () => (options.installed ?? []).map((principal) => ({ principal, builtIn: false })) as never,
-      loadedWholeFor: () => options.whole !== false,
+      entries: () => state.installed.map((principal) => ({ principal, builtIn: false })) as never,
+      loadedWholeFor: (origin) => options.whole?.(origin) ?? true,
       unreadPrincipalsOf: (origin) => options.unread?.[origin] ?? { principals: [], unnamed: false }
     }
-    return { registry, dir, lines: [] }
+    return { registry, dir, lines: [], get installed () { return state.installed }, set installed (value: string[]) { state.installed = value } }
   }
+  const settle = (rig: ReturnType<typeof over>, aside?: () => boolean): (() => boolean) =>
+    createPinSettler(createAccountKeyPins({ dir: rig.dir, log: () => {} }), rig.registry, (line) => { rig.lines.push(line) }, aside)
 
   it('go with the Account that was removed, and stay while an installed row, or a row this build cannot read, holds the Account', () => {
-    const { registry, dir, lines } = over({ installed: [B], unread: { 'https://c.example': { principals: [C], unnamed: false } } })
-    const pins = createAccountKeyPins({ dir, log: () => {} })
-    expect(settlePins(pins, registry, (line) => { lines.push(line) })).toBe(true)
-    const text = textOf(dir)
+    const rig = over({ installed: [B], unread: { 'https://c.example': { principals: [C], unnamed: false } } })
+    expect(settle(rig)()).toBe(false)
+    const text = textOf(rig.dir)
     expect(text).not.toContain(JSON.stringify(A))
     expect(text).toContain(UNREAD_PINS)
     expect(text).toContain(`"${B}"`)
-    expect(createAccountKeyPins({ dir, log: () => {} }).changed(C)).toBe(true)
+    expect(createAccountKeyPins({ dir: rig.dir, log: () => {} }).changed(C)).toBe(true)
   })
 
-  it('are all left while the installed list was not read whole, and the person is told in the log', () => {
-    const { registry, dir, lines } = over({ installed: [B], whole: false })
-    const before = textOf(dir)
-    expect(settlePins(createAccountKeyPins({ dir, log: () => {} }), registry, (line) => { lines.push(line) })).toBe(false)
-    expect(textOf(dir)).toBe(before)
-    expect(lines).toHaveLength(1)
-    expect(lines[0]).not.toContain(A)
+  it('are spared one Account at a time: an origin that was not read whole spares its own Accounts, and the others still go', () => {
+    const rig = over({ installed: [B], whole: (origin) => origin !== 'https://a.example' })
+    expect(settle(rig)()).toBe(false)
+    const text = textOf(rig.dir)
+    expect(text).toContain(`"${A}"`)
+    expect(createAccountKeyPins({ dir: rig.dir, log: () => {} }).changed(A)).toBe(true)
+    expect(text).not.toContain(UNREAD_PINS)
+    expect(rig.lines).toHaveLength(1)
+    expect(rig.lines[0]).not.toContain(A)
   })
 
-  it('are all left while a row this build cannot read names no Account', () => {
-    const { registry, dir, lines } = over({ installed: [B], unread: { 'https://a.example': { principals: [], unnamed: true } } })
-    const before = textOf(dir)
-    expect(settlePins(createAccountKeyPins({ dir, log: () => {} }), registry, (line) => { lines.push(line) })).toBe(false)
-    expect(textOf(dir)).toBe(before)
-    expect(lines).toHaveLength(1)
+  it('are spared one Account at a time: a row this build cannot read that names no Account spares the Accounts of its site only', () => {
+    const rig = over({ installed: [B], unread: { 'https://a.example': { principals: [], unnamed: true } } })
+    expect(settle(rig)()).toBe(false)
+    const text = textOf(rig.dir)
+    expect(text).toContain(`"${A}"`)
+    expect(text).not.toContain(UNREAD_PINS)
+  })
+
+  it('are all spared while a copy of a file of the integrations was set aside: nothing says which Accounts it held', () => {
+    const rig = over({ installed: [B] })
+    const before = textOf(rig.dir)
+    expect(settle(rig, () => true)()).toBe(false)
+    expect(textOf(rig.dir)).toBe(before)
+    expect(rig.lines).toHaveLength(1)
+    expect(settle(rig, () => false)()).toBe(true)
+    expect(textOf(rig.dir)).not.toContain(JSON.stringify(A))
+  })
+
+  it('are not asked about the copies of files when no Account is left to forget', () => {
+    const rig = over({ installed: [A, B, C] })
+    let asked = 0
+    expect(settle(rig, () => { asked += 1; return true })()).toBe(true)
+    expect(asked).toBe(0)
+  })
+
+  it('go at once with an Account the person removes, whatever else is in doubt, and the Account then starts with no key and no flag', () => {
+    const rig = over({ installed: [A, B], whole: (origin) => origin !== 'https://a.example', unread: { 'https://b.example': { principals: [], unnamed: true } } })
+    const settled = settle(rig, () => true)
+    expect(settled()).toBe(false)
+    expect(textOf(rig.dir)).toContain(`"${A}"`)
+    rig.installed = [B]
+    expect(settled()).toBe(false)
+    const text = textOf(rig.dir)
+    expect(text).not.toContain(JSON.stringify(A))
+    expect(text).toContain(`"${B}"`)
+    expect(text).toContain(UNREAD_PINS)
+    const added = createAccountKeyPins({ dir: rig.dir, log: () => {} })
+    expect(added.changed(A)).toBe(false)
+    expect(added.put(A, NAME, K2)).toBe(true)
+    expect(added.get(A, NAME)).toEqual(K2)
+  })
+
+  it('go at once with an Account whose entry this build cannot read, which is then held to no key until it is removed and is trusted again after', () => {
+    const rig = over({ installed: [C], unread: { 'https://b.example': { principals: [], unnamed: true } } })
+    const pins = createAccountKeyPins({ dir: rig.dir, log: () => {} })
+    const settled = createPinSettler(pins, rig.registry, () => {}, () => true)
+    settled()
+    expect(pins.heldBack(C)).toMatch(/remove the Account and add it again/)
+    expect(pins.put(C, NAME, K1)).toBe(false)
+    rig.installed = []
+    settled()
+    expect(pins.heldBack(C)).toBeUndefined()
+    expect(pins.put(C, NAME, K1)).toBe(true)
+    expect(textOf(rig.dir)).not.toContain(UNREAD_PINS)
+  })
+
+  it('stay for an Account that was not installed when the run began, though it is gone: only a removal the run saw is the person\'s', () => {
+    const rig = over({ installed: [B], whole: () => false })
+    expect(settle(rig)()).toBe(false)
+    expect(textOf(rig.dir)).toContain(`"${A}"`)
   })
 })

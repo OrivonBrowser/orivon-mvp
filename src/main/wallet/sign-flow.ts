@@ -81,8 +81,11 @@ export function bodyOf (entry: IntegrationEntry | undefined): ConfirmBody {
   return entry?.origin !== undefined && path !== null ? { kind: 'integration', origin: entry.origin, path } : { kind: 'shell' }
 }
 
-const refusalWords = (reason: AccountRefusal): string =>
-  reason === 'bad-signature' ? 'Your account returned a signature that does not match its key.' : `The account could not complete this request (${reason}).`
+const refusalWords = (reason: AccountRefusal): string => {
+  if (reason === 'bad-signature') return 'Your account returned a signature that does not match its key.'
+  if (reason === 'needs-setup') return 'This Account needs setup before it can sign. Open the Integrations page and read the row of the Account to see why.'
+  return `The account could not complete this request (${reason}).`
+}
 
 interface Work<T> {
   readonly session: Session
