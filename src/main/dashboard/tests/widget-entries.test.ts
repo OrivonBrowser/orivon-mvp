@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { add } from '../../../integrations/registry-edit.js'
 import type { Manifest } from '../../../contracts/index.js'
 import { activeFor } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { FirstManifest } from '../../../loader/first-visit.js'
+import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import type { RegistryChange } from '../../integrations/integrations-service.js'
+import { RegistryStore } from '../../integrations/registry-store.js'
+import { OTHER_ORIGIN, cryptoDeclaration, installed as installedFrom, profile, widgetRows } from '../../integrations/tests/support.js'
 import { blockedWords } from '../../integrations/blocked-lists.js'
 import { addedWidgets, createWidgetAdder, widgetQuestion, widgetUrl } from '../widget-entries.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
@@ -26,6 +30,7 @@ function rig (read: FirstManifest, answer = 1, privateSession = false, unreadabl
     integrations: {
       privateSession,
       holdsUnreadableId: unreadable,
+      holdsPastCapId: () => false,
       blockedFiles: () => refusal === undefined ? [] : ['installed.json'] as const,
       wouldRefuse: () => refusal,
       roomForRows: () => room,
@@ -76,8 +81,26 @@ describe('the widgets of a site, read from its manifest', () => {
     setProblemNoter((problem) => { codes.push(problem.code); return 'note' })
     await rig(manifest([WEATHER]), 1, false, () => true).adder.add(WIDGET_SITE, 'widget:weather')
     await rig(manifest([WEATHER]), 1, false, () => false, 0).adder.add(WIDGET_SITE, 'widget:weather')
-    await rig(manifest([WEATHER]), 1, false, () => false, 1, true).adder.add(WIDGET_SITE, 'widget:weather')
-    expect(codes).toEqual(['unreadable-entry', 'too-many-rows', 'too-many-rows'])
+    expect(codes).toEqual(['unreadable-entry', 'too-many-rows'])
+  })
+
+  it('note a registry that fills up while the question waits once, since the registry that refused has noted it', async () => {
+    const codes: Array<string | undefined> = []
+    setProblemNoter((problem) => { codes.push(problem.code); return 'note' })
+    const userData = profile()
+    new RegistryStore(userData, { writable: true, log: () => {} }).save([], widgetRows(1023, OTHER_ORIGIN))
+    const service = createIntegrationsService({ userData, privateSession: false, log: () => {} })
+    const adder = createWidgetAdder({
+      loader: { readManifest: async () => manifest([WEATHER]) },
+      integrations: service,
+      ask: async () => {
+        expect(service.change((rows) => add(rows, installedFrom(cryptoDeclaration('monero'), 'XMR_0_1', OTHER_ORIGIN))).ok).toBe(true)
+        return { response: 1, checkboxChecked: false }
+      },
+      now: () => 42
+    })
+    expect(await adder.add(WIDGET_SITE, 'widget:weather')).toEqual({ outcome: 'refused', words: 'This browser holds as many integrations as Orivon keeps, so it does not add Weather.' })
+    expect(codes).toEqual(['too-many-rows'])
   })
 
   it('are refused with the same words when the registry fills up while the question waits for its answer', async () => {
@@ -114,7 +137,7 @@ describe('the widgets of a site, read from its manifest', () => {
 
   it('are not added in a private window, and the site is not even read', async () => {
     const read = vi.fn()
-    const adder = createWidgetAdder({ loader: { readManifest: read }, integrations: { privateSession: true, entries: () => [], holdsUnreadableId: () => false, roomForRows: () => 1024, blockedFiles: () => [], wouldRefuse: () => undefined, change: vi.fn() as never }, ask: vi.fn() as never, now: () => 1 })
+    const adder = createWidgetAdder({ loader: { readManifest: read }, integrations: { privateSession: true, entries: () => [], holdsUnreadableId: () => false, holdsPastCapId: () => false, roomForRows: () => 1024, blockedFiles: () => [], wouldRefuse: () => undefined, change: vi.fn() as never }, ask: vi.fn() as never, now: () => 1 })
     expect(await adder.add(WIDGET_SITE, 'widget:weather')).toMatchObject({ outcome: 'refused' })
     expect(read).not.toHaveBeenCalled()
   })
@@ -151,7 +174,7 @@ describe('a widget added while a file of the registry cannot be used', () => {
     let calls = 0
     const flaky = createWidgetAdder({
       loader: { readManifest: async () => manifest([WEATHER]) },
-      integrations: { privateSession: false, holdsUnreadableId: () => false, roomForRows: () => 1024, blockedFiles: () => ['installed.json'], wouldRefuse: () => { calls += 1; return undefined }, entries: () => [], change: () => ({ ok: false, reason: 'list-unreadable' }) },
+      integrations: { privateSession: false, holdsUnreadableId: () => false, holdsPastCapId: () => false, roomForRows: () => 1024, blockedFiles: () => ['installed.json'], wouldRefuse: () => { calls += 1; return undefined }, entries: () => [], change: () => ({ ok: false, reason: 'list-unreadable' }) },
       ask: async () => ({ response: 1, checkboxChecked: false }),
       now: () => 42
     })

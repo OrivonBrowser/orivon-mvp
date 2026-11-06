@@ -32,7 +32,7 @@ function fullList () {
   const text = indexWithRoom([entryOf('main', { needs: asBytes(hashOf('beside 0')) })], 200)
   made.index(text)
   const store = made.start({ named: NOTHING_NAMED })
-  const plan = { refusals: [], steps: [sharedLibrariesStep({ integrations: () => REGISTRY, libraries: () => store, chosen: [], named: new Set() })] }
+  const plan = { refusals: [], steps: [sharedLibrariesStep({ integrations: () => REGISTRY, libraries: () => store, chosen: [], named: new Set(), spared: () => {} })] }
   return { ...made, store, plan, text }
 }
 
@@ -69,7 +69,7 @@ describe('a Delete whose shared-library list has no room to protect what droppin
 
   it('names the step when the list fails for any other reason', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    const step = sharedLibrariesStep({ integrations: () => REGISTRY, libraries: () => ({ forgetSite: async () => { throw new Error('the disk would not take it') } }), chosen: [], named: new Set() })
+    const step = sharedLibrariesStep({ integrations: () => REGISTRY, libraries: () => ({ forgetSite: async () => { throw new Error('the disk would not take it') }, list: () => [] }), chosen: [], named: new Set(), spared: () => {} })
     expect(await deleteSiteData({ refusals: [], steps: [step] }, A)).toEqual({ ok: false, failed: ['shared libraries'] })
   })
 })
