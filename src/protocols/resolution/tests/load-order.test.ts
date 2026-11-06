@@ -5,7 +5,9 @@ import {
 } from '../load-order.js'
 import type { InstalledRows, TableSource } from '../load-order.js'
 
-const DEFAULT_TEXT = 'owner:on ipfs-node:on swarm-node:on ipfs-gateways:ask https:on http:off'
+const DEFAULT_TEXT = 'owner:on ipfs-node:on swarm-node:on ethfs:on ipfs-gateways:ask https:on http:off'
+/** An order a build wrote before the EthFS row existed. */
+const BEFORE_ETHFS = 'owner:on ipfs-node:on swarm-node:on ipfs-gateways:ask https:on http:off'
 
 describe('the load order text', () => {
   it('spells the default order, and parses it back', () => {
@@ -21,11 +23,11 @@ describe('the load order text', () => {
 
   it.each([
     ['empty', ''],
-    ['a row missing', 'owner:on ipfs-node:on swarm-node:on ipfs-gateways:ask https:on'],
+    ['a row missing', 'owner:on ipfs-node:on swarm-node:on ethfs:on ipfs-gateways:ask https:on'],
     ['a row twice', `${DEFAULT_TEXT} http:on`],
-    ['an unknown row', 'owner:on ipfs-node:on swarm-node:on ipfs-gateways:ask https:on http:off extra:on'],
-    ['an unknown mode', 'owner:on ipfs-node:maybe swarm-node:on ipfs-gateways:ask https:on http:off'],
-    ['owner set to ask', 'owner:ask ipfs-node:on swarm-node:on ipfs-gateways:ask https:on http:off'],
+    ['an unknown row', `${DEFAULT_TEXT} extra:on`],
+    ['an unknown mode', DEFAULT_TEXT.replace('ipfs-node:on', 'ipfs-node:maybe')],
+    ['owner set to ask', DEFAULT_TEXT.replace('owner:on', 'owner:ask')],
     ['two spaces', DEFAULT_TEXT.replace('owner:on ', 'owner:on  ')],
     ['a trailing space', `${DEFAULT_TEXT} `],
     ['capitals', DEFAULT_TEXT.toUpperCase()],
@@ -33,6 +35,18 @@ describe('the load order text', () => {
   ])('refuses %s', (_what, text) => {
     expect(parseLoadOrder(text)).toBeUndefined()
     expect(isLoadOrderText(text)).toBe(false)
+  })
+
+  it('gains the EthFS row, in its recommended place and mode, when the order was written before the row existed', () => {
+    expect(parseLoadOrder(BEFORE_ETHFS)).toEqual(DEFAULT_LOAD_ORDER)
+    const reordered = 'http:off swarm-node:ask owner:on ipfs-node:on ipfs-gateways:ask https:on'
+    expect(encodeLoadOrder(parseLoadOrder(reordered) ?? [])).toBe('http:off swarm-node:ask ethfs:on owner:on ipfs-node:on ipfs-gateways:ask https:on')
+    expect(parseLoadOrder('ipfs-node:on owner:on swarm-node:on ipfs-gateways:ask https:on http:off ethfs:off')?.find((row) => row.id === 'ethfs')?.mode).toBe('off')
+  })
+
+  it('still refuses an order that lacks a row older than that', () => {
+    expect(parseLoadOrder('owner:on ipfs-node:on swarm-node:on ipfs-gateways:ask https:on')).toBeUndefined()
+    expect(parseLoadOrder('owner:on ipfs-node:on ethfs:on ipfs-gateways:ask https:on http:off')).toBeUndefined()
   })
 
   it('says a value that is not text is not an order', () => {
@@ -80,8 +94,8 @@ describe('editing the order', () => {
   const ids = (rows: readonly { id: string }[]): string[] => rows.map((row) => row.id)
 
   it('moves a row to an index, clamped, and leaves the original alone', () => {
-    expect(ids(moveRow(DEFAULT_LOAD_ORDER, 'http', 0))).toEqual(['http', 'owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'https'])
-    expect(ids(moveRow(DEFAULT_LOAD_ORDER, 'owner', 99))).toEqual(['ipfs-node', 'swarm-node', 'ipfs-gateways', 'https', 'http', 'owner'])
+    expect(ids(moveRow(DEFAULT_LOAD_ORDER, 'http', 0))).toEqual(['http', 'owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'https'])
+    expect(ids(moveRow(DEFAULT_LOAD_ORDER, 'owner', 99))).toEqual(['ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'https', 'http', 'owner'])
     expect(ids(DEFAULT_LOAD_ORDER)).toEqual([...BUILTIN_ROW_IDS])
   })
 
@@ -91,8 +105,8 @@ describe('editing the order', () => {
   })
 
   it('nudges a row one place, and not past either end', () => {
-    expect(ids(nudgeRow(DEFAULT_LOAD_ORDER, 'swarm-node', -1))).toEqual(['owner', 'swarm-node', 'ipfs-node', 'ipfs-gateways', 'https', 'http'])
-    expect(ids(nudgeRow(DEFAULT_LOAD_ORDER, 'swarm-node', 1))).toEqual(['owner', 'ipfs-node', 'ipfs-gateways', 'swarm-node', 'https', 'http'])
+    expect(ids(nudgeRow(DEFAULT_LOAD_ORDER, 'swarm-node', -1))).toEqual(['owner', 'swarm-node', 'ipfs-node', 'ethfs', 'ipfs-gateways', 'https', 'http'])
+    expect(ids(nudgeRow(DEFAULT_LOAD_ORDER, 'swarm-node', 1))).toEqual(['owner', 'ipfs-node', 'ethfs', 'swarm-node', 'ipfs-gateways', 'https', 'http'])
     expect(nudgeRow(DEFAULT_LOAD_ORDER, 'owner', -1)).toBe(DEFAULT_LOAD_ORDER)
     expect(nudgeRow(DEFAULT_LOAD_ORDER, 'http', 1)).toBe(DEFAULT_LOAD_ORDER)
   })
@@ -165,10 +179,10 @@ describe('the words of a row an installed source brought', () => {
 
 describe('rows an installed source brings', () => {
   it('accepts an installed row id beside the built-in rows, in the order and with the modes the text gives it', () => {
-    const text = `owner:on ipfs-node:on ${INSTALLED}:ask swarm-node:on ipfs-gateways:ask https:on http:off`
+    const text = `owner:on ipfs-node:on ${INSTALLED}:ask swarm-node:on ethfs:on ipfs-gateways:ask https:on http:off`
     expect(parseLoadOrder(text)).toEqual([
       { id: 'owner', mode: 'on' }, { id: 'ipfs-node', mode: 'on' }, { id: INSTALLED, mode: 'ask' }, { id: 'swarm-node', mode: 'on' },
-      { id: 'ipfs-gateways', mode: 'ask' }, { id: 'https', mode: 'on' }, { id: 'http', mode: 'off' }
+      { id: 'ethfs', mode: 'on' }, { id: 'ipfs-gateways', mode: 'ask' }, { id: 'https', mode: 'on' }, { id: 'http', mode: 'off' }
     ])
     expect(encodeLoadOrder(parseLoadOrder(text) ?? [])).toBe(text)
   })
@@ -199,7 +213,7 @@ describe('the table the registry holds', () => {
   const row = (id: string, key: string, state: string, order: number, builtIn = true): TableSource & { name: string } => ({ id, key, type: 'data-gathering', state, order, builtIn, name: id })
   const builtins = [
     row(loadEntryId('owner'), 'contenthash', 'on', 0), row(loadEntryId('ipfs-node'), 'ipfs', 'on', 1), row(loadEntryId('swarm-node'), 'bzz', 'on', 2),
-    row(loadEntryId('ipfs-gateways'), 'ipfs', 'ask', 3), row(loadEntryId('https'), 'https', 'on', 4), row(loadEntryId('http'), 'http', 'off', 5)
+    row(loadEntryId('ethfs'), 'ethfs', 'on', 3), row(loadEntryId('ipfs-gateways'), 'ipfs', 'ask', 4), row(loadEntryId('https'), 'https', 'on', 5), row(loadEntryId('http'), 'http', 'off', 6)
   ]
 
   it('is the default order for the rows a fresh profile holds', () => {
@@ -212,9 +226,9 @@ describe('the table the registry holds', () => {
   })
 
   it('names an installed row by its id, and by its id and record type when one source gathers several', () => {
-    const alone = loadTableOf([...builtins, row(INSTALLED, 'arw', 'on', 6, false)])
+    const alone = loadTableOf([...builtins, row(INSTALLED, 'arw', 'on', 7, false)])
     expect(alone.at(-1)?.row).toEqual({ id: INSTALLED, mode: 'on' })
-    const several = loadTableOf([...builtins, row(INSTALLED, 'arw', 'on', 6, false), row(INSTALLED, 'magnet', 'off', 7, false)])
+    const several = loadTableOf([...builtins, row(INSTALLED, 'arw', 'on', 7, false), row(INSTALLED, 'magnet', 'off', 8, false)])
     expect(several.slice(-2).map((each) => each.row)).toEqual([{ id: `${INSTALLED}@arw`, mode: 'on' }, { id: `${INSTALLED}@magnet`, mode: 'off' }])
   })
 
@@ -233,7 +247,7 @@ describe('the places of the table', () => {
   const gap = (key: string, order: number): TableSource & { name: string } => row(`builtin:no-source-${key}`, key, 'off', order, { placeholder: true })
   const sources = [
     row(loadEntryId('owner'), 'contenthash', 'on', 0), row(loadEntryId('ipfs-node'), 'ipfs', 'on', 1), gap('arw', 2), row(loadEntryId('swarm-node'), 'bzz', 'on', 3),
-    row(loadEntryId('ipfs-gateways'), 'ipfs', 'ask', 4), gap('magnet', 5), row(loadEntryId('https'), 'https', 'on', 6), row(loadEntryId('http'), 'http', 'off', 7)
+    row(loadEntryId('ethfs'), 'ethfs', 'on', 4), row(loadEntryId('ipfs-gateways'), 'ipfs', 'ask', 5), gap('magnet', 6), row(loadEntryId('https'), 'https', 'on', 7), row(loadEntryId('http'), 'http', 'off', 8)
   ]
   const ids = (list: ReadonlyArray<{ readonly source: { readonly id: string } }>): string[] => list.map((each) => each.source.id.replace('builtin:', ''))
 
@@ -244,7 +258,7 @@ describe('the places of the table', () => {
 
   it('draws a placeholder where it stands among the rows, as an Off row that names its record type', () => {
     const slots = loadSlotsOf(sources)
-    expect(ids(slots)).toEqual(['load-owner', 'load-ipfs-node', 'no-source-arw', 'load-swarm-node', 'load-ipfs-gateways', 'no-source-magnet', 'load-https', 'load-http'])
+    expect(ids(slots)).toEqual(['load-owner', 'load-ipfs-node', 'no-source-arw', 'load-swarm-node', 'load-ethfs', 'load-ipfs-gateways', 'no-source-magnet', 'load-https', 'load-http'])
     expect(slots.filter((slot) => slot.gap !== undefined).map((slot) => [slot.row, slot.gap])).toEqual([
       [{ id: 'builtin:no-source-arw', mode: 'off' }, 'arw'], [{ id: 'builtin:no-source-magnet', mode: 'off' }, 'magnet']
     ])
@@ -266,9 +280,9 @@ describe('the places of the table', () => {
       const next = listIndexFor(hidden, source, toIndex)
       return [...rest.slice(0, next), source, ...rest.slice(next)].map((each) => each.id.replace('builtin:', '').replace('https://arweave.example#gather', 'ARW'))
     }
-    // The drawn rows without the source: owner, node, swarm, gateways, magnet, https, http; the hidden arw placeholder sits after the node.
+    // The drawn rows without the source: owner, node, swarm, ethfs, gateways, magnet, https, http; the hidden arw placeholder sits after the node.
     expect(placed(0)[0]).toBe('ARW')
-    expect(placed(2)).toEqual(['load-owner', 'load-ipfs-node', 'no-source-arw', 'ARW', 'load-swarm-node', 'load-ipfs-gateways', 'no-source-magnet', 'load-https', 'load-http'])
+    expect(placed(2)).toEqual(['load-owner', 'load-ipfs-node', 'no-source-arw', 'ARW', 'load-swarm-node', 'load-ethfs', 'load-ipfs-gateways', 'no-source-magnet', 'load-https', 'load-http'])
     expect(placed(99).at(-1)).toBe('ARW')
     expect(placed(-3)[0]).toBe('ARW')
   })

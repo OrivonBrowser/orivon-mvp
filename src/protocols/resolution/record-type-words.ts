@@ -6,6 +6,7 @@ const NAMES: Readonly<Record<string, string>> = {
   bzz: 'Swarm',
   arw: 'Arweave',
   magnet: 'Torrent',
+  ethfs: 'EthFS',
   https: 'HTTPS',
   http: 'HTTP'
 }

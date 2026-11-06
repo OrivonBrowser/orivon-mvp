@@ -19,6 +19,7 @@ import { nodeSource } from './ipfs-sources.js'
 import { ipfsProtocol, ipfsProtocolOf } from '../ipfs/protocol.js'
 import type { FeedIndexStore } from '../swarm/feed.js'
 import { swarmProtocol } from '../swarm/protocol.js'
+import { ethfsProtocol } from '../ethfs/protocol.js'
 import type { DataGatherer } from '../resolution/providers.js'
 import { dohAddressResolver, dohTxtResolver } from './doh.js'
 import { allowlisted, DEFAULT_CCIP_LIMITS, guardedCcipRequest } from './egress.js'
@@ -304,6 +305,11 @@ function startEns (config: HostConfig, deps: HostDeps, tunnel: RoutePace, nodes:
   return { protocol: defineProtocol(ENS, { resolvers }), lightClient, eth }
 }
 
+/** The EthFS protocol: a file named by a record or an `eth://` address is read from the Ethereum nodes the person ordered, the light client among them when it runs. */
+function startEthfs (nodes: EthNodes, lightClient: LightClient | undefined, tunnel: RoutePace): Protocol {
+  return ethfsProtocol({ ethNet: nodes.selection(lightClient?.provider), budgetMs: () => paceOn(tunnel).mountTimeoutMs, log: (line) => { console.error(`[verifier] ${line}`) } })
+}
+
 /** `protocol` with the rows of the sources installed integrations brought that run as pages: the names protocol serves them, as it does the rows of a website's own server. */
 export function withGatherSources (protocol: Protocol, rows: readonly LoadSource[]): Protocol {
   return rows.length === 0 ? protocol : defineProtocol(protocol.descriptor, { resolvers: protocol.resolvers, sources: [...protocol.sources, ...rows] })
@@ -331,7 +337,7 @@ export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: Node
   }
   const ipfs = startIpfs(config, deps, ipfsNode, controls, stores, route)
   return {
-    protocols: [withRecords(config, deps, ens.protocol, stores), ipfs.protocol, startSwarm(config, deps, swarmNode, stores, route)],
+    protocols: [withRecords(config, deps, ens.protocol, stores), ipfs.protocol, startSwarm(config, deps, swarmNode, stores, route), startEthfs(ethNodes, ens.lightClient, route)],
     ens: ens.protocol,
     lightClient: ens.lightClient,
     eth: ens.eth,

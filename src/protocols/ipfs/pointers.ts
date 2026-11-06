@@ -25,6 +25,7 @@ function targetOf (pointer: ContentPointer): PathTarget | undefined {
     case 'url':
     case 'arweave':
     case 'magnet':
+    case 'ethfs':
     case 'ddoc-root':
     case 'link':
     case 'unsupported': return undefined

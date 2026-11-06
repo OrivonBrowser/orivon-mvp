@@ -36,7 +36,7 @@ import { alreadyAdded, bundleUnavailable, declaredDifferently, fileMissing, modu
 import type { RunRefusal } from './run-refusals.js'
 import { offerRestart } from './restart-offer.js'
 import { movesKeptBundle } from './kept-bundle.js'
-import { noteRefusedForKeptRows } from './unread-problems.js'
+import { noteRefusedAdds } from './unread-problems.js'
 import { oweBeforePin } from './remove-integration.js'
 import type { ReleasesOwed } from './releases-owed.js'
 import type { RestartOffer } from './restart-offer.js'
@@ -298,7 +298,7 @@ async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): P
   const { plan } = planned
   const blocked = plan.items.flatMap((item) => item.refusals)
   if (blocked.length > 0) {
-    for (const refusal of blocked) noteRefusedForKeptRows(refusal.code)
+    noteRefusedAdds(blocked.map((refusal) => refusal.code))
     return { result: refused(...blocked), items: [], updated: [] }
   }
   const carried = plan.items.filter(isCarried)
