@@ -13,8 +13,9 @@ import { createHoldings, mainAccountName } from '../holdings.js'
 const SITE = 'https://shop.eth'
 const ready = (units: bigint): ChainBalance => ({ state: 'ready', units, badge: { kind: 'verified' } })
 
-function rig (over: { spendable?: bigint | Error | null | SpendableBitcoin, testNetworks?: boolean, account?: boolean, snapshots?: Record<string, Partial<BalanceSnapshot>>, tokens?: Record<string, Record<string, ChainBalance>> } = {}) {
+function rig (over: { spendable?: bigint | Error | null | SpendableBitcoin, paying?: Record<string, Record<string, bigint> | undefined> | Error, testNetworks?: boolean, account?: boolean, snapshots?: Record<string, Partial<BalanceSnapshot>>, tokens?: Record<string, Record<string, ChainBalance>> } = {}) {
   const queries: BalanceQuery[] = []
+  const payings: string[] = []
   const holdings = createHoldings({
     balances: () => ({
       read: async (query) => {
@@ -26,9 +27,10 @@ function rig (over: { spendable?: bigint | Error | null | SpendableBitcoin, test
     account: async () => over.account === false ? undefined : { accountKey: 'builtin\nmain', derive: async () => null },
     triage: emptyTriageState,
     testNetworks: () => over.testNetworks === true,
-    ...(over.spendable === undefined ? {} : { bitcoinSpendable: async () => { if (over.spendable instanceof Error) throw over.spendable; return typeof over.spendable === 'bigint' ? { units: over.spendable, coins: [] } : over.spendable ?? undefined } })
+    ...(over.spendable === undefined ? {} : { bitcoinSpendable: async () => { if (over.spendable instanceof Error) throw over.spendable; return typeof over.spendable === 'bigint' ? { units: over.spendable, coins: [] } : over.spendable ?? undefined } }),
+    ...(over.paying === undefined ? {} : { ethereumPaying: async (origin: string, network: string) => { payings.push(`${origin} ${network}`); if (over.paying instanceof Error) throw over.paying; return over.paying?.[network] } })
   })
-  return { holdings, queries }
+  return { holdings, queries, payings }
 }
 
 describe('what the person holds, for the planner', () => {
@@ -130,6 +132,53 @@ describe('what the person holds, for the planner', () => {
     // Coins of two kinds are no holding: the wallet's build spends only from addresses of the kind of the one it pays from, and refuses a mix.
     const mixed = await rig({ snapshots, spendable: { units: 30_000n, coins: [coin(20_000, segwit), coin(10_000, taproot)] } }).holdings(SITE)
     expect(mixed).toEqual([])
+  })
+
+  describe('the Ether and the tokens of the address a payment is paid from', () => {
+    const popover = { mainnet: { ethereum: ready(10n ** 18n), bitcoin: ready(50_000n) } }
+    const tokens = { mainnet: { USDC: ready(25_000_000n) } }
+
+    it('are those of that address alone: what the balance reader sums over the main addresses is not held, since no payment is paid from the others', async () => {
+      const r = rig({ snapshots: popover, tokens, paying: { mainnet: { ETH: 3n * 10n ** 15n, USDC: 7n, DAI: 9n } } })
+      expect(await r.holdings(SITE)).toEqual([
+        { asset: ethereumAsset('mainnet', 'ETH'), balance: 3n * 10n ** 15n },
+        { asset: ethereumAsset('mainnet', 'USDC'), balance: 7n },
+        { asset: ethereumAsset('mainnet', 'DAI'), balance: 9n },
+        { asset: BITCOIN_ASSET, balance: 50_000n }
+      ])
+      expect(r.payings).toEqual([SITE + ' mainnet'])
+      expect(r.queries[0]?.chains).toEqual(['bitcoin'])
+    })
+
+    it('hold Ether at no address of the person\'s but the paying one as nothing, and a symbol that could not be read as no holding, never zero', async () => {
+      const second = rig({ snapshots: popover, tokens, paying: { mainnet: { ETH: 0n, USDC: 5n } } })
+      expect((await second.holdings(SITE)).map((holding) => holding.asset.asset)).toEqual(['USDC', 'BTC'])
+      const unreadable = rig({ snapshots: popover, tokens, paying: { mainnet: { USDC: 5n } } })
+      expect((await unreadable.holdings(SITE)).map((holding) => holding.asset.asset)).toEqual(['USDC', 'BTC'])
+    })
+
+    it('are no holding when the address cannot be read or the wallet is not on the network, and the balance reader\'s sum is not put in their place', async () => {
+      expect((await rig({ snapshots: popover, tokens, paying: new Error('no node') }).holdings(SITE)).map((holding) => holding.asset.asset)).toEqual(['BTC'])
+      expect((await rig({ snapshots: popover, tokens, paying: {} }).holdings(SITE)).map((holding) => holding.asset.asset)).toEqual(['BTC'])
+    })
+
+    it('are asked for Sepolia only while test networks are on', async () => {
+      const paying = { mainnet: { ETH: 1n }, sepolia: { ETH: 2n } }
+      const off = rig({ paying })
+      expect((await off.holdings(SITE)).map((holding) => holding.asset.asset)).toEqual(['ETH'])
+      expect(off.payings).toEqual([SITE + ' mainnet'])
+      const on = rig({ paying, testNetworks: true })
+      expect((await on.holdings(SITE)).map((holding) => holding.asset.asset)).toEqual(['ETH', 'ETH@sepolia'])
+    })
+
+    it('send no balance read at all when the spendable reader answers for Bitcoin as well, and read Bitcoin alone when it does not', async () => {
+      const both = rig({ paying: { mainnet: { ETH: 1n } }, spendable: 5_000n })
+      await both.holdings(SITE)
+      expect(both.queries).toEqual([])
+      const bitcoinFromReader = rig({ paying: { mainnet: { ETH: 1n } }, snapshots: popover })
+      await bitcoinFromReader.holdings(SITE)
+      expect(bitcoinFromReader.queries[0]?.chains).toEqual(['bitcoin'])
+    })
   })
 
   it('holds nothing when the wallet has no account to read', async () => {
