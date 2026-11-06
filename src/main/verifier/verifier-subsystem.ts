@@ -87,7 +87,7 @@ const logLightClient = lightClientLog()
 let hostDown: string | undefined
 const testnetCheckpoints = createTestnetCheckpoints({ enabled: () => hostConfigInputs.ethTestnets?.() === true && !lightClientSwitchedOff() && asksBeaconServers(ethTestSeam()), get: async (url) => await beaconJson(url) })
 /** Gnosis Chain's light client: its servers, its checkpoints and what the host last said of it (`gnosis-wiring.ts`). */
-const gnosis = createGnosisWiring({ asksServers: () => !lightClientSwitchedOff() && asksBeaconServers(ethTestSeam()), get: async (url, local) => await beaconJson(url, local) })
+const gnosis = createGnosisWiring({ asksServers: () => !lightClientSwitchedOff() && asksBeaconServers(ethTestSeam()), get: async (url, local) => await beaconJson(url, local), now: () => ethTestSeam()?.gnosisClockMs ?? Date.now() })
 /**
  * What the host asks of main mid-request, and the Ethereum nodes it reads names through, in the person's order. The light clients of the test networks
  * and of Gnosis Chain ask for a checkpoint each time they start: the test networks' only while the person has them on, and none in a test build, which asks no server.
@@ -293,7 +293,7 @@ const hostConfigInputs: HostConfigInputs = {
 const { profileOf, barredOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, tabChoiceOfContents: (id) => allowedTabChoice(tabChoiceOfContents(id)), choiceOf: choiceFieldsOf, summary: () => verifierView().summary, installedRows: installedSources.rows })
 export { siteProvenance, verifierNameEvidence }
 
-const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierRecordFetch } = createVerifierRequests({
+const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierRecordFetch } = createVerifierRequests({
   startHost: () => { startHost() },
   listeningGate,
   supervisor: () => supervisor,
@@ -306,7 +306,7 @@ const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthR
   noteKept: (principal) => { verifierStore().codePartitions.noteKept(principal) },
   noteRead: (principal) => { verifierStore().codePartitions.noteRead(principal) }
 })
-export { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierSwarmGet, verifierRecordFetch }
+export { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierSwarmGet, verifierRecordFetch }
 
 /** What Delete and the removal of a profile's storage let go of in the IPFS node and the Swarm chunk store. */
 const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartitions, listening: () => fingerprint !== undefined, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn, send: verifierSwarmForget })

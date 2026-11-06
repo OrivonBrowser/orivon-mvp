@@ -91,6 +91,25 @@ export interface IntegrationScoreReading {
   readonly at?: string
 }
 
+/** What the scans before publishing did in this run, as a report states it: counts and fixed words only, never a path, a content id or a match. */
+export interface PublishScanReading {
+  readonly scans: number
+  readonly files: number
+  readonly bytes: number
+  /** Scans that found nothing a person must answer for. */
+  readonly clean: number
+  /** Scans that found a blocking finding, so a sheet was shown. */
+  readonly blocked: number
+  /** Scans a bound cut short, or that could not read a file. */
+  readonly incomplete: number
+  /** Asked to scan and could not, by fixed reason. */
+  readonly notScanned: Readonly<Record<string, number>>
+  /** Findings by kind. */
+  readonly findings: Readonly<Record<string, number>>
+  /** The sheet's answers by fixed word, and answers kept from before. */
+  readonly answers: Readonly<Record<string, number>>
+}
+
 /** One model connection, as a report states it: kinds, counts and fixed words, never a name, an address, a key or what was asked. */
 export interface ModelReading {
   /** The kind of service it speaks to, such as `openai-compatible`. */
@@ -184,6 +203,14 @@ export function appSocketReadings (usages: readonly AppSocketReading[]): AppSock
     .map(({ open, inFlight, allowance }) => ({ open, inFlight, allowance }))
 }
 
+/** The AI agent as a report states it: the Settings switch, the declaration id of the agent in use, whether a panel of it is open, and how its work last ended. Never what it was asked or answered. */
+export interface AgentReading {
+  readonly switchOn: boolean
+  readonly inUse: string | null
+  readonly panelOpen: boolean
+  readonly lastEnd: { readonly by: 'stop' | 'switch-off', readonly calls: number, readonly secondsAgo: number } | null
+}
+
 export interface DiagnosticsFacts {
   readonly commit: string
   readonly channel: Channel
@@ -222,12 +249,14 @@ export interface DiagnosticsFacts {
     readonly extensions: readonly ExtensionReading[]
     readonly appSockets: readonly AppSocketReading[]
     readonly metered: readonly MeteredReading[]
+    readonly aiAgent: AgentReading
     readonly settings: Readonly<Record<string, string | boolean>>
   }
   readonly networks: readonly NetworkReading[]
   readonly integrationScores: readonly IntegrationScoreReading[]
   readonly models: readonly ModelReading[]
   readonly webFetch: WebFetchReading
+  readonly publishScan: PublishScanReading
   readonly swarmNode: SwarmNodeReading
   readonly crashes: readonly CrashRecord[]
   /** The failures noted in this run, newest first. */
@@ -258,6 +287,8 @@ export interface Diagnostics {
   readonly models: readonly ModelReading[]
   /** The pages read for integrations: which websites, by whom, how each read ended and how many bytes. */
   readonly webFetch: WebFetchReading
+  /** What the scans before publishing found and what the person answered, as counts. */
+  readonly publishScan: PublishScanReading
   /** The Swarm node's chain and key when the report was made. */
   readonly swarmNode: SwarmNodeReading
   readonly recentCrashes: ReadonlyArray<{ readonly kind: CrashKind, readonly at: string, readonly process: string, readonly reason: string, readonly exitCode: number | null }>
@@ -296,6 +327,19 @@ function groupProcesses (readings: readonly ProcessReading[]): Diagnostics['proc
   return [...groups].map(([type, { count, kb }]) => ({ type, count, memoryMb: Math.round(kb / 1024) }))
 }
 
+const counted = (record: Readonly<Record<string, number>>): Record<string, number> => Object.fromEntries(Object.entries(record).filter(([, count]) => Number.isFinite(count)))
+
+/** The scan reading, restated field by field: a reader that knows more cannot put it in a report. */
+function publishScanStated ({ scans, files, bytes, clean, blocked, incomplete, notScanned, findings, answers }: PublishScanReading): PublishScanReading {
+  return { scans, files, bytes, clean, blocked, incomplete, notScanned: counted(notScanned), findings: counted(findings), answers: counted(answers) }
+}
+
+/** The agent's fields and no others, so a reader that knows more cannot put it in a report. */
+function agentSummary (reading: AgentReading): AgentReading {
+  const { switchOn, inUse, panelOpen, lastEnd } = reading
+  return { switchOn, inUse, panelOpen, lastEnd: lastEnd === null ? null : { by: lastEnd.by, calls: lastEnd.calls, secondsAgo: lastEnd.secondsAgo } }
+}
+
 export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterReading): Diagnostics {
   const features = gpuFeaturesOf(facts.gpuStatus)
   const devices = gpuDevicesOf(facts.gpuInfo)
@@ -314,11 +358,12 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     },
     displays: facts.displays.map((display) => ({ width: display.width, height: display.height, scale: display.scaleFactor })),
     processes: groupProcesses(facts.processes),
-    browser: facts.browser,
+    browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent) },
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
     models: facts.models.map(({ kind, billing, local, models, state, reason, calls, outcomes, inputTokens, outputTokens }) => ({ kind, billing, local, models, state, reason, calls, outcomes: { ...outcomes }, inputTokens, outputTokens })),
     webFetch: { answers: { ...facts.webFetch.answers }, reads: facts.webFetch.reads.map(({ caller, origin, reads, outcomes, bytes }) => ({ caller, origin, reads, outcomes: { ...outcomes }, bytes })) },
+    publishScan: publishScanStated(facts.publishScan),
     swarmNode: { chainConfigured: facts.swarmNode.chainConfigured, key: facts.swarmNode.key, chainCalls: Object.fromEntries(Object.entries(facts.swarmNode.chainCalls).map(([fn, outcomes]) => [fn, { ...outcomes }])) },
     recentCrashes: newest(facts.crashes, RECENT_CRASHES).map(({ kind, at, process, reason, exitCode }) => ({ kind, at, process, reason, exitCode })),
     problems: facts.problems

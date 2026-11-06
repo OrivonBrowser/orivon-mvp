@@ -76,13 +76,17 @@ export async function measureClockLead (servers: readonly string[], fetch: WebFe
   return clockLead(readings.filter((reading): reading is ClockReading => reading !== undefined), origins.length)
 }
 
-/** The name Gnosis Chain's build gives the frames of its glue (`gnosis-build.ts`), which is loaded from bytes and so has no path under `node_modules`. */
+/** The name Gnosis Chain's build gives the frames of its glue (`gnosis-build.ts`): it is loaded from bytes, so it has no path under `node_modules`, and its URL carries this name. */
 export const GNOSIS_FRAME = 'orivon-helios-gnosis'
 
+const GNOSIS_FRAME_PATTERN = `;name=${GNOSIS_FRAME};`
 /** Where Helios's own frames show in a stack: its WebAssembly glue reads the time from there. */
-const HELIOS_FRAME = new RegExp(`[\\\\/]@a16z[\\\\/]helios[\\\\/]|[\\\\/]${GNOSIS_FRAME}[\\\\/]`)
+const HELIOS_FRAME = new RegExp(`[\\\\/]@a16z[\\\\/]helios[\\\\/]|${GNOSIS_FRAME_PATTERN}`)
+const GNOSIS_ONLY_FRAME = new RegExp(GNOSIS_FRAME_PATTERN)
 
 let lead = 0
+/** The instant Gnosis Chain's Helios build reads as the time, or `undefined` for the true time with the lead added. */
+let pinned: number | undefined
 /** What `Date.now` was before this file wrapped it, and the wrapper that replaced it. */
 let original: (() => number) | undefined
 let wrapper: (() => number) | undefined
@@ -102,6 +106,15 @@ export function setHeliosClockLead (ms: number): void {
 }
 
 /**
+ * Test builds only (`service.ts` calls it when `fixturesAllowed`): Gnosis Chain's build reads this instant as the time, however long it runs, so answers
+ * recorded from the chain at that instant are replayed for as long as they are checked. Every check it makes (the checkpoint's age, the slot an update was
+ * signed in, how old the newest block may be) still compares against it; only what "now" is changes. Ethereum's client keeps the true time. `undefined` takes the pin back.
+ */
+export function pinGnosisClock (ms: number | undefined): void {
+  pinned = ms !== undefined && Number.isFinite(ms) ? Math.round(ms) : undefined
+}
+
+/**
  * Makes `Date.now()` answer with the lead added when Helios asks, and the true time
  * to every other caller of this process (certificates, cache lifetimes, retry
  * times). Helios is told apart by its own frame in the stack; with no lead set
@@ -114,7 +127,7 @@ export function installHeliosClock (): void {
   original = before
   wrapper = function now (): number {
     const real = before.call(Date)
-    if (lead === 0) return real
+    if (lead === 0 && pinned === undefined) return real
     const limit = Error.stackTraceLimit
     let stack: string
     try {
@@ -123,6 +136,7 @@ export function installHeliosClock (): void {
     } finally {
       Error.stackTraceLimit = limit
     }
+    if (pinned !== undefined && GNOSIS_ONLY_FRAME.test(stack)) return pinned
     return HELIOS_FRAME.test(stack) ? real + lead : real
   }
   Date.now = wrapper
@@ -154,5 +168,6 @@ export function resetHeliosClock (): void {
   wrapper = undefined
   original = undefined
   lead = 0
+  pinned = undefined
   seenWall = 0
 }

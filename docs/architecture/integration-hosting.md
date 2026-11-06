@@ -93,6 +93,11 @@ reaches the hosted document of the same declaration through a `BroadcastChannel`
 the frame around it and decides where the panel goes; a placement that is not whole pixels inside the window, or smaller than 64
 pixels on a side, hides the panel. `createPanelView` in `src/main/integration-host/panel-view.ts` is the one place a panel is made.
 
+An AI agent's panel (`panel` in its declaration) is made the same way and placed by the side panel instead of by a sheet: the
+side panel owns the view's bounds, below its own header and the frame it draws for the agent. Each window's panel is another view
+in the one host's session, so a second window starts no second host, and closing a panel ends only that view. Stop and the AI agent
+switch close every panel of the agent's principal, answer its calls in flight `closed` and put its host to sleep.
+
 ### The node runner
 
 A network node that declares a `runner` page, a path in its bundle, shows a Node runner section on its page in the Integrations tab with

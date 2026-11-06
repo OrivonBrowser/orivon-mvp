@@ -44,6 +44,8 @@ export interface PromptModel {
   readonly origin: string
   readonly score: SofteningAnswer
   readonly items: readonly PromptItem[]
+  /** An AI agent is among the items and the person has AI agents switched off: adding it turns them on, and the question says so. */
+  readonly turnsAgentsOn?: boolean
 }
 
 /** What one row stands for, by position: `choices[n]` is `rows[n]` and the choice id is `r<n>`. */
@@ -225,7 +227,7 @@ export function describeInstall (model: PromptModel, list: readonly PromptItem[]
       kind: 'consent',
       origin: display,
       title: single === undefined ? `Add ${String(list.length)} integrations from ${display} to your browser?` : `Add ${single.name} to your browser?`,
-      message: single === undefined ? 'These will be used by your browser for every site.' : `${single.name} from ${display} will be used by your browser for every site.`,
+      message: `${single === undefined ? 'These will be used by your browser for every site.' : `${single.name} from ${display} will be used by your browser for every site.`}${model.turnsAgentsOn === true ? ` AI agents are off in your browser, and adding ${single === undefined ? 'an AI agent' : single.name} turns them on.` : ''}`,
       choices,
       facts,
       ...(model.score.badge === undefined ? {} : { badge: model.score.badge }),
