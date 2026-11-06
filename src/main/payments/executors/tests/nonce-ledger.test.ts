@@ -135,6 +135,7 @@ describe('the nonce ledger', () => {
       const caught = await outcome
       expect(caught).toBeInstanceOf(AddressHeldError)
       expect(caught).toMatchObject({ kind: 'unavailable', reason: HELD_UNSENT_WORDS })
+      expect(HELD_UNSENT_WORDS).toBe('an earlier payment from this address had not gone through yet')
       expect(began).toBe(false)
     })
 
