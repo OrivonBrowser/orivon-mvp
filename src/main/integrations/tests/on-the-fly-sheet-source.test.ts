@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { SheetRequest } from '../../consent/missing-provider-sheet.js'
 import type { OnTheFlyOffer } from '../on-the-fly.js'
-import { onTheFlySheetSource } from '../on-the-fly-sheet-source.js'
+import { onTheFlySheetSource, onTheFlySheetSourceFor } from '../on-the-fly-sheet-source.js'
 
 const ORIGIN = 'https://bisq.eth'
 const request = (extra: Partial<SheetRequest> = {}): SheetRequest => ({ code: 'BTC_PRICE_0_1', title: 'Bitcoin price', origin: ORIGIN, isPrivate: false, ...extra })
@@ -41,6 +41,18 @@ describe('the sheet entries for a site\'s own integration', () => {
     await lost[0]?.choose({ caller: undefined })
     expect(refused).toHaveBeenCalledTimes(1)
     expect(refused).toHaveBeenCalledWith('Price feed')
+  })
+
+  it('words the notice for both causes of a choice not kept: a file left as it is, and an entry for the site that this version cannot read', async () => {
+    const showNotice = vi.fn()
+    const source = onTheFlySheetSourceFor({ onTheFly: { offersFor: async () => [offer('Price feed')], choose: () => false } as never, showNotice })
+    await (await source(request()))[0]?.choose({ caller: undefined })
+    expect(showNotice).toHaveBeenCalledTimes(1)
+    const { title, message } = showNotice.mock.calls[0]?.[0] as { title: string, message: string }
+    expect(title).toBe('Price feed was not chosen')
+    expect(message).toContain('cannot be changed safely')
+    expect(message).toContain('holds an entry for this site that this version of Orivon cannot read')
+    expect(message).not.toContain('cannot be written')
   })
 
   it('offers nothing for a code alone, before the service exists, or when the site offers nothing', async () => {

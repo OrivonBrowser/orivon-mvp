@@ -5639,6 +5639,19 @@ PT-FX-98-5  Removing a website's separate storage, and a Delete, say they could 
   Status:    open
 ````
 
+````
+PT-FX-98-6  A Delete, and a clear of the site settings, say they could not finish while load-choices.json is of another version, and are made at the first start that reads the file, on Windows and macOS
+  Added:     2026-11-06, FX-98, branch wip/int-FX-98
+  Check:     With verifier/load-choices.json written as version 2 and holding a source, a cross-check and a confirmation for the fixture site, the browser compares the sources for every site, a Delete of the fixture site says it could not finish the load choices and the confirmations, and a start that reads a file of version 1 with the same entry finds the entry gone.
+  Why here:  The refusal is raised in the running shell between the Delete's steps and the store, and the debt is written beside the file and paid at a later start; the unit tests call the store directly and cannot show the Delete's own answer or the start that pays.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a test fixture site, then the browser quit. Write verifier/load-choices.json as {"version":2,"sites":{"<the fixture origin>":{"from":"https","crossCheck":true,"confirmedGrants":["https store"]}}} and keep a copy.
+  Steps:     1. Start the browser, open the fixture site and read its site information. 2. In Settings > Web3sites press Delete for the fixture site and confirm. 3. Quit the browser and read verifier/load-choices.json and verifier/load-choices-owed.json. 4. Put back the copy with "version":1, start the browser, open the fixture site, quit, and read both files again.
+  Expected:  Step 1: the site loads in the person's order with its sources compared. Step 2: the Delete says it could not finish the load choices and the confirmations. Step 3: load-choices.json is exactly as typed and load-choices-owed.json lists the fixture origin. Step 4: load-choices.json holds no entry for the fixture origin, and load-choices-owed.json lists no entry.
+  Failure:   The Delete ends with no word about the load choices in step 2: the store answered as if it were empty and the choice came back live at the next start. The file rewritten in step 3: a save wrote over a file of a version this build does not know. The entry still in the file in step 4: the debt was not paid.
+  Evidence:  The text of both files before step 1, after step 3 and after step 4, and a screenshot of the Delete's answer in step 2, on each system
+  Status:    open
+````
+
 ### FX-82 A THORChain swap is signed only when two independent THORNode operators agree on its vault
 
 ````

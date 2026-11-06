@@ -248,13 +248,12 @@ export function createOnTheFlyChoices (filePath: string | null, logTo: Log = (me
     throw new Error(`the file that keeps the integrations chosen to run on the fly cannot be changed safely, so this was ${written ? 'written down, and is made at the first start that can read the file' : 'not forgotten, and could not be written down either'}`)
   }
 
-  /** Forgets the sites written longest ago past the cap, except the ones that hold items this build cannot read, and what the file kept under their names. */
+  /** Forgets the sites written longest ago past the cap, except the ones that hold items this build cannot read. The file names a site once (a key it repeats keeps its last member), so no item of the top level outlives the site it is named for. */
   function trim (): void {
     for (const [origin, site] of sites) {
       if (sites.size <= MAX_CHOICE_SITES) break
       if (site.layout.kept.length > 0) continue
       sites.delete(origin)
-      layout = withoutNamed(layout, (name) => name === origin)
     }
   }
 

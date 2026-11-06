@@ -456,9 +456,11 @@ describe('what the list does when it is full or keeps a repeat', () => {
     const userData = folder()
     const sites = Array.from({ length: 500 }, (_each, at) => `https://site${String(at)}.example`)
     seed(userData, JSON.stringify({ version: 1, origins: [...sites, { origin: 'https://site0.example', since: 1 }] }))
-    const owed = createReleasesOwed({ userData, log: () => {} })
+    const lines: string[] = []
+    const owed = createReleasesOwed({ userData, log: (line) => { lines.push(line) } })
     expect(owed.holds('https://site0.example')).toBe(true)
     expect(owed.add('https://new.example')).toBe(true)
+    expect(lines.filter((line) => line.includes('past the room the list has'))).toHaveLength(1)
     expect(owed.list()).not.toContain('https://site0.example')
     const restarted = createReleasesOwed({ userData, log: () => {} })
     expect(restarted.holds('https://site0.example')).toBe(false)

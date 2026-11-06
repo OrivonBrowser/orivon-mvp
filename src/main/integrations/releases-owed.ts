@@ -139,6 +139,7 @@ export function createOwedList (path: string | undefined, words: OwedWords, logT
         const oldest = next.values().next().value as string
         next.delete(oldest)
         base = withoutNamed(base, (name) => name === oldest)
+        log(`[${words.store}] ${words.what.toLowerCase()} are past the room the list has, so the one owed longest is dropped from it`)
       }
       return commit(next, base)
     },

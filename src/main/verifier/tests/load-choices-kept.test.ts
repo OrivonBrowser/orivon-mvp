@@ -84,6 +84,14 @@ describe('members of an entry that a newer build named for grants', () => {
     expect(textOf(file)).toBe(`{"version":1,"sites":{"${SITE}":{"from":"https","fromV2":{"n":1}}}}`)
   })
 
+  it('are not taken for a key of the choice that happens to be spelled with the word, which stays', async () => {
+    const file = seeded(`{"version":1,"sites":{"${SITE}":{"from":"https","crossCheckConfirmed":true,"grantsV2":[1]}}}`)
+    const store = open(file)
+    store.forgetConfirmedGrants(SITE)
+    await store.flush()
+    expect(textOf(file)).toBe(`{"version":1,"sites":{"${SITE}":{"from":"https","crossCheckConfirmed":true}}}`)
+  })
+
   it('stay when the source and the cross-check are forgotten, which are not about grants', async () => {
     const file = seeded(`{"version":1,"sites":{${entry}}}`)
     const store = open(file)

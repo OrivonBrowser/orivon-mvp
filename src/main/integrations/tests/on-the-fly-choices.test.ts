@@ -343,7 +343,7 @@ describe('a choice this build cannot read', () => {
 
     it('takes a site the room has no longer for out with the entry the file kept under its name', async () => {
       const sites = Array.from({ length: MAX_CHOICE_SITES }, (_, index) => `"https://site${String(index)}.eth":[${JSON.stringify(stored('a'))}]`)
-      // The oldest site's name is also the name of an entry the file kept before it, which no choice can be read from.
+      // The file names a site once (of a key it repeats only the last member stays), so nothing written for the oldest site outlives it.
       const path = seed(`{"version":1,"sites":{"https://site0.eth":{"stale":1},${sites.join(',')}}}`)
       const store = createOnTheFlyChoices(path, () => {})
       expect(store.put(choice('z', { origin: 'https://new.eth' }))).toBe(true)

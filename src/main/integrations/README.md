@@ -386,14 +386,21 @@ copy or no copy, because a build that can read it may find what this build canno
 read, and bytes whose copy could not be made or read back (the sixty-four copies it may make being used up). While the file is left, every question is answered on the side of
 doubt, never from an empty state: the releases owed list no site and say that every site is held (`holds` true, `drop` and `add` false, so an install of a site the file may list
 is refused, and a start never releases what the person installed meanwhile); the versions kept last for the run only and the store says so; the choices to run on the fly and
-the load choices refuse the change and tell the person (the missing-provider sheet and the site-info popover each show a notice); the code partitions never start empty, whatever
-the cause, because a zero is a name a Delete retired.
+the load choices refuse a new choice and tell the person (the missing-provider sheet and the site-info popover each show a notice), the load choices read every site as compared
+across two sources and loading in the person's order, and each refuses a forget (`forget`, `forgetConfirmedGrants`, `forgetAll`) with an error, so a Delete and a clear end naming the
+step; the forget is written down in a file beside the store (`choices-owed.ts`: `verifier/load-choices-owed.json` and `integrations/on-the-fly-owed.json`, where `*` is every site) and
+made at the first load that reads the file, before any answer, the grants of the integrations a forgotten choice named being let go of then (`released`); a forget of everything that
+succeeds empties the list. The service of the choices to run on the fly ends the hosts that run and takes back their grants whatever the store says. The code partitions never
+start empty, whatever the cause, because a zero is a name a Delete retired.
 
 While code storage is stopped, `hasKept` and `hasRead` answer true for every principal and `principalsOf` lists the origin alone, so the removal of a profile's storage and a
 Delete end with an error and never report success having done nothing; an item of the `kept` or `read` list that this build cannot read puts the principal it names, or every
-principal when it names none, in the same doubt. The forget a Delete owed is written down in `verifier/code-forgets-owed.json`, a list kept as the releases owed are, and made at
-the host's next start (`createForgetsPayer`, `../verifier/code-files-forget.ts`); the debt of the removal of a profile's storage is the record that the site's storage is apart in that profile, which it leaves in place. Clear data deletes both files.
-A generation past the room is dropped at read as a retirement drops it at write, so its partition is named from 0 again; only a generation this build cannot read leaves a partition unnamed.
+principal when it names none, in the same doubt. The forget a Delete owed while the store as a whole is stopped is written down in `verifier/code-forgets-owed.json`, a list kept as the
+releases owed are, and made once, at the first start that can name partitions again and before any request is let through, so it never races a site's first keep of the run
+(`createForgetsPayer`, `../verifier/code-files-forget.ts`, called by `afterOwed` of `kept-in-the-node.ts` in place of lifting the gate): for every principal that the owed site has kept for, its
+integrations included, whatever the stopped store could not list. A generation this build cannot read for one partition of one principal fails the Delete of that principal at that
+partition (`PartitionUnnamed`), names the others anew and owes nothing, since no later start can name that partition. The debt of the removal of a profile's storage is the record that the site's storage is apart in that profile, which it leaves in place.
+Clear data deletes both files, and a payer that is in the middle of a forget does not write the list again. A generation past the room is dropped at read as a retirement drops it at write, so its partition is named from 0 again; only a generation this build cannot read leaves a partition unnamed.
 
 A forget of only the confirmations of a site (`forgetConfirmedGrants`) takes out the confirmations and the members of the entry named for grants, and no other member, so the
 source and the cross-check stay; an entry past the room is split the same way, and one this build cannot read at all stays whole and the store says so. A write that makes the room
