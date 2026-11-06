@@ -23,6 +23,14 @@ describe('the file of payments in progress', () => {
     expect(readFile(fileText([broadcast], []), KNOWN).payments[0]).not.toHaveProperty('deadlineAt')
   })
 
+  it('reads back the step a leg sent before it ended, and keeps a record whose step is not one this version names as unreadable', () => {
+    const sent = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'rejected', sent: 'allowance' }), storedLeg({ leg: legOf(true) })] })
+    expect(readFile(fileText([sent], []), KNOWN).payments).toEqual([sent])
+    const text = JSON.parse(fileText([sent], []))
+    text.payments[0].legs[0].sent = 'a service said this'
+    expect(readFile(JSON.stringify(text), KNOWN)).toMatchObject({ payments: [], unreadable: [expect.any(String)] })
+  })
+
   it('keeps a record it cannot read as text, with the rest of the file intact', () => {
     const text = JSON.parse(fileText([broadcast], []))
     text.payments.push({ id: 'not-hex', legs: [] })
@@ -107,6 +115,14 @@ describe('the file of payments in progress', () => {
     const preimage = 'cd'.repeat(32)
     expect(readHeld({ ...heldOf(), preimage }, KNOWN)).toEqual(heldOf({ preimage }))
     for (const bad of ['cd', 'CD'.repeat(32), 5, null]) expect(readHeld({ ...heldOf(), preimage: bad }, KNOWN)).toBeUndefined()
+  })
+
+  it('keeps when a send was last tried and when the transaction was last seen, as whole numbers, and reads nothing else in their place', () => {
+    expect(readHeld({ ...heldOf(), broadcastAt: 1_700_000_000_000, seenAt: 1_700_000_100_000 }, KNOWN)).toEqual(heldOf({ broadcastAt: 1_700_000_000_000, seenAt: 1_700_000_100_000 }))
+    for (const bad of [-1, 1.5, '5', null, Number.NaN]) {
+      expect(readHeld({ ...heldOf(), seenAt: bad }, KNOWN)).toBeUndefined()
+      expect(readHeld({ ...heldOf(), broadcastAt: bad }, KNOWN)).toBeUndefined()
+    }
   })
 })
 

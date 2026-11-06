@@ -11,7 +11,10 @@ import { ProtocolRegistry } from '../../registry.js'
 import { ResolutionError } from '../../resolution/records.js'
 import type { NameRecord } from '../../resolution/records.js'
 import type { NameResolver } from '../../resolution/providers.js'
-import { createIntegrationNames, withIntegrationNames } from '../integration-names.js'
+import { afterBuiltIn, createIntegrationNames, withIntegrationNames } from '../integration-names.js'
+import { reportingEthWait } from '../eth-wait.js'
+import { LoadProgress } from '../../resolution/progress.js'
+import type { StepReport } from '../../resolution/progress.js'
 import { createNodeAsker } from '../node-asker.js'
 import type { FromHost, HostConfig, NameResolverEntry, TunnelRoute } from '../protocol.js'
 import { startHost } from '../service.js'
@@ -163,6 +166,41 @@ describe('an installed resolver of a namespace a built-in resolver serves, in th
       expect(found.asked).toBe(1)
       expect(found.records).toHaveLength(1)
     }
+  })
+
+  it('goes by the built-in resolver, then by the installed one while one is on for the namespace', () => {
+    const names = createIntegrationNames([ETH_ENTRY], createNodeAsker((message) => { POSTED.push(message) }))
+    const builtIn: NameResolver = { ...resolverOf(async () => []), title: 'ENS' }
+    const [protocol] = withIntegrationNames([defineProtocol(ETH, { resolvers: [builtIn] })], names, { tunnelled: false, allowLoopback: false, budgetMs: () => 5000 })
+    const composite = protocol?.resolvers[0] as NameResolver
+    expect(composite.title).toBe('ENS, then Other eth names')
+    names.set([])
+    expect(composite.title).toBe('ENS')
+    names.set([{ ...ETH_ENTRY, name: 'ENS' }])
+    expect(composite.title).toBe('ENS, then ENS (installed resolver)')
+  })
+
+  it('hands the built-in resolver and the installed one the report of the step, as one resolver', async () => {
+    const seen: [string, StepReport | undefined][] = []
+    const asking = (id: string, records: NameRecord[]): NameResolver => ({ id, namespaces: ['.eth'], resolve: async (_name, _signal, report) => { seen.push([id, report]); return records } })
+    const report: StepReport = () => {}
+    await afterBuiltIn([asking('built-in', [])], asking('installed', [])).resolve('a.eth', undefined, report)
+    expect(seen).toEqual([['built-in', report], ['installed', report]])
+  })
+
+  it('lets the report handed to a resolver wrapped twice over reach the resolver inside, so it says its line in the step the registry opened', async () => {
+    let said: string | undefined
+    const progress = new LoadProgress()
+    const inner: NameResolver = {
+      ...resolverOf(async () => []),
+      title: 'ENS',
+      resolve: async (_name, _signal, report) => { report?.('asking the light client', 0.5); said = progress.snapshot().steps[0]?.detail; return [] }
+    }
+    const names = createIntegrationNames([], createNodeAsker((message) => { POSTED.push(message) }))
+    const [protocol] = withIntegrationNames([defineProtocol(ETH, { resolvers: [reportingEthWait(inner, (message) => { POSTED.push(message) })] })], names, { tunnelled: false, allowLoopback: false, budgetMs: () => 5000 })
+    await new ProtocolRegistry([protocol as Protocol]).resolve('bisq.eth', undefined, progress).catch(() => undefined)
+    expect(said).toBe('asking the light client')
+    expect(progress.snapshot().steps[0]).toMatchObject({ by: 'ENS', stage: 'name' })
   })
 
   it('reports the built-in resolver that answered, and the installed one only when it did', async () => {

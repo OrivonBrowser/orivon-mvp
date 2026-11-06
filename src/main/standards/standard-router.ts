@@ -120,11 +120,33 @@ const BURST_BY_CODE: Readonly<Record<string, number>> = { WEB3_SCORE_0_1: 128 }
 /**
  * Codes whose bucket holds more for the browser's own calls, which a page never makes: the browser reads a site from a source that runs as a page one
  * 1 MiB chunk at a time, so one load of a few hundred files or of a file of a few hundred MiB must not stop midway; reading one EthFS file or planning a
- * folder of them asks the Ethereum node for each of its hundred data contracts. A page that asks for the same code keeps the default.
+ * folder of them asks the Ethereum node for each of its hundred data contracts; and a payment reads the coins at each address it may spend from (see `BTC_NET_0_1`
+ * below). A page that asks for the same code keeps the default.
  */
-const INTERNAL_BURST_BY_CODE: Readonly<Record<string, number>> = { DATA_GATHERING_0_1: 1024 }
+const INTERNAL_BURST_BY_CODE: Readonly<Record<string, number>> = {
+  DATA_GATHERING_0_1: 1024,
+  // A payment reads the coins at each address it may spend from (the paying address, its change address and at most 100 the wallet took for refunds, 102) on the paying
+  // site's bucket: once for the sheet, once more when Pay plans the routes again because the quote ran short, and once for the executor, 3 x 102 reads and some to spare.
+  // The calls in flight are limited apart, to `USE_LIMITS.inFlightPerCode` for each internal principal and code, whichever site they serve.
+  // The code of the module, which its `BTC_NET_0_1_READONLY` profile shares.
+  BTC_NET_0_1: 384
+}
 /** A larger burst for one internal caller's code: EthFS reads a whole folder's chunks to plan a write. */
 const INTERNAL_BURST_BY_CALLER: Readonly<Record<string, Readonly<Record<string, number>>>> = { [ETHFS_PRINCIPAL]: { ETH_NET_0_1: 512 } }
+
+const UNREADABLE = Symbol('unreadable answer')
+
+/**
+ * Marks the `invalid` the router raises when a provider answered but its answer is not the shape the call declares. It is no refusal by the network: whatever the
+ * call asked for may have been done, which a caller that sends something needs to tell from a provider that refused the request itself.
+ */
+export function unreadableAnswer<T extends Error> (error: T): T {
+  Object.defineProperty(error, UNREADABLE, { value: true })
+  return error
+}
+
+/** Whether `error` is the router's answer-shape failure (`unreadableAnswer`), as opposed to an `invalid` a provider raised. */
+export const isUnreadableAnswer = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[UNREADABLE] === true
 
 /** Whether `provider` answers the functions of `group` of the module `moduleCode`. */
 export function answersGroup (provider: CodeProvider, moduleCode: string, group: string): boolean {
@@ -321,7 +343,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           if (kind === 'unavailable') continue
           throw fail(kind, wordsFor(kind))
         }
-        if (!answered(code, found.moduleCode, fn, value)) throw fail('invalid', wordsFor('invalid'))
+        if (!answered(code, found.moduleCode, fn, value)) throw unreadableAnswer(fail('invalid', wordsFor('invalid')))
         outcomes?.()?.answered(provider.id)
         return value
       }

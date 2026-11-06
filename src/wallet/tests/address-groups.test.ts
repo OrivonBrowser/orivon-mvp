@@ -4,6 +4,7 @@ import {
   isValidLabel, ownIndexesOf, renameGroup, setSiteChoice, takeUnusedIndex
 } from '../address-groups.js'
 import type { TriageEdit, TriageState } from '../address-groups.js'
+import { MAX_OWN_INDEXES_PER_REQUEST } from '../account.js'
 import { parseTriageState } from '../triage-state.js'
 import { HARDENED } from '../key-list.js'
 import { BTC, ETH, NOSTR } from './fixtures.js'
@@ -281,5 +282,11 @@ describe('an index taken for an address no group holds', () => {
     expect(takeUnusedIndex(emptyTriageState(), 'nonsense')).toEqual({ ok: false, reason: 'invalid-code' })
     const spent: TriageState = { ...emptyTriageState(), next: { [BTC]: HARDENED } }
     expect(takeUnusedIndex(spent, BTC)).toEqual({ ok: false, reason: 'exhausted' })
+  })
+})
+
+describe('the most addresses a payment names to the signer', () => {
+  it('is the most the wallet keeps for one code, so every index it keeps can be named', () => {
+    expect(MAX_OWN_INDEXES_PER_REQUEST).toBe(MAX_OWN_INDEXES)
   })
 })

@@ -43,7 +43,8 @@ body {
   min-height: 100%;
 }
 
-/* Behind the page: the welcome screen's picture, the person's own, or the plain base colour, chosen by the
+/* Behind the page: the Orivon picture (the welcome screen's scene in evening light, its own file because the welcome
+   screen dims its copy with a scrim and this page lays nothing over it), the person's own, or the plain base colour, chosen by the
    data-background attribute that main.ts sets from the Settings choice. Until it is set the page shows the base
    colour the shell backs the view with (main's theme-colors.ts, DASHBOARD_BACKGROUND). A picture is drawn as it is,
    in its own colours, with nothing laid over it: only the search box and tiles follow the OS scheme, so whatever sits
@@ -55,7 +56,7 @@ html {
   --text-on-picture-shadow: 0 1px 2px rgba(0, 0, 0, 0.75), 0 0 8px rgba(0, 0, 0, 0.6), 0 0 22px rgba(0, 0, 0, 0.5);
 }
 html[data-background="orivon"] {
-  background: url('../assets/intro-background.webp') center / cover no-repeat fixed #0d0e14;
+  background: url('../assets/new-tab-background.webp') center / cover no-repeat fixed #0d0e14;
 }
 html[data-background="custom"] {
   background: var(--new-tab-picture) center / cover no-repeat fixed #0d0e14;
@@ -68,7 +69,7 @@ html[data-background="custom"] {
     background: #394244;
   }
   html[data-background="orivon"] {
-    background: url('../assets/intro-background.webp') center / cover no-repeat fixed #394244;
+    background: url('../assets/new-tab-background.webp') center / cover no-repeat fixed #394244;
   }
   html[data-background="custom"] {
     background: var(--new-tab-picture) center / cover no-repeat fixed #394244;
@@ -405,3 +406,32 @@ img.tile-icon { border-radius: 4px; object-fit: contain; }
 @media (max-width: 600px) {
   .widgets-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* The button that tells a newer release is on offer, at the page's top left: the accent fill makes it the one thing on the page to act
+   on, white on it reads on any picture, and the ring and shadow keep its edge on a bright one. The dashboard's 96px of top padding keeps
+   every row clear of it, so it never covers a tile; it sits in the document next to .report-bug, so nothing paints after it. */
+.update-pill {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 14px 0 10px;
+  border-radius: 15px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: var(--waccent);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.update-pill[hidden] { display: none; }
+.update-pill:hover {
+  background: color-mix(in srgb, var(--waccent) 82%, white);
+  border-color: rgba(255, 255, 255, 0.5);
+}
+.update-pill svg { width: 15px; height: 15px; flex: none; }

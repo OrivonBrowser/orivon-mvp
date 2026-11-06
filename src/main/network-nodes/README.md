@@ -4,8 +4,9 @@
 main process. [`builtins.ts`](builtins.ts) is the list, `NETWORK_NODES`, one entry per node: its row of the registry, the provider
 that answers for the row, and Orivon's own connection level for it. A node adds one entry. [`esplora-node.ts`](esplora-node.ts) is
 the Bitcoin node (`mempool.space (Bitcoin)`, `BTC_NET_0_1`, Connection L1) over [`../../protocols/esplora/`](../../protocols/esplora/).
-[`thornode-node.ts`](thornode-node.ts) is the THORChain node (`THORNode (ninerealms)`, `THORNODE_NET_0_1`, Connection L1) over
-[`../../payments/clients/thornode.ts`](../../payments/clients/thornode.ts); it answers the browser's own payments and no site.
+[`thornode-node.ts`](thornode-node.ts) is the THORChain node (`THORNode (Nine Realms, Liquify)`, `THORNODE_NET_0_1`, Connection L1) over
+[`../../payments/clients/thornode-quorum.ts`](../../payments/clients/thornode-quorum.ts), which asks every operator of
+[`../../payments/clients/thornode-operators.ts`](../../payments/clients/thornode-operators.ts); it answers the browser's own payments and no site.
 [`boltz-node.ts`](boltz-node.ts) is the Lightning node (`Boltz (api.boltz.exchange)`, `BOLTZ_NET_0_1`, Connection L1) over
 [`../../payments/clients/boltz.ts`](../../payments/clients/boltz.ts); it answers the browser's own payments and no site. A swap it fails to
 make after the request may have reached Boltz is a `timeout`, never `unavailable`, so the router does not try another provider and make the swap twice.
@@ -57,7 +58,12 @@ only the site or app it is made for is looked at.
 **The THORChain node answers the browser's own payments.** Its code is `browserOnly`, so a site's ask for it never reaches the node
 (the router denies it, and the broker reads the ask as one for a code nothing defines). A quote sends the pair and the amount; the
 destination, the refund address and the memo go in only when the facilitator names them after the person has paid. What the node
-returns is a claim at Connection L1: the facilitator checks it.
+returns is a claim at Connection L1: the facilitator checks it. The vaults are the exception to taking one server's answer: every operator is asked and a chain has a vault only where all
+that answer name the same address and router, at least two answering (`agreedBy` says which); a disagreement or an operator that did not answer is logged, and with fewer than two
+operators the call is `unavailable`. A read of the vaults on which the operators differ on a chain this build pays (Bitcoin, and Ether on Ethereum) is a strike of its own
+kind (`node-conditions.ts`: 'the operators differed on the vault'), which an answer to a quote or a status does not clear and an agreed read does; three
+inside ten minutes make the row failing. That Liquify's gateway answers without a key and is run by a party independent of Nine Realms is *provisional*:
+a practice test against the real operators settles it.
 
 **EthFS opens no connection and holds no key.** Every read is a call of `ETH_NET_0_1` and every signature a call of `ETH_0_1`, made through
 the router as `internal:ethfs` for the site served, so the person's order of Ethereum nodes, a site's tunnel and the verified read path
@@ -67,7 +73,8 @@ for the whole series is the only question, and the sending runs in the backgroun
 never waits past the router's 60 seconds. The record of an upload is in memory, answered to the site that started it alone.
 
 **Health.** A node is failing after three failed calls inside ten minutes (no explorer could answer), and works again on its next
-answer (`node-conditions.ts`).
+answer (`node-conditions.ts`). The THORChain node's strikes for operators that differ on the vaults are the exception: they are kept apart from the failed calls, and
+only a read in which the operators agree clears them.
 
 **A price is a read through the person's Ethereum node.** `Chainlink prices` opens no connection: it asks `ETH_NET_0_1_READONLY` for one
 `latestRoundData()` of the coin's USD proxy, as a nested call of the browser's own principal made on behalf of whoever the call serves, so
