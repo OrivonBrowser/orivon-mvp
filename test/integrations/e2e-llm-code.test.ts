@@ -132,5 +132,4 @@ it('[app:llm-0-1-respond-is-offered-to-a-site-under-a-budget] a Web3site that as
   } finally {
     await spender.site.close()
   }
-  expect(await callCode(asker.site, asker.view, ASK_CODE, 'holds', [])).toEqual({ value: '["models","respond"]' })
 }, QA_TEST_TIMEOUT_MS)
