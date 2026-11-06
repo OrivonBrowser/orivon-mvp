@@ -39,7 +39,7 @@ import type { DeleteChoice, DeletePlan, DeleteRefusal, DeleteStep } from './dele
 import { createExporter } from './export-site.js'
 import { replaceFilesFolder } from './files-swap.js'
 import { copyImportFolder, walkImportFolder } from './import-folder.js'
-import { installBackedDeps, integrationSteps, namedLibraries, sparedCopies } from './integration-steps.js'
+import { installBackedDeps, integrationSteps, namedLibraries, sharedLibrariesStep } from './integration-steps.js'
 import { readSiteArchive } from './site-archive-reader.js'
 import { createImporter } from './import-site.js'
 import type { PermissionRow } from './import-site.js'
@@ -108,7 +108,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       offlineDownload: { name: 'offline download', run: async (origin) => { await firstVisitNow()?.forget(origin) } },
       offlineServing: { name: 'offline serving', run: async (origin) => { if (isOriginServedFromCacheSync(origin)) servedBefore.add(origin); await forgetServingFor(origin) } },
       permissions: permissionsStep(async (origin) => { await ctx.broker?.forgetOrigin(origin) }, permissionsFailed),
-      sharedLibraries: { name: 'shared libraries', run: async (origin) => { await ctx.libraries?.forgetSite(origin, sparedCopies(ctx.integrations, origin, choice.integrations, libraries)) } },
+      sharedLibraries: sharedLibrariesStep({ integrations: () => ctx.integrations, libraries: () => ctx.libraries, chosen: choice.integrations, named: libraries }),
       choices: choicesStep({
         schemes: services.schemeChoices,
         forgetDevices: (origin) => { services.hidDevices.forgetOrigin(origin) },

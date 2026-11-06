@@ -96,13 +96,16 @@ export interface InstalledLibrary {
   readonly name: string
 }
 
-/** The libraries installed from `origin`, which go with the last integration of the site that goes. A private window lists none. */
-export function librariesOf (integrations: Pick<IntegrationsService, 'entries' | 'privateSession'>, origin: string): InstalledLibrary[] {
-  return integrations.privateSession ? [] : installedFrom(integrations.entries(), origin).filter((entry) => entry.type === 'library').map(({ id, name }) => ({ id, name }))
+/**
+ * The libraries installed from `origin`, which go with the last integration of the site that goes. A private window lists none, and neither does a
+ * site that holds a row this build cannot read: that row may be one of its libraries, or an integration that uses one, so none is let go of.
+ */
+export function librariesOf (integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'holdsUnreadable'>, origin: string): InstalledLibrary[] {
+  return integrations.privateSession || integrations.holdsUnreadable(origin) ? [] : installedFrom(integrations.entries(), origin).filter((entry) => entry.type === 'library').map(({ id, name }) => ({ id, name }))
 }
 
 /** The ids of the libraries installed from `origin`: what a removal that is asked for now may release of the site, so a library added while it waits its turn is not. */
-export function libraryIdsOf (integrations: Pick<IntegrationsService, 'entries' | 'privateSession'>, origin: string): ReadonlySet<string> {
+export function libraryIdsOf (integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'holdsUnreadable'>, origin: string): ReadonlySet<string> {
   return new Set(librariesOf(integrations, origin).map((library) => library.id))
 }
 
