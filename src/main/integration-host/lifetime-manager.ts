@@ -30,7 +30,7 @@ export interface IntegrationLifetime {
   refusalOf: (principal: Principal) => AcquireRefusal | undefined
   /** Counts a strike against an integration for something the channel or the adapter saw. */
   strike: (principal: Principal, kind: StrikeKind, reason: string) => void
-  /** Notes that the document of a host refused `code` for want of `missing`, or, with none, that it provides `code` after all. A host that starts again is asked again, so the note lasts until it does. */
+  /** Notes that the document of a host refused `code` for want of `missing`, or, with none, that it provides `code` after all. The note lasts until a host of the integration provides the code, or the integration is forgotten: a host asleep or restarted is not a provider that gained the function. */
   noteLack: (principal: Principal, code: string, missing: readonly string[]) => void
   /** The codes the host's document refused, as last noted. */
   lacksOf: (principal: Principal) => readonly Lack[]
@@ -309,7 +309,6 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
     onEvent (principal, event) {
       switch (event.kind) {
         case 'up':
-          lacks.delete(principal)
           step(principal, 'up')
           // A host the supervisor started again after a crash was not asked for by a call, and still sleeps once it goes unused.
           watchIdle(principal)
@@ -343,8 +342,9 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
     noteLack (principal, code, missing) {
       if (!isIntegration(principal)) return
       const kept = new Map(lacks.get(principal))
-      if (missing.length === 0) kept.delete(code)
-      else {
+      if (missing.length === 0) {
+        if (!kept.delete(code)) return
+      } else {
         log(`[integration-host] ${principal}: its implementation of ${code} lacks ${missing.join(', ')}, so ${code} is not routed to it`)
         kept.set(code, [...missing])
       }

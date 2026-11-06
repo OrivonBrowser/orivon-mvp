@@ -121,6 +121,11 @@ describe('a call to the integration', () => {
     expect(r.lacks).toHaveLength(2)
   })
 
+  it('tells the note of a code to be taken back each time a document provides it, so one an earlier host left does not outlive it', () => {
+    const r = rig()
+    expect(r.lacks).toEqual([{ code: NET, missing: [] }])
+  })
+
   it('strikes an end of the background instance it cannot read, and does not count it as an ending', () => {
     const r = rig()
     r.channel.receive({ type: 'background-ended', failure: 'nonsense' })

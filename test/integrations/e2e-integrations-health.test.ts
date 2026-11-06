@@ -13,6 +13,7 @@ import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'
 import { serializeRevocations } from '../../src/integrations/revocations.js'
+import { hostPartition } from '../../src/main/integration-host/host-partition.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
 import { ALL_BUILT_INS, CODE, MINE, SITE, describeBuiltIns, installedRow, namesUnder, openIntegrations, redraw, seedInstalled, turnOff } from '../support/integrations-page-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -249,7 +250,9 @@ it('says which node answers in place of an installed node whose page lacks a fun
   try {
     const { app } = run
     await seam(app, 'call', run.node, 'leaveOut', ['getProof'])
-    await seam(app, 'end', run.node)
+    // What the page wrote is on disk before its host leaves; the host is put to sleep, not ended, because ending clears what it stored.
+    await app.evaluate(async ({ session }, partition) => { await session.fromPartition(partition).flushStorageData() }, hostPartition(run.origin, 'node') as string)
+    await seam(app, 'sleep', run.node)
     expect(await seam<{ ok: boolean }>(app, 'start', run.node)).toMatchObject({ ok: true })
     const id = `${run.origin}#node`
     const page = await openIntegrations(app, findChrome(app), '/health')

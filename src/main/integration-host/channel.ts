@@ -55,7 +55,7 @@ export interface ChannelDeps {
   readonly strike: (reason: string) => void
   /** The component's background instance ended by itself, in this failure or by returning. */
   readonly backgroundEnded?: (failure: OrivonErrorCode | undefined) => void
-  /** The document's implementation of a declared code lacks functions the standard defines: the code was refused whole and nothing is routed to it. Told with no functions once the document provides the code after all. */
+  /** The document's implementation of a declared code lacks functions the standard defines: the code was refused whole and nothing is routed to it. Told with no functions each time a document provides the code, so a note an earlier host left is taken back. */
   readonly lacks?: (code: string, missing: readonly string[]) => void
   readonly now?: () => number
   readonly provideWaitMs?: number
@@ -307,19 +307,15 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     }
   }
 
-  /** The declared codes the document reported lacking and has not provided since. */
-  const lacking = new Set<string>()
-
   function onLacks (message: Extract<FromIntegration, { type: 'lacks' }>): void {
     if (!declared.provides.includes(message.code) || provides.includes(message.code)) return
-    lacking.add(message.code)
     deps.lacks?.(message.code, message.missing)
   }
 
   function onReady (message: Extract<FromIntegration, { type: 'ready' }>): void {
     if (message.provides.some((code) => !declared.provides.includes(code))) deps.strike('it provides a code its declaration does not name')
     provides = declared.provides.filter((code) => message.provides.includes(code))
-    for (const code of provides.filter((each) => lacking.delete(each))) deps.lacks?.(code, [])
+    for (const code of provides) deps.lacks?.(code, [])
     for (const wake of [...waiters]) wake()
   }
 

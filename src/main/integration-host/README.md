@@ -175,7 +175,7 @@ declaration provides with the functions of the groups a page answers (`hostProvi
 other code or function, a function the page lacks, and a group the browser answers itself, before it records anything.
 A refusal for a function the page lacks is told to the browser (`lacks`: the code and the functions), because a standard gains functions
 and a provider built before cannot have them: the code is refused whole, the router goes on to the next provider or to the node Orivon ships,
-and the lifetime keeps the note (`noteLack`, `lacksOf`) until the host starts again or provides the code after all. The Health view reads it
+and the lifetime keeps the note (`noteLack`, `lacksOf`) until a host of the integration provides the code (each `ready` takes the note of every code it provides back) or the integration is forgotten. The Health view reads it
 and says which function is missing and which node answers in the provider's place.
 
 **The subsystem keeps each host's view referenced until its contents are destroyed.** The adapter holds the web contents and a way to close

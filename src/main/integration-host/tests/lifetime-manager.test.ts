@@ -312,7 +312,7 @@ describe('health', () => {
     expect(manager.failing(id)).toMatchObject({ kind: 'malformed' })
   })
 
-  it('notes the functions a host lacked until the host starts again, and logs them for the report', () => {
+  it('notes the functions a host lacked until a host provides the code, and logs them for the report', () => {
     const { manager, logs, changes, send } = rig({ installed: ['a'] })
     const id = principalOf('a')
     manager.noteLack(id, 'BTC_NET_0_1', ['getOutspend'])
@@ -325,6 +325,9 @@ describe('health', () => {
     manager.noteLack(id, 'ETH_NET_0_1', [])
     expect(manager.lacksOf(id)).toEqual([{ code: 'BTC_NET_0_1', missing: ['getOutspend', 'getRaw'] }])
     send('a', { kind: 'up' })
+    send('a', { kind: 'exit' })
+    expect(manager.lacksOf(id)).toEqual([{ code: 'BTC_NET_0_1', missing: ['getOutspend', 'getRaw'] }])
+    manager.noteLack(id, 'BTC_NET_0_1', [])
     expect(manager.lacksOf(id)).toEqual([])
     manager.noteLack(id, 'BTC_NET_0_1', ['getOutspend'])
     manager.forget(id)
