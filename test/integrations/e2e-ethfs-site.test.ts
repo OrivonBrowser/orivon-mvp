@@ -266,6 +266,10 @@ it('shows a page kept on chain as its source and sends the frame nowhere, and sp
   await view.waitForSelector('#pick-folder', { state: 'attached' })
   await view.setInputFiles('#pick-folder', join(folder, 'odd'))
   await view.waitForSelector('#plan-transactions', { timeout: 30_000 })
+  // The names the person picked are spelled out too, in the pick and in the plan, before anything is signed.
+  expect(await view.locator('.picked td').allTextContents()).toContain('photo\\u{202e}gpj.exe')
+  expect(await view.locator('table.addresses tbody td').allTextContents()).toContain('odd/photo\\u{202e}gpj.exe')
+  expect(await view.locator('.picked, table.addresses').evaluateAll((nodes) => nodes.map((node) => node.textContent ?? '').join(''))).not.toContain('\u202e')
   await view.click('#upload-send')
   const sheet = await waitConfirm(app)
   await pressConfirm(sheet)
@@ -275,6 +279,7 @@ it('shows a page kept on chain as its source and sends the frame nowhere, and sp
     .map((row) => ({ name: row.querySelector('td')?.textContent ?? '', title: row.querySelector('a')?.getAttribute('title') ?? '' }))
     .find((file) => file.name === 'odd/refresh.html')?.title ?? '')
   expect(page).toMatch(/^eth:\/\/0x[0-9a-f]{40}$/)
+  expect(await view.locator('.progress table tbody td').allTextContents()).toContain('odd/photo\\u{202e}gpj.exe')
 
   // The page holds a redirect, a preconnect and a link, all to the probe. The frame shows its text and nothing else: it holds nothing a
   // click could follow, stays on its own document, and the probe is never reached. (A policy inside a frame does not stop a click on
@@ -307,4 +312,46 @@ it('shows a page kept on chain as its source and sends the frame nowhere, and sp
   expect(names).toContain('photo\\u{202e}gpj.exe')
   expect(names.join('')).not.toContain('\u202e')
   expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('keeps Upload off while the progress of a series cannot be read, and on again once it can', async () => {
+  await go('#/')
+  await view.waitForSelector('#pick-files', { state: 'attached' })
+  // The real view over a handle that starts a series and then cannot say how it goes, as a node that stops answering would.
+  // A string, so the shell test build leaves the dynamic import for the page to resolve.
+  await view.evaluate(`(async () => {
+    const { uploadView } = await import('/views/upload-view.js')
+    const pointer = '0x00000000000000000000000000000000000000b1'
+    const stub = {
+      readable: false,
+      pointerOf: async () => null,
+      uploadFile: async () => ({ id: 'stub-1', chainId: 1, state: 'sending', steps: [], files: [{ filename: 'stub.txt', pointer }] }),
+      uploadStatus: async (id) => {
+        if (!stub.readable) throw new Error('the node did not answer')
+        return { id, state: 'done', steps: [], files: [{ filename: 'stub.txt', pointer }] }
+      }
+    }
+    const host = document.createElement('div')
+    document.body.append(host)
+    uploadView(host, { ethfs: { handle: async () => stub }, inOrivon: true, storage: null, pollMs: 5 })
+    window.stubUpload = { stub, host }
+    const input = host.querySelector('#pick-files')
+    const transfer = new DataTransfer()
+    transfer.items.add(new File(['hello'], 'stub.txt', { type: 'text/plain' }))
+    input.files = transfer.files
+    input.dispatchEvent(new Event('change'))
+  })()`)
+  const inView = (selector: string) => `window.stubUpload.host.querySelector(${JSON.stringify(selector)})`
+  await view.waitForFunction(`${inView('#plan-transactions')} !== null`, undefined, { timeout: 30_000 })
+  await view.waitForFunction(`${inView('#upload-send')}.disabled === false`, undefined, { timeout: 30_000 })
+  await view.evaluate(`${inView('#upload-send')}.click()`)
+  await view.waitForFunction(`${inView('#upload-unread')} !== null`, undefined, { timeout: 30_000 })
+  expect(await view.evaluate(`${inView('#upload-send')}.disabled`), 'Upload stays off while the series may still be sending').toBe(true)
+
+  await view.evaluate('window.stubUpload.stub.readable = true')
+  await view.evaluate(`${inView('#upload-recheck')}.click()`)
+  await view.waitForFunction(`${inView('#upload-state')}?.dataset.state === 'done'`, undefined, { timeout: 30_000 })
+  expect(await view.evaluate(`${inView('#upload-unread')}`)).toBeNull()
+  await view.waitForFunction(`${inView('#upload-send')}.disabled === false`, undefined, { timeout: 30_000 })
+  await view.evaluate('window.stubUpload.host.remove()')
 }, QA_TEST_TIMEOUT_MS)
