@@ -555,6 +555,7 @@ export interface LinkSchemeIntegration extends IntegrationBase {
 }
 export interface AiAgentIntegration extends IntegrationBase {
   readonly type: 'ai-agent'
+  readonly panel: string
 }
 export type Integration =
   | AccountIntegration
