@@ -229,4 +229,10 @@ describe('a reply that comes after the deadline', () => {
     entries = []
     expect(resolver.title).toBe('Name resolver')
   })
+
+  it('is never titled as a built-in resolver is: a resolver called IPFS or ENS goes by a qualified name', () => {
+    const titled = (name: string): string | undefined => createIntegrationResolver({ namespace: '.fixturens', entries: () => [{ ...ENTRY, name }], asker: { ask: answering({}) }, tunnelled: false, allowLoopback: false, budgetMs: () => 45_000 }).title
+    expect(titled('IPFS')).toBe('IPFS (installed resolver)')
+    expect(titled('ens')).toBe('ens (installed resolver)')
+  })
 })

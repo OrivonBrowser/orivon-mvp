@@ -63,7 +63,7 @@ function failureOf (error: unknown): ResolutionError {
  * of one that detected a lie or could not be asked. So is the nothing an Ethereum node that does not prove its answers found: its word is no more than
  * the installed resolver's, and the two together would take a name the light client never saw. The registry alone would pass to it after any failure.
  */
-function afterBuiltIn (builtIn: readonly NameResolver[], installed: NameResolver): NameResolver {
+export function afterBuiltIn (builtIn: readonly NameResolver[], installed: NameResolver): NameResolver {
   const answered = new WeakMap<object, string>()
   const canonicalName = builtIn.find((resolver) => resolver.canonicalName !== undefined)?.canonicalName
   return {
@@ -78,13 +78,13 @@ function afterBuiltIn (builtIn: readonly NameResolver[], installed: NameResolver
     ...(canonicalName !== undefined && { canonicalName }),
     answeredBy: (records) => answered.get(records) ?? installed.id,
     available: () => installed.available?.() !== false || builtIn.some((resolver) => resolver.available?.() !== false),
-    async resolve (name, signal = new AbortController().signal) {
+    async resolve (name, signal = new AbortController().signal, report) {
       const failures: ResolutionError[] = []
       let unproven = false
       for (const resolver of builtIn) {
         if (resolver.available?.() === false) continue
         try {
-          const records = await resolver.resolve(name, signal)
+          const records = await resolver.resolve(name, signal, report)
           if (records.length > 0) {
             answered.set(records, resolver.id)
             return records
@@ -97,7 +97,7 @@ function afterBuiltIn (builtIn: readonly NameResolver[], installed: NameResolver
           failures.push(failure)
         }
       }
-      if (!unproven && failures.every((failure) => failure.failure === 'not-found') && installed.available?.() !== false) return await installed.resolve(name, signal)
+      if (!unproven && failures.every((failure) => failure.failure === 'not-found') && installed.available?.() !== false) return await installed.resolve(name, signal, report)
       const [first] = failures
       if (first === undefined) return []
       if (failures.length === 1) throw first
