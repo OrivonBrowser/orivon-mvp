@@ -1,6 +1,6 @@
 # `tunnels/`: the logos in the tunnel list
 
-Each logo names the tunnel it belongs to and is shown for nothing else: in the tunnel list, and as the mark of the Nym row and card on `orivon://integrations` and in the Available networks popup; the marks belong to their owners.
+Each logo names the tunnel it belongs to and is shown for nothing else: in the tunnel list, and as the mark of the Nym row and card on `orivon://settings/integrations` and in the Available networks popup; the marks belong to their owners.
 
 | File | Source |
 |---|---|

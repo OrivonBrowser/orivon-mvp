@@ -4,6 +4,7 @@
 // page was no tab, nothing is asked. Only a chain with no site at its root, a background integration's own work, has no
 // tab to ask on, and is asked on the wallet's page instead.
 import { PAYMENTS_PRINCIPAL, WALLET_SERVED_INTERNALS, parsePrincipal } from '../../broker/policy/principal.js'
+import type { ProviderLook } from '../../trust/provider-look.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
 import type { ConfirmAsker } from '../shell/confirm-sheet/confirm-spec.js'
 import type { ServedParties } from '../standards/standard-router.js'
@@ -48,6 +49,8 @@ export function placeOf (parties: ServedParties, deps: PlaceDeps): Place {
 export interface SiteScore {
   readonly level: ScoreLevel | null
   readonly provider?: string
+  /** How the provider that judged the site draws its verdict, when it draws anything of its own. */
+  readonly look?: ProviderLook
 }
 
 export interface Asking {
@@ -81,7 +84,7 @@ export async function askingFor (place: Place, parties: ServedParties, scoreOf: 
   // A payment signs in the name of the site it pays, and a series of file transactions in the name of the site that stores the files: the sheet names that site, never the browser's own caller.
   if (parties.caller === place.root || WALLET_SERVED_INTERNALS.includes(parties.caller)) {
     const score = await scoreOf(place.contents, place.root).catch((): SiteScore => ({ level: null }))
-    return { asker: { kind: 'site', origin: place.root, scoreLevel: score.level, ...(score.provider === undefined ? {} : { provider: score.provider }) } }
+    return { asker: { kind: 'site', origin: place.root, scoreLevel: score.level, ...(score.provider === undefined ? {} : { provider: score.provider }), ...(score.look === undefined ? {} : { look: score.look }) } }
   }
   return { asker: { kind: 'internal', label: integrationLabel(parties.caller) }, onBehalfOf: place.root }
 }

@@ -1,4 +1,4 @@
-// What the page holds of the registry, and what a view, an entry section and a sidebar item are. The row and group
+// What the UI holds of the registry, and what a view, an entry section and a sidebar item are. The row and group
 // types are a copy of the ones main sends (`src/main/integrations/page-rows.ts`): a page imports types, never values,
 // from main, so a change to one is made in both.
 import type { IntegrationType } from '../../../contracts/integrations.js'
@@ -19,6 +19,21 @@ export interface RowHealth {
   readonly since?: number
   /** Set on a row that needs setup because Orivon could not start it. */
   readonly startFailed?: true
+}
+
+/** Who a use is answered through: the browser-wide order, or the one integration named for the row alone. */
+export type UseVia =
+  | { readonly kind: 'browser' }
+  | { readonly kind: 'integration', readonly id: string, readonly name: string }
+
+/** One code a row uses, and whether anything answers it for the row. */
+export interface RowUse {
+  readonly code: string
+  readonly optional: boolean
+  readonly via: UseVia
+  readonly answered: boolean
+  /** The name of a row chosen for this one alone that the router passes over now, so the browser-wide order answers. */
+  readonly notAnswering?: string
 }
 
 export interface IntegrationRow {
@@ -42,6 +57,10 @@ export interface IntegrationRow {
   readonly note?: string
   /** The id of the bundled mark a built-in shows beside its name (`pages/shared/service-icon.ts`); never set on an installed row. */
   readonly icon?: string
+  /** The codes the row uses, each with who answers it for the row. Absent for a row that uses none. */
+  readonly uses?: readonly RowUse[]
+  /** The `data:` URL of the icon an installed integration names, vetted by main (`Snapshot.icons`, set on the row by `withIcons`); never set on a built-in. */
+  readonly iconUrl?: string
   /** A Web3 Score provider's block list: whether it is used, and what the browser holds of it. Absent in a build without the switch. */
   readonly blockList?: { readonly on: boolean, readonly note?: string }
   /** An installed Crypto or Address list whose tests at install all passed. */
@@ -81,6 +100,8 @@ export interface Snapshot {
   readonly gaps: readonly IntegrationGap[]
   /** Whether every Web3 Score provider that is on is asked; absent when this build has no switch for it. */
   readonly scoreMix?: boolean
+  /** The vetted icon of each installed integration that has one, as a `data:` URL by row id. */
+  readonly icons?: Readonly<Record<string, string>>
 }
 
 /** Why main did not do what was asked, as it answers. */
@@ -102,10 +123,14 @@ export interface PageContext {
   readonly canFindSource: boolean
   /** One request to the integrations domain in main, `type` first. */
   request: <T = Reply>(type: string, body?: object) => Promise<T>
-  /** A path of this page, such as `/type/network-node`. */
+  /** A path of this UI, such as `/integrations/type/network-node` (`pathFor`). */
   navigate: (path: string) => void
+  /** The address now: path, query and hash, as a link to it would read. */
+  address: () => string
   /** Takes the person to another of the browser's pages, through main. */
   openPage: (page: string, path: string) => void
+  /** Another section of the page that holds this UI shows `rest`, without loading the page again. */
+  showSection: (section: string, rest?: string) => void
   /** Fetches the registry again and draws; a view calls it once main has changed something. */
   refresh: () => void
   /** Draws again from what the page holds, for a change that is only the page's own (an armed button). */
@@ -161,6 +186,28 @@ export interface EntrySection {
   render: (rows: readonly IntegrationRow[], ctx: PageContext, entry: EntryDetail) => HTMLElement | null
 }
 
+/** What the page that holds this UI gives it: the part of the address after the section's name, and where to write it. Settings' `SectionNav` is one. */
+export interface Host {
+  readonly rest: () => string
+  readonly onRest: (listener: (rest: string) => void) => () => void
+  readonly go: (rest: string) => void
+  readonly replace: (rest: string) => void
+  readonly scrollToTop: () => void
+  readonly showSection: (section: string, rest?: string) => void
+  readonly places: (places: readonly PlaceLink[]) => void
+}
+
+/** A place the holding page lists beside its own sections, one per sidebar line. */
+export interface PlaceLink {
+  readonly id: string
+  readonly label: string
+  readonly rest: string
+  readonly current: boolean
+  readonly count?: number | null
+  readonly attention?: boolean
+  readonly icon?: () => SVGSVGElement
+}
+
 /** A line of the sidebar. */
 export interface SidebarItem {
   readonly id: string
@@ -188,6 +235,10 @@ export interface DetailUse {
   readonly browserDefault?: string
   readonly options: ReadonlyArray<{ readonly id: string, readonly name: string }>
   readonly changeable: boolean
+  /** The browser itself answers every group the integration was granted of the code. */
+  readonly byBrowser?: true
+  /** The name of a row chosen for this integration alone that the router passes over now. */
+  readonly notAnswering?: string
 }
 
 export interface DetailGrant {

@@ -104,6 +104,22 @@ describe('the question for one integration', () => {
   })
 })
 
+describe('the icon beside the question', () => {
+  const icon = 'data:image/png;base64,iVBORw0KGgo='
+
+  it('is the icon of the one integration the question is about, and survives the panel\'s cleaning', () => {
+    const { question } = describeInstall(model([{ ...score, icon }]))
+    expect(question.icon).toBe(icon)
+    expect(normaliseSpec(question).icon).toBe(icon)
+  })
+
+  it('is left out when the integration has none, and when several are asked about together', () => {
+    expect(describeInstall(model([score])).question).not.toHaveProperty('icon')
+    const other: PromptItem = { ...score, id: `${ORIGIN}#other`, name: 'Other' }
+    expect(describeInstall(model([{ ...score, icon }, other])).question).not.toHaveProperty('icon')
+  })
+})
+
 describe('the row for the USB devices of an Account', () => {
   const ledger: PromptItem = {
     id: 'https://ledger.example#ledger',

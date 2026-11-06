@@ -82,7 +82,7 @@ const BOLTZ: NetworkNode = {
 const PRICES: NetworkNode = {
   providerId: PRICE_PROVIDER_ID,
   // One row, listed with the Ether price: it answers the Bitcoin price too, and takes the Ethereum node's read for both.
-  row: { builtIn: true, id: PRICE_NODE_ID, type: 'network-node', key: 'ETH_PRICE_0_1', name: 'Chainlink prices', provides: ['ETH_PRICE_0_1', 'BTC_PRICE_0_1'], uses: [{ code: 'ETH_NET_0_1_READONLY' }], note: 'through your Ethereum node', installedAt: 0 },
+  row: { builtIn: true, id: PRICE_NODE_ID, type: 'network-node', key: 'ETH_PRICE_0_1', name: 'Chainlink prices', provides: ['ETH_PRICE_0_1', 'BTC_PRICE_0_1'], uses: [{ code: 'ETH_NET_0_1_READONLY' }], installedAt: 0 },
   // The feeds are on the chain, read through the person's Ethereum node, so the price is as well connected as the node that answered.
   rating: { follows: { code: 'ETH_NET_0_1', group: 'read' } },
   create: ({ report, ...env }) => createPriceProvider({ ...env, ...(report === undefined ? {} : { report: report(PRICE_NODE_ID) }) })

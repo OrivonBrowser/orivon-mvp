@@ -1,6 +1,6 @@
 // The Ledger Account fixture installed from a site and run by the browser: its hidden host answers ACCOUNT_0_1 and tells its panel, which the
 // confirmation sheet draws in the host's session, where the person is on the three steps. With no Ledger plugged in the panel says so and offers to
-// connect one. The Accounts list in orivon://integrations offers Set up on the Account, which opens the same page in the sheet with no request,
+// connect one. The Accounts list in orivon://settings/integrations offers Set up on the Account, which opens the same page in the sheet with no request,
 // where an account is added with a Ledger in software and then listed through the standards router. The device itself is proved without a
 // browser (ledger-account-protocol.test.ts, ledger-account-signing.test.ts); a real Nano X is the practice test.
 //

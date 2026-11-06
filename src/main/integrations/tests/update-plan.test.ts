@@ -6,6 +6,7 @@ import { conformanceStandIn } from '../../dev/dev-integration-calls.js'
 import type { NodeHosting, StartedNode } from '../node-hosting.js'
 import { ORIGIN, TRADE, createRig, scoreDeclaration, searchDeclaration, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
+import { pngOf } from './icon-fixtures.js'
 import { buildInstallPlan } from '../install-plan.js'
 import { createInstallRunner } from '../install-runner.js'
 import { installedOf, planUpdate } from '../update-plan.js'
@@ -51,6 +52,22 @@ describe('what the next version of a site would do to what is installed', () => 
     const filesFree = await planned({ site: { integrations: [scoreDeclaration(), searchDeclaration()] } }, { integrations: [scoreDeclaration()] })
     expect(kinds(filesFree.update)).toEqual({ score: 'same', search: 'removed' })
     expect(filesFree.update.refusals).toEqual([])
+  })
+
+  it('reads a new icon, a dropped icon and a changed icon as a move that asks nothing, and does not hold back a site that dropped an integration which ran from nothing but its icon', async () => {
+    const png = (shade: number): Uint8Array => pngOf(16, 16, [shade, 90, 200])
+    const changed = await planned(
+      { site: { integrations: [searchDeclaration({ icon: 'a.png' })], files: { 'a.png': png(10) } } },
+      { integrations: [searchDeclaration({ icon: 'b.png' })], files: { 'b.png': png(20) } }
+    )
+    expect(kinds(changed.update)).toEqual({ search: 'moved' })
+    expect(changed.update.asks).toBe(false)
+    const dropped = await planned({ site: { integrations: [searchDeclaration({ icon: 'a.png' })], files: { 'a.png': png(10) } } }, { integrations: [searchDeclaration()], files: {} })
+    expect(kinds(dropped.update)).toEqual({ search: 'moved' })
+    expect(dropped.update.asks).toBe(false)
+    const gone = await planned({ site: { integrations: [scoreDeclaration(), searchDeclaration({ icon: 'a.png' })], files: { 'a.png': png(10) } } }, { integrations: [scoreDeclaration()], files: {} })
+    expect(kinds(gone.update)).toEqual({ score: 'same', search: 'removed' })
+    expect(gone.update.refusals).toEqual([])
   })
 
   it('does not refuse an update because the site stopped declaring a library', async () => {
