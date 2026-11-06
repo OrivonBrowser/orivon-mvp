@@ -1,9 +1,10 @@
 // An AI agent a site offers, in the real shell. Two sites each offer one agent (the fixture of test/apps/integrations/agent-fixture/,
-// whose page is the seal probe's). The first is added with one question and is the agent in use; its host runs as a hidden page of
+// whose page is the seal probe's). The browser's own agent is the one in use in a fresh profile; the first site's agent is added with
+// one question and then the question about replacing the browser's own, which Replace answers, and its host runs as a hidden page of
 // its own session with no network: its page is handed no `net` and no `provideTunnel`, and nothing it tries reaches a loopback
 // probe, where the same attempts from a host with none of the seal do. The second is added with the question about replacing the
 // first, stays idle until chosen (its host does not start), and Make default asks the same question again before the first goes
-// idle and its host ends. The Integrations page says no agent is installed before the first, and lists each with its state.
+// idle and its host ends. The Integrations page lists the browser's own agent before the first, and lists each with its state.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ai-agent.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -21,7 +22,7 @@ import { openIntegrations } from '../support/integrations-page-support.js'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchPhase, profileOf } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
-import { addFrom, AGENT_NAMES, installedOutcomes, NAME_A, NAME_B, ORIGIN_A, ORIGIN_B, PRINCIPAL_A, PRINCIPAL_B, REPLACE_TITLE, startAgentSites, storedSetting } from './ai-agent-support.js'
+import { addFrom, AGENT_NAMES, BUILT_IN_NAME, installedOutcomes, NAME_A, NAME_B, ORIGIN_A, ORIGIN_B, PRINCIPAL_A, PRINCIPAL_B, REPLACE_TITLE, startAgentSites, storedSetting } from './ai-agent-support.js'
 import { KINDS, pinSealProbe, startProbes } from './seal-probe-support.js'
 import type { Kind } from './seal-probe-support.js'
 
@@ -86,13 +87,13 @@ it('[app:ai-agent-runs-sealed-with-no-network] [app:ai-agent-one-in-use-replace-
       await stubNativeDialogs(app)
       const userData = profileOf(app)
 
-      // ---- 1. before any agent: the page says none is installed, and offers none ----
+      // ---- 1. before any agent is added: the browser's own is the one in use, and the only row ----
       const page = await openIntegrations(app, chrome, '/type/ai-agent')
       check('the sidebar has a line for the AI agent', await page.locator('.side-item', { hasText: 'AI agent' }).count() === 1)
-      check('the list says no AI agent is installed', await waitFor(async () => await page.locator('.empty-state', { hasText: 'No AI agent is installed' }).isVisible().catch(() => false), 20_000))
-      check('and lists no row, nor says "Nothing here yet"', await page.locator('.irow').count() === 0 && !(await page.getByText('Nothing here yet').isVisible().catch(() => false)))
+      check('the list shows the agent that comes with the browser as the one in use', await waitFor(async () => await page.locator('.irow', { hasText: BUILT_IN_NAME }).locator('.default-badge').isVisible().catch(() => false), 20_000))
+      check('and it is the only row, with no empty block and no "Nothing here yet"', await page.locator('.irow').count() === 1 && await page.locator('.empty-state').count() === 0 && !(await page.getByText('Nothing here yet').isVisible().catch(() => false)))
 
-      // ---- 2. add the first agent: one question that turns AI agents on, and it is the one in use ----
+      // ---- 2. add the first agent: one question that turns AI agents on, then the one about replacing the browser's own ----
       check('AI agents are off in a fresh profile, and no agent host runs', storedSetting(userData, 'ai.agent') !== true && (await hosting<string[]>(app, 'live')).length === 0)
       await addFrom(app, ORIGIN_A)
       const adding = await waitQuestion(app)
@@ -101,14 +102,21 @@ it('[app:ai-agent-runs-sealed-with-no-network] [app:ai-agent-one-in-use-replace-
       check(`the question names the agent as an AI agent (${JSON.stringify([addQuestion.title, addQuestion.message])})`, /AI agent/.test(`${addQuestion.title} ${addQuestion.message} ${addQuestion.facts.join(' ')} ${addQuestion.choices.join(' ')}`) && addQuestion.buttons.includes('Add to browser'))
       check(`and says adding it turns AI agents on (${addQuestion.message})`, addQuestion.message.includes(`adding ${NAME_A} turns them on`))
       await answerQuestion(app, 'Add to browser')
+      const taking = await waitQuestion(app)
+      await taking.waitForSelector('.q:not(.arming)')
+      const takeQuestion = await readQuestion(taking)
+      check(`the agent is added beside the browser's own, and the question asks to replace it (${JSON.stringify([takeQuestion.title, takeQuestion.message])})`,
+        takeQuestion.title === REPLACE_TITLE && takeQuestion.message.includes(NAME_A) && takeQuestion.message.includes(`${BUILT_IN_NAME} (built in)`))
+      check(`its first button keeps the browser's own agent (${JSON.stringify(takeQuestion.buttons)})`, takeQuestion.buttons.join() === `Keep ${BUILT_IN_NAME},Replace`)
+      await answerQuestion(app, 'Replace')
       expect(await waitFor(async () => (await installedOutcomes(running)).length === 1, 90_000)).toBe(true)
       check('the switch is on once the agent is added', await waitFor(() => storedSetting(userData, 'ai.agent') === true, 20_000))
       const first = (await installedOutcomes(app))[0]
       check(`the agent is added (${JSON.stringify(first)})`, first?.outcome === 'installed' && first.ids?.length === 1)
       check(`it is the one in use (${JSON.stringify(agentRows(userData))})`, await waitFor(() => JSON.stringify(agentRows(userData)) === JSON.stringify([[NAME_A, 'on']]), 20_000))
-      check('the list shows it, with the Default badge, and no longer says none is installed', await waitFor(async () =>
-        await page.locator('.irow', { hasText: NAME_A }).locator('.default-badge').isVisible().catch(() => false) && !(await page.locator('.empty-state', { hasText: 'No AI agent is installed' }).isVisible().catch(() => false)), 20_000))
-      check('the sidebar counts one', await waitFor(async () => (await page.locator('.side-item', { hasText: 'AI agent' }).locator('.side-count').textContent().catch(() => '')) === '1', 20_000))
+      check('the list shows it with the Default badge, and the browser\'s own agent idle', await waitFor(async () =>
+        await page.locator('.irow', { hasText: NAME_A }).locator('.default-badge').isVisible().catch(() => false) && await page.locator('.irow', { hasText: BUILT_IN_NAME }).locator('.row-idle').isVisible().catch(() => false), 20_000))
+      check('the sidebar counts two', await waitFor(async () => (await page.locator('.side-item', { hasText: 'AI agent' }).locator('.side-count').textContent().catch(() => '')) === '2', 20_000))
 
       // ---- 3. it runs: a hidden page in a session of its own, handed no network ----
       const started = await hosting<Started>(app, 'start', PRINCIPAL_A)

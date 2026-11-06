@@ -5,6 +5,7 @@ import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { entryDetail, optionsFor, verificationOf } from '../entry-detail.js'
 import type { DetailFacts, EntryDetail, ResolvedFacts, SiteCodeGrant } from '../entry-detail.js'
 import { widgetRow } from '../../dashboard/tests/widget-fixtures.js'
+import { aiAgentSource } from '../builtins/ai-agent.js'
 import { ORIGIN, builtIn, grantFor, installed, seeded } from './support.js'
 
 const READ = 'ETH_NET_0_1_READONLY'
@@ -74,6 +75,12 @@ describe('who an integration is and how it connects', () => {
     const detail = detailOf(all, `${ORIGIN}#mine`, grantFor(NODE), {}, { connection: 'not rated', score: { level: 3, by: 'Attila' } })
     expect(detail).toMatchObject({ origin: ORIGIN, site: 'site.example', score: { level: 3, by: 'Attila' }, removable: true })
     expect(detail.update.hash).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  it('gives a built-in that runs a bundle of its own no version of its own, as any built-in has none', () => {
+    const detail = detailOf(seeded(...aiAgentSource()), 'builtin:orivon-agent')
+    expect(detail.update).toEqual({ installedAt: 0 })
+    expect(detail.builtIn).toBe(true)
   })
 
   it('lists the record types, the names and the schemes an integration answers, each by its own heading', () => {

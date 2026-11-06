@@ -179,7 +179,7 @@ the grant (a site, an installed integration or an extension), the group's name, 
 the daily budget you gave it and how many of its calls were refused (numbers and the group's
 public name, never the site or integration, and never what a call asked or answered); for the AI agent, whether you switched AI agents on, the short id the
 agent's site gave it when one is in use, whether its panel is open, and how its work last ended (Stop or the switch, how many calls that cut off and how
-many seconds ago), never what it was asked or answered; the values of a few settings that change how Orivon behaves (theme, cookies,
+many seconds ago); for the agent that comes with Orivon, whether its files are the ones Orivon was built with, how many conversations it keeps and how many bytes they take (counts only); never what it was asked or answered, and never what a conversation says; the values of a few settings that change how Orivon behaves (theme, cookies,
 Global Privacy Control, Do Not Track, HTTPS-only, the secure DNS mode, memory and energy saver, the WebGPU choice for X11,
 start-up mode, spell checking, developer tools, extension developer mode, update checks, whether a call may move from a model you
 pay for by plan to one you pay for by request, the
