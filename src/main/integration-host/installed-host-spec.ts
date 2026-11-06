@@ -99,16 +99,16 @@ function componentHost (origin: string, declaration: Integration, functionsOf: F
 
 /**
  * The spec of the host `principal` runs in, or null when it has none: not an installed integration, no row of it lets it run
- * (`runsHost`), it runs no page of its own, or the record holds no bundle hash. Read fresh at each start, never kept, so a host never runs from
+ * (`runsHost`, which takes the switch for AI agents), it runs no page of its own, or the record holds no bundle hash. Read fresh at each start, never kept, so a host never runs from
  * what the registry held earlier.
  */
-export function installedHostSpec (integrations: Pick<IntegrationsService, 'entries' | 'grants'>, bundles: LoaderStorage, principal: Principal, functionsOf: FunctionsOf = () => []): HostSpec | null {
+export function installedHostSpec (integrations: Pick<IntegrationsService, 'entries' | 'grants'>, bundles: LoaderStorage, principal: Principal, functionsOf: FunctionsOf, agentsOn: boolean): HostSpec | null {
   const parsed = parsePrincipal(principal)
   if (parsed?.kind !== 'integration') return null
   const rows = integrations.entries().filter((entry) => !entry.builtIn && entry.principal === principal)
   const first = rows[0]
   const declaration = first?.declaration
-  if (first === undefined || declaration === undefined || rows.every((row) => !runsHost(row))) return null
+  if (first === undefined || declaration === undefined || rows.every((row) => !runsHost(row, agentsOn))) return null
   if (integrationPrincipal(parsed.origin, parsed.declarationId) !== principal || first.origin !== parsed.origin || declaration.id !== parsed.declarationId) return null
   // A dashboard's page is shown in a tab of its own (src/main/dashboard/), never run hidden.
   if (first.type === 'dashboard') return null
@@ -122,7 +122,7 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
     origin: parsed.origin,
     declarationId: parsed.declarationId,
     kind: 'installed' as const,
-    allowedInPrivate: rows.filter(runsHost).every(allowedInPrivateWindows),
+    allowedInPrivate: rows.filter((row) => runsHost(row, agentsOn)).every(allowedInPrivateWindows),
     background: declaration.background === true && grant.grants.some((item) => item.id === BACKGROUND_GRANT_ID && item.on),
     egress,
     tunnel: egress && first.type === 'tunnel' && hosting === 'page'

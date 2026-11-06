@@ -7,7 +7,6 @@ import { devModeEnabled } from '../dev/dev-mode.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import { extensionsDomain } from '../extensions/extensions-domain.js'
 import { extensionHost } from '../extensions/extension-host.js'
-import { devTurnedOffOf } from '../dev/dev-integrations.js'
 import { detailDeps } from '../integrations/detail-deps.js'
 import { loadOrderFacts, watchLoadOrder } from '../integrations/builtins/loading.js'
 import { dialogCallerFor } from '../install/dialog-caller.js'
@@ -15,6 +14,7 @@ import { askCaller } from '../consent/ask-caller.js'
 import { seatedCryptoReplace } from '../wallet/crypto-replace-seat.js'
 import { dashboardCommands } from '../dashboard/dashboard-commands.js'
 import { createAgentReplace } from '../integrations/agent-replace.js'
+import { isTurnedOff, turnedOffReason } from '../integrations/turned-off.js'
 import { integrationsDomain } from '../integrations/integrations-domain.js'
 import { livePaymentRules } from '../payments/payments-subsystem.js'
 import { librariesFacts } from '../libraries/library-rows.js'
@@ -151,7 +151,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     throw new Error('startInternalPages requires ctx.integrations -- check integrationsSubsystem\'s position in subsystems.ts')
   }
   const integrations = ctx.integrations
-  const agentReplace = createAgentReplace({ service: integrations, turnedOff: (entry) => (integrations.revocationOf(entry) ?? devTurnedOffOf(entry)) !== undefined })
+  const agentReplace = createAgentReplace({ service: integrations, turnedOff: (entry) => isTurnedOff(integrations, entry) })
   const health = ctx.integrationHealth
   const routes = ctx.routes
   if (routes === undefined) throw new Error('startInternalPages requires ctx.routes -- check routeSubsystem\'s position in subsystems.ts')
@@ -267,7 +267,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         }
       },
       accountSetup: { accounts: async (id) => await setupAccounts(accountSetup, id), open: (id, caller) => openAccountSetup(accountSetup, caller.contents, id) },
-      revocationOf: (entry) => integrations.revocationOf(entry) ?? devTurnedOffOf(entry),
+      revocationOf: (entry) => turnedOffReason(integrations, entry),
       paymentRules: livePaymentRules,
       scoreMix: { get: () => services.settings.get('web3.scoreMix'), set: (on) => services.settings.set('web3.scoreMix', on).ok },
       scoreFilters: {
@@ -294,7 +294,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         dashboard: () => ctx.dashboard,
         broker: () => ctx.broker,
         ask: async (caller, spec) => await askCaller(dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)), spec),
-        turnedOff: (entry) => (integrations.revocationOf(entry) ?? devTurnedOffOf(entry)) !== undefined
+        turnedOff: (entry) => isTurnedOff(integrations, entry)
       }).use,
       useCrypto: async (ref, caller) => {
         const replace = seatedCryptoReplace()

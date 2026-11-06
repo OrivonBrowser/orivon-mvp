@@ -7,11 +7,11 @@ import type { HostPool } from './host-pool.js'
 
 /**
  * Whether the integration is not switched off: it has no installed row (an on-the-fly integration of its own site), or one of its rows lets it run
- * (`runsHost`). With every row off, or an AI agent that is not the one in use, its host does not run and none of its code calls is answered.
+ * (`runsHost`). With every row off, or an AI agent that is not the one in use or whose switch is off, its host does not run and none of its code calls is answered.
  */
-export function integrationNotOff (rows: ReadonlyArray<Pick<IntegrationEntry, 'builtIn' | 'principal' | 'state' | 'type'>>, principal: Principal): boolean {
+export function integrationNotOff (rows: ReadonlyArray<Pick<IntegrationEntry, 'builtIn' | 'principal' | 'state' | 'type'>>, principal: Principal, agentsOn: boolean): boolean {
   const own = rows.filter((row) => !row.builtIn && row.principal === principal)
-  return own.length === 0 || own.some(runsHost)
+  return own.length === 0 || own.some((row) => runsHost(row, agentsOn))
 }
 
 export interface OffSwitchDeps {

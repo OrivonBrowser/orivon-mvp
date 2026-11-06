@@ -4,9 +4,9 @@ import type { Integration, IntegrationType } from '../../contracts/index.js'
 import { setState } from '../registry-edit.js'
 import {
   DEFAULTED_TYPES, ENTRY_STATES, GROUP_BY_TYPE, KEY_KIND_BY_TYPE, STATES_BY_GROUP, activeFor, allowedInPrivateWindows, defaultFor, entriesOf,
-  findEntry, groupOf, isWidgetKey, keysOf, providersFor, runsHost, scopeOfKey, widgetKey
+  agentInUse, findEntry, groupOf, isWidgetKey, keysOf, providersFor, runsHost, scopeOfKey, widgetKey
 } from '../registry-model.js'
-import type { GroupKind } from '../registry-model.js'
+import type { GroupKind, IntegrationEntry } from '../registry-model.js'
 import { accepted, addressListDeclaration, builtIn, cryptoDeclaration, installed, installedId, nodeDeclaration, seeded } from './fixtures.js'
 
 const SHA = 'b'.repeat(64)
@@ -28,7 +28,7 @@ const SAMPLES: Record<IntegrationType, Integration> = {
   dashboard: { type: 'dashboard', id: 'home', name: 'Home' },
   search: { type: 'search', id: 'engine', name: 'Engine', url: 'https://search.example/?q=%s' },
   'link-scheme': { type: 'link-scheme', id: 'magnet', name: 'Magnet', schemes: ['magnet', 'bitcoin'] },
-  'ai-agent': { type: 'ai-agent', id: 'helper', name: 'Helper' }
+  'ai-agent': { type: 'ai-agent', id: 'helper', name: 'Helper', panel: 'panel.html' }
 }
 
 const ofGroup = (group: GroupKind): string[] => INTEGRATION_TYPES.filter((type) => GROUP_BY_TYPE[type] === group).sort()
@@ -88,14 +88,32 @@ describe('the keys of a declaration', () => {
 })
 
 describe('whether a row lets its integration run', () => {
-  it('is no for a row that is off, and yes for any other, except an AI agent that is not the one in use', () => {
+  it('is no for a row that is off, and yes for any other, except an AI agent that is not the one in use or whose switch is off', () => {
     for (const type of INTEGRATION_TYPES) {
-      expect(runsHost({ type, state: 'off' }), type).toBe(false)
-      expect(runsHost({ type, state: 'on' }), type).toBe(true)
+      expect(runsHost({ type, state: 'off' }, true), type).toBe(false)
+      expect(runsHost({ type, state: 'on' }, true), type).toBe(true)
     }
-    expect(runsHost({ type: 'crypto', state: 'idle' })).toBe(true)
-    expect(runsHost({ type: 'network-node', state: 'ask' })).toBe(true)
-    expect(runsHost({ type: 'ai-agent', state: 'idle' })).toBe(false)
+    expect(runsHost({ type: 'crypto', state: 'idle' }, true)).toBe(true)
+    expect(runsHost({ type: 'network-node', state: 'ask' }, true)).toBe(true)
+    expect(runsHost({ type: 'ai-agent', state: 'idle' }, true)).toBe(false)
+  })
+
+  it('lets the agent in use run only while AI agents are switched on, and no other type is held back by the switch', () => {
+    expect(runsHost({ type: 'ai-agent', state: 'on' }, true)).toBe(true)
+    expect(runsHost({ type: 'ai-agent', state: 'on' }, false)).toBe(false)
+    expect(runsHost({ type: 'ai-agent', state: 'idle' }, false)).toBe(false)
+    for (const type of INTEGRATION_TYPES.filter((each) => each !== 'ai-agent')) {
+      expect(runsHost({ type, state: 'on' }, false), type).toBe(true)
+    }
+  })
+
+  it('names the agent in use by the same rule: an installed row that runs, never a built-in or an idle one', () => {
+    const agent = (state: 'on' | 'idle' | 'off', builtIn = false): Pick<IntegrationEntry, 'type' | 'state' | 'builtIn'> => ({ type: 'ai-agent', state, builtIn })
+    expect(agentInUse([agent('idle'), agent('on')], true)).toEqual(agent('on'))
+    expect(agentInUse([agent('on')], false)).toBeUndefined()
+    expect(agentInUse([agent('on', true)], true)).toBeUndefined()
+    expect(agentInUse([agent('off'), agent('idle')], true)).toBeUndefined()
+    expect(agentInUse([{ type: 'crypto', state: 'on', builtIn: false }], true)).toBeUndefined()
   })
 })
 

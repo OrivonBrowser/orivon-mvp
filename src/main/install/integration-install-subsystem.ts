@@ -13,6 +13,8 @@ import { addedLibraries } from '../integration-host/installed-host-spec.js'
 import { createNodeHosting } from '../integration-host/node-hosting.js'
 import { bundlesNamedBy, createIntegrationBundles } from '../integrations/integration-bundles.js'
 import { createAgentReplace } from '../integrations/agent-replace.js'
+import { agentsOn, setAgentsOn } from '../integrations/agent-switch.js'
+import { isTurnedOff } from '../integrations/turned-off.js'
 import { createIntegrationInstall } from '../integrations/integration-install.js'
 import { createPublisherReader } from '../integrations/publisher-reader.js'
 import { createUpdateKept } from '../integrations/update-kept.js'
@@ -58,7 +60,7 @@ export const integrationInstallSubsystem: Subsystem = {
       checkVectors: async (decoder, wasm) => await (runner ??= createDecoderRunner({ host: createDecoderHost() })).checkVectors(decoder, wasm)
     }
     const publisher = createPublisherReader({ nameOwner: verifierNameOwner, dnslinkValues: verifierDnslinkValues })
-    const agentReplace = createAgentReplace({ service: integrations, turnedOff: (entry) => integrations.revocationOf(entry) !== undefined })
+    const agentReplace = createAgentReplace({ service: integrations, turnedOff: (entry) => isTurnedOff(integrations, entry) })
     const installDeps = {
       loader,
       integrations,
@@ -81,6 +83,7 @@ export const integrationInstallSubsystem: Subsystem = {
         return id === undefined ? 'not rated' : await standards.connectionLevels.refreshContent(id, CONNECTION_WAIT_MS)
       },
       ask: askCaller,
+      agentSwitch: { isOn: agentsOn, turnOn: () => { setAgentsOn(true) } },
       // Read at the moment of the offer: the wallet's codes are installed after the standards.
       replaceOffer: async (rows, caller, signal) => {
         const ask = async (spec: Parameters<typeof askCaller>[1]): ReturnType<typeof askCaller> => await askCaller(caller, spec, signal)

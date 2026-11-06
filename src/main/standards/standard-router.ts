@@ -3,7 +3,6 @@
 // the browser's own call take different doors: only `callInternal` reaches a browser-only function, and the
 // router the broker holds has no way to make one. The router never tells a caller which provider answered.
 
-import { domainToASCII } from 'node:url'
 import { fail } from '../../broker/errors.js'
 import { isInternalPrincipal, parsePrincipal, type Principal } from '../../broker/policy/principal.js'
 import { USE_LIMITS, type OrivonErrorCode } from '../../contracts/index.js'
@@ -14,7 +13,10 @@ import { isStreamResult, type FunctionSpec, type StandardModule } from '../../st
 import type { StandardRegistryView } from '../../standards/registry.js'
 import type { RoutedStream, UseCall, UseRouter } from '../../broker/use-contracts.js'
 import type { CallTracker } from './call-tracker.js'
+import { createInFlightCalls } from './in-flight-calls.js'
+import type { TrackedFlight } from './in-flight-calls.js'
 import { BUCKET_CAPACITY, REFILL_PER_SECOND, createRateBuckets } from './rate-buckets.js'
+import { EXACTLY_ONE, FORWARDED, namespaceOf, wordsFor } from './router-rules.js'
 import { openStream, replayFirst } from './stream-session.js'
 
 export { BUCKET_CAPACITY, REFILL_PER_SECOND }
@@ -114,6 +116,11 @@ export interface StandardRouter extends StreamingUseRouter {
   callInternal (principal: Principal, code: string, fn: string, args: readonly unknown[], options: InternalCallOptions): Promise<unknown>
   /** `callInternal` for a function that streams its result, as `UseRouter.stream` is for a page; `options.signal` is the asker's. */
   streamInternal (principal: Principal, code: string, fn: string, args: readonly unknown[], options: InternalCallOptions): Promise<RoutedStream>
+  /**
+   * Ends every call `principal` has in flight, streams included, as if its asker had left: each answers `closed`, and the provider
+   * working on it is told. Returns how many it ended. Calls made after this one are not affected.
+   */
+  cancelCallsOf (principal: Principal): number
   /** The page-facing door, which holds nothing but `hasProvider`, `call` and `stream`. */
   readonly forBroker: StreamingUseRouter
 }
@@ -138,26 +145,6 @@ export function answersGroup (provider: CodeProvider, moduleCode: string, group:
   return groups === undefined || groups.includes(group)
 }
 
-const FORWARDED: ReadonlySet<string> = new Set<OrivonErrorCode>(['unavailable', 'timeout', 'denied', 'limit', 'invalid', 'closed'])
-
-/** One wording per code, so that what a page reads never names the provider that failed. */
-const WORDS: Readonly<Record<string, string>> = {
-  unavailable: 'no provider can answer this call now',
-  timeout: 'the call took too long',
-  denied: 'this call is not allowed',
-  limit: 'too many calls',
-  invalid: 'the answer does not have the declared shape',
-  closed: 'the call is no longer wanted'
-}
-
-/** Functions whose answer must set exactly one of these fields: the shape language cannot say it. */
-const EXACTLY_ONE: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
-  ETH_NET_0_1: { call: ['data', 'revert', 'offchainLookup'] },
-  GNOSIS_NET_0_1: { call: ['data', 'revert'] }
-}
-
-const wordsFor = (code: OrivonErrorCode): string => WORDS[code] ?? WORDS.unavailable as string
-
 interface Declared {
   readonly moduleCode: string
   readonly group: string
@@ -175,13 +162,6 @@ interface Admitted {
   readonly heldKey: string
 }
 
-/** The last label of a name in lower case with a dot before it, or null when the name has none (empty, only dots) or the label cannot be one. */
-function namespaceOf (name: string): string | null {
-  const bare = name.endsWith('.') ? name.slice(0, -1) : name
-  const label = domainToASCII(bare.slice(bare.lastIndexOf('.') + 1).toLowerCase())
-  return /^[a-z0-9-]+$/.test(label) ? `.${label}` : null
-}
-
 export function createStandardRouter ({ registry, providers, now, tracker, outcomes }: StandardRouterOptions): StandardRouter {
   const { take } = createRateBuckets(now)
   /** The full context of each one handed to a provider, so a nested call finds the caller and the party the provider never saw. */
@@ -190,6 +170,9 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   const internals = new WeakSet<ProviderContext>()
   /** Provider calls whose work has not ended, per principal and code: a caller that stops waiting does not always stop the work. */
   const running = new Map<string, number>()
+
+  /** The calls in flight, by the principal that made them: what `cancelCallsOf` ends. */
+  const flight = createInFlightCalls()
 
   /** Counts `work` against `key` until it ends, whoever has stopped waiting for it; a provider that never ends frees the slot one `maxCallMs` after the deadline. */
   function hold (key: string, work: Promise<unknown>, deadlineAt: number): void {
@@ -314,7 +297,17 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     return { handed, controller }
   }
 
-  async function route (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, abandoned: AbortSignal, internal: boolean, only?: string): Promise<unknown> {
+  async function route (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, asker: AbortSignal, internal: boolean, only?: string): Promise<unknown> {
+    const tracked = flight.track(principal, asker)
+    const abandoned = tracked.signal
+    try {
+      return await routeWalk(principal, code, fn, args, context, abandoned, internal, only)
+    } finally {
+      tracked.release()
+    }
+  }
+
+  async function routeWalk (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, abandoned: AbortSignal, internal: boolean, only?: string): Promise<unknown> {
     const { module, found, list, heldKey } = admit(principal, code, fn, args, context, abandoned, internal, false, only)
     const ticket = tracker?.start({
       caller: context.caller,
@@ -355,7 +348,21 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
    * end with a final value) keeps the stream. The stream is bounded by `USE_LIMITS.maxStreamMs` from now; a call a page made is not given
    * the function's own deadline, which is the wait for an item, and one made inside another call ends with it.
    */
-  async function routeStream (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, abandoned: AbortSignal, internal: boolean, only?: string): Promise<RoutedStream> {
+  async function routeStream (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, asker: AbortSignal, internal: boolean, only?: string): Promise<RoutedStream> {
+    const tracked = flight.track(principal, asker)
+    let handedOver = false
+    try {
+      const stream = await routeStreamWalk(principal, code, fn, args, context, tracked, internal, only)
+      handedOver = true
+      return stream
+    } finally {
+      // A stream that was handed over is in flight until it ends (`routeStreamWalk` releases it then).
+      if (!handedOver) tracked.release()
+    }
+  }
+
+  async function routeStreamWalk (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, tracked: TrackedFlight, internal: boolean, only?: string): Promise<RoutedStream> {
+    const abandoned = tracked.signal
     const { module, found, list, heldKey } = admit(principal, code, fn, args, context, abandoned, internal, true, only)
     const started = now()
     const endAt = context.depth === 1 ? started + USE_LIMITS.maxStreamMs : Math.min(context.deadlineAt, started + USE_LIMITS.maxStreamMs)
@@ -396,7 +403,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         }
         outcomes?.()?.answered(provider.id)
         handedOver = true
-        const endTicket = (): void => { ticket?.end() }
+        const endTicket = (): void => { ticket?.end(); tracked.release() }
         session.ended.then(endTicket, endTicket)
         return replayFirst(session.stream, head)
       }
@@ -476,6 +483,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           }
     },
     hasProvider: (code, caller) => hasProviderFor(code, isInternalPrincipal(caller), caller),
+    cancelCallsOf: (principal) => flight.cancel(principal),
     async callInternal (principal, code, fn, args, options) {
       const context = internalContext(principal, declaredInternal(principal, code, fn), options)
       return await route(principal, code, fn, args, context, options.signal ?? new AbortController().signal, true, options.provider)
