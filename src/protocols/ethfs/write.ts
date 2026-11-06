@@ -100,6 +100,7 @@ export function describeFile (content: Uint8Array, options: { readonly deployer?
   const limits = options.limits ?? withLimits(undefined)
   const deployer = (options.deployer ?? SINGLETON_FACTORY).toLowerCase()
   const chunks = chunksOf(content, limits)
+  if (chunks.length > limits.maxSlices) throw new EthfsRefused('too-large', `${String(chunks.length)} chunks are more than the ${String(limits.maxSlices)} a File lists`)
   const pointers = chunks.map(chunk => pointerOf(chunk, deployer))
   const filePointer = pointerOf(encodeFile({
     size: content.length,
@@ -115,7 +116,6 @@ export async function planWrite (reader: EthfsReader, request: WriteRequest): Pr
   const deployer = (request.deployer ?? SINGLETON_FACTORY).toLowerCase()
 
   const { chunks, pointers, filePointer } = describeFile(request.content, { deployer, limits })
-  if (chunks.length > limits.maxSlices) throw new EthfsRefused('too-large', `${String(chunks.length)} chunks are more than the ${String(limits.maxSlices)} a File lists`)
   const contentOf = new Map(pointers.map((pointer, i) => [pointer, chunks[i] as Uint8Array]))
   const distinct = [...contentOf.keys()]
   const summary = { filename: request.filename, filePointer, size: request.content.length, chunks: chunks.length }
