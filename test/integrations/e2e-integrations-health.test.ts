@@ -15,7 +15,7 @@ import type { Integration } from '../../src/contracts/index.js'
 import { serializeRevocations } from '../../src/integrations/revocations.js'
 import { blockedWords } from '../../src/main/integrations/blocked-lists.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
-import { ALL_BUILT_INS, CODE, MINE, SITE, describeBuiltIns, installedRow, openIntegrations, redraw, seedInstalled, turnOff } from '../support/integrations-page-support.js'
+import { ALL_BUILT_INS, CODE, MINE, SITE, describeBuiltIns, installedRow, namesUnder, openIntegrations, redraw, seedInstalled, turnOff } from '../support/integrations-page-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { answerQuestion, questionGone, readQuestion, waitQuestion } from '../support/question-support.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
@@ -109,7 +109,7 @@ it('offers an installed integration that cannot answer the built-in instead, on 
     expect(await waitFor(async () => (await buttons(page, NEEDY_ID)).join() === 'Details,Find one')).toBe(true)
     await page.locator('.side-item', { hasText: 'Network nodes' }).click()
     await page.waitForSelector('section.group')
-    const names = await page.locator('section.group', { has: page.locator('h3.group-head', { hasText: CODE }) }).locator('.irow .row-name').allTextContents()
+    const names = await namesUnder(page, CODE)
     expect(names).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed', 'My feed'])
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {

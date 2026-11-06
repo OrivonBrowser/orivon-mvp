@@ -284,7 +284,7 @@ it('reads the built-in THORChain node\'s page with the level Orivon gives it', a
   const { app, chrome } = await launch()
   try {
     const page = await openEntry(app, chrome, 'builtin:thornode')
-    expect(await page.locator('h2.type-title').textContent()).toBe('THORNode (ninerealms)')
+    expect(await page.locator('h2.type-title').textContent()).toBe('THORNode (Nine Realms, Liquify)')
     expect(await page.locator('#section-provides .connection').textContent()).toBe('Connection L1 · Orivon')
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {

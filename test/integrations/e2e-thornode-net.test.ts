@@ -1,8 +1,8 @@
-// What the browser's own payments get from THORNODE_NET_0_1, in the real shell, against a THORNode mock on loopback standing in for
-// thornode.ninerealms.com: a quote that names the pair and the amount sends nothing of who pays, the destination reaches the node
-// only in the request that names it, the vaults and a deposit's status come back in the shapes the module declares, a request that
-// is not well formed never leaves this computer, and a node that is down is `unavailable`. A site cannot ask for the code: it is
-// the browser's own.
+// What the browser's own payments get from THORNODE_NET_0_1, in the real shell, against two THORNode mocks on loopback standing in for
+// the public operators: a quote that names the pair and the amount sends nothing of who pays, the destination reaches the first
+// operator only in the request that names it, the vaults come back only where both operators name them and a deposit's status in the
+// shapes the module declares, a request that is not well formed never leaves this computer, and a node that is down, or one operator
+// of the two that is, is `unavailable`. A site cannot ask for the code: it is the browser's own.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-thornode-net.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -27,7 +27,7 @@ let mock: ThorchainMock
 
 beforeAll(async () => {
   mock = await startThorchainMock()
-  const launched = await launchShell({ env: { ORIVON_TEST_THORNODE_URL: `http://127.0.0.1:${String(mock.port)}` } })
+  const launched = await launchShell({ env: { ORIVON_TEST_THORNODE_URL: mock.urls.join(',') } })
   app = launched.app
   chrome = launched.chrome
   await stubNativeDialogs(app)
@@ -82,11 +82,31 @@ it('[app:thornode-net-0-1-answers-a-quote] the browser\'s own payments are answe
 
   // The vaults come with their pauses, read again on every call.
   const vaults = await ask('inboundAddresses')
-  expect(vaults.ok && vaults.value).toMatchObject([{ chain: 'BTC', address: BTC_VAULT, halted: false, gasRate: '3', outboundFee: '30000', dustThreshold: '10000' }, { chain: 'ETH', address: ETH_VAULT, router: ETH_ROUTER, halted: false }])
-  mock.haltBitcoin = true
+  const agreed = ['test-operator-1', 'test-operator-2']
+  expect(vaults.ok && vaults.value).toMatchObject([{ chain: 'BTC', address: BTC_VAULT, halted: false, gasRate: '3', outboundFee: '30000', dustThreshold: '10000', agreedBy: agreed }, { chain: 'ETH', address: ETH_VAULT, router: ETH_ROUTER, halted: false, agreedBy: agreed }])
+  // Every call asks both operators; a pause either reports shows.
+  const asks = (): number => mock.requests.filter((request) => request.url === '/thorchain/inbound_addresses').length
+  const counted = asks()
+  mock.operators[1].haltBitcoin = true
   const halted = await ask('inboundAddresses')
-  expect(halted.ok && halted.value).toMatchObject([{ chain: 'BTC', halted: true, chainTradingPaused: true }, { chain: 'ETH', halted: false }])
-  mock.haltBitcoin = false
+  expect(halted.ok && halted.value).toMatchObject([{ chain: 'BTC', halted: true, chainTradingPaused: true, agreedBy: agreed }, { chain: 'ETH', halted: false }])
+  expect(asks()).toBe(counted + 2)
+  mock.operators[1].haltBitcoin = false
+
+  // A chain on which the operators name different vaults, or a different router, has none, and the other chain is still named.
+  mock.operators[1].btcVault = 'bc1qanothervault00000000000000000000000'
+  const apart = await ask('inboundAddresses')
+  expect(apart.ok && apart.value).toMatchObject([{ chain: 'BTC', address: null, router: null, agreedBy: [] }, { chain: 'ETH', address: ETH_VAULT, agreedBy: agreed }])
+  mock.operators[1].btcVault = undefined
+  mock.operators[1].router = '0x6666666666666666666666666666666666666666'
+  const router = await ask('inboundAddresses')
+  expect(router.ok && router.value).toMatchObject([{ chain: 'BTC', address: BTC_VAULT, agreedBy: agreed }, { chain: 'ETH', address: null, router: null, agreedBy: [] }])
+  mock.operators[1].router = undefined
+
+  // One operator that does not answer leaves no quorum.
+  mock.operators[1].down = true
+  expect(await ask('inboundAddresses')).toMatchObject({ ok: false, code: 'unavailable' })
+  mock.operators[1].down = false
 
   // A deposit the node knows, and one it has not seen.
   const known = await ask('depositStatus', KNOWN_DEPOSIT.toLowerCase())
@@ -123,7 +143,7 @@ it('a site cannot reach the node: its ask for the code is the ask for a code not
     expect(rows).toHaveLength(1)
     expect(rows[0]?.words).toBe(`Use ${CODE}, a standard this browser does not describe`)
     expect(rows[0]?.detail?.endsWith('Nothing answers it yet.')).toBe(true)
-    expect(`${rows[0]?.words} ${rows[0]?.detail}`).not.toMatch(/THORChain|ninerealms|swap|vault/i)
+    expect(`${rows[0]?.words} ${rows[0]?.detail}`).not.toMatch(/THORChain|ninerealms|liquify|swap|vault/i)
     await answerQuestion(app, 'Allow on this site')
     expect(await asked.outcome).toEqual({ handles: [null] })
     expect(await questionGone(app)).toBe(true)

@@ -22,7 +22,7 @@ function ask (id: string, ctx: PageContext): void {
 }
 
 /** The button for an installed Account's row, or null: a built-in, an Account main offers no setup, or one main has not yet answered for. */
-export function setupButton (row: IntegrationRow, ctx: PageContext): HTMLElement | null {
+export function setupButton (row: IntegrationRow, ctx: PageContext, place: string = rowKey(row)): HTMLElement | null {
   if (row.type !== 'account' || row.builtIn) return null
   const held = known.get(row.id)
   if (held?.snapshot !== ctx.snapshot) ask(row.id, ctx)
@@ -30,6 +30,6 @@ export function setupButton (row: IntegrationRow, ctx: PageContext): HTMLElement
   const words = setupWords(held.accounts)
   const button = h('button', { className: 'btn small', type: 'button', textContent: words, onclick: () => { command(ctx, 'openSetup', { id: row.id }) } })
   button.setAttribute('aria-label', `${words}: ${row.name}`)
-  button.dataset['focus'] = `${rowKey(row)}:setup`
+  button.dataset['focus'] = `${place}:setup`
   return button
 }

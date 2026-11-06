@@ -147,6 +147,38 @@ describe('what an integration uses from the browser', () => {
     const own = seeded(helios, installed({ ...NODE, id: 'wallet', name: 'Wallet node', uses: [{ code: READ, why: 'itself' }] }, READ))
     expect(optionsFor(own, READ, id)).toEqual([{ id: 'builtin:helios', name: 'Helios' }])
   })
+
+  it('serves a read by the node of the module that states no profile, and a code with no profile by no node of one, as the router does', () => {
+    const wide = seeded(builtIn('wide', 'network-node', 'ETH_NET_0_1', { provides: ['ETH_NET_0_1'], name: 'Wide' }), installed(WALLET, 'XMR_0_1'))
+    expect(optionsFor(wide, READ, id)).toEqual([{ id: 'builtin:wide', name: 'Wide' }])
+    expect(optionsFor(seeded(helios), 'ETH_NET_0_1', id)).toEqual([])
+  })
+
+  it('leaves out a row the router passes over: one Orivon turned off, and a hosted one that keeps failing', () => {
+    const mine = installed(NODE, READ)
+    const rows = seeded(helios, mine, installed(WALLET, 'XMR_0_1'))
+    const nodeId = `${ORIGIN}#mine`
+    const principal = rows.find((row) => row.id === nodeId)?.principal
+    const grant = grantFor(WALLET, ORIGIN, { uses: [{ code: READ, groups: ['read'] }], providerOverrides: { [READ]: nodeId } })
+    const idsOf = (detail: EntryDetail): Array<string | undefined> => detail.uses[0]?.options.map((option) => option.id) ?? []
+    expect(idsOf(detailOf(rows, id, grant))).toEqual(['builtin:helios', nodeId])
+    const skipped = detailOf(rows, id, grant, { skipped: (who) => who === principal })
+    expect(idsOf(skipped)).toEqual(['builtin:helios'])
+    expect(skipped.uses[0]).toMatchObject({ answeredBy: 'Helios', changeable: false })
+    expect(skipped.uses[0]?.chosen).toBeUndefined()
+    const revoked = detailOf(rows, id, grant, { revocationOf: (row) => row.id === nodeId ? 'It sent addresses away.' : undefined })
+    expect(idsOf(revoked)).toEqual(['builtin:helios'])
+  })
+
+  it('names no row for a use the browser answers itself in every group the integration was granted', () => {
+    const rows = seeded(helios, spare, installed(WALLET, 'XMR_0_1'))
+    const grant = grantFor(WALLET, ORIGIN, { uses: [{ code: READ, groups: ['read'] }] })
+    const core = detailOf(rows, id, grant, { isCoreAnswered: (_code, group) => group === 'read' })
+    expect(core.uses[0]).toMatchObject({ options: [], changeable: false })
+    expect(core.uses[0]?.answeredBy).toBeUndefined()
+    const partly = detailOf(rows, id, grantFor(WALLET, ORIGIN, { uses: [{ code: READ, groups: ['read', 'send'] }] }), { isCoreAnswered: (_code, group) => group === 'read' })
+    expect(partly.uses[0]?.options).toHaveLength(2)
+  })
 })
 
 describe('the sites that use an integration', () => {
