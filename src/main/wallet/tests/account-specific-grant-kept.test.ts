@@ -177,14 +177,100 @@ describe('an Account (specific) grants file this build cannot read as a whole', 
     expect(readdirSync(dirname(path)).sort()).toEqual(['account-specific.json', 'account-specific.json.corrupt'])
   })
 
-  it('is not written over when it cannot be read, as a folder where the file should be', async () => {
+  it('is not written over when it cannot be read, as a file too large to read: a grant holds for this run, and the file is as it was', async () => {
     silence()
     const path = fileIn()
-    mkdirSync(path, { recursive: true })
+    mkdirSync(dirname(path), { recursive: true })
+    const large = 'x'.repeat(8 * 1024 * 1024 + 1)
+    writeFileSync(path, large)
     const store = createAccountSpecificGrants(path)
     expect(store.all()).toEqual([])
-    store.grant(grant())
+    expect(store.grant(grant())).toBe(true)
+    expect(store.get(TOKEN, SITE, HASH)).toBeDefined()
     await store.flush()
+    expect(readFileSync(path, 'utf8') === large).toBe(true)
     expect(readdirSync(dirname(path))).toEqual(['account-specific.json'])
+  })
+})
+
+describe('a grant record this build can read but keeps', () => {
+  const DUPLICATE = recordText(grant({ account: { entryId: 'builtin:orivon-mnemonic', accountId: 'second', label: 'Second account' } }))
+  const manyOf = (count: number): string[] => Array.from({ length: count }, (_unused, at) => {
+    const origin = `https://s${String(at)}.example`
+    return recordText(grant({ principal: `integration:${origin}#t`, origin }))
+  })
+  const restart = (path: string): AccountSpecificGrant[] => [...createAccountSpecificGrants(path).all()]
+
+  it('is taken back with the grant it repeats: a switch off does not bring the duplicate back live at the next start', async () => {
+    silence()
+    const path = fileIn()
+    writeGrants(path, [recordText(grant()), DUPLICATE, UNREAD])
+    const store = createAccountSpecificGrants(path)
+    expect(store.revoke(TOKEN, SITE)).toBe(true)
+    await store.flush()
+    expect(restart(path)).toEqual([])
+    expect(readFileSync(path, 'utf8')).toContain(UNREAD)
+    expect(readFileSync(path, 'utf8')).not.toContain('second')
+  })
+
+  it('is taken back by Clear data when it lies past the limit: none of the oldest comes back live', async () => {
+    silence()
+    const path = fileIn()
+    writeGrants(path, [...manyOf(MAX_ACCOUNT_SPECIFIC_GRANTS + 3), UNREAD])
+    const store = createAccountSpecificGrants(path)
+    expect(store.forgetAll()).toBe(MAX_ACCOUNT_SPECIFIC_GRANTS)
+    await store.flush()
+    expect(restart(path)).toEqual([])
+    expect(readFileSync(path, 'utf8')).toContain(UNREAD)
+  })
+
+  it('is taken back by the Delete of its site and no other site: the duplicates and the oldest of the site go, the others stay', async () => {
+    silence()
+    const path = fileIn()
+    writeGrants(path, [recordText(grant()), DUPLICATE, recordText(OTHER_GRANT), recordText({ ...OTHER_GRANT, account: { ...OTHER_GRANT.account, accountId: 'dup' } })])
+    const store = createAccountSpecificGrants(path)
+    expect(store.forgetOrigin(SITE)).toBe(1)
+    await store.flush()
+    expect(restart(path).map((each) => each.origin)).toEqual([OTHER])
+    expect(readFileSync(path, 'utf8')).not.toContain('second')
+    expect(readFileSync(path, 'utf8')).toContain('"dup"')
+  })
+
+  it('is taken back with the integration it belongs to and with a declaration that changed', async () => {
+    silence()
+    const path = fileIn()
+    writeGrants(path, [recordText(grant()), DUPLICATE, recordText(OTHER_GRANT), recordText({ ...OTHER_GRANT, account: { ...OTHER_GRANT.account, accountId: 'dup' } })])
+    const store = createAccountSpecificGrants(path)
+    store.dropPrincipal(TOKEN)
+    expect(store.get(OTHER_GRANT.principal, OTHER, 'd'.repeat(64))).toBeUndefined()
+    await store.flush()
+    expect(restart(path)).toEqual([])
+  })
+
+  it('is replaced by a grant given anew, which is then the only record of its principal and site', async () => {
+    silence()
+    const path = fileIn()
+    writeGrants(path, [recordText(grant()), DUPLICATE])
+    const store = createAccountSpecificGrants(path)
+    expect(store.grant(grant({ account: { entryId: 'builtin:orivon-mnemonic', accountId: 'third', label: 'Third account' } }))).toBe(true)
+    await store.flush()
+    const saved = (JSON.parse(readFileSync(path, 'utf8')) as { grants: Array<{ account: { accountId: string } }> }).grants
+    expect(saved.map((each) => each.account.accountId)).toEqual(['third'])
+  })
+
+  it('leaves a record that cannot be read in the file after a Delete, and says how many in the log, naming nothing', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(quiet)
+    const path = fileIn()
+    writeGrants(path, [recordText(grant()), UNREAD, NOT_AN_OBJECT])
+    const store = createAccountSpecificGrants(path)
+    store.all()
+    warn.mockClear()
+    store.forgetOrigin(SITE)
+    await store.flush()
+    expect(readFileSync(path, 'utf8')).toContain(UNREAD)
+    const lines = warn.mock.calls.map((call) => String(call[0]))
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatch(/\b1\b.*stay/)
+    expect(lines[0]).not.toMatch(/token-site|future|big/)
   })
 })
