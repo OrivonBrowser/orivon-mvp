@@ -23,10 +23,15 @@ export interface Face {
 
 const LABEL_OF: Readonly<Record<MarkGrade, string>> = { web3: MARK_LABELS.web3, web25: MARK_LABELS.web25, web2: MARK_LABELS.web2, unscored: MARK_LABELS.unscored }
 
-/** Nothing here depends on the result: a rule in the span's `:host` can be read by the page through `getComputedStyle`. */
-const FACE_CSS = `
+/**
+ * Nothing here depends on the result: a rule in the span's `:host` can be read by the page through `getComputedStyle`.
+ * Whether a provider warns is not the page's to measure: the shared sheet's "!" adds its gap, width and margin to the mark
+ * (5 + 14 - 2 pixels), so a mark with none ends in an empty item that takes the same room less the row's own gap (17 - 6).
+ */
+export const FACE_CSS = `
 :host { display: block; font: 11px system-ui, sans-serif; }
 .row { display: flex; align-items: center; gap: 6px; width: 100%; height: 100%; overflow: hidden; }
+.row:not(.warns)::after { content: ''; flex: none; width: 11px; }
 .row > .web3-mark { flex: none; }
 .row > .web3-mark[hidden] { display: none; }
 @keyframes pulse { 0% { outline: 2px solid var(--tone); outline-offset: 0; } 100% { outline: 2px solid transparent; outline-offset: 9px; } }
@@ -43,6 +48,7 @@ const holds = (host: Element, span: Element, attr: string): boolean => {
 
 export function createFace (host: HTMLElement, attr: string, onPress: () => void): Face {
   let span: HTMLSpanElement | undefined
+  let row: HTMLElement | undefined
   let button: HTMLButtonElement | undefined
   let chip: HTMLElement | undefined
   let drawn: { draw: MarkDraw, size: MarkSize } | undefined
@@ -61,7 +67,7 @@ export function createFace (host: HTMLElement, attr: string, onPress: () => void
     chip = document.createElement('span')
     chip.className = 'web3-mark'
     chip.hidden = true
-    const row = document.createElement('div')
+    row = document.createElement('div')
     row.className = 'row'
     row.append(button, chip)
     root.append(style, row)
@@ -71,13 +77,14 @@ export function createFace (host: HTMLElement, attr: string, onPress: () => void
   }
 
   function paint (draw: MarkDraw, size: MarkSize): void {
-    if (button === undefined || chip === undefined) return
+    if (row === undefined || button === undefined || chip === undefined) return
     const small = size === 's'
     button.classList.toggle('small', small)
     chip.classList.toggle('small', small)
     button.dataset['mark'] = LABEL_OF[draw.mark]
     if (draw.warned) button.dataset['warned'] = 'true'
     else delete button.dataset['warned']
+    row.classList.toggle('warns', draw.warned)
     button.textContent = LABEL_OF[draw.mark]
     paintLook(button, draw.look?.graded, draw.look?.by)
     button.title = draw.words

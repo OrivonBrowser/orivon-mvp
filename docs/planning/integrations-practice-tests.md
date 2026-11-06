@@ -5383,6 +5383,18 @@ PT-IX-12b-2  A page's drawing that looks like a mark is told from a real one by 
   Evidence:  A screenshot of the page before and during the pulse, and of the card, on each system
   Status:    open
 ````
+````
+PT-IX-12b-3  A page that dresses its text against a mark cannot change what the mark reads as, and cannot read a provider's warning from its size, on Windows and macOS
+  Added:     2026-11-06, IX-12b, branch wip/int-IX-12b
+  Check:     That a page which sets, on its `orivon-mark` elements and everything in them, a web font of its own that draws every letter and digit as one block (also served under the names system-ui and sans-serif), a green text fill, a stroke, upper case, small caps, wide letter and word spacing, a right-to-left direction and bidi override, still has each mark read as the browser draws it, in that system's own font; and that two marks of one grade, one of them with a provider's warning, measure the same width and height, whether the page sizes them to their content, to their minimum, or to a pixel
+  Why here:  The end-to-end spec reads the computed style and the engine's report of the fonts used on Linux; only a person sees on each system what a label looks like in that system's font and whether any text trick still shows through, and what that system's engine measures
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; the provider of PT-IX-12b-1; a page that holds the trust.score grant with the rules above, a font file whose glyphs are blocks, one `<orivon-mark>` for a subject the provider judges at Level 3 and one for a subject it also warns about, and a script that prints, for each, the width and height of the element and the scroll width of its first child while the page sets width to max-content, to min-content and to 1px
+  Steps:     1. Open the page and read both marks. 2. Press the warned mark and read the card. 3. Read the printed sizes
+  Expected:  Step 1: both read Web2.5 in the browser's yellow, in the system's own sans-serif face, in mixed case, with no stroke, shadow or odd spacing, left to right; the warned one has the red "!" inside it and the other has none. Step 2: the card lists the warning. Step 3: the two marks print the same numbers in each of the three modes
+  Failure:   A block face, upper case, a green fill or letters spread apart on a mark: a text property of the page reached the label. Different numbers for the warned mark: its size tells a page that a provider warns
+  Evidence:  A screenshot of the page, and the printed sizes, on each system
+  Status:    open
+````
 ### FX-82 A THORChain swap is signed only when two independent THORNode operators agree on its vault
 
 ````

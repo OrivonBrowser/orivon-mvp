@@ -24,6 +24,7 @@ export interface FaceReading {
 }
 
 interface DomNode {
+  readonly nodeId?: number
   readonly nodeType: number
   readonly localName?: string
   readonly nodeValue?: string
@@ -75,6 +76,32 @@ export async function readFaces (page: Page): Promise<FaceReading[]> {
     await session.send('DOM.enable')
     const { root } = await session.send('DOM.getDocument', { depth: -1, pierce: true }) as unknown as { root: DomNode }
     return find(root, (node) => node.localName === 'orivon-mark').map(readHost)
+  } finally {
+    await session.detach()
+  }
+}
+
+/** A font the engine drew text with: its family, and whether it came from a page's `@font-face`. */
+export interface FontUse {
+  readonly family: string
+  readonly custom: boolean
+}
+
+/**
+ * The fonts the engine drew the text of one thing with, through the debugger's CSS domain: `element` is the page's element
+ * with that id, `button` the button the browser drew inside the `orivon-mark` with that id (in a root the page cannot reach).
+ */
+export async function fontsOf (page: Page, id: string, which: 'element' | 'button'): Promise<FontUse[]> {
+  const session = await page.context().newCDPSession(page)
+  try {
+    await session.send('DOM.enable')
+    await session.send('CSS.enable')
+    const { root } = await session.send('DOM.getDocument', { depth: -1, pierce: true }) as unknown as { root: DomNode }
+    const host = find(root, (node) => node.nodeType === 1 && attributeOf(node, 'id') === id)[0]
+    const target = which === 'element' ? host : host === undefined ? undefined : find(host, (node) => node.localName === 'button')[0]
+    if (target?.nodeId === undefined) return []
+    const { fonts } = await session.send('CSS.getPlatformFontsForNode', { nodeId: target.nodeId }) as unknown as { fonts: Array<{ familyName: string, isCustomFont: boolean }> }
+    return fonts.map((font) => ({ family: font.familyName, custom: font.isCustomFont }))
   } finally {
     await session.detach()
   }

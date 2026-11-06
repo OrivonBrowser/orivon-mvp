@@ -17,7 +17,8 @@ import { runPhase } from '../support/e2e-helpers.js'
 import { launchShell, visit } from '../support/qa-helpers.js'
 import { appManifest, grantApp, pageCall, startAppServer } from '../app-behaviours/app-behaviour-support.js'
 import { MARKS_FILE, bucketFile, bucketOf, listen } from './score-provider-support.js'
-import { facesWhen, pageOf, SCRIPT_ROUTES } from './orivon-mark-support.js'
+import { blockFont } from './orivon-mark-font.js'
+import { facesWhen, fontsOf, pageOf, SCRIPT_ROUTES } from './orivon-mark-support.js'
 import type { FaceReading } from './orivon-mark-support.js'
 
 const PROVIDER_NAME = 'Mark e2e provider'
@@ -62,6 +63,20 @@ const SWALLOW_PAGE = pageOf('swallow', element('swallowed', L4), ['/record.js', 
 /** A page that styles the element out of sight with `!important`, in a sheet and inline. */
 const GUARD_PAGE = `<!doctype html><meta charset="utf-8"><title>guard</title><link rel="stylesheet" href="/guard.css"><body>${element('guarded', L4, 'style="transform:scale(0)"')}<script src="/record.js"></script><script src="/guard.js"></script></body>`
 
+/**
+ * A page that dresses its text against the mark. Every mark gets a font of the page's own, also served under the two generic
+ * names; `#tricked` gets a text fill, a stroke, a case, features, spacing and a direction as well, on the element and on everything
+ * in it, each `!important`. The font stands alone on `#fonted`, because a text security of `disc` replaces the letters with
+ * bullets the page's font does not hold, which would hide the font from a reader of the fonts drawn.
+ */
+const TRICKS_CSS = `@font-face{font-family:Evil;src:url(/evil.ttf)}@font-face{font-family:"system-ui";src:url(/evil.ttf)}@font-face{font-family:"sans-serif";src:url(/evil.ttf)}
+orivon-mark,orivon-mark>*{font-family:Evil,"system-ui","sans-serif"!important}
+#tricked,#tricked>*{-webkit-text-fill-color:#166534!important;-webkit-text-stroke:1px #dc2626!important;-webkit-text-security:disc!important;text-transform:uppercase!important;text-shadow:3px 3px #dc2626!important;text-indent:-999px!important;letter-spacing:9px!important;word-spacing:9px!important;font-feature-settings:"smcp" 1,"ss01" 1!important;font-variant:small-caps!important;direction:rtl!important;unicode-bidi:bidi-override!important}`
+const TRICKS_PAGE = `<!doctype html><meta charset="utf-8"><title>tricks</title><link rel="stylesheet" href="/tricks.css"><body><p id="control" style="font:20px Evil">Web3 2?!</p>${element('tricked', L4)}${element('fonted', WARNED)}<script src="/record.js"></script></body>`
+
+/** Two marks of one grade, a provider warning about one of them, each as wide as its content: the width is the page's to read. */
+const FIT_PAGE = pageOf('fit', `<style id="size">orivon-mark{width:max-content!important}</style>${element('fit-plain', L3)}${element('fit-warned', WARNED)}`)
+
 const INNER_PAGE = pageOf('inner', element('inside', L4), [])
 
 const ROUTES = {
@@ -71,8 +86,15 @@ const ROUTES = {
   '/hostile': { type: 'text/html; charset=utf-8', body: HOSTILE_PAGE },
   '/swallow': { type: 'text/html; charset=utf-8', body: SWALLOW_PAGE },
   '/guard': { type: 'text/html; charset=utf-8', body: GUARD_PAGE },
+  '/tricks': { type: 'text/html; charset=utf-8', body: TRICKS_PAGE },
+  '/tricks.css': { type: 'text/css', body: TRICKS_CSS },
+  '/evil.ttf': { type: 'font/ttf', body: blockFont('Evil') },
+  '/fit': { type: 'text/html; charset=utf-8', body: FIT_PAGE },
   '/inner': { type: 'text/html; charset=utf-8', body: INNER_PAGE }
 }
+
+/** The text properties of an element the page can read through `getComputedStyle`. */
+interface TextReading { family: string, fill: string, color: string, transform: string, features: string, spacing: string, words: string, security: string, stroke: string, shadow: string, indent: string, direction: string, bidi: string, variant: string }
 
 const byId = (faces: readonly FaceReading[], name: string): FaceReading | undefined => faces.find((face) => face.id === name)
 const settled = (faces: readonly FaceReading[]): boolean => faces.length > 0 && faces.every((face) => face.drawn)
@@ -309,6 +331,53 @@ it('[app:mark-element-draws-what-the-providers-judged] [app:mark-element-needs-t
         })
         check(`[app:mark-element-draws-what-the-providers-judged] the host keeps opacity 1, no filter, no transform and is visible against a page's !important rules and inline style (${JSON.stringify(guarded)})`,
           guarded.opacity === '1' && guarded.filter === 'none' && guarded.transform === 'none' && guarded.visibility === 'visible')
+
+        // A page dresses its text against the mark: none of it reaches what the mark reads as.
+        const trickView = await visit(app, chrome, `${granted.origin}/tricks`)
+        const faces3 = await facesWhen(trickView, (found) => byId(found, 'tricked')?.mark === 'Web3' && byId(found, 'fonted')?.mark === 'Web2.5')
+        const loaded = await trickView.evaluate(async () => (await document.fonts.load('20px Evil', 'Web3')).length)
+        const control = await fontsOf(trickView, 'control', 'element')
+        check(`[app:mark-element-draws-what-the-providers-judged] the page's font loads and draws the page's own text, so the tricks below are in force (${String(loaded)} face, ${JSON.stringify(control)})`, loaded === 1 && control.some((font) => font.custom))
+        const dressed = await trickView.evaluate(() => {
+          const read = (el: Element): TextReading => {
+            const style = getComputedStyle(el)
+            return {
+              family: style.fontFamily, fill: style.getPropertyValue('-webkit-text-fill-color'), color: style.color, transform: style.textTransform, features: style.fontFeatureSettings,
+              spacing: style.letterSpacing, words: style.wordSpacing, security: style.getPropertyValue('-webkit-text-security'), stroke: style.getPropertyValue('-webkit-text-stroke-width'),
+              shadow: style.textShadow, indent: style.textIndent, direction: style.direction, bidi: style.unicodeBidi, variant: style.fontVariant
+            }
+          }
+          const host = document.getElementById('tricked') as HTMLElement
+          return { element: read(host), span: read(host.firstElementChild as Element) }
+        })
+        check(`[app:mark-element-draws-what-the-providers-judged] the page's text rules do reach its element (${JSON.stringify(dressed.element)})`,
+          dressed.element.family.startsWith('Evil') && dressed.element.transform === 'uppercase' && dressed.element.spacing === '9px' && dressed.element.features !== 'normal' && dressed.element.direction === 'rtl')
+        check(`[app:mark-element-draws-what-the-providers-judged] the span the browser drew has the browser's own font, text fill, case, features and spacing, whatever the page set (${JSON.stringify(dressed.span)})`,
+          dressed.span.family === 'system-ui, sans-serif' && dressed.span.fill === dressed.span.color && dressed.span.transform === 'none' && dressed.span.features === 'normal' && dressed.span.spacing === 'normal' &&
+          dressed.span.words === '0px' && dressed.span.security === 'none' && dressed.span.stroke === '0px' && dressed.span.shadow === 'none' && dressed.span.indent === '0px' && dressed.span.direction === 'ltr' && dressed.span.bidi === 'normal' && dressed.span.variant === 'normal')
+        const fonts = await fontsOf(trickView, 'fonted', 'button')
+        check(`[app:mark-element-draws-what-the-providers-judged] and the engine draws the label with no font of the page's, though the page's @font-face redefines the label's letters and digits (${JSON.stringify(fonts)})`,
+          fonts.length > 0 && fonts.every((font) => !font.custom) && byId(faces3, 'fonted')?.text === 'Web2.5' && byId(faces3, 'tricked')?.text === 'Web3')
+
+        // A page that shrinks the element to its content, or to nothing, reads its size: a provider's warning is not in it.
+        const fitView = await visit(app, chrome, `${granted.origin}/fit`)
+        await facesWhen(fitView, (found) => byId(found, 'fit-plain')?.mark === 'Web2.5' && byId(found, 'fit-warned')?.warned === true)
+        const boxes = await fitView.evaluate(() => {
+          const sizes: Record<string, number[][]> = {}
+          for (const width of ['max-content', 'min-content', 'fit-content', '1px']) {
+            ;(document.getElementById('size') as HTMLElement).textContent = `orivon-mark{width:${width}!important}`
+            sizes[width] = ['fit-plain', 'fit-warned'].map((name) => {
+              const host = document.getElementById(name) as HTMLElement
+              const span = host.firstElementChild as HTMLElement
+              return [host.getBoundingClientRect().width, host.getBoundingClientRect().height, span.getBoundingClientRect().width, host.scrollWidth, span.scrollWidth]
+            })
+          }
+          return sizes
+        })
+        const same = Object.entries(boxes).every(([, [plain, warned]]) => JSON.stringify(plain) === JSON.stringify(warned))
+        const natural = boxes['max-content']?.[0]?.[0] ?? 0
+        check(`[app:mark-element-draws-what-the-providers-judged] a mark a provider warns about has the box of one it does not, as wide as its content, as narrow as the page makes it, and as wide scrolled (${JSON.stringify(boxes)})`,
+          same && natural > 20 && natural < 190)
 
         // A page that swallows every click and key before the mark hears it: no card opens, the mark stays, and the next page's press still works.
         const swallowView = await visit(app, chrome, `${granted.origin}/swallow`)
