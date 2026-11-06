@@ -47,7 +47,11 @@ export const installMarks: ShellInstaller = {
       press: (sender, doc, slot) => {
         const { contents, window, tabId } = sender
         // Only the person's own click or key press counts, as the browser saw it; a script cannot make one.
-        if (window.tabs.getState().activeTabId !== tabId || !sitePopups.personInput(contents)) return
+        if (window.tabs.getState().activeTabId !== tabId) return
+        if (!sitePopups.personInput(contents)) {
+          console.log(`[marks] ${sender.origin}: a press with no input of the person's behind it opened no card`)
+          return
+        }
         const pressed = docs.pressed(contents, doc, slot)
         if (pressed === undefined) return
         sitePopups.spendInput(contents)

@@ -70,17 +70,21 @@ async function eventsOf (page: Page): Promise<Array<{ id: string, detail: { grad
   return await page.evaluate(() => (window as unknown as { __events: never[] }).__events)
 }
 
-/** The card's text once it holds `expected`, or what it held when the time ran out; '' when no card page was found. */
+/** The watcher tells the shell of one press in this long at most, so a second press is made after it. */
+const PRESS_GAP_MS = 300
+
+/** The text of each card page there is, once one holds `expected` or the time is up; the pages' addresses come first, so a failure names what was found. */
 async function cardText (app: ElectronApplication, expected: string, timeoutMs = 8_000): Promise<string> {
   const until = Date.now() + timeoutMs
-  let text = ''
+  let found: string[] = []
   while (Date.now() < until) {
-    const card = app.windows().find((page) => page.url().includes(CARD))
-    text = card === undefined ? '' : await card.evaluate(() => document.body.innerText).catch(() => '')
-    if (text.includes(expected)) break
+    const cards = app.windows().filter((page) => page.url().includes(CARD))
+    found = []
+    for (const card of cards) found.push(await card.evaluate(() => document.body.innerText).catch(() => ''))
+    if (found.some((text) => text.includes(expected))) break
     await delay(150)
   }
-  return text
+  return `${String(app.windows().filter((page) => page.url().includes(CARD)).length)} card page(s): ${found.join(' // ')}`
 }
 
 /** Everything a press on a mark needs: the centre of its left end, which the closed root's button fills. */
@@ -213,6 +217,7 @@ it('[app:mark-element-draws-what-the-providers-judged] [app:mark-element-needs-t
         await app.windows().find((page) => page.url().includes(CARD))?.keyboard.press('Escape').catch(() => undefined)
         check('[app:mark-press-opens-the-browsers-card] Escape closes it', await waitFor(async () => !await popoverShown(app, CARD), 5_000))
 
+        await delay(PRESS_GAP_MS + 200)
         await pressMark(view, 'unjudged')
         await waitFor(async () => await popoverShown(app, CARD), 10_000)
         const neutralText = await cardText(app, 'No Web3 Score provider has judged this subject')
