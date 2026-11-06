@@ -1,7 +1,7 @@
 // A JSON file of the integrations stores, read as untrusted text: the person can edit it, a crash can cut it, a later
 // build can have written a newer version of it. A file that is there but cannot be used is copied beside itself, so
 // whatever the person could mend is not lost when the store writes the file again.
-import { constants, copyFileSync, existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { closeSync, existsSync, fsyncSync, lstatSync, openSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 
@@ -32,6 +32,12 @@ export const MAX_FILE_BYTES = 8 * 1024 * 1024
 const MAX_COPIES = 64
 
 /**
+ * Why a file could not be used as a whole: its bytes are not JSON (`not-json`), they are JSON of a version or a shape this build does not read (`form`), the file could not be
+ * read (`unread`), or it is larger than any store's file (`too-large`).
+ */
+export type Unusable = 'not-json' | 'form' | 'unread' | 'too-large'
+
+/**
  * The files this run found unusable and could not copy, or could not read at all, and that a store of them must therefore leave as they are. Once a file is here it
  * stays: a later read that finds the file fine does not make the run's earlier answers about it any less true, and no store starts empty over it.
  */
@@ -43,10 +49,11 @@ export const isStoredFileBlocked = (path: string): boolean => blocked.has(path)
 /** Every file of this run that is blocked, for a report. */
 export const blockedStoredFiles = (): readonly string[] => [...blocked]
 
-/** Records that `path` cannot be copied or read, and tells the problems path of a report once. */
-function block (path: string): void {
+/** Records that `path` cannot be copied or read, and tells the problems path of a report once, unless the store tells it in its own words (`ownNote`). */
+function block (path: string, ownNote: boolean): void {
   if (blocked.has(path)) return
   blocked.add(path)
+  if (ownNote) return
   noteProblem({
     area: 'integration',
     summary: 'A file Orivon keeps in your profile could not be read or copied, so no copy of it was kept. Restart Orivon to try again. If this stays, move the file out of your profile folder.',
@@ -57,47 +64,58 @@ function block (path: string): void {
 
 export type StoredFile =
   | { readonly kind: 'absent' }
-  /** There, but not a file of this version. `kept` says whether a copy was made beside it; without one the store must not write over it. */
-  | { readonly kind: 'unreadable', readonly kept: boolean }
+  /** There, but not usable. `kept` says whether a copy was made beside it and read back; without one the store must not write over it. See `startsEmpty` for what a copy allows. */
+  | { readonly kind: 'unreadable', readonly kept: boolean, readonly cause: Unusable }
   /** `text` is the file as it was read, for a store that must write back what it could not understand byte for byte. */
   | { readonly kind: 'read', readonly file: Readonly<Record<string, unknown>>, readonly text: string }
 
-/** An editor on Windows can save a file with a byte-order mark in front; JSON.parse refuses it, and the file is the same file. */
-const withoutBom = (text: string): string => text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
+/**
+ * Whether a store may start empty over an unusable file, and write the file anew: only bytes that are not JSON at all, and only once their copy is written and read back.
+ * A version or a shape this build does not know, a read error and a file past the size stay as they are: the store answers on the side of doubt and writes nothing over the
+ * file, copy or no copy, because what a later build reads from it is not this build's to erase. A store of keys or consent does not even start over bytes that are not JSON.
+ */
+export const startsEmpty = (read: StoredFile): boolean => read.kind === 'unreadable' && read.kept && read.cause === 'not-json'
+
+/** Whether a store must leave the file as it is, and answer from doubt: it is unusable and `startsEmpty` does not hold. */
+export const mustLeave = (read: StoredFile): boolean => read.kind === 'unreadable' && !startsEmpty(read)
 
 export function isRecord (value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 /**
- * The file at `path` as an object whose `version` is `version`. With `list`, the member of that name must hold a list: a file that does not is
- * not usable, whatever else it says. Never throws.
+ * The file at `path` as an object whose `version` is `version` (a file that carries none is read with `undefined`). With `list` or `object`, the
+ * member of that name must hold a list or an object: a file that does not is not usable, whatever else it says. A file this run could neither read nor copy is
+ * blocked (`isStoredFileBlocked`) and noted for a report, unless the store tells a report itself (`ownNote`). Never throws.
  */
-export function readStoredFile (path: string, version: number, log: Log, options: { readonly setAside?: boolean, readonly list?: string } = {}): StoredFile {
+export function readStoredFile (path: string, version: number | undefined, log: Log, options: { readonly setAside?: boolean, readonly list?: string, readonly object?: string, readonly ownNote?: boolean } = {}): StoredFile {
   const keep = options.setAside !== false
   let text: string
   try {
     if (statSync(path).size > MAX_FILE_BYTES) {
       log(`[integrations] ${path} is too large to read`)
-      if (keep) block(path)
-      return { kind: 'unreadable', kept: false }
+      if (keep) block(path, options.ownNote === true)
+      return { kind: 'unreadable', kept: false, cause: 'too-large' }
     }
-    text = withoutBom(readFileSync(path, 'utf8'))
+    text = readFileSync(path, 'utf8')
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { kind: 'absent' }
     log(`[integrations] ${path} could not be read: ${String(error)}`)
-    if (keep) block(path)
-    return { kind: 'unreadable', kept: false }
+    if (keep) block(path, options.ownNote === true)
+    return { kind: 'unreadable', kept: false, cause: 'unread' }
   }
+  // A byte order mark in front of the text is part of how some editors save a file, not a failure of it.
+  if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1)
+  const unusable = (why: string, cause: Unusable): StoredFile => keep ? setAside(path, why, log, cause, options.ownNote === true) : unkept(path, why, log, cause)
   let parsed: unknown
   try {
     parsed = JSON.parse(text)
   } catch (error) {
-    const why = `is not usable: ${parseFailure(error)}`
-    return keep ? setAside(path, why, log) : unkept(path, why, log)
+    return unusable(`is not usable: ${parseFailure(error)}`, 'not-json')
   }
-  if (!isRecord(parsed) || parsed.version !== version) return keep ? setAside(path, 'is not a file of a version this build reads', log) : unkept(path, 'is not a file of a version this build reads', log)
-  if (options.list !== undefined && !Array.isArray(parsed[options.list])) return keep ? setAside(path, `holds no list of ${options.list}`, log) : unkept(path, `holds no list of ${options.list}`, log)
+  if (!isRecord(parsed) || (version !== undefined && parsed.version !== version)) return unusable('is not a file of a version this build reads', 'form')
+  if (options.list !== undefined && !Array.isArray(parsed[options.list])) return unusable(`holds no list of ${options.list}`, 'form')
+  if (options.object !== undefined && !isRecord(parsed[options.object])) return unusable(`holds no ${options.object} object`, 'form')
   return { kind: 'read', file: parsed, text }
 }
 
@@ -135,40 +153,59 @@ function holdsBytes (copy: string, bytes: Buffer): boolean {
 }
 
 /**
- * Copies the file to `<name>.corrupt`, or to the first `<name>.corrupt-<n>` that is free: a copy made earlier is never overwritten, a copy of the same bytes is not
- * made twice, and a name that a folder or a file that cannot be read stands at is passed over. Throws when none can be made.
+ * Whether the name `name` beside `path` can be a copy of it that a store made: it is `prefix` and then only what a stamp or a number is made of (a `.bak` the person made is no
+ * copy of ours), it is a plain file, not a link, and it is not the file itself under another name (a hard link changes with the file), and it holds exactly `bytes`.
  */
-function copyAside (path: string): void {
-  const bytes = readFileSync(path)
-  for (let n = 0; n < MAX_COPIES; n += 1) {
-    const copy = copyName(path, n)
-    try {
-      copyFileSync(path, copy, constants.COPYFILE_EXCL)
-      return
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
-      if (holdsBytes(copy, bytes)) return
-    }
+function isCopyHolding (path: string, prefix: string, name: string, bytes: Buffer): boolean {
+  if (!isCopyName(name, prefix)) return false
+  try {
+    const copy = join(dirname(path), name)
+    const info = lstatSync(copy)
+    const original = statSync(path)
+    return info.isFile() && !(info.ino === original.ino && info.dev === original.dev) && holdsBytes(copy, bytes)
+  } catch {
+    return false
   }
-  throw new Error('the copies beside it are used up')
+}
+
+const isCopyName = (name: string, prefix: string): boolean => name.startsWith(prefix) && /^[0-9A-Za-z_-]*$/.test(name.slice(prefix.length))
+
+/** Writes `bytes` to a file at `copy` that does not exist yet, flushes it to the disk and reads it back; throws EEXIST when the name is taken, and leaves no copy that does not hold the bytes. */
+function writeCopy (copy: string, bytes: Buffer): void {
+  const fd = openSync(copy, 'wx', 0o600)
+  try {
+    writeFileSync(fd, bytes)
+    fsyncSync(fd)
+  } catch (error) {
+    closeSync(fd)
+    rmSync(copy, { force: true })
+    throw error
+  }
+  closeSync(fd)
+  // The copy is what lets a store start over bytes that are not JSON, so it counts only once it is read back.
+  if (!holdsBytes(copy, bytes)) {
+    rmSync(copy, { force: true })
+    throw new Error('the copy does not hold the bytes of the file')
+  }
 }
 
 /**
- * Keeps a copy of the file at `path` beside it, named `prefix` and `stamp`, and leaves the file where it is. A file beside it that holds the same bytes is the copy
- * (an earlier start made it), a name that other bytes stand at gets a number, and a copy that cannot be made throws. Returns the name of the copy.
+ * Keeps a copy of the file at `path` beside it, named `prefix` and `stamp`, and leaves the file where it is: the one copier of the stores. A file beside it that holds the
+ * same bytes is the copy (an earlier start made it), a name that other bytes, a folder or a file that cannot be read stands at is passed over for a numbered one, a copy is
+ * written to the disk and read back before it counts, and one that cannot be made throws. Returns the name of the copy.
  */
 export function copyBeside (path: string, prefix: string, stamp: string): string {
   if (statSync(path).size > MAX_FILE_BYTES) throw new Error('the file is too large to copy')
   const bytes = readFileSync(path)
   const folder = dirname(path)
-  const have = readdirSync(folder).filter((name) => name.startsWith(prefix))
-  const same = have.find((name) => holdsBytes(join(folder, name), bytes))
+  const have = readdirSync(folder).filter((name) => isCopyName(name, prefix))
+  const same = have.find((name) => isCopyHolding(path, prefix, name, bytes))
   if (same !== undefined) return same
   if (have.length >= MAX_COPIES) throw new Error('the copies beside it are used up')
   for (let n = 0; n < MAX_COPIES; n += 1) {
     const name = n === 0 ? `${prefix}${stamp}` : `${prefix}${stamp}-${String(n)}`
     try {
-      copyFileSync(path, join(folder, name), constants.COPYFILE_EXCL)
+      writeCopy(join(folder, name), bytes)
       return name
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
@@ -177,19 +214,20 @@ export function copyBeside (path: string, prefix: string, stamp: string): string
   throw new Error('the copies beside it are used up')
 }
 
-function setAside (path: string, why: string, log: Log): StoredFile {
+/** Copies the file at `path` beside itself (`corruptCopiesOf` lists the copies), and says whether the copy was made: a store writes over the file only when it was. */
+export function setAside (path: string, why: string, log: Log, cause: Unusable = 'not-json', ownNote = false): StoredFile {
   try {
-    copyAside(path)
+    copyBeside(path, `${basename(path)}.corrupt`, '')
     log(`[integrations] ${path} ${why}; a copy is kept beside it`)
-    return { kind: 'unreadable', kept: true }
+    return { kind: 'unreadable', kept: true, cause }
   } catch (error) {
     log(`[integrations] ${path} ${why}, and no copy could be kept: ${String(error)}`)
-    block(path)
-    return { kind: 'unreadable', kept: false }
+    block(path, ownNote)
+    return { kind: 'unreadable', kept: false, cause }
   }
 }
 
-function unkept (path: string, why: string, log: Log): StoredFile {
+function unkept (path: string, why: string, log: Log, cause: Unusable): StoredFile {
   log(`[integrations] ${path} ${why}`)
-  return { kind: 'unreadable', kept: false }
+  return { kind: 'unreadable', kept: false, cause }
 }

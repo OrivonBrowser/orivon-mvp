@@ -11,7 +11,7 @@ calldata of a call, and what the node answers to it. A call can revert with an o
 revert; told to follow, it fetches each address the lookup names, as a node fetches the lookups inside ENSIP-21's batch, and answers the
 result. A batch that names more than four addresses is refused with `limit`, which is the standard's limit of lookups in one call. The
 fixture gateway is the list of addresses in the table, so no lookup leaves the page: a spec reads the lookups the node fetched in
-`nodeState().gateway`. `getBlock` answers the table's head.
+`nodeState().gateway`. `getBlock` answers the table's head. A table that carries `codes` (lower-case address to hex) also answers `getCode` from it, an address it does not list having no code, and `nodeState().codes` tells which address was asked at which block.
 
 `site.mjs` returns the files as a map, and as the files of a site that offers the page as a network node using `WEB3_SCORE_0_1`.
 

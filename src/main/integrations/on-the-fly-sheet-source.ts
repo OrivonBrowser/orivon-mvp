@@ -9,6 +9,8 @@ import type { OnTheFly, OnTheFlyOffer } from './on-the-fly.js'
 export interface OnTheFlySheetDeps {
   /** Read at each sheet: the service is published after the sheet is built. */
   readonly onTheFly: () => Pick<OnTheFly, 'offersFor' | 'choose'> | undefined
+  /** Tells the person the choice was not kept, so that they know the site's integration will not run. */
+  readonly refused?: (name: string) => void
 }
 
 const levelWords = (level: OnTheFlyOffer['level']): string => level === undefined ? '' : level === null ? ' · Not rated' : ` · Score L${String(level)}`
@@ -28,12 +30,15 @@ export function onTheFlySheetSource (deps: OnTheFlySheetDeps): SheetEntrySource 
         ...(offer.level === undefined ? {} : { score: offer.level })
       },
       preselected: index === 0,
-      choose: () => { service.choose(origin, offer) }
+      choose: () => { if (!service.choose(origin, offer)) deps.refused?.(offer.name) }
     }))
   }
 }
 
 /** The source over what the running app publishes, read when a sheet is asked. */
-export function onTheFlySheetSourceFor (ctx: Pick<SubsystemContext, 'onTheFly'>): SheetEntrySource {
-  return onTheFlySheetSource({ onTheFly: () => ctx.onTheFly })
+export function onTheFlySheetSourceFor (ctx: Pick<SubsystemContext, 'onTheFly' | 'showNotice'>): SheetEntrySource {
+  return onTheFlySheetSource({
+    onTheFly: () => ctx.onTheFly,
+    refused: (name) => { ctx.showNotice?.({ title: `${name} was not chosen`, message: 'Orivon could not save this choice, because the file that keeps these choices cannot be changed safely, or holds an entry for this site that this version of Orivon cannot read. The site\'s own integration will not run.' }) }
+  })
 }

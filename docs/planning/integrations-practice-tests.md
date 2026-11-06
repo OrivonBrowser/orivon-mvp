@@ -375,14 +375,14 @@ PT-P2-05-1  Real ENS text records are read in one proven call at one block
 ````
 
 ````
-PT-P2-05-2  An offchain (CCIP-Read) name with several content.* records loads within the 18-query budget and the mount deadline
+PT-P2-05-2  An offchain (CCIP-Read) name with several content.* records loads within the 20-query budget and the mount deadline
   Added:     2026-10-23, P2-05, branch wip/int-P2-05
-  Check:     A name whose resolver is offchain and which carries several content.* records resolves with at most 18 offchain queries, within the time a mount waits
+  Check:     A name whose resolver is offchain and which carries several content.* records resolves with at most 20 offchain queries, within the time a mount waits
   Why here:  The budget and the deadline are checked against fakes in unit tests; a real gateway's batch size and latency are not
   Setup:     A test build with the light client on and the network reachable. An offchain-resolved .eth name (a subname served by a CCIP-Read gateway) with content.ipfs, content.https and at least two more content.* records
   Steps:     1. Launch through node scripts/run-headless.mjs, wait for synced. 2. Open the name and time it. 3. Count the requests the host log shows going to the gateway for this name
-  Expected:  The page loads in the time a mount waits; the gateway saw at most 18 queries; every content.* record is listed
-  Failure:   An unavailable page with a message naming more than 18 offchain queries: the gateway batches more than the budget allows and the budget in resolver.ts is too small for this resolver. A timeout: the multicall is slower offchain than the records are worth, so read the log for the step that waited
+  Expected:  The page loads in the time a mount waits; the gateway saw at most 20 queries; every content.* record is listed
+  Failure:   An unavailable page with a message naming more than 20 offchain queries: the gateway batches more than the budget allows and the budget in resolver.ts is too small for this resolver. A timeout: the multicall is slower offchain than the records are worth, so read the log for the step that waited
   Evidence:  The host log lines with the query count, and the time to load
   Status:    open
 ````
@@ -5982,5 +5982,177 @@ PT-IX-13c-2  An upload that is rejected, cancelled or refused leaves nothing beh
   Expected:  Step 1: the page is told it was denied and the nonce has not moved. Step 3: the state is cancelled, the first step sent or mined and every later one skipped, and the account's nonce rose by the number of steps that were sent. Step 4: the line "ethfs: uploadFile failed as denied" for the Reject, which is the person's answer and no fault, no line for the cancel, and a line for any step that stopped on its own. Step 5: the page gets invalid, and the report says the chain has no EthFS.
   Failure:   A nonce that moved after Reject, or a step sent after the cancel: the series was not held to what the person answered. A Hoodi upload that asks for a signature: the chain list does not hold.
   Evidence:  The page's printed answers, the report text and the explorer's nonce before and after
+  Status:    open
+````
+### FX-98 The small stores of the registry and the verifier keep every record this build cannot read, and a forget takes everything under its key
+
+````
+PT-FX-98-1  A site's load choice that the browser cannot read stays in the file after the browser saves, and Clear data takes the entry of every site, that one included, and leaves a member that names no site, on Windows and macOS
+  Added:     2026-11-06, FX-98, branch wip/int-FX-98
+  Check:     With one entry for another site in verifier/load-choices.json that the browser cannot read and one member that names no site, choosing where the fixture site loads from leaves both as typed, and Clear data for the load choices takes the unreadable entry with the others and leaves the member that names no site.
+  Why here:  The unit tests change the store over a temporary folder; only a real profile on each system, saved by the running shell, shows the file still holds what was typed after the debounced write ran, and that the page's Clear data reaches the entry of a site the browser cannot read.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a test fixture site served over https (or http on localhost), opened once, then the browser quit. In verifier/load-choices.json add to "sites" the member "https://future.example": { "from": {"kind": "node",  "n": 1.0} } with that spacing, and a member "not an origin": 3. Keep a copy of the file.
+  Steps:     1. Start the browser, open the fixture site and in its site information choose a source to load it from. 2. Quit the browser and read the file. 3. Start the browser, open Settings > Clear data, tick the load choices and press Clear. 4. Quit the browser and read the file again.
+  Expected:  Step 1: the fixture site loads from the source chosen. Step 2: the file holds "https://future.example", "not an origin" and the object after "from" exactly as typed, with the spacing, and the fixture site's choice. Step 4: the file holds "not an origin" exactly as typed and no member for the fixture site or for "https://future.example".
+  Failure:   Either typed member missing or re-spaced in step 2: a save wrote only what it could read. A file named load-choices.json.corrupt: the whole file was set aside for one entry. "https://future.example" still in the file in step 4: Clear data left a choice for a site the person asked to forget, and a restart could act on it. "not an origin" gone in step 4: Clear data took a member that names no site.
+  Evidence:  The text of the file before step 1, after step 2 and after step 4, and a screenshot of the fixture site's information popover in step 1, on each system
+  Status:    open
+````
+
+````
+PT-FX-98-2  A site owed a release is released at start while an entry of releases-owed.json that the browser cannot read stays in the file, and an update choice and a run-on-the-fly choice it cannot read stay in theirs until their site is forgotten, on Windows and macOS
+  Added:     2026-11-06, FX-98, branch wip/int-FX-98
+  Check:     With releases-owed.json holding a site that owes nothing and an entry the browser cannot read, the start releases the site and rewrites the file with the unreadable entry exactly as typed, update-kept.json and on-the-fly.json keep the entries typed in them that the browser cannot read after a choice is made on the fly, and Delete of the site named in them takes those entries.
+  Why here:  The release at start runs against the real registry and the real files of the profile, in a process that has quit before the file is read; the unit tests show the file only after a call, not after the shell ran its sweep, its debounced writes and a Delete on each system.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a test fixture site that declares one integration the person may run on the fly, then the browser quit. In integrations/releases-owed.json put {"version":1,"origins":["https://nothing.example", { "origin": "https://future.example",  "since": 1.0 }]}. In integrations/update-kept.json put {"version":1,"kept":{"https://future.example": { "version": "root-9" }}}. In integrations/on-the-fly.json put {"version":1,"sites":{"https://future.example":[{ "declarationId": "future", "declarationHash": "sha3:feed", "name": "Future", "codes": ["PRICE_0_9"] }]}}. Keep a copy of the three files.
+  Steps:     1. Start the browser and wait a minute. 2. Open the fixture site, choose to run its integration on the fly and confirm. 3. Quit the browser and read the three files. 4. Start the browser, open orivon://report and read the problems listed for the three stores. 5. Press Clear data for the integrations' choices and quit the browser, then read on-the-fly.json again.
+  Expected:  Step 3: releases-owed.json holds the entry with "since" exactly as typed and no "https://nothing.example"; update-kept.json holds the object after "https://future.example" exactly as typed; on-the-fly.json holds the choice for the fixture site and, under "https://future.example", the choice with "sha3:feed" exactly as typed. Step 4: the report lists, for each of the three stores, a line that says how many entries it keeps because it cannot read them, with the file name and no site name. Step 5: on-the-fly.json holds no choice for the fixture site and none under "https://future.example".
+  Failure:   releases-owed.json with the typed entry missing, or still holding "https://nothing.example": the sweep dropped what it cannot read or did not run. update-kept.json or on-the-fly.json with the typed member missing or re-spaced in step 3: a save wrote only what it could read. The fixture site's integration not offered in step 2: the unreadable choice was taken for the site's. A store missing from the report in step 4, or a site's name in a line: the report cannot say what is kept. A choice for "https://future.example" still in the file in step 5: a forgotten choice could start a host after a restart.
+  Evidence:  The text of the three files before step 1 and after step 3, the lines of orivon://report in step 4, and the text of on-the-fly.json after step 5, on each system
+  Status:    open
+````
+
+````
+PT-FX-98-3  Code storage stops, and a Delete says so, while code-partitions.json is of another version, and starts again after Clear data, on Windows and macOS
+  Added:     2026-11-06, FX-98, branch wip/int-FX-98
+  Check:     With verifier/code-partitions.json written as {"version":3,"generations":{}}, the browser neither names a partition of code from it nor writes over it, a Delete of the fixture site reports that it could not finish, and Clear data starts code storage again.
+  Why here:  The unit tests call the store directly; only the running shell shows that the Delete of a site, which retires the site's partitions in the node, reports a stopped store to the person and leaves the file untouched on each system, and that Clear data replaces the salt and the file.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a test fixture site that was opened and has stored files for its code, then the browser quit. Replace verifier/code-partitions.json with {"version":3,"generations":{}}. Keep a copy of the file.
+  Steps:     1. Start the browser and open orivon://report. 2. In Settings > Web3sites press Delete for the fixture site and confirm. 3. Quit the browser and read verifier/code-partitions.json. 4. Start the browser, press Clear data for the cached data and quit the browser, then read the file again.
+  Expected:  Step 1 or 2: the report lists one line that says code storage is stopped because the file of the code partitions cannot be used and that clearing the cached data starts it again. Step 2: the Delete says it could not finish a step of the fixture site's code. Step 3: the file is exactly as typed. Step 4: the file has no "version":3 and the report no longer lists the line after a Delete of the fixture site.
+  Failure:   The file rewritten in step 3: a save wrote over a file of a version this build does not know. A Delete that ends with no word about code in step 2: the store named a partition from generation 0 and reused the name a Delete retired. The line still listed after step 4: the clear did not replace the file.
+  Evidence:  The text of verifier/code-partitions.json before step 1, after step 3 and after step 4, the lines of orivon://report and a screenshot of the Delete's answer in step 2, on each system
+  Status:    open
+````
+
+````
+PT-FX-98-4  An install is refused, and nothing is released later, while releases-owed.json is of another version and names the site, on Windows and macOS
+  Added:     2026-11-06, FX-98, branch wip/int-FX-98
+  Check:     With integrations/releases-owed.json written as {"version":2,"origins":["<the fixture site's origin>"]}, installing a library alone from the fixture site is refused with a word that it could not be saved, the file stays as typed, and after a restart the library of another installed site is still there.
+  Why here:  The refusal belongs to the install the person starts and the release belongs to the sweep of the next start; only the running shell on each system shows both across a restart with the file left unread in between.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a test fixture site that declares one integration, then the browser quit. Write the file as said above and keep a copy.
+  Steps:     1. Start the browser, open the fixture site and install its integration. 2. Quit the browser and read the file. 3. Put back a file of version 1 with an empty "origins" list and start the browser. 4. Open orivon://report.
+  Expected:  Step 1: the install is refused and says it could not save the list of releases owed. Step 2: the file is exactly as typed. Step 4: the report lists one line for the releases owed that says a copy was kept beside the file, or none could be kept, with the file's name and no site.
+  Failure:   The install goes ahead in step 1: a start that can read the file would release what it installed. The file rewritten in step 2: a save wrote over a file of a version this build does not know.
+  Evidence:  The text of the file before step 1 and after step 2, a screenshot of the answer in step 1 and the lines of orivon://report in step 4, on each system
+  Status:    open
+````
+
+````
+PT-FX-98-5  Removing a website's separate storage, and a Delete, say they could not finish while code-partitions.json is of another version, and the Delete is paid at a start that can use the file, on Windows and macOS
+  Added:     2026-11-06, FX-98, branch wip/int-FX-98
+  Check:     With verifier/code-partitions.json written as {"version":3,"generations":{}}, removing the fixture site's separate storage in a profile reports that it could not finish and keeps the storage apart, and a Delete of the site writes the site in verifier/code-forgets-owed.json instead of reporting success.
+  Why here:  The refusal sits between the removal in the route store and the IPFS node, in the running shell; the unit tests cannot show the profile's storage staying apart, or the owed file written, after the shell's own error path.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a fixture site that kept files of its code in a profile of its own (a profile with separate storage), then the browser quit. Replace verifier/code-partitions.json with {"version":3,"generations":{}} and keep a copy.
+  Steps:     1. Start the browser and remove the fixture site's separate storage in that profile. 2. Press Delete for the fixture site in Settings > Web3sites and confirm. 3. Quit the browser and read verifier/code-partitions.json and verifier/code-forgets-owed.json. 4. Put back the copy with {"version":1,"generations":{}} and start the browser, then quit it and read code-forgets-owed.json again.
+  Expected:  Step 1: the removal says it could not finish, and the site's storage is still apart in that profile. Step 2: the Delete says it could not finish a step of the site's code. Step 3: code-partitions.json is exactly as typed, and code-forgets-owed.json lists one entry. Step 4: code-forgets-owed.json lists no entry.
+  Failure:   A removal that reports success in step 1: the code would read again what the person removed. No owed file in step 3: the forget a Delete could not make is forgotten. The owed entry still listed in step 4: the start did not pay it.
+  Evidence:  The text of both files after step 3 and step 4, and a screenshot of the answer in steps 1 and 2, on each system
+  Status:    open
+````
+
+````
+PT-FX-98-6  A Delete, and a clear of the site settings, say they could not finish while load-choices.json is of another version, and are made at the first start that reads the file, on Windows and macOS
+  Added:     2026-11-06, FX-98, branch wip/int-FX-98
+  Check:     With verifier/load-choices.json written as version 2 and holding a source, a cross-check and a confirmation for the fixture site, the browser compares the sources for every site, a Delete of the fixture site says it could not finish the load choices and the confirmations, and a start that reads a file of version 1 with the same entry finds the entry gone.
+  Why here:  The refusal is raised in the running shell between the Delete's steps and the store, and the debt is written beside the file and paid at a later start; the unit tests call the store directly and cannot show the Delete's own answer or the start that pays.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a test fixture site, then the browser quit. Write verifier/load-choices.json as {"version":2,"sites":{"<the fixture origin>":{"from":"https","crossCheck":true,"confirmedGrants":["https store"]}}} and keep a copy.
+  Steps:     1. Start the browser, open the fixture site and read its site information. 2. In Settings > Web3sites press Delete for the fixture site and confirm. 3. Quit the browser and read verifier/load-choices.json and verifier/load-choices-owed.json. 4. Put back the copy with "version":1, start the browser, open the fixture site, quit, and read both files again.
+  Expected:  Step 1: the site loads in the person's order with its sources compared. Step 2: the Delete says it could not finish the load choices and the confirmations. Step 3: load-choices.json is exactly as typed and load-choices-owed.json lists the fixture origin. Step 4: load-choices.json holds no entry for the fixture origin, and load-choices-owed.json lists no entry.
+  Failure:   The Delete ends with no word about the load choices in step 2: the store answered as if it were empty and the choice came back live at the next start. The file rewritten in step 3: a save wrote over a file of a version this build does not know. The entry still in the file in step 4: the debt was not paid.
+  Evidence:  The text of both files before step 1, after step 3 and after step 4, and a screenshot of the Delete's answer in step 2, on each system
+  Status:    open
+````
+### IX-13d The EthFS Web3site: upload files and folders, see the tree of your uploads, browse what is already on EthFS
+
+````
+PT-IX-13d-1  The EthFS site uploads a folder on Sepolia and shows its tree, on Windows and macOS
+  Added:     2026-11-06, IX-13d, branch wip/int-IX-13d
+  Check:     That the site, run from its recipe in a real window, plans a picked folder, stores it with the one sheet, and then shows the tree of the upload read back from the chain with every node on chain.
+  Why here:  The end-to-end spec runs the real shell on a modelled chain with a file chooser driven by the test; only a real window on each system shows the system's own folder chooser giving the folder's relative paths, the plan and the sheet read as a person reads them, and a real Sepolia block time under the progress bar.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and internet, Settings > Developer "Ethereum test networks in the wallet" on and the node set to a Sepolia execution server; the Account holding a throwaway phrase funded with a few Sepolia ether (never a real one); the site served from its recipe in the ports checkout (orivon-port run ethfs, then the name it maps) and opened in the browser; a folder of five small files, one inside a sub-folder.
+  Steps:     1. Open the site and allow EthFS with the write group. 2. On Upload, press Choose a folder, pick the folder, and read the plan: the names, the addresses, the transactions and the gas. 3. Press Upload, read the sheet and press Sign all. 4. Watch the page's progress until it says Done. 5. Press See it in Your uploads and wait for the badges. 6. Press an address in the tree. 7. Open the site in another profile that has never uploaded, go to Open, and type the folder's name followed by /.ethfs-folder.json.
+  Expected:  Step 2: the folder's name is the name on EthFS, the table lists five files and the manifests, and the addresses are eth:// addresses. Step 3: one sheet whose headline and transaction count equal the plan's; no second sheet. Step 4: the progress counts the transactions mined and ends Done. Step 5: every node says On chain. Step 6: the file opens with the address it was planned at, in a frame that runs nothing. Step 7: the tree of the folder lists the same names, each by its address.
+  Failure:   A plan whose count differs from the sheet's: the page and the browser plan differently. A node that says The name holds another file for a name that was free: the lookup and the manifest disagree. An upload page that cannot read the folder's paths on one system: the chooser gives the page no relative path there.
+  Evidence:  A screenshot of the plan, the sheet and the tree on each system, and the account's transaction hashes on a Sepolia explorer
+  Status:    open
+````
+
+````
+PT-IX-13d-2  Every example of Explore EthFS opens verified from a real mainnet node, or says why it cannot
+  Added:     2026-11-06, IX-13d, branch wip/int-IX-13d
+  Check:     That each of the listed mainnet files opens by its pointer through a real Ethereum node, with the bytes held against the pointer, and that the preview is the kind the file is.
+  Why here:  The end-to-end spec opens the three examples whose bytes the vectors hold; the other fifteen are only on mainnet, and only a run against a real node shows that each is read, unwrapped and drawn as the list says.
+  Setup:     A real build of this branch on one computer with internet and its Ethereum node set to a public mainnet server; the site served from its recipe.
+  Steps:     1. Open Explore EthFS and press Open on each of the eighteen cards in turn. 2. For each, read the Kind and Size rows and the preview. 3. Press Show as stored on a gzipped script, then Undo the wrapping. 4. Press Download on a font and on the PDF. 5. Press Open eth:// address on one file.
+  Expected:  Step 2: each opens with its address, the size on its card, the kind its title implies (a script as text, a font specimen, a picture, a page shown without its scripts, and for the PDF a line that it is downloaded, not previewed). Step 3: the stored text is shown, then the unpacked file. Step 4: a file with the right extension is saved. Step 5: the browser answers the eth:// address in whichever way this build handles the scheme, and the site's own tab is not changed.
+  Failure:   A card that says it cannot be read for a file on the list: the list holds a file the library cannot verify. A preview that runs a script or loads from the network: the frame is not sandboxed.
+  Evidence:  The list of cards with the result of each, and a screenshot of one picture, one font and one page
+  Status:    open
+````
+
+````
+PT-IX-13d-3  The copy of EthFS the site carries reads for the site alone in a browser that has no EthFS of its own, and refuses to store
+  Added:     2026-11-06, IX-13d, branch wip/int-IX-13d
+  Check:     That a fork without the built-in EthFS offers the site's own copy, that choosing it lets the site read a file with every byte checked, that the site is told plainly that storing needs the EthFS built into Orivon, and that nothing is signed.
+  Why here:  The unit tests answer the copy against a model of the FileStore, and the end-to-end spec uses the built-in; the sealed host that runs the copy, its sheet and its end with the last tab of the site are only seen in a real window.
+  Setup:     A real build of this branch with the built-in EthFS switched off in Settings > Integrations (or a build without it), the site published once to a name or served as a Web3site with its manifest, and a Sepolia or mainnet Ethereum node set.
+  Steps:     1. Open the site and allow EthFS. 2. Read the sheet that says the browser has none, and choose Use the site's own EthFS. 3. Open an example by pointer. 4. On Upload, pick one small file and press Upload. 5. Close the site's last tab and look for a host under Settings > Integrations.
+  Expected:  Step 2: the site's own copy is offered first and selected, with the Ethereum node as its only use. Step 3: the file opens, checked against its address. Step 4: the page says that storing did not start, because either no Ethereum node can be asked or the EthFS answering is this site's own copy, which only reads, and that storing needs the EthFS built into Orivon; no sheet of signatures opens and the account's nonce does not move. Step 5: the host is gone within seconds.
+  Failure:   A sheet to sign transactions: the copy was given the signing it must not have. A file that opens with other bytes than the pointer names: the copy does not hold the check. A host that stays: the copy outlives the site.
+  Evidence:  A screenshot of the sheet in step 2 and the page's message in step 4
+  Status:    open
+````
+### IX-13b EthFS as a loading source: eth:// addresses, a content.ethfs record and an eth:// contenthash load verified from Ethereum
+
+````
+PT-IX-13b-1  A real EthFS page opens from its eth:// address through Helios, on Windows and macOS
+  Added:     2026-11-05, IX-13b, branch wip/int-IX-13b
+  Check:     That a page stored on Ethereum mainnet in EthFS opens from `eth://0x<pointer>` when Helios, the real light client, is the node that answers, with every chunk read and proven through it, and that the page shown is the one the file holds.
+  Why here:  The end-to-end spec answers from a page that holds a small chain; only the real light client shows that `eth_getCode` of a data contract of up to 24,575 bytes is proven and returned whole, how long a first read takes on a real network, and that the bytes are the file's own.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile, internet reachable, Helios on and synced (Available networks shows it synced). An HTML file already stored in EthFS on mainnet (a name ending in .html on the EthFS website's file list) and its pointer: read it with `lookupPointer` from src/protocols/ethfs/lookup.ts in a scratch spec over any mainnet node, or take the File's address from the explorer.
+  Steps:     1. Type `eth://0x<pointer>` in the address bar. 2. Read the loading screen while it loads. 3. When the page shows, open its site info. 4. Reload. 5. Type the pointer in capitals after `0x` (`eth://0x` plus the digits in upper case) and press Enter.
+  Expected:  Step 1: the tab shows the page and the address bar reads `eth://0x<pointer>` in lower case. Step 2: the screen says "Loading from Ethereum" and that every byte is checked against the address. Step 3: "Loaded from" names EthFS Files on Ethereum as verified, and the Web3 mark is the one of a page whose files were checked. Step 4: the same page, faster or as fast. Step 5: the same page, at the lower-case address.
+  Failure:   A page of garbled characters: the stored text is wrapped in a way the reader does not undo (the file is raw base64 or gzip the reader read as the page, or the reverse). An error page "Cannot verify this site": a chunk failed its check, which should never happen on mainnet and means the reader or the node is wrong. "Cannot check this site right now" with Helios synced: the read did not reach Helios. A mixed-case address that does not load: the address is not read in its one spelling.
+  Evidence:  A screenshot of steps 1 to 3 on each system, and the seconds the first load took
+  Status:    open
+````
+
+````
+PT-IX-13b-2  A .eth name that carries an EthFS record loads in Orivon and in no other way, with the row in the order the person sets
+  Added:     2026-11-05, IX-13b, branch wip/int-IX-13b
+  Check:     That a `.eth` name whose `content.ethfs` text record (and, in a second run, whose contenthash set to the UTF-8 bytes of `eth://0x<pointer>`) names an EthFS file loads it in Orivon through the real resolver, that the ENS app and a gateway do not open it, and that the row of the order decides when it is tried.
+  Why here:  The fixture resolver of the end-to-end spec writes the record; only a name on mainnet shows that the real Universal Resolver returns the text record and the contenthash bytes as the decoders read them, and that the ENS app's own refusal of an unknown contenthash is what a visitor with another browser sees.
+  Setup:     A real build of this branch with Helios synced, a `.eth` name the tester owns, the pointer of an HTML file stored in EthFS, and the ENS app open in another browser. The name's resolver is ENS's public resolver.
+  Steps:     1. Set `content.ethfs` to `eth://0x<pointer>` on the name in the ENS app and open the name in Orivon. 2. Open the name in the other browser through a gateway (`<name>.eth.limo`). 3. Clear the text record and set the contenthash to the UTF-8 bytes of `eth://0x<pointer>` with a tool that writes raw contenthash bytes, then open the name in Orivon again. 4. In Integrations under Loading set the EthFS row to Off and open the name. 5. Set it to Ask and open the name. 6. Press the offered button.
+  Expected:  Step 1: the page opens at the name, with "Loaded from" naming EthFS Files on Ethereum and the record `content.ethfs`. Step 2: the gateway shows nothing for the name. Step 3: the page opens, with "Loaded from" naming the Site Owner Default record. Step 4: the page does not load and the error page says the name points to content this version cannot load and verify, or that the owner's record could not be loaded. Step 5: the page stops at a question page that says Ethereum nodes would be asked and would see which file is opened, with a button "Load from Ethereum once". Step 6: the page loads once, and the next load asks again.
+  Failure:   A name that does not load in step 1: the text record is not read, or the key is spelled differently from `content.ethfs`. A page in step 2: a gateway reads the record, which this note assumes it does not. The page loads in step 4: the row is not honoured. An offer that says "peers" or names a network other than Ethereum: the words of the row were not used.
+  Evidence:  A screenshot of the site info in steps 1 and 3, and of the question page in step 5
+  Status:    open
+````
+
+````
+PT-IX-13b-3  The EthFS row reads right, in both themes and on both systems, and says what is missing when no Ethereum node is on
+  Added:     2026-11-05, IX-13b, branch wip/int-IX-13b
+  Check:     That the new row of Load sites from reads as one of the others (badge, name, note, three modes, grip), that the table still fits, and that with Helios off and no installed node the row says it needs setup and an `eth://` address says plainly why nothing is shown.
+  Why here:  The visual baselines hold the pixels of the table at one size; only a person tells whether the wording of the note and of the error page is understood by someone who has never heard of EthFS, and whether the row sits in the right place in a narrow window.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile; Settings > Web3 with Helios switched off; the light theme and the dark theme in turn.
+  Steps:     1. Open orivon://integrations/loading and read the row between Swarm and the public gateways. 2. Narrow the window to 600 pixels and read it again. 3. Open orivon://integrations, Health, and read the card for the row. 4. Type `eth://0x` followed by 40 zeros and press Enter. 5. Switch Helios on, wait for it to sync, and repeat step 4. 6. Repeat step 1 in the other theme.
+  Expected:  Step 1: a row with the EthFS badge, "Files on Ethereum", a note that says it is verified and that the Ethereum node you use sees which file you open, and On, Ask and Off with On chosen. Step 2: the note goes under the name and nothing scrolls sideways. Step 3: the card says Needs setup: no Ethereum node. Step 4: the tab says it cannot check this site right now and shows nothing from Ethereum. Step 5: the tab says "Nothing here". Step 6: the row reads the same.
+  Failure:   A note cut or wrapped over the controls: the row is wider than its column. A Health card that says nothing is wrong with Helios off: the row does not use the Ethereum read it needs. A page of any content in step 4: a file was shown with no node to read it from.
+  Evidence:  A screenshot of steps 1, 3 and 4 in each theme on each system
+  Status:    open
+````
+
+````
+PT-IX-13b-4  A file of many chunks loads inside the time a mount is given, and a tunnel keeps the read to its own light client
+  Added:     2026-11-05, IX-13b, branch wip/int-IX-13b
+  Check:     That an EthFS page of about 200,000 bytes (nine chunks of up to 24,575 bytes) loads through Helios in a time a person waits for, that the loading screen stays up until it is complete, and that with a tunnel on for the site no installed Ethereum node is asked.
+  Why here:  The end-to-end spec reads a file of a few small chunks from a table; only a real light client shows how long proving nine data contracts takes, whether the mount's budget is enough, and whether the route of a tunnel keeps the read to the tunnel's own light client.
+  Setup:     A real build of this branch with Helios synced and the Nym or SOCKS5 tunnel set up in Settings > Tunnels; an installed Ethereum node as the first provider, with its own request log; an EthFS HTML file of about 200,000 bytes on mainnet (a bundled single-file site), and its pointer.
+  Steps:     1. Open `eth://0x<pointer>` with no tunnel and the installed node second, and time it. 2. Reload and time it. 3. Put the installed node first and open it again, and read the node's request log. 4. Turn the site's tunnel on from the tunnel button and open the address again, and read the node's log. 5. Turn the tunnel off.
+  Expected:  Step 1: the page loads within the time the screen showed progress for, and not before it is whole. Step 2: no slower. Step 3: the node's log holds `getBlock` once and `getCode` for the file and for each of its nine chunks, all at one block. Step 4: the page loads through the tunnel's own light client, and the installed node's log has no new request. Step 5: the next load reads as in step 3.
+  Failure:   A page cut short or a timeout page for a file that mainnet holds: the mount's budget is too short for the number of chunks. Requests in the installed node's log in step 4: the route of the tunnel does not keep an installed node out of the read. `getCode` at different blocks: the read is not pinned.
+  Evidence:  The seconds of steps 1 and 2 and the node's request log of steps 3 and 4
   Status:    open
 ````

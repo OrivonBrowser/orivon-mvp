@@ -13,6 +13,7 @@ import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import { TEXT_RECORD_TYPES } from '../../src/protocols/ens/record-keys.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
@@ -27,6 +28,8 @@ import { callTableFor, nodeQuestion, readNameLines } from './ens-through-node-su
 import { seam } from './channel-support.js'
 
 const NODE_NAME = 'Chain node'
+/** The records a name's resolver reads: the contenthash and each text key. */
+const RECORDS = 1 + TEXT_RECORD_TYPES.length
 const NAME = 'vianode.eth'
 const SITE_TITLE = 'a site through a node'
 const HOLDING_TITLE = 'Orivon is asking before this site loads'
@@ -55,7 +58,7 @@ it('[ens-through-node] a .eth name is read through the node the person put first
       await probe.close()
       const table = await callTableFor(NAME, root)
       const multicall = Object.entries(table.calls).find(([, entry]) => 'lookup' in entry && entry.lookup.urls.length > 1)?.[0]
-      check(`the resolver reads every record in one call and then each on its own (${Object.keys(table.calls).length} calls)`, Object.keys(table.calls).length === 10 && multicall !== undefined)
+      check(`the resolver reads every record in one call and then each on its own (${Object.keys(table.calls).length} calls)`, Object.keys(table.calls).length === RECORDS + 1 && multicall !== undefined)
 
       rig = await startRig({ node: await withDeclaredTree(ethNodePageSiteFiles({ uses: [], table })), site: await withDeclaredTree(siteFiles) }, {})
       check('the rig serves the site at the root the name holds', rig.gateway.roots['site'] === root)
@@ -116,8 +119,8 @@ it('[ens-through-node] a .eth name is read through the node the person put first
       const each = state.calls.filter((call) => call.data !== multicall)
       check(`it was asked for the newest block (${JSON.stringify(state.blocks)})`, state.blocks.length > 0)
       check(`it was first asked for every record in one call, and told to follow nothing (${JSON.stringify(together.map((call) => call.ccipRead))})`, state.calls[0]?.data === multicall && together.length > 0 && together.every((call) => !call.ccipRead))
-      check(`and for every record on its own, told to follow (${String(each.length)} calls)`, each.length > 0 && each.length === 9 * together.length && each.every((call) => call.ccipRead))
-      check(`it fetched one lookup for each of them, and none for all together (${String(state.gateway.length)} lookups)`, state.gateway.length === each.length && new Set(state.gateway).size === 9)
+      check(`and for every record on its own, told to follow (${String(each.length)} calls)`, each.length > 0 && each.length === RECORDS * together.length && each.every((call) => call.ccipRead))
+      check(`it fetched one lookup for each of them, and none for all together (${String(state.gateway.length)} lookups)`, state.gateway.length === each.length && new Set(state.gateway).size === RECORDS)
       check('no native message box was opened', (await noNativeDialogs(running)).length === 0)
     } finally {
       if (app !== undefined) await closeElectron(app)
