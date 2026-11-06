@@ -5,7 +5,9 @@
 // budget spent is refused `limit` with the reason `budget` and never reaches the page that answers; a call under way when the budget is crossed finishes.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-budget.test.ts
+import type { Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
+import type { AppServer } from '../app-behaviours/app-behaviour-support.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { cancelRun, ended, runWhen, startRun, unhandled } from './stream-support.js'
@@ -88,23 +90,27 @@ it('[app:use-budget-cancelled-stream-counts-in-full] a stream the page cancels c
   expect(unhandled(canceller.view)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
+/** Starts a stream that reads one word of a request with the given pad and cancels it, as the page of `who` does; the provider is told to stop. */
+async function cancelAfterFirstWord (who: { site: AppServer, view: Page }, pad: string | undefined, cancelled: number): Promise<void> {
+  const request = { report: 5, maxTokens: 1, items: 1000, everyMs: 50, ...(pad === undefined ? {} : { pad }) }
+  await startRun(who.site, who.view, 'cancelled', METER_CODE, 'stream', [request], { watchResult: true })
+  await runWhen(who.site, who.view, 'cancelled', (seen) => seen.items.length >= 1)
+  await cancelRun(who.site, who.view, 'cancelled')
+  const finished = await runWhen(who.site, who.view, 'cancelled', (seen) => ended(seen) && seen.result !== 'pending')
+  expect(finished.result).toEqual({ ok: false, code: 'closed' })
+  await providerWhen(run, (state) => state.cancelled.length >= cancelled)
+}
+
 it('[app:use-budget-cancelled-call-counts-its-input] a call that names one token of output and carries a large request, cancelled after its first item, counts the request it carried, so the next call finds the budget spent; the same call with a small request does not', async () => {
   await run.reset()
   const large = await run.consumer('meter-large', 50_000)
-  const small = await run.consumer('meter-small', 50_000)
-  const pad = 'x'.repeat(60_000)
-
-  for (const [who, request] of [[large, { report: 5, maxTokens: 1, items: 1000, everyMs: 50, pad }], [small, { report: 5, maxTokens: 1, items: 1000, everyMs: 50 }]] as const) {
-    await startRun(who.site, who.view, 'cancelled', METER_CODE, 'stream', [request], { watchResult: true })
-    await runWhen(who.site, who.view, 'cancelled', (seen) => seen.items.length >= 1)
-    await cancelRun(who.site, who.view, 'cancelled')
-    const cancelled = await runWhen(who.site, who.view, 'cancelled', (seen) => ended(seen) && seen.result !== 'pending')
-    expect(cancelled.result).toEqual({ ok: false, code: 'closed' })
-  }
-  await providerWhen(run, (state) => state.cancelled.length >= 2)
-
+  await cancelAfterFirstWord(large, 'x'.repeat(60_000), 1)
   expect(await callMeter(large.site, large.view, 'spend', [{ report: 1, maxTokens: 10 }]), 'one token of output and sixty thousand bytes of request are over fifty thousand').toEqual(BUDGET_SPENT)
+  expect(unhandled(large.view)).toEqual([])
+
+  const small = await run.consumer('meter-small', 50_000)
+  await cancelAfterFirstWord(small, undefined, 2)
   expect(await callMeter(small.site, small.view, 'spend', [{ report: 1, maxTokens: 10 }]), 'the same call with no request to speak of is nowhere near it').toMatchObject({ ok: true })
   expect((await run.state()).asked, 'the provider was asked for the two streams and for the one call that was not refused').toEqual(['stream', 'stream', 'spend'])
-  expect(unhandled(large.view)).toEqual([])
+  expect(unhandled(small.view)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
